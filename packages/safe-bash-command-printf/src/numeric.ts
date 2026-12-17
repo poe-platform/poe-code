@@ -1,9 +1,11 @@
+import type { numericLocale } from "./locale.js";
 import { loadWasm } from "#printf-wasm";
 import { UsageError } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
 
 interface Exports {
   memory: WebAssembly.Memory;
+  printf_locale(request: number, decimal: number, thousands: number, primary: number, secondary: number): void;
   printf_new(): number;
   printf_destroy(request: number): void;
   printf_input(request: number): number;
@@ -123,7 +125,7 @@ export async function quotePrintf(bytes: Uint8Array, utf8: boolean, signal: Abor
   } finally { quoter.close(); }
 }
 
-export function formatInteger(value: bigint, conversion: string, precision: number | undefined, flags: string, width: number): string {
+export function formatInteger(value: bigint, conversion: string, precision: number | undefined, flags: string, width: number, locale?: ReturnType<typeof numericLocale>): string {
   if (!Number.isSafeInteger(width) || width < 0 || width > 1_000_000 ||
     (precision !== undefined && (!Number.isSafeInteger(precision) || precision < 0 || precision > 1000))) {
     throw new UsageError("format width or precision is too large");
@@ -131,6 +133,7 @@ export function formatInteger(value: bigint, conversion: string, precision: numb
   const wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
   const request = wasm.printf_new();
   try {
+    if (locale) setLocale(wasm, request, locale);
     const bytes = encoder.encode(flags);
     new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), 12300).set(bytes);
     const status = wasm.printf_format_integer(request, value, bytes.length, conversion.charCodeAt(0), precision ?? -1, width);
@@ -140,7 +143,7 @@ export function formatInteger(value: bigint, conversion: string, precision: numb
   } finally { wasm.printf_destroy(request); }
 }
 
-export function formatFloat(operand: string, conversion: string, precision: number | undefined, flags: string, width: number): { text: string; error?: string } {
+export function formatFloat(operand: string, conversion: string, precision: number | undefined, flags: string, width: number, locale?: ReturnType<typeof numericLocale>): { text: string; error?: string } {
   // Reject before Wasm's i32 coercion can wrap a large JavaScript number.
   if (!Number.isSafeInteger(width) || width < 0 || width > 1_000_000) throw new UsageError("format width or precision is too large");
   if (precision !== undefined && (!Number.isSafeInteger(precision) || precision < 0 || precision > 100)) throw new UsageError("floating-point precision is too large");
@@ -153,6 +156,7 @@ export function formatFloat(operand: string, conversion: string, precision: numb
   const wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
   const request = wasm.printf_new();
   try {
+    if (locale) setLocale(wasm, request, locale);
     const input = new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), 12300);
     input.set(bytes);
     input.set(flagBytes, bytes.length);
@@ -180,4 +184,13 @@ export function printfInteger(token: string, unsigned: boolean): { value: bigint
     const status = wasm.printf_integer_error(request);
     return {value, ...(status ? {error: status === 2 ? "Numerical result out of range" : status === 3 ? "value not completely converted" : "invalid number"} : {})};
   } finally { wasm.printf_destroy(request); }
+}
+
+function setLocale(wasm: Exports, request: number, locale: ReturnType<typeof numericLocale>): void {
+  const decimal = encoder.encode(locale.decimal);
+  const thousands = encoder.encode(locale.thousands);
+  const input = new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), 12300);
+  input.set(decimal);
+  input.set(thousands, decimal.length);
+  wasm.printf_locale(request, decimal.length, thousands.length, locale.groups[0]!, locale.groups[1] ?? locale.groups[0]!);
 }

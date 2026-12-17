@@ -1,3 +1,4 @@
+use crate::NumericLocale;
 use num_bigint_dig::BigInt;
 use num_traits::{Pow, Zero};
 use safe_bash_command_numfmt::{Binary, binary, decimal_rounded, fixed};
@@ -13,7 +14,7 @@ pub enum Float {
     Special(&'static str, bool),
 }
 
-pub fn parse_float(operand: &str) -> (Float, Option<&'static str>) {
+pub fn parse_float(operand: &str, decimal: &str) -> (Float, Option<&'static str>) {
     let invalid = Some("invalid number");
     let range = Some("Numerical result out of range");
     let zero = |negative| {
@@ -60,7 +61,10 @@ pub fn parse_float(operand: &str) -> (Float, Option<&'static str>) {
     let bytes = magnitude.as_bytes();
     let hex = magnitude.starts_with("0x")
         && (bytes.get(2).is_some_and(u8::is_ascii_hexdigit)
-            || bytes.get(2) == Some(&b'.') && bytes.get(3).is_some_and(u8::is_ascii_hexdigit));
+            || magnitude[2..].starts_with(decimal)
+                && bytes
+                    .get(2 + decimal.len())
+                    .is_some_and(u8::is_ascii_hexdigit));
     let radix = if hex { 16 } else { 10 };
     let mut offset = if hex { 2 } else { 0 };
     let mut digits = Vec::new();
@@ -76,8 +80,10 @@ pub fn parse_float(operand: &str) -> (Float, Option<&'static str>) {
             if point {
                 fraction += 1;
             }
-        } else if c == b'.' && !point {
+        } else if !point && bytes[offset..].starts_with(decimal.as_bytes()) {
             point = true;
+            offset += decimal.len();
+            continue;
         } else {
             break;
         }
@@ -277,6 +283,7 @@ pub fn format_float(
     precision: Option<usize>,
     flags: &str,
     width: usize,
+    locale: &NumericLocale,
 ) -> Result<Formatted, &'static str> {
     if width > 1_000_000 {
         return Err("format width or precision is too large");
@@ -284,9 +291,9 @@ pub fn format_float(
     if precision.is_some_and(|p| p > 100) {
         return Err("floating-point precision is too large");
     }
-    let (value, error) = parse_float(operand);
+    let (value, error) = parse_float(operand, &locale.decimal);
     Ok(Formatted {
-        text: format_float_value(&value, conversion, precision, flags, width),
+        text: format_float_value(&value, conversion, precision, flags, width, locale),
         error,
     })
 }
@@ -297,6 +304,7 @@ pub fn format_float_value(
     precision: Option<usize>,
     flags: &str,
     width: usize,
+    locale: &NumericLocale,
 ) -> String {
     let (mut text, negative, special) = match value {
         Float::Number(value) => {
@@ -310,6 +318,12 @@ pub fn format_float_value(
         }
         Float::Special(text, negative) => ((*text).into(), *negative, true),
     };
+    if !special {
+        text = locale.localize(
+            text,
+            flags.contains('\'') && !conversion.eq_ignore_ascii_case(&'a'),
+        );
+    }
     if conversion.is_ascii_uppercase() {
         text.make_ascii_uppercase();
     }

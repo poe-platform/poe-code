@@ -5687,15 +5687,15 @@ fn cmd_seq(args: &[String]) -> BuiltinOutcome {
                 "1"
             } else {
                 &operands[0]
-            })
+            }, ".")
             .0,
             parse_float(if operands.len() == 3 {
                 &operands[1]
             } else {
                 "1"
-            })
+            }, ".")
             .0,
-            parse_float(operands.last().unwrap()).0,
+            parse_float(operands.last().unwrap(), ".").0,
         ]
         else {
             return err_out("seq: invalid floating point argument\n", 1);
@@ -5727,6 +5727,7 @@ fn cmd_seq(args: &[String]) -> BuiltinOutcome {
                 fmt.precision,
                 &fmt.flags,
                 fmt.width,
+                &safe_bash_command_printf::NumericLocale::default(),
             );
             let rendered = format!("{}{text}{}", fmt.prefix, fmt.suffix);
             if outside {
@@ -5735,7 +5736,7 @@ fn cmd_seq(args: &[String]) -> BuiltinOutcome {
                 }
                 // Include an overshooting endpoint only if its printed value
                 // parses back to LAST; never emit a duplicate final record.
-                let (Float::Number(endpoint), None) = parse_float(text.trim()) else {
+                let (Float::Number(endpoint), None) = parse_float(text.trim(), ".") else {
                     break;
                 };
                 if compare(&endpoint, &last) != Ordering::Equal {

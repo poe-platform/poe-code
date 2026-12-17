@@ -2115,6 +2115,7 @@ pub(super) fn format_printf(
                     }
                     match safe_bash_command_printf::format_integer(
                         value, conv, precision, &flags, w_usize,
+                        &safe_bash_command_printf::NumericLocale::default(),
                     ) {
                         Ok(text) => text,
                         Err(message) => {
@@ -2138,6 +2139,7 @@ pub(super) fn format_printf(
                     };
                     let result = match safe_bash_command_printf::format_float(
                         operand, conv, precision, &flags, w_usize,
+                        &safe_bash_command_printf::NumericLocale::default(),
                     ) {
                         Ok(result) => result,
                         Err(message) => {

@@ -1,9 +1,12 @@
+use crate::NumericLocale;
+
 pub fn format_integer(
     value: i128,
     conversion: char,
     precision: Option<usize>,
     flags: &str,
     width: usize,
+    locale: &NumericLocale,
 ) -> Result<String, &'static str> {
     if width > 1_000_000 || precision.is_some_and(|p| p > 1000) {
         return Err("format width or precision is too large");
@@ -27,6 +30,9 @@ pub fn format_integer(
     let mut zeroes = precision.unwrap_or(0).saturating_sub(digits.len());
     if conversion == 'o' && flags.contains('#') && zeroes == 0 && !digits.starts_with('0') {
         zeroes = 1;
+    }
+    if flags.contains('\'') && matches!(conversion, 'd' | 'i' | 'u') {
+        digits = locale.group(digits);
     }
     let prefix = if signed {
         if (value as i64) < 0 {

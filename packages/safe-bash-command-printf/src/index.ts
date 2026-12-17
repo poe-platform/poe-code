@@ -3,6 +3,7 @@ import { createBufferedOutput, getCommandArguments, type CommandContext, type Co
 import { define, escapeBytes, output, requireOperands, UsageError } from "safe-bash-io-engine/internal";
 import { filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { numericLocale } from "./locale.js";
 import { printfInteger } from "./printf-integer.js";
 import { formatFloat, formatInteger, quotedNumber } from "./numeric.js";
 import { parsePrintfDirective } from "./printf-format.js";
@@ -39,6 +40,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
   let exitCode = 0;
   let stopped = false;
   const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
+  const numeric = numericLocale(context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C");
   const escapeErrors: string[] = [];
   const unicode = { utf8: locale !== "C" && locale !== "POSIX", missingDigit: (escape: string) => { escapeErrors.push(escape); } };
   const quotedOperand = (index: number): number => {
@@ -139,7 +141,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
         const supplied = args[suppliedIndex] ?? "";
         if ("fFeEgGaA".includes(specifier)) {
           const operand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedOperand(suppliedIndex)) : suppliedIndex < args.length ? supplied : "0";
-          const result = formatFloat(operand, specifier, precision, flags, width);
+          const result = formatFloat(operand, specifier, precision, flags, width, numeric);
           if (result.error) {
             const operand = result.error === "Numerical result out of range" ? supplied : `'${supplied}'`;
             await writeDiagnostic(context.stderr, `printf: ${operand}: ${result.error}\n`, context.signal);
@@ -236,7 +238,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
           await writeDiagnostic(context.stderr, `printf: '${supplied}': ${parsed.error}\n`, context.signal);
           exitCode = 1;
         }
-        const text = formatInteger(parsed.value, specifier, precision, flags, width);
+        const text = formatInteger(parsed.value, specifier, precision, flags, width, numeric);
         await output(context, text);
       }
       if (argument === before) break;

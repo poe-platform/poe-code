@@ -4,9 +4,9 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { CommandRegistry, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createPrintfCommand, createPrintfCommands, printfCommands } from "./index.js";
 
-async function run(command: CommandDefinition, args: string[]) {
+async function run(command: CommandDefinition, args: string[], env: Record<string, string> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const result = await command.execute({command: "printf", args, cwd: "/", env: {},
+  const result = await command.execute({command: "printf", args, cwd: "/", env,
     fs: createMemoryFuseFileSystem(), stdin: toByteSource(new Uint8Array()),
     stdout: {async write(bytes) {stdout.push(bytes.slice());}},
     stderr: {async write(bytes) {stderr.push(bytes.slice());}},
@@ -52,4 +52,57 @@ test("timestamp widths retain the bounded formatter limit", async () => {
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /format width/);
+});
+
+// Recorded Bash/glibc UTF-8 locale behavior; no native commands run in tests.
+test("numeric locales parse decimal operands and group only decimal output", async () => {
+  for (const [locale, format, value, stdout, error] of [
+    ["de_DE.UTF-8", "%.1f", "1,5", "1,5", false],
+    ["de_DE.UTF-8", "%'d", "1234567", "1.234.567", false],
+    ["de_DE.UTF-8", "%'u", "18446744073709551615", "18.446.744.073.709.551.615", false],
+    ["de_DE.UTF-8", "%'.10d", "1234567", "0001.234.567", false],
+    ["de_DE.UTF-8", "%'012d", "1234567", "0001.234.567", false],
+    ["de_DE.UTF-8", "%'14.2f", "1234567,5", "  1.234.567,50", false],
+    ["de_DE.UTF-8", "%'+014.2f", "1234567,5", "+01.234.567,50", false],
+    ["de_DE.UTF-8", "%'-.2f", "-1234567,5", "-1.234.567,50", false],
+    ["de_DE.UTF-8", "%'.6g", "12345", "12.345", false],
+    ["de_DE.UTF-8", "%'e", "1234567", "1,234567e+06", false],
+    ["de_DE.UTF-8", "%#.0f", "2", "2,", false],
+    ["de_DE.UTF-8", "%a", "0x1,8p1", "0xcp-2", false],
+    ["de_DE.UTF-8", "%.1a", "1,1", "0x8,dp-3", false],
+    ["de_DE.UTF-8", "%'x", "1234567", "12d687", false],
+    ["de_DE.UTF-8", "%'.1f", "-0", "-0,0", false],
+    ["de_DE.UTF-8", "%'08F", "inf", "     INF", false],
+    ["de_DE.UTF-8", "%.1f", "1.5", "1,0", true],
+    ["de_DE.UTF-8", "%.1f", "1,5.2", "1,5", true],
+    ["de_DE.UTF-8", "%.1f", "1.234,5", "1,0", true],
+    ["de_DE.UTF-8", "%.1f", "'é", "233,0", false],
+    ["fr_FR.UTF-8", "%'.10d", "1234567", "0001\u202f234\u202f567", false],
+    ["fr_FR.UTF-8", "%'014d", "1234567", "01\u202f234\u202f567", false],
+    ["en_US.UTF-8", "%'d", "1234567", "1,234,567", false],
+    ["en_IN.UTF-8", "%'d", "123456789", "12,34,56,789", false],
+    ["C", "%'d", "1234567", "1234567", false],
+    ["C.UTF-8", "%.1f", "1.5", "1.5", false],
+    ["POSIX", "%.1f", "1,5", "1.0", true],
+    ["invalid_locale", "%'d", "1234567", "1234567", false],
+  ] as const) {
+    assert.deepEqual(await run(createPrintfCommand(), [format, value], {LC_NUMERIC: locale}), {
+      exitCode: error ? 1 : 0, stdout,
+      stderr: error ? `printf: '${value}': invalid number\n` : "",
+    }, `${locale} ${format} ${value}`);
+  }
+});
+
+test("numeric locale precedence is independent of the character locale", async () => {
+  for (const env of [
+    { LANG: "de_DE.UTF-8" },
+    { LANG: "C", LC_NUMERIC: "de_DE.UTF-8", LC_CTYPE: "C" },
+    { LC_ALL: "de_DE.UTF-8", LC_NUMERIC: "C" },
+    { LC_ALL: "", LC_NUMERIC: "", LANG: "de_DE.UTF-8" },
+  ]) {
+    assert.deepEqual(await run(createPrintfCommand(), ["%.1f", "1,5"], env),
+      { exitCode: 0, stdout: "1,5", stderr: "" });
+  }
+  assert.deepEqual(await run(createPrintfCommand(), ["%.1f", "1.5"], { LC_ALL: "C", LC_NUMERIC: "de_DE.UTF-8" }),
+    { exitCode: 0, stdout: "1.5", stderr: "" });
 });

@@ -1,11 +1,12 @@
 use crate::quote::{QuoteStyle, Quoter};
 use crate::wide::WideScanner;
-use crate::{format_float, format_integer, integer::IntegerParser};
+use crate::{NumericLocale, format_float, format_integer, integer::IntegerParser};
 
 pub struct Request {
     // Up to 4096 UTF-16 units encoded as UTF-8, one trailing blank, and flags.
     input: [u8; 12300],
     output: String,
+    locale: NumericLocale,
     integer: IntegerParser,
     quoter: Quoter,
     wide: WideScanner,
@@ -16,6 +17,7 @@ pub extern "C" fn printf_new() -> *mut Request {
     Box::into_raw(Box::new(Request {
         input: [0; 12300],
         output: String::new(),
+        locale: NumericLocale::default(),
         integer: IntegerParser::new(false),
         quoter: Quoter::new(true, QuoteStyle::Backslash),
         wide: WideScanner::new(0, false, None),
@@ -60,6 +62,7 @@ pub unsafe extern "C" fn printf_format(
         (precision >= 0).then_some(precision as usize),
         flags,
         width,
+        &request.locale,
     ) {
         Ok(result) => {
             request.output = result.text;
@@ -93,6 +96,7 @@ pub unsafe extern "C" fn printf_format_integer(
         (precision >= 0).then_some(precision as usize),
         flags,
         width,
+        &request.locale,
     ) {
         Ok(text) => {
             request.output = text;
@@ -106,7 +110,11 @@ pub unsafe extern "C" fn printf_format_integer(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn printf_quoted_number(request: *const Request, length: usize, utf8: u32) -> u32 {
+pub unsafe extern "C" fn printf_quoted_number(
+    request: *const Request,
+    length: usize,
+    utf8: u32,
+) -> u32 {
     crate::quoted_number(&unsafe { &*request }.input[..length], utf8 != 0)
 }
 
@@ -197,4 +205,24 @@ pub unsafe extern "C" fn printf_integer_error(request: *const Request) -> u32 {
         Some("value not completely converted") => 3,
         Some(_) => 1,
     }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_locale(
+    request: *mut Request,
+    decimal: usize,
+    thousands: usize,
+    primary: usize,
+    secondary: usize,
+) {
+    let request = unsafe { &mut *request };
+    request.locale = NumericLocale {
+        decimal: std::str::from_utf8(&request.input[..decimal])
+            .unwrap()
+            .into(),
+        thousands: std::str::from_utf8(&request.input[decimal..decimal + thousands])
+            .unwrap()
+            .into(),
+        groups: [primary.max(1), secondary.max(1)],
+    };
 }

@@ -34,6 +34,8 @@ Shell variable assignment with `printf -v name` and `%n` is supported when runni
 
 Width defaults to at most 1,000,000 characters; floating precision is capped at 100 digits and other precision at 1,000. `limits.maxWidth` and `limits.maxPrecision` can lower these bounds. Ordinary string precision counts bytes; wide formats count characters in UTF-8 locales.
 
+`LC_ALL`, then `LC_NUMERIC`, then `LANG` select decimal separators and apostrophe (`'`) digit grouping from the runtime’s locale data. For example, `LC_NUMERIC=de_DE.UTF-8 printf "%'d %.1f\n" 1234567 1,5` prints `1.234.567 1,5`. C/POSIX and unsupported locales use a period without grouping. Group separators are not accepted in numeric operands.
+
 Repeated formats batch adjacent output into chunks of at most 16 KiB. Diagnostics, count assignments, parent output limits, and pipes retain their output boundaries.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

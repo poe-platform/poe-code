@@ -1,3 +1,4 @@
+use safe_bash_command_printf::NumericLocale;
 use safe_bash_command_printf::format_float;
 
 #[test]
@@ -10,7 +11,15 @@ fn formats_extended_precision_decimal_and_hexadecimal_values() {
         ('e', Some(20), "1e400", "1.00000000000000000003e+400"),
         ('a', None, "0x1p-16445", "0x0.000000000000001p-16385"),
     ] {
-        let result = format_float(input, specifier, precision, "", 0).unwrap();
+        let result = format_float(
+            input,
+            specifier,
+            precision,
+            "",
+            0,
+            &NumericLocale::default(),
+        )
+        .unwrap();
         assert_eq!(result.text, expected, "{input}");
         assert_eq!(result.error, None, "{input}");
     }
@@ -30,9 +39,16 @@ fn preserves_flags_signed_zero_and_padding() {
         ('g', Some(2), "#", 0, "9.95", "9.9"),
     ] {
         assert_eq!(
-            format_float(input, specifier, precision, flags, width)
-                .unwrap()
-                .text,
+            format_float(
+                input,
+                specifier,
+                precision,
+                flags,
+                width,
+                &NumericLocale::default()
+            )
+            .unwrap()
+            .text,
             expected
         );
     }
@@ -48,7 +64,7 @@ fn preserves_numeric_prefix_and_range_diagnostics() {
         ("1e5000", "inf", "Numerical result out of range"),
         ("-1e-5000", "-0", "Numerical result out of range"),
     ] {
-        let result = format_float(input, 'g', None, "", 0).unwrap();
+        let result = format_float(input, 'g', None, "", 0, &NumericLocale::default()).unwrap();
         assert_eq!(result.text, expected, "{input}");
         assert_eq!(result.error, Some(error), "{input}");
     }
@@ -57,24 +73,39 @@ fn preserves_numeric_prefix_and_range_diagnostics() {
 #[test]
 fn rejects_excessive_width_and_precision_before_allocation() {
     assert_eq!(
-        format_float("1", 'f', Some(101), "", 0).unwrap_err(),
+        format_float("1", 'f', Some(101), "", 0, &NumericLocale::default()).unwrap_err(),
         "floating-point precision is too large"
     );
     assert_eq!(
-        format_float("1", 'f', None, "", 1_000_001).unwrap_err(),
+        format_float("1", 'f', None, "", 1_000_001, &NumericLocale::default()).unwrap_err(),
         "format width or precision is too large"
     );
 }
 
 #[test]
 fn bounds_operand_length_in_utf16_units_without_losing_numeric_prefixes() {
-    let result = format_float(&format!("1{}", "é".repeat(3000)), 'g', None, "", 0).unwrap();
+    let result = format_float(
+        &format!("1{}", "é".repeat(3000)),
+        'g',
+        None,
+        "",
+        0,
+        &NumericLocale::default(),
+    )
+    .unwrap();
     assert_eq!(result.text, "1");
     assert_eq!(result.error, Some("invalid number"));
     assert_eq!(
-        format_float(&"1".repeat(4097), 'g', None, "", 0)
-            .unwrap()
-            .text,
+        format_float(
+            &"1".repeat(4097),
+            'g',
+            None,
+            "",
+            0,
+            &NumericLocale::default()
+        )
+        .unwrap()
+        .text,
         "0"
     );
 }
@@ -87,7 +118,7 @@ fn rounds_subnormal_midpoints_without_losing_the_low_bit() {
         ("0x1p-16446", "0x0p+0"),
         ("0x1.0000000000000001p-16446", "0x0.000000000000001p-16385"),
     ] {
-        let result = format_float(operand, 'a', None, "", 0).unwrap();
+        let result = format_float(operand, 'a', None, "", 0, &NumericLocale::default()).unwrap();
         assert_eq!(result.text, expected);
         assert_eq!(result.error, Some("Numerical result out of range"));
     }
@@ -102,7 +133,7 @@ fn detects_tininess_after_rounding_the_full_significand() {
             Some("Numerical result out of range"),
         ),
     ] {
-        let result = format_float(operand, 'a', None, "", 0).unwrap();
+        let result = format_float(operand, 'a', None, "", 0, &NumericLocale::default()).unwrap();
         assert_eq!(result.text, "0x8p-16385");
         assert_eq!(result.error, error, "{operand}");
     }

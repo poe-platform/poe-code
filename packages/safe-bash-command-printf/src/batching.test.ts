@@ -204,3 +204,21 @@ test("pipeline output keeps streaming fragment boundaries", async () => {
   assert.deepEqual(chunks, ["["]);
   assert.deepEqual(run.diagnostics, []);
 });
+
+
+test("localized output counts separator bytes before assignments and quota checks", async () => {
+  const run = fixture(["%'d%n", "1234567", "count"], {env: {LC_NUMERIC: "fr_FR.UTF-8"}});
+  const counts: number[] = [];
+  assert.equal((await formatPrintf(run.context, undefined, async (_name, count) => { counts.push(count); })).exitCode, 0);
+  assert.equal(run.text(), "1\u202f234\u202f567");
+  assert.deepEqual(counts, [13]);
+  assert.deepEqual(run.diagnostics, []);
+
+  const registerCleanup = () => {};
+  const reason = new Error("parent output quota");
+  const budget = {sinkBudget: (sink: CommandContext["stdout"]) => sink, remainingBytes: () => 12};
+  filesystemOutputBudgets.set(registerCleanup, budget);
+  const limited = fixture(["%'d", "1234567"], {registerCleanup, env: {LC_NUMERIC: "fr_FR.UTF-8"},
+    stdout: {async write(bytes) { if (bytes.length > 12) throw reason; }} });
+  await assert.rejects(formatPrintf(limited.context), error => error === reason);
+});

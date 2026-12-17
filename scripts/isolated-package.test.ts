@@ -547,7 +547,7 @@ describe("isolated Safe Bash shared runtime", () => {
     }
   });
 
-  it.each(["safe-bash-io-engine", "safe-bash-command-tar", "safe-bash-command-find", "safe-bash-command-ls", "safe-bash-command-du", "safe-bash-command-tree", "safe-bash-command-truncate", "safe-bash-command-python", "safe-bash-command-llm", "safe-bash-command-sed", "safe-bash-command-awk", "safe-bash-command-grep", "safe-bash-command-nl", "safe-bash-command-rg", "safe-bash-command-pdfinfo", "safe-bash-command-sort"])("gives %s and its dependencies one selected filesystem and Contracts runtime", async directory => {
+  it.each(["safe-bash-command-touch", "safe-bash-io-engine", "safe-bash-command-tar", "safe-bash-command-find", "safe-bash-command-ls", "safe-bash-command-du", "safe-bash-command-tree", "safe-bash-command-truncate", "safe-bash-command-python", "safe-bash-command-llm", "safe-bash-command-sed", "safe-bash-command-awk", "safe-bash-command-grep", "safe-bash-command-nl", "safe-bash-command-rg", "safe-bash-command-pdfinfo", "safe-bash-command-sort"])("gives %s and its dependencies one selected filesystem and Contracts runtime", async directory => {
     const selectedPackage = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
     selectedPackage.set(directory, { directory, manifest: {
       name: directory, devDependencies: {

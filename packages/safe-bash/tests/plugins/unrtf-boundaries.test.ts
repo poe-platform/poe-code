@@ -62,3 +62,17 @@ test('unrtf cannot fall back to host paths, executables, credentials or network'
   assert.equal(inert.stderr, '');
   assert.equal(denied.mock.callCount(), 0);
 });
+
+test('bundled unrtf decodes Symbol and Johab through pipelines and redirection', async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({fs}).use(agentCommands());
+  t.after(() => shell.dispose());
+  const input = encoder.encode("{\\rtf1{\\fonttbl{\\f0 Symbol;}{\\f1\\cpg1361 Korean;}}\\f0 Ab\\f1\\'88\\'61}");
+  await writeFuseFile(fs, '/legacy.rtf', input);
+  const result = await shell.exec('cat /legacy.rtf | unrtf --text > /decoded; cat /decoded');
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, '');
+  assert.equal(result.stdout, 'Αβ가');
+  assert.deepEqual(await readFuseFile(fs, '/decoded'), encoder.encode('Αβ가'));
+  assert.deepEqual(await readFuseFile(fs, '/legacy.rtf'), input);
+});

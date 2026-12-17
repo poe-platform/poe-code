@@ -11,6 +11,7 @@ import { formatSize, numericFormat } from "./format.js";
 import { settings, type DuCommandsOptions } from "./options.js";
 import { excluded } from "./exclude.js";
 import { gnuInformation } from "safe-bash-io-engine/gnu-information";
+import { readFuseTree, resolveFusePath, type FuseTreeNode } from "@poe-code/safe-fs/runtime-core";
 
 interface Amount { readonly bytes: bigint; readonly complete: boolean; readonly directory?: boolean; readonly time?: bigint | undefined }
 
@@ -72,11 +73,11 @@ class Walker {
     await this.budget.emit(this.budget.context.stdout, concatBytes([prefix, display, Uint8Array.of(this.args.nullOutput ? 0 : 10)]));
   }
 
-  private async children(path: Uint8Array, display: Uint8Array): Promise<FuseDirectoryEntry[] | undefined> {
+  private async children(path: Uint8Array, display: Uint8Array, observed?: readonly FuseTreeNode[]): Promise<(FuseDirectoryEntry | FuseTreeNode)[] | undefined> {
     const { context, limits } = this.budget;
-    let entries: FuseDirectoryEntry[];
+    let entries: readonly (FuseDirectoryEntry | FuseTreeNode)[];
     const maxEntries = Math.min(limits.maxDirectoryEntries, this.budget.remainingEntries);
-    try { entries = await this.budget.fs(() => readFuseDirectory(context.fs, new BytePath(path), { signal: context.signal,
+    try { entries = observed ?? await this.budget.fs(() => readFuseDirectory(context.fs, new BytePath(path), { signal: context.signal,
       ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) })); }
     catch (error) {
       if (error instanceof FsError && error.code === "EFBIG") {
@@ -104,7 +105,7 @@ class Walker {
     });
   }
 
-  async walk(path: Uint8Array, display: Uint8Array, depth: number, known?: FuseStat): Promise<Amount> {
+  async walk(path: Uint8Array, display: Uint8Array, depth: number, known?: FuseStat, tree?: FuseTreeNode): Promise<Amount> {
     const { context, limits } = this.budget;
     this.budget.check(depth, limits.maxDepth, "depth");
     this.budget.entry();
@@ -154,7 +155,20 @@ class Walker {
     let own = amount;
     if (stat.type === "directory") {
       this.ancestors.push(stat);
-      const entries = await this.children(path, display);
+      let scanned = tree;
+      let entries: (FuseDirectoryEntry | FuseTreeNode)[] | undefined;
+      try {
+        if (!scanned && this.args.dereference === "none" && context.fs.scanTree) {
+          const retained = await this.budget.fs(() => resolveFusePath(context.fs, new BytePath(path), { signal: context.signal, followFinal: false }));
+          try {
+            scanned = await this.budget.fs(() => readFuseTree(context.fs, retained.ino, new BytePath(path), Infinity,
+              { signal: context.signal, stat: true, maxDirectoryEntries: limits.maxDirectoryEntries }));
+          } finally { await retained.forget(); }
+        }
+        entries = await this.children(path, display, scanned?.children);
+      } catch (error) {
+        await this.failure(error, display);
+      }
       if (entries === undefined) {
         amount = { ...amount, complete: false };
         own = { ...own, complete: false };
@@ -162,7 +176,7 @@ class Walker {
       else {
         // The batch helper accepts UTF-8 names; raw names and failed batches use
         // per-path metadata, preserving their bytes and individual errors.
-        const stats = await this.budget.fs(() => statFuseChildren(context.fs, new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(path),
+        const stats = scanned ? [] : await this.budget.fs(() => statFuseChildren(context.fs, new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(path),
           entries.map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)), { signal: context.signal }))
           .catch(() => { context.signal.throwIfAborted(); return []; });
         for (const [index, entry] of entries.entries()) {
@@ -171,7 +185,9 @@ class Walker {
           this.budget.check(path.length + entry.name.length + 1, limits.maxPathBytes, "path/name");
           this.budget.check(display.length + suffix.length + entry.name.length, limits.maxPathBytes, "path/name");
           const childPath = concatBytes([path, path.at(-1) === 47 ? new Uint8Array() : Uint8Array.of(47), entry.name]);
-          const child = await this.walk(childPath, concatBytes([display, suffix, entry.name]), depth + 1, stats[index]);
+          const observation = scanned?.children[index];
+          const child = await this.walk(childPath, concatBytes([display, suffix, entry.name]), depth + 1,
+            observation?.fallback ? undefined : observation?.attr ?? stats[index], observation?.fallback ? undefined : observation);
           amount = await this.add(amount, child);
           if (this.args.separate && !child.directory) own = await this.add(own, child);
         }

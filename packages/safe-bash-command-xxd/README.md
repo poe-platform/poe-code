@@ -35,7 +35,7 @@ console.log(result.stdout);
 
 `-h`/`-help` writes usage to stderr with status 1; `-v`/`-version` writes version information to stderr with status 0. Options accept one or two dashes, including `--plain` and `-EBCDIC`. Like upstream xxd, switches use their first letter rather than combining short flags: use `-p -u` for uppercase plain hex.
 
-`-s OFFSET -l LENGTH` reads only the selected bytes of named files when the filesystem supports range or positioned reads. Negative offsets count from EOF. Stream inputs skip sequentially; skipped stream bytes count toward the input limit.
+`-s OFFSET -l LENGTH` reads only the selected bytes of named files when the filesystem supports range or positioned reads. Negative offsets count from EOF. Seekable stdin supports absolute `-s N`, current-position-relative `-s +N` (including `+-N`), and EOF-relative `-s -N`; bounded reads leave the remaining input on the shared cursor. Stream inputs skip sequentially; skipped stream bytes count toward the input limit.
 
 `-i -b` emits six binary literals per row by default. `-i -t` appends a zero at EOF without including it in the reported array length; reaching `-l LENGTH` suppresses the terminator.
 

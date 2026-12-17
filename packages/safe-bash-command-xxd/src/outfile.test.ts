@@ -75,7 +75,7 @@ test("signed file seeks accept negative and plus-prefixed offsets", async () => 
     assert.equal(actual.exitCode, 0, actual.error);
     assert.equal(actual.bytes.toString(), "343536373839\n");
   }
-  assert.equal((await run(["-s", "+-6", "/text.txt"], undefined, fs)).bytes.toString().startsWith("00000004:"), true);
+  assert.equal((await run(["-s", "+-6", "/text.txt"], undefined, fs)).exitCode, 4);
   assert.notEqual((await run(["-s", "-6"], new Uint8Array(10))).exitCode, 0);
 });
 

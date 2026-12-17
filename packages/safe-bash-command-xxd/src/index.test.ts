@@ -118,9 +118,8 @@ test("xxd writes output operands and reverses them", async () => {
 test("xxd seeks relative to EOF", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/in", new TextEncoder().encode("0123456789"));
-  for (const seek of ["-5", "+-5"]) {
-    assert.equal(await runParity(["-p", "-s", seek, "in"], undefined, fs), "3536373839\n");
-  }
+  assert.equal(await runParity(["-p", "-s", "-5", "in"], undefined, fs), "3536373839\n");
+  assert.equal((await run(["-p", "-s", "+-5", "in"], fs)).exitCode, 4);
 });
 
 test("xxd reverses sparse addresses with seek", async () => {

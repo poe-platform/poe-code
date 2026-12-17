@@ -31,11 +31,12 @@ test("seek past EOF succeeds with empty output", async () => {
 test("negative file seeks use EOF and preserve addresses", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/data", Buffer.from("abcdef"));
-  for (const seek of ["-2", "+-2"]) {
-    const result = await run(["-s", seek, "/data"], "", fs);
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, "00000004: 6566                                     ef\n");
-  }
+  const result = await run(["-s", "-2", "/data"], "", fs);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "00000004: 6566                                     ef\n");
+  assert.deepEqual(await run(["-s", "+-2", "/data"], "", fs), {
+    exitCode: 4, stdout: "", stderr: "xxd: Sorry, cannot seek.\n", bytes: Buffer.alloc(0),
+  });
   assert.equal((await run(["-s", "-7", "/data"], "", fs)).exitCode, 4);
 });
 

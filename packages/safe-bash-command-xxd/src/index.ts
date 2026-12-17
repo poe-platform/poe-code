@@ -276,6 +276,32 @@ async function* range(source: ByteSource, skip: number, count: number, seekable:
   if (skip && !seekable) throw new SeekError("Sorry, cannot seek.");
 }
 
+async function* stdinRange(context: CommandContext, skip: number, count: number, maxInputBytes: number): ByteSource {
+  const input = context.stdinInput;
+  if (!input) {
+    yield* range(sources(context, ["-"], maxInputBytes), skip, count, false);
+    return;
+  }
+  const source = (async function* (): ByteSource {
+    let remaining = skip + count;
+    let reads = 0;
+    while (remaining > 0) {
+      context.signal.throwIfAborted();
+      const maximum = Math.min(blockSize, remaining);
+      const result = await input.read(maximum, context.signal);
+      context.signal.throwIfAborted();
+      if (result.done) break;
+      const chunk = result.value;
+      if (!(chunk instanceof Uint8Array) || !chunk.length || chunk.length > maximum) throw new FsError("EIO", { syscall: "read" });
+      remaining -= chunk.length;
+      yield chunk;
+      if (++reads % 32 === 0) await yieldTurn(context.signal);
+    }
+  })();
+  const budget = new ByteInputBudget(maxInputBytes, context.inputBudget);
+  yield* range(budget.read(source, context.signal), skip, count, false);
+}
+
 async function* fileRange(context: CommandContext, path: string, skip: number, count: number, maxInputBytes: number): ByteSource {
   if (!skip && !count) return;
   const { fs, signal } = context;
@@ -658,18 +684,31 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
         await descriptor?.release().catch(error => { if (!failed) throw new OutputError(error); });
       }
     }
-    if (skip < 0) {
-      if (!files[0] || files[0] === "-") throw new UsageError("negative seek requires an input file");
-      const size = (await statFusePath(context.fs, pathOf(context, files[0]), { signal: context.signal })).size;
-      const target = size + BigInt(skip);
-      if (target > BigInt(Number.MAX_SAFE_INTEGER)) throw new SeekError("Sorry, cannot seek.");
+    const inputFile = files[0] && files[0] !== "-" ? files[0] : undefined;
+    const input = inputFile ? undefined : context.stdinInput;
+    const relativeSeek = parsed.values.get("s")?.at(-1)?.startsWith("+") === true;
+    let stdinSkip = skip;
+    if (input?.seek && parsed.flags.has("s") && (!relativeSeek || skip !== 0)) {
+      const base = relativeSeek ? BigInt(input.position) : skip < 0 ? input.stat?.size : 0n;
+      if (base === undefined) throw new SeekError("Sorry, cannot seek.");
+      const target = base + BigInt(skip);
+      if (target < 0n || target > BigInt(Number.MAX_SAFE_INTEGER)) throw new SeekError("Sorry, cannot seek.");
       skip = Number(target);
-      if (skip < 0) throw new SeekError("Sorry, cannot seek.");
+      context.signal.throwIfAborted();
+      await input.seek(skip, context.signal);
+      context.signal.throwIfAborted();
+      stdinSkip = 0;
+    } else if (skip < 0) {
+      if (!inputFile) throw new UsageError("negative seek requires an input file");
+      const size = relativeSeek ? 0n : (await statFusePath(context.fs, pathOf(context, inputFile), { signal: context.signal })).size;
+      const target = size + BigInt(skip);
+      if (target < 0n || target > BigInt(Number.MAX_SAFE_INTEGER)) throw new SeekError("Sorry, cannot seek.");
+      skip = Number(target);
     }
     let offset = addOffset(skip, displacement);
-    const source = files[0] && files[0] !== "-"
-      ? fileRange(context, pathOf(context, files[0]), skip, count, maxInputBytes)
-      : range(sources(context, files, maxInputBytes), skip, count, false);
+    const source = inputFile
+      ? fileRange(context, pathOf(context, inputFile), skip, count, maxInputBytes)
+      : stdinRange(context, stdinSkip, count, maxInputBytes);
     let any = false;
     let includeLength = 0;
     let includeRow = "";

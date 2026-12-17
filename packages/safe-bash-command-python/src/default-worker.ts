@@ -9,7 +9,7 @@ const { readFileSync } = require('node:fs');
 const { pathToFileURL } = require('node:url');
 
 (async () => {
-  const { WASI, Fd, File, OpenFile, ConsoleStdout, wasi: defs } = await import(pathToFileURL(start.shim).href);
+  const { WASI, Fd, ConsoleStdout, wasi: defs } = await import(pathToFileURL(start.shim).href);
   const control = new Int32Array(start.shared, 0, 3), payload = new Uint8Array(start.shared, 12);
   // Same binary/JSON reply protocol as createPythonWorkerRequest, with an
   // independent cancellation word that a subsequent request cannot clear.
@@ -156,6 +156,13 @@ const { pathToFileURL } = require('node:url');
     path_unlink_file(path) { request('rm', this.pathAt(path)); return 0; }
   }
 
+  class Stdin extends Fd {
+    fd_read(size) { return { ret: 0, data: size ? request('stdin', Math.min(size, start.maxTransferBytes)) : new Uint8Array() }; }
+    fd_fdstat_get() { return { ret: 0, fdstat: new defs.Fdstat(defs.FILETYPE_UNKNOWN, 0) }; }
+    fd_filestat_get() { return { ret: 0, filestat: new defs.Filestat(0n, defs.FILETYPE_UNKNOWN, 0n) }; }
+    fd_seek() { return { ret: defs.ERRNO_SPIPE, offset: 0n }; }
+  }
+
   const env = { ...start.env, PWD: start.cwd, PYTHONIOENCODING: start.env.PYTHONIOENCODING ?? 'utf-8' };
   // WASI libc starts in /; use CPython itself to enter the invocation directory.
   // Keep native startup flags, then execute the original command/module/source.
@@ -216,7 +223,7 @@ const { pathToFileURL } = require('node:url');
   ].join('\n');
   const argv = informational ? [start.command, ...start.args] : [start.command, ...native, '-c', bootstrap];
   const wasi = new WASI(argv, Object.entries(env).map(([key, value]) => key + '=' + value), [
-    new OpenFile(new File(start.stdin)),
+    new Stdin(),
     new ConsoleStdout(bytes => output('stdout', bytes)),
     new ConsoleStdout(bytes => output('stderr', bytes)),
     new CanonicalFd('/', true),

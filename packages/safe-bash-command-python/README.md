@@ -32,7 +32,7 @@ console.log(result.stdout);
 
 The default interpreter provides standard-library modules, ordinary virtual-file imports, and `unittest`, including `IsolatedAsyncioTestCase`. Its `asyncio` event loop supports computation, tasks, timers, and cancellation. It has no guest JavaScript bridge, host networking, subprocesses, native extension packages, or bundled third-party libraries. Socket operations, descriptor polling, and thread executors remain unavailable.
 
-Each invocation runs in a terminable worker with a 30-second active execution limit, a 256 MiB WebAssembly memory cap, a shared 1 MiB stdout/stderr limit, and a 32 MiB stdin limit. Trusted filesystem waits pause the active timer; output waits and guest sleeps remain charged. File writes and allocated growth each have a 32 MiB invocation budget. Files are accessed on demand rather than copying mounted repositories at startup. Mutations take effect as they execute and can survive cancellation.
+Each invocation runs in a terminable worker with a 30-second active execution limit, a 256 MiB WebAssembly memory cap, a shared 1 MiB stdout/stderr limit, and a 32 MiB stdin limit. Stdin is read on demand, so scripts can produce output before their input ends. Trusted filesystem and stdin waits pause the active timer; output waits and guest sleeps remain charged. File writes and allocated growth each have a 32 MiB invocation budget. Files are accessed on demand rather than copying mounted repositories at startup. Mutations take effect as they execute and can survive cancellation.
 
 ## Bring another runtime
 

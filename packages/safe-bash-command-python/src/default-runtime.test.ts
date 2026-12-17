@@ -212,7 +212,7 @@ test('shell character devices do not prevent ordinary Python execution', async (
 });
 
 test('default Python bounds stdin without bounding untouched filesystem entries', async () => {
-  const input = await fixture(['-c', 'pass'], { stdinIsDefault: false, stdin: toByteSource(new Uint8Array(32 * 1024 * 1024 + 1)) });
+  const input = await fixture(['-c', 'import sys; sys.stdin.buffer.read()'], { stdinIsDefault: false, stdin: toByteSource(new Uint8Array(32 * 1024 * 1024 + 1)) });
   assert.equal((await input.run()).exitCode, 1);
   const tree = await fixture(['-c', 'pass']);
   for (let index = 0; index < 4096; index++) await writeFuseFile(tree.fs, '/work/' + index, new Uint8Array());

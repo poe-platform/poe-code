@@ -205,3 +205,17 @@ This is the safe-bash virtual implementation; filesystem operations require back
 `);
   assert.equal(gnuInformationSync("paste", ["--version"]), "paste (safe-bash virtual implementation)\n");
 });
+
+test("realpath information recognizes its complete option set and unique prefixes", () => {
+ for (const option of ["--help", "--version"]) {
+  const expected = gnuInformationSync("realpath", [option]);
+  assert.ok(expected);
+  for (const preceding of [["-ELPq"], ["--logical"], ["--relative-t=/work"], ["--relative-b", "/work"]]) {
+   assert.equal(gnuInformationSync("realpath", [...preceding, option]), expected);
+  }
+  assert.equal(gnuInformationSync("realpath", [option.slice(0, -1)]), expected);
+  for (const preceding of [["--relative=/work"], ["--relative-to"], ["--"], ["--quiet=yes"]]) {
+   assert.equal(gnuInformationSync("realpath", [...preceding, option]), undefined);
+  }
+ }
+});

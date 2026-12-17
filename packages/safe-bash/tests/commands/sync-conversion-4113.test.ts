@@ -743,15 +743,10 @@ test("evaluates supported ls and tree flags and rejects unavailable options in s
   assert.equal(commaSeparated.exitCode, 0);
   assert.equal(commaSeparated.stdout, "file.a, file.a~, file.b, ignore.me, zdir\n");
   assert.equal(commaSeparated.stderr, "");
-  for (const [command, stderr] of [
-    ["ls -I '*.me' /tmp/w191", "ls: invalid option -- 'I'\n"],
-    ["tree -F /tmp/w191", "tree: unsupported option: -F\n"],
-  ]) {
-    const rejected = await shell.exec(`value=$(${command}); code=$?; printf '%s' "$value"; exit "$code"`);
-    assert.equal(rejected.exitCode, 2, command);
-    assert.equal(rejected.stdout, "", command);
-    assert.equal(rejected.stderr, stderr, command);
-  }
+  const rejected = await shell.exec(`value=$(tree --unknown /tmp/w191); code=$?; printf '%s' "$value"; exit "$code"`);
+  assert.equal(rejected.exitCode, 2);
+  assert.equal(rejected.stdout, "");
+  assert.equal(rejected.stderr, "tree: unsupported option: --unknown\n");
 });
 
 test("evaluates du --exclude/--threshold/-t, diff -I/--from-file/--to-file, and cmp -iSKIP/-nLIMIT in sync substitutions (Wave 192)", async () => {

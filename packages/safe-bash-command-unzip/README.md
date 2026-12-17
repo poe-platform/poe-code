@@ -34,7 +34,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Reads STORE, DEFLATE, shrink, implode, Deflate64, BZIP2, and LZMA members, including archives that mix compression methods.
+Reads STORE, DEFLATE, shrink, implode, Deflate64, BZIP2, and LZMA members, including archives that mix compression methods. Gaps and unused local records are accepted, including Python wheel layouts; referenced entries still undergo overlap, integrity and resource checks. Duplicate optional extra fields and stale Unicode checksums fall back to the original metadata.
 
 Quote archive filename patterns such as `unzip -q "deliveries/*.zip"` to process matching archives; directory components are literal. `UNZIP` (or `UNZIPOPT`) supplies default options. Override a default with a minus operator, for example `UNZIP=-qq unzip ---qt archive.zip` to restore test output.
 
@@ -47,5 +47,7 @@ Use `-a` to convert entries marked as text to Unix line endings, `-aa` to conver
 Invalid options return status 10, premature archive endings return 51, and unsupported compression or encryption returns 81. A member CRC failure returns 2 and processing continues with later members; extraction preserves an existing destination for the corrupt member. Resource and sandbox failures remain fatal.
 
 Extraction uses the supplied filesystem and its publication capabilities. Configure archive, entry and byte limits when accepting untrusted archives; paths and output policies are enforced by the archive engine.
+
+Unflagged FAT, HPFS and NTFS filenames use CP437; Unix/macOS names retain UTF-8 detection with a CP437 fallback. Explicit UTF-8 flags and Unicode path fields take precedence, independently of the host locale. Entry comments retain their original bytes, including when Unicode comment extra fields are present, matching Info-ZIP UnZip 6.0.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -170,7 +170,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             && (await extraction.operation(() => statFusePath(context.fs, context.cwd, { signal: context.signal }))).anonymousFiles === true) {
             scratch = createZipScratchFactory(scope, context.cwd);
           }
-          const profile = { ...(archiveInput.disks ? { disks: archiveInput.disks } : { prefix: true }),
+          const profile = { allowUnreferencedData: true, ...(archiveInput.disks ? { disks: archiveInput.disks } : { prefix: true }),
             grow: parsed.zipinfo && parsed.zipinfoFormat === "v",
             ...(parsed.unicode ? { unicode: parsed.unicode === 1 ? "escape" as const : "ignore" as const } : {}),
           };

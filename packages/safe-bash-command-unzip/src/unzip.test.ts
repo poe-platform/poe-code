@@ -1203,3 +1203,51 @@ for (const mode of ["-t", "-oq", "-p"]) test(`unzip ${mode} continues after a me
   }
   if (mode === "-p") assert.equal(result.stdout, "badgood");
 });
+
+for (const anonymousFiles of [false, true]) for (const layout of ["contiguous", "gap", "unused-middle", "unused-tail"]) test(`unzip accepts ${layout} records, anonymousFiles=${anonymousFiles}`, async () => {
+  const members = [{ name: "first", body: "one" }, { name: "unused", body: "old" }, { name: "last", body: "two" }];
+  let bytes = Buffer.from(zip(members));
+  if (layout !== "contiguous") {
+    const central = bytes.readUInt32LE(bytes.length - 6);
+    const removed = layout === "unused-tail" ? 2 : 1;
+    const start = central + members.slice(0, removed).reduce((size, member) => size + 46 + member.name.length, 0);
+    const length = 46 + members[removed]!.name.length;
+    if (layout === "gap") bytes.fill(0, 30 + 5 + 3, 30 + 5 + 3 + 30 + 6 + 3);
+    bytes = Buffer.concat([bytes.subarray(0, start), bytes.subarray(start + length)]);
+    bytes.writeUInt16LE(2, bytes.length - 14); bytes.writeUInt16LE(2, bytes.length - 12);
+    bytes.writeUInt32LE(bytes.length - 22 - central, bytes.length - 10);
+    members.splice(removed, 1);
+  }
+  const memory = await fixture();
+  await writeFuseFile(memory, "/work/sample.zip", bytes);
+  let scratch = 0;
+  const fs: FuseFileSystem = { ...memory,
+    async getattr(...args) { return { ...await memory.getattr(...args), anonymousFiles }; },
+    async lookup(...args) { const entry = await memory.lookup(...args); return { ...entry, attr: { ...entry.attr, anonymousFiles } }; },
+    async createAnonymous(...args) { scratch++; return memory.createAnonymous!(...args); },
+  };
+  assert.deepEqual(await run(fs, ["-Z1", "sample.zip"], "", { limits: { maxBufferedFileBytes: 1 } }), { exitCode: 0, stdout: members.map(member => member.name + "\n").join(""), stderr: "" });
+  assert.deepEqual(await run(fs, ["-p", "sample.zip", "first"], "", { limits: { maxBufferedFileBytes: 1 } }), { exitCode: 0, stdout: "one", stderr: "" });
+  assert.equal(scratch > 0, anonymousFiles);
+  assert.deepEqual(await run(fs, ["-qq", "sample.zip"]), { exitCode: 0, stdout: "", stderr: "" });
+  for (const member of members) assert.equal(Buffer.from(await readFuseFile(fs, "/work/" + member.name)).toString(), member.body);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["sample.zip", ...members.map(member => member.name)].sort());
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), new Uint8Array(bytes));
+  const bounded = await run(fs, ["-p", "sample.zip", "first"], "", { limits: { maxArchiveBytes: bytes.length - 1 } });
+  assert.equal(bounded.exitCode, 2); assert.equal(bounded.stdout, "");
+});
+
+// Info-ZIP 6.00 streams payload and exits successfully for these optional fields.
+for (const kind of ["duplicate", "stale-path", "stale-comment"]) test(`unzip falls back for ${kind} extra fields`, async () => {
+  const extra = kind === "duplicate" ? Buffer.from([0xfe, 0xca, 0, 0, 0xfe, 0xca, 0, 0]) : Buffer.alloc(13);
+  if (kind !== "duplicate") {
+    extra.writeUInt16LE(kind === "stale-path" ? 0x7075 : 0x6375);
+    extra.writeUInt16LE(9, 2); extra[4] = 1; extra.writeUInt32LE(1, 5); extra.write("evil", 9);
+  }
+  const fs = await fixture([{ name: "file", body: "payload", extra }]);
+  const result = await run(fs, ["-p", "sample.zip", "file"]);
+  assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "payload");
+  assert.deepEqual(await run(fs, ["-qq", "sample.zip"]), { exitCode: 0, stdout: "", stderr: "" });
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/file")).toString(), "payload");
+  await assert.rejects(statFusePath(fs, "/work/evil"));
+});

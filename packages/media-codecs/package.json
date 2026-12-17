@@ -10,6 +10,10 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "workerd": "./dist/index.js",
+      "worker": "./dist/index.js",
+      "browser": "./dist/index.js",
+      "bun": "./dist/index.bun.js",
       "import": "./dist/index.js"
     }
   },
@@ -23,7 +27,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc --emitDeclarationOnly && esbuild src/index.ts --bundle --minify --platform=browser --format=esm --target=es2022 --outfile=dist/index.js",
+    "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc --emitDeclarationOnly && node scripts/build-package.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",

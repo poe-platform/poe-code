@@ -40,5 +40,7 @@ const encoded = encodeOggAudio("vorbis", 44100, [leftPcm, rightPcm]);
 Decode real H.264 video and AAC/MP3/Vorbis/Opus/AMR-NB/AMR-WB audio, and encode AAC, MP3, AMR-NB/WB, Vorbis or Opus audio in memory, including in
 browser and Worker runtimes without Node, network access, or runtime WebAssembly
 compilation. The static JavaScript runtime initializes only when a codec is used.
+On Bun, the generated audio/decoder and x264 modules also load independently on
+first use, including in bundled and compiled applications. Codec calls remain synchronous.
 
 Native code and licenses are preserved in [vendor/NOTICE.md](vendor/NOTICE.md).

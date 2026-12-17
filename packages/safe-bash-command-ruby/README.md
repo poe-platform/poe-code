@@ -37,6 +37,8 @@ console.log(
 );
 ```
 
+Caller-provided `GEM_HOME` and `GEM_PATH` take precedence, including empty values. When omitted, they default to the selected library bundle and Ruby's bundled gems. Use `--disable-gems` (also via `RUBYOPT`) to disable automatic RubyGems loading; an explicit `-rrubygems` still loads it.
+
 Each invocation gets a fresh interpreter and gem state. Files persist in the caller's filesystem. The module also exports `createRubyCommand`, `createRubyCommands`, `RubyCommandsOptions`, `RubyLibrary`, and `RubyLimits`. Registration requires `replace: true` when replacing an existing command.
 
 ## Runtime boundaries

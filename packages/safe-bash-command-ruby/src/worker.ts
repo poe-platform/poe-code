@@ -31,10 +31,10 @@ try {
     directory.set(name, new File(bytes, { readonly: true }));
   }
   start.files.clear();
-  const env = { ...start.env, GEM_HOME: '/.ruby-libraries', GEM_PATH: '/.ruby-libraries:/usr/local/lib/ruby/gems/4.0.0' };
+  const env = { GEM_HOME: '/.ruby-libraries', GEM_PATH: '/.ruby-libraries:/usr/local/lib/ruby/gems/4.0.0', ...start.env };
   const runtimeFiles = await runtimeDirectory(new URL('./runtime/usr/local/lib/', import.meta.url));
   // WASI's process stubs can report success without executing anything.
-  runtimeFiles.set('safe_bash_processes.rb', new File(new TextEncoder().encode(`
+  runtimeFiles.set('safe_bash_startup.rb', new File(new TextEncoder().encode(`
 module Kernel
   [:system, :spawn, :exec, :\`].each do |name|
     define_method(name) { |*| raise NotImplementedError, "Safe Bash Ruby does not support subprocesses (#{name})" }
@@ -51,8 +51,11 @@ class << IO
     raise NotImplementedError, 'Safe Bash Ruby does not support subprocesses (popen)'
   end
 end
+# Ruby's Gem marker follows --disable-gems and RUBYOPT; the WASI build needs
+# its on-disk RubyGems implementation loaded when that marker is present.
+require 'rubygems' if defined?(Gem)
 `), { readonly: true }));
-  const runtime = createRubyWasi({ args: ['ruby', '-C', start.cwd, '-rrubygems', '-r/usr/local/lib/safe_bash_processes.rb', ...start.args],
+  const runtime = createRubyWasi({ args: ['ruby', '-C', start.cwd, '-r/usr/local/lib/safe_bash_startup.rb', ...start.args],
     env: Object.entries(env).map(([name, value]) => `${name}=${value}`),
     runtime: runtimeFiles, libraries,
     operations: start.operations, openFiles: start.openFiles,

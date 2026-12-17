@@ -38,7 +38,16 @@ for (const [name, pin] of Object.entries(catalog)) {
 for (const [name, pin] of Object.entries(catalog)) {
   const required = dependencies.get(name);
   const imports = required.map((dependency, index) => `import dependency${index} from './${dependency}.js';`).join('\n');
-  await writeFile(new URL(`${name}.js`, output), `${imports}\nexport default {${required.map((_, index) => `...dependency${index},`).join('')} ${JSON.stringify(name)}: async () => ({file: ${JSON.stringify(pin.file)}, bytes: Uint8Array.from(atob((await import('./sources/${name}.js')).bytes), character => character.charCodeAt(0))})};\n`);
+  await writeFile(new URL(`${name}.js`, output), `${imports}
+export default {${required.map((_, index) => `...dependency${index},`).join('')} ${JSON.stringify(name)}: async () => {
+  const { bytes: source } = await import('./sources/${name}.js');
+  if (typeof Uint8Array.fromBase64 === 'function') return {file: ${JSON.stringify(pin.file)}, bytes: Uint8Array.fromBase64(source)};
+  const binary = atob(source);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return {file: ${JSON.stringify(pin.file)}, bytes};
+}};
+`);
   await writeFile(new URL(`${name}.d.ts`, output), `declare const library: ${type};\nexport default library;\n`);
 }
 const selections = Object.keys(catalog).map(name => ({ name, exported: name.split('-').map((part, index) => index ? part[0].toUpperCase() + part.slice(1) : part).join('') }));

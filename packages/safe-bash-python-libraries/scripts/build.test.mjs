@@ -1,8 +1,47 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { pythonDocx, lxml, openpyxl, baseline } from '../dist/index.js';
+
+const pins = JSON.parse(await readFile(new URL('../wheels.json', import.meta.url), 'utf8'));
+
+for (const native of [true, false]) {
+  test(`wheel loaders preserve pinned bytes using the ${native ? 'native decoder' : 'fallback'}`, async t => {
+    const descriptor = Object.getOwnPropertyDescriptor(Uint8Array, 'fromBase64');
+    const decode = Uint8Array.fromBase64 ?? (source => new Uint8Array(Buffer.from(source, 'base64')));
+    let decoded = 0;
+    Object.defineProperty(Uint8Array, 'fromBase64', {
+      configurable: true,
+      value: native ? source => { decoded++; return decode(source); } : undefined,
+    });
+    t.after(() => {
+      if (descriptor) Object.defineProperty(Uint8Array, 'fromBase64', descriptor);
+      else delete Uint8Array.fromBase64;
+    });
+    t.mock.method(Uint8Array, 'from', () => assert.fail('Wheel decoding must not allocate through an iterable'));
+    const atob = t.mock.method(globalThis, 'atob');
+    const loaders = Object.assign({}, ...baseline);
+    for (const [name, pin] of Object.entries(pins)) {
+      const selection = (await import(`../dist/${name}.js`)).default;
+      assert.equal(selection[name], loaders[name]);
+      const asset = await selection[name]();
+      assert.equal(asset.file, pin.file);
+      assert.ok(asset.bytes instanceof Uint8Array);
+      assert.equal(createHash('sha256').update(asset.bytes).digest('hex'), pin.sha256);
+    }
+    const first = await loaders['typing-extensions']();
+    first.bytes.fill(0);
+    const second = await loaders['typing-extensions']();
+    assert.notEqual(first.bytes.buffer, second.bytes.buffer);
+    assert.equal(createHash('sha256').update(second.bytes).digest('hex'), pins['typing-extensions'].sha256);
+    const loads = Object.keys(pins).length + 2;
+    assert.equal(decoded, native ? loads : 0);
+    assert.equal(atob.mock.callCount(), native ? 0 : loads);
+  });
+}
 
 test('selections contain pinned wheels and share dependency loaders', async () => {
   assert.equal(pythonDocx.lxml, lxml.lxml);

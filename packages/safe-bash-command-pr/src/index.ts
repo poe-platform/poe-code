@@ -77,16 +77,19 @@ export function evalSyncPr(
       return `${year}-${month}-${day} ${time}`;
     };
     let totalOut = "";
-    let stdinUsed = false;
+    let stdin: Reader | undefined;
     for (const group of groups) {
       const formatter = new Formatter({ ...parsed }, lifecycle, group.length);
       const readers: Reader[] = [];
       for (const name of group) {
+        if (name === "-" && stdin) {
+          readers.push(stdin);
+          continue;
+        }
         let srcBytes: Uint8Array | undefined;
         if (name === "-") {
           if (inBytes === undefined) return undefined;
-          srcBytes = stdinUsed ? new Uint8Array(0) : inBytes;
-          stdinUsed = true;
+          srcBytes = inBytes;
         } else {
           if (parsed.extremities && (parsed.dateFormat === undefined || parsed.dateFormat.includes("%"))) return undefined;
           if (!readFileSync) return undefined;
@@ -96,6 +99,7 @@ export function evalSyncPr(
         prSyncDecoder.decode(srcBytes);
         const reader = new Reader(name, lifecycle);
         reader.initFromBytes(srcBytes);
+        if (name === "-") stdin = reader;
         readers.push(reader);
       }
       const title = parsed.header ?? (parsed.merge || readers[0]!.name === "-" ? "" : readers[0]!.name);

@@ -3,11 +3,13 @@ import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/d
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
 import { define } from "safe-bash-io-engine/internal";
 import { diagnostic, output } from "safe-bash-compression-engine/internal";
-import { planOperands } from "safe-bash-compression-engine/files";
+import { planOperands, verifyOperandDestinations } from "safe-bash-compression-engine/files";
 import { createOptionsParser, formats } from "safe-bash-compression-engine/options";
 import { runOperand } from "safe-bash-compression-engine/operand";
 import { DecodedBudget, type CompressionCommandOptions } from "safe-bash-compression-engine/stream";
 import { formatZstdListing, inspectZstd, type ZstdListing } from "./list.js";
+
+import { loadZstdDictionary, trainDictionary } from "./dictionary.js";
 
 export type { CompressionCommandOptions } from "safe-bash-compression-engine/stream";
 export interface ZstdLimits { readonly maxDecodedBytes: number; }
@@ -26,18 +28,25 @@ export function createZstdCommand(config: ZstdCommandsOptions = {}, name: typeof
   const command = define(name, async (context) => {
     const options = parseZstdOptions(name, context.args);
     if (options.help) {
-      await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-r, --recursive\n--filelist FILE\n--output-dir-flat DIR\n--output-dir-mirror DIR\n-o FILE (use - for stdout)\n-k, --keep\n-f, --force\n-t, --test\n-l, --list (frame and size information; named files only)\n--content-size, --no-content-size (include or omit known frame size)\n--stream-size=BYTES (pledged size for stdin)\n-1..-19, --best (level 9)\n--ultra enables levels 20..22\n--fast[=NUM] selects faster compression (default acceleration: 1)\n-q, --quiet (repeat to suppress errors)\nDefault compression level: ${options.level}.\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
+      await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-r, --recursive\n--filelist FILE\n--output-dir-flat DIR\n--output-dir-mirror DIR\n-o FILE (use - for stdout)\n-D FILE (compression/decompression dictionary)\n--patch-from=FILE (reference file for a patch)\n--train [--maxdict=BYTES] [--dictID=ID] (write dictionary, or -o FILE)\n-k, --keep\n-f, --force\n-t, --test\n-l, --list (frame and size information; named files only)\n--content-size, --no-content-size (include or omit known frame size)\n--stream-size=BYTES (pledged size for stdin)\n-1..-19, --best (level 9)\n--ultra enables levels 20..22\n--fast[=NUM] selects faster compression (default acceleration: 1)\n-q, --quiet (repeat to suppress errors)\nDefault compression level: ${options.level}.\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
       return { exitCode: 0 };
     }
     if (options.zstdLevelWarning && !options.quiet) await writeDiagnostic(context.stderr, options.zstdLevelWarning, context.signal);
     let plans: Awaited<ReturnType<typeof planOperands>> = [];
+    let dictionaryPlans: typeof plans = [];
     try {
     let planningFailed = false;
     try {
+      if (options.zstdTrain) {
+        await trainDictionary(context, options);
+        return { exitCode: 0 };
+      }
+      dictionaryPlans = await loadZstdDictionary(context, options);
       plans = await planOperands(context, options, async error => {
         planningFailed = true;
         if (options.quiet < 2) await diagnostic(context, error);
       });
+      await verifyOperandDestinations(context, [...plans, ...dictionaryPlans]);
     }
     catch (error) {
       context.signal.throwIfAborted();
@@ -101,7 +110,7 @@ export function createZstdCommand(config: ZstdCommandsOptions = {}, name: typeof
       await writeDiagnostic(context.stderr, `${testedFiles} files decompressed :   ${testedBytes} bytes total \n`, context.signal);
     }
     return { exitCode };
-    } finally { await Promise.all(plans.map(plan => plan.release())); }
+    } finally { await Promise.all([...plans, ...dictionaryPlans].map(plan => plan.release())); }
   });
   // Normalize the command handler's sync-or-async result for the budget lifetime.
   return { ...command, runtimeIdentity: commandRuntimeIdentity, execute: withInputByteBudget(async context => command.execute(context)) };

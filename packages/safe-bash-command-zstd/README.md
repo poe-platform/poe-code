@@ -17,6 +17,10 @@ flowchart LR
 | Check integrity    | `zstd -t data.txt.zst` |
 | Compress a directory | `zstd -r data --output-dir-mirror=compressed` |
 | Read a list of paths | `zstd --filelist=files.txt --output-dir-flat=compressed` |
+| Use a dictionary   | `zstd -D dictionary -dc data.zst` |
+| Train a dictionary | `zstd --train samples/* -o dictionary` |
+| Create a patch     | `zstd --patch-from=old new -o patch.zst` |
+| Apply a patch      | `zstd -d --patch-from=old patch.zst -o new` |
 
 ## Use in Safe Bash
 
@@ -32,7 +36,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Registers `zstd`, `unzstd`, and `zstdcat`. Choose levels `-1` through `-19`, enable `-20` through `-22` with `--ultra`, or use `--fast[=NUM]` for faster compression. The codec also supports the documented frame/window controls. Named files include their uncompressed size in the frame by default. Use `--no-content-size` to omit it or `--content-size` to enable it again; `--stream-size=BYTES` pledges the size of stdin. Files are retained by default; `--rm` removes the compressed source after decompression. Decoded-byte limits are opt-in.
+Registers `zstd`, `unzstd`, and `zstdcat`. Choose levels `-1` through `-19`, enable `-20` through `-22` with `--ultra`, or use `--fast[=NUM]` for faster compression. The codec also supports the documented frame/window controls. Named files include their uncompressed size in the frame by default. Use `--no-content-size` to omit it or `--content-size` to enable it again; `--stream-size=BYTES` pledges the size of stdin. Files are retained by default; `--rm` removes the compressed source after decompression. Decoded-byte limits are opt-in. Dictionary and patch-base files are limited to 32 MiB. Training accepts up to 65536 named samples totaling 32 MiB, writes `dictionary` by default, and supports `--maxdict` (bytes) and `--dictID`. It preserves samples and requires `-f` to replace an existing output.
 
 `--filelist` reads one path per line, relative to the shell’s current directory; repeat it to read multiple lists. `--output-dir-flat` requires an existing directory. `--output-dir-mirror` creates directories and preserves input hierarchy, rejecting paths containing `..`. Recursive traversal skips symlinks. Batch outputs retain the sandbox’s collision protection: overlapping sources or duplicate destinations fail before file publication, including with `-f`.
 

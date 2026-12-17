@@ -153,3 +153,29 @@ it.each([["synth", "0.1", "pinknoise"], ["stat"], ["stats"]])(
     expect(result.stderr).toContain("work limit exceeded");
   }
 );
+
+// SoX 14.4.2 src/fade.c fade_gain: gains at 0, 1/4, 1/2, 3/4 and 1.
+// Logarithmic fades span -100 dB to 0 dB; the default shape is logarithmic.
+it.each([
+  { shape: "t", gains: [0, 0.25, 0.5, 0.75, 1] },
+  { shape: "l", gains: [0.00001, 0.000177827941, 0.00316227766, 0.056234132519, 1] },
+  { shape: "p", gains: [0, 0.4375, 0.75, 0.9375, 1] },
+  { shape: "q", gains: [0, 0.382683432365, 0.707106781187, 0.923879532511, 1] },
+  { shape: "h", gains: [0, 0.146446609407, 0.5, 0.853553390593, 1] },
+  { shape: "", gains: [0.00001, 0.000177827941, 0.00316227766, 0.056234132519, 1] }
+])("matches SoX fade gains for shape '$shape'", async ({ shape, gains }) => {
+  const result = await run(["fade", ...(shape ? [shape] : []), "4s", "12s", "4s"]);
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toHaveLength(0);
+  expect(result.stderr).toBe("");
+  const pcm = decodePcm(result.bytes);
+  expect(pcm.sampleRate).toBe(8000);
+  expect(pcm.channels).toHaveLength(1);
+  const channel = pcm.channels[0]!;
+  expect(channel).toHaveLength(12);
+  for (let index = 0; index <= 4; index++)
+    expect(channel[index]).toBeCloseTo(0.25 * gains[index]!, 4);
+  expect(channel[7]).toBeCloseTo(0.25, 4);
+  for (let index = 8; index < 12; index++)
+    expect(channel[index]).toBeCloseTo(0.25 * gains[12 - index]!, 4);
+});

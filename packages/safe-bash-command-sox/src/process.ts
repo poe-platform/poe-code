@@ -201,8 +201,8 @@ export function processAudio(
           : shape === "h"
             ? (1 - Math.cos(v * Math.PI)) / 2
             : shape === "p"
-              ? Math.log10(1 + 9 * v)
-              : shape === "t"
+              ? 1 - (1 - v) ** 2
+              : shape === "l"
                 ? 10 ** (5 * (v - 1))
                 : v;
       pcm = {
@@ -212,7 +212,7 @@ export function processAudio(
             (value, index) =>
               value *
               curve(Math.min(1, lead ? index / lead : 1)) *
-              curve(Math.min(1, trail ? (length - 1 - index) / trail : 1))
+              curve(Math.min(1, trail ? (length - index) / trail : 1))
           )
         )
       };

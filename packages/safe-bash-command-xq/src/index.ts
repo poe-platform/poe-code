@@ -24,6 +24,7 @@ async function executeXq(
 ): Promise<{ exitCode: number }> {
   const budget = new XmlBudget(limits, context.signal, yieldTurn);
   let active: StoredXmlDocument | undefined;
+  let activeItems: ReturnType<typeof StoredXmlDocument.parseItems> | undefined;
   let completed = false, executionStarted = false;
   let conversionFailure: XmlQueryError | undefined;
   try {
@@ -50,14 +51,16 @@ async function executeXq(
 xq: XML processor using jq filters. Read XML from files or standard input
 and write the selected values as JSON.
 
-  -h, --help            Show this help
-      --version         Show the xq frontend compatibility version
-  -r, --raw-output      Write strings without JSON quotes
-  -c, --compact-output  Write compact JSON
-  -s, --slurp           Collect input documents into an array
-  -x, --xml-output      Write the filtered result as XML
-      --xml-root NAME   Wrap XML output in a named element
-  -i, --in-place        Update input files atomically (requires -x)
+  -h, --help                  Show this help
+      --version               Show the xq frontend compatibility version
+  -r, --raw-output            Write strings without JSON quotes
+  -c, --compact-output        Write compact JSON
+  -s, --slurp                 Collect input documents into an array
+      --xml-force-list NAME   Always use arrays for NAME (repeatable)
+      --xml-item-depth N      Emit items at depth N (0: whole document)
+  -x, --xml-output            Write the filtered result as XML
+      --xml-root NAME         Wrap XML output in a named element
+  -i, --in-place              Update input files atomically (requires -x)
 
 Attributes become @name; text alongside child elements becomes #text.
 Example: xq -r '.root.name' document.xml
@@ -90,11 +93,29 @@ Example: xq -r '.root.name' document.xml
       try {
         if (active) await active.close();
         const source = readXmlChunks({ ...context, stdin: bytes }, undefined, budget, runtime);
+        if (options.itemDepth > 0) {
+          const items = StoredXmlDocument.parseItems(source, context, budget, options.itemDepth);
+          activeItems = items;
+          // Read the first item here so jq can still identify unreadable file operands.
+          let item = await items.next();
+          return (async function* () {
+            try {
+              while (!item.done) {
+                yield* storedXmlToJson(item.value.document, budget, options.forceList, item.value.reference);
+                item = await items.next();
+              }
+            } catch (error) { conversionError(error); }
+            finally {
+              await items.return(undefined as never);
+              if (activeItems === items) activeItems = undefined;
+            }
+          })();
+        }
         const document = await StoredXmlDocument.parse(source, context, budget);
         active = document;
         return (async function* () {
           let converted = false;
-          try { yield* storedXmlToJson(document, budget); converted = true; }
+          try { yield* storedXmlToJson(document, budget, options.forceList); converted = true; }
           catch (error) { conversionError(error); }
           finally {
             try { await document.close().catch(error => { if (converted) throw error; }); }
@@ -131,7 +152,10 @@ Example: xq -r '.root.name' document.xml
       context.signal
     );
     return { exitCode: error.status };
-  } finally { if (active) await active.close().catch(error => { if (completed) throw error; }); }
+  } finally {
+    try { if (activeItems) await activeItems.return(undefined as never).catch(error => { if (completed) throw error; }); }
+    finally { if (active) await active.close().catch(error => { if (completed) throw error; }); }
+  }
 }
 import type { VirtualShellPlugin } from "safe-bash-contracts";
 export type { XmlCommandsOptions as XqCommandsOptions, XmlQueryLimits as XqLimits } from "safe-bash-xml-engine/limits";

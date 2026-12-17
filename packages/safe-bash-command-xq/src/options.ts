@@ -1,7 +1,8 @@
 import { XmlQueryError } from "safe-bash-xml-engine/limits";
 
 export function xqOptions(args: readonly string[]) {
-  const jq: string[] = [], files: number[] = [];
+  const jq: string[] = [], files: number[] = [], forceList: string[] = [];
+  let itemDepth = 0;
   let xml = false, inPlace = false, root: string | undefined;
   let ended = false, filter = false, positionalArgs = false;
   let information: "help" | "version" | undefined;
@@ -17,6 +18,21 @@ export function xqOptions(args: readonly string[]) {
     if (!ended && (argument === "--xml-root" || argument.startsWith("--xml-root="))) {
       root = argument === "--xml-root" ? args[++index] : argument.slice("--xml-root=".length);
       if (!root) throw new XmlQueryError("--xml-root requires an element name", 2);
+      continue;
+    }
+    if (!ended && (argument === "--xml-force-list" || argument.startsWith("--xml-force-list=")
+      || argument === "--xml-item-depth" || argument.startsWith("--xml-item-depth="))) {
+      const equals = argument.indexOf("=");
+      const option = equals < 0 ? argument : argument.slice(0, equals);
+      const value = equals < 0 ? args[++index] : argument.slice(equals + 1);
+      if (value === undefined) throw new XmlQueryError(`${option} requires an operand`, 2);
+      if (option === "--xml-force-list") forceList.push(value);
+      else {
+        const digits = value.startsWith("+") ? value.slice(1) : value;
+        if (!digits || [...digits].some(character => character < "0" || character > "9") || !Number.isSafeInteger(Number(value)))
+          throw new XmlQueryError("--xml-item-depth requires a non-negative integer", 2);
+        itemDepth = Number(value);
+      }
       continue;
     }
     const first = argument[1] ?? "";
@@ -61,5 +77,5 @@ export function xqOptions(args: readonly string[]) {
     jq.unshift("-M");
     for (let index = 0; index < files.length; index++) files[index]!++;
   }
-  return { jq, files, xml, inPlace, root, information };
+  return { jq, files, xml, inPlace, root, information, forceList, itemDepth };
 }

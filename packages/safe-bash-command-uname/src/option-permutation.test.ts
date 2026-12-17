@@ -52,7 +52,7 @@ test("uname retains the first operand error after parsing ordinary options", asy
     assert.deepEqual(await runUname(args), {
       exitCode: 1,
       stdout: "",
-      stderr: `uname: extra operand '${args.find(arg => arg !== "-s")}'\n`,
+      stderr: `uname: extra operand '${args.find(arg => arg !== "-s")}'\nTry 'uname --help' for more information.\n`,
     });
   }
 });

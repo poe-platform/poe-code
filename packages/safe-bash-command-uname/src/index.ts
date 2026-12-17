@@ -70,6 +70,11 @@ Reports the Sandbox VFS-ish/GNU virtual platform identity.
   -o, --operating-system   print the operating system
       --help               display this help and exit
       --version            output version information and exit
+
+GNU coreutils online help: <https://www.gnu.org/software/coreutils/>
+Report any translation bugs to <https://translationproject.org/team/>
+Full documentation <https://www.gnu.org/software/coreutils/uname>
+or available locally via: info '(coreutils) uname invocation'
 `;
 
 const VERSION_TEXT = `uname (Sandbox VFS-ish/GNU coreutils) 9.7
@@ -112,14 +117,20 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
           continue;
         }
         if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
-          const matches = Object.hasOwn(LONG_OPTIONS, arg)
-            ? [arg]
-            : Object.keys(LONG_OPTIONS).filter(option => option.startsWith(arg));
+          const equals = arg.indexOf("=");
+          const name = equals === -1 ? arg : arg.slice(0, equals);
+          const matches = Object.hasOwn(LONG_OPTIONS, name)
+            ? [name]
+            : Object.keys(LONG_OPTIONS).filter(option => name.length > 2 && option.startsWith(name));
           if (matches.length !== 1) {
             const message = matches.length === 0
               ? `unrecognized option '${arg}'`
               : `option '${arg}' is ambiguous; possibilities: ${matches.map(option => `'${option}'`).join(" ")}`;
-            await writeText(context.stderr, `uname: ${message}\n`);
+            await writeText(context.stderr, `uname: ${message}\nTry 'uname --help' for more information.\n`);
+            return { exitCode: 1 };
+          }
+          if (equals !== -1) {
+            await writeText(context.stderr, `uname: option '${matches[0]}' doesn't allow an argument\nTry 'uname --help' for more information.\n`);
             return { exitCode: 1 };
           }
           arg = LONG_OPTIONS[matches[0]!]!;
@@ -164,7 +175,7 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
                 flagO = true;
                 break;
               default:
-                await writeText(context.stderr, `uname: invalid option -- '${ch}'\n`);
+                await writeText(context.stderr, `uname: invalid option -- '${ch}'\nTry 'uname --help' for more information.\n`);
                 return { exitCode: 1 };
             }
           }
@@ -175,7 +186,7 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
       }
 
       if (firstOperand !== undefined) {
-        await writeText(context.stderr, `uname: extra operand '${firstOperand}'\n`);
+        await writeText(context.stderr, `uname: extra operand '${firstOperand}'\nTry 'uname --help' for more information.\n`);
         return { exitCode: 1 };
       }
 

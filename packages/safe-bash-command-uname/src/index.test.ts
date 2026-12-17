@@ -107,12 +107,55 @@ test("uname resolves unique long options and preserves exact and short flags", a
 test("uname distinguishes ambiguous, unknown, and operand arguments", async () => {
   assert.deepEqual(await runUname(["--ker"]), {
     exitCode: 1, stdout: "",
-    stderr: "uname: option '--ker' is ambiguous; possibilities: '--kernel-name' '--kernel-release' '--kernel-version'\n",
+    stderr: "uname: option '--ker' is ambiguous; possibilities: '--kernel-name' '--kernel-release' '--kernel-version'\nTry 'uname --help' for more information.\n",
   });
   assert.deepEqual(await runUname(["--missing"]), {
-    exitCode: 1, stdout: "", stderr: "uname: unrecognized option '--missing'\n",
+    exitCode: 1, stdout: "", stderr: "uname: unrecognized option '--missing'\nTry 'uname --help' for more information.\n",
   });
   assert.deepEqual(await runUname(["--", "--mach"]), {
-    exitCode: 1, stdout: "", stderr: "uname: extra operand '--mach'\n",
+    exitCode: 1, stdout: "", stderr: "uname: extra operand '--mach'\nTry 'uname --help' for more information.\n",
   });
+});
+
+// Recorded GNU coreutils 9.7 diagnostics; sandbox identity stays intentional.
+test("uname rejects arguments to recognized long options", async () => {
+  for (const [option, name] of [
+    ["--machine=x", "--machine"], ["--mach=", "--machine"],
+    ["--help=x", "--help"], ["--v=x", "--version"],
+    ["--all=x=y", "--all"], ["--sysname=x", "--sysname"],
+  ]) {
+    assert.deepEqual(await runUname([option!]), {
+      exitCode: 1, stdout: "",
+      stderr: `uname: option '${name}' doesn't allow an argument\nTry 'uname --help' for more information.\n`,
+    });
+  }
+});
+
+test("uname appends the help hint to invalid option and operand diagnostics", async () => {
+  for (const [args, message] of [
+    [["-z"], "invalid option -- 'z'"],
+    [["--missing=x"], "unrecognized option '--missing=x'"],
+    [["--=x"], "unrecognized option '--=x'"],
+    [["--ker=x"], "option '--ker=x' is ambiguous; possibilities: '--kernel-name' '--kernel-release' '--kernel-version'"],
+    [["--", "--machine=x"], "extra operand '--machine=x'"],
+  ] as const) {
+    assert.deepEqual(await runUname([...args]), {
+      exitCode: 1, stdout: "",
+      stderr: `uname: ${message}\nTry 'uname --help' for more information.\n`,
+    });
+  }
+});
+
+test("uname help includes GNU ancillary documentation and virtual platform identity", async () => {
+  const result = await runUname(["--help"]);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  assert.ok(result.stdout.startsWith("Usage: uname [OPTION]...\n"));
+  assert.ok(result.stdout.includes("Reports the Sandbox VFS-ish/GNU virtual platform identity.\n"));
+  assert.ok(result.stdout.endsWith(
+    "\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\n" +
+    "Report any translation bugs to <https://translationproject.org/team/>\n" +
+    "Full documentation <https://www.gnu.org/software/coreutils/uname>\n" +
+    "or available locally via: info '(coreutils) uname invocation'\n"
+  ));
 });

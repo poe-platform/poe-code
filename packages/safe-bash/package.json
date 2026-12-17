@@ -2634,7 +2634,7 @@
           "portable": true
         },
         "safe-bash-command-mcp": {
-          "version": "0.0.26",
+          "version": "0.0.35",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
@@ -2642,7 +2642,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
             "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.13",
             "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",
-            "toolcraft-schema": "https://registry.npmjs.org/toolcraft-schema/-/toolcraft-schema-1.0.14.tgz"
+            "toolcraft-schema": "https://registry.npmjs.org/toolcraft-schema/-/toolcraft-schema-1.0.15.tgz"
           },
           "portable": true,
           "devDependencies": {
@@ -5294,7 +5294,7 @@
     "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.43",
     "safe-bash-command-caller": "npm:@poe-platform/safe-bash-command-caller@0.0.24",
     "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.20",
-    "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.26",
+    "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.35",
     "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.40",
     "safe-bash-command-more": "npm:@poe-platform/safe-bash-command-more@0.0.18",
     "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.35",

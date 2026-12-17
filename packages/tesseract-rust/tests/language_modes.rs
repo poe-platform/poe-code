@@ -151,3 +151,34 @@ fn orientation_and_layout_keep_output_and_cancellation_limits() {
         );
     }
 }
+
+#[test]
+fn orientation_budget_counts_api_text_and_the_osd_artifact_together() {
+    let mut options = Options {
+        model: Model {
+            language: "osd",
+            data: poe_tesseract::OSD,
+        },
+        psm: 0,
+        ..Options::default()
+    };
+    let image = include_bytes!("fixtures/orientation.png");
+    let result = recognize(image, &options).unwrap();
+    let total = result.text.len()
+        + result.tsv.len()
+        + result.hocr.len()
+        + result.diagnostics.len()
+        + result
+            .artifacts
+            .iter()
+            .map(|item| item.data.len())
+            .sum::<usize>();
+    options.limits.max_output_bytes = total - 1;
+    assert!(
+        recognize(image, &options)
+            .unwrap_err()
+            .contains("output byte")
+    );
+    options.limits.max_output_bytes = total;
+    assert!(recognize(image, &options).is_ok());
+}

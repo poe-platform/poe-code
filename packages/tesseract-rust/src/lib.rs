@@ -241,7 +241,11 @@ pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, Str
     let mut pixels_left = options.limits.max_pixels - width as usize * height as usize;
     let mut result = Recognition {
         text: String::new(),
-        tsv: "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n".into(),
+        tsv: if matches!(options.psm, 0 | 2) {
+            String::new()
+        } else {
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n".into()
+        },
         hocr: String::new(),
         width,
         height,
@@ -264,9 +268,13 @@ pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, Str
                 .to_string_lossy()
                 .into_owned();
             unsafe { TessDeleteText(ptr) };
-            if result.text.len() + result.diagnostics.len() + text.len()
-                > options.limits.max_output_bytes
-            {
+            let retained = result.text.len() + result.diagnostics.len() + text.len();
+            let total = if options.psm == 0 {
+                retained.saturating_mul(2)
+            } else {
+                retained
+            };
+            if total > options.limits.max_output_bytes {
                 return Err("OCR output byte limit exceeded".into());
             }
             remaining_time(options, started)?;

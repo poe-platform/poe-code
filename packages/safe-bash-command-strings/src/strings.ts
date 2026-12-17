@@ -63,45 +63,48 @@ export function createStringsWithSettings(limits: StreamInspectionLimits): Comma
         characters++;
       };
       const single = async (byte: number, position: number) => {
-        if (unicode !== "default" && byte >= 128) {
-          if (!utf8.length) {
-            utf8Width = byte >= 0xc0 && byte < 0xe0 ? 2 : byte >= 0xe0 && byte < 0xf0 ? 3 : byte >= 0xf0 && byte < 0xf8 ? 4 : 0;
-            if (!utf8Width) { await flush(); return; }
-          } else if (byte < 0x80 || byte >= 0xc0) {
-            utf8.length = 0;
-            await flush();
-            await single(byte, position);
-            return;
-          }
-          utf8.push(byte);
-          if (utf8.length < utf8Width) return;
-          if (unicode === "invalid") await flush();
-          else if (unicode === "locale") append(utf8, position - utf8.length + 1);
-          else {
-            let text: string;
-            if (unicode === "hex") text = `<0x${utf8.map(value => value.toString(16).padStart(2, "0")).join("")}>`;
-            else {
-              // GNU strings 2.44 retains its historical four-byte escape calculation.
-              let code = utf8[0]! & (utf8Width === 2 ? 31 : 15);
-              for (const continuation of utf8.slice(1)) code = code * 64 + (continuation & 63);
-              if (utf8Width === 4) code = ((utf8[0]! & 7) << 18) | ((utf8[1]! & 63) << 14) | ((utf8[2]! & 63) << 6) | (utf8[3]! & 63);
-              text = `\\u${code.toString(16).padStart(utf8Width === 4 ? 6 : 4, "0")}`;
-            }
-            append([...new TextEncoder().encode(text)], position - utf8.length + 1);
-          }
+        if (!utf8.length) {
+          utf8Width = byte >= 0xc0 && byte < 0xe0 ? 2 : byte >= 0xe0 && byte < 0xf0 ? 3 : byte >= 0xf0 && byte < 0xf8 ? 4 : 0;
+          if (!utf8Width) { await flush(); return; }
+        } else if (byte < 0x80 || byte >= 0xc0) {
           utf8.length = 0;
+          await flush();
+          await single(byte, position);
           return;
         }
-        if (utf8.length) { utf8.length = 0; await flush(); }
-        if (byte === 9 || byte >= 32 && (byte <= 126 || encoding === "S" && byte >= 128) || parsed.flags.has("w") && byte >= 10 && byte <= 13) append([byte], position);
-        else await flush();
+        utf8.push(byte);
+        if (utf8.length < utf8Width) return;
+        if (unicode === "invalid") await flush();
+        else if (unicode === "locale") append(utf8, position - utf8.length + 1);
+        else {
+          let text: string;
+          if (unicode === "hex") text = `<0x${utf8.map(value => value.toString(16).padStart(2, "0")).join("")}>`;
+          else {
+            // GNU strings 2.44 retains its historical four-byte escape calculation.
+            let code = utf8[0]! & (utf8Width === 2 ? 31 : 15);
+            for (const continuation of utf8.slice(1)) code = code * 64 + (continuation & 63);
+            if (utf8Width === 4) code = ((utf8[0]! & 7) << 18) | ((utf8[1]! & 63) << 14) | ((utf8[2]! & 63) << 6) | (utf8[3]! & 63);
+            text = `\\u${code.toString(16).padStart(utf8Width === 4 ? 6 : 4, "0")}`;
+          }
+          append([...new TextEncoder().encode(text)], position - utf8.length + 1);
+        }
+        utf8.length = 0;
       };
       for await (const chunk of source) {
         for (const byte of chunk) {
           const s = session.step();
           if (s) await s;
-          if (width === 1) await single(byte, offset);
-          else {
+          if (width === 1) {
+            if (unicode !== "default" && byte >= 128) await single(byte, offset);
+            else {
+              if (utf8.length) { utf8.length = 0; await flush(); }
+              if (byte === 9 || byte >= 32 && (byte <= 126 || encoding === "S" && byte >= 128) || parsed.flags.has("w") && byte >= 10 && byte <= 13) {
+                if (!characters) start = regionOffset + offset;
+                record.push(byte);
+                characters++;
+              } else if (characters) await flush();
+            }
+          } else {
             unit.push(byte);
             if (unit.length === width) {
               const little = encoding === "l" || encoding === "L";

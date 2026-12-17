@@ -100,7 +100,7 @@ test('Zstd no-asyncio disables input read-ahead', async () => {
   assert.equal(firstWrites[0], firstWrites[1]! + 1);
 });
 test('Zstd compression controls reach the generated codec', async () => {
-  let parameters: number[] | undefined;
+  let parameters: (number | undefined)[] | undefined;
   const codec = await createCodec({ format: 'zstd', decompress: false, level: 3,
     zstd: { check: false, literals: 2, row: 1, window: 20, streamSize: 0x100000001, sizeHint: 1234 },
   }, new AbortController().signal, wasi => {
@@ -109,7 +109,7 @@ test('Zstd compression controls reach the generated codec', async () => {
     module.bridge_zstd_config = (...args) => { parameters = args; return configure(...args); };
     return module;
   });
-  try { assert.deepEqual(parameters, [0, 2, 1, 20, 1, 1, 1, 1234]); }
+  try { assert.deepEqual(parameters, [0, 2, 1, 20, 1, 1, 1, 1234, 0]); }
   finally { codec.close(); }
 });
 test('Zstd compressed suffix exclusions match the native case-sensitive set', async () => {
@@ -165,4 +165,40 @@ test('Zstd forced decoding rejects damaged compressed suffixes and test mode rej
   const tested = await run('zstd', ['-ft', '--pass-through'], chunks(encoded.stdout, Buffer.from('extra')));
   assert.equal(tested.exitCode, 1);
   assert.equal(tested.stdout.length, 0);
+});
+
+test('Zstd decoder memory controls reject oversized frames without publishing files', async () => {
+  const bytes = Buffer.from('abcdefgh'.repeat(512));
+  const encoded = await run('zstd', ['-c', '--zstd=wlog=11,hlog=10,strat=1'], chunks(bytes));
+  assert.equal(encoded.exitCode, 0, encoded.stderr);
+  for (const command of ['zstd', 'unzstd', 'zstdcat']) {
+    const decoded = await run(command, ['-dc', '-M2KiB'], chunks(encoded.stdout));
+    assert.equal(decoded.exitCode, 0, decoded.stderr);
+    assert.deepEqual(decoded.stdout, bytes);
+    const rejected = await run(command, ['-dc', '--memory=2047'], chunks(encoded.stdout));
+    assert.equal(rejected.exitCode, 1);
+    assert.equal(rejected.stdout.length, 0);
+    assert.ok(rejected.stderr.length > 0);
+  }
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input.zst', encoded.stdout);
+  const rejected = await run('unzstd', ['--rm', '-M1K', '/input.zst'], chunks(), { fs });
+  assert.equal(rejected.exitCode, 1);
+  await assert.rejects(readFuseFile(fs, '/input'));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, '/input.zst')), encoded.stdout);
+});
+
+test('Zstd binary size suffixes work through the command and malformed controls produce no output', async () => {
+  const bytes = Buffer.alloc(1024, 97);
+  const encoded = await run('zstd', ['-c', '--stream-size=1K', '--size-hint=1KiB'], chunks(bytes));
+  assert.equal(encoded.exitCode, 0, encoded.stderr);
+  const decoded = await run('unzstd', ['-c'], chunks(encoded.stdout));
+  assert.equal(decoded.exitCode, 0, decoded.stderr);
+  assert.deepEqual(decoded.stdout, bytes);
+  for (const flag of ['--memory=-1', '--memory=4096M', '--zstd=wlog=oops', '--zstd=unknown=1', '--adapt=min=1,max=3']) {
+    const result = await run('zstd', ['-c', flag], chunks(bytes));
+    assert.equal(result.exitCode, 2, flag);
+    assert.equal(result.stdout.length, 0, flag);
+    assert.ok(result.stderr.length > 0, flag);
+  }
 });

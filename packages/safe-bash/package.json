@@ -237,17 +237,19 @@
           "portable": true
         },
         "safe-bash-command-xan": {
-          "version": "0.0.16",
+          "version": "0.0.19",
           "dependencies": {
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
             "safe-bash-command-column": "npm:@poe-platform/safe-bash-command-column@0.0.15",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.48"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.48",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.53"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
             "safe-bash-command-column": "npm:@poe-platform/safe-bash-command-column@0.0.15",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.48"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.48",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.53"
           },
           "portable": true
         },
@@ -5220,7 +5222,7 @@
     "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.59",
     "safe-bash-command-truncate": "npm:@poe-platform/safe-bash-command-truncate@0.0.24",
     "safe-bash-command-base64": "npm:@poe-platform/safe-bash-command-base64@0.0.17",
-    "safe-bash-command-xan": "npm:@poe-platform/safe-bash-command-xan@0.0.16",
+    "safe-bash-command-xan": "npm:@poe-platform/safe-bash-command-xan@0.0.19",
     "safe-bash-command-fmt": "npm:@poe-platform/safe-bash-command-fmt@0.0.20",
     "safe-bash-command-csplit": "npm:@poe-platform/safe-bash-command-csplit@0.0.34",
     "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.19",

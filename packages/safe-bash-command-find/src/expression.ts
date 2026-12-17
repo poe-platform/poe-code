@@ -105,8 +105,9 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         if (operand === undefined) throw new UsageError(`${token} requires an argument`);
         const field = timeFields[token === "-anewer" ? "a" : token === "-cnewer" ? "c" : token[6] ?? "m"]!;
         if (token[7] === "t") {
-          const timestamp = touchTimes(operand, undefined, context.env.TZ ?? "UTC", { atimeMs: startedAt, mtimeMs: startedAt }).mtimeMs;
-          return entry => entry.stat![field] !== undefined && entry.stat![field]! > BigInt(Math.trunc(timestamp)) * 1_000_000n + BigInt(Math.round((timestamp % 1) * 1_000_000));
+          const now = BigInt(startedAt) * 1_000_000n;
+          const timestamp = touchTimes(operand, undefined, context.env.TZ ?? "UTC", { atimeNs: now, mtimeNs: now }).mtimeNs;
+          return entry => entry.stat![field] !== undefined && entry.stat![field]! > timestamp;
         }
         const referenceField = timeFields[token[7] ?? "m"]!;
         const reference = references.get(operand) ?? { needsBirthTime: false };

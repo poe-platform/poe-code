@@ -80,7 +80,7 @@ test("find snapshots a shared reference once for different timestamp fields", as
   assert.equal(reads, 1);
 });
 
-for (const [date, timezone] of [["2020-06-01", "UTC"], ["2020-05-31 20:00:00", "EST5EDT"],
+for (const [date, timezone] of [["2020-06-01", "UTC"], ["2020-05-31 20:00:00", "EST5EDT"], ["2020-05-31 20:00:00", "America/New_York"],
   ["2020-06-01T02:00:00+02:00", "UTC"], ["@1590969600", "UTC"], ["1 day ago", "UTC"]]) {
   test(`find date comparison parses ${date} in ${timezone}`, async context => {
     context.mock.method(Date, "now", () => Date.UTC(2020, 5, 2));
@@ -91,6 +91,14 @@ for (const [date, timezone] of [["2020-06-01", "UTC"], ["2020-05-31 20:00:00", "
       { exitCode: 0, stdout: "file\n", stderr: "" });
   });
 }
+
+test("find date comparisons retain nanoseconds at a modern epoch", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new Uint8Array());
+  await setattrFusePath(fs, "/file", { mtimeNs: 1590969600000000001n });
+  assert.deepEqual(await run(fs, ["file", "-newermt", "@1590969600", "!", "-newermt", "@1590969600.000000001"]),
+    { exitCode: 0, stdout: "file\n", stderr: "" });
+});
 
 for (const args of [["-anewer"], ["-cnewer"], ["-anewer", "missing"], ["-cnewer", "missing"],
   ["-newermt"], ["-newermt", "not-a-date"], ["-newermt", "2020-02-30"],

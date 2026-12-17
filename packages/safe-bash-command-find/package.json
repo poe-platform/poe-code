@@ -47,7 +47,7 @@
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.289.tgz",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.43"
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.75"
   },
   "overrides": {
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.289.tgz"

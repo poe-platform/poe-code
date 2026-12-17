@@ -1,3 +1,5 @@
+import { encode } from "safe-bash-command-iconv/codec";
+import { encoding as iconvEncoding } from "safe-bash-command-iconv/options";
 import type { XmlElement, XmlContent } from "@poe-code/safe-fs/core";
 import { XmlBudget, XmlQueryError } from "safe-bash-xml-engine/limits";
 
@@ -5,8 +7,8 @@ export function outputEncoding(value: string): string {
   const upper = value.toUpperCase();
   const aliases: Record<string, string> = { UTF8: "UTF-8", UTF16: "UTF-16", ASCII: "US-ASCII", LATIN1: "ISO-8859-1" };
   const encoding = aliases[upper] ?? upper;
-  if (!["UTF-8", "UTF-16", "UTF-16LE", "UTF-16BE", "US-ASCII", "ISO-8859-1"].includes(encoding))
-    throw new XmlQueryError(`unsupported output encoding: ${value}`, 2);
+  try { iconvEncoding(encoding); }
+  catch { throw new XmlQueryError(`unsupported output encoding: ${value}`, 2); }
   return encoding;
 }
 const encoder = new TextEncoder();
@@ -21,12 +23,13 @@ export function encodeOutput(text: string, encoding: string | undefined, first: 
     for (let index = 0; index < text.length; index++) view.setUint16(index * 2 + bom, text.charCodeAt(index), little);
     return bytes;
   }
-  const ceiling = encoding === "US-ASCII" ? 127 : 255;
-  const bytes: number[] = [];
+  const selected = iconvEncoding(encoding);
+  const bytes: number[] = first && selected === "utf32" ? [255, 254, 0, 0] : [];
   for (const character of text) {
     const point = character.codePointAt(0)!;
-    if (point <= ceiling) bytes.push(point);
-    else for (const digit of `&#${point};`) bytes.push(digit.charCodeAt(0));
+    const encoded = encode(point, selected);
+    if (encoded?.length) bytes.push(...encoded);
+    else for (const digit of `&#${point};`) bytes.push(...encode(digit.charCodeAt(0), selected)!);
   }
   return Uint8Array.from(bytes);
 }

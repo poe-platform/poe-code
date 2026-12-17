@@ -13,10 +13,6 @@ flowchart LR
 | Task                    | Command                                            |
 | ----------------------- | -------------------------------------------------- |
 | Validate XML            | `xmllint --noout document.xml`                     |
-| Validate against XSD    | `xmllint --noout --schema rules.xsd document.xml` |
-| Validate against Relax NG | `xmllint --noout --relaxng rules.rng document.xml` |
-| Check Schematron assertions | `xmllint --noout --schematron rules.sch document.xml` |
-| Expand included files   | `xmllint --xinclude document.xml`                  |
 | Format a document       | `xmllint --format document.xml`                    |
 | Count matching elements | `xmllint --xpath 'count(/root/item)' document.xml` |
 
@@ -42,6 +38,8 @@ Options can appear before, between, or after file operands and apply to every do
 
 The supported XML profile covers well-formedness checks, formatting, XPath, canonicalization, and the validation/include operations above. HTML parsing/conversion (`--html`, `--xmlout`), the interactive editor (`--shell`), libxml2 version/build reporting (`--version`), reader/SAX interfaces (`--stream`, `--sax`, `--walker`), and native debugging (`--debug`, `--debugent`, `--debugeval`, `--chkregister`) are intentional non-goals. They depend on HTML recovery, interactive editing, or libxml2-specific events and internals that this XML command does not expose. Use `--noout` for bounded validation without serialized output; it does not claim libxml2 reader/SAX behavior. Unknown or unsupported options return status 2 with a diagnostic before reading inputs or writing output files. The package does not invoke host tools or relax resource limits to emulate these modes.
 
-Formatting and canonicalization support the documented encoding and whitespace options. XPath includes comparisons, predicates, common scalar functions and explicit axes. Small XPath inputs use a bounded, memory-admitted tree. Larger inputs, namespace declarations, and recovery or whitespace transformations use caller-backed storage; individual values and query results can still require memory. Parser and query quotas are opt-in.
+Formatting accepts `--format` or `--pretty 1`, with `XMLLINT_INDENT` controlling indentation (two spaces by default). `--pretty 0` disables formatting; `--pretty 2` adds whitespace inside markup without changing text content. `--nsclean` removes redundant namespace declarations. Use `--compress --output result.xml.gz` for gzip file output; destination files are replaced only after successful serialization and quota checks.
+
+`--encode` supports UTF-8, UTF-16 and UTF-32 (including explicit LE/BE variants), ASCII, ISO-8859-1/2/15, Windows-1252, Shift_JIS and EUC-JP, plus their iconv aliases. Characters unavailable in an output encoding use numeric XML references. Other encodings are rejected; host libxml2/iconv encoding availability is not assumed. Canonicalization and XPath output remain UTF-8. XPath includes comparisons, predicates, common scalar functions and explicit axes. Small XPath inputs use a bounded, memory-admitted tree. Larger inputs, namespace declarations, and recovery or whitespace transformations use caller-backed storage; individual values and query results can still require memory. Parser and query quotas are opt-in.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

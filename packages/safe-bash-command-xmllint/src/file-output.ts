@@ -1,6 +1,7 @@
 import { FsError, resolveFusePublicationTarget, scopeFuseFileSystem, type FuseInode, type FuseRevision, type FuseAncestorBinding } from "@poe-code/safe-fs/runtime-core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { CommandContext } from "safe-bash-contracts";
+import { XmlQueryLimitError } from "safe-bash-xml-engine/limits";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 
 /** Generate privately and publish against the retained destination revision. */
@@ -55,7 +56,7 @@ export class XmlFileOutput {
     return task;
   }
 
-  finish(): Promise<void> {
+  finish(compress = false, maxOutputBytes = Infinity): Promise<void> {
     if (this.closing) return Promise.reject(new FsError("EBADF", { path: this.path }));
     const task = (async () => {
       await (this.initialized ??= this.initialize());
@@ -63,15 +64,50 @@ export class XmlFileOutput {
       signal.throwIfAborted();
       const target = this.target!;
       const { storage, start, size, context } = this;
-      const source = (async function* () {
+      let source = (async function* () {
         for (let offset = 0; offset < size; offset += 16384) {
           const bytes = await storage.read(start + offset, Math.min(16384, size - offset));
-          await writeFileOutput(context, bytes, async () => {});
           yield bytes;
         }
       })();
-      await this.fs.publish!(target.parent, target.name, source, { expected: target.expected,
-        mode: target.mode, ancestors: target.ancestors, preserveIdentity: target.expected !== null, signal });
+      const release = compress ? context.memoryBudget?.reserve(256 * 1024) : undefined;
+      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+      try {
+        if (compress) {
+          const input = source;
+          reader = new ReadableStream<BufferSource>({
+            async pull(controller) {
+              signal.throwIfAborted();
+              const next = await input.next();
+              if (next.done) controller.close();
+              else controller.enqueue(next.value.slice());
+            },
+            async cancel() { await input.return(undefined); }
+          }).pipeThrough(new CompressionStream("gzip")).getReader();
+          const compressed = reader;
+          source = (async function* () {
+            let length = 0;
+            while (true) {
+              signal.throwIfAborted();
+              const next = await compressed.read();
+              if (next.done) break;
+              length += next.value.length;
+              if (length > maxOutputBytes) throw new XmlQueryLimitError("maxOutputBytes");
+              yield next.value;
+            }
+          })();
+        }
+        const counted = (async function* () {
+          for await (const bytes of source) {
+            await writeFileOutput(context, bytes, async () => {});
+            yield bytes;
+          }
+        })();
+        await this.fs.publish!(target.parent, target.name, counted, { expected: target.expected,
+          mode: target.mode, ancestors: target.ancestors, preserveIdentity: target.expected !== null, signal });
+      } finally {
+        try { await reader?.cancel(); } finally { reader?.releaseLock(); release?.(); }
+      }
     })();
     this.active = task;
     return task;

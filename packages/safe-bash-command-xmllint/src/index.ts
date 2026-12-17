@@ -44,6 +44,9 @@ async function argumentsFor(
   query?: Query;
   mode?: DocumentMode | undefined;
   format?: boolean;
+  pretty?: number;
+  nsclean?: boolean;
+  compress?: boolean;
   noout?: boolean;
   files: readonly (string | undefined)[];
   output?: string | undefined;
@@ -82,7 +85,7 @@ async function argumentsFor(
   let index = 0;
   let mode: DocumentMode | undefined;
   let noout = false;
-  let format = false;
+  let format = false, pretty = 0, nsclean = false, compress = false;
   let xpathIndex: number | undefined;
   let output: string | undefined, encoding: string | undefined;
   let noblanks = false, nocdata = false, recover = false;
@@ -107,7 +110,19 @@ async function argumentsFor(
     } else if (flag === "--format") {
       mode ??= "format";
       format = true;
+      pretty = 1;
       index++;
+    } else if (flag === "--pretty") {
+      const value = args[++index];
+      if (value === undefined || !["0", "1", "2"].includes(value))
+        throw new XmlQueryError("expected 0, 1 or 2 after --pretty", 2);
+      pretty = Number(value);
+      format = pretty === 1;
+      index++;
+    } else if (flag === "--nsclean") {
+      nsclean = true; index++;
+    } else if (flag === "--compress") {
+      compress = true; index++;
     } else if (flag === "--noblanks") {
       noblanks = true; index++;
     } else if (flag === "--nocdata") {
@@ -139,13 +154,13 @@ async function argumentsFor(
   if (xpathIndex !== undefined) {
     const query = await parseQuery(await admitted(xpathIndex, "maxSourceBytes"), budget);
     return {
-      query, output, encoding, noblanks, nocdata, recover, schemas, xinclude,
+      query, output, encoding, noblanks, nocdata, recover, nsclean, schemas, xinclude,
       files
     };
   }
   mode ??= "format";
   return {
-    mode, output, encoding, noblanks, nocdata, recover, schemas, xinclude,
+    mode, output, encoding, noblanks, nocdata, recover, nsclean, compress, pretty, schemas, xinclude,
     format,
     noout,
     files
@@ -177,7 +192,7 @@ async function executeDocument(
     if (options.query || !options.noout) {
       let source: AsyncIterable<string> = input;
       try {
-        if (options.query && !options.recover && !options.noblanks && !options.nocdata) {
+        if (options.query && !options.recover && !options.noblanks && !options.nocdata && !options.nsclean) {
           // Keep both decoded source and chunk bookkeeping bounded. Reserve the
           // decoder window before reading, then source copies before retaining.
           const reserve = (bytes: number): void => {
@@ -243,7 +258,7 @@ async function executeDocument(
           options.recover ? message => { recoveryMessages.add(message); } : undefined);
       } finally { await input.return(undefined); }
       if (stored) {
-        await stored.transform({ noblanks: options.noblanks ?? false, nocdata: options.nocdata ?? false });
+        await stored.transform({ noblanks: options.noblanks ?? false, nocdata: options.nocdata ?? false, nsclean: options.nsclean ?? false });
         parsedRoot = await stored.metadata(stored.root) as XmlElement;
       }
     } else {
@@ -268,7 +283,7 @@ async function executeDocument(
     async function finish(): Promise<void> {
       await flushWrite();
       if (fileOutput) {
-        try { await fileOutput.finish(); }
+        try { await fileOutput.finish(options.compress, limits.maxOutputBytes); }
         catch (error) {
           if (error instanceof FsError) throw new XmlQueryError(error.message, 6);
           throw error;
@@ -338,7 +353,7 @@ async function executeDocument(
           options.mode,
           budget,
           options.format,
-          { declaration: root.declaration }
+          { declaration: root.declaration, indent: context.env.XMLLINT_INDENT ?? "  ", pretty: options.pretty ?? 0 }
         ))
           await write(part);
       }

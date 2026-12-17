@@ -208,3 +208,17 @@ test(`XML file output replays bounded caller-backed pages before atomic publicat
   else assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/target")), "original");
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
 });
+
+test("compressed output charges the published bytes to the caller", async () => {
+  const fs = createMemoryFuseFileSystem();
+  let counted = 0;
+  const context = { fs, cwd: "/", env: {}, signal: new AbortController().signal,
+    registerCleanup() {} } as unknown as CommandContext;
+  bindFileOutputBudget(context, sink => ({ async write(bytes) { counted += bytes.length; await sink.write(bytes); } }));
+  const output = new XmlFileOutput(context, "/target");
+  try {
+    await output.write(new TextEncoder().encode("x".repeat(4096)));
+    await output.finish(true);
+    assert.equal(counted, (await readFuseFile(fs, "/target")).length);
+  } finally { await output.close(); }
+});

@@ -64,3 +64,18 @@ test("zgrep retains errors from later files in quiet mode", async () => {
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /missing/u);
 });
+
+// Recorded GNU zgrep (gzip 1.12) results; color auto uses non-terminal output.
+for (const [args, stdout, exitCode] of [
+  [["-2", "hit", "/a.gz"], "hit\nmiss\nHIT again\n", 0],
+  [["-C2", "hit", "/a.gz"], "hit\nmiss\nHIT again\n", 0],
+  [["--color", "hit", "/a.gz"], "hit\n", 0],
+  [["--colour", "hit", "/a.gz"], "hit\n", 0],
+  [["--color=always", "hit", "/a.gz"], "\x1b[01;31m\x1b[Khit\x1b[m\x1b[K\n", 0],
+  [["--color=never", "hit", "/a.gz"], "hit\n", 0],
+  [["-e", "--color", "/a.gz"], "", 1],
+  [["--regexp", "-2", "/a.gz"], "", 1],
+  [["--", "--color", "/a.gz"], "", 1],
+] as const) test(`zgrep option normalization: ${args.join(" ")}`, async () => {
+  assert.deepEqual(await run([...args], files), { exitCode, stdout, stderr: "" });
+});

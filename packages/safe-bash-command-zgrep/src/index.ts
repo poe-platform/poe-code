@@ -2,7 +2,7 @@ import { commandRuntimeIdentity, getCommandArguments, toByteSource, withInputByt
 import { collect, define, input, output, pathOf } from "safe-bash-io-engine/internal";
 import { type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
 import { createGrepCommand, type GrepCommandsOptions } from "safe-bash-command-grep";
-import { GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS } from "safe-bash-command-grep/grep";
+import { GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, normalizeGrepArguments } from "safe-bash-command-grep/grep";
 import { decodedInput } from "safe-bash-compression-engine/decoded-input";
 import { options as parseOptions, diagnostic, UsageError } from "safe-bash-io-engine/internal";
 import { statFusePath } from "@poe-code/safe-fs/runtime-core";
@@ -99,7 +99,7 @@ Regular expression support depends on the configured regex executor.
       return {...result, exitCode: result.exitCode || informationExitCode};
     }
     const operands: number[] = [];
-    const parsed = parseOptions(context.args, GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, false, index => operands.push(index));
+    const parsed = parseOptions(normalizeGrepArguments(context.args), GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, false, index => operands.push(index));
     if (parsed.flags.has("help") || parsed.flags.has("V")) return grep.execute(context);
     for (const flag of ["r", "R", "d", "D", "Z"]) if (parsed.flags.has(flag)) throw new UsageError(`option -${flag} is not supported by zgrep`);
     if (!parsed.flags.has("e") && !parsed.flags.has("f")) {

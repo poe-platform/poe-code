@@ -55,3 +55,19 @@ it("retains AIFF COMT text and bounds each comment within its chunk", () => {
   new DataView(bytes.buffer).setUint16(bytes.length - 6, 100);
   expect(() => probeAudio(bytes)).toThrow(/comment/i);
 });
+
+it.each(["alaw", "ALAW", "ulaw", "ULAW"])("inspects AIFC %s with 16-bit COMM precision and 8-bit stored samples", (compression) => {
+  const original = aiff(compression);
+  // Four compressed frames need four bytes, despite COMM's decoded precision.
+  const bytes = join([original.subarray(0, 64), original.subarray(68)]);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(4, bytes.length - 8);
+  view.setUint32(48, 12);
+  expect(probeAudio(bytes).streams[0]).toMatchObject({
+    codec: compression.toLowerCase() === "alaw" ? "pcm_alaw" : "pcm_mulaw",
+    bitsPerSample: 8, samples: 4, sampleRate: 8000
+  });
+});
+it.each([[1, "pcm_mulaw"], [27, "pcm_alaw"]])("preserves AU companded encoding %i", (encoding, codec) => {
+  expect(probeAudio(au(Number(encoding))).streams[0]).toMatchObject({ codec, samples: 8, bitsPerSample: 8 });
+});

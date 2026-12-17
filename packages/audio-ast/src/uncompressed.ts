@@ -25,13 +25,16 @@ export function parseAiff(bytes: Uint8Array): AudioAst {
       if (exponent & 0x8000 || exponent === 0x7fff) throw new Error("Invalid AIFF sample rate");
       const compression = form === "AIFC" ? r.text(start + 18, 4) : "NONE";
       const float = ["fl32", "FL32", "fl64", "FL64"].includes(compression);
-      if (!["NONE", "twos", "sowt"].includes(compression) && !float)
+      const companded = ["alaw", "ALAW", "ulaw", "ULAW"].includes(compression);
+      if (!["NONE", "twos", "sowt"].includes(compression) && !float && !companded)
         throw new Error("Unsupported AIFF encoding");
       if (!channels || !bits || (float ? bits !== Number(compression.slice(2)) : bits > 32))
         throw new Error("Invalid AIFF sample layout");
       const seconds = duration(samples, sampleRate);
-      stream = { codec: float ? "pcm_float" : "pcm", channels, sampleRate,
-        bitsPerSample: bits, samples, duration: seconds, bitrate: sampleRate * channels * Math.ceil(bits / 8) * 8 };
+      const storedBits = companded ? 8 : bits;
+      const codec = companded ? compression.toLowerCase() === "alaw" ? "pcm_alaw" : "pcm_mulaw" : float ? "pcm_float" : "pcm";
+      stream = { codec, channels, sampleRate,
+        bitsPerSample: storedBits, samples, duration: seconds, bitrate: sampleRate * channels * Math.ceil(storedBits / 8) * 8 };
     } else if (type === "SSND") {
       if (soundBytes !== undefined || size < 8) throw new Error("Invalid AIFF SSND");
       const skip = r.u32(start);

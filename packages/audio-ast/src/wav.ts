@@ -38,6 +38,7 @@ export function parseWav(bytes: Uint8Array): AudioAst {
   const nodes: AudioNode[] = [],
     tags: AudioTags = {};
   let channelMask: number | undefined;
+  let samplesPerBlock = 0;
   let hasFmt = false;
   let format = 0,
     sampleRate = 0,
@@ -89,6 +90,7 @@ export function parseWav(bytes: Uint8Array): AudioAst {
           subformat: format
         });
       }
+      samplesPerBlock = wavSamplesPerBlock(new Reader(node.data), size, format);
     } else if (type === "data") dataSize += size;
     else if (type === "fact") {
       if (size < 4) throw new Error("Short WAV fact");
@@ -125,7 +127,7 @@ export function parseWav(bytes: Uint8Array): AudioAst {
   }
   if (!hasFmt || !nodes.some((n) => n.type === "data"))
     throw new Error("WAV requires fmt and data");
-  const stream = wavStream({ format, sampleRate, channels, bits, validBits, align, dataSize });
+  const stream = wavStream({ format, sampleRate, channels, bits, validBits, align, dataSize, samplesPerBlock });
   if (channelMask !== undefined) Object.assign(stream, { channelMask });
   const seconds = stream.duration;
   return {
@@ -139,35 +141,58 @@ export function parseWav(bytes: Uint8Array): AudioAst {
     bitrate: seconds ? (bytes.length * 8) / seconds : 0
   };
 }
+/** Validate compressed format extensions without reading or decoding their sample payload. */
+export function wavSamplesPerBlock(fmt: Reader, size: number, format: number): number {
+  if (format !== 2 && format !== 17) return 0;
+  if (size < 20) throw new Error("Short WAV ADPCM fmt");
+  const extension = fmt.u16(16, true), samples = fmt.u16(18, true);
+  if (extension < 2 || extension > size - 18) throw new Error("Invalid WAV ADPCM extension");
+  if (format === 2) {
+    if (extension < 4) throw new Error("Short WAV ADPCM coefficients");
+    const coefficients = fmt.u16(20, true);
+    if (coefficients < 7 || coefficients > 256 || extension < 4 + 4 * coefficients)
+      throw new Error("Invalid WAV ADPCM coefficients");
+  }
+  return samples;
+}
 /** Shared layout validation for resident and retained-source probes. */
-export function wavStream({ format, sampleRate, channels, bits, validBits, align, dataSize }: {
-  format: number; sampleRate: number; channels: number; bits: number; validBits: number; align: number; dataSize: number;
+export function wavStream({ format, sampleRate, channels, bits, validBits, align, dataSize, samplesPerBlock = 0 }: {
+  format: number; sampleRate: number; channels: number; bits: number; validBits: number; align: number; dataSize: number; samplesPerBlock?: number;
 }) {
-  if (
-    !channels ||
-    !sampleRate ||
-    !align ||
-    align !== (channels * bits) / 8 ||
-    dataSize % align ||
-    validBits > bits ||
-    validBits <= 0
-  )
+  if (!channels || !sampleRate || !align || validBits > bits || validBits <= 0)
     throw new Error("Inconsistent WAV sample layout");
-  if (
-    (format !== 1 && format !== 3) ||
-    (format === 1 && ![8, 16, 24, 32].includes(bits)) ||
-    (format === 3 && ![32, 64].includes(bits))
-  )
-    throw new Error("Unsupported WAV encoding");
-  const samples = dataSize / align,
-    seconds = duration(samples, sampleRate);
-  return { codec: format === 3 ? "pcm_float" : "pcm", sampleRate, channels, bitsPerSample: bits,
-    samples, duration: seconds, bitrate: sampleRate * align * 8 };
+  let samples: number, codec: string;
+  if (format === 2 || format === 17) {
+    const ima = format === 17;
+    const header = (ima ? 4 : 7) * channels;
+    const blockBytes = ima ? Math.floor((samplesPerBlock + 14) / 8) * 4 * channels
+      : header + Math.ceil((samplesPerBlock - 2) * channels / 2);
+    if (bits !== 4 || samplesPerBlock < (ima ? 1 : 2) || (ima && samplesPerBlock % 8 !== 1) || Math.floor(blockBytes) > align)
+      throw new Error("Inconsistent WAV ADPCM block layout");
+    const remainder = dataSize % align;
+    const tail = remainder < header ? 0 : ima
+      ? Math.floor((remainder - header) / (4 * channels)) * 8 + 1
+      : Math.floor((remainder - header) * 2 / channels) + 2;
+    samples = Math.floor(dataSize / align) * samplesPerBlock + Math.min(tail, samplesPerBlock);
+    codec = ima ? "adpcm_ima_wav" : "adpcm_ms";
+  } else {
+    if (align !== channels * bits / 8 || dataSize % align)
+      throw new Error("Inconsistent WAV sample layout");
+    if ((format === 1 && [8, 16, 24, 32].includes(bits))) codec = "pcm";
+    else if (format === 3 && [32, 64].includes(bits)) codec = "pcm_float";
+    else if ((format === 6 || format === 7) && bits === 8) codec = format === 6 ? "pcm_alaw" : "pcm_mulaw";
+    else throw new Error("Unsupported WAV encoding");
+    samples = dataSize / align;
+  }
+  const seconds = duration(samples, sampleRate);
+  return { codec, sampleRate, channels, bitsPerSample: bits,
+    samples, duration: seconds, bitrate: samplesPerBlock ? seconds ? dataSize * 8 / seconds : 0 : sampleRate * align * 8 };
 }
 export function decodePcm(bytes: Uint8Array | AudioAst): PcmAudio {
   const ast = bytes instanceof Uint8Array ? parseWav(bytes) : bytes;
-  if (ast.format !== "wav") throw new Error("PCM decoding supports WAV PCM/IEEE float only");
   const stream = ast.streams[0]!;
+  if (ast.format !== "wav" || !["pcm", "pcm_float"].includes(stream.codec))
+    throw new Error("PCM decoding supports WAV PCM/IEEE float only");
   const bits = stream.bitsPerSample!,
     width = bits / 8;
   const channels = Array.from({ length: stream.channels }, () => new Float64Array(stream.samples));

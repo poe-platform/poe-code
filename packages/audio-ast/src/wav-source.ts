@@ -1,6 +1,6 @@
 import { Reader, cleanText } from "./binary.js";
 import { probeId3Source, type Id3TextSpan } from "./id3-source.js";
-import { infoNames, wavStream } from "./wav.js";
+import { infoNames, wavSamplesPerBlock, wavStream } from "./wav.js";
 import type { AudioAst, AudioTags } from "./types.js";
 
 /** Caller-owned retained bytes. This engine neither opens nor closes the source. */
@@ -28,6 +28,7 @@ export async function probeWavSource(source: AudioProbeSource, options: { signal
   if (end > source.size) throw new Error("Truncated or invalid audio structure");
   const tags: AudioTags = {};
   let format = 0, sampleRate = 0, channels = 0, bits = 0, validBits = 0, align = 0, dataSize = 0;
+  let samplesPerBlock = 0;
   let channelMask: number | undefined;
   let hasFmt = false, hasData = false;
   for (let offset = 12; offset < end;) {
@@ -47,6 +48,7 @@ export async function probeWavSource(source: AudioProbeSource, options: { signal
           throw new Error("Unsupported WAV subformat GUID");
         format = fmt.u16(24, true);
       }
+      samplesPerBlock = wavSamplesPerBlock(fmt, size, format);
       hasFmt = true;
     } else if (type === "data") { dataSize += size; hasData = true; }
     else if (type === "fact" && size < 4) throw new Error("Short WAV fact");
@@ -84,7 +86,7 @@ export async function probeWavSource(source: AudioProbeSource, options: { signal
     if (offset > end) throw new Error("Missing WAV chunk padding");
   }
   if (!hasFmt || !hasData) throw new Error("WAV requires fmt and data");
-  const stream = wavStream({ format, sampleRate, channels, bits, validBits, align, dataSize });
+  const stream = wavStream({ format, sampleRate, channels, bits, validBits, align, dataSize, samplesPerBlock });
   if (channelMask !== undefined) Object.assign(stream, { channelMask });
   return { format: "wav", streams: [stream], tags, duration: stream.duration, bitrate: stream.duration ? source.size * 8 / stream.duration : 0 };
 }

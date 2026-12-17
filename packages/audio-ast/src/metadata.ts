@@ -197,6 +197,7 @@ export function rewriteMetadata(
       return writeMp4(ast, tags, pictures);
     case "aiff":
     case "au":
+    case "voc":
       throw new Error("AIFF/AU metadata writing is unsupported");
   }
 }

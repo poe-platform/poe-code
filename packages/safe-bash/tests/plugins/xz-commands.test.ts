@@ -73,3 +73,24 @@ test("XZ plugin registers legacy aliases with their file and stdout defaults", a
     assert.equal(overridden.stdout, "hello");
   } finally { await shell.dispose(); }
 });
+
+test('XZ lzip and alone formats work through shell execution and substitution', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(standardCommands()).use(xzCommands());
+  try {
+    await writeFuseFile(fs, '/hello.lz', Buffer.from('4c5a4950010c00341949ee8de9148a6a3e85ea81aa9ffffdee7000284db3210b000000000000002f00000000000000', 'hex'));
+    await writeFuseFile(fs, '/hello.lzma', helloLzma);
+    for (const script of ['xz -dc --format=lzip /hello.lz', 'xz -dcf /hello.lz', 'printf "%s\\n" "$(xz -dc --format=lzip /hello.lz)"']) {
+      const result = await shell.exec(script);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, 'hello lzip\n');
+      assert.equal(result.stderr, '');
+    }
+    const alone = await shell.exec('xz -dc --format=alone /hello.lzma');
+    assert.equal(alone.exitCode, 0, alone.stderr);
+    assert.equal(alone.stdout, 'hello');
+    const mismatched = await shell.exec('xz -dc --format=lzip /hello.lzma');
+    assert.equal(mismatched.exitCode, 1);
+    assert.equal(mismatched.stdout, '');
+  } finally { await shell.dispose(); }
+});

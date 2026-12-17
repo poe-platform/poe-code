@@ -115,16 +115,27 @@ impl Renderers {
             }
             if page == 0 {
                 let prefix = match index {
-                    1 => {
-                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title></title></head><body>\n"
-                    }
+                    1 => format!(
+                        concat!(
+                            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+                            "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\"\n",
+                            "    \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n",
+                            "<html xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"en\" lang=\"en\">\n",
+                            " <head>\n  <title></title>\n",
+                            "  <meta http-equiv=\"Content-Type\" content=\"text/html;charset=utf-8\"/>\n",
+                            "  <meta name='ocr-system' content='tesseract {}' />\n",
+                            "  <meta name='ocr-capabilities' content='ocr_page ocr_carea ocr_par ocr_line ocrx_word ocrp_dir ocrp_lang ocrp_wconf'/>\n",
+                            " </head>\n <body>\n",
+                        ),
+                        crate::version(),
+                    ),
                     2 => {
-                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<alto xmlns=\"http://www.loc.gov/standards/alto/ns-v3#\"><Description><MeasurementUnit>pixel</MeasurementUnit><sourceImageInformation><fileName></fileName></sourceImageInformation></Description><Layout>\n"
+                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<alto xmlns=\"http://www.loc.gov/standards/alto/ns-v3#\"><Description><MeasurementUnit>pixel</MeasurementUnit><sourceImageInformation><fileName></fileName></sourceImageInformation></Description><Layout>\n".into()
                     }
                     4 => {
-                        "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+                        "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n".into()
                     }
-                    _ => "",
+                    _ => String::new(),
                 };
                 self.append(extension, prefix.as_bytes())?;
             }
@@ -186,7 +197,7 @@ impl Renderers {
 
     pub(crate) fn finish(mut self) -> Result<Vec<Artifact>, String> {
         for (index, extension, suffix) in [
-            (1, "hocr", "</body></html>\n"),
+            (1, "hocr", " </body>\n</html>\n"),
             (2, "xml", "</Layout></alto>\n"),
             (3, "page.xml", "</PcGts>\n"),
         ] {

@@ -21,7 +21,7 @@ export async function runSipsFiles(argv:readonly string[],input:SipsFileInput,si
  const files=new Map<string,SipsPayload>(),original=new Map<string,SipsPayload>(),resolutions=new Map<string,FusePublicationTarget>();
  let total=0,inspectedTotal=0,failed=true;
  const charge=(size:number)=>{total+=size;input.inputBudget?.check(total);};
- const inspect=createIdentifyReader({...input,inputBudget:{check(size){charge(size-inspectedTotal);inspectedTotal=size;}}},signal,true);
+ const inspect=createIdentifyReader({...input,inputBudget:{check(size){charge(size-inspectedTotal);inspectedTotal=size;}}},signal);
  const size=(bytes:SipsPayload)=>bytes instanceof Uint8Array?bytes.length:bytes.size;
  const prepareOutput=async(path:string):Promise<FusePublicationTarget>=>{
   const retained=resolutions.get(path);if(retained)return retained;
@@ -31,7 +31,7 @@ export async function runSipsFiles(argv:readonly string[],input:SipsFileInput,si
   resolutions.set(path,target);return target;
  };
  const inspectPayload=async(bytes:SipsPayload):Promise<IdentifyInspection>=>{
-  try{const metadata=await runImageSteps(performImage(images.backend.metadata(bytes)),signal),properties=await runImageSteps(performImage(images.backend.readProperties(bytes,metadata.format)),signal);return {metadata,properties,size:size(bytes)};}
+  try{const metadata=await runImageSteps(performImage(images.backend.metadata(bytes)),signal);return {metadata,size:size(bytes)};}
   catch(error){signal.throwIfAborted();if(error instanceof FsError)throw error;return {error};}
  };
  const read:SipsInputReader=async(path,mutation)=>{

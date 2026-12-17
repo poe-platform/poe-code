@@ -2,7 +2,7 @@ import { sipsManual } from "./manual.js";
 import {runSipsFiles,type SipsInputReader,type SipsFileInput} from "./sips-file.js";
 export type {SipsFileInput} from "./sips-file.js";
 import {bufferedImageBackend,performImage,roundtripImage,runImageSteps,ImageStorageFailure,type SipsImageBackend} from "./image-backend.js";
-export {writePropertiesStream} from "./properties.js";
+import { imageDpi, textProperty, textTags } from "./properties.js";
 import {createIdentifyReader,inspectIdentifyBytes,type IdentifyReader,type IdentifyFileInput,type IdentifyInspection} from "./identify-reader.js";
 export type {IdentifyFileInput} from "./identify-reader.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -81,46 +81,13 @@ function formatToTypeIdentifier(fmt: ImageFormat): string {
   }
 }
 
-function exifString(profile: Uint8Array | undefined, tag: number): string | undefined {
-  if (!profile || profile.length < 8) return undefined;
-  const little = profile[0] === 73 && profile[1] === 73;
-  if (!little && !(profile[0] === 77 && profile[1] === 77)) return undefined;
-  const view = new DataView(profile.buffer, profile.byteOffset, profile.byteLength);
-  if (view.getUint16(2, little) !== 42) return undefined;
-  const ifd = view.getUint32(4, little);
-  if (ifd < 8 || ifd + 2 > profile.length) return undefined;
-  const count = view.getUint16(ifd, little);
-  for (let index = 0; index < count; index++) {
-    const entry = ifd + 2 + index * 12;
-    if (entry + 12 > profile.length) break;
-    if (view.getUint16(entry, little) !== tag || view.getUint16(entry + 2, little) !== 2) continue;
-    const length = view.getUint32(entry + 4, little);
-    const offset = length <= 4 ? entry + 8 : view.getUint32(entry + 8, little);
-    if (!length || offset + length > profile.length) return undefined;
-    const bytes = profile.subarray(offset, offset + length);
-    const end = bytes.indexOf(0);
-    return new TextDecoder().decode(end < 0 ? bytes : bytes.subarray(0, end));
-  }
-  return undefined;
-}
-
 function formatSipsPropertyValue(
   meta: ImageMetadata,
   key: string,
-  customProps?: ReadonlyMap<string, string | null>,
   inPath?: string
 ): string | undefined {
-  if (customProps?.has(key)) {
-    const v = customProps.get(key);
-    return v === null ? undefined : v;
-  }
+  if (Object.hasOwn(textTags, key)) return textProperty(meta, key);
   switch (key) {
-    case "make":
-      return exifString(meta.exif, 271);
-    case "model":
-      return exifString(meta.exif, 272);
-    case "artist":
-      return exifString(meta.exif, 315);
     case "path":
       return inPath;
     case "pixelWidth":
@@ -134,9 +101,9 @@ function formatSipsPropertyValue(
     case "formatOptions":
       return "default";
     case "dpiWidth":
-      return `${(meta.density ?? 72).toFixed(3)}`;
+      return `${imageDpi(meta, "x").toFixed(3)}`;
     case "dpiHeight":
-      return `${(meta.density ?? 72).toFixed(3)}`;
+      return `${imageDpi(meta, "y").toFixed(3)}`;
     case "samplesPerPixel":
       return String(meta.channels);
     case "bitsPerSample":
@@ -164,7 +131,9 @@ const ALL_SIPS_KEYS = [
   "space",
   "make",
   "model",
-  "artist"
+  "artist",
+  "description",
+  "copyright"
 ];
 
 function resolveQualityOption(opt: string | undefined): number {
@@ -215,7 +184,6 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
     let cropOffsetX: number | undefined;
     let targetFormat: ImageFormat | undefined;
     let formatOptionsStr: string | undefined;
-    let targetDpi: number | undefined;
     const customSetProps = new Map<string, string | null>();
     let propertyMutated = false;
     const getProperties: string[] = [];
@@ -314,22 +282,18 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
             else if (key === "formatOptions") {
                 formatOptionsStr = val;
             }
-            else if (key === "dpiWidth") {
+            else if (key === "dpiWidth" || key === "dpiHeight") {
                 const num = Number(val);
-                if (Number.isFinite(num) && num > 0) {
-                    targetDpi = Math.round(num);
-                    customSetProps.set("dpiWidth", num.toFixed(3));
+                if (!Number.isFinite(num) || num <= 0 || num > 429496.7295) {
+                    return { exitCode: 1, stdout: "", stderr: `sips: invalid ${key}: ${val}\n` };
                 }
+                customSetProps.set(key, val);
             }
-            else if (key === "dpiHeight") {
-                const num = Number(val);
-                if (Number.isFinite(num) && num > 0) {
-                    targetDpi = Math.round(num);
-                    customSetProps.set("dpiHeight", num.toFixed(3));
-                }
+            else if (Object.hasOwn(textTags, key)) {
+                customSetProps.set(key, val);
             }
             else {
-                customSetProps.set(key, val);
+                return { exitCode: 1, stdout: "", stderr: `sips: cannot set property: ${key}\n` };
             }
             propertyMutated = true;
         }
@@ -425,6 +389,9 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
             if (key === "profile") {
                 return { exitCode: 1, stdout: "", stderr: `sips: unsupported color-management operation: ${arg} profile\n` };
             }
+            if (!Object.hasOwn(textTags, key) && key !== "dpiWidth" && key !== "dpiHeight") {
+                return { exitCode: 1, stdout: "", stderr: `sips: cannot delete property: ${key}\n` };
+            }
             customSetProps.set(key, null);
             propertyMutated = true;
         }
@@ -456,7 +423,6 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
     const hasMutation = actions.length > 0 ||
         targetFormat !== undefined ||
         formatOptionsStr !== undefined ||
-        targetDpi !== undefined ||
         propertyMutated ||
         outTarget !== undefined;
     if (getProperties.length > 0 && hasMutation) {
@@ -522,18 +488,15 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
             if(inspected&&"error" in inspected)throw inspected.error;
             let meta = inspected?.metadata??(yield* performImage(backend.metadata(inBytes!)));
             if (debug) errLines.push(`sips: debug: ${inPath}: ${meta.format} ${meta.width}x${meta.height}; ${hasMutation ? "modify" : "inspect"}`);
-            const mergedProps = inspected?.properties??(yield* performImage(backend.readProperties(inBytes!, meta.format)));
-            for (const [k, v] of customSetProps) {
-                if (++cooperativeWork % 64 === 0)
-                    yield;
-                mergedProps.set(k, v);
-            }
             let curW = meta.width;
             let curH = meta.height;
             const origW = meta.width;
             const origH = meta.height;
             const effectivePadColor = padColor ?? (meta.hasAlpha ? { r: 0, g: 0, b: 0, alpha: 0 } : "000000");
             if (hasMutation) {
+                let encoded: Bytes = inBytes!;
+                const outFmt = targetFormat ?? (meta.format === "pdf" || meta.format === "svg" ? "png" : meta.format);
+                if (effectiveActions.length || targetFormat || formatOptionsStr || outFmt !== meta.format) {
                 let image = (yield* performImage(backend.decode(inBytes!)));
                 let resizeInput: Image | undefined;
                 for (const act of effectiveActions) {
@@ -696,17 +659,17 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                         })));
                     }
                 }
-                const outFmt = targetFormat ?? (meta.format === "pdf" || meta.format === "svg" ? "png" : meta.format);
                 const formatOption = formatOptionsStr?.toLowerCase().trim();
                 const tiffCompression = outFmt === "tiff" && (formatOption === "lzw" || formatOption === "packbits")
                     ? formatOption : undefined;
                 const quality = resolveQualityOption(formatOptionsStr);
-                const encoded=yield* performImage(backend.encode(image,{
-                    format:outFmt,quality,
-                    ...(tiffCompression===undefined?{}:{tiffCompression}),
-                    ...(targetDpi===undefined?{}:{density:targetDpi})
+                encoded=yield* performImage(backend.encode(image,{
+                    format:outFmt, quality,
+                    ...(tiffCompression===undefined?{}:{tiffCompression})
                 }));
-                const outBytes=yield* performImage(backend.writeProperties(encoded,outFmt,mergedProps));
+                meta=yield* performImage(backend.metadata(encoded));
+                }
+                const outBytes=yield* performImage(backend.writeProperties(encoded,outFmt,customSetProps,meta));
                 let finalOutPath = inPath;
                 if (outTarget) {
                     const normTarget = outTarget.endsWith("/") ? outTarget.slice(0, -1) : outTarget;
@@ -750,18 +713,18 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                     const xmlEntries = [
                         ...ALL_SIPS_KEYS.map(k => {
                             if (k === "pixelWidth" || k === "pixelHeight" || k === "samplesPerPixel" || k === "bitsPerSample") {
-                                const intVal = formatSipsPropertyValue(meta, k, mergedProps) ?? "0";
+                                const intVal = formatSipsPropertyValue(meta, k) ?? "0";
                                 return `  <key>${k}</key>\n  <integer>${intVal}</integer>`;
                             }
                             if (k === "dpiWidth" || k === "dpiHeight") {
-                                const dpiNum = Number(formatSipsPropertyValue(meta, k, mergedProps) ?? meta.density ?? 72);
+                                const dpiNum = Number(formatSipsPropertyValue(meta, k) ?? meta.density ?? 72);
                                 const dpiStr = Number.isInteger(dpiNum) ? String(dpiNum) : dpiNum.toFixed(3);
                                 return `  <key>${k}</key>\n  <real>${dpiStr}</real>`;
                             }
                             if (k === "hasAlpha") {
                                 return `  <key>${k}</key>\n  <${meta.hasAlpha ? "true" : "false"}/>`;
                             }
-                            const val = formatSipsPropertyValue(meta, k, mergedProps) ?? "";
+                            const val = formatSipsPropertyValue(meta, k) ?? "";
                             return `  <key>${k}</key>\n  <string>${escapeXml(val)}</string>`;
                         }),
                         `  <key>path</key>\n  <string>${escapeXml(inPath)}</string>`
@@ -774,7 +737,7 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                         if (++cooperativeWork % 64 === 0)
                             yield;
                         if (k === "all")
-                            expandedKeys.push(...ALL_SIPS_KEYS.filter(key => formatSipsPropertyValue(meta, key, mergedProps) !== undefined));
+                            expandedKeys.push(...ALL_SIPS_KEYS.filter(key => formatSipsPropertyValue(meta, key) !== undefined));
                         else
                             expandedKeys.push(k);
                     }
@@ -782,7 +745,7 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                     for (const k of expandedKeys) {
                         if (++cooperativeWork % 64 === 0)
                             yield;
-                        const val = formatSipsPropertyValue(meta, k, mergedProps, inPath);
+                        const val = formatSipsPropertyValue(meta, k, inPath);
                         if (val !== undefined) {
                             propLines.push(singleLine ? `${k}: ${val}` : `  ${k}: ${val}`);
                         }

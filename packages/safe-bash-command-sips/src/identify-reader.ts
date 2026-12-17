@@ -1,5 +1,4 @@
 import {openFuseFile} from "@poe-code/safe-fs/runtime-core";
-import {readProperties,readPropertiesFromSource} from "./properties.js";
 import {FsError,type FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {resolvePath} from "safe-bash-contracts/path";
@@ -11,18 +10,18 @@ export interface IdentifyFileInput {
  readonly cwd:string;
  readonly inputBudget?:{check(bytes:number):void};
 }
-export type IdentifyInspection={readonly metadata:ImageMetadata;readonly size:number;readonly stats?:ImageStats;readonly properties?:Map<string,string|null>}|{readonly error:unknown};
+export type IdentifyInspection={readonly metadata:ImageMetadata;readonly size:number;readonly stats?:ImageStats}|{readonly error:unknown};
 export type IdentifyReader=(path:string,base:string,page:number|undefined,verbose:boolean)=>Promise<IdentifyInspection|undefined>;
 class ReadFailure extends Error {constructor(readonly reason:unknown){super("Image input read failed");}}
 const missing=(error:unknown):boolean=>error instanceof FsError&&["ENOENT","ENOTDIR","EISDIR","EACCES","EPERM"].includes(error.code);
 
-export async function inspectIdentifyBytes(bytes:Uint8Array,options:SharpInputOptions|undefined,verbose:boolean,signal?:AbortSignal,properties=false):Promise<IdentifyInspection>{
- try {const metadata=readImageMetadata(bytes,options);return {metadata,size:bytes.length,...(properties?{properties:readProperties(bytes,metadata.format)}:{}),...(verbose?{stats:await drainCooperativeSteps(computeImageStatsSteps(decodeImage(bytes,options)),signal)}:{})};}
+export async function inspectIdentifyBytes(bytes:Uint8Array,options:SharpInputOptions|undefined,verbose:boolean,signal?:AbortSignal):Promise<IdentifyInspection>{
+ try {const metadata=readImageMetadata(bytes,options);return {metadata,size:bytes.length,...(verbose?{stats:await drainCooperativeSteps(computeImageStatsSteps(decodeImage(bytes,options)),signal)}:{})};}
  catch(error){signal?.throwIfAborted();return {error};}
 }
 
 /** One retained source identity covers metadata and optional statistics. */
-export function createIdentifyReader(input:IdentifyFileInput,signal:AbortSignal,properties=false):IdentifyReader{
+export function createIdentifyReader(input:IdentifyFileInput,signal:AbortSignal):IdentifyReader{
  let total=0;
  return async(_path,base,page,verbose)=>{
   signal.throwIfAborted();const fs=input.filesystem,path=resolvePath(input.cwd,base),options=page===undefined?undefined:{page};
@@ -47,12 +46,12 @@ export function createIdentifyReader(input:IdentifyFileInput,signal:AbortSignal,
     if(pdfMetadata){
      const image=verbose?await tryPdfDecode(source,storage,fs,input.cwd,signal,options):undefined;
      const stats=image?await computeStoredImageStats(image,storage,signal):undefined;
-     result={metadata:pdfMetadata,size:source.size,...(stats?{stats}:{}),...(properties?{properties:await readPropertiesFromSource(source,"pdf",signal)}:{})};
+     result={metadata:pdfMetadata,size:source.size,...(stats?{stats}:{})};
     }
     else{
      const {storedDelay:ignoredDelay,...metadata}=await readImageMetadataFromSource(source,signal,options,storage);
      const stats=verbose?await computeStoredImageStats(await decodeImageToStorage(source,storage,signal,options),storage,signal):undefined;
-     result={metadata,size:source.size,...(stats?{stats}:{}),...(properties?{properties:await readPropertiesFromSource(source,metadata.format,signal)}:{})};
+     result={metadata,size:source.size,...(stats?{stats}:{})};
     }
    }catch(error){signal.throwIfAborted();if(error instanceof ReadFailure)throw error.reason;if(error instanceof FsError)throw error;result={error:error instanceof UnsupportedStoredResource?new Error("Input buffer contains unsupported image format"):error};}
    const final=await fs.getattr(handle.ino,handle.fh,{signal,expected:initial.revision});signal.throwIfAborted();

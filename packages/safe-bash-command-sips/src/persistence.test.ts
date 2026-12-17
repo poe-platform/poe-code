@@ -10,17 +10,17 @@ it("preserves set and deleted properties through copied VFS bytes and output cop
   files.set("copy.png", files.get("out.png")!.slice());
   const query = await runSipsCli(["-g", "description", "-g", "dpiWidth", "-g", "dpiHeight", "copy.png"], files);
   expect(query.stdout).toContain("description: Hello World");
-  expect(query.stdout).toContain("dpiWidth: 144.000");
-  expect(query.stdout).toContain("dpiHeight: 72.000");
+  expect(query.stdout).toContain("dpiWidth: 143.993");
+  expect(query.stdout).toContain("dpiHeight: 72.009");
   expect((await runSipsCli(["-d", "dpiWidth", "copy.png"], files)).exitCode).toBe(0);
   files.set("copy.png", files.get("copy.png")!.slice());
-  expect((await runSipsCli(["-g", "dpiWidth", "copy.png"], files)).stdout).toContain("dpiWidth: <nil>");
+  expect((await runSipsCli(["-g", "dpiWidth", "copy.png"], files)).stdout).toContain("dpiWidth: 72.009");
 });
 
 it("escapes paths and property values in allxml", async () => {
   const path = "a&<b>\"'.png";
   const files = new Map([[path, await sharp({ create: { width: 1, height: 1, channels: 4, background: "blue" } }).png().toBuffer()]]);
-  await runSipsCli(["-s", "space", "A&<B>\"'", path], files);
+  await runSipsCli(["-s", "artist", "A&<B>\"'", path], files);
   const result = await runSipsCli(["-g", "allxml", path], files);
   expect(result.stdout).toContain("<string>a&amp;&lt;b&gt;&quot;&apos;.png</string>");
   expect(result.stdout).toContain("<string>A&amp;&lt;B&gt;&quot;&apos;</string>");
@@ -42,5 +42,5 @@ it("persists properties through separate VFS command invocations", async () => {
     expect((await createSipsCommand().execute(context)).exitCode).toBe(0);
   }
   expect(output.join("")).toContain("description: VFS roundtrip");
-  expect(output.join("")).toContain("dpiWidth: <nil>");
+  expect(output.join("")).toContain("dpiWidth: 72.009");
 });

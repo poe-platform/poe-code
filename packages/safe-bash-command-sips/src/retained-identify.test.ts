@@ -84,8 +84,8 @@ it("runs a bounded HEIF query with a large compatible-brand header in Workerd",a
  let bytes=legacyHeifFixture(decodeImage(undefined,options),{format:"heif"});
  const oldSize=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0),size=1024*1024+20,expanded=new Uint8Array(size+bytes.length-oldSize);expanded.set(bytes.subarray(oldSize),size);new DataView(expanded.buffer).setUint32(0,size);expanded.set(new TextEncoder().encode("ftypzzzz"),4);expanded.set(new TextEncoder().encode("heif"),size-4);bytes=expanded;
  const args=["-format","%wx%h %[size]","/in"],expected=await runIdentifyCli(args,new Map([["/in",bytes]]));
- const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../../../",import.meta.url)),sourcefile:"identify-worker.ts",contents:`
- import {createIdentifyCommand} from './packages/safe-bash-command-sips/src/index.ts';
+ const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("./",import.meta.url)),sourcefile:"identify-worker.ts",contents:`
+ import {createIdentifyCommand} from './index.ts';
  import {createCommandArguments} from 'safe-bash-contracts/command';
  export default {async fetch(request,env){const {args,size}=await request.json();let reads=0,closed=0,maxAllocation=0,admitted=0,stdout='',stderr='';const root={},input={},revision={};
  const stat=ino=>ino===root?{type:'directory',size:0n,anonymousFiles:true}:{type:'file',size:BigInt(size),revision,mode:420,mtimeNs:1n};
@@ -101,7 +101,7 @@ it("runs a bounded HEIF query with a large compatible-brand header in Workerd",a
  expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry=>entry.external||!entry.path.endsWith(".wasm")))).toEqual([]);
  expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith("node:"))).toBe(false);
  const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{SOURCE:async(request:Request)=>{const url=new URL(request.url),position=Number(url.searchParams.get("position")),length=Number(url.searchParams.get("length"));return new Response(bytes.slice(position,position+length));}}});
- try{const response=await runtime.dispatchFetch("https://identify/",{method:"POST",body:JSON.stringify({args,size:bytes.length})});expect(response.status).toBe(200);const result=await response.json() as {exitCode:number;stdout:string;stderr:string;reads:number;closed:number;maxAllocation:number;nodeGlobals:boolean};expect({exitCode:result.exitCode,stdout:result.stdout,stderr:result.stderr}).toEqual(expected);expect(result.reads).toBeGreaterThan(0);expect(result.closed).toBe(1);expect(result.maxAllocation).toBeLessThanOrEqual(65536);expect(result.nodeGlobals).toBe(false);}
+ try{const response=await runtime.dispatchFetch("https://identify/",{method:"POST",body:JSON.stringify({args,size:bytes.length})});expect(response.status, await response.clone().text()).toBe(200);const result=await response.json() as {exitCode:number;stdout:string;stderr:string;reads:number;closed:number;maxAllocation:number;nodeGlobals:boolean};expect({exitCode:result.exitCode,stdout:result.stdout,stderr:result.stderr}).toEqual(expected);expect(result.reads).toBeGreaterThan(0);expect(result.closed).toBe(1);expect(result.maxAllocation).toBeLessThanOrEqual(65536);expect(result.nodeGlobals).toBe(false);}
  finally{await runtime.dispose();}
 },15000);
 

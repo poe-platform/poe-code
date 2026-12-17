@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import sharp, { decodeImage, encodeImage } from "@poe-code/image-ast";
+import sharp, { decodeImage, encodeImage, readImageMetadata } from "@poe-code/image-ast";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import fixture from "./exif-camera-fixture.json" with { type: "json" };
 import { runSipsCli } from "./index.js";
@@ -46,8 +46,8 @@ for (const retained of [false, true]) {
   });
 }
 
-it("keeps explicit overrides and deletions ahead of EXIF values", async () => {
-  const bytes = writeProperties(photo, "jpeg", new Map([["make", "Other"], ["model", null], ["artist", "A&B"]]));
+it("edits and deletes the standard EXIF camera fields", async () => {
+  const bytes = writeProperties(photo, "jpeg", new Map([["make", "Other"], ["model", null], ["artist", "A&B"]]), readImageMetadata(photo));
   const result = await runSipsCli(["-g", "make", "-g", "model", "-g", "artist", "photo.jpg"], new Map([["photo.jpg", bytes]]));
   expect(result.stdout).toBe("photo.jpg\n  make: Other\n  model: <nil>\n  artist: A&B\n");
 });

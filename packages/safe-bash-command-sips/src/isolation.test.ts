@@ -94,8 +94,8 @@ it("charges serialized metadata to file output and subsequent input budgets", as
 
 it("rejects unsupported metadata output without publishing an unannotated file", async () => {
   const files = new Map([["in", await sharp({ create: { width: 1, height: 1, channels: 3, background: "red" } }).png().toBuffer()]]);
-  const result = await runSipsCli(["-s", "description", "keep me", "-s", "format", "gif", "in", "-o", "out"], files);
+  const result = await runSipsCli(["-s", "description", "keep me", "-s", "format", "bmp", "in", "-o", "out"], files);
   expect(result.exitCode).not.toBe(0);
-  expect(result.stderr).toContain("property persistence is not supported for gif");
+  expect(result.stderr).toContain("metadata editing is not supported for bmp");
   expect(files.has("out")).toBe(false);
 });

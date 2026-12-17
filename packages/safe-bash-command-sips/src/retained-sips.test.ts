@@ -1,5 +1,5 @@
 import {expect,it} from "vitest";
-import sharp,{decodeImage} from "@poe-code/image-ast";
+import sharp,{decodeImage,readImageMetadata} from "@poe-code/image-ast";
 import { createMemoryFuseFileSystem, createMountFuseFileSystem, linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, resolveFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import {createCommandArguments,type CommandContext} from "safe-bash-contracts/command";
 import {createSipsCommand,runSipsCli} from "./index.js";
@@ -9,7 +9,7 @@ for(const format of ["png","jpeg","webp","gif","tiff","bmp","ppm"] as const)
 for(const args of [["-g","all"],["-g","allxml"],["-g","description"],["-v"]])
 it(`queries ${format} ${args.join(" ")} through retained caller input`,async()=>{
  let bytes=await sharp({create:{width:13,height:7,channels:4,background:"blue"}}).toFormat(format).toBuffer();
- if(format==="png"||format==="jpeg")bytes=writeProperties(bytes,format,new Map([["description","owned input"]]));
+ if(format==="png"||format==="jpeg")bytes=writeProperties(bytes,format,new Map([["description","owned input"]]),readImageMetadata(bytes));
  const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, "/in",bytes);
  const argv=[...args,"in"],expected=await runSipsCli(argv,new Map([["in",bytes]]));
  expect(await runSipsCli(argv,{filesystem:fs,cwd:"/"})).toEqual(expected);

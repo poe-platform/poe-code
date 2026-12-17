@@ -38,6 +38,8 @@ Input and output cover the supported PNG, JPEG, WebP, TIFF, GIF, BMP, Netpbm and
 
 JavaScript/Canvas execution (`-j`, `--js`) and Finder icons (`-i`, `--addIcon`) are unsupported. They return a nonzero status and an explicit diagnostic before reading scripts or changing images.
 
+Metadata edits use standard EXIF/TIFF tags in PNG, JPEG, TIFF and WebP. `make`, `model`, `artist`, `description` and `copyright` can be set or deleted; horizontal and vertical DPI are independent. GIF supports description comments; other GIF metadata edits and unsupported formats return an error. Read-only and unknown properties cannot be changed. Metadata-only edits preserve compressed pixels. PNG DPI queries reflect the format's integer pixels-per-meter precision; deleting a DPI axis restores its 72-DPI default.
+
 ICC color management is unsupported: matching, embedding, extracting, verifying or repairing profiles, editing profile tags, setting or deleting the `profile` property, and color-management cleanup or optimization return a nonzero status with an explicit diagnostic. These requests leave images and profile destinations unchanged.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

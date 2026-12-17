@@ -2,7 +2,7 @@ import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import {tryPdfDecode,tryPdfMetadata,decodeImage,readImageMetadata,encodeImage,decodeImageToStorage,readImageMetadataFromSource,encodeStoredImage,isStoredOutputFormat,transformStoredImage,UnsupportedStoredResource,parseColor,type ImageByteSource,type ImageByteStorage,type RgbaImage,type StoredRgbaImage,type StoredImageOperation} from "@poe-code/image-ast/portable";
 import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import {yieldTurn} from "safe-bash-contracts/yield";
-import {readPropertiesFromSource,writePropertiesStream} from "./properties.js";
+import {writePropertiesStream} from "./properties.js";
 import {bufferedImageBackend,canvasSample,ImageStorageFailure,type ImageOperation,type SipsImageBackend} from "./image-backend.js";
 
 export type SipsPayload=Uint8Array|ImageByteSource;
@@ -30,13 +30,12 @@ export class StoredSipsImages {
     if(bytes instanceof Uint8Array)return readImageMetadata(bytes);
     try{const {storedDelay:ignoredDelay,...metadata}=await readImageMetadataFromSource(bytes,signal,undefined,this.pixelStorage);return metadata;}catch(error){if(!(error instanceof UnsupportedStoredResource))throw error;const pdf=await tryPdfMetadata(bytes,fs,directory,signal,{}).catch(error=>{if(error instanceof UnsupportedStoredResource)return undefined;throw error;});return pdf??readImageMetadata(await this.materialize(bytes));}
    },
-   readProperties:(bytes,format)=>bytes instanceof Uint8Array?bufferedImageBackend.readProperties(bytes,format):readPropertiesFromSource(bytes,format,signal),
    encode:async(image,options)=>{
     if("data" in image)return encodeImage(image,options).data;
     if(!isStoredOutputFormat(options.format??image.format))return encodeImage(await this.materializeImage(image),options).data;
     return this.retain(encodeStoredImage(image,this.pixelStorage,signal,options));
    },
-   writeProperties:(bytes,format,properties)=>bytes instanceof Uint8Array?bufferedImageBackend.writeProperties(bytes,format,properties):properties.size?this.retain(writePropertiesStream(this.chunks(bytes),format,properties,signal)):bytes,
+   writeProperties:(bytes,format,properties,metadata)=>bytes instanceof Uint8Array?bufferedImageBackend.writeProperties(bytes,format,properties,metadata):properties.size?this.retain(writePropertiesStream(bytes,format,properties,metadata,signal)):bytes,
    rotate:(image,degrees,background)=>transform(image,{kind:"rotate",angle:degrees,background},image=>bufferedImageBackend.rotate(image,degrees,background)),
    flip:image=>transform(image,{kind:"flip"},image=>bufferedImageBackend.flip(image)),
    flop:image=>transform(image,{kind:"flop"},image=>bufferedImageBackend.flop(image)),

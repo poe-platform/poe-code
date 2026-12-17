@@ -63,7 +63,8 @@ describe("safe-bash-command-sips (sips & identify)", () => {
 
     const allRes = await runSipsCli(["-g", "all", "test.png"], files);
     expect(allRes.exitCode).toBe(0);
-    expect(allRes.stdout).toContain("dpiWidth: 144.000");
+    // PNG pHYs stores integer pixels per meter: 5669 * 0.0254 DPI.
+    expect(allRes.stdout).toContain("dpiWidth: 143.993");
     expect(allRes.stdout).toContain("space: RGB");
 
     const xmlRes = await runSipsCli(["-g", "allxml", "test.png"], files);
@@ -392,7 +393,7 @@ describe("safe-bash-command-sips (sips & identify)", () => {
     expect(xmlRes.exitCode).toBe(0);
     expect(xmlRes.stdout).toContain("<key>pixelWidth</key>\n  <integer>40</integer>");
     expect(xmlRes.stdout).toContain("<key>pixelHeight</key>\n  <integer>30</integer>");
-    expect(xmlRes.stdout).toContain("<key>dpiWidth</key>\n  <real>144</real>");
+    expect(xmlRes.stdout).toContain("<key>dpiWidth</key>\n  <real>143.993</real>");
     expect(xmlRes.stdout).toContain("<key>hasAlpha</key>\n  <true/>");
     expect(xmlRes.stdout).toContain("<key>path</key>\n  <string>/work/photo.png</string>");
 
@@ -473,14 +474,14 @@ describe("safe-bash-command-sips (sips & identify)", () => {
 
     await runSipsCli(["-s", "dpiWidth", "300", "-s", "dpiHeight", "150", "/in.png"], files);
     const dpiRes = await runSipsCli(["-g", "dpiWidth", "-g", "dpiHeight", "/in.png"], files);
-    expect(dpiRes.stdout).toBe("/in.png\n  dpiWidth: 300.000\n  dpiHeight: 150.000\n");
+    expect(dpiRes.stdout).toBe("/in.png\n  dpiWidth: 299.999\n  dpiHeight: 150.012\n");
 
     const idRes = await runIdentifyCli(
       ["-format", "%q|%[type]|%[resolution.x]x%[resolution.y]|%[fx:max(w,h)]|%[fx:min(w,h)]", "/in.png"],
       files
     );
     expect(idRes.exitCode).toBe(0);
-    expect(idRes.stdout).toBe("8|TrueColor|150x150|100|40");
+    expect(idRes.stdout).toBe("8|TrueColor|300x300|100|40");
   });
 
   it("supports sips -g path, rejects -g combined with file mutation (Error 6), and pads out-of-bounds --cropOffset regions (#1249)", async () => {

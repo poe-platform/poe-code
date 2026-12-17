@@ -1,6 +1,6 @@
 import {yieldTurn} from "safe-bash-contracts/yield";
 import {decodeImage,encodeImage,readImageMetadata,parseColor,rotateImageSteps,flipImageSteps,flopImageSteps,resizeImageSteps,extractImageSteps,extendImageSteps,type RgbaImage,type ImageMetadata,type ImageFormat,type OutputEncodeOptions} from "@poe-code/image-ast/portable";
-import {readProperties,writeProperties} from "./properties.js";
+import {writeProperties} from "./properties.js";
 
 export class ImageStorageFailure extends Error {constructor(readonly reason:unknown){super("Caller image backing failed");}}
 
@@ -9,9 +9,8 @@ export type ImageSteps<T>=Generator<void|Promise<void>,T,void>;
 export interface SipsImageBackend<Bytes,Image>{
  decode(bytes:Bytes):ImageOperation<Image>;
  metadata(bytes:Bytes):ImageOperation<ImageMetadata>;
- readProperties(bytes:Bytes,format:ImageFormat):ImageOperation<Map<string,string|null>>;
  encode(image:Image,options:OutputEncodeOptions):ImageOperation<Bytes>;
- writeProperties(bytes:Bytes,format:ImageFormat,properties:ReadonlyMap<string,string|null>):ImageOperation<Bytes>;
+ writeProperties(bytes:Bytes,format:ImageFormat,properties:ReadonlyMap<string,string|null>,metadata:ImageMetadata):ImageOperation<Bytes>;
  rotate(image:Image,degrees:number,background:ReturnType<typeof parseColor>):ImageOperation<Image>;
  flip(image:Image):ImageOperation<Image>;
  flop(image:Image):ImageOperation<Image>;
@@ -91,7 +90,7 @@ function* applySipsOddCanvasCropOrPadSteps(image: RgbaImage, curW: number, curH:
 }
 
 export const bufferedImageBackend:SipsImageBackend<Uint8Array,RgbaImage>={
- decode:decodeImage,metadata:readImageMetadata,readProperties,
+ decode:decodeImage,metadata:readImageMetadata,
  encode:(image,options)=>encodeImage(image,options).data,writeProperties,
  rotate:rotateImageSteps,flip:flipImageSteps,flop:flopImageSteps,
  resize:resizeImageSteps,extract:extractImageSteps,extend:extendImageSteps,

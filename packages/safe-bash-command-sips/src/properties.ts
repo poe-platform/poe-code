@@ -1,149 +1,249 @@
-import {crc32} from "safe-bash-checksum-engine/crc32";
-import {yieldTurn} from "safe-bash-contracts/yield";
-import type { ImageByteSource, ImageFormat } from "@poe-code/image-ast/portable";
+import { crc32 } from "safe-bash-checksum-engine/crc32";
+import { yieldTurn } from "safe-bash-contracts/yield";
+import type { ImageByteSource, ImageFormat, ImageMetadata } from "@poe-code/image-ast/portable";
 
-// A namespaced payload in standard PNG iTXt / JPEG COM containers. No process
-// state: copying, replacing, or deleting a file also copies/replaces/deletes its properties.
-const keyword = "safe-bash-sips";
+export const textTags: Readonly<Record<string, number>> = { description: 270, make: 271, model: 272, artist: 315, copyright: 33432 };
+const pngTextKeys: Readonly<Record<string, string>> = { description: "Description", copyright: "Copyright", artist: "Author" };
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { fatal: true });
-const maxMetadataBytes = 65500;
+const limit = 65500;
+type Range = { position: number; length: number };
+type Edit = { start: number; end: number; bytes: Uint8Array };
+const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-function payloadProperties(bytes: Uint8Array): Map<string, string | null> {
-  if (bytes.length > maxMetadataBytes) throw new Error("sips metadata byte limit exceeded");
-  const value: unknown = JSON.parse(decoder.decode(bytes));
-  if (!Array.isArray(value)) throw new Error("Invalid sips metadata");
-  const result = new Map<string, string | null>();
-  for (const entry of value) {
-    if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string" || (entry[1] !== null && typeof entry[1] !== "string")) {
-      throw new Error("Invalid sips metadata property");
-    }
-    result.set(entry[0], entry[1]);
+export function imageDpi(meta: ImageMetadata, axis: "x" | "y"): number {
+  const resolution = meta.resolution;
+  return resolution ? resolution[axis] * (resolution.unit === "meter" ? 0.0254 : resolution.unit === "cm" ? 2.54 : 1) : meta.density ?? 72;
+}
+
+export function textProperty(meta: ImageMetadata, key: string): string | undefined {
+  const pngKey = pngTextKeys[key];
+  const property = meta.properties?.[key === "description" ? "comment" : `tiff:${key}`] ?? (pngKey ? meta.properties?.[pngKey] : undefined);
+  if (property !== undefined) return property;
+  const raw = meta.exif, tag = textTags[key];
+  if (!raw || !tag || raw.length < 8) return undefined;
+  const little = raw[0] === 73 && raw[1] === 73;
+  if (!little && !(raw[0] === 77 && raw[1] === 77)) return undefined;
+  const data = view(raw);
+  if (data.getUint16(2, little) !== 42) return undefined;
+  const offset = data.getUint32(4, little);
+  if (offset < 8 || offset + 2 > raw.length) return undefined;
+  const count = data.getUint16(offset, little);
+  for (let index = 0; index < count; index++) {
+    const entry = offset + 2 + index * 12;
+    if (entry + 12 > raw.length) break;
+    if (data.getUint16(entry, little) !== tag || data.getUint16(entry + 2, little) !== 2) continue;
+    const length = data.getUint32(entry + 4, little), start = length <= 4 ? entry + 8 : data.getUint32(entry + 8, little);
+    if (!length || start + length > raw.length) return undefined;
+    const bytes = raw.subarray(start, start + length), end = bytes.indexOf(0);
+    return new TextDecoder().decode(end < 0 ? bytes : bytes.subarray(0, end));
   }
+  return undefined;
+}
+
+/** Relocate IFD0 only: existing EXIF, GPS and thumbnail offsets remain valid. */
+function directory(header: Uint8Array, table: Uint8Array, at: number, properties: ReadonlyMap<string, string | null>, meta: ImageMetadata): Uint8Array {
+  const little = header[0] === 73, source = view(table), entries = new Map<number, Uint8Array>();
+  for (let offset = 2; offset < table.length - 4; offset += 12) entries.set(source.getUint16(offset, little), table.slice(offset, offset + 12));
+  const values = new Map<number, Uint8Array>();
+  for (const [key, value] of properties) {
+    const tag = textTags[key];
+    if (tag === undefined) continue;
+    entries.delete(tag);
+    if (value === null) continue;
+    if (value.length > limit) throw new Error("sips metadata byte limit exceeded");
+    if (value.includes("\0")) throw new Error("Invalid sips metadata value");
+    const bytes = encoder.encode(value + "\0");
+    if (bytes.length > limit) throw new Error("sips metadata byte limit exceeded");
+    const entry = new Uint8Array(12), data = view(entry);
+    data.setUint16(0, tag, little); data.setUint16(2, 2, little); data.setUint32(4, bytes.length, little);
+    entries.set(tag, entry); values.set(tag, bytes);
+  }
+  if (properties.has("dpiWidth") || properties.has("dpiHeight")) {
+    for (const [key, tag, axis] of [["dpiWidth", 282, "x"], ["dpiHeight", 283, "y"]] as const) {
+      const value = properties.has(key) ? properties.get(key) === null ? 72 : Number(properties.get(key)) : imageDpi(meta, axis);
+      if (!(value > 0 && value <= 429496.7295)) throw new Error("Invalid sips resolution");
+      const entry = new Uint8Array(12), data = view(entry), ratio = new Uint8Array(8);
+      data.setUint16(0, tag, little); data.setUint16(2, 5, little); data.setUint32(4, 1, little);
+      view(ratio).setUint32(0, Math.round(value * 10000), little); view(ratio).setUint32(4, 10000, little);
+      entries.set(tag, entry); values.set(tag, ratio);
+    }
+    const unit = new Uint8Array(12), data = view(unit);
+    data.setUint16(0, 296, little); data.setUint16(2, 3, little); data.setUint32(4, 1, little); data.setUint16(8, 2, little);
+    entries.set(296, unit);
+  }
+  let size = 2 + entries.size * 12 + 4;
+  for (const bytes of values.values()) if (bytes.length > 4) size += bytes.length + bytes.length % 2;
+  if (size > limit || at + size > 0xffffffff) throw new Error("sips metadata byte limit exceeded");
+  const result = new Uint8Array(size), data = view(result);
+  data.setUint16(0, entries.size, little);
+  let offset = 2, tail = 2 + entries.size * 12 + 4;
+  for (const [tag, entry] of [...entries].sort(([a], [b]) => a - b)) {
+    const bytes = values.get(tag);
+    if (bytes) {
+      if (bytes.length <= 4) entry.set(bytes, 8);
+      else { view(entry).setUint32(8, at + tail, little); result.set(bytes, tail); tail += bytes.length + bytes.length % 2; }
+    }
+    result.set(entry, offset); offset += 12;
+  }
+  data.setUint32(offset, source.getUint32(table.length - 4, little), little);
   return result;
 }
 
-type PropertyRange={readonly position:number;readonly length:number};
-function* propertySteps(size:number,format:ImageFormat):Generator<PropertyRange,Map<string,string|null>,Uint8Array>{
-  const prefix = encoder.encode(format === "png" ? `${keyword}\0\0\0\0\0` : `${keyword}\0`);
-  let offset = format === "png" ? 8 : 2;
-  while ((format === "png" || format === "jpeg") && offset + 4 <= size) {
-    const header=yield {position:offset,length:4};
-    const view=new DataView(header.buffer,header.byteOffset,header.byteLength);
-    let start:number,end:number,candidate:boolean;
-    if(format==="png"){
-      start=offset+8;end=start+view.getUint32(0);
-      if(end+4>size)throw new Error("Invalid PNG metadata chunk");
-      const type=yield {position:offset+4,length:4};
-      candidate=new DataView(type.buffer,type.byteOffset,type.byteLength).getUint32(0)===0x69545874;
-      offset=end+4;
-    }else{
-      if(header[0]!==0xff||header[1]===0xda||header[1]===0xd9)break;
-      const length=view.getUint16(2);
-      if(length<2||offset+2+length>size)throw new Error("Invalid JPEG metadata segment");
-      start=offset+4;end=offset+2+length;candidate=header[1]===0xfe;offset=end;
-    }
-    if(candidate&&end-start>=prefix.length){
-      const key=yield {position:start,length:prefix.length};
-      if(prefix.every((byte,index)=>key[index]===byte)){
-        const length=end-start-prefix.length;
-        if(length>maxMetadataBytes)throw new Error("sips metadata byte limit exceeded");
-        return payloadProperties(yield {position:start+prefix.length,length});
-      }
-    }
-  }
-  return new Map();
+function exif(properties: ReadonlyMap<string, string | null>, meta: ImageMetadata): Uint8Array {
+  const raw = meta.exif ?? Uint8Array.of(73, 73, 42, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+  if (raw.length > limit || raw.length < 8) throw new Error("Invalid EXIF metadata");
+  const data = view(raw), little = raw[0] === 73;
+  if ((!little && raw[0] !== 77) || raw[1] !== raw[0] || data.getUint16(2, little) !== 42) throw new Error("Invalid EXIF metadata");
+  const start = data.getUint32(4, little);
+  if (start < 8 || start + 2 > raw.length) throw new Error("Invalid EXIF directory");
+  const end = start + 2 + data.getUint16(start, little) * 12 + 4;
+  if (end > raw.length) throw new Error("Truncated EXIF directory");
+  const at = raw.length + raw.length % 2, table = directory(raw, raw.subarray(start, end), at, properties, meta);
+  if (at + table.length > limit) throw new Error("sips metadata byte limit exceeded");
+  const result = new Uint8Array(at + table.length); result.set(raw); result.set(table, at); view(result).setUint32(4, at, little);
+  return result;
 }
 
-export function readProperties(bytes:Uint8Array,format:ImageFormat):Map<string,string|null>{
-  const steps=propertySteps(bytes.length,format);let next=steps.next();
-  while(!next.done){const {position,length}=next.value;next=steps.next(bytes.subarray(position,position+length));}
-  return next.value;
+function chunk(type: string, bytes: Uint8Array, png: boolean): Uint8Array {
+  const result = new Uint8Array(bytes.length + (png ? 12 : 8 + bytes.length % 2));
+  const data = view(result);
+  data.setUint32(png ? 0 : 4, bytes.length, !png); result.set(encoder.encode(type), png ? 4 : 0); result.set(bytes, 8);
+  if (png) data.setUint32(result.length - 4, crc32(result.subarray(4, result.length - 4)));
+  return result;
 }
 
-/** Inspect only headers and the bounded namespaced payload; unrelated data is skipped. */
-export async function readPropertiesFromSource(source:ImageByteSource,format:ImageFormat,signal:AbortSignal):Promise<Map<string,string|null>>{
-  signal.throwIfAborted();
-  if(!Number.isSafeInteger(source.size)||source.size<0)throw new RangeError("Invalid image source size");
-  const steps=propertySteps(source.size,format);let next=steps.next(),work=63;
-  while(!next.done){
-    if(++work%64===0)await yieldTurn(signal);
-    signal.throwIfAborted();const {position,length}=next.value,bytes=new Uint8Array(length);
-    for(let offset=0;offset<length;){
-      signal.throwIfAborted();const count=Math.min(16384,length-offset),chunk=await source.read(position+offset,count,{signal});signal.throwIfAborted();
-      if(!(chunk instanceof Uint8Array)||chunk.length!==count)throw new Error("Truncated image metadata source");
-      bytes.set(chunk,offset);offset+=count;
+function* edits(size: number, format: ImageFormat, properties: ReadonlyMap<string, string | null>, meta: ImageMetadata): Generator<Range, Edit[], Uint8Array> {
+  if (!properties.size) return [];
+  const changes: Edit[] = [], dpi = properties.has("dpiWidth") || properties.has("dpiHeight");
+  const x = properties.has("dpiWidth") ? Number(properties.get("dpiWidth") ?? 72) : imageDpi(meta, "x");
+  const y = properties.has("dpiHeight") ? Number(properties.get("dpiHeight") ?? 72) : imageDpi(meta, "y");
+  if (format === "tiff") {
+    const header = yield { position: 0, length: 8 }, data = view(header), little = header[0] === 73;
+    if (data.getUint16(2, little) !== 42) throw new Error("sips metadata editing does not support BigTIFF");
+    const position = data.getUint32(4, little), count = view(yield { position, length: 2 }).getUint16(0, little), length = 2 + count * 12 + 4;
+    if (length > limit) throw new Error("sips metadata byte limit exceeded");
+    const table = yield { position, length }, at = size + size % 2, replacement = directory(header, table, at, properties, meta), pointer = new Uint8Array(4);
+    view(pointer).setUint32(0, at, little);
+    const tail = new Uint8Array(size % 2 + replacement.length); tail.set(replacement, size % 2);
+    return [{ start: 4, end: 8, bytes: pointer }, { start: size, end: size, bytes: tail }];
+  }
+  if (format === "gif") {
+    if ([...properties.keys()].some(key => key !== "description")) throw new Error("sips GIF metadata supports description only");
+    const header = yield { position: 0, length: 13 };
+    let position = 13 + (header[10]! & 128 ? 3 * 2 ** ((header[10]! & 7) + 1) : 0);
+    while (position < size) {
+      const start = position, marker = (yield { position, length: 1 })[0]; position++;
+      if (marker === 59) break;
+      let comment = false;
+      if (marker === 33) { comment = (yield { position, length: 1 })[0] === 254; position++; }
+      else if (marker === 44) { const descriptor = yield { position, length: 9 }; position += 9 + (descriptor[8]! & 128 ? 3 * 2 ** ((descriptor[8]! & 7) + 1) : 0) + 1; }
+      else throw new Error("Invalid GIF block");
+      while (true) { const length = (yield { position, length: 1 })[0]!; position += 1 + length; if (!length) break; }
+      if (comment) changes.push({ start, end: position, bytes: new Uint8Array() });
+      if (changes.length > 4096) throw new Error("sips metadata chunk limit exceeded");
     }
-    next=steps.next(bytes);
+    const text = properties.get("description");
+    if (text !== null && text !== undefined) {
+      if (text.length > limit) throw new Error("sips metadata byte limit exceeded");
+      const bytes = encoder.encode(text); if (bytes.length > limit) throw new Error("sips metadata byte limit exceeded");
+      const length = 3 + bytes.length + Math.ceil(bytes.length / 255);
+      if (length > limit) throw new Error("sips metadata byte limit exceeded");
+      const comment = new Uint8Array(length); comment.set([33, 254]); let offset = 2;
+      for (let start = 0; start < bytes.length; start += 255) { const length = Math.min(255, bytes.length - start); comment[offset++] = length; comment.set(bytes.subarray(start, start + length), offset); offset += length; }
+      changes.push({ start: 13 + (header[10]! & 128 ? 3 * 2 ** ((header[10]! & 7) + 1) : 0), end: 13 + (header[10]! & 128 ? 3 * 2 ** ((header[10]! & 7) + 1) : 0), bytes: comment });
+    }
+    return changes.sort((a, b) => a.start - b.start || a.end - b.end);
   }
-  return next.value;
-}
-
-function propertyChunk(format:ImageFormat,properties:ReadonlyMap<string,string|null>):Uint8Array {
-
-  if (format !== "png" && format !== "jpeg") throw new Error(`sips property persistence is not supported for ${format}; use PNG or JPEG output`);
-  // Check before serialization/encoding as well as after UTF-8 expansion.
-  let size = 0;
-  for (const [key, value] of properties) {
-    size += key.length + (value?.length ?? 4) + 8;
-    if (size > maxMetadataBytes) throw new Error("sips metadata byte limit exceeded");
-  }
-  const payload = encoder.encode(JSON.stringify([...properties]));
-  if (payload.length > maxMetadataBytes) throw new Error("sips metadata byte limit exceeded");
-  const prefix = encoder.encode(format === "png" ? `${keyword}\0\0\0\0\0` : `${keyword}\0`);
-  const dataLength = prefix.length + payload.length;
-  const chunk = new Uint8Array(dataLength + (format === "png" ? 12 : 4));
-  const view = new DataView(chunk.buffer);
-  const dataOffset = format === "png" ? 8 : 4;
-  chunk.set(prefix, dataOffset);
-  chunk.set(payload, dataOffset + prefix.length);
+  if (!["png", "jpeg", "webp"].includes(format)) throw new Error(`sips metadata editing is not supported for ${format}`);
+  const profile = exif(properties, meta);
   if (format === "png") {
-    view.setUint32(0, dataLength);
-    view.setUint32(4, 0x69545874);
-    view.setUint32(chunk.length - 4, crc32(chunk.subarray(4, chunk.length - 4)));
-  } else {
-    view.setUint16(0, 0xfffe);
-    view.setUint16(2, dataLength + 2);
-  }
-  return chunk;
-}
-
-export function writeProperties(bytes: Uint8Array, format: ImageFormat, properties: ReadonlyMap<string, string | null>): Uint8Array {
-  if (properties.size === 0) return bytes;
-  const chunk=propertyChunk(format,properties);
-  // Freshly encoded images have no prior payload. PNG inserts after IHDR;
-  // JPEG inserts after SOI, before the first image segment.
-  const offset = format === "png" ? 33 : 2;
-  const output = new Uint8Array(bytes.length + chunk.length);
-  output.set(bytes.subarray(0, offset));
-  output.set(chunk, offset);
-  output.set(bytes.subarray(offset), offset + chunk.length);
-  return output;
-}
-
-
-/** Insert metadata into freshly encoded chunks without retaining the encoded image. */
-export async function* writePropertiesStream(source:AsyncIterable<Uint8Array>,format:ImageFormat,properties:ReadonlyMap<string,string|null>,signal:AbortSignal):AsyncGenerator<Uint8Array,void>{
-  signal.throwIfAborted();
-  const metadata=properties.size?propertyChunk(format,properties):undefined;
-  const insertionOffset=format==="png"?33:2;
-  let position=0,inserted=!metadata,work=63;
-  for await(const bytes of source){
-    if(++work%64===0)await yieldTurn(signal);
-    signal.throwIfAborted();
-    for(let offset=0;offset<bytes.length;){
-      if(++work%64===0)await yieldTurn(signal);
-      if(!inserted&&position===insertionOffset){
-        for(let start=0;start<metadata!.length;start+=16384){signal.throwIfAborted();yield metadata!.slice(start,start+16384);}
-        inserted=true;
+    let position = 8;
+    while (position + 12 <= size) {
+      const header = yield { position, length: 8 }, length = view(header).getUint32(0), type = new TextDecoder().decode(header.subarray(4));
+      const end = position + 12 + length;
+      if (end > size) throw new Error("Invalid PNG metadata chunk");
+      if (type === "eXIf" || (dpi && type === "pHYs")) changes.push({ start: position, end, bytes: new Uint8Array() });
+      if (["tEXt", "zTXt", "iTXt"].includes(type)) {
+        const prefix = yield { position: position + 8, length: Math.min(80, length) }, endKey = prefix.indexOf(0);
+        const key = new TextDecoder().decode(prefix.subarray(0, endKey < 0 ? prefix.length : endKey)).toLowerCase();
+        if (properties.has(key === "comment" ? "description" : key === "author" ? "artist" : key)) changes.push({ start: position, end, bytes: new Uint8Array() });
       }
-      const length=Math.min(16384,bytes.length-offset,inserted?Infinity:insertionOffset-position);
-      signal.throwIfAborted();yield new Uint8Array(bytes.subarray(offset,offset+length));offset+=length;position+=length;
+      if (changes.length > 4096) throw new Error("sips metadata chunk limit exceeded");
+      position = end;
+      if (type === "IEND") break;
     }
+    changes.push({ start: 33, end: 33, bytes: chunk("eXIf", profile, true) });
+    if (dpi) { const bytes = new Uint8Array(9); view(bytes).setUint32(0, Math.round(x / 0.0254)); view(bytes).setUint32(4, Math.round(y / 0.0254)); bytes[8] = 1; changes.push({ start: 33, end: 33, bytes: chunk("pHYs", bytes, true) }); }
+  } else if (format === "jpeg") {
+    let position = 2;
+    while (position + 4 <= size) {
+      const header = yield { position, length: 4 };
+      if (header[0] !== 255 || header[1] === 218 || header[1] === 217) break;
+      const length = view(header).getUint16(2), end = position + length + 2;
+      if (length < 2 || end > size) throw new Error("Invalid JPEG metadata segment");
+      if (header[1] === 254 && properties.has("description")) changes.push({ start: position, end, bytes: new Uint8Array() });
+      if ((header[1] === 225 && length >= 8) || (header[1] === 224 && length >= 16)) {
+        const prefix = yield { position: position + 4, length: 6 };
+        if (header[1] === 225 && new TextDecoder().decode(prefix) === "Exif\0\0") changes.push({ start: position, end, bytes: new Uint8Array() });
+        if (header[1] === 224 && dpi && new TextDecoder().decode(prefix.subarray(0, 5)) === "JFIF\0") {
+          const density = new Uint8Array(5); density[0] = 1; view(density).setUint16(1, Math.min(65535, Math.round(x))); view(density).setUint16(3, Math.min(65535, Math.round(y)));
+          changes.push({ start: position + 11, end: position + 16, bytes: density });
+        }
+      }
+      if (changes.length > 4096) throw new Error("sips metadata chunk limit exceeded");
+      position = end;
+    }
+    const segment = new Uint8Array(profile.length + 10); segment.set([255, 225]); view(segment).setUint16(2, profile.length + 8); segment.set(encoder.encode("Exif\0\0"), 4); segment.set(profile, 10);
+    changes.push({ start: 2, end: 2, bytes: segment });
+  } else {
+    let position = 12, extended = false;
+    while (position + 8 <= size) {
+      const header = yield { position, length: 8 }, length = view(header).getUint32(4, true), type = new TextDecoder().decode(header.subarray(0, 4)), end = position + 8 + length + length % 2;
+      if (end > size) throw new Error("Invalid WebP metadata chunk");
+      if (type === "EXIF") changes.push({ start: position, end, bytes: new Uint8Array() });
+      if (type === "VP8X") { const flags = new Uint8Array(yield { position: position + 8, length: 1 }); flags[0] = flags[0]! | 8; changes.push({ start: position + 8, end: position + 9, bytes: flags }); extended = true; }
+      if (changes.length > 4096) throw new Error("sips metadata chunk limit exceeded");
+      position = end;
+    }
+    if (!extended) { const bytes = new Uint8Array(10); bytes[0] = 8 | (meta.hasAlpha ? 16 : 0); for (let index = 0; index < 3; index++) { bytes[4 + index] = (meta.width - 1) >>> (8 * index); bytes[7 + index] = (meta.height - 1) >>> (8 * index); } changes.push({ start: 12, end: 12, bytes: chunk("VP8X", bytes, false) }); }
+    changes.push({ start: size, end: size, bytes: chunk("EXIF", profile, false) });
+    const length = size - 8 + changes.reduce((sum, edit) => sum + edit.bytes.length - (edit.end - edit.start), 0), bytes = new Uint8Array(4);
+    if (length > 0xffffffff) throw new Error("WebP image byte limit exceeded");
+    view(bytes).setUint32(0, length, true); changes.push({ start: 4, end: 8, bytes });
+  }
+  return changes.sort((a, b) => a.start - b.start || a.end - b.end);
+}
+
+function checkedRange(size: number, range: Range): void {
+  if (!Number.isSafeInteger(size) || !Number.isSafeInteger(range.position) || !Number.isSafeInteger(range.length) || range.position < 0 || range.length < 0 || range.position + range.length > size) throw new Error("Truncated image metadata");
+}
+
+export function writeProperties(bytes: Uint8Array, format: ImageFormat, properties: ReadonlyMap<string, string | null>, meta: ImageMetadata): Uint8Array {
+  const steps = edits(bytes.length, format, properties, meta); let next = steps.next();
+  while (!next.done) { checkedRange(bytes.length, next.value); next = steps.next(bytes.subarray(next.value.position, next.value.position + next.value.length)); }
+  if (!next.value.length) return bytes;
+  const result = new Uint8Array(bytes.length + next.value.reduce((sum, edit) => sum + edit.bytes.length - (edit.end - edit.start), 0));
+  let position = 0, offset = 0;
+  for (const edit of next.value) { result.set(bytes.subarray(position, edit.start), offset); offset += edit.start - position; result.set(edit.bytes, offset); offset += edit.bytes.length; position = edit.end; }
+  result.set(bytes.subarray(position), offset); return result;
+}
+
+/** Bounded random reads and streamed copies preserve compressed pixels and caller storage. */
+export async function* writePropertiesStream(source: ImageByteSource, format: ImageFormat, properties: ReadonlyMap<string, string | null>, meta: ImageMetadata, signal: AbortSignal): AsyncGenerator<Uint8Array, void> {
+  signal.throwIfAborted();
+  const read = async (position: number, length: number) => {
+    checkedRange(source.size, { position, length });
+    const bytes = new Uint8Array(length);
+    for (let offset = 0; offset < length; offset += 16384) { signal.throwIfAborted(); const count = Math.min(16384, length - offset), part = await source.read(position + offset, count, { signal }); signal.throwIfAborted(); if (part.length !== count) throw new Error("Truncated image metadata source"); bytes.set(part, offset); }
+    return bytes;
+  };
+  const steps = edits(source.size, format, properties, meta); let next = steps.next(), work = 63;
+  while (!next.done) { if (++work % 64 === 0) await yieldTurn(signal); next = steps.next(await read(next.value.position, next.value.length)); }
+  let position = 0;
+  for (const edit of [...next.value, { start: source.size, end: source.size, bytes: new Uint8Array() }]) {
+    while (position < edit.start) { if (++work % 64 === 0) await yieldTurn(signal); const length = Math.min(16384, edit.start - position); yield await read(position, length); position += length; }
+    for (let offset = 0; offset < edit.bytes.length; offset += 16384) { signal.throwIfAborted(); yield edit.bytes.slice(offset, offset + 16384); }
+    position = edit.end;
   }
   signal.throwIfAborted();
-  if(!inserted){
-    if(position!==insertionOffset)throw new Error("Truncated image metadata insertion header");
-    for(let start=0;start<metadata!.length;start+=16384){signal.throwIfAborted();yield metadata!.slice(start,start+16384);}
-  }
 }

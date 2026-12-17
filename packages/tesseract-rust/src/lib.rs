@@ -11,6 +11,8 @@ use std::{
 
 pub mod cli;
 mod image_density;
+#[cfg(test)]
+mod image_tests;
 #[cfg(feature = "pdf")]
 pub mod pdf;
 #[cfg(feature = "pdf")]
@@ -204,23 +206,30 @@ fn set_image(
     decode_limits.max_image_width = Some(width);
     decode_limits.max_image_height = Some(height);
     decoder.limits(decode_limits);
-    let mut rgba = decoder.decode().map_err(image_error)?.to_rgba8();
-    // Composite transparency onto white so transparent document backgrounds remain readable.
-    for pixel in rgba.pixels_mut() {
-        let alpha = u32::from(pixel[3]);
-        for channel in &mut pixel.0[..3] {
-            *channel = ((u32::from(*channel) * alpha + 255 * (255 - alpha) + 127) / 255) as u8;
+    let decoded = decoder.decode().map_err(image_error)?;
+    let (width, height) = (decoded.width(), decoded.height());
+    let (data, channels) = if let image::DynamicImage::ImageLuma8(gray) = decoded {
+        (gray.into_raw(), 1)
+    } else {
+        let mut rgba = decoded.into_rgba8();
+        // Composite transparency onto white so transparent document backgrounds remain readable.
+        for pixel in rgba.pixels_mut() {
+            let alpha = u32::from(pixel[3]);
+            for channel in &mut pixel.0[..3] {
+                *channel = ((u32::from(*channel) * alpha + 255 * (255 - alpha) + 127) / 255) as u8;
+            }
+            pixel[3] = 255;
         }
-        pixel[3] = 255;
-    }
-    let rgb = image::DynamicImage::ImageRgba8(rgba).into_rgb8();
+        let rgb = image::DynamicImage::ImageRgba8(rgba).into_rgb8();
+        (rgb.into_raw(), 3)
+    };
     engine
         .set_image(
-            rgb.as_raw(),
-            rgb.width() as i32,
-            rgb.height() as i32,
-            3,
-            rgb.width() as i32 * 3,
+            &data,
+            width as i32,
+            height as i32,
+            channels,
+            width as i32 * channels,
         )
         .map_err(|e| e.to_string())?;
     let dpi = match options.dpi {
@@ -239,7 +248,7 @@ fn set_image(
             .set_source_resolution(dpi as i32)
             .map_err(|e| e.to_string())?;
     }
-    Ok((rgb.width(), rgb.height()))
+    Ok((width, height))
 }
 
 pub fn image_list(bytes: &[u8]) -> Result<Option<Vec<String>>, String> {

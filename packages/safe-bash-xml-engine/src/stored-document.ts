@@ -320,12 +320,29 @@ export class StoredXmlDocument {
 
   /** Apply tree transformations by changing stored links. Whitespace inheritance
    * lives on each parent record; merged text remains a chain of token bodies. */
-  async transform(options: { noblanks?: boolean; nocdata?: boolean }): Promise<void> {
-    if (!options.noblanks && !options.nocdata) return;
+  async transform(options: { noblanks?: boolean; nocdata?: boolean; nsclean?: boolean }): Promise<void> {
+    if (!options.noblanks && !options.nocdata && !options.nsclean) return;
     for await (const event of this.walk(this.root)) {
       if (event.closing) continue;
       const element = await this.metadata(event.reference);
       if (element.kind !== "element") continue;
+      if (options.nsclean) {
+        const inherited = await this.namespaceScope(await this.parent(event.reference));
+        let previous = 0;
+        for await (const attribute of this.attributes(event.reference)) {
+          const reference = attribute.valueReference!;
+          const next = await this.field(reference, nextField);
+          const prefix = attribute.name === "xmlns" ? "" : attribute.localNameReference ?? attribute.localName;
+          const value = attribute.namespace === "http://www.w3.org/2000/xmlns/"
+            ? await inherited.lookup(prefix) : undefined;
+          if (value !== undefined && await inherited.equals(value, attribute.namespaceValueReference ?? attribute.value)) {
+            if (previous) await this.set(previous, nextField, next);
+            else await this.set(event.reference, firstAttributeField, next);
+            if (next) await this.set(next, lastField, previous);
+            else await this.set(event.reference, lastAttributeField, previous);
+          } else previous = reference;
+        }
+      }
       let preserve = (await this.field(await this.parent(event.reference), flagsField) & preserveSpaceFlag) !== 0;
       for await (const attribute of this.attributes(event.reference)) {
         if (attribute.namespace === "http://www.w3.org/XML/1998/namespace" && attribute.localName === "space")

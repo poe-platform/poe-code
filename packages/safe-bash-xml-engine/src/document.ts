@@ -177,9 +177,14 @@ class StoredFrames {
   }
 }
 
-function* indentation(depth: number): Generator<string> {
+function* indentation(depth: number, indent: string): Generator<string> {
   yield "\n";
-  for (let left = depth; left > 0; left -= 2048) yield "  ".repeat(Math.min(left, 2048));
+  if (!indent.length) return;
+  const repeats = Math.max(1, Math.floor(4096 / indent.length));
+  for (let left = depth; left > 0; left -= repeats) {
+    const part = indent.repeat(Math.min(left, repeats));
+    for (let offset = 0; offset < part.length; offset += 4096) yield part.slice(offset, offset + 4096);
+  }
 }
 
 export async function* serializeDocument(
@@ -187,7 +192,7 @@ export async function* serializeDocument(
   mode: DocumentMode,
   budget: XmlBudget,
   format = mode === "format",
-  options: { noblanks?: boolean; declaration?: string | undefined } = {}
+  options: { noblanks?: boolean; declaration?: string | undefined; indent?: string; pretty?: number } = {}
 ): AsyncGenerator<string> {
   const stored = source instanceof StoredXmlDocument ? source : undefined;
   const rootReference: Reference = stored ? stored.root : source as XmlElement;
@@ -211,6 +216,8 @@ export async function* serializeDocument(
   // Whole-document C14N 1.1 shares inclusive serialization with 1.0:
   // no omitted ancestors require xml:base fixup or xml:id inheritance handling.
   const canonical = mode !== "format";
+  const indentText = options.indent ?? "  ";
+  const markupWhitespace = !canonical && options.pretty === 2;
   const documentDeclaration = options.declaration ?? root.declaration;
   const escaping = { canonical, ascii: !canonical && !documentDeclaration?.includes("encoding") };
   if (canonical) {
@@ -359,12 +366,15 @@ export async function* serializeDocument(
           }
         }
         { const p = budget.tick(); if (p) await p; }
-        if (stored && attribute.nameReference !== undefined) { yield " "; yield* stored.nameText(attribute); yield '="'; }
-        else yield ` ${attribute.name}="`;
+        if (markupWhitespace) yield* indentation(frame.depth + 2, indentText);
+        else yield " ";
+        if (stored && attribute.nameReference !== undefined) { yield* stored.nameText(attribute); yield '="'; }
+        else yield `${attribute.name}="`;
         if (stored) for await (const part of stored.attributeText(attribute)) yield* escape(part, true, budget, escaping);
         else yield* escape(attribute.value, true, budget, escaping);
         yield '"';
       }
+      if (markupWhitespace) yield* indentation(frame.depth + (count ? 1 : 0), indentText);
       if (!count && !canonical) { yield "/>"; continue; }
       yield ">";
       const indent = !canonical && format && !frame.inline && !mixed && count > 0;
@@ -372,15 +382,16 @@ export async function* serializeDocument(
       const parentFrame = frame;
       await push((async function* (): AsyncGenerator<Frame> {
         for await (const child of selectedChildren(reference, preserveSpace, preserveBlanks)) {
-          if (indent) for (const part of indentation(childFrame.depth)) yield { ...childFrame, content: part };
+          if (indent) for (const part of indentation(childFrame.depth, indentText)) yield { ...childFrame, content: part };
           yield { ...childFrame, content: child.reference };
         }
-        if (indent) for (const part of indentation(parentFrame.depth)) yield { ...parentFrame, content: part };
+        if (indent) for (const part of indentation(parentFrame.depth, indentText)) yield { ...parentFrame, content: part };
         if (stored && current.nameReference !== undefined) {
           yield { ...parentFrame, content: "</" };
           for await (const part of stored.nameText(current)) yield { ...parentFrame, content: part };
-          yield { ...parentFrame, content: ">" };
-        } else yield { ...parentFrame, content: `</${current.name}>` };
+        } else yield { ...parentFrame, content: `</${current.name}` };
+        if (markupWhitespace) for (const part of indentation(parentFrame.depth, indentText)) yield { ...parentFrame, content: part };
+        yield { ...parentFrame, content: ">" };
       })());
     } else if (current.kind === "text" || (current.kind === "cdata" && canonical)) {
       for await (const part of typeof reference === "number" ? stored!.text(reference) : [current.text])

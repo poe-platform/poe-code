@@ -66,6 +66,9 @@ export async function editRetainedDocument(source: PdfRetainedDocument, storage:
     for await (const page of source.pages()) {
       signal.throwIfAborted(); if (count >= (options.maxPages ?? Infinity)) throw new PdfError("E_LIMIT", "PDF edited page limit exceeded");
       const ref = page.reference ?? await store.allocate(page.dict), bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
+      // Preserve the reader's recovered Kids ancestry before indexed page reads
+      // bypass traversal and edits resolve inherited resources and geometry.
+      if (page.reference) await store.set({ objectNumber: ref.objectNumber, generationNumber: ref.generationNumber, value: page.dict });
       view.setFloat64(0, ref.objectNumber); view.setFloat64(8, ref.generationNumber); await pages.write(pages.allocate(16), bytes); count++;
     }
     const configured = { trailer: source.crossReference.trailer, rootRef: source.crossReference.rootRef, version: source.crossReference.version, ...(source.crossReference.idArray ? { idArray: source.crossReference.idArray } : {}), signal, pageReferences,

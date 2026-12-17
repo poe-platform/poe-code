@@ -7,9 +7,10 @@ import { serializeCosDocument } from "../cos/writer.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
+import { editRetainedDocument } from "./retained-graph.js";
 import { copyRetainedPagesChunks } from "./retained-page-copy.js";
 
-for (const backed of [false, true]) it.each(["clean", "missing", "dangling", "wrong-branch", "wrong-ancestor"])(`selects pages using actual Kids inheritance with %s Parent (backed=${backed})`, async mode => {
+for (const edit of [undefined, false, true]) for (const backed of [false, true]) it.each(["clean", "missing", "dangling", "wrong-branch", "wrong-ancestor"])(`selects pages using actual Kids inheritance with %s Parent (backed=${backed}, prune=${edit})`, async mode => {
   const original = PdfDocument.create();
   for (const text of ["PAGE1", "PAGE2", "PAGE3"]) original.addPage([240, 180]).drawText(text, { x: 20, y: 40, size: 14 });
   const pages = original.getPages(), rootRef = dictGet(pages[0]!.dict, "Parent")!;
@@ -39,8 +40,9 @@ for (const backed of [false, true]) it.each(["clean", "missing", "dangling", "wr
   const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
   const backing = backed ? new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }) : undefined;
   const retained = await PdfRetainedDocument.open(source, storage, backing ? { valueArrays: { arrayStorage: backing, storedArrayKeys: ["Kids"] } } : {});
+  const edited = edit === undefined ? undefined : await editRetainedDocument(retained, storage, { removeUnreferencedResources: edit });
   try {
-    const chunks = []; for await (const chunk of copyRetainedPagesChunks(retained, [1, 0, 2], storage)) chunks.push(chunk);
+    const chunks = []; for await (const chunk of copyRetainedPagesChunks(edited?.document ?? retained, [1, 0, 2], storage)) chunks.push(chunk);
     const output = PdfDocument.load(new Uint8Array(Buffer.concat(chunks)));
     expect(output.getPages().map(page => page.extractText())).toEqual(["PAGE2", "PAGE1", "PAGE3"]);
     expect(output.getPages().map(page => page.getMediaBox())).toEqual([[0, 0, 240, 180], [0, 0, 120, 100], [0, 0, 240, 180]]);
@@ -52,6 +54,6 @@ for (const backed of [false, true]) it.each(["clean", "missing", "dangling", "wr
       const font = output.cos.resolveDict(dictGet(fonts, "F1"))!;
       expect(dictGet(font, "BaseFont")).toMatchObject({ kind: "name", decoded: index === 1 ? "Courier" : "Helvetica" });
     }
-  } finally { await retained.close(); await source.close(); await backing?.close(); }
+  } finally { await edited?.close(); await retained.close(); await source.close(); await backing?.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

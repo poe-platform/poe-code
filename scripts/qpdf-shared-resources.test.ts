@@ -97,3 +97,34 @@ for (const route of ["retained", "async", "sync"] as const) it(`${route}: refuse
   }
   assert.equal(memoryBudget.liveBytes, 0);
 });
+
+for (const fixture of ["clean", "parent-missing", "parent-dangling", "parent-wrong-branch"]) {
+  for (const mode of [undefined, "yes", "no"] as const) it(`selection recovers ${fixture} ancestry with pruning ${mode ?? "default"}`, async () => {
+    const input = new Uint8Array(readFileSync(new URL(`../packages/pdf-ast/src/fixtures/parent-recovery/${fixture}.pdf`, import.meta.url)));
+    const memoryBudget = new PdfMemoryBudget(64 * 1024 * 1024), fs = createMemoryFuseFileSystem();
+    try {
+      await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
+      await writeFuseFile(fs, "/out.pdf", new TextEncoder().encode("KEEP"));
+      const errors: Uint8Array[] = [];
+      const result = await createQpdfCommand().execute({ command: "qpdf",
+        args: ["in.pdf", ...(mode ? [`--remove-unreferenced-resources=${mode}`] : []), "--pages", ".", "2,1", "--", "out.pdf"],
+        cwd: "/", env: { TMPDIR: "/scratch" }, fs, memoryBudget, signal: new AbortController().signal,
+        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
+      assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
+      const document = PdfDocument.load(await readFuseFile(fs, "/out.pdf"));
+      assert.deepEqual(document.getPages().map(page => page.extractText()), ["PAGE 2", "PAGE 1"]);
+      for (const page of document.getPages()) {
+        assert.deepEqual(page.getMediaBox(), [0, 0, 240, 180]);
+        assert.deepEqual(page.getCropBox(), [0, 0, 240, 180]);
+        assert.equal(page.getRotation(), 0);
+        const fonts = document.cos.resolveDict(dictGet(page.getResourcesDict(), "Font"))!;
+        const font = document.cos.resolveDict(dictGet(fonts, "F1"))!;
+        const name = dictGet(font, "BaseFont");
+        assert.equal(name?.kind === "name" ? name.decoded : undefined, "Helvetica");
+      }
+      assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+      assert.equal(memoryBudget.liveBytes, 0);
+    } finally { await fs.destroy(); }
+  });
+}

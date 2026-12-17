@@ -106,7 +106,9 @@ puts JSON.generate([6*7, File.exist?("/etc/passwd"), ENV.key?("RUBY_HOST_SECRET_
       } });
       assert.equal(shared.exitCode, 0, shared.stderr);
       // Leave room for the other language runtimes in a 2 GiB host process.
-      assert.ok(process.resourceUsage().maxRSS < 1024 * 1024, 'tiny Ruby workload must stay below 1 GiB RSS');
+      // Bun on macOS reports ru_maxrss in bytes; Node reports KiB.
+      const peakBytes = process.resourceUsage().maxRSS * (process.versions.bun && process.platform === 'darwin' ? 1 : 1024);
+      assert.ok(peakBytes < 1024 ** 3, 'tiny Ruby workload must stay below 1 GiB RSS');
       assert.equal(shared.stdout, 'ready\nselected source\nwritten\nhost write\nreadonly\n[42,false,false]\n');
       assert.ok(ready && observed && reads > 0);
       assert.equal(decoder.decode(await readFuseFile(source, '/target.rb')), 'selected source');

@@ -1,9 +1,11 @@
+import packageMetadata from "../package.json" with { type: "json" };
 import type { ByteSource, CommandDefinition } from "safe-bash-contracts";
 import { UsageError, value } from "safe-bash-io-engine/internal";
 import { numericOptions } from "safe-bash-text-stream-engine/stream-inspection/numeric-options";
 import { command, RecordBuffer, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
 import { dataFiles } from "./data-files.js";
 import { objectTargets } from "./object.js";
+import { responseArguments } from "./response-files.js";
 
 function minimumLength(specification: string): number {
   // GNU strings uses strtoul with base zero and excludes UINT_MAX itself.
@@ -20,17 +22,48 @@ export function createStringsWithSettings(limits: StreamInspectionLimits): Comma
   return command("strings", limits, async session => {
     let radix: string | undefined;
     let data = false;
-    const parsed = numericOptions(session.context.args, "adfon:s:t:we:U:T:", {
-      all: "a", "print-file-name": "f", bytes: "n", "output-separator": "s", radix: "t", "include-all-whitespace": "w",
-      encoding: "e", unicode: "U", data: "d", target: "T",
-    }, undefined, (key, specification) => {
-      if (key === "a" || key === "d") data = key === "d";
-      if (key === "o") radix = "o";
-      if (key === "t") {
-        if (specification === undefined || !["d", "o", "x"].includes(specification)) throw new UsageError(`invalid radix '${specification}'`);
-        radix = specification;
-      }
-    });
+    const args = await responseArguments(session);
+    const information = { text: "" };
+    let parsed: ReturnType<typeof numericOptions>;
+    try {
+      parsed = numericOptions(args, "adfohHvVn:s:t:we:U:T:", {
+        all: "a", "print-file-name": "f", bytes: "n", "output-separator": "s", radix: "t", "include-all-whitespace": "w",
+        encoding: "e", unicode: "U", data: "d", target: "T", help: "h", version: "v",
+      }, undefined, (key, specification) => {
+        if (key === "h" || key === "H" || key === "v" || key === "V") {
+          information.text = key === "h" || key === "H" ? `Usage: strings [OPTION]... [FILE]...
+Print printable character sequences from files or standard input.
+  -a, --all                   scan the whole file (default)
+  -d, --data                  scan loaded object data sections
+  -f, --print-file-name       print each file name
+  -n, --bytes=NUMBER          minimum sequence length (default 4)
+  -t, --radix={o,d,x}         print offsets in octal, decimal or hex
+  -o                         print octal offsets
+  -s, --output-separator=STR  separate sequences with STR
+  -w, --include-all-whitespace  include all whitespace
+  -e, --encoding={s,S,b,l,B,L}  select character encoding
+  -U, --unicode={default,invalid,locale,hex,escape,highlight}
+  -T, --target=TARGET         select object format
+  -h, -H, --help              display this help and exit
+  -v, -V, --version           display version and exit
+  @FILE                      read options and file names from FILE
+Supported targets:
+${objectTargets.map(target => `  ${target}`).join("\n")}
+` : `strings (safe-bash) ${packageMetadata.version}\n`;
+          throw information;
+        }
+        if (key === "a" || key === "d") data = key === "d";
+        if (key === "o") radix = "o";
+        if (key === "t") {
+          if (specification === undefined || !["d", "o", "x"].includes(specification)) throw new UsageError(`invalid radix '${specification}'`);
+          radix = specification;
+        }
+      });
+    } catch (error) {
+      if (error !== information) throw error;
+      await session.output(new TextEncoder().encode(information.text));
+      return;
+    }
     const target = value(parsed, "T");
     if (target !== undefined && !objectTargets.includes(target)) throw new UsageError(`unsupported target '${target}'`);
     let encoding = value(parsed, "e") ?? "s";

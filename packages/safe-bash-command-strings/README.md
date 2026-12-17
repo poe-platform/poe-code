@@ -15,6 +15,8 @@ flowchart LR
 | Inspect a binary               | `strings data.bin`       |
 | Inspect loaded object sections | `strings -d app.exe`      |
 | Require longer strings         | `strings -n 8 data.bin`   |
+| Read arguments from a file      | `strings @arguments.txt` |
+| Show options or version        | `strings --help` / `strings --version` |
 
 ## Use in Safe Bash
 
@@ -33,5 +35,7 @@ console.log(result.stdout);
 Reads use the shell filesystem and byte streams. Minimum-length filtering selects printable runs. `-n` / `--bytes` accepts decimal, octal (`010` = 8), or hexadecimal (`0x10` = 16) lengths from 1 through 4294967294. With `-d`, ELF, PE executables and COFF objects (including x86-64 bigobj) select loaded data sections and skip debug payload. Seekable, revision-checked files read only metadata and selected sections; other named inputs are read sequentially before section selection. Unrecognized, malformed or target-mismatched objects fall back to scanning all bytes. A lone `-` switches subsequent file operands to full-file scanning: `strings -d first.elf - second.elf` scans allocated sections in the first file and all bytes in the second. Input limits count bytes actually read, including metadata; offsets still refer to the original file.
 
 `-T` / `--target` accepts `elf64-x86-64`, `elf32-i386`, `elf32-x86-64`, `elf32-iamcu`, the generic `elf32-little`, `elf32-big`, `elf64-little`, `elf64-big` targets, `pe-i386`, `pe-x86-64`, `pei-i386`, `pei-x86-64`, `pe-bigobj-x86-64`, and `binary` (all bytes). GNU BFD target availability varies by build; formats outside this list are not decoded.
+
+`-h`, `-H`, and `--help` print supported options; `-v`, `-V`, and `--version` identify the Safe Bash implementation. These exit without scanning input. `@FILE` expands whitespace-separated arguments from the shell filesystem, including nested response files, single/double quotes and backslash escapes. Unreadable response files remain literal operands. Expansion uses the argument-byte, input-byte, file-count and step limits, with at most 2,000 response-file attempts; scanning retains its own input/file budgets.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

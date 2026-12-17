@@ -27,6 +27,11 @@ for (const [script, expected] of [
   ["R /read\nd", "X\nY"],
   ["2R /read", "a\nb\nX\nc\n"],
   ["r /read", "a\nX\nYb\nX\nYc\nX\nY"],
+  ["2r /read", "a\nb\nX\nYc\n"],
+  ["1,2r /read", "a\nX\nYb\nX\nYc\n"],
+  ["/a/,/b/r /read", "a\nX\nYb\nX\nYc\n"],
+  ["1,2!r /read", "a\nb\nc\nX\nY"],
+  ["1,2r /missing", "a\nb\nc\n"],
   ["R /missing", "a\nb\nc\n"],
 ] as const) test(`sed file reads: ${script}`, async () => {
   const result = await run([script], "a\nb\nc\n", {}, undefined, { "/read": "X\nY" });
@@ -134,8 +139,8 @@ test("sed bounds captured shell output", async () => {
   assert.match(result.stderr, /buffer limit/);
 });
 
-test("sed bounds one-line file reads", async () => {
-  const result = await run(["R /read"], "x\n", { maxBufferBytes: 64 }, undefined, { "/read": "a".repeat(65) });
+for (const script of ["R /read", "1,2r /read"]) test(`sed bounds file reads: ${script}`, async () => {
+  const result = await run([script], "x\n", { maxBufferBytes: 64 }, undefined, { "/read": "a".repeat(65) });
   assert.notEqual(result.exitCode, 0);
   assert.match(result.stderr, /limit/);
 });
@@ -172,4 +177,29 @@ for (const script of ["R /read", "W /out", "v", "e", "s/x/y/e", "s/x/y/M", "/x/M
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.notEqual(result.stderr, "");
+});
+
+// Recorded GNU sed 4.9 exit statuses, including its unsigned -1 sentinel.
+for (const command of ["q", "Q"]) for (const [status, exitCode] of [
+  ["", 0], ["7", 7], ["255", 255], ["256", 0], ["257", 1], ["999", 231],
+  ["4294967294", 254], ["4294967295", 0], ["4294967296", 0], ["9007199254740993", 1],
+] as const) test(`sed ${command} ${status} truncates the exit status`, async () => {
+  const result = await run([`${command} ${status}`], "a\nb\n");
+  assert.equal(result.exitCode, exitCode, result.stderr);
+  assert.equal(result.stdout, command === "q" ? "a\n" : "");
+  assert.equal(result.stderr, "");
+});
+
+for (const script of ["1,2r /read", "q 256", "Q 256"]) test(`sed POSIX mode rejects ${script}`, async () => {
+  const result = await run(["--posix", script], "a\nb\n");
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.notEqual(result.stderr, "");
+});
+
+for (const [status, display, exitCode] of [["257", "q 257", 1], ["4294967295", "q", 0]] as const) test(`sed debug retains parsed quit status ${status}`, async () => {
+  const result = await run(["--debug", `q ${status}`], "a\n");
+  assert.equal(result.exitCode, exitCode);
+  assert.equal(result.stdout, `SED PROGRAM:\n  ${display}\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: ${display}\na\n`);
+  assert.equal(result.stderr, "");
 });

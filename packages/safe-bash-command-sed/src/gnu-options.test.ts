@@ -35,7 +35,7 @@ for (const option of ["-b", "--binary", "-bn"]) test(`sed ${option} preserves CR
   assert.equal(result.stdout, option === "-bn" ? "A\r\n\0A" : "A\r\nA\r\n\0A\n\0A");
 });
 
-for (const script of ["2r /read", "R /read", "2w /out", "W /out", "e echo bad", "s/a/b/e", "s/a/b/w /out"]) test(`sandbox rejects ${script} before side effects`, async () => {
+for (const script of ["2r /read", "1,2r /read", "R /read", "2w /out", "W /out", "e echo bad", "s/a/b/e", "s/a/b/w /out"]) test(`sandbox rejects ${script} before side effects`, async () => {
   const result = await run(["--sandbox", "-i.bak", script, "/input"], "", {}, async () => assert.fail("unexpected invocation"), { "/input": "a\n", "/out": "old" });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /e\/r\/w commands disabled in sandbox mode/);

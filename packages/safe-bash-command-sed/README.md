@@ -36,7 +36,7 @@ Syntax and option errors return status `1`. Missing input files return `2` while
 
 `--posix` restricts GNU script syntax and uses POSIX end-of-input behavior for `N`. Setting `POSIXLY_CORRECT` also selects that end-of-input behavior while retaining GNU script syntax.
 
-GNU extensions include one-record reads (`R`), first-record writes (`W`), version requirements through `v 4.9`, and multiline regex flags (`M`/`m`). The `e` command and substitution flag execute through the virtual shell and its existing capabilities and quotas. They require a host that supplies virtual command invocation.
+GNU extensions include two-address ranges for file reads (`1,2r file`), one-record reads (`R`), first-record writes (`W`), version requirements through `v 4.9`, and multiline regex flags (`M`/`m`). The `e` command and substitution flag execute through the virtual shell and its existing capabilities and quotas. They require a host that supplies virtual command invocation. `q` and `Q` accept numeric exit statuses with GNU byte truncation (`q 256` returns `0`).
 
 UTF-8 locales match characters; C/POSIX locales retain byte matching. Set finite quotas for large or untrusted programs and input.
 

@@ -273,7 +273,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
     if (posix) {
       if ("QTzFRWve".includes(kind)) throw new ProgramError(`unsupported sed command '${kind}' in POSIX mode`);
       if (first?.kind === "number" && first.number === 0) throw new ProgramError("zero address is not allowed in POSIX mode");
-      if (second && "ail=".includes(kind)) throw new ProgramError(`'${kind}' accepts at most one address in POSIX mode`);
+      if (second && "ail=r".includes(kind)) throw new ProgramError(`'${kind}' accepts at most one address in POSIX mode`);
     }
     const instruction: Instruction = { kind, negate, ...(first ? { first } : {}), ...(second ? { second } : {}) };
     if (kind === "{") { groups.push(result.length); result.push(instruction); continue; }
@@ -321,7 +321,6 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       }
       if (debug) instruction.display = `s/${debugText(pattern, budget, true)}/${instruction.replacement}/${ignoreCase ? "i" : ""}${multiline ? "m" : ""}${instruction.global ? "g" : ""}${instruction.evaluate ? "e" : ""}${instruction.print ? "p" : ""}${instruction.occurrence ?? ""}${instruction.file === undefined ? "" : `w${instruction.file}`}`;
     } else if (kind === "r" || kind === "R" || kind === "w" || kind === "W") {
-      if (kind === "r" && second) throw new ProgramError("read accepts at most one address");
       instruction.file = fileArgument();
     } else if (kind === "v") {
       const version = label() || "4.0";
@@ -363,8 +362,13 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
     } else if (kind === "q" || kind === "Q") {
       if (second) throw new ProgramError("quit accepts at most one address");
       horizontal();
-      const status = /^[0-9]+/u.exec(source.slice(offset));
-      if (status && !posix) { offset += status[0].length; instruction.status = Number(status[0]); if (instruction.status > 255) throw new ProgramError("quit status exceeds 255"); }
+      if (!posix && source.charCodeAt(offset) >= 48 && source.charCodeAt(offset) <= 57) {
+        let status = 0;
+        do {
+          status = (status * 10 + source.charCodeAt(offset++) - 48) | 0;
+        } while (source.charCodeAt(offset) >= 48 && source.charCodeAt(offset) <= 57);
+        if (status !== -1) instruction.status = status;
+      }
     } else if (kind === "y") {
       const delimiter = source[offset++];
       if (!delimiter || delimiter === "\\" || delimiter === "\n") throw new ProgramError("invalid translation delimiter");
@@ -848,8 +852,8 @@ async function execute(program: readonly Instruction[], context: CommandContext,
             else { pattern = pattern.slice(end + 1); pc = 0; if (outputState.debug) await trace(`PATTERN: ${debugText(pattern, budget)}\n`); }
             continue;
           }
-          case "q": quit = true; status = instruction.status ?? 0; pc = program.length; continue;
-          case "Q": return { status: instruction.status ?? 0, quit: true };
+          case "q": quit = true; status = (instruction.status ?? 0) & 255; pc = program.length; continue;
+          case "Q": return { status: (instruction.status ?? 0) & 255, quit: true };
           case "z": pattern = ""; break;
           case "F": { const p = emit(`${inPlaceFile ?? record.file}${separator}`); if (p) await p; break; }
           case "a": append({ text: instruction.text! }); break;

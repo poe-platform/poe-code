@@ -738,6 +738,40 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     try {
       for await (const batch of rows(source, rowWidth)) {
         any = true;
+        if (!include && !color && !parsed.flags.has("a") && !plain && !littleEndian && !binary
+          && columns === 16 && group === 2 && !parsed.flags.has("E") && batch.length % 16 === 0
+          && offset >= 0 && offset + batch.length - 16 <= (decimalAddress ? 99_999_999 : 0xffffffff)) {
+          for (let start = 0; start < batch.length;) {
+            const count = Math.min(batch.length - start, (flushedFirst ? Math.ceil(16384 / 68) : 1) * 16);
+            const bytes = new Uint8Array(count / 16 * 68);
+            bytes.fill(32);
+            for (let index = 0; index < count; index += 16) {
+              const rowStart = index / 16 * 68;
+              let address = offset + index;
+              const radix = decimalAddress ? 10 : 16;
+              for (let digit = 7; digit >= 0; digit--) {
+                const value = address % radix;
+                bytes[rowStart + digit] = value < 10 ? 48 + value : 87 + value;
+                address = Math.floor(address / radix);
+              }
+              bytes[rowStart + 8] = 58;
+              for (let j = 0; j < 16; j++) {
+                const byte = batch[start + index + j]!;
+                const pair = hexTable[byte]!;
+                const position = rowStart + 10 + 2 * j + Math.floor(j / 2);
+                bytes[position] = pair.charCodeAt(0);
+                bytes[position + 1] = pair.charCodeAt(1);
+                bytes[rowStart + 51 + j] = byte >= 32 && byte <= 126 ? byte : 46;
+              }
+              bytes[rowStart + 67] = 10;
+            }
+            offset = addOffset(offset, count);
+            start += count;
+            flushedFirst = true;
+            await output(context, bytes);
+          }
+          continue;
+        }
         for (let rowStart = 0; rowStart < batch.length; rowStart += rowWidth) {
           const row = batch.subarray(rowStart, Math.min(batch.length, rowStart + rowWidth));
           if (include) {
@@ -746,17 +780,6 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
             includeRow = "  " + Array.from(row, byte => includePrefix + hexTable[byte]!).join(", ");
             includeLength = addOffset(includeLength, row.length);
             if (!flushedFirst && outBuf || outBuf.length >= 16384) await flushOut();
-            continue;
-          }
-          if (!color && !parsed.flags.has("a") && !plain && !littleEndian && !binary && columns === 16 && group === 2 && row.length === 16) {
-            const b0 = row[0]!, b1 = row[1]!, b2 = row[2]!, b3 = row[3]!;
-            const b4 = row[4]!, b5 = row[5]!, b6 = row[6]!, b7 = row[7]!;
-            const b8 = row[8]!, b9 = row[9]!, b10 = row[10]!, b11 = row[11]!;
-            const b12 = row[12]!, b13 = row[13]!, b14 = row[14]!, b15 = row[15]!;
-            const address = offset.toString(decimalAddress ? 10 : 16).padStart(8, "0");
-            outBuf += `${address}: ${hexTable[b0]}${hexTable[b1]} ${hexTable[b2]}${hexTable[b3]} ${hexTable[b4]}${hexTable[b5]} ${hexTable[b6]}${hexTable[b7]} ${hexTable[b8]}${hexTable[b9]} ${hexTable[b10]}${hexTable[b11]} ${hexTable[b12]}${hexTable[b13]} ${hexTable[b14]}${hexTable[b15]}  ${charTable[b0]}${charTable[b1]}${charTable[b2]}${charTable[b3]}${charTable[b4]}${charTable[b5]}${charTable[b6]}${charTable[b7]}${charTable[b8]}${charTable[b9]}${charTable[b10]}${charTable[b11]}${charTable[b12]}${charTable[b13]}${charTable[b14]}${charTable[b15]}\n`;
-            offset = addOffset(offset, 16);
-            if (!flushedFirst || outBuf.length >= 16384) await flushOut();
             continue;
           }
           let data = "";

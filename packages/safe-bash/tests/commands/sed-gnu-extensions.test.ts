@@ -6,6 +6,24 @@ import { createSedCommand } from "../../src/commands/sed/index.js";
 import { CommandRegistry, writeText } from "../../src/contracts/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 
+test("bundled sed preserves error categories through the shell", async t => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a\n"));
+  const shell = new Shell({ fs, commands: new CommandRegistry([createSedCommand()]) });
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  for (const [script, exitCode, stdout] of [
+    ["sed 's/a/'", 1, ""],
+    ["sed -f /missing.sed", 4, ""],
+    ["sed -n p /missing /input", 2, "a\n"],
+  ] as const) {
+    const result = await shell.exec(script);
+    assert.equal(result.exitCode, exitCode, result.stderr);
+    assert.equal(result.stdout, stdout);
+    assert.notEqual(result.stderr, "");
+  }
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "a\n");
+});
+
 test("bundled sed evaluates scripts with virtual commands and file redirection", async t => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, commands: new CommandRegistry([

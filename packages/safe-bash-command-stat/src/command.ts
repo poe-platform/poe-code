@@ -20,6 +20,8 @@ function allocSpaces(length: number): Uint8Array {
   return out;
 }
 import { FsError, writeBytes, type CommandContext, type FuseStat } from "safe-bash-contracts";
+import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
+import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { codeOf, diagnostic, pathOf, requireOperands, UsageError } from "safe-bash-io-engine/internal";
 import { MetadataBudget, metadataCommand, permissionString, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
@@ -115,19 +117,38 @@ function parse(args: readonly string[]) {
   return { follow, filesystem, terse, format, printf, paths, bsd, cached, information };
 }
 
-function quoted(text: string, style?: string): string {
+function quoted(text: string, style: string, env: CommandContext["env"]): string {
   if (style === "literal") return text;
-  if (style && !["shell-escape-always", "shell-always"].includes(style)) throw new FsError("ENOTSUP", { message: `unsupported QUOTING_STYLE: ${style}` });
-  if (style !== "shell-always" && /[\x00-\x1f\x7f]/u.test(text)) {
-    return "$'" + text.replace(/[\\'\x00-\x1f\x7f]/gu, character => {
-      if (character === "\\" || character === "'") return `\\${character}`;
-      if (character === "\n") return "\\n";
-      if (character === "\r") return "\\r";
-      if (character === "\t") return "\\t";
-      return `\\${character.charCodeAt(0).toString(8).padStart(3, "0")}`;
-    }) + "'";
+  const locale = (env.LC_ALL || env.LC_CTYPE || env.LANG || "C").toLowerCase();
+  const utf8 = locale.includes("utf-8") || locale.includes("utf8");
+  const nonprintable = (character: string): boolean => {
+    const point = character.codePointAt(0)!;
+    return point < 32 || point >= 127 && (!utf8 || point <= 159 || point === 0x2028 || point === 0x2029);
+  };
+  if (["shell", "shell-always", "shell-escape", "shell-escape-always"].includes(style)) {
+    const escaped = style.startsWith("shell-escape");
+    const special = [...text].some(character => " \t\n\r\"'`$&*;<>?[\\]^|=(){}!".includes(character)
+      || escaped && nonprintable(character));
+    if (!style.endsWith("always") && text && !special && !"#~".includes(text[0]!)) return text;
+    if (escaped) return quoteShellOperand(text, utf8);
+    if (text.includes("'") && !["$", "`", "\\", '"'].some(character => text.includes(character))) return `"${text}"`;
+    return "'" + text.split("'").join("'\\''") + "'";
   }
-  return `'${text.replace(/'/gu, "'\\''")}'`;
+  if (!["c", "c-maybe", "escape", "locale", "clocale"].includes(style)) throw new FsError("ENOTSUP", { message: `unsupported QUOTING_STYLE: ${style}` });
+  if (style === "c-maybe" && ![...text].some(character => character === '"' || nonprintable(character))) return text;
+  let open = '"', close = '"';
+  if (style === "escape") open = close = "";
+  else if (style === "locale" || style === "clocale") {
+    open = utf8 ? "‘" : style === "locale" ? "'" : '"';
+    close = utf8 ? "’" : open;
+  }
+  let result = open;
+  for (const character of text) {
+    if (character === "\\" || character === close) result += "\\" + character;
+    else if (character === "\x07") result += "\\a";
+    else result += nonprintable(character) ? escapeText(character, "display") : character;
+  }
+  return result + close;
 }
 
 function available<T extends number | bigint>(value: T | undefined, field: string): T {
@@ -136,13 +157,16 @@ function available<T extends number | bigint>(value: T | undefined, field: strin
   return value;
 }
 
-function timestamp(nanoseconds: bigint): string {
+function timestamp(nanoseconds: bigint, zone: TimeZone): string {
   if (nanoseconds < -8_640_000_000_000_000_000_000n || nanoseconds > 8_640_000_000_000_000_000_000n) throw new FsError("EIO", { message: "invalid filesystem timestamp" });
   const remainder = ((nanoseconds % 1_000_000_000n) + 1_000_000_000n) % 1_000_000_000n;
-  const seconds = (nanoseconds - remainder) / 1_000_000_000n;
-  const date = new Date(Number(seconds * 1000n));
-  if (Number.isNaN(date.getTime())) throw new FsError("EIO", { message: "invalid filesystem timestamp" });
-  return `${date.toISOString().replace("T", " ").replace(/\.\d{3}Z$/u, `.${remainder.toString().padStart(9, "0")}`)} +0000`;
+  const fields = zone.fields(nanoseconds);
+  const year = fields.year < 0 ? "-" + String(-fields.year).padStart(6, "0")
+    : fields.year > 9999 ? "+" + String(fields.year).padStart(6, "0") : String(fields.year).padStart(4, "0");
+  const date = [year, String(fields.month).padStart(2, "0"), String(fields.day).padStart(2, "0")].join("-");
+  const time = [fields.hour, fields.minute, fields.second].map(value => String(value).padStart(2, "0")).join(":");
+  const offset = Math.abs(fields.offset);
+  return `${date} ${time}.${remainder.toString().padStart(9, "0")} ${fields.offset < 0 ? "-" : "+"}${String(Math.floor(offset / 3600)).padStart(2, "0")}${String(Math.floor(offset % 3600 / 60)).padStart(2, "0")}`;
 }
 
 function epoch(nanoseconds: bigint, precision: number): string {
@@ -237,8 +261,9 @@ function formatField(text: string, code: string, flags: string, width: number, p
   return concatBytes([allocSpaces(padding), bytes]);
 }
 
-async function render(context: CommandContext, path: string, name: string, stat: FuseStat, format: string, escapes: boolean, limit: number, filesystem: StatFileSystem | undefined, terse: boolean, bsd: boolean) {
+async function render(context: CommandContext, path: string, name: string, stat: FuseStat, format: string, escapes: boolean, limit: number, filesystem: StatFileSystem | undefined, defaultFormat: boolean, bsd: boolean, quotingStyle: string) {
   const chunks: Uint8Array[] = [];
+  let zone: TimeZone | undefined;
   let exitCode = 0;
   let bytes = 0;
   const append = (text: string | Uint8Array) => {
@@ -328,7 +353,7 @@ async function render(context: CommandContext, path: string, name: string, stat:
     const times: Record<string, bigint | undefined> = { X: stat.atimeNs, Y: stat.mtimeNs, Z: stat.ctimeNs, W: stat.birthtimeNs };
     if (Object.hasOwn(times, code)) {
       const value = times[code] ?? (code === "W" ? 0n : undefined);
-      text = terse && value === undefined ? "?" : epoch(available(value, code), precision ?? 0);
+      text = defaultFormat && value === undefined ? "?" : epoch(available(value, code), precision ?? 0);
       numeric = text !== "?";
     }
     else if (code === "bsdType") text = {
@@ -343,22 +368,25 @@ async function render(context: CommandContext, path: string, name: string, stat:
       }
     }
     else if (code === "N") {
-      text = quoted(name, context.env.QUOTING_STYLE);
+      text = quoted(name, quotingStyle, context.env);
       if (stat.type === "symlink") {
-        linkText = quoted(await readlinkFusePath(context.fs, path, { signal: context.signal }), context.env.QUOTING_STYLE);
+        linkText = quoted(await readlinkFusePath(context.fs, path, { signal: context.signal }), quotingStyle, context.env);
       }
     } else if (code === "%") text = "%";
     else if (code === "A") text = permissionString(available(stat.mode, "mode"), stat.type);
-    else if (code === "U") text = available(stat.uid, "u") === 0 ? "root" : String(stat.uid);
-    else if (code === "G") text = available(stat.gid, "g") === 0 ? "root" : String(stat.gid);
+    else if (code === "U" || code === "G") {
+      const id = code === "U" ? stat.uid : stat.gid;
+      text = defaultFormat && id === undefined ? "?" : available(id, code) === 0 ? "root" : String(id);
+    }
     else if (code === "m") text = "/";
     else if (code === "C") {
       text = "?";
       await diagnostic(context, new FsError("ENOTSUP", { path: name, message: "filesystem does not expose a security context" }));
       exitCode = 1;
     } else if (["r", "R", "Hd", "Ld", "Hr", "Lr"].includes(code)) {
-      text = available(deviceField(stat, code), code).toString(code === "R" ? 16 : 10);
-      numeric = true;
+      const value = deviceField(stat, code);
+      text = defaultFormat && value === undefined ? "?" : available(value, code).toString(code === "R" ? 16 : 10);
+      numeric = text !== "?";
     }
     else if (code === "F") text = {
       directory: "directory", symlink: "symbolic link", character: "character special file",
@@ -366,14 +394,15 @@ async function render(context: CommandContext, path: string, name: string, stat:
     }[stat.type];
     else if (["x", "y", "z", "w"].includes(code)) {
       const value = times[code.toUpperCase()];
-      text = code === "w" && value === undefined ? "-" : timestamp(available(value, code));
+      text = value === undefined && (defaultFormat || code === "w") ? (code === "w" ? "-" : "?")
+        : timestamp(available(value, code), zone ??= new TimeZone(context.env.TZ ?? "UTC"));
     } else {
       const fields: Record<string, number | bigint | undefined> = { s: stat.size, a: stat.mode === undefined ? undefined : stat.mode & 0o7777, f: stat.mode, i: stat.ino, h: stat.nlink, u: stat.uid, g: stat.gid, d: stat.dev, D: stat.dev,
         B: 512, b: stat.allocatedBytes === undefined ? undefined : (stat.allocatedBytes + 511n) / 512n,
         o: stat.ioBlockSize, t: stat.rdevMajor, T: stat.rdevMinor };
       if (!Object.hasOwn(fields, code)) throw new FsError("ENOTSUP", { message: `unsupported stat format: %${code}` });
       const value = fields[code];
-      text = terse && value === undefined ? "?" : available(value, code).toString(code === "a" ? 8 : ["f", "D", "t", "T"].includes(code) ? 16 : 10);
+      text = defaultFormat && value === undefined ? "?" : available(value, code).toString(code === "a" ? 8 : ["f", "D", "t", "T"].includes(code) ? 16 : 10);
       numeric = text !== "?";
     }
     append(formatField(text, code, flags, width, precision, numeric, epochCode));
@@ -417,8 +446,11 @@ export function createStatCommand(configuration: StatCommandsOptions = {}) {
           ? "%n %i %l %t %s %S %b %f %a %c %d"
           : '  File: "%n"\n    ID: %-8i Namelen: %-7l Type: %T\nBlock size: %-10s Fundamental block size: %S\nBlocks: Total: %-10b Free: %-10f Available: %a\nInodes: Total: %-10c Free: %d') : terse
           ? "%n %s %b %f %u %g %D %i %h %t %T %X %Y %Z %W %o"
-          : "  File: %N\n  Size: %s\tType: %F\n  Mode: %a (%A)\nAccess: %x\nModify: %y\nChange: %z\n Birth: %w");
-        const text = await render(context, path, name, stat, format, parsed.printf, configured.limits.maxOutputBytes, filesystem, terse, parsed.bsd);
+          : "  File: %N\n  Size: %-10s\tBlocks: %-10b IO Block: %-6o %F\nDevice: %Hd,%Ld\tInode: %-10i  Links: "
+            + (stat.type === "character" ? "%-5h Device type: %Hr,%Lr" : "%h")
+            + "\nAccess: (%04a/%A)  Uid: (%5u/%8U)   Gid: (%5g/%8G)\nAccess: %x\nModify: %y\nChange: %z\n Birth: %w");
+        const quotingStyle = parsed.format === undefined ? "literal" : context.env.QUOTING_STYLE ?? "shell-escape-always";
+        const text = await render(context, path, name, stat, format, parsed.printf, configured.limits.maxOutputBytes, filesystem, parsed.format === undefined, parsed.bsd, quotingStyle);
         await budget.output(parsed.printf ? text.bytes : concatBytes([text.bytes, Uint8Array.of(10)]));
         if (text.exitCode) exitCode = text.exitCode;
       } catch (error) {

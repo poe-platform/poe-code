@@ -33,6 +33,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+The default GNU report includes allocation blocks, I/O block size, device and inode numbers, links, permissions, owners, and timestamps; unavailable provider fields print `?`. Human timestamps use the shell’s `TZ` (UTC when unset), including IANA zones and POSIX offsets and daylight-saving rules. Custom `%N` formats honor `QUOTING_STYLE`: `literal`, `shell`, `shell-always`, `shell-escape`, `shell-escape-always` (the default), `c`, `c-maybe`, `escape`, `locale`, or `clocale`. Locale quoting follows `LC_ALL`, `LC_CTYPE`, then `LANG`; the default report keeps names literal.
+
 GNU long options accept unique abbreviations (`--fo` for `--format`; `--f` is ambiguous). `--cached=MODE` and `--cached MODE` accept `default`, `always`, `never`, and their unique prefixes. `default` uses the filesystem provider’s normal metadata behavior. SafeFS does not expose metadata cache control, so `always` and `never` fail with `ENOTSUP` before accessing files; they do not silently promise cached or refreshed metadata. The last cache mode wins.
 
 Metadata availability follows the filesystem provider. Unknown birth times print `0` with GNU `%W` (including terse output) and `-` with `%w`. GNU `%F` and BSD `%HT` distinguish regular files, directories, symbolic links, character devices, FIFOs, and sockets. A `-f` format containing `%` followed by a path selects BSD formatting; other `-f` usage retains GNU filesystem behavior.

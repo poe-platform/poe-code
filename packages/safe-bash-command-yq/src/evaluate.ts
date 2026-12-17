@@ -4,6 +4,7 @@ import type { Expression } from "./expression.js";
 import { cloneNode, decodeDocuments, dereference, hexIntegerError, nodeTag, replace, scalar, truth, type Candidate, type YamlModule } from "./nodes.js";
 import { customNumericTag, encodeNative, parseInteger, parseScalarFloat } from "./native-encoder.js";
 import { MikeError, type NativeWork } from "./native-work.js";
+import { readComment, assignComment } from "./comments.js";
 import { isTimestamp } from "./timestamp.js";
 import { timestampArithmetic } from "./timestamp-arithmetic.js";
 import { decodeFormat, encodeFormat, type MikeFormat } from "./formats.js";
@@ -357,6 +358,8 @@ export class Evaluator {
         if (input.node.comment !== undefined) node.comment = input.node.comment;
         if (input.node.commentBefore !== undefined) node.commentBefore = input.node.commentBefore;
         if (input.node.spaceBefore !== undefined) node.spaceBefore = input.node.spaceBefore;
+        const edits = this.work.commentEdits.get(input.node);
+        if (edits) this.work.commentEdits.set(node, { ...edits });
         const head = this.work.headComments.get(input.node);
         if (head !== undefined) this.work.headComments.set(node, head);
       }
@@ -1121,8 +1124,8 @@ export class Evaluator {
         return left === right ? [...left] : [...left, ...right];
       }
       if (["=", "=c", "|=", "+=", "-=", "*="].includes(operator)) {
-        const attribute = expression.left.kind === "pipe" && expression.left.right.kind === "call" && ["tag", "style", "anchor"].includes(expression.left.right.name) ? expression.left.right.name : undefined;
-        if (expression.left.kind === "call" && expression.left.name === "anchor") throw new MikeError("'anchor' expects 2 args but there is 1");
+        const attribute = expression.left.kind === "pipe" && expression.left.right.kind === "call" && ["tag", "style", "anchor", "alias", "head_comment", "line_comment", "foot_comment", "comments"].includes(expression.left.right.name) ? expression.left.right.name : undefined;
+        if (expression.left.kind === "call" && ["anchor", "alias", "head_comment", "line_comment", "foot_comment", "comments"].includes(expression.left.name)) throw new MikeError(`'${expression.left.name}' expects 2 args but there is 1`);
         const lhs = attribute && expression.left.kind === "pipe" ? expression.left.left : expression.left;
         const targets = await next(lhs, inputs, true);
         const compound = ["+=", "-=", "*="].includes(operator);
@@ -1153,6 +1156,19 @@ export class Evaluator {
           const candidates = updates ?? (await next(expression.right, [target], false)).slice(0, 1);
           for (const candidate of candidates) {
             if (attribute) {
+              if (attribute === "comments" || attribute.endsWith("_comment")) {
+                const text = yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : yaml.isAlias(candidate.node) ? candidate.node.source : "";
+                await assignComment(target, attribute, text, yaml, this.work);
+                break;
+              }
+              if (attribute === "alias") {
+                const name = yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : yaml.isAlias(candidate.node) ? candidate.node.source : "";
+                if (name) {
+                  this.work.node();
+                  await replace(target, new yaml.Alias(name), yaml, this.work);
+                }
+                break;
+              }
               if (attribute === "anchor") {
                 const name = this.work.emptyMapLiterals.has(candidate.node) ? "{}" : yaml.isAlias(candidate.node) ? candidate.node.source : yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : "";
                 Object.assign(target.node, {anchor: name});
@@ -1487,9 +1503,9 @@ export class Evaluator {
         output.push(this.child(node, input));
         continue;
       }
-      if (name === "head_comment" || name === "anchor" || name === "alias") {
+      if (["head_comment", "line_comment", "foot_comment", "anchor", "alias"].includes(name)) {
         const node = input.node;
-        const text = name === "head_comment" ? this.work.headComments.get(node) ?? ""
+        const text = name.endsWith("_comment") ? readComment(input, name, yaml, this.work)
           : name === "anchor" ? "anchor" in node ? node.anchor ?? "" : ""
           : yaml.isAlias(node) ? node.source : yaml.isScalar(node) ? scalarText(node, yaml) : "";
         const candidate = this.child(scalar(yaml, this.work, text), input);

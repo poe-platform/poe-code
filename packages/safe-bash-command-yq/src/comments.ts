@@ -1,5 +1,5 @@
 import type { CST, Node } from "yaml";
-import type { YamlModule } from "./nodes.js";
+import type { Candidate, YamlModule } from "./nodes.js";
 import type { NativeWork } from "./native-work.js";
 
 // The YAML library and Mike yq attach block collection headers differently.
@@ -79,4 +79,111 @@ export async function recordHeadComments(node: Node, prefix: readonly CST.Token[
     }
   };
   await visit(node, head, input !== undefined);
+}
+
+// yaml stores a mapping key's footer on the following key (or its document).
+function footer(candidate: Candidate, yaml: YamlModule): { owner: { comment?: string | null; commentBefore?: string | null }; field: "comment" | "commentBefore"; text: string } | undefined {
+  const node = candidate.keyNode && candidate.ancestry && yaml.isNode(candidate.ancestry.key) ? candidate.ancestry.key : candidate.node;
+  const document = candidate.document;
+  const parent = candidate.parent ?? (candidate.keyNode && yaml.isCollection(candidate.ancestry?.parent.node) ? candidate.ancestry.parent.node : undefined);
+  const slot = candidate.slot ?? (yaml.isMap(parent) ? parent.items.findIndex(pair => pair.key === node) : undefined);
+  if (parent && slot !== undefined) {
+    if (yaml.isMap(parent) && parent.items[slot]?.key !== node) return undefined;
+    const next = yaml.isMap(parent) ? parent.items[slot + 1]?.key : parent.items[slot + 1];
+    if (yaml.isNode(next)) {
+      const text = next.commentBefore ?? "";
+      const split = text.indexOf("\n\n");
+      if (split >= 0 || text.endsWith("\n")) return { owner: next, field: "commentBefore", text: split >= 0 ? text.slice(0, split) : text.slice(0, -1) };
+      return undefined;
+    }
+    if (parent !== document.doc.contents) return parent.comment ? { owner: parent, field: "comment", text: parent.comment } : undefined;
+  } else if (yaml.isCollection(node) && !node.flow) return undefined;
+  return document.doc.comment ? { owner: document.doc, field: "comment", text: document.doc.comment } : undefined;
+}
+
+export function readComment(candidate: Candidate, name: string, yaml: YamlModule, work: NativeWork): string {
+  const edits = work.commentEdits.get(candidate.node);
+  const edited = name === "head_comment" ? edits?.head_comment : name === "line_comment" ? edits?.line_comment : edits?.foot_comment;
+  if (edited !== undefined) return edited.split("\n").map(line => line.startsWith("# ") ? line.slice(2) : line).join("\n");
+  if (name === "head_comment") return work.headComments.get(candidate.node) ?? "";
+  const text = name === "foot_comment" ? footer(candidate, yaml)?.text ?? ""
+    : yaml.isCollection(candidate.node) && !candidate.node.flow ? "" : candidate.node.comment ?? "";
+  return text ? text.split("\n").map(line => line.startsWith(" ") ? line.slice(1) : `#${line}`).join("\n") : "";
+}
+
+export async function assignComment(candidate: Candidate, name: string, text: string, yaml: YamlModule, work: NativeWork): Promise<void> {
+  const tick = work.tick(text.length + 1); if (tick) await tick;
+  if (candidate.keyNode && candidate.ancestry && yaml.isNode(candidate.ancestry.key)) {
+    candidate = { ...candidate, node: candidate.ancestry.key };
+  }
+  const edits = { ...work.commentEdits.get(candidate.node) };
+  if (name === "comments" || name === "head_comment") {
+    edits.head_comment = text;
+    work.headComments.set(candidate.node, text);
+    candidate.node.commentBefore = null;
+    if (candidate.isDocumentRoot) {
+      candidate.document.doc.commentBefore = null;
+      const leading = yaml.isMap(candidate.node) ? candidate.node.items[0]?.key : yaml.isSeq(candidate.node) ? candidate.node.items[0] : undefined;
+      if (yaml.isNode(leading)) leading.commentBefore = null;
+      work.documentContentComments.delete(candidate.document.doc);
+    }
+  }
+  if (name === "comments" || name === "line_comment") {
+    edits.line_comment = text;
+    candidate.node.comment = null;
+  }
+  if (name === "comments" || name === "foot_comment") {
+    const source = footer(candidate, yaml);
+    if (source) source.owner[source.field] = (source.owner[source.field] ?? "").slice(source.text.length).trimStart() || null;
+    edits.foot_comment = text;
+  }
+  work.commentEdits.set(candidate.node, edits);
+}
+
+// Translate edited yq metadata only on the output clone. Evaluation retains the
+// original node identities and the independent head/line/foot attributes.
+export async function formatCommentEdits(doc: import("yaml").Document<Node>, yaml: YamlModule, work: NativeWork): Promise<void> {
+  const comment = (text: string) => text.split("\n").map(line => line.startsWith("#") ? line.slice(1) : line ? ` ${line}` : "").join("\n");
+  const pending: { node: Node; next?: Node | undefined; value?: boolean; container?: Node; followingValue?: Node | undefined }[] = [{ node: doc.contents! }];
+  while (pending.length) {
+    const { node, next, value, container, followingValue } = pending.pop()!;
+    const tick = work.tick(); if (tick) await tick;
+    const edits = work.commentEdits.get(node);
+    const block = yaml.isCollection(node) && !node.flow;
+    if (edits) {
+      if (edits.head_comment !== undefined && (!value || block)) node.commentBefore = comment(edits.head_comment) || null;
+      let remainingLine = "";
+      if (edits.line_comment !== undefined) {
+        const target = block ? followingValue : node;
+        const lines = comment(edits.line_comment).split("\n");
+        if (target) target.comment = lines.shift() || null;
+        remainingLine = lines.join("\n");
+      }
+      let tail = edits.foot_comment ? comment(edits.foot_comment) : "";
+      if (tail && next && !block) tail += "\n";
+      if (value && !block && edits.head_comment) tail += (tail ? "\n" : "") + comment(edits.head_comment);
+      if (remainingLine) tail = `\n${remainingLine}` + (tail ? `\n${tail}` : "");
+      if (tail) {
+        if (next && !block) next.commentBefore = tail + (next.commentBefore ? `\n${next.commentBefore}` : "");
+        else {
+          const owner = container ?? node;
+          owner.comment = (owner.comment ? `${owner.comment}\n` : "") + tail;
+        }
+      }
+    }
+    if (yaml.isMap(node)) {
+      for (let index = node.items.length - 1; index >= 0; index--) {
+        const pair = node.items[index]!;
+        const following = node.items[index + 1];
+        const next = yaml.isNode(following?.key) ? following.key : undefined;
+        if (yaml.isNode(pair.value)) pending.push({ node: pair.value, next, value: true, container: node, followingValue: yaml.isNode(following?.value) ? following.value : undefined });
+        if (yaml.isNode(pair.key)) pending.push({ node: pair.key, next, container: node });
+      }
+    } else if (yaml.isSeq(node)) {
+      for (let index = node.items.length - 1; index >= 0; index--) {
+        const child = node.items[index], next = node.items[index + 1];
+        if (yaml.isNode(child)) pending.push({ node: child, next: yaml.isNode(next) ? next : undefined, container: node });
+      }
+    }
+  }
 }

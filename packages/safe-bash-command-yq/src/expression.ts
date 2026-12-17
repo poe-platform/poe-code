@@ -59,7 +59,7 @@ const aliases: Readonly<Record<string, string>> = Object.fromEntries([
 ]);
 const functions = new Set([...codecFormats.flatMap(format => [`to_${format}`, `from_${format}`, `@${format}`]),
   "@base64", "@base64d", "@uri", "@urid", "@sh", "load", "load_str", "load_xml", "load_props", "load_base64",
-  "envsubst", "with", "pivot", "split_doc", "now", "to_unix", "from_unix", "tz", "format_datetime", "with_dtf", "to_number", "tostring", "error", "any", "all", "path", "parent", "key", "select", "map", "map_values", "any_c", "all_c", "contains", "has", "length", "keys", "tag", "type", "kind", "style", "head_comment", "anchor", "alias", "documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename", "env", "strenv", "del", "explode", "sort_keys", "not", "sort", "sort_by", "unique", "unique_by", "group_by", "flatten", "min", "max", "reverse", "to_entries", "from_entries", "with_entries", "pick", "omit", "upcase", "downcase", "trim", "test", "split", "join"]);
+  "envsubst", "with", "pivot", "split_doc", "now", "to_unix", "from_unix", "tz", "format_datetime", "with_dtf", "to_number", "tostring", "error", "any", "all", "path", "parent", "key", "select", "map", "map_values", "any_c", "all_c", "contains", "has", "length", "keys", "tag", "type", "kind", "style", "head_comment", "line_comment", "foot_comment", "comments", "anchor", "alias", "documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename", "env", "strenv", "del", "explode", "sort_keys", "not", "sort", "sort_by", "unique", "unique_by", "group_by", "flatten", "min", "max", "reverse", "to_entries", "from_entries", "with_entries", "pick", "omit", "upcase", "downcase", "trim", "test", "split", "join"]);
 
 export function compileExpression(source: string, security: { readonly disableEnvOps?: boolean; readonly disableFileOps?: boolean; readonly maxExpressionBytes?: number; readonly maxExpressionDepth?: number } = {}): Expression {
   if (utf8ByteLength(source) > (security.maxExpressionBytes ?? Infinity)) throw new MikeError("yq limit exceeded: expression bytes");
@@ -303,7 +303,7 @@ export function compileExpression(source: string, security: { readonly disableEn
         }
         continue;
       }
-      if (["tag", "style", "anchor"].includes(peek().text) && minimum <= 3) {
+      if ((["tag", "style", "anchor"].includes(peek().text) || ["alias", "head_comment", "line_comment", "foot_comment", "comments"].includes(peek().text) && ["=", "|="].includes(tokens[position + 1]?.text ?? "")) && minimum <= 3) {
         result = { kind: "pipe", operator: "|", left: result, right: { kind: "call", name: take().text, args: [] } }; continue;
       }
       if (peek().text === "as" && minimum <= 3) {

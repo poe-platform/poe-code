@@ -1,3 +1,4 @@
+import { formatCommentEdits } from "./comments.js";
 import { utf8ByteLength } from "safe-bash-query-engine/bytes";
 import type { Node } from "yaml";
 import { cloneNode, decodeDocuments, dereference, hexIntegerError, inspectNode, nodeTag, type Candidate, type YamlModule } from "./nodes.js";
@@ -271,6 +272,8 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     if (!yaml.isAlias(node) && node.anchor) for (const char of node.anchor) {
       if (char < "!" || char > "~" || ",[]{}".includes(char)) throw new MikeError("yaml: anchor value must contain valid characters only");
     }
+    const edits = work.commentEdits.get(node);
+    if (edits) for (const text of Object.values(edits)) projected += 6 * utf8ByteLength(text);
     projected += 32 + depth * Math.max(options.indent, 2) + 6 * utf8ByteLength(node.comment ?? "") + 6 * utf8ByteLength(node.commentBefore ?? "");
     if (yaml.isScalar(node)) projected += 6 * utf8ByteLength(String(node.value));
     else if (yaml.isMap(node)) for (const pair of node.items) {
@@ -360,6 +363,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     return { ...tag, stringify };
   });
   doc.contents = await cloneNode(candidate.node, yaml, work);
+  await formatCommentEdits(doc, yaml, work);
   const formatting: Node[] = [doc.contents];
   const compactProperties = new WeakSet<Node>();
   const parents = new WeakMap<Node, Node>();

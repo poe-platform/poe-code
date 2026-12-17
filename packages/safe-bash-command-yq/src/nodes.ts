@@ -150,6 +150,8 @@ export async function cloneNode(node: Node, yaml: YamlModule, work: NativeWork):
     if (aliasTarget) work.aliasTargets.set(current.cloned, aliasTarget);
     const position = work.positions.get(current.original);
     if (position) work.positions.set(current.cloned, position);
+    const edits = work.commentEdits.get(current.original);
+    if (edits) work.commentEdits.set(current.cloned, { ...edits });
     const head = work.headComments.get(current.original);
     if (head !== undefined) work.headComments.set(current.cloned, head);
     if (yaml.isMap(current.original) && yaml.isMap(current.cloned)) for (let index = 0; index < current.original.items.length; index++) {
@@ -170,6 +172,8 @@ export async function cloneNode(node: Node, yaml: YamlModule, work: NativeWork):
 export async function replace(candidate: Candidate, incoming: Node, yaml: YamlModule, work: NativeWork, clobber = false): Promise<void> {
   const node = await cloneNode(incoming, yaml, work);
   const previous = candidate.node;
+  const edits = work.commentEdits.get(previous);
+  if (edits) work.commentEdits.set(node, { ...edits, ...work.commentEdits.get(node) });
   const head = work.headComments.get(previous);
   if (head !== undefined && !work.headComments.has(node)) work.headComments.set(node, head);
   if (previous.comment !== undefined) node.comment = previous.comment;

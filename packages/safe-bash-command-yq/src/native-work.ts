@@ -19,6 +19,7 @@ export class NativeWork {
   readonly positions = new WeakMap<object, { line: number; column: number }>();
   readonly implicitTags = new WeakSet<object>();
   readonly emptyMapLiterals = new WeakSet<object>();
+  readonly commentEdits = new WeakMap<Node, { head_comment?: string; line_comment?: string; foot_comment?: string }>();
   readonly headComments = new WeakMap<object, string>();
   readonly documentContentComments = new WeakMap<Document<Node>, string>();
   readonly controller = new AbortController();

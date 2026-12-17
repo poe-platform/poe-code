@@ -1,3 +1,4 @@
+import "./apply-patch-offsets.wasm.test.mjs";
 import "./pdf-font-embedding.wasm.test.mjs";
 import "./qpdf-rotation-inheritance.wasm.test.mjs";
 import "./wc-bytes.wasm.test.mjs";

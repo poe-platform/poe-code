@@ -9236,16 +9236,25 @@ fn apply_patch_norm(s: &str, pass: u8) -> String {
     out
 }
 
+fn patch_record<'a>(source: &'a str, offsets: &[usize], index: usize) -> (&'a str, &'a str) {
+    let line = &source[offsets[index]..offsets[index + 1]];
+    if let Some(text) = line.strip_suffix("\r\n") {
+        (text, "\r\n")
+    } else if let Some(text) = line.strip_suffix('\n') {
+        (text, "\n")
+    } else {
+        (line, "")
+    }
+}
+
 fn find_apply_patch_slice(
-    lines: &[String],
+    source: &str,
+    offsets: &[usize],
     pattern: &[String],
     start: usize,
     eof: bool,
 ) -> Option<usize> {
-    if pattern.len() > lines.len() {
-        return None;
-    }
-    let last = lines.len() - pattern.len();
+    let last = (offsets.len() - 1).checked_sub(pattern.len())?;
     let first = if eof { last } else { start };
     if first < start || first > last {
         return None;
@@ -9254,11 +9263,12 @@ fn find_apply_patch_slice(
         for cand in first..=last {
             let mut matched = true;
             for (off, pat) in pattern.iter().enumerate() {
-                let act = &lines[cand + off];
-                let ok = if pass == 0 {
-                    act == pat
-                } else {
-                    apply_patch_norm(act, pass) == apply_patch_norm(pat, pass)
+                let act = patch_record(source, offsets, cand + off).0;
+                let ok = match pass {
+                    0 => act == pat,
+                    1 => act.trim_end() == pat.trim_end(),
+                    2 => act.trim() == pat.trim(),
+                    _ => apply_patch_norm(act, pass) == apply_patch_norm(pat, pass),
                 };
                 if !ok {
                     matched = false;
@@ -9726,44 +9736,31 @@ fn cmd_apply_patch(
                     if orig_bytes.contains(&0) {
                         return err_out("apply_patch: NUL bytes are unsupported\n", 1);
                     }
-                    let raw_text = match String::from_utf8(orig_bytes.clone()) {
+                    let raw_text = match std::str::from_utf8(&orig_bytes) {
                         Ok(s) => s,
                         Err(_) => return err_out("apply_patch: invalid UTF-8\n", 1),
                     };
-                    let orig = raw_text.strip_prefix('\u{feff}').unwrap_or(&raw_text);
+                    let orig = raw_text.strip_prefix('\u{feff}').unwrap_or(raw_text);
                     let terminated = orig_bytes.is_empty() || orig_bytes.ends_with(b"\n");
-                    let mut old_records: Vec<(String, String)> = Vec::new();
-                    let mut start_off = 0usize;
-                    let orig_bytes_str = orig.as_bytes();
-                    for (i, &b) in orig_bytes_str.iter().enumerate() {
-                        if b == b'\n' {
-                            let is_crlf = i > start_off && orig_bytes_str[i - 1] == b'\r';
-                            let text_end = if is_crlf { i - 1 } else { i };
-                            let ending = if is_crlf { "\r\n" } else { "\n" };
-                            old_records
-                                .push((orig[start_off..text_end].to_string(), ending.to_string()));
-                            start_off = i + 1;
-                        }
+                    let mut offsets = vec![0];
+                    offsets.extend(orig.match_indices('\n').map(|(i, _)| i + 1));
+                    if offsets.last() != Some(&orig.len()) {
+                        offsets.push(orig.len());
                     }
-                    if start_off < orig.len() {
-                        old_records.push((orig[start_off..].to_string(), String::new()));
-                    }
-                    let default_ending = old_records
-                        .iter()
-                        .find(|(_, e)| !e.is_empty())
-                        .map(|(_, e)| e.as_str())
-                        .unwrap_or("\n")
-                        .to_string();
-                    let old_texts: Vec<String> =
-                        old_records.iter().map(|(t, _)| t.clone()).collect();
-
-                    let mut replacements: Vec<(usize, usize, Vec<(String, String)>)> = Vec::new();
+                    let count = offsets.len() - 1;
+                    let default_ending = if count > 0 && patch_record(orig, &offsets, 0).1 == "\r\n" {
+                        "\r\n"
+                    } else {
+                        "\n"
+                    };
+                    let mut replacements = Vec::new();
                     let mut cursor = 0usize;
                     for hunk in &f.hunks {
                         let mut anchor_pos: Option<usize> = None;
                         for anc in &hunk.anchors {
                             let Some(apos) = find_apply_patch_slice(
-                                &old_texts,
+                                orig,
+                                &offsets,
                                 std::slice::from_ref(anc),
                                 cursor,
                                 false,
@@ -9787,7 +9784,7 @@ fn cmd_apply_patch(
                             .collect();
                         let search_start = if let Some(ap) = anchor_pos
                             && !pattern.is_empty()
-                            && apply_patch_norm(&old_texts[ap], 3)
+                            && apply_patch_norm(patch_record(orig, &offsets, ap).0, 3)
                                 == apply_patch_norm(&pattern[0], 3)
                         {
                             ap
@@ -9795,9 +9792,9 @@ fn cmd_apply_patch(
                             cursor
                         };
                         let start_opt = if !pattern.is_empty() {
-                            find_apply_patch_slice(&old_texts, &pattern, search_start, hunk.eof)
+                            find_apply_patch_slice(orig, &offsets, &pattern, search_start, hunk.eof)
                         } else if hunk.eof {
-                            Some(old_texts.len())
+                            Some(count)
                         } else {
                             Some(cursor)
                         };
@@ -9807,64 +9804,52 @@ fn cmd_apply_patch(
                                 1,
                             );
                         };
-                        let mut replacement = Vec::new();
+                        cursor = start + pattern.len();
+                        replacements.push((start, cursor, hunk));
+                    }
+
+                    let mut out_str = String::new();
+                    let mut last_ending = 0;
+                    let mut emit = |text: &str, ending: &str| {
+                        let ending = if ending.is_empty() {
+                            default_ending
+                        } else {
+                            ending
+                        };
+                        out_str.push_str(text);
+                        out_str.push_str(ending);
+                        last_ending = ending.len();
+                    };
+                    let mut pos = 0;
+                    for (start, end, hunk) in replacements {
+                        if start < pos {
+                            return err_out("apply_patch: overlapping update hunks\n", 1);
+                        }
+                        for i in pos..start {
+                            let (text, ending) = patch_record(orig, &offsets, i);
+                            emit(text, ending);
+                        }
                         let mut matched = start;
                         for (kind, text) in &hunk.lines {
                             match kind {
                                 ' ' => {
-                                    replacement.push(old_records[matched].clone());
+                                    let (text, ending) = patch_record(orig, &offsets, matched);
+                                    emit(text, ending);
                                     matched += 1;
                                 }
-                                '-' => {
-                                    matched += 1;
-                                }
-                                '+' => {
-                                    replacement.push((text.clone(), default_ending.clone()));
-                                }
+                                '-' => matched += 1,
+                                '+' => emit(text, default_ending),
                                 _ => {}
                             }
                         }
-                        replacements.push((start, start + pattern.len(), replacement));
-                        cursor = start + pattern.len();
+                        pos = end;
                     }
-
-                    let mut result_records: Vec<(String, String)> = Vec::new();
-                    let mut pos = 0usize;
-                    for (r_start, r_end, rep_lines) in replacements {
-                        if r_start < pos {
-                            return err_out("apply_patch: overlapping update hunks\n", 1);
-                        }
-                        while pos < r_start {
-                            result_records.push(old_records[pos].clone());
-                            pos += 1;
-                        }
-                        result_records.extend(rep_lines);
-                        pos = r_end;
+                    for i in pos..count {
+                        let (text, ending) = patch_record(orig, &offsets, i);
+                        emit(text, ending);
                     }
-                    while pos < old_records.len() {
-                        result_records.push(old_records[pos].clone());
-                        pos += 1;
-                    }
-                    let res_len = result_records.len();
-                    for (idx, rec) in result_records.iter_mut().enumerate() {
-                        if idx + 1 < res_len && rec.1.is_empty() {
-                            rec.1 = default_ending.clone();
-                        } else if idx + 1 == res_len {
-                            rec.1 = if terminated {
-                                if rec.1.is_empty() {
-                                    default_ending.clone()
-                                } else {
-                                    rec.1.clone()
-                                }
-                            } else {
-                                String::new()
-                            };
-                        }
-                    }
-                    let mut out_str = String::new();
-                    for (t, e) in result_records {
-                        out_str.push_str(&t);
-                        out_str.push_str(&e);
+                    if !terminated {
+                        out_str.truncate(out_str.len() - last_ending);
                     }
                     out_str.into_bytes()
                 };
@@ -12224,6 +12209,34 @@ mod tests {
             super::super::collect_operand(&fs, &budget, "/two").unwrap(),
             b"old\n"
         );
+    }
+
+    #[test]
+    fn apply_patch_source_records_preserve_matching_and_endings() {
+        for (input, hunk, expected, code) in [
+            ("", "+new", "new\n", 0),
+            ("\u{feff}", "+new", "new", 0),
+            ("last", "-last", "", 0),
+            ("a\r\nb\nlast", "-b\n+B", "a\r\nB\r\nlast", 0),
+            ("a\nlast", " last\n+next", "a\nlast\nnext", 0),
+            (" b \nb\n", "-b\n+B", " b \nB\n", 0),
+            (" b\nb \n", "-b\n+B", " b\nB\n", 0),
+            ("“hi”\n", "-\"hi\"\n+hello", "hello\n", 0),
+            ("a\nb\n", "-a\n+A\n@@\n-missing\n+M", "a\nb\n", 1),
+            ("a\nb\n", "-a\n+A\n@@ a\n-A\n+B", "a\nb\n", 1),
+            ("a\nb\n", "+last\n*** End of File", "a\nb\nlast\n", 0),
+            ("\u{feff}a\r\n", "-a\n+A", "A\r\n", 0),
+        ] {
+            let (mut shell, fs) = crate::Shell::with_memory_fs();
+            let budget = ExecutionBudget::new(Default::default(), None);
+            super::super::write_operand(&fs.fuse(), &budget, "/input", input.as_bytes(), FuseCreateFlag::Write).unwrap();
+            let patch = format!("*** Begin Patch\n*** Update File: /input\n@@\n{hunk}\n*** End Patch\n");
+            super::super::write_operand(&fs.fuse(), &budget, "/patch", patch.as_bytes(), FuseCreateFlag::Write).unwrap();
+            let result = shell.exec("apply_patch < /patch").unwrap();
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(result.exit_code, code, "{input:?}: {}", result.stderr);
+            assert_eq!(super::super::collect_operand(&fs.fuse(), &budget, "/input").unwrap(), expected.as_bytes(), "{input:?}, {hunk}");
+        }
     }
 
     #[test]

@@ -161,6 +161,13 @@ test('conversion budgets and invalid options fail without altering input files',
   assert.equal(new TextDecoder().decode(await readFuseFile(result.fs, '/input.json')), '[{"a":1}]');
 });
 
+test('discarded format metadata shares the invocation input budget across files', async () => {
+  const vcf = '##description=' + 'x'.repeat(40) + '\n#CHROM\tPOS\n';
+  const result = await run(['headers', '/a.vcf', '/b.vcf'], '', { '/a.vcf': vcf, '/b.vcf': vcf }, { maxInputBytes: 100 });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /maxInputBytes/);
+});
+
 test('JSON sampling preserves late text, big integers, and nested extraction', async () => {
   await output(['to', 'json', '--sample-size', '1'], 'n\n2\ntext\n', '[{"n":2},{"n":"text"}]\n');
   await output(['to', 'json'], 'id\n9007199254740993\n', '[{"id":"9007199254740993"}]\n');

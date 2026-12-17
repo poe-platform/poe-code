@@ -80,12 +80,21 @@ export async function* adjacentInput(source: ByteSource, format: string, budget:
         const byte = chunk[offset++]!;
         budget.bound('maxRecordBytes', line.length + 1);
         const pushed = line.push(byte); if (pushed) await pushed;
-        if (byte === 10) { const value = normalize(); if (value) yield value; line.free(); }
+        if (byte === 10) {
+          const value = normalize();
+          budget.add('maxInputBytes', line.length - (value?.length ?? 0));
+          if (value) yield value;
+          line.free();
+        }
       }
       if (offset < chunk.length) yield chunk.subarray(offset);
       const cp = budget.checkpoint(); if (cp) await cp;
     }
-    if (line.length) { const value = normalize(); if (value) yield value; }
+    if (line.length) {
+      const value = normalize();
+      budget.add('maxInputBytes', line.length - (value?.length ?? 0));
+      if (value) yield value;
+    }
     if (preamble && format === 'vcf') throw new XanError('invalid VCF header');
   } finally { line.free(); }
 }

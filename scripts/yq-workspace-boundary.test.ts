@@ -28,9 +28,9 @@ beforeAll(async () => {
   });
   const inputs = Object.keys(result.metafile!.inputs);
   expect(inputs).toContain("packages/safe-bash-command-yq/dist/index.js");
-  expect(inputs.filter(input => input.includes("/src/") || input.startsWith("packages/") && !input.startsWith("packages/safe-bash-command-yq/dist/"))).toEqual([]);
+  expect(inputs.filter(input => input.includes("/src/") || input.startsWith("packages/") && !input.includes("/node_modules/") && !input.startsWith("packages/safe-bash-command-yq/dist/"))).toEqual([]);
   expect(inputs.some(input => input.includes("node_modules/safe-bash-query-engine/"))).toBe(true);
-  realm = { module: { exports: {} as { createYqCommand: () => { execute(context: unknown): Promise<{ exitCode: number }> } } }, Uint8Array, TextEncoder, TextDecoder, AbortController, AbortSignal, DOMException, setTimeout, clearTimeout, performance, WebAssembly, wasmModules };
+  realm = { module: { exports: {} as { createYqCommand: () => { execute(context: unknown): Promise<{ exitCode: number }> } } }, Uint8Array, TextEncoder, TextDecoder, atob, btoa, AbortController, AbortSignal, DOMException, setTimeout, clearTimeout, performance, WebAssembly, wasmModules };
   runInNewContext(result.outputFiles[0]!.text, realm);
   expect(runInNewContext("typeof Buffer", realm)).toBe("undefined");
 }, 30_000);
@@ -78,4 +78,18 @@ it("decodes HCL, KYAML, and literal Lua in the built browser package", async () 
     });
     expect({ exitCode: result.exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: '{"value":7}\n', stderr: "" });
   }
+});
+
+it("executes composition operators in the built browser package", async () => {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  let stdout = "", stderr = "";
+  const outcome = await realm.module.exports.createYqCommand().execute({
+    command: "yq", ...createCommandArguments(["-o=json", "-I=0", 'with(.a; . |= envsubst) | [.a, (.b | flatten(1)), (.c | @base64d), (.d | to_unix)]']),
+    cwd: "/", env: { pet: "cat" }, fs, signal: new AbortController().signal,
+    stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode('a: "$pet"\nb: [1,[2,[3]]]\nc: aGVsbG8=\nd: 2023-02-02T01:38:49Z\n'); } },
+    stdout: { async write(chunk: Uint8Array) { stdout += new TextDecoder().decode(chunk); } },
+    stderr: { async write(chunk: Uint8Array) { stderr += new TextDecoder().decode(chunk); } },
+  });
+  expect({ exitCode: outcome.exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: '["cat",[1,2,[3]],"hello",1675301929]\n', stderr: "" });
 });

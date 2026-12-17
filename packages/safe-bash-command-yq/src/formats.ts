@@ -205,6 +205,15 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
     const headers = mapping(value[0] ?? null) ? Object.keys(value[0] as object) : undefined;
     const row = (cells: Value[]) => { append(cells.map(item => { const text = primitive(item); return text.includes(delimiter) || text.includes('"') || text.includes("\n") || text.includes("\r") ? '"' + text.split('"').join('""') + '"' : text; }).join(delimiter) + "\n"); };
     if (headers) row(headers);
+    if (yaml.isSeq(candidate.node) && candidate.node.items.every(item => yaml.isScalar(item))) {
+      const cells = candidate.node.items.map(item => {
+        const node = item as import("yaml").Scalar;
+        const text = node.value == null ? "" : typeof node.value === "string" ? node.value : node.source ?? String(node.value);
+        return text.includes(delimiter) || text.includes('"') || text.includes("\n") || text.includes("\r") ? '"' + text.split('"').join('""') + '"' : text;
+      });
+      append(cells.join(delimiter) + "\n");
+      return chunks.join("");
+    }
     for (const item of value) { { const t = work.tick(); if (t) await t; } if (headers && mapping(item)) row(headers.map(key => item[key] ?? null)); else if (Array.isArray(item)) row(item); else throw new MikeError("CSV/TSV rows must be arrays or maps"); }
   } else if (format === "lua") {
     const write = async (item: Value, depth: number): Promise<void> => {
@@ -227,12 +236,12 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
       append(">");
       if (mapping(item)) {
         const children = Object.entries(item).filter(([key]) => !key.startsWith("+@") && key !== "+content");
-        if (children.length) append("\n");
-        for (const [key, child] of children) { append(" ".repeat((depth + 1) * 2)); await write(key, child, depth + 1); }
+        if (children.length && indent) append("\n");
+        for (const [key, child] of children) { append(" ".repeat((depth + 1) * indent)); await write(key, child, depth + 1); }
         if (item["+content"] !== undefined) append(escape(primitive(item["+content"])));
-        if (children.length) append(" ".repeat(depth * 2));
+        if (children.length) append(" ".repeat(depth * indent));
       } else append(escape(primitive(item)));
-      append(`</${name}>\n`);
+      append(`</${name}>${indent || depth === 0 ? "\n" : ""}`);
     };
     if (!mapping(value)) throw new MikeError("XML encoding requires a map");
     for (const [key, item] of Object.entries(value)) await write(key, item, 0);

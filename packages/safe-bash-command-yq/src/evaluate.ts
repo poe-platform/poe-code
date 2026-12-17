@@ -6,6 +6,9 @@ import { customNumericTag, encodeNative, parseInteger, parseScalarFloat } from "
 import { MikeError, type NativeWork } from "./native-work.js";
 import { isTimestamp } from "./timestamp.js";
 import { timestampArithmetic } from "./timestamp-arithmetic.js";
+import { decodeFormat, encodeFormat, type MikeFormat } from "./formats.js";
+import { envsubst } from "./envsubst.js";
+import { parseDateTime, formatDateTime, inTimezone, rfc3339 } from "./datetime.js";
 import { Pattern } from "safe-bash-regex-engine";
 import { Budget, ProgramError } from "safe-bash-regex-engine/text/budget";
 
@@ -37,6 +40,8 @@ function scalarText(node: Node, yaml: YamlModule): string {
 
 export class Evaluator {
   #warnedMerge = false;
+  #dateLayout: string | undefined;
+  #splitDocument = 0;
   constructor(readonly yaml: YamlModule, readonly work: NativeWork, readonly mergeSpec = false, readonly indent = 2, readonly compactSequence = false) {}
 
   async substitute(text: string, pattern: Pattern, replacement: string): Promise<string> {
@@ -715,15 +720,20 @@ export class Evaluator {
       if (yaml.isCollection(left) || yaml.isCollection(right)) {
         throw new MikeError(`${nodeTag(right, yaml)} (${await path(secondCandidate)}) cannot be subtracted from ${nodeTag(left, yaml)}`);
       }
-      if (nodeTag(left, yaml) === "!!str") throw new MikeError("strings cannot be subtracted");
+      if (nodeTag(left, yaml) === "!!str" && !this.#dateLayout) throw new MikeError("strings cannot be subtracted");
     }
     if (operator === "*" && (yaml.isCollection(left) || yaml.isCollection(right))) {
       throw new MikeError(`cannot multiply ${nodeTag(left, yaml)} with ${nodeTag(right, yaml)}`);
     }
-    if ((operator === "+" || operator === "-") && nodeTag(left, yaml) === "!!timestamp") {
+    if ((operator === "+" || operator === "-") && (nodeTag(left, yaml) === "!!timestamp" || this.#dateLayout && nodeTag(left, yaml) === "!!str")) {
       const source = scalarText(left, yaml), duration = scalarText(right, yaml);
       { const t = this.work.tick(source.length + duration.length); if (t) await t; }
-      const text = timestampArithmetic(source, duration, operator === "-");
+      let text: string;
+      if (this.#dateLayout) {
+        const parsed = parseDateTime(source, this.#dateLayout);
+        const shifted = parseDateTime(timestampArithmetic(formatDateTime(parsed), duration, operator === "-"));
+        text = formatDateTime({ ...shifted, zone: parsed.zone }, this.#dateLayout);
+      } else text = timestampArithmetic(source, duration, operator === "-");
       if (utf8ByteLength(text) > this.work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
       const result = await cloneNode(left, yaml, this.work);
       if (yaml.isScalar(result)) { result.value = text; result.source = text; }
@@ -1279,6 +1289,24 @@ export class Evaluator {
       }
       return output;
     }
+    if (expression.name === "with") {
+      const targets = await next(expression.args[0]!, inputs, true);
+      for (const target of targets) await next(expression.args[1]!, [target], false);
+      return inputs.map(input => input.isDocumentRoot ? { ...input, node: input.document.doc.contents! } : input);
+    }
+    if (expression.name === "with_dtf") {
+      const [format] = await next(expression.args[0]!, inputs, false);
+      if (!format || !yaml.isScalar(format.node) || typeof format.node.value !== "string") throw new MikeError("with_dtf requires a string format");
+      const previous = this.#dateLayout;
+      this.#dateLayout = format.node.value;
+      try { return await next(expression.args[1]!); }
+      finally { this.#dateLayout = previous; }
+    }
+    if (expression.name === "split_doc") return inputs.map(input => {
+      this.work.document();
+      const documentIndex = this.#splitDocument++;
+      return { ...input, document: { ...input.document, documentIndex }, outputOrigin: { fileIndex: input.document.fileIndex, documentIndex } };
+    });
     if (expression.name === "has") return this.has((await next(expression.args[0]!))[0], inputs);
     if (expression.name === "split" || expression.name === "join") return this.stringSeparator(expression.name, (await next(expression.args[0]!, inputs, false))[0], inputs);
     if (expression.name === "error") {
@@ -1486,6 +1514,118 @@ export class Evaluator {
         continue;
       }
       const base = dereference(input, yaml, this.work);
+      if (name === "envsubst") {
+        if (!yaml.isScalar(base.node) || typeof base.node.value !== "string") throw new MikeError("envsubst requires a string");
+        const options = expression.args.map(arg => arg.kind === "literal" ? String(arg.value) : "");
+        output.push(this.child(scalar(yaml, this.work, await envsubst(base.node.value, options, this.work)), input));
+        continue;
+      }
+      if (["now", "from_unix", "to_unix", "tz", "format_datetime"].includes(name)) {
+        const text = yaml.isScalar(base.node) ? scalarText(base.node, yaml) : "";
+        const argument = expression.args[0] ? (await next(expression.args[0], [input], false))[0] : undefined;
+        const format = argument && yaml.isScalar(argument.node) ? String(argument.node.value) : "";
+        { const t = this.work.tick(text.length + format.length + (this.#dateLayout?.length ?? 0)); if (t) await t; }
+        let date;
+        if (name === "now") date = { date: new Date(), offset: 0, zone: "UTC", fraction: "" };
+        else if (name === "from_unix") {
+          if (nodeTag(base.node, yaml) !== "!!int") throw new MikeError("from_unix requires an integer");
+          const milliseconds = Number(text) * 1000;
+          if (!Number.isSafeInteger(milliseconds) || !Number.isFinite(new Date(milliseconds).getTime())) throw new MikeError("unix time out of range");
+          date = { date: new Date(milliseconds), offset: 0, zone: "UTC", fraction: "" };
+        } else date = parseDateTime(text, this.#dateLayout);
+        if (name === "to_unix") output.push(this.child(scalar(yaml, this.work, BigInt(Math.floor(date.date.getTime() / 1000))), input));
+        else {
+          if (name === "tz") date = inTimezone(date, format);
+          const text = formatDateTime(date, name === "format_datetime" ? format : this.#dateLayout ?? rfc3339);
+          const node = scalar(yaml, this.work, text);
+          if (isTimestamp(text)) { node.tag = "tag:yaml.org,2002:timestamp"; this.work.implicitTags.add(node); }
+          output.push(this.child(node, input));
+        }
+        continue;
+      }
+      if (name === "pivot") {
+        if (!yaml.isSeq(base.node)) throw new MikeError("pivot requires an array of arrays or maps");
+        const rows = await next({ kind: "iterate" }, [base], false);
+        const first = rows[0] && dereference(rows[0], yaml, this.work);
+        const maps = first && yaml.isMap(first.node);
+        this.work.node();
+        const result = maps ? new yaml.YAMLMap() : new yaml.YAMLSeq();
+        const columns = new Map<string, { key: Node; values: Map<number, Node> }>();
+        for (let row = 0; row < rows.length; row++) {
+          const candidate = dereference(rows[row]!, yaml, this.work);
+          if (maps ? !yaml.isMap(candidate.node) : !yaml.isSeq(candidate.node)) throw new MikeError("pivot requires arrays or maps of the same kind");
+          for (const member of await next({ kind: "iterate" }, [candidate], false)) {
+            { const t = this.work.tick(); if (t) await t; }
+            const key = member.ancestry!.key;
+            const keyNode = typeof key === "number" ? scalar(yaml, this.work, BigInt(key)) : key;
+            const spelling = scalarText(keyNode, yaml);
+            let column = columns.get(spelling);
+            if (!column) { this.work.node(); column = { key: keyNode, values: new Map() }; columns.set(spelling, column); }
+            column.values.set(row, member.node);
+          }
+        }
+        for (const column of columns.values()) {
+          this.work.node();
+          const values = new yaml.YAMLSeq();
+          for (let row = 0; row < rows.length; row++) {
+            { const t = this.work.tick(); if (t) await t; }
+            const member = column.values.get(row);
+            values.items.push(member ? await cloneNode(member, yaml, this.work) : scalar(yaml, this.work, null));
+          }
+          if (yaml.isMap(result)) result.items.push(new yaml.Pair(await cloneNode(column.key, yaml, this.work), values));
+          else result.items.push(values);
+        }
+        output.push(this.child(result, input)); continue;
+      }
+      if (name.startsWith("load")) {
+        for (const filename of await next(expression.args[0]!, [input], false)) {
+          const node = dereference(filename, yaml, this.work).node;
+          if (!yaml.isScalar(node) || typeof node.value !== "string") throw new MikeError("load requires a string filename");
+          const path = node.value;
+          if (path.includes("\0")) throw new MikeError("path contains NUL");
+          const bytes = await this.work.readFile(path.startsWith("/") ? path : `${this.work.context.cwd}/${path}`);
+          let text: string;
+          try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+          catch { throw new MikeError(`bad file '${path}': invalid UTF-8`); }
+          if (name === "load_str") output.push(this.child(scalar(yaml, this.work, text), input));
+          else await decodeFormat(text, path, input.document.fileIndex, name === "load" ? "yaml" : name.slice(5) as MikeFormat, yaml, this.work, async document => {
+            output.push({ ...this.child(document.doc.contents!, input), document: { ...input.document, doc: document.doc } });
+          });
+        }
+        continue;
+      }
+      if (name.startsWith("from_") && name !== "from_entries" || ["@base64d", "@urid"].includes(name)) {
+        if (!yaml.isScalar(base.node) || typeof base.node.value !== "string") throw new MikeError(`cannot decode ${nodeTag(base.node, yaml)}, can only decode strings`);
+        const format = name === "@base64d" ? "base64" : name === "@urid" ? "uri" : name.slice(5) as MikeFormat;
+        await decodeFormat(base.node.value, input.document.filename, input.document.fileIndex, format, yaml, this.work, async document => {
+          output.push({ ...this.child(document.doc.contents!, input), document: { ...input.document, doc: document.doc } });
+        });
+        continue;
+      }
+      if (["to_yaml", "@yaml", "to_xml", "@xml", "to_props", "@props", "to_csv", "@csv", "to_tsv", "@tsv", "@base64", "@uri", "@sh"].includes(name)) {
+        const format = name.startsWith("@") ? name.slice(1) : name.slice(3);
+        const argument = expression.args[0];
+        const indent = argument?.kind === "literal" ? Number(argument.value) : name === "@xml" ? 0 : 2;
+        let text: string;
+        if (format === "yaml") text = await encodeNative(input, { format, indent, unwrap: false, compactSequence: false }, yaml, this.work);
+        else if (format === "sh") {
+          if (!yaml.isScalar(base.node)) throw new MikeError("@sh requires a scalar");
+          const source = scalarText(base.node, yaml);
+          const parts: string[] = [];
+          let quoted = false;
+          for (const char of source) {
+            { const t = this.work.tick(); if (t) await t; }
+            const safe = char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char >= "0" && char <= "9" || "_@%+=:,./-".includes(char);
+            if (char === "'" && quoted) { parts.push("'"); quoted = false; }
+            if (!safe && char !== "'" && !quoted) { parts.push("'"); quoted = true; }
+            parts.push(char === "'" ? "\\'" : char);
+          }
+          if (quoted) parts.push("'");
+          text = parts.join("");
+        } else text = await encodeFormat(base, format as MikeFormat, yaml, this.work, indent);
+        if ((format === "csv" || format === "tsv") && text.endsWith("\n")) text = text.slice(0, -1);
+        output.push(this.child(scalar(yaml, this.work, text), input)); continue;
+      }
       if (name === "any" || name === "all" || name === "any_c" || name === "all_c") {
         const all = name === "all" || name === "all_c";
         if (!yaml.isSeq(base.node)) throw new MikeError(`${all ? "all" : "any"} only supports arrays, was ${nodeTag(base.node, yaml)}`);
@@ -1533,6 +1673,8 @@ export class Evaluator {
       if (name === "flatten") {
         if (!yaml.isSeq(base.node)) throw new MikeError("only arrays are supported for flatten");
         const node = await cloneNode(base.node, yaml, this.work) as YAMLSeq;
+        const argument = expression.args[0];
+        const levels = argument?.kind === "literal" ? Number(argument.value) : Infinity;
         const pending = [{ node, index: 0 }];
         const members: Node[] = [];
         while (pending.length) {
@@ -1542,7 +1684,7 @@ export class Evaluator {
           if (frame.index === frame.node.items.length) { pending.pop(); continue; }
           const member = frame.node.items[frame.index++] as Node;
           this.work.node();
-          if (yaml.isSeq(member)) pending.push({ node: member, index: 0 });
+          if (yaml.isSeq(member) && pending.length <= levels) pending.push({ node: member, index: 0 });
           else members.push(member);
         }
         node.items = members;
@@ -1746,12 +1888,6 @@ export class Evaluator {
         let text = await encodeNative({ ...input, node: await this.explode(input) }, { format: "json", indent, unwrap: false, compactSequence: false }, yaml, this.work);
         if (indent === 0) text = text.slice(0, -1);
         output.push(this.child(scalar(yaml, this.work, text), input));
-        continue;
-      }
-      if (name === "from_json" || name === "from_yaml") {
-        if (!yaml.isScalar(base.node) || typeof base.node.value !== "string") throw new MikeError(`cannot decode ${nodeTag(base.node, yaml)}, can only decode strings`);
-        const documents = await decodeDocuments(base.node.value, input.document.filename, input.document.fileIndex, name === "from_json" ? "json" : "yaml", yaml, this.work);
-        for (const document of documents) output.push({ ...this.child(document.doc.contents!, input), document: { ...input.document, doc: document.doc } });
         continue;
       }
       if (name === "env" || name === "strenv") {

@@ -50,7 +50,16 @@ function lexerError(source: string, offset: number): MikeError {
 }
 
 const priorities: Readonly<Record<string, number>> = { ",": 1, "|": 2, "=": 3, "=c": 3, "|=": 3, "+=": 3, "-=": 3, "*=": 3, "//": 4, or: 5, and: 6, "==": 7, "!=": 7, ">": 7, "<": 7, ">=": 7, "<=": 7, "+": 8, "-": 8, "*": 8, "/": 8, "%": 8 };
-const functions = new Set(["to_number", "to_json", "@json", "tostring", "error", "any", "all", "path", "parent", "key", "select", "map", "map_values", "any_c", "all_c", "contains", "has", "length", "keys", "tag", "type", "kind", "style", "head_comment", "anchor", "alias", "documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename", "env", "strenv", "del", "explode", "sort_keys", "not", "sort", "sort_by", "unique", "unique_by", "group_by", "flatten", "min", "max", "reverse", "to_entries", "from_entries", "from_json", "from_yaml", "with_entries", "pick", "omit", "upcase", "downcase", "trim", "test", "split", "join"]);
+const codecFormats = ["yaml", "json", "xml", "props", "csv", "tsv"];
+const aliases: Readonly<Record<string, string>> = Object.fromEntries([
+  ...codecFormats.flatMap(format => [[`to${format}`, `to_${format}`], [`from${format}`, `from_${format}`], [`@${format}d`, `from_${format}`]]),
+  ["splitDoc", "split_doc"], ["splitdoc", "split_doc"], ["fromunix", "from_unix"], ["tounix", "to_unix"],
+  ["loadstr", "load_str"], ["strload", "load_str"], ["str_load", "load_str"],
+  ["loadxml", "load_xml"], ["xmlload", "load_xml"], ["xml_load", "load_xml"], ["loadprops", "load_props"], ["loadbase64", "load_base64"],
+]);
+const functions = new Set([...codecFormats.flatMap(format => [`to_${format}`, `from_${format}`, `@${format}`]),
+  "@base64", "@base64d", "@uri", "@urid", "@sh", "load", "load_str", "load_xml", "load_props", "load_base64",
+  "envsubst", "with", "pivot", "split_doc", "now", "to_unix", "from_unix", "tz", "format_datetime", "with_dtf", "to_number", "tostring", "error", "any", "all", "path", "parent", "key", "select", "map", "map_values", "any_c", "all_c", "contains", "has", "length", "keys", "tag", "type", "kind", "style", "head_comment", "anchor", "alias", "documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename", "env", "strenv", "del", "explode", "sort_keys", "not", "sort", "sort_by", "unique", "unique_by", "group_by", "flatten", "min", "max", "reverse", "to_entries", "from_entries", "with_entries", "pick", "omit", "upcase", "downcase", "trim", "test", "split", "join"]);
 
 export function compileExpression(source: string, security: { readonly disableEnvOps?: boolean; readonly disableFileOps?: boolean; readonly maxExpressionBytes?: number; readonly maxExpressionDepth?: number } = {}): Expression {
   if (utf8ByteLength(source) > (security.maxExpressionBytes ?? Infinity)) throw new MikeError("yq limit exceeded: expression bytes");
@@ -63,8 +72,12 @@ export function compileExpression(source: string, security: { readonly disableEn
     if (source.startsWith("...", offset)) {
       tokens.push({ text: "...", offset, kind: "symbol" }); offset += 3; continue;
     }
-    if (source.startsWith("@json", offset)) {
-      tokens.push({ text: "@json", offset, kind: "name" }); offset += 5; continue;
+    if (character === "@") {
+      let end = offset + 1;
+      while (end < source.length && (source[end]! >= "a" && source[end]! <= "z" || source[end]! >= "0" && source[end]! <= "9")) end++;
+      const name = source.slice(offset, end);
+      if (!functions.has(name) && !Object.hasOwn(aliases, name)) throw lexerError(source, offset);
+      tokens.push({ text: name, offset, kind: "name" }); offset = end; continue;
     }
     if (character === "#") { while (offset < source.length && source[offset] !== "\n") offset++; continue; }
     if (character === '"') {
@@ -118,7 +131,7 @@ export function compileExpression(source: string, security: { readonly disableEn
     if (name) {
       const previous = tokens.at(-1)?.text;
       const rawName = previous === "$" || previous === "." || (previous === "(" && ["env", "strenv"].includes(tokens.at(-2)?.text ?? ""));
-      if (!rawName && !functions.has(name[0]) && !["true", "false", "null", "or", "and", "as", "ireduce", "match", "capture", "sub", "envsubst", "load", "load_str", "load_xml", "load_props", "load_base64"].includes(name[0])) throw lexerError(source, offset);
+      if (!rawName && !functions.has(name[0]) && !Object.hasOwn(aliases, name[0]) && !["nu", "ne", "ff", "true", "false", "null", "or", "and", "as", "ireduce", "match", "capture", "sub", "envsubst", "load", "load_str", "load_xml", "load_props", "load_base64"].includes(name[0])) throw lexerError(source, offset);
       tokens.push({ text: name[0], offset, kind: "name" }); offset += name[0].length; continue;
     }
     if (character === "*" && source[offset + 1] !== "=") {
@@ -181,7 +194,9 @@ export function compileExpression(source: string, security: { readonly disableEn
   };
   const parse = (minimum = 0, parameters = false): Expression => {
     if (++nesting > (security.maxExpressionDepth ?? Infinity)) throw new MikeError("yq limit exceeded: expression depth");
-    const token = take();
+    const original = take();
+    const spellingName = original.text;
+    const token = original.kind === "name" && Object.hasOwn(aliases, original.text) ? { ...original, text: aliases[original.text]! } : original;
     let result: Expression;
     if (token.text === ".") {
       result = { kind: "identity" };
@@ -219,11 +234,11 @@ export function compileExpression(source: string, security: { readonly disableEn
       expect(")");
       result = { kind: "call", name: token.text, args };
     }
-    else if (token.text === "sub") {
+    else if (token.text === "sub" || token.text === "with" || token.text === "with_dtf") {
       expect("(");
-      const pattern = parse(3);
+      const pattern = parse(token.text === "sub" ? 3 : 0);
       if (peek().text === ";") take(); else expect(",");
-      const replacement = parse(3);
+      const replacement = parse(token.text === "sub" ? 3 : 0);
       expect(")");
       result = { kind: "call", name: token.text, args: [pattern, replacement] };
     }
@@ -232,23 +247,31 @@ export function compileExpression(source: string, security: { readonly disableEn
       if (peek().text === "(") {
         take();
         if (token.text === "env" || token.text === "strenv") args.push(literal(take().text));
-        else if (peek().text !== ")") args.push(parse());
+        else if (token.text === "envsubst") {
+          while (peek().text !== ")") {
+            const option = take().text;
+            if (!["nu", "ne", "ff"].includes(option)) throw new MikeError("invalid envsubst option");
+            args.push(literal(option));
+            if (peek().text !== ",") break;
+            take();
+          }
+        } else if (peek().text !== ")") args.push(parse());
         expect(")");
       }
-      if (token.text === "to_json") {
-        const spelling = source.slice(token.offset + token.text.length, tokens[position - 1]!.offset + tokens[position - 1]!.text.length);
+      if (["to_json", "to_yaml", "to_xml"].includes(token.text)) {
+        const spelling = source.slice(token.offset + spellingName.length, tokens[position - 1]!.offset + tokens[position - 1]!.text.length);
         const width = spelling.slice(1, -1);
         if (spelling && (spelling[0] !== "(" || spelling.at(-1) !== ")" || [...width].some(char => !"0123456789".includes(char)))) {
           throw new MikeError("bad expression, please check expression syntax");
         }
       }
-      const needsArgument = ["error", "select", "map", "map_values", "any_c", "all_c", "contains", "has", "env", "strenv", "del", "explode", "sort_keys", "sort_by", "unique_by", "group_by", "with_entries", "pick", "omit", "test", "split", "join"].includes(token.text);
+      const needsArgument = ["load", "load_str", "load_xml", "load_props", "load_base64", "tz", "format_datetime", "error", "select", "map", "map_values", "any_c", "all_c", "contains", "has", "env", "strenv", "del", "explode", "sort_keys", "sort_by", "unique_by", "group_by", "with_entries", "pick", "omit", "test", "split", "join"].includes(token.text);
       if (needsArgument && args.length === 0) throw new MikeError(`'${token.text}' expects 1 arg but received none`);
-      if (token.text === "parent" && args.length) {
+      if ((token.text === "parent" || token.text === "flatten") && args.length) {
         const level = args[0]!;
-        if (level.kind !== "literal" || typeof level.value !== "bigint" || level.value < 0n) throw new MikeError("parent expects a non-negative integer level");
+        if (level.kind !== "literal" || typeof level.value !== "bigint" || level.value < 0n) throw new MikeError(`${token.text} expects a non-negative integer level`);
       }
-      if (!needsArgument && token.text !== "parent" && token.text !== "to_json" && args.length) throw new MikeError("bad expression, please check expression syntax");
+      if (!needsArgument && !["parent", "to_json", "to_yaml", "to_xml", "flatten", "envsubst"].includes(token.text) && args.length) throw new MikeError("bad expression, please check expression syntax");
       result = { kind: "call", name: token.text, args };
     } else if (token.kind === "end" && tokens.some(item => item.text === "[")) throw new MikeError("bad expression, could not find matching `]`");
     else throw lexerError(source, token.offset);

@@ -1,7 +1,7 @@
 import { realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { CommandDefinition } from "safe-bash-contracts";
 import { basename, dirname, FsError, isPathWithin, joinPath, normalizePath, relativePath, type CommandContext, type FuseStat } from "safe-bash-contracts";
-import { codeOf, define, diagnostic, eachOperand, options, output, pathOf, requireOperands } from "safe-bash-io-engine/internal";
+import { codeOf, define, diagnostic, options, output, pathOf, requireOperands } from "safe-bash-io-engine/internal";
 import { admitFilesystemModes } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { canonicalizeReadlinkMissing } from "safe-bash-io-engine/commands/readlink-missing";
@@ -125,29 +125,38 @@ export function createRealpathCommand(configuration: RealpathCommandsOptions = {
       const toOperand = parsed.values.get("relative-to")?.at(-1) ?? baseOperand;
       let base: string | undefined;
       let to: string | undefined;
-      try {
-        base = baseOperand === undefined ? undefined : await canonical(baseOperand);
-        to = toOperand === undefined ? undefined : await canonical(toOperand);
-        if (mode === "e") {
-          for (const directory of new Set([base, to])) {
-            if (directory !== undefined && (await statFusePath(context.fs, directory, { signal: context.signal })).type !== "directory") {
-              throw new FsError("ENOTDIR", { path: directory });
-            }
+      for (const operand of new Set([toOperand, baseOperand])) {
+        if (operand === undefined) continue;
+        try {
+          const resolved = await canonical(operand);
+          if (mode === "e" && (await statFusePath(context.fs, resolved, { signal: context.signal })).type !== "directory") {
+            throw new FsError("ENOTDIR", { path: resolved });
           }
+          if (operand === toOperand) to = resolved;
+          if (operand === baseOperand) base = resolved;
+        } catch (error) {
+          context.signal.throwIfAborted();
+          await diagnostic(context, error, operand);
+          return { exitCode: 1 };
         }
-      } catch (error) {
-        context.signal.throwIfAborted();
-        if (!parsed.flags.has("q")) await diagnostic(context, error);
-        return { exitCode: 1 };
       }
-      const operandContext = parsed.flags.has("q") ? { ...context, stderr: { async write() {} } } : context;
-      return eachOperand(operandContext, parsed.operands, async operand => {
-        const resolved = await canonical(operand);
+      let exitCode = 0;
+      for (const operand of parsed.operands) {
+        context.signal.throwIfAborted();
+        let resolved: string;
+        try { resolved = await canonical(operand); }
+        catch (error) {
+          context.signal.throwIfAborted();
+          if (!parsed.flags.has("q")) await diagnostic(context, error, operand);
+          exitCode = 1;
+          continue;
+        }
         const display = to !== undefined && (base === undefined || isPathWithin(base, to) && isPathWithin(base, resolved))
           ? relativePath(to, resolved) || "." : resolved;
         await output(context, display + (parsed.flags.has("z") ? "\0" : "\n"));
-      });
-    });
+      }
+      return { exitCode };
+    }, 1, 1);
  return definition;
 }
 export function createRealpathCommands(options: RealpathCommandsOptions = {}): readonly CommandDefinition[] { return [createRealpathCommand(options)]; }

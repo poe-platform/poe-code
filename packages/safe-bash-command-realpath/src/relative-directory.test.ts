@@ -18,7 +18,7 @@ for (const option of ["--relative-to", "--relative-base"]) {
    const result = await run(["-e", `${option}=${base}`, "/work/file"]);
    assert.equal(result.exitCode, 1);
    assert.equal(result.stdout, "");
-   assert.equal(result.stderr, "realpath: ENOTDIR: not a directory '/work/file'\n");
+   assert.equal(result.stderr, `realpath: ${base}: Not a directory\n`);
   }
   for (const base of ["/work", "/dir-link"]) {
    assert.deepEqual(await run(["-e", `${option}=${base}`, "/work/file"]), {

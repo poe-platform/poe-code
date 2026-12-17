@@ -28,7 +28,7 @@ test("realpath accepts unique relative option prefixes and retains the last valu
   { exitCode: 0, stdout: "file\n", stderr: "" });
  for (const args of [["--relative=/work"], ["--relative-t"]]) {
   const result = await run(args);
-  assert.equal(result.exitCode, 2);
+  assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.ok(result.stderr.includes(args.length === 1 && args[0]!.includes("=") ? "ambiguous" : "requires an argument"));
  }
@@ -46,6 +46,6 @@ test("realpath information accepts preceding options and consumes relative argum
   }
  }
  const consumed = await run(["--relative-to", "--help"]);
- assert.equal(consumed.exitCode, 2);
+ assert.equal(consumed.exitCode, 1);
  assert.equal(consumed.stdout, "");
 });

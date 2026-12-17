@@ -23,11 +23,11 @@ test("realpath -e resolves long acyclic chains and rejects missing targets and c
     for (const args of [["-E", "/link0"], ["-e", "/link1"], ["-e", "/link0"], ["--canonicalize-existing", "/link0"]]) {
       assert.deepEqual(await run(args), { exitCode: 0, stdout: "/target\n", stderr: "" }, args.join(" "));
     }
-    for (const [path, code] of [["/dangling", "ENOENT"], ["/cycle-a", "ELOOP"], ["/link0/", "ENOTDIR"]]) {
+    for (const [path, message] of [["/dangling", "No such file or directory"], ["/cycle-a", "Too many levels of symbolic links"], ["/link0/", "Not a directory"]]) {
       const result = await run(["-e", path!]);
       assert.equal(result.exitCode, 1);
       assert.equal(result.stdout, "");
-      assert.ok(result.stderr.includes(code!), result.stderr);
+      assert.equal(result.stderr, `realpath: ${path}: ${message}\n`);
     }
     assert.deepEqual(await run(["-e", "-q", "/cycle-a"]), { exitCode: 1, stdout: "", stderr: "" });
     assert.equal(await readlinkFusePath(fs, "/link0"), "link1");

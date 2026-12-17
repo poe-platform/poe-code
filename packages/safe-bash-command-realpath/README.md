@@ -30,6 +30,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Filesystem resolution uses the shell’s working directory and filesystem. Choose `-e` when every component must exist or `-m` when missing components are acceptable. Existing-path canonicalization follows long acyclic symlink chains and rejects symlink cycles.
+Filesystem resolution uses the shell’s working directory and filesystem. Choose `-e` when every component must exist or `-m` when missing components are acceptable. Existing-path canonicalization follows long acyclic symlink chains and rejects symlink cycles. Usage and path errors return status 1 with GNU-style diagnostics. `-q` suppresses operand errors; invalid relative directories and usage errors still report diagnostics.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

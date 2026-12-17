@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { PdfDocument, PdfRetainedDocument, PdfMemoryBudget } from "../packages/pdf-ast/src/index.js";
+import generationFixtures from "../packages/pdf-ast/src/fixtures/xref-stale-generation.json" with { type: "json" };
 import fixtures from "../packages/pdf-ast/src/fixtures/xref-cycles.json" with { type: "json" };
 const dependency = findPackageJSON("@poe-code/pdf-ast", new URL("../packages/safe-bash-command-qpdf/src/index.ts", import.meta.url))!;
 vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../packages/pdf-ast/src/index.js"));
@@ -112,5 +113,22 @@ for (const run of [runQpdfCliSync, runQpdfCli]) {
     assert.deepEqual(files.get("in.pdf"), input);
     assert.deepEqual(files.get("out.pdf"), sentinel);
     assert.equal(memoryBudget.liveBytes, 0);
+  });
+}
+
+// Recorded QPDF 12.4.3: reconstruct stale generation membership, warn, and
+// retain all three Info fields and the unchanged page (control exits cleanly).
+for (const [name, pdf] of Object.entries(generationFixtures)) {
+  it(`retained command preserves metadata while rewriting ${name} generations`, async () => {
+    const input = new TextEncoder().encode(pdf), files = new Map<string, Uint8Array>();
+    const result = await command(input, ["in.pdf", "--stream-data=preserve", "out.pdf"], files);
+    assert.equal(result.exitCode, name === "consistent" ? 0 : 3, result.stderr);
+    const output = PdfDocument.load(files.get("out.pdf")!, { recovery: "strict" });
+    assert.equal(output.cos.getInfoString("Title"), "Final invoice 138");
+    assert.equal(output.cos.getInfoString("Subject"), "Reused metadata object generation one");
+    assert.equal(output.cos.getInfoString("Author"), "PDF audit");
+    const expected = PdfDocument.load(input);
+    assert.equal(output.getPageCount(), 1);
+    assert.deepEqual(output.getPage(0).evaluateDisplayList(), expected.getPage(0).evaluateDisplayList());
   });
 }

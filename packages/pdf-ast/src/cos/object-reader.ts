@@ -448,10 +448,46 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
     !(backingFailure && Object.is(backingFailure.error, error)) && error instanceof PdfError && error.code === "E_PARSE";
   const xrefOptions = { ...options, ...options.xref,
     onBackingError(error: unknown) { onBackingError(error); if (xrefBackingError !== callerBackingError) xrefBackingError?.(error); } };
-  let crossReference: PdfCrossReference;
+  let crossReference: PdfCrossReference | undefined;
   let repaired = false;
-  try { crossReference = await openPdfCrossReference(source, storage, xrefOptions); }
+  try {
+    crossReference = await openPdfCrossReference(source, storage, xrefOptions);
+    // Reconstruct membership before handing the index to consumers. Repairing
+    // only an object's offset cannot fix a stale generation during iteration.
+    // Check headers only: values and stream payloads remain lazy.
+    if (options.recovery === "repair") {
+      const entries = crossReference.index.entries(options.signal);
+      let checked = 0;
+      try {
+        while (true) {
+          const step = await entries.next().catch(error => { onBackingError(error); throw error; });
+          if (step.done) break;
+          const entry = step.value;
+          if (++checked % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          options.signal?.throwIfAborted();
+          if (entry.type !== "uncompressed") continue;
+          if (entry.offset! >= source.size) throw new PdfError("E_PARSE", "Invalid indirect object offset");
+          const lexer = new CosRangeLexer({
+            size: source.size, chunkBytes: source.chunkBytes, memoryBudget: source.memoryBudget,
+            retainMemory: source.retainMemory.bind(source), releaseMemory: source.releaseMemory.bind(source),
+            async read(...args: Parameters<PdfFileSource["read"]>) {
+              try { return await source.read(...args); }
+              catch (error) { onBackingError(error); throw error; }
+            },
+          }, { ...options, start: entry.offset! });
+          try {
+            const number = await lexer.nextToken(), generation = await lexer.nextToken(), keyword = await lexer.nextToken();
+            if (number?.kind !== "number" || number.value !== entry.objectNumber ||
+                generation?.kind !== "number" || generation.value !== (entry.generationNumber ?? 0) ||
+                keyword?.kind !== "keyword" || keyword.value !== "obj")
+              throw new PdfError("E_PARSE", "Indirect object identity does not match xref");
+          } finally { lexer.close(); }
+        }
+      } finally { await entries.return(undefined); }
+    }
+  }
   catch (error) {
+    try { await crossReference?.index.close(); } catch { /* Preserve the validation failure. */ }
     options.signal?.throwIfAborted();
     if (options.recovery !== "repair" || !canRepair(error)) throw error;
     if (error instanceof PdfError && error.message === "loop detected following xref tables") options.onWarning?.(error.message);
@@ -556,19 +592,19 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
       if (crossReference.rootRef.objectNumber === 0) throw new PdfError("E_PARSE", "Unable to repair PDF: no /Type /Catalog object found");
       dictSet(crossReference.trailer, "Root", crossReference.rootRef);
     }
-    const ownedReader = reader;
+    const ownedReader = reader, ownedCrossReference = crossReference;
     let closing: Promise<void> | undefined;
     return { crossReference, reader: ownedReader, ...(encryption ? { encryption } : {}), close() {
       closing ??= (async () => {
         let failure: { error: unknown } | undefined;
         try { await ownedReader.close(); } catch (error) { failure = { error }; }
-        try { await crossReference.index.close(); } catch (error) { failure ??= { error }; }
+        try { await ownedCrossReference.index.close(); } catch (error) { failure ??= { error }; }
         if (failure) throw failure.error;
       })();
       return closing;
     } };
   } catch (error) {
-    for (const close of [() => reader?.close(), () => crossReference.index.close(), () => previousIndex?.close()]) { try { await close(); } catch { /* Preserve authentication/parse failure. */ } }
+    for (const close of [() => reader?.close(), () => crossReference?.index.close(), () => previousIndex?.close()]) { try { await close(); } catch { /* Preserve authentication/parse failure. */ } }
     throw error;
   }
 }

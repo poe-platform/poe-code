@@ -332,6 +332,11 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
     const node = elements.pop()!;
     if (hiddenTags.has(node.nodeName)) continue;
     if ("tagName" in node) {
+      const direction = attribute(node, "dir").toLowerCase();
+      if (direction === "rtl" || direction === "auto" || node.tagName === "bdi" || node.tagName === "bdo") {
+        throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY",
+          "The static renderer does not support bidirectional layout. Use a trusted renderer with bidi support.");
+      }
       const css = yield* resolveCss(node);
       if (css) styles.set(node, css);
       const inherited = node.parentNode ? textStyles.get(node.parentNode) ?? defaultTextStyle : defaultTextStyle;
@@ -556,6 +561,15 @@ function* drawText(page: ReturnType<PdfDocument["addPage"]>, signal: AbortSignal
       : decodeWinAnsiByte(encodeWinAnsiChar(char)) !== char)) {
       throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY",
         `The selected font cannot render U+${code.toString(16).toUpperCase().padStart(4, "0")}. Supply --font-file with a font covering this character.`);
+    }
+    // Glyph coverage alone cannot make code-point advances a shaping engine.
+    // Admit simple scripts and precomposed Hangul; combining marks, controls,
+    // variation selectors and joining scripts require a different renderer.
+    if (embedded && (/[\p{Mark}\p{Format}\p{Default_Ignorable_Code_Point}\p{Emoji_Modifier}\p{Regional_Indicator}\uFF9E\uFF9F]/u.test(char)
+      || !(/[\p{Script=Common}\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Armenian}\p{Script=Georgian}\p{Script=Ethiopic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Bopomofo}]/u.test(char)
+        || code >= 0xac00 && code <= 0xd7a3))) {
+      throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY",
+        `Unsupported text layout for U+${code.toString(16).toUpperCase().padStart(4, "0")}. Use a trusted renderer with shaping and bidi support.`);
     }
   }
   if (options?.size !== 0) page.drawText(text, options);

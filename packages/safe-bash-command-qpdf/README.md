@@ -14,7 +14,8 @@ flowchart LR
 | ------------------ | ----------------------------------------------------------- |
 | Check a document   | `qpdf --check report.pdf`                                   |
 | Join page streams | `qpdf input.pdf --coalesce-contents output.pdf`             |
-| Recompress Flate streams | `qpdf input.pdf --recompress-flate output.pdf`      |
+| Recompress Flate streams | `qpdf input.pdf --recompress-flate --compression-level=9 output.pdf` |
+| Optimize image size | `qpdf input.pdf --optimize-images output.pdf` |
 | Count pages        | `qpdf --show-npages report.pdf`                             |
 | Select pages       | `qpdf report.pdf --pages --file=. --range=5,1 --file=appendix.pdf --range=3-1 -- selected.pdf` |
 | Decrypt a document | `qpdf --password=example --decrypt encrypted.pdf plain.pdf` |
@@ -40,6 +41,8 @@ Within `--pages`, a source’s `--password=...` may appear before or after its r
 `--replace-input` keeps the exact original bytes in `<input>.~qpdf-orig` when a rewrite succeeds with warnings, replacing any older backup. `--no-warn` and `--warning-exit-0` still preserve and announce that backup. Clean rewrites leave existing backups unchanged; failed rewrites preserve the input and backup.
 
 `--recompress-flate` intentionally decodes and recompresses existing Flate streams when stream compression is enabled. It preserves decoded data and respects `--decode-level`; `--decode-level=none` and `--stream-data=preserve` keep those streams encoded as supplied.
+
+`--optimize-images` converts eligible 8-bit grayscale, RGB, and CMYK images to JPEG only when the encoded image becomes smaller. Existing JPEGs stay unchanged. Tune the minimum dimensions with `--oi-min-width`, `--oi-min-height`, and `--oi-min-area` (defaults: 128, 128, and 16384); zero removes a minimum. Inline images are included through the existing `--ii-min-bytes` threshold unless `--keep-inline-images` is set. `--compression-level=1` through `9` controls new Flate streams; combine it with `--recompress-flate` to change existing Flate streams.
 
 Repeated `--rotate=angle:range` options keep the last angle for each range string, then apply distinct range strings in lexical order. Repeated pages within one range still accumulate relative rotations: `--rotate=+90:1,1` turns page 1 by 180 degrees.
 

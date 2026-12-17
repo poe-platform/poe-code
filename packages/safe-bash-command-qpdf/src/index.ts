@@ -1,6 +1,7 @@
 import { decodeHexKey, encryptionPassword } from "./encryption-password.js";
 import { encodeBase64 as encodeBytesBase64 } from "safe-bash-byte-codec-engine";
 import { canRecompressFlate } from "./recompress-flate.js";
+import { optimizeImages } from "./optimize-images.js";
 import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
 import { attachmentDetails, emptyAttachmentTreeWarning } from "./attachments.js";
 import { copySelectedPageLabels } from "./selection-labels.js";
@@ -557,7 +558,7 @@ export async function runQpdfCli(
   let steps: ReturnType<typeof executeQpdfCli> | undefined;
   try {
     memoryBudget?.reserve(files.size * 128);
-    const staged = memoryBudget || parsed.options.recompressFlate ? new Map(files) : files;
+    const staged = memoryBudget || parsed.options.recompressFlate || parsed.options.optimizeImages || parsed.options.compressionLevel !== undefined ? new Map(files) : files;
     steps = executeQpdfCli(parsed.options, staged, warnings, memoryBudget);
     let step = steps.next();
     while (!step.done) {
@@ -635,6 +636,9 @@ function* parseQpdfArguments(argv: readonly string[]) {
   let objectStreamsMode: "preserve" | "disable" | "generate" = "preserve";
   let streamDataMode: "uncompress" | "compress" | "preserve" | undefined;
   let recompressFlate = false;
+  let compressionLevel: number | undefined;
+  let optimizeImagesFlag = false, keepInlineImages = false;
+  let oiMinWidth = 128, oiMinHeight = 128, oiMinArea = 16384;
   let decrypt = false;
   let password: string | undefined;
   let passwordFile: string | undefined;
@@ -925,6 +929,17 @@ function* parseQpdfArguments(argv: readonly string[]) {
         return { result: { exitCode: 2, stdout: "", stderr: `qpdf: invalid object-streams mode ${v}\n` } };
       }
       objectStreamsMode = v;
+    } else if (arg === "--optimize-images") {
+      optimizeImagesFlag = true;
+    } else if (arg === "--keep-inline-images") {
+      keepInlineImages = true;
+    } else if (["--compression-level=", "--oi-min-width=", "--oi-min-height=", "--oi-min-area="].some(prefix => arg.startsWith(prefix))) {
+      const equal = arg.indexOf("="), name = arg.slice(0, equal), text = arg.slice(equal + 1), value = Number(text);
+      if (!text || ![...text].every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(value) || (name === "--compression-level" && value > 9)) return { result: { exitCode: 2, stdout: "", stderr: `qpdf: invalid value for ${name}: ${text}\n` } };
+      if (name === "--compression-level") compressionLevel = value;
+      else if (name === "--oi-min-width") oiMinWidth = value;
+      else if (name === "--oi-min-height") oiMinHeight = value;
+      else oiMinArea = value;
     } else if (arg === "--recompress-flate") {
       recompressFlate = true;
     } else if (arg.startsWith("--stream-data=")) {
@@ -1173,6 +1188,8 @@ function* parseQpdfArguments(argv: readonly string[]) {
     forceVersion,
     streamDataMode: streamDataMode ?? (qdf ? "uncompress" : "compress"),
     recompressFlate,
+    compressionLevel,
+    optimizeImages: optimizeImagesFlag, oiMinWidth, oiMinHeight, oiMinArea,
     decrypt,
     passwordFile,
     password,
@@ -1183,7 +1200,7 @@ function* parseQpdfArguments(argv: readonly string[]) {
     flattenAnnotations,
     flattenRotation,
     removeUnreferencedResources,
-    externalizeInlineImages,
+    externalizeInlineImages: externalizeInlineImages || (optimizeImagesFlag && !keepInlineImages),
     iiMinBytes,
     removePageLabels,
     pageLabelSpecs,
@@ -1218,7 +1235,7 @@ export function runQpdfCliSync(
   let steps: ReturnType<typeof executeQpdfCli> | undefined;
   try {
     memoryBudget?.reserve(files.size * 128);
-    const staged = memoryBudget || parsed.options.recompressFlate ? new Map(files) : files;
+    const staged = memoryBudget || parsed.options.recompressFlate || parsed.options.optimizeImages || parsed.options.compressionLevel !== undefined ? new Map(files) : files;
     steps = executeQpdfCli(parsed.options, staged, warnings, memoryBudget);
     let step = steps.next();
     while (!step.done) {
@@ -1291,6 +1308,7 @@ function* executeQpdfCli(
     forceVersion,
     streamDataMode,
     recompressFlate,
+    compressionLevel,
     decrypt,
     splitPagesGroup,
     collateCounts,
@@ -3074,6 +3092,8 @@ function* executeQpdfCli(
     normalizeContentFlag !== undefined
       ? normalizeContentFlag
       : qdf;
+  if (options.optimizeImages) yield* optimizeImages(workingDoc, options);
+
   const requiresDecodedStreams = streamDataMode === "uncompress" || shouldNormalizeContent;
 
   for (const object of workingDoc.cos.objects.values()) {
@@ -3105,7 +3125,7 @@ function* executeQpdfCli(
       const filters = filter?.kind === "array" ? filter.items.map(item => document.cos.resolve(item)) : [filter];
       if (!filter || (recompressFlate && canRecompressFlate(filters, decodeLevel))) {
         const bytes = filter ? document.cos.decodeStream(object.value) : object.value.rawBytes;
-        document.cos.objects.set(number, { ...object, value: cosStream(bytes, { memory, dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => !["Filter", "F", "DecodeParms", "DP", "Length"].includes(entry.key.decoded)) }, compress: true }) });
+        document.cos.objects.set(number, { ...object, value: cosStream(bytes, { memory, dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => !["Filter", "F", "DecodeParms", "DP", "Length"].includes(entry.key.decoded)) }, compress: true, compressionLevel }) });
       }
     }
   }
@@ -3147,7 +3167,7 @@ function* executeQpdfCli(
       }
       yield* compressStreams(subDoc);
       const splitName = formatSplitName(finalTarget, total, splitPagesGroup, startIdx + 1, endIdx + 1);
-      let bytes = (yield* subDoc.saveSteps({ qdf, normalizeContent: shouldNormalizeContent, decodeLevel, linearize, objectStreams: objectStreamsMode }));
+      let bytes = (yield* subDoc.saveSteps({ qdf, normalizeContent: shouldNormalizeContent, decodeLevel, linearize, compressionLevel, objectStreams: objectStreamsMode }));
       if (outputEncryption) {
         bytes = (yield* encryptCosDocumentSteps((yield* parseCosDocumentSteps(bytes, { memoryBudget })), outputEncryption));
       }
@@ -3164,7 +3184,7 @@ function* executeQpdfCli(
     removeUnreferencedObjects: true,
     qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent, decodeLevel,
     linearize: linearize || (!qdf && wasLinearized),
-    objectStreams: objectStreamsMode
+    compressionLevel, objectStreams: objectStreamsMode
   }));
 
   if (outputEncryption) {

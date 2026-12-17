@@ -38,8 +38,9 @@ for (const mode of ["preserve", "plaintext", "decrypt"]) it(`bounds private SS-5
   assert.deepEqual(parsed.getMetadata(), original.getMetadata());
   assert.equal(parsed.getPageCount(), 5);
   assert.equal(Buffer.from(output).includes(Buffer.from("/Encrypt ")), mode === "preserve");
-  // This exact fixture's sealed plaintext stage is larger than eight 64 KiB windows.
-  const stage = [...stats.values()].find(entry => entry.size === 545936n);
+  // The sealed plaintext stage spans eight windows; exclude input and final output.
+  const stages = [...stats.values()].filter(entry => entry.size > 8n * 65536n && entry.size !== BigInt(input.length) && entry.size !== BigInt(output.length));
+  const stage = stages[0];
   t.diagnostic(JSON.stringify({ mode, total, stage: stage?.calls }));
-  if (mode === "preserve") { assert.ok(stage); assert.ok(stage.calls < 64, `${stage.calls} private stage metadata checks`); }
+  if (mode === "preserve") { assert.equal(stages.length, 1); assert.ok(stage); assert.ok(stage.calls < 64, `${stage.calls} private stage metadata checks`); }
 });

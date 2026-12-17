@@ -2222,7 +2222,7 @@
           }
         },
         "@poe-code/pdf-ast": {
-          "version": "0.0.344",
+          "version": "0.0.348",
           "dependencies": {
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.16",
             "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.20",
@@ -2722,14 +2722,14 @@
           "portable": true
         },
         "safe-bash-command-pdfseparate": {
-          "version": "0.0.27",
+          "version": "0.0.30",
           "dependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.329",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.348",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.31"
           },
           "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.329",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.348",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.31"
           },
@@ -5072,7 +5072,7 @@
     "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.23",
     "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.20",
     "safe-bash-command-pdftk": "npm:@poe-platform/safe-bash-command-pdftk@0.0.63",
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.344",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.348",
     "safe-bash-command-xxd": "npm:@poe-platform/safe-bash-command-xxd@0.0.28",
     "safe-bash-command-which": "npm:@poe-platform/safe-bash-command-which@0.0.15",
     "safe-bash-command-sips": "npm:@poe-platform/safe-bash-command-sips@0.0.17",
@@ -5241,7 +5241,7 @@
     "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.34",
     "safe-bash-command-more": "npm:@poe-platform/safe-bash-command-more@0.0.18",
     "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.35",
-    "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.27",
+    "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.30",
     "safe-bash-command-qrencode": "npm:@poe-platform/safe-bash-command-qrencode@0.0.26",
     "safe-bash-command-python": "npm:@poe-platform/safe-bash-command-python@0.0.47",
     "safe-bash-command-playwright-cli": "npm:@poe-platform/safe-bash-command-playwright-cli@0.0.19",

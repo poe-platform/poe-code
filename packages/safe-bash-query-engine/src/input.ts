@@ -86,6 +86,8 @@ class JsonParser {
   readonly #stack: (Json[] | Record<string, Json> | string)[] = [];
   #next: Json | undefined;
   #token = "";
+  #tokenParts: string[] | undefined;
+  #tokenPieces: string[] | undefined;
   #quoted = false;
   #chunkedString = false;
   #chunkedLeaf = false;
@@ -389,8 +391,7 @@ class JsonParser {
     this.#column += len;
     this.#bytes += len;
     if (this.#bytes > this.#budget.limits.maxValueBytes) throw new JqLimitError("maxValueBytes");
-    this.#token += span;
-    this.#flushStringChunks();
+    this.#appendQuoted(span);
   }
   appendTokenSpan(span: string): void {
     if (this.#profile && this.#completedValues) this.#fail("Extra data");
@@ -401,6 +402,33 @@ class JsonParser {
     if (this.#bytes > this.#budget.limits.maxValueBytes) throw new JqLimitError("maxValueBytes");
     this.#token += span;
     this.#controlToken();
+  }
+  #appendQuoted(piece: string): void {
+    // Chunked strings already flush bounded tokens and retain their own tails.
+    if (this.#stringChunks) {
+      this.#token += piece;
+      this.#flushStringChunks();
+    } else if (!this.#token && !this.#tokenPieces) this.#token = piece;
+    else {
+      const pieces = this.#tokenPieces ??= [this.#token];
+      pieces.push(piece);
+      if (pieces.length === 1024) {
+        (this.#tokenParts ??= []).push(pieces.join(""));
+        pieces.length = 0;
+        this.#token = "";
+      }
+    }
+  }
+  #finishToken(): void {
+    if (this.#tokenPieces) {
+      this.#token = this.#tokenPieces.join("");
+      this.#tokenPieces = undefined;
+    }
+    if (this.#tokenParts) {
+      this.#tokenParts.push(this.#token);
+      this.#token = this.#tokenParts.join("");
+      this.#tokenParts = undefined;
+    }
   }
   #controlToken(): void {
     if (this.#stringChunks && !this.#chunkedString && this.#token.length > this.#stringChunks.maxControlBytes) {
@@ -472,6 +500,7 @@ class JsonParser {
     this.#next = value;
   }
   #literal(eof = false): void {
+    this.#finishToken();
     if (!this.#token) return;
     const text = this.#token;
     const pattern = text[0] === "t" ? "true" : text[0] === "f" ? "false" : text.startsWith("nu") ? "null" : undefined;
@@ -489,6 +518,7 @@ class JsonParser {
     this.#token = "";
   }
   #string(): string {
+    this.#finishToken();
     const points = this.#stringChunks?.codePoints ? [] as number[] : undefined;
     this.#stringPoints = points;
     const decoding = this.#profile === "python39" ? (points ? "surrogatepass" : true) : this.#profile ?? false;
@@ -508,13 +538,14 @@ class JsonParser {
       if (points) for (let i = 0; i < this.#token.length; i++) points.push(this.#token.charCodeAt(i));
       return this.#token;
     }
-    let result = "";
+    const parts: string[] = [];
+    const pieces: string[] = [];
     let start = 0;
     for (let index = 0; index < this.#token.length; index++) {
       if (index % 1024 === 0) this.#budget.step();
       const character = this.#token[index]!;
       if (character === "\\") {
-        result += decodeUtf8(this.#token.slice(start, index), this.#budget, decoding, points);
+        pieces.push(decodeUtf8(this.#token.slice(start, index), this.#budget, decoding, points));
         const escaped = this.#token[++index];
         if (escaped === "u") {
           const digits = this.#token.slice(index + 1, index + 5);
@@ -533,17 +564,23 @@ class JsonParser {
             }
           }
           points?.push(point);
-          result += String.fromCodePoint(!this.#profile && point >= 0xdc00 && point <= 0xdfff ? 0xfffd : point);
+          pieces.push(String.fromCodePoint(!this.#profile && point >= 0xdc00 && point <= 0xdfff ? 0xfffd : point));
         } else {
           const escapes: Record<string, string> = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
           if (escaped === undefined || !Object.hasOwn(escapes, escaped)) this.#fail("Invalid escape");
-          result += escapes[escaped];
+          pieces.push(escapes[escaped]!);
           points?.push(escapes[escaped]!.charCodeAt(0));
+        }
+        if (pieces.length === 1024) {
+          parts.push(pieces.join(""));
+          pieces.length = 0;
         }
         start = index + 1;
       } else if (character.charCodeAt(0) < 0x20) this.#fail("Invalid string: control characters from U+0000 through U+001F must be escaped");
     }
-    result += decodeUtf8(this.#token.slice(start), this.#budget, decoding, points);
+    pieces.push(decodeUtf8(this.#token.slice(start), this.#budget, decoding, points));
+    parts.push(pieces.join(""));
+    const result = parts.join("");
     this.#budget.text(result);
     return result;
   }
@@ -673,9 +710,8 @@ class JsonParser {
         this.#quoted = false;
         return this.#done();
       }
-      this.#token += character;
       this.#escaped = character === "\\" && !this.#escaped;
-      this.#flushStringChunks();
+      this.#appendQuoted(character);
       return undefined;
     }
     if (!space && !structure && character !== '"') { this.#token += character; this.#controlToken(); return undefined; }

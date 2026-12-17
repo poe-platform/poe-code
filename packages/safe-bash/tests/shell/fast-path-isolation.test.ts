@@ -119,18 +119,19 @@ test("recursive find completes every downstream stage after an empty traversal",
   }
 });
 
-test("find fast and general paths reject unsearchable directories", async context => {
+test("find lists readable directory names but requires search permission for metadata", async context => {
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/dir");
   await writeFuseFile(fs, "/dir/a.txt", Uint8Array.of(65));
   await setattrFusePath(fs, "/dir", { mode: 0o444 });
   const shell = new Shell({ fs: fs }).use(standardCommands());
   context.after(() => shell.dispose());
-  for (const suffix of ["", " -print"]) {
+  for (const [suffix, status] of [["", 0], [" -print", 0], [" -size +0c", 1]] as const) {
     const result = await shell.exec(`find /dir -name "*.txt"${suffix}`);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, "");
-    assert.match(result.stderr, /EACCES/);
+    assert.equal(result.exitCode, status);
+    assert.equal(result.stdout, status ? "" : "/dir/a.txt\n");
+    if (status) assert.match(result.stderr, /EACCES/);
+    else assert.equal(result.stderr, "");
   }
 });
 

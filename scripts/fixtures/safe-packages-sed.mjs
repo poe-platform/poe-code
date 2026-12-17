@@ -45,7 +45,7 @@ export async function verifySed() {
     assert(missing.exitCode === 2 && missing.stdout === '' && missing.stderr === "sed: can't read /missing: No such file or directory\n", 'sed filesystem diagnostic');
     shell.use(sedCommands({ replace: true, maxProgramInstructions: 1 }));
     const bounded = await shell.exec('sed "p;p"', { stdin: 'x\n' });
-    assert(bounded.exitCode === 2 && bounded.stderr.includes('program instruction limit'), 'sed explicit budget');
+    assert(bounded.exitCode === 1 && bounded.stderr.includes('program instruction limit'), 'sed explicit budget');
   } finally { await shell.dispose(); }
   const collision = new Shell({ fs: fs }).use(sedCommands()).use(sedCommands());
   try {

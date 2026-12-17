@@ -156,7 +156,7 @@ for (const content of ["match:café\n", "match:value\n".repeat(4096)]) {
   test(`grep fallback preserves pipeline stages and filesystem accounting (${content.length} characters)`, async context => {
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/data.txt", new TextEncoder().encode(content));
-    const open = context.mock.method(fs, "open");
+    const open = context.mock.method(fs, "openSnapshot");
     const shell = new Shell({ fs: fs, limits: { maxFileSystemOperations: 32 } }).use(standardCommands());
     context.after(() => shell.dispose());
     for (let run = 0; run < 3; run++) {

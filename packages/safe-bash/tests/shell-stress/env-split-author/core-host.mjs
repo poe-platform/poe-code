@@ -49,7 +49,7 @@ try {
   assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, '1100000', '']);
   checks++;
   const malformed = await compatible.exec("env -0 -C /absent -S 'measure'");
-  assert.deepEqual([malformed.exitCode, malformed.stdout, malformed.stderr], [2, '', 'env: cannot specify --null with a command\n']);
+  assert.deepEqual([malformed.exitCode, malformed.stdout, malformed.stderr], [125, '', 'env: cannot specify --null with a command\n']);
   checks++;
 } finally { await compatible.dispose(); }
 console.log(JSON.stringify({ checks }));

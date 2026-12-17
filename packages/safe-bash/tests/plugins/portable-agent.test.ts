@@ -89,7 +89,7 @@ for (const kind of ["definitions", "plugin"] as const) {
 test("portable preset graph never loads fs, native workers, or host command adapters", async () => {
   const result = await build({
     entryPoints: [new URL("../../src/plugins/index.ts", import.meta.url).pathname],
-    bundle: true, platform: "node", format: "esm", write: false, metafile: true,
+    bundle: true, platform: "browser", format: "esm", write: false, metafile: true,
     external: ["node:*", "poe-code/safe-fs/core"],
   });
   const inputs = result.metafile!.inputs;
@@ -150,7 +150,7 @@ test("portable registration is atomic and replacement preserves unrelated comman
   const custom = commands.get("custom");
   const replacement = agentCommands({ regexExecutor: browser.createBoundedRegexProvider(), replace: true });
   await replacement.setup(host);
-  assert.equal(commands.list().length, 204);
+  assert.equal(commands.list().length, 205);
   assert.equal(commands.get("custom"), custom);
   await replacement.dispose?.();
   assert.throws(() => replacement.setup(host), /disposed/);

@@ -375,8 +375,11 @@ for (const availability of ["absent", "ENOTSUP"] as const) test(`native redirect
   if (availability === "absent") delete fs.fileInfo;
   else fs.fileInfo = async () => { probes++; throw new FsError("ENOTSUP"); };
   commands.register({ name: "metadata", async execute(context) {
-    assert.deepEqual(context.stdoutFile, { path: "/file" });
+    assert.equal(context.stdoutFile?.path, "/file");
+    assert.equal(context.stdoutFile?.seekable, undefined);
+    assert.equal(context.stdoutFile?.position, 0n);
     await writeText(context.stdout, "one\ntwo\n");
+    assert.equal(context.stdoutFile?.position, 8n);
     return { exitCode: 0 };
   } });
   try {

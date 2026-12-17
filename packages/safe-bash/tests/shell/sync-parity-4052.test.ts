@@ -50,7 +50,6 @@ for (const [environment, posix] of [
 for (const [name, source, expected] of [
   ["uniq ASCII folding", "printf 'é\\nÉ\\nA\\na\\n' | uniq -i", "é\nÉ\nA\n"],
   ["nl UTF-8 padding", "printf 'a\\n\\nb\\n' | nl -s '→'", "     1→a\n         \n     2→b\n"],
-  ["paste code points", "printf 'a\\nb\\nc\\nd\\n' | paste -d '😀' - -", "a😀b\nc😀d\n"],
   ["tr translation bytes", "printf 'aéb\\n' | tr 'é' 'x'", "axxb\n"],
   ["tr complement bytes", "printf 'aéb\\n' | tr -c 'a\\n' 'x'", "axxx\n"],
   ["tr deletion bytes", "printf 'aéb\\n' | tr -d 'é'", "ab\n"],
@@ -75,3 +74,17 @@ for (const [name, source, expected] of [
     }
   });
 }
+
+test("paste delimiter bytes survive direct and captured execution", async context => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(standardCommands()).use(pasteCommands());
+  context.after(() => shell.dispose());
+  const source = "printf 'a\\nb\\nc\\nd\\n' | paste -d '😀' - -";
+  const expected = Uint8Array.of(0x61, 0xf0, 0x62, 0x0a, 0x63, 0xf0, 0x64, 0x0a);
+  for (const script of [source, `x=$(${source}); printf '%s\\n' "$x"`,
+    `for ((i=0;i<2;i++)); do x=$(${source}); done; printf '%s\\n' "$x"`]) {
+    const result = await shell.exec(script);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(result.stdoutBytes, expected);
+  }
+});

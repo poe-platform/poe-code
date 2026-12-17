@@ -10,6 +10,7 @@ import {
 } from "safe-bash-command-soffice";
 
 export * from "safe-bash-command-soffice";
+export { runSofficeFileCli } from "safe-bash-command-soffice/command";
 
 export function createSofficeCommand(options: SofficeCommandOptions = {}): CommandDefinition {
   syncCommandEvaluators.evalSyncSoffice = evalSyncSoffice;

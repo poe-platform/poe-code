@@ -269,7 +269,8 @@ test("parent output budget remains authoritative for diagnostic writes", async (
   await assert.rejects(execute(fs, "cd target", { limits: { maxDirectoryDiagnosticBytes: 128, maxOutputBytes: 10 } }), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
 });
 
-for (const adapter of ["memory", "readonly", "s3", "webdav"] as const) test(`public ${adapter} cd search and metadata-only delegation`, async () => {
+for (const adapter of ["memory", "readonly", "s3", "webdav"] as const) test(`public ${adapter} cd search and metadata-only delegation`, async t => {
+  if (adapter === "webdav") t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   let backing: FuseFileSystem;
   const requests: string[] = [];
   if (adapter === "s3") backing = createS3FuseFileSystem({ bucket: "cd", transport: new MockS3Client({ buckets: ["cd"] }) });
@@ -290,7 +291,7 @@ for (const adapter of ["memory", "readonly", "s3", "webdav"] as const) test(`pub
     assert.equal(result.stderr, "");
     assert.ok(requests.every(request => request.startsWith("PROPFIND:0:")));
     if (adapter === "webdav") {
-      // Published lookup refreshes parent metadata before resolving each child.
+      // Lookup refreshes parent access; the final traversal reuses child metadata.
       assert.deepEqual(requests, [
         "PROPFIND:0:/dav/", "PROPFIND:0:/dav/work",
         "PROPFIND:0:/dav/", "PROPFIND:0:/dav/absent",
@@ -298,7 +299,6 @@ for (const adapter of ["memory", "readonly", "s3", "webdav"] as const) test(`pub
         "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
         "PROPFIND:0:/dav/one/target",
         "PROPFIND:0:/dav/", "PROPFIND:0:/dav/one",
-        "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
       ]);
     }
   } finally { await fs.destroy(); }

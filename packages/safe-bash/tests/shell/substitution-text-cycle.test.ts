@@ -38,8 +38,8 @@ const posixCases = [
   ["sed -E 's/[[:digit:]]+/X/g'", "123\\n", "X", 0],
   ["sed -E 's/[[:alpha:]]+/X/g'", "abc\\n", "X", 0],
   ["sed -E 's/[[:alnum:]]+/X/g'", "a1\\n", "X", 0],
-  ["sed -E 's/[[.a.]]/X/g'", "ab\\n", "", 2],
-  ["sed -E 's/[[=a=]]/X/g'", "ab\\n", "", 2],
+  ["sed -E 's/[[.a.]]/X/g'", "ab\\n", "Xb", 0],
+  ["sed -E 's/[[=a=]]/X/g'", "ab\\n", "Xb", 0],
   ["sed -E 's/[]a]/X/g'", "]a\\n", "XX", 0],
   ["sed -E 's/[^]a]/X/g'", "]ab\\n", "]aX", 0],
   ["sed -E 's/foo|foobar/X/'", "foobar\\n", "X", 0],
@@ -54,8 +54,7 @@ for (const [command, input, expected, status] of posixCases) {
     const direct = await shell.exec(pipeline);
     assert.equal(direct.exitCode, status, direct.stderr);
     assert.equal(direct.stdout, expected ? expected + "\n" : "");
-    const diagnostic = status === 2 ? "sed: collating and equivalence classes are not supported\n" : "";
-    assert.equal(direct.stderr, diagnostic);
+    assert.equal(direct.stderr, "");
     for (const script of [
       `value=$(${pipeline}); status=$?; printf '%s\\n%s\\n' "$value" "$status"`,
       `for i in 1 2; do value=$(${pipeline}); status=$?; done; printf '%s\\n%s\\n' "$value" "$status"`,
@@ -63,7 +62,7 @@ for (const [command, input, expected, status] of posixCases) {
       const result = await shell.exec(script);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, `${expected}\n${status}\n`);
-      assert.equal(result.stderr, script.startsWith("for ") ? diagnostic.repeat(2) : diagnostic);
+      assert.equal(result.stderr, "");
     }
   });
 }
@@ -107,8 +106,10 @@ const wave112Cases = [
   ["grep -Eo -m1 'a*'", "bbb\\na\\n", "", 0],
   ["grep -Eo '[[:digit:]]+'", "x123\\n", "123\n", 0],
   ["grep -Eo '[[:alpha:]]+'", "123abc\\n", "abc\n", 0],
-  ["grep -Ei 'ä'", "Ä\\n", "", 1],
-  ["grep -Eio '[A-Z]+'", "ſKAa\\n", "Aa\n", 0],
+  ["grep -Ei 'ä'", "Ä\\n", "Ä\n", 0],
+  ["grep -Eio '[A-Z]+'", "ſKAa\\n", "ſKAa\n", 0],
+  ["LC_ALL=C grep -Ei 'ä'", "Ä\\n", "", 1],
+  ["LC_ALL=C grep -Eio '[A-Z]+'", "ſKAa\\n", "Aa\n", 0],
   ["sed -n '=' | wc -c", "a", "2\n", 0],
 ] as const;
 

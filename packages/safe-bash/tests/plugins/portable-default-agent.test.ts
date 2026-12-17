@@ -42,7 +42,7 @@ test("invalid supplied providers do not silently select the default", () => {
   assert.throws(() => agentCommands({ regexExecutor: null! }), /provider/i);
 });
 
-test("default provider retains unsupported modes without an implicit pattern limit", async () => {
+test("default provider supports word matching without an implicit pattern limit", async () => {
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const wholeWord = await shell.exec("grep -w a", { stdin: "a\naa\nbb\n" });
@@ -63,10 +63,10 @@ test("default provider retains unsupported modes without an implicit pattern lim
     assert.equal(expression.exitCode, 0, expression.stderr);
     assert.equal(expression.stdout, "2\n");
     assert.equal(expression.stderr, "");
-    const unsupportedExpression = await shell.exec("expr aa : '\\w'");
-    assert.equal(unsupportedExpression.exitCode, 2);
-    assert.equal(unsupportedExpression.stdout, "");
-    assert.match(unsupportedExpression.stderr, /unsupported/u);
+    const wordExpression = await shell.exec("expr aa : '\\w'");
+    assert.equal(wordExpression.exitCode, 0);
+    assert.equal(wordExpression.stdout, "1\n");
+    assert.equal(wordExpression.stderr, "");
     const unmatched = await shell.exec(`grep -E '${"a".repeat(8193)}'`, { stdin: "aa\n" });
     assert.equal(unmatched.exitCode, 1);
     assert.equal(unmatched.stdout, "");

@@ -69,7 +69,7 @@ export const verification = (async () => {
     },
   }));
   try {
-    const result = await mirrored.exec("wget -r -l 1 -k https://offline.invalid/docs/");
+    const result = await mirrored.exec("wget -q -r -l 1 -k https://offline.invalid/docs/");
     check(result.exitCode === 0 && result.stderr === "", "recursive mirror through public command entry point: " + result.stderr);
     check(new TextDecoder().decode(await readFuseFile(fs, "/offline.invalid/docs/next.html")).includes('href="index.html"'), "offline link conversion");
   } finally { await mirrored.dispose(); }

@@ -106,7 +106,7 @@ it("shares canonical command factories across public root, core, and subpaths", 
   runInNewContext(result.outputFiles![0]!.text, { module, TextEncoder, TextDecoder, Uint8Array, AbortController, AbortSignal, atob, setTimeout, clearTimeout, structuredClone, performance, crypto: webcrypto, URL, Headers, Request, Response, FormData, Blob, ReadableStream, WritableStream, TransformStream });
   expect(module.exports.identities).toEqual(names.map(() => true));
   expect(module.exports.commands).toEqual(["enable", "ls", "trash-put", "basenc"]);
-  expect(module.exports.families).toEqual([["enable"], ["ls"], ["trash-put", "trash-list", "trash-restore"], ["basenc"]]);
+  expect(module.exports.families).toEqual([["enable"], ["ls"], ["trash", "trash-put", "trash-list", "trash-restore"], ["basenc"]]);
   expect(module.exports.plugins).toEqual(["trash-commands", "basenc-commands"]);
   expect(module.exports.standard.filter(name => name === "ls")).toHaveLength(1);
   expect(module.exports.standard).not.toContain("basenc");

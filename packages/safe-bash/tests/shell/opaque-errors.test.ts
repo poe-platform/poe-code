@@ -143,7 +143,7 @@ test("RED middleware and borrowed sinks receive only opaque bytes", async contex
 });
 
 for (const [source, prefix, exitCode] of [
-  ["cat /victim", "cat", 1], ["sed '' /victim", "sed", 1],
+  ["cat /victim", "cat", 1], ["sed '' /victim", "sed", 4],
   ["awk '{print}' /victim", "awk", 1], ["tar -cf - /victim", "tar", 2],
   ["column /victim", "column", 1], ["split /victim", "split", 1],
   ["html-to-markdown /victim", "html-to-markdown", 1],
@@ -217,7 +217,6 @@ for (const [source, exitCode, diagnostic] of [
   ["split --bad-option", 1, "split: unrecognized option '--bad-option'\n"],
   ["find / -delete -prune", 1, "find: -delete implies -depth; -prune is ineffective unless -depth is explicitly supplied\n"],
   ["printf '?' | base64 -d", 1, "base64: invalid input\n"],
-  ["printf 'x' | xxd -r", 1, "xxd: invalid input: expected hexadecimal address and colon\n"],
   ["printf 'x' | gunzip", 1, "gunzip: stdin: unexpected end of file\n"],
 ] as const) {
   test(`CONTROL existing user diagnostic ${source}`, async context => {
@@ -228,9 +227,9 @@ for (const [source, exitCode, diagnostic] of [
   });
 }
 
-test("CONTROL plain xxd reversal ignores nonhex input without a diagnostic", async context => {
+for (const option of ["", " -p"]) test(`CONTROL xxd reversal${option} ignores nonhex input without a diagnostic`, async context => {
   const { shell } = fixture(context);
-  const result = await shell.exec("printf 'x' | xxd -r -p");
+  const result = await shell.exec(`printf 'x' | xxd -r${option}`);
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");

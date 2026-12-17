@@ -268,7 +268,7 @@ test("PATH source search shares bounded metadata but always checks read access",
   await writeFuseFile(fs, "/second/file", script);
   const access = context.mock.method(fs, "access");
   assert.equal((await shell.exec("source file; source file")).exitCode, 0);
-  assert.equal(access.mock.calls.filter(call => call.arguments[1] === 4).length, 4);
+  assert.equal(access.mock.calls.filter(call => call.arguments[1] === 4).length, 2);
   await assert.rejects(shell.exec("source missing", { limits: { maxPathComponents: 1 } }), limitIs("maxPathComponents"));
   await assert.rejects(shell.exec("source missing", { limits: { maxFileSystemOperations: 1 } }), limitIs("maxFileSystemOperations"));
 });

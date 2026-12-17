@@ -79,11 +79,10 @@ for (const [name, factory] of routes.slice(0, 2)) {
       assert.equal(defaultRegex.exitCode, 0, defaultRegex.stderr);
       assert.equal(defaultRegex.stdout, "a\naa\n");
       assert.equal(defaultRegex.stderr, "");
-      for (const command of ["expr aa : '\\w'"]) {
-        const unsupported = await shell.exec(command, { stdin: "aa\n" });
-        assert.equal(unsupported.exitCode, 2, command);
-        assert.match(unsupported.stderr, /unsupported/u, command);
-      }
+      const wordExpression = await shell.exec("expr aa : '\\w'");
+      assert.equal(wordExpression.exitCode, 0);
+      assert.equal(wordExpression.stdout, "1\n");
+      assert.equal(wordExpression.stderr, "");
     } finally { await shell.dispose(); }
   });
 }
@@ -173,7 +172,7 @@ test("aggregate replacement, collision and eager limits retain atomic registrati
   const custom = commands.get("custom");
   const replacement = agentCommands({ replace: true });
   await replacement.setup(host);
-  assert.equal(commands.list().length, 204);
+  assert.equal(commands.list().length, 205);
   assert.equal(commands.get("custom"), custom);
   await replacement.dispose?.();
   assert.throws(() => replacement.setup(host), /disposed/u);

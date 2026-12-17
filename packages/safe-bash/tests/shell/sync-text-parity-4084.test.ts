@@ -5,9 +5,9 @@ import { createTextProgramCommands } from "../../src/commands/text-programs/inde
 import { basicCommands } from "../../src/commands/basic.js";
 
 const cases = [
-  [String.raw`sed -E 's/[a-z]+/[\2]/' <<< 'hello world'`, "", 2],
-  [String.raw`sed 's/\(hello\)/[\3]/' <<< 'hello world'`, "", 2],
-  [String.raw`sed 's/\(hello\)/[\9]/' <<< 'no match'`, "", 2],
+  [String.raw`sed -E 's/[a-z]+/[\2]/' <<< 'hello world'`, "", 1],
+  [String.raw`sed 's/\(hello\)/[\3]/' <<< 'hello world'`, "", 1],
+  [String.raw`sed 's/\(hello\)/[\9]/' <<< 'no match'`, "", 1],
   [String.raw`sed 's/a\|ab/X/' <<< 'ab'`, "X", 0],
   [String.raw`sed 's/\(a\)^b/\1/' <<< 'a^b'`, "a", 0],
   [String.raw`sed 's/a+^b/X/' <<< 'a+^b'`, "X", 0],

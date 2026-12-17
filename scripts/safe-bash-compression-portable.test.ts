@@ -15,7 +15,7 @@ it("bundles synchronous compression for workerd and preserves gzip and bzip2 byt
   });
   const module = { exports: {} as { evalSyncCompression: (name: string, input: Uint8Array, args: string[]) => Uint8Array | undefined } };
   runInNewContext(result.outputFiles[0]!.text, { module, TextEncoder, TextDecoder, AbortController, AbortSignal, performance,
-    WebAssembly: { Instance: WebAssembly.Instance, Memory: WebAssembly.Memory }, wasmModules: wasm.wasmModules });
+    WebAssembly: { Instance: WebAssembly.Instance, Memory: WebAssembly.Memory, Module: { imports: WebAssembly.Module.imports } }, wasmModules: wasm.wasmModules });
   const run = module.exports.evalSyncCompression;
   const input = Uint8Array.from([0, 255, 128, 65, 0, 10]);
   const encoded = run("gzip", input, ["-c"]);

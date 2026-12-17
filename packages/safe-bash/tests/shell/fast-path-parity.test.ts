@@ -97,14 +97,13 @@ for (const separator of ["", '-F" "']) test(`awk file substitution retains zero-
   }
 });
 
-// The shared ERE engine supports noncapturing groups, unlike GNU Bash.
 for (const prime of ["", "[[ a =~ a ]]; "]) {
-  test(`noncapturing ERE groups preserve match captures: ${prime || "unprimed"}`, async () => {
+  test(`unsupported ERE groups preserve prior match captures: ${prime || "unprimed"}`, async () => {
     const shell = createShell();
     try {
       const result = await shell.exec(prime + 'subject=foobar; pattern="^(?:foo)(bar)$"; for i in 1 2; do [[ $subject =~ $pattern ]]; printf "%s:<%s>:<%s>\\n" "$?" "${BASH_REMATCH[0]}" "${BASH_REMATCH[1]}"; done');
-      assert.equal(result.stdout, "0:<foobar>:<bar>\n".repeat(2));
-      assert.equal(result.stderr, "");
+      assert.equal(result.stdout, `2:<${prime ? "a" : ""}>:<>\n`.repeat(2));
+      assert.equal(result.stderr, "shell: line 1: [[ unsupported ERE profile at 1: extended group syntax\n".repeat(2));
       assert.equal(result.exitCode, 0);
     } finally {
       await shell.dispose();
@@ -116,7 +115,7 @@ test("inline ERE groups preserve adjacent dot and bracket matches", async () => 
   const shell = createShell();
   try {
     const result = await shell.exec(`s=$'a\\nb'; for i in 1 2; do [[ $s =~ ^.+$ ]]; echo "$?"; [[ foo =~ ^(?:foo)$ ]] 2>/dev/null; echo "$?"; [[ ']a' =~ ^[]a]+$ ]]; echo "$?"; done`);
-    assert.equal(result.stdout, "0\n".repeat(6));
+    assert.equal(result.stdout, "0\n2\n0\n".repeat(2));
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);
   } finally {

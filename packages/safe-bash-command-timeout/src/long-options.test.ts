@@ -48,7 +48,9 @@ for (const flag of ["--ver", "--v", "--unknown", "--siggg=TERM", "--preserve=yes
     const ctx = context([flag, "1", "echo", "ready"]);
     const result = await createTimeoutCommand({ invoke: async () => assert.fail("unexpected child") }).execute(ctx);
     assert.equal(result.exitCode, 125);
-    assert.deepEqual(ctx.output(), { stdout: "", stderr: "timeout: invalid option\n" });
+    assert.equal(ctx.output().stdout, "");
+    assert.ok(ctx.output().stderr.startsWith("timeout: "));
+    assert.ok(ctx.output().stderr.endsWith("Try 'timeout --help' for more information.\n"));
     assert.equal(evalSyncTimeout(ctx.args), undefined);
   });
 }

@@ -31,7 +31,7 @@ function clock(binding: SchedulerBinding, previous?: number): number {
   return sample;
 }
 
-export function createDeadline(binding: SchedulerBinding, duration: number, maximumChunk: number, cancel = true): Deadline {
+export function createDeadline(binding: SchedulerBinding, duration: number, maximumChunk: number, cancel = true, onExpire?: () => void): Deadline {
   const controller = new AbortController();
   const deadlineReason = Object.freeze({});
   const timerFailureReason = Object.freeze({});
@@ -71,7 +71,7 @@ export function createDeadline(binding: SchedulerBinding, duration: number, maxi
   };
 
   const arm = (): void => {
-    step = Math.min(2147483647, maximumChunk, Math.max(1, Math.ceil(remaining)));
+    step = Math.min(2147483647, maximumChunk, remaining);
     handle = Reflect.apply(binding.setTimeout, binding.receiver, [wake, step]);
     handleLive = true;
   };
@@ -84,12 +84,15 @@ export function createDeadline(binding: SchedulerBinding, duration: number, maxi
       failTimer();
       return;
     }
-    remaining -= Math.max(step, sample - previous);
+    // Native timers may wake early; injected schedulers retain their scheduled
+    // progress contract even when their clock is coarse or frozen.
+    remaining -= binding === defaultSchedulerBinding ? sample - previous : Math.max(step, sample - previous);
     previous = sample;
     if (remaining <= 0) {
       admissionOpen = false;
       expired = true;
       if (cancel) controller.abort(deadlineReason);
+      onExpire?.();
       return;
     }
     try {

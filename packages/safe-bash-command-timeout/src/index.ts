@@ -51,20 +51,52 @@ interface Settings {
 }
 
 const encoder = new TextEncoder();
+const help = `Usage: timeout [OPTION] DURATION COMMAND [ARG]...
+Run a virtual-bash command with a cooperative time limit.
+
+  -p, --preserve-status   retain the exit status of COMMAND after timeout
+  -f, --foreground        use foreground targeting (requires a trusted host policy)
+  -k, --kill-after=DURATION
+                         request KILL after this additional interval
+                         (requires a trusted host policy when nonzero)
+  -s, --signal=SIGNAL     select a signal by name or number (default: TERM)
+                         explicit nonzero signals require a trusted host policy
+  -v, --verbose          report the signal and command to stderr at expiry
+      --help             display this help and exit
+      --version          output version information and exit
+
+DURATION accepts a floating point number with an optional suffix:
+'s' for seconds (default), 'm' for minutes, 'h' for hours or 'd' for days.
+A duration of 0 or an infinite duration disables the associated timeout.
+Long options accept unambiguous prefixes. Use -- to end timeout options.
+
+Portable expiry requests cancellation through AbortSignal; it does not send
+process signals or forcibly terminate the child. The command waits for child
+cleanup. Selecting signal 0 records expiry without requesting cancellation.
+A trusted host policy owns signal delivery, foreground control and escalation.
+
+Exit status:
+  124  if COMMAND times out without --preserve-status
+  125  if timeout fails or a required host capability is unavailable
+  126  if COMMAND is found but cannot be invoked
+  127  if COMMAND cannot be found
+  137  if a trusted host policy terminates COMMAND with KILL (128+9)
+  143  with --preserve-status when COMMAND throws the deadline cancellation
+  -    the exit status of COMMAND otherwise
+`;
+const longOptions = ["--preserve-status", "--foreground", "--kill-after", "--signal", "--verbose", "--help", "--version"];
 const records = Object.freeze({
-  missingDuration: encoder.encode("timeout: missing duration\n"),
-  invalidDuration: encoder.encode("timeout: invalid duration\n"),
-  durationOverflow: encoder.encode("timeout: duration exceeds supported range\n"),
-  missingCommand: encoder.encode("timeout: missing command\n"),
-  invalidOption: encoder.encode("timeout: invalid option\n"),
-  invalidSignal: encoder.encode("timeout: invalid signal\n"),
   invokeUnavailable: encoder.encode("timeout: command invocation is unavailable\n"),
   signalsUnavailable: encoder.encode("timeout: signal delivery and foreground control are unavailable on this host\n"),
   escalationUnavailable: encoder.encode("timeout: hard escalation is unavailable on this host\n"),
   timerSetupFailed: encoder.encode("timeout: timer setup failed\n"),
-  help: encoder.encode("Usage: timeout [OPTION] DURATION COMMAND [ARG]...\nRun a virtual-bash command with a cooperative time limit.\n"),
+  help: encoder.encode(help),
   version: encoder.encode("timeout (virtual-bash cooperative profile)\n"),
 });
+
+function argumentError(configuration: Settings, context: CommandContext, message: string): Promise<{ exitCode: number }> {
+  return status(configuration, context, encoder.encode(`timeout: ${message}\nTry 'timeout --help' for more information.\n`), 125);
+}
 
 function optionsObject(value: unknown): Record<PropertyKey, unknown> | undefined {
   if (value === undefined) return undefined;
@@ -138,7 +170,7 @@ function expandLongOption(token: string): string {
   const equals = token.indexOf("=");
   const prefix = equals === -1 ? token : token.slice(0, equals);
   let match: string | undefined;
-  for (const option of ["--help", "--version", "--verbose", "--foreground", "--preserve-status", "--kill-after", "--signal"]) {
+  for (const option of longOptions) {
     if (option === prefix) return token;
     if (!option.startsWith(prefix)) continue;
     if (match !== undefined) return token;
@@ -154,6 +186,7 @@ function definition(configuration: Settings): CommandDefinition {
     async execute(context: CommandContext) {
       context.signal.throwIfAborted();
       const originalArgs = context.args;
+      const locale = context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C";
       if (originalArgs.length > configuration.limits.maxArguments) throw new FsError("EFBIG", { message: "timeout argument count limit exceeded" });
       const suppliedValues = "argumentValues" in context ? context.argumentValues : undefined;
       const ownedArguments = suppliedValues === undefined ? undefined : getCommandArguments(context);
@@ -170,7 +203,8 @@ function definition(configuration: Settings): CommandDefinition {
       let explicitSignal = false;
       let killAfterMilliseconds: number | undefined;
       while (offset < originalArgs.length) {
-        const token = expandLongOption(originalArgs[offset]!);
+        const originalToken = originalArgs[offset]!;
+        const token = expandLongOption(originalToken);
         if (token === "--") {
           offset++;
           break;
@@ -183,19 +217,19 @@ function definition(configuration: Settings): CommandDefinition {
         if (token === "--preserve-status") { preserveStatus = true; offset++; continue; }
         if (token === "--kill-after" || token.startsWith("--kill-after=")) {
           const duration = token === "--kill-after" ? originalArgs[++offset] : token.slice(13);
-          if (duration === undefined) return status(configuration, context, records.missingDuration, 125);
-          const killAfter = parseDuration(duration);
-          if (killAfter.kind === "invalid") return status(configuration, context, records.invalidDuration, 125);
-          if (killAfter.kind === "overflow") return status(configuration, context, records.durationOverflow, 125);
+          if (duration === undefined) return argumentError(configuration, context, `option '${originalToken}' requires an argument`);
+          const killAfter = parseDuration(duration, locale);
+          if (killAfter.kind === "invalid") return argumentError(configuration, context, `invalid time interval ‘${duration}’`);
+          if (killAfter.kind === "overflow") return argumentError(configuration, context, `duration ‘${duration}’ exceeds supported range`);
           killAfterMilliseconds = killAfter.milliseconds;
           offset++;
           continue;
         }
         if (token === "--signal" || token.startsWith("--signal=")) {
           const signalToken = token === "--signal" ? originalArgs[++offset] : token.slice(9);
-          if (signalToken === undefined) return status(configuration, context, records.invalidSignal, 125);
+          if (signalToken === undefined) return argumentError(configuration, context, `option '${originalToken}' requires an argument`);
           const parsedSignal = parseSignal(signalToken);
-          if (parsedSignal === undefined) return status(configuration, context, records.invalidSignal, 125);
+          if (parsedSignal === undefined) return argumentError(configuration, context, `‘${signalToken}’: invalid signal`);
           signalNumber = parsedSignal;
           explicitSignal = true;
           offset++;
@@ -210,36 +244,40 @@ function definition(configuration: Settings): CommandDefinition {
             if (flag === "p") { preserveStatus = true; position++; continue; }
             if (flag === "k") {
               const duration = token.slice(position + 1) || originalArgs[++offset];
-              if (duration === undefined) return status(configuration, context, records.missingDuration, 125);
-              const killAfter = parseDuration(duration);
-              if (killAfter.kind === "invalid") return status(configuration, context, records.invalidDuration, 125);
-              if (killAfter.kind === "overflow") return status(configuration, context, records.durationOverflow, 125);
+              if (duration === undefined) return argumentError(configuration, context, `option requires an argument -- '${flag}'`);
+              const killAfter = parseDuration(duration, locale);
+              if (killAfter.kind === "invalid") return argumentError(configuration, context, `invalid time interval ‘${duration}’`);
+              if (killAfter.kind === "overflow") return argumentError(configuration, context, `duration ‘${duration}’ exceeds supported range`);
               killAfterMilliseconds = killAfter.milliseconds;
               break;
             }
             if (flag === "s") {
               const signalToken = token.slice(position + 1) || originalArgs[++offset];
-              if (signalToken === undefined) return status(configuration, context, records.invalidSignal, 125);
+              if (signalToken === undefined) return argumentError(configuration, context, `option requires an argument -- '${flag}'`);
               const parsedSignal = parseSignal(signalToken);
-              if (parsedSignal === undefined) return status(configuration, context, records.invalidSignal, 125);
+              if (parsedSignal === undefined) return argumentError(configuration, context, `‘${signalToken}’: invalid signal`);
               signalNumber = parsedSignal;
               explicitSignal = true;
               break;
             }
-            return status(configuration, context, records.invalidOption, 125);
+            return argumentError(configuration, context, `invalid option -- '${flag}'`);
           }
           offset++;
           continue;
         }
-        return status(configuration, context, records.invalidOption, 125);
+        const optionName = token.split("=", 1)[0]!;
+        if (longOptions.includes(optionName)) return argumentError(configuration, context, `option '${optionName}' doesn't allow an argument`);
+        const matches = longOptions.filter(option => option.startsWith(optionName));
+        if (matches.length > 1) return argumentError(configuration, context, `option '${originalToken}' is ambiguous; possibilities: ${matches.map(option => `'${option}'`).join(" ")}`);
+        return argumentError(configuration, context, `unrecognized option '${originalToken}'`);
       }
       const durationToken = originalArgs[offset];
-      if (durationToken === undefined) return status(configuration, context, records.missingDuration, 125);
-      const parsed = parseDuration(durationToken);
-      if (parsed.kind === "invalid") return status(configuration, context, records.invalidDuration, 125);
-      if (parsed.kind === "overflow") return status(configuration, context, records.durationOverflow, 125);
+      if (durationToken === undefined) return argumentError(configuration, context, "missing operand");
+      const parsed = parseDuration(durationToken, locale);
+      if (parsed.kind === "invalid") return argumentError(configuration, context, `invalid time interval ‘${durationToken}’`);
+      if (parsed.kind === "overflow") return argumentError(configuration, context, `duration ‘${durationToken}’ exceeds supported range`);
       const command = originalArgs[offset + 1];
-      if (command === undefined) return status(configuration, context, records.missingCommand, 125);
+      if (command === undefined) return argumentError(configuration, context, `missing operand after ‘${durationToken}’`);
       const argumentValues = ownedArguments?.slice(offset + 2);
       const args = argumentValues?.args ?? Object.freeze(originalArgs.slice(offset + 2));
       const streams = {
@@ -289,7 +327,13 @@ function definition(configuration: Settings): CommandDefinition {
       if (selected === undefined) return status(configuration, context, records.invokeUnavailable, 125);
 
       context.signal.throwIfAborted();
-      const deadline = createDeadline(configuration.scheduler, parsed.milliseconds, configuration.maxTimerMilliseconds, signalNumber !== 0);
+      let diagnostic: Promise<unknown> | undefined;
+      let diagnosticFailed = false;
+      let diagnosticFailure: unknown;
+      const deadline = createDeadline(configuration.scheduler, parsed.milliseconds, configuration.maxTimerMilliseconds, signalNumber !== 0, verbose ? () => {
+        diagnostic = status(configuration, context, encoder.encode(`timeout: cooperative deadline expired (signal ${signalNumber === 0 ? "0" : "TERM"}) for command ‘${command}’\n`), 0)
+          .catch(error => { diagnosticFailed = true; diagnosticFailure = error; });
+      } : undefined);
       context.registerCleanup?.(deadline.retire);
       try { deadline.start(); }
       catch {
@@ -321,12 +365,11 @@ function definition(configuration: Settings): CommandDefinition {
         retirementFailed = true;
         retirementFailure = error;
       }
+      await diagnostic;
       context.signal.throwIfAborted();
       if (!returned && invocationFailure !== deadline.deadlineReason && invocationFailure !== deadline.timerFailureReason) throw invocationFailure;
       if (retirementFailed) throw retirementFailure;
-      if (verbose && deadline.expired) {
-        await status(configuration, context, encoder.encode(`timeout: cooperative deadline expired for command ‘${command}’\n`), 0);
-      }
+      if (diagnosticFailed) throw diagnosticFailure;
       if (!returned && invocationFailure === deadline.deadlineReason) return { exitCode: preserveStatus ? 143 : 124 };
       if (deadline.signal.aborted && deadline.signal.reason === deadline.timerFailureReason) return status(configuration, context, records.timerSetupFailed, 125);
       if (deadline.expired && !preserveStatus) return { exitCode: 124 };
@@ -352,7 +395,7 @@ export function createTimeoutCommands(options?: TimeoutCommandsOptions): readonl
 export function evalSyncTimeout(args: readonly string[]): string | undefined {
   if (args.length === 1) {
     if (expandLongOption(args[0]!) === "--version") return "timeout (virtual-bash cooperative profile)\n";
-    if (expandLongOption(args[0]!) === "--help") return "Usage: timeout [OPTION] DURATION COMMAND [ARG]...\nRun a virtual-bash command with a cooperative time limit.\n";
+    if (expandLongOption(args[0]!) === "--help") return help;
   }
   let i = 0;
   let killAfterMs: number | undefined;

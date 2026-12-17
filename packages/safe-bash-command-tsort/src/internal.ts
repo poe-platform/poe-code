@@ -61,6 +61,7 @@ export function pathText(value: string): string {
 export function quote(value: string, env: CommandContext["env"]): string {
   const locale = (env.LC_ALL || env.LC_CTYPE || env.LANG || "C").toUpperCase().split("@")[0]!;
   const utf8 = locale.endsWith("UTF-8") || locale.endsWith("UTF8");
+  const latin1 = ["ISO-8859-1", "ISO8859-1", "LATIN1"].includes(locale.split(".")[1] ?? "");
   const escapes: Readonly<Record<string, string>> = { "\x07": "\\a", "\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\v": "\\v", "\\": "\\\\", "'": utf8 ? "'" : "\\'" };
   // Diagnostics use byte-valued strings, including the UTF-8 quotation marks.
   let result = utf8 ? "\xe2\x80\x98" : "'";
@@ -80,7 +81,7 @@ export function quote(value: string, env: CommandContext["env"]): string {
         continue;
       }
     }
-    result += escapes[character] ?? (code >= 32 && code < 127 ? character : `\\${code.toString(8).padStart(3, "0")}`);
+    result += escapes[character] ?? ((code >= 32 && code < 127 || latin1 && code >= 160 && code <= 255) ? character : `\\${code.toString(8).padStart(3, "0")}`);
   }
   return result + (utf8 ? "\xe2\x80\x99" : "'");
 }
@@ -88,8 +89,9 @@ export function quote(value: string, env: CommandContext["env"]): string {
 export function fileQuote(value: string, env: CommandContext["env"]): string {
   const locale = (env.LC_ALL || env.LC_CTYPE || env.LANG || "C").toUpperCase().split("@")[0]!;
   const utf8 = locale.endsWith("UTF-8") || locale.endsWith("UTF8");
+  const latin1 = ["ISO-8859-1", "ISO8859-1", "LATIN1"].includes(locale.split(".")[1] ?? "");
   const text = utf8 ? pathText(value) : value;
-  const nonprinting = utf8 ? /[\p{Cc}\p{Cs}\p{Cn}\p{Zl}\p{Zp}]/u : /[^\x20-\x7e]/;
+  const nonprinting = utf8 ? /[\p{Cc}\p{Cs}\p{Cn}\p{Zl}\p{Zp}]/u : latin1 ? /[^\x20-\x7e\xa0-\xff]/ : /[^\x20-\x7e]/;
   let safe = value.length > 0 && !"#~".includes(value[0]!) && value !== "{" && value !== "}";
   let escaped = false;
   for (const character of text) {

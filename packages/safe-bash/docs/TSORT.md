@@ -68,10 +68,14 @@ an already-started ordering or cycle report; earlier writes remain visible.
 ## Environment and failure policy
 
 Node ordering and delimiters are byte based and do not consult locale variables.
-Diagnostics use English/C-profile quoting; `LANG`, `LC_ALL`, `LC_CTYPE`,
-`LC_COLLATE`, `LC_MESSAGES`, `LANGUAGE` and `QUOTING_STYLE` do not select localized
-messages or quoting. `POSIXLY_CORRECT` is the only command-specific environment
-input. No native-locale parity is claimed outside the captured C profile.
+Diagnostic quoting selects the first nonempty `LC_ALL`, `LC_CTYPE`, or `LANG`.
+UTF-8 and ISO-8859-1 (including `ISO8859-1` and `latin1`) retain printable
+characters in their original encoding; C/POSIX and unsupported encodings escape
+non-ASCII bytes. Latin-1 C1 control bytes remain escaped. This does not change
+the UTF-8 requirement for VFS paths. Messages remain English: `LC_MESSAGES` and
+`LANGUAGE` do not load host GNU translation catalogs. `LC_COLLATE` and
+`QUOTING_STYLE` do not change ordering or diagnostics. No host locale database
+is consulted.
 
 A provider-reported directory operand returns status 0 with empty output,
 matching the installed GNU 8.30 readable-directory case. Other VFS read errors

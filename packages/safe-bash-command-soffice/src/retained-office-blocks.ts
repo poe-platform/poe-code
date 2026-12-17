@@ -30,6 +30,58 @@ import type { RetainedDocxList, RetainedParagraphBox, RetainedTextSnapshot, Reta
 import type { OdtListElement } from "./retained-odt-lists.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 
+/** Rows and cells append ordered slots; only the page offsets need a sparse index. */
+class OfficeIndex {
+  private readonly offsets: IntegerTable;
+  private lastKey = -1n;
+  private pageNumber = -1n;
+  private page: BigUint64Array | undefined;
+  private readPage: {number: bigint; view: DataView} | undefined;
+  constructor(private readonly storage: PagedStorage) {
+    this.offsets = new IntegerTable(storage);
+  }
+  async set(key: bigint, value: bigint): Promise<void> {
+    this.storage.allocate(0); // Check the backing owner's cancellation/close, even for resident slots.
+    if (key <= this.lastKey || key > 0xffffffffffffffffn || value < 0n || value >= 0xffffffffffffffffn) throw new RangeError("Invalid append-only office index value");
+    const number = key >> 11n;
+    if (number !== this.pageNumber) {
+      if (this.page) {
+        const offset = await this.storage.append(new Uint8Array(this.page.buffer));
+        await this.offsets.set(this.pageNumber, BigInt(offset));
+      }
+      this.storage.allocate(0);
+      this.page = new BigUint64Array(2048);
+      this.pageNumber = number;
+    }
+    this.page![Number(key & 2047n)] = value + 1n;
+    this.lastKey = key;
+  }
+  async get(key: bigint): Promise<bigint | undefined> {
+    this.storage.allocate(0);
+    if (key < 0n || key > 0xffffffffffffffffn) throw new RangeError("Invalid office index key");
+    if (key > this.lastKey) return undefined;
+    const number = key >> 11n, slot = Number(key & 2047n);
+    let value: bigint;
+    if (number === this.pageNumber) value = this.page![slot]!;
+    else {
+      let page = this.readPage;
+      if (page?.number !== number) {
+        const offset = await this.offsets.get(number);
+        this.storage.allocate(0);
+        if (offset === undefined) return undefined;
+        const bytes = await this.storage.read(Number(offset), 16384);
+        this.storage.allocate(0);
+        if (bytes.length !== 16384) throw new RangeError("Truncated office index page");
+        page = {number, view: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)};
+        this.readPage = page;
+      }
+      // Keep this read's page across awaits: concurrent readers can replace the cache.
+      value = page.view.getBigUint64(slot * 8, true);
+    }
+    return value === 0n ? undefined : value - 1n;
+  }
+}
+
 /** Body structure uses scalar storage handles; repeating stories are page-bounded. */
 export class RetainedOfficeBlocks implements RetainedTextBlocks {
   renumberFootnotes?: NonNullable<RetainedTextBlocks["renumberFootnotes"]>;
@@ -105,12 +157,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly tableAlignments: IntegerTable;
   private readonly tableBidiVisuals: IntegerTable;
   private readonly tableIndents: IntegerTable;
-  private readonly rows: IntegerTable;
+  private readonly rows: IntegerTable | OfficeIndex;
   private readonly minimumRowHeights: IntegerTable;
   private readonly sharedTopMargins: IntegerTable;
   private readonly sharedBottomMargins: IntegerTable;
   private readonly tableBorders: IntegerTable;
-  private readonly cells: IntegerTable;
+  private readonly cells: IntegerTable | OfficeIndex;
   private readonly cellBackgrounds: IntegerTable;
   private readonly cellLayouts: IntegerTable;
   private readonly cellParagraphs: IntegerTable;
@@ -173,7 +225,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.fills = new IntegerTable(storage);
     this.paragraphBoxes = new IntegerTable(storage);
     this.paragraphBorders = new IntegerTable(storage);
-    this.blocks = new IntegerTable(storage); this.rows = new IntegerTable(storage); this.cells = new IntegerTable(storage);
+    this.blocks = new IntegerTable(storage);
+    this.rows = storage.memoryBudget ? new IntegerTable(storage) : new OfficeIndex(storage);
+    this.cells = storage.memoryBudget ? new IntegerTable(storage) : new OfficeIndex(storage);
   }
   snapshot(): RetainedTextSnapshot { return { firstPage: 0, firstBlock: 0, count: this.count }; }
   async setPageOutline(index: number, title: AsyncIterable<Uint8Array>): Promise<void> {

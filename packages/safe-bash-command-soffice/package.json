@@ -60,7 +60,7 @@
   "devDependencies": {
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.76",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.289.tgz",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.21",
     "safe-bash-command-unrtf": "npm:@poe-platform/safe-bash-command-unrtf@0.0.15",
     "esbuild": "0.28.1",
@@ -96,5 +96,8 @@
       "bun": "./dist/font-tables.bun.js",
       "default": "./dist/font-tables.js"
     }
+  },
+  "overrides": {
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.289.tgz"
   }
 }

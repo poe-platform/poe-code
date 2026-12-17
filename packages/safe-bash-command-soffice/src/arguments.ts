@@ -85,6 +85,16 @@ export function parseSofficeArguments(argv: readonly string[], cwd: string): Sof
     if (format === "pdf" && optionsStart >= 0) {
       try { pdfEncryption(convertSpec.slice(optionsStart + 1)); }
       catch (error) { return {exitCode: 1, stdout: "", stderr: `Error: ${(error as Error).message}\n`}; }
+      let data;
+      try { data = JSON.parse(convertSpec.slice(optionsStart + 1)); } catch { /* Invalid JSON retains default export behavior. */ }
+      if (data && typeof data === "object" && !Array.isArray(data)) {
+        const supported = ["PageRange", "SelectPdfVersion", "ExportBookmarks", "InitialView", "PageLayout", "Magnification", "Zoom",
+          "Watermark", "TiledWatermark", "WatermarkColor", "WatermarkFontName", "WatermarkFontHeight", "WatermarkRotateAngle",
+          "UseTaggedPDF", "EncryptFile", "DocumentOpenPassword", "SinglePageSheets", "IsSkipEmptyPages", "ExportNotes",
+          "UseLosslessCompression", "Quality", "ReduceImageResolution", "MaxImageResolution", "ExportHiddenSlides", "ExportNotesPages", "ExportOnlyNotesPages"];
+        const unsupported = Object.keys(data).find(key => !supported.includes(key));
+        if (unsupported) return {exitCode: 1, stdout: "", stderr: `Error: Unsupported PDF filter property: ${unsupported}\n`};
+      }
     }
     for (const input of inputs) {
       const lower = input.toLowerCase();

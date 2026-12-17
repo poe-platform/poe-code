@@ -132,8 +132,7 @@ export function createRealpathCommand(configuration: RealpathCommandsOptions = {
           }
         }
         return mode === "m" ? await canonicalMissing(context, path, "realpath")
-          : mode === "e" ? await realpathFusePath(context.fs, path, { signal: context.signal })
-          : await canonicalizeExistingParent(context, path);
+          : await canonicalizeExistingParent(context, path, mode === "e");
       };
       const baseOperand = relative.get("--relative-base");
       const toOperand = relative.get("--relative-to") ?? baseOperand;

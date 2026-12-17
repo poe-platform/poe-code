@@ -10,7 +10,7 @@ import type { ArchiveCommandsOptions } from "safe-bash-io-engine/commands/archiv
 import { createUnzipCommand } from "./index.js";
 
 
-interface Member { name: string; body?: string | Uint8Array; mode?: number; method?: number; extra?: Uint8Array; centralExtra?: Uint8Array; crc?: number; flags?: number }
+interface Member { name: string; body?: string | Uint8Array; compressed?: Uint8Array; mode?: number; method?: number; extra?: Uint8Array; centralExtra?: Uint8Array; crc?: number; flags?: number }
 
 test("unzip reads deflated members across bounded buffers and refuses checksum mismatches", async () => {
   for (const body of ["", "archive member\n".repeat(5000)]) {
@@ -32,17 +32,17 @@ function crc32(bytes: Uint8Array): number {
 }
 
 function zip(members: readonly Member[], comment = ""): Uint8Array {
-  const locals: Buffer[] = [];
+  const locals: Uint8Array[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;
   for (const member of members) {
     const name = Buffer.from(member.name);
     const body = typeof member.body === "string" ? Buffer.from(member.body) : Buffer.from(member.body ?? []);
     const method = member.method ?? 0;
-    const data = method === 8 ? deflateRawSync(body) : body;
+    const data = member.compressed ?? (method === 8 ? deflateRawSync(body) : body);
     const extra = Buffer.from(member.extra ?? []);
     const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50); local.writeUInt16LE(20, 4); local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(0x04034b50); local.writeUInt16LE(method === 9 ? 21 : 20, 4); local.writeUInt16LE(method, 8);
     local.writeUInt16LE(member.flags ?? 0, 6);
     local.writeUInt16LE((3 << 11) | (4 << 5) | 3, 10); local.writeUInt16LE((44 << 9) | (1 << 5) | 2, 12);
     local.writeUInt32LE(member.crc ?? crc32(body), 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(body.length, 22);
@@ -599,7 +599,7 @@ test("unzip waits for staging cleanup after abort during exclusive acquisition",
     controller.abort(false);
     return receipt;
   } });
-  await assert.rejects(run(faulty, ["sample.zip"], "", {}, { signal: controller.signal }), reason => reason === false);
+  await assert.rejects(run(faulty, ["sample.zip"], "", { limits: { maxBufferedFileBytes: 1 } }, { signal: controller.signal }), reason => reason === false);
   assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["sample.zip"]);
 });
 
@@ -926,4 +926,32 @@ test("unzip keeps the checksum failure when per-member forget also rejects", asy
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /CRC|checksum/i);
   assert.doesNotMatch(result.stderr, /internal error|secondary/);
+});
+
+// Compact APPNOTE streams recorded against Info-ZIP UnZip 6.00.
+for (const [method, flags, compressed, body, label] of [
+  [1, 0, "41020a04", "AAAAAA", "Shrunk"],
+  [6, 6, "0ff7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f703f5f5f5f503f5f5f5f5fbf60afc0000", "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB", "Implode"],
+  [9, 0, "010400fbff41424142", "ABAB", "Def64N"],
+] as const) test(`unzip selects, lists, tests and extracts method ${method} mixed with stored and deflated entries`, async () => {
+  const members: Member[] = [
+    { name: "legacy", body, method, flags, compressed: Buffer.from(compressed, "hex") },
+    { name: "stored", body: "stored\n" }, { name: "deflated", body: "deflated\n", method: 8 },
+  ];
+  const fs = await fixture(members);
+  assert.deepEqual(await run(fs, ["-p", "sample.zip", "stored", "deflated"]), { exitCode: 0, stdout: "stored\ndeflated\n", stderr: "" });
+  assert.deepEqual(await run(fs, ["-p", "sample.zip", "legacy"]), { exitCode: 0, stdout: body, stderr: "" });
+  assert.deepEqual(await run(fs, ["-Z1", "sample.zip"]), { exitCode: 0, stdout: "legacy\nstored\ndeflated\n", stderr: "" });
+  const listing = await run(fs, ["-v", "sample.zip"]);
+  assert.equal(listing.exitCode, 0, listing.stderr);
+  assert.ok(listing.stdout.includes(label), listing.stdout);
+  assert.deepEqual(await run(fs, ["-tqq", "sample.zip"]), { exitCode: 0, stdout: "", stderr: "" });
+  assert.deepEqual(await run(fs, ["-qq", "sample.zip"]), { exitCode: 0, stdout: "", stderr: "" });
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/legacy")).toString(), body);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/stored")).toString(), "stored\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/deflated")).toString(), "deflated\n");
+  const corrupt = await fixture([{ ...members[0]!, crc: 1 }, members[1]!]);
+  assert.deepEqual(await run(corrupt, ["-p", "sample.zip", "stored"]), { exitCode: 0, stdout: "stored\n", stderr: "" });
+  assert.equal((await run(corrupt, ["-qq", "sample.zip", "legacy"])).exitCode, 2);
+  assert.deepEqual((await readFuseDirectory(corrupt, "/work")).map(entry => Buffer.from(entry.name).toString()), ["sample.zip"]);
 });

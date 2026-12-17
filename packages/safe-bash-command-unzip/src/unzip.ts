@@ -239,7 +239,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
           if (parsed.list) {
             const size = entry.compressedSize ?? entry.data.length;
             compressedTotal += size;
-            const method = entry.method === 0 ? "Stored" : entry.method === 8 ? "Defl:N" : entry.method === 12 ? "BZip2" : entry.method === 14 ? "LZMA" : `m${entry.method}`;
+            const method = entry.method === 0 ? "Stored" : entry.method === 1 ? "Shrunk" : entry.method === 6 ? "Implode" : entry.method === 9 ? `Def64${"NXFS"[(entry.flags! >>> 1) & 3]}` : entry.method === 8 ? "Defl:N" : entry.method === 12 ? "BZip2" : entry.method === 14 ? "LZMA" : `m${entry.method}`;
             const ratio = entry.size ? Math.round(100 * (entry.size - size) / entry.size) : 0;
             await budget.output(parsed.verbose
               ? `${String(entry.size).padStart(8)}  ${method.padEnd(6)} ${String(size).padStart(8)} ${String(ratio).padStart(3)}% ${date(entry)} ${entry.crc32.toString(16).padStart(8, "0")}  ${filtered(entry.name)}\n`

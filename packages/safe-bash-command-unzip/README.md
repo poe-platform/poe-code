@@ -30,6 +30,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+Reads STORE, DEFLATE, shrink, implode, Deflate64, BZIP2, and LZMA members, including archives that mix compression methods.
+
 Extraction uses the supplied filesystem and its publication capabilities. Configure archive, entry and byte limits when accepting untrusted archives; paths and output policies are enforced by the archive engine.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

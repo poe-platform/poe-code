@@ -964,9 +964,10 @@ function* parseQpdfArguments(argv: readonly string[]) {
       recompressFlate = true;
     } else if (arg.startsWith("--stream-data=")) {
       const m = arg.slice("--stream-data=".length);
-      if (m === "uncompress" || m === "compress" || m === "preserve") {
-        streamDataMode = m;
+      if (m !== "uncompress" && m !== "compress" && m !== "preserve") {
+        return { result: { exitCode: 2, stdout: "", stderr: `qpdf: invalid stream-data mode ${m}\n` } };
       }
+      streamDataMode = m;
     } else if (arg === "--decrypt") {
       decrypt = true;
       copyEncryption = undefined;

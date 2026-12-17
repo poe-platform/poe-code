@@ -60,17 +60,23 @@ safe output paths and hashes.
 
 ```sh
 pptx slides merge final.pptx --sources '[{"vfsPath":"appendix.pptx"}]' --theme-policy source --output combined.pptx
+pptx create --template template.potx --output new.pptx
 pptx template apply template.pptx --data-file bindings.json --output bound.pptx --json
 ```
 
 Merge appends sources in order. Optional `--source-slides '[2,1]'` selects that
-ordered list from every source. Theme policy `source` is supported; destination
-theme conversion is rejected. Dimension policy defaults to `reject`; explicit
+ordered list from every source. Theme policy `source` retains source appearance;
+`destination` uses the first destination master’s theme colors, fonts and effects.
+Source layouts, geometry, explicit formatting and local theme overrides remain.
+Dimension policy defaults to `reject`; explicit
 `destination` retains the destination dimensions without scaling imported shapes.
 
-`create --template` is a shared-contract target currently rejected with
-`unsupported-profile` (exit 1). Apply bindings directly to an existing admitted
-template presentation instead; do not rely on template-based creation.
+`create --template` retains the admitted Transitional template’s existing slides,
+masters, layouts, theme and metadata. Explicit size and metadata options override
+its values. `--slides-json` appends slides using the first blank layout, or the
+first layout when none is blank. Output defaults to PPTX; `--kind` selects POTX
+or PPSX. The template is never overwritten, even with `--force`. The SDK accepts
+the same template bytes through `createPresentation({ template: bytes }, context)`.
 
 For a template with `{{heading}}` on slide 1, `bindings.json` contains:
 
@@ -229,7 +235,7 @@ Complete public API/format coverage and rendered fidelity remain unverified.
 No rendering, native office automation, external-resource fetching, embedded
 object activation, macro execution, arbitrary scripts/XPath or host font lookup
 is supported. Missing explicit fitting metrics fails. General expression-based
-templates, destination-theme merge conversion and general arbitrary-model batch
+templates, Strict template creation and general arbitrary-model batch
 execution are unsupported. Full SmartArt/Morph semantics and universal extension
 editing are not promised; preservation does not imply semantic editing. Strict,
 signed, encrypted, macro-enabled and cross-dialect operations must be checked

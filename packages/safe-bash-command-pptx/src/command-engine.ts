@@ -322,7 +322,7 @@ const help =
   "       pptx pack --manifest PATH --output PATH [--kind pptx|potx|ppsx]\n" +
   "       pptx create --output PATH [--kind pptx|potx|ppsx] [--width LENGTH]\n" +
   "                   [--height LENGTH] [--slides-json JSON] [--author TEXT]\n" +
-  "                   [--properties-json JSON] [--dialect transitional]\n" +
+  "                   [--properties-json JSON] [--template PATH] [--dialect transitional]\n" +
   "                   [--timestamp UTC] [--force] [--dry-run] [--json]\n" +
   "       pptx validate INPUT [--json] [--limit NAME=VALUE]\n" +
   "       pptx inspect INPUT [--slide N] [--shape NAME] [--all] [--json]\n" +
@@ -454,7 +454,7 @@ const help =
   "Semantic checks are partial, not full schema validation.\n" +
   "Create defaults: empty deck, 12192000 x 6858000 EMUs, blank layout and master.\n" +
   "Lengths require emu, in, cm, mm or pt. Dates/authors are never synthesized.\n" +
-  "Create supports Transitional only; supplied templates are unavailable.\n" +
+  "Create supports Transitional templates; existing slides and design are retained.\n" +
   "Slides move/set/remove/duplicate also accept --selection-json QUERY_OR_ARRAY instead of simple selectors.\n" +
   "Section/show memberships are pruned automatically on slide removal.\n" +
   "Other affected known references require --reference-policy remove; opaque targets are rejected.\n" +
@@ -463,7 +463,7 @@ const help =
   "Merge applies source-slides to each source, or imports all when omitted.\n" +
   "Split names slide-NNNNNN.pptx follow emitted order; outward slide links fail.\n" +
   "Split requires an atomic adapter or explicit --allow-partial-output.\n" +
-  "Import preserves source appearance by default; destination theme mapping is unavailable.\n" +
+  "Import preserves source appearance by default; destination uses the first destination master theme.\n" +
   "Import rejects conflicting notes masters, global font/text/table-style dependencies, unselected slide links and opaque references.\n" +
   "Dimension conflicts reject by default; destination policy retains source coordinates and destination size.\n" +
   "Slides add requires an exact layout name or part URI; position defaults to append.\n" +
@@ -3663,6 +3663,8 @@ function parse(
     ];
     if ([...seen].some((option) => !allowed.includes(option)))
       usage("Option does not apply to creation.");
+    if (result.template === result.output && result.output !== undefined && result.output !== "-")
+      usage("Creation output cannot replace its template.");
     if (!result.output && !result.dryRun) usage("Creation requires an output destination.");
     if (result.force && !result.output) usage("Force requires an explicit output destination.");
     if (result.output === "-" && result.json && !result.dryRun)
@@ -4746,7 +4748,7 @@ async function executeRequest(
           creation: {
             level: "edit",
             subset:
-              "Original macro-free Transitional pptx, potx and ppsx; explicit size and metadata; blank master/layout and structured text slides. Strict and supplied templates are rejected."
+              "Original macro-free Transitional pptx, potx and ppsx; explicit size and metadata; blank master/layout and structured text slides. Existing templates retain slides and design; explicit metadata and dimensions override template values. Strict creation is rejected."
           },
           selectors: { level: "read", subset: "slide, part and drawing object locations" },
           inventory: {
@@ -4772,7 +4774,7 @@ async function executeRequest(
           slideImport: {
             level: "edit",
             subset:
-              "F08 subset: ordered source slides with supported dependency closure and deterministic collision remapping; source appearance is the default. Dimension conflicts reject unless destination size with unchanged source coordinates is explicit. Destination theme mapping, conflicting notes masters, tables/global table styles, embedded fonts, unequal presentation text defaults, unknown extension references, mixed dialects and links to unselected slides are rejected."
+              "F08 subset: ordered source slides with supported dependency closure and deterministic collision remapping; source appearance is the default. Dimension conflicts reject unless destination size with unchanged source coordinates is explicit. Destination theme policy uses the first destination master theme, retaining explicit formatting and theme overrides. Conflicting notes masters, tables/global table styles, embedded fonts, unequal presentation text defaults under source policy, unknown extension references, mixed dialects and links to unselected slides are rejected."
           },
           slideAssembly: {
             level: "edit",
@@ -6515,21 +6517,22 @@ async function executeRequest(
         human = `${dryRun ? "Validated" : "Split"} ${decks.length} slide(s)\n${JSON.stringify(result.data, null, 2)}\n`;
       }
     } else if (args.operation === "create") {
-      if (args.template)
-        throw new OfficeError(
-          "unsupported-profile",
-          "Template-based creation is unavailable.",
-          "validate-intent"
-        );
       const context = { ...options.context, signal: request.signal };
-      const bytes = await createPresentation(args.creation ?? {}, context);
+      const template = args.template === undefined ? undefined : await request.readInput(
+        args.template, Math.min(context.limits.maxBytes, context.archiveLimits.maxArchiveBytes)
+      );
+      const bytes = await createPresentation({ ...args.creation,
+        ...(template === undefined ? {} : { template }) }, context);
       const index = await readSelectionIndex(bytes, context);
       const dryRun = args.dryRun ?? false;
+      const mainPart = index.inventory.relationships.find(
+        edge => edge.owner === "/" && edge.type === "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+      )!.targetPart!;
       const location = {
         fingerprint: index.fingerprint,
         scope: "presentation" as const,
-        owner: "/ppt/presentation.xml",
-        objectId: "/ppt/presentation.xml",
+        owner: mainPart,
+        objectId: mainPart,
         coordinateSystem: "identity" as const
       };
       result = {
@@ -6551,9 +6554,10 @@ async function executeRequest(
             code: "publication-unsupported"
           });
         publication = {
+          ...(args.template === undefined ? {} : { inputPath: args.template }),
           outputPath: args.output,
           bytes,
-          originalBytes: new Uint8Array(),
+          originalBytes: template ?? new Uint8Array(),
           inPlace: false,
           force: args.force ?? false,
           dryRun

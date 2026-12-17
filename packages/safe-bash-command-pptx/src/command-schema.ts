@@ -538,7 +538,7 @@ const settingsOptions = {
 };
 export const createSchema = {
   description:
-    "Original Transitional macro-free presentation, template or show. Empty slide list by default. Template inputs and Strict creation are explicitly unsupported.",
+    "Transitional macro-free presentation, template or show. Empty slide list by default; a template retains existing slides, design and metadata. New slides use its first blank layout, or first layout. Explicit size and metadata override template values. Strict creation is unsupported.",
   input: { type: "null" },
   options: {
     $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -1027,7 +1027,7 @@ export const slidesDuplicateSchema = slideMutationSchema("slides.duplicate");
 
 export const slidesImportSchema = {
   description:
-    "Import ordered slides and supported dependency closure with source appearance by default. Destination theme mapping, conflicting notes masters, tables/global table styles, embedded fonts, unequal presentation text defaults, unknown extension references, mixed dialects and unselected slide links are rejected. Dimension policy destination preserves source coordinates and destination slide size.",
+    "Import ordered slides and supported dependency closure with source appearance by default. Destination theme policy uses the first destination master theme, retaining explicit formatting and theme overrides. Conflicting notes masters, tables/global table styles, embedded fonts, unequal presentation text defaults under source policy, unknown extension references, mixed dialects and unselected slide links are rejected. Dimension policy destination preserves source coordinates and destination slide size.",
   input: inspectSchema.input,
   options: {
     $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -1088,7 +1088,7 @@ export const slidesImportSchema = {
 
 export const slidesMergeSchema = {
   description:
-    "Append ordered sources using import dependency closure. The same ordered sourceSlides selection applies to every source; omitted means all. Explicit source theme is supported; destination theme mapping is rejected.",
+    "Append ordered sources using import dependency closure. The same ordered sourceSlides selection applies to every source; omitted means all. Source policy preserves source appearance; destination policy uses the first destination master theme while retaining explicit formatting and theme overrides.",
   input: inspectSchema.input,
   options: {
     ...slidesImportSchema.options,

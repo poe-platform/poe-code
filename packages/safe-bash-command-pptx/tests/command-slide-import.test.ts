@@ -160,7 +160,7 @@ it("rejects dimension conflicts by default and accepts explicit destination dime
   );
 });
 
-it("reports unavailable destination theme mapping without publication", async () => {
+it("imports with destination theme mapping and preserves both inputs", async () => {
   const request = invocation([
     ...importArgs,
     "--theme-policy",
@@ -170,15 +170,11 @@ it("reports unavailable destination theme mapping without publication", async ()
     "--json"
   ]);
   const response = await engine.execute(request);
-  expect(response.exitCode).toBe(1);
-  expect(JSON.parse(decode(response.stdout))).toMatchObject({
-    operation: "slides.import",
-    affected: 0,
-    data: null,
-    locations: [],
-    errors: [{ code: "unsupported-edit" }]
-  });
-  expect(request.publishOutput).not.toHaveBeenCalled();
+  expect(response.exitCode, decode(response.stdout)).toBe(0);
+  expect(JSON.parse(decode(response.stdout))).toMatchObject({ operation: "slides.import", affected: 2, ok: true });
+  expect(request.publishOutput).toHaveBeenCalledOnce();
+  const entries = inspectZip(new Uint8Array(request.volume.readFileSync("/result.pptx") as Buffer));
+  expect(entries.filter(entry => entry.name.startsWith("ppt/theme/"))).toHaveLength(1);
   expect(request.volume.readFileSync("/source.pptx")).toEqual(Buffer.from(source));
   expect(request.volume.readFileSync("/destination.pptx")).toEqual(Buffer.from(destination));
 });

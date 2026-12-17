@@ -1,3 +1,4 @@
+import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { createHash } from "node:crypto";
 import { Volume } from "memfs";
 import { describe, expect, it, vi } from "vitest";
@@ -34,7 +35,7 @@ function invocation(args: string[]) {
     volume,
     args: args.map(encode),
     signal: new AbortController().signal,
-    readInput: vi.fn(async () => new Uint8Array()),
+    readInput: vi.fn(async (): Promise<Uint8Array> => new Uint8Array()),
     publishOutput: vi.fn(async (publication: PptxPublicationRequest) => {
       if (!publication.dryRun) volume.writeFileSync(publication.outputPath, publication.bytes);
     })
@@ -77,6 +78,29 @@ describe("presentation creation command", () => {
       });
     }
   );
+  it.each(["/work/source.potx", "-"])("creates from admitted template %s and preserves the source", async (path) => {
+    const template = await createPresentation({ kind: "potx", slides: [{ name: "Cover" }] }, context);
+    const request = invocation(["create", "--template", path, "--slides-json", '[{"name":"Appendix"}]', "--output", "/work/new.pptx", "--json"]);
+    request.readInput.mockResolvedValue(template);
+    const response = await engine.execute(request);
+    expect(response.exitCode, decode(response.stdout)).toBe(0);
+    expect(response.stderr.length).toBe(0);
+    expect(request.readInput).toHaveBeenCalledWith(path, context.limits.maxBytes);
+    const publication = request.publishOutput.mock.calls[0]![0];
+    expect(publication.inputPath).toBe(path);
+    expect(publication.inPlace).toBe(false);
+    const index = await readSelectionIndex(publication.bytes, context);
+    expect(index.inventory.counts).toMatchObject({ slides: 2, masters: 1, layouts: 1, themes: 1 });
+    expect((await readSelectionIndex(template, context)).slides).toHaveLength(1);
+  });
+  it("does not publish when template admission fails", async () => {
+    const request = invocation(["create", "--template", "bad.potx", "--output", "/work/new.pptx", "--json"]);
+    const response = await engine.execute(request);
+    expect(response.exitCode).toBe(1);
+    expect(request.readInput).toHaveBeenCalled();
+    expect(request.publishOutput).not.toHaveBeenCalled();
+    expect(request.volume.existsSync("/work/new.pptx")).toBe(false);
+  });
   it("creates structured text on one slide and reopens it through inspect", async () => {
     const slides = [
       {
@@ -159,6 +183,7 @@ describe("presentation creation command", () => {
     [],
     ["input.pptx", "--dry-run"],
     ["--in-place"],
+    ["--template", "same.potx", "--output", "same.potx", "--force"],
     ["--output", "-", "--json"],
     ["--width", "10", "--dry-run"],
     ["--width", "Infinityin", "--dry-run"],
@@ -188,7 +213,6 @@ describe("presentation creation command", () => {
     expect(request.publishOutput).not.toHaveBeenCalled();
   });
   it.each([
-    ["--template", "source.potx"],
     ["--dialect", "strict"]
   ])("discloses unsupported %s creation before input reads", async (...args) => {
     const request = invocation(["create", ...args, "--dry-run", "--json"]);

@@ -333,7 +333,7 @@ it("rejects combined input excess and missing merge selections before publicatio
   expect(missing.publishOutput).not.toHaveBeenCalled();
 });
 
-it("rejects unavailable destination theme mapping in the command core", async () => {
+it("merges with destination theme mapping in the command core", async () => {
   const request = invocation([
     "slides",
     "merge",
@@ -347,13 +347,12 @@ it("rejects unavailable destination theme mapping in the command core", async ()
     "--json"
   ]);
   const response = await engine.execute(request);
-  expect(response.exitCode).toBe(1);
-  expect(JSON.parse(decode(response.stdout))).toMatchObject({
-    data: null,
-    affected: 0,
-    errors: [{ code: "unsupported-edit" }]
-  });
-  expect(request.publishOutput).not.toHaveBeenCalled();
+  expect(response.exitCode, decode(response.stdout)).toBe(0);
+  expect(JSON.parse(decode(response.stdout))).toMatchObject({ affected: 2, ok: true });
+  expect(request.publishOutput).toHaveBeenCalledOnce();
+  const entries = inspectZip(new Uint8Array(request.volume.readFileSync("/merged.pptx") as Buffer));
+  expect(entries.filter(entry => entry.name.startsWith("ppt/theme/"))).toHaveLength(1);
+
 });
 
 it.each([

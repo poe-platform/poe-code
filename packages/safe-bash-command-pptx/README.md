@@ -15,6 +15,7 @@ flowchart LR
 | Inspect a presentation  | `pptx inspect slides.pptx`  |
 | Read slide text         | `pptx text get slides.pptx` |
 | Validate a presentation | `pptx validate slides.pptx` |
+| Create from a template | `pptx create --template design.potx --output deck.pptx` |
 
 ## Use in Safe Bash
 

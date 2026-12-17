@@ -55,3 +55,57 @@ test("Git worktree traversal shares input byte and file limits", async () => {
     await assert.rejects(readWorktreeFiles(input.fs, "/repo", ctx.signal), /limit exceeded/u);
   }
 });
+
+
+test("stdin snapshots reused buffers before the next chunk and EOF", async () => {
+  for (const [size, width] of [[0, 1], [1, 1], [9, 3], [8193, 1], [65537, 65536]] as const) {
+    const expected = Uint8Array.from({ length: size }, (_, i) => i % 256);
+    const buffer = new Uint8Array(65536);
+    let reads = 0;
+    const ctx = context(createMemoryFuseFileSystem());
+    const stdin = (async function* () {
+      reads++;
+      for (let offset = 0; offset < expected.length; offset += width) {
+        const chunk = expected.subarray(offset, offset + width);
+        buffer.set(chunk);
+        yield buffer.subarray(0, chunk.length);
+        yield new Uint8Array();
+      }
+      buffer.fill(255);
+    })();
+    const input = createGhInput({ ...ctx, stdin }, { ...DEFAULT_GH_LIMITS, maxInputBytes: expected.length });
+    assert.equal(reads, 0);
+    const pending = input.readStdinBytes();
+    assert.equal(input.readStdinBytes(), pending);
+    const actual = await pending;
+    assert.deepEqual(actual, expected);
+    assert.equal(await input.readStdinBytes(), actual);
+    assert.equal(reads, 1);
+    assert.notEqual(actual.buffer, buffer.buffer);
+    assert.equal(actual.buffer.byteLength, expected.length);
+  }
+});
+
+test("stdin failures stay memoized and close the producer", async () => {
+  for (const failProducer of [false, true]) {
+    const failure = new Error("producer failed");
+    const ctx = context(createMemoryFuseFileSystem());
+    let closed = false;
+    const stdin = (async function* () {
+      try {
+        yield Uint8Array.of(1);
+        if (failProducer) throw failure;
+        yield Uint8Array.of(2);
+        assert.fail("read past the input budget");
+      } finally {
+        closed = true;
+      }
+    })();
+    const input = createGhInput({ ...ctx, stdin }, { ...DEFAULT_GH_LIMITS, maxInputBytes: 1 });
+    const pending = input.readStdinBytes();
+    await assert.rejects(pending, failProducer ? failure : /input byte limit exceeded/u);
+    assert.equal(closed, true);
+    assert.equal(input.readStdinBytes(), pending);
+    if (!failProducer) assert.throws(input.assertWithinLimits, /input byte limit exceeded/u);
+  }
+});

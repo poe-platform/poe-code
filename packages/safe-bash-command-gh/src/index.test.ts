@@ -1093,7 +1093,7 @@ test("gh aliases allow long chains, configurable depth, and reject cycles", asyn
 });
 
 test("gh stdin yields to timer cancellation under frozen clocks", async () => {
-  for (const size of [1, 16384]) {
+  for (const size of [0, 1, 16384]) {
     const { run } = createTestHarness();
     const controller = new AbortController();
     const reason = new Error("cancel stdin");
@@ -1161,4 +1161,40 @@ test("invalid flags fail before offline mutations in async and synchronous comma
     else assert.equal((await h.run("gh", valid)).exitCode, 0);
     assert.equal(backend.getOrCreateRepo("octocat", "flags").issues.size, 1);
   }
+});
+
+
+test("mock HTTP requests preserve binary and text bodies from reused stdin", async () => {
+  const expected = Uint8Array.of(0, 255, 97, 98, 99, 100);
+  let requests = 0;
+  const { run } = createTestHarness({ http: async request => {
+    requests++;
+    assert.deepEqual(request.body, expected);
+    return { status: 200, headers: {}, body: new TextEncoder().encode("{}") };
+  } });
+  const chunks = (async function* () {
+    const buffer = new Uint8Array(3);
+    for (let i = 0; i < expected.length; i += buffer.length) {
+      buffer.set(expected.subarray(i, i + buffer.length));
+      yield buffer;
+    }
+    buffer.fill(0);
+  })();
+  await run("gh", ["api", "/test", "--input", "-"], { chunks });
+  assert.equal(requests, 1);
+
+  const text = new TextEncoder().encode("abc def ghi 🌍");
+  const local = createTestHarness();
+  await local.run("gh", ["issue", "create", "-R", "octocat/Hello-World", "-t", "Title", "--body-file", "-"], {
+    chunks: (async function* () {
+      const buffer = new Uint8Array(1);
+      for (const byte of text) {
+        buffer[0] = byte;
+        yield buffer;
+      }
+      buffer.fill(0);
+    })(),
+  });
+  assert.equal([...local.backend.getOrCreateRepo("octocat", "Hello-World").issues.values()].at(-1)!.body,
+    new TextDecoder().decode(text));
 });

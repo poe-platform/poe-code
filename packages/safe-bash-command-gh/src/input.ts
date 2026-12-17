@@ -68,11 +68,22 @@ export function createGhInput(context: CommandContext, limits: GhLimits) {
   const readStdinBytes = () => stdin ??= (async () => {
     const chunks: Uint8Array[] = [];
     let size = 0;
+    let used = 0;
+    let page: Uint8Array | undefined;
     let turnBytes = 0;
     let turnChunks = 0;
     for await (const chunk of readBytes(context.stdin, context.signal)) {
       chargeBytes(chunk.length);
-      chunks.push(chunk);
+      if (chunk.length > 0) {
+        if (!page || chunk.length > page.length - used) {
+          if (page) chunks.push(page.subarray(0, used));
+          page = new Uint8Array(page ? Math.max(4096, chunk.length) : chunk.length);
+          used = 0;
+        }
+        // Own the bytes before the producer can reuse or release its buffer.
+        page.set(chunk, used);
+        used += chunk.length;
+      }
       size += chunk.length;
       turnBytes += chunk.length;
       if (++turnChunks >= 128 || turnBytes >= 16 * 1024) {
@@ -81,6 +92,8 @@ export function createGhInput(context: CommandContext, limits: GhLimits) {
         turnChunks = 0;
       }
     }
+    if (page) chunks.push(page.subarray(0, used));
+    if (chunks.length === 1) return chunks[0]!;
     const bytes = new Uint8Array(size);
     let offset = 0;
     for (const chunk of chunks) {

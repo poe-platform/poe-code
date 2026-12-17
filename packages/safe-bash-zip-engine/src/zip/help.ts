@@ -150,9 +150,10 @@ Displays
   characters: digits with an optional k, m, g or t suffix (case-insensitive).
   Values below 1024 imply MB; nonzero intervals from 1 KB to below 32 KB fail.
   Empty -ds values restore 10 MB; 0 disables dots. Sizes must be safe integers.
-  Dots use byte intervals, so counts can differ from native codec buffer dots.
-  Per-entry progress appears after bounded preparation; global output dots stay
-  visible with -q. Timed scanning dots and split-volume displays are unavailable.
+  Dots count Unix codec buffers rather than archive transport chunks.
+  Per-entry progress appears after bounded preparation; global dots stay visible
+  with -q. Long scans display a message after five seconds and dots thereafter.
+  Split-volume displays describe virtual volumes.
 `;
 
 export const zipVersion = `safe-bash zip (virtual-bash)

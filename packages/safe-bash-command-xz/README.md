@@ -30,6 +30,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Registers `xz`, `unxz`, `xzcat`, `lzma`, `unlzma`, and `lzcat`. Compression defaults to preset 6 (an 8 MiB dictionary), matching XZ Utils; use `-0` through `-9` to choose another preset. Execution is single-threaded. `maxDecodedBytes` is opt-in; listing requires a retained virtual-file handle. File output needs private staging and publication capabilities.
+Registers `xz`, `unxz`, `xzcat`, `lzma`, `unlzma`, and `lzcat`. Compression defaults to preset 6 (an 8 MiB dictionary), matching XZ Utils; use `-0` through `-9` to choose another preset. Execution matches XZ Utils built without threading: `-T0`, `-T1`, and larger valid thread counts use the serial codec; host-thread parallelism is unavailable. `--memlimit-mt-decompress` validates a soft threading limit, which does not restrict serial decoding. Use `-M` / `--memlimit` for hard limits in both directions, or `--memlimit-compress` and `--memlimit-decompress` separately. `maxDecodedBytes` is opt-in; listing requires a retained virtual-file handle. File output needs private staging and publication capabilities.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

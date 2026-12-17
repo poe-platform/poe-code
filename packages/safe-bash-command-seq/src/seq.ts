@@ -4,10 +4,18 @@ import { escapeText } from "safe-bash-contracts/escaping";
 import { UsageError } from "safe-bash-io-engine/internal";
 import { command, type Session, type StreamFormatLimits } from "safe-bash-text-stream-engine/stream-format/shared";
 
-interface Decimal { readonly coefficient: bigint; readonly scale: number; readonly precision: number; readonly negativeZero: boolean; readonly width: number }
+interface Decimal { readonly infinity?: number; readonly coefficient: bigint; readonly scale: number; readonly precision: number; readonly negativeZero: boolean; readonly width: number }
 interface Format { readonly prefix: string; readonly suffix: string; readonly flags: string; readonly width: number; readonly precision: number; readonly kind: string; readonly grouping: boolean }
 
 function decimal(text: string, session?: Session): Decimal {
+  const special = text.trimStart().toLowerCase();
+  const unsigned = special.startsWith("+") || special.startsWith("-") ? special.slice(1) : special;
+  if (unsigned === "inf" || unsigned === "infinity") {
+    return { infinity: special.startsWith("-") ? -Infinity : Infinity, coefficient: 0n, scale: 0, precision: 0, negativeZero: false, width: 0 };
+  }
+  if (unsigned === "nan" || unsigned.startsWith("nan(") && unsigned.endsWith(")") && [...unsigned.slice(4, -1)].every(character => character === "_" || character >= "a" && character <= "z" || character >= "0" && character <= "9")) {
+    throw new UsageError(`invalid 'not-a-number' argument: '${escapeText(text, "display").replaceAll("'", "\\'")}'\nTry 'seq --help' for more information.`);
+  }
   const hexadecimal = /^([+-]?)0x(?:([\da-f]+)(?:\.([\da-f]*))?|\.([\da-f]+))(?:p([+-]?\d+))?$/iu.exec(text.trimStart());
   if (hexadecimal) {
     const digits = (hexadecimal[2] ?? "0") + (hexadecimal[3] ?? hexadecimal[4] ?? "");
@@ -58,7 +66,14 @@ function exponentOf(coefficient: bigint, scale: number): number {
   return coefficient === 0n ? 0 : (coefficient < 0n ? -coefficient : coefficient).toString().length - scale - 1;
 }
 
-function formatted(coefficient: bigint, scale: number, format: Format, negativeZero = false): string {
+function formatted(coefficient: bigint | number, scale: number, format: Format, negativeZero = false): string {
+  if (typeof coefficient === "number") {
+    let text = Number.isNaN(coefficient) ? "nan" : "inf";
+    text = (coefficient < 0 ? "-" : format.flags.includes("+") ? "+" : format.flags.includes(" ") ? " " : "") + text;
+    if (format.kind === format.kind.toUpperCase()) text = text.toUpperCase();
+    text = format.flags.includes("-") ? text.padEnd(format.width, " ") : text.padStart(format.width, " ");
+    return format.prefix + text + format.suffix;
+  }
   const kind = format.kind.toLowerCase();
   let precision = format.precision;
   let exponent = exponentOf(coefficient, scale);
@@ -154,19 +169,23 @@ async function floatingSequence(first: Decimal, increment: Decimal, last: Decima
   const firstDecimal = binaryDecimal(first.coefficient, first.scale), incrementDecimal = binaryDecimal(increment.coefficient, increment.scale), lastDecimal = binaryDecimal(last.coefficient, last.scale);
   const scale = Math.max(firstDecimal.scale, incrementDecimal.scale, lastDecimal.scale);
   const align = (value: { coefficient: bigint; scale: number }): bigint => value.coefficient * 10n ** BigInt(scale - value.scale);
-  const firstCoefficient = align(firstDecimal), incrementCoefficient = align(incrementDecimal), finish = align(lastDecimal);
+  const firstCoefficient = first.infinity ?? align(firstDecimal), incrementCoefficient = increment.infinity ?? align(incrementDecimal), finish = last.infinity ?? align(lastDecimal);
   if (incrementCoefficient > 0n ? firstCoefficient > finish : firstCoefficient < finish) return;
   const canBatch = session.limits.maxOutputBytes === Infinity && session.limits.maxChunkBytes >= 16384 && session.limits.maxSteps === Infinity;
   let batch = "";
   let previous = "";
   for (let index = 0n;; index++) {
     { const s = session.step(); if (s) await s; }
-    const offset = align(binaryDecimal(index * incrementCoefficient, scale));
-    const current = align(binaryDecimal(firstCoefficient + offset, scale));
+    const offset = typeof incrementCoefficient === "number" ? incrementCoefficient : align(binaryDecimal(index * incrementCoefficient, scale));
+    const current = index === 0n ? firstCoefficient
+      : typeof firstCoefficient === "number" ? (typeof offset === "number" ? firstCoefficient + offset : firstCoefficient)
+      : typeof offset === "number" ? offset
+      : align(binaryDecimal(firstCoefficient + offset, scale));
     const outside = incrementCoefficient > 0n ? current > finish : current < finish;
     const text = formatted(current, scale, format, index === 0n && first.negativeZero);
     session.check(utf8ByteLength(text), session.limits.maxRecordBytes, "record");
     if (outside) {
+      if (typeof current === "number") break;
       if (text === previous) break;
       // This is our bounded formatted output, not another user operand.
       const numeric = decimal(text.slice(format.prefix.length, text.length - format.suffix.length).split(",").join("").trim());
@@ -276,7 +295,7 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
     const first = decimal(operands.length === 1 ? "1" : operands[0]!, session);
     const increment = decimal(operands.length === 3 ? operands[1]! : "1", session);
     const last = decimal(operands.at(-1)!, session);
-    if (increment.coefficient === 0n) throw new UsageError(`invalid Zero increment value: '${operands[1]}'\nTry 'seq --help' for more information.`);
+    if (increment.infinity === undefined && increment.coefficient === 0n) throw new UsageError(`invalid Zero increment value: '${operands[1]}'\nTry 'seq --help' for more information.`);
     const scale = Math.max(0, first.scale, increment.scale, last.scale);
     const align = (value: Decimal): bigint => {
       session.check(value.coefficient.toString().length + scale - value.scale, limits.maxNumericDigits + 1, "numeric digit");
@@ -285,7 +304,7 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
     let current = align(first);
     const step = align(increment), finish = align(last);
     const precision = Math.max(first.precision, increment.precision);
-    const selectedFormat = formatText ?? (precision === Infinity || last.precision === Infinity ? "%g" : undefined);
+    const selectedFormat = formatText ?? (precision === Infinity || last.precision === Infinity || first.infinity !== undefined || increment.infinity !== undefined ? "%g" : undefined);
     const format = selectedFormat === undefined ? undefined : await parseFormat(selectedFormat, session);
     if (format) {
       await floatingSequence(first, increment, last, format, separator, session);
@@ -303,7 +322,7 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
     const canBatch = limits.maxOutputBytes === Infinity && limits.maxChunkBytes >= 16384 && limits.maxSteps === Infinity;
     let batch = "";
     let written = false;
-    while (step > 0n ? current <= finish : current >= finish) {
+    while (step > 0n ? current <= (last.infinity ?? finish) : current >= (last.infinity ?? finish)) {
       { const s = session.step(); if (s) await s; }
       let text = (!written && first.negativeZero ? "-" : "") + fixed(current, scale, precision);
       if (equalWidth) text = text.startsWith("-") ? "-" + text.slice(1).padStart(width - 1, "0") : text.padStart(width, "0");

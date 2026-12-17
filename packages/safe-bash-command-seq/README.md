@@ -30,6 +30,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Numeric locale controls grouped formatting through `LC_ALL`, `LC_NUMERIC`, then `LANG`. Leading whitespace in numeric operands is accepted; trailing whitespace is rejected.
+Numeric locale controls grouped formatting through `LC_ALL`, `LC_NUMERIC`, then `LANG`. Leading whitespace in numeric operands is accepted; trailing whitespace is rejected. Infinity operands (`inf` or `infinity`, with an optional sign) support open-ended sequences such as `seq 1 inf`; cancellation and configured output, record, and step limits still apply. NaN operands are rejected.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

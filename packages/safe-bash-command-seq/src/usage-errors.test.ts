@@ -5,6 +5,10 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSeqCommand } from "./index.js";
 
 for (const { args, message } of [
+  { args: ["NaN"], message: "invalid 'not-a-number' argument: 'NaN'" },
+  { args: ["1", "+nan(payload)", "3"], message: "invalid 'not-a-number' argument: '+nan(payload)'" },
+  { args: ["inf "], message: "invalid floating point argument: 'inf '" },
+  { args: ["infinite"], message: "invalid floating point argument: 'infinite'" },
   { args: [], message: "missing operand" },
   { args: ["--"], message: "missing operand" },
   { args: ["1", "2", "3", "4"], message: "extra operand '4'" },

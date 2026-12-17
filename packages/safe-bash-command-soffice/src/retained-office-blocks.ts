@@ -1,18 +1,9 @@
-import { sameDocxRunProperties } from "./docx-run-size.js";
 import {readBookmarkRanges, type RetainedBookmark} from "./retained-docx-bookmarks.js";
-import {docxCellTabWidths} from "./docx-cell-tab-widths.js";
-import { sameRotatedRun } from "./docx-character-rotation.js";
-import { docxDisplayUppercase } from "./docx-small-caps.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import type { OdpCellBorders } from "./odp-cell-borders.js";
 import type { RetainedEllipse, RetainedLine } from "./retained-blocks.js";
-import { docxPageNumberFormats, docxMarginNames, type DocxPageSize } from "./docx-page-size.js";
+import type { DocxPageSize } from "./docx-page-size.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
-import {docxMathSize} from "./docx-math.js";
-import {docxBidiParagraph} from "./docx-bidi.js";
-import {readDocxTabStops} from "./retained-docx-paragraph-properties.js";
-import {DocxCellLines} from "./docx-cell-lines.js";
-import {docxRunWidth, docxCharacterSpacing} from "./docx-run-size.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTabAlignments, type DocxTabStop } from "./docx-tab-stops.js";
@@ -20,7 +11,6 @@ import type { DocxPageBorders } from "./docx-page-borders.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { odtFontFamily } from "./retained-odt-families.js";
-import { docxFontAscent, docxFontDescent, docxScript, docxPosition } from "./docx-font-height.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { DocxIndent } from "./docx-indent.js";
 import type { DocxStories, DocxStoryStyle } from "./docx-stories.js";
@@ -539,6 +529,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const bytes = await this.storage.read(pointer, 24), view = new DataView(bytes.buffer, bytes.byteOffset, 24);
     const list = await this.odtList(snapshot, index);
     if ((list?.bullet || list?.numbering) && await this.textFrame(snapshot, index)) {
+      const {docxFontAscent, docxFontDescent} = await import("./docx-font-height.js");
       const body = await this.readStyles(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16)).next();
       const style = body.done ? undefined : body.value;
       const bodySize = style?.size ?? 18;
@@ -566,8 +557,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const endnote = await this.endnoteSeparator(snapshot, index) !== undefined;
     let pending: ReturnType<RetainedOfficeBlocks["readStyles"]> extends AsyncIterable<infer T> ? T | undefined : never;
     for await (const current of this.readStyles(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16))) {
-      if (pending && pending.start + pending.length === current.start && (sameRotatedRun(pending, current)
-        || endnote && !pending.markerAdvance && !pending.image && !pending.math && !pending.pageField && sameDocxRunProperties(pending, current))) pending.length += current.length;
+      if (pending && pending.start + pending.length === current.start && (pending.rotation && (await import("./docx-character-rotation.js")).sameRotatedRun(pending, current)
+        || endnote && !pending.markerAdvance && !pending.image && !pending.math && !pending.pageField && (await import("./docx-run-size.js")).sameDocxRunProperties(pending, current))) pending.length += current.length;
       else { if (pending) yield pending; pending = current; }
     }
     if (pending) yield pending;
@@ -605,10 +596,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       const citationSize = bytes[88]! & 16 ? view.getFloat64(72) : undefined;
       const tableSize = bytes[88]! & 32 ? view.getFloat64(72) || 10 : undefined;
       const emphasis = (bytes[118]! >> 4) === 5 ? 0 : (bytes[118]! >> 4) || undefined;
-      const tableScript = tableSize === undefined ? undefined : docxScript(tableSize, view.getFloat64(64) === -1 ? "subscript" : "superscript", !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[bytes[89]! - 1] ?? "Helvetica", emphasis);
+      const tableScript = tableSize === undefined ? undefined : (await import("./docx-font-height.js")).docxScript(tableSize, view.getFloat64(64) === -1 ? "subscript" : "superscript", !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[bytes[89]! - 1] ?? "Helvetica", emphasis);
       const runPosition = bytes[88]! & 64 ? view.getFloat64(64) : undefined;
-      const shifted = runPosition === undefined ? undefined : docxPosition(runPosition, view.getFloat64(72), !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[bytes[89]! - 1]);
-      yield {automaticTextColor: bytes[118]! & 2 ? payload.automaticTextColor as boolean | undefined : undefined, targetFrame: bytes[118]! & 2 ? payload.targetFrame as SofficeSnapshot | undefined : undefined, tooltip: bytes[118]! & 2 ? payload.tooltip as SofficeSnapshot | undefined : undefined, baselineReset: bytes[118]! & 2 ? payload.baselineReset as boolean | undefined : undefined, characterStyle: bytes[118]! & 2 ? payload.characterStyle as number | undefined : undefined, characterStyleColor: bytes[118]! & 2 ? payload.characterStyleColor as boolean | undefined : undefined, characterStyleSize: bytes[118]! & 2 ? payload.characterStyleSize as boolean | undefined : undefined, characterStyleItalic: bytes[118]! & 2 ? payload.characterStyleItalic as boolean | undefined : undefined, characterStyleBold: bytes[118]! & 2 ? payload.characterStyleBold as boolean | undefined : undefined, underlineWordMode: bytes[118]! & 2 ? payload.underlineWordMode as boolean | undefined : undefined, characterStyleUnderlineColor: bytes[118]! & 2 ? payload.characterStyleUnderlineColor as boolean | undefined : undefined, characterStyleUnderline: bytes[118]! & 2 ? payload.characterStyleUnderline as boolean | undefined : undefined, characterStyleFont: bytes[118]! & 2 ? payload.characterStyleFont as boolean | undefined : undefined, shadingNone: bytes[118]! & 2 ? payload.shadingNone as boolean | undefined : undefined, language: bytes[118]! & 2 ? payload.language as string | undefined : undefined, documentField: bytes[118]! & 2 ? payload.documentField as {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"; id: number; fixed: boolean} | undefined : undefined, hidden: bytes[118]! & 2 ? payload.hidden as boolean | undefined : undefined, customNoteLabel: bytes[118]! & 2 ? payload.customNoteLabel as string | undefined : undefined, endnote: bytes[118]! & 2 ? payload.endnote as NonNullable<Exclude<FootnoteLine, string>["content"]> & {id: number; source?: number} | undefined : undefined, ruby: bytes[118]! & 2 ? payload.ruby as import("./docx-ruby.js").DocxRuby | undefined : undefined, combineBrackets: bytes[118]! & 2 ? payload.combineBrackets as string | undefined : undefined, combine: bytes[119]! & 32 ? true : bytes[118]! & 2 ? payload.combine as boolean | undefined : undefined, rotation: bytes[119]! & 16 ? true : bytes[118]! & 2 ? payload.rotation as boolean | undefined : undefined, tabShading: bytes[118]! & 2 ? payload.tabShading as string | undefined : undefined, markerAdvance: bytes[119]! & 4 ? bytes[118]! & 2 ? payload.markerAdvance as number : view.getFloat64(48) : undefined, fontFamilyAsian: bytes[118]! & 2 ? payload.fontFamilyAsian as string | undefined : undefined, fontFamilyCs: bytes[118]! & 2 ? payload.fontFamilyCs as string | undefined : undefined, boldCs: bytes[118]! & 2 ? payload.boldCs as boolean | undefined : undefined, italicCs: bytes[118]! & 2 ? payload.italicCs as boolean | undefined : undefined, sizeCs: bytes[118]! & 2 ? payload.sizeCs as number | undefined : undefined, borderNone: bytes[118]! & 2 ? payload.borderNone as boolean | undefined : undefined, border: bytes[118]! & 2 ? payload.border as import("./docx-run-border.js").DocxRunBorder : undefined, shadow: !!(bytes[118]! & 4), imprint: !!(bytes[118]! & 8), emboss: !!(bytes[119]! & 1), footnoteReference: !!(bytes[119]! & 2), noteLabel: !!(bytes[119]! & 8), outline: !!(bytes[118]! & 1), emphasis, horizontalScale: view.getUint16(116) || undefined, characterSpacing: view.getInt32(112) || undefined, position: runPosition, citationSize, escapementSize: tableSize ?? (bytes[88]! & 4 ? view.getFloat64(104) : undefined), baselineRise: shifted?.baselineRise ?? tableScript?.baselineRise ?? (bytes[90]! & 64 ? view.getFloat64(64) : undefined), pageFieldSource: bytes[90]! & 8 ? bytes[118]! & 2 ? payload.pageFieldSource as number : view.getFloat64(48) : bytes[90]! & 4 ? view.getFloat64(96) : undefined, sourceFontFamily, autoKerning: !!(bytes[86]! & 128), preserveSpace: !!(bytes[90]! & 2), pageField: (bytes[91]! & 3) === 2 ? "NUMPAGES" as const : (bytes[91]! & 3) === 1 ? "PAGE" as const : false as const, pageFieldFormat: docxPageNumberFormats[(bytes[91]! >> 2) - 1], start: view.getFloat64(0) + shift, length: view.getFloat64(8), bold: !!view.getFloat64(16), sourceBold: bytes[119]! & 64 ? false : undefined, italic: !!view.getFloat64(24), strikeWords: bytes[86]! & 4 ? true : undefined, strike: (bytes[86]! & 3) === 3 ? "bold" as const : (bytes[86]! & 3) === 2 ? "double" as const : !!(bytes[86]! & 3), fontStrike: !!(bytes[90]! & 32), overline: !!(bytes[86]! & 8), underline: bytes[87]! & 127, underlineTab: !!(bytes[88]! & 8), revision: !!(bytes[87]! & 128), underlineOffset: bytes[90]! & 16 ? -13 / 120 : undefined, underlineColor, uri: view.getFloat64(40) ? {position: view.getFloat64(32), size: view.getFloat64(40)} : undefined, math, image, color, highlight: bytes[118]! & 2 && !(bytes[88]! & 1) ? payload.shading : (bytes[88]! & 3) === 2 ? view.getUint32(48).toString(16).padStart(6, "0") : (bytes[88]! & 3) === 1, caps: !!(bytes[119]! & 128), smallCaps: !!(bytes[90]! & 1), turkishCase: !!(bytes[88]! & 128), fontFamily: docxFontFamilies[bytes[89]! - 1], verticalAlign, size: tableScript?.size ?? (view.getFloat64(72) || undefined)};
+      const shifted = runPosition === undefined ? undefined : (await import("./docx-font-height.js")).docxPosition(runPosition, view.getFloat64(72), !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[bytes[89]! - 1]);
+      yield {automaticTextColor: bytes[118]! & 2 ? payload.automaticTextColor as boolean | undefined : undefined, targetFrame: bytes[118]! & 2 ? payload.targetFrame as SofficeSnapshot | undefined : undefined, tooltip: bytes[118]! & 2 ? payload.tooltip as SofficeSnapshot | undefined : undefined, baselineReset: bytes[118]! & 2 ? payload.baselineReset as boolean | undefined : undefined, characterStyle: bytes[118]! & 2 ? payload.characterStyle as number | undefined : undefined, characterStyleColor: bytes[118]! & 2 ? payload.characterStyleColor as boolean | undefined : undefined, characterStyleSize: bytes[118]! & 2 ? payload.characterStyleSize as boolean | undefined : undefined, characterStyleItalic: bytes[118]! & 2 ? payload.characterStyleItalic as boolean | undefined : undefined, characterStyleBold: bytes[118]! & 2 ? payload.characterStyleBold as boolean | undefined : undefined, underlineWordMode: bytes[118]! & 2 ? payload.underlineWordMode as boolean | undefined : undefined, characterStyleUnderlineColor: bytes[118]! & 2 ? payload.characterStyleUnderlineColor as boolean | undefined : undefined, characterStyleUnderline: bytes[118]! & 2 ? payload.characterStyleUnderline as boolean | undefined : undefined, characterStyleFont: bytes[118]! & 2 ? payload.characterStyleFont as boolean | undefined : undefined, shadingNone: bytes[118]! & 2 ? payload.shadingNone as boolean | undefined : undefined, language: bytes[118]! & 2 ? payload.language as string | undefined : undefined, documentField: bytes[118]! & 2 ? payload.documentField as {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"; id: number; fixed: boolean} | undefined : undefined, hidden: bytes[118]! & 2 ? payload.hidden as boolean | undefined : undefined, customNoteLabel: bytes[118]! & 2 ? payload.customNoteLabel as string | undefined : undefined, endnote: bytes[118]! & 2 ? payload.endnote as NonNullable<Exclude<FootnoteLine, string>["content"]> & {id: number; source?: number} | undefined : undefined, ruby: bytes[118]! & 2 ? payload.ruby as import("./docx-ruby.js").DocxRuby | undefined : undefined, combineBrackets: bytes[118]! & 2 ? payload.combineBrackets as string | undefined : undefined, combine: bytes[119]! & 32 ? true : bytes[118]! & 2 ? payload.combine as boolean | undefined : undefined, rotation: bytes[119]! & 16 ? true : bytes[118]! & 2 ? payload.rotation as boolean | undefined : undefined, tabShading: bytes[118]! & 2 ? payload.tabShading as string | undefined : undefined, markerAdvance: bytes[119]! & 4 ? bytes[118]! & 2 ? payload.markerAdvance as number : view.getFloat64(48) : undefined, fontFamilyAsian: bytes[118]! & 2 ? payload.fontFamilyAsian as string | undefined : undefined, fontFamilyCs: bytes[118]! & 2 ? payload.fontFamilyCs as string | undefined : undefined, boldCs: bytes[118]! & 2 ? payload.boldCs as boolean | undefined : undefined, italicCs: bytes[118]! & 2 ? payload.italicCs as boolean | undefined : undefined, sizeCs: bytes[118]! & 2 ? payload.sizeCs as number | undefined : undefined, borderNone: bytes[118]! & 2 ? payload.borderNone as boolean | undefined : undefined, border: bytes[118]! & 2 ? payload.border as import("./docx-run-border.js").DocxRunBorder : undefined, shadow: !!(bytes[118]! & 4), imprint: !!(bytes[118]! & 8), emboss: !!(bytes[119]! & 1), footnoteReference: !!(bytes[119]! & 2), noteLabel: !!(bytes[119]! & 8), outline: !!(bytes[118]! & 1), emphasis, horizontalScale: view.getUint16(116) || undefined, characterSpacing: view.getInt32(112) || undefined, position: runPosition, citationSize, escapementSize: tableSize ?? (bytes[88]! & 4 ? view.getFloat64(104) : undefined), baselineRise: shifted?.baselineRise ?? tableScript?.baselineRise ?? (bytes[90]! & 64 ? view.getFloat64(64) : undefined), pageFieldSource: bytes[90]! & 8 ? bytes[118]! & 2 ? payload.pageFieldSource as number : view.getFloat64(48) : bytes[90]! & 4 ? view.getFloat64(96) : undefined, sourceFontFamily, autoKerning: !!(bytes[86]! & 128), preserveSpace: !!(bytes[90]! & 2), pageField: (bytes[91]! & 3) === 2 ? "NUMPAGES" as const : (bytes[91]! & 3) === 1 ? "PAGE" as const : false as const, pageFieldFormat: bytes[91]! >> 2 ? (await import("./docx-page-size.js")).docxPageNumberFormats[(bytes[91]! >> 2) - 1] : undefined, start: view.getFloat64(0) + shift, length: view.getFloat64(8), bold: !!view.getFloat64(16), sourceBold: bytes[119]! & 64 ? false : undefined, italic: !!view.getFloat64(24), strikeWords: bytes[86]! & 4 ? true : undefined, strike: (bytes[86]! & 3) === 3 ? "bold" as const : (bytes[86]! & 3) === 2 ? "double" as const : !!(bytes[86]! & 3), fontStrike: !!(bytes[90]! & 32), overline: !!(bytes[86]! & 8), underline: bytes[87]! & 127, underlineTab: !!(bytes[88]! & 8), revision: !!(bytes[87]! & 128), underlineOffset: bytes[90]! & 16 ? -13 / 120 : undefined, underlineColor, uri: view.getFloat64(40) ? {position: view.getFloat64(32), size: view.getFloat64(40)} : undefined, math, image, color, highlight: bytes[118]! & 2 && !(bytes[88]! & 1) ? payload.shading : (bytes[88]! & 3) === 2 ? view.getUint32(48).toString(16).padStart(6, "0") : (bytes[88]! & 3) === 1, caps: !!(bytes[119]! & 128), smallCaps: !!(bytes[90]! & 1), turkishCase: !!(bytes[88]! & 128), fontFamily: docxFontFamilies[bytes[89]! - 1], verticalAlign, size: tableScript?.size ?? (view.getFloat64(72) || undefined)};
     }
   }
   async addPageBreak(before = false, column = false): Promise<void> { await this.record(column ? 6 : before ? 5 : 4, 0, 0, 0); }
@@ -820,6 +811,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const key = (snapshot.firstBlock + index) * 16;
     const size: DocxPageSize = {width: Number(await this.pageSizes.get(BigInt(key))) / 20, height: Number(await this.pageSizes.get(BigInt(key + 1))) / 20};
     if (await this.pageSizes.get(BigInt(key + 2))) {
+      const {docxMarginNames} = await import("./docx-page-size.js");
       size.margins = {top: 0, bottom: 0, left: 0, right: 0, header: 0, footer: 0};
       for (const [offset, name] of docxMarginNames.entries()) size.margins[name] = Number(await this.pageSizes.get(BigInt(key + 3 + offset))) / 20;
     }
@@ -841,7 +833,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   }
   async pageNumberFormatAt(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined> {
     const value = await this.pageNumberFormats.get(BigInt(snapshot.firstBlock + index));
-    return value ? docxPageNumberFormats[Number(value - 1n)] : undefined;
+    return value ? (await import("./docx-page-size.js")).docxPageNumberFormats[Number(value - 1n)] : undefined;
   }
   private async record(kind: number, first: number, length: number, columns: number): Promise<void> {
     if (this.notesPageSize) {
@@ -851,6 +843,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (this.slideBackground !== undefined)
       await this.slideBackgrounds.set(BigInt(this.count), BigInt(parseInt(this.slideBackground, 16)) + 1n);
     if (this.pageNumberFormat !== undefined) {
+      const {docxPageNumberFormats} = await import("./docx-page-size.js");
       await this.pageNumberFormats.set(BigInt(this.count), BigInt(Math.max(0, docxPageNumberFormats.indexOf(this.pageNumberFormat))) + 1n);
       this.pageNumberFormat = undefined;
     }
@@ -862,6 +855,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     await this.pageSizes.set(BigInt(this.count * 16), BigInt(Math.round(this.pageSize.width * 20)));
     await this.pageSizes.set(BigInt(this.count * 16 + 1), BigInt(Math.round(this.pageSize.height * 20)));
     if (this.pageSize.margins) {
+      const {docxMarginNames} = await import("./docx-page-size.js");
       await this.pageSizes.set(BigInt(this.count * 16 + 2), 1n);
       for (const [offset, name] of docxMarginNames.entries())
         await this.pageSizes.set(BigInt(this.count * 16 + 3 + offset), BigInt(Math.round(this.pageSize.margins[name] * 20)));
@@ -930,6 +924,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
         }
       },
       async *sourceParagraphs(row, column) {
+        const {readDocxTabStops} = await import("./retained-docx-paragraph-properties.js");
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const position = Number(await cellParagraphs.get(BigInt(cell * 2))), size = Number(await cellParagraphs.get(BigInt(cell * 2 + 1)) ?? 0n);
         for (let offset = 0; offset < size; offset += 216) {
@@ -962,6 +957,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             yield {left: view.getFloat64(0), top: view.getFloat64(8), text: read(position, length), styles: readStyles(stylePosition, styleSize, -trim)};
             continue;
           }
+          const [{docxCellTabWidths}, {docxDisplayUppercase}, {docxMathSize}, {docxBidiParagraph},
+            {readDocxTabStops}, {DocxCellLines}, {docxRunWidth, docxCharacterSpacing}] = await Promise.all([
+            import("./docx-cell-tab-widths.js"), import("./docx-small-caps.js"), import("./docx-math.js"),
+            import("./docx-bidi.js"), import("./retained-docx-paragraph-properties.js"),
+            import("./docx-cell-lines.js"), import("./docx-run-size.js")
+          ]);
           const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
           const properties = await storage.read(paragraphPosition + offset / 96 * 216, 216);
           const spacing = new DataView(properties.buffer, properties.byteOffset, properties.length);
@@ -982,7 +983,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96), view.getFloat64(88), {ascent: spacing.getFloat64(112), height: spacing.getFloat64(120)}, defaultTabStop, tabStops), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
           let style = await styles.next(), cursor = 0, lineNumber = 0;
-          const line = (span: ReturnType<DocxCellLines["finish"]>) => {
+          const line = (span: ReturnType<import("./docx-cell-lines.js").DocxCellLines["finish"]>) => {
             const alignment = view.getFloat64(64), shaped = bidi?.line(span.start, span.end, available - span.left);
             return {direction: spacing.getFloat64(104) ? "rtl" as const : "ltr" as const, shaped, defaultTabStop, tabStops, tabWidth: async (offset: number) => ({
               width: Number(await measuredTabWidths?.get(BigInt((span.start + offset) * 2)) ?? 0n) / 1_000_000,

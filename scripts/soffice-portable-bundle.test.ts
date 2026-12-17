@@ -87,3 +87,41 @@ it("keeps PDF, HTML and CSV formula modules unloaded until spreadsheet output ne
     } finally { await fs.destroy(); }
   `], {cwd: new URL("../packages/safe-bash-command-soffice", import.meta.url), timeout: 30000});
 });
+
+it("reads compiled office text and styles before loading layout helpers", async () => {
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  await promisify(execFile)("bun", ["--smol", "--eval", `
+    const assert = require('node:assert/strict');
+    const { createMemoryFuseFileSystem } = await import('@poe-code/safe-fs/core');
+    const { PagedStorage } = await import('@poe-code/safe-fs/storage');
+    const { RetainedOfficeBlocks } = await import('./dist/retained-office-blocks.js');
+    const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+    const storage = new PagedStorage({fs, cwd: '/', env: {}, signal: controller.signal}, 1);
+    const blocks = new RetainedOfficeBlocks(storage, controller.signal);
+    try {
+      const text = new TextEncoder().encode('plain styled text');
+      const position = await storage.append(text);
+      const bytes = new Uint8Array(240), view = new DataView(bytes.buffer);
+      view.setFloat64(8, 6); view.setFloat64(72, 12);
+      view.setFloat64(120, 6); view.setFloat64(128, text.length - 6); view.setFloat64(192, 12);
+      await blocks.paragraph({position, size: text.length}, false,
+        {position: await storage.append(bytes), size: bytes.length});
+      let restored = '';
+      for await (const chunk of blocks.streamBlock(blocks.snapshot(), 0)) restored += new TextDecoder().decode(chunk);
+      assert.equal(restored, 'plain styled text');
+      const styles = [];
+      for await (const style of blocks.styles(blocks.snapshot(), 0)) styles.push(style);
+      assert.deepEqual(styles.map(({start, length, size}) => ({start, length, size})),
+        [{start: 0, length: 6, size: 12}, {start: 6, length: text.length - 6, size: 12}]);
+      assert.equal(await blocks.pageNumberFormatAt(blocks.snapshot(), 0), undefined);
+      assert.equal((await blocks.pageSizeAt(blocks.snapshot(), 0)).width, 612);
+      for (const name of ['docx-run-size', 'docx-character-rotation', 'docx-small-caps', 'docx-math',
+        'docx-bidi', 'docx-cell-lines', 'docx-font-height', 'docx-page-size'])
+        assert.ok(!Object.keys(require.cache).some(file => file === process.cwd() + '/dist/' + name + '.js'), name);
+      const reason = new Error('cancel styles');
+      controller.abort(reason);
+      await assert.rejects(blocks.styles(blocks.snapshot(), 0).next(), error => error === reason);
+    } finally { await storage.close(); await fs.destroy(); }
+  `], {cwd: new URL("../packages/safe-bash-command-soffice", import.meta.url), timeout: 30000});
+});

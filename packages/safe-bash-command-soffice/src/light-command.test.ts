@@ -5,8 +5,8 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommands } from "./command.js";
 
-test("command and plain-text paths cannot eagerly load rendering or document readers", async () => {
-  for (const entry of ["command", "retained-text", "retained-conversion"]) {
+test("command, plain-text and retained-block paths cannot eagerly load rendering or document readers", async () => {
+  for (const entry of ["command", "retained-text", "retained-conversion", "retained-office-blocks"]) {
     const result = await build({
       entryPoints: [new URL(`./${entry}.ts`, import.meta.url).pathname],
       bundle: true, format: "esm", platform: "browser", write: false, metafile: true,
@@ -21,7 +21,9 @@ test("command and plain-text paths cannot eagerly load rendering or document rea
     visit(Object.keys(inputs).find(path => path.endsWith(`/src/${entry}.ts`))!);
     for (const path of eager) assert.ok(!["/pdf-ast/", "/image-ast/", "/spreadsheet-engine/", "/safe-bash-command-pandoc/",
       "/retained-docx-text.ts", "/retained-xlsx.ts", "/retained-odt.ts", "/retained-rtf.ts", "/retained-pptx.ts",
-      "/pdfa-font-data.ts", "/pdfa-cjk-data.ts"].some(fragment => path.includes(fragment)), `Eager dependency: ${path}`);
+      "/pdfa-font-data.ts", "/pdfa-cjk-data.ts", "/docx-run-size.ts", "/docx-character-rotation.ts",
+      "/docx-small-caps.ts", "/docx-math.ts", "/docx-bidi.ts", "/docx-cell-lines.ts", "/docx-font-height.ts",
+      "/docx-page-size.ts"].some(fragment => path.includes(fragment)), `Eager dependency: ${path}`);
   }
 });
 

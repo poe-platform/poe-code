@@ -24,13 +24,6 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
       }
       requireOperands(parsed.operands);
       const follow = !parsed.flags.has("h");
-      const inspectTarget = async (path: string) => {
-        const stat = await maybeStat(context, path, follow);
-        if (!follow && stat?.type === "symlink") {
-          throw new FsError("ENOTSUP", { syscall: "touch", path, message: "symlink timestamps are unavailable" });
-        }
-        return stat;
-      };
       const reference = value(parsed, "r");
       const date = value(parsed, "d"), timestamp = value(parsed, "t");
       if (timestamp !== undefined && (date !== undefined || reference !== undefined)) {
@@ -49,7 +42,7 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
       };
       await preflightOperands(context, parsed.operands, async operand => {
         const path = pathOf(context, operand);
-        const existing = await inspectTarget(path);
+        const existing = await maybeStat(context, path, follow);
         const modes = existing ? ["existing"] : parsed.flags.has("c") ? ["no-create"]
           : explicit ? ["create", "existing"] : ["create"];
         if (!existing && follow && !parsed.flags.has("c")) await touchTarget(context, path);
@@ -57,7 +50,7 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
       });
       return eachOperand(context, parsed.operands, async operand => {
         let path = pathOf(context, operand);
-        let existing = await inspectTarget(path);
+        let existing = await maybeStat(context, path, follow);
         if (!existing) {
           if (parsed.flags.has("c")) return;
           if (follow) path = await touchTarget(context, path);

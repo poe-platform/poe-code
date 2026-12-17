@@ -15,6 +15,7 @@ flowchart LR
 | Create or update a file    | `touch ready.txt`                |
 | Leave missing files absent | `touch -c ready.txt`             |
 | Copy reference timestamps  | `touch -r source.txt output.txt` |
+| Timestamp a symlink itself | `touch -h link`                  |
 
 ## Use in Safe Bash
 
@@ -30,6 +31,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-File creation and timestamp updates follow the supplied filesystem’s capabilities and permissions. Existing file contents are preserved.
+File creation and timestamp updates follow the supplied filesystem’s capabilities and permissions. Existing file contents are preserved. `-h` (`--no-dereference`) updates the symlink itself, including dangling links, when the filesystem supports updating its timestamps. Without `-h`, timestamps apply to the link’s target.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

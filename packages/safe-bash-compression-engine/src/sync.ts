@@ -80,7 +80,7 @@ function runPortableCodecSync(
     : undefined;
   if (cacheKey !== undefined) {
     const hit = portableCodecResultCache.get(cacheKey);
-    if (hit !== undefined) return hit;
+    if (hit !== undefined) return hit.slice();
   }
   const module = getPortableCodecModule(factory);
   try {
@@ -133,7 +133,7 @@ function runPortableCodecSync(
         const oldest = portableCodecResultCache.keys().next().value;
         if (oldest !== undefined) portableCodecResultCache.delete(oldest);
       }
-      portableCodecResultCache.set(cacheKey, out);
+      portableCodecResultCache.set(cacheKey, out.slice());
     }
     return out;
   } finally {

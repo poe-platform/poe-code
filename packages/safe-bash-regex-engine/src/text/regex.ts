@@ -501,6 +501,16 @@ export class Pattern {
     let groups = 0;
     const closedGroups = new Set<number>();
     let insensitive = ignoreCase;
+    let expanded = dialect === "jq" && modifiers.includes("x");
+    const skipExpanded = () => {
+      if (!expanded) return;
+      while (offset < source.length) {
+        if (" \t\r\n\f\v".includes(source[offset]!)) offset++;
+        else if (source[offset] === "#") {
+          while (offset < source.length && source[offset] !== "\n") offset++;
+        } else break;
+      }
+    };
     let multiline = dialect === "sed" && modifiers.includes("m");
     let dotAll = dialect === "sed" ? !multiline : dialect !== "jq" || modifiers.includes("m");
     const characterNode = (character: string): Node => {
@@ -688,6 +698,7 @@ export class Pattern {
     };
     const repeated = (original: Node): Node => {
       let node = original;
+      skipExpanded();
       if (!extended && (node.type === "begin" || node.type === "end")) return node;
       do {
         const quantifier = source[offset];
@@ -705,7 +716,9 @@ export class Pattern {
         }
         // sed/awk apply each quantifier to the preceding repetition; jq uses lazy suffixes.
       } while (dialect !== "jq" && source[offset] !== undefined && "*+?{".includes(source[offset]!));
+      skipExpanded();
       if (dialect === "jq" && node.type === "repeat" && source[offset] === "?") { node.lazy = true; offset++; }
+      skipExpanded();
       if (source[offset] !== undefined && "*+?{".includes(source[offset]!)) throw new ProgramError("nested quantifier is not supported");
       return node;
     };
@@ -714,7 +727,7 @@ export class Pattern {
       alternatives: Node[];
       index: number;
       atomic?: boolean;
-      flags?: { insensitive: boolean; multiline: boolean; dotAll: boolean };
+      flags?: { insensitive: boolean; multiline: boolean; dotAll: boolean; expanded: boolean };
       assertion?: { positive: boolean; behind: boolean } | undefined;
     }
     const frames: ParseFrame[] = [{ nodes: [], alternatives: [], index: 0 }];
@@ -733,6 +746,8 @@ export class Pattern {
       return frame.alternatives.length === 1 ? frame.alternatives[0]! : { type: "alternate", nodes: frame.alternatives };
     };
     while (offset < source.length) {
+      skipExpanded();
+      if (offset === source.length) break;
       const frame = frames[frames.length - 1]!;
       if (source[offset] === "|") {
         offset++;
@@ -743,7 +758,7 @@ export class Pattern {
         offset++;
         const inner = finish(frame);
         frames.pop();
-        if (frame.flags) ({ insensitive, multiline, dotAll } = frame.flags);
+        if (frame.flags) ({ insensitive, multiline, dotAll, expanded } = frame.flags);
         closedGroups.add(frame.index);
         const node: Node = frame.atomic ? { type: "atomic", node: inner }
           : frame.assertion ? { type: "assertion", node: inner, ...frame.assertion }
@@ -753,8 +768,8 @@ export class Pattern {
         if (frames.length > (limits.maxPatternDepth ?? Infinity)) throw new ProgramError(`${prefix}regular expression depth limit exceeded`);
         this.patternDepth = Math.max(this.patternDepth, frames.length);
         offset++;
-        const flags = { insensitive, multiline, dotAll };
-        if (dialect === "jq" && source[offset] === "?" && "ims-".includes(source[offset + 1] ?? " ")) {
+        const flags = { insensitive, multiline, dotAll, expanded };
+        if (dialect === "jq" && source[offset] === "?" && "imsx-".includes(source[offset + 1] ?? " ")) {
           offset++;
           let enabled = true;
           let count = 0;
@@ -764,6 +779,7 @@ export class Pattern {
             if (flag === "i") insensitive = enabled;
             else if (flag === "m") multiline = enabled;
             else if (flag === "s") dotAll = enabled;
+            else if (flag === "x") expanded = enabled;
             else throw new ProgramError("unsupported inline regular expression flag");
             count++;
           }

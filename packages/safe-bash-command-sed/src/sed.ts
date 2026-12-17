@@ -92,7 +92,7 @@ function normalizeEscapes(source: string, replacement = false, posix = false): s
   return result;
 }
 
-async function parse(source: string, extended: boolean, separator: string, maxProgramInstructions: number, budget: Budget, unicode: boolean, posix: boolean): Promise<Instruction[]> {
+async function parse(source: string, extended: boolean, separator: string, maxProgramInstructions: number, budget: Budget, unicode: boolean, posix: boolean, collate: string | undefined): Promise<Instruction[]> {
   const result: Instruction[] = [];
   const groups: number[] = [];
   const labels = new Map<string, number>();
@@ -173,7 +173,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
         else multiline = true;
       }
       if (!pattern && (ignoreCase || multiline)) throw new ProgramError("flags on an empty regex are not supported");
-      const compiled = pattern ? new Pattern(pattern, extended, ignoreCase, "sed", multiline ? (separator === "\0" ? "mz" : "m") : "") : undefined;
+      const compiled = pattern ? new Pattern(pattern, extended, ignoreCase, "sed", multiline ? (separator === "\0" ? "mz" : "m") : "", {}, false, collate) : undefined;
       if (compiled) await compiled.prepare(budget);
       return { kind: "regex", pattern: compiled };
     }
@@ -288,7 +288,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       }
       if (!pattern && (ignoreCase || multiline)) throw new ProgramError("flags on an empty regex are not supported");
       if (pattern) {
-        instruction.pattern = new Pattern(pattern, extended, ignoreCase, "sed", multiline ? (separator === "\0" ? "mz" : "m") : "");
+        instruction.pattern = new Pattern(pattern, extended, ignoreCase, "sed", multiline ? (separator === "\0" ? "mz" : "m") : "", {}, false, collate);
         if (instruction.replacementGroupCount > instruction.pattern.groupCount) throw new ProgramError("replacement references an undefined capture group");
         await instruction.pattern.prepare(budget);
       }
@@ -1264,14 +1264,15 @@ async function executeSedGeneral(
     const sourceText = sources.length === 1 ? sources[0]! : sources.join("\n");
     const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG;
     const unicode = locale !== "C" && locale !== "POSIX";
+    const collate = context.env.LC_ALL || context.env.LC_COLLATE || context.env.LANG;
     const canCache = sourceText.length <= 8192;
-    const cacheKey = canCache ? `${posix ? 1 : 0}:${unicode ? 1 : 0}:${extended ? 1 : 0}:${separator}:${maxProgramInstructions}:${sourceText}` : "";
+    const cacheKey = canCache ? `${JSON.stringify(collate ?? "")}:${posix ? 1 : 0}:${unicode ? 1 : 0}:${extended ? 1 : 0}:${separator}:${maxProgramInstructions}:${sourceText}` : "";
     let cached = canCache ? sedProgramCache.get(cacheKey) : undefined;
     if (cached) {
       if (cached.steps > 0) budget.step(cached.steps);
     } else {
       const stepsBefore = budget.stepsUsed;
-      const parsedProgram = await parse(sourceText, extended, separator, maxProgramInstructions, budget, unicode, posix);
+      const parsedProgram = await parse(sourceText, extended, separator, maxProgramInstructions, budget, unicode, posix, collate);
       const steps = budget.stepsUsed - stepsBefore;
       let outFiles: string[] | undefined;
       let rdFiles: string[] | undefined;

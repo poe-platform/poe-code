@@ -585,3 +585,31 @@ for (const [script, input, normal, strict] of [
     }
   });
 }
+
+// Recorded GNU sed locale behavior; repeat locales to exercise cached programs.
+test("sed retains collation locale in substitutions and addresses", async () => {
+  for (const [env, expected] of [
+    [{ LC_ALL: "en_US.UTF-8" }, "X\n"],
+    [{ LC_ALL: "sv_SE.UTF-8" }, "ä\n"],
+    [{ LC_CTYPE: "C.UTF-8", LC_COLLATE: "de_DE.UTF-8" }, "X\n"],
+    [{ LANG: "en_US.UTF-8", LC_COLLATE: "C" }, "ä\n"],
+    [{ LC_ALL: "C.UTF-8", LC_COLLATE: "de_DE.UTF-8" }, "ä\n"],
+    [{ LANG: "en_US.UTF-8" }, "X\n"],
+  ] as const) {
+    for (const script of ["s/[a-z]/X/", "/[a-z]/s/./X/"]) {
+      assert.deepEqual(await run(createSedCommand(), [script], "ä\n", undefined, env),
+        { exitCode: 0, stdout: expected, stderr: "" });
+    }
+  }
+});
+
+for (const pattern of ["[[.a.]]", "[[=a=]]", "[a]", "[a-z]", "[[:lower:]]"]) {
+  test(`sed C collation and case folding preserve in-place backups: ${pattern}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/edit.txt", Buffer.from("a\nA\n1\n"));
+    assert.deepEqual(await run(createSedCommand(), ["-i.bak", `s/${pattern}/X/gI`, "/edit.txt"], "", fs, { LC_ALL: "C" }),
+      { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal(Buffer.from(await readFuseFile(fs, "/edit.txt")).toString(), "X\nX\n1\n");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/edit.txt.bak")).toString(), "a\nA\n1\n");
+  });
+}

@@ -230,6 +230,9 @@ function* tableCellContent(node: HtmlNode, loadImages: boolean, memoryBudget?: P
   if (node.nodeName === "#text") { yield (node as DefaultTreeAdapterMap["textNode"]).value; return; }
   if (hiddenTags.has(node.nodeName)) return;
   if (node.nodeName === "br") { yield "\n"; return; }
+  if (["b", "strong", "i", "em", "u", "s", "strike", "del", "ins", "small", "big", "sub", "sup", "code", "pre", "font", "mark", "h1", "h2", "h3", "h4", "h5", "h6"].includes(node.nodeName)) {
+    throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", `Formatting <${node.nodeName}> inside table cells is unsupported`);
+  }
   if ("tagName" in node && node.tagName === "img") {
     if (!loadImages) return;
     const image = readPngImage(node, undefined, memoryBudget);
@@ -470,6 +473,10 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
             const cells = children(row).filter((cell): cell is HtmlElement => "tagName" in cell && (cell.tagName === "td" || cell.tagName === "th"));
             const parsedRow: NonNullable<HtmlBlock["rows"]>[number] = { header: cells.some(cell => cell.tagName === "th"), cells: [] };
             for (const cell of cells) {
+              const rowspan = attribute(cell, "rowspan");
+              if (rowspan && rowspan !== "1") {
+                throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Table row spans are unsupported");
+              }
               const content: (string | PngImage)[] = [];
               let text = "";
               const flushText = () => {

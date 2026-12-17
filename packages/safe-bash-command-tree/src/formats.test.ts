@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseFile, setattrFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { toByteSource, type CommandContext } from "safe-bash-contracts";
+import { FsError, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createTreeCommand, type TreeCommandsOptions } from "./index.js";
 
 async function fixture() {
@@ -187,4 +187,26 @@ test("XML attributes encode Unicode under ASCII and preserve names without marku
   assert.ok([...result.bytes].every(byte => byte < 128));
   const utf8 = await run(["-Xi", "--charset=UTF-8", "--noreport", "work"], { fs });
   assert.ok(utf8.stdout.includes('name="café&amp;&quot;&lt;&gt;"'));
+});
+
+// tree 2.2.1 json_printfile/json_error place directory errors inside contents.
+test("JSON directory read errors are contents entries and preserve diagnostics", async () => {
+  const fs = await fixture();
+  const opendir = fs.opendir.bind(fs);
+  fs.opendir = async () => { throw new FsError("EACCES"); };
+  for (const flags of [["-Ji"], ["-J"], ["-Ji", "--du"], ["-Ji", "--prune"]]) {
+    const result = await run([...flags, "--noreport", "work"], { fs });
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stderr, 'tree: work: permission denied\n');
+    const entry = JSON.parse(result.stdout)[0];
+    assert.equal(entry.type, "directory");
+    assert.equal(entry.name, "work");
+    assert.equal(Object.hasOwn(entry, "error"), false);
+    assert.deepEqual(entry.contents, [{ error: 'permission denied' }]);
+  }
+  fs.opendir = opendir;
+  const result = await run(["-Ji", "--noreport", "work/sub/deep"], { fs });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  assert.deepEqual(JSON.parse(result.stdout), [{ type: "directory", name: "work/sub/deep" }]);
 });

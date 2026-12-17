@@ -200,8 +200,8 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
       if (flagAll || flagR) fields.push(kernelRelease);
       if (flagAll || flagV) fields.push(kernelVersion);
       if (flagAll || flagM) fields.push(machine);
-      if (flagP || (flagAll && processor !== "unknown")) fields.push(processor);
-      if (flagI || (flagAll && hardwarePlatform !== "unknown")) fields.push(hardwarePlatform);
+      if (flagAll ? processor !== "unknown" : flagP) fields.push(processor);
+      if (flagAll ? hardwarePlatform !== "unknown" : flagI) fields.push(hardwarePlatform);
       if (flagAll || flagO) fields.push(operatingSystem);
 
       await writeText(context.stdout, `${fields.join(" ")}\n`);

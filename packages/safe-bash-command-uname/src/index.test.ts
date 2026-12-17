@@ -48,3 +48,42 @@ test("uname flags and Sandbox VFS-ish/GNU output", async () => {
   );
   assert.equal((await runUname(["extra"])).exitCode, 1);
 });
+
+// GNU coreutils 9.7: --all omits unknown processor/platform values even when
+// their individual options are also present, regardless of option order.
+for (const args of [
+  ["-a"], ["-ap"], ["-ai"], ["-api"], ["-pia"],
+  ["-p", "-a", "-i"], ["-i", "-a", "-p"],
+  ["--all", "--processor", "--hardware-platform"],
+  ["--hardware-platform", "--processor", "--all"],
+]) {
+  test(`uname ${args.join(" ")} omits unknown processor and platform`, async () => {
+    assert.deepEqual(await runUname(args), {
+      exitCode: 0,
+      stdout: "Linux sandbox 6.6.0-sandbox-vfs #1 SMP Sandbox VFS-ish/GNU x86_64 GNU/Linux\n",
+      stderr: "",
+    });
+  });
+}
+
+test("uname explicit processor and platform preserve unknown without --all", async () => {
+  assert.deepEqual(await runUname(["-pi"]), {
+    exitCode: 0,
+    stdout: "unknown unknown\n",
+    stderr: "",
+  });
+});
+
+test("uname --all includes known processor and platform in field order", async () => {
+  for (const [processor, platform, fields] of [
+    ["custom-cpu", "custom-platform", "custom-cpu custom-platform "],
+    ["unknown", "custom-platform", "custom-platform "],
+    ["custom-cpu", "unknown", "custom-cpu "],
+  ] as const) {
+    assert.deepEqual(await runUname(["-api"], { UNAME_P: processor, UNAME_I: platform }), {
+      exitCode: 0,
+      stdout: `Linux sandbox 6.6.0-sandbox-vfs #1 SMP Sandbox VFS-ish/GNU x86_64 ${fields}GNU/Linux\n`,
+      stderr: "",
+    });
+  }
+});

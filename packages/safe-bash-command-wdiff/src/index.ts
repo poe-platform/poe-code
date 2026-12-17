@@ -7,12 +7,16 @@ import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 export interface WdiffLimits { readonly maxInputBytes: number; readonly maxMatrixCells: number }
 export interface WdiffCommandsOptions { readonly limits?: Partial<WdiffLimits>; readonly replace?: boolean }
 
-interface Word { text: string; space: string }
-async function words(bytes: Uint8Array, signal: AbortSignal): Promise<{ words: Word[]; trailing: string }> {
+interface Word { text: string; key: string; space: string }
+async function words(bytes: Uint8Array, signal: AbortSignal, ignoreCase: boolean): Promise<{ words: Word[]; trailing: string }> {
   // One code unit per byte keeps invalid UTF-8 and distinct byte words intact.
   let text = "";
+  let folded = "";
   for (let start = 0; start < bytes.length; start += 16384) {
-    text += String.fromCharCode(...bytes.subarray(start, start + 16384));
+    const chunk = bytes.subarray(start, start + 16384);
+    text += String.fromCharCode(...chunk);
+    // C-locale case folding must not reinterpret non-ASCII bytes as Unicode.
+    if (ignoreCase) folded += String.fromCharCode(...chunk.map(byte => byte >= 65 && byte <= 90 ? byte + 32 : byte));
     await yieldTurn(signal);
   }
   const isSpace = (offset: number): boolean => {
@@ -32,7 +36,7 @@ async function words(bytes: Uint8Array, signal: AbortSignal): Promise<{ words: W
       if (++offset % 16384 === 0) await yieldTurn(signal);
     }
     if (first === offset) return { words: result, trailing: space };
-    result.push({ space, text: text.slice(first, offset) });
+    result.push({ space, text: text.slice(first, offset), key: (ignoreCase ? folded : text).slice(first, offset) });
   }
   return { words: result, trailing: "" };
 }
@@ -49,10 +53,11 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         const hidden = new Set<string>();
         const markers: Record<string, string> = {};
         let printer = false; let less = false; let avoidWraps = false;
+        let ignoreCase = false;
         let terminal: boolean | undefined;
         let help = false; let optionsEnded = false; let error = "";
         const longOptions: Record<string, string> = {
-          "no-deleted": "1", "no-inserted": "2", "no-common": "3",
+          "ignore-case": "i", "no-deleted": "1", "no-inserted": "2", "no-common": "3",
           "start-delete": "w", "end-delete": "x", "start-insert": "y", "end-insert": "z",
           "avoid-wraps": "n", printer: "p", "less-mode": "l", terminal: "t", "auto-pager": "a", help: "h",
         };
@@ -83,6 +88,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
             }
             if (long && equals >= 0) { error = `option does not take an argument: ${arg}`; break; }
             if ("123".includes(flag)) hidden.add(flag);
+            else if (flag === "i") ignoreCase = true;
             else if (flag === "n") avoidWraps = true;
             else if (flag === "p") printer = true;
             else if (flag === "l") { printer = true; less = true; terminal ??= false; }
@@ -99,6 +105,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         if (help) {
           await writeBytes(context.stdout, new TextEncoder().encode(
             "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words.\n" +
+            "  -i, --ignore-case  Ignore ASCII letter case.\n" +
             "  -1, --no-deleted    -2, --no-inserted    -3, --no-common\n" +
             "  -w, --start-delete STR    -x, --end-delete STR\n" +
             "  -y, --start-insert STR    -z, --end-insert STR\n" +
@@ -135,7 +142,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         for (const name of operands) {
           const bytes = name === "-" ? await collectBytes(context.stdin, { signal: context.signal })
             : await readFuseFile(context.fs, resolvePath(context.cwd, name), { signal: context.signal, maxBytes: maxInputBytes });
-          inputs.push(await words(bytes, context.signal));
+          inputs.push(await words(bytes, context.signal, ignoreCase));
         }
         const old = inputs[0]!; const next = inputs[1]!;
         const a = old.words; const b = next.words;
@@ -146,7 +153,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         let operations = 0;
         for (let i = a.length - 1; i >= 0; i--) {
           for (let j = b.length - 1; j >= 0; j--) {
-            matrix[i * width + j] = a[i]!.text === b[j]!.text ? 1 + matrix[(i + 1) * width + j + 1]!
+            matrix[i * width + j] = a[i]!.key === b[j]!.key ? 1 + matrix[(i + 1) * width + j + 1]!
               : Math.max(matrix[(i + 1) * width + j]!, matrix[i * width + j + 1]!);
             if (++operations % 32768 === 0) await yieldTurn(context.signal);
           }
@@ -180,7 +187,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         let i = 0; let j = 0; let changed = false;
         while (i < a.length || j < b.length) {
           if (++operations % 16384 === 0) await yieldTurn(context.signal);
-          if (i < a.length && j < b.length && a[i]!.text === b[j]!.text) {
+          if (i < a.length && j < b.length && a[i]!.key === b[j]!.key) {
             if (!hidden.has("3")) {
               const word = hidden.has("2") && !hidden.has("1") ? a[i]! : b[j]!;
               output += word.space + word.text;
@@ -189,7 +196,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
           }
           changed = true;
           const removed: Word[] = []; const added: Word[] = [];
-          while ((i < a.length || j < b.length) && !(i < a.length && j < b.length && a[i]!.text === b[j]!.text)) {
+          while ((i < a.length || j < b.length) && !(i < a.length && j < b.length && a[i]!.key === b[j]!.key)) {
             if (++operations % 16384 === 0) await yieldTurn(context.signal);
             if (i < a.length && (j === b.length || matrix[(i + 1) * width + j]! >= matrix[i * width + j + 1]!)) removed.push(a[i++]!);
             else added.push(b[j++]!);

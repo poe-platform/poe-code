@@ -44,6 +44,41 @@ test.each([
   expect(await compare(old, next)).toMatchObject({ stdout, code });
 });
 
+// GNU wdiff 1.2.2 --ignore-case contract: compare words without ASCII case,
+// while retaining the spelling and whitespace from the second input.
+test.each(["-i", "--ignore-case"])("ignores case with %s", async flag => {
+  expect(await compare("The QUICK brown fox\n", "the quick BROWN FOX\n", {}, [flag, "old", "new"]))
+    .toMatchObject({ code: 0, stdout: "the quick BROWN FOX\n", stderr: "" });
+  expect(await compare("The OLD fox\n", "the NEW FOX\n", {}, ["old", flag, "new"]))
+    .toMatchObject({ code: 1, stdout: "the [-OLD-] {+NEW+} FOX\n", stderr: "" });
+});
+
+test("keeps case significant by default and honors the option terminator", async () => {
+  expect(await compare("WORD", "word"))
+    .toMatchObject({ code: 1, stdout: "[-WORD-]{+word+}", stderr: "" });
+  expect(await compare("WORD", "word", {}, ["--", "old", "new"]))
+    .toMatchObject({ code: 1, stdout: "[-WORD-]{+word+}", stderr: "" });
+  expect(await compare("WORD", "word", {}, ["--", "old", "new", "-i"]))
+    .toMatchObject({ code: 2, stdout: "" });
+  expect(await compare("WORD", "word", {}, ["-i", "--", "old", "new"]))
+    .toMatchObject({ code: 0, stdout: "word", stderr: "" });
+});
+
+test("combines ignore-case with output selection and stdin", async () => {
+  const stdin = async function* () { yield new TextEncoder().encode("The OLD fox\n"); };
+  expect(await compare("", "the NEW FOX\n", {}, ["-i1", "-", "new"], stdin()))
+    .toMatchObject({ code: 1, stdout: "the {+NEW+} FOX\n", stderr: "" });
+});
+
+test("ignore-case preserves non-ASCII bytes and embedded NUL", async () => {
+  const result = await compare(Uint8Array.of(65, 0, 0xc0), Uint8Array.of(97, 0, 0xe0), {}, ["-i", "old", "new"]);
+  expect(result).toMatchObject({ code: 1, stderr: "" });
+  expect(result.bytes).toEqual([91, 45, 65, 0, 192, 45, 93, 123, 43, 97, 0, 224, 43, 125]);
+  const unchanged = Uint8Array.of(97, 0, 0xff, 10);
+  expect(await compare(Uint8Array.of(65, 0, 0xff, 10), unchanged, {}, ["-i", "old", "new"]))
+    .toMatchObject({ code: 0, bytes: [...unchanged], stderr: "" });
+});
+
 test("consumes stdin as either operand", async () => {
   const source = async function* () { yield new TextEncoder().encode("a b"); };
   expect(await compare("", "a c", {}, ["-", "new"], source())).toMatchObject({ code: 1, stdout: "a [-b-] {+c+}" });
@@ -54,10 +89,11 @@ test("rejects two stdin operands", async () => {
   expect(await compare("", "", {}, ["-", "-"])).toMatchObject({ code: 2, stdout: "" });
 });
 
-test("bounds combined file and stdin bytes and matrix allocation", async () => {
-  await expect(compare("ab", "cd", { limits: { maxInputBytes: 3 } })).rejects.toThrow("input byte limit");
-  await expect(compare("a b", "a c", { limits: { maxMatrixCells: 8 } })).rejects.toThrow("matrix cell limit");
-  await expect(compare("ab", "", { limits: { maxInputBytes: 3 } }, ["old", "-"], (async function* () { yield Uint8Array.of(99, 100); })())).rejects.toThrow("input byte limit");
+test.each([false, true])("bounds input and matrix allocation with ignore-case %s", async ignoreCase => {
+  const flags = ignoreCase ? ["-i"] : [];
+  await expect(compare("ab", "cd", { limits: { maxInputBytes: 3 } }, [...flags, "old", "new"])).rejects.toThrow("input byte limit");
+  await expect(compare("a b", "a c", { limits: { maxMatrixCells: 8 } }, [...flags, "old", "new"])).rejects.toThrow("matrix cell limit");
+  await expect(compare("ab", "", { limits: { maxInputBytes: 3 } }, [...flags, "old", "-"], (async function* () { yield Uint8Array.of(99, 100); })())).rejects.toThrow("input byte limit");
 });
 
 test("stops matrix work on cancellation without output", async () => {

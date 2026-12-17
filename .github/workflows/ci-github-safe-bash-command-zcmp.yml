@@ -28,4 +28,4 @@ jobs:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-zcmp
-      publish: ${{ github.event_name == 'push' }}
+      publish: ${{ github.event_name != 'pull_request' }}

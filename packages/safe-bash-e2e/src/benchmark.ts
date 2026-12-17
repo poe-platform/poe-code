@@ -153,7 +153,13 @@ export class BenchmarkRecorder {
   ): Promise<ScenarioBenchmarkMetrics> {
     const category = options.category ?? "general";
     const warmup = options.warmup ?? 2;
-    const iterations = Math.max(1, options.iterations ?? 5);
+    const iterations = options.iterations ?? 5;
+    if (!Number.isSafeInteger(iterations) || iterations < 1) {
+      throw new RangeError("iterations must be a positive integer");
+    }
+    if (!Number.isSafeInteger(warmup) || warmup < 0) {
+      throw new RangeError("warmup must be a nonnegative integer");
+    }
 
     for (let i = 0; i < warmup; i++) {
       await fn(-1 - i);

@@ -70,9 +70,10 @@ async function main(): Promise<void> {
       ? Number(args[warmupIdx + 1])
       : 2;
 
+  assert.ok(Number.isSafeInteger(iterations) && iterations >= 1, "iterations must be a positive integer");
+  assert.ok(Number.isSafeInteger(warmup) && warmup >= 0, "warmup must be a nonnegative integer");
+
   if (args.includes("--linux-commands")) {
-    assert.ok(Number.isSafeInteger(iterations) && iterations >= 1, "iterations must be a positive integer");
-    assert.ok(Number.isSafeInteger(warmup) && warmup >= 0, "warmup must be a nonnegative integer");
     const text = "alpha\nbeta\nbeta\n".repeat(256);
     const ts = await SafeBashE2EHarness.create({ env: linuxEnv, backend: "typescript" });
     const rust = new RustWasmBash({ env: linuxEnv, cwd: "/workspace", forceNative: true });

@@ -41,7 +41,7 @@ Each invocation gets a fresh interpreter and gem state. Files persist in the cal
 
 ## Runtime boundaries
 
-The adapter runs on Node and Bun. Selected gems supplement Ruby's bundled standard/default libraries; there is no gem installer or guest network access. WASI does not supply fork, subprocesses, sockets, or arbitrary native extensions. Bundled runtime and gem files are read-only.
+The adapter runs on Node and Bun. Selected gems supplement Ruby's bundled standard/default libraries; there is no gem installer or guest network access. Host process creation and Ruby subprocess execution are intentionally unsupported: `system`, `spawn`, backticks, `exec`, `IO.popen`, and `fork` raise `NotImplementedError`. Run other commands in the surrounding Safe Bash script and exchange data through pipes or virtual files. There is no fallback to the host shell. WASI also does not supply sockets or arbitrary native extensions. Bundled runtime and gem files are read-only.
 
 Default limits include 256 MiB guest linear memory, 32 MiB arguments plus gem payloads, 1 MiB combined output, 64 MiB input/file transfers and per-file size, 1,000,000 WASI calls, 128 descriptors, and 10,000 directory entries. `timeoutMs` is optional. Memory must be a multiple of 64 KiB; it does not include all host/worker allocations. Cancellation interrupts CPU loops and closes the worker and cooperative resources.
 

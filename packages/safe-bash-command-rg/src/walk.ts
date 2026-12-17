@@ -1,4 +1,5 @@
 import { pathText, pathBytes, canonicalPath } from "./paths.js";
+import { readFuseTree, resolveFusePath, type FuseTreeNode } from "@poe-code/safe-fs/runtime-core";
 import { compareBytes, bytesFrom } from "safe-bash-byte-engine";
 import { BytePath, readFuseFile, readFuseDirectory, statFusePath } from "@poe-code/safe-fs/core";
 import { assertCommandRequirements, dirname, FsError, isPathWithin, relativePath, resolvePath, type CommandContext, type DirectoryEntry } from "safe-bash-contracts";
@@ -278,19 +279,32 @@ export class Walker {
     if (include !== undefined) return include;
     return this.args.hidden || !name.startsWith(".");
   }
-  private async walkDirectory(path: string, label: string, depth: number, ancestors: Map<string, string>, rules: readonly IgnoreRule[], repository: boolean, onTarget: (target: FileTarget) => boolean | Promise<boolean>): Promise<boolean> {
+  private async walkDirectory(path: string, label: string, depth: number, ancestors: Map<string, string>, rules: readonly IgnoreRule[], repository: boolean, onTarget: (target: FileTarget) => boolean | Promise<boolean>, tree?: FuseTreeNode): Promise<boolean> {
     if (depth >= this.args.maxDepth) return true;
     await assertPathRequirements(this.context, searchRequirements, ["directory"], [path]);
-    const canonical = await canonicalPath(this.context.fs, path, this.context.signal);
+    const canonical = tree && !tree.fallback ? path : await canonicalPath(this.context.fs, path, this.context.signal);
     if (ancestors.has(canonical)) { await this.report(new SearchError(`File system loop found: ${label} points to an ancestor ${ancestors.get(canonical)}`)); return true; }
     ancestors.set(canonical, label || ".");
     try {
     let localRules: IgnoreRule[] | undefined;
     let localRepository = repository;
     const maxEntries = this.limits.maxFiles - this.limits.files;
-    let entries: DirectoryEntry[];
+    let entries: (DirectoryEntry & { observed?: FuseTreeNode })[];
       try {
-        entries = (await readFuseDirectory(this.context.fs, new BytePath(pathBytes(path)), { signal: this.context.signal,
+        let observed = tree?.fallback ? undefined : tree;
+        if (!tree && !this.args.follow && canonical === path && this.context.fs.scanTree) {
+          const retained = await resolveFusePath(this.context.fs, new BytePath(pathBytes(path)), { signal: this.context.signal });
+          try {
+            observed = await readFuseTree(this.context.fs, retained.ino, new BytePath(pathBytes(path)), this.args.maxDepth - depth, {
+              signal: this.context.signal,
+              stat: Number.isFinite(this.args.maxFileSize) || this.args.sort !== "none" && this.args.sort !== "path",
+              maxDirectoryEntries: maxEntries,
+            });
+          } finally { await retained.forget(); }
+        }
+        entries = observed ? observed.children.map(node => ({ type: node.type,
+          name: pathText(node.name), observed: node,
+        })) : (await readFuseDirectory(this.context.fs, new BytePath(pathBytes(path)), { signal: this.context.signal,
           ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) })).map(entry => ({ ...entry, name: pathText(entry.name) }));
       } catch (error) {
         this.context.signal.throwIfAborted();
@@ -313,7 +327,7 @@ export class Walker {
           await this.limits.tick();
           const child = resolvePath(path, entry.name);
           await assertPathRequirements(this.context, searchRequirements, ["metadata"], [child]);
-          const stat = await statFusePath(this.context.fs, new BytePath(pathBytes(child)), { signal: this.context.signal, followFinal: entry.type !== "symlink" || this.args.follow });
+          const stat = entry.observed?.attr ?? await statFusePath(this.context.fs, new BytePath(pathBytes(child)), { signal: this.context.signal, followFinal: entry.type !== "symlink" || this.args.follow });
           const time = stat[field];
           if (time === undefined) throw new SearchError(`${this.args.sort} time is unavailable: ${child}`);
           times.set(entry, time);
@@ -372,11 +386,11 @@ export class Walker {
           : await this.accepted(child, entryName, isDir, candidateRules);
         if (!accepted) continue;
         if (isDir) {
-          if (!await this.walkDirectory(child, display, depth + 1, ancestors, localRules, localRepository, onTarget)) return false;
+          if (!await this.walkDirectory(child, display, depth + 1, ancestors, localRules, localRepository, onTarget, entry.observed)) return false;
         } else if (type === "file") {
           if (Number.isFinite(this.args.maxFileSize)) {
             await assertPathRequirements(this.context, searchRequirements, ["metadata"], [child]);
-            if ((await statFusePath(this.context.fs, new BytePath(pathBytes(child)), { signal: this.context.signal })).size > this.args.maxFileSize) continue;
+            if ((entry.observed?.attr ?? await statFusePath(this.context.fs, new BytePath(pathBytes(child)), { signal: this.context.signal })).size > this.args.maxFileSize) continue;
           }
           const res = onTarget({ path: child, label: display, explicit: false, recursive: true });
           if (res instanceof Promise ? !(await res) : !res) return false;

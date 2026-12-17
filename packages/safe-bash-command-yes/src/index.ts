@@ -49,15 +49,7 @@ function select(context: CommandContext): Selection {
 }
 
 export function createYesCommand(options: YesCommandOptions = {}): CommandDefinition {
-  if (options === null || typeof options !== "object" || Array.isArray(options)) throw new TypeError("Yes options must be an object");
-  const { maxRecordBytes = Infinity, chunkBytes = 16384 } = options;
-  for (const [name, value] of Object.entries({ maxRecordBytes, chunkBytes })) {
-    if (typeof value !== "number") throw new TypeError(`Yes ${name} must be a number`);
-    if (name === "maxRecordBytes" && value === Infinity) continue;
-    if (!Number.isSafeInteger(value) || value < 1 || name === "chunkBytes" && value > 16 * 1024 * 1024) {
-      throw new RangeError(`Yes ${name} must be a positive safe integer${name === "chunkBytes" ? " up to 16777216" : " or Infinity"}`);
-    }
-  }
+  const { maxRecordBytes, chunkBytes } = settings(options);
   const def = Object.freeze({
     name: "yes",
     runtimeIdentity: commandRuntimeIdentity,
@@ -166,11 +158,13 @@ export interface YesLimits {
 }
 
 export function settings(options: YesCommandsOptions = {}): YesLimits {
-  const maxRecordBytes = options.maxRecordBytes ?? Infinity;
-  const chunkBytes = options.chunkBytes ?? 16 * 1024;
-  for (const [name, val] of [["maxRecordBytes", maxRecordBytes], ["chunkBytes", chunkBytes]] as const) {
-    if (val !== Infinity && (!Number.isSafeInteger(val) || val < 1)) {
-      throw new RangeError(`${name} must be a positive safe integer or Infinity`);
+  if (options === null || typeof options !== "object" || Array.isArray(options)) throw new TypeError("Yes options must be an object");
+  const { maxRecordBytes = Infinity, chunkBytes = 16384 } = options;
+  for (const [name, value] of Object.entries({ maxRecordBytes, chunkBytes })) {
+    if (typeof value !== "number") throw new TypeError(`Yes ${name} must be a number`);
+    if (name === "maxRecordBytes" && value === Infinity) continue;
+    if (!Number.isSafeInteger(value) || value < 1 || name === "chunkBytes" && value > 16 * 1024 * 1024) {
+      throw new RangeError(`Yes ${name} must be a positive safe integer${name === "chunkBytes" ? " up to 16777216" : " or Infinity"}`);
     }
   }
   return { maxRecordBytes, chunkBytes };

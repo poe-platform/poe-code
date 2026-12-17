@@ -18,6 +18,26 @@ test("yes settings disable the record ceiling unless configured", () => {
   assert.equal(settings().chunkBytes, 16384);
 });
 
+test("yes settings and command construction reject the same invalid limits", () => {
+  for (const options of [
+    { chunkBytes: Infinity }, { chunkBytes: 16777217 },
+    { chunkBytes: null }, { maxRecordBytes: null },
+  ]) {
+    const input = options as unknown as Parameters<typeof settings>[0];
+    const error = options.chunkBytes === null || options.maxRecordBytes === null ? TypeError : RangeError;
+    assert.throws(() => createYesCommand(input), error);
+    assert.throws(() => settings(input), error);
+  }
+});
+
+test("yes settings preserve supported limit boundaries", () => {
+  for (const chunkBytes of [1, 16384, 16777216]) {
+    const options = { chunkBytes, maxRecordBytes: Infinity };
+    assert.deepEqual(settings(options), options);
+    assert.doesNotThrow(() => createYesCommand(settings(options)));
+  }
+});
+
 
 test("yes yields through the host checkpoint between chunks and propagates cancellation", async () => {
   const controller = new AbortController();

@@ -3,6 +3,7 @@ import { InputByteBudget, collectBytes, writeBytes } from "safe-bash-contracts/i
 import { resolvePath } from "safe-bash-contracts/path";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import packageMetadata from "../package.json" with { type: "json" };
 
 export interface WdiffLimits { readonly maxInputBytes: number; readonly maxMatrixCells: number }
 export interface WdiffCommandsOptions { readonly limits?: Partial<WdiffLimits>; readonly replace?: boolean }
@@ -53,15 +54,16 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         const hidden = new Set<string>();
         const markers: Record<string, string> = {};
         let diffInput = false; let printer = false; let less = false; let avoidWraps = false;
-        let ignoreCase = false;
+        let ignoreCase = false; let statistics = false;
         let terminal: boolean | undefined;
-        let help = false; let optionsEnded = false; let error = "";
+        let information = ""; let optionsEnded = false; let error = "";
         const longOptions: Record<string, string> = {
-          "diff-input": "d", "ignore-case": "i", "no-deleted": "1", "no-inserted": "2", "no-common": "3",
+          "diff-input": "d", statistics: "s", "ignore-case": "i", "no-deleted": "1", "no-inserted": "2", "no-common": "3",
           "start-delete": "w", "end-delete": "x", "start-insert": "y", "end-insert": "z",
-          "avoid-wraps": "n", printer: "p", "less-mode": "l", terminal: "t", "auto-pager": "a", help: "h",
+          "avoid-wraps": "n", printer: "p", "less-mode": "l", terminal: "t", "auto-pager": "a",
+          help: "h", version: "v", copyright: "C",
         };
-        for (let index = 0; index < args.length; index++) {
+        for (let index = 0; index < args.length && !information && !error; index++) {
           const arg = args[index]!;
           if (optionsEnded || arg === "-" || !arg.startsWith("-")) { operands.push(arg); continue; }
           if (arg === "--") { optionsEnded = true; continue; }
@@ -90,29 +92,36 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
             if ("123".includes(flag)) hidden.add(flag);
             else if (flag === "i") ignoreCase = true;
             else if (flag === "d") diffInput = true;
+            else if (flag === "s") statistics = true;
             else if (flag === "n") avoidWraps = true;
             else if (flag === "p") printer = true;
             else if (flag === "l") { printer = true; less = true; terminal ??= false; }
             else if (flag === "t" || flag === "K") terminal ??= true;
-            else if (flag === "h") help = true;
+            else if (flag === "h" || flag === "v" || flag === "C") { information = flag; break; }
             // Command output is a stream, so auto-pager never launches a host process.
-            else if (flag !== "a") error = `unrecognized option: ${arg}`;
+            else if (flag !== "a") { error = `unrecognized option: ${arg}`; break; }
           }
         }
         if (error) {
           await writeBytes(context.stderr, new TextEncoder().encode(`wdiff: ${error}\n`), context.signal);
           return { exitCode: 2 };
         }
-        if (help) {
+        if (information) {
           await writeBytes(context.stdout, new TextEncoder().encode(
+            information === "v" ? `wdiff (Safe Bash) ${packageMetadata.version}\n` :
+            information === "C" ? "Copyright (c) 2026 Poe Platform\nMIT License.\n" :
             "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words.\n" +
             "  -i, --ignore-case  Ignore ASCII letter case.\n" +
+            "  -s, --statistics  Report word counts and percentages.\n" +
             "  -d, --diff-input [FILE]    read a unified diff (default: stdin)\n" +
             "  -1, --no-deleted    -2, --no-inserted    -3, --no-common\n" +
             "  -w, --start-delete STR    -x, --end-delete STR\n" +
             "  -y, --start-insert STR    -z, --end-insert STR\n" +
             "  -n, --avoid-wraps    -p, --printer    -l, --less-mode\n" +
-            "  -t, --terminal (-K)    -a, --auto-pager (streamed output)\n"), context.signal);
+            "  -t, --terminal (-K)    -a, --auto-pager (streamed output)\n" +
+            "  -h, --help         Display this help and exit.\n" +
+            "  -v, --version      Display the program version and exit.\n" +
+            "  -C, --copyright    Display copyright and exit.\n"), context.signal);
           return { exitCode: 0 };
         }
         // No host termcap database is available in the portable command runtime.
@@ -208,6 +217,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
           output += end + termEnd;
         };
         let i = 0; let j = 0; let changed = false;
+        let changedLeft = 0; let changedRight = 0;
         while (i < a.length || j < b.length) {
           if (++operations % 16384 === 0) await yieldTurn(context.signal);
           if (i < a.length && j < b.length && a[i]!.key === b[j]!.key) {
@@ -224,6 +234,10 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
             if (i < a.length && (j === b.length || matrix[(i + 1) * width + j]! >= matrix[i * width + j + 1]!)) removed.push(a[i++]!);
             else added.push(b[j++]!);
           }
+          if (removed.length && added.length) {
+            changedLeft += removed.length;
+            changedRight += added.length;
+          }
           if (hidden.has("3") ? !(hidden.has("1") && hidden.has("2")) : hidden.has("1") && hidden.has("2")) output += separator;
           if (!hidden.has("1")) await appendChange(removed, true);
           if (!hidden.has("2")) await appendChange(added, false);
@@ -238,6 +252,24 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
           if (++operations % 16384 === 0) await yieldTurn(context.signal);
         }
         await writeBytes(context.stdout, outputBytes, context.signal);
+        if (statistics) {
+          const common = matrix[0]!;
+          for (const [side, total, changedWords, label] of [
+            [0, a.length, changedLeft, "deleted"], [1, b.length, changedRight, "inserted"],
+          ] as const) {
+            const name = diffInput || operands[side] === "-" ? "(null)" : operands[side]!;
+            let summary = `${name}: ${total} ${total === 1 ? "word" : "words"}`;
+            if (total) {
+              for (const [count, category] of [[common, "common"], [total - common - changedWords, label], [changedWords, "changed"]] as const) {
+                const percent = count * 100 / total;
+                // GNU printf rounds exact halves to the nearest even integer.
+                const rounded = percent % 1 === 0.5 ? 2 * Math.round(percent / 2) : Math.round(percent);
+                summary += `  ${count} ${rounded}% ${category}`;
+              }
+            }
+            await writeBytes(context.stdout, new TextEncoder().encode(summary + "\n"), context.signal);
+          }
+        }
         return { exitCode: changed ? 1 : 0 };
       });
     },

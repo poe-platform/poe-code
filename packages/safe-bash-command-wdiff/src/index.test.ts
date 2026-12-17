@@ -232,3 +232,59 @@ test("diff input composes with case-insensitive comparison", async () => {
   expect(await compare("-Old\n+OLD\n", "", {}, ["-di", "old"]))
     .toMatchObject({ code: 0, stdout: "OLD\n", stderr: "" });
 });
+
+// Recorded with GNU wdiff 1.2.2 (Debian 1.2.2-5), LC_ALL=C.
+const replacementStatistics = "old: 3 words  2 67% common  0 0% deleted  1 33% changed\n" +
+  "new: 3 words  2 67% common  0 0% inserted  1 33% changed\n";
+
+test.each(["-s", "--statistics"])("appends word statistics with %s", async flag => {
+  expect(await compare("a old z\n", "a new z\n", {}, [flag, "old", "new"]))
+    .toMatchObject({ code: 1, stdout: "a [-old-] {+new+} z\n" + replacementStatistics, stderr: "" });
+});
+
+test("statistics do not add a newline to the compared text", async () => {
+  expect(await compare("a old z", "a new z", {}, ["-s", "old", "new"]))
+    .toMatchObject({ code: 1, stdout: "a [-old-] {+new+} z" + replacementStatistics, stderr: "" });
+});
+
+test("statistics separate replacements from isolated insertions and deletions", async () => {
+  expect(await compare("drop a old z\n", "a new extra z add\n", {}, ["-s123", "old", "new"]))
+    .toMatchObject({ code: 1, stderr: "", stdout:
+      "old: 4 words  2 50% common  1 25% deleted  1 25% changed\n" +
+      "new: 5 words  2 40% common  1 20% inserted  2 40% changed\n" });
+});
+
+test.each([
+  ["", "", 0, "old: 0 words\nnew: 0 words\n"],
+  ["", "one", 1, "old: 0 words\nnew: 1 word  0 0% common  1 100% inserted  0 0% changed\n"],
+  ["one", "", 1, "old: 1 word  0 0% common  1 100% deleted  0 0% changed\nnew: 0 words\n"],
+  ["one", "one", 0, "old: 1 word  1 100% common  0 0% deleted  0 0% changed\nnew: 1 word  1 100% common  0 0% inserted  0 0% changed\n"],
+  ["a b c d e f g h", "a", 1, "old: 8 words  1 12% common  7 88% deleted  0 0% changed\nnew: 1 word  1 100% common  0 0% inserted  0 0% changed\n"],
+])("reports empty, singular, equal and rounded counts: %j to %j", async (old, next, code, stdout) => {
+  expect(await compare(old, next, {}, ["-s123", "old", "new"]))
+    .toMatchObject({ code, stdout, stderr: "" });
+});
+
+test("statistics honor case folding and stdin labels", async () => {
+  const stdin = (async function* () { yield new TextEncoder().encode("ONE\n"); })();
+  expect(await compare("", "one\n", {}, ["-is123", "-", "new"], stdin))
+    .toMatchObject({ code: 0, stderr: "", stdout:
+      "(null): 1 word  1 100% common  0 0% deleted  0 0% changed\n" +
+      "new: 1 word  1 100% common  0 0% inserted  0 0% changed\n" });
+});
+
+test("statistics compose with unified diff input", async () => {
+  expect(await compare("-a\n+b\n", "", {}, ["-ds123", "old"]))
+    .toMatchObject({ code: 1, stderr: "", stdout:
+      "(null): 1 word  0 0% common  0 0% deleted  1 100% changed\n" +
+      "(null): 1 word  0 0% common  0 0% inserted  1 100% changed\n" });
+});
+
+test("statistics retain resource limits and reject option values", async () => {
+  await expect(compare("ab", "cd", { limits: { maxInputBytes: 3 } }, ["-s", "old", "new"]))
+    .rejects.toThrow("input byte limit");
+  await expect(compare("a b", "a c", { limits: { maxMatrixCells: 8 } }, ["-s123", "old", "new"]))
+    .rejects.toThrow("matrix cell limit");
+  expect(await compare("a", "b", {}, ["--statistics=yes", "old", "new"]))
+    .toMatchObject({ code: 2, stdout: "", stderr: "wdiff: option does not take an argument: --statistics=yes\n" });
+});

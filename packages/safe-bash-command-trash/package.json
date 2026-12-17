@@ -21,9 +21,9 @@
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "lint": "eslint src && npm run typecheck",
-    "test": "node --import tsx --test src/*.test.ts",
-    "test:unit": "node --import tsx --test src/*.test.ts"
+    "lint": "cargo clippy --all-targets --locked -- -D warnings && eslint src && npm run typecheck",
+    "test": "cargo test --locked --tests && node --import tsx --test src/*.test.ts",
+    "test:unit": "cargo test --locked --tests && node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz"

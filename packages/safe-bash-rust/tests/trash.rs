@@ -483,7 +483,7 @@ fn ordinary_removal_is_separate_from_explicit_trash() {
             .unwrap(),
             b"saved"
         );
-        assert!(result.stdout.contains("item\t2026-11-25"));
+        assert_eq!(result.stdout, "2026-11-25 00:00:00 /a\n");
         assert_eq!(shell.exec("trash-restore item").unwrap().exit_code, 0);
         assert_eq!(
             run_fuse_future(read_fuse_file(
@@ -503,7 +503,7 @@ fn ordinary_removal_is_separate_from_explicit_trash() {
         );
         let result = shell.exec("rm /denied && trash-list").unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        assert!(result.stdout.contains("item\t2026-11-25"));
+        assert_eq!(result.stdout, "2026-11-25 00:00:00 /a\n");
         assert_eq!(fs.calls.lock().unwrap().len(), 2);
         assert_eq!(shell.exec("trash-restore item").unwrap().exit_code, 0);
         assert_eq!(
@@ -516,4 +516,33 @@ fn ordinary_removal_is_separate_from_explicit_trash() {
             b"saved"
         );
     }
+}
+
+#[test]
+fn trash_put_dispatch_rejects_options_without_touching_the_provider() {
+    let fs = Arc::new(Trash {
+        inner: MemoryVfs::new().fuse(),
+        calls: Mutex::new(vec![]),
+        plain: true,
+    });
+    let mut shell = Shell::new(fs.clone(), ShellOptions::default());
+    for script in [
+        "trash-put --help",
+        "trash-put file -h",
+        "trash-put file --version",
+    ] {
+        let result = shell.exec(script).unwrap();
+        assert_eq!(result.exit_code, 0, "{script}: {}", result.stderr);
+        assert!(!result.stdout.is_empty());
+        assert!(fs.calls.lock().unwrap().is_empty());
+    }
+    for script in ["trash-put file --bad", "trash-put --help --bad"] {
+        let result = shell.exec(script).unwrap();
+        assert_ne!(result.exit_code, 0, "{script}");
+        assert_eq!(result.stderr, "trash-put: unrecognized option '--bad'\n");
+        assert!(fs.calls.lock().unwrap().is_empty());
+    }
+    let result = shell.exec("trash-put -- --help").unwrap();
+    assert_ne!(result.exit_code, 0);
+    assert_eq!(*fs.calls.lock().unwrap(), ["/--help"]);
 }

@@ -18,19 +18,46 @@ pub fn run(
     if command == "trash-restore" {
         return restore_candidates(args, cwd, read_selection, list, restore);
     }
-    let args = args.strip_prefix(&["--".into()]).unwrap_or(args);
     match command {
         "trash-put" => {
-            if args.is_empty() {
+            let end = args
+                .iter()
+                .position(|arg| arg == "--")
+                .unwrap_or(args.len());
+            let mut information = None;
+            for arg in &args[..end] {
+                match arg.as_str() {
+                    "--help" | "-h" => {
+                        information = Some(
+                            "Usage: trash-put [OPTION]... PATH...\n  -h, --help  show help and exit\n  --version   show implementation information\n  --          treat remaining arguments as paths\n",
+                        )
+                    }
+                    "--version" => information = Some("trash-put (safe-bash)\n"),
+                    "-" => {}
+                    _ if arg.starts_with('-') => {
+                        return Err(format!("unrecognized option '{arg}'"));
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(output) = information {
+                return Ok(output.into());
+            }
+            let count = args.len() - usize::from(end < args.len());
+            if count == 0 {
                 return Err("missing operand".into());
             }
-            if args.len() > 10_000 {
+            if count > 10_000 {
                 return Err("too many operands".into());
             }
-            for arg in args {
-                if arg.is_empty() || arg.contains('\0') {
-                    return Err("invalid path".into());
-                }
+            let operands = args[..end].iter().chain(args[end..].iter().skip(1));
+            if operands
+                .clone()
+                .any(|arg| arg.is_empty() || arg.contains('\0'))
+            {
+                return Err("invalid path".into());
+            }
+            for arg in operands {
                 let path = if arg.starts_with('/') {
                     arg.clone()
                 } else {
@@ -40,7 +67,7 @@ pub fn run(
             }
             Ok(String::new())
         }
-        "trash-list" if args.is_empty() => {
+        "trash-list" if args.is_empty() || args == ["--"] => {
             let mut output = String::new();
             for item in list(cwd)? {
                 output.push_str(&format!(

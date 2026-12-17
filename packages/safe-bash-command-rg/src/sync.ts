@@ -141,6 +141,7 @@ export function evalSyncRg(
     } else {
       // Rust regex escapes must be parsed by the bounded search engine.
       if (pat.includes("\\")) return undefined;
+      if (pat.includes("--") || pat.includes("~~") || pat.includes("&&") || /\[[^\]]*\[/u.test(pat)) return undefined;
       if (!/^[a-zA-Z0-9_ :;,=.+*?^$\-[\]()|/{}\\]+$/u.test(pat) || /\([^)]*[+*][^)]*\)[+*?]/u.test(pat)) return undefined;
       rawSources.push(pat);
     }

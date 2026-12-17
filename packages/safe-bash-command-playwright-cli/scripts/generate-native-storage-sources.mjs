@@ -21,12 +21,12 @@ export function renderNativeStorageSources(text) {
     });
     assert.ok(!emitted.diagnostics?.some(diagnostic => diagnostic.category === ts.DiagnosticCategory.Error), 'native storage source emission failed');
     const javascript = ts.createSourceFile(name + '.js', emitted.outputText, ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS);
-    // TypeScript may prepend a script directive outside the callback itself.
-    const statements = javascript.statements.filter(node => !ts.isExpressionStatement(node)
-      || !ts.isStringLiteral(node.expression) || node.expression.text !== 'use strict');
-    assert.equal(statements.length, 1, 'native storage realm must contain one self-contained declaration');
-    assert.ok(ts.isFunctionDeclaration(statements[0]) && statements[0].name?.text === name, 'native storage source identity changed');
-    output.push('export const ' + name + 'Source = ' + JSON.stringify(statements[0].getText(javascript)) + ';');
+    const functions = javascript.statements.filter(ts.isFunctionDeclaration);
+    assert.equal(functions.length, 1, 'native storage realm must contain one self-contained declaration');
+    assert.ok(javascript.statements.every(node => node === functions[0] || ts.isExpressionStatement(node)
+      && ts.isStringLiteral(node.expression) && node.expression.text === 'use strict'), 'unexpected native storage statement');
+    assert.equal(functions[0].name?.text, name, 'native storage source identity changed');
+    output.push('export const ' + name + 'Source = ' + JSON.stringify(functions[0].getText(javascript)) + ';');
   }
   return output.join('\n') + '\n';
 }

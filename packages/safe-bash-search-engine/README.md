@@ -33,4 +33,6 @@ Use the [grep](../safe-bash-command-grep/README.md) and [rg](../safe-bash-comman
 
 Matching profiles and resource limits belong to the selected command. Shared matching does not imply every native grep or ripgrep flag is implemented.
 
+For `rg`, `\d`, `\s`, and `\w` use Unicode character properties. Rust bracket unions, intersections (`&&`), differences (`--`), and symmetric differences (`~~`) compose with scoped `i`, `m`, `s`, `R`, `U`, `u`, and `x` flags. Disabling `u` selects byte matching and ASCII classes. Nested classes and set operations share a limit of 256 per pattern.
+
 See [regex matching](../safe-bash-regex-engine/README.md) for pattern behavior.

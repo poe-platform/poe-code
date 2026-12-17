@@ -38,7 +38,9 @@ export type PreparedErgonomicRegex =
 type ClassItem =
   | { readonly kind: "char"; readonly cp: number }
   | { readonly kind: "range"; readonly lo: number; readonly hi: number }
-  | { readonly kind: "shorthand"; readonly id: "d" | "D" | "w" | "W" | "s" | "S" }
+  | { readonly kind: "nested"; readonly node: Extract<AstNode, { type: "class" }> }
+  | { readonly kind: "set"; readonly op: "&&" | "--" | "~~"; readonly left: Extract<AstNode, { type: "class" }>; readonly right: Extract<AstNode, { type: "class" }> }
+  | { readonly kind: "shorthand"; readonly unicode: boolean; readonly id: "d" | "D" | "w" | "W" | "s" | "S" }
   | { readonly kind: "unicode"; readonly matcher: RegExp; readonly negated: boolean }
   | { readonly kind: "posix"; readonly name: string; readonly unicode: boolean };
 
@@ -50,10 +52,10 @@ type AstNode =
   | { readonly type: "reset" }
   | { readonly type: "backref"; readonly index: number; readonly insensitive: boolean }
   | { readonly type: "look"; readonly child: AstNode; readonly negative: boolean; readonly behind: number | undefined }
-  | { readonly type: "literal"; readonly cp: number; readonly insensitive: boolean }
-  | { readonly type: "dot"; readonly dotall: boolean; readonly nullData: boolean }
-  | { readonly type: "class"; readonly negated: boolean; readonly items: readonly ClassItem[]; readonly insensitive: boolean; readonly multiline: boolean }
-  | { readonly type: "assert"; readonly multiline?: boolean | undefined; readonly kind: "bol" | "eol" | "wb" | "nwb" | "bow" | "eow" }
+  | { readonly type: "literal"; readonly unicode?: boolean; readonly cp: number; readonly insensitive: boolean }
+  | { readonly type: "dot"; readonly unicode?: boolean; readonly crlf?: boolean; readonly dotall: boolean; readonly nullData: boolean }
+  | { readonly type: "class"; readonly unicode?: boolean; readonly negated: boolean; readonly items: readonly ClassItem[]; readonly insensitive: boolean; readonly multiline: boolean }
+  | { readonly type: "assert"; readonly unicode?: boolean | undefined; readonly crlf?: boolean | undefined; readonly multiline?: boolean | undefined; readonly kind: "bol" | "eol" | "wb" | "nwb" | "bow" | "eow" }
   | { readonly type: "seq"; readonly children: readonly AstNode[] }
   | { readonly type: "alt"; readonly branches: readonly AstNode[] }
   | { readonly type: "capture"; readonly child: AstNode; readonly index: number }
@@ -77,9 +79,9 @@ function foldAsciiCp(cp: number): number {
   return cp >= 65 && cp <= 90 ? cp + 32 : cp;
 }
 
-function foldCp(cp: number): number {
+function foldCp(cp: number, unicode = true): number {
   // Keep ASCII and the decoder's invalid-byte sentinel on the fast path.
-  return cp < 128 ? foldAsciiCp(cp) : simpleCaseFold(String.fromCodePoint(cp)).codePointAt(0)!;
+  return cp < 128 || !unicode ? foldAsciiCp(cp) : simpleCaseFold(String.fromCodePoint(cp)).codePointAt(0)!;
 }
 
 function matchPosixClass(name: string, cp: number, insensitive: boolean, unicode: boolean): boolean {
@@ -117,29 +119,28 @@ function matchPosixClass(name: string, cp: number, insensitive: boolean, unicode
 
 function matchShorthand(id: "d" | "D" | "w" | "W" | "s" | "S", cp: number, unicodeWord: boolean): boolean {
   switch (id) {
-    case "d": return cp >= 48 && cp <= 57;
-    case "D": return !(cp >= 48 && cp <= 57);
+    case "d": return cp < 128 || !unicodeWord ? cp >= 48 && cp <= 57 : /\p{Nd}/u.test(String.fromCodePoint(cp));
+    case "D": return !matchShorthand("d", cp, unicodeWord);
     case "w": return isWordCp(cp, unicodeWord);
     case "W": return !isWordCp(cp, unicodeWord);
-    case "s": return isAsciiSpaceCp(cp);
-    case "S": return !isAsciiSpaceCp(cp);
+    case "s": return cp < 128 || !unicodeWord ? isAsciiSpaceCp(cp) : /\p{White_Space}/u.test(String.fromCodePoint(cp));
+    case "S": return !matchShorthand("s", cp, unicodeWord);
   }
 }
 
 function evalClassNode(
   node: Extract<AstNode, { type: "class" }>,
   cp: number,
-  unicodeWord: boolean,
 ): boolean {
   if (!node.multiline && cp === 10 && node.negated) {
     return false;
   }
-  const target = node.insensitive ? foldCp(cp) : cp;
+  const target = node.insensitive ? foldCp(cp, node.unicode) : cp;
   let matched = false;
   for (let i = 0; i < node.items.length; i++) {
     const item = node.items[i]!;
     if (item.kind === "char") {
-      const icp = node.insensitive ? foldCp(item.cp) : item.cp;
+      const icp = node.insensitive ? foldCp(item.cp, node.unicode) : item.cp;
       if (target === icp) {
         matched = true;
         break;
@@ -151,7 +152,7 @@ function evalClassNode(
         const upperCp = upper.codePointAt(0)!;
         if ((cp >= item.lo && cp <= item.hi)
           || (target >= item.lo && target <= item.hi)
-          || (upper.length === String.fromCodePoint(upperCp).length && foldCp(upperCp) === target
+          || (upper.length === String.fromCodePoint(upperCp).length && foldCp(upperCp, node.unicode) === target
             && upperCp >= item.lo && upperCp <= item.hi)) {
           matched = true;
           break;
@@ -161,7 +162,7 @@ function evalClassNode(
         break;
       }
     } else if (item.kind === "shorthand") {
-      if (matchShorthand(item.id, cp, unicodeWord)) {
+      if (matchShorthand(item.id, cp, item.unicode)) {
         matched = true;
         break;
       }
@@ -170,6 +171,14 @@ function evalClassNode(
         matched = true;
         break;
       }
+    } else if (item.kind === "nested") {
+      matched = evalClassNode(item.node, cp);
+      if (matched) break;
+    } else if (item.kind === "set") {
+      const left = evalClassNode(item.left, cp);
+      const right = evalClassNode(item.right, cp);
+      matched = item.op === "&&" ? left && right : item.op === "--" ? left && !right : left !== right;
+      if (matched) break;
     } else if (item.kind === "posix") {
       if (matchPosixClass(item.name, cp, node.insensitive, item.unicode)) {
         matched = true;
@@ -214,7 +223,12 @@ function parsePattern(
   perl = false,
 ): ParseOutcome {
   let pos = 0;
-  let anchorMultiline = multiline;
+  let anchorMultiline = kind === "rg" || multiline;
+  let unicode = true;
+  let crlf = false;
+  let ungreedy = false;
+  let ignoreWhitespace = false;
+  let classOperations = 0;
   let needsVm = false;
   let hasCrossLinePotential = dotall;
   let hasUppercaseLiteral = false;
@@ -223,12 +237,14 @@ function parsePattern(
   const captureNames = new Map<string, number>();
   const references: (number | string)[] = [];
 
-  if (!multiline && pattern.includes("\n")) {
-    throw new SearchError("unsupported ERE literal newline without --multiline (-U)");
-  }
-  if (pattern.includes("\n")) {
-    needsVm = true;
-    hasCrossLinePotential = true;
+  function skipIgnored(): void {
+    if (!ignoreWhitespace) return;
+    while (pos < pattern.length) {
+      if (matchShorthand("s", pattern.codePointAt(pos)!, true)) pos++;
+      else if (pattern[pos] === "#") {
+        while (pos < pattern.length && pattern[pos] !== "\n") pos++;
+      } else break;
+    }
   }
 
   function literalEscape(esc: string): number {
@@ -240,6 +256,7 @@ function parsePattern(
         throw new SearchError(`unsupported regex escape '\\${esc}'`);
       }
     }
+    if (esc === "\n" && !multiline) throw new SearchError("unsupported ERE literal newline without --multiline (-U)");
     return esc.codePointAt(0)!;
   }
 
@@ -255,6 +272,7 @@ function parsePattern(
     if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
       throw new SearchError("invalid hexadecimal escape: expected a Unicode scalar value");
     }
+    if (!unicode && cp > 255) throw new SearchError("hexadecimal escape exceeds byte range with Unicode disabled");
     pos = end + (braced ? 1 : 0);
     needsVm = true;
     if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
@@ -263,15 +281,23 @@ function parsePattern(
   }
 
   function readUnicodeProperty(negated: boolean): ClassItem {
+    if (!unicode) throw new SearchError("Unicode property requires Unicode mode");
     const braced = pattern[pos] === "{";
-    const end = braced ? pattern.indexOf("}", pos + 1) : pos + 1;
-    const name = pattern.slice(pos + (braced ? 1 : 0), end);
+    let name = "";
+    if (braced) {
+      pos++;
+      while (pos < pattern.length) {
+        skipIgnored();
+        if (pattern[pos] === "}" || pos === pattern.length) break;
+        name += pattern[pos++]!;
+      }
+      if (pattern[pos++] !== "}") throw new SearchError("invalid Unicode property escape");
+    } else name = pattern[pos++] ?? "";
     // Only property identifiers reach the host engine, never regex syntax.
-    if (end < 0 || name.length === 0 || [...name].some(ch =>
+    if (name.length === 0 || [...name].some(ch =>
       !"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_=".includes(ch))) {
       throw new SearchError("invalid Unicode property escape");
     }
-    pos = end + (braced ? 1 : 0);
     for (const property of [name, `Script=${name}`]) {
       try {
         // The host regex classifies a single scalar; the bounded VM handles repetition.
@@ -286,7 +312,8 @@ function parsePattern(
     throw new SearchError(`unknown Unicode property '${name}'`);
   }
 
-  function parseBracket(): { node: AstNode; ere: string } {
+  function parseBracket(): { node: Extract<AstNode, { type: "class" }>; ere: string } {
+    skipIgnored();
     let negated = false;
     let ereInner = "";
     if (pos < pattern.length && pattern[pos] === "^") {
@@ -295,8 +322,14 @@ function parsePattern(
       pos++;
       if (multiline) hasCrossLinePotential = true;
     }
-    const items: ClassItem[] = [];
+    let items: ClassItem[] = [];
     let first = true;
+    let left: Extract<AstNode, { type: "class" }> | undefined;
+    let operator: "&&" | "--" | "~~" | undefined;
+    const union = (): Extract<AstNode, { type: "class" }> => ({ type: "class", negated: false, items, insensitive, multiline: true, unicode });
+    const finishOperand = (): void => {
+      if (left && operator) items = [{ kind: "set", op: operator, left, right: union() }];
+    };
 
     const readClassAtom = (): { item: ClassItem; ereText: string; isSingleChar: boolean; cp?: number } => {
       const ch = pattern[pos]!;
@@ -322,10 +355,17 @@ function parsePattern(
         if (unicode) needsVm = true;
         return { item: { kind: "posix", name, unicode }, ereText: `[:${name}:]`, isSingleChar: false };
       }
+      if (ch === "[" && kind === "rg" && !perl) {
+        if (++classOperations > 256) throw new SearchError("character class nesting limit exceeded");
+        pos++;
+        needsVm = true;
+        return { item: { kind: "nested", node: parseBracket().node }, ereText: "", isSingleChar: false };
+      }
       if (ch === "\\") {
         pos++;
         if (pos >= pattern.length) throw new SearchError("invalid ERE: trailing backslash in bracket expression");
         const esc = pattern[pos++]!;
+        if (kind === "rg" && "dDwWsS".includes(esc)) needsVm = true;
         if ((kind === "rg" || perl) && esc === "x") {
           const cp = readHexEscape();
           return { item: { kind: "char", cp }, ereText: "", isSingleChar: true, cp };
@@ -333,16 +373,16 @@ function parsePattern(
         if ((kind === "rg" || perl) && (esc === "p" || esc === "P")) {
           return { item: readUnicodeProperty(esc === "P"), ereText: "", isSingleChar: false };
         }
-        if (esc === "d") return { item: { kind: "shorthand", id: "d" }, ereText: "0-9", isSingleChar: false };
-        if (esc === "w") return { item: { kind: "shorthand", id: "w" }, ereText: "[:alnum:]_", isSingleChar: false };
+        if (esc === "d") return { item: { kind: "shorthand", id: "d", unicode: unicode && kind === "rg" }, ereText: "0-9", isSingleChar: false };
+        if (esc === "w") return { item: { kind: "shorthand", id: "w", unicode: unicode && kind === "rg" }, ereText: "[:alnum:]_", isSingleChar: false };
         if (esc === "s") {
           hasCrossLinePotential = true;
-          return { item: { kind: "shorthand", id: "s" }, ereText: "[:space:]", isSingleChar: false };
+          return { item: { kind: "shorthand", id: "s", unicode: unicode && kind === "rg" }, ereText: "[:space:]", isSingleChar: false };
         }
         if (esc === "D" || esc === "W" || esc === "S") {
           needsVm = true;
           hasCrossLinePotential = true;
-          return { item: { kind: "shorthand", id: esc }, ereText: "", isSingleChar: false };
+          return { item: { kind: "shorthand", id: esc, unicode: unicode && kind === "rg" }, ereText: "", isSingleChar: false };
         }
         if (esc === "t") return { item: { kind: "char", cp: 9 }, ereText: "\t", isSingleChar: true, cp: 9 };
         if (esc === "r") return { item: { kind: "char", cp: 13 }, ereText: "\r", isSingleChar: true, cp: 13 };
@@ -358,23 +398,52 @@ function parsePattern(
       }
       const cp = pattern.codePointAt(pos)!;
       const charStr = String.fromCodePoint(cp);
+      if (cp === 10) {
+        if (!multiline) throw new SearchError("unsupported ERE literal newline without --multiline (-U)");
+        needsVm = true;
+        hasCrossLinePotential = true;
+      }
+      if (!unicode && cp > 127) throw new SearchError("non-ASCII literal with Unicode disabled");
       pos += charStr.length;
       if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
       return { item: { kind: "char", cp }, ereText: charStr, isSingleChar: true, cp };
     };
 
     while (pos < pattern.length) {
+      skipIgnored();
       if (pattern[pos] === "]" && !first) {
         pos++;
+        finishOperand();
         return {
-          node: { type: "class", negated, items, insensitive, multiline },
+          node: { type: "class", negated, items, insensitive, multiline, unicode },
           ere: `[${ereInner}]`,
         };
       }
+      if (pos === pattern.length) break;
+      const op = pattern.slice(pos, pos + 2);
+      if (kind === "rg" && !perl && (op === "&&" || op === "--" || op === "~~")) {
+        if (++classOperations > 256) throw new SearchError("character class operation limit exceeded");
+        needsVm = true;
+        finishOperand();
+        left = union();
+        operator = op;
+        items = [];
+        pos += 2;
+        first = false;
+        continue;
+      }
       first = false;
       const startAtom = readClassAtom();
-      if (pos + 1 < pattern.length && pattern[pos] === "-" && pattern[pos + 1] !== "]") {
+      skipIgnored();
+      if (pos + 1 < pattern.length && pattern[pos] === "-" && pattern[pos + 1] !== "]"
+        && !(kind === "rg" && !perl && pattern[pos + 1] === "-")) {
         pos++;
+        skipIgnored();
+        if (pattern[pos] === "]") {
+          items.push(startAtom.item, { kind: "char", cp: 45 });
+          ereInner += `${startAtom.ereText}-`;
+          continue;
+        }
         const endAtom = readClassAtom();
         if (!startAtom.isSingleChar || !endAtom.isSingleChar || startAtom.cp === undefined || endAtom.cp === undefined || startAtom.cp > endAtom.cp) {
           throw new SearchError("invalid ERE character range");
@@ -393,7 +462,11 @@ function parsePattern(
     const closeSeq = bre ? "\\}" : "}";
     const closeIdx = pattern.indexOf(closeSeq, pos);
     if (closeIdx < 0) throw new SearchError("invalid ERE: unclosed repetition interval");
-    const body = pattern.slice(pos, closeIdx);
+    let body = "";
+    while (pos < closeIdx) {
+      skipIgnored();
+      if (pos < closeIdx) body += pattern[pos++]!;
+    }
     pos = closeIdx + closeSeq.length;
     if (!/^\d+(?:,\d*)?$/u.test(body) && !(grepEre && /^,\d*$/u.test(body))) {
       throw new SearchError(`invalid ERE repetition interval '{${body}}'`);
@@ -460,7 +533,7 @@ function parsePattern(
 
   function parseGroup(): { node: AstNode; ere: string } | undefined {
     pos++;
-    const enclosing = { insensitive, anchorMultiline, dotall };
+    const enclosing = { insensitive, anchorMultiline, dotall, unicode, crlf, ungreedy, ignoreWhitespace };
     let capturing = true;
     let atomic = false;
     let look: { negative: boolean; behind: boolean } | undefined;
@@ -495,7 +568,7 @@ function parsePattern(
         let no: AstNode = { type: "empty" };
         if (pattern[pos] === "|") { pos++; no = parseSequence(true).node; }
         if (pattern[pos++] !== ")") throw new SearchError("invalid PCRE conditional branches");
-        ({ insensitive, anchorMultiline, dotall } = enclosing);
+        ({ insensitive, anchorMultiline, dotall, unicode, crlf, ungreedy, ignoreWhitespace } = enclosing);
         return { node: { type: "condition", condition, yes: yes.node, no }, ere: "" };
       } else if (perl && (pattern[pos] === "R" || pattern[pos] === "&" || pattern.startsWith("P>", pos)
         || "0123456789".includes(pattern[pos] ?? " ")
@@ -509,17 +582,24 @@ function parsePattern(
         pos = end + 1;
         needsVm = true;
         return { node: { type: "call", reference: target }, ere: "" };
-      } else if ("ims-".includes(pattern[pos] ?? " ")) {
+      } else if ((kind === "rg" && !perl ? "imsRUux-" : "ims-").includes(pattern[pos] ?? " ")) {
         needsVm = true;
         capturing = false;
         let enabled = true;
         let count = 0;
+        const seen = new Set<string>();
         while (pos < pattern.length && pattern[pos] !== ":" && pattern[pos] !== ")") {
           const flag = pattern[pos++]!;
           if (flag === "-" && enabled) { enabled = false; count = 0; continue; }
+          if (seen.has(flag)) throw new SearchError("duplicate inline regular expression flag");
+          seen.add(flag);
           if (flag === "i") insensitive = enabled;
           else if (flag === "m") anchorMultiline = enabled;
           else if (flag === "s") dotall = enabled;
+          else if (kind === "rg" && !perl && flag === "U") ungreedy = enabled;
+          else if (kind === "rg" && !perl && flag === "x") ignoreWhitespace = enabled;
+          else if (kind === "rg" && !perl && flag === "u") unicode = enabled;
+          else if (kind === "rg" && !perl && flag === "R") crlf = enabled;
           else throw new SearchError("unsupported inline regular expression flag");
           count++;
         }
@@ -551,7 +631,7 @@ function parsePattern(
     const index = capturing ? ++captureCount : 0;
     if (name !== undefined) captureNames.set(name, index);
     const inner = parseAlternation(true);
-    ({ insensitive, anchorMultiline, dotall } = enclosing);
+    ({ insensitive, anchorMultiline, dotall, unicode, crlf, ungreedy, ignoreWhitespace } = enclosing);
     if (pos >= pattern.length || pattern[pos] !== ")") {
       throw new SearchError("invalid ERE: unclosed '('");
     }
@@ -572,6 +652,8 @@ function parsePattern(
     const start = pos;
 
     while (pos < pattern.length) {
+      skipIgnored();
+      if (pos === pattern.length) break;
       if (bre) {
         if (pos + 1 < pattern.length && pattern[pos] === "\\") {
           const next = pattern[pos + 1]!;
@@ -590,20 +672,20 @@ function parsePattern(
       const ch = pattern[pos]!;
       if (ch === "^" && (!bre || pos === start)) {
         pos++;
-        atomNode = { type: "assert", kind: "bol", multiline: anchorMultiline };
-        if (multiline && !anchorMultiline) hasCrossLinePotential = true;
+        atomNode = { type: "assert", kind: "bol", multiline: anchorMultiline, crlf };
+        if (multiline && (!anchorMultiline || crlf)) hasCrossLinePotential = true;
         atomEre = "^";
         quantifiable = false;
       } else if (ch === "$" && (!bre || pos + 1 === pattern.length || pattern.startsWith("\\|", pos + 1) || (inGroup && pattern.startsWith("\\)", pos + 1)))) {
         pos++;
-        atomNode = { type: "assert", kind: "eol", multiline: anchorMultiline };
-        if (multiline && !anchorMultiline) hasCrossLinePotential = true;
+        atomNode = { type: "assert", kind: "eol", multiline: anchorMultiline, crlf };
+        if (multiline && (!anchorMultiline || crlf)) hasCrossLinePotential = true;
         atomEre = "$";
         quantifiable = false;
       } else if (ch === ".") {
         pos++;
-        atomNode = { type: "dot", dotall, nullData };
-        if (dotall) hasCrossLinePotential = true;
+        atomNode = { type: "dot", dotall, nullData, unicode, crlf };
+        if (dotall || crlf) hasCrossLinePotential = true;
         atomEre = ".";
       } else if (ch === "[") {
         pos++;
@@ -621,7 +703,7 @@ function parsePattern(
       } else if (bre && ch === "*") {
         if (pos === start || (pos === start + 1 && pattern[start] === "^")) {
           pos++;
-          atomNode = { type: "literal", cp: 42, insensitive };
+          atomNode = { type: "literal", unicode, cp: 42, insensitive };
           atomEre = "\\*";
         } else {
           throw new SearchError("invalid BRE: unexpected '*'");
@@ -630,6 +712,7 @@ function parsePattern(
         pos++;
         if (pos >= pattern.length) throw new SearchError("invalid ERE: trailing backslash");
         const esc = pattern[pos++]!;
+        if (kind === "rg" && "dDwWsS".includes(esc)) needsVm = true;
         if (esc >= "1" && esc <= "9") {
           if (!perl && !grepEre && !bre) throw new SearchError("unsupported ERE backreference");
           const index = Number(esc) + (grepEre || bre ? captureOffset : 0);
@@ -662,10 +745,10 @@ function parsePattern(
           atomEre = "";
           quantifiable = false;
         } else if ((kind === "rg" || perl) && esc === "x") {
-          atomNode = { type: "literal", cp: readHexEscape(), insensitive };
+          atomNode = { type: "literal", unicode, cp: readHexEscape(), insensitive };
           atomEre = "";
         } else if ((kind === "rg" || perl) && (esc === "p" || esc === "P")) {
-          atomNode = { type: "class", negated: false, items: [readUnicodeProperty(esc === "P")], insensitive, multiline };
+          atomNode = { type: "class", negated: false, items: [readUnicodeProperty(esc === "P")], insensitive, multiline, unicode };
           atomEre = "";
         } else if (perl && esc === "Q") {
           needsVm = true;
@@ -675,7 +758,7 @@ function parsePattern(
             pos += String.fromCodePoint(cp).length;
             if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
             if (cp === 10) hasCrossLinePotential = true;
-            literals.push({ type: "literal", cp, insensitive });
+            literals.push({ type: "literal", unicode, cp, insensitive });
           }
           if (pattern.startsWith("\\E", pos)) pos += 2;
           const last = literals.pop();
@@ -686,75 +769,82 @@ function parsePattern(
         } else if (perl && esc === "E") {
           continue;
         } else if (esc === "d") {
-          atomNode = { type: "class", negated: false, items: [{ kind: "shorthand", id: "d" }], insensitive: false, multiline };
+          atomNode = { type: "class", negated: false, items: [{ kind: "shorthand", id: "d", unicode: unicode && kind === "rg" }], insensitive: false, multiline, unicode };
           atomEre = "[0-9]";
         } else if (esc === "D") {
           hasCrossLinePotential = true;
-          atomNode = { type: "class", negated: false, items: [{ kind: "shorthand", id: "D" }], insensitive: false, multiline };
+          atomNode = { type: "class", negated: false, items: [{ kind: "shorthand", id: "D", unicode: unicode && kind === "rg" }], insensitive: false, multiline, unicode };
           atomEre = "[^0-9]";
         } else if (esc === "w") {
-          atomNode = { type: "class", negated: false, items: [{ kind: "shorthand", id: "w" }], insensitive: false, multiline };
+          atomNode = { type: "class", negated: false, items: [{ kind: "shorthand", id: "w", unicode: unicode && kind === "rg" }], insensitive: false, multiline, unicode };
           atomEre = "[[:alnum:]_]";
         } else if (esc === "W") {
           hasCrossLinePotential = true;
-          atomNode = { type: "class", negated: false, items: [{ kind: "shorthand", id: "W" }], insensitive: false, multiline };
+          atomNode = { type: "class", negated: false, items: [{ kind: "shorthand", id: "W", unicode: unicode && kind === "rg" }], insensitive: false, multiline, unicode };
           atomEre = "[^[:alnum:]_]";
         } else if (esc === "s") {
           hasCrossLinePotential = true;
-          atomNode = { type: "class", negated: false, items: [{ kind: "shorthand", id: "s" }], insensitive: false, multiline };
+          atomNode = { type: "class", negated: false, items: [{ kind: "shorthand", id: "s", unicode: unicode && kind === "rg" }], insensitive: false, multiline, unicode };
           atomEre = "[[:space:]]";
         } else if (esc === "S") {
           hasCrossLinePotential = true;
-          atomNode = { type: "class", negated: false, items: [{ kind: "shorthand", id: "S" }], insensitive: false, multiline };
+          atomNode = { type: "class", negated: false, items: [{ kind: "shorthand", id: "S", unicode: unicode && kind === "rg" }], insensitive: false, multiline, unicode };
           atomEre = "[^[:space:]]";
         } else if (esc === "b") {
           needsVm = true;
-          atomNode = { type: "assert", kind: "wb" };
+          atomNode = { type: "assert", kind: "wb", unicode: unicode && kind === "rg" };
           atomEre = "";
           quantifiable = false;
         } else if (esc === "B") {
           needsVm = true;
-          atomNode = { type: "assert", kind: "nwb" };
+          atomNode = { type: "assert", kind: "nwb", unicode: unicode && kind === "rg" };
           atomEre = "";
           quantifiable = false;
         } else if (esc === "<") {
           needsVm = true;
-          atomNode = { type: "assert", kind: "bow" };
+          atomNode = { type: "assert", kind: "bow", unicode: unicode && kind === "rg" };
           atomEre = "";
           quantifiable = false;
         } else if (esc === ">") {
           needsVm = true;
-          atomNode = { type: "assert", kind: "eow" };
+          atomNode = { type: "assert", kind: "eow", unicode: unicode && kind === "rg" };
           atomEre = "";
           quantifiable = false;
         } else if (esc === "t") {
-          atomNode = { type: "literal", cp: 9, insensitive: false };
+          atomNode = { type: "literal", unicode, cp: 9, insensitive: false };
           atomEre = "\t";
         } else if (esc === "r") {
-          atomNode = { type: "literal", cp: 13, insensitive: false };
+          atomNode = { type: "literal", unicode, cp: 13, insensitive: false };
           atomEre = "\r";
         } else if (esc === "n") {
           if (!multiline) throw new SearchError("unsupported ERE '\\n' escape without --multiline (-U)");
           needsVm = true;
           hasCrossLinePotential = true;
-          atomNode = { type: "literal", cp: 10, insensitive: false };
+          atomNode = { type: "literal", unicode, cp: 10, insensitive: false };
           atomEre = "";
         } else {
           const cp = literalEscape(esc);
           if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
-          atomNode = { type: "literal", cp, insensitive };
+          atomNode = { type: "literal", unicode, cp, insensitive };
           atomEre = escapeEreLiteral(String.fromCodePoint(cp));
         }
       } else {
         const cp = pattern.codePointAt(pos)!;
         const charStr = String.fromCodePoint(cp);
+        if (cp === 10) {
+          if (!multiline) throw new SearchError("unsupported ERE literal newline without --multiline (-U)");
+          needsVm = true;
+          hasCrossLinePotential = true;
+        }
         pos += charStr.length;
         if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
-        atomNode = { type: "literal", cp, insensitive };
+        // Raw UTF-8 literals remain exact byte sequences when Unicode is disabled.
+        atomNode = { type: "literal", unicode: unicode || cp > 127, cp, insensitive: insensitive && (unicode || cp < 128) };
         atomEre = escapeEreLiteral(charStr);
       }
 
       while (pos < pattern.length) {
+        skipIgnored();
         let min = -1;
         let max = -1;
         let qEre = "";
@@ -799,10 +889,11 @@ function parsePattern(
         if (!quantifiable) {
           throw new SearchError("invalid ERE: assertion cannot be quantified");
         }
-        let lazy = false;
+        skipIgnored();
+        let lazy = ungreedy;
         if (!bre && !grepEre && pos < pattern.length && pattern[pos] === "?") {
           pos++;
-          lazy = true;
+          lazy = !lazy;
           needsVm = true;
         }
         atomEre = `${atomNode.type === "rep" ? `(${atomEre})` : atomEre}${qEre}`;
@@ -885,9 +976,9 @@ type NfaInst =
   | { readonly op: "jump"; readonly out: number }
   | { readonly op: "split"; readonly out1: number; readonly out2: number }
   | { readonly op: "save"; readonly slot: number; readonly out: number }
-  | { readonly op: "assert"; readonly multiline?: boolean | undefined; readonly kind: "bol" | "eol" | "wb" | "nwb" | "bow" | "eow"; readonly out: number }
-  | { readonly op: "literal"; readonly cp: number; readonly insensitive: boolean; readonly out: number }
-  | { readonly op: "dot"; readonly dotall: boolean; readonly nullData: boolean; readonly out: number }
+  | { readonly op: "assert"; readonly unicode?: boolean | undefined; readonly crlf?: boolean | undefined; readonly multiline?: boolean | undefined; readonly kind: "bol" | "eol" | "wb" | "nwb" | "bow" | "eow"; readonly out: number }
+  | { readonly op: "literal"; readonly unicode?: boolean | undefined; readonly cp: number; readonly insensitive: boolean; readonly out: number }
+  | { readonly op: "dot"; readonly unicode?: boolean | undefined; readonly crlf?: boolean | undefined; readonly dotall: boolean; readonly nullData: boolean; readonly out: number }
   | { readonly op: "class"; readonly node: Extract<AstNode, { type: "class" }>; readonly out: number };
 
 function compileAstToNfa(root: AstNode, groups: ReadonlyMap<number, AstNode>, names: ReadonlyMap<string, number>): NfaInst[] {
@@ -930,13 +1021,13 @@ function compileAstToNfa(root: AstNode, groups: ReadonlyMap<number, AstNode>, na
       case "reset":
         return emit({ op: "reset", out: next });
       case "literal":
-        return emit({ op: "literal", cp: node.cp, insensitive: node.insensitive, out: next });
+        return emit({ op: "literal", cp: node.cp, insensitive: node.insensitive, unicode: node.unicode, out: next });
       case "dot":
-        return emit({ op: "dot", dotall: node.dotall, nullData: node.nullData, out: next });
+        return emit({ op: "dot", dotall: node.dotall, nullData: node.nullData, unicode: node.unicode, crlf: node.crlf, out: next });
       case "class":
         return emit({ op: "class", node, out: next });
       case "assert":
-        return emit({ op: "assert", kind: node.kind, multiline: node.multiline, out: next });
+        return emit({ op: "assert", kind: node.kind, multiline: node.multiline, unicode: node.unicode, crlf: node.crlf, out: next });
       case "capture": {
         const end = emit({ op: "save", slot: node.index * 2 + 1, out: next });
         return emit({ op: "save", slot: node.index * 2, out: build(node.child, end) });
@@ -996,6 +1087,7 @@ function compileAstToNfa(root: AstNode, groups: ReadonlyMap<number, AstNode>, na
 }
 
 interface DecodedSubject {
+  readonly bytes: Uint8Array;
   readonly cps: Int32Array;
   readonly widths: Uint8Array;
   readonly length: number;
@@ -1029,12 +1121,13 @@ function decodeUtf8Subject(bytes: Uint8Array, binaryText = false): DecodedSubjec
     widths[i] = width;
     i += width;
   }
-  return { cps, widths, length: len };
+  return { cps, widths, length: len, bytes };
 }
 
 function extractLeadingLiteral(node: AstNode): { cp: number; insensitive: boolean } | undefined {
   if (node.type === "capture") return extractLeadingLiteral(node.child);
   if (node.type === "literal") {
+    if (node.unicode === false) return undefined;
     return { cp: node.cp, insensitive: node.insensitive };
   }
   if (node.type === "seq") {
@@ -1117,16 +1210,18 @@ export class ErgonomicVmMatcher {
     subject: DecodedSubject,
     pos: number,
     multiline = this.multiline,
+    unicode = this.unicodeWord,
+    crlf = false,
   ): boolean {
     const { cps, widths, length: len } = subject;
-    if (kind === "bol") return pos === 0 || (multiline && cps[pos - 1] === 10);
-    if (kind === "eol") return pos === len || (multiline && cps[pos] === 10);
+    if (kind === "bol") return pos === 0 || (multiline && (cps[pos - 1] === 10 || crlf && cps[pos - 1] === 13 && cps[pos] !== 10));
+    if (kind === "eol") return pos === len || (multiline && (crlf ? cps[pos] === 13 || cps[pos] === 10 && cps[pos - 1] !== 13 : cps[pos] === 10));
     let previous = pos - 1;
     // Locate the preceding scalar without crossing an invalid UTF-8 byte.
-    for (let distance = 1; previous >= 0 && cps[previous]! < 0 && distance < 4; distance++) previous--;
-    if (previous >= 0 && previous + widths[previous]! > pos) return false;
-    const prevW = previous >= 0 && previous + widths[previous]! === pos && isWordCp(cps[previous]!, this.unicodeWord);
-    const nextW = pos < len && isWordCp(cps[pos]!, this.unicodeWord);
+    for (let distance = 1; unicode && previous >= 0 && cps[previous]! < 0 && distance < 4; distance++) previous--;
+    if (unicode && previous >= 0 && previous + widths[previous]! > pos) return false;
+    const prevW = previous >= 0 && (unicode ? previous + widths[previous]! === pos && isWordCp(cps[previous]!, true) : isAsciiWordCp(subject.bytes[previous]!));
+    const nextW = pos < len && isWordCp(unicode ? cps[pos]! : subject.bytes[pos]!, unicode);
     switch (kind) {
       case "wb": {
         return prevW !== nextW;
@@ -1229,7 +1324,7 @@ export class ErgonomicVmMatcher {
         } else if (inst.op === "reset") {
           matchStart = pos;
         } else if (inst.op === "assert") {
-          if (!this.evalAssertion(inst.kind, subject, pos, inst.multiline)) continue;
+          if (!this.evalAssertion(inst.kind, subject, pos, inst.multiline, inst.unicode, inst.crlf)) continue;
         } else if (inst.op === "look") {
           let lookStart = pos;
           if (inst.node.behind !== undefined) {
@@ -1256,12 +1351,13 @@ export class ErgonomicVmMatcher {
           }
           if (cursor !== end) continue;
         } else if (inst.op !== "jump") {
-          const cp = cps[pos];
+          const byteMode = inst.op === "class" ? inst.node.unicode === false : "unicode" in inst && inst.unicode === false;
+          const cp = byteMode ? subject.bytes[pos] : cps[pos];
           if (cp === undefined || cp < 0) continue;
-          if (inst.op === "literal" && (inst.insensitive ? foldCp(cp) !== foldCp(inst.cp) : cp !== inst.cp)) continue;
-          if (inst.op === "dot" && ((!inst.dotall && cp === 10) || (!inst.nullData && !this.binaryText && cp === 0))) continue;
-          if (inst.op === "class" && !evalClassNode(inst.node, cp, this.unicodeWord)) continue;
-          pos += widths[pos]!;
+          if (inst.op === "literal" && (inst.insensitive ? foldCp(cp, inst.unicode) !== foldCp(inst.cp, inst.unicode) : cp !== inst.cp)) continue;
+          if (inst.op === "dot" && ((!inst.dotall && (cp === 10 || inst.crlf && cp === 13)) || (!inst.nullData && !this.binaryText && cp === 0))) continue;
+          if (inst.op === "class" && !evalClassNode(inst.node, cp)) continue;
+          pos += byteMode ? 1 : widths[pos]!;
         }
         stack.push({ ...thread, state: inst.out, pos, start: matchStart, slots: saved });
       }
@@ -1330,7 +1426,7 @@ export class ErgonomicVmMatcher {
         return addThread(inst.out, startPos, pos, stamp, saved);
       }
       if (inst.op === "assert") {
-        if (this.evalAssertion(inst.kind, subject, pos, inst.multiline)) {
+        if (this.evalAssertion(inst.kind, subject, pos, inst.multiline, inst.unicode, inst.crlf)) {
           return addThread(inst.out, startPos, pos, stamp, slots);
         }
         return false;
@@ -1394,12 +1490,13 @@ export class ErgonomicVmMatcher {
       if (pos === length || (requiredEnd !== undefined && pos === requiredEnd)) break;
       if (anchored && nlistLen === 0) break;
 
-      const cp = cps[pos]!;
       clistLen = 0;
       for (let i = 0; i < nlistLen; i++) {
         const st = nlistStates[i]!;
         const startPos = nlistStarts[i]!;
         const inst = insts[st]!;
+        const byteMode = inst.op === "class" ? inst.node.unicode === false : "unicode" in inst && inst.unicode === false;
+        const cp = byteMode ? subject.bytes[pos]! : cps[pos]!;
         let nextOut = -1;
         const pendingPosition = nlistPositions[i]!;
         if (pendingPosition > pos) {
@@ -1407,16 +1504,16 @@ export class ErgonomicVmMatcher {
         } else if (cp < 0) {
           continue;
         } else if (inst.op === "literal") {
-          if (inst.insensitive ? foldCp(cp) === foldCp(inst.cp) : cp === inst.cp) nextOut = inst.out;
+          if (inst.insensitive ? foldCp(cp, inst.unicode) === foldCp(inst.cp, inst.unicode) : cp === inst.cp) nextOut = inst.out;
         } else if (inst.op === "dot") {
-          if ((inst.dotall || cp !== 10) && (inst.nullData || this.binaryText || cp !== 0)) nextOut = inst.out;
+          if ((inst.dotall || cp !== 10 && (!inst.crlf || cp !== 13)) && (inst.nullData || this.binaryText || cp !== 0)) nextOut = inst.out;
         } else if (inst.op === "class") {
-          if (evalClassNode(inst.node, cp, this.unicodeWord)) nextOut = inst.out;
+          if (evalClassNode(inst.node, cp)) nextOut = inst.out;
         }
         if (nextOut >= 0) {
           clistStates[clistLen] = nextOut;
           clistStarts[clistLen] = startPos;
-          clistPositions[clistLen] = pendingPosition > pos ? pendingPosition : pos + widths[pos]!;
+          clistPositions[clistLen] = pendingPosition > pos ? pendingPosition : pos + (byteMode ? 1 : widths[pos]!);
           if (this.captureCount) clistSlots[clistLen] = nlistSlots[i];
           clistLen++;
         }

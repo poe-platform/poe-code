@@ -102,6 +102,9 @@ export class CsvBudget {
     if (this.disposed) throw new CsvError("INPUT", "CSV budget is disposed");
     if (this.aborted || (this.pollSignal && this.signal.aborted))
       this.signal.throwIfAborted();
+    if (!Number.isSafeInteger(workAmount) || workAmount < 0
+      || !Number.isSafeInteger(retainedAmount) || retainedAmount < 0)
+      throw new CsvError("ARGUMENT", "Invalid resource charge");
     if (workAmount > this.limits.work - this.usage.work)
       throw new CsvError("LIMIT", "work limit exceeded");
     this.usage.work += workAmount;
@@ -116,6 +119,10 @@ export class CsvBudget {
     if (this.aborted || (this.pollSignal && this.signal.aborted))
       this.signal.throwIfAborted();
     const bytes = appendedUnits * 2;
+    if (!Number.isSafeInteger(newFieldLen) || newFieldLen < 0
+      || !Number.isSafeInteger(appendedUnits) || appendedUnits < 0
+      || !Number.isSafeInteger(newFieldLen * 2) || !Number.isSafeInteger(bytes))
+      throw new CsvError("ARGUMENT", "Invalid resource charge");
     if (newFieldLen * 2 > this.limits.fieldBytes) throw new CsvError("LIMIT", "Field byte limit exceeded");
     if (appendedUnits > this.limits.work - this.usage.work) throw new CsvError("LIMIT", "work limit exceeded");
     this.usage.work += appendedUnits;

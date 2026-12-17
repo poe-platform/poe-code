@@ -86,6 +86,52 @@ test("invalid resource limits and charges return structured argument errors", ()
   }
 });
 
+test("optimized charges reject invalid amounts without changing accounting", () => {
+  for (const method of ["chargeWorkAndRetained", "chargeAppend"] as const) {
+    for (const value of [-1000, -1, 0.5, NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      for (const amounts of [[value, 1], [1, value], [value, value]] as const) {
+        const b = budget();
+        b.chargeWorkAndRetained(2, 4);
+        const before = b.accounting;
+        assert.throws(() => b[method](amounts[0], amounts[1]), { code: "ARGUMENT" });
+        assert.deepEqual(b.accounting, before);
+      }
+    }
+  }
+});
+
+test("append charges reject unsafe byte counts before charging work", () => {
+  for (const amounts of [[Number.MAX_SAFE_INTEGER, 1], [1, Number.MAX_SAFE_INTEGER]] as const) {
+    const b = budget();
+    const before = b.accounting;
+    assert.throws(() => b.chargeAppend(amounts[0], amounts[1]), { code: "ARGUMENT" });
+    assert.deepEqual(b.accounting, before);
+  }
+});
+
+test("rejected negative charges cannot bypass parser limits", () => {
+  for (const method of ["chargeWorkAndRetained", "chargeAppend"] as const) {
+    const b = new CsvBudget({ work: 0, retainedBytes: 0 }, new AbortController().signal);
+    assert.throws(() => b[method](-1000, -1000), { code: "ARGUMENT" });
+    assert.throws(() => new CsvParser({}, b).push(enc.encode("a\n")), { code: "LIMIT" });
+    assert.equal(b.accounting.work, 0);
+    assert.equal(b.accounting.retainedBytes, 0);
+  }
+});
+
+test("optimized charges accept zero and exact limits", () => {
+  const b = new CsvBudget({ work: 3, retainedBytes: 6, fieldBytes: 4 }, new AbortController().signal);
+  b.chargeWorkAndRetained(0, 0);
+  b.chargeAppend(0, 0);
+  b.chargeWorkAndRetained(1, 2);
+  b.chargeAppend(2, 2);
+  assert.equal(b.accounting.work, 3);
+  assert.equal(b.accounting.retainedBytes, 6);
+  assert.equal(b.accounting.peakRetainedBytes, 6);
+  assert.throws(() => b.chargeWorkAndRetained(1, 0), { code: "LIMIT" });
+  assert.throws(() => b.chargeAppend(3, 1), { code: "LIMIT" });
+});
+
 test("strict-v1 preserves records at every byte boundary", () => {
   const bytes = enc.encode('\ufeffa,b,\r\n"é\r\nx","a""b",\r\n\n""\n');
   for (let split = 0; split <= bytes.length; split++) {

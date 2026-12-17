@@ -30,6 +30,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Tab-stop settings determine which spaces can be replaced without changing visual alignment. Input and output remain within virtual files or shell streams.
+Tab-stop settings determine which spaces can be replaced without changing visual alignment. Input and output remain within virtual files or shell streams. When `POSIXLY_CORRECT` is set (even to an empty value), options must precede the first file operand; later arguments are filenames.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

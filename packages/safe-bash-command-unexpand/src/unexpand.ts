@@ -61,7 +61,7 @@ export function createUnexpandWithSettings(limits: StreamFormatLimits): CommandD
     let digits = "";
     // GNU accumulates legacy digits across options; only a comma or end of options commits them.
     const parsed = options(session.context.args, "at:0123456789,", { all: "a", tabs: "t", "first-only": false },
-      false, undefined, undefined, (key, value) => {
+      session.context.env.POSIXLY_CORRECT !== undefined, undefined, undefined, (key, value) => {
         if (key === "t") specifications.push(value!);
         else if (key >= "0" && key <= "9") digits += key;
         else if (key === "," && digits) { specifications.push(digits); digits = ""; }

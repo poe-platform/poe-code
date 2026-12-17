@@ -66,10 +66,22 @@ export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandD
           const parent = await resolveFuseParent(fs, prepared.output, { signal });
           try {
             const counted = async function* (): ByteSource {
+              let buffer = new Uint8Array(limits.chunkSize), used = 0;
               for await (const bytes of source) {
                 await writeFileOutput(context, bytes, async () => {});
-                yield bytes;
+                for (let offset = 0; offset < bytes.length;) {
+                  const length = Math.min(bytes.length - offset, buffer.length - used);
+                  buffer.set(bytes.subarray(offset, offset + length), used);
+                  used += length;
+                  offset += length;
+                  if (used === buffer.length) {
+                    yield buffer;
+                    buffer = new Uint8Array(limits.chunkSize);
+                    used = 0;
+                  }
+                }
               }
+              if (used) yield buffer.subarray(0, used);
             };
             const published = await fs.publish(parent.ino, parent.name, counted(), { signal, expected: prepared.outputStat?.attr.revision ?? null, maxBytes: limits.maxArchiveBytes, ...(prepared.outputStat?.attr.mode === undefined ? {} : { mode: prepared.outputStat.attr.mode & 0o7777 }) });
             await fs.forget(published.ino, 1);

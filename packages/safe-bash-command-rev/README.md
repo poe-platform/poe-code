@@ -14,6 +14,7 @@ flowchart LR
 | -------------- | --------------- |
 | Reverse a file | `rev notes.txt` |
 | Reverse stdin  | `rev`           |
+| Show help or implementation information | `rev --help`, `rev --version` |
 | Reverse NUL-delimited records | `rev -0 paths.bin` |
 
 ## Use in Safe Bash
@@ -31,6 +32,8 @@ console.log(result.stdout);
 ## Behavior and limits
 
 Records are newline-delimited by default. Use `-0` or `--zero` for NUL-delimited records, including filenames containing newlines. Existing terminators and an unterminated final record are preserved.
+
+Information options also accept `-h` and `-V`. Options may follow file operands; use `--` before filenames beginning with a dash. `POSIXLY_CORRECT` stops option parsing at the first operand.
 
 UTF-8 characters are reversed by default. Locale precedence is `LC_ALL`, `LC_CTYPE`, then `LANG`; C and POSIX locales reverse raw bytes.
 

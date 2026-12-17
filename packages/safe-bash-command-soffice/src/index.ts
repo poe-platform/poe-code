@@ -1,3 +1,7 @@
+import { flatSpreadsheet, packagedSpreadsheet } from "./flat-spreadsheet.js";
+import { encodedText } from "./encoded-text.js";
+import { readOdpSlides, writeEditableSlides } from "./editable-presentation.js";
+import { writeWord97 } from "./word97-writer.js";
 import { decodeFontBytes } from "./font-bytes.js";
 import { fontTables } from "#font-tables";
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
@@ -4363,7 +4367,6 @@ function* runSofficeSteps(
     const filterOpts = secondColon >= 0 ? convertSpec.slice(secondColon + 1) : undefined;
     const targetExt = (targetExtRaw ?? "pdf").toLowerCase();
     if (targetExt === "rtf") return { exitCode: 1, stdout: "", stderr: "Error: RTF conversion requires the asynchronous runSofficeCli API\n" };
-    if (targetExt === "odt") return { exitCode: 1, stdout: "", stderr: "Error: DOCX-to-ODT conversion requires the asynchronous runSofficeCli API\n" };
     let stdout = "";
 
     for (const inputPath of inputs) {
@@ -4382,7 +4385,11 @@ function* runSofficeSteps(
       const stem = baseName.replace(/\.[^.]+$/, "");
       let lowerIn = baseName.toLowerCase();
       if (!lowerIn.endsWith(".xls") && isBinaryWordInput(inputBytes)) throw new Error("Unsupported binary Word input; save as DOCX or RTF before converting");
-      if (lowerIn.endsWith(".xls") && targetExt !== "pdf") {
+      if (lowerIn.endsWith(".fods")) {
+        inputBytes = packagedSpreadsheet(inputBytes, signal);
+        lowerIn = lowerIn.slice(0, -5) + ".ods";
+      }
+      if (lowerIn.endsWith(".xls") && !["pdf", "xls", "ods", "fods"].includes(targetExt)) {
         inputBytes = (yield () => convertSpreadsheet(inputBytes!, inputPath, "xlsx", undefined, signal, targetExt === "csv" || targetExt === "txt"))!;
         lowerIn += "x";
       }
@@ -4397,7 +4404,10 @@ function* runSofficeSteps(
               : "writer_pdf_Export"
           : targetExt === "csv"
             ? "Text - txt - csv (StarCalc)"
-            : targetExt === "ods" ? "calc8" : `${targetExt}_Export`;
+            : targetExt === "ods" ? "calc8" : targetExt === "xls" ? "MS Excel 97"
+              : targetExt === "fods" ? "OpenDocument Spreadsheet Flat XML"
+              : targetExt === "pptx" ? "Impress MS PowerPoint 2007 XML" : targetExt === "odp" ? "impress8"
+              : targetExt === "doc" ? "MS Word 97" : targetExt === "odt" ? "writer8" : `${targetExt}_Export`;
       const filterName = filterNameRaw || defaultFilter;
 
       let outBytes: Uint8Array;
@@ -4420,7 +4430,24 @@ function* runSofficeSteps(
         }
         continue;
       }
-      if ((lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "ods" || targetExt === "pdf"))) {
+      if (targetExt === "odt" && lowerIn.endsWith(".odt")) {
+        const content = readZipArchiveEntries(inputBytes).get("content.xml");
+        if (!content) throw new Error("Invalid ODT: missing content.xml");
+        parseXml(new TextDecoder().decode(content));
+        outBytes = inputBytes.slice();
+      } else if (["xls", "ods", "fods"].includes(targetExt)) {
+        outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt === "xls" ? "xls" : "ods", filterOpts, signal))!;
+        if (targetExt === "fods") outBytes = flatSpreadsheet(outBytes, signal);
+      } else if (targetExt === "pptx" || targetExt === "odp") {
+        const pptxSlides = lowerIn.endsWith(".pptx") ? parsePptxSlides(inputBytes) : undefined;
+        const slides = pptxSlides ?? readOdpSlides(inputBytes, signal);
+        if (targetExt === "pptx" && lowerIn.endsWith(".pptx") || targetExt === "odp" && lowerIn.endsWith(".odp")) outBytes = inputBytes.slice();
+        else {
+          if (pptxSlides?.some(slide => slide.images.length || slide.tables.length))
+            throw new Error("Editable presentation export supports text slides; embedded objects are unsupported");
+          outBytes = (yield () => writeEditableSlides(slides, targetExt, signal))!;
+        }
+      } else if ((lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "ods" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
         const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf") : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html") : undefined;
@@ -4436,6 +4463,10 @@ function* runSofficeSteps(
             writerPageGeometry: isWordPackage(lowerIn), skipEmptyPages, tagged: useTaggedPdf(filterOpts)});
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem, lowerIn.endsWith(".rtf"));
+        } else if (targetExt === "doc") {
+          outBytes = writeWord97(blocks, signal);
+        } else if (targetExt === "odt") {
+          outBytes = renderBlocksToHtml(blocks, stem);
         } else if (targetExt === "docx") {
           outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks);
         } else {
@@ -4573,6 +4604,8 @@ function* runSofficeSteps(
           if (!isHtml) for (const block of blocks) if (block.text?.includes("\t")) block.tabStops = plainTextTabStops(docxStoryLayout(612, 792, stories?.[0]).contentWidth);
           outBytes = yield* renderBlocksToPdf(blocks, stem, {stories, tagged: useTaggedPdf(filterOpts), twipSpacing: isHtml});
         }
+        else if (targetExt === "doc") outBytes = writeWord97(blocks, signal);
+        else if (targetExt === "odt") outBytes = renderBlocksToHtml(blocks, stem);
         else if (targetExt === "docx") outBytes = buildDocxFromBlocks(blocks);
         else if (targetExt === "html") outBytes = renderBlocksToHtml(blocks, stem);
         else if (targetExt === "xlsx" || targetExt === "csv") {
@@ -4595,6 +4628,16 @@ function* runSofficeSteps(
         outBytes = encoded;
       }
 
+      if (targetExt === "odt" && !lowerIn.endsWith(".odt")) {
+        const html = outBytes;
+        outBytes = (yield async () => {
+          const result = await (await import("safe-bash-command-pandoc")).convert([{ bytes: html }], { from: "html", to: "odt" }, { signal });
+          if (result.kind !== "binary") throw new Error("ODT writer did not return a package");
+          return result.bytes;
+        })!;
+      }
+      if (targetExt === "txt" && filterNameRaw === "Text (encoded)") outBytes = encodedText(outBytes, filterOpts);
+
       if (targetExt === "pdf") outBytes = applyPdfFilter(outBytes, filterOpts, isWordPackage(lowerIn));
 
       signal.throwIfAborted();
@@ -4613,6 +4656,9 @@ export function runSofficeCliSync(
   files: Map<string, Uint8Array>,
   cwd = "/"
 ): SofficeCliResult {
+  const parsed = parseSofficeArguments(argv, cwd);
+  if (!("exitCode" in parsed) && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "odt")
+    return { exitCode: 1, stdout: "", stderr: "Error: ODT conversion requires the asynchronous runSofficeCli API\n" };
   const steps = runSofficeSteps(argv, files, cwd, new AbortController().signal);
   let step = steps.next();
   while (!step.done && step.value === undefined) step = steps.next();
@@ -4634,7 +4680,7 @@ export async function runSofficeCli(
   if (!("exitCode" in parsed) && parsed.inputs.length && parsed.inputs.some(input => isWordPackage(input) ||
       !input.toLowerCase().endsWith(".xls") && ["txt", "pdf"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "") &&
         isBinaryWordInput(files.get(input) ?? files.get(resolvePath(cwd, input)) ?? new Uint8Array()) ||
-      input.toLowerCase().endsWith(".odt") && ["docx", "pdf"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "") ||
+      input.toLowerCase().endsWith(".odt") && ["docx", "pdf", "txt"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "") ||
       input.toLowerCase().endsWith(".pptx") && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "pdf") &&
       !(parsed.convertSpec?.startsWith("csv:") && starCalcCsvOptions(parsed.convertSpec.split(":").slice(2).join(":")).sheet !== 0) &&
       (parsed.convertSpec || parsed.inputs.every(isWordPackage))) {

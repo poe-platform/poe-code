@@ -103,7 +103,7 @@ export function parseSofficeArguments(argv: readonly string[], cwd: string): Sof
     }
     for (const input of inputs) {
       const lower = input.toLowerCase();
-      const spreadsheet = [".xls", ".xlsx", ".csv", ".ods"].some(extension => lower.endsWith(extension));
+      const spreadsheet = [".xls", ".xlsx", ".csv", ".ods", ".fods"].some(extension => lower.endsWith(extension));
       if (spreadsheet && singlePageSheets) {
         return { exitCode: 1, stdout: "", stderr: "Error: PDF SinglePageSheets export is not supported\n" };
       }
@@ -111,9 +111,14 @@ export function parseSofficeArguments(argv: readonly string[], cwd: string): Sof
       const filters = format === "pdf"
         ? spreadsheet ? ["calc_pdf_Export", "writer_pdf_Export"] : [presentation ? "impress_pdf_Export" : "writer_pdf_Export"]
         : format === "csv" ? ["Text - txt - csv (StarCalc)"]
-        : format === "txt" ? ["txt_Export", "Text"]
+        : format === "txt" ? ["txt_Export", "Text", "Text (encoded)"]
         : format === "xlsx" ? ["xlsx_Export", "Calc MS Excel 2007 XML", "Calc Office Open XML"]
         : format === "ods" ? ["calc8"]
+        : format === "xls" ? ["MS Excel 97"]
+        : format === "fods" ? ["OpenDocument Spreadsheet Flat XML"]
+        : format === "pptx" ? ["Impress MS PowerPoint 2007 XML", "Impress Office Open XML"]
+        : format === "odp" ? ["impress8"]
+        : format === "doc" ? ["MS Word 97"]
         : format === "rtf" ? ["Rich Text Format"]
         : format === "odt" ? ["writer8"]
         : format === "docx" ? ["docx_Export", "Office Open XML Text", "MS Word 2007 XML"]
@@ -121,9 +126,11 @@ export function parseSofficeArguments(argv: readonly string[], cwd: string): Sof
         : [`${format}_Export`];
       if ((!filter || filters.includes(filter)) &&
           (["pdf", "docx", "html", "txt", "md"].includes(format) ||
-          (["rtf", "odt"].includes(format) && isWordPackage(lower)) ||
+          (format === "rtf" && (isWordPackage(lower) || lower.endsWith(".doc"))) ||
+          (["odt", "doc"].includes(format) && !spreadsheet && !presentation && !lower.endsWith(".pdf")) ||
+          (["pptx", "odp"].includes(format) && presentation) ||
           (format === "rtf" && lower.endsWith(".odt")) ||
-          (format === "ods" && lower.endsWith(".xlsx")) ||
+          (["ods", "xls", "fods"].includes(format) && spreadsheet) ||
           (["csv", "xlsx"].includes(format) && !isWordPackage(lower) && ![".odt", ".odp", ".rtf", ".pptx"].some(extension => lower.endsWith(extension))) ||
           (format === "png" && lower.endsWith(".pdf")))) continue;
       const basename = input.split("/").at(-1) ?? "document", dot = basename.lastIndexOf(".");

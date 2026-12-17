@@ -240,6 +240,23 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           continue;
         }
       }
+      if (token.kind === "start-name" && await name(token) === "text:s") {
+        let count = 1, attribute = "";
+        for (;;) {
+          const next = await tokens.next();
+          if (next.done || next.value.kind === "start-end") break;
+          if (next.value.kind === "attribute-name") attribute = await name(next.value);
+          if (next.value.kind === "attribute-value" && attribute === "text:c") {
+            if (next.value.range.length > 8) throw new Error("ODF space count exceeds limit");
+            let value = "";
+            for await (const bytes of xml.value(next.value.range, true)) value += decoder.decode(bytes);
+            count = Number(value);
+          }
+        }
+        if (!Number.isSafeInteger(count) || count < 1 || count > 16384) throw new Error("ODF space count exceeds limit");
+        yield encoder.encode("&#32;".repeat(count));
+      }
+      if (token.kind === "start-name" && await name(token) === "text:tab") yield encoder.encode("&#9;");
       // Expand after trimming so explicit breaks at paragraph edges survive.
       if (options.plainText && token.kind === "start-name" && await name(token) === "text:line-break") yield encoder.encode("&#10;");
       if (token.kind === "text") yield* xml.read(token.range);

@@ -244,7 +244,7 @@ it("rejects broken or external image relationships without replacing ODT output"
 
 it("keeps unsupported ODT routes, filters and the synchronous API explicit", async () => {
   const previous = encode("previous");
-  for (const [input, format, sync] of [["/source.docx", "odt:wrong", false], ["/source.txt", "odt", false], ["/source.docx", "odt", true]] as const) {
+  for (const [input, format, sync] of [["/source.docx", "odt:wrong", false], ["/source.xlsx", "odt", false], ["/source.docx", "odt", true]] as const) {
     const files = new Map([[input, fixture], ["/source.odt", previous]]), args = ["--convert-to", format, input];
     const result = sync ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
     assert.equal(result.exitCode, 1);

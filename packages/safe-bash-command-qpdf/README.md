@@ -40,6 +40,8 @@ Within `--pages`, a source’s `--password=...` may appear before or after its r
 
 `--replace-input` keeps the exact original bytes in `<input>.~qpdf-orig` when a rewrite succeeds with warnings, replacing any older backup. `--no-warn` and `--warning-exit-0` still preserve and announce that backup. Clean rewrites leave existing backups unchanged; failed rewrites preserve the input and backup.
 
+Default compression converts supported LZW and ASCII filters to Flate. `--decode-level=specialized` also converts RunLength, and `--decode-level=all` includes JPEG; combine with `--stream-data=uncompress` to write decoded samples without compression. Unsupported image codecs remain encoded.
+
 `--recompress-flate` intentionally decodes and recompresses existing Flate streams when stream compression is enabled. It preserves decoded data and respects `--decode-level`; `--decode-level=none` and `--stream-data=preserve` keep those streams encoded as supplied.
 
 `--optimize-images` converts eligible 8-bit grayscale, RGB, and CMYK images to JPEG only when the encoded image becomes smaller. Existing JPEGs stay unchanged. Tune the minimum dimensions with `--oi-min-width`, `--oi-min-height`, and `--oi-min-area` (defaults: 128, 128, and 16384); zero removes a minimum. Inline images are included through the existing `--ii-min-bytes` threshold unless `--keep-inline-images` is set. `--compression-level=1` through `9` controls new Flate streams; combine it with `--recompress-flate` to change existing Flate streams.

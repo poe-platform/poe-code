@@ -1,13 +1,11 @@
-import { PdfFileSource, PdfMutableObjectStore, PdfRetainedDocument, dictGet, retainedCosObjects, type PdfCosNode, type PdfIndexStorage } from "@poe-code/pdf-ast";
+import { PdfFileSource, PdfMutableObjectStore, PdfRetainedDocument, canDecodePdfFilters, dictGet, retainedCosObjects, type PdfCosNode, type PdfIndexStorage } from "@poe-code/pdf-ast";
 
-export function canRecompressFlate(filters: readonly (PdfCosNode | undefined)[], decodeLevel: string): boolean {
-  return decodeLevel !== "none" && filters.some(filter => filter?.kind === "name" && (filter.decoded === "FlateDecode" || filter.decoded === "Fl")) &&
-    filters.every(filter => filter?.kind === "name" && (["FlateDecode", "Fl", "LZWDecode", "LZW", "ASCIIHexDecode", "AHx", "ASCII85Decode", "A85"].includes(filter.decoded) ||
-      (decodeLevel !== "generalized" && (filter.decoded === "RunLengthDecode" || filter.decoded === "RL"))));
+export function canRecompressFlate(filters: readonly (PdfCosNode | undefined)[], decodeLevel: "none" | "generalized" | "specialized" | "all"): boolean {
+  return canDecodePdfFilters(filters, decodeLevel) && filters.some(filter => filter?.kind === "name" && (filter.decoded === "FlateDecode" || filter.decoded === "Fl"));
 }
 
 /** Decode eligible streams onto caller storage; the output writer compresses them. */
-export async function recompressRetainedFlate(source: PdfRetainedDocument, storage: PdfIndexStorage, decodeLevel: string, signal: AbortSignal) {
+export async function recompressRetainedFlate(source: PdfRetainedDocument, storage: PdfIndexStorage, decodeLevel: "none" | "generalized" | "specialized" | "all", signal: AbortSignal) {
   const store = new PdfMutableObjectStore(storage, { signal });
   let document: PdfRetainedDocument | undefined;
   async function close() {
@@ -20,7 +18,7 @@ export async function recompressRetainedFlate(source: PdfRetainedDocument, stora
         const filters = [];
         for (const item of filter?.value.kind === "array" ? filter.value.items : [filter?.value]) filters.push((await source.lookup(item))?.value);
         if (canRecompressFlate(filters, decodeLevel)) {
-          const decoded = await PdfFileSource.fromStream(storage.fs, storage.directory, source.objects.decodeStream(object.objectNumber, object.generationNumber), { signal, ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}) });
+          const decoded = await PdfFileSource.fromStream(storage.fs, storage.directory, source.objects.decodeStream(object.objectNumber, object.generationNumber, { ...(decodeLevel === "all" ? { jpegStorage: storage } : {}) }), { signal, ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}) });
           try {
             await store.set({ ...object, value: { ...object.value, entries: object.value.entries.filter(entry => !["Filter", "F", "DecodeParms", "DP", "Length"].includes(entry.key.decoded)) },
               stream: { decoded: true, length: decoded.size, chunks: decoded.stream(0, decoded.size, signal) } });

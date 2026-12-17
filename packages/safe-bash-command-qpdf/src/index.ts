@@ -51,7 +51,6 @@ import {
   decodePdfString,
   decodePdfStreamChunks,
   decodeStreamObject,
-  pdfImageCodec,
   canDecodePdfFilters,
   type ParsedCosDocument,
   type PdfCosStream,
@@ -3103,9 +3102,9 @@ function* executeQpdfCli(
       yield { cos: workingDoc.cos, stream: object.value, rejectInvalidDistances: requiresDecodedStreams };
       const filter = workingDoc.cos.resolve(dictGet(object.value.dict, "Filter") ?? dictGet(object.value.dict, "F"));
       const filters = filter?.kind === "array" ? filter.items.map(item => workingDoc.cos.resolve(item)) : [filter];
-      if (streamDataMode === "uncompress" && decodeLevel !== "none" && !filters.some(item => item?.kind === "name" && (pdfImageCodec(item.decoded) || (decodeLevel === "generalized" && (item.decoded === "RunLengthDecode" || item.decoded === "RL"))))) {
-        const bytes = workingDoc.cos.decodeStream(object.value);
-        workingDoc.cos.objects.set(object.objectNumber, { ...object, value: cosStream(bytes, { memory, dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => !["Filter", "DecodeParms", "Length"].includes(entry.key.decoded)) } }) });
+      if (streamDataMode === "uncompress" && canDecodePdfFilters(filters, decodeLevel)) {
+        const bytes = decodeLevel === "all" ? decodeStreamObject(object.value, workingDoc.cos.maxDecompressedBytes, n => workingDoc.cos.resolve(n), true, memory, true) : workingDoc.cos.decodeStream(object.value);
+        workingDoc.cos.objects.set(object.objectNumber, { ...object, value: cosStream(bytes, { memory, dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => !["Filter", "F", "DecodeParms", "DP", "Length"].includes(entry.key.decoded)) } }) });
       }
     }
     catch (error) {

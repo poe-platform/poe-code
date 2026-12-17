@@ -167,7 +167,7 @@ async function run(context: CommandContext, limits: SplitLimits): Promise<number
       if (files > 1) name = names.next();
       if (files === 1 && initialDirectoryError) throw initialDirectoryError;
       if (args.verbose) {
-        const line = bytesFrom(args.filter === undefined ? `creating file ${quoteShellOperand(name)}\n` : `executing with FILE=${name} ${quoteShellOperand(args.filter)}\n`);
+        const line = bytesFrom(args.filter === undefined ? `creating file ${quoteShellOperand(name)}\n` : `executing with FILE=${quoteShellOperand(name)}\n`);
         budget.output(line.length);
         await context.stdout.write(line);
       }

@@ -498,8 +498,8 @@ export class Pattern {
     let groups = 0;
     const closedGroups = new Set<number>();
     let insensitive = ignoreCase;
-    let multiline = false;
-    let dotAll = dialect !== "jq" || modifiers.includes("m");
+    let multiline = dialect === "sed" && modifiers.includes("m");
+    let dotAll = dialect === "sed" ? !multiline : dialect !== "jq" || modifiers.includes("m");
     const characterNode = (character: string): Node => {
       const fold = insensitive;
       if (fold && dialect === "jq") return { type: "character", foldedLiteral: foldJq(character), accepts: candidate => foldJq(candidate) === foldJq(character) };
@@ -636,7 +636,7 @@ export class Pattern {
       if (source[offset++] !== "]") throw new ProgramError("unterminated bracket expression");
       const node: Node = { type: "character", accepts: character => {
         const accepted = tests.some(test => test(character) || fold && dialect !== "jq" && (test(character.toLowerCase()) || test(character.toUpperCase())));
-        return negate ? !accepted : accepted;
+        return negate ? !(dialect === "sed" && multiline && character === "\n") && !accepted : accepted;
       } };
       return expansions.length ? { type: "alternate", nodes: [node, ...expansions] } : node;
     };
@@ -801,7 +801,7 @@ export class Pattern {
     if (frames.length !== 1) throw new ProgramError("unmatched '(' in regular expression");
     const root = finish(frames[0]!);
     this.groupCount = groups;
-    this.anchored = root.type === "sequence" && root.nodes[0]?.type === "begin";
+    this.anchored = root.type === "sequence" && root.nodes[0]?.type === "begin" && !root.nodes[0].multiline;
     const counts = instructionCounts(root);
     if (!Number.isSafeInteger(counts.get(root)! + 1)) throw new ProgramError(`${prefix}regular expression program size is not representable`);
     if (counts.get(root)! + 1 > maximumInstructions) throw new ProgramError(`${prefix}regular expression program limit exceeded`);
@@ -862,7 +862,7 @@ export class Pattern {
 
   private finalizeCompiledCode(code: Instruction[], root: Node): void {
     this.linear = code.every(instruction => instruction.kind === "character" || instruction.kind === "begin" || instruction.kind === "end" || instruction.kind === "match");
-    if (this.linear && !this.ignoreCase && this.dialect !== "jq" && this.dialect !== "rust") {
+    if (this.linear && !this.ignoreCase && this.dialect !== "jq" && this.dialect !== "rust" && !this.modifiers.includes("m")) {
       let validLiteral = true;
       let anchoredStart = false;
       let anchoredEnd = false;
@@ -886,7 +886,7 @@ export class Pattern {
         this.literalMatch = { value: literalValue, anchoredStart, anchoredEnd, groups: [literalValue] };
         this.fastPrefixInfo = { anchoredStart, anchoredEnd, prefix: literalValue };
       }
-    } else if (!this.ignoreCase && this.dialect !== "jq" && this.dialect !== "rust" && root.type === "sequence" && this.groupCount <= 1) {
+    } else if (!this.ignoreCase && this.dialect !== "jq" && this.dialect !== "rust" && !this.modifiers.includes("m") && root.type === "sequence" && this.groupCount <= 1) {
       let startIdx = 0;
       let endIdx = root.nodes.length;
       let anchoredStart = false;
@@ -942,7 +942,7 @@ export class Pattern {
         }
       }
     }
-    if (!this.ignoreCase && this.dialect !== "jq" && this.dialect !== "rust" && !this.literalMatch && !this.simpleRepeatMatch) {
+    if (!this.ignoreCase && this.dialect !== "jq" && this.dialect !== "rust" && !this.modifiers.includes("m") && !this.literalMatch && !this.simpleRepeatMatch) {
       const cm = buildChainMatch(root, this.groupCount);
       if (cm) {
         this.chainMatch = cm;
@@ -1621,7 +1621,7 @@ export class Pattern {
             const character = String.fromCodePoint(text.codePointAt(position)!);
             if (!instruction.accepts(character)) break;
             position += character.length;
-          } else if (instruction.kind === "begin" && position !== 0 || instruction.kind === "end" && position !== text.length) break;
+          } else if (instruction.kind === "begin" && position !== 0 && !(instruction.multiline && text[position - 1] === "\n") || instruction.kind === "end" && position !== text.length && !(instruction.multiline && text[position] === "\n")) break;
           else if (instruction.kind === "match") {
             if (position - start > budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
             const copied = work(position - start);
@@ -1782,7 +1782,7 @@ export class Pattern {
               enqueue(position, thread.pc + 1, thread.start, thread.captures, instruction.slot, instruction.clearUntil);
             } else if (instruction.kind === "boundary") {
               if (matchesBoundary(instruction, text, position)) enqueue(position, thread.pc + 1, thread.start, thread.captures);
-            } else if (instruction.kind === "begin" ? position === 0 : position === text.length) enqueue(position, thread.pc + 1, thread.start, thread.captures);
+            } else if (instruction.kind === "begin" ? position === 0 || instruction.multiline && text[position - 1] === "\n" : instruction.kind === "end" && (position === text.length || instruction.multiline && text[position] === "\n")) enqueue(position, thread.pc + 1, thread.start, thread.captures);
           } finally { storage.release(thread.bytes); }
         }
         visited.clear();

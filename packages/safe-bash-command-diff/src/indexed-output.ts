@@ -32,7 +32,7 @@ export async function renderEd(next: IndexedDocument, count: number, group: Grou
   }
 }
 
-async function clipped(document: IndexedDocument, position: number, width: number, expand: boolean, utf8: boolean, append: Append, indent = ""): Promise<number> {
+async function clipped(document: IndexedDocument, position: number, width: number, expand: boolean, utf8: boolean, append: Append, tabsize: number, indent = ""): Promise<number> {
   const bounds = await document.line(position);
   let column = 0, pending = "", truncated = false;
   outer: for await (const text of documentText(document, bounds.start, bounds.end, utf8)) {
@@ -46,7 +46,7 @@ async function clipped(document: IndexedDocument, position: number, width: numbe
         continue;
       }
       if (truncated) continue;
-      const next = character === "\t" ? column + 8 - column % 8 : column + (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
+      const next = character === "\t" ? column + tabsize - column % tabsize : column + (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
       if (next > width) { truncated = true; continue; }
       pending += character === "\t" && expand ? " ".repeat(next - column) : character;
       column = next;
@@ -58,17 +58,18 @@ async function clipped(document: IndexedDocument, position: number, width: numbe
 }
 
 export async function renderSideBySide(old: IndexedDocument, next: IndexedDocument, count: number, group: GroupReader, options: DiffFlags, budget: Budget, append: Append): Promise<void> {
+  const tabsize = options.tabsize ?? 8;
   let half = Math.max(0, Math.floor((options.width - 3) / 2)), rightStart = options.width - half;
   if (!options.expand) {
-    rightStart = Math.floor((options.width + 11) / 16) * 8;
+    rightStart = Math.floor((options.width + tabsize + 3) / (2 * tabsize)) * tabsize;
     half = Math.max(0, Math.min(rightStart - 3, options.width - rightStart));
     if (half === 0) rightStart = options.width;
   }
   const markerColumn = Math.max(0, Math.floor((half + rightStart - 1) / 2));
   const utf8 = old.validUtf8 && next.validUtf8;
   const padding = async (column: number, target: number) => {
-    const tabs = options.expand ? 0 : Math.max(0, Math.floor(target / 8) - Math.floor(column / 8));
-    const spaces = Math.max(0, target - (tabs ? (Math.floor(column / 8) + tabs) * 8 : column));
+    const tabs = options.expand ? 0 : Math.max(0, Math.floor(target / tabsize) - Math.floor(column / tabsize));
+    const spaces = Math.max(0, target - (tabs ? (Math.floor(column / tabsize) + tabs) * tabsize : column));
     for (const [character, total] of [["\t", tabs], [" ", spaces]] as const) {
       for (let offset = 0; offset < total; offset += 4096) {
         const size = Math.min(4096, total - offset);
@@ -92,7 +93,7 @@ export async function renderSideBySide(old: IndexedDocument, next: IndexedDocume
       : left === undefined ? ">" : right === undefined ? "<" : !leftLf && rightLf ? "\\" : leftLf && !rightLf ? "/" : "|";
     const colored = options.color && (marker === "<" || marker === ">");
     if (colored) await append(encodeBytes(`\u001b[${marker === "<" ? 31 : 32}m`));
-    const column = left === undefined ? 0 : await clipped(old, left, half, options.expand, utf8, append);
+    const column = left === undefined ? 0 : await clipped(old, left, half, options.expand, utf8, append, tabsize);
     if (marker === " " && options.leftColumn) {
       await padding(column, markerColumn);
       await append(encodeBytes("(" + (leftLf ? "\n" : "")));
@@ -103,8 +104,8 @@ export async function renderSideBySide(old: IndexedDocument, next: IndexedDocume
       const bounds = await next.line(right);
       if (bounds.end - bounds.start > Number(rightLf)) {
         await padding(marker === " " ? column : markerColumn + 1, rightStart);
-        await clipped(next, right, half, options.expand, utf8, append,
-          options.expand ? " ".repeat(rightStart) : "\t".repeat(Math.floor(rightStart / 8)) + " ".repeat(rightStart % 8));
+        await clipped(next, right, half, options.expand, utf8, append, tabsize,
+          options.expand ? " ".repeat(rightStart) : "\t".repeat(Math.floor(rightStart / tabsize)) + " ".repeat(rightStart % tabsize));
       }
     }
     if (leftLf || rightLf) await append(encodeBytes("\n"));

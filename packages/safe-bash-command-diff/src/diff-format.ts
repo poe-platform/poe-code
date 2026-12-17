@@ -16,10 +16,11 @@ function range(start: number, count: number): string {
   return count === 0 ? `${start}` : count === 1 ? `${start + 1}` : `${start + 1},${start + count}`;
 }
 
-function outputLine(prefix: string, line: string, options?: DisplayOptions, color?: 31 | 32): string {
+function outputLine(prefix: string, line: string, options?: DisplayOptions, color?: 31 | 32, maxLength = Infinity): string {
   const repeatPrefix = prefix.length === 2;
   if (options?.initialTab) prefix = (prefix.length === 2 ? prefix.slice(0, -1) : prefix.trimEnd()) + "\t";
-  if (options?.expand) line = expandTabs(line, repeatPrefix ? prefix : "");
+  if (options?.suppressBlankEmpty && line === "\n") prefix = prefix.trimEnd();
+  if (options?.expand) line = expandTabs(line, repeatPrefix ? prefix : "", options.tabsize, maxLength);
   const text = `${prefix}${line.endsWith("\n") ? line : line + "\n"}`;
   return (color === undefined ? text : colorText(text, color, options))
     + (line.endsWith("\n") ? "" : "\\ No newline at end of file\n");
@@ -54,7 +55,7 @@ export async function normal(changes: readonly Edit[], budget: Budget, append: (
       if (kind === "+" && oldCount && newCount) await append("---\n");
       for (let index = start; index < scan; index++) {
         const edit = changes[index]!;
-        if (edit.kind === kind) await append(outputLine(kind === "-" ? "< " : "> ", edit.line, options, kind === "-" ? 31 : 32));
+        if (edit.kind === kind) await append(outputLine(kind === "-" ? "< " : "> ", edit.line, options, kind === "-" ? 31 : 32, budget.limits.maxOutputBytes));
         budget.step();
         { const c = budget.checkpoint(); if (c) await c; }
       }
@@ -75,7 +76,7 @@ async function contextSide(changes: readonly Edit[], start: number, end: number,
     { const c = budget.checkpoint(); if (c) await c; }
     if (changes[scan]!.kind === " ") {
       const edit = changes[scan++]!;
-      await append(outputLine("  ", kind === "+" ? edit.newLine ?? edit.line : edit.line, options, kind === "-" ? 31 : 32));
+      await append(outputLine("  ", kind === "+" ? edit.newLine ?? edit.line : edit.line, options, kind === "-" ? 31 : 32, budget.limits.maxOutputBytes));
       continue;
     }
     let groupEnd = scan;
@@ -89,7 +90,7 @@ async function contextSide(changes: readonly Edit[], start: number, end: number,
     }
     while (scan < groupEnd) {
       const edit = changes[scan++]!;
-      if (edit.kind === kind) await append(outputLine(removed && added ? "! " : `${kind} `, edit.line, options, kind === "-" ? 31 : 32));
+      if (edit.kind === kind) await append(outputLine(removed && added ? "! " : `${kind} `, edit.line, options, kind === "-" ? 31 : 32, budget.limits.maxOutputBytes));
       budget.step();
       { const c = budget.checkpoint(); if (c) await c; }
     }
@@ -165,7 +166,7 @@ export async function contextual(changes: readonly Edit[], format: "unified" | "
       await append(colorText(`@@ -${unifiedRange(oldPosition, oldCount)} +${unifiedRange(newPosition, newCount)} @@`, 36, options) + `${functionLine ? ` ${functionLine}` : ""}\n`);
       for (let index = start; index < end; index++) {
         const edit = changes[index]!;
-        await append(outputLine(edit.kind, edit.line, options, edit.kind === " " ? undefined : edit.kind === "-" ? 31 : 32));
+        await append(outputLine(edit.kind, edit.line, options, edit.kind === " " ? undefined : edit.kind === "-" ? 31 : 32, budget.limits.maxOutputBytes));
         budget.step();
         { const c = budget.checkpoint(); if (c) await c; }
       }

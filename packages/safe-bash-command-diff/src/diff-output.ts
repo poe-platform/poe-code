@@ -7,6 +7,8 @@ import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
 export interface DisplayOptions {
   color?: boolean;
   width: number;
+  tabsize?: number;
+  suppressBlankEmpty?: boolean;
   expand: boolean;
   initialTab: boolean;
   leftColumn: boolean;
@@ -47,7 +49,7 @@ export function quoteDiffArgument(argument: string): string {
   return `'${argument.replaceAll("'", "'\\''")}'`;
 }
 
-export function expandTabs(line: string, prefix = ""): string {
+export function expandTabs(line: string, prefix = "", tabsize = 8, maxLength = Infinity): string {
   let column = 0;
   let result = "";
   let afterCr = false;
@@ -55,7 +57,8 @@ export function expandTabs(line: string, prefix = ""): string {
     if (afterCr && character !== "\n") result += prefix;
     afterCr = character === "\r";
     if (character === "\t") {
-      const count = 8 - column % 8;
+      const count = tabsize - column % tabsize;
+      if (result.length + count > maxLength) throw new ToolError("output byte limit exceeded");
       result += " ".repeat(count);
       column += count;
     } else {
@@ -68,7 +71,7 @@ export function expandTabs(line: string, prefix = ""): string {
   return result;
 }
 
-function clipped(line: string, width: number, expand: boolean, indent = ""): { text: string; column: number } {
+function clipped(line: string, width: number, expand: boolean, tabsize: number, indent = ""): { text: string; column: number } {
   let column = 0, text = "", truncated = false;
   for (const character of line) {
     if (character === "\n") break;
@@ -79,7 +82,7 @@ function clipped(line: string, width: number, expand: boolean, indent = ""): { t
       continue;
     }
     if (truncated) continue;
-    const next = character === "\t" ? column + 8 - column % 8 : column + (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
+    const next = character === "\t" ? column + tabsize - column % tabsize : column + (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
     if (next > width) { truncated = true; continue; }
     text += character === "\t" && expand ? " ".repeat(next - column) : character;
     column = next;
@@ -87,21 +90,22 @@ function clipped(line: string, width: number, expand: boolean, indent = ""): { t
   return { text, column };
 }
 
-function padding(column: number, target: number, expand: boolean): string {
+function padding(column: number, target: number, expand: boolean, tabsize: number): string {
   let result = "";
-  if (!expand) while (column + 8 - column % 8 <= target) {
+  if (!expand) while (column + tabsize - column % tabsize <= target) {
     result += "\t";
-    column += 8 - column % 8;
+    column += tabsize - column % tabsize;
   }
   return result + " ".repeat(Math.max(0, target - column));
 }
 
 export async function sideBySide(changes: readonly Edit[], options: DisplayOptions, budget: Budget, append: (text: string) => void | Promise<void>): Promise<void> {
-  // GNU aligns the right column to an eight-column tab stop unless -t is used.
+  // GNU aligns the right column to a tab stop unless -t is used.
+  const tabsize = options.tabsize ?? 8;
   let half = Math.max(0, Math.floor((options.width - 3) / 2));
   let rightStart = options.width - half;
   if (!options.expand) {
-    rightStart = Math.floor((options.width + 11) / 16) * 8;
+    rightStart = Math.floor((options.width + tabsize + 3) / (2 * tabsize)) * tabsize;
     half = Math.max(0, Math.min(rightStart - 3, options.width - rightStart));
     if (half === 0) rightStart = options.width;
   }
@@ -109,17 +113,17 @@ export async function sideBySide(changes: readonly Edit[], options: DisplayOptio
   const row = async (left: string | undefined, right: string | undefined, marker: string) => {
     if (marker === " " && options.suppressCommon) return;
     if (options.width > budget.limits.maxOutputBytes) throw new ToolError("output byte limit exceeded");
-    const first = clipped(left ?? "", half, options.expand);
+    const first = clipped(left ?? "", half, options.expand, tabsize);
     let text = first.text;
     if (marker === " " && options.leftColumn) {
-      await append(text + padding(first.column, markerColumn, options.expand) + "(" + (left?.endsWith("\n") ? "\n" : ""));
+      await append(text + padding(first.column, markerColumn, options.expand, tabsize) + "(" + (left?.endsWith("\n") ? "\n" : ""));
       return;
     }
-    if (marker !== " ") text += padding(first.column, markerColumn, options.expand) + marker;
+    if (marker !== " ") text += padding(first.column, markerColumn, options.expand, tabsize) + marker;
     if (right !== undefined && right.length > 0 && right !== "\n") {
       const column = marker === " " ? first.column : markerColumn + 1;
-      const second = clipped(right, half, options.expand, padding(0, rightStart, options.expand));
-      text += padding(column, rightStart, options.expand) + second.text;
+      const second = clipped(right, half, options.expand, tabsize, padding(0, rightStart, options.expand, tabsize));
+      text += padding(column, rightStart, options.expand, tabsize) + second.text;
     }
     text += left?.endsWith("\n") || right?.endsWith("\n") ? "\n" : "";
     await append(options.color && (marker === "<" || marker === ">")

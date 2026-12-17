@@ -107,10 +107,11 @@ async function line(document: IndexedDocument, position: number, prefix: string,
   const bounds = await document.line(position);
   const terminated = (await document.data.read(8 + bounds.end - 1, 1))[0] === 10;
   if (options.initialTab) prefix = (prefix.length === 2 ? prefix.slice(0, -1) : prefix.trimEnd()) + "\t";
+  if (options.suppressBlankEmpty && terminated && bounds.end - bounds.start === 1) prefix = prefix.trimEnd();
   if (options.color && color !== undefined) await append(encoder.encode(`\u001b[${color}m`));
   await append(encoder.encode(prefix));
   const end = bounds.end - Number(terminated);
-  const source = options.expand ? expandedSource(document, bounds.start, end, utf8, options.format === "unified" ? "" : prefix) : document.range(bounds.start, end);
+  const source = options.expand ? expandedSource(document, bounds.start, end, utf8, options.format === "unified" ? "" : prefix, options.tabsize) : document.range(bounds.start, end);
   for await (const bytes of source) await append(bytes);
   if (options.color && color !== undefined) await append(encoder.encode("\u001b[0m"));
   await append(encoder.encode("\n"));
@@ -251,7 +252,7 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
         const bounds = await document.line(position);
         const terminated = (await document.data.read(8 + bounds.end - 1, 1))[0] === 10;
         const end = bounds.end - Number(omitNewline && terminated);
-        const source = options.expand ? expandedSource(document, bounds.start, end, render.utf8, "") : document.range(bounds.start, end);
+        const source = options.expand ? expandedSource(document, bounds.start, end, render.utf8, "", options.tabsize) : document.range(bounds.start, end);
         for await (const bytes of source) await append(bytes);
       });
       if (!visible && options.reportSame && !trouble) await text(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);

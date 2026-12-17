@@ -35,14 +35,22 @@ export async function* documentText(document: IndexedDocument, start: number, en
   if (utf8) { const tail = decoder.decode(); if (tail) yield tail; }
 }
 
-export async function* expandedSource(document: IndexedDocument, start: number, end: number, utf8: boolean, prefix: string): ByteSource {
+export async function* expandedSource(document: IndexedDocument, start: number, end: number, utf8: boolean, prefix: string, tabsize = 8): ByteSource {
   let column = 0, pending = "";
   let afterCr = false;
   for await (const text of documentText(document, start, end, utf8)) {
     for (const character of text) {
       if (afterCr && character !== "\n") pending += prefix;
       afterCr = character === "\r";
-      if (character === "\t") { const count = 8 - column % 8; pending += " ".repeat(count); column += count; }
+      if (character === "\t") {
+        const count = tabsize - column % tabsize;
+        for (let offset = 0; offset < count; offset += 4096) {
+          pending += " ".repeat(Math.min(4096, count - offset));
+          yield encodeBytes(pending, utf8 ? "utf8" : "latin1");
+          pending = "";
+        }
+        column += count;
+      }
       else {
         pending += character;
         if (character === "\r") column = 0;
@@ -76,14 +84,18 @@ export async function* comparisonSource(document: IndexedDocument, options: Diff
       };
       for await (const text of documentText(document, bounds.start, bounds.end - Number(terminated), utf8)) {
         for (const character of text) {
+          let count = 1;
           let expanded = character;
           if (options.ignoreTabs) {
-            if (character === "\t") { const count = 8 - column % 8; expanded = " ".repeat(count); column += count; }
+            if (character === "\t") { const tabsize = options.tabsize ?? 8; count = tabsize - column % tabsize; expanded = " "; column += count; }
             else if (character === "\r") column = 0;
             else if (character === "\b") column = Math.max(0, column - 1);
             else column += (character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!));
           }
-          for (let value of expanded) {
+          for (let offset = 0; offset < count; offset++) {
+            let value = expanded;
+            document.budget.step();
+            const checkpoint = document.budget.checkpoint(); if (checkpoint) await checkpoint;
             const whitespace = value === " " || value === "\t" || value === "\v" || value === "\f" || value === "\r";
             if (whitespace && options.whitespace === "all") continue;
             if (whitespace && options.whitespace === "change") {

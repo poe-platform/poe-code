@@ -35,6 +35,62 @@ export interface DiffFlags extends DisplayOptions {
   startingFile?: string;
 }
 
+const longOptions = [
+  "--line-format",
+  "--old-line-format",
+  "--new-line-format",
+  "--unchanged-line-format",
+  "--old-group-format",
+  "--new-group-format",
+  "--unchanged-group-format",
+  "--changed-group-format",
+  "--brief",
+  "--recursive",
+  "--new-file",
+  "--unidirectional-new-file",
+  "--strip-trailing-cr",
+  "--no-dereference",
+  "--ignore-file-name-case",
+  "--no-ignore-file-name-case",
+  "--ignore-case",
+  "--ignore-blank-lines",
+  "--ignore-trailing-space",
+  "--ignore-tab-expansion",
+  "--report-identical-files",
+  "--text",
+  "--minimal",
+  "--side-by-side",
+  "--ed",
+  "--forward-ed",
+  "--rcs",
+  "--expand-tabs",
+  "--initial-tab",
+  "--left-column",
+  "--suppress-common-lines",
+  "--paginate",
+  "--color",
+  "--show-c-function",
+  "--width",
+  "--ifdef",
+  "--ignore-matching-lines",
+  "--show-function-line",
+  "--exclude",
+  "--exclude-from",
+  "--starting-file",
+  "--from-file",
+  "--to-file",
+  "--ignore-all-space",
+  "--ignore-space-change",
+  "--normal",
+  "--unified",
+  "--context",
+  "--label",
+  "--tabsize",
+  "--suppress-blank-empty",
+  "--horizon-lines",
+  "--speed-large-files",
+];
+
 function contextLength(value: string): number {
   if (!/^(?:[ \t\n\v\f\r]*[+-]?\d+)?$/u.test(value) || Number(value) < 0) {
     throw new ToolError(`invalid context length: ${value}`);
@@ -45,7 +101,7 @@ function contextLength(value: string): number {
 export function flags(args: readonly string[], allowSingleFile = false, env: Readonly<Record<string, string | undefined>> = {}): DiffFlags {
   const ctype = env.LC_ALL || env.LC_CTYPE || env.LANG || "C";
   const collate = env.LC_ALL || env.LC_COLLATE || env.LANG || "C";
-  const result: DiffFlags = { format: "normal", lineFormats: {}, groupFormats: {}, whitespace: "exact", context: 0, brief: false, recursive: false, newFile: false, unidirectionalNewFile: false, stripTrailingCr: false, ignoreFileNameCase: false, labels: [], files: [], optionArgs: [], ignoreCase: false, ignoreBlank: false, ignoreTrailing: false, ignoreTabs: false, ignorePatterns: [], functions: [], reportSame: false, text: false, paginate: false, excludes: [], excludeFiles: [], width: 130, expand: false, initialTab: false, leftColumn: false, suppressCommon: false, symbol: "" };
+  const result: DiffFlags = { format: "normal", lineFormats: {}, groupFormats: {}, whitespace: "exact", context: 0, brief: false, recursive: false, newFile: false, unidirectionalNewFile: false, stripTrailingCr: false, ignoreFileNameCase: false, labels: [], files: [], optionArgs: [], ignoreCase: false, ignoreBlank: false, ignoreTrailing: false, ignoreTabs: false, ignorePatterns: [], functions: [], reportSame: false, text: false, paginate: false, excludes: [], excludeFiles: [], width: 130, tabsize: 8, suppressBlankEmpty: false, expand: false, initialTab: false, leftColumn: false, suppressCommon: false, symbol: "" };
   let selectedFormat: DiffFlags["format"] | undefined;
   const selectFormat = (format: DiffFlags["format"]) => {
     if (selectedFormat !== undefined && selectedFormat !== format) throw new ToolError("conflicting output format options");
@@ -64,7 +120,16 @@ export function flags(args: readonly string[], allowSingleFile = false, env: Rea
   };
   let operands = false;
   for (let index = 0; index < args.length; index++) {
-    const arg = args[index]!;
+    let arg = args[index]!;
+    if (!operands && arg.startsWith("--") && arg !== "--") {
+      const equal = arg.indexOf("=");
+      const name = equal < 0 ? arg : arg.slice(0, equal);
+      if (!longOptions.includes(name)) {
+        const matches = longOptions.filter(option => option.startsWith(name));
+        if (matches.length > 1) throw new ToolError(`ambiguous option: ${name}`);
+        if (matches.length === 1) arg = matches[0]! + (equal < 0 ? "" : arg.slice(equal));
+      }
+    }
     const optionStart = index;
     const isOption = !operands && arg !== "-" && arg.startsWith("-");
     if (!operands && arg.startsWith("--")) previousDigit = false;
@@ -103,6 +168,8 @@ export function flags(args: readonly string[], allowSingleFile = false, env: Rea
     else if (arg === "--ignore-tab-expansion") result.ignoreTabs = true;
     else if (arg === "--report-identical-files") result.reportSame = true;
     else if (arg === "--text") result.text = true;
+    else if (arg === "--suppress-blank-empty") result.suppressBlankEmpty = true;
+    else if (arg === "--speed-large-files") { /* Keep the bounded comparison algorithm. */ }
     else if (arg === "--minimal") { /* The bounded LCS already minimizes edits. */ }
     else if (arg === "--side-by-side") selectFormat("side");
     else if (arg === "--ed") selectFormat("ed");
@@ -120,11 +187,19 @@ export function flags(args: readonly string[], allowSingleFile = false, env: Rea
       result.color = mode === "always";
     }
     else if (arg === "--show-c-function") result.functions.push(new Pattern("^[A-Za-z_$]", false, false, "sed", "", {}, ctype !== "C" && ctype !== "POSIX", collate));
-    else if (["--width", "--ifdef", "--ignore-matching-lines", "--show-function-line", "--exclude", "--exclude-from", "--starting-file", "--from-file", "--to-file"].some(name => arg === name || arg.startsWith(`${name}=`))) {
+    else if (["--tabsize", "--horizon-lines", "--width", "--ifdef", "--ignore-matching-lines", "--show-function-line", "--exclude", "--exclude-from", "--starting-file", "--from-file", "--to-file"].some(name => arg === name || arg.startsWith(`${name}=`))) {
       const equal = arg.indexOf("=");
       const name = equal < 0 ? arg : arg.slice(0, equal);
       const parameter = value(equal < 0 ? undefined : arg.slice(equal + 1), name);
-      if (name === "--width") result.width = outputWidth(parameter);
+      if (name === "--tabsize" || name === "--horizon-lines") {
+        const number = contextLength(parameter);
+        if (name === "--tabsize") {
+          if (number < 1) throw new ToolError(`invalid tabsize: ${parameter}`);
+          result.tabsize = number;
+        }
+        // Horizon length is a GNU search heuristic; bounded LCS stays minimal.
+      }
+      else if (name === "--width") result.width = outputWidth(parameter);
       else if (name === "--ifdef") { selectFormat("ifdef"); result.symbol = parameter; }
       else if (name === "--ignore-matching-lines") result.ignorePatterns.push(new Pattern(parameter, false, false, "sed", "", {}, ctype !== "C" && ctype !== "POSIX", collate));
       else if (name === "--show-function-line") result.functions.push(new Pattern(parameter, false, false, "sed", "", {}, ctype !== "C" && ctype !== "POSIX", collate));
@@ -164,6 +239,7 @@ export function flags(args: readonly string[], allowSingleFile = false, env: Rea
         else if (flag === "E") result.ignoreTabs = true;
         else if (flag === "s") result.reportSame = true;
         else if (flag === "a") result.text = true;
+        else if (flag === "H") { /* Keep the bounded comparison algorithm. */ }
         else if (flag === "d") { /* LCS minimizes the edit count. */ }
         else if (flag === "y") selectFormat("side");
         else if (flag === "e") selectFormat("ed");

@@ -127,6 +127,14 @@ export async function renderGraph(
   noLayout = 0,
   inputScale = 1
 ): Promise<Uint8Array> {
+  signal?.throwIfAborted();
+  if (typeof source === "string" && new TextEncoder().encode(source).length > limits.maxInputBytes)
+    throw new UsageError("input byte limit exceeded");
+  const output = (bytes: Uint8Array): Uint8Array => {
+    signal?.throwIfAborted();
+    if (bytes.length > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
+    return bytes;
+  };
   const ast =
     typeof source === "string"
       ? parseDot(source)
@@ -135,10 +143,10 @@ export async function renderGraph(
     if (options[target])
       ast.statements.unshift({ kind: "attributes", target, attributes: options[target]! });
   admit(ast, limits);
-  if (format === "canon") return new TextEncoder().encode(serializeDot(ast));
+  if (format === "canon") return output(new TextEncoder().encode(serializeDot(ast)));
   let graph = layoutGraph(ast);
   if (format === "dot_json" || format === "xdot_json")
-    return new TextEncoder().encode(structuredOutput(ast, graph, format));
+    return output(new TextEncoder().encode(structuredOutput(ast, graph, format)));
   if (layout === "neato") {
     const positions = spring(graph, limits, noLayout, inputScale);
     graph =
@@ -147,28 +155,30 @@ export async function renderGraph(
         : layoutGraph(ast, { positions });
   }
   if (format === "json" || format === "json0" || format === "dot" || format === "xdot")
-    return new TextEncoder().encode(
-      structuredOutput(ast, graph, format, invertY, layout === "neato" && noLayout === 2)
+    return output(
+      new TextEncoder().encode(
+        structuredOutput(ast, graph, format, invertY, layout === "neato" && noLayout === 2)
+      )
     );
   if (format === "plain" || format === "plain-ext")
-    return new TextEncoder().encode(plain(graph, invertY, format === "plain-ext"));
+    return output(new TextEncoder().encode(plain(graph, invertY, format === "plain-ext")));
   if (["ps", "ps2", "eps"].includes(format))
-    return new TextEncoder().encode(postscript(graph, format));
+    return output(new TextEncoder().encode(postscript(graph, format)));
   if (["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"].includes(format))
-    return new TextEncoder().encode(imageMap(graph, format));
+    return output(new TextEncoder().encode(imageMap(graph, format)));
   // PDF page dimensions are physical points; dpi only affects SVG and bitmap devices.
   if (format === "pdf") graph.attributes.dpi = "96";
   const svg = new TextEncoder().encode(renderSvg(graph));
-  if (format === "svg") return svg;
+  if (format === "svg") return output(svg);
   if (format === "pdf")
-    return (await import("safe-bash-svg-engine")).renderSvgDocument(
-      new TextDecoder().decode(svg),
-      "pdf",
-      {
+    return output(
+      await (
+        await import("safe-bash-svg-engine")
+      ).renderSvgDocument(new TextDecoder().decode(svg), "pdf", {
         ...(signal ? { signal } : {}),
         maxNodes: limits.maxNodes * 20,
         maxPixels: limits.maxPixels
-      }
+      })
     );
   const outputSize = graphOutputSize(graph);
   if (
@@ -179,8 +189,16 @@ export async function renderGraph(
     throw new UsageError("raster pixel limit exceeded");
   if (!["png", "jpg", "jpeg", "webp"].includes(format))
     throw new UsageError(`unknown format: ${format}`);
-  return (await import("@poe-code/image-ast"))
-    .default(svg, { density: 96, limitInputPixels: limits.maxPixels })
-    .toFormat({ id: format === "jpg" ? "jpeg" : format })
-    .toBuffer();
+  return output(
+    await (
+      await import("@poe-code/image-ast")
+    )
+      .default(svg, {
+        density: 96,
+        limitInputPixels: limits.maxPixels,
+        ...(signal ? { signal } : {})
+      })
+      .toFormat({ id: format === "jpg" ? "jpeg" : format })
+      .toBuffer()
+  );
 }

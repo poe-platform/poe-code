@@ -96,3 +96,18 @@ test("empty and comment-only streams produce no graph output", async () => {
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
   }
 });
+
+test("checks original UTF-8 command input without charging serialized AST bytes", async () => {
+  const source = "digraph{é->b}";
+  const size = new TextEncoder().encode(source).length;
+  for (const maxInputBytes of [0, size - 1]) {
+    await expect(
+      run(source, ["-Tcanon", "-o", "output"], { limits: { maxInputBytes } })
+    ).rejects.toThrow("input byte limit exceeded");
+  }
+  const result = await run(source, ["-Tcanon", "-o", "output"], {
+    limits: { maxInputBytes: size }
+  });
+  expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(result.output).toBe((await run(source, ["-Tcanon"])).stdout);
+});

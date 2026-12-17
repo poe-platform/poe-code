@@ -5,6 +5,21 @@ import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { tacCommands } from "../../src/commands/tac/index.js";
 
+test("published tac preserves partial output at a regex work limit", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), cwd: "/", env: { LC_ALL: "C.UTF-8" } })
+    .use(tacCommands({ limits: { maxSteps: 18000 } }));
+  t.after(() => shell.dispose());
+  const input = new TextEncoder().encode("a".repeat(16383) + "é文💜b\nc");
+  shell.register({ name: "emit-input", async execute(context) {
+    for (let offset = 0; offset < input.length; offset += 509) await context.stdout.write(input.subarray(offset, offset + 509));
+    return { exitCode: 0 };
+  } });
+  const result = await shell.exec("emit-input | tac -r");
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "c");
+  assert.equal(result.stderr, "tac: EFBIG: regex work limit exceeded\n");
+});
+
 test("published tac reverses 8 KiB ASCII in UTF-8 without scratch storage", async t => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, cwd: "/", env: { LC_ALL: "C.UTF-8" }, limits: { maxMemoryBytes: 1024 * 1024 } })

@@ -18,7 +18,7 @@ test("bundled qrencode applies strictness only to explicit versions", async () =
 
     const rejected = await shell.exec("qrencode --micro -v 1 -l M --strict-version -t SVG -o /qr.svg 1");
     assert.equal(rejected.exitCode, 1);
-    assert.equal(rejected.stderr, "qrencode: Input does not fit the requested QR symbol\n");
+    assert.equal(rejected.stderr, "Failed to encode the input data: Input data too large\n");
     assert.equal(rejected.stdout, "");
     await assert.rejects(readFuseFile(fs, "/qr.svg"), { code: "ENOENT" });
   } finally {

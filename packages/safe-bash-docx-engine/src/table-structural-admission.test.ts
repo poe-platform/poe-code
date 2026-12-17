@@ -49,3 +49,20 @@ for (const operation of ["tables.rows.add", "tables.rows.remove", "tables.column
     expect(validateDocumentArchive(await readArchive(Buffer.concat(chunks), textContext)).valid).toBe(true);
   });
 }
+
+it.each([1, 2, 3])("removes controlled cells and retires only their empty wrappers, column %s", async index => {
+  const input = await textFixture(table(row(wrapped("A") + `<w:customXml><w:customXmlPr/>${wrapped("B")}</w:customXml>` + wrapped("C"))));
+  const chunks: Uint8Array[] = [];
+  await editDocumentTables(input, { operation: "tables.columns.remove", options: { table: 1, index, output: "-" } }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { chunks.push(bytes); } } });
+  const saved = await readArchive(Buffer.concat(chunks), textContext);
+  expect(validateDocumentArchive(saved).valid).toBe(true);
+  const bytes = saved.members.find(p => p.name === "word/document.xml")!.bytes;
+  const root = parseDocumentXml(bytes).root;
+  const grid = mergedTableGrid(root.children[0]!.children.find(n => n.localName === "tbl")!, new DocumentBudget());
+  expect(grid.physical[0]).toHaveLength(2);
+  const xml = new TextDecoder().decode(bytes);
+  for (const [position, text] of ["A", "B", "C"].entries()) {
+    if (position + 1 === index) expect(xml).not.toContain(paragraph(text));
+    else expect(xml).toContain(wrapped(text));
+  }
+});

@@ -294,8 +294,12 @@ export async function editDocumentTables(input: Uint8Array, request: TableEditRe
             // Remove empty cell wrappers with their last cell, retaining siblings and trivia elsewhere.
             for (const wrapper of descendants(row, projected).reverse()) {
               if (wrapper.namespace !== w || !["sdt", "customXml"].includes(wrapper.localName)) continue;
-              const contained = physical.filter(cell => descendants(wrapper, projected).includes(cell.node));
-              if (contained.length && contained.every(cell => cell.node === affected!.node)) local.set(wrapper, "");
+              const nested = new Set(descendants(wrapper, projected));
+              const contained = physical.filter(cell => nested.has(cell.node));
+              if (contained.length && contained.every(cell => cell.node === affected!.node)) {
+                for (const node of local.keys()) if (nested.has(node)) local.delete(node);
+                local.set(wrapper, "");
+              }
             }
           }
           patches.set(row, xml.sourceXml(row, local));

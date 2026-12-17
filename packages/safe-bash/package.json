@@ -1512,14 +1512,14 @@
           "portable": true
         },
         "safe-bash-command-soffice": {
-          "version": "0.0.47",
+          "version": "0.0.48",
           "dependencies": {
             "@pdf-lib/fontkit": "1.1.1",
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.21",
             "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.14",
             "@poe-code/office-xml": "npm:@poe-platform/office-xml@0.0.21",
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.76",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.289.tgz",
             "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.39",
             "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.24",
             "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.16",
@@ -1535,7 +1535,7 @@
           "devDependencies": {
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.21",
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.76",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.289.tgz",
             "@types/css-tree": "https://registry.npmjs.org/@types/css-tree/-/css-tree-3.2.0.tgz",
             "esbuild": "0.28.1",
             "miniflare": "4.20260708.1",
@@ -5116,7 +5116,7 @@
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.24",
     "safe-bash-command-expr": "npm:@poe-platform/safe-bash-command-expr@0.0.19",
     "safe-bash-pdf-engine": "npm:@poe-platform/safe-bash-pdf-engine@0.0.19",
-    "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.47",
+    "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.48",
     "memfs": "4.56.10",
     "safe-bash-command-ffmpeg": "npm:@poe-platform/safe-bash-command-ffmpeg@0.0.27",
     "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.76",

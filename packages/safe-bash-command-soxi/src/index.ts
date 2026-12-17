@@ -19,9 +19,9 @@ export function createSoxiCommand(options: SoxiCommandsOptions = {}): CommandDef
       context.signal.throwIfAborted();
       try {
         const args = getCommandArguments(context).args;
-        if (args.includes("--help") || args.includes("-h"))
-          await writeText(context.stdout, "Usage: soxi [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-e|-a] FILE...\n");
-        else await audioInfo(context, args, limits);
+        if (args[0] === "--help" || args[0] === "-h")
+          await writeText(context.stdout, "Usage: soxi [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n");
+        else return { exitCode: await audioInfo(context, args, limits) };
         return { exitCode: 0 };
       } catch (error) {
         context.signal.throwIfAborted();

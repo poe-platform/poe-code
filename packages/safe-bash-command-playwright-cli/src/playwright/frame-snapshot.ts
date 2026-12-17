@@ -1,9 +1,12 @@
-import type { SnapshotContentNode, SnapshotNode } from './adapter.js';
+import type { PlaywrightElementHandle, SnapshotContentNode, SnapshotNode } from './adapter.js';
 
 export interface FrameSnapshotInput {
   /** Optional UTF-8 snapshot output budget; omission means unlimited. */
   readonly maxSnapshotBytes?: number;
   readonly maxSnapshotRefs: number;
+  readonly root?: SnapshotNode | PlaywrightElementHandle;
+  readonly depth?: number;
+  readonly boxes?: boolean;
 }
 
 export type FrameSnapshotStatus = 'ok' | 'ref-limit' | 'invalid-input' | 'failed';
@@ -24,12 +27,15 @@ export interface FrameSnapshotCapsule {
 
 export function createFrameSnapshot(input: FrameSnapshotInput): FrameSnapshotCapsule {
   type SnapshotDocument = {
-    readonly body: { readonly innerText?: string } | null;
+    readonly body: Partial<SnapshotNode> | null;
+    readonly defaultView?: unknown;
     querySelectorAll(selector: string): ArrayLike<SnapshotNode>;
   };
   const maxSnapshotRefs = input?.maxSnapshotRefs;
   const maxSnapshotBytes = input?.maxSnapshotBytes ?? Infinity;
   const nodes: SnapshotNode[] = [];
+  const depths = new Map<SnapshotContentNode, number>();
+  const root = input.root as SnapshotNode | undefined;
   let document: SnapshotDocument;
   const capsule = {
     status: 'ok' as FrameSnapshotStatus,
@@ -55,7 +61,28 @@ export function createFrameSnapshot(input: FrameSnapshotInput): FrameSnapshotCap
             text += value;
           },
         };
-        const content = document.body?.innerText || '';
+        const scope = root ?? document.body;
+        let content = input.depth ? '' : scope?.innerText || '';
+        if (input.depth && scope) {
+          // Read text only from admitted levels; aggregate innerText would leak
+          // the descendants omitted by --depth.
+          content = '';
+          const stack: { node: SnapshotContentNode; depth: number }[] = [];
+          if (scope.firstChild) stack.push({ node: scope.firstChild, depth: depths.get(scope as SnapshotNode) ?? -1 });
+          while (stack.length) {
+            const { node, depth } = stack.pop()!;
+            if (node.nextSibling) stack.push({ node: node.nextSibling, depth });
+            const currentDepth = depths.get(node) ?? depth;
+            if (currentDepth > input.depth) continue;
+            if (node.tagName) {
+              const style = node.ownerDocument?.defaultView?.getComputedStyle?.(node);
+              if (['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT'].includes(node.tagName.toUpperCase())
+                || node.getAttribute?.('aria-hidden') === 'true' || node.getAttribute?.('hidden') != null
+                || style?.display === 'none' || style?.visibility === 'hidden' || style?.visibility === 'collapse') continue;
+              if (node.firstChild) stack.push({ node: node.firstChild, depth: currentDepth });
+            } else if (node.nodeType === 3) content += (node.textContent || '') + '\n';
+          }
+        }
         let start = 0;
         while (start < content.length) {
           const newline = content.indexOf('\n', start);
@@ -181,13 +208,20 @@ export function createFrameSnapshot(input: FrameSnapshotInput): FrameSnapshotCap
           const role = naming.attribute(node, 'role') || (tag === 'input' ? (Object.hasOwn(inputRoles, type) ? inputRoles[type]! : 'textbox')
             : tag === 'select' && (node.multiple || (node.size ?? 0) > 1) ? 'listbox' : Object.hasOwn(roles, tag) ? roles[tag]! : tag);
           const name = naming.accessibleName(node, tag, type, role);
-          output.append('- ');
+          output.append('  '.repeat(depths.get(node) ?? 0) + '- ');
           output.append(JSON.stringify(role).slice(1, -1));
           output.append(' ');
           output.append(JSON.stringify(name.trim()));
           output.append(' [ref=');
           output.append(refs[index]!);
           output.append(']');
+          if (input.boxes) {
+            if (!node.getBoundingClientRect) return { status: 'failed', text: '' };
+            const box = node.getBoundingClientRect();
+            const values = [box.x, box.y, box.width, box.height];
+            if (values.some(value => !Number.isFinite(value))) return { status: 'failed', text: '' };
+            output.append(` [box=${values.map(Math.round).join(',')}]`);
+          }
           const checked = node.getAttribute('aria-checked');
           if (['checkbox', 'radio', 'switch'].includes(role)) {
             output.append(` [checked=${checked && ['true', 'false', 'mixed'].includes(checked) ? checked : node.indeterminate ? 'mixed' : String(node.checked === true)}]`);
@@ -201,6 +235,7 @@ export function createFrameSnapshot(input: FrameSnapshotInput): FrameSnapshotCap
               output.append(']');
             }
           }
+          if (index + 1 < nodes.length && depths.get(nodes[index + 1]!)! > depths.get(node)!) output.append(':');
           output.append('\n');
         }
         if (maxSnapshotBytes !== Infinity && new TextEncoder().encode(text).byteLength > maxSnapshotBytes) return { status: 'byte-limit', text: '' };
@@ -216,12 +251,40 @@ export function createFrameSnapshot(input: FrameSnapshotInput): FrameSnapshotCap
       return capsule;
     }
     document = (globalThis as typeof globalThis & { document: SnapshotDocument }).document;
-    const candidates = document.querySelectorAll('button, input, textarea, select, a[href], [role], [contenteditable="true"]');
-    if (candidates.length > maxSnapshotRefs) {
+    if (input.depth !== undefined && (!Number.isSafeInteger(input.depth) || input.depth < 0)) {
+      capsule.status = 'invalid-input';
+      return capsule;
+    }
+    if (root && (!root.isConnected || root.ownerDocument && root.ownerDocument !== document)) {
+      capsule.status = 'failed';
+      return capsule;
+    }
+    const selector = 'button, input, textarea, select, a[href], [role], [contenteditable="true"]';
+    const candidates = root ? root.querySelectorAll!(selector) : document.querySelectorAll(selector);
+    if (!input.depth && candidates.length + (root ? 1 : 0) > maxSnapshotRefs) {
       capsule.status = 'ref-limit';
       return capsule;
     }
-    for (let index = 0; index < candidates.length; index++) nodes.push(candidates[index]!);
+    if (root) {
+      if (maxSnapshotRefs < 1) { capsule.status = 'ref-limit'; return capsule; }
+      depths.set(root, 0);
+      nodes.push(root);
+    }
+    for (let index = 0; index < candidates.length; index++) {
+      const node = candidates[index]!;
+      let depth = 0;
+      for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+        const parentDepth = depths.get(parent);
+        if (parentDepth !== undefined) { depth = parentDepth + 1; break; }
+      }
+      depths.set(node, depth);
+      if (!input.depth || depth <= input.depth) nodes.push(node);
+      if (nodes.length > maxSnapshotRefs) {
+        nodes.length = 0;
+        capsule.status = 'ref-limit';
+        return capsule;
+      }
+    }
     capsule.count = nodes.length;
   } catch {
     nodes.length = 0;

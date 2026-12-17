@@ -256,7 +256,6 @@ export function createSnapshotEngine(limits: SnapshotLimits, nextRef?: () => str
   };
   const capture = async (page: PlaywrightPage, signal?: AbortSignal, options: { depth?: number; boxes?: boolean; root?: PlaywrightElementHandle; timeout?: number; captureReferences?: PlaywrightSnapshotReferenceCapture } = {}): Promise<string> => captureStable(async options => {
     signal?.throwIfAborted();
-    if (!page.ariaSnapshot && !page._snapshotForAI && (options.root || options.depth || options.boxes)) throw new Error('Native snapshot options unsupported by this browser');
     if (page.ariaSnapshot || page._snapshotForAI) {
       const capturedEpoch = epoch;
       const native = prepareNativeCapture(page, options.captureReferences, playwrightNativeTimeout(options.timeout), signal);
@@ -271,7 +270,9 @@ export function createSnapshotEngine(limits: SnapshotLimits, nextRef?: () => str
       return captured.text;
     }
     if (typeof page.frames !== 'function') throw new Error('Snapshot engine unsupported: public frame evaluation required');
-    const frames = page.frames();
+    const rootFrame = options.root ? await options.root.ownerFrame?.() : undefined;
+    if (options.root && !rootFrame) throw new Error('Snapshot root frame unavailable');
+    const frames = rootFrame ? [rootFrame] : page.frames();
     if (frames.some(frame => typeof frame.evaluateHandle !== 'function')) throw new Error('Snapshot engine unsupported: public frame evaluation required');
     const capturedEpoch = epoch;
     const acquired = new Set<SnapshotResource>();
@@ -284,6 +285,9 @@ export function createSnapshotEngine(limits: SnapshotLimits, nextRef?: () => str
         const capsule = await frame.evaluateHandle!(createFrameSnapshot, {
           maxSnapshotBytes: maxSnapshotBytes - bytes,
           maxSnapshotRefs: maxSnapshotRefs - pending.size,
+          ...(options.root ? { root: options.root } : {}),
+          ...(options.depth === undefined ? {} : { depth: options.depth }),
+          ...(options.boxes === undefined ? {} : { boxes: options.boxes }),
         });
         acquired.add(capsule);
         signal?.throwIfAborted();

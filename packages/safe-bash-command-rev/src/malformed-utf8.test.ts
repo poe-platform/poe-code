@@ -43,7 +43,7 @@ test("rev does not open later files after malformed UTF-8", async () => {
   const values = createCommandArguments(["bad", "later", "missing"]);
   let stdout = "", stderr = "";
   const result = await createRevCommand().execute({
-    command: "rev", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+    command: "rev", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "C.UTF-8" }, fs,
     stdin: toByteSource(""),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -58,7 +58,7 @@ test("rev preserves valid split UTF-8 and an unterminated tail", async () => {
   const values = createCommandArguments([]);
   let stdout = "", stderr = "";
   const result = await createRevCommand().execute({
-    command: "rev", args: values.args, argumentValues: values, cwd: "/", env: {},
+    command: "rev", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "C.UTF-8" },
     fs: createMemoryFuseFileSystem(),
     stdin: { async *[Symbol.asyncIterator]() {
       yield Uint8Array.from([97, 195]);

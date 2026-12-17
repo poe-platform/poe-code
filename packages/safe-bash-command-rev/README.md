@@ -35,8 +35,6 @@ Records are newline-delimited by default. Use `-0` or `--zero` for NUL-delimited
 
 Information options also accept `-h` and `-V`. Options may follow file operands; use `--` before filenames beginning with a dash. `POSIXLY_CORRECT` stops option parsing at the first operand.
 
-UTF-8 characters are reversed by default. Locale precedence is `LC_ALL`, `LC_CTYPE`, then `LANG`; C and POSIX locales reverse raw bytes.
-
-UTF-8 decoding errors stop the command before emitting the malformed record or opening later files; earlier complete records remain in the output.
+Locale precedence is `LC_ALL`, `LC_CTYPE`, then `LANG`; unset or empty values default to C. C and POSIX accept ASCII; UTF-8 locales reverse Unicode characters. Explicit locale codesets also support the portable `TextDecoder` legacy encodings, including ISO-8859-1/2/15, Windows-1252, Shift JIS and EUC-JP. Stateful ISO-2022-JP and UTF-16 locales are unsupported. Invalid input stops the command with status 1, preserving completed lines without emitting the invalid line.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

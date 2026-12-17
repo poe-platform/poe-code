@@ -3,50 +3,60 @@ import type { CommandDefinition } from "safe-bash-contracts";
 import { options, UsageError } from "safe-bash-io-engine/internal";
 import { command, records, type Session, type StreamFormatLimits } from "safe-bash-text-stream-engine/stream-format/shared";
 
-async function validPrefix(bytes: Uint8Array, session: Session): Promise<number> {
+function localeEncoding(locale: string): "ascii" | "utf8" | TextDecoder {
+  if (locale === "C" || locale === "POSIX") return "ascii";
+  const codeset = locale.split("@", 1)[0]!.split(".").at(-1)!.toLowerCase();
+  if (codeset === "utf8" || codeset === "utf-8") return "utf8";
+  if (["ascii", "us-ascii", "ansi_x3.4-1968"].includes(codeset)) return "ascii";
+  try {
+    const decoder = new TextDecoder(codeset, { fatal: true, ignoreBOM: true });
+    // Records use ASCII newline delimiters and preserve original character bytes.
+    // Stateful and UTF-16 encodings cannot use that representation.
+    if (!decoder.encoding.startsWith("utf-16") && decoder.encoding !== "iso-2022-jp") return decoder;
+  } catch { /* The portable decoder does not support this codeset. */ }
+  throw new UsageError(`unsupported character encoding locale: '${locale}'`);
+}
+
+async function reversed(bytes: Uint8Array, encoding: ReturnType<typeof localeEncoding>, session: Session, delimiter?: number): Promise<Uint8Array | undefined> {
+  const result = new Uint8Array(bytes.length + (delimiter === undefined ? 0 : 1));
   for (let offset = 0; offset < bytes.length;) {
     const s = session.step();
     if (s) await s;
     const first = bytes[offset]!;
-    if (first < 128) { offset++; continue; }
-    const width = first >= 194 && first <= 223 ? 2 : first >= 224 && first <= 239 ? 3 : first >= 240 && first <= 244 ? 4 : 0;
-    if (!width || offset + width > bytes.length) return offset;
-    for (let position = 1; position < width; position++) {
-      const next = bytes[offset + position]!;
-      if (next < 128 || next > 191) return offset;
+    let width = 1;
+    if (encoding === "ascii") {
+      if (first >= 128) return undefined;
+    } else if (encoding === "utf8") {
+      if (first >= 128) {
+        width = first >= 194 && first <= 223 ? 2 : first >= 224 && first <= 239 ? 3 : first >= 240 && first <= 244 ? 4 : 0;
+        if (!width || offset + width > bytes.length) return undefined;
+        for (let position = 1; position < width; position++) {
+          const next = bytes[offset + position]!;
+          if (next < 128 || next > 191) return undefined;
+        }
+        const second = bytes[offset + 1]!;
+        if (first === 224 && second < 160 || first === 237 && second >= 160 || first === 240 && second < 144 || first === 244 && second > 143) return undefined;
+      }
+    } else {
+      let end = offset;
+      let character = "";
+      while (!character && end < bytes.length) {
+        const step = session.step();
+        if (step) await step;
+        try { character = encoding.decode(bytes.subarray(end, ++end), { stream: true }); }
+        catch { return undefined; }
+      }
+      if (!character) return undefined;
+      width = end - offset;
     }
-    const second = bytes[offset + 1]!;
-    if (first === 224 && second < 160 || first === 237 && second >= 160 || first === 240 && second < 144 || first === 244 && second > 143) return offset;
+    result.set(bytes.subarray(offset, offset + width), bytes.length - offset - width);
     offset += width;
   }
-  return bytes.length;
-}
-
-async function reversed(bytes: Uint8Array, utf8: boolean, session: Session, delimiter?: number): Promise<Uint8Array> {
-  const result = new Uint8Array(bytes.length + (delimiter === undefined ? 0 : 1));
-  if (!utf8) {
-    const s = session.step(bytes.length);
-    if (s) await s;
-    for (let i = 0, j = bytes.length - 1; i < bytes.length; i++, j--) result[i] = bytes[j]!;
-    if (delimiter !== undefined) result[bytes.length] = delimiter;
-    return result;
+  if (typeof encoding !== "string") {
+    try { encoding.decode(); }
+    catch { return undefined; }
   }
-  let destination = 0;
-  for (let end = bytes.length; end > 0;) {
-    const s = session.step();
-    if (s) await s;
-    let start = end - 1;
-    while (start > 0 && (bytes[start]! & 192) === 128) start--;
-    const width = end - start;
-    if (width === 1) {
-      result[destination++] = bytes[start]!;
-    } else {
-      result.set(bytes.subarray(start, end), destination);
-      destination += width;
-    }
-    end = start;
-  }
-  if (delimiter !== undefined) result[destination] = delimiter;
+  if (delimiter !== undefined) result[bytes.length] = delimiter;
   return result;
 }
 
@@ -79,9 +89,8 @@ With no FILE, read standard input.
       }
     }
     const delimiter = zero ? 0 : 10;
-    const locale = session.context.env.LC_ALL || session.context.env.LC_CTYPE || session.context.env.LANG || "C.UTF-8";
-    const utf8 = /(?:^|[._-])utf-?8(?:@.*)?$/iu.test(locale);
-    if (!utf8 && locale !== "C" && locale !== "POSIX") throw new UsageError(`unsupported character encoding locale: '${locale}'`);
+    const locale = session.context.env.LC_ALL || session.context.env.LC_CTYPE || session.context.env.LANG || "C";
+    const encoding = localeEncoding(locale);
     await session.files(session.names(operands), async source => {
       const canBatch = limits.maxOutputBytes === Infinity && limits.maxChunkBytes >= 16384;
       const outBuf = new Uint8Array(16384);
@@ -96,11 +105,11 @@ With no FILE, read standard input.
         }
       };
       for await (const { bytes: record, terminated } of records(source, session, flushOut, delimiter)) {
-        if (utf8 && await validPrefix(record, session) !== record.length) {
+        const revBytes = await reversed(record, encoding, session, terminated ? delimiter : undefined);
+        if (!revBytes) {
           await flushOut();
           throw new PublicDiagnostic("fgetwc() failed: Invalid or incomplete multibyte or wide character");
         }
-        const revBytes = await reversed(record, utf8, session, terminated ? delimiter : undefined);
         if (canBatch && revBytes.length <= 8192) {
           if (outLen + revBytes.length > 16384) await flushOut();
           outBuf.set(revBytes, outLen);

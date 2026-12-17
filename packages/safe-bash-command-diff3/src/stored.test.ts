@@ -5,6 +5,7 @@ import { defaultStorageCacheBytes, IntegerTable } from '@poe-code/safe-fs/storag
 import type { CommandContext } from 'safe-bash-contracts/command';
 import { diff3DefaultLimits } from './behavior.js';
 import { alignStoredPair } from './stored-alignment.js';
+import { compareStoredDiff3 } from './stored-behavior.js';
 import { StoredWork } from './stored.js';
 
 function context(): CommandContext {
@@ -12,6 +13,60 @@ function context(): CommandContext {
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} }, stderr: { async write() {} } };
 }
+
+test('identical documents compare bounded blocks without allocating alignment storage', async t => {
+  const work = new StoredWork(context(), diff3DefaultLimits);
+  const bytes = new TextEncoder().encode('a\n'.repeat(8193));
+  try {
+    const inputs = await Promise.all(Array.from({ length: 3 }, () => work.load({ async *[Symbol.asyncIterator]() { yield bytes; } })));
+    const allocations = t.mock.method(work.storage, 'allocate');
+    const reads = inputs.map(input => t.mock.method(input.data, 'read'));
+    const comparisons = inputs.map(input => t.mock.method(input, 'equal'));
+    const before = work.work;
+    const result = await compareStoredDiff3(inputs, { files: ['a', 'b', 'c'] }, work);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.outputBytes, 0);
+    assert.equal(allocations.mock.callCount(), 0);
+    assert.equal(work.peakGraphCells, 0);
+    assert.equal(work.work - before, 2 * bytes.length);
+    assert.ok(comparisons.every(compare => compare.mock.callCount() === 0));
+    assert.equal(reads.reduce((count, read) => count + read.mock.callCount(), 0), 8);
+    for (const read of reads) for (const call of read.mock.calls) assert.ok(call.arguments[1] <= 16384);
+  } finally { await work.close(); }
+});
+
+test('identical comparison checkpoints before reading the next block and releases its stores', async t => {
+  const controller = new AbortController(), ctx = { ...context(), signal: controller.signal };
+  const work = new StoredWork(ctx, diff3DefaultLimits);
+  const bytes = new Uint8Array(defaultStorageCacheBytes).fill(97);
+  const opened = t.mock.fn(ctx.fs.createAnonymous!);
+  ctx.fs.createAnonymous = opened;
+  const released = t.mock.method(ctx.fs, 'release');
+  try {
+    const inputs = await Promise.all(Array.from({ length: 3 }, () => work.load({ async *[Symbol.asyncIterator]() { yield bytes; } })));
+    const first = inputs[0]!;
+    const read = first.data.read.bind(first.data);
+    const reads = t.mock.method(first.data, 'read', async (...args: Parameters<typeof read>) => {
+      const bytes = await read(...args);
+      controller.abort(false);
+      return bytes;
+    });
+    await assert.rejects(compareStoredDiff3(inputs, { files: ['a', 'b', 'c'] }, work), reason => reason === false || (reason instanceof Error && 'code' in reason && reason.code === 'CANCELLED'));
+    assert.equal(reads.mock.callCount(), 1);
+  } finally { await work.close(); }
+  assert.ok(opened.mock.callCount() > 0);
+  assert.equal(released.mock.callCount(), opened.mock.callCount());
+});
+
+for (const limits of [{ work: 100000 }, { graphCells: 100000 }]) test(`identical comparison preserves explicit ${Object.keys(limits)[0]} accounting`, async () => {
+  const work = new StoredWork(context(), { ...diff3DefaultLimits, ...limits });
+  try {
+    const document = await work.load({ async *[Symbol.asyncIterator]() { yield new TextEncoder().encode('same\n'); } });
+    const result = await compareStoredDiff3([document, document, document], { files: ['a', 'b', 'c'] }, work);
+    assert.equal(result.exitCode, 0);
+    assert.ok(work.peakGraphCells > 0);
+  } finally { await work.close(); }
+});
 
 for (const kind of ['alignment', 'output'] as const) test(`${kind} storage inherits the shared byte budget`, async t => {
   const ctx = context(), work = new StoredWork(ctx, diff3DefaultLimits);

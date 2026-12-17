@@ -78,6 +78,64 @@ test('one stdin in every position is spooled once; multiple stdin and options fa
     const f = await fixture(args); assert.equal((await createDiff3Command().execute(f.context)).exitCode, 2); assert.equal(f.reads(), 0); assert.equal(f.stdout.length, 0);
   }
 });
+
+test('identical inputs preserve reports, scripts, merge bytes and stdin in every position', async () => {
+  for (const text of ['', 'same\n', 'same\r\nlast', 'binary\0\nlast']) {
+    for (const args of [[], ['-i'], ['-m'], ['-m', '--strip-trailing-cr'], ['-e'], ['-ei'], ['-A'], ['-Ei'], ['-3'], ['-x'], ['-Xi']]) {
+      const f = await fixture();
+      const bytes = encode(text);
+      for (const path of Object.keys(f.files)) await writeFuseFile(f.memory, path, bytes);
+      const paths = ['ours', 'base', 'theirs'];
+      const stdinIndex = args.includes('-m') ? 0 : args.length === 0 ? 1 : 2;
+      paths[stdinIndex] = '-';
+      let consumed = 0;
+      const carrier = createCommandArguments([...args, ...paths]);
+      const context = { ...f.context, args: carrier.args, argumentValues: carrier,
+        stdin: (async function* () { consumed++; yield bytes; })() };
+      const result = await createDiff3Command().execute(context);
+      assert.equal(result.exitCode, 0, `${text}: ${args}`);
+      const expected = args.includes('-m') ? text : args.some(arg => arg.endsWith('i') && arg !== '-i') ? 'w\nq\n' : '';
+      assert.deepEqual(f.stdout, Array.from(encode(expected)));
+      assert.deepEqual(f.stderr, []);
+      assert.equal(consumed, 1);
+      assert.equal(f.returns(), f.reads());
+    }
+  }
+});
+
+test('identical merge and write-quit output limits include the exact final byte', async () => {
+  for (const merge of [false, true]) {
+    const text = 'same\r\nlast';
+    const expected = merge ? text : 'w\nq\n';
+    for (const outputBytes of [encode(expected).length - 1, encode(expected).length]) {
+      const f = await fixture();
+      for (const path of Object.keys(f.files)) await writeFuseFile(f.memory, path, encode(text));
+      const result = await diff3(f.context, { files: ['ours', 'base', 'theirs'], selector: 'e', merge,
+        writeQuit: !merge, stripTrailingCR: true, limits: { outputBytes } });
+      assert.equal(result.exitCode, outputBytes === encode(expected).length ? 0 : 2);
+      assert.deepEqual(f.stdout, outputBytes === encode(expected).length ? Array.from(encode(expected)) : []);
+      assert.equal(result.accounting.retainedBytes, 0);
+    }
+  }
+});
+
+test('different final bytes still align and unequal binary inputs still fail', async () => {
+  for (const binary of [false, true]) for (const changed of ['base', 'theirs']) {
+    const f = await fixture();
+    const prefix = binary ? 'binary\0\n' : 'same\n';
+    for (const path of Object.keys(f.files)) await writeFuseFile(f.memory, path, encode(prefix + 'x'));
+    await writeFuseFile(f.memory, `/vfs/${changed}`, encode(prefix + 'y'));
+    const result = await diff3(f.context, { files: ['ours', 'base', 'theirs'], merge: true });
+    if (binary) {
+      assert.equal(result.exitCode, 2);
+      assert.equal(result.error?.code, 'BINARY');
+      assert.deepEqual(f.stdout, []);
+    } else {
+      assert.equal(result.exitCode, changed === 'base' ? 1 : 0);
+      assert.ok(new TextDecoder().decode(Uint8Array.from(f.stdout)).includes('y'));
+    }
+  }
+});
 test('SDK rejects invalid empty selector and information values before I/O', async () => {
   for (const invalid of [{ selector: '' }, { information: '' }]) {
     const f = await fixture();

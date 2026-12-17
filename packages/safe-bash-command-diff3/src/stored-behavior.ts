@@ -33,13 +33,31 @@ export async function compareStoredDiff3(inputs: readonly IndexedDocument[], opt
   const preferredCommon = report ? 2 : 1;
   const common = options.files[preferredCommon] === '-' ? 3 - preferredCommon : preferredCommon;
   const other = 3 - common;
+  const first = inputs[0]!;
+  const boundedIdentity = work.limits.work === Infinity && work.limits.graphCells === Infinity && first.length * 2 <= 0x3fff_ffff;
   let identical = true;
   for (const input of inputs.slice(1)) {
-    if (input.size !== inputs[0]!.size || input.length !== inputs[0]!.length) { identical = false; break; }
-    for (let index = 0; index < input.length; index++) {
-      if (!await input.equal(index, inputs[0]!, index)) { identical = false; break; }
+    if (input.size !== first.size || input.length !== first.length) { identical = false; break; }
+    if (boundedIdentity) {
+      for (let offset = 0; offset < first.size; offset += 16384) {
+        const length = Math.min(16384, first.size - offset);
+        work.step(length);
+        const checkpoint = work.checkpoint(); if (checkpoint) await checkpoint;
+        const left = await first.data.read(8 + offset, length), right = await input.data.read(8 + offset, length);
+        for (let i = 0; i < length; i++) if (left[i] !== right[i]) { identical = false; break; }
+        if (!identical) break;
+      }
+    } else {
+      for (let index = 0; index < input.length; index++) {
+        if (!await input.equal(index, first, index)) { identical = false; break; }
+      }
     }
     if (!identical) break;
+  }
+  if (boundedIdentity && identical) {
+    if (options.merge) for await (const bytes of first.range(0, first.size)) await emit(bytes);
+    else if (!report && options.writeQuit) await literal('w\nq\n');
+    return { stdout: out, stderr: err, exitCode: 0, outputBytes };
   }
   if (!identical && !options.text && inputs.some(input => input.binary)) throw new Diff3Error('BINARY', 'Binary input requires text comparison');
   const documents = { base: inputs[common]!, left: inputs[0]!, right: inputs[other]! };

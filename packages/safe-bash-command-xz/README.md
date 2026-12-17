@@ -2,7 +2,7 @@
 
 Consume an XZ-compressed input or prepare one for storage without leaving the virtual shell. `xz` handles compression, decompression, and inspection, so an archive pipeline can pass bytes directly between its existing steps.
 
-Legacy LZMA support lets the same workflow accept supported older compressed inputs without a separate extraction tool.
+Legacy LZMA (`--format=lzma` or `--format=alone`) and lzip decoding (`--format=lzip`) let the same workflow accept older compressed inputs. XZ automatically detects these formats when decoding; lzip encoding is not supported.
 
 ```mermaid
 flowchart LR

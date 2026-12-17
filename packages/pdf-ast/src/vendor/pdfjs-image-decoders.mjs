@@ -414,7 +414,7 @@ const BaseException = function BaseExceptionClosure() {
     this.name = name;
   }
   BaseException.prototype = new Error();
-  BaseException.constructor = BaseException;
+  Object.defineProperty(BaseException, "constructor", { value: BaseException, writable: true, enumerable: true, configurable: true });
   return BaseException;
 }();
 class PasswordException extends BaseException {

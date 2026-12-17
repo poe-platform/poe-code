@@ -87,6 +87,12 @@ composition into packed-byte updates, add JPEG row-window conversion
 and per-instance pre-allocation callbacks for typed buffers and conservative
 metadata accounting, add a generated-code lint
 comment, and provide a local TypeScript declaration for the used API.
+The exception constructor defines its own `constructor` property with the same
+attributes as assignment, allowing first import after sandbox lockdown without
+changing `Function.prototype`. Apply this final adaptation to the locally adapted
+decoder with `node scripts/patch-pdfjs-image-decoders.mjs < adapted.mjs > patched.mjs`.
+The script checks the upstream version and requires exactly one assignment;
+retain the existing decoder adaptations when updating the vendor.
 
 Source: https://unpkg.com/pdfjs-dist@4.1.392/image_decoders/pdf.image_decoders.mjs
 Upstream SHA-256: `257b89097a3266bcae8cd04d6faaec135a0774f6762b4476c44f0c76f8334f49`.
@@ -107,6 +113,10 @@ JavaScript. `src/fonts/pdfjs-cff.test.ts` ports eight cases from
 example bytes and the upstream expectations. The JavaScript bundle can be
 regenerated with `scripts/vendor-pdfjs-fonts.mjs <PDF.js checkout>`. The bundle
 uses errors-only verbosity so recoverable repairs do not write to the host console.
+Its exception constructor also defines an own `constructor` property for lazy
+imports after lockdown; the vendoring script checks for exactly one source
+assignment before applying this adaptation. Both bundles preserve Mozilla's
+exception prototypes, diagnostics and ordinary-runtime property attributes.
 
 `src/fixtures/pdfjs-issue10084_reduced.pdf` is the CFF stem-repair regression
 fixture from Mozilla PDF.js revision `9e2f31c8438ce32e38c4ef686c4698778315e708`,

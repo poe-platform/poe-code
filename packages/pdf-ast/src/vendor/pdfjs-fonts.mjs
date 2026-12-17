@@ -219,7 +219,7 @@ var BaseException = (function BaseExceptionClosure() {
     this.name = name;
   }
   BaseException2.prototype = new Error();
-  BaseException2.constructor = BaseException2;
+  Object.defineProperty(BaseException2, "constructor", { value: BaseException2, writable: true, enumerable: true, configurable: true });
   return BaseException2;
 })();
 var PasswordException = class extends BaseException {

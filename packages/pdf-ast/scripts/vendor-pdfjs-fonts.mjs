@@ -226,6 +226,10 @@ const result = await build({
 });
 
 let bundled = result.outputFiles[0].text;
+// Define an own property even when the inherited constructor is read-only.
+const exceptionConstructor = "BaseException2.constructor = BaseException2;";
+if (bundled.split(exceptionConstructor).length !== 2) throw new Error("PDF.js exception constructor source marker changed");
+bundled = bundled.replace(exceptionConstructor, 'Object.defineProperty(BaseException2, "constructor", { value: BaseException2, writable: true, enumerable: true, configurable: true });');
 // Keep the PDF algorithms and their byte-range interface while sharing Rust digests.
 const hashesStart = bundled.indexOf("// src/core/calculate_sha_other.js\n");
 const hashesEnd = bundled.indexOf("// src/core/decode_stream.js\n", hashesStart);

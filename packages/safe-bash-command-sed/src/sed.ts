@@ -9,9 +9,10 @@ import { Budget,ProgramError,byteString,bytes,command,input,lineRecordBatches,re
 import { BytePattern as Pattern,trySubstitutePairSync,trySubstitutePairToBufferSync,trySubstituteSync } from "safe-bash-regex-engine/text/regex";
 import { decodeByteText,encodeByteText } from "safe-bash-regex-engine/text/byte-text";
 
-type Address = { kind: "number"; number: number } | { kind: "step"; first: number; step: number } | { kind: "plus"; count: number } | { kind: "tilde"; count: number } | { kind: "last" } | { kind: "regex"; pattern: Pattern | undefined };
+type Address = { kind: "number"; number: number } | { kind: "step"; first: number; step: number } | { kind: "plus"; count: number } | { kind: "tilde"; count: number } | { kind: "last" } | { kind: "regex"; pattern: Pattern | undefined; display?: string };
 interface Instruction {
   kind: string;
+  display?: string;
   first?: Address;
   second?: Address;
   negate: boolean;
@@ -44,6 +45,7 @@ interface OutputState {
   readonly files: Map<string, SedFile>;
   readonly streams: Map<string, { sink: CommandContext["stdout"]; unterminated: boolean }>;
   readonly unbuffered: boolean;
+  readonly debug?: CommandContext["stdout"];
   flushStdout?: () => Promise<void> | undefined;
 }
 
@@ -92,7 +94,33 @@ function normalizeEscapes(source: string, replacement = false, posix = false): s
   return result;
 }
 
-async function parse(source: string, extended: boolean, separator: string, maxProgramInstructions: number, budget: Budget, unicode: boolean, posix: boolean, collate: string | undefined): Promise<Instruction[]> {
+function debugText(value: string, budget: Budget, regex = false): string {
+  let result = "";
+  const escapes: Record<string, string> = { "\x07": "a", "\f": "f", "\r": "r", "\t": "t", "\v": "v", "\n": "n", "\\": "\\" };
+  for (const character of value) {
+    budget.step();
+    const code = character.charCodeAt(0);
+    result = budget.check(result + (regex && character === "/" ? "\\/" : escapes[character] !== undefined ? `\\${escapes[character]}` : code >= 32 && code < 127 ? character : `\\o${code.toString(8).padStart(3, "0")}`));
+  }
+  return result;
+}
+
+function debugAddress(address: Address | undefined): string {
+  if (!address) return "";
+  if (address.kind === "number") return String(address.number);
+  if (address.kind === "step") return `${address.first}~${address.step}`;
+  if (address.kind === "plus") return `+${address.count}`;
+  if (address.kind === "tilde") return `~${address.count}`;
+  if (address.kind === "last") return "$";
+  return address.display!;
+}
+
+function debugCommand(instruction: Instruction): string {
+  const addresses = debugAddress(instruction.first) + (instruction.second ? `,${debugAddress(instruction.second)}` : "");
+  return `${addresses}${instruction.negate ? "!" : ""}${addresses ? " " : ""}${instruction.display ?? instruction.kind}`;
+}
+
+async function parse(source: string, extended: boolean, separator: string, maxProgramInstructions: number, budget: Budget, unicode: boolean, posix: boolean, collate: string | undefined, debug: boolean): Promise<Instruction[]> {
   const result: Instruction[] = [];
   const groups: number[] = [];
   const labels = new Map<string, number>();
@@ -175,7 +203,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       if (!pattern && (ignoreCase || multiline)) throw new ProgramError("flags on an empty regex are not supported");
       const compiled = pattern ? new Pattern(pattern, extended, ignoreCase, "sed", multiline ? (separator === "\0" ? "mz" : "m") : "", {}, false, collate) : undefined;
       if (compiled) await compiled.prepare(budget);
-      return { kind: "regex", pattern: compiled };
+      return { kind: "regex", pattern: compiled, ...(debug ? { display: `/${debugText(pattern, budget, true)}/${ignoreCase ? "I" : ""}${multiline ? "M" : ""}` } : {}) };
     }
     return undefined;
   };
@@ -292,6 +320,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
         if (instruction.replacementGroupCount > instruction.pattern.groupCount) throw new ProgramError("replacement references an undefined capture group");
         await instruction.pattern.prepare(budget);
       }
+      if (debug) instruction.display = `s/${debugText(pattern, budget, true)}/${instruction.replacement}/${ignoreCase ? "i" : ""}${multiline ? "m" : ""}${instruction.global ? "g" : ""}${instruction.evaluate ? "e" : ""}${instruction.print ? "p" : ""}${instruction.occurrence ?? ""}${instruction.file === undefined ? "" : `w${instruction.file}`}`;
     } else if (kind === "r" || kind === "R" || kind === "w" || kind === "W") {
       if (kind === "r" && second) throw new ProgramError("read accepts at most one address");
       instruction.file = fileArgument();
@@ -348,6 +377,16 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       if (from.length !== to.length) throw new ProgramError("translation sets have different lengths");
       instruction.translation = new Map(from.map((character, index) => [character, unicode ? encodeByteText(to[index]!) : to[index]!]));
     } else if (!"pdDPhHgGxnN=lzF".includes(kind)) throw new ProgramError(`unsupported sed command '${kind}'`);
+    if (debug && !instruction.display) {
+      if (instruction.file !== undefined) instruction.display = `${kind}${kind === "r" || kind === "R" ? " " : ""}${byteString(instruction.file)}`;
+      else if (kind === "a" || kind === "i" || kind === "c") instruction.display = `${kind}\\${instruction.text}`;
+      else if (kind === "e") instruction.display = `e ${instruction.text}${instruction.text ? "\n" : ""}`;
+      else if (kind === ":") instruction.display = `:${instruction.text}`;
+      else if (kind === "b" || kind === "t" || kind === "T") instruction.display = kind + (instruction.text ? ` ${instruction.text}` : "");
+      else if (instruction.status !== undefined || instruction.listWidth !== undefined) instruction.display = `${kind} ${instruction.status ?? instruction.listWidth}`;
+      else if (instruction.translation) instruction.display = `y/${[...instruction.translation.keys()].join("")}/${[...instruction.translation.values()].join("")}/`;
+      if (instruction.display) budget.check(instruction.display);
+    }
     result.push(instruction);
     horizontal();
     if (offset < source.length && ![";", "\n", "}", "#"].includes(source[offset]!)) throw new ProgramError(`unexpected text after '${kind}' command`);
@@ -563,6 +602,11 @@ async function execute(program: readonly Instruction[], context: CommandContext,
     if (!useBatches || stdoutLen >= STDOUT_FLUSH) return flushStdout();
     return undefined;
   };
+  const trace = async (text: string): Promise<void> => {
+    await flushStdout();
+    await writeBytes(outputState.debug!, bytes(budget.check(text)), context.signal);
+  };
+  let debugDepth = 0;
   let lastPattern: Pattern | undefined;
   const active = new Map<number, number>();
   for (let pc = 0; pc < program.length; pc++) {
@@ -726,6 +770,7 @@ async function execute(program: readonly Instruction[], context: CommandContext,
       budget.step(); number++;
       record = currentRecord;
       pattern = record.text;
+      if (outputState.debug) await trace(`INPUT:   '${byteString(inPlaceFile ?? (record.file === "-" ? "STDIN" : record.file))}' line ${number}\nPATTERN: ${debugText(pattern, budget)}\n`);
       substituted = false;
       deleted = false;
       quit = false;
@@ -733,6 +778,11 @@ async function execute(program: readonly Instruction[], context: CommandContext,
       for (let pc = 0; pc < program.length;) {
         budget.step();
         const instruction = program[pc]!;
+        if (outputState.debug && instruction.kind !== "v") {
+          if (instruction.kind === "}") debugDepth = Math.max(0, debugDepth - 1);
+          await trace(`COMMAND: ${"  ".repeat(debugDepth)}${debugCommand(instruction)}\n`);
+          if (instruction.kind === "{") debugDepth++;
+        }
         if (number === 1 || (number & 31) === 0 || instruction.kind === "b" || instruction.kind === "t" || instruction.kind === "T" || instruction.kind === "D") {
           const pendingCheck = budget.checkpointSync();
           if (pendingCheck) await pendingCheck;
@@ -766,7 +816,7 @@ async function execute(program: readonly Instruction[], context: CommandContext,
           }
         }
         if (instruction.negate) selected = !selected;
-        if (!selected) { pc = instruction.kind === "{" ? instruction.jump! : pc + 1; continue; }
+        if (!selected) { pc = instruction.kind === "{" ? instruction.jump! - (outputState.debug ? 1 : 0) : pc + 1; continue; }
         switch (instruction.kind) {
           case "p": { const p = print(); if (p) await p; break; }
           case "P": {
@@ -796,7 +846,7 @@ async function execute(program: readonly Instruction[], context: CommandContext,
           case "D": {
             const end = pattern.indexOf(separator);
             if (end < 0) { deleted = true; pc = program.length; }
-            else { pattern = pattern.slice(end + 1); pc = 0; }
+            else { pattern = pattern.slice(end + 1); pc = 0; if (outputState.debug) await trace(`PATTERN: ${debugText(pattern, budget)}\n`); }
             continue;
           }
           case "q": quit = true; status = instruction.status ?? 0; pc = program.length; continue;
@@ -848,7 +898,7 @@ async function execute(program: readonly Instruction[], context: CommandContext,
           case "s": {
             const expression = getPattern(instruction.pattern);
             if (instruction.replacementGroupCount! > expression.groupCount) throw new ProgramError("replacement references an undefined capture group");
-            if (!instruction.first && !instruction.second && !instruction.negate && !instruction.print && !instruction.evaluate && !instruction.file && pc + 1 < program.length) {
+            if (!outputState.debug && !instruction.first && !instruction.second && !instruction.negate && !instruction.print && !instruction.evaluate && !instruction.file && pc + 1 < program.length) {
               const nextInst = program[pc + 1]!;
               if (nextInst.kind === "s" && !nextInst.first && !nextInst.second && !nextInst.negate && !nextInst.print && !nextInst.evaluate && !nextInst.file && nextInst.pattern) {
                 const nextExpr = nextInst.pattern;
@@ -1027,6 +1077,17 @@ async function execute(program: readonly Instruction[], context: CommandContext,
                 }
               }
             }
+            if (outputState.debug) {
+              const match = await expression.tryFindSync(pattern, budget);
+              if (match) {
+                await trace("MATCHED REGEX REGISTERS\n");
+                const offsets = match.captureOffsets ?? [match.start, match.end];
+                for (let index = 0; index < offsets.length; index += 2) {
+                  const start = offsets[index], end = offsets[index + 1];
+                  if (start !== undefined && end !== undefined && start >= 0 && end >= 0) await trace(`  regex[${index / 2}] = ${start}-${end} '${pattern.slice(start, end)}'\n`);
+                }
+              }
+            }
             const changedOrPromise = trySubstituteSync(pattern, expression, instruction.replacement!, budget, instruction.global ?? false, instruction.occurrence ?? 1);
             const changed = changedOrPromise instanceof Promise ? await changedOrPromise : changedOrPromise;
             pattern = changed.text;
@@ -1066,6 +1127,7 @@ async function execute(program: readonly Instruction[], context: CommandContext,
             else if ((await peekNextRecord()) !== undefined) { const p = flush(false); if (p) await p; }
             const next = await readNextRecord();
             if (next === undefined) {
+              if (outputState.debug) await trace("END-OF-CYCLE:\n");
               if (instruction.kind === "N" && !posix) { const p = flush(); if (p) await p; }
               return { status: 0, quit: false };
             }
@@ -1075,8 +1137,13 @@ async function execute(program: readonly Instruction[], context: CommandContext,
             break;
           }
         }
+        if (outputState.debug) {
+          if ("sNnxyz".includes(instruction.kind)) await trace(`PATTERN: ${debugText(pattern, budget)}\n`);
+          if ("hHgGx".includes(instruction.kind)) await trace(`HOLD:    ${debugText(hold, budget)}\n`);
+        }
         pc++;
       }
+      if (outputState.debug && !quit) await trace("END-OF-CYCLE:\n");
       const flushPending = flush();
       if (flushPending) await flushPending;
       if (quit) return { status, quit: true };
@@ -1184,6 +1251,8 @@ async function executeSedGeneral(
     const sources: string[] = [];
     const files: string[] = [];
     let unbuffered = false;
+    let debug = false;
+    let sandbox = false;
     let quiet = false;
     let posix = false;
     let extended = false;
@@ -1203,6 +1272,31 @@ async function executeSedGeneral(
       const argument = context.args[index]!;
       if (ended || argument === "-" || !argument.startsWith("-")) { files.push(argument); continue; }
       if (argument === "--") { ended = true; continue; }
+      if (argument === "--help" || argument === "--version") {
+        await writeText(context.stdout, argument === "--version" ? "sed (Safe Bash) — GNU sed 4.9 compatible syntax\n" : `Usage: sed [OPTION]... {script} [input-file]...
+Apply a sed program to standard input or virtual files.
+  -n, --quiet, --silent               suppress automatic printing
+  -e, --expression=SCRIPT             add a program
+  -f, --file=FILE                     read a program from a virtual file
+  -E, -r, --regexp-extended           use extended regular expressions
+  -i[SUFFIX], --in-place[=SUFFIX]     edit files, optionally keeping backups
+  -s, --separate                      process each file separately
+  -z, --null-data                     use NUL-delimited records
+  -u, --unbuffered                    flush output immediately
+  -l N, --line-length=N               set the l command's line width
+  -b, --binary                        retain input bytes (already the default)
+      --posix                         restrict GNU script extensions
+      --follow-symlinks               follow final input symlinks for in-place edits
+      --sandbox                       reject script execution, reads and writes
+      --debug                         print the program and execution trace
+      --help                          show this help
+      --version                       identify this implementation
+`);
+        return 0;
+      }
+      if (argument === "--debug") { debug = true; continue; }
+      if (argument === "--sandbox") { sandbox = true; continue; }
+      if (argument === "--binary") continue;
       if (argument === "--null-data") { separator = "\0"; continue; }
       if (argument === "--quiet" || argument === "--silent") { quiet = true; continue; }
       if (argument === "--unbuffered") { unbuffered = true; continue; }
@@ -1235,6 +1329,7 @@ async function executeSedGeneral(
       for (let position = 1; position < argument.length; position++) {
         const flag = argument[position]!;
         if (flag === "n") quiet = true;
+        else if (flag === "b") continue;
         else if (flag === "u") unbuffered = true;
         else if (flag === "z") separator = "\0";
         else if (flag === "E" || flag === "r") extended = true;
@@ -1266,13 +1361,13 @@ async function executeSedGeneral(
     const unicode = locale !== "C" && locale !== "POSIX";
     const collate = context.env.LC_ALL || context.env.LC_COLLATE || context.env.LANG;
     const canCache = sourceText.length <= 8192;
-    const cacheKey = canCache ? `${JSON.stringify(collate ?? "")}:${posix ? 1 : 0}:${unicode ? 1 : 0}:${extended ? 1 : 0}:${separator}:${maxProgramInstructions}:${sourceText}` : "";
+    const cacheKey = canCache ? `${JSON.stringify(collate ?? "")}:${debug ? 1 : 0}:${posix ? 1 : 0}:${unicode ? 1 : 0}:${extended ? 1 : 0}:${separator}:${maxProgramInstructions}:${sourceText}` : "";
     let cached = canCache ? sedProgramCache.get(cacheKey) : undefined;
     if (cached) {
       if (cached.steps > 0) budget.step(cached.steps);
     } else {
       const stepsBefore = budget.stepsUsed;
-      const parsedProgram = await parse(sourceText, extended, separator, maxProgramInstructions, budget, unicode, posix, collate);
+      const parsedProgram = await parse(sourceText, extended, separator, maxProgramInstructions, budget, unicode, posix, collate, debug);
       const steps = budget.stepsUsed - stepsBefore;
       let outFiles: string[] | undefined;
       let rdFiles: string[] | undefined;
@@ -1295,8 +1390,22 @@ async function executeSedGeneral(
       }
     }
     const { program, readFiles } = cached;
+    if (sandbox && program.some(instruction => instruction.file !== undefined || instruction.kind === "e" || instruction.evaluate)) {
+      throw new PublicDiagnostic("e/r/w commands disabled in sandbox mode");
+    }
+    if (debug) {
+      await writeText(context.stdout, "SED PROGRAM:\n");
+      let depth = 1;
+      for (const instruction of program) {
+        if (instruction.kind === "v") continue;
+        if (instruction.kind === "}") depth--;
+        await writeBytes(context.stdout, bytes(budget.check(`${"  ".repeat(depth)}${debugCommand(instruction)}\n`)), context.signal);
+        if (instruction.kind === "{") depth++;
+      }
+    }
     const outputState: OutputState = {
       inputFailed: false, stdoutUnterminated: false, files: new Map(), unbuffered,
+      ...(debug ? { debug: context.stdout } : {}),
       streams: new Map([
         ["/dev/stdout", { sink: context.stdout, unterminated: false }],
         ["/dev/stderr", { sink: context.stderr, unterminated: false }],

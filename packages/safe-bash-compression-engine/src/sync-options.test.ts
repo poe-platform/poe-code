@@ -28,11 +28,12 @@ test("deferred codec options preserve checksum and memory policies", async () =>
   async function transform(command: string, args: string[], input = plain) {
     assert.equal(evalSyncCompression(command, input, args), undefined);
     const options = command === "xz" ? parseXz(command, args) : parseOptions(command, args);
+    assert.ok(options.format !== "gzip");
     const signal = new AbortController().signal;
     const reader = new CodecReader((async function* () { yield input; })(), signal);
     const chunks: Uint8Array[] = [];
     try {
-      for await (const chunk of boundedCodec(reader, options, signal)) chunks.push(chunk);
+      for await (const chunk of boundedCodec(reader, { ...options, format: options.format }, signal)) chunks.push(chunk);
       return Buffer.concat(chunks);
     } finally { await reader.close(); }
   }

@@ -19,6 +19,9 @@ export interface CompressionOptions {
   gzipName?: boolean;
   gzipHeader?: import("./gunzip.js").GzipHeader;
   zstdList?: boolean;
+  zstdVerbose?: number;
+  zstdVersion?: boolean;
+  zstdWarnings?: string[];
   zstdFileLists?: string[];
   zstdOutputDirectory?: { path: string; mirror: boolean };
   zstdLevelWarning?: string;
@@ -140,6 +143,20 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
     ...(profile.format === "zstd" ? { zstd: { check: true, literals: 0, row: 0, window: 0, sizeHint: 0 } } : {}),
   };
   let zstdUltra = false;
+  let zstdThreads = 0;
+  if (result.zstd) {
+    for (const name of ["ZSTD_CLEVEL", "ZSTD_NBTHREADS"] as const) {
+      const value = env[name];
+      if (value === undefined) continue;
+      const digits = name === "ZSTD_CLEVEL" && (value.startsWith("-") || value.startsWith("+")) ? value.slice(1) : value;
+      const number = Number(value);
+      if (!digits || ![...digits].every(character => character >= "0" && character <= "9")
+        || !Number.isSafeInteger(number) || number > 0x7fffffff || number < -0x80000000) {
+        (result.zstdWarnings ??= []).push(`Ignore environment variable setting ${name}=${value}: not a valid ${name === "ZSTD_CLEVEL" ? "integer" : "unsigned"} value \n`);
+      } else if (name === "ZSTD_CLEVEL") result.level = Math.max(formats.zstd.minimumLevel, number || formats.zstd.level);
+      else zstdThreads = number;
+    }
+  }
   const groups = profile.format === "xz"
     ? [environmentArgs(env.XZ_DEFAULTS), environmentArgs(env.XZ_OPT), commandArgs] : [commandArgs];
   for (const args of groups) {
@@ -155,6 +172,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       const equal = argument.indexOf("=");
       const name = equal < 0 ? argument.slice(2) : argument.slice(2, equal);
       const value = equal < 0 ? undefined : argument.slice(equal + 1);
+      if (name === "version" && value === undefined) { result.zstdVersion = true; return result; }
       if (name === "filelist" || name === "output-dir-flat" || name === "output-dir-mirror") {
         const supplied = value ?? args[++index];
         if (!supplied) throw new UsageError(`--${name} requires a path`);
@@ -206,7 +224,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
           }
           if (!supplied || ![...supplied].every(character => character >= "0" && character <= "9") || !Number.isSafeInteger(Number(supplied))) throw new UsageError(`invalid --${name} value`);
           const number = Number(supplied);
-          if (name === "threads" && number !== 0 && number !== 1) throw new UsageError("only --threads=0 or --threads=1 is supported by the single-threaded Zstandard codec");
+          if (name === "threads") zstdThreads = number;
           if (name === "long") {
             if (number < 10 || number > 30) throw new UsageError("long-distance matching requires a window log from 10 through 30");
             result.zstd.window = number;
@@ -218,7 +236,8 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         if (name === "ultra") { zstdUltra = true; continue; }
         if (name === "train") { result.zstdTrain = true; continue; }
         if (name === "no-dictID") { result.zstd.noDictID = true; continue; }
-        if (["no-progress", "single-thread", "no-sparse"].includes(name)) continue;
+        if (name === "single-thread") { zstdThreads = 1; continue; }
+        if (["no-progress", "no-sparse"].includes(name)) continue;
         if (name === "asyncio" || name === "no-asyncio") { result.asyncIO = name === "asyncio"; continue; }
         if (name === "content-size" || name === "no-content-size") { result.zstd.contentSize = name === "content-size"; continue; }
         if (name === "check" || name === "no-check") { result.zstd.check = name === "check"; continue; }
@@ -366,10 +385,12 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       }
       switch (flag) {
         case "H":
+          if (profile.format === "zstd") { result.help = true; return result; }
           if (profile.format !== "xz") throw new UsageError(`invalid option -- '${flag}'`);
           result.xzMessage = "long-help";
           return result;
         case "V":
+          if (profile.format === "zstd") { result.zstdVersion = true; return result; }
           if (profile.format === "xz") { result.xzMessage = "version"; return result; }
           // Fall through to the bzip2 license output.
         case "L":
@@ -417,7 +438,10 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
           if (profile.format !== "xz" && profile.format !== "zstd") throw new UsageError(`invalid option -- '${flag}'`);
           const threads = flags.slice(offset + 1) || args[++index];
           if (profile.format === "xz") validateXzThreads(threads);
-          else if (threads !== "0" && threads !== "1") throw new UsageError("only --threads=0 or --threads=1 is supported by the single-threaded zstd codec");
+          else {
+            if (!threads || ![...threads].every(character => character >= "0" && character <= "9") || !Number.isSafeInteger(Number(threads))) throw new UsageError("invalid thread count");
+            zstdThreads = Number(threads);
+          }
           offset = flags.length;
           break;
         }
@@ -445,6 +469,10 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         }
         case "c": result.stdout = true; break;
         case "v":
+          if (profile.format === "zstd") {
+            if (result.quiet) { result.quiet--; result.zstdVerbose ??= 0; }
+            else result.zstdVerbose = (result.zstdVerbose ?? 0) + 1;
+          }
           if (profile.format === "gzip") { result.gzipVerbose = true; result.quiet = 0; }
           if (profile.format === "xz") {
             if (result.quiet) result.quiet--;
@@ -476,6 +504,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         case "t": result.test = true; result.decompress = true; delete result.xzList; delete result.zstdList; break;
         case "h": result.help = true; if (profile.format === "xz") return result; break;
         case "q":
+          if (profile.format === "zstd" && result.zstdVerbose) { result.zstdVerbose--; break; }
           if (profile.format === "xz" && result.xzVerbose) { result.xzVerbose--; break; }
           if (profile.format === "gzip") result.gzipVerbose = false;
           result.quiet = profile.format === "gzip" || profile.format === "bzip2" ? 1 : result.quiet + 1;
@@ -499,6 +528,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
     }
   }
   }
+  if (profile.format === "zstd" && zstdThreads !== 0 && zstdThreads !== 1) throw new UsageError("only --threads=0 or --threads=1 is supported by the single-threaded Zstandard codec");
   if (profile.format === "zstd" && result.level > (zstdUltra ? 22 : 19)) {
     result.level = zstdUltra ? 22 : 19;
     result.zstdLevelWarning = `Warning : compression level higher than max, reduced to ${result.level} \n`;

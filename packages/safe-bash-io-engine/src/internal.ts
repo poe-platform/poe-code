@@ -461,7 +461,8 @@ export function evalSyncTee(
     }
     return undefined;
   }
-  if (inBytes === undefined) return undefined;
+  // Writes cannot be rolled back if a later target requests fallback.
+  if (operands.length > 1 || inBytes === undefined) return undefined;
   const data = inBytes;
   if (data.includes(0)) return undefined;
   let decodedData: string;
@@ -472,7 +473,6 @@ export function evalSyncTee(
   }
   for (const op of operands) {
     if (!op || op.endsWith("/") || op.endsWith("/.") || op.includes("/./") || /(?:^|\/)\.\.(?:\/|$)/.test(op)) return undefined;
-    if (operands.length > 1 && op.includes("/")) return undefined;
   }
   for (const op of operands) {
     if (!writeFileSync || !writeFileSync(op, data, append)) return undefined;

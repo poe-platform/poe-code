@@ -1,4 +1,4 @@
-import { readlinkFusePath, realpathFusePath, resolveFusePath, statFuseChildren, statFusePath, toFsError, validatePath, type FuseInode } from "@poe-code/safe-fs/runtime-core";
+import { readFuseTree, type FuseTreeNode, readlinkFusePath, realpathFusePath, resolveFusePath, statFuseChildren, statFusePath, toFsError, validatePath, type FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { FsError, joinPath, type CommandDefinition, type DirectoryEntry, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
@@ -439,10 +439,10 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
       if (entries.length) outputWritten = true;
     };
-    const list = async ({ path, display, stat }: ListingEntry, header: boolean, ancestors = new Set<string>()): Promise<void> => {
+    const list = async ({ path, display, stat }: ListingEntry, header: boolean, ancestors = new Set<string>(), tree?: FuseTreeNode): Promise<void> => {
       context.signal.throwIfAborted();
       admitFilesystemModes(context, "ls", ["directory"]);
-      const physical = await realpathFusePath(context.fs, path, { signal: context.signal });
+      const physical = tree ? path : await realpathFusePath(context.fs, path, { signal: context.signal });
       if (ancestors.has(physical)) throw new FsError("ELOOP", { path });
       context.signal.throwIfAborted();
       if (ancestors.size > maxRecursiveDirectoryDepth) {
@@ -451,7 +451,14 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       ancestors.add(physical);
       try {
         if (header) { await emit(`${outputWritten ? "\n" : ""}${formatName(display)}:\n`); outputWritten = true; }
-        const entries = await readDirectory(context, path, sort !== "none");
+        if (!tree && parsed.flags.has("R") && sort !== "none" && dereference !== "all" && path === physical && context.fs.scanTree) {
+          const root = await resolveFusePath(context.fs, path, { signal: context.signal });
+          try { tree = await readFuseTree(context.fs, root.ino, path, Infinity, { signal: context.signal, stat: true,
+            ...(configuration.limits?.maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries: configuration.limits.maxDirectoryEntries }) }); }
+          finally { await root.forget(); }
+        }
+        const scanned = tree ? new Map(tree.children.map(child => [new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(child.name), child])) : undefined;
+        const entries = scanned ? [...scanned].map(([name, child]) => ({ name, type: child.type })) : await readDirectory(context, path, sort !== "none");
         const byName = new Map(entries.map(entry => [entry.name, entry.type] as const));
         let names = entries.map(entry => entry.name).filter(name => (hidden !== "none" || !name.startsWith(".")) && (!parsed.flags.has("B") || !name.endsWith("~")));
         if (hidden === "all") for (const name of [".", ".."]) {
@@ -476,7 +483,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           if (needsStat) {
             admitFilesystemModes(context, "ls", ["entry"]);
             const statNames = names.filter(name => name !== "." && name !== "..");
-            const stats = await statFuseChildren(context.fs, path, statNames, { signal: context.signal });
+            const stats = scanned ? statNames.map(name => scanned.get(name)?.attr) : await statFuseChildren(context.fs, path, statNames, { signal: context.signal });
             batched = new Map(statNames.map((name, index) => [name, stats[index]]));
           }
           for (const [index, name] of names.entries()) {
@@ -526,7 +533,8 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           if (child.display === "." || child.display === "..") continue;
           if (child.stat.type === "directory") {
             const rendered = await eachOperand(context, [child.display], async () => {
-              await list({ ...child, display: childOperand(display, child.display) }, true, ancestors);
+              const observed = scanned?.get(child.display);
+              await list({ ...child, display: childOperand(display, child.display) }, true, ancestors, observed?.fallback ? undefined : observed);
             });
             result.exitCode = Math.max(result.exitCode, rendered.exitCode);
           }

@@ -414,3 +414,42 @@ test("recursive listing continues siblings after an unreadable directory", async
   assert.ok(result.stderr.includes("EACCES"));
   host.checkCleanup();
 });
+
+for (const flags of ["-lR", "-laR", "-lRr", "-lRS"]) test(`recursive metadata scans preserve ${flags} output without visiting descendants`, async context => {
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/dir/sub", { recursive: true });
+  await writeFuseFile(backing, "/dir/sub/file", new Uint8Array(17));
+  await writeFuseFile(backing, "/dir/.hidden", new Uint8Array(2));
+  const expected = await run(backing, [flags, "/dir"]);
+  const rows = await Promise.all(["sub", "sub/file", ".hidden"].map(async path => ({
+    path: new TextEncoder().encode(path), attr: await statFusePath(backing, `/dir/${path}`),
+    type: path === "sub" ? "directory" : "file",
+  })));
+  const scan = context.mock.fn(async () => rows);
+  Reflect.set(backing, "scanTree", scan);
+  const trackedFs = tracked(backing);
+  assert.deepEqual(await run(trackedFs.fs, [flags, "/dir"]), expected);
+  assert.equal(scan.mock.callCount(), 1);
+  if (flags !== "-laR") assert.ok(!trackedFs.names.includes("sub") && !trackedFs.names.includes("file"));
+  trackedFs.checkCleanup();
+});
+
+test("recursive scans resume at mount boundaries and leave unsorted traversal alone", async context => {
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/dir/sub", { recursive: true });
+  await writeFuseFile(backing, "/dir/sub/file", new Uint8Array(3));
+  const expected = await run(backing, ["-lR", "/dir"]);
+  const scan = context.mock.fn(async () => {
+    if (scan.mock.callCount() > 0) throw new FsError("ENOTSUP");
+    return [{ path: new TextEncoder().encode("sub"), type: "directory", fallback: true }];
+  });
+  Reflect.set(backing, "scanTree", scan);
+  const trackedFs = tracked(backing);
+  assert.deepEqual(await run(trackedFs.fs, ["-lR", "/dir"]), expected);
+  assert.equal(scan.mock.callCount(), 2);
+  assert.ok(trackedFs.names.includes("file"));
+  const before = scan.mock.callCount();
+  assert.equal((await run(trackedFs.fs, ["-lRU", "/dir"])).exitCode, 0);
+  assert.equal(scan.mock.callCount(), before);
+  trackedFs.checkCleanup();
+});

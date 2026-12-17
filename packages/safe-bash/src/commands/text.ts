@@ -1214,7 +1214,7 @@ async function executeCutFastAsync(
             for (let index = start; index < end; index++) outBuf[outUsed++] = chunk[index]!;
             outBuf[outUsed++] = 10;
           };
-          let leftover: Uint8Array | undefined;
+          const partial = new RecordBuffer(bufferLimit);
           let done = false;
           let srcIter: (AsyncIterator<Uint8Array> & { tryNextSync?: () => IteratorResult<Uint8Array> | undefined; syncReturn?: () => void }) | undefined;
           try {
@@ -1238,12 +1238,8 @@ async function executeCutFastAsync(
               if (res.done) { done = true; break; }
               let chunk = res.value;
               if (chunk.length === 0) continue;
-              if (leftover && leftover.length > 0) {
-                const combined = new Uint8Array(leftover.length + chunk.length);
-                combined.set(leftover, 0);
-                combined.set(chunk, leftover.length);
-                chunk = combined;
-                leftover = undefined;
+              if (partial.size && chunk.includes(10)) {
+                chunk = partial.finish(undefined, chunk);
               }
               let start = 0;
               while (start < chunk.length) {
@@ -1274,14 +1270,15 @@ async function executeCutFastAsync(
                 start = offset + 1;
               }
               if (start < chunk.length) {
-                if (chunk.length - start > bufferLimit) {
+                if (chunk.length - start > bufferLimit - partial.size) {
                   throw new FsError("EFBIG", { message: `record length exceeds ${bufferLimit} bytes` });
                 }
-                leftover = chunk.slice(start);
+                partial.append(chunk, start);
               }
             }
-            if (leftover && leftover.length > 0) {
+            if (partial.size) {
               context.signal.throwIfAborted();
+              const leftover = partial.finish();
               const offset = leftover.length;
               let boundary = leftover.indexOf(sepByte, 0);
               let fStart = 0;

@@ -36,7 +36,7 @@
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.16"
   },
   "devDependencies": {
-    "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.16",
+    "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.42",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "svgo": "https://registry.npmjs.org/svgo/-/svgo-4.0.0.tgz",
@@ -44,9 +44,9 @@
   },
   "sideEffects": false,
   "overrides": {
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz"
   },
   "imports": {
     "#svgo-runtime": "./dist/runtime.js"

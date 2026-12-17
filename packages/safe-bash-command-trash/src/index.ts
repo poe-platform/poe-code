@@ -1,5 +1,5 @@
 import { resolveFuseParent, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
-import { getCommandArguments, writeText, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { getCommandArguments, readBytes, normalizePath, writeText, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 
 export interface TrashItem { readonly item: string; readonly path: string; readonly deletionDate: string }
 /** Host operations must be atomic, preserve identity and permissions, and never
@@ -56,18 +56,24 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
       const args: string[] = [];
       const directories: string[] = [];
       let force = false, verbose = false, endOfOptions = false;
+      let sort = "date";
       let information: "help" | "version" | undefined;
       const absolute = (path: string) => path.startsWith("/") ? path : `${context.cwd.endsWith("/") ? context.cwd : `${context.cwd}/`}${path}`;
       for (let i = 0; i < raw.length; i++) {
         const arg = raw[i]!;
-        if (!endOfOptions && arg === "--" && (name !== "trash-restore" || i === 0)) { endOfOptions = true; continue; }
-        if (endOfOptions || name === "trash-restore" || arg === "-" || !arg.startsWith("-")) {
+        if (!endOfOptions && arg === "--") { endOfOptions = true; continue; }
+        if (endOfOptions || arg === "-" || !arg.startsWith("-")) {
           args.push(arg);
         } else if (arg === "--help") information = "help";
         else if (arg === "--version") information = "version";
+        else if (name === "trash-restore" && (arg === "--sort" || arg.startsWith("--sort="))) {
+          sort = arg === "--sort" ? raw[++i]! : arg.slice(7);
+          if (!["date", "path", "none"].includes(sort)) throw new Error("--sort requires date, path or none");
+        }
         else if (arg === "--trash-dir" || arg.startsWith("--trash-dir=")) {
           const directory = arg === "--trash-dir" ? raw[++i] : arg.slice("--trash-dir=".length);
           if (!directory || directory.includes("\0")) throw new Error("--trash-dir requires a nonempty directory");
+          if (name === "trash-restore") throw new Error("restore does not support selecting a trash directory");
           directories.push(absolute(directory));
         } else if (isPut && arg === "--verbose") verbose = true;
         else if (isPut && arg === "--force") force = true;
@@ -82,11 +88,11 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
       }
       if (information) {
         const text = information === "version" ? `${name} (safe-bash)\n`
-          : `Usage: ${name} [OPTION]...${isPut ? " PATH..." : ""}\n`
+          : `Usage: ${name} [OPTION]...${isPut ? " PATH..." : name === "trash-restore" ? " [PATH|ITEM]" : ""}\n`
             + "  -h, --help             show help and exit\n  --version              show implementation information\n"
-            + "  --trash-dir=TRASHDIR   select a trash directory through the backend\n"
+            + (name === "trash-restore" ? "" : "  --trash-dir=TRASHDIR   select a trash directory through the backend\n")
             + (isPut ? "  -f, --force            ignore missing files\n  -v, --verbose          explain successful trash operations\n  --                     treat remaining arguments as paths\n"
-              : "                         may be repeated to list multiple directories\n");
+              : name === "trash-restore" ? "  --sort=date|path|none  sort restore candidates (default: date)\n" : "                         may be repeated to list multiple directories\n");
         await writeText(context.stdout, text);
         return {exitCode: 0};
       }
@@ -131,9 +137,69 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
           }
         }
       } else {
-        const item = args[0];
-        if (args.length !== 1 || !item || item.includes("/") || item.includes("\0") || item === "." || item === "..") throw new Error("usage: trash-restore ITEM");
-        await backend.restore(item, context);
+        const operand = args[0];
+        if (args.length > 1 || operand === "" || operand?.includes("\0")) throw new Error("usage: trash-restore [PATH|ITEM]");
+        // Keep the existing opaque-ID interface; ./name explicitly selects a path.
+        if (operand && !operand.includes("/") && operand !== "." && operand !== "..") {
+          await backend.restore(operand, context);
+          return { exitCode: 0 };
+        }
+        const path = normalizePath(absolute(operand ?? "."));
+        const listed = await backend.list(context);
+        if (listed.length > limits.maxItems) throw new Error("trash listing exceeds item limit");
+        const items = listed.filter(item => path === "/" || item.path === path || item.path.startsWith(`${path}/`));
+        if (sort !== "none") items.sort((a, b) => {
+          const left = sort === "date" ? a.deletionDate : a.path + a.deletionDate;
+          const right = sort === "date" ? b.deletionDate : b.path + b.deletionDate;
+          return left < right ? -1 : left > right ? 1 : 0;
+        });
+        let bytes = 0;
+        const output = async (text: string) => {
+          bytes += new TextEncoder().encode(text).length;
+          if (bytes > limits.maxOutputBytes) throw new Error("trash listing exceeds output limit");
+          await writeText(context.stdout, text);
+        };
+        if (!items.length) {
+          await output(`No files trashed from current dir ('${context.cwd}')\n`);
+          return { exitCode: 0 };
+        }
+        for (const [index, item] of items.entries()) {
+          context.signal.throwIfAborted();
+          await output(`${String(index).padStart(4)} ${item.deletionDate} ${item.path}\n`);
+        }
+        await output(`What file to restore [0..${items.length - 1}]: `);
+        let answer = "";
+        for await (const chunk of readBytes(context.stdin, context.signal)) {
+          const end = chunk.indexOf(10);
+          const line = end < 0 ? chunk : chunk.subarray(0, end);
+          if (answer.length + line.length > limits.maxOutputBytes) throw new Error("trash selection exceeds input limit");
+          answer += new TextDecoder().decode(line);
+          if (end >= 0) break;
+        }
+        if (!answer.trim()) {
+          await output("No files were restored\n");
+          return { exitCode: 0 };
+        }
+        const selected: number[] = [];
+        for (const part of answer.split(",")) {
+          const range = part.split("-");
+          if (range.length > 2) throw new Error("Invalid entry: expected index or range");
+          const indexes = range.map(value => {
+            value = value.trim();
+            if (!value || [...value].some(c => c < "0" || c > "9")) throw new Error("Invalid entry: not an index");
+            const index = Number(value);
+            if (!Number.isSafeInteger(index) || index >= items.length) throw new Error("Invalid entry: out of range");
+            return index;
+          });
+          for (let i = indexes[0]!; i <= (indexes[1] ?? indexes[0]!); i++) {
+            if (selected.length >= limits.maxItems) throw new Error("trash selection exceeds item limit");
+            selected.push(i);
+          }
+        }
+        for (const index of selected) {
+          context.signal.throwIfAborted();
+          await backend.restore(items[index]!.item, context);
+        }
       }
       return {exitCode: 0};
     } catch (error) {

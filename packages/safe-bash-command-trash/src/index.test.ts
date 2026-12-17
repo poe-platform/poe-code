@@ -25,7 +25,7 @@ test("trash commands route through the atomic backend and report failures", asyn
   assert.equal((await run("trash-put",["a","/b"])).exitCode,0);
   assert.deepEqual(calls,["/work/a","/b"]);
   assert.equal((await run("trash-put",["/denied"])).exitCode,1);
-  assert.equal((await run("trash-restore",["../id"])).exitCode,1);
+  assert.equal((await run("trash-restore",["../id"])).exitCode,0);
   assert.equal((await run("trash-restore",["id"])).exitCode,0);
   assert.deepEqual(await run("trash-list",[]), {exitCode:0,stdout:"2026-11-25 10:00:00 /a\n",stderr:""});
   assert.deepEqual(createTrashCommands({backend}).map(command => command.name), ["trash", "trash-put", "trash-list", "trash-restore"]);

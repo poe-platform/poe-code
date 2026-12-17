@@ -59,6 +59,24 @@ pub(super) fn try_run_fs_with_input(
         "rm" => cmd_rm(args, stdin, cwd, fs, budget),
         "trash-put" | "trash-list" | "trash-restore" => match safe_bash_command_trash::run(
             cmd, args, cwd,
+            || {
+                const LIMIT: usize = 16 * 1024 * 1024;
+                let mut answer = Vec::new();
+                if let Some(source) = stdin.file {
+                    source.read(stdin.text, LIMIT + 1, |chunk, _| {
+                        let end = chunk.iter().position(|&byte| byte == b'\n');
+                        let count = end.unwrap_or(chunk.len());
+                        if answer.len() + count > LIMIT { return Err("trash selection exceeds input limit".into()); }
+                        answer.extend_from_slice(&chunk[..count]);
+                        Ok((end.is_none(), count + usize::from(end.is_some())))
+                    })?;
+                } else {
+                    let line = stdin.text.lines().next().unwrap_or("");
+                    if line.len() > LIMIT { return Err("trash selection exceeds input limit".into()); }
+                    answer.extend_from_slice(line.as_bytes());
+                }
+                Ok(bytes_to_stream_string(&answer))
+            },
             |path| {
                 let options = budget.fuse_path_options(path)?;
                 let mut parent = resolve_fuse_parent(fs, &stream_string_to_bytes(path), &options)?;

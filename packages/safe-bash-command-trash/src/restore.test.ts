@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { toByteSource, type CommandContext } from "safe-bash-contracts";
+import { createTrashCommand, type TrashLimits } from "./index.js";
+
+// Recorded contract: trash-cli's trash-restore(1), run_restore_action.py and
+// restore_asking_the_user.py: cwd subtree, ascending date/path, comma/range indexes.
+async function run(args: string[], input = "", limits?: Partial<TrashLimits>) {
+  const restored: string[] = [];
+  let stdout = "", stderr = "";
+  const result = await createTrashCommand({ ...(limits ? { limits } : {}), backend: {
+    async put() { assert.fail("unexpected put"); },
+    async list() { return [
+      { item: "b", path: "/work/b", deletionDate: "2026-12-02" },
+      { item: "a", path: "/work/a", deletionDate: "2026-12-03" },
+      { item: "c", path: "/work/sub/c", deletionDate: "2026-12-01" },
+      { item: "outside", path: "/worker/file", deletionDate: "2026-11-01" },
+    ]; },
+    async restore(item) { restored.push(item); },
+  } }, "trash-restore").execute({
+    command: "trash-restore", args, cwd: "/work", env: {}, fs: {} as CommandContext["fs"],
+    stdin: toByteSource(input), signal: new AbortController().signal,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  return { ...result, stdout, stderr, restored };
+}
+
+test("restore lists cwd candidates in date order and accepts comma selections and ranges", async () => {
+  assert.deepEqual(await run([], "0,1-2\n"), { exitCode: 0, stderr: "", restored: ["c", "b", "a"],
+    stdout: "   0 2026-12-01 /work/sub/c\n   1 2026-12-02 /work/b\n   2 2026-12-03 /work/a\nWhat file to restore [0..2]: " });
+});
+
+test("restore filters normalized paths and supports all sort modes", async () => {
+  assert.deepEqual((await run(["./sub/../sub/"], "0\n")).restored, ["c"]);
+  assert.deepEqual((await run(["/work/a"], "0\n")).restored, ["a"]);
+  assert.deepEqual((await run(["--sort=path"], "0-2\n")).restored, ["a", "b", "c"]);
+  assert.deepEqual((await run(["--sort", "none"], "0-2\n")).restored, ["b", "a", "c"]);
+});
+
+test("restore preserves direct opaque IDs and refuses malformed selections before mutation", async () => {
+  assert.deepEqual(await run(["id"]), { exitCode: 0, stdout: "", stderr: "", restored: ["id"] });
+  for (const selection of ["0,3", "0,-1", "0,1-999999999", "0,no", "0,", "1e0"]) {
+    const result = await run([], selection);
+    assert.equal(result.exitCode, 1, selection);
+    assert.deepEqual(result.restored, []);
+  }
+  for (const args of [["--sort=bad"], ["--overwrite"], ["a", "b"]]) {
+    assert.equal((await run(args)).exitCode, 1);
+  }
+});
+
+test("restore cancellation, empty listings and budgets never restore implicitly", async () => {
+  assert.deepEqual((await run([], "\n")).restored, []);
+  assert.deepEqual((await run([])).restored, []);
+  const empty = await run(["/missing"]);
+  assert.equal(empty.exitCode, 0);
+  assert.ok(empty.stdout.includes("No files trashed"));
+  for (const limits of [{ maxItems: 2 }, { maxOutputBytes: 20 }]) {
+    const result = await run([], "0", limits);
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(result.restored, []);
+  }
+});

@@ -333,8 +333,8 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
       if (newText && !newText.endsWith("\n")) newText += "\n";
     }
     if (oldText === newText && options.format !== "side" && options.format !== "ifdef" && options.format !== "custom") { await reportSame(); continue; }
-    const oldLines = budget.split(oldText);
-    const newLines = budget.split(newText);
+    const oldLines = await budget.split(oldText);
+    const newLines = await budget.split(newText);
     const oldKeys = await comparisonLines(oldLines, options, budget);
     const newKeys = await comparisonLines(newLines, options, budget);
     const same = oldText === newText || await equivalent(oldKeys, newKeys, budget);

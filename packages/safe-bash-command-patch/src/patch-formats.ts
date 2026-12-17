@@ -12,11 +12,9 @@ export type PatchFormat = "unified" | "normal" | "context" | "ed";
 class Reader {
   readonly input: PatchInput;
   index = 0;
-  constructor(input: string | PatchInput, readonly budget: Budget, admit = true) {
-    if (typeof input === "string") {
-      const lines = budget.split(input).map(line => line.slice(0, -1));
-      this.input = { length: lines.length, async read(index) { return lines[index]; } };
-    } else { if (admit) budget.countLines(input.length); this.input = input; }
+  constructor(input: PatchInput, readonly budget: Budget, admit = true) {
+    if (admit) budget.countLines(input.length);
+    this.input = input;
   }
   peek(prefix?: number): Promise<string | undefined> { return this.input.read(this.index, prefix); }
   async matches(text: string): Promise<boolean> {
@@ -236,7 +234,11 @@ export interface PatchParsers<Lines, Hunks = Hunk<Lines>[]> {
 export async function parsePatchWith<Lines, Hunks = Hunk<Lines>[]>(text: string | PatchInput, budget: Budget, format: PatchFormat | undefined,
   target: string | undefined, parsers: PatchParsers<Lines, Hunks>, progress?: ParseProgress): Promise<FilePatch<Lines, Hunks>[]> {
   if (typeof text === "string" && text && !text.endsWith("\n")) throw new ToolError("patch is truncated: missing final LF");
-  const reader = new Reader(text, budget);
+  let reader: Reader;
+  if (typeof text === "string") {
+    const lines = (await budget.split(text)).map(line => line.slice(0, -1));
+    reader = new Reader({ length: lines.length, async read(index) { return lines[index]; } }, budget, false);
+  } else reader = new Reader(text, budget);
   const patches: FilePatch<Lines, Hunks>[] = [];
   let convertedBytes = 0;
   let skippedText = false;

@@ -50,7 +50,7 @@ export async function parseUnified(text: string | PatchInput, budget: Budget): P
     return parseUnifiedReader({ input: text, index: 0 }, budget, false, bufferedLines);
   }
   if (text && !text.endsWith("\n")) throw new ToolError("patch is truncated: missing final LF");
-  const lines = budget.split(text).map(line => line.slice(0, -1));
+  const lines = (await budget.split(text)).map(line => line.slice(0, -1));
   return parseUnifiedReader({ input: { length: lines.length, async read(index) { return lines[index]; } }, index: 0 }, budget, false, bufferedLines);
 }
 
@@ -223,7 +223,7 @@ export interface HunkApplication<Lines = PatchLine[]> {
 }
 
 export async function applyHunks(original: string, patch: FilePatch, fuzz: number, budget: Budget, ignoreWhitespace = false, application: HunkApplication = {}): Promise<string> {
-  const source = budget.split(original);
+  const source = await budget.split(original);
   const result: string[] = [];
   let resultBytes = 0;
   const append = (line: string) => {

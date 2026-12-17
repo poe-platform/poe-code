@@ -38,3 +38,11 @@ test("accumulated cookie state respects the host buffer limit", () => {
  assert.throws(() => learnCookies(cookies, [["Set-Cookie", "second=2"]], url, 100), /Cookie state exceeds host buffer limit/);
  assert.equal(cookies.length, 1);
 });
+
+test("wget cookie jars omit session cookies unless explicitly retained", () => {
+ const cookies: Cookie[] = [{ domain: "example.test", name: "session", value: "s" },
+  { domain: "example.test", name: "persistent", value: "p", expires: 4102444800 }];
+ assert.equal(cookieJar(cookies, false), "# Netscape HTTP Cookie File\nexample.test\tFALSE\t/\tFALSE\t4102444800\tpersistent\tp\n");
+ assert.equal(cookieJar(cookies, true), cookieJar(cookies));
+ assert.ok(cookieJar(cookies).includes("\t0\tsession\ts\n"));
+});

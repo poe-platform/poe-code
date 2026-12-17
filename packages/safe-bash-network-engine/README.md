@@ -12,7 +12,8 @@ flowchart LR
     A --> B --> C
 ```
 
-- Per-hop authorization and credential handling.
+- Per-hop authorization and credential handling, including bounded HTTP Basic challenges.
+- Domain-scoped cookie sessions and Netscape cookie files in the virtual filesystem.
 - Upload and download streams with backpressure.
 - Staged stdin replay for retries and redirects.
 - Cancellation, response disposal, and deadlines.

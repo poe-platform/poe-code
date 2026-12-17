@@ -11,8 +11,8 @@ export interface Cookie { name: string; value: string; domain?: string; subdomai
 
 export async function readCookies(context: CommandContext, args: CurlArguments, limits: NetworkLimits, signal: AbortSignal): Promise<Cookie[]> {
   const cookies: Cookie[] = [];
-  for (const input of args.cookies ?? []) {
-    if (input.includes("=")) {
+  for (const input of args.cookieFile === undefined ? args.cookies ?? [] : [args.cookieFile]) {
+    if (args.cookieFile === undefined && input.includes("=")) {
       validateRequestHeader("Cookie", input);
       cookies.push({ name: "", value: input });
       continue;
@@ -20,7 +20,7 @@ export async function readCookies(context: CommandContext, args: CurlArguments, 
     if (!input) continue;
     let bytes: Uint8Array;
     try {
-      bytes = input === "-" ? await collectBytes(context.stdin, { signal, maxBytes: limits.maxBufferBytes })
+      bytes = args.cookieFile === undefined && input === "-" ? await collectBytes(context.stdin, { signal, maxBytes: limits.maxBufferBytes })
         : await collectBytes(readFuseFileStream(context.fs, pathOf(context, input), { signal }), { signal, maxBytes: limits.maxBufferBytes });
     } catch (error) {
       signal.throwIfAborted();
@@ -103,7 +103,7 @@ export function learnCookies(cookies: Cookie[], headers: HttpHeaders, url: URL, 
   }
 }
 
-export function cookieJar(cookies: Cookie[]): string {
-  return "# Netscape HTTP Cookie File\n" + cookies.filter(cookie => cookie.domain !== undefined && (!cookie.expires || cookie.expires > Date.now() / 1000))
+export function cookieJar(cookies: Cookie[], keepSessionCookies = true): string {
+  return "# Netscape HTTP Cookie File\n" + cookies.filter(cookie => cookie.domain !== undefined && (keepSessionCookies || !!cookie.expires) && (!cookie.expires || cookie.expires > Date.now() / 1000))
     .map(cookie => `${cookie.httpOnly ? "#HttpOnly_" : ""}${cookie.subdomains ? "." : ""}${cookie.domain}\t${cookie.subdomains ? "TRUE" : "FALSE"}\t${cookie.path || "/"}\t${cookie.secure ? "TRUE" : "FALSE"}\t${Math.floor(cookie.expires ?? 0)}\t${cookie.name}\t${cookie.value}\n`).join("");
 }

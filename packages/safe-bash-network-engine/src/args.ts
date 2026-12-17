@@ -22,6 +22,8 @@ export interface CurlArguments {
   createDirs?: boolean;
   cookies?: string[];
   cookieJar?: string;
+  cookieFile?: string;
+  keepSessionCookies?: boolean;
   retryAllErrors?: boolean;
   retryConnrefused?: boolean;
   retryMaxTimeMs?: number;
@@ -45,6 +47,7 @@ export interface CurlArguments {
   range?: string;
   continueAt?: number | "auto";
   user?: string;
+  authChallenge?: boolean;
   bearer?: string;
   upload?: string;
   output?: string;

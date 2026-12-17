@@ -74,6 +74,23 @@ function requestHeaders(args: CurlArguments, contentType: string | undefined, us
 }
 
 
+function basicChallenge(headers: HttpHeaders): boolean {
+  for (const [name, value] of headers) {
+    if (name.toLowerCase() !== "www-authenticate") continue;
+    let quoted = false;
+    let start = 0;
+    for (let index = 0; index <= value.length; index++) {
+      if (quoted && value[index] === "\\") { index++; continue; }
+      if (value[index] === '"') quoted = !quoted;
+      if (index !== value.length && (quoted || value[index] !== ",")) continue;
+      const challenge = value.slice(start, index).trim().toLowerCase();
+      if (challenge === "basic" || challenge.startsWith("basic ") || challenge.startsWith("basic\t")) return true;
+      start = index + 1;
+    }
+  }
+  return false;
+}
+
 async function stop(response: HttpResponse | undefined, signal: AbortSignal): Promise<void> {
   if (!response) return;
   const cleanup = Promise.resolve().then(() => response.dispose());
@@ -266,7 +283,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
       for (const [args, state] of states) if (args.cookieJar !== undefined) {
         const writing = createDeadlineOutput(context, context.stdout, limits.maxTotalTimeMs - (performance.now() - started));
         try {
-          await writeOutput({ ...context, stdout: writing.output }, args.cookieJar, toByteSource(cookieJar(state.cookie.cookies ?? [])), writing.signal);
+          await writeOutput({ ...context, stdout: writing.output }, args.cookieJar, toByteSource(cookieJar(state.cookie.cookies ?? [], args.keepSessionCookies)), writing.signal);
         } catch (error) {
           context.signal.throwIfAborted();
           const failure = error instanceof CurlError ? error : new CurlError(23, "Failed writing virtual cookie jar");
@@ -462,6 +479,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
       let requestMethod = initialRequestMethod;
       let currentBody = body;
       let credentialsInScope = true;
+      let challenged = false;
       let previous: string | undefined;
       let redirects = 0;
       included = [];
@@ -481,7 +499,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
             (!item.secure || current.protocol === "https:") && (!item.expires || item.expires > Date.now() / 1000) &&
             (current.pathname === path || current.pathname.startsWith(path.endsWith("/") ? path : `${path}/`));
         }).sort((left, right) => (right.path?.length ?? 0) - (left.path?.length ?? 0)).map(item => item.name ? `${item.name}=${item.value}` : item.value).join("; ");
-        const headers = requestHeaders(resumeOffset ? { ...args, range: `${resumeOffset}-` } : args, currentBody?.contentType, args.user ?? parsed.user, credentialsInScope, limits.maxHeaderBytes, previous, cookie);
+        const headers = requestHeaders(resumeOffset ? { ...args, range: `${resumeOffset}-` } : args, currentBody?.contentType, args.user === undefined ? parsed.user : args.authChallenge && !challenged ? undefined : args.user, credentialsInScope, limits.maxHeaderBytes, previous, cookie);
         try { allowed = await withSignal(() => authorize({ url: currentUrl, method, headers, attempt, signal,
           requirePrivateNetworkDeny() { denyPrivateNetworks = true; },
           ...(previous === undefined ? {} : { redirectFrom: previous }) }), signal); }
@@ -517,7 +535,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         const block = responseHeaders(response, limits.maxHeaderBytes);
         headerBytes += block.length;
         if (headerBytes > limits.maxHeaderBytes) throw new CurlError(63, "Combined response headers exceed host byte limit");
-        if (args.cookies !== undefined || args.cookieJar !== undefined) learnCookies(cookies, response.headers, current, limits.maxBufferBytes);
+        if (args.cookies !== undefined || args.cookieFile !== undefined || args.cookieJar !== undefined) learnCookies(cookies, response.headers, current, limits.maxBufferBytes);
         values.http_code = values.response_code = String(response.status).padStart(3, "0");
         values.content_type = header(response.headers, "content-type") ?? "";
         values.http_version = response.httpVersion ?? "";
@@ -537,6 +555,15 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
           else await writeOutput(context, args.etagSave, toByteSource(bytes), signal);
         }
         if (args.head || args.include) included.push(block);
+        if (response.status === 401 && args.authChallenge !== undefined) {
+          if (args.authChallenge && !challenged && credentialsInScope && args.user !== undefined &&
+              !headers.some(([name]) => name.toLowerCase() === "authorization") && basicChallenge(response.headers)) {
+            challenged = true;
+            await stop(response, signal); response = undefined;
+            continue;
+          }
+          throw new CurlError(67, "HTTP authentication failed");
+        }
         const location = header(response.headers, "location");
         if (redirectStatuses.has(response.status) && location !== undefined) {
           let target: URL;

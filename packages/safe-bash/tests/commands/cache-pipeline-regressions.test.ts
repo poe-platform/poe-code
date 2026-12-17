@@ -121,15 +121,18 @@ test('repeated pure pipelines honor each invocation locale and byte limits', asy
   await writeFuseFile(fs, '/data.txt', enc.encode('a:b\na:A\na:a\na:B\n'.repeat(80)));
   const command = 'grep a /data.txt | cut -d: -f2 | sort | head -n 4';
   for (const variable of ['LC_ALL', 'LC_COLLATE']) {
-    for (const locale of ['C', 'en_US.UTF-8', 'C']) {
+    for (const locale of ['C', 'C.UTF-8', 'C']) {
       const shell = new Shell({ fs: fs, env: { [variable]: locale } }).use(standardCommands());
       context.after(() => shell.dispose());
       for (let i = 0; i < 2; i++) {
         const result = await shell.exec(command);
         assert.equal(result.exitCode, 0, result.stderr);
-        assert.equal(result.stdout, (locale === 'C' ? 'A\n' : 'a\n').repeat(4));
+        assert.equal(result.stdout, 'A\n'.repeat(4));
         const substitution = await shell.exec(`echo "$(${command})"`);
         assert.equal(substitution.stdout, result.stdout);
+        const unsupported = await shell.exec(command, { env: { [variable]: 'en_US.UTF-8' } });
+        assert.equal(unsupported.stdout, '');
+        assert.equal(unsupported.stderr, "sort: unsupported LC_COLLATE locale 'en_US.UTF-8'; use LC_ALL=C\n");
       }
       // Pipeline writes are included in the shell's output byte quota.
       for (const limit of ['maxInputBytes', 'maxOutputBytes', 'maxPipelineBytes'] as const) {

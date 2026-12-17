@@ -1,6 +1,6 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import type { CommandDefinition } from "safe-bash-contracts";
-import { diagnostic, options, UsageError } from "safe-bash-io-engine/internal";
+import { options, UsageError } from "safe-bash-io-engine/internal";
 import { command, records, type Session, type StreamFormatLimits } from "safe-bash-text-stream-engine/stream-format/shared";
 
 async function validPrefix(bytes: Uint8Array, session: Session): Promise<number> {
@@ -22,13 +22,13 @@ async function validPrefix(bytes: Uint8Array, session: Session): Promise<number>
   return bytes.length;
 }
 
-async function reversed(bytes: Uint8Array, utf8: boolean, session: Session, appendNewline = false): Promise<Uint8Array> {
-  const result = new Uint8Array(bytes.length + (appendNewline ? 1 : 0));
+async function reversed(bytes: Uint8Array, utf8: boolean, session: Session, delimiter?: number): Promise<Uint8Array> {
+  const result = new Uint8Array(bytes.length + (delimiter === undefined ? 0 : 1));
   if (!utf8) {
     const s = session.step(bytes.length);
     if (s) await s;
     for (let i = 0, j = bytes.length - 1; i < bytes.length; i++, j--) result[i] = bytes[j]!;
-    if (appendNewline) result[bytes.length] = 10;
+    if (delimiter !== undefined) result[bytes.length] = delimiter;
     return result;
   }
   let destination = 0;
@@ -46,17 +46,43 @@ async function reversed(bytes: Uint8Array, utf8: boolean, session: Session, appe
     }
     end = start;
   }
-  if (appendNewline) result[destination] = 10;
+  if (delimiter !== undefined) result[destination] = delimiter;
   return result;
 }
 
 export function createRevWithSettings(limits: StreamFormatLimits): CommandDefinition {
   return command("rev", limits, async session => {
-    const parsed = options(session.context.args, "", {}, true);
+    const operands: string[] = [];
+    let zero = false, ended = false;
+    for (const argument of session.context.args) {
+      if (ended || argument === "-" || !argument.startsWith("-")) {
+        operands.push(argument);
+        if (session.context.env.POSIXLY_CORRECT !== undefined) ended = true;
+        continue;
+      }
+      if (argument === "--") { ended = true; continue; }
+      const spellings = argument.startsWith("--") ? [argument] : [...argument.slice(1)].map(flag => `-${flag}`);
+      for (const spelling of spellings) {
+        const parsed = options([spelling], "0hV", { zero: "0", help: "h", version: "V" });
+        if (parsed.flags.has("0")) { zero = true; continue; }
+        await session.text(parsed.flags.has("V")
+          ? "rev (safe-bash virtual implementation)\n"
+          : `Usage: rev [OPTION]... [FILE]...
+Reverse characters in each input record.
+With no FILE, read standard input.
+
+  -0, --zero      use NUL instead of newline as the record delimiter
+  -h, --help      display this help and exit
+  -V, --version   display implementation information and exit
+`);
+        return;
+      }
+    }
+    const delimiter = zero ? 0 : 10;
     const locale = session.context.env.LC_ALL || session.context.env.LC_CTYPE || session.context.env.LANG || "C.UTF-8";
     const utf8 = /(?:^|[._-])utf-?8(?:@.*)?$/iu.test(locale);
     if (!utf8 && locale !== "C" && locale !== "POSIX") throw new UsageError(`unsupported character encoding locale: '${locale}'`);
-    await session.files(session.names(parsed.operands), async (source, name) => {
+    await session.files(session.names(operands), async source => {
       const canBatch = limits.maxOutputBytes === Infinity && limits.maxChunkBytes >= 16384;
       const outBuf = new Uint8Array(16384);
       let outLen = 0;
@@ -69,29 +95,23 @@ export function createRevWithSettings(limits: StreamFormatLimits): CommandDefini
           await session.output(slice);
         }
       };
-      for await (const { bytes: record, terminated } of records(source, session, flushOut)) {
-        const length = utf8 ? await validPrefix(record, session) : record.length;
-        if (length || length === record.length) {
-          const hasNl = terminated || length !== record.length;
-          const revBytes = await reversed(record.subarray(0, length), utf8, session, hasNl);
-          if (canBatch && revBytes.length <= 8192) {
-            if (outLen + revBytes.length > 16384) await flushOut();
-            outBuf.set(revBytes, outLen);
-            outLen += revBytes.length;
-            if (!flushedFirst || outLen >= 8192) await flushOut();
-          } else {
-            await flushOut();
-            await session.output(revBytes);
-          }
-        }
-        if (length !== record.length) {
+      for await (const { bytes: record, terminated } of records(source, session, flushOut, delimiter)) {
+        if (utf8 && await validPrefix(record, session) !== record.length) {
           await flushOut();
-          await diagnostic(session.context, new PublicDiagnostic(`${name === "-" && !parsed.operands.length ? "stdin" : name}: Illegal byte sequence`));
-          session.failed = true;
-          break;
+          throw new PublicDiagnostic("fgetwc() failed: Invalid or incomplete multibyte or wide character");
+        }
+        const revBytes = await reversed(record, utf8, session, terminated ? delimiter : undefined);
+        if (canBatch && revBytes.length <= 8192) {
+          if (outLen + revBytes.length > 16384) await flushOut();
+          outBuf.set(revBytes, outLen);
+          outLen += revBytes.length;
+          if (!flushedFirst || outLen >= 8192) await flushOut();
+        } else {
+          await flushOut();
+          await session.output(revBytes);
         }
       }
       await flushOut();
-    }, parsed.operands.length > 0);
+    }, operands.length > 0);
   });
 }

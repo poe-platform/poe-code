@@ -31,6 +31,8 @@ console.log(result.stdout);
 
 Use `-iso` or `-c iso` to convert Latin-1 to CP437, or select `-1252`, `-437`, `-850`, `-860`, `-863`, or `-865`. Unmappable characters become dots.
 
+UTF-16 input converts to the encoding selected by `LC_ALL`, `LC_CTYPE`, or `LANG`, including UTF-8 and legacy encodings such as `en_US.ISO-8859-1`. Use `-u` to retain UTF-16 and `-r` to remove the BOM. Characters that cannot be represented in the target encoding fail conversion without replacing files.
+
 The command uses the shared line-ending engine and supplied filesystem. Review encoding and binary-input behavior before converting mixed-content files.
 
 `-n` keeps the input and writes a separate file; `-k` preserves its date. The default safe mode skips binary-looking input. BOM and UTF-16 behavior can be selected explicitly; unsupported native flags fail rather than being silently accepted.

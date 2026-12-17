@@ -29,6 +29,6 @@ unzip -l bundle.zip
 
 ## Behavior and limits
 
-Strict contiguous layout validation is the default. Internal readers can set `allowUnreferencedData: true` for wheel layouts with gaps or unused local records; overlap, integrity, and resource checks still apply. Working archives do not appear in source directories. Atomic publication requires filesystem support.
+Strict contiguous layout validation is the default. Internal readers can set `allowUnreferencedData: true` for wheel layouts with gaps or unused local records; overlap, integrity, and resource checks still apply. Duplicate optional extra fields use the first occurrence; Unicode fields with stale name or comment checksums are ignored. Duplicate ZIP64 or AES fields and truncated metadata remain errors. Working archives do not appear in source directories. Atomic publication requires filesystem support.
 
 See [SafeFS](../safe-fs/README.md) for storage backends.

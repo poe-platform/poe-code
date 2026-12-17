@@ -36,6 +36,7 @@ function backing() {
   };
 }
 
+import extraFields from "./fixtures/unzip-extra-fields.json" with { type: "json" };
 import wheelLayouts from "./fixtures/python-wheel-layouts.json" with {type:"json"};
 
 const signal = new AbortController().signal;
@@ -140,4 +141,46 @@ test('unused wheel data still counts toward archive byte admission',async()=>{
  await assert.rejects(readZipArchive(bytes,bounded,signal,profile),/archive byte/);
  await assert.rejects(readZipIndexedArchive({size:bytes.length,async read(offset,length){return bytes.slice(offset,offset+length);}},bounded,signal,storage.create,profile),/archive byte/);
  assert.equal(storage.active.size,0);
+});
+
+// Recorded Info-ZIP inputs exercise both public readers through shared metadata parsing.
+for (const row of extraFields.rows) for (const indexed of [false, true]) test(`ZIP optional extra fallback ${row.case}, indexed=${indexed}`, async () => {
+  const bytes = Uint8Array.from(Buffer.from(row.bytes, "hex")), storage = backing();
+  const archive = indexed
+    ? await readZipIndexedArchive({ size: bytes.length, read: async (offset, length) => bytes.slice(offset, offset + length) }, limits, signal, storage.create)
+    : await readZipArchive(bytes, limits, signal);
+  try {
+    const entries = [];
+    for await (const entry of archive.entries) entries.push({ name: entry.name, data: Buffer.from(await collectBytes(decodeZipEntry(entry, limits, signal), { signal })).toString() });
+    assert.deepEqual(entries, [{ name: row.name, data: row.data }]);
+  } finally { if ("close" in archive) await archive.close(); }
+  assert.equal(storage.active.size, 0);
+});
+
+test("optional ZIP extra fallback retains metadata bounds and payload checks", async () => {
+  const bytes = Buffer.from(extraFields.rows[0]!.bytes, "hex");
+  const central = bytes.readUInt32LE(bytes.length - 6);
+  const extra = central + 46 + bytes.readUInt16LE(central + 28);
+  const truncated = Buffer.from(bytes);
+  truncated.writeUInt16LE(1, extra + 6);
+  await assert.rejects(readZipArchive(truncated, limits, signal), /truncated extra field payload/);
+  await assert.rejects(readZipArchive(bytes, { ...limits, maxPaxBytes: 7 }, signal), /extra field/);
+  const corrupt = Buffer.from(bytes);
+  corrupt[30 + bytes.readUInt16LE(26) + bytes.readUInt16LE(28)]! ^= 1;
+  const archive = await readZipArchive(corrupt, limits, signal);
+  await assert.rejects(collectBytes(decodeZipEntry(archive.entries[0]!, limits, signal), { signal }), /CRC32 mismatch/);
+});
+
+for (const [identifier, payload] of [[1, [0, 0, 0, 0, 0, 0, 0, 0]], [0x9901, [1, 0, 65, 69, 1, 8, 0]]] as const) test(`ZIP retains duplicate structural field rejection: ${identifier}`, async () => {
+  const first = Buffer.alloc(4 + payload.length), second = Buffer.alloc(4 + payload.length);
+  first.writeUInt16LE(0xcafe); second.writeUInt16LE(0xbeef);
+  for (const field of [first, second]) { field.writeUInt16LE(payload.length, 2); field.set(payload, 4); }
+  const entry = await makeZipEntry("file", new Uint8Array(), { modified: new Date(2024, 0, 2), mode: 0o100644, directory: false, symlink: false }, limits, signal, 0);
+  entry.localExtra = Buffer.concat([first, second]); entry.centralExtra = entry.localExtra;
+  const bytes = Buffer.from(await writeZipArchive({ entries: [entry], comment: new Uint8Array() }, limits, signal));
+  for (const field of [first, second]) {
+    let offset = 0;
+    while ((offset = bytes.indexOf(field, offset)) !== -1) { bytes.writeUInt16LE(identifier, offset); offset += field.length; }
+  }
+  await assert.rejects(readZipArchive(bytes, limits, signal), /duplicate extra field/);
 });

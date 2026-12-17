@@ -132,7 +132,12 @@ function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, cen
     const length = view.getUint16(offset + 2, true);
     offset += 4;
     if (offset + length > bytes.length) fail("ZIP truncated extra field payload");
-    if (seen.has(identifier)) fail("ZIP duplicate extra field");
+    if (seen.has(identifier)) {
+      // Optional metadata uses the first field. Sizes and encryption must remain unambiguous.
+      if (identifier === 1 || identifier === 0x9901) fail("ZIP duplicate extra field");
+      offset += length;
+      continue;
+    }
     seen.add(identifier);
     if (identifier === 1) {
       if (!length || length > 28 || length % 4) fail("ZIP64 invalid extra field length");
@@ -149,7 +154,10 @@ function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, cen
     if (!ignoreUnicode && (identifier === 0x7075 || identifier === 0x6375)) {
       if (length < 5 || bytes[offset] !== 1) fail("ZIP unsupported or truncated Unicode extra field");
       const original = identifier === 0x7075 ? rawName : comment;
-      if (view.getUint32(offset + 1, true) !== crc32(original)) fail("ZIP Unicode extra field CRC mismatch");
+      if (view.getUint32(offset + 1, true) !== crc32(original)) {
+        offset += length;
+        continue;
+      }
       const decoded = text(bytes.subarray(offset + 5, offset + length));
       if (identifier === 0x7075) { pathBytes(decoded, limits); result.name = decoded; }
       else number(length - 5, limits.maxTextBytes, "Unicode comment");

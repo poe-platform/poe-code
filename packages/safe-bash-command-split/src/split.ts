@@ -59,8 +59,10 @@ class LineBytes {
   }
 }
 
-function chunkBoundary(length: number, count: number, index: number): number {
-  return Math.floor(length / count) * index + Math.min(index, length % count);
+function chunkBoundary(length: number, count: bigint, index: bigint): number {
+  const bytes = BigInt(length);
+  const remainder = bytes % count;
+  return Number(bytes / count * index + (index < remainder ? index : remainder));
 }
 
 async function run(context: CommandContext, limits: SplitLimits): Promise<number> {
@@ -109,10 +111,9 @@ async function run(context: CommandContext, limits: SplitLimits): Promise<number
       })();
       chunkInput = await collectBytes(source, { signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {})});
     }
-    const size = Number(args.size);
     let files = 0;
-    let chunkIndex = args.selectedChunk ? args.selectedChunk - 1 : 0;
-    let chunkOffset = chunkInput ? chunkBoundary(chunkInput.length, size, chunkIndex) : 0;
+    let chunkIndex = args.selectedChunk ? args.selectedChunk - 1n : 0n;
+    let chunkOffset = chunkInput ? chunkBoundary(chunkInput.length, args.size, chunkIndex) : 0;
     const lineBoundary = async (data: Uint8Array, end: number) => {
       while (end < data.length && end > 0 && data[end - 1] !== args.separator) {
         const step = budget.step();
@@ -123,11 +124,11 @@ async function run(context: CommandContext, limits: SplitLimits): Promise<number
     };
     if (chunkInput && chunkIndex && args.chunkMode === "lines") chunkOffset = await lineBoundary(chunkInput, chunkOffset);
     while (true) {
-      if (chunkInput && chunkIndex === size) break;
+      if (chunkInput && chunkIndex === args.size) break;
       if (chunkInput && args.elideEmpty && !args.selectedChunk &&
         chunkOffset === chunkInput.length) break;
       const chunks = chunkInput ? (async function* (): AsyncGenerator<Uint8Array> {
-        let end = chunkBoundary(chunkInput.length, size, chunkIndex + 1);
+        let end = chunkBoundary(chunkInput.length, args.size, chunkIndex + 1n);
         if (args.chunkMode === "lines") end = await lineBoundary(chunkInput, Math.max(end, chunkOffset));
         while (chunkOffset < end) {
           const next = Math.min(end, chunkOffset + limits.maxChunkBytes);
@@ -214,14 +215,14 @@ export function evalSyncSplit(
       try { return fatalDecoder.decode(bytes); } catch { return undefined; }
     };
     if (args.selectedChunk > 0) {
-      const ci = args.selectedChunk - 1;
+      const ci = args.selectedChunk - 1n;
       if (args.chunkMode === "round-robin") {
         const parts: Uint8Array[] = [];
         let start = 0;
-        let record = 0;
+        let record = 0n;
         for (let offset = 0; offset < src.length; offset++) {
           if (src[offset] !== args.separator && offset + 1 !== src.length) continue;
-          if (record++ % size === ci) {
+          if (record++ % args.size === ci) {
             parts.push(src.subarray(start, offset + 1));
           }
           start = offset + 1;
@@ -235,15 +236,15 @@ export function evalSyncSplit(
         }
         return decodeSyncSlice(merged);
       }
-      const boundary = (index: number, minimum: number) => {
-        let end = Math.max(minimum, chunkBoundary(src.length, size, index));
+      const boundary = (index: bigint, minimum: number) => {
+        let end = Math.max(minimum, chunkBoundary(src.length, args.size, index));
         if (args.chunkMode === "lines") {
           while (end > 0 && end < src.length && src[end - 1] !== args.separator) end++;
         }
         return end;
       };
       const start = boundary(ci, 0);
-      return decodeSyncSlice(src.subarray(start, boundary(ci + 1, start)));
+      return decodeSyncSlice(src.subarray(start, boundary(ci + 1n, start)));
     }
     if (!writeFileSync) return undefined;
     const names = new Names(args, limits);
@@ -298,14 +299,14 @@ export function evalSyncSplit(
       if (args.chunkMode === "round-robin") {
         const buckets: Uint8Array[][] = [];
         let start = 0;
-        let rec = 0;
+        let rec = 0n;
         for (let off = 0; off < src.length; off++) {
           if (src[off] !== args.separator && off + 1 !== src.length) continue;
-          const index = rec++ % size;
+          const index = Number(rec++ % args.size);
           (buckets[index] ??= []).push(src.subarray(start, off + 1));
           start = off + 1;
         }
-        for (let i = 0; i < (args.elideEmpty ? buckets.length : size); i++) {
+        for (let i = 0; i < (args.elideEmpty ? buckets.length : args.size); i++) {
           const b = buckets[i] ?? [];
           const total = b.reduce((s, p) => s + p.length, 0);
           const merged = new Uint8Array(total);
@@ -315,8 +316,8 @@ export function evalSyncSplit(
         }
       } else {
         let chunkOffset = 0;
-        for (let idx = 0; idx < size && (!args.elideEmpty || chunkOffset < src.length); idx++) {
-          let end = chunkBoundary(src.length, size, idx + 1);
+        for (let idx = 0n; idx < args.size && (!args.elideEmpty || chunkOffset < src.length); idx++) {
+          let end = chunkBoundary(src.length, args.size, idx + 1n);
           if (args.chunkMode === "lines") {
             end = Math.max(end, chunkOffset);
             while (end < src.length && end > 0 && src[end - 1] !== args.separator) end++;

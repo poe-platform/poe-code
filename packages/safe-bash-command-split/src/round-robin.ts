@@ -47,7 +47,7 @@ export async function roundRobin(context: CommandContext, args: SplitArguments, 
     destinations.push(output);
     return output;
   };
-  let index = 0;
+  let index = 0n;
   let closed: PromiseSettledResult<void>[];
   try {
     while (true) {
@@ -60,18 +60,18 @@ export async function roundRobin(context: CommandContext, args: SplitArguments, 
         const endsRecord = bytes[offset] === args.separator;
         if (!endsRecord && offset + 1 !== bytes.length) continue;
         const count = offset + 1 - start;
-        if (!args.selectedChunk || index === args.selectedChunk - 1) {
+        if (!args.selectedChunk || index === args.selectedChunk - 1n) {
           // Bound pipe copies even if stdin provides a single oversized chunk.
           for (let remaining = count; remaining > 0;) {
             const length = Math.min(remaining, 65536, limits.maxBufferBytes);
             budget.output(length);
             const chunk = cursor.take(length);
-            await (args.selectedChunk ? context.stdout : await destination(index)).write(chunk);
+            await (args.selectedChunk ? context.stdout : await destination(Number(index))).write(chunk);
             remaining -= length;
           }
         } else cursor.take(count);
         start = offset + 1;
-        if (endsRecord) index = (index + 1) % Number(args.size);
+        if (endsRecord) index = (index + 1n) % args.size;
       }
     }
     if (!args.selectedChunk && !args.elideEmpty) {

@@ -34,7 +34,7 @@ export interface SplitArguments {
   readonly mode: "lines" | "bytes" | "line-bytes" | "chunks";
   readonly size: bigint;
   readonly chunkMode: "bytes" | "lines" | "round-robin";
-  readonly selectedChunk: number;
+  readonly selectedChunk: bigint;
   readonly input: string;
   readonly prefix: string;
   readonly alphabet: string;
@@ -84,7 +84,7 @@ export function parseArguments(args: readonly string[], limits: SplitLimits, arg
   let size = 1000n;
   let legacyLines: string | undefined;
   let chunkMode: SplitArguments["chunkMode"] = "bytes";
-  let selectedChunk = 0;
+  let selectedChunk = 0n;
   let suffixLength = 0;
   let alphabet = "abcdefghijklmnopqrstuvwxyz";
   let numericStartValue: bigint | undefined;
@@ -126,9 +126,9 @@ export function parseArguments(args: readonly string[], limits: SplitLimits, arg
         const parts = value!.slice(start).split("/");
         if (parts[0] === "l" || parts[0] === "r") chunkMode = parts.shift() === "l" ? "lines" : "round-robin";
         if (parts.length < 1 || parts.length > 2) throw new PublicDiagnostic(`invalid number of chunks: '${value}'`);
-        size = BigInt(number(parts[parts.length - 1]!, "number of chunks"));
+        size = count(parts[parts.length - 1]!, "number of chunks");
         if (parts.length === 2) {
-          selectedChunk = number(parts[0]!, "chunk number");
+          selectedChunk = count(parts[0]!, "chunk number");
           if (selectedChunk > size) throw new PublicDiagnostic(`invalid chunk number: '${value}'`);
         }
         return;
@@ -186,9 +186,9 @@ export function parseArguments(args: readonly string[], limits: SplitLimits, arg
   if (operands.length > 2) throw new PublicDiagnostic(`extra operand '${operands[2]}'`);
   let requiredSuffixLength = 1;
   if (mode === "chunks") {
-    let capacity = alphabet.length;
+    let capacity = BigInt(alphabet.length);
     while (capacity < size) {
-      capacity *= alphabet.length;
+      capacity *= BigInt(alphabet.length);
       requiredSuffixLength++;
     }
     if (suffixLength && suffixLength < requiredSuffixLength) {

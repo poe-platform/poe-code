@@ -78,6 +78,28 @@ for (const wide of [false, true]) for (const little of [false, true]) for (const
   });
 }
 
+// GNU binutils 2.44 falls back to all bytes when no nonempty data section was scanned.
+for (const selection of ["unallocated", "nobits", "empty", "nonprintable"] as const) {
+  test(`ELF data scan with ${selection} sections`, async () => {
+    const bytes = elf(16), view = new DataView(bytes.buffer), table = 112;
+    bytes.set(new TextEncoder().encode("Debug text\0"), 96);
+    for (const index of [1, 2]) {
+      const at = table + index * 64;
+      if (selection === "unallocated") view.setBigUint64(at + 8, 0n, true);
+      if (selection === "nobits") view.setUint32(at + 4, 8, true);
+      if (selection === "empty") view.setBigUint64(at + 32, 0n, true);
+    }
+    if (selection === "nonprintable") bytes.fill(0, 64, 96);
+    const { fs, released, forgotten } = await measured(bytes);
+    assert.deepEqual(await run(fs), {
+      exitCode: 0, stderr: "",
+      stdout: selection === "nonprintable" ? "" : "First allocated\nSecond selected\nDebug text\n",
+    });
+    assert.equal(released(), 1);
+    assert.ok(forgotten() > 0);
+  });
+}
+
 for (const capability of ["absent", "false", "unsupported", "no-revision"] as const) {
   test(`sequential fallback when random access is ${capability}`, async () => {
     const bytes = elf(1024), { fs, reads, released } = await measured(bytes);

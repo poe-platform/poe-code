@@ -45,7 +45,7 @@ export async function elfRegions(size: number, read: (offset: number, length: nu
     if (type === 0 || type === 8 || !Number.isSafeInteger(flags) || Math.floor(flags / 2) % 2 !== 1) continue;
     const offset = word(wide ? 24 : 16), length = word(wide ? 32 : 20);
     if (!valid(offset, length)) return fallback();
-    regions.push({ offset, length });
+    if (length) regions.push({ offset, length });
   }
-  return regions;
+  return regions.length ? regions : fallback();
 }

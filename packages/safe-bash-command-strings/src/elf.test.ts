@@ -293,3 +293,23 @@ for (const [target, machine] of [["elf32-x86-64", 62], ["elf32-iamcu", 6]] as co
     assert.deepEqual(await run(fs, ["-d", "-T", "elf32-i386", "/input"]), await run(fs, ["-a", "/input"]));
   });
 }
+
+// GNU binutils 2.44: unique long-option prefixes select the same scan mode,
+// and the last -a/--all or -d/--data option wins.
+for (const [args, data] of [
+  [["--data"], true],
+  [["--da"], true],
+  [["-d", "--all"], false],
+  [["-d", "--al"], false],
+  [["--al", "--da"], true],
+  [["--da", "-a"], false],
+] as const) {
+  test(`abbreviated scan mode: ${args.join(" ")}`, async () => {
+    const { fs, released } = await measured(elf(16));
+    assert.deepEqual(await run(fs, [...args, "/input"]), {
+      exitCode: 0, stderr: "",
+      stdout: data ? "Second selected\nFirst allocated\n" : "First allocated\nSecond selected\n",
+    });
+    assert.equal(released(), 1);
+  });
+}

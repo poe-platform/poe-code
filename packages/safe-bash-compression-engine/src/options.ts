@@ -211,7 +211,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       if (argument === "--extreme") { result.extreme = true; delete result.xzFilters; continue; }
       if (argument === "--threads" || argument.startsWith("--threads=")) {
         const threads = argument === "--threads" ? args[++index] : argument.slice("--threads=".length);
-        if (threads !== "0" && threads !== "1") throw new UsageError("only --threads=0 or --threads=1 is supported by the single-threaded XZ codec");
+        validateXzThreads(threads);
         continue;
       }
     }
@@ -282,7 +282,16 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         case "T": {
           if (profile.format !== "xz" && profile.format !== "zstd") throw new UsageError(`invalid option -- '${flag}'`);
           const threads = flags.slice(offset + 1) || args[++index];
-          if (threads !== "0" && threads !== "1") throw new UsageError(`only --threads=0 or --threads=1 is supported by the single-threaded ${profile.format} codec`);
+          if (profile.format === "xz") validateXzThreads(threads);
+          else if (threads !== "0" && threads !== "1") throw new UsageError("only --threads=0 or --threads=1 is supported by the single-threaded zstd codec");
+          offset = flags.length;
+          break;
+        }
+        case "M": {
+          if (profile.format !== "xz") throw new UsageError(`invalid option -- '${flag}'`);
+          const memory = parseXzMemory(flags.slice(offset + 1) || args[++index]);
+          result.xzCompressMemory = memory;
+          result.xzDecompressMemory = memory;
           offset = flags.length;
           break;
         }
@@ -364,6 +373,14 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
 }
 
 export const parseOptions = createOptionsParser(profiles);
+
+// XZ Utils built without threading validates -T but always uses its serial
+// codec. Match that mode without probing host CPUs or acquiring host workers.
+function validateXzThreads(value: string | undefined): void {
+  let number = value?.startsWith("+") ? value.slice(1) : value;
+  while (number?.startsWith(" ") || number?.startsWith("\t")) number = number.slice(1);
+  if (number !== "max" && parseXzMemory(number) > 16384) throw new UsageError("thread count must be between 0 and 16384");
+}
 
 /** Absolute XZ memory limits; host RAM percentages have no virtual-shell meaning. */
 function parseXzMemory(value: string | undefined): number {

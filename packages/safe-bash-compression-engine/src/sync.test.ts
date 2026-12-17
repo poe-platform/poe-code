@@ -50,3 +50,15 @@ test("synchronous gzip stops Rust decoding as soon as the output cap is exceeded
   assert.equal(evalSyncCompression("gzip", input, ["-dc"]), undefined);
   assert.ok(decoded <= 131073, `decoded ${decoded} bytes before refusing the fast path`);
 });
+
+// Memory-limited XZ must use the asynchronous codec, which admits dictionaries
+// before output and reports adjustment diagnostics.
+test("synchronous XZ defers hard memory limits instead of bypassing them", () => {
+  const plain = Buffer.from("threadless xz\n");
+  const encoded = evalSyncCompression("xz", plain, ["-0c"]);
+  assert.ok(encoded);
+  for (const args of [["-M1"], ["--memlimit=1"], ["--memlimit-compress=1"], ["--memlimit-decompress=1"]]) {
+    assert.equal(evalSyncCompression("xz", plain, ["-c", ...args]), undefined);
+    assert.equal(evalSyncCompression("xz", encoded, ["-dc", ...args]), undefined);
+  }
+});

@@ -134,7 +134,7 @@ for (const operand of [[], ["-"]]) {
     });
     assert.equal(consumed, 8);
     assert.equal(closed, true);
-    assert.equal((await run(createMemoryFuseFileSystem(), ["-s", "-1", ...operand])).exitCode, 2);
+    assert.equal((await run(createMemoryFuseFileSystem(), ["-s", "-1", ...operand])).exitCode, 1);
   });
 }
 
@@ -188,7 +188,7 @@ test("xxd releases a positioned input when a read is cancelled", async () => {
 test("xxd releases a positioned input when stdout fails", async () => {
   const { fs, releases } = await measuredFile(20_000);
   const result = await run(fs, ["-s", "16", "/input"], { stdout: { async write() { throw new Error("sink failed"); } } });
-  assert.equal(result.exitCode, 1);
+  assert.equal(result.exitCode, 3);
   assert.equal(releases(), 1);
 });
 

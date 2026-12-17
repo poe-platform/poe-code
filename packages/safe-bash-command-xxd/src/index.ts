@@ -55,6 +55,9 @@ Options:
 
 class UsageError extends PublicDiagnostic {}
 class SeekError extends PublicDiagnostic {}
+class OutputError extends Error {
+  constructor(cause: unknown) { super("output failed", { cause }); }
+}
 
 function publicDiagnosticMessage(error: unknown, onInternalError?: InternalErrorHandler): string {
   if (error instanceof FsError || error instanceof CommandArgumentIdentityError) return error.message;
@@ -184,14 +187,18 @@ function validatedOption<Value>(parsed: ParsedOptions, key: string, parse: (text
   return result;
 }
 
-function output(context: CommandContext, text: string | Uint8Array): Promise<void> {
-  context.signal.throwIfAborted();
-  const bytes = typeof text === "string" ? encoder.encode(text) : text;
-  const stdout = context.stdout as { isPipeStage?: boolean; writeSync?: (chunk: Uint8Array) => boolean };
-  if (!stdout.isPipeStage && typeof stdout.writeSync === "function" && stdout.writeSync(bytes) !== false) {
-    return Promise.resolve();
+async function output(context: CommandContext, text: string | Uint8Array): Promise<void> {
+  try {
+    context.signal.throwIfAborted();
+    const bytes = typeof text === "string" ? encoder.encode(text) : text;
+    const stdout = context.stdout as { isPipeStage?: boolean; writeSync?: (chunk: Uint8Array) => boolean };
+    if (!stdout.isPipeStage && typeof stdout.writeSync === "function" && stdout.writeSync(bytes) !== false) {
+      return;
+    }
+    await writeBytes(context.stdout, bytes, context.signal);
+  } catch (error) {
+    throw new OutputError(error);
   }
-  return writeBytes(context.stdout, bytes, context.signal);
 }
 
 class ByteInputBudget {
@@ -527,7 +534,9 @@ function defineCommand(name: string, handler: CommandHandler): CommandDefinition
       try {
         context.signal.throwIfAborted();
         return await handler(context);
-      } catch (error) {
+      } catch (caught) {
+        const outputFailure = caught instanceof OutputError;
+        const error = outputFailure ? caught.cause : caught;
         context.signal.throwIfAborted();
         if (error instanceof Error && (error.name === "BudgetExceededError" || error.name === "AbortError")) throw error;
         await writeDiagnostic(
@@ -535,7 +544,12 @@ function defineCommand(name: string, handler: CommandHandler): CommandDefinition
           `${context.command}: ${publicDiagnosticMessage(error, context.onInternalError)}\n`,
           context.signal,
         );
-        return { exitCode: error instanceof UsageError || error instanceof FsError && error.code === "ENOENT" ? 2 : error instanceof SeekError ? 4 : 1 };
+        if (outputFailure) return { exitCode: 3 };
+        if (error instanceof SeekError) return { exitCode: 4 };
+        if (error instanceof PublicDiagnostic || error instanceof CommandArgumentIdentityError || error instanceof FsError && error.code === "EFBIG") {
+          return { exitCode: 1 };
+        }
+        return { exitCode: 2 };
       }
     },
   };
@@ -560,7 +574,9 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     let fileOutput: FileOutput | undefined;
     try {
       if (!parsed.flags.has("r") && parsed.operands[1] !== undefined && parsed.operands[1] !== "-") {
-        fileOutput = await openFileOutput(context, pathOf(context, parsed.operands[1]), { flag: "w" });
+        try {
+          fileOutput = await openFileOutput(context, pathOf(context, parsed.operands[1]), { flag: "w" });
+        } catch (error) { throw new OutputError(error); }
         context = { ...context, stdout: fileOutput.sink };
       }
     const files = parsed.operands.slice(0, 1);
@@ -606,14 +622,21 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     }
     if (reverse) {
       const outfile = parsed.operands[1];
-      const descriptor = outfile !== undefined && outfile !== "-"
-        ? await openCommandFile(context, pathOf(context, outfile), { access: "write", flag: "a", writeOperation: "write" })
-        : undefined;
+      let opened;
+      try {
+        opened = outfile !== undefined && outfile !== "-"
+          ? await openCommandFile(context, pathOf(context, outfile), { access: "write", flag: "a", writeOperation: "write" })
+          : undefined;
+      } catch (error) { throw new OutputError(error); }
+      const descriptor = opened;
+      let failed = false;
       try {
         let position = 0;
         let seekOutput: ((address: number) => void) | undefined;
         if (descriptor) {
-          if ((await descriptor.fileInfo())?.seekable) seekOutput = address => { position = address; };
+          try {
+            if ((await descriptor.fileInfo())?.seekable) seekOutput = address => { position = address; };
+          } catch (error) { throw new OutputError(error); }
           context = { ...context, stdout: { async write(bytes) {
             for (let offset = 0; offset < bytes.length;) {
               const count = await descriptor.write(BigInt(position), bytes.subarray(offset));
@@ -628,8 +651,11 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
         if (plain) await reversePlain(context, files, maxInputBytes, skip, seekOutput);
         else await reverseNormal(context, files, columns, maxInputBytes, skip, binary, seekOutput);
         return { exitCode: 0 };
+      } catch (error) {
+        failed = true;
+        throw error;
       } finally {
-        await descriptor?.release();
+        await descriptor?.release().catch(error => { if (!failed) throw new OutputError(error); });
       }
     }
     if (skip < 0) {
@@ -803,10 +829,11 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     }
     if (plain && !columns && any) await writeOut("\n");
     if (outBuf) await output(context, outBuf);
-    await fileOutput?.finish();
+    try { await fileOutput?.finish(); }
+    catch (error) { throw new OutputError(error); }
     return { exitCode: 0 };
     } catch (error) {
-      await fileOutput?.abort(error);
+      await fileOutput?.abort(error).catch(() => undefined);
       throw error;
     }
   });

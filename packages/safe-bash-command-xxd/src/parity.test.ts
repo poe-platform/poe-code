@@ -293,7 +293,7 @@ test("invalid color policies fail before opening output files", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/output", Buffer.from("keep me"));
   const result = await run(["-R", "invalid", "-", "/output"], "abcd", fs);
-  assert.equal(result.exitCode, 2);
+  assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "xxd: invalid color mode 'invalid'\n");
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "keep me");

@@ -196,7 +196,7 @@ for (const failure of ["stream", "limit"] as const) test(`xxd retains complete r
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write() {} }, signal: new AbortController().signal,
  });
- assert.equal(result.exitCode, 1);
+ assert.equal(result.exitCode, failure === "limit" ? 1 : 2);
  assert.equal(stdout.trimEnd().split("\n").length, 4);
 });
 
@@ -223,7 +223,7 @@ test("xxd forced color preserves dump content and validates WHEN", async () => {
     assert.equal(colored, await runParity(mode, input));
   }
   for (const args of [["-R"], ["-R", "invalid"]]) {
-    assert.equal((await run(args, createMemoryFuseFileSystem())).exitCode, 2);
+    assert.equal((await run(args, createMemoryFuseFileSystem())).exitCode, 1);
   }
 });
 

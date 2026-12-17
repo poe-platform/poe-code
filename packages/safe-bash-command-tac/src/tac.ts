@@ -149,6 +149,9 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
           } }, await regexInput(session, storage, start, size, utf8, asciiPrefix));
           try {
             for (const match of matches) {
+              // Observe the started read before step can throw or yield; keep its error
+              // behind the work check, then propagate it by awaiting the original.
+              if (match instanceof Promise) void match.catch(() => {});
               const s = session.step();
               if (s) await s;
               if (match instanceof Promise) { await match; continue; }

@@ -30,6 +30,10 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+Choose `--format=pax` (the default), `ustar`, `gnu`, or `v7` when creating an archive. GNU format supports long paths and links; V7 and USTAR reject metadata that their headers cannot represent. Reading supports old GNU sparse headers and PAX sparse versions 0.0, 0.1, and 1.0. Extraction streams holes as zero bytes and bounds the expanded file size.
+
+Listing and member selection accept FIFO, device, and GNU incremental-directory entries. Selected FIFO/device extraction fails because the virtual filesystem cannot create those nodes. Incremental directories restore as directories without deleting existing children.
+
 Creation and extraction require guarded atomic publication; unsupported host filesystem mutations fail with `ENOTSUP`. Built-in gzip, bzip2, xz and zstd codecs can be selected without launching a host process. Large jobs need suitable caller-backed scratch storage.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

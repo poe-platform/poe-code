@@ -72,7 +72,7 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
       type: stat.type === "directory" ? "5" : stat.type === "symlink" ? "2" : "0",
       linkname: "", size: stat.type === "file" ? Number(stat.size) : 0,
       mode: options.metadata.mode ?? ((stat.mode ?? (stat.type === "directory" ? 0o755 : 0o644)) & 0o7777), uid: options.metadata.uid ?? stat.uid ?? 0, gid: options.metadata.gid ?? stat.gid ?? 0,
-      mtime: options.format === "ustar" ? Math.floor(options.metadata.mtime ?? (Number(stat.mtimeNs! / 1_000_000_000n) + Number(stat.mtimeNs! % 1_000_000_000n) / 1e9)) : options.metadata.mtime ?? (Number(stat.mtimeNs! / 1_000_000_000n) + Number(stat.mtimeNs! % 1_000_000_000n) / 1e9),
+      mtime: options.format !== "pax" ? Math.floor(options.metadata.mtime ?? (Number(stat.mtimeNs! / 1_000_000_000n) + Number(stat.mtimeNs! % 1_000_000_000n) / 1e9)) : options.metadata.mtime ?? (Number(stat.mtimeNs! / 1_000_000_000n) + Number(stat.mtimeNs! % 1_000_000_000n) / 1e9),
     };
     if (options.format === "pax" && stat.atimeNs !== undefined) entry.atime = (Number(stat.atimeNs / 1_000_000_000n) + Number(stat.atimeNs % 1_000_000_000n) / 1e9);
     let sourceLink: string | undefined;
@@ -93,9 +93,8 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
     if (options.metadata.preserveAtime && (entry.type === "0" || entry.type === "5")) {
       if (stat.atimeNs === undefined || stat.mtimeNs === undefined || !context.fs.setattr) fail("filesystem does not support preserving source access times");
     }
-    const headers = encodeEntry(entry, budget.limits);
+    const headers = encodeEntry(entry, budget.limits, options.format);
     archiveBytes += headers.reduce((size, header) => size + header.length, 0) + Math.ceil(entry.size / 512) * 512;
-    if (options.format === "ustar" && headers.length > 1) fail(`metadata requires PAX format: ${display(name)}`);
     await storage.append({ path, canonical, stat, ino: node.ino, entry, ...(sourceLink === undefined ? {} : { sourceLink }) });
     if (stat.type === "directory" && (operand.recursion ?? options.recursion)) {
       const childIgnores = vcsIgnores ? [...ignores.filter(file => file.recursive), ...await vcsIgnores.read(canonical)] : [];
@@ -179,8 +178,8 @@ export async function* createArchive(context: CommandContext, entries: Iterable<
   let headers = 0;
   for await (const source of entries) {
     await unchanged(context, source);
-    const encoded = encodeEntry(source.entry, budget.limits);
-    headers += encoded.length > 1 ? 2 : 1;
+    const encoded = encodeEntry(source.entry, budget.limits, options.format);
+    headers += Math.floor(encoded.length / 3) + 1;
     if (headers > budget.limits.maxMembers) fail("member/header limit exceeded");
     for (const chunk of encoded) if (chunk.length) yield chunk;
     if (options.verbose) await budget.output(`${quoteName(source.entry.name, options.quotingStyle)}\n`, options.archive === "-");

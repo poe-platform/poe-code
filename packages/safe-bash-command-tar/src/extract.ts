@@ -4,6 +4,7 @@ import { dirname,isPathWithin,resolvePath } from "@poe-code/safe-fs/core";
 import { applyPax,numberField,parseHeader,parsePax,type ReadEntry } from "./format.js";
 import { quoteName } from "./listing.js";
 import { Exclusions,type TarOptions } from "./options.js";
+import { entryBody, readSparse } from "./sparse.js";
 import { Reader } from "./stream.js";
 import { TransformedNames } from "./transform.js";
 import { writeBytes,type ByteSource,type CommandContext } from "safe-bash-contracts";
@@ -155,7 +156,7 @@ async function stageEntry(context: CommandContext, path: string, source: ByteSou
 }
 
 function verbose(entry: ReadEntry, options: TarOptions): string {
-  const type = entry.type === "5" ? "d" : entry.type === "2" ? "l" : entry.type === "1" ? "h" : "-";
+  const type = entry.type === "5" || entry.type === "D" ? "d" : entry.type === "2" ? "l" : entry.type === "1" ? "h" : entry.type === "6" ? "p" : entry.type === "3" ? "c" : entry.type === "4" ? "b" : "-";
   let permissions = "";
   for (const bit of [0o400, 0o200, 0o100, 0o040, 0o020, 0o010, 0o004, 0o002, 0o001]) permissions += entry.mode & bit ? (bit & 0o444 ? "r" : bit & 0o222 ? "w" : "x") : "-";
   for (const [offset, special, execute, lower, upper] of [[2, 0o4000, 0o100, "s", "S"], [5, 0o2000, 0o010, "s", "S"], [8, 0o1000, 0o001, "t", "T"]] as const) {
@@ -174,7 +175,8 @@ function verbose(entry: ReadEntry, options: TarOptions): string {
     }
   }
   const owner = `${entry.uid ?? "-"}/${entry.gid ?? "-"}`;
-  const size = options.utc ? String(entry.size).padStart(Math.max(1, 18 - owner.length)) : entry.size;
+  const displaySize = entry.device ? `${entry.device.major},${entry.device.minor}` : entry.sparse?.size ?? entry.size;
+  const size = options.utc ? String(displaySize).padStart(Math.max(1, 18 - owner.length)) : displaySize;
   return `${type}${permissions} ${owner} ${size} ${timestamp} ${quoteName(entry.name, options.quotingStyle)}${suffix}\n`;
 }
 
@@ -267,6 +269,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         if (header.type === "x" || header.type === "g") {
           const values = parsePax(payload);
           if (header.type === "g") {
+            if ([...values.keys()].some(key => key.startsWith("GNU.sparse."))) fail("GNU sparse metadata requires a local PAX header");
             for (const [key, value] of values) global.set(key, value);
           } else { for (const [key, value] of values) local.set(key, value); pending = true; }
           for (const state of [global, local]) {
@@ -283,16 +286,19 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         continue;
       }
       const entry = applyPax(header, global, local, longName, longLink);
+      await readSparse(header, local, entry, reader, budget.limits);
       local = new Map(); pending = false; longName = undefined; longLink = undefined;
       checkPath(entry.name, budget.limits);
       if (entry.mtime !== undefined && (!Number.isFinite(entry.mtime) || Math.abs(entry.mtime * 1000) > 8.64e15)) fail("archive timestamp is outside the supported range");
       if (entry.linkname) checkPath(entry.linkname, budget.limits);
       if (entry.type === "0" && entry.name.endsWith("/")) entry.type = "5";
-      if (!["0", "1", "2", "5"].includes(entry.type)) fail(`unsupported archive entry type: ${display(entry.type)}`);
-      if (entry.type !== "0" && entry.size !== 0) fail("non-file entry has a nonzero payload size");
-      if (entry.size > budget.limits.maxEntryBytes) fail("entry byte limit exceeded");
-      if (entry.size > budget.limits.maxTotalBytes - budget.totalBytes) fail("total payload byte limit exceeded");
-      budget.totalBytes += entry.size;
+      if (entry.type === "7") entry.type = "0";
+      if (!["0", "1", "2", "3", "4", "5", "6", "D"].includes(entry.type)) fail(`unsupported archive entry type: ${display(entry.type)}`);
+      if (entry.type !== "0" && entry.type !== "D" && entry.size !== 0) fail("non-file entry has a nonzero payload size");
+      const payloadSize = Math.max(entry.size, entry.sparse?.size ?? 0);
+      if (payloadSize > budget.limits.maxEntryBytes) fail("entry byte limit exceeded");
+      if (payloadSize > budget.limits.maxTotalBytes - budget.totalBytes) fail("total payload byte limit exceeded");
+      budget.totalBytes += payloadSize;
       let relative: string | undefined;
       const effectiveEntryName = options.mode === "x" && options.transforms.length ? await transformedNames.apply(entry.name) : entry.name;
       if (options.mode === "x" && options.transforms.length && entry.linkname) entry.linkname = await transformedNames.apply(entry.linkname);
@@ -344,13 +350,21 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         await budget.output(options.verbose ? verbose(shown, options) : `${quoteName(shown.name, options.quotingStyle)}\n`);
         await reader.discard(entry.size); await reader.padding(entry.size); continue;
       }
+      if (["3", "4", "6"].includes(entry.type)) {
+        if (options.toStdout) continue;
+        fail(`filesystem does not support extracting ${entry.type === "6" ? "FIFO" : "device"} entries: ${display(entry.name)}`);
+      }
+      if (entry.type === "D") {
+        await reader.discard(entry.size); await reader.padding(entry.size);
+        entry.type = "5"; entry.size = 0;
+      }
       if (entry.name.startsWith("/") && !warnedAbsolute) {
         await budget.output("tar: removing leading '/' from member names\n", true); warnedAbsolute = true;
       }
       if (relative === undefined) { await reader.discard(entry.size); await reader.padding(entry.size); continue; }
       if (options.toStdout) {
         if (options.verbose) await budget.output(`${quoteName(entry.name, options.quotingStyle)}\n`, true);
-        for await (const chunk of reader.body(entry.size)) await writeBytes(context.stdout, chunk, context.signal);
+        for await (const chunk of entryBody(reader, entry, budget.limits.chunkSize)) await writeBytes(context.stdout, chunk, context.signal);
         await reader.padding(entry.size);
         continue;
       }
@@ -432,7 +446,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         const hadNonFile = Boolean(existing && existing.type !== "file");
         if (hadNonFile) await removeExisting(context, path, existing, preparedAncestors);
         published.delete(path); directories.delete(path);
-        published.set(path, await stageEntry(context, path, reader.body(entry.size), existing?.type === "file" ? existing : undefined, entry, options, budget, preparedAncestors));
+        published.set(path, await stageEntry(context, path, entryBody(reader, entry, budget.limits.chunkSize), existing?.type === "file" ? existing : undefined, entry, options, budget, preparedAncestors));
       }
       await reader.padding(entry.size);
       let shownExtractName = options.showTransformedNames

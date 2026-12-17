@@ -1,6 +1,8 @@
 import { byteLength,concatBytes,decodeBytes,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { checkPath,fail,text,type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
 
+import type { SparseData } from "./sparse.js";
+
 export interface Entry {
   name: string;
   type: string;
@@ -19,6 +21,8 @@ export interface ReadEntry extends Omit<Entry, "uid" | "gid" | "mtime" | "atime"
   mtime: number | undefined;
   atime: number | undefined;
   atimeDeleted: boolean;
+  sparse?: SparseData;
+  device?: { major: number; minor: number };
 }
 
 export interface Header {
@@ -88,24 +92,30 @@ function splitName(name: string): [string, string] | undefined {
   return undefined;
 }
 
-export function headerBytes(entry: Entry): Uint8Array {
-  const split = splitName(entry.name);
-  if (!split) fail("name does not fit USTAR header");
-  if (byteLength(entry.linkname) > 100) fail("link does not fit USTAR header");
+export function headerBytes(entry: Entry, format: "ustar" | "gnu" | "v7" = "ustar"): Uint8Array {
+  const split: [string, string] | undefined = format === "ustar" ? splitName(entry.name) : byteLength(entry.name) <= 100 ? [entry.name, ""] : undefined;
+  if (!split) fail(`name does not fit ${format.toUpperCase()} header`);
+  if (byteLength(entry.linkname) > 100) fail(`link does not fit ${format.toUpperCase()} header`);
   const header = new Uint8Array(512);
   header.set(encodeBytes(split[0]), 0);
   header.set(encodeBytes(split[1]), 345);
   octal(header, 100, 8, entry.mode);
-  octal(header, 108, 8, entry.uid);
-  octal(header, 116, 8, entry.gid);
-  octal(header, 124, 12, entry.size);
-  octal(header, 136, 12, entry.mtime);
+  for (const [offset, width, value] of [[108, 8, entry.uid], [116, 8, entry.gid], [124, 12, entry.size], [136, 12, entry.mtime]] as const) {
+    if (format === "gnu" && (value < 0 || value.toString(8).length >= width)) {
+      if (!Number.isSafeInteger(value) || (offset !== 136 && value < 0)) fail("invalid GNU numeric field");
+      let remaining = BigInt(value);
+      for (let index = offset + width - 1; index >= offset; index--) { header[index] = Number(remaining & 255n); remaining >>= 8n; }
+      header[offset] = header[offset]! | 0x80;
+    } else octal(header, offset, width, value);
+  }
   header.fill(32, 148, 156);
-  header[156] = entry.type.charCodeAt(0);
+  header[156] = format === "v7" && entry.type === "0" ? 0 : entry.type.charCodeAt(0);
   header.set(encodeBytes(entry.linkname), 157);
-  header.set(encodeBytes("ustar\0" + "00"), 257);
-  octal(header, 329, 8, 0);
-  octal(header, 337, 8, 0);
+  if (format !== "v7") {
+    header.set(encodeBytes(format === "gnu" ? "ustar  \0" : "ustar\0" + "00"), 257);
+    octal(header, 329, 8, 0);
+    octal(header, 337, 8, 0);
+  }
   const checksum = header.reduce((sum, byte) => sum + byte, 0);
   header.set(encodeBytes(`${checksum.toString(8).padStart(6, "0")}\0 `), 148);
   return header;
@@ -119,11 +129,27 @@ export function paxRecord(key: string, value: string): Uint8Array {
   return encodeBytes(`${size}${payload}`);
 }
 
-export function encodeEntry(entry: Entry, limits: ArchiveLimits): Uint8Array[] {
+export function encodeEntry(entry: Entry, limits: ArchiveLimits, format: "pax" | "ustar" | "gnu" | "v7" = "pax"): Uint8Array[] {
   checkPath(entry.name, limits);
   if (entry.linkname) checkPath(entry.linkname, limits);
   const base = { ...entry };
   if (!Number.isFinite(entry.mtime) || Math.abs(entry.mtime * 1000) > 8.64e15) fail("invalid source mtime");
+  if (format !== "pax") {
+    const headers: Uint8Array[] = [];
+    if (format === "gnu") {
+      let metadataBytes = 0;
+      for (const [key, type] of [["name", "L"], ["linkname", "K"]] as const) {
+        if (byteLength(base[key]) <= 100) continue;
+        const payload = encodeBytes(`${base[key]}\0`);
+        metadataBytes += payload.length;
+        if (metadataBytes > limits.maxPaxBytes) fail("GNU long-name byte limit exceeded");
+        headers.push(headerBytes({ ...base, name: "././@LongLink", linkname: "", type, size: payload.length }, format), payload, new Uint8Array((512 - payload.length % 512) % 512));
+        base[key] = "LongEntry";
+      }
+    }
+    headers.push(headerBytes(base, format));
+    return headers;
+  }
   const records: Uint8Array[] = [];
   if (!splitName(base.name)) { records.push(paxRecord("path", base.name)); base.name = "PaxEntry"; }
   if (byteLength(base.linkname) > 100 || /[^\x01-\x7f]/u.test(base.linkname)) {
@@ -154,11 +180,13 @@ function decimalTime(value: number): string {
 
 const supportedKeywords = new Set(["path", "linkpath", "size", "uid", "gid", "mtime", "atime", "ctime", "uname", "gname", "comment", "charset", "hdrcharset"]);
 const unsupportedKeywords = new Set(["SCHILY.realsize", "SCHILY.filetype", "SCHILY.offset", "SCHILY.dev", "SCHILY.ino", "SCHILY.nlink", "SUN.holesdata", "LIBARCHIVE.symlinktype"]);
+const sparseKeywords = new Set(["GNU.sparse.size", "GNU.sparse.realsize", "GNU.sparse.numblocks", "GNU.sparse.offset", "GNU.sparse.numbytes", "GNU.sparse.map", "GNU.sparse.name", "GNU.sparse.major", "GNU.sparse.minor"]);
 const unsupportedKeywordPrefixes = ["GNU.sparse.", "GNU.volume."];
 
 export function parsePax(payload: Uint8Array): Map<string, string> {
   const result = new Map<string, string>();
   let offset = 0;
+  const sparseMap: string[] = [];
   while (offset < payload.length) {
     let space = offset;
     while (space < payload.length && payload[space] !== 32 && space - offset < 16) space++;
@@ -172,13 +200,20 @@ export function parsePax(payload: Uint8Array): Map<string, string> {
     const key = text(record.subarray(0, equals));
     if (/[\0\n]/u.test(key)) fail("invalid PAX key/value");
     offset += size;
-    if (unsupportedKeywords.has(key) || unsupportedKeywordPrefixes.some(prefix => key.startsWith(prefix))) fail(`unsupported PAX keyword: ${key}`);
-    if (!supportedKeywords.has(key)) continue;
+    if (unsupportedKeywords.has(key) || (!sparseKeywords.has(key) && unsupportedKeywordPrefixes.some(prefix => key.startsWith(prefix)))) fail(`unsupported PAX keyword: ${key}`);
+    if (!supportedKeywords.has(key) && !sparseKeywords.has(key)) continue;
     const value = text(record.subarray(equals + 1));
     if (value.includes("\0")) fail("invalid PAX key/value");
     if (key === "hdrcharset" && value !== "" && value !== "ISO-IR 10646 2000 UTF-8") fail("unsupported PAX header charset");
-    result.set(key, value);
+    if (key === "GNU.sparse.offset" || key === "GNU.sparse.numbytes") {
+      if (key !== (sparseMap.length % 2 === 0 ? "GNU.sparse.offset" : "GNU.sparse.numbytes")) fail("invalid GNU sparse map order");
+      sparseMap.push(value);
+    } else result.set(key, value);
   }
+  if (sparseMap.length) {
+    if (sparseMap.length % 2 !== 0 || result.has("GNU.sparse.map")) fail("invalid GNU sparse map");
+    result.set("GNU.sparse.map", sparseMap.join(","));
+  } else if (result.get("GNU.sparse.numblocks") === "0" && !result.has("GNU.sparse.map")) result.set("GNU.sparse.map", "");
   return result;
 }
 
@@ -215,5 +250,6 @@ export function applyPax(header: Header, global: ReadonlyMap<string, string>, lo
     mtime: numeric("mtime", () => numberField(header.bytes, 136, 12, true)),
     atime: numeric("atime", () => undefined),
     atimeDeleted: merged.get("atime") === "",
+    ...(["3", "4"].includes(header.type) ? { device: { major: numberField(header.bytes, 329, 8), minor: numberField(header.bytes, 337, 8) } } : {}),
   };
 }

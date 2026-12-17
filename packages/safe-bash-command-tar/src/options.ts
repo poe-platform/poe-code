@@ -24,7 +24,7 @@ export interface TarOptions {
   transforms: NameTransform[];
   strip: number;
   oneTopLevel?: string;
-  format: "pax" | "ustar";
+  format: "pax" | "ustar" | "gnu" | "v7";
   cwd: string;
   operands: Operand[];
   excludes: string[];
@@ -245,8 +245,8 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
       if (!/^[0-9]+$/u.test(value!) || !Number.isSafeInteger(Number(value))) fail("invalid strip-components count");
       strip = Number(value);
     } else if (flag === "format") {
-      if (value !== "ustar" && value !== "pax" && value !== "posix") fail(`unsupported archive format: ${value}`);
-      format = value === "ustar" ? "ustar" : "pax";
+      if (value !== "ustar" && value !== "pax" && value !== "posix" && value !== "gnu" && value !== "v7") fail(`unsupported archive format: ${value}`);
+      format = value === "posix" ? "pax" : value;
     } else if (flag === "null") { nullFiles = true; verbatim = true; }
     else if (flag === "no-null") nullFiles = false;
     else if (flag === "verbatim-files-from") verbatim = true;

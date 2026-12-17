@@ -5,6 +5,7 @@ import { ArchiveMetadataMap } from "safe-bash-io-engine/commands/archive/metadat
 import { createArchiveScratchFactory } from "safe-bash-io-engine/commands/archive/scratch";
 import { createArchive,manifest } from "./create.js";
 import { readArchive } from "./extract.js";
+import { entryBody } from "./sparse.js";
 import { quoteName } from "./listing.js";
 import type { TarOptions } from "./options.js";
 import { autodetected,compressed,Reader,recordPadding } from "./stream.js";
@@ -26,7 +27,8 @@ export async function compareArchive(context: CommandContext, options: TarOption
     const path = resolvePath(root, entry.name);
     const stat = await maybeStat(context, path);
     if (!stat) { await difference("File is missing"); await reader.discard(entry.size); return; }
-    const wanted = entry.type === "5" ? "directory" : entry.type === "2" ? "symlink" : "file";
+    if (["3", "4", "6"].includes(entry.type)) { await difference("File type differs"); await reader.discard(entry.size); return; }
+    const wanted = entry.type === "5" || entry.type === "D" ? "directory" : entry.type === "2" ? "symlink" : "file";
     if (stat.type !== wanted) { await difference("File type differs"); await reader.discard(entry.size); return; }
     if (stat.mode === undefined || stat.mtimeNs === undefined) fail("filesystem lacks metadata required for archive comparison");
     if ((stat.mode & 0o7777) !== entry.mode) await difference("Mode differs");
@@ -53,11 +55,11 @@ export async function compareArchive(context: CommandContext, options: TarOption
         finally { await target?.forget(); }
       } finally { await source.forget(); }
     } else if (entry.type === "0") {
-      if (stat.size !== BigInt(entry.size)) { await difference("Size differs"); await reader.discard(entry.size); return; }
+      if (stat.size !== BigInt(entry.sparse?.size ?? entry.size)) { await difference("Size differs"); await reader.discard(entry.size); return; }
       const actual = new Reader(fileSource(context, path, budget.limits), context.signal);
       let equal = true;
       try {
-        for await (const chunk of reader.body(entry.size)) {
+        for await (const chunk of entryBody(reader, entry, budget.limits.chunkSize)) {
           const bytes = await actual.exact(chunk.length);
           if (!equalBytes(encodeBytes(chunk), bytes)) equal = false;
         }

@@ -37,4 +37,6 @@ console.log(result.stdout);
 
 Requests are denied until an `authorize` callback allows them, including every redirect. Fetch is the default transport; hosts may supply another. Recursive mirroring is unsupported. Downloads use virtual files and cancellation waits for response cleanup.
 
+Ordinary downloads retain the URL query in the filename and save numbered copies (`file.1`, `file.2`, …) when a name already exists. `-O FILE` truncates the file once and concatenates all URL responses in order. `-nc` preserves existing downloads; `-c` resumes them.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

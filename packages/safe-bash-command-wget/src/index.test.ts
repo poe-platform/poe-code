@@ -1,4 +1,4 @@
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -17,7 +17,7 @@ async function run(command: CommandDefinition, args: string[], input = "", files
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
   });
-  return { ...result, stdout, stderr };
+  return { ...result, stdout, stderr, fs };
 }
 
 test("standalone wget works with only portable filesystem and command contracts", async () => {
@@ -61,4 +61,20 @@ test("wget reads a bounded native URL input file", async () => {
   const limited = await run(createWgetCommand({ ...options, limits: { maxBufferBytes: 16 } }), ["-i", "/urls", "-O", "-"], "", files);
   assert.notEqual(limited.exitCode, 0);
   assert.equal(calls, 1);
+});
+
+
+test("wget preserves query-named downloads and concatenates explicit output", async () => {
+  const command = createWgetCommand({ authorize: () => true, transport: async request => ({
+    status: 200, statusText: "OK", headers: [], body: toByteSource(new URL(request.url).searchParams.get("part")!), async dispose() {},
+  }) });
+  const saved = await run(command, ["https://example.test/file?part=one"], "", { "/file?part=one": "local" });
+  assert.equal(saved.exitCode, 0, saved.stderr);
+  assert.equal(saved.stdout, "");
+  assert.equal(new TextDecoder().decode(await readFuseFile(saved.fs, "/file?part=one")), "local");
+  assert.equal(new TextDecoder().decode(await readFuseFile(saved.fs, "/file?part=one.1")), "one");
+  const combined = await run(command, ["-O", "combined", "https://example.test/file?part=one", "https://example.test/file?part=two"], "", { "/combined": "old" });
+  assert.equal(combined.exitCode, 0, combined.stderr);
+  assert.equal(combined.stdout, "");
+  assert.equal(new TextDecoder().decode(await readFuseFile(combined.fs, "/combined")), "onetwo");
 });

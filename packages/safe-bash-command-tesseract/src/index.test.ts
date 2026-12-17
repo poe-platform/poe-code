@@ -1,4 +1,4 @@
-import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, statFusePath, writeFuseFile, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
@@ -106,3 +106,29 @@ test('processed images remain virtual files when recognized text uses stdout', a
     await assert.rejects(statFusePath(fs, '/stdout.txt'));
   } finally { await fs.destroy(); }
 });
+
+test('image lists resolve virtual paths from cwd, preserve page order and fail atomically', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const first = await readFile(new URL('../../tesseract-rust/tests/fixtures/english.png', import.meta.url));
+  const second = await readFile(new URL('../../tesseract-rust/tests/fixtures/second-page.png', import.meta.url));
+  await writeFuseFile(fs, '/first.png', first);
+  await writeFuseFile(fs, '/second.png', second);
+  await writeFuseFile(fs, '/stdin', first);
+  await mkdirFusePath(fs, '/lists');
+  for (const [list, limits, succeeds] of [
+    ['first.png\r\nsecond.png\r\n', {}, true],
+    ['stdin\nsecond.png\n', {}, true],
+    ['first.png\nmissing.png\n', {}, false],
+    ['first.png\nsecond.png\n', { maxInputBytes: first.length + second.length }, false],
+    ['first.png\nsecond.png\n', { maxPixels: 1 }, false],
+  ] as const) {
+    await writeFuseFile(fs, '/lists/pages.txt', new TextEncoder().encode(list));
+    let stdout = '', stderr = '';
+    const result = await createTesseractCommand({ limits }).execute({ command: 'tesseract', args: ['lists/pages.txt', 'stdout'], fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    assert.equal(result.exitCode, succeeds ? 0 : 1, stderr);
+    if (succeeds) assert.match(stdout, /HELLO WORLD 12345\n\fSECOND PAGE 67890/);
+    else assert.equal(stdout, '');
+  }
+  await fs.destroy();
+});
+

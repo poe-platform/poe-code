@@ -28,7 +28,7 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
       context.registerCleanup?.(async () => { controller.abort(); await completion; });
       try {
         signal.throwIfAborted();
-        const { parseTesseract, recognize, modelSublanguages, tesseractConfigs } = await import('@poe-platform/tesseract');
+        const { parseTesseract, recognize, readTesseractImages, modelSublanguages, tesseractConfigs } = await import('@poe-platform/tesseract');
         signal.throwIfAborted();
         const request = parseTesseract([...context.args]);
         if (typeof request === 'string') {
@@ -61,9 +61,11 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         }
         const maxInputBytes = options.limits?.maxInputBytes ?? 64 * 1024 * 1024;
         const maxModelBytes = options.limits?.maxModelBytes ?? 64 * 1024 * 1024;
-        const image = request.input === 'stdin' || request.input === '-'
+        const input = request.input === 'stdin' || request.input === '-'
           ? await collectBytes(context.stdin, { signal, maxBytes: maxInputBytes })
           : await readFuseFile(context.fs, resolvePath(context.cwd, request.input), { signal, maxBytes: maxInputBytes });
+        const image = await readTesseractImages(input, (path, maxBytes) =>
+          readFuseFile(context.fs, resolvePath(context.cwd, path), { signal, maxBytes }), maxInputBytes);
         const [primary, ...pending] = request.language.split('+');
         const model = request.modelPath
           ? await readFuseFile(context.fs, resolvePath(context.cwd, request.modelPath), { signal, maxBytes: maxModelBytes })

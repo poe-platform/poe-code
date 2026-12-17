@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                       | Command                            |
 | -------------------------- | ---------------------------------- |
+| Recognize an image list    | `tesseract pages.txt stdout`       |
 | Recognize text             | `tesseract scan.png stdout`        |
 | Write layout data          | `tesseract scan.png layout tsv`    |
 | Write searchable PDF and text | `tesseract scan.png result pdf txt` |
@@ -40,6 +41,12 @@ Customize recognition with `--oem 0–3`, `-c tessedit_char_whitelist=0123456789
 Config and dictionary paths resolve inside the shell filesystem and share a
 64 KiB content limit. Repeated `-c` settings override config files. Host-file and
 debug parameters are rejected; legacy modes require a compatible supplied model.
+
+Image lists contain one virtual image path per line, relative to the shell's
+current directory. Their images share input, pixel, output and time limits;
+text pages are separated by form feeds, and TSV/hOCR retain page numbering.
+Missing or invalid images fail without writing a partial result. Supported
+codecs are PNG, JPEG, TIFF, PNM, BMP and WebP; GIF/JPEG2000 are not enabled.
 
 Models that request another script load only that referenced model from `models`
 or the same virtual `--tessdata-dir` directory. For Azerbaijani or Uzbek, provide

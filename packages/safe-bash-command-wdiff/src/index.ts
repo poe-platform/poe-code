@@ -9,35 +9,45 @@ export interface WdiffLimits { readonly maxInputBytes: number; readonly maxMatri
 export interface WdiffCommandsOptions { readonly limits?: Partial<WdiffLimits>; readonly replace?: boolean }
 
 interface Word { text: string; key: string; space: string }
-async function words(bytes: Uint8Array, signal: AbortSignal, ignoreCase: boolean): Promise<{ words: Word[]; trailing: string }> {
+function spaceByte(byte: number): boolean {
+  return byte === 32 || (byte >= 9 && byte <= 13);
+}
+
+async function readWords(bytes: Uint8Array, signal: AbortSignal, ignoreCase: boolean) {
+  let count = 0; let inWord = false;
   // One code unit per byte keeps invalid UTF-8 and distinct byte words intact.
   let text = "";
   let folded = "";
   for (let start = 0; start < bytes.length; start += 16384) {
     const chunk = bytes.subarray(start, start + 16384);
+    for (let offset = 0; offset < chunk.length; offset++) {
+      const next = !spaceByte(chunk[offset]!);
+      if (next && !inWord) count++;
+      inWord = next;
+    }
     text += String.fromCharCode(...chunk);
     // C-locale case folding must not reinterpret non-ASCII bytes as Unicode.
     if (ignoreCase) folded += String.fromCharCode(...chunk.map(byte => byte >= 65 && byte <= 90 ? byte + 32 : byte));
     await yieldTurn(signal);
   }
-  const isSpace = (offset: number): boolean => {
-    const byte = text.charCodeAt(offset);
-    return byte === 32 || (byte >= 9 && byte <= 13);
-  };
+  return { text, key: ignoreCase ? folded : text, count };
+}
+
+async function words({ text, key }: Awaited<ReturnType<typeof readWords>>, signal: AbortSignal) {
   const result: Word[] = [];
   let offset = 0;
   while (offset < text.length) {
     const start = offset;
-    while (offset < text.length && isSpace(offset)) {
+    while (offset < text.length && spaceByte(text.charCodeAt(offset))) {
       if (++offset % 16384 === 0) await yieldTurn(signal);
     }
     const space = text.slice(start, offset);
     const first = offset;
-    while (offset < text.length && !isSpace(offset)) {
+    while (offset < text.length && !spaceByte(text.charCodeAt(offset))) {
       if (++offset % 16384 === 0) await yieldTurn(signal);
     }
     if (first === offset) return { words: result, trailing: space };
-    result.push({ space, text: text.slice(first, offset), key: (ignoreCase ? folded : text).slice(first, offset) });
+    result.push({ space, text: text.slice(first, offset), key: key.slice(first, offset) });
   }
   return { words: result, trailing: "" };
 }
@@ -151,7 +161,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
             : "wdiff: expected two files (at most one stdin operand)\n"), context.signal);
           return { exitCode: 2 };
         }
-        const inputs: Awaited<ReturnType<typeof words>>[] = [];
+        const inputs: Awaited<ReturnType<typeof readWords>>[] = [];
         for (const name of diffInput ? [operands[0] || "-"] : operands) {
           const bytes = name === "-" ? await collectBytes(context.stdin, { signal: context.signal })
             : await readFuseFile(context.fs, resolvePath(context.cwd, name), { signal: context.signal, maxBytes: maxInputBytes });
@@ -172,15 +182,16 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
               if (target & 2) next[nextLength++] = byte;
               lineStart = byte === 10 || byte === 13;
             }
-            inputs.push(await words(old.subarray(0, oldLength), context.signal, ignoreCase));
-            inputs.push(await words(next.subarray(0, nextLength), context.signal, ignoreCase));
-          } else inputs.push(await words(bytes, context.signal, ignoreCase));
+            inputs.push(await readWords(old.subarray(0, oldLength), context.signal, ignoreCase));
+            inputs.push(await readWords(next.subarray(0, nextLength), context.signal, ignoreCase));
+          } else inputs.push(await readWords(bytes, context.signal, ignoreCase));
         }
-        const old = inputs[0]!; const next = inputs[1]!;
-        const a = old.words; const b = next.words;
-        const width = b.length + 1;
-        const cells = (a.length + 1) * width;
+        const width = inputs[1]!.count + 1;
+        const cells = (inputs[0]!.count + 1) * width;
         if (!Number.isSafeInteger(cells) || cells > maxMatrixCells) throw new RangeError("wdiff: matrix cell limit exceeded");
+        const old = await words(inputs[0]!, context.signal);
+        const next = await words(inputs[1]!, context.signal);
+        const a = old.words; const b = next.words;
         // One LCS row plus one insertion bit per word pair preserves deletion-first ties.
         const decisionBytes = Math.ceil(a.length * b.length / 8);
         const release = context.memoryBudget?.reserve(decisionBytes + width * Uint32Array.BYTES_PER_ELEMENT);

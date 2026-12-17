@@ -45,6 +45,7 @@ export class Walker {
   private typeGlobs: { glob: Glob; include: boolean }[] = EMPTY_GLOBS;
   private hasPositiveType!: boolean;
   private cache: Map<string, { rules: IgnoreRule[]; repository: boolean; root: boolean }> | undefined;
+  private globalRules: IgnoreRule[] | undefined;
   private explicitRules: IgnoreRule[] = EMPTY_IGNORE_RULES;
   constructor(private context: CommandContext, private args: Arguments, private limits: Limits, private report: (error: unknown) => Promise<void>, private session: RegexSession) {
     this.resetForRun(context, args, limits, report, session);
@@ -81,6 +82,7 @@ export class Walker {
     }
     this.typeGlobs = EMPTY_GLOBS;
     this.cache = undefined;
+    this.globalRules = undefined;
     this.explicitRules = EMPTY_IGNORE_RULES;
   }
   needsValidation(): boolean {
@@ -111,7 +113,7 @@ export class Walker {
         const path = pathFor(this.context, operand);
         await assertPathRequirements(this.context, searchRequirements, ["ignore-file"], [path]);
         const bytes = await readFuseFile(this.context.fs, path, { signal: this.context.signal });
-        this.explicitRules.push(...await ignoreRules(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytesFrom(bytes)), this.context.cwd, 0, this.session));
+        this.explicitRules.push(...await ignoreRules(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytesFrom(bytes)), this.context.cwd, -2, this.session));
       }
     }
   }
@@ -122,6 +124,52 @@ export class Walker {
     }
     catch (error) { this.context.signal.throwIfAborted(); if ((error as { code?: string }).code === "ENOENT") return false; throw error; }
   }
+  private async readIgnoreFile(path: string): Promise<string | undefined> {
+    await this.limits.tick();
+    await assertPathRequirements(this.context, searchRequirements, ["ignore-file"], [path]);
+    try {
+      const bytes = await readFuseFile(this.context.fs, path, {
+        signal: this.context.signal,
+        ...(this.limits.hasFiniteMaxFileBytes ? { maxBytes: this.limits.maxFileBytes } : {}),
+      });
+      return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytesFrom(bytes));
+    } catch (error) {
+      this.context.signal.throwIfAborted();
+      const code = (error as { code?: string }).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") await this.report(error);
+      return undefined;
+    }
+  }
+  private async loadGlobalRules(): Promise<IgnoreRule[]> {
+    if (this.globalRules) return this.globalRules;
+    this.globalRules = EMPTY_IGNORE_RULES;
+    const home = this.context.env.HOME;
+    const config = this.context.env.XDG_CONFIG_HOME || (home ? `${home}/.config` : undefined);
+    let excludes: string | undefined;
+    for (const file of [home ? `${home}/.gitconfig` : undefined, config ? `${config}/git/config` : undefined]) {
+      if (!file) continue;
+      const contents = await this.readIgnoreFile(pathFor(this.context, file));
+      if (contents === undefined) continue;
+      // Like ripgrep, discover the first excludesFile setting in each global
+      // config, with the home config taking precedence over XDG.
+      for (const line of contents.split("\n")) {
+        const equals = line.indexOf("=");
+        if (equals < 0 || line.slice(0, equals).trim().toLowerCase() !== "excludesfile") continue;
+        let value = line.slice(equals + 1).trim();
+        if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1).trim();
+        if (!value) continue;
+        excludes = home && value.startsWith("~/") ? `${home}/${value.slice(2)}` : value;
+        break;
+      }
+      if (excludes !== undefined) break;
+    }
+    excludes ??= config ? `${config}/git/ignore` : undefined;
+    if (excludes) {
+      const contents = await this.readIgnoreFile(pathFor(this.context, excludes));
+      if (contents !== undefined) this.globalRules = await ignoreRules(contents, this.context.cwd, -1, this.session);
+    }
+    return this.globalRules;
+  }
   private async load(directory: string, inherited: readonly IgnoreRule[], repository: boolean, entries?: readonly DirectoryEntry[]): Promise<{ rules: IgnoreRule[]; repository: boolean }> {
     const base = resolvePath("/", directory);
     const key = `${base}:${repository}`;
@@ -130,13 +178,27 @@ export class Walker {
       if (cached.rules.length === 0 && (!cached.root || inherited.length === 0)) {
         return { repository: cached.repository, rules: inherited as IgnoreRule[] };
       }
-      return { repository: cached.repository, rules: [...(cached.root ? inherited.filter(rule => rule.priority !== 1) : inherited), ...cached.rules] };
+      return { repository: cached.repository, rules: [...(cached.root ? inherited.filter(rule => rule.priority !== 1 && rule.priority !== 0) : inherited), ...cached.rules] };
     }
     const root = entries ? entries.some(entry => entry.name === ".git") : await this.exists(`${directory}/.git`);
     repository ||= root;
-    if (root && inherited.length > 0) inherited = inherited.filter(rule => rule.priority !== 1);
+    if (root && inherited.length > 0) inherited = inherited.filter(rule => rule.priority !== 1 && rule.priority !== 0);
     let local: IgnoreRule[] = EMPTY_IGNORE_RULES;
     if (this.args.ignore) {
+      if (root && this.args.ignoreVcs) {
+        let gitDirectory = `${directory}/.git`;
+        await assertPathRequirements(this.context, searchRequirements, ["metadata"], [gitDirectory]);
+        if ((await statFusePath(this.context.fs, gitDirectory, { signal: this.context.signal })).type === "file") {
+          const marker = (await this.readIgnoreFile(gitDirectory))?.split("\n", 1)[0]?.trim();
+          if (marker?.startsWith("gitdir: ")) {
+            gitDirectory = resolvePath(directory, marker.slice(8));
+            const common = (await this.readIgnoreFile(`${gitDirectory}/commondir`))?.split("\n", 1)[0]?.trim();
+            if (common) gitDirectory = resolvePath(gitDirectory, common);
+          }
+        }
+        const contents = await this.readIgnoreFile(`${gitDirectory}/info/exclude`);
+        if (contents !== undefined) local = await ignoreRules(contents, base, 0, this.session);
+      }
       const wantVcs = this.args.ignoreVcs && (repository || !this.args.requireGit);
       const wantDot = this.args.ignoreDot;
       const names = wantVcs && wantDot ? IGNORE_CANDIDATES_VCS_DOT : wantDot ? IGNORE_CANDIDATES_DOT_ONLY : wantVcs ? IGNORE_CANDIDATES_VCS_ONLY : IGNORE_CANDIDATES_NONE;
@@ -181,18 +243,19 @@ export class Walker {
     }
     let include: boolean | undefined;
     if (rules.length) {
-      let priority = -1;
+      let priority = -Infinity;
       let previousBase: string | undefined;
       let relative = "";
       let within = false;
       for (let offset = 0; offset < rules.length;) {
+        previousBase = undefined;
         const group: IgnoreRule[] = [];
         const groupPriority = rules[offset]!.priority;
         while (offset < rules.length && rules[offset]!.priority === groupPriority) {
           const rule = rules[offset++]!;
           if (rule.base !== previousBase) {
             previousBase = rule.base;
-            within = isPathWithin(rule.base, path);
+            within = rule.priority === -1 || isPathWithin(rule.base, path);
             relative = within ? relativePath(rule.base, path) : "";
           }
           if (rule.priority >= priority && within && rule.glob.mayMatch(relative, directory)) group.push(rule);
@@ -262,20 +325,25 @@ export class Walker {
       localRules = loaded.rules;
       localRepository = loaded.repository;
     }
+    let effectiveRules = localRules;
+    if (this.args.ignore && this.args.ignoreGlobal && (!this.args.requireGit || (localRepository && this.args.ignoreVcs))) {
+      const global = await this.loadGlobalRules();
+      if (global.length) effectiveRules = [...global, ...localRules];
+    }
     // Keep the full rules for descendants and non-ASCII names: those still
     // need the regex engine's scalar and case-folding validation.
     const asciiDirectory = isAsciiPath(path);
     let previousBase: string | undefined;
     let relativeDirectory = "";
     let within = false;
-    const asciiRules = asciiDirectory ? localRules.filter(rule => {
+    const asciiRules = asciiDirectory ? effectiveRules.filter(rule => {
       if (rule.base !== previousBase) {
         previousBase = rule.base;
         within = isPathWithin(rule.base, path);
         relativeDirectory = within ? relativePath(rule.base, path) : "";
       }
       return !within || rule.glob.mayMatchDescendant(relativeDirectory);
-    }) : localRules;
+    }) : effectiveRules;
     for (const entry of entries) {
       const entryName = entry.name;
       const entryType = entry.type;
@@ -297,7 +365,7 @@ export class Walker {
           }
         }
         const isDir = type === "directory";
-        const candidateRules = asciiRules !== localRules && isAsciiPath(entryName) ? asciiRules : localRules;
+        const candidateRules = asciiRules !== effectiveRules && isAsciiPath(entryName) ? asciiRules : effectiveRules;
         const accepted = (this.globs.length === 0 && candidateRules.length === 0 && (isDir || this.typeGlobs.length === 0))
           ? (this.args.hidden || !entryName.startsWith("."))
           : await this.accepted(child, entryName, isDir, candidateRules);

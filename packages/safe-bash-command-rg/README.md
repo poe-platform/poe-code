@@ -17,6 +17,9 @@ flowchart LR
 | Replace a built-in type | `rg --type-clear rust --type-add 'rust:*.custom' -t rust TODO` |
 | Find numbered matches      | `rg -n TODO src`                       |
 | Search literal text        | `rg -F 'hello world' notes.txt`        |
+| Search UTF-16 text         | `rg -E utf-16le TODO notes.txt`       |
+| Search compressed text      | `rg -z TODO logs.gz`                  |
+| Search converted documents  | `rg --pre extract --pre-glob '*.pdf' TODO .` |
 | Print capture replacements | `rg 'item ([0-9]+)' -r '$1' notes.txt` |
 
 ## Use in Safe Bash
@@ -33,6 +36,12 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+File discovery honors `.gitignore`, `.git/info/exclude`, `.ignore`, and `.rgignore`. Global Git ignores use `core.excludesFile` from the virtual `HOME` or `XDG_CONFIG_HOME` Git config, falling back to `git/ignore` in the virtual config directory. `--no-ignore-global` disables global rules. These reads stay within the supplied filesystem.
+
 Replacements change displayed output, not the source file. `rg` is included in the agent command collections; use `replace: true` only when intentionally replacing that registration. The default regex executor is bounded; configure input, pattern, file-count and output limits for your workload.
+
+UTF-8 and UTF-16 byte-order marks are detected before binary-file filtering. Use `-E`/`--encoding` for a text encoding supported by the runtime’s `TextDecoder`, `--encoding=none` to search raw bytes, or `--no-encoding` to restore automatic detection. Decoded results and byte offsets use UTF-8. File and line limits also apply to decoded content.
+
+`--pre COMMAND` searches the output of a registered virtual command, passing the file path as one literal argument and the file contents as stdin. Repeat `--pre-glob` to select files; prefix a glob with `!` to exclude it. Stdin searches bypass preprocessing. `-z`/`--search-zip` selects a registered `gzip`, `bzip2`, `xz`, `lz4`, `brotli`, `zstd`, or `uncompress` decoder by filename extension. These commands must be registered in the shell. Preprocessing takes precedence over decompression; `--no-pre` and `--no-search-zip` disable them. Transformed output is bounded by `maxFileBytes`; unavailable or failing commands report an error.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

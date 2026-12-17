@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, dirname, toByteSource } from "safe-bash-contracts";
+import { createRgCommand } from "./index.js";
+
+// Documented ripgrep 14.1.1 automatic filtering: repository excludes outrank
+// global excludes; .gitignore, .ignore and .rgignore outrank both.
+async function run(files: Record<string, string>, args: string[] = [], env: Record<string, string> = {}, options: Parameters<typeof createRgCommand>[0] = {}) {
+  const fs = createMemoryFuseFileSystem();
+  for (const [path, content] of Object.entries(files)) {
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    await writeFuseFile(fs, path, new TextEncoder().encode(content));
+  }
+  const values = createCommandArguments(["--files", ...args]);
+  let stdout = "", stderr = "";
+  const result = await createRgCommand(options).execute({
+    command: "rg", args: values.args, argumentValues: values, cwd: "/repo", env, fs,
+    stdin: toByteSource(""), signal: new AbortController().signal,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  return { stdout, stderr, exitCode: result.exitCode };
+}
+
+const repository = {
+  "/repo/.git/info/exclude": "repo.txt\n!keep.txt\n",
+  "/repo/.gitignore": "local.txt\n!keep.txt\n",
+  "/repo/keep.txt": "needle\n",
+  "/repo/local.txt": "needle\n",
+  "/repo/repo.txt": "needle\n",
+  "/repo/global.txt": "needle\n",
+};
+const globalFiles = { ...repository, "/home/user/.config/git/ignore": "global.txt\nkeep.txt\n" };
+const homeEnv = { HOME: "/home/user" };
+
+for (const [args, stdout] of [
+  [[], "keep.txt\n"],
+  [["--no-ignore-global"], "global.txt\nkeep.txt\n"],
+  [["--no-ignore-vcs"], "global.txt\nkeep.txt\nlocal.txt\nrepo.txt\n"],
+  [["--no-ignore-vcs", "--no-require-git"], "local.txt\nrepo.txt\n"],
+  [["--no-ignore"], "global.txt\nkeep.txt\nlocal.txt\nrepo.txt\n"],
+  [["-u"], "global.txt\nkeep.txt\nlocal.txt\nrepo.txt\n"],
+  [["--no-ignore-global", "--ignore-global"], "keep.txt\n"],
+] as const) {
+  test(`repository and global Git ignores: ${args.join(" ") || "defaults"}`, async () => {
+    assert.deepEqual(await run(globalFiles, [...args], homeEnv), { stdout, stderr: "", exitCode: 0 });
+  });
+}
+
+test("global Git config selects excludesFile before the XDG fallback", async () => {
+  assert.deepEqual(await run({
+    ...globalFiles,
+    "/home/user/.gitconfig": '[core]\n excludesFile = "~/custom-ignore"\n',
+    "/home/user/custom-ignore": "global.txt\n",
+    "/config/git/config": "[core]\nexcludesFile = /wrong-ignore\n",
+    "/wrong-ignore": "keep.txt\n",
+  }, [], { ...homeEnv, XDG_CONFIG_HOME: "/config" }), { stdout: "keep.txt\n", stderr: "", exitCode: 0 });
+});
+
+for (const config of [true, false]) test(`XDG Git ${config ? "config" : "default ignore"} works without HOME`, async () => {
+  assert.deepEqual(await run({
+    ...repository,
+    ...(config ? { "/config/git/config": "[core]\nexcludesFile = /custom-ignore\n", "/custom-ignore": "global.txt\n" }
+      : { "/config/git/ignore": "global.txt\n" }),
+  }, [], { XDG_CONFIG_HOME: "/config" }), { stdout: "keep.txt\n", stderr: "", exitCode: 0 });
+});
+
+test("global rules require a repository unless --no-require-git is supplied", async () => {
+  const files = { "/repo/global.txt": "needle\n", "/home/user/.config/git/ignore": "global.txt\n" };
+  assert.deepEqual(await run(files, [], homeEnv), { stdout: "global.txt\n", stderr: "", exitCode: 0 });
+  assert.deepEqual(await run(files, ["--no-require-git"], homeEnv), { stdout: "", stderr: "", exitCode: 1 });
+});
+
+test("repository excludes apply from a child search and stop at a nested repository", async () => {
+  const files = {
+    "/repo/.git/info/exclude": "ignored.txt\n",
+    "/repo/src/ignored.txt": "needle\n",
+    "/repo/src/keep.txt": "needle\n",
+    "/repo/src/nested/.git/config": "",
+    "/repo/src/nested/ignored.txt": "needle\n",
+  };
+  assert.deepEqual(await run(files, ["src"]), { stdout: "src/keep.txt\nsrc/nested/ignored.txt\n", stderr: "", exitCode: 0 });
+  assert.deepEqual(await run(files, ["--no-ignore-parent", "src"]), {
+    stdout: "src/ignored.txt\nsrc/keep.txt\nsrc/nested/ignored.txt\n", stderr: "", exitCode: 0,
+  });
+});
+
+test("dot ignores override repository excludes and explicit operands remain searchable", async () => {
+  assert.deepEqual(await run({ ...repository, "/repo/.ignore": "!repo.txt\n" }), {
+    stdout: "global.txt\nkeep.txt\nrepo.txt\n", stderr: "", exitCode: 0,
+  });
+  assert.deepEqual(await run(repository, ["repo.txt"]), { stdout: "repo.txt\n", stderr: "", exitCode: 0 });
+});
+
+test("linked worktrees read excludes from their common Git directory", async () => {
+  assert.deepEqual(await run({
+    "/repo/.git": "gitdir: ../git/worktrees/repo\n",
+    "/git/worktrees/repo/commondir": "../..\n",
+    "/git/info/exclude": "ignored.txt\n",
+    "/repo/ignored.txt": "needle\n",
+    "/repo/keep.txt": "needle\n",
+  }), { stdout: "keep.txt\n", stderr: "", exitCode: 0 });
+});
+
+test("global basename ignores apply to directory operands outside cwd", async () => {
+  assert.deepEqual(await run({
+    "/repo/unused.txt": "needle\n",
+    "/other/.git/config": "",
+    "/other/global.txt": "needle\n",
+    "/other/keep.txt": "needle\n",
+    "/home/user/.config/git/ignore": "global.txt\n",
+  }, ["/other"], homeEnv), { stdout: "/other/keep.txt\n", stderr: "", exitCode: 0 });
+});
+
+test("global rules outrank explicit ignore files, while repository excludes can whitelist", async () => {
+  assert.deepEqual(await run({
+    ...globalFiles,
+    "/repo/.explicit": "!global.txt\nkeep.txt\n",
+  }, ["--ignore-file", ".explicit"], homeEnv), { stdout: "keep.txt\n", stderr: "", exitCode: 0 });
+});
+
+for (const path of ["/repo/.git/info/exclude", "/home/user/.gitconfig", "/home/user/.config/git/ignore"]) {
+  test(`Git ignore discovery enforces file byte limits: ${path}`, async () => {
+    const result = await run({ ...globalFiles, [path]: "x".repeat(128) }, [], homeEnv, { maxFileBytes: 64 });
+    assert.equal(result.exitCode, 2);
+    assert.notEqual(result.stderr, "");
+  });
+}
+
+test("disabled global discovery does not read an oversized virtual config", async () => {
+  assert.deepEqual(await run({ ...globalFiles, "/home/user/.gitconfig": "x".repeat(128) },
+    ["--no-ignore-global"], homeEnv, { maxFileBytes: 64 }), {
+    stdout: "global.txt\nkeep.txt\n", stderr: "", exitCode: 0,
+  });
+});

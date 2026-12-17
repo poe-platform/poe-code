@@ -45,6 +45,7 @@ export interface Arguments {
   follow: boolean;
   ignore: boolean;
   ignoreVcs: boolean;
+  ignoreGlobal: boolean;
   ignoreDot: boolean;
   ignoreParent: boolean;
   ignoreFiles: boolean;
@@ -124,6 +125,7 @@ export class ParsedArguments implements Arguments {
   declare follow: boolean;
   declare ignore: boolean;
   declare ignoreVcs: boolean;
+  declare ignoreGlobal: boolean;
   declare ignoreDot: boolean;
   declare ignoreParent: boolean;
   declare ignoreFiles: boolean;
@@ -182,6 +184,7 @@ export class ParsedArguments implements Arguments {
     this.follow = false;
     this.ignore = true;
     this.ignoreVcs = true;
+    this.ignoreGlobal = true;
     this.ignoreDot = true;
     this.ignoreParent = true;
     this.ignoreFiles = true;
@@ -244,6 +247,7 @@ export class ParsedArguments implements Arguments {
       follow: false,
       ignore: true,
       ignoreVcs: true,
+      ignoreGlobal: true,
       ignoreDot: true,
       ignoreParent: true,
       ignoreFiles: true,
@@ -421,7 +425,8 @@ export function parse(args: readonly string[], target?: ParsedArguments): Argume
         case "no-ignore-files": result.ignoreFiles = false; break;
         case "ignore-files": result.ignoreFiles = true; break;
         case "no-require-git": result.requireGit = false; break;
-        case "no-ignore-global": break;
+        case "no-ignore-global": result.ignoreGlobal = false; break;
+        case "ignore-global": result.ignoreGlobal = true; break;
         case "no-config": result.noConfig = true; break;
         case "a": case "text": result.binary = "text"; break;
         case "binary": result.binary = "binary"; break;

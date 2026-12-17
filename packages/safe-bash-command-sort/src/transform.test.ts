@@ -97,7 +97,7 @@ for (const [flag, order] of [
   });
 }
 
-for (const [flag, env] of [["-fdiR", { LC_ALL: "C" }], ["-fdi", { LC_ALL: "en_US.UTF-8" }]] as const) {
+for (const [flag, env] of [["-fdiR", { LC_ALL: "C" }], ["-fdi", { LC_ALL: "C.UTF-8" }]] as const) {
   test(`transformed ${flag} ordering in ${env.LC_ALL} is independent of the spill threshold`, async t => {
     t.mock.method(Math, "random", () => 0.5);
     const input = Buffer.from(["a!", "B", "a\x01", "c", "!!"].map(key => key + "x".repeat(8000) + "\n").join(""));

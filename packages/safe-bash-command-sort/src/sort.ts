@@ -15,15 +15,12 @@ import { resolveSortLimits, type SortCommandsOptions } from "./options.js";
 import { randomSortHash } from "./random.js";
 import { compareLargeKeys } from "./record-compare.js";
 
-function sortCollator(env: Readonly<Record<string, string>>): Intl.Collator | undefined {
-  const locale = env.LC_ALL || env.LC_COLLATE || env.LANG || "C";
-  if (["C", "POSIX", "C.UTF-8", "C.utf8"].includes(locale)) return undefined;
-  const language = locale.split(".")[0]!.split("_").join("-");
-  try {
-    if (!Intl.Collator.supportedLocalesOf([language]).length || locale.includes("@")) throw new RangeError();
-    return new Intl.Collator(language, { usage: "sort", sensitivity: "variant", caseFirst: "lower" });
-  } catch {
-    throw new UsageError(`unsupported collation locale '${locale}'`);
+function assertSortLocales(env: Readonly<Record<string, string>>): void {
+  for (const category of ["LC_COLLATE", "LC_CTYPE", "LC_NUMERIC", "LC_TIME"]) {
+    const locale = env.LC_ALL || env[category] || env.LANG || "C";
+    if (!["C", "POSIX", "C.UTF-8", "C.utf8", "C.UTF8", "C.utf-8"].includes(locale)) {
+      throw new UsageError(`unsupported ${category} locale '${locale}'; use LC_ALL=C`);
+    }
   }
 }
 
@@ -495,6 +492,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
     if (flag === undefined) throw new UsageError(`invalid sort argument '${mode}'`);
     parsed.flags.add(flag);
   }
+  assertSortLocales(context.env);
   await assertInputRequirements(context, parsed.operands);
   if (!checking && value(parsed, "o") !== undefined) assertCommandRequirements(context, textOutputRequirements, ["output"]);
   const rawSeparator = value(parsed, "t");
@@ -512,20 +510,10 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
     }
   }
   const limits = resolveSortLimits(settings.limits, parsed);
-  const collator = sortCollator(context.env);
   const simple = !keys.length && !["b", "f", "h", "n", "g", "M", "R", "V", "d", "i"].some(flag => parsed.flags.has(flag));
   const randomSeed = parsed.flags.has("R") || keys.some(key => key.flags.has("R")) ? Math.floor(Math.random() * 0x100000000) : 0;
   const direction = parsed.flags.has("r") ? -1 : 1;
   const work = new SortWork(context.signal);
-  const decoder = collator ? new TextDecoder("utf-8", { fatal: true }) : undefined;
-  const compareText = collator ? async (left: Uint8Array, right: Uint8Array, work: SortWork): Promise<number> => {
-    await work.charge(left.length + right.length);
-    let first: string | undefined, second: string | undefined;
-    try { first = decoder!.decode(left); } catch { /* Invalid bytes follow valid text. */ }
-    try { second = decoder!.decode(right); } catch { /* Preserve byte ordering for invalid text. */ }
-    if (first === undefined) return second === undefined ? compareSortBytes(left, right, work) : 1;
-    return second === undefined ? -1 : collator.compare(first, second);
-  } : compareSortBytes;
   const keyBytesCompare = async (left: Uint8Array, right: Uint8Array): Promise<number> => {
         await work.charge();
         for (const key of keys.length ? keys : [undefined]) {
@@ -555,7 +543,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
             result = a.rank - b.rank || (a.value < b.value ? -1 : a.value > b.value ? 1 : 0);
           } else if (flags.has("M")) result = await monthValue(first, work) - await monthValue(second, work);
           else if (flags.has("V")) result = await compareVersions(first, second, work);
-          else result = flags.has("n") || flags.has("h") ? await compareNumericValues(await parseNumeric(first, work, flags.has("h")), await parseNumeric(second, work, flags.has("h")), work) : await compareText(first, second, work);
+          else result = flags.has("n") || flags.has("h") ? await compareNumericValues(await parseNumeric(first, work, flags.has("h")), await parseNumeric(second, work, flags.has("h")), work) : await compareSortBytes(first, second, work);
           if (flags.has("r")) result = -result;
           if (result) return result;
         }
@@ -568,18 +556,16 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
   const names = parsed.operands.length ? parsed.operands : ["-"];
   const keyCompare = async (left: SortRecord, right: SortRecord): Promise<number> => {
     active.signal.throwIfAborted();
-    if (simple && !collator) return (await compareRecordBytes(left, right, work)) * direction;
+    if (simple) return (await compareRecordBytes(left, right, work)) * direction;
     if (left.length > resources.recordBytes || right.length > resources.recordBytes) {
-      return compareLargeKeys(left, right, keys, parsed.flags, separator, work, resources, randomSeed,
-        collator ? (a, b) => compareText(a, b, work) : undefined);
+      return compareLargeKeys(left, right, keys, parsed.flags, separator, work, resources, randomSeed);
     }
     return keyBytesCompare(await left.materialize(), await right.materialize());
   };
   const compare = async (left: SortRecord, right: SortRecord): Promise<number> => {
     const result = await keyCompare(left, right);
     if (result || simple || parsed.flags.has("s") || parsed.flags.has("u")) return result;
-    return (collator ? await compareText(await left.materialize(), await right.materialize(), work)
-      : await compareRecordBytes(left, right, work)) * direction;
+    return (await compareRecordBytes(left, right, work)) * direction;
   };
   const source = (name: string) => readRecords(name === "-" ? active.stdin : input(active, name), delimiter, resources);
   let failed = false;
@@ -618,7 +604,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
       }
       // Read every source before opening an output path, including unknown aliases.
       if (destination !== undefined) ordered = runs.read(await runs.save(ordered));
-    } else if (simple && !collator) {
+    } else if (simple) {
       const packed = await packedSort(names.map(name => name === "-" ? active.stdin : input(active, name)), delimiter, resources, runs, direction, parsed.flags.has("u"), destination !== undefined, compare);
       if ("output" in packed) {
         await emitRecords(context, packed.output, destination);

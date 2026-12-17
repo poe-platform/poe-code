@@ -31,6 +31,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-General sorting spills runs through caller-authorized scratch storage. By default, live stores share SafeFS’s storage-cache allowance and the working budget is twice that allowance. Use `-S` / `--buffer-size` to set a budget of at least 1 MiB. Merge fan-in defaults to 16; input bytes and records are unlimited unless capped. Working budgets control batching and caches, not total process memory. Oversized locale comparisons still materialize complete strings.
+Sorting supports `C`, `POSIX`, and `C.UTF-8` (also `C.utf8`, `C.UTF8`, and `C.utf-8`). Each of `LC_COLLATE`, `LC_CTYPE`, `LC_NUMERIC`, and `LC_TIME` resolves from `LC_ALL`, then its category setting, then `LANG`, defaulting to `C`; empty settings are ignored. Other locales fail with status 2 before input is read or output files are changed. Use `LC_ALL=C sort …` for deterministic byte ordering. Case folding, dictionary/printing filters, blanks, and key positions operate on bytes; numbers use a dot decimal point without grouping, and months use English abbreviations.
+
+General sorting spills runs through caller-authorized scratch storage. By default, live stores share SafeFS’s storage-cache allowance and the working budget is twice that allowance. Use `-S` / `--buffer-size` to set a budget of at least 1 MiB. Merge fan-in defaults to 16; input bytes and records are unlimited unless capped. Working budgets control batching and caches, not total process memory.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

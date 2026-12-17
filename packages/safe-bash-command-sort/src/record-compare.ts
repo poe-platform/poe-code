@@ -29,12 +29,6 @@ class View {
       yield bytes;
     }
   }
-  async materialize(): Promise<Uint8Array> {
-    const bytes = new Uint8Array(this.length);
-    let offset = 0;
-    for await (const part of this.chunks()) { bytes.set(part, offset); offset += part.length; }
-    return bytes;
-  }
 }
 
 const blank = (byte: number | undefined): boolean => byte === 32 || byte === 9;
@@ -311,7 +305,7 @@ async function versions(left: View, right: View): Promise<number> {
 
 export async function compareLargeKeys(
   left: SortRecord, right: SortRecord, keys: readonly SortKey[], globalFlags: ReadonlySet<string>, separator: number | undefined,
-  work: SortWork, resources: SortStorage, randomSeed: number, locale?: (left: Uint8Array, right: Uint8Array) => number | Promise<number>,
+  work: SortWork, resources: SortStorage, randomSeed: number,
 ): Promise<number> {
   for (const key of keys.length ? keys : [undefined]) {
     const flags = key?.flags.size ? key.flags : globalFlags;
@@ -323,7 +317,7 @@ export async function compareLargeKeys(
       while (blank(await b.at(second))) second++;
       a = a.slice(first); b = b.slice(second);
     }
-    if (!locale && !["R", "g", "M", "V", "n", "h"].some(flag => flags.has(flag))) {
+    if (!["R", "g", "M", "V", "n", "h"].some(flag => flags.has(flag))) {
       const order = flags.has("f") || flags.has("d") || flags.has("i")
         ? await transformedCompare(a, b, flags) : await bytesCompare(a, b);
       if (order) return flags.has("r") ? -order : order;
@@ -340,7 +334,7 @@ export async function compareLargeKeys(
       else if (flags.has("M")) order = await month(a) - await month(b);
       else if (flags.has("V")) order = await versions(a, b);
       else if (flags.has("n") || flags.has("h")) order = await numericCompare(a, b, flags.has("h"));
-      else order = locale ? await locale(await a.materialize(), await b.materialize()) : await bytesCompare(a, b);
+      else order = await bytesCompare(a, b);
       if (order) return flags.has("r") ? -order : order;
     } finally { try { await second?.close(); } finally { await first.close(); } }
   }

@@ -126,3 +126,17 @@ test("tree retains version sorting and supports size sorting in the synchronous 
     }
   } finally { await fs.destroy(); }
 });
+
+test("tree sorts collected subtree sizes with --du", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/work/a", { recursive: true });
+    await mkdirFusePath(fs, "/work/z");
+    await writeFuseFile(fs, "/work/a/file", new Uint8Array(1));
+    await writeFuseFile(fs, "/work/z/file", new Uint8Array(10));
+    for (const [args, names] of [[[], ["z", "a"]], [["-r"], ["a", "z"]], [["-L1"], ["a", "z"]]] as const) {
+      const output = await run(fs, ["-Ji", "--du", "--sort=size", ...args, "/work"]);
+      assert.deepEqual(JSON.parse(output)[0].contents.map((entry: { name: string }) => entry.name), names);
+    }
+  } finally { await fs.destroy(); }
+});

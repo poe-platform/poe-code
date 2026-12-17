@@ -244,7 +244,8 @@ class Walker {
       } else {
         const field = this.args.sort === "size" ? "size" : this.args.sort === "mtime" ? "mtimeNs" : this.args.sort === "ctime" ? "ctimeNs" : undefined;
         if (field) {
-          const a = left.stat?.[field] ?? 0n, b = right.stat?.[field] ?? 0n;
+          const a = (field === "size" ? left.size : undefined) ?? left.stat?.[field] ?? 0n;
+          const b = (field === "size" ? right.size : undefined) ?? right.stat?.[field] ?? 0n;
           comparison = a < b ? -1 : a > b ? 1 : 0;
           if (field === "size") comparison = -comparison;
         }
@@ -267,7 +268,7 @@ class Walker {
       retained.push(child);
       entry.size += size;
     }
-    entry.children = retained;
+    entry.children = this.args.du && this.args.sort === "size" ? this.limitAndOrder(entry, retained) : retained;
     return entry.size;
   }
 

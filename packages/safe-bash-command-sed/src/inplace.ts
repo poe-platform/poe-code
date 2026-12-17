@@ -1,5 +1,5 @@
 import { resolveFusePath, resolveFuseParent, type FuseEntry, type FuseInode, type FuseAncestorBinding } from "@poe-code/safe-fs/core";
-import { FsError, dirname, relativePath, writeBytes, toByteSource, type ByteSource, type CommandContext } from "safe-bash-contracts";
+import { FsError, relativePath, writeBytes, toByteSource, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { bytes, virtualPath } from "safe-bash-io-engine/commands/text-programs/shared";
 import { assertPathRequirements, sedRequirements } from "safe-bash-io-engine/commands/search/requirements";
@@ -40,9 +40,6 @@ export async function prepareInPlace(context: CommandContext, files: readonly st
     if (!binding || input.attr.type !== "file") throw new FsError("ENOTSUP", { path: operand, message: "in-place editing requires regular files and directory parents" });
     if (!original.attr.revision || !input.attr.revision || input.attr.mode === undefined) throw new FsError("ENOTSUP", { path: operand, message: "in-place editing requires revision and permission metadata" });
     const path = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(original.canonicalPath.bytes());
-    if (!followSymlinks && path !== "/" + operand.split("/").filter(part => part && part !== ".").join("/")) {
-      throw new FsError("ENOTSUP", { path: operand, message: "in-place editing requires directory ancestry without symlinks or dot-dot" });
-    }
     const backupFile = followSymlinks && path !== "/" + operand.split("/").filter(part => part && part !== ".").join("/")
       ? file.startsWith("/") ? path : relativePath(context.cwd, path) : file;
     const backupPath = suffix.includes("*") ? virtualPath(context, suffix.split("*").join(backupFile)) : (followSymlinks ? path : operand) + suffix;
@@ -52,11 +49,6 @@ export async function prepareInPlace(context: CommandContext, files: readonly st
     if (suffix) {
       await assertPathRequirements(context, sedRequirements, ["backup"], [path, backupPath]);
       const destination = await resolveFuseParent(fs, backupPath, { signal: context.signal });
-      const backupDirectory = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(destination.canonicalPath.bytes());
-      if (backupDirectory !== dirname("/" + backupPath.split("/").filter(part => part && part !== ".").join("/"))) {
-        throw new FsError("ENOTSUP", { path: backupPath, message: "in-place backups require directory ancestry without symlinks or dot-dot" });
-      }
-      if (destination.ino !== binding.parent) throw new FsError("ENOTSUP", { path: backupPath, message: "in-place backups require the same directory as the input" });
       backupParent = destination.ino; backupName = destination.name; backupAncestors = [...destination.ancestors];
       try {
         const existing = await fs.lookup(backupParent, backupName, { signal: context.signal });
@@ -97,7 +89,7 @@ export async function editInPlace<Result>(context: CommandContext, target: Targe
       const replacement = await fs.publish!(target.parent, target.name, toByteSource(chunk), {
         expected: target.original.attr.revision!, ancestors: target.ancestors,
         mode: target.input.attr.mode! & 0o7777, signal: context.signal,
-        ...(suffix ? { backup: { parent: target.backupParent, name: target.backupName,
+        ...(suffix ? { backup: { rename: true, parent: target.backupParent, name: target.backupName,
           expected: target.backup?.revision ?? null, ancestors: target.backupAncestors } } : {}),
       });
       await fs.forget(replacement.ino, 1);

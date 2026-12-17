@@ -34,6 +34,10 @@ console.log(result.stdout);
 
 GNU extensions include one-record reads (`R`), first-record writes (`W`), version requirements through `v 4.9`, and multiline regex flags (`M`/`m`). The `e` command and substitution flag execute through the virtual shell and its existing capabilities and quotas. They require a host that supplies virtual command invocation.
 
-UTF-8 locales match characters; C/POSIX locales retain byte matching. In-place edits replace the named file and keep other hard links on the original content. Set finite quotas for large or untrusted programs and input.
+UTF-8 locales match characters; C/POSIX locales retain byte matching. Set finite quotas for large or untrusted programs and input.
+
+In-place edits replace the named file and keep other hard links on the original content. Backup suffixes can use `*` for the input filename, including an existing destination directory: `sed -i'backups/*' 's/draft/final/g' notes.txt`. Backups retain the original file and its hard links. Directory symlinks and `..` are resolved within the virtual filesystem; `--follow-symlinks` also follows the final input symlink.
+
+In-place editing requires a filesystem with atomic conditional publication, revision receipts, and permission metadata; unsupported backends refuse the edit without replacing the input.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

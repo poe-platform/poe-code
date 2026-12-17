@@ -67,7 +67,7 @@ test("sed backups beside nested inputs preserve permissions and replace an exist
   assert.equal(Buffer.from(await readFuseFile(fs, "/dir/f1")).toString(), "b\n");
 });
 
-for (const suffix of ["missing/*.orig", "*", "bk/*.orig"]) {
+for (const suffix of ["missing/*.orig", "*"]) {
   test(`sed refuses unsafe backup ${suffix} without editing the input`, async () => {
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/f1", Buffer.from("a\n"));

@@ -496,12 +496,12 @@
           "portable": true
         },
         "safe-bash-command-tree": {
-          "version": "0.0.32",
+          "version": "0.0.34",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.289.tgz",
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
             "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.39",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.47",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.44",
             "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.34"
           },
@@ -509,7 +509,7 @@
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.289.tgz",
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
             "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.39",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.47",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.44",
             "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.34"
           },
@@ -5179,7 +5179,7 @@
     "safe-bash-command-seq": "npm:@poe-platform/safe-bash-command-seq@0.0.19",
     "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.39",
     "safe-bash-command-apply-patch": "npm:@poe-platform/safe-bash-command-apply-patch@0.0.29",
-    "safe-bash-command-tree": "npm:@poe-platform/safe-bash-command-tree@0.0.32",
+    "safe-bash-command-tree": "npm:@poe-platform/safe-bash-command-tree@0.0.34",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.47",
     "safe-bash-command-expand": "npm:@poe-platform/safe-bash-command-expand@0.0.18",
     "safe-bash-command-numfmt": "npm:@poe-platform/safe-bash-command-numfmt@0.0.22",

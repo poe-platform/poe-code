@@ -103,6 +103,14 @@ API int bridge_zstd_train(void *dictionary,uint32_t capacity,const void *samples
  if(id){uint8_t *p=(uint8_t*)dictionary+4;for(int i=0;i<4;i++)p[i]=(uint8_t)(id>>(8*i));}
  return (int)result;
 }
+API int bridge_zstd_memory(uint32_t bytes) {
+ if(!active||!decompressing)return -1;
+ return ZSTD_isError(ZSTD_DCtx_setMaxWindowSize(dec,bytes))?-1:0;
+}
+API int bridge_zstd_parameter(int parameter,int value) {
+ if(!active||decompressing)return -1;
+ return ZSTD_isError(ZSTD_CCtx_setParameter(enc,(ZSTD_cParameter)parameter,value))?-1:0;
+}
 API int bridge_zstd_config(int check,int literals,int row,int window,uint32_t size_low,uint32_t size_high,int size_known,int hint,int no_content_size) {
  if(!active||(check!=0&&check!=1)||literals<0||literals>2||row<0||row>2||(window!=0&&(window<10||window>30))||(size_known!=0&&size_known!=1)||hint<0||(no_content_size!=0&&no_content_size!=1))return -1;
  if(decompressing)return ZSTD_isError(ZSTD_DCtx_setParameter(dec,ZSTD_d_forceIgnoreChecksum,check?ZSTD_d_validateChecksum:ZSTD_d_ignoreChecksum))?-1:0;

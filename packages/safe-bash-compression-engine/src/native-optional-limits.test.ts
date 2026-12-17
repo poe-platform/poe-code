@@ -10,6 +10,7 @@ function moduleWithRequests(requests: (number | undefined)[][]): RawCodecModule 
     memory: { buffer: new ArrayBuffer(131072) },
     bridge_create(...args) { requests.push(args); return 0; },
     bridge_create_lzma(...args) { requests.push(args); return 0; },
+    bridge_zstd_memory() { return 0; },
     bridge_zstd_config() { return 0; },
     bridge_destroy() {}, bridge_step() { return 1; },
     bridge_input() { return 0; }, bridge_output() { return 65536; },

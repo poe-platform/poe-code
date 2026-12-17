@@ -57,6 +57,8 @@ export async function createCodec(
       || !Number.isInteger(value.window) || value.window !== 0 && (value.window < 10 || value.window > 30)
       || !Number.isInteger(value.sizeHint) || value.sizeHint < 0 || value.sizeHint > 0x7fffffff
       || value.contentSize !== undefined && typeof value.contentSize !== "boolean"
+      || value.memory !== undefined && (!Number.isInteger(value.memory) || value.memory < 0 || value.memory > 0xffffffff)
+      || value.parameters !== undefined && Object.entries(value.parameters).some(([key, parameter]) => ![101, 102, 103, 104, 105, 106, 107, 161, 162, 163, 164, 402].includes(Number(key)) || !Number.isInteger(parameter) || parameter < 0 || parameter > 0x7fffffff)
       || value.streamSize !== undefined && (!Number.isSafeInteger(value.streamSize) || value.streamSize < 0)) throw new RangeError("invalid Zstandard codec parameters");
   }
   for (const memory of [options.xzDecompressMemory, options.xzCompressMemory]) {
@@ -165,6 +167,13 @@ export async function createCodec(
       if (adjusted) await options.onXzAdjust?.(adjusted);
       signal.throwIfAborted();
     }
+    if (options.format === "zstd" && options.decompress) {
+      const value = options.zstd;
+      const window = value?.parameters?.[101] || value?.window || 27;
+      if (!Number.isInteger(window) || window < 10 || window > 30) throw new PublicDiagnostic("invalid Zstandard decoder window");
+      const memory = value?.memory || 2 ** window;
+      if (module.bridge_zstd_memory?.(memory) !== 0) throw new PublicDiagnostic("invalid Zstandard decoder memory limit");
+    }
     if (options.zstd) {
       const value = options.zstd;
       const size = value.streamSize ?? 0;
@@ -178,6 +187,11 @@ export async function createCodec(
         new Uint8Array(module.memory.buffer, pointer, dictionary.length).set(dictionary);
         if (module.bridge_zstd_dictionary?.(pointer, dictionary.length, Number(options.zstd.patch === true), Number(options.zstd.noDictID === true)) !== 0) throw new PublicDiagnostic("invalid Zstandard dictionary or codec memory limit exceeded");
       } finally { module.bridge_zstd_free!(pointer); }
+    }
+    if (!options.decompress) {
+      for (const [parameter, value] of Object.entries(options.zstd?.parameters ?? {})) {
+        if (module.bridge_zstd_parameter?.(Number(parameter), value) !== 0) throw new PublicDiagnostic("invalid Zstandard compression parameter");
+      }
     }
     const inputPointer = module.bridge_input();
     const outputPointer = module.bridge_output();

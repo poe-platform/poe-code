@@ -47,5 +47,5 @@ test("XZ short memory limits share long-form validation and ordered overrides", 
   for (const value of ["", "-1", "50%", "1B", "1.5MiB", "999999999999999999999999"]) {
     assert.throws(() => parseXz("xz", ["-M", value]), value);
   }
-  assert.throws(() => parseOptions("zstd", ["-M16MiB"]));
+  assert.equal(parseOptions("zstd", ["-M16MiB"]).zstd!.memory, 16 * 1024 ** 2);
 });

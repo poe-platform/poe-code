@@ -74,6 +74,28 @@ export interface ZstdOptions {
   streamSize?: number;
   contentSize?: boolean;
   sizeHint: number;
+  memory?: number;
+  parameters?: Record<number, number>;
+}
+
+// ZSTD_cParameter values from the pinned Zstandard header.
+const zstdParameters: Readonly<Record<string, number>> = {
+  windowLog: 101, wlog: 101, hashLog: 102, hlog: 102,
+  chainLog: 103, clog: 103, searchLog: 104, slog: 104,
+  minMatch: 105, mml: 105, targetLength: 106, tlen: 106,
+  strategy: 107, strat: 107, overlapLog: 402, ovlog: 402,
+  ldmHashLog: 161, lhlog: 161, ldmMinMatch: 162, lmml: 162,
+  ldmBucketSizeLog: 163, lblog: 163, ldmHashRateLog: 164, lhrlog: 164,
+};
+
+function parseZstdSize(value: string | undefined, maximum = Number.MAX_SAFE_INTEGER): number {
+  let end = 0;
+  while (value && end < value.length && value[end]! >= "0" && value[end]! <= "9") end++;
+  const suffix = value?.slice(end) ?? "";
+  if (!end || !["", "K", "KB", "Ki", "KiB", "M", "MB", "Mi", "MiB"].includes(suffix)) throw new UsageError("invalid Zstandard size");
+  const size = Number(value!.slice(0, end)) * (suffix.startsWith("K") ? 1024 : suffix.startsWith("M") ? 1048576 : 1);
+  if (!Number.isSafeInteger(size) || size > maximum) throw new UsageError("Zstandard size exceeds the codec parameter limit");
+  return size;
 }
 
 export const formats = {
@@ -155,6 +177,20 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         else result.zstdDictID = number;
         continue;
       }
+      if (name === "zstd" && value !== undefined) {
+        for (const entry of value.split(",")) {
+          const [key, supplied, extra] = entry.split("=");
+          const parameter = zstdParameters[key!];
+          if (typeof parameter !== "number" || extra !== undefined) throw new UsageError("invalid --zstd parameter");
+          (result.zstd.parameters ??= {})[parameter] = parseZstdSize(supplied, 0x7fffffff);
+        }
+        continue;
+      }
+      if (["memory", "memlimit", "memlimit-decompress"].includes(name)) {
+        result.zstd.memory = parseZstdSize(value ?? args[++index], 0xffffffff);
+        continue;
+      }
+      if (name === "adapt" || name === "rsyncable") throw new UsageError(`--${name} requires multithreading, which is unavailable in the single-threaded Zstandard codec`);
       if (["threads", "format", "stream-size", "size-hint", "long", "auto-threads"].includes(name)) {
         const supplied = value ?? (name === "long" ? "27" : args[++index]);
         if (name === "format") {
@@ -162,17 +198,18 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         } else if (name === "auto-threads") {
           if (supplied !== "physical" && supplied !== "logical") throw new UsageError("invalid automatic thread selection");
         } else {
+          if (name === "stream-size" || name === "size-hint") {
+            const size = parseZstdSize(supplied, name === "size-hint" ? 0x7fffffff : Number.MAX_SAFE_INTEGER);
+            if (name === "stream-size") result.zstd.streamSize = size;
+            else result.zstd.sizeHint = size;
+            continue;
+          }
           if (!supplied || ![...supplied].every(character => character >= "0" && character <= "9") || !Number.isSafeInteger(Number(supplied))) throw new UsageError(`invalid --${name} value`);
           const number = Number(supplied);
           if (name === "threads" && number !== 0 && number !== 1) throw new UsageError("only --threads=0 or --threads=1 is supported by the single-threaded Zstandard codec");
           if (name === "long") {
             if (number < 10 || number > 30) throw new UsageError("long-distance matching requires a window log from 10 through 30");
             result.zstd.window = number;
-          }
-          if (name === "stream-size") result.zstd.streamSize = number;
-          if (name === "size-hint") {
-            if (number > 0x7fffffff) throw new UsageError("size hint exceeds the codec parameter limit");
-            result.zstd.sizeHint = number;
           }
         }
         continue;
@@ -190,7 +227,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         if (name === "row-match-finder" || name === "no-row-match-finder") { result.zstd.row = name === "row-match-finder" ? 1 : 2; continue; }
         if (name === "rm") { result.keep = false; continue; }
         if (name === "exclude-compressed") { result.excludeCompressed = true; continue; }
-        if (["adapt", "rsyncable", "progress"].includes(name)) throw new UsageError(`--${name} is unsupported by the bounded streaming Zstandard frontend`);
+        if (name === "progress") throw new UsageError(`--${name} is unsupported by the bounded streaming Zstandard frontend`);
       }
     }
     if (profile.format === "zstd" && (argument === "--fast" || argument.startsWith("--fast="))) {
@@ -385,6 +422,11 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
           break;
         }
         case "M": {
+          if (result.zstd) {
+            result.zstd.memory = parseZstdSize(flags.slice(offset + 1) || args[++index], 0xffffffff);
+            offset = flags.length;
+            break;
+          }
           if (profile.format !== "xz") throw new UsageError(`invalid option -- '${flag}'`);
           const memory = parseXzMemory(flags.slice(offset + 1) || args[++index]);
           result.xzCompressMemory = memory;

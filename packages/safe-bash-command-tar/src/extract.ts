@@ -215,7 +215,14 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
   let keptExisting = false;
   const matched = new Set<number>();
   const occurrences = new Map<number, number>();
-  const selectors = options.wildcards ? options.operands.map(operand => new Exclusions([operand.name], budget.limits.maxPatternSteps, true)) : [];
+  const selectionWork = { remaining: budget.limits.maxPatternSteps };
+  const selectors = options.operands.map(operand => {
+    let name = operand.name;
+    while (name.startsWith("/")) name = name.slice(1);
+    while (name.endsWith("/")) name = name.slice(0, -1);
+    while (name.startsWith("./")) name = name.slice(2);
+    return new Exclusions([{ ...operand, name }], selectionWork);
+  });
   const published = new Map<string, FuseEntry>();
   const hardlinks = new Map<string, PendingHardlink>();
   const waiting = new Map<string, Set<string>>();
@@ -356,7 +363,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       budget.totalBytes += payloadSize;
       let relative: string | undefined;
       const effectiveEntryName = options.mode === "x" && options.transforms.length ? await transformedNames.apply(entry.name) : entry.name;
-      if (options.mode === "x" && options.transforms.length && entry.linkname) entry.linkname = await transformedNames.apply(entry.linkname);
+      if (options.mode === "x" && options.transforms.length && entry.linkname) entry.linkname = await transformedNames.apply(entry.linkname, entry.type === "1" ? "h" : "s");
       if (options.mode === "x") relative = relativeName(effectiveEntryName, options.strip);
       const name = entry.name.replace(/^\/+/u, "");
       const normalizedName = name.replace(/^(?:\.\/)+/u, "");
@@ -364,14 +371,9 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       let root = resolvePath(options.cwd);
       for (let index = 0; index < options.operands.length; index++) {
         const operand = options.operands[index]!;
-        const wanted = operand.name.replace(/^\/+/u, "").replace(/\/+$/u, "");
-        const normalizedWanted = wanted.replace(/^(?:\.\/)+/u, "");
         const plainName = name.replace(/\/+$/u, "");
         const plainNormalized = normalizedName.replace(/\/+$/u, "");
-        const recursion = operand.recursion ?? options.recursion;
-        if (options.wildcards
-          ? selectors[index]!.matches(plainName) || selectors[index]!.matches(plainNormalized)
-          : plainName === wanted || (recursion && name.startsWith(`${wanted}/`)) || (normalizedWanted !== "" && (plainNormalized === normalizedWanted || (recursion && normalizedName.startsWith(`${normalizedWanted}/`))))) {
+        if (selectors[index]!.matches(plainName) || selectors[index]!.matches(plainNormalized)) {
           if (options.occurrence !== undefined) {
             const count = (occurrences.get(index) ?? 0) + 1;
             occurrences.set(index, count);
@@ -397,7 +399,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         const shown = options.showTransformedNames ? {
           ...entry,
           name: await transformedNames.apply(entry.name),
-          linkname: entry.linkname ? await transformedNames.apply(entry.linkname) : entry.linkname,
+          linkname: entry.linkname ? await transformedNames.apply(entry.linkname, entry.type === "1" ? "h" : "s") : entry.linkname,
         } : entry;
         if (options.showTransformedNames && options.strip > 0) {
           shown.name = (relativeName(shown.name, options.strip) ?? "") + (entry.name.endsWith("/") ? "/" : "");

@@ -7,7 +7,15 @@ import { collectBytes,type CommandContext } from "safe-bash-contracts";
 import { byteLength,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { checkPath,fail,operation,smallFile,text,vfsPath,type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
 
-export interface Operand { readonly name: string; readonly cwd: string; readonly excludeCount?: number; readonly recursion?: boolean }
+interface NamePattern {
+  readonly name: string;
+  readonly wildcards: boolean;
+  readonly anchored: boolean;
+  readonly ignoreCase: boolean;
+  readonly pathname: boolean;
+  readonly recursion: boolean;
+}
+export interface Operand extends NamePattern { readonly cwd: string; readonly excludeCount?: number }
 export interface TarOptions {
   mode: "c" | "t" | "x" | "r" | "u" | "d" | "delete" | "A";
   archive: string;
@@ -28,13 +36,12 @@ export interface TarOptions {
   format: "pax" | "ustar" | "gnu" | "v7";
   cwd: string;
   operands: Operand[];
-  excludes: string[];
+  excludes: NamePattern[];
   sort: "none" | "name";
   dereference: boolean;
   excludeCaches: boolean;
   excludeVcsIgnores?: boolean;
   recursion: boolean;
-  wildcards: boolean;
   occurrence?: number;
   metadata: { mtime?: number; uid?: number; gid?: number; mode?: ReturnType<typeof modeChange>; uname?: string; gname?: string; sameOwner?: boolean; numericOwner?: boolean; touch?: boolean; permissions?: boolean; fullTime?: boolean; delayDirectories?: boolean; preserveAtime?: boolean };
   overwrite: "replace" | "keep" | "skip";
@@ -72,20 +79,23 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
   let filesFrom = false;
   let stdinUsed = false;
   let filesFromBytes = 0;
-  let wildcards = false;
+  let wildcards: boolean | undefined;
+  let anchored: boolean | undefined;
+  let ignoreCase = false;
+  let pathname = false;
   let occurrence: number | undefined;
   const metadata: TarOptions["metadata"] = {};
   const operands: Operand[] = [];
-  const excludes: string[] = [];
+  const excludes: NamePattern[] = [];
   const exclude = (pattern: string) => {
     checkPath(pattern, limits);
     if (excludes.length >= limits.maxMembers) fail("exclude pattern limit exceeded");
-    excludes.push(pattern);
+    excludes.push({ name: pattern, wildcards: wildcards ?? true, anchored: anchored ?? false, ignoreCase, pathname, recursion });
   };
   const operand = (name: string) => {
     checkPath(name, limits);
     if (operands.length >= limits.maxMembers) fail("operand limit exceeded");
-    operands.push({ name, cwd, excludeCount: excludes.length, recursion });
+    operands.push({ name, cwd, excludeCount: excludes.length, recursion, wildcards: wildcards ?? false, anchored: anchored ?? true, ignoreCase, pathname });
   };
   const directory = async (name: string) => {
     checkPath(name, limits);
@@ -237,6 +247,12 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
       if (contents.includes("\0")) fail("NUL in exclusion file");
       for (const pattern of contents.split("\n")) if (pattern) exclude(pattern);
     }
+    else if (flag === "anchored") anchored = true;
+    else if (flag === "no-anchored") anchored = false;
+    else if (flag === "ignore-case") ignoreCase = true;
+    else if (flag === "no-ignore-case") ignoreCase = false;
+    else if (flag === "wildcards-match-slash") pathname = false;
+    else if (flag === "no-wildcards-match-slash") pathname = true;
     else if (flag === "wildcards") wildcards = true;
     else if (flag === "no-wildcards") wildcards = false;
     else if (flag === "occurrence") {
@@ -321,7 +337,7 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
     oneTopLevel = basename.slice(0, -suffix.length);
   }
   if (oneTopLevel !== undefined) checkPath(oneTopLevel, limits);
-  return { mode, archive, ...(oneTopLevel !== undefined ? { oneTopLevel } : {}), ...(compression ? { compression } : {}), ...(compressionLevel !== undefined ? { compressionLevel } : {}), verbose, toStdout, utc, recordSize, ignoreZeros, ignoreFailedRead, totals, quotingStyle, showTransformedNames, transforms, strip, format, cwd, operands, excludes, sort, dereference, excludeCaches, excludeVcsIgnores, recursion, wildcards, ...(occurrence !== undefined ? { occurrence } : {}), metadata, overwrite };
+  return { mode, archive, ...(oneTopLevel !== undefined ? { oneTopLevel } : {}), ...(compression ? { compression } : {}), ...(compressionLevel !== undefined ? { compressionLevel } : {}), verbose, toStdout, utc, recordSize, ignoreZeros, ignoreFailedRead, totals, quotingStyle, showTransformedNames, transforms, strip, format, cwd, operands, excludes, sort, dereference, excludeCaches, excludeVcsIgnores, recursion, ...(occurrence !== undefined ? { occurrence } : {}), metadata, overwrite };
 }
 
 function unquoteFileName(name: string): string {
@@ -351,7 +367,16 @@ function unquoteFileName(name: string): string {
 }
 
 type Token = { kind: "star" } | { kind: "any" } | { kind: "literal"; value: string }
-  | { kind: "class"; ranges: readonly [number, number][]; negative: boolean };
+  | { kind: "class"; ranges: readonly [number, number][]; classes: readonly [number, number][]; negative: boolean };
+
+// POSIX bracket classes in the command's default C locale.
+const characterClasses: Record<string, [number, number][]> = {
+  alnum: [[48, 57], [65, 90], [97, 122]], alpha: [[65, 90], [97, 122]],
+  blank: [[9, 9], [32, 32]], cntrl: [[0, 31], [127, 127]], digit: [[48, 57]],
+  graph: [[33, 126]], lower: [[97, 122]], print: [[32, 126]],
+  punct: [[33, 47], [58, 64], [91, 96], [123, 126]], space: [[9, 13], [32, 32]],
+  upper: [[65, 90]], xdigit: [[48, 57], [65, 70], [97, 102]],
+};
 
 function tokenize(pattern: string): Token[] {
   const characters = Array.from(pattern);
@@ -365,38 +390,60 @@ function tokenize(pattern: string): Token[] {
       tokens.push({ kind: "literal", value: characters[index]! });
     } else if (character === "[") {
       const ranges: [number, number][] = [];
+      const classes: [number, number][] = [];
       index++;
       const negative = characters[index] === "!" || characters[index] === "^";
       if (negative) index++;
-      while (index < characters.length && (characters[index] !== "]" || ranges.length === 0)) {
-        const first = characters[index]!;
-        if (first === "[" || first === "\\") fail("POSIX classes and escapes inside exclude brackets are unsupported");
+      while (index < characters.length && (characters[index] !== "]" || ranges.length + classes.length === 0)) {
+        if (characters[index] === "[" && characters[index + 1] === ":") {
+          const start = index + 2;
+          index = start;
+          while (index < characters.length && !(characters[index] === ":" && characters[index + 1] === "]")) index++;
+          const name = characters.slice(start, index).join("");
+          const named = Object.hasOwn(characterClasses, name) ? characterClasses[name] : undefined;
+          if (!named || index === characters.length) fail(`invalid POSIX character class: ${name}`);
+          classes.push(...named);
+          index += 2;
+          continue;
+        }
+        const readCharacter = () => {
+          if (characters[index] === "\\") index++;
+          if (index === characters.length) fail("trailing escape in exclude bracket");
+          return characters[index]!;
+        };
+        const first = readCharacter();
         let last = first;
         if (characters[index + 1] === "-" && characters[index + 2] && characters[index + 2] !== "]") {
-          last = characters[index + 2]!; index += 2;
+          index += 2; last = readCharacter();
         }
         if (first.codePointAt(0)! > last.codePointAt(0)!) fail("invalid exclude bracket range");
         ranges.push([first.codePointAt(0)!, last.codePointAt(0)!]);
         index++;
       }
       if (characters[index] !== "]") fail("unclosed exclude bracket");
-      tokens.push({ kind: "class", ranges, negative });
+      tokens.push({ kind: "class", ranges, classes, negative });
     } else tokens.push({ kind: "literal", value: character });
   }
   return tokens;
 }
 
 export class Exclusions {
-  private readonly patterns: Token[][];
+  private readonly patterns: Array<{ tokens: Token[]; flags: NamePattern }>;
   private work = 0;
-  constructor(patterns: readonly string[], readonly maxWork: number | { remaining: number } = Infinity, private readonly anchored = false, private readonly pathname = false) { this.patterns = patterns.map(pattern => tokenize(anchored ? pattern : exclusionName(pattern))); }
+  constructor(patterns: readonly (string | NamePattern)[], readonly maxWork: number | { remaining: number } = Infinity, anchored = false, pathname = false) {
+    this.patterns = patterns.map(pattern => {
+      const flags = typeof pattern === "string" ? { name: pattern, wildcards: true, anchored, pathname, ignoreCase: false, recursion: !pathname } : pattern;
+      const name = flags.anchored ? flags.name : exclusionName(flags.name);
+      return { flags, tokens: flags.wildcards ? tokenize(name) : Array.from(name, value => ({ kind: "literal", value })) };
+    });
+  }
   matches(name: string, count = this.patterns.length): boolean {
-    const characters = Array.from(this.anchored ? name : exclusionName(name));
     for (let pattern = 0; pattern < count; pattern++) {
-      const tokens = this.patterns[pattern]!;
+      const { tokens, flags } = this.patterns[pattern]!;
+      const characters = Array.from(flags.anchored ? name : exclusionName(name));
       let states = new Uint8Array(characters.length + 1);
       states[0] = 1;
-      if (!this.anchored) for (let index = 0; index < characters.length; index++) if (characters[index] === "/") states[index + 1] = 1;
+      if (!flags.anchored) for (let index = 0; index < characters.length; index++) if (characters[index] === "/") states[index + 1] = 1;
       for (const token of tokens) {
         this.work += characters.length + 1;
         if (typeof this.maxWork === "number") {
@@ -407,17 +454,18 @@ export class Exclusions {
         }
         const next = new Uint8Array(states.length);
         for (let index = 0; index < states.length; index++) {
-          if (token.kind === "star") next[index] = states[index]! || (index > 0 && (!this.pathname || characters[index - 1] !== "/") ? next[index - 1]! : 0);
+          if (token.kind === "star") next[index] = states[index]! || (index > 0 && (!flags.pathname || characters[index - 1] !== "/") ? next[index - 1]! : 0);
           else if (states[index] && index < characters.length) {
             const character = characters[index]!;
-            const matches = token.kind === "any" || (token.kind === "literal" ? token.value === character
-              : token.ranges.some(([first, last]) => character.codePointAt(0)! >= first && character.codePointAt(0)! <= last) !== token.negative);
-            if (matches && (!this.pathname || character !== "/" || token.kind === "literal")) next[index + 1] = 1;
+            const candidates = flags.ignoreCase ? [character, character.toLowerCase(), character.toUpperCase()] : [character];
+            const matches = token.kind === "any" || (token.kind === "literal" ? (flags.ignoreCase ? token.value.toLowerCase() === character.toLowerCase() : token.value === character)
+              : (token.classes.some(([first, last]) => character.codePointAt(0)! >= first && character.codePointAt(0)! <= last) || token.ranges.some(([first, last]) => candidates.some(candidate => candidate.codePointAt(0)! >= first && candidate.codePointAt(0)! <= last))) !== token.negative);
+            if (matches && (!flags.pathname || character !== "/" || token.kind === "literal")) next[index + 1] = 1;
           }
         }
         states = next;
       }
-      for (let index = 0; index < states.length; index++) if (states[index] && (index === characters.length || (!this.pathname && characters[index] === "/"))) return true;
+      for (let index = 0; index < states.length; index++) if (states[index] && (index === characters.length || (flags.recursion && characters[index] === "/"))) return true;
     }
     return false;
   }

@@ -81,11 +81,12 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
     if (stat.type === "symlink") {
       entry.linkname = await operation(context, () => readlinkFusePath(context.fs, path, { signal: context.signal }));
       sourceLink = entry.linkname;
-      if (options.transforms.length) entry.linkname = await transformedNames.apply(entry.linkname);
+      if (options.transforms.length) entry.linkname = await transformedNames.apply(entry.linkname, "s");
       checkPath(entry.linkname, budget.limits);
     }
     const archivePath = resolvePath("/", entry.name);
-    await storage.bind(archivePath, node, entry);
+    await storage.bind(archivePath, node, entry, rawName);
+    if (entry.type === "1" && options.transforms.length) entry.linkname = await transformedNames.apply(entry.linkname, "h");
     if (stat.type === "file") {
       if (!Number.isSafeInteger(entry.size) || entry.size < 0 || entry.size > budget.limits.maxEntryBytes) fail("entry byte limit exceeded");
       if (entry.size > budget.limits.maxTotalBytes - budget.totalBytes) fail("total payload byte limit exceeded");

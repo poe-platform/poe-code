@@ -155,12 +155,20 @@ Create, read or modify USTAR/PAX archives in the virtual filesystem.
       --sort=ORDER        Order directory children by name or none (default)
   -h, --dereference       Archive symbolic-link targets during creation
   -X, --exclude-from=FILE Read newline-delimited exclusion patterns
-      --wildcards         Select archive members with anchored glob patterns
+      --wildcards         Treat subsequent selection patterns as globs
       --no-wildcards      Select literal member names (default)
+      --anchored          Match subsequent patterns from the path start
+      --no-anchored       Match subsequent patterns at any path component
+      --ignore-case       Ignore case in subsequent selection patterns
+      --no-ignore-case    Match subsequent patterns case-sensitively
+      --wildcards-match-slash
+                          Allow wildcards to match / (default)
+      --no-wildcards-match-slash
+                          Keep wildcard matches within a component
       --occurrence[=NUM]  Select only occurrence NUM of each operand (default 1)
       --one-top-level[=DIR] Extract into DIR (default: archive name without suffix)
       --strip-components=NUM Remove leading components when reading archives
-      --transform=EXPR    Substitute member names (s/old/new/[gix])
+      --transform=EXPR    Substitute names (s/old/new/[gixNUMrRsShH])
       --show-transformed-names Display transformed names in archive listings
       --format=FORMAT     Create pax (default), posix or ustar archives
       --mtime=DATE        Override creation mtime (@seconds or ISO/RFC date)

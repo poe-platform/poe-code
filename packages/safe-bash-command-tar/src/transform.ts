@@ -7,6 +7,8 @@ export interface NameTransform {
   readonly pattern: Pattern;
   readonly replacement: string;
   readonly global: boolean;
+  readonly occurrence: number;
+  readonly scope: ReadonlySet<"r" | "s" | "h">;
 }
 
 export function parseTransform(source: string): NameTransform[] {
@@ -32,6 +34,9 @@ export function parseTransform(source: string): NameTransform[] {
     const patternSource = field();
     if (!patternSource) fail("empty transform pattern is unsupported");
     const replacement = field();
+    const scope = new Set<"r" | "s" | "h">(["r", "s", "h"]);
+    let occurrence = 1;
+    let numbered = false;
     let global = false;
     let ignoreCase = false;
     let extended = false;
@@ -40,16 +45,26 @@ export function parseTransform(source: string): NameTransform[] {
       if (flag === "g") global = true;
       else if (flag === "i") ignoreCase = true;
       else if (flag === "x") extended = true;
-      else fail(`unsupported transform flag: ${flag}`);
+      else if (flag === "r" || flag === "s" || flag === "h") scope.add(flag);
+      else if (flag === "R") scope.delete("r");
+      else if (flag === "S") scope.delete("s");
+      else if (flag === "H") scope.delete("h");
+      else if ("0123456789".includes(flag)) {
+        if (numbered) fail("multiple transform occurrence counts");
+        numbered = true;
+        let digits = flag;
+        while (offset < source.length && "0123456789".includes(source[offset]!)) digits += source[offset++];
+        occurrence = Number(digits);
+        if (!Number.isSafeInteger(occurrence)) fail("invalid transform occurrence count");
+      } else fail(`unsupported transform flag: ${flag}`);
     }
     const pattern = new Pattern(patternSource, extended, ignoreCase);
     for (let index = 0; index < replacement.length; index++) {
       if (replacement[index] !== "\\") continue;
       const next = replacement[++index];
-      if (next && "uUlLE".includes(next)) fail("transform replacement case conversion is unsupported");
       if (next && next >= "1" && next <= "9" && Number(next) > pattern.groupCount) fail("transform references an undefined capture group");
     }
-    transforms.push({ pattern, replacement, global });
+    transforms.push({ pattern, replacement, global, occurrence, scope });
     if (source[offset] === ";") offset++;
   }
   if (!transforms.length) fail("empty transform expression");
@@ -64,9 +79,10 @@ export class TransformedNames {
       ...(Number.isFinite(limits.maxPathBytes) ? { maxBufferBytes: limits.maxPathBytes } : {}),
     });
   }
-  async apply(name: string): Promise<string> {
+  async apply(name: string, scope: "r" | "s" | "h" = "r"): Promise<string> {
     for (const transform of this.transforms) {
-      name = (await substitute(name, transform.pattern, transform.replacement, this.budget, transform.global)).text;
+      if (!transform.scope.has(scope)) continue;
+      name = (await substitute(name, transform.pattern, transform.replacement, this.budget, transform.global, transform.occurrence)).text;
       checkPath(name, this.limits);
     }
     return name;

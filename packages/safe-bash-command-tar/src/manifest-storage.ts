@@ -24,7 +24,7 @@ export class ManifestStorage implements AsyncIterable<SourceEntry> {
     this.identities = backing ? new ArchiveMetadataMap(backing.factory, context.signal) : new Map();
     this.records = backing ? new ArchiveMetadataMap(backing.factory, context.signal) : undefined;
   }
-  async bind(path: string, node: FuseEntry, entry: Entry): Promise<void> {
+  async bind(path: string, node: FuseEntry, entry: Entry, name: string): Promise<void> {
     const old = await this.bindings.get(path);
     if (old) {
       const identity = (await this.identities.get(old.identity))!;
@@ -50,10 +50,10 @@ export class ManifestStorage implements AsyncIterable<SourceEntry> {
       entry.type = "1"; entry.linkname = first.name; entry.size = 0;
       const tail = (await this.bindings.get(identity.tail))!;
       await this.bindings.set(identity.tail, { ...tail, next: path });
-      await this.bindings.set(path, { identity: identityKey, name: entry.name, previous: identity.tail });
+      await this.bindings.set(path, { identity: identityKey, name, previous: identity.tail });
       await this.identities.set(identityKey, { head: identity.head, tail: path });
     } else {
-      await this.bindings.set(path, { identity: identityKey, name: entry.name });
+      await this.bindings.set(path, { identity: identityKey, name });
       await this.identities.set(identityKey, { head: path, tail: path });
     }
   }

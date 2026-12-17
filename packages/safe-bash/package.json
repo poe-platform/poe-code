@@ -5307,7 +5307,7 @@
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.25",
     "@poe-code/compression": "npm:@poe-platform/compression@0.0.20",
     "safe-bash-command-printf": "npm:@poe-platform/safe-bash-command-printf@0.0.28",
-    "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.36",
+    "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.38",
     "safe-bash-command-mcpfs": "npm:@poe-platform/safe-bash-command-mcpfs@0.0.19",
     "esbuild": "0.28.1",
     "miniflare": "4.20260708.1",

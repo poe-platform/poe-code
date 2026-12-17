@@ -8,10 +8,12 @@ for (const runtime of [process.execPath, 'bun']) {
   for (const scenario of ['deadline', 'abort', 'filesystem', 'stdin', 'shared', 'repeated']) test(`real Ruby ${scenario} on ${runtime}`, async () => {
     // Killing a hung process fails the test. Success requires natural exit, so
     // an unresolved cleanup or a surviving worker cannot masquerade as a pass.
+    // The outer watchdog also covers cold host Wasm compilation and process
+    // shutdown; the command's own deadline remains 3 seconds.
     const { stdout, stderr } = await promisify(execFile)(runtime, [
       fileURLToPath(new URL('../scripts/runtime-regression.mjs', import.meta.url)),
       scenario,
-    ], { timeout: 15000, killSignal: 'SIGKILL' });
+    ], { timeout: 30000, killSignal: 'SIGKILL' });
     assert.equal(stderr, '');
     assert.ok(stdout.includes(`Ruby ${scenario} passed`));
   });

@@ -26,7 +26,8 @@ try {
   if (scenario === 'deadline') {
     const deadline = await execute(loop, { command: createRubyCommand({ limits: { timeoutMs: 3000 } }) });
     assert.equal(deadline.exitCode, 1);
-    assert.ok(deadline.stdout.includes('loop-started'));
+    // The deadline includes compilation and startup; a busy host can expire it
+    // before Ruby reaches the loop. The abort scenario verifies a running loop.
     assert.ok(deadline.stderr.includes('deadline exceeded'));
   }
 

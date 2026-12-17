@@ -1,3 +1,4 @@
+import { fitFormattedText } from "./text-fitting-layout.js";
 import { paragraphPropertiesMerge } from "./text-paragraphs.js";
 import type { BinaryInput } from "./contracts.js";
 import { OfficeError } from "./errors.js";
@@ -9,7 +10,7 @@ import {
   validateTextReadingOptions,
   type ReadPresentationTextOptions
 } from "./text-reading.js";
-import { TextFrame, applyFrameFormatting, readFrameFormatting } from "./text-frames.js";
+import { applyFrameFormatting, readFrameFormatting } from "./text-frames.js";
 import { runPropertiesMerge } from "./text-runs.js";
 import { parseXmlPart, type XmlElement, type XmlPart } from "./xml.js";
 
@@ -32,13 +33,14 @@ export type ModelTextFitOptions = Omit<
   "metrics" | "fontFamily" | "maxSize" | "bold" | "italic"
 >;
 export interface FitTextFramesOptions extends TextFitOptions, ReadPresentationTextOptions {
+  readonly cell?: { readonly row: number; readonly column: number };
   readonly all?: boolean;
   readonly allowEmpty?: boolean;
 }
 function unsupported(): never {
   throw new OfficeError(
     "unsupported-edit",
-    "Text fitting requires supplied matching metrics and a supported horizontal single-column frame.",
+    "Text fitting requires supplied matching metrics and valid local frame extents.",
     "validate-intent"
   );
 }
@@ -66,7 +68,8 @@ export function validateTextFitOptions(options: FitTextFramesOptions): void {
     "select",
     "shape",
     "all",
-    "allowEmpty"
+    "allowEmpty",
+    "cell"
   ];
   if (
     Reflect.ownKeys(options).some(
@@ -77,6 +80,20 @@ export function validateTextFitOptions(options: FitTextFramesOptions): void {
     )
   )
     throw new OfficeError("invalid-value", "Invalid text fit options.", "usage");
+  if (
+    options.cell !== undefined &&
+    (!options.cell ||
+      typeof options.cell !== "object" ||
+      ![Object.prototype, null].includes(Object.getPrototypeOf(options.cell)) ||
+      Reflect.ownKeys(options.cell).some(
+        (key) =>
+          typeof key !== "string" ||
+          !["row", "column"].includes(key) ||
+          !Object.hasOwn(Object.getOwnPropertyDescriptor(options.cell, key)!, "value")
+      ) ||
+      ![options.cell.row, options.cell.column].every((n) => Number.isSafeInteger(n) && n >= 0))
+  )
+    throw new SelectionError("invalid-selection");
   if (!options.metrics) unsupported();
   for (const key of ["fontFamily", "maxSize", "minSize", "bold", "italic", "lineSpacing"] as const)
     if (options[key] === null)
@@ -121,37 +138,10 @@ export function fitFrameXml(xml: XmlPart, options: TextFitOptions, width: number
   )
     throw new OfficeError("invalid-value", "Invalid text frame extents.", "usage");
   const formatting = readFrameFormatting(xml.root);
-  if (
-    (formatting.columns ?? 1) !== 1 ||
-    ![null, "horz"].includes(formatting.verticalText) ||
-    (formatting.rotation ?? 0) !== 0
-  )
-    unsupported();
   const ns = xml.root.name.namespace.includes("purl.oclc.org")
     ? "http://purl.oclc.org/ooxml/drawingml/main"
     : "http://schemas.openxmlformats.org/drawingml/2006/main";
   const name = (localName: string) => ({ namespace: ns, localName });
-  const check = (node: XmlElement) => {
-    if (node.name.namespace !== ns) return;
-    if (["buChar", "buAutoNum", "buBlip", "tabLst"].includes(node.name.localName)) unsupported();
-    if (
-      node.attributes.some(
-        (a) =>
-          !a.name.namespace &&
-          ["marL", "marR", "indent", "lvl", "spc", "baseline"].includes(a.name.localName) &&
-          Number(a.value) !== 0
-      )
-    )
-      unsupported();
-    if (
-      node.attributes.some(
-        (a) => !a.name.namespace && a.name.localName === "cap" && a.value !== "none"
-      )
-    )
-      unsupported();
-    node.children.forEach(check);
-  };
-  xml.root.children.forEach(check);
   const margins = {
     marginLeft: options.marginLeft ?? formatting.marginLeft ?? 7.2,
     marginRight: options.marginRight ?? formatting.marginRight ?? 7.2,
@@ -170,19 +160,12 @@ export function fitFrameXml(xml: XmlPart, options: TextFitOptions, width: number
     height < margins.marginTop + margins.marginBottom
   )
     unsupported();
-  const size = bestFitText(options.metrics, new TextFrame(xml).text, {
-    family,
-    bold,
-    italic,
-    width: width - margins.marginLeft - margins.marginRight,
-    height: height - margins.marginTop - margins.marginBottom,
-    minSize: options.minSize ?? 1,
-    maxSize: options.maxSize ?? 18,
-    wrap: options.wrap ?? true,
-    lineSpacing,
-    preserveBreaks: true,
-    preserveSpaces: true
-  });
+  const size = fitFormattedText(
+    xml,
+    options.lineSpacing === undefined ? options : { ...options, lineSpacing },
+    width - margins.marginLeft - margins.marginRight,
+    height - margins.marginTop - margins.marginBottom
+  );
   if (size === null)
     throw new OfficeError(
       "unsupported-edit",
@@ -223,11 +206,11 @@ export function fitFrameXml(xml: XmlPart, options: TextFitOptions, width: number
           {
             name: name("pPr"),
             merge: paragraphPropertiesMerge(
-              {
-                lineSpacing: { unit: "multiple", value: lineSpacing },
-                spaceBefore: 0,
-                spaceAfter: 0
-              },
+              options.lineSpacing === undefined
+                ? {}
+                : {
+                    lineSpacing: { unit: "multiple", value: lineSpacing }
+                  },
               ns
             )
           },
@@ -281,11 +264,16 @@ export async function fitTextFrames(
       if (error instanceof SelectionError && error.code === "missing-selection") return [];
       throw error;
     })
-  ).filter((b) => b.segment.cell === undefined);
+  ).filter(
+    (b) =>
+      options.cell === undefined ||
+      (b.segment.cell?.row === options.cell.row && b.segment.cell.column === options.cell.column)
+  );
   if (!bodies.length && !options.allowEmpty) throw new SelectionError("missing-selection");
   if (bodies.length > 1 && !options.all) throw new SelectionError("ambiguous-selection");
   const documents = new Map<string, XmlPart>();
   const sizes: number[] = [];
+  const locations = [];
   for (const body of bodies) {
     context.signal?.throwIfAborted();
     const path: number[] = [];
@@ -301,51 +289,139 @@ export async function fitTextFrames(
     if (!locate(body.document.root)) unsupported();
     const parentPath = path.slice(0, -1);
     const parent = parentPath.reduce((n, i) => n.children[i]!, body.document.root);
-    const shapeNs = parent.name.namespace;
-    const props = parent.children.find(
-      (n) => n.name.namespace === shapeNs && n.name.localName === "spPr"
-    );
-    const transform = props?.children.find(
-      (n) =>
-        n.name.localName === "xfrm" &&
-        n.name.namespace ===
-          (shapeNs.includes("purl.oclc.org")
-            ? "http://purl.oclc.org/ooxml/drawingml/main"
-            : "http://schemas.openxmlformats.org/drawingml/2006/main")
-    );
-    const extent = transform?.children.find(
-      (n) => n.name.namespace === transform.name.namespace && n.name.localName === "ext"
-    );
-    if (!extent) unsupported();
-    const dimension = (key: string) => {
-      const raw = extent.attributes.find(
-        (a) => !a.name.namespace && a.name.localName === key
-      )?.value;
+    const attribute = (node: XmlElement | undefined, key: string) =>
+      node?.attributes.find((a) => !a.name.namespace && a.name.localName === key)?.value;
+    const child = (node: XmlElement | undefined, key: string) =>
+      node?.children.find(
+        (n) => n.name.namespace === node.name.namespace && n.name.localName === key
+      );
+    const dimension = (node: XmlElement | undefined, key: string) => {
+      const raw = attribute(node, key);
       if (!raw || [...raw].some((c) => c < "0" || c > "9") || !Number.isSafeInteger(Number(raw)))
         unsupported();
       return Number(raw) / 12700;
     };
+    let width: number, height: number;
+    let fitOptions: TextFitOptions = options;
+    if (body.segment.cell) {
+      const { row, column } = body.segment.cell;
+      if (
+        ["hMerge", "vMerge"].some((key) => ["1", "true"].includes(attribute(parent, key) ?? ""))
+      ) {
+        if (options.cell) throw new SelectionError("invalid-selection");
+        continue;
+      }
+      const table = path.slice(0, -3).reduce((n, i) => n.children[i]!, body.document.root);
+      const rows = table.children.filter(
+        (n) => n.name.namespace === table.name.namespace && n.name.localName === "tr"
+      );
+      const grid =
+        child(table, "tblGrid")?.children.filter(
+          (n) => n.name.namespace === table.name.namespace && n.name.localName === "gridCol"
+        ) ?? [];
+      const span = (key: string, remaining: number) => {
+        const raw = attribute(parent, key) ?? "1";
+        const n = Number(raw);
+        if (
+          ![...raw].every((c) => c >= "0" && c <= "9") ||
+          !Number.isSafeInteger(n) ||
+          n < 1 ||
+          n > remaining
+        )
+          unsupported();
+        return n;
+      };
+      width = grid
+        .slice(column, column + span("gridSpan", grid.length - column))
+        .reduce((sum, n) => sum + dimension(n, "w"), 0);
+      height = rows
+        .slice(row, row + span("rowSpan", rows.length - row))
+        .reduce((sum, n) => sum + dimension(n, "h"), 0);
+      const props = child(parent, "tcPr");
+      fitOptions = { ...options };
+      for (const [key, xmlKey, fallback] of [
+        ["marginLeft", "marL", 7.2],
+        ["marginRight", "marR", 7.2],
+        ["marginTop", "marT", 3.6],
+        ["marginBottom", "marB", 3.6]
+      ] as const) {
+        fitOptions = {
+          ...fitOptions,
+          [key]:
+            options[key] ??
+            (attribute(props, xmlKey) === undefined ? fallback : dimension(props, xmlKey))
+        };
+      }
+    } else {
+      const shapeNs = parent.name.namespace;
+      const props = child(parent, "spPr");
+      const transform = props?.children.find(
+        (n) =>
+          n.name.localName === "xfrm" &&
+          n.name.namespace ===
+            (shapeNs.includes("purl.oclc.org")
+              ? "http://purl.oclc.org/ooxml/drawingml/main"
+              : "http://schemas.openxmlformats.org/drawingml/2006/main")
+      );
+      const extent = child(transform, "ext");
+      width = dimension(extent, "cx");
+      height = dimension(extent, "cy");
+    }
     let document = documents.get(body.part) ?? body.document;
     const node = path.reduce((n, i) => n.children[i]!, document.root);
     const standalone = parseXmlPart(
       new TextEncoder().encode(document.markup(node, true)),
       context.xmlLimits
     );
-    const fitted = fitFrameXml(standalone, options, dimension("cx"), dimension("cy"));
+    const fitted = fitFrameXml(standalone, fitOptions, width, height);
     document = document.spliceChildren(
       parentPath.reduce((n, i) => n.children[i]!, document.root),
       path.at(-1)!,
       1,
       [new TextDecoder().decode(fitted.xml.bytes())]
     );
+    if (body.segment.cell) {
+      const cell = parentPath.reduce((n, i) => n.children[i]!, document.root);
+      const attributes = (
+        [
+          ["marginLeft", "marL"],
+          ["marginRight", "marR"],
+          ["marginTop", "marT"],
+          ["marginBottom", "marB"]
+        ] as const
+      ).flatMap(([key, localName]) =>
+        options[key] === undefined
+          ? []
+          : [
+              {
+                namespace: "",
+                localName,
+                value: String(Math.round(options[key]! * 12700))
+              }
+            ]
+      );
+      if (attributes.length)
+        document = document.merge(cell, {
+          children: {
+            sequence: ["txBody", "tcPr"].map((localName) => ({
+              namespace: cell.name.namespace,
+              localName
+            })),
+            upsert: [
+              { name: { namespace: cell.name.namespace, localName: "tcPr" }, merge: { attributes } }
+            ]
+          }
+        });
+    }
     documents.set(body.part, document);
     sizes.push(fitted.size);
+    locations.push(body.segment.location);
   }
   for (const [part, document] of documents) state.save(part, document);
   return {
     bytes: bodies.length ? (await state.finish(state.main, [])).bytes : state.source,
-    affected: bodies.length,
-    locations: bodies.map((b) => b.segment.location),
+    affected: sizes.length,
+    locations,
     sizes
   };
 }

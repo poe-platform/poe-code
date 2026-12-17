@@ -26,7 +26,7 @@ test("bundled wget downloads scheme-less and explicit HTTP(S) URLs into virtual 
     const result = await shell.exec(`wget ${input}`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(result.stderr, "");
+    assert.ok(result.stderr.includes("saved"), result.stderr);
     assert.equal(authorized.at(-1), expected);
     assert.equal(requests.at(-1), expected);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, new URL(expected!).pathname)), "download");

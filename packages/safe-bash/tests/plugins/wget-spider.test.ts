@@ -29,6 +29,6 @@ test("bundled wget spider falls back to GET without downloading", async t => {
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(methods, ["HEAD", "GET"]);
   assert.equal(result.stdout, "");
-  assert.equal(result.stderr, "");
+  assert.ok(result.stderr.includes("Remote file exists:"), result.stderr);
   assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

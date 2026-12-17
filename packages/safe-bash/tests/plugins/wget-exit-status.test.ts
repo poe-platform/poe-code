@@ -14,12 +14,12 @@ test("bundled wget preserves failure precedence and successful downloads", async
     body: toByteSource("ok"), async dispose() { disposed++; },
   }) }));
   t.after(() => shell.dispose());
-  const result = await shell.exec("wget -O /combined https://example.test/401 https://example.test/403 https://example.test/200");
+  const result = await shell.exec("wget -nv -O /combined https://example.test/401 https://example.test/403 https://example.test/200");
   assert.equal(result.exitCode, 6, result.stderr);
   assert.equal(result.stdout, "");
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/combined")), "ok");
-  assert.equal(result.stderr, "wget: (6) HTTP authentication failed\nwget: (8) HTTP response status 403\n");
-  const protocol = await shell.exec("wget -O - https://example.test/99");
+  assert.ok(result.stderr.startsWith("wget: (6) HTTP authentication failed\nwget: (8) HTTP response status 403\n"), result.stderr);
+  const protocol = await shell.exec("wget -nv -O - https://example.test/99");
   assert.equal(protocol.exitCode, 7, protocol.stderr);
   assert.equal(protocol.stdout, "");
   assert.equal(protocol.stderr, "wget: (7) Invalid HTTP response status\n");

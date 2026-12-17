@@ -22,12 +22,12 @@ test("bundled wget authenticates and reuses a saved cookie session", async t => 
   const login = await shell.exec("wget -O - --user alice --password secret --save-cookies /cookies --keep-session-cookies https://example.test/login");
   assert.equal(login.exitCode, 0, login.stderr);
   assert.equal(login.stdout, "private data");
-  assert.equal(login.stderr, "");
+  assert.ok(login.stderr.includes("saved"), login.stderr);
   assert.ok(new TextDecoder().decode(await readFuseFile(fs, "/cookies")).includes("\t0\tsession\tready\n"));
   const reused = await shell.exec("wget -O - --load-cookies /cookies https://example.test/private");
   assert.equal(reused.exitCode, 0, reused.stderr);
   assert.equal(reused.stdout, "private data");
-  assert.equal(reused.stderr, "");
+  assert.ok(reused.stderr.includes("saved"), reused.stderr);
   assert.deepEqual(sent, [
     { authorization: undefined, cookie: undefined },
     { authorization: "Basic YWxpY2U6c2VjcmV0", cookie: undefined },

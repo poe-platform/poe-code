@@ -18,7 +18,7 @@ test("bundled wget stops after 20 default attempts", async t => {
     },
   }));
   t.after(() => shell.dispose());
-  const pending = shell.exec("wget -O - https://example.test/file").finally(() => { settled = true; });
+  const pending = shell.exec("wget -nv -O - https://example.test/file").finally(() => { settled = true; });
   for (let turn = 0; turn < 200 && !settled; turn++) {
     await setImmediate();
     t.mock.timers.tick(600_000);

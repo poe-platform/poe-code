@@ -194,15 +194,15 @@ export function command(name: string, limits: StreamFormatLimits, run: (session:
   } };
 }
 
-export async function* records(source: ByteSource, session: Session, onChunkEnd?: () => Promise<void>): AsyncGenerator<{ bytes: Uint8Array; terminated: boolean }> {
+export async function* records(source: ByteSource, session: Session, onChunkEnd?: () => Promise<void>, delimiter = 10): AsyncGenerator<{ bytes: Uint8Array; terminated: boolean }> {
   let buffer = new Uint8Array(Math.min(1024, session.limits.maxRecordBytes));
   let size = 0;
   for await (const chunk of source) {
     let start = 0;
     while (start < chunk.length) {
-      const nl = chunk.indexOf(10, start);
-      if (nl >= 0) {
-        const segLen = nl - start;
+      const end = chunk.indexOf(delimiter, start);
+      if (end >= 0) {
+        const segLen = end - start;
         if (size + segLen > session.limits.maxRecordBytes) {
           const allowed = Math.max(0, session.limits.maxRecordBytes - size);
           const s = session.step(allowed + 1);
@@ -212,15 +212,15 @@ export async function* records(source: ByteSource, session: Session, onChunkEnd?
         const s = session.step(segLen + 1);
         if (s) await s;
         if (size === 0) {
-          yield { bytes: chunk.slice(start, nl), terminated: true };
+          yield { bytes: chunk.slice(start, end), terminated: true };
         } else {
           const out = new Uint8Array(size + segLen);
           out.set(buffer.subarray(0, size), 0);
-          out.set(chunk.subarray(start, nl), size);
+          out.set(chunk.subarray(start, end), size);
           size = 0;
           yield { bytes: out, terminated: true };
         }
-        start = nl + 1;
+        start = end + 1;
       } else {
         const segLen = chunk.length - start;
         if (size + segLen > session.limits.maxRecordBytes) {

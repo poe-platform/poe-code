@@ -5,6 +5,7 @@ export interface WhichLimits {
   readonly maxPathComponents: number;
   readonly maxPathBytes: number;
   readonly maxProbes: number;
+  readonly maxInputBytes: number;
   readonly maxOutputBytes: number;
 }
 
@@ -20,6 +21,7 @@ const DEFAULT_LIMITS: WhichLimits = Object.freeze({
   maxPathComponents: Infinity,
   maxPathBytes: Infinity,
   maxProbes: Infinity,
+  maxInputBytes: Infinity,
   maxOutputBytes: Infinity,
 });
 

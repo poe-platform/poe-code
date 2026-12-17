@@ -12,6 +12,7 @@ const unlimited: WhichLimits = {
   maxPathComponents: Infinity,
   maxPathBytes: Infinity,
   maxProbes: Infinity,
+  maxInputBytes: Infinity,
   maxOutputBytes: Infinity,
 };
 

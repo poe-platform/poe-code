@@ -6,7 +6,8 @@ import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { calcOdsFormat } from "./ods-formulas.js";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 import type { ByteSink } from "safe-bash-contracts/io";
-import { calcFormulas, starCalcCsvOptions, starCalcCsvEncoder, standardCsvFormatting, displayedCsvFormatting } from "./spreadsheet.js";
+import { calcFormulas, standardCsvFormatting, displayedCsvFormatting } from "./spreadsheet.js";
+import { starCalcCsvOptions, starCalcCsvEncoder } from "./starcalc-csv.js";
 import { calcTextGeneralNumber } from "./xlsx-dates.js";
 
 /** Route each worksheet's CSV stream to its own output without buffering cells. */

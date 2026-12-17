@@ -99,7 +99,8 @@ import { parseMarkdownTableRows } from "./text-table.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { createMemoryFuseFileSystem, resolvePath } from "@poe-code/safe-fs/core";
 import { convertCsvSheets } from "./csv-sheets.js";
-import { convertSpreadsheet, starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
+import { convertSpreadsheet } from "./spreadsheet.js";
+import { starCalcCsvOptions, starCalcCsvEncoder } from "./starcalc-csv.js";
 import { PdfDocument, rgb, dictSet, cosArray, cosNumber, cosDict, cosString, cosHexString, encodeWinAnsiBytes, encodeWinAnsiChar, decodeFlate, type PdfPage, type PdfContentNode, type PdfFontHandle, type PdfRgbColor } from "@poe-code/pdf-ast";
 
 export * from "./command.js";

@@ -1,4 +1,4 @@
-import { escapeHtmlText } from "./html.js";
+import { escapeHtmlText } from "./html-escape.js";
 import { readXlsxIndexedColor, tint } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
 
 export function xlsxHtmlFontColor(rgb: string | undefined, indexed: string | undefined, theme: string | undefined, amount: string | undefined, colors: readonly string[], palette: readonly (string | undefined)[]): string | undefined {

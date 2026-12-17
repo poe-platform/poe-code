@@ -3,7 +3,7 @@ import { xlsxHtmlMerge, xlsxHtmlMergeRows } from "./xlsx-html-merges.js";
 import { xlsxHtmlFont, xlsxHtmlFontColor, xlsxHtmlCell, xlsxHtmlFill, xlsxHtmlAlignment, xlsxHtmlBorder } from "./xlsx-html-font.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { resolvePath } from "@poe-code/safe-fs/core";
-import { escapeHtmlText } from "./html.js";
+import { escapeHtmlText } from "./html-escape.js";
 import { themeColors } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
 import { formatA1 } from "@poe-code/spreadsheet-engine";
 

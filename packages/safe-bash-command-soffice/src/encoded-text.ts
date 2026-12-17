@@ -1,4 +1,4 @@
-import { starCalcCsvEncoder } from "./spreadsheet.js";
+import { starCalcCsvEncoder } from "./starcalc-csv.js";
 
 export function encodedText(bytes: Uint8Array, options: string | undefined): Uint8Array {
   const [charset = "UTF8", newline = "LF"] = options?.split(",") ?? [];

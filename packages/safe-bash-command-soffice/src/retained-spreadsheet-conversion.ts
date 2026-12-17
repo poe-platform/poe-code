@@ -1,22 +1,16 @@
-import { xlsxHtmlColumns, type XlsxHtmlColumns } from "./xlsx-html-columns.js";
-import { xlsxHtmlMergeRows } from "./xlsx-html-merges.js";
-import { xlsxHtmlCell } from "./xlsx-html-font.js";
-import { xlsxHtmlIndex } from "./xlsx-sheets.js";
-import { starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
-import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
+import type { XlsxHtmlColumns } from "./xlsx-html-columns.js";
+import { starCalcCsvOptions, starCalcCsvEncoder } from "./starcalc-csv.js";
 import { formatA1, type Cell, type Range } from "@poe-code/spreadsheet-engine";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { PagedStorage, IntegerTable } from "@poe-code/safe-fs/storage";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainTextTable } from "./retained-text-table.js";
 import { retainCsv } from "./retained-csv.js";
-import { retainXlsxText } from "./retained-xlsx.js";
-import { retainTextPdf } from "./retained-pdf.js";
 import { retainOfficeXml } from "./retained-docx.js";
 import { docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
 import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "./xlsx-parts.js";
 import { xlsxDateSerial } from "./xlsx-dates.js";
-import { escapeHtmlText } from "./html.js";
+import { escapeHtmlText } from "./html-escape.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** Keep spreadsheet structure and all encoded output in the caller's backing. */
@@ -35,7 +29,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
   const sheetNames = input === "xlsx" && (format === "html" || format === "pdf") ? [] as string[] : undefined;
   if (input === "text" || input === "markdown") await retainTextTable(storage, source, blocks, signal, input === "markdown");
   else if (input === "csv") hasFormulas = await retainCsv(storage, source, blocks, signal);
-  else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html" || format === "pdf", format === "csv" && exportFormulas, sheetNames, format === "csv", htmlLinks, htmlFonts, htmlHiddenRows, htmlMerges, htmlRowHeights, htmlColumns);
+  else await (await import("./retained-xlsx.js")).retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html" || format === "pdf", format === "csv" && exportFormulas, sheetNames, format === "csv", htmlLinks, htmlFonts, htmlHiddenRows, htmlMerges, htmlRowHeights, htmlColumns);
   const snapshot = blocks.snapshot();
   let table = (await blocks.table(snapshot, 0))!;
   const escapeXml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -48,6 +42,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
   }
   let formulas: Map<string, string> | undefined;
   if (input === "csv" && format === "xlsx" && hasFormulas) {
+    const { csvFormulaCell, calculateCsvFormulas } = await import("./csv-formulas.js");
     const cells: Cell[] = [];
     for (let row = 0; row < table.rows; row++) {
       const count = await table.cells(row);
@@ -63,10 +58,11 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
     formulas = step.value;
   }
   async function* markup(): AsyncGenerator<string> {
+    const htmlCell = format === "html" ? (await import("./xlsx-html-font.js")).xlsxHtmlCell : undefined;
     if (format === "html") yield `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
     else if (format === "docx") yield docxDocumentPrefix + "<w:tbl>";
     else if (format === "xlsx") yield xlsxDocumentPrefix;
-    if (format === "html" && sheetNames) yield* xlsxHtmlIndex(sheetNames);
+    if (format === "html" && sheetNames) yield* (await import("./xlsx-sheets.js")).xlsxHtmlIndex(sheetNames);
     for (let index = 0; index < (format === "html" ? sheetNames?.length ?? 1 : 1); index++) {
       table = (await blocks.table(snapshot, index * 2))!;
       if (format === "html") {
@@ -75,14 +71,15 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
         if (htmlColumns?.[index]) {
           let columns = table.rows ? table.columns : 0;
           for (const range of htmlMerges?.[index] ?? []) columns = Math.max(columns, range.endColumn + 1);
-          yield* xlsxHtmlColumns(htmlColumns[index]!, columns, signal);
+          yield* (await import("./xlsx-html-columns.js")).xlsxHtmlColumns(htmlColumns[index]!, columns, signal);
         }
       }
       const hidden: number[] = [];
       if (htmlMerges?.[index]?.length && htmlHiddenRows?.[index])
         for await (const [row] of htmlHiddenRows[index]!.entries()) { signal.throwIfAborted(); hidden.push(Number(row)); }
-      const merges = xlsxHtmlMergeRows(htmlMerges?.[index] ?? [], hidden, signal);
-      for (let row = 0; row < Math.max(table.rows, merges.rows); row++) {
+      const merges = htmlMerges?.[index]?.length
+        ? (await import("./xlsx-html-merges.js")).xlsxHtmlMergeRows(htmlMerges[index]!, hidden, signal) : undefined;
+      for (let row = 0; row < Math.max(table.rows, merges?.rows ?? 0); row++) {
         signal.throwIfAborted();
         if (await htmlHiddenRows?.[index]?.get(BigInt(row))) continue;
         if (format === "html") {
@@ -93,7 +90,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
         else if (format === "xlsx") yield `<row r="${row + 1}">`;
         else if (row) yield "\n";
         const cells = row < table.rows ? await table.cells(row) : 0;
-        const spans = merges.at(row);
+        const spans = merges?.at(row) ?? [];
         const columns = Math.max(cells, (spans.at(-1)?.endColumn ?? -1) + 1);
         let spanIndex = 0;
         for (let cell = 0; cell < columns; cell++) {
@@ -138,7 +135,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
                 const size = Number(await font.borderText.get((borderId - 1n) * 2n + 1n) ?? 0n);
                 if (size) borders = new TextDecoder().decode(await storage.read(position, size));
               }
-              yield xlsxHtmlCell(properties, span ? span.endColumn - cell + 1 : 1, span?.rowspan, family, borders);
+              yield htmlCell!(properties, span ? span.endColumn - cell + 1 : 1, span?.rowspan, family, borders);
               if (href !== undefined) yield `<a href="${escapeHtmlText(href)}">`;
             }
             else if (format === "docx") yield "<w:tc><w:p><w:r><w:t>";
@@ -193,7 +190,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
       for (let offset = 0; offset < bytes.length; offset += 16384) { signal.throwIfAborted(); yield bytes.subarray(offset, offset + 16384); }
     }
   }
-  const archive = format === "pdf" ? await retainTextPdf(storage, blocks, snapshot, title, context, filter)
+  const archive = format === "pdf" ? await (await import("./retained-pdf.js")).retainTextPdf(storage, blocks, snapshot, title, context, filter)
     : format === "docx" ? await retainOfficeXml(storage, chunks(), signal)
     : format === "xlsx" ? await retainOfficeXml(storage, chunks(), signal, { metadata: xlsxMetadata(sheetName), documentPath: "xl/worksheets/sheet1.xml" }) : undefined;
   const output = archive ? () => archive.read() : chunks;

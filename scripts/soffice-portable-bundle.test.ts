@@ -38,3 +38,52 @@ it("loads only selected font tables when the built package runs in Bun", async (
     assert.strictEqual(fontTables.pptxCarlitoFontData, fontTables.pptxCarlitoFontData);
   `], {cwd: new URL("../packages/safe-bash-command-soffice", import.meta.url), timeout: 30000});
 });
+
+it("keeps PDF, HTML and CSV formula modules unloaded until spreadsheet output needs them", async () => {
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  await promisify(execFile)("bun", ["--smol", "--eval", `
+    const assert = require('node:assert/strict');
+    const { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } = await import('@poe-code/safe-fs/core');
+    const { createCommandArguments } = await import('safe-bash-contracts/command');
+    const { createSofficeCommand } = await import('./dist/command.js');
+    const fs = createMemoryFuseFileSystem();
+    const encode = text => new TextEncoder().encode(text);
+    const loaded = name => Object.keys(require.cache).some(file => file === process.cwd() + '/dist/' + name + '.js');
+    const unused = () => {
+      for (const name of ['retained-pdf', 'calc-pdf', 'html', 'spreadsheet', 'xlsx-sheets', 'csv-formulas'])
+        assert.equal(loaded(name), false, name + ' loaded before it was needed');
+    };
+    const convert = async (path, format) => {
+      let stderr = '';
+      const result = await createSofficeCommand().execute({
+        command: 'soffice', cwd: '/', env: {}, fs,
+        ...createCommandArguments(['--convert-to', format, path]),
+        signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
+        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      });
+      assert.equal(result.exitCode, 0, stderr);
+    };
+    try {
+      await writeFuseFile(fs, '/input.csv', encode('Label,Value\\nA & B,42\\n'));
+      await convert('/input.csv', 'xlsx');
+      unused();
+      await convert('/input.xlsx', 'csv');
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/input.csv')), 'Label,Value\\nA & B,42\\n');
+      unused();
+      await convert('/input.xlsx', 'html');
+      assert.ok(loaded('xlsx-sheets'));
+      assert.equal(loaded('retained-pdf'), false);
+      assert.equal(loaded('html'), false);
+      assert.equal(loaded('csv-formulas'), false);
+      assert.ok(new TextDecoder().decode(await readFuseFile(fs, '/input.html')).includes('A &amp; B'));
+      await writeFuseFile(fs, '/formula.csv', encode('=1+2\\n'));
+      await convert('/formula.csv', 'xlsx');
+      assert.ok(loaded('csv-formulas'));
+      assert.equal(loaded('retained-pdf'), false);
+      await convert('/input.csv', 'pdf');
+      assert.ok(loaded('retained-pdf'));
+      assert.ok((await readFuseFile(fs, '/input.pdf')).length > 0);
+    } finally { await fs.destroy(); }
+  `], {cwd: new URL("../packages/safe-bash-command-soffice", import.meta.url), timeout: 30000});
+});

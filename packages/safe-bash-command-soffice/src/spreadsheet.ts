@@ -12,7 +12,7 @@ import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recal
 import { createFormattingCapability, type FormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { fixedNumber } from "@poe-code/spreadsheet-engine/formatting/number-format";
 import { xlsxDisplayText, calcTextGeneralNumber, calcDateDisplay } from "./xlsx-dates.js";
-import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
+import { starCalcCsvOptions, starCalcCsvEncoder } from "./starcalc-csv.js";
 import { createEngine, type WorkingFiles } from "safe-bash-command-ssconvert/core";
 import { SsconvertError, resolveName, type Diagnostic, type Input, type Destination } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
@@ -197,44 +197,6 @@ export const displayedCsvFormatting: FormattingCapability = {
     return xlsxFormatting.format(value, pattern, context, { ...options, unicodeMinus: false, displayLayout: false });
   }
 };
-
-export function starCalcCsvOptions(filterOptions?: string): { separator: string; quote: string; quoteAll: boolean; exportFormulas: boolean; saveAsShown: boolean; charset: string; sheet: number } {
-  const parts = filterOptions?.split(",") ?? [];
-  const separator = Number.parseInt(parts[0] ?? "44", 10);
-  const quote = Number.parseInt(parts[1] ?? "34", 10);
-  return {
-    separator: Number.isFinite(separator) && separator > 0 ? String.fromCharCode(separator) : ",",
-    quote: Number.isFinite(quote) && quote > 0 ? String.fromCharCode(quote) : '"',
-    quoteAll: parts.length === 4 || parts[6] === "true",
-    saveAsShown: !!filterOptions && parts[8] !== "false",
-    sheet: Number.isSafeInteger(Number(parts[11])) && Number(parts[11]) >= -1 ? Number(parts[11]) : 0,
-    charset: parts[2] || "76",
-    exportFormulas: parts[9] === "true"
-  };
-}
-
-/** One encoder per CSV output, including its optional initial UTF-16 signature. */
-export function starCalcCsvEncoder(charset: string): { encode(text: string): Uint8Array } {
-  if (charset === "65535") {
-    let first = true;
-    return { encode(text) {
-      const offset = first ? 2 : 0;
-      first = false;
-      const bytes = new Uint8Array(offset + text.length * 2), view = new DataView(bytes.buffer);
-      if (offset) view.setUint16(0, 0xfeff, true);
-      for (let i = 0; i < text.length; i++) view.setUint16(offset + i * 2, text.charCodeAt(i), true);
-      return bytes;
-    } };
-  }
-  if (charset === "1" || charset === "12") {
-    const mapping = new Map<string, number>(), table = singleByteTables[charset === "12" ? "iso-8859-1" : "windows-1252"]!;
-    for (let byte = 0; byte < 256; byte++) {
-      if (table[byte] !== "\uffff") mapping.set(table[byte]!, byte);
-    }
-    return { encode: text => Uint8Array.from(text, character => mapping.get(character) ?? 63) };
-  }
-  return new TextEncoder();
-}
 
 export async function convertSpreadsheet(
   bytes: Uint8Array,

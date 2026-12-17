@@ -61,7 +61,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
       const path = resolvePath(cwd, outdir, `${stem}.${format}`);
       let output = source;
       const filterOptions = nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1);
-      if (format === "csv" && (await import("./spreadsheet.js")).starCalcCsvOptions(filterOptions).sheet !== 0 && [".xlsx", ".ods"].some(extension => input.toLowerCase().endsWith(extension))) {
+      if (format === "csv" && (await import("./starcalc-csv.js")).starCalcCsvOptions(filterOptions).sheet !== 0 && [".xlsx", ".ods"].some(extension => input.toLowerCase().endsWith(extension))) {
         const outputs: { name: string; snapshot: SofficeSnapshot }[] = [];
         try {
           await (await import("./csv-sheets.js")).convertCsvSheets({ kind: "range", filename: input, source: { size: source.size,

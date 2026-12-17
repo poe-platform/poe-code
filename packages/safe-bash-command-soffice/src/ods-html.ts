@@ -7,7 +7,7 @@ import type { Codec } from "@poe-code/spreadsheet-engine/codecs/types";
 import { odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { calcCharts } from "./calc-charts.js";
 import { calcShapes } from "./calc-shapes.js";
-import { escapeHtmlText } from "./html.js";
+import { escapeHtmlText } from "./html-escape.js";
 
 /** Render the used grid from A1; the ODS reader keeps repeated trailing blanks sparse. */
 export const odsHtml: Codec = {

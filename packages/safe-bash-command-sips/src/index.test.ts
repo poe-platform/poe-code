@@ -412,7 +412,7 @@ describe("safe-bash-command-sips (sips & identify)", () => {
     }
   });
 
-  it("supports sips --verify, -d/--deleteProperty, --deleteColorManagementProperties, -m/--matchTo, and identify %B/%b/%C", async () => {
+  it("supports sips -d/--deleteProperty and identify %B/%b/%C", async () => {
     const png = await sharp({
       create: { width: 8, height: 8, channels: 3, background: "red" }
     })
@@ -420,34 +420,19 @@ describe("safe-bash-command-sips (sips & identify)", () => {
       .toBuffer();
     const files = new Map<string, Uint8Array>([["/in.png", png]]);
 
-    const verifyRes = await runSipsCli(["--verify", "/in.png"], files);
-    expect(verifyRes.exitCode).toBe(0);
-    expect(verifyRes.stdout.trim()).toBe("/in.png");
-
-    const delPropRes = await runSipsCli(["-d", "profile", "/in.png", "-o", "/out_del.png"], files);
+    const setPropRes = await runSipsCli(["-s", "description", "Sample image", "/in.png"], files);
+    expect(setPropRes.exitCode).toBe(0);
+    const delPropRes = await runSipsCli(["-d", "description", "/in.png", "-o", "/out_del.png"], files);
     expect(delPropRes.exitCode).toBe(0);
-    expect(files.has("/out_del.png")).toBe(true);
+    const queryRes = await runSipsCli(["-g", "description", "/out_del.png"], files);
+    expect(queryRes.stdout).toBe("/out_del.png\n  description: <nil>\n");
 
-    const delCmRes = await runSipsCli(
-      ["--deleteColorManagementProperties", "/in.png", "-o", "/out_cm.png"],
-      files
-    );
-    expect(delCmRes.exitCode).toBe(0);
-    expect(files.has("/out_cm.png")).toBe(true);
-
-    const matchRes = await runSipsCli(
-      ["-m", "/System/Library/ColorSync/Profiles/sRGB Profile.icc", "/in.png", "-o", "/out_m.png"],
-      files
-    );
-    expect(matchRes.exitCode).toBe(0);
-    expect(files.has("/out_m.png")).toBe(true);
-
-    const idRes = await runIdentifyCli(["-format", "%B|%b|%C", "/in.png"], files);
+    const idRes = await runIdentifyCli(["-format", "%B|%b|%C", "/in.png"], new Map([["/in.png", png]]));
     expect(idRes.exitCode).toBe(0);
     expect(idRes.stdout).toBe(`${png.byteLength}|${png.byteLength}B|Zip`);
   });
 
-  it("supports sips --oneLine, --formats, -x/--extractProfile, --embedProfileIfNone, -s metadata mutation, and identify %P/%W/%H/%U/%[fx:w*h]", async () => {
+  it("supports sips --oneLine, --formats, -s metadata mutation, and identify %P/%W/%H/%U/%[fx:w*h]", async () => {
     const png = await sharp({
       create: { width: 12, height: 8, channels: 3, background: "green" }
     })
@@ -465,13 +450,6 @@ describe("safe-bash-command-sips (sips & identify)", () => {
     expect(formatsRes.stdout).toContain("public.png");
     expect(formatsRes.stdout).toContain("public.heic");
 
-    const extractRes = await runSipsCli(["-x", "/out.icc", "/in.png"], files);
-    expect(extractRes.exitCode).toBe(0);
-
-    const embedIfNoneRes = await runSipsCli(["--embedProfileIfNone", "sRGB", "/in.png", "-o", "/out_embed.png"], files);
-    expect(embedIfNoneRes.exitCode).toBe(0);
-    expect(files.has("/out_embed.png")).toBe(true);
-
     const setMetaRes = await runSipsCli(["-s", "description", "Sample image", "/in.png", "-o", "/out_desc.png"], files);
     expect(setMetaRes.exitCode).toBe(0);
     expect(files.has("/out_desc.png")).toBe(true);
@@ -481,7 +459,7 @@ describe("safe-bash-command-sips (sips & identify)", () => {
     expect(idRes.stdout).toBe("12x8|12|8|PixelsPerInch|96");
   });
 
-  it("persists sips -s properties (description, independent dpiWidth/dpiHeight, --deleteColorManagementProperties) and supports identify %q, %[type], %[resolution.x/y], %[fx:max/min]", async () => {
+  it("persists sips -s properties (description, independent dpiWidth/dpiHeight) and supports identify %q, %[type], %[resolution.x/y], %[fx:max/min]", async () => {
     const png = await sharp({
       create: { width: 40, height: 100, channels: 3, background: "#cc6633" }
     })
@@ -492,10 +470,6 @@ describe("safe-bash-command-sips (sips & identify)", () => {
     await runSipsCli(["-s", "description", "Hello World", "/in.png"], files);
     const descRes = await runSipsCli(["-g", "description", "/in.png"], files);
     expect(descRes.stdout).toBe("/in.png\n  description: Hello World\n");
-
-    await runSipsCli(["--deleteColorManagementProperties", "/in.png"], files);
-    const profRes = await runSipsCli(["-g", "profile", "/in.png"], files);
-    expect(profRes.stdout).toBe("/in.png\n  profile: sRGB IEC61966-2.1\n");
 
     await runSipsCli(["-s", "dpiWidth", "300", "-s", "dpiHeight", "150", "/in.png"], files);
     const dpiRes = await runSipsCli(["-g", "dpiWidth", "-g", "dpiHeight", "/in.png"], files);

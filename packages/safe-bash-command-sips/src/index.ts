@@ -215,7 +215,6 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
     let formatOptionsStr: string | undefined;
     let targetDpi: number | undefined;
     const customSetProps = new Map<string, string | null>();
-    let verifyMode = false;
     let propertyMutated = false;
     const getProperties: string[] = [];
     const actions: SipsAction[] = [];
@@ -288,6 +287,9 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
             const val = argv[++i];
             if (!key || val === undefined) {
                 return { exitCode: 1, stdout: "", stderr: "sips: missing argument for -s\n" };
+            }
+            if (key === "profile") {
+                return { exitCode: 1, stdout: "", stderr: `sips: unsupported color-management operation: ${arg} profile\n` };
             }
             if (key === "format") {
                 const parsed = normalizeTargetFormat(val);
@@ -397,59 +399,27 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
             }
             actions.push({ kind: "flip", direction: dir });
         }
-        else if (arg === "--verify") {
-            verifyMode = true;
+        else if ([
+            "-m", "--matchTo", "-M", "--matchToWithIntent",
+            "-e", "--embedProfile", "-E", "--embedProfileIfNone",
+            "-x", "--extractProfile", "-X", "--extractTag",
+            "--deleteTag", "--copyTag", "--loadTag", "--verify", "--repair",
+            "--deleteColorManagementProperties", "--optimizeColorForSharing"
+        ].includes(arg)) {
+            return { exitCode: 1, stdout: "", stderr: `sips: unsupported color-management operation: ${arg}\n` };
         }
         else if (arg === "-d" || arg === "--deleteProperty") {
             const key = argv[++i];
             if (!key) {
                 return { exitCode: 1, stdout: "", stderr: "sips: missing argument for -d\n" };
             }
+            if (key === "profile") {
+                return { exitCode: 1, stdout: "", stderr: `sips: unsupported color-management operation: ${arg} profile\n` };
+            }
             customSetProps.set(key, null);
             propertyMutated = true;
         }
-        else if (arg === "--deleteColorManagementProperties" ||
-            arg === "--optimizeColorForSharing" ||
-            arg === "-i" ||
-            arg === "--addIcon" ||
-            arg === "--repair" ||
-            arg === "--debug") {
-            if (arg === "--deleteColorManagementProperties") {
-                customSetProps.set("profile", "sRGB IEC61966-2.1");
-            }
-            propertyMutated = true;
-        }
-        else if (arg === "-x" || arg === "--extractProfile") {
-            const profile = argv[++i];
-            if (!profile) {
-                return { exitCode: 1, stdout: "", stderr: `sips: missing argument for ${arg}\n` };
-            }
-            verifyMode = true;
-        }
-        else if (arg === "-m" ||
-            arg === "--matchTo" ||
-            arg === "-e" ||
-            arg === "--embedProfile" ||
-            arg === "-E" ||
-            arg === "--embedProfileIfNone" ||
-            arg === "--deleteTag") {
-            const profile = argv[++i];
-            if (!profile) {
-                return { exitCode: 1, stdout: "", stderr: `sips: missing argument for ${arg}\n` };
-            }
-            propertyMutated = true;
-        }
-        else if (arg === "-M" ||
-            arg === "--matchToWithIntent" ||
-            arg === "-X" ||
-            arg === "--extractTag" ||
-            arg === "--copyTag" ||
-            arg === "--loadTag") {
-            const profile = argv[++i];
-            const intent = argv[++i];
-            if (!profile || !intent) {
-                return { exitCode: 1, stdout: "", stderr: `sips: missing arguments for ${arg}\n` };
-            }
+        else if (arg === "-i" || arg === "--addIcon" || arg === "--debug") {
             propertyMutated = true;
         }
         else if (arg === "-o" || arg === "--out") {
@@ -754,9 +724,6 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                     outLines.push(inPath);
                     outLines.push(`  ${finalOutPath}`);
                 }
-            }
-            if (verifyMode && !hasMutation && getProperties.length === 0) {
-                outLines.push(inPath);
             }
             if (getProperties.length > 0) {
                 if (getProperties.includes("allxml")) {

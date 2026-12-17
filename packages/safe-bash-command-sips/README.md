@@ -34,4 +34,6 @@ This plugin registers `sips` only; use the ImageMagick plugin for `identify`. La
 
 Input and output cover the supported PNG, JPEG, WebP, TIFF, GIF, BMP, Netpbm and SVG operations. Property queries can avoid unrelated pixel data. Mutations need a filesystem with the required staging and identity guarantees; unsupported publication capabilities are reported explicitly.
 
+ICC color management is unsupported: matching, embedding, extracting, verifying or repairing profiles, editing profile tags, setting or deleting the `profile` property, and color-management cleanup or optimization return a nonzero status with an explicit diagnostic. These requests leave images and profile destinations unchanged.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

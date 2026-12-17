@@ -1,3 +1,4 @@
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { SsconvertError, type ByteSource, type ByteSink, type FileSystem } from "../contracts.js";
 import { resourceUri } from "../resource-uri.js";
 import { ioFailure } from "../io-errors.js";
@@ -10,7 +11,7 @@ export interface DescriptorBinding {
 export interface ResourceIOOptions {
   readonly cwd: string;
   /** POSIX VFS paths, never host paths. */
-  readonly filesystem: FileSystem;
+  readonly filesystem: FileSystem<string | BytePath>;
   readonly descriptors?: Readonly<Record<number, DescriptorBinding>>;
   readonly adapters?: Readonly<Record<string, FileSystem>>;
   readonly transport?: {
@@ -30,7 +31,7 @@ function descriptor(uri: string): number | undefined {
   return Number.isSafeInteger(number) && number <= 2147483647 ? number : undefined;
 }
 
-function filePath(uri: string, direction: "read" | "write"): string {
+function filePath(uri: string, direction: "read" | "write"): string | BytePath {
   try {
     const location = uri.slice(uri.indexOf(":") + 1).split("?")[0]!.split("#")[0]!;
     if (!location.startsWith("/") || (location.startsWith("//") && location.indexOf("/", 2) < 0))
@@ -39,9 +40,22 @@ function filePath(uri: string, direction: "read" | "write"): string {
     const url = new URL(uri.split("\\").join("%5C"));
     if (url.username || url.password || url.port || url.pathname.toLowerCase().includes("%2f"))
       throw new Error("Invalid file URI");
-    const path = decodeURIComponent(url.pathname);
-    if (!path.startsWith("/") || path.includes("\0")) throw new Error("Invalid file URI");
-    return path;
+    const bytes: number[] = [];
+    for (let index = 0; index < url.pathname.length; index++) {
+      const character = url.pathname[index]!;
+      if (character !== "%") bytes.push(character.charCodeAt(0));
+      else {
+        const hex = url.pathname.slice(index + 1, index + 3);
+        if (hex.length !== 2 || !Array.from(hex).every(c => "0123456789abcdefABCDEF".includes(c)))
+          throw new Error("Invalid file URI");
+        bytes.push(Number.parseInt(hex, 16));
+        index += 2;
+      }
+    }
+    if (bytes[0] !== 47 || bytes.includes(0)) throw new Error("Invalid file URI");
+    const raw = Uint8Array.from(bytes);
+    try { return new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(raw); }
+    catch { return new BytePath(raw); }
   } catch { throw new SsconvertError("io", direction === "read" ? "E Operation not supported" :
     `E Can't open '${uri}' for writing: Operation not supported`); }
 }
@@ -104,7 +118,7 @@ export function createResourceIO(options: ResourceIOOptions): FileSystem {
         await filesystem.write(path, bytes!, signal);
       } catch (error) {
         signal.throwIfAborted();
-        ioFailure(error, direction === "read" ? path : resourceUri(path, cwd), direction);
+        ioFailure(error, direction === "read" && typeof path === "string" ? path : uri, direction);
       }
       signal.throwIfAborted();
       return [];

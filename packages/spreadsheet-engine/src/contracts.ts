@@ -32,16 +32,16 @@ export interface Operation {
   /** Awaited stderr diagnostics, including notices preceding a later failure. */
   readonly diagnostic?: (diagnostic: Diagnostic) => Promise<void>;
 }
-export interface FileSystem {
+export interface FileSystem<Path = string> {
   /** Actual absolute VFS working directory, captured by a resource binding. */
   readonly cwd?: string;
-  read(uri: string, signal: AbortSignal): Promise<ByteSource>;
+  read(uri: Path, signal: AbortSignal): Promise<ByteSource>;
   /** Retained range capability; register its cleanup with context before acquisition. */
-  openInput?(uri: string, context: CapabilityContext): Promise<RangeSource | undefined>;
+  openInput?(uri: Path, context: CapabilityContext): Promise<RangeSource | undefined>;
   /** Host controls publication/overwrite policy; bytes are borrowed until settlement. */
-  write(uri: string, bytes: Uint8Array, signal: AbortSignal): Promise<void>;
+  write(uri: Path, bytes: Uint8Array, signal: AbortSignal): Promise<void>;
   /** Optional measured file publication protocol. Undefined retains the host's byte-write contract. */
-  openOutput?(uri: string, context: CapabilityContext): Promise<FileOutput | undefined>;
+  openOutput?(uri: Path, context: CapabilityContext): Promise<FileOutput | undefined>;
 }
 export interface FileOutput {
   /** Consume to EOF with backpressure before close publishes the transaction. */
@@ -268,6 +268,7 @@ export interface OperationResult {
   readonly profile: "gnumeric-1.12.61";
 }
 export interface Engine {
+  readonly cwd: string;
   readonly limits: RuntimeLimits;
   listServices(direction: "read" | "write"): readonly import("./codecs.js").ServiceDescriptor[];
   /** Validate and own a model created or edited independently of this engine. */

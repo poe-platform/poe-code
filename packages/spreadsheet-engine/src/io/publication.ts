@@ -1,3 +1,4 @@
+import type { BytePath } from "@poe-code/safe-fs/contracts";
 import { FsError, resolveFusePath, resolveFusePublicationTarget, scopeFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { SsconvertError, type ByteSource, type CapabilityContext, type FileOutput } from "../contracts.js";
 import { ioFailure, FileWriteError } from "../io-errors.js";
@@ -8,10 +9,10 @@ export type PublicationFileSystem = FuseFileSystem;
 /** Retain an anonymous output until conditional publication succeeds. */
 export function createVfsOutput(filesystem: FuseFileSystem,
   writeBytes: (bytes: Uint8Array, write: (bytes: Uint8Array) => Promise<void>, signal: AbortSignal) => Promise<void> = (bytes, write) => write(bytes)) {
-  return async (filename: string, context: CapabilityContext): Promise<FileOutput> => {
+  return async (filename: string | BytePath, context: CapabilityContext): Promise<FileOutput> => {
     const { signal } = context;
     const cwd = context.environment.cwd ?? context.environment.env.PWD ?? "/";
-    const uri = resourceUri(filename, cwd);
+    const uri = resourceUri(typeof filename === "string" ? filename : filename.bytes(), cwd);
     let links = 0;
     const fs = scopeFuseFileSystem(new Proxy(Object.create(filesystem) as FuseFileSystem, {
       get(_target, key) {
@@ -134,7 +135,7 @@ export function createVfsOutput(filesystem: FuseFileSystem,
       closed = true;
       await fs.destroy().catch(() => {});
       signal.throwIfAborted();
-      ioFailure(error, uri, "write", filename);
+      ioFailure(error, uri, "write", typeof filename === "string" ? filename : uri);
     } finally {
       acquired();
     }

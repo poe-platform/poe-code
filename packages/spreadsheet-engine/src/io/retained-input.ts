@@ -1,3 +1,4 @@
+import type { BytePath } from "@poe-code/safe-fs/contracts";
 import type { FuseFileSystem } from "@poe-code/safe-fs/core";
 import { openFuseFile, resolveFusePath, isFsError } from "@poe-code/safe-fs/runtime-core";
 import { SsconvertError, type CapabilityContext, type RangeSource } from "../contracts.js";
@@ -6,7 +7,7 @@ import { ioFailure } from "../io-errors.js";
 /** Keep one input revision across probing and decoding. Prefer an immutable
  * snapshot; otherwise verify the retained handle's revision around every read. */
 export function createVfsInput(fs: FuseFileSystem) {
-  return async (filename: string, context: CapabilityContext): Promise<RangeSource | undefined> => {
+  return async (filename: string | BytePath, context: CapabilityContext): Promise<RangeSource | undefined> => {
     const signal = context.signal;
     signal.throwIfAborted();
     const acquisition: { pending?: Promise<Pick<Awaited<ReturnType<typeof openFuseFile>>, "ino" | "fh" | "release">> } = {};
@@ -64,7 +65,7 @@ export function createVfsInput(fs: FuseFileSystem) {
           if (!snapshot) await fs.getattr(handle.ino, handle.fh, { signal: operationSignal, expected: stat.revision! });
           check(); operationSignal.throwIfAborted();
           return bytes;
-        } catch (error) { check(); operationSignal.throwIfAborted(); ioFailure(error, filename, "read"); }
+        } catch (error) { check(); operationSignal.throwIfAborted(); ioFailure(error, typeof filename === "string" ? filename : new TextDecoder().decode(filename.bytes()), "read"); }
       }
     };
   };

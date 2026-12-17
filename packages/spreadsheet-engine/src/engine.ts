@@ -727,6 +727,7 @@ export function createEngine(supplied: EngineOptions = {}): Engine {
     });
   }
   const engine: Engine = {
+    cwd: config.environment.cwd,
     limits: config.limits,
     listServices: registry.list,
     async adoptWorkbook(book, operation) {

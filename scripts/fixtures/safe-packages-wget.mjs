@@ -59,6 +59,20 @@ export const verification = (async () => {
     shell.use(wgetCommands({ ...options, replace: true, limits: { ...options.limits, maxDownloadBytes: 3 } }));
     check((await shell.exec("wget -q -O - https://offline.invalid/file")).exitCode !== 0, "explicit download quota");
   } finally { await shell.dispose(); }
+  const mirrored = new Shell({ fs }).use(wgetCommands({
+    authorize: () => true,
+    limits: { maxUrls: 2, maxBufferBytes: 4096, maxDownloadBytes: 4096, maxRetries: 0 },
+    async transport({ url }) {
+      return { status: 200, statusText: "OK", headers: [["Content-Type", "text/html"]],
+        body: (async function* () { yield encoder.encode(url.endsWith("/") ? '<a href="next.html">next</a>' : '<a href="./">home</a>'); })(),
+        async dispose() {} };
+    },
+  }));
+  try {
+    const result = await mirrored.exec("wget -r -l 1 -k https://offline.invalid/docs/");
+    check(result.exitCode === 0 && result.stderr === "", "recursive mirror through public command entry point: " + result.stderr);
+    check(new TextDecoder().decode(await readFuseFile(fs, "/offline.invalid/docs/next.html")).includes('href="index.html"'), "offline link conversion");
+  } finally { await mirrored.dispose(); }
   const collision = new Shell({ fs: fs }).use(wgetCommands(options)).use(wgetCommands(options));
   try {
     let rejected = false;

@@ -117,3 +117,111 @@ test('timestamp syscalls forward nanoseconds, omitted fields, and symlink lookup
   assert.equal(runtime.wasiImport.path_filestat_set_times!(5, 1, 32, 4, 0n, 0n, 10), 69);
   assert.equal(runtime.wasiImport.fd_filestat_set_times!(99, 0n, 0n, 10), 8);
 });
+
+test('append positioned writes preserve the descriptor cursor and flag changes reach the retained handle', () => {
+  let content = 'abc';
+  let append = true;
+  let hostPosition = 0;
+  const runtime = createRubyWasi({ args: [], env: [], runtime: new Map(), libraries: new Map(), call(op, ...args) {
+    if (op === 'open') return 1;
+    if (op === 'setAppend') { append = args[1]; return; }
+    if (op === 'position') return hostPosition;
+    if (op === 'write') {
+      const text = new TextDecoder().decode(args[1]);
+      const offset = append ? content.length : args[2];
+      assert.equal(append ? args[2] : typeof args[2], append ? null : 'number');
+      content = content.slice(0, offset) + text + content.slice(offset + text.length);
+      hostPosition = offset + text.length;
+      return text.length;
+    }
+    throw new Error(op);
+  }, operations: 100, openFiles: 16 });
+  const memory = new WebAssembly.Memory({ initial: 1 });
+  runtime.initialize({ exports: { memory } });
+  new Uint8Array(memory.buffer).set(new TextEncoder().encode('file'), 32);
+  assert.equal(runtime.wasiImport.path_open!(3, 1, 32, 4, 0, 66n, 0n, 1, 64), 0);
+  const fd = new DataView(memory.buffer).getUint32(64, true);
+  const file = runtime.fds[fd]!;
+  assert.equal(file.fd_seek(1n, 0).ret, 0);
+  assert.deepEqual(file.fd_pwrite(Uint8Array.of(88), 0n), { ret: 0, nwritten: 1 });
+  assert.equal(content, 'abcX');
+  assert.equal(file.fd_tell().offset, 1n);
+  assert.equal(runtime.wasiImport.fd_fdstat_set_flags!(fd, 4), 0);
+  assert.equal(file.fd_fdstat_get().fdstat!.fs_flags, 4);
+  assert.deepEqual(file.fd_pwrite(Uint8Array.of(89), 0n), { ret: 0, nwritten: 1 });
+  assert.equal(file.fd_tell().offset, 1n);
+  assert.deepEqual(file.fd_write(Uint8Array.of(90)), { ret: 0, nwritten: 1 });
+  assert.equal(content, 'YZcX');
+  assert.equal(file.fd_tell().offset, 2n);
+  assert.equal(runtime.wasiImport.fd_fdstat_set_flags!(fd, 1), 0);
+  assert.deepEqual(file.fd_write(Uint8Array.of(33)), { ret: 0, nwritten: 1 });
+  assert.equal(content, 'YZcX!');
+  assert.equal(file.fd_tell().offset, 5n);
+  assert.equal(runtime.wasiImport.fd_fdstat_set_flags!(fd, 32), 28);
+  assert.equal(file.fd_fdstat_get().fdstat!.fs_flags, 1);
+});
+
+test('saved directory cookies support backward and forward seeking without buffering the listing', () => {
+  let next = 0;
+  const runtime = createRubyWasi({ args: [], env: [], runtime: new Map(), libraries: new Map(), call(op) {
+    if (op === 'directoryOpen') return 1;
+    if (op === 'directoryRewind') { next = 0; return; }
+    if (op === 'directoryNext') return next < 5 ? { name: String(next++), type: 'file' } : null;
+    throw new Error(op);
+  }, operations: 100, openFiles: 16 });
+  const fd = runtime.fds[3]!;
+  const entries = [0n, 1n, 2n, 3n, 4n].map(cookie => fd.fd_readdir_single(cookie));
+  assert.ok(entries.every(entry => entry.ret === 0 && entry.dirent !== null));
+  assert.deepEqual(fd.fd_readdir_single(1n), entries[1]);
+  assert.deepEqual(fd.fd_readdir_single(4n), entries[4]);
+  assert.deepEqual(fd.fd_readdir_single(0n), entries[0]);
+  assert.deepEqual(fd.fd_readdir_single(0n), entries[0]);
+  assert.deepEqual(fd.fd_readdir_single(2n), entries[2]);
+  assert.deepEqual(fd.fd_readdir_single(1000000000000000000n), { ret: 0, dirent: null });
+  assert.deepEqual(fd.fd_readdir_single(-1n), { ret: 28, dirent: null });
+});
+
+test('synchronous descriptor flags flush writes and reads, and failed flag changes preserve state', () => {
+  const calls: unknown[] = [];
+  const runtime = createRubyWasi({ args: [], env: [], runtime: new Map(), libraries: new Map(), call(op, ...args) {
+    if (op === 'open') return 1;
+    if (op === 'setAppend') throw Object.assign(new Error('unsupported'), { code: 'ENOTSUP' });
+    calls.push([op, ...args]);
+    if (op === 'write') return args[1].length;
+    if (op === 'read') return Uint8Array.of(88);
+    if (op === 'sync') return;
+    throw new Error(op);
+  }, operations: 100, openFiles: 16 });
+  const memory = new WebAssembly.Memory({ initial: 1 });
+  runtime.initialize({ exports: { memory } });
+  new Uint8Array(memory.buffer).set(new TextEncoder().encode('file'), 32);
+  assert.equal(runtime.wasiImport.path_open!(3, 1, 32, 4, 0, 66n, 0n, 0, 64), 0);
+  const fd = new DataView(memory.buffer).getUint32(64, true);
+  const file = runtime.fds[fd]!;
+  assert.equal(runtime.wasiImport.fd_fdstat_set_flags!(fd, 2 | 8), 0);
+  assert.deepEqual(file.fd_pwrite(Uint8Array.of(88), 0n), { ret: 0, nwritten: 1 });
+  assert.deepEqual(file.fd_pread(1, 0n), { ret: 0, data: Uint8Array.of(88) });
+  assert.deepEqual(calls, [['write', 1, Uint8Array.of(88), 0], ['sync', 1, true], ['sync', 1, true], ['read', 1, 1, 0]]);
+  calls.length = 0;
+  assert.equal(runtime.wasiImport.fd_fdstat_set_flags!(fd, 16), 0);
+  assert.equal(file.fd_write(Uint8Array.of(89)).nwritten, 1);
+  assert.deepEqual(calls, [['write', 1, Uint8Array.of(89), 0], ['sync', 1, false]]);
+  assert.equal(runtime.wasiImport.fd_fdstat_set_flags!(fd, 1), 58);
+  assert.equal(file.fd_fdstat_get().fdstat!.fs_flags, 16);
+  assert.equal(file.fd_tell().offset, 1n);
+});
+
+test('directory seeking preserves host entry limits and translates their errors', () => {
+  let next = 0;
+  const runtime = createRubyWasi({ args: [], env: [], runtime: new Map(), libraries: new Map(), call(op) {
+    if (op === 'directoryOpen') return 1;
+    if (op === 'directoryNext') {
+      if (++next > 2) throw Object.assign(new Error('directory limit'), { code: 'EFBIG' });
+      return { name: String(next), type: 'file' };
+    }
+    throw new Error(op);
+  }, operations: 100, openFiles: 16 });
+  runtime.initialize({ exports: { memory: new WebAssembly.Memory({ initial: 1 }) } });
+  assert.equal(runtime.wasiImport.fd_readdir!(3, 32, 64, 1000000000000000000n, 0), 22);
+  assert.equal(next, 3);
+});

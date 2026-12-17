@@ -48,9 +48,15 @@ function timestamps(atim: bigint, mtim: bigint, flags: number) {
 
 class HostFile extends Fd {
   position = 0n;
-  constructor(readonly call: RubyCall, readonly handle: number, readonly flags: number) { super(); }
+  constructor(readonly call: RubyCall, readonly handle: number, public flags: number) { super(); }
   fd_close() { this.call('close', this.handle); return 0; }
   fd_fdstat_get() { return { ret: 0, fdstat: new wasi.Fdstat(4, this.flags) }; }
+  fd_fdstat_set_flags(flags: number) {
+    if (flags & ~31) return wasi.ERRNO_INVAL;
+    if ((flags ^ this.flags) & wasi.FDFLAGS_APPEND) this.call('setAppend', this.handle, Boolean(flags & wasi.FDFLAGS_APPEND));
+    this.flags = flags;
+    return 0;
+  }
   fd_filestat_get() { return { ret: 0, filestat: stat(this.call('fstat', this.handle)) }; }
   fd_filestat_set_times(atim: bigint, mtim: bigint, flags: number) { this.call('setTimes', this.handle, timestamps(atim, mtim, flags), true); return 0; }
   fd_filestat_set_size(size: bigint) { this.call('ftruncate', this.handle, this.offset(size)); return 0; }
@@ -69,7 +75,9 @@ class HostFile extends Fd {
     return { ret: 0, offset: this.position };
   }
   fd_pread(size: number, offset: bigint) {
-    return { ret: 0, data: this.call('read', this.handle, Math.min(size, 65536), this.offset(offset)) as Uint8Array };
+    const position = this.offset(offset);
+    if (this.flags & wasi.FDFLAGS_RSYNC) this.call('sync', this.handle, Boolean(this.flags & wasi.FDFLAGS_DSYNC) && !(this.flags & wasi.FDFLAGS_SYNC));
+    return { ret: 0, data: this.call('read', this.handle, Math.min(size, 65536), position) as Uint8Array };
   }
   fd_read(size: number) {
     const result = this.fd_pread(size, this.position);
@@ -77,13 +85,15 @@ class HostFile extends Fd {
     return result;
   }
   fd_pwrite(data: Uint8Array, offset: bigint) {
-    if (this.flags & wasi.FDFLAGS_APPEND) return { ret: wasi.ERRNO_NOTSUP, nwritten: 0 };
-    return { ret: 0, nwritten: this.call('write', this.handle, data.subarray(0, 65536), this.offset(offset)) as number };
+    const position = this.offset(offset);
+    const nwritten: number = this.call('write', this.handle, data.subarray(0, 65536), this.flags & wasi.FDFLAGS_APPEND ? null : position);
+    if (this.flags & (wasi.FDFLAGS_SYNC | wasi.FDFLAGS_DSYNC)) this.call('sync', this.handle, !(this.flags & wasi.FDFLAGS_SYNC));
+    return { ret: 0, nwritten };
   }
   fd_write(data: Uint8Array) {
-    const count: number = this.call('write', this.handle, data.subarray(0, 65536), this.flags & wasi.FDFLAGS_APPEND ? null : this.offset(this.position));
-    this.position = this.flags & wasi.FDFLAGS_APPEND ? BigInt(this.call('position', this.handle)) : this.position + BigInt(count);
-    return { ret: 0, nwritten: count };
+    const result = this.fd_pwrite(data, this.position);
+    this.position = this.flags & wasi.FDFLAGS_APPEND ? BigInt(this.call('position', this.handle)) : this.position + BigInt(result.nwritten);
+    return result;
   }
 }
 
@@ -103,10 +113,15 @@ class HostDirectory extends Fd {
   fd_filestat_set_times(atim: bigint, mtim: bigint, flags: number) { this.call('setTimes', this.handle ?? this.path, timestamps(atim, mtim, flags), true); return 0; }
   fd_close() { if (this.handle !== undefined) this.call('close', this.handle); this.handle = undefined; return 0; }
   fd_readdir_single(cookie: bigint) {
+    if (cookie < 0n) return { ret: wasi.ERRNO_INVAL, dirent: null };
     this.handle ??= this.call('directoryOpen', this.path);
     if (this.previous && cookie === this.cookie - 1n) return { ret: 0, dirent: this.previous };
-    if (cookie === 0n && this.cookie !== 0n) { this.call('directoryRewind', this.handle); this.cookie = 0n; }
-    if (cookie !== this.cookie) return { ret: wasi.ERRNO_NOTSUP, dirent: null };
+    if (cookie < this.cookie) { this.call('directoryRewind', this.handle); this.cookie = 0n; this.previous = null; }
+    while (this.cookie < cookie) {
+      if (!this.call('directoryNext', this.handle)) return { ret: 0, dirent: null };
+      this.cookie++;
+      this.previous = null;
+    }
     const entry = this.call('directoryNext', this.handle);
     this.previous = entry ? new wasi.Dirent(++this.cookie, 0n, entry.name, fileTypes[entry.type] ?? 0) : null;
     return { ret: 0, dirent: this.previous };

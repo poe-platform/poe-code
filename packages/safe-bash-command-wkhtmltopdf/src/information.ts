@@ -69,15 +69,16 @@ export function informationText(action: string): string {
   if (action === "license") return license;
   if (action === "version") return "wkhtmltopdf safe static adapter (source 024b2b2bb459dd904d15b911d04c6df4ff2c9031; Qt compatibility unqualified)\n";
   const usage = "Usage: wkhtmltopdf [options] [page|cover input|toc]... output\nBuilt-in PDF AST static renderer; trusted overrides are optional. Input/output '-' use stdin/stdout.\n";
-  if (action === "help" || action === "extended-help") return usage;
   const description = "wkhtmltopdf safe static adapter\n\n" + usage +
     "\nThe built-in PDF AST renderer converts static HTML by default; a trusted first-party renderer may override it.\n" +
     "TOC stylesheet export does not enable TOC conversion. Qt/WebKit compatibility is unqualified.\n" +
     "Paths use only the configured virtual filesystem. No native executable, ambient files or implicit network are used.\n" +
     "Information exports require no renderer and write UTF-8 to stdout. --license describes this adapter's MIT license.\n\n" +
-    "Options (static means parser admission; rendering still requires a qualified binding):\n" +
-    switches.map(option => option.name + (option.short ? ", -" + option.short : "") +
+    "Options (static means parser admission, not renderer support; resource, harness and excluded options are rejected):\n" +
+    switches.filter(option => action !== "help" || option.short).map(option => option.name + (option.short ? ", -" + option.short : "") +
       " <arg>".repeat(option.arity) + " [" + option.scope + "; " + option.disposition + "]").join("\n") + "\n";
+  if (action === "help") return description + "\nUse --extended-help for all options, including unsupported capabilities.\n";
+  if (action === "extended-help") return description;
   if (action === "readme") return description;
   if (action === "manpage") return '.TH WKHTMLTOPDF 1\n.SH NAME\nwkhtmltopdf \\- safe static adapter\n.SH DESCRIPTION\n.nf\n' + description + '.fi\n';
   if (action === "htmldoc") {

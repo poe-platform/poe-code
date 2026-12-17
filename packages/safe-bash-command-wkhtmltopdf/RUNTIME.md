@@ -131,6 +131,11 @@ NUL text is rejected. SDK Unicode strings do not establish native encoding or
 numeric equivalence.
 
 The parser's information and batch modes record settings without doing I/O.
+Brief help lists short-form options; extended help lists the complete switch
+inventory with operands, scopes and capability dispositions. Both describe the
+static adapter and its unqualified Qt/WebKit compatibility. These are adapter
+documents, not native help transcripts. Conversion does not emit native Qt
+progress output or claim patched-Qt diagnostic equivalence.
 The adapter supplies help/version, manpage, HTML documentation, readme, its own
 MIT license and an adapter-authored default TOC XSL stylesheet without input I/O
 or renderer acquisition. The stylesheet uses the wkhtmltopdf outline vocabulary

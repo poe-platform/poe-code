@@ -47,7 +47,7 @@ test("command limits treat explicit undefined as omitted, including nested resou
   assert.ok(f.stdout.length > 0);
 });
 
-for (const action of ["dump-default-toc-xsl", "manpage", "htmldoc", "readme", "license"]) {
+for (const action of ["help", "extended-help", "dump-default-toc-xsl", "manpage", "htmldoc", "readme", "license"]) {
   test(`${action} exports information without input or renderer acquisition`, async () => {
     const f = fixture([`--${action}`]);
     f.context.stdin = { [Symbol.asyncIterator]() { throw new Error("stdin forbidden"); } };
@@ -65,6 +65,11 @@ for (const action of ["dump-default-toc-xsl", "manpage", "htmldoc", "readme", "l
       assert.ok(text.includes("MIT License"));
       assert.ok(text.includes("Copyright (c) 2026 Poe Platform"));
       assert.ok(text.includes('THE SOFTWARE IS PROVIDED "AS IS"'));
+    } else if (action === "help" || action === "extended-help") {
+      assert.ok(text.includes("--extended-help, -H"));
+      assert.ok(text.includes("--page-size, -s <arg>"));
+      assert.ok(text.includes("Qt/WebKit compatibility is unqualified"));
+      assert.equal(text.includes("--cookie-jar <arg> [global; resource]"), action === "extended-help");
     } else {
       assert.ok(text.includes("safe static adapter"));
       assert.ok(text.includes("built-in PDF AST renderer"));

@@ -1,3 +1,4 @@
+import { fingerprint, publicKeys } from "./key-material.js";
 import {inspectKeys} from "./key-inspection.js";
 import { resolveFuseParent, resolveFusePath, type FuseRevision } from "safe-bash-contracts/filesystem";
 import { readFuseFile, statFusePath, writeFuseFile, removeFusePath, mkdirFusePath } from "safe-bash-contracts/filesystem";
@@ -143,7 +144,7 @@ const keygenUsage = `usage: ssh-keygen [-q] [-a rounds] [-b bits] [-C comment] [
 
 const asciiFold = (s: string) => s.replace(/[A-Z]/g, c => c.toLowerCase());
 
-function knownHostMatch(text: string, query: Uint8Array, host: string, onlyMatching: boolean) {
+function knownHostMatch(text: string, query: Uint8Array | undefined, host: string, onlyMatching: boolean) {
   const fields = /^[ \t]*(?:(@[^ \t]+)[ \t]+)?([^ \t]+)(?:[ \t]+([^ \t]+)[ \t]+([^ \t\r]+)(?:[ \t]+([\s\S]*))?)?/u.exec(text);
   if (!fields) return undefined;
   const [, marker, hosts, type] = fields;
@@ -154,8 +155,8 @@ function knownHostMatch(text: string, query: Uint8Array, host: string, onlyMatch
     if (parts.length !== 4 || parts[1] !== "1" || parts[2]!.length !== 28) return undefined;
     const salt = base64ToBytes(parts[2]!);
     if (salt.length !== 20 || encodeBase64(salt) !== parts[2]) return undefined;
-    matched = parts[3] === encodeBase64(hmac("sha1", salt, query));
-  } else matched = matchesPatterns(host, asciiFold(hosts!));
+    matched = query === undefined || parts[3] === encodeBase64(hmac("sha1", salt, query));
+  } else matched = query === undefined || matchesPatterns(host, asciiFold(hosts!));
   if (!matched && onlyMatching) return false;
   if (!type) return undefined;
   if (!/^(?:(?:ssh-(?:rsa|ed25519|dss)|rsa-sha2-(?:256|512)|ecdsa-sha2-nistp(?:256|384|521))(?:-cert-v01@openssh\.com)?|sk-(?:ssh-ed25519|ecdsa-sha2-nistp256)(?:-cert-v01)?@openssh\.com)$/u.test(type)) return undefined;
@@ -279,7 +280,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
       let encrypt = false;
       let keyType = "ed25519";
       let findHost: Uint8Array<ArrayBuffer> | undefined;
-      let removing = false, finding = false;
+      let removing = false, finding = false, hashing = false;
       let yAction: string | undefined;
       let namespace = "file";
       let namespaceProvided = false;
@@ -296,6 +297,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
         else if (a === "-t" && i + 1 < args.length) keyType = args[++i]!;
         else if (a === "-y") derivePub = true;
         else if (a === "-l") showFingerprint = true;
+        else if (a === "-H") hashing = true;
         else if (a === "-F" && i + 1 < args.length) { finding = true; findHost = Uint8Array.from(getCommandArguments(context).bytes(++i)!); }
         else if (a === "-R" && i + 1 < args.length) { removing = true; findHost = Uint8Array.from(getCommandArguments(context).bytes(++i)!); }
         else if (a === "-Y" && i + 1 < args.length) yAction = args[++i];
@@ -311,11 +313,11 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
       }
 
       try {
-        if (removing && showFingerprint) {
+        if ((removing || hashing) && showFingerprint) {
           await writeText(context.stderr, "Cannot use -l with -H or -R.\r\n" + keygenUsage);
           return { exitCode: 1 };
         }
-        if (findHost !== undefined) {
+        if (findHost !== undefined || hashing) {
           const file = fileArg ?? "/home/user/.ssh/known_hosts";
           const path = !file || file.startsWith("/") ? file : file.startsWith("~/") ? "/home/user/" + file.slice(2) : context.cwd.replace(/\/$/, "") + "/" + file;
           let bytes: Uint8Array;
@@ -324,7 +326,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             context.signal.throwIfAborted();
             if (!(error instanceof FsError)) throw error;
             if (error.code === "EISDIR") {
-              if (!removing) return { exitCode: 1 };
+              if (!removing && !hashing) return { exitCode: 1 };
               bytes = new Uint8Array();
             } else {
               if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
@@ -336,12 +338,22 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
           const host = asciiFold(byteText.decode(findHost));
           const utf8 = /utf-?8/i.test(context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C");
           let found = false, invalid = false, retained = 0;
-          const remaining = removing && !finding ? new Uint8Array(bytes.length + 1) : undefined;
+          let remaining = removing && !finding ? new Uint8Array(bytes.length + 1) : undefined;
+          const hashedLines: Uint8Array[] = [];
+          let hashedSize = 0, unhashed = false;
+          const hashOutput = async (line: Uint8Array) => {
+            if (finding) { await context.stdout.write(line); await writeText(context.stdout, "\n"); }
+            else {
+              hashedSize += line.length + 1;
+              if (hashedSize > maxBytes) throw new PublicDiagnostic(`output exceeds maximum buffered size of ${maxBytes} bytes`);
+              hashedLines.push(line);
+            }
+          };
           const removedLines: number[] = [];
           const printRemovedLines = async () => {
             for (const number of removedLines) {
               await writeText(context.stdout, "# Host ");
-              await context.stdout.write(findHost);
+              await context.stdout.write(findHost!);
               await writeText(context.stdout, ` found: line ${number}\n`);
             }
           };
@@ -357,52 +369,90 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             const before = retained;
             if (remaining) { remaining.set(line, retained); retained += line.length; remaining[retained++] = 10; }
             const text = byteText.decode(line);
-            if (/^[ \t]*(?:#|$)/u.test(text)) continue;
+            if (/^[ \t]*(?:#|$)/u.test(text)) {
+              if (hashing && !finding && !removing) await hashOutput(line);
+              continue;
+            }
             const fields = knownHostMatch(text, findHost, host, finding);
-            if (fields === undefined && removing) {
+            if (fields === undefined && (removing || hashing)) {
               if (finding) { await context.stdout.write(line); await writeText(context.stdout, "\n"); }
               invalid = true;
               await writeText(context.stderr, `${file}:${number}: invalid line\r\n`);
             }
             if (!fields) continue;
-            const [, marker, , type, key, comment] = fields;
+            const [, marker, hosts, type, key, comment] = fields;
+            if (hashing) {
+              if (removing) continue;
+              if (finding && !quiet) {
+                await writeText(context.stdout, "# Host ");
+                await context.stdout.write(findHost!);
+                await writeText(context.stdout, ` found: line ${number} ${marker === "@revoked" ? "REVOKED" : marker ? "CA" : ""}\n`);
+              }
+              if (marker || hosts!.startsWith("|")) await hashOutput(line);
+              else if (["*", "?", "!"].some(ch => hosts!.includes(ch))) {
+                await writeText(context.stderr, `${file}:${number}: ignoring host name with wildcard: ${hosts}\n`);
+                if (!finding) await hashOutput(line);
+              } else {
+                const offset = text.indexOf(hosts!);
+                const hostBytes = line.subarray(offset, offset + hosts!.length);
+                // OpenSSH folds ASCII hostnames before hashing and gives each alias its own salt.
+                for (let start = 0, alias = 0; start < hostBytes.length; alias++) {
+                  if (alias % 128 === 0) await yieldTurn(context.signal);
+                  const comma = hostBytes.indexOf(44, start);
+                  const end = comma < 0 ? hostBytes.length : comma;
+                  const name = hostBytes.slice(start, end);
+                  for (let i = 0; i < name.length; i++) if (name[i]! >= 65 && name[i]! <= 90) name[i]! += 32;
+                  const salt = crypto.getRandomValues(new Uint8Array(20));
+                  const prefix = textEncoder.encode(`|1|${encodeBase64(salt)}|${encodeBase64(hmac("sha1", salt, name))}`);
+                  const suffix = line.subarray(offset + hosts!.length);
+                  const output = new Uint8Array(prefix.length + suffix.length);
+                  output.set(prefix); output.set(suffix, prefix.length);
+                  await hashOutput(output);
+                  start = end + 1;
+                }
+                unhashed = true;
+              }
+              found = true;
+              continue;
+            }
             if (removing && marker) {
               if (finding) { await context.stdout.write(line); await writeText(context.stdout, "\n"); }
               continue;
             }
-            let fingerprint: string | undefined;
-            if (!removing && showFingerprint) {
-              const parsed = type === "ssh-ed25519" && parseOpenSshEd25519PublicKey(type + " " + key);
-              if (!parsed) continue;
-              fingerprint = computeFingerprintSha256(parsed.pubKey);
-            }
+            const publicKey = !removing && showFingerprint ? publicKeys(type + " " + key).next().value : undefined;
+            if (!removing && showFingerprint && !publicKey) continue;
             if (!quiet && remaining) removedLines.push(number);
             if (!quiet && !remaining) {
               await writeText(context.stdout, "# Host ");
-              await context.stdout.write(findHost);
+              await context.stdout.write(findHost!);
               await writeText(context.stdout, ` found: line ${number}${removing ? "" : " "}${marker === "@revoked" ? "REVOKED" : marker ? "CA" : ""}\n`);
             }
             if (removing) retained = before;
-            else if (fingerprint) {
+            else if (publicKey) {
               const label = comment ? " " + fingerprintLabel(line.subarray(line.length - comment.length), utf8) : "";
-              await writeText(context.stdout, `${fingerprintLabel(findHost, utf8)} ED25519 ${fingerprint}${label}\n`);
+              await writeText(context.stdout, `${fingerprintLabel(findHost!, utf8)} ${publicKey.name} ${fingerprint(publicKey)}${label}\n`);
             } else {
               await context.stdout.write(line);
               await writeText(context.stdout, "\n");
             }
             found = true;
           }
-          if (!removing) return { exitCode: found ? 0 : 1 };
+          if (!removing && (!hashing || finding)) return { exitCode: found ? 0 : 1 };
           if (invalid) {
             await printRemovedLines();
             await writeText(context.stderr, `${file} is not a valid known_hosts file.\r\n${finding ? "" : "Not replacing existing known_hosts file because of errors\r\n"}`);
             return { exitCode: 1 };
           }
-          if (!found) {
+          if (!found && (!hashing || removing)) {
             await writeText(context.stderr, "Host ");
-            await context.stderr.write(findHost);
+            await context.stderr.write(findHost!);
             await writeText(context.stderr, ` not found in ${file}\r\n`);
             return { exitCode: finding ? 1 : 0 };
+          }
+          if (hashing && !removing) {
+            remaining = new Uint8Array(hashedSize);
+            retained = 0;
+            for (const line of hashedLines) { remaining.set(line, retained); retained += line.length; remaining[retained++] = 10; }
           }
           if (!remaining) return { exitCode: 0 };
           const fs = context.fs, io = { signal: context.signal };
@@ -452,6 +502,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
           } finally { await parent.forget(); }
           await printRemovedLines();
           await writeText(context.stdout, `${file} updated.\nOriginal contents retained as ${file}.old\n`);
+          if (unhashed) await writeText(context.stderr, `WARNING: ${file}.old contains unhashed entries\nDelete this file to ensure privacy of hostnames\n`);
           return { exitCode: 0 };
         }
 

@@ -1,0 +1,13 @@
+{
+  "reference": "OpenSSH ssh-keygen (recorded locally; no native execution in tests)",
+  "keys": {
+    "ed": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01 alice@example.test",
+    "rsa": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQCeScMDFPuBwAeFTZB+E/A0+aaftC/w0lRChSlVIlUkWMqRAsBtHZA2zUuy1ML3H9COza7YLMqJKL8zGUCZxy/Zm75JXloQ5JipuXty+lobg1hRrTH4G/aJk00/SRsKQfL/jHRSIDNtEBykpRVG08FQWZuRaIumgggACCUavFgR8w== rsa@test",
+    "ecdsa": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEtkt5K1o4S9Pq9WEBNlzFTsjVk68n78rZ4uTu6Z5Gf43NeXF6ohdGkqKpId/eZQQBjZJ9xhpMK/We5CpOUmlnI= ecdsa@test"
+  },
+  "fingerprints": {
+    "stdout": "# Host example.test found: line 1 \nexample.test ED25519 SHA256:XmoXLco/y1yBHxuofxAtAaZMkRbQcByR5OkWUG2hueA alice@example.test\n# Host example.test found: line 2 \nexample.test RSA SHA256:InJT6ypzFcodXErJh9dyUcpZs/vVHHMN9mDMiQ6A3Z0 rsa@test\n# Host example.test found: line 3 \nexample.test ECDSA SHA256:bJcwXY+wFQu1w/dquD+LvITmib3qckC7DSGTparKTyA ecdsa@test\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+}

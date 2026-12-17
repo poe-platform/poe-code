@@ -43,6 +43,7 @@ the workspace and root package file lists exclude optional artifacts even after
 this build. Default registries, package exports, and normal build membership do
 not gain the optional commands. A subsequent normal clean build can remove the
 optional artifacts; rerun the explicit build when needed.
+
 # Execution identity
 
 Shell-supplied `CommandContext.signal` is a native `AbortSignal`, including in
@@ -89,7 +90,12 @@ export interface CommandInput {
   readonly stat?: FileStat;
   readonly position: number;
   read(maxBytes: number, signal: AbortSignal): Promise<IteratorResult<Uint8Array>>;
-  readAvailable?(maxBytes: number, signal: AbortSignal, delimiter?: number, maxDelimiters?: number): Promise<IteratorResult<Uint8Array>>;
+  readAvailable?(
+    maxBytes: number,
+    signal: AbortSignal,
+    delimiter?: number,
+    maxDelimiters?: number
+  ): Promise<IteratorResult<Uint8Array>>;
   seek?(absolutePosition: number, signal: AbortSignal): Promise<void>;
 }
 ```
@@ -195,6 +201,14 @@ a pathname query observes. It does not establish atomic host-descriptor identity
 or authorize an optimization when a backend cannot establish the needed identity.
 
 # Literal invocation environment
+
+Environment inputs and `CommandContext.env` are string-keyed records with one
+value per name. They do not accept a native `environ` vector: duplicate bindings
+and the vector's original order cannot be represented. `printenv` without operands
+lists the record's own string properties in JavaScript property order (array-index
+keys first, in numeric order). Named operands are read in operand order, including
+repeated names. Callers needing a particular output order should name the variables
+explicitly, for example `printenv 10 2 NAME`.
 
 `CommandInvokeOptions.replaceEnv?: boolean` is additive. Absent or false retains
 the runtime's existing environment merge behavior and PWD treatment. True uses
@@ -361,6 +375,7 @@ repeated/overlapping finally and dispose, caller reason identity, early pipe clo
 nested admission after closing, and concurrent sibling/other-Shell lease isolation.
 Five custom pre-first-read requirements are separate; this hook introduces no
 beginOutput, probe reads, implicit pipe activation or budget reset.
+
 # Owned byte arguments
 
 `CommandContext.args` remains a readonly string vector. `CommandInvoker` keeps its
@@ -422,7 +437,6 @@ operands (including split-string token generation), xargs fixed/replaced argv,
 find -exec and timeout transport explicit carriers rather than recover values
 by text equality. Existing string environment/path interfaces and xargs' strict
 UTF-8 stdin parser remain separate boundaries, not newly certified binary APIs.
-
 
 ## Unexpected errors and host diagnostics
 

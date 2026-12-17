@@ -31,6 +31,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-File creation and timestamp updates follow the supplied filesystem’s capabilities and permissions. Existing file contents are preserved. `-h` (`--no-dereference`) updates the symlink itself, including dangling links, when the filesystem supports updating its timestamps. Without `-h`, timestamps apply to the link’s target.
+File creation and timestamp updates follow the supplied filesystem’s capabilities and permissions. Existing file contents are preserved. The operand `-` updates the file associated with redirected standard output; use `./-` for a literal dash filename. Standard output without a filesystem target reports an unsupported-operation error. `-h` (`--no-dereference`) updates the symlink itself, including dangling links, when the filesystem supports updating its timestamps. Without `-h`, timestamps apply to the link’s target.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

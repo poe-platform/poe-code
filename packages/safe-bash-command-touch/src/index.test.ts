@@ -65,3 +65,42 @@ for (const [date, expected] of [
  await fs.forget(created.ino, 1);
  await fs.destroy();
 });
+
+for (const operand of ["-", "./-"]) test(`touch ${operand} distinguishes stdout from a literal filename`, async () => {
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/output", new TextEncoder().encode("retained"));
+ const values = createCommandArguments(["-d", "2020-01-02 03:04:05", operand]);
+ let output = "", diagnostic = "";
+ const result = await createTouchCommand().execute({
+  command: "touch", args: values.args, argumentValues: values, cwd: "/", env: { TZ: "UTC" }, fs,
+  stdin: toByteSource(""), stdoutFile: { path: "/output" },
+  stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
+  stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },
+  signal: new AbortController().signal,
+ });
+ assert.equal(result.exitCode, 0, diagnostic);
+ assert.equal(output, "");
+ assert.equal(diagnostic, "");
+ const target = await fs.lookup(fs.root, new TextEncoder().encode(operand === "-" ? "output" : "-"));
+ assert.equal(target.attr.mtimeNs, 1577934245000000000n);
+ assert.equal(target.attr.size, operand === "-" ? 8n : 0n);
+ await fs.forget(target.ino, 1);
+ if (operand === "-") await assert.rejects(fs.lookup(fs.root, new TextEncoder().encode("-")), { code: "ENOENT" });
+ await fs.destroy();
+});
+
+test("touch refuses stdout without a filesystem target without creating a dash file", async () => {
+ const fs = createMemoryFuseFileSystem();
+ const values = createCommandArguments(["-"]);
+ let diagnostic = "";
+ const result = await createTouchCommand().execute({
+  command: "touch", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+  stdin: toByteSource(""), stdout: { async write() { assert.fail("unexpected output"); } },
+  stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },
+  signal: new AbortController().signal,
+ });
+ assert.equal(result.exitCode, 1);
+ assert.match(diagnostic, /standard output/);
+ await assert.rejects(fs.lookup(fs.root, new TextEncoder().encode("-")), { code: "ENOENT" });
+ await fs.destroy();
+});

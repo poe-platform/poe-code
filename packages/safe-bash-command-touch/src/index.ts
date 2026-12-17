@@ -40,17 +40,24 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
         atimeNs: BigInt(Math.trunc(parsedTimes.atimeMs)) * 1000000n + BigInt(Math.round((parsedTimes.atimeMs % 1) * 1000000)),
         mtimeNs: BigInt(Math.trunc(parsedTimes.mtimeMs)) * 1000000n + BigInt(Math.round((parsedTimes.mtimeMs % 1) * 1000000)),
       };
+      const operandPath = (operand: string) => {
+        if (operand !== "-") return pathOf(context, operand);
+        if (!context.stdoutFile) throw new FsError("ENOTSUP", { syscall: "touch", message: "standard output has no filesystem target" });
+        return context.stdoutFile.path;
+      };
       await preflightOperands(context, parsed.operands, async operand => {
-        const path = pathOf(context, operand);
+        const path = operandPath(operand);
         const existing = await maybeStat(context, path, follow);
+        if (operand === "-" && !existing) throw new FsError("ENOENT", { syscall: "touch", path });
         const modes = existing ? ["existing"] : parsed.flags.has("c") ? ["no-create"]
           : explicit ? ["create", "existing"] : ["create"];
         if (!existing && follow && !parsed.flags.has("c")) await touchTarget(context, path);
         await admitFilesystemModes(context, "touch", modes);
       });
       return eachOperand(context, parsed.operands, async operand => {
-        let path = pathOf(context, operand);
+        let path = operandPath(operand);
         let existing = await maybeStat(context, path, follow);
+        if (operand === "-" && !existing) throw new FsError("ENOENT", { syscall: "touch", path });
         if (!existing) {
           if (parsed.flags.has("c")) return;
           if (follow) path = await touchTarget(context, path);

@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { Shell } from "../../src/shell/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { treeCommands } from "../../src/commands/tree/index.js";
+
+test("bundled tree exposes metadata and directory totals through the shell", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/note.txt", new Uint8Array(1536));
+  const shell = new Shell({ fs, cwd: "/" }).use(treeCommands());
+  context.after(() => shell.dispose());
+  const result = await shell.exec("tree -Jipugs --du --timefmt=%Y --inodes --device /work");
+  assert.deepEqual([result.exitCode, result.stderr], [0, ""]);
+  const [root, report] = JSON.parse(result.stdout);
+  const file = root.contents[0];
+  assert.equal(file.name, "note.txt");
+  assert.equal(file.size, 1536);
+  assert.equal(file.mode, "0666");
+  assert.equal(file.prot, "-rw-rw-rw-");
+  assert.equal(file.user, "root");
+  assert.equal(file.group, "root");
+  assert.ok(Number(file.time) >= 1970);
+  assert.ok(Object.hasOwn(file, "inode") && Object.hasOwn(file, "dev"));
+  assert.equal(report.size, root.size);
+  assert.equal(report.files, 1);
+  const text = await shell.exec("tree -h --metafirst --noreport /work");
+  assert.deepEqual([text.exitCode, text.stderr], [0, ""]);
+  assert.ok(text.stdout.includes("[1.5K]  `-- note.txt"));
+  const plain = await shell.exec("tree -i --noreport /work");
+  assert.deepEqual([plain.exitCode, plain.stdout, plain.stderr], [0, "/work\nnote.txt\n", ""]);
+});

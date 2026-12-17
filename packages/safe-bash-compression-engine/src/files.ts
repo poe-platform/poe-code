@@ -80,6 +80,7 @@ export async function planOperands(context: CommandContext, options: Compression
   const operation = new FileOperation(context);
   try {
     const plans = await operation.run(() => collectOperands({ ...context, fs: operation.fs, signal: operation.signal }, options, onError));
+    if (plans instanceof PublicDiagnostic) { await operation.close(); throw plans; }
     let remaining = plans.length;
     if (!remaining) await operation.close();
     return plans.map(plan => {
@@ -113,7 +114,7 @@ export async function verifyOperandDestinations(_context: CommandContext, plans:
   }
 }
 
-async function collectOperands(context: CommandContext, options: CompressionOptions, onError?: (error: unknown) => Promise<void>): Promise<Operand[]> {
+async function collectOperands(context: CommandContext, options: CompressionOptions, onError?: (error: unknown) => Promise<void>): Promise<Operand[] | PublicDiagnostic> {
   const plans: Operand[] = [];
   const names = [...options.operands];
   for (const list of options.zstdFileLists ?? []) {
@@ -138,6 +139,8 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
     line += decoder.decode();
     if (line) append();
   }
+  // Continue validating operands so a later path error retains precedence.
+  const oversized = !onError && options.format === "zstd" && options.zstdTrain && options.stdout && !options.recursive && !options.excludeCompressed && names.length > 65536;
   const pending = names.reverse();
   const directories = new Set<unknown>();
   while (pending.length) {
@@ -148,7 +151,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
       if (options.zstdOutputDirectory?.mirror && !options.stdout && !options.test && options.output === undefined && name.split("/").includes("..")) {
         throw new FsError("EINVAL", { path: name, message: "parent directory (..) is not allowed in mirrored output" });
       }
-      if (name === "-" && (options.output === undefined || options.stdout || options.test)) { plans.push({ ...base, source: "-" }); continue; }
+      if (name === "-" && (options.output === undefined || options.stdout || options.test)) { if (!oversized) plans.push({ ...base, source: "-" }); continue; }
       let source = name === "-" ? "-" : pathOf(context, name);
       let sourceEntry: ResolvedFusePath | undefined;
       let sourceStat: FuseStat | undefined;
@@ -181,6 +184,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
         if (options.recursive && sourceStat.type === "symlink") continue;
         if (sourceStat.type !== "file") throw new FsError("EINVAL", { path: source, message: "input must be a regular, non-symlink file" });
         realSource = spelling(sourceEntry);
+        if (oversized) continue;
         if (options.format === "gzip" && !options.decompress && options.gzipName !== false) {
           const seconds = (sourceStat.mtimeNs ?? 0n) / 1000000000n;
           gzipHeader = { name: realSource.slice(realSource.lastIndexOf("/") + 1), mtime: seconds > 0n && seconds <= 0xffffffffn ? Number(seconds) : 0 };
@@ -231,6 +235,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
       await onError(error);
     }
   }
+  if (oversized) return new PublicDiagnostic("dictionary training exceeds 65536 samples");
   await verifyOperandDestinations(context, plans);
   return plans;
 }

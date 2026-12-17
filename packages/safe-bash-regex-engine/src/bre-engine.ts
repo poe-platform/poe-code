@@ -449,7 +449,7 @@ class Parser {
   private position = 0;
   groups = 0;
   private readonly closed = new Set<number>();
-  constructor(private readonly tokens: readonly string[], private readonly work: Work, private readonly unicode = false, private readonly emacs = false) {}
+  constructor(private readonly tokens: readonly string[], private readonly work: Work, private readonly unicode = false, private readonly emacs = false, private readonly collation?: Collation) {}
   private at(value: string): boolean { return this.tokens[this.position] === value; }
   private escaped(value: string): boolean { return this.at("\\") && this.tokens[this.position + 1] === value; }
   private tree<TreeNode extends Tree>(node: TreeNode): TreeNode { this.work.node(); return node; }
@@ -566,7 +566,7 @@ class Parser {
         const end = element();
         if (typeof start !== "number" || typeof end !== "number") syntax("Invalid range end");
         // GNU tac's Emacs dialect rejects multibyte range endpoints in C.UTF-8.
-        if (this.emacs && this.unicode && (start > 127 || end > 127)) syntax("Invalid collation character");
+        if (this.emacs && this.unicode && !this.collation && (start > 127 || end > 127)) syntax("Invalid collation character");
         if (this.unicode && (start >= 0xdc80 && start <= 0xdcff || end >= 0xdc80 && end <= 0xdcff)) syntax("Invalid collation character");
         set.ranges.push([start, end]);
       } else if (typeof start === "object") (set.equivalents ??= []).push(start.equivalent);
@@ -756,7 +756,7 @@ function* prepareSearch(descriptor: BreSearchDescriptor, subject: Uint8Array, wo
     tokens.push(String.fromCodePoint(pattern.values[index]!));
     if ((index + 1) % 256 === 0) yield;
   }
-  const parser = new Parser(tokens, work, unicode, options.emacs);
+  const parser = new Parser(tokens, work, unicode, options.emacs, collation);
   const instructions = yield* compile(yield* parser.parse(), work, true);
   work.allocate(parser.groups * 2 + 4);
   const closes: number[][] = Array.from({ length: parser.groups }, () => []);

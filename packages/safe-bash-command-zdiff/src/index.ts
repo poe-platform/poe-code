@@ -24,7 +24,7 @@ export function createZdiffCommand(options: ZdiffCommandsOptions = {}): CommandD
         return { exitCode: 0 };
       }
     }
-    const files = flags(context.args, true).files;
+    const { files, noDereference } = flags(context.args, true);
     if (files.length === 1) {
       const file = files[0]!;
       const suffix = [".gz", "-gz", ".z", "-z", ".Z", "-Z", ".tgz", ".taz"].find(suffix => file.endsWith(suffix));
@@ -33,11 +33,13 @@ export function createZdiffCommand(options: ZdiffCommandsOptions = {}): CommandD
       const args = carrier.concat(carrier.withValues([file.slice(0, -suffix.length)]));
       context = { ...context, args: args.args, argumentValues: args };
     }
+    const operands = files.filter(file => file !== "-").map(file => normalizePath(pathOf(context, file)));
     const compressed = new Set(files.filter(file => file === "-" || file.includes(".gz") || file.includes("-gz")
       || [".z", "-z", ".Z", "-Z", ".tgz", ".taz"].some(suffix => file.endsWith(suffix)))
       .map(file => file === "-" ? file : normalizePath(pathOf(context, file))));
+    // Parent directory links must still resolve under --no-dereference.
     const decoded = decodedContext(context, options, name => compressed.has(name)
-      ? files.length === 1 ? "strict" : "auto" : "raw");
+      ? files.length === 1 ? "strict" : "auto" : "raw", name => !noDereference || operands.some(file => file.startsWith(name + "/")));
     try { return await utility.execute(decoded); }
     finally { await decoded.fs.destroy(); }
   }, 2);

@@ -20,7 +20,7 @@ const reverseTables = new Map([windows1252, latin2, latin9, jis0208, jis0212].ma
   return [table, reverse] as const;
 }));
 
-function decode(input: Uint8Array, offset: number, encoding: Encoding, swap: boolean): Decoded {
+export function decode(input: Uint8Array, offset: number, encoding: Encoding, swap: boolean): Decoded {
   const first = input[offset]!;
   if (encoding === "ascii") return first < 128 ? LATIN1_DECODED[first]! : { count: 1, error: "illegal" };
   if (encoding === "latin1") return LATIN1_DECODED[first]!;
@@ -95,7 +95,7 @@ function decode(input: Uint8Array, offset: number, encoding: Encoding, swap: boo
   return { count: 4, value: 0x10000 + (word - 0xd800) * 1024 + next - 0xdc00 };
 }
 
-function encode(value: number, encoding: Encoding): readonly number[] | undefined {
+export function encode(value: number, encoding: Encoding): readonly number[] | undefined {
   if (value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff)) return undefined;
   const table = singleByteTables[encoding];
   if (table) {

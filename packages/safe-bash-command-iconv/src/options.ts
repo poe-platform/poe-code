@@ -24,7 +24,7 @@ const aliases: Record<string, Encoding> = {
   SHIFT_JIS: "sjis", "SHIFT-JIS": "sjis", SJIS: "sjis", "EUC-JP": "eucjp", EUCJP: "eucjp",
 };
 
-function encoding(value: string): Encoding {
+export function encoding(value: string): Encoding {
   const key = value.toUpperCase();
   if (key.includes("//")) throw new IconvError(`unsupported encoding suffix: ${value}`);
   const result = Object.hasOwn(aliases, key) ? aliases[key] : undefined;

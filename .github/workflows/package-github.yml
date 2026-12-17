@@ -127,7 +127,7 @@ jobs:
           NODE
           fi
       - name: Use the published shared command runtime
-        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-python' || inputs.package == 'safe-bash-command-awk' || inputs.package == 'safe-bash-command-grep' || inputs.package == 'safe-bash-command-nl' || inputs.package == 'safe-bash-command-pdfinfo' || inputs.package == 'safe-bash-command-sort' || inputs.package == 'safe-bash-command-xmllint'
+        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-python' || inputs.package == 'safe-bash-command-awk' || inputs.package == 'safe-bash-command-grep' || inputs.package == 'safe-bash-command-nl' || inputs.package == 'safe-bash-command-pdfinfo' || inputs.package == 'safe-bash-command-sort' || inputs.package == 'safe-bash-command-xmllint' || inputs.package == 'safe-bash-command-truncate'
         run: node scripts/isolated-package.mjs shared-runtime "$PACKAGE"
       - name: Use the published LLM command runtime
         if: inputs.package == 'safe-bash-command-llm'

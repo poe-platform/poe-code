@@ -51,3 +51,20 @@ it("preserves empty coverage for non-finite vertical clip crossings", () => {
   const actual = renderDisplayListToBitmap(list, { scale: 1, transparent: true });
   for (let offset = 3; offset < actual.data.length; offset += 4) expect(actual.data[offset]).toBe(0);
 });
+
+it.each([false, true])("keeps image clip coverage separate from vector masks (image first: %s)", imageFirst => {
+  const clipPaths: PdfClipPath[] = [{ fillRule: "nonzero", segments: [
+    { kind: "rect", x: 0, y: 0.9, width: 8, height: 7.1 }
+  ] }];
+  const image = { name: "red", width: 1, height: 1, bitsPerComponent: 8, colorSpace: "DeviceRGB",
+    matrix: [8, 0, 0, 8, 0, 0] as const, decodedRgba: new Uint8Array([255, 0, 0, 255]), clipPaths };
+  const path = { segments: [{ kind: "rect" as const, x: 0, y: 0, width: 8, height: 8 }],
+    strokeWidth: 0, fillColor: { r: 0, g: 0, b: 1 }, clipPaths };
+  const imagePaint = { kind: "image" as const, value: image }, pathPaint = { kind: "path" as const, value: path };
+  const list: PdfDisplayList = { pageIndex: 0, width: 8, height: 8, rotation: 0,
+    glyphs: [], images: [image], annotations: [], paths: [path],
+    operations: imageFirst ? [imagePaint, pathPaint] : [pathPaint, imagePaint] };
+  const actual = renderDisplayListToBitmap(list, { scale: 1, splashImageSampling: true });
+  expect(Array.from(actual.data.subarray(7 * 8 * 4, 7 * 8 * 4 + 4))).toEqual([255, 0, 0, 255]);
+  expect(Array.from(actual.data.subarray(0, 4))).toEqual(imageFirst ? [0, 0, 255, 255] : [255, 0, 0, 255]);
+});

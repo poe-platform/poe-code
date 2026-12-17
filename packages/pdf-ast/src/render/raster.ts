@@ -1361,7 +1361,8 @@ function *fillMaskScanline4x4Steps(
   scratch: ScanlineScratch,
   edges: Iterable<Edge | undefined>,
   fillRule: "nonzero" | "evenodd" = "nonzero",
-  intersect = false
+  intersect = false,
+  imageRectangleCoverage = false
 ): Generator<void, void, void> {
   edges = yield* cacheEdgesSteps(edges);
   let work = 0;
@@ -1400,6 +1401,19 @@ function *fillMaskScanline4x4Steps(
       (edge.x0 === edge.x1 ? edge.y0 !== edge.y1 && next.y0 === next.y1
         : edge.y0 === edge.y1 && next.x0 === next.x1);
   })) {
+    if (imageRectangleCoverage) {
+      const left = Math.max(0, Math.floor(minX)), right = Math.min(width, Math.ceil(maxX));
+      for (let py = startRow; py <= endRow; py++) {
+        if (++work % 256 === 0) yield;
+        const base = py * width;
+        if (py >= Math.ceil(maxY)) mask.fill(0, base, base + width);
+        else if (intersect) {
+          mask.fill(0, base, base + left);
+          mask.fill(0, base + right, base + width);
+        } else mask.fill(255, base + left, base + right);
+      }
+      return;
+    }
     const first = Math.max(0, Math.ceil((minX - 0.125) * 4));
     const end = Math.min(width * 4, Math.floor((maxX - 0.125) * 4) + 1);
     if (first >= end) { mask.fill(0); return; }
@@ -1648,6 +1662,9 @@ function* paintImageSteps(bitmap: RgbaBitmap, img: PdfEvaluatedImage,
   // Poppler paints both endpoint pixels of axis-aligned images, including
   // fractional edges whose pixel centers lie outside the image rectangle.
   const axisAligned = (b === 0 && c === 0) || (a === 0 && d === 0);
+  // Splash axis-aligned images cover every pixel overlapping a rectangular
+  // clip. The raster bounds below already enforce that overlap.
+  const clipPixelCenters = !splashImageSampling || !axisAligned;
   const clipMinPx = img.clipRect ? Math.floor((img.clipRect[0] - originX) * scale) - offsetX : 0;
   const clipMaxPx = img.clipRect ? Math.ceil((img.clipRect[2] - originX) * scale) - offsetX - 1 : width - 1;
   const clipMinPy = img.clipRect ? Math.floor((pageTop - img.clipRect[3]) * scaleY) - offsetY : 0;
@@ -1686,12 +1703,12 @@ function* paintImageSteps(bitmap: RgbaBitmap, img: PdfEvaluatedImage,
   for (let py = minPy, sy = (minPy - top) * dy; py <= maxPy; py++, sy += dy) {
     if (++work % 16384 === 0) yield;
     const yPdf = pageTop - (py + offsetY + 0.5) / scaleY;
-    if (img.clipRect && (yPdf < img.clipRect[1] || yPdf > img.clipRect[3])) continue;
+    if (clipPixelCenters && img.clipRect && (yPdf < img.clipRect[1] || yPdf > img.clipRect[3])) continue;
     const dyPdf = yPdf - f;
     for (let px = minPx, sx = (minPx - left) * dx; px <= maxPx; px++, sx += dx) {
       if (++work % 16384 === 0) yield;
       const xPdf = originX + (px + offsetX + 0.5) / scale;
-      if (img.clipRect && (xPdf < img.clipRect[0] || xPdf > img.clipRect[2])) continue;
+      if (clipPixelCenters && img.clipRect && (xPdf < img.clipRect[0] || xPdf > img.clipRect[2])) continue;
       const dxPdf = xPdf - e;
       let u = (d * dxPdf - c * dyPdf) / det;
       let v = (-b * dxPdf + a * dyPdf) / det;
@@ -1797,6 +1814,7 @@ function *renderDisplayListLayerSteps(
   const aaVec = options.cairoAntialias !== "none" && options.antialiasVector !== false;
   const aaTxt = options.cairoAntialias !== "none" && options.antialiasText !== false;
   // Reuse adjacent paints without retaining a page-sized mask for every clip.
+  let cachedImageRectangleCoverage = false;
   let cachedClips: readonly PdfClipPath[] | undefined;
   let cachedStoredClips: PdfStoredClipPaths | undefined;
   let cachedClipMask: Uint8Array | undefined;
@@ -1928,9 +1946,12 @@ function *renderDisplayListLayerSteps(
         colorSpace: "DeviceRGB", bitsPerComponent: 8, blendMode: group.blendMode, clipRect: group.clipRect,
       } };
     }
+    const imageRectangleCoverage = !!options.splashImageSampling && original.kind === "image" &&
+      ((original.value.matrix[1] === 0 && original.value.matrix[2] === 0) ||
+       (original.value.matrix[0] === 0 && original.value.matrix[3] === 0));
     const clips = original.value.clipPaths;
     const storedClips = original.value.storedClipPaths?.count ? original.value.storedClipPaths : undefined;
-    let clipMask = (clips || storedClips) && clips === cachedClips && (storedClips === undefined ? cachedStoredClips === undefined :
+    let clipMask = (clips || storedClips) && clips === cachedClips && imageRectangleCoverage === cachedImageRectangleCoverage && (storedClips === undefined ? cachedStoredClips === undefined :
       storedClips.storage === cachedStoredClips?.storage && storedClips.position === cachedStoredClips.position &&
       storedClips.count === cachedStoredClips.count && storedClips.height === cachedStoredClips.height) ? cachedClipMask : undefined;
     if ((clips || storedClips) && !clipMask) {
@@ -1940,10 +1961,11 @@ function *renderDisplayListLayerSteps(
         if (!clip) { yield; continue; }
         if (++work % 16384 === 0) yield;
         const { segments, fillRule } = "segments" in clip ? clip : { segments: clip, fillRule: "nonzero" as const };
-        (yield* fillMaskScanline4x4Steps(clipMask, width, height, scanline, screenFillEdges(segments, scale, originX, pageTop, offsetX, offsetY, "segments" in clip ? clip.storedSegments : undefined, images, false, undefined, scaleY), fillRule, !firstClip));
+        (yield* fillMaskScanline4x4Steps(clipMask, width, height, scanline, screenFillEdges(segments, scale, originX, pageTop, offsetX, offsetY, "segments" in clip ? clip.storedSegments : undefined, images, false, undefined, scaleY), fillRule, !firstClip, imageRectangleCoverage));
         firstClip = false;
       }
       cachedClips = clips;
+      cachedImageRectangleCoverage = imageRectangleCoverage;
       // Clip vectors are immutable in backing storage. Copy the descriptor's
       // scalars because streamed producers may recycle the descriptor object.
       cachedStoredClips = storedClips ? { ...storedClips } : undefined;

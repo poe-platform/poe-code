@@ -13,6 +13,8 @@ export interface ExternalReferencesCapability {
 }
 export interface FormulaRecalculationOptions {
   readonly force: boolean;
+  /** Calc date, function and formatting conventions for OpenFormula workbooks. */
+  readonly dialect?: "calc";
   /** Calc XLSX compatibility: ignore line feeds when reading literal text cells. */
   readonly ignoreReferenceLineBreaks?: boolean;
   /** Initial workbook loading evaluates dirty formulas even in manual mode. */

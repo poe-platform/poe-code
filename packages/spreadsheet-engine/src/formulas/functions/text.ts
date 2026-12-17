@@ -81,7 +81,7 @@ function width(name: string, source: string, host: FunctionHost): CellValue {
   return boundedText(result, host);
 }
 // Recognize numeric and English month-name dates, clock and elapsed times.
-function temporalNumber(source: string, host: Pick<FunctionHost, "context" | "book" | "tick">, dateAllowed: boolean | "date" = true): number | undefined {
+function temporalNumber(source: string, host: Pick<FunctionHost, "context" | "book" | "tick" | "dialect">, dateAllowed: boolean | "date" = true): number | undefined {
   const digitString = (text: string) => !!text && Array.from(text).every(c => { host.tick(); return c >= "0" && c <= "9"; });
   let text = source.trim(), sign = 1;
   // Each date separator is independent in re_yyyymmdd3/re_mmddyyyy. Scan
@@ -119,12 +119,12 @@ function temporalNumber(source: string, host: Pick<FunctionHost, "context" | "bo
     const use1904 = host.book.dateSystem === "1904";
     let serial: number;
     // Excel's 1900 calendar includes a fictitious leap day outside Gregorian dates.
-    if (!use1904 && year === 1900 && month === 2 && day === 29) serial = 60;
+    if (!use1904 && host.dialect !== "calc" && year === 1900 && month === 2 && day === 29) serial = 60;
     else {
       const date = new Date(Date.UTC(year, month - 1, day));
       if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined;
       serial = (date.getTime() - Date.UTC(use1904 ? 1904 : 1899, use1904 ? 0 : 11, use1904 ? 1 : 31)) / 86400000;
-      if (!use1904 && serial >= 60) serial++;
+      if (!use1904 && (host.dialect === "calc" || serial >= 60)) serial++;
     }
     const rest = text.slice(position).trim();
     if (rest) {
@@ -163,7 +163,7 @@ function temporalNumber(source: string, host: Pick<FunctionHost, "context" | "bo
   if (!dateAllowed && (hour >= 24 || minute >= 60)) return undefined;
   return sign * (hour * 3600 + minute * 60 + second) / 86400;
 }
-export function matchNumber(source: string, host: Pick<FunctionHost, "context" | "book" | "tick">, separator?: string, grouping?: string, allowTemporal: boolean | "date" = true): number | boolean | undefined {
+export function matchNumber(source: string, host: Pick<FunctionHost, "context" | "book" | "tick" | "dialect">, separator?: string, grouping?: string, allowTemporal: boolean | "date" = true): number | boolean | undefined {
   if (!["C", "C.UTF-8", "C.utf8", "en_US", "en_US.UTF-8", "de_DE", "de_DE.UTF-8", "de_DE.utf8"].includes(host.context.environment.locale)) unsupported("uncaptured number locale");
   const locale = formattingLocale(host.context.environment.locale);
   separator ??= locale.decimal;
@@ -439,7 +439,8 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (value.kind === "number" && pattern.toLowerCase() === "general" && host.context.textGeneralNumber)
       return boundedText(host.context.textGeneralNumber(value.value).split(".").join(locale.decimal), host);
     return formatText(value, pattern, {
-      book: host.book, context: host.context, tick: host.tick, locale
+      book: host.book, context: host.context, tick: host.tick, locale,
+      ...(host.dialect === "calc" ? { dialect: host.dialect, rounding: "decimal" } : {})
     });
   },
   TEXTSPLIT: (args, host) => {

@@ -8,6 +8,7 @@ import { numericFormat, scanFormat, type FormatToken } from "./numeric.js";
 import { formattingLocale, localizedValueText, type FormattingLocaleProfile } from "./locale.js";
 
 export interface FormatHost {
+  readonly dialect?: "calc";
   readonly book: { readonly dateSystem?: "1900" | "1904" };
   readonly context: CapabilityContext;
   readonly unicodeMinus?: boolean;
@@ -281,14 +282,14 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
     }
   }
   const use1904 = host.book.dateSystem === "1904", serial = Math.floor(seconds / 86400);
-  if (!Number.isSafeInteger(roundedUnits) || hasDate && !use1904 && value < 0) return error("#VALUE!");
+  if (!Number.isSafeInteger(roundedUnits) || hasDate && !use1904 && host.dialect !== "calc" && value < 0) return error("#VALUE!");
   // Excel's fictional leap day shares February 28's month, year and weekday.
   // Select it after rounding so a midnight carry can enter or leave serial 60.
-  const leapDay = !use1904 && serial === 60;
-  const date = new Date(Date.UTC(use1904 ? 1904 : 1899, use1904 ? 0 : 11, use1904 ? 1 : 31) + (serial - (!use1904 && serial >= 60 ? 1 : 0)) * 86400000);
+  const leapDay = !use1904 && host.dialect !== "calc" && serial === 60;
+  const date = new Date(Date.UTC(use1904 ? 1904 : 1899, use1904 ? 0 : 11, use1904 ? 1 : 31) + (serial - (!use1904 && (host.dialect === "calc" || serial >= 60) ? 1 : 0)) * 86400000);
   if ((hasDate || !unit) && (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999 || !Number.isFinite(date.getTime()))) return error("#VALUE!");
   // Excel's serial zero is January 0, 1900, which a Gregorian Date cannot represent.
-  const zeroDay = !use1904 && serial === 0;
+  const zeroDay = !use1904 && host.dialect !== "calc" && serial === 0;
   const year = zeroDay ? 1900 : date.getUTCFullYear(), month = zeroDay ? 0 : date.getUTCMonth();
   const profile = host.locale ?? formattingLocale(host.context.environment.locale);
   const needsDateNames = tokens.some(token => !token.literal && token.text.length > 2 && "md".includes(token.text[0]!));

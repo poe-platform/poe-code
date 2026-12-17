@@ -11,18 +11,18 @@ const DAY = 86400000;
 export function gregorian(year: number, month: number, day: number): Date {
   const date = new Date(0); date.setUTCFullYear(year, month - 1, day); date.setUTCHours(0, 0, 0, 0); return date;
 }
-export function serialDate(serial: number, host: Pick<FunctionHost, "book">): Date | undefined {
+export function serialDate(serial: number, host: Pick<FunctionHost, "book" | "dialect">): Date | undefined {
   if (!Number.isFinite(serial) || serial < -2147483648 || serial >= 2147483647) return undefined;
   const day = Math.floor(serial + 0.5 / 86400), mac = host.book.dateSystem === "1904";
-  if (!mac && day === 60) return undefined;
-  const date = new Date((day - (mac ? 24107 : day < 60 ? 25568 : 25569)) * DAY);
+  if (!mac && host.dialect !== "calc" && day === 60) return undefined;
+  const date = new Date((day - (mac ? 24107 : host.dialect !== "calc" && day < 60 ? 25568 : 25569)) * DAY);
   return date.getUTCFullYear() >= 1 && date.getUTCFullYear() <= 65535 ? date : undefined;
 }
-export function dateSerial(date: Date | number, host: Pick<FunctionHost, "book">): number {
+export function dateSerial(date: Date | number, host: Pick<FunctionHost, "book" | "dialect">): number {
   const time = typeof date === "number" ? date : date.getTime();
   const whole = Math.floor(time / DAY) * DAY;
   const raw = whole / DAY;
-  return raw + (host.book.dateSystem === "1904" ? 24107 : raw < -25508 ? 25568 : 25569) + (time - whole) / DAY;
+  return raw + (host.book.dateSystem === "1904" ? 24107 : host.dialect !== "calc" && raw < -25508 ? 25568 : 25569) + (time - whole) / DAY;
 }
 export function shiftMonths(date: Date, months: number, eom = false): Date {
   const shifted = gregorian(date.getUTCFullYear(), date.getUTCMonth() + 1 + months, 1);
@@ -111,7 +111,7 @@ function zonedDate(now: number, host: FunctionHost): LocalDate {
   const time = whole + ((part("hour") * 60 + part("minute")) * 60 + part("second")) * 1000 + instant.getUTCMilliseconds();
   return { year, month, day, time };
 }
-function isoWeekDate(serial: number, host: Pick<FunctionHost, "book">): Date | undefined {
+function isoWeekDate(serial: number, host: Pick<FunctionHost, "book" | "dialect">): Date | undefined {
   // Excel's 1900 weekdays include February 29, so serials 0..60 use
   // the continuous weekday calendar starting on Saturday, December 30.
   const day = Math.floor(serial + 0.5 / 86400);
@@ -183,9 +183,9 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   },
   ...Object.fromEntries(["YEAR", "MONTH", "DAY"].map(name => [name, ((a, h) => {
     const serial = Math.floor(numberArg(a, 0, h));
-    if (serial < 0) return error("#NUM!");
+    if (serial < 0 && h.dialect !== "calc") return error("#NUM!");
     // Excel's January 0 and fictitious leap day have no Gregorian Date.
-    if (h.book.dateSystem !== "1904" && (serial === 0 || serial === 60))
+    if (h.dialect !== "calc" && h.book.dateSystem !== "1904" && (serial === 0 || serial === 60))
       return numericResult(name === "YEAR" ? 1900 : name === "MONTH" ? (serial === 0 ? 1 : 2) : (serial === 0 ? 0 : 29));
     const date = serialDate(serial, h);
     return date ? numericResult(name === "YEAR" ? date.getUTCFullYear() : name === "MONTH" ? date.getUTCMonth() + 1 : date.getUTCDate()) : error("#NUM!");
@@ -201,14 +201,14 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (scalarArg(a, 0, h).kind === "boolean" || scalarArg(a, 1, h).kind === "boolean")
       return error("#VALUE!");
     const n = numberArg(a, 0, h), months = numberArg(a, 1, h);
-    const phantom = name === "EXCEL.EDATE" && h.book.dateSystem !== "1904" && Math.trunc(n) === 60;
+    const phantom = name === "EXCEL.EDATE" && h.dialect !== "calc" && h.book.dateSystem !== "1904" && Math.trunc(n) === 60;
     // Carry Excel's February 29 from a real January 29, shifting one extra month.
     // This retains day 29 until shiftMonths clamps it to the target month's length.
     const date = phantom ? gregorian(1900, 1, 29) : serialDate(n, h);
     if (!date) return error(!eom ? "#NUM!" : "#VALUE!");
     if (!eom && n < 0 || Math.abs(months) > 1073741823) return error("#NUM!");
     // EOMONTH treats Excel serial zero as January 0, not Gregorian December 31.
-    if (eom && n === 0 && h.book.dateSystem !== "1904") date.setUTCFullYear(1900, 0, 1);
+    if (eom && n === 0 && h.dialect !== "calc" && h.book.dateSystem !== "1904") date.setUTCFullYear(1900, 0, 1);
     const shifted = shiftMonths(date, Math.trunc(months) + (phantom ? 1 : 0), eom);
     const serial = dateSerial(shifted, h);
     // EDATE permits serial zero, represented by Gregorian December 31, 1899.
@@ -217,7 +217,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   }) satisfies FunctionImplementation])),
   WEEKDAY: (a, h) => {
     const serial = numberArg(a, 0, h);
-    if (serial < 0) return error("#NUM!");
+    if (serial < 0 && h.dialect !== "calc") return error("#NUM!");
     const day = Math.floor(serial), mac = h.book.dateSystem === "1904", method = Math.trunc(numberArg(a, 1, h, 1));
     if ((!serialDate(day, h) && (mac || day !== 60)) || ![1, 2, 3, 11, 12, 13, 14, 15, 16, 17].includes(method)) return error("#NUM!");
     const start = method === 1 || method === 17 ? 0 : method <= 3 ? 1 : method - 10;
@@ -226,7 +226,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   },
   ISOWEEKNUM: (a, h) => {
     const serial = numberArg(a, 0, h);
-    if (serial < 0) return error("#NUM!");
+    if (serial < 0 && h.dialect !== "calc") return error("#NUM!");
     const date = isoWeekDate(serial, h);
     return date ? numericResult(isoWeek(date)) : error("#VALUE!");
   },
@@ -239,7 +239,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   WEEKNUM: (a, h) => {
     if (scalarArg(a, 0, h).kind === "boolean") return error("#VALUE!");
     const serial = numberArg(a, 0, h);
-    if (serial < 0) return error("#NUM!");
+    if (serial < 0 && h.dialect !== "calc") return error("#NUM!");
     // Retain method errors until the date's Boolean and negative checks have run.
     const value = scalarArg(a, 1, h);
     if (value.kind === "error") return value;
@@ -248,7 +248,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
       ? Number(matchNumber(value.value, h) ?? NaN) : numberArg(a, 1, h, 1));
     const start = method === 1 || method === 17 ? 0 : method === 2 ? 1 : method - 10;
     const day = Math.floor(serial);
-    if (h.book.dateSystem !== "1904" && day <= 366 && [1, 2, 11, 12, 13, 14, 15, 16, 17].includes(method)) {
+    if (h.dialect !== "calc" && h.book.dateSystem !== "1904" && day <= 366 && [1, 2, 11, 12, 13, 14, 15, 16, 17].includes(method)) {
       // Excel's first year starts on Sunday at serial 1 and includes serial 60.
       // Serial zero belongs to this year as January day zero.
       return numericResult(1 + Math.floor((day - 1 + (7 - start) % 7) / 7));
@@ -279,7 +279,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const method = asBoolean(value);
     const limit = dateSerial(gregorian(10000, 1, 1), h);
     if (start < 0 || end < 0 || start >= limit || end >= limit) return error("#NUM!");
-    const excelLeapDay = name === "EXCEL.DAYS360" && h.book.dateSystem !== "1904";
+    const excelLeapDay = name === "EXCEL.DAYS360" && h.dialect !== "calc" && h.book.dateSystem !== "1904";
     const phantomStart = excelLeapDay && Math.floor(start + 0.5 / 86400) === 60;
     const phantomEnd = excelLeapDay && Math.floor(end + 0.5 / 86400) === 60;
     // Use February 28 for the Gregorian year/month only; retain the phantom day below.
@@ -331,7 +331,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   ...Object.fromEntries(["WORKDAY", "EXCEL.WORKDAY", "NETWORKDAYS", "EXCEL.NETWORKDAYS", "WORKDAY.INTL", "NETWORKDAYS.INTL"].map(name => [name, ((a, h) => {
     const international = name.endsWith(".INTL"), network = name.includes("NETWORKDAYS");
     const excelNetwork = network && name !== "NETWORKDAYS";
-    const excelLeapDay = name !== "WORKDAY" && name !== "NETWORKDAYS" && h.book.dateSystem !== "1904";
+    const excelLeapDay = name !== "WORKDAY" && name !== "NETWORKDAYS" && h.dialect !== "calc" && h.book.dateSystem !== "1904";
     if (scalarArg(a, 0, h).kind === "boolean" || scalarArg(a, 1, h).kind === "boolean") return error("#VALUE!");
     const start = Math.floor(numberArg(a, 0, h) + (network || international ? 0 : 0.5 / 86400)), input = numberArg(a, 1, h);
     const end = Math.floor(input);
@@ -380,7 +380,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     }
     if (network) {
       // Native NETWORKDAYS uses Gregorian dates, skipping Excel's leap day.
-      const calendarDay = (serial: number) => !excelNetwork && h.book.dateSystem !== "1904" && serial < 60 ? serial + 1 : serial;
+      const calendarDay = (serial: number) => !excelNetwork && h.dialect !== "calc" && h.book.dateSystem !== "1904" && serial < 60 ? serial + 1 : serial;
       const first = calendarDay(Math.min(start, end)), last = calendarDay(Math.max(start, end));
       const weeks = Math.floor((last - first + 1) / 7);
       // Match WEEKDAY: serial 0 is Saturday in 1900 or Friday in 1904,

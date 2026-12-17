@@ -35,7 +35,9 @@ in effect before export; recalculating the exported formulas uses the destinatio
 application's text and argument rules.
 
 CSV/text imports infer common dates and times. Workbook merges preserve calendar
-dates across the 1900 and 1904 date systems. Select the format modules you need
+dates across the 1900 and 1904 date systems. Formula recalculation accepts
+`dialect: "calc"` for Calc dates, calendar functions and text formatting, without
+Excel's fictitious 1900 leap day. Select the format modules you need
 from the [format packages](../spreadsheet-format-xlsx/README.md).
 
 ## Get started

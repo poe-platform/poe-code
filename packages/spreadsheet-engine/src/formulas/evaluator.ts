@@ -726,6 +726,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       }
       const host: FunctionHost = {
         book, context, position, array, tick,
+        ...(typeof options === "object" && options.dialect ? { dialect: options.dialect } : {}),
         ...(onDiagnostic === undefined ? {} : { diagnostic: onDiagnostic }),
         evaluate: (child, retainReference = wantReference, permitNonScalar = false, aggregate = false) => evaluate(child, position, array || permitNonScalar, names, retainReference, aggregate, locals),
         scalar: value => scalar(value, position), matrix, storedRangeValues, read,
@@ -801,6 +802,9 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         if (value.kind === "set") {
           for (let index = value.values.length - 1; index >= 0; index--) pending.push(value.values[index]!);
           continue;
+        }
+        if (value.kind === "string" && typeof options === "object" && options.dialect === "calc") {
+          failure ??= error("#VALUE!"); continue;
         }
         if (value.kind === "string" || value.kind === "boolean") {
           const number = numeric(value);
@@ -986,6 +990,9 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       if (anchor && pending.has(anchor)) yield { steps: calculate(anchor, sheet), depth };
     }
     const cached = results.get(cell); if (cached) return cached;
+    // Calc retains saved iterative results when loading a workbook.
+    if (typeof options === "object" && options.dialect === "calc" && cell.cachedResult && graph.precedents.get(cell)?.has(cell))
+      return cell.cachedResult;
     if (cleared.has(cell)) return currentValues.get(cell) ?? cell.cachedResult ?? cell.value;
     if (!cell.formula || !pending.has(cell) && !tablePending.has(cell)) {
       const value = displayedPrecision(cell, cell.cachedResult ?? cell.value), format = cellValueFormat(cell);
@@ -1111,7 +1118,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     // Arithmetic and unitless functions therefore retain General formatting.
     let node = expressions.get(cell);
     while (node?.kind === "parentheses") { tick(); node = node.child; }
-    if (result.kind === "number" && (!cell.format || cell.format === "General") &&
+    if (!(typeof options === "object" && options.dialect === "calc") && result.kind === "number" && (!cell.format || cell.format === "General") &&
       node?.kind === "call" && functionDescriptors[node.name]?.flags.includes("GNM_FUNC_AUTO_DATE"))
       return { ...retained, format: "yyyy/mm/dd", value: result, cachedResult: result, formulaDirty: false };
     return { ...retained, value: result, cachedResult: result, formulaDirty: false };

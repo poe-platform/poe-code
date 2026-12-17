@@ -1,3 +1,4 @@
+import { calcFunctions } from "./calc.js";
 import { excelMathImports } from "../function-export-names.js";
 import { regressionFunctions } from "./statistical-regression.js";
 import { statisticalTestFunctions, cronbach } from "./statistical-tests.js";
@@ -41,7 +42,8 @@ export function callFunction(name: string, nodes: Parameters<SpecialForm>[0], ho
   const special = specials[name];
   if (special) return special(nodes, host);
   const optional = host.context?.runtimeFunctions && Object.hasOwn(host.context.runtimeFunctions, name) ? host.context.runtimeFunctions[name] : undefined;
-  const implementation = optional?.implementation ?? implementations[name], descriptor = optional ?? functionDescriptors[name];
+  const calc = host.dialect === "calc" ? calcFunctions[name] : undefined;
+  const implementation = calc?.implementation ?? optional?.implementation ?? implementations[name], descriptor = calc ?? optional ?? functionDescriptors[name];
   if (!implementation || !descriptor || descriptor.signature === null) return undefined;
   // Check syntax before numeric coercion makes omissions indistinguishable from blank references.
   if (!optional && (nodes[0]?.kind === "omitted" || nodes[1]?.kind === "omitted")

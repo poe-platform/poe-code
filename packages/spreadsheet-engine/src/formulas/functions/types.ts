@@ -15,6 +15,7 @@ export interface SetValue { readonly kind: "set"; readonly values: readonly Valu
 export type Value = CellValue | Reference | Matrix | SetValue;
 export interface FunctionHost {
   readonly book: Workbook;
+  readonly dialect?: "calc";
   readonly context: CapabilityContext;
   readonly position: ParsePosition;
   readonly array: boolean;

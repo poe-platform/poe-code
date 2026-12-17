@@ -95,7 +95,10 @@ export function numericFormat(value: number, tokens: readonly FormatToken[], hos
   for (const [index, token] of tokens.entries()) {
     host.tick();
     if (replacements.has(index)) result += replacements.get(index);
-    else if (index === decimal) result += host.locale?.decimal ?? ".";
+    else if (index === decimal) {
+      if (host.dialect !== "calc" || !fraction.length || fraction.some(position => replacements.get(position)))
+        result += host.locale?.decimal ?? ".";
+    }
     else if (!token.literal && token.text === ",") continue;
     else result += token.text;
   }

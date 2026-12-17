@@ -65,7 +65,14 @@ fn hocr_document_envelope_counts_toward_output_limit() {
         },
     )
     .unwrap();
-    let bytes: usize = result.artifacts.iter().map(|item| item.data.len()).sum();
+    let bytes = result.text.len()
+        + result.tsv.len()
+        + result.hocr.len()
+        + result
+            .artifacts
+            .iter()
+            .map(|item| item.data.len())
+            .sum::<usize>();
     for (limit, succeeds) in [(bytes, true), (bytes - 1, false)] {
         let result = recognize(
             image,

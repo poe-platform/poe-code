@@ -1,7 +1,8 @@
 import type { ByteSource } from "safe-bash-contracts";
 import { IndexedDocument } from "safe-bash-diff-engine/document";
 import type { ParsedFile as PatchFile } from "./parser.js";
-import { equalText, type PatchText } from "./stored-text.js";
+import { normalized } from "./matcher.js";
+import { equalText, textChunks, type PatchText } from "./stored-text.js";
 import { PatchError, type Work } from "./shared.js";
 
 interface Record { start: number; end: number; ending: string; text?: PatchText }
@@ -56,6 +57,43 @@ async function exactLines(document: IndexedDocument, pattern: { readonly length:
   return line < document.length && matched === length - 1 ? line + 1 - pattern.length : -1;
 }
 
+// Exact matching has already failed. Keep pass priority across the whole range
+// while decoding each bounded candidate once; long records use streaming comparisons.
+async function relaxedLine(document: IndexedDocument, start: number, expected: Uint8Array, work: Work): Promise<number | undefined> {
+  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(expected);
+  const right = text.trimEnd(), both = text.trim(), folded = await normalized(text, 3, work);
+  let line = start, trimmed = -1, normalizedMatch = -1, pending = "", carriageReturn = false;
+  const range = { document, start: (await document.line(start)).start, end: document.size };
+  for await (const chunk of textChunks(range)) {
+    work.check();
+    let offset = 0;
+    for (let i = 0; i < chunk.length; i++) {
+      const code = chunk.charCodeAt(i);
+      if (carriageReturn && code === 10) { offset = i + 1; carriageReturn = false; continue; }
+      carriageReturn = code === 13;
+      if (!carriageReturn && code !== 10) continue;
+      if (pending.length + i - offset > 4096) return;
+      const value = pending + chunk.slice(offset, i);
+      if (value.trimEnd() === right) return line;
+      if (trimmed < 0) {
+        if (value.trim() === both) trimmed = line;
+        else if (normalizedMatch < 0 && (await normalized(value, 3, work)) === folded) normalizedMatch = line;
+      }
+      line++;
+      pending = "";
+      offset = i + 1;
+    }
+    if (pending.length + chunk.length - offset > 4096) return;
+    pending += chunk.slice(offset);
+  }
+  if (pending) {
+    if (pending.trimEnd() === right) return line;
+    if (trimmed < 0 && pending.trim() === both) trimmed = line;
+    if (normalizedMatch < 0 && (await normalized(pending, 3, work)) === folded) normalizedMatch = line;
+  }
+  return trimmed >= 0 ? trimmed : normalizedMatch;
+}
+
 async function find(document: IndexedDocument, pattern: { readonly length: number; readonly first?: PatchText | undefined } & (Iterable<PatchText> | AsyncIterable<PatchText>), start: number, eof: boolean, work: Work): Promise<number> {
   if (!pattern.length) return start;
   const last = document.length - pattern.length;
@@ -90,6 +128,8 @@ async function find(document: IndexedDocument, pattern: { readonly length: numbe
       }
     }
     if (line <= last && matched === expected.length) return line;
+    const relaxed = await relaxedLine(document, start, expected, work);
+    if (relaxed !== undefined) return relaxed;
     pass = 1;
   }
   for (; pass < 4; pass++) for (let candidate = first; candidate <= last; candidate++) {

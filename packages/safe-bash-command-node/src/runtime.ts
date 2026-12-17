@@ -48,7 +48,11 @@ globalThis.queueMicrotask = callback => {
 };
 const errno = Object.freeze({ENOENT:2, EBADF:9});
 const call = (op, ...args) => {
-  const result = JSON.parse(bridge(op, JSON.stringify(args)));
+  const payload = bridge(op, JSON.stringify(args));
+  // Copy external bridge storage into guest-owned memory so retained reads count
+  // against the QuickJS heap limit. Typed-array construction avoids numeric JSON.
+  if (typeof payload !== 'string') return new Buffer(new bufferBytes(payload));
+  const result = JSON.parse(payload);
   if (result.error) {
     const ErrorClass = { TypeError, RangeError, SyntaxError }[result.error.name] || Error;
     const error = Object.assign(new ErrorClass(result.error.message), {code: result.error.code});
@@ -183,12 +187,12 @@ const fs = {
     if (typeof path === 'number' && path > 2) {
       const chunks = [];
       while (true) {
-        const chunk = Buffer.from(call('fileRead', path, 65536));
+        const chunk = call('fileRead', path, 65536);
         if (!chunk.length) break;
         chunks.push(chunk);
       }
       bytes = Buffer.concat(chunks);
-    } else bytes = Buffer.from(call('read', path));
+    } else bytes = call('read', path);
     return enc ? bytes.toString(enc) : bytes;
   },
   writeFileSync(path, data, options) {

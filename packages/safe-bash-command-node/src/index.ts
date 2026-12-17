@@ -377,7 +377,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             case 'input': {
               const size = values[0];
               if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0 || size > 65536) throw new RangeError('Invalid input read size');
-              value = Array.from(await readInputChunk(size)); break;
+              value = await readInputChunk(size); break;
             }
             case 'inputClose': {
               inputChunk = new Uint8Array(); inputOffset = 0;
@@ -413,7 +413,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               entry.bytes += bytes.length;
               bound(entry.bytes, limits.fileBytes, 'file');
               if (values[2] == null) entry.position = position + BigInt(bytes.length);
-              value = Array.from(bytes); break;
+              value = bytes; break;
             }
             case 'fileWrite': {
               const entry = files.get(Number(values[0])), data = values[1];
@@ -550,7 +550,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             }
             case 'read': {
               if (typeof values[0] === 'number' && values[0] !== 0) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
-              value = Array.from(values[0] === 0 ? await readInput() : await read(values[0])); break;
+              value = values[0] === 0 ? await readInput() : await read(values[0]); break;
             }
             case 'moduleResolve': value = await modules.resolve(String(values[1]), String(values[0]), 'require'); break;
             case 'source': {
@@ -852,6 +852,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             default: throw new Error('Unsupported host operation');
           }
           check();
+          if (value instanceof Uint8Array) return contextVm.newArrayBuffer(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
           return contextVm.newString(JSON.stringify({ value }));
         } catch (error) {
           const failure = error as { message?: string; code?: string; name?: string };

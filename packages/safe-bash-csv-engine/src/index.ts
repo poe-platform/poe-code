@@ -193,6 +193,7 @@ export class CsvParser {
   private quotedField = false;
   private readonly delimiter: string;
   private field = "";
+  private readonly pending: string[] = [];
   private row: CsvCell[] = [];
   private state: "start" | "plain" | "quoted" | "closed" = "start";
   private escaped = false;
@@ -291,7 +292,7 @@ export class CsvParser {
     if (this.dialect.profile === "utf8-sig-strict-v1" && (this.escaped || this.state === "quoted"))
       throw new CsvError("INPUT", "Unterminated CSV quoted field or escape");
     if (this.escaped) this.append("\n"); // permissive reader escape at EOF profile, qualification open
-    if (this.active || this.row.length || this.field.length) {
+    if (this.active || this.row.length || this.fieldUnits) {
       this.finishField();
       const row = this.finishRow(this.lastLine);
       if (!this.events) rows.push(row);
@@ -302,6 +303,7 @@ export class CsvParser {
   dispose(): void {
     if (this.notifying) throw new CsvError("INPUT", "CSV event callback cannot reenter the parser");
     this.ended = true;
+    this.pending.length = 0;
     this.field = "";
     this.row = [];
     this.escaped = false;
@@ -311,6 +313,14 @@ export class CsvParser {
     if (++this.fieldCharacters > (this.dialect.fieldCharacters ?? Infinity)) throw new CsvError("INPUT", "Field character limit exceeded");
     this.budget.chargeAppend(this.fieldUnits + char.length, char.length);
     this.fieldUnits += char.length;
+    if (!this.events) {
+      this.pending.push(char);
+      if (this.pending.length === 2048) {
+        this.field += this.pending.join("");
+        this.pending.length = 0;
+      }
+      return;
+    }
     this.field += char;
     if (this.events && this.field.length >= 2048) this.flushFieldText();
   }
@@ -328,7 +338,8 @@ export class CsvParser {
   private finishField(): void {
     this.budget.charge("cells", 1);
     this.budget.charge("retainedBytes", 32);
-    let value: CsvCell = this.field;
+    let value: CsvCell = this.field + this.pending.join("");
+    this.pending.length = 0;
     if ((this.dialect.quoting === 2 || this.dialect.quoting === 4) && !this.quotedField && value.length) {
       // Normalize Python's Unicode decimal digits and float whitespace before
       // applying the decimal grammar. Charge before allocating normalized text.
@@ -435,7 +446,7 @@ export class CsvParser {
       if (this.dialect.profile === "utf8-sig-strict-v1" && this.state === "closed" && !newline && char !== this.delimiter)
         throw new CsvError("INPUT", "Unexpected character after closing quote");
       if (newline) {
-        if (this.active || this.row.length || this.field.length) this.finishField();
+        if (this.active || this.row.length || this.fieldUnits) this.finishField();
         const row = this.finishRow(physicalLine);
         if (!this.events) rows.push(row);
         continue;
@@ -619,8 +630,8 @@ export function serializeRow(cells: readonly CsvCell[], budget: CsvBudget): stri
         if (char === "," || char === '"' || char === "\n") quoted = true;
         const addition = char === '"' ? '""' : char;
         budget.charge("retainedBytes", addition.length * 2);
-        field += addition;
       }
+      field = raw.replaceAll("\r", "\n").replaceAll('"', '""');
     }
     if (cells.length === 1 && field === "") quoted = true;
     const addition = (i ? "," : "") + (quoted ? '"' + field + '"' : field);

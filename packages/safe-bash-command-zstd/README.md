@@ -40,6 +40,10 @@ Registers `zstd`, `unzstd`, and `zstdcat`. Choose levels `-1` through `-19`, ena
 
 `--filelist` reads one path per line, relative to the shell’s current directory; repeat it to read multiple lists. `--output-dir-flat` requires an existing directory. `--output-dir-mirror` creates directories and preserves input hierarchy, rejecting paths containing `..`. Recursive traversal skips symlinks. Batch outputs retain the sandbox’s collision protection: overlapping sources or duplicate destinations fail before file publication, including with `-f`.
 
+Named inputs must be regular, non-symlink files, including with `-f` and stdout output. Force permits replacing an existing destination; it does not enable reading symlinks, devices, sockets, or FIFOs. Use stdin for streamed input. File output is dense: zero bytes are preserved without requesting filesystem holes. `--no-sparse` accepts this behavior; `--sparse` is unsupported and fails before processing input.
+
+File output preserves source access and modification timestamps and permission bits where the filesystem supports them. Ownership restoration is attempted through the retained output inode; unsupported or denied ownership changes leave the filesystem-assigned owner intact. Other metadata failures retain the source, including with `--rm`.
+
 Use `-M2MiB` (or `--memory=2MiB`, `--memlimit`, `--memlimit-decompress`) to limit the decoder window. The default is 128 MiB; `--long=LOG` or `--zstd=wlog=LOG` selects another window limit unless an explicit nonzero memory limit overrides it. A zero memory value selects that default. These controls limit the frame window, not total process memory or decoded output.
 
 `--stream-size` and `--size-hint` accept binary `K`, `KB`, `KiB`, `M`, `MB`, and `MiB` suffixes. A stream-size pledge must match the input. `--zstd=NAME=VALUE,...` accepts upstream window, hash, chain, search, match, strategy, and long-distance-matching parameters and their short aliases; for example, `--zstd=wlog=20,hlog=18,strat=1`. The codec validates parameter ranges. Size hints are limited to the codec's signed 32-bit parameter range, and window logs to 10–30.

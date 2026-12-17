@@ -1,6 +1,6 @@
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { isWordPackage } from "./docx-parts.js";
-import { pdfaPart } from "./pdfa-part.js";
+import { pdfEncryption } from "./pdf-encryption.js";
 import type { SofficeCliResult } from "./command.js";
 
 export interface SofficeArguments {
@@ -84,17 +84,10 @@ export function parseSofficeArguments(argv: readonly string[], cwd: string): Sof
     const optionsStart = convertSpec.indexOf(":", convertSpec.indexOf(":") + 1);
     let singlePageSheets = false;
     if (format === "pdf" && optionsStart >= 0) {
+      try { pdfEncryption(convertSpec.slice(optionsStart + 1)); }
+      catch (error) { return {exitCode: 1, stdout: "", stderr: `Error: ${(error as Error).message}\n`}; }
       try {
         const filterData = JSON.parse(convertSpec.slice(optionsStart + 1));
-        const unwrap = (key: string) => {
-          const value = filterData?.[key];
-          return value && typeof value === "object" && "value" in value ? value.value : value;
-        };
-        const encrypt = unwrap("EncryptFile"), password = unwrap("DocumentOpenPassword");
-        if (!pdfaPart(convertSpec.slice(optionsStart + 1)) && ((encrypt !== undefined && encrypt !== false && encrypt !== "false") ||
-            (password !== undefined && password !== ""))) {
-          return { exitCode: 1, stdout: "", stderr: "Error: PDF password encryption (EncryptFile/DocumentOpenPassword) is not supported; use a PDF encryption tool to protect the output.\n" };
-        }
         const option = filterData?.SinglePageSheets;
         singlePageSheets = option?.type === "boolean" && (option.value === "true" || option.value === true);
       } catch {

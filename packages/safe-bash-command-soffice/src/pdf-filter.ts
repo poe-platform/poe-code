@@ -1,3 +1,4 @@
+import { pdfEncryption } from "./pdf-encryption.js";
 import { PdfWatermark } from "./pdf-watermark.js";
 import { courierPdfFont } from "./courier-pdf-font.js";
 import { PdfOutline } from "./pdf-outline.js";
@@ -137,5 +138,6 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
       if (font) {pdfDoc.cos.setObject(object.objectNumber, font); changed = true;}
     }
   }
-  return changed ? pdfDoc.save() : bytes;
+  const encrypt = pdfEncryption(filterOptions);
+  return changed || encrypt ? pdfDoc.save({encrypt}) : bytes;
 }

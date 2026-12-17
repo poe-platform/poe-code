@@ -16,11 +16,8 @@ const selection = { PageRange: { type: "string", value: "2" }, SelectPdfVersion:
 const saved = encoder.encode("existing destination");
 
 for (const route of ["sync", "map", "file", "soffice", "libreoffice"] as const) {
-  it(`refuses PDF password export without publishing or leaking the password (${route})`, async () => {
+  it(`refuses incomplete PDF password options without publishing or leaking the password (${route})`, async () => {
     for (const filter of [
-      { EncryptFile: { type: "boolean", value: true }, DocumentOpenPassword: { type: "string", value: password } },
-      { EncryptFile: { type: "boolean", value: "true" }, DocumentOpenPassword: { type: "string", value: password }, ...selection },
-      { EncryptFile: true, DocumentOpenPassword: password },
       { EncryptFile: false, DocumentOpenPassword: password },
       { EncryptFile: "true" },
       { EncryptFile: { type: "boolean", value: true } },
@@ -48,7 +45,7 @@ for (const route of ["sync", "map", "file", "soffice", "libreoffice"] as const) 
       const diagnostic = "stderr" in result ? result.stderr : stderr;
       assert.equal(result.exitCode, 1);
       assert.equal(output, "");
-      assert.ok(diagnostic.includes("PDF password encryption") && diagnostic.includes("not supported"));
+      assert.ok(diagnostic.includes("PDF password encryption"));
       assert.ok(diagnostic.includes("EncryptFile") && diagnostic.includes("DocumentOpenPassword"));
       assert.ok(!diagnostic.includes(password));
       assert.deepEqual(files, before);
@@ -81,5 +78,34 @@ for (const route of ["sync", "map", "file", "soffice", "libreoffice"] as const) 
       assert.deepEqual(files.get("/input.docx"), source);
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), source);
     }
+  });
+}
+
+// The documented LibreOffice PDF export contract activates encryption with
+// EncryptFile=true and DocumentOpenPassword. Exercise both PDF serializers.
+for (const route of ["sync", "map", "file"] as const) {
+  it(`exports a password-protected PDF after page selection (${route})`, async () => {
+    const files = new Map([["/input.docx", source], ["/input.pdf", saved]]), fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+    const filter = { EncryptFile: {type: "boolean", value: "true"}, DocumentOpenPassword: {type: "string", value: password}, ...selection };
+    const args = ["--convert-to", `pdf:writer_pdf_Export:${JSON.stringify(filter)}`, "/input.docx"];
+    let stdout = "", stderr = "";
+    const io = {stdout: {async write(bytes: Uint8Array) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
+    try {
+      const result = route === "sync" ? runSofficeCliSync(args, files) : route === "map" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...io});
+      assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+      const bytes = route === "file" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!;
+      assert.throws(() => PdfDocument.load(bytes));
+      assert.throws(() => PdfDocument.load(bytes, {password: "wrong"}));
+      const pdf = PdfDocument.load(bytes, {password});
+      assert.equal(pdf.pageCount, 1);
+      assert.equal(pdf.extractText().trim(), "Beta details");
+      assert.ok(pdf.cos.encryption);
+      assert.ok(!new TextDecoder().decode(bytes).includes(password));
+      assert.ok(!("stdout" in result ? result.stdout : stdout).includes(password));
+      assert.ok(!("stderr" in result ? result.stderr : stderr).includes(password));
+      assert.deepEqual(files.get("/input.docx"), source);
+      assert.deepEqual(await readFuseFile(fs, "/input.docx"), source);
+    } finally {await fs.destroy();}
   });
 }

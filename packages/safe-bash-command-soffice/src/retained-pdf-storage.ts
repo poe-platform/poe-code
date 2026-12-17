@@ -1,3 +1,5 @@
+import { pdfEncryption } from "./pdf-encryption.js";
+import { PdfFileSource, encryptRetainedPdfChunks } from "@poe-code/pdf-ast";
 import { renderDocxChart } from "./retained-docx-chart.js";
 import {docxPdfPageGeometry} from "./docx-page-size.js";
 import { docxPatternUnderline } from "./docx-underline.js";
@@ -880,6 +882,16 @@ export class RetainedPdf {
     const final = new ByteChain(storage, signal);
     for await (const bytes of finalizeRetainedPdfa(readChain(storage, output.first, signal), storage, context, archival)) await final.append(bytes);
     return {size: final.size, read: () => readChain(storage, final.first, signal)};
+  }
+  const encrypt = pdfEncryption(filterOptions);
+  if (encrypt) {
+    const backing = {fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || context.cwd)};
+    const source = await PdfFileSource.fromStream(backing.fs, backing.directory, readChain(storage, output.first, signal), {signal, chunkBytes: 16384});
+    try {
+      const final = new ByteChain(storage, signal);
+      for await (const bytes of encryptRetainedPdfChunks(source, backing, {...encrypt, signal})) await final.append(bytes);
+      return {size: final.size, read: () => readChain(storage, final.first, signal)};
+    } finally {await source.close();}
   }
   return { size: output.size, read: () => readChain(storage, output.first, signal) };
   }

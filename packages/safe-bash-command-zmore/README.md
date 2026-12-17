@@ -2,7 +2,7 @@
 
 Keep a `more`-based reading workflow usable when a text file has been compressed. `zmore` handles gzip and plain input, removing the separate decompression command from a script that presents archived text for inspection.
 
-It passes supported pager options through while leaving the source file unchanged.
+It passes supported pager options through while leaving the source file unchanged. With multiple files, each file has a filename heading, including when output is redirected.
 
 ```mermaid
 flowchart LR
@@ -28,6 +28,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Accepts the underlying pager options. A cumulative `maxDecodedBytes` limit bounds decompression; source files remain unchanged.
+Accepts the underlying pager options. Decoded text is retained when a file is corrupt or truncated; gzip diagnostics appear in the pager output, and later files are still displayed. A cumulative `maxDecodedBytes` limit bounds decompression; source files remain unchanged.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

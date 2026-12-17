@@ -1,18 +1,28 @@
-import { commandRuntimeIdentity, withInputByteBudget, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { FsError, commandRuntimeIdentity, withInputByteBudget, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { define } from "safe-bash-io-engine/internal";
-import { type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
-import { createMoreCommand } from "safe-bash-command-more";
-import { decodedContext } from "safe-bash-compression-engine/decoded-input";
+import { decodedInput, type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
+import { createPagerCommand } from "safe-bash-pager-engine";
+import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 
 export interface ZmoreLimits { readonly maxDecodedBytes: number; }
 export type ZmoreCommandsOptions = GzipHelperOptions;
 
 export function createZmoreCommand(options: ZmoreCommandsOptions = {}): CommandDefinition {
-  const utility = createMoreCommand();
   const command = define("zmore", async context => {
-    const decoded = decodedContext(context, options);
-    try { return await utility.execute(decoded); }
-    finally { await decoded.fs.destroy(); }
+    const decode = decodedInput(context, options);
+    return createPagerCommand("more", {}, async function* (file) {
+      try { yield* decode(file); }
+      catch (error) {
+        context.signal.throwIfAborted();
+        if (!(error instanceof PublicDiagnostic) && !(error instanceof FsError)) throw error;
+        // Resource limits remain failures; gzip's file/codec diagnostics are pager input.
+        if (error instanceof FsError && error.code === "EFBIG") throw error;
+        const message = error instanceof FsError && error.code === "ENOENT" ? "No such file or directory"
+          : error.message === "incorrect data check (CRC)" ? "invalid compressed data--crc error"
+          : error.message;
+        yield new TextEncoder().encode(`${error instanceof PublicDiagnostic ? "\n" : ""}gzip: ${file === "-" ? "stdin" : file}: ${message}\n`);
+      }
+    }).execute(context);
   }, 2);
   return { ...command, runtimeIdentity: commandRuntimeIdentity, execute: withInputByteBudget(async context => command.execute(context)) };
 }

@@ -61,6 +61,18 @@ fn public_result(key: &PublicKey) -> Result<Value, Box<dyn std::error::Error>> {
     };
     Ok(json!({"publicKey": key.to_openssh()? + "\n", "fingerprint": key.fingerprint(HashAlg::Sha256).to_string(), "comment": key.comment(), "bits": bits, "algorithm": algorithm}))
 }
+fn parse_private_key(pem: &str) -> Result<PrivateKey, Box<dyn std::error::Error>> {
+    let key = PrivateKey::from_openssh(pem)?;
+    // ssh-key 0.6 accepts fixed-size fields without consuming their declared length.
+    // Re-encoding preserves the check integers, ciphertext and padding, and exposes
+    // any ignored length or container bytes. Armor wrapping is insignificant.
+    let encoded = key.to_openssh(LineEnding::LF)?;
+    if pem.bytes().filter(|b| !b.is_ascii_whitespace())
+        .ne(encoded.bytes().filter(|b| !b.is_ascii_whitespace())) {
+        return Err("invalid OpenSSH private key encoding".into());
+    }
+    Ok(key)
+}
 fn execute(input: &[u8]) -> Result<Value, Box<dyn std::error::Error>> {
     let seed: [u8; 32] = input.get(..32).ok_or("missing entropy")?.try_into()?;
     let mut rng = ChaCha20Rng::from_seed(seed);
@@ -81,7 +93,7 @@ fn execute(input: &[u8]) -> Result<Value, Box<dyn std::error::Error>> {
     }
     if request.action == "fingerprint" {
         if let Ok(key) = PublicKey::from_openssh(&request.key) { return public_result(&key); }
-        return public_result(PrivateKey::from_openssh(&request.key)?.public_key());
+        return public_result(parse_private_key(&request.key)?.public_key());
     }
     let mut encrypted = false;
     let mut key = if request.action == "generate" {
@@ -102,7 +114,7 @@ fn execute(input: &[u8]) -> Result<Value, Box<dyn std::error::Error>> {
             _ => return Err("unsupported key type".into()),
         }
     } else {
-        let key = PrivateKey::from_openssh(&request.key)?;
+        let key = parse_private_key(&request.key)?;
         if let Kdf::Bcrypt { rounds, .. } = key.kdf() && !(1..=64).contains(rounds) {
             return Err("encrypted key exceeds bcrypt limit of 64 rounds".into());
         }

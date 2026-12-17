@@ -262,12 +262,12 @@ for (const [command, input, stdout] of [
 }
 
 for (const [command, input, status] of [
-  ["xmllint --xpath '/root/missing'", "<root/>", 10],
-  ["xmllint --xpath '/root'", "<!DOCTYPE root><root/>", 1],
-  ["xmllint --xpath '/root'", "<root><broken></root>", 1],
-  ["xmllint --xpath '/root'", '<root a="&unknown;"/>', 1],
-  ["xmllint '/root'", "<root/>", 1],
-  ["xmllint --xpath '/root' /one /two", "<root/>", 1],
+  ["xmllint --xpath '/root/missing'", "<root/>", 11],
+  ["xmllint --xpath '/root'", "<!DOCTYPE root><root/>", 4],
+  ["xmllint --xpath '/root'", "<root><broken></root>", 4],
+  ["xmllint --xpath '/root'", '<root a="&unknown;"/>', 4],
+  ["xmllint '/root'", "<root/>", 4],
+  ["xmllint --xpath '/root' /one /two", "<root/>", 4],
 ] as const) {
   test(`XML refuses unsupported input: ${command}: ${input}`, async () => {
     const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()) }).use(api.agentCommands());
@@ -325,7 +325,7 @@ for (const mode of ["--noout", "--format", "--c14n"]) {
     try {
       for (const input of ["<a><b></a>", "<!DOCTYPE a><a/>", "<a>&external;</a>"]) {
         const result = await shell.exec(`xmllint ${mode} -`, { stdin: new TextEncoder().encode(input) });
-        assert.equal(result.exitCode, 1, result.stderr);
+        assert.equal(result.exitCode, 4, result.stderr);
         assert.equal(result.stdout, "");
       }
       const depth = await shell.exec(`xmllint ${mode} -`, { stdin: new TextEncoder().encode("<a><b><c/></b></a>") });

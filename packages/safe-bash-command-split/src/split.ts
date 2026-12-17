@@ -62,11 +62,11 @@ function chunkBoundary(length: number, count: number, index: number): number {
   return Math.floor(length / count) * index + Math.min(index, length % count);
 }
 
-async function run(context: CommandContext, limits: SplitLimits): Promise<void> {
+async function run(context: CommandContext, limits: SplitLimits): Promise<number> {
   const args = parseArguments(context.args, limits, getCommandArguments(context));
   if ("information" in args) {
     await writeBytes(context.stdout, bytesFrom(gnuInformationSync("split", [`--${args.information}`])!), context.signal);
-    return;
+    return 0;
   }
   if (args.filter !== undefined && !context.invoke) throw new PublicDiagnostic("virtual command invocation unavailable");
   const controller = new AbortController();
@@ -188,13 +188,17 @@ async function run(context: CommandContext, limits: SplitLimits): Promise<void> 
           stdin: { [Symbol.asyncIterator]: () => ({ next: () => source.next() }) },
           stdinIsDefault: false, stdout: context.stdout, stderr: context.stderr,
         });
-        if (result.exitCode !== 0) throw new PublicDiagnostic(`filter exited with status ${result.exitCode}`);
+        if (result.exitCode !== 0) {
+          await writeDiagnostic(context.stderr, `split: filter exited with status ${result.exitCode}\n`, signal);
+          return result.exitCode;
+        }
         for await (const chunk of source) { void chunk; }
         continue;
       }
       const destination = files === 1 && initial ? initial : await outputs.prepare(name);
       await outputs.write(destination, source);
     }
+    return 0;
   } catch (error) {
     controller.abort(error);
     throw error;
@@ -373,9 +377,9 @@ export function createSplitCommand(limits: SplitLimits): CommandDefinition {
         settings({ limits: profile });
         for (const key of Object.keys(profile) as (keyof SplitLimits)[]) effective[key] = Math.min(effective[key], profile[key]!);
       }
-      await run(context, effective);
+      const exitCode = await run(context, effective);
       context.signal.throwIfAborted();
-      return { exitCode: 0 };
+      return { exitCode };
     } catch (error) {
       context.signal.throwIfAborted();
       const message = error instanceof FsError ? error.message.slice(error.code.length + 2) : publicDiagnosticMessage(error, context.onInternalError);

@@ -22,8 +22,8 @@ it.each([
   const imported = await readXlsx(input, context);
   const calculated = recalculateWorkbook(imported, context, true);
   for (const [index, sheet] of imported.sheets.entries()) {
-    expect(calculated.sheets[index]!.formulaGroups?.filter(group => !group.dynamic))
-      .toEqual(sheet.formulaGroups?.filter(group => !group.dynamic));
+    expect(calculated.sheets[index]!.formulaGroups?.filter(group => !("dynamic" in group && group.dynamic)))
+      .toEqual(sheet.formulaGroups?.filter(group => !("dynamic" in group && group.dynamic)));
   }
   const bytes = await createXlsxWriter("2008")(calculated, [], context);
   const after = read(bytes, { xlfn: true });

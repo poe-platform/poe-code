@@ -28,11 +28,11 @@ it.each(["excel-array-error-precedence.xlsx", "excel-error-broadcast.xlsx"])(
       const address = column + row, cell = original[sheet]![address]!;
       return [address, { t: cell.t, v: cell.v }];
     })));
-    const staticGroups = book.sheets.map(s => s.formulaGroups?.filter(g => !g.dynamic).map(g => [g.expression, g.range]));
+    const staticGroups = book.sheets.map(s => s.formulaGroups?.filter(g => !("dynamic" in g && g.dynamic)).map(g => [g.expression, g.range]));
     for (let pass = 0; pass < 2; pass++) {
       const calculated = recalculateWorkbook(book, context, true);
       // Dynamic spills can shrink on scalar errors; static array extents cannot.
-      expect(calculated.sheets.map(s => s.formulaGroups?.filter(g => !g.dynamic).map(g => [g.expression, g.range]))).toEqual(staticGroups);
+      expect(calculated.sheets.map(s => s.formulaGroups?.filter(g => !("dynamic" in g && g.dynamic)).map(g => [g.expression, g.range]))).toEqual(staticGroups);
       const groups = calculated.sheets.map(s => s.formulaGroups?.map(g => [g.expression, g.range]));
       const output = await createXlsxWriter("2008")(calculated, [], context);
       const saved = read(output).Sheets[sheet]!;

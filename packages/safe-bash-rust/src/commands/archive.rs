@@ -10657,7 +10657,7 @@ fn cmd_openssl(
             while i < rest.len() {
                 let a = rest[i].as_str();
                 match a {
-                    "-1" | "-5" | "-6" | "-apr1" => {
+                    "-1" | "-5" | "-6" | "-apr1" | "-aixmd5" => {
                         if !modes.contains(&&a[1..]) {
                             modes.push(&a[1..]);
                         }

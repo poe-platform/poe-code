@@ -44,7 +44,7 @@
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-    "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.42",
+    "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.44",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22",
     "@types/css-tree": "https://registry.npmjs.org/@types/css-tree/-/css-tree-3.2.0.tgz"
   }

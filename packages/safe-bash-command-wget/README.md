@@ -49,6 +49,8 @@ Host URL and buffer limits cover the whole traversal queue; response sizes, redi
 
 Ordinary downloads retain the URL query in the filename and save numbered copies (`file.1`, `file.2`, …) when a name already exists. `-O FILE` truncates the file once and concatenates all URL responses in order. `-nc` preserves existing downloads; `-c` resumes them.
 
+`--content-disposition` uses the server's suggested filename, including quoted semicolons and encoded `filename*` values. A supported extended filename takes precedence over `filename`. Downloads retain only the basename inside the selected directory; `-O` still selects the output explicitly.
+
 Cookies are enabled by default and scoped to the server domain, path, expiry, and HTTPS requirement. `--no-cookies` disables them. Cookie files use Netscape format in the virtual filesystem; `--save-cookies` omits session cookies unless `--keep-session-cookies` is supplied. Even `-` is a literal cookie filename.
 
 `--user`/`--password` and `--http-user`/`--http-password` configure HTTP Basic authentication. HTTP-specific credentials take precedence. Configured credentials follow a Basic challenge unless `--auth-no-challenge` is supplied; URL credentials and explicit Authorization headers retain their immediate behavior. Authentication failure returns status 6, and credentials are stripped when a redirect changes origin. Digest/NTLM negotiation and interactive password prompts are unsupported.

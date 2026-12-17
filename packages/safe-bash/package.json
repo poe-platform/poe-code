@@ -5270,7 +5270,7 @@
     "safe-bash-command-cp": "npm:@poe-platform/safe-bash-command-cp@0.0.20",
     "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.29",
     "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.32",
-    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.66",
+    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.68",
     "safe-bash-command-wdiff": "npm:@poe-platform/safe-bash-command-wdiff@0.0.19",
     "safe-bash-command-diffpdf": "npm:@poe-platform/safe-bash-command-diffpdf@0.0.27",
     "safe-bash-command-dot": "npm:@poe-platform/safe-bash-command-dot@0.0.24",

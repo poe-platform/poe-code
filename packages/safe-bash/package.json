@@ -2053,17 +2053,17 @@
           "portable": true
         },
         "safe-bash-command-unexpand": {
-          "version": "0.0.15",
+          "version": "0.0.16",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20",
-            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.14"
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
+            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.15"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20",
-            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.14"
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
+            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.15"
           },
           "portable": true
         },
@@ -5139,7 +5139,7 @@
     "safe-bash-command-envsubst": "npm:@poe-platform/safe-bash-command-envsubst@0.0.23",
     "safe-bash-command-fold": "npm:@poe-platform/safe-bash-command-fold@0.0.22",
     "safe-bash-command-split": "npm:@poe-platform/safe-bash-command-split@0.0.29",
-    "safe-bash-command-unexpand": "npm:@poe-platform/safe-bash-command-unexpand@0.0.15",
+    "safe-bash-command-unexpand": "npm:@poe-platform/safe-bash-command-unexpand@0.0.16",
     "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.24",
     "safe-bash-command-gh": "npm:@poe-platform/safe-bash-command-gh@0.0.31",
     "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.35",

@@ -11,7 +11,7 @@ export interface ZgrepLimits { readonly maxDecodedBytes: number; }
 export interface ZgrepCommandsOptions extends GzipHelperOptions, GrepCommandsOptions {}
 
 // gzip checks pattern sources in order, deferring regular files and regexes to grep.
-async function informationOption(args: readonly string[], stopAtOperand: boolean, patternFile: (file: string) => Promise<void>): Promise<"--help" | "--version" | undefined> {
+async function informationOption(args: readonly string[], stopAtOperand: boolean, patternFile: (file: string, index: number, prefix: string) => Promise<void>): Promise<"--help" | "--version" | undefined> {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
     if (arg === "--" || stopAtOperand && (!arg.startsWith("-") || arg === "-")) break;
@@ -20,8 +20,8 @@ async function informationOption(args: readonly string[], stopAtOperand: boolean
       if (name && "help".startsWith(name)) return "--help";
       if (name && "version".startsWith(name)) return "--version";
       if (name.startsWith("di") || name.startsWith("rec") || name.startsWith("exc") || name.startsWith("inc") || name.startsWith("nu")) throw new UsageError(`option ${arg} is not supported by zgrep`);
-      if (name.startsWith("file=")) await patternFile(name.slice(5));
-      if (name === "file" && args[index + 1] !== undefined) await patternFile(args[index + 1]!);
+      if (name.startsWith("file=")) await patternFile(name.slice(5), index, "--file=");
+      if (name === "file" && args[index + 1] !== undefined) await patternFile(args[index + 1]!, index + 1, "");
       if (!name.includes("=") && (name.startsWith("binary-") || name === "file" || name.startsWith("la") || name.startsWith("ma") || name.startsWith("reg"))) index++;
     } else if (arg.startsWith("-")) {
       for (let offset = 1; offset < arg.length; offset++) {
@@ -30,7 +30,7 @@ async function informationOption(args: readonly string[], stopAtOperand: boolean
         if (flag === "V") return "--version";
         if (flag === "f") {
           const file = arg.slice(offset + 1) || args[index + 1];
-          if (file !== undefined) await patternFile(file);
+          if (file !== undefined) await patternFile(file, offset < arg.length - 1 ? index : index + 1, offset < arg.length - 1 ? arg.slice(0, offset + 1) : "");
         }
         if ("ABCDXdefm".includes(flag)) {
           if (offset === arg.length - 1) index++;
@@ -48,16 +48,21 @@ export function createZgrepCommand(options: ZgrepCommandsOptions = {}): CommandD
   const command = define("zgrep", async context => {
     const carrier = getCommandArguments(context);
     const stopAtOperand = context.env.POSIXLY_CORRECT !== undefined;
-    let stdinPatterns: Uint8Array | undefined;
-    const information = await informationOption(context.args, stopAtOperand, async file => {
-      if (file === "-") {
-        stdinPatterns ??= await collect(input(context), context.signal, options.maxPatternBytes);
-      } else if ((await statFusePath(context.fs, pathOf(context, file), {signal: context.signal})).type !== "file") {
-        await collect(input(context, file), context.signal, options.maxPatternBytes);
+    const patternChunks: Uint8Array[] = [];
+    const searchValues = [...carrier.values];
+    let patternBytes = 0, hasStdinPatterns = false;
+    const information = await informationOption(context.args, stopAtOperand, async (file, index, prefix) => {
+      if (file !== "-" && (await statFusePath(context.fs, pathOf(context, file), {signal: context.signal})).type === "file") return;
+      if (file !== "-" || !hasStdinPatterns) {
+        const bytes = await collect(input(context, file), context.signal, (options.maxPatternBytes ?? Infinity) - patternBytes);
+        patternChunks.push(bytes);
+        patternBytes += bytes.length;
       }
+      if (file === "-") hasStdinPatterns = true;
+      searchValues[index] = prefix + "-";
     });
     // GNU zgrep's temporary-pattern cleanup exits with 2 after information.
-    const informationExitCode = stdinPatterns === undefined ? 0 : 2;
+    const informationExitCode = patternChunks.length ? 2 : 0;
     if (information === "--help") {
       await output(context, `Usage: zgrep [OPTION]... PATTERN [FILE]...
 Search gzip-compressed or plain files for lines matching PATTERN.
@@ -108,11 +113,11 @@ Regular expression support depends on the configured regex executor.
       operands.shift();
     }
     const fileIndices = new Set(operands);
-    const search = carrier.select(context.args.map((_, index) => index).filter(index => !fileIndices.has(index)));
+    const search = carrier.withValues(searchValues).select(context.args.map((_, index) => index).filter(index => !fileIndices.has(index)));
     const files = operands.length ? operands.map(index => context.args[index]!) : ["-"];
-    const hasStdinPatterns = parsed.values.get("f")?.includes("-") ?? false;
-    const searchCommand = hasStdinPatterns
-      ? createGrepCommand(options, toByteSource(stdinPatterns ?? await collect(input(context), context.signal, options.maxPatternBytes)))
+    // GNU zgrep concatenates consumable pattern sources into one reusable file.
+    const searchCommand = patternChunks.length
+      ? createGrepCommand(options, { async *[Symbol.asyncIterator]() { yield* patternChunks; } })
       : grep;
     const decode = decodedInput(context, options);
     const zeroCount = Number(parsed.values.get("m")?.at(-1)) === 0;

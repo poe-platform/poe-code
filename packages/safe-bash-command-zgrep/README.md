@@ -29,6 +29,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Set `maxDecodedBytes` for a cumulative decompression limit. Device actions (`-D`/`--devices`) are forwarded to grep over the decoded input. When `POSIXLY_CORRECT` is set, option parsing stops at the first operand, so subsequent names beginning with `-` are treated as filenames. Recursive traversal, include/exclude filters, directory/device traversal, and `-z`/`-Z` delimiters are unsupported.
+Set `maxDecodedBytes` for a cumulative decompression limit. Pattern sources (`-f`) from stdin or nonregular virtual files are consumed once and reused across search files; `maxPatternBytes` bounds their combined cached bytes. Device actions (`-D`/`--devices`) are forwarded to grep over the decoded input. When `POSIXLY_CORRECT` is set, option parsing stops at the first operand, so subsequent names beginning with `-` are treated as filenames. Recursive traversal, include/exclude filters, directory/device traversal, and `-z`/`-Z` delimiters are unsupported.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

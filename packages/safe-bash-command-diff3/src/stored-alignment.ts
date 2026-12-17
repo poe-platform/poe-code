@@ -3,16 +3,16 @@ import type { IndexedDocument } from 'safe-bash-diff-engine/document';
 import { Diff3Error, type Diff3Options } from './contracts.js';
 import { Edits, Numbers, StoredWork, bodyEnd, equalStoredLines, storedLine } from './stored.js';
 
-async function equivalences(files: readonly IndexedDocument[], skip: number, options: Diff3Options, work: StoredWork): Promise<Numbers[]> {
+async function equivalences(files: readonly IndexedDocument[], skip: number, tail: number, options: Diff3Options, work: StoredWork): Promise<Numbers[]> {
   const buckets = new IntegerTable(work.storage);
-  const count = files.reduce((sum, file) => sum + file.length - skip, 0);
+  const count = files.reduce((sum, file) => sum + file.length - skip - tail, 0);
   const records = new Numbers(work, count * 4);
   let next = 1;
   const result: Numbers[] = [];
   for (let file = 0; file < files.length; file++) {
-    const document = files[file]!, keys = new Numbers(work, document.length - skip);
+    const document = files[file]!, keys = new Numbers(work, document.length - skip - tail);
     result.push(keys);
-    for (let index = skip; index < document.length; index++) {
+    for (let index = skip; index < document.length - tail; index++) {
       const line = await storedLine(document, index), end = await bodyEnd(line, options);
       let hash = line.terminated ? 2166136261 : 2166136260;
       for await (const bytes of document.range(line.start, end)) {
@@ -40,21 +40,32 @@ async function equivalences(files: readonly IndexedDocument[], skip: number, opt
 
 // Only skip complete byte-identical lines. The regular comparison handles
 // CR normalization, partial lines and the 100 lines of alignment context.
-async function commonStart(a: IndexedDocument, b: IndexedDocument, work: StoredWork): Promise<number> {
-  if (work.limits.work !== Infinity || Math.min(a.length, b.length) <= 100) return 0;
+async function commonWindow(a: IndexedDocument, b: IndexedDocument, work: StoredWork, options: Diff3Options) {
   const end = Math.min(a.size, b.size);
-  let lines = 0;
-  for (let offset = 0; offset < end; offset += 16384) {
-    const size = Math.min(16384, end - offset);
-    work.step(size);
-    const checkpoint = work.checkpoint(); if (checkpoint) await checkpoint;
-    const left = await a.data.read(8 + offset, size), right = await b.data.read(8 + offset, size);
-    for (let i = 0; i < size; i++) {
-      if (left[i] !== right[i]) return Math.max(0, lines - 100);
-      if (left[i] === 10) lines++;
+  if (work.limits.work !== Infinity || Math.min(a.length, b.length) <= 100) return { skip: 0, tail: 0 };
+  async function scan(reverse: boolean, limit: number) {
+    let lines = 0;
+    for (let offset = 0; offset < limit; offset += 16384) {
+      const size = Math.min(16384, limit - offset);
+      work.step(size);
+      const checkpoint = work.checkpoint(); if (checkpoint) await checkpoint;
+      const left = await a.data.read(8 + (reverse ? a.size - offset - size : offset), size);
+      const right = await b.data.read(8 + (reverse ? b.size - offset - size : offset), size);
+      for (let i = 0; i < size; i++) {
+        const index = reverse ? size - 1 - i : i;
+        if (left[index] !== right[index]) return { lines, bytes: offset + i };
+        if (left[index] === 10) lines++;
+      }
     }
+    return { lines, bytes: limit };
   }
-  return Math.max(0, lines - 100);
+  const prefix = await scan(false, end);
+  const skip = Math.max(0, prefix.lines - 100);
+  // Normalization can extend the true prefix. Never trim a suffix across it.
+  if (options.stripTrailingCR || prefix.bytes === end) return { skip, tail: 0 };
+  const suffix = await scan(true, end - prefix.bytes);
+  // The first matching LF may terminate a differing line.
+  return { skip, tail: Math.max(0, suffix.lines - 101) };
 }
 
 /** The same directional GNU alignment, with every growing vector in caller storage. */
@@ -64,11 +75,11 @@ export async function alignStoredPair(base: IndexedDocument, variant: IndexedDoc
   try {
     if (total > 0x3fff_ffff) throw new Diff3Error('LIMIT', 'Signed edit graph index limit exceeded', 'graphCells');
     work.admit('graphCells', 24 * total + 16); work.step(total);
-    const skip = await commonStart(base, variant, work);
-    const remaining = total - 2 * skip;
+    const { skip, tail } = await commonWindow(base, variant, work, options);
+    const remaining = total - 2 * (skip + tail);
     edits = new Edits(work, remaining);
     if (total === 0) return edits;
-    const [allA, allB] = await equivalences([variant, base], skip, options, work) as [Numbers, Numbers];
+    const [allA, allB] = await equivalences([variant, base], skip, tail, options, work) as [Numbers, Numbers];
     let prefix = 0, suffix = 0;
     while (prefix < Math.min(allA.length, allB.length) && await allA.get(prefix) === await allB.get(prefix)) { work.step(); prefix++; }
     if (prefix === allA.length && prefix === allB.length) return edits;

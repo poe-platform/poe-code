@@ -1,5 +1,5 @@
 import { FsError, type ByteSource, type CommandContext, type FuseFileSystem, type FuseStat } from "safe-bash-contracts";
-import { resolveFusePath, resolveFuseParent, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, resolveFuseParent, readFuseDirectory, readFuseFileStream, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { ResolvedFusePath } from "@poe-code/safe-fs";
 import { dirname, joinPath } from "@poe-code/safe-fs/core";
 import { codeOf, diagnostic, pathOf } from "./internal.js";
@@ -115,13 +115,35 @@ export async function verifyOperandDestinations(_context: CommandContext, plans:
 
 async function collectOperands(context: CommandContext, options: CompressionOptions, onError?: (error: unknown) => Promise<void>): Promise<Operand[]> {
   const plans: Operand[] = [];
-  const pending = [...options.operands].reverse();
+  const names = [...options.operands];
+  for (const list of options.zstdFileLists ?? []) {
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    let line = "";
+    const append = () => {
+      const name = line.endsWith("\r") ? line.slice(0, -1) : line;
+      if (name.includes("\0")) throw new FsError("EINVAL", { path: list, message: "null byte in file list" });
+      if (name) names.push(name);
+      line = "";
+    };
+    for await (const chunk of readFuseFileStream(context.fs, pathOf(context, list), { signal: context.signal })) {
+      for (const character of decoder.decode(chunk, { stream: true })) {
+        if (character === "\n") append();
+        else line += character;
+      }
+    }
+    line += decoder.decode();
+    if (line) append();
+  }
+  const pending = names.reverse();
   const directories = new Set<unknown>();
   while (pending.length) {
     const name = pending.pop()!;
     context.signal.throwIfAborted();
     try {
       const base = { fs: context.fs, async release() {} };
+      if (options.zstdOutputDirectory?.mirror && !options.stdout && !options.test && options.output === undefined && name.split("/").includes("..")) {
+        throw new FsError("EINVAL", { path: name, message: "parent directory (..) is not allowed in mirrored output" });
+      }
       if (name === "-" && (options.output === undefined || options.stdout || options.test)) { plans.push({ ...base, source: "-" }); continue; }
       let source = name === "-" ? "-" : pathOf(context, name);
       let sourceEntry: ResolvedFusePath | undefined;
@@ -149,7 +171,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
           if (directories.has(sourceEntry.ino)) continue;
           directories.add(sourceEntry.ino);
           const entries = await readFuseDirectory(context.fs, source, { signal: context.signal });
-          for (const entry of entries.reverse()) pending.push(joinPath(source, new TextDecoder("utf-8", { fatal: true }).decode(entry.name)));
+          for (const entry of entries.reverse()) pending.push(joinPath(name, new TextDecoder("utf-8", { fatal: true }).decode(entry.name)));
           continue;
         }
         if (options.recursive && sourceStat.type === "symlink") continue;
@@ -167,8 +189,14 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
         const suffix = [(options.suffix ?? ".gz").toLowerCase(), ...gzipSuffixes, ".tgz", ".taz"].find(value => realSource!.toLowerCase().endsWith(value));
         if (suffix) { if (!options.quiet) await diagnostic(context, new PublicDiagnostic(`${name} already has ${realSource!.slice(-suffix.length)} suffix -- unchanged`)); continue; }
       }
-      const destination = options.output !== undefined ? pathOf(context, options.output)
+      let destination = options.output !== undefined ? pathOf(context, options.output)
         : options.decompress && gzipHeader?.name ? joinPath(dirname(realSource!), gzipHeader.name) : outputPath(realSource!, options);
+      if (options.zstdOutputDirectory && options.output === undefined) {
+        const directory = options.zstdOutputDirectory;
+        const relative = directory.mirror ? name.split("/").filter(part => part && part !== ".").join("/") : name.slice(name.lastIndexOf("/") + 1);
+        destination = outputPath(joinPath(pathOf(context, directory.path), relative), options);
+        if (directory.mirror) await mkdirFusePath(context.fs, dirname(destination), { recursive: true, signal: context.signal });
+      }
       if (options.format === "bzip2" && options.decompress && destination === realSource + ".out" && !options.quiet) await diagnostic(context, new PublicDiagnostic(`Can't guess original name for ${name} -- using ${name}.out`));
       if (!options.keep && !options.force && (sourceStat?.nlink ?? 1n) > 1n) throw new FsError("EINVAL", { path: source, message: "input has multiple links (use -k or -f)" });
       const sourceParent = !options.keep && realSource ? await resolveFuseParent(context.fs, realSource, { signal: context.signal }) : undefined;

@@ -19,6 +19,8 @@ export interface CompressionOptions {
   gzipName?: boolean;
   gzipHeader?: import("./gunzip.js").GzipHeader;
   zstdList?: boolean;
+  zstdFileLists?: string[];
+  zstdOutputDirectory?: { path: string; mirror: boolean };
   zstdLevelWarning?: string;
   xzRobot?: boolean;
   xzVerbose?: number;
@@ -120,6 +122,13 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       const equal = argument.indexOf("=");
       const name = equal < 0 ? argument.slice(2) : argument.slice(2, equal);
       const value = equal < 0 ? undefined : argument.slice(equal + 1);
+      if (name === "filelist" || name === "output-dir-flat" || name === "output-dir-mirror") {
+        const supplied = value ?? args[++index];
+        if (!supplied) throw new UsageError(`--${name} requires a path`);
+        if (name === "filelist") (result.zstdFileLists ??= []).push(supplied);
+        else result.zstdOutputDirectory = { path: supplied, mirror: name === "output-dir-mirror" };
+        continue;
+      }
       if (["threads", "format", "stream-size", "size-hint", "long", "auto-threads"].includes(name)) {
         const supplied = value ?? (name === "long" ? "27" : args[++index]);
         if (name === "format") {
@@ -393,7 +402,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
           result.quiet = profile.format === "gzip" || profile.format === "bzip2" ? 1 : result.quiet + 1;
           break;
         case "r":
-          if (profile.format !== "gzip") throw new UsageError(`invalid option -- '${flag}'`);
+          if (profile.format !== "gzip" && profile.format !== "zstd") throw new UsageError(`invalid option -- '${flag}'`);
           result.recursive = true;
           break;
         case "n":
@@ -421,7 +430,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
   if (result.xzFormat === "lzma" && !result.decompress && result.xzCheck !== undefined && result.xzCheck !== 0) {
     throw new UsageError("the LZMA format supports only --check=none");
   }
-  if (!result.operands.length && !result.xzFiles) result.operands.push("-");
+  if (!result.operands.length && !result.xzFiles && !result.zstdFileLists) result.operands.push("-");
   if (result.xzList || result.zstdList || command === profile.names[2] && !(profile.format === "bzip2" && result.test)) result.stdout = true;
   if (result.xzList && result.xzFormat !== undefined && result.xzFormat !== "auto" && result.xzFormat !== "xz") throw new UsageError("--list works only on .xz files (--format=xz or --format=auto)");
   if (result.xzRobot && !result.xzList) throw new UsageError("robot mode is only supported for --list");

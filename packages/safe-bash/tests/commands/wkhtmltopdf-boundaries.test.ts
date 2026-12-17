@@ -103,3 +103,18 @@ test("Shell rejects unsupported report images without replacing the output", asy
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output.pdf")), "old");
   } finally { await shell.dispose(); }
 });
+
+test("Shell rejects unsupported table spans and formatting without replacing output", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(wkhtmltopdfCommands());
+  try {
+    for (const cell of ['<td rowspan="2">Spanning</td>', '<td><b>Bold</b></td>']) {
+      await writeFuseFile(fs, "/input.html", encoder.encode(`<table><tr>${cell}</tr></table>`));
+      await writeFuseFile(fs, "/output.pdf", encoder.encode("old"));
+      const result = await shell.exec("wkhtmltopdf /input.html /output.pdf");
+      assert.equal(result.exitCode, 1);
+      assert.ok(result.stderr.includes("UNSUPPORTED_CAPABILITY"), result.stderr);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output.pdf")), "old");
+    }
+  } finally { await shell.dispose(); }
+});

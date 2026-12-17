@@ -1874,7 +1874,7 @@
           "portable": true
         },
         "safe-bash-command-wkhtmltopdf": {
-          "version": "0.0.35",
+          "version": "0.0.36",
           "dependencies": {
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.269",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
@@ -5127,7 +5127,7 @@
     "safe-bash-command-unrtf": "npm:@poe-platform/safe-bash-command-unrtf@0.0.32",
     "safe-bash-command-bc": "npm:@poe-platform/safe-bash-command-bc@0.0.26",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.21",
-    "safe-bash-command-wkhtmltopdf": "npm:@poe-platform/safe-bash-command-wkhtmltopdf@0.0.35",
+    "safe-bash-command-wkhtmltopdf": "npm:@poe-platform/safe-bash-command-wkhtmltopdf@0.0.36",
     "tsx": "^4.23.12",
     "safe-bash-command-tac": "npm:@poe-platform/safe-bash-command-tac@0.0.29",
     "safe-bash-command-xq": "npm:@poe-platform/safe-bash-command-xq@0.0.16",

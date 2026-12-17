@@ -1066,10 +1066,10 @@ test("evaluates html-to-markdown escaping, htmlq -o output file, and which -a in
     "> a \\& b||---||```|x = 1|```|#ok#/bin/mytool\n",
   );
   assert.equal(r.stderr, "");
-  const unsupported = await shell.exec("value=$(which --all mytool)");
-  assert.equal(unsupported.exitCode, 1);
-  assert.equal(unsupported.stdout, "");
-  assert.equal(unsupported.stderr, "which: illegal option -- -\nusage: which [-as] program ...\n");
+  const all = await shell.exec('value=$(which --all mytool); printf "%s\\n" "$value"');
+  assert.equal(all.exitCode, 0, all.stderr);
+  assert.equal(all.stdout, "/bin/mytool\n");
+  assert.equal(all.stderr, "");
 });
 
 test("evaluates cal -d/bundled flags, getopt bundled flags, and pathchk/cal/getopt pipeline stages in sync substitutions (Wave 206)", async () => {

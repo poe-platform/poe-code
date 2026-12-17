@@ -299,7 +299,7 @@ export class ParsedArguments implements Arguments {
 
 function throwMissingFlagValue(long: boolean, flag: string): never { throw new SearchError(`${long ? "--" : "-"}${flag} requires a value`); }
 
-export function parse(args: readonly string[], target?: ParsedArguments): Arguments {
+export function parse(args: readonly string[], target?: ParsedArguments, configPending = false): Arguments {
   let result: ParsedArguments;
   if (target) {
     target.reset();
@@ -514,6 +514,9 @@ export function parse(args: readonly string[], target?: ParsedArguments): Argume
       if (long && equals >= 0 && !tookValue) throw new SearchError(`--${flag} does not take a value`);
     }
   }
+  // Config can supply patterns and custom types. Validate those only after
+  // its arguments have been prepended, while still parsing CLI flag values.
+  if (configPending) return result;
   for (const { name } of result.types) {
     if (name !== "all" && !Object.hasOwn(result.fileTypes ?? defaultFileTypes, name)) throw new SearchError(`unrecognized file type: ${name}`);
   }

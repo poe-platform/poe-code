@@ -508,7 +508,7 @@ Unicode case selection and extended regex syntax require a configured executor.
 
 async function executeRgWithConfig(context: CommandContext, executor: RegexExecutor, options: SearchOptions, path: string): Promise<import("safe-bash-contracts").CommandResult> {
   try {
-    if (parse(context.args).noConfig) return await executeRgSlow(context, executor, options);
+    if (parse(context.args, undefined, true).noConfig) return await executeRgSlow(context, executor, options);
     const maximum = options.maxFileBytes ?? Infinity;
     const bytes = await collectBytes(requiredFileInput(context, searchRequirements, "file", pathFor(context, path), maximum), { maxBytes: maximum, signal: context.signal });
     const configArgs = new TextDecoder("utf-8", { fatal: true }).decode(bytes).split("\n").map(line => line.trim()).filter(line => line.length > 0 && !line.startsWith("#"));

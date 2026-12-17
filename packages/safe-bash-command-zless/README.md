@@ -28,6 +28,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Accepts the underlying pager options. A cumulative `maxDecodedBytes` limit bounds decompression; source files remain unchanged. Gzip diagnostics preserve the pager’s exit status, as with GNU `zless`; filesystem and resource-limit errors still fail the command.
+Accepts the underlying pager options. A leading `--help` or `--version` describes `zless` without reading input; later information options and pager diagnostics come from `less`. A cumulative `maxDecodedBytes` limit bounds decompression; source files remain unchanged. Gzip diagnostics preserve the pager’s exit status, as with GNU `zless`; filesystem and resource-limit errors still fail the command.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

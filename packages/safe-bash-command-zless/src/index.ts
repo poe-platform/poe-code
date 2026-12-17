@@ -1,4 +1,4 @@
-import { commandRuntimeIdentity, withInputByteBudget, writeText, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { commandRuntimeIdentity, getCommandArguments, withInputByteBudget, writeText, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { define } from "safe-bash-io-engine/internal";
 import { decodedInput, type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
 import { createPagerCommand } from "safe-bash-pager-engine";
@@ -9,6 +9,13 @@ export type ZlessCommandsOptions = GzipHelperOptions;
 
 export function createZlessCommand(options: ZlessCommandsOptions = {}): CommandDefinition {
   const command = define("zless", async context => {
+    const first = getCommandArguments(context).args[0];
+    if (first === "--help" || first === "--version") {
+      await writeText(context.stdout, first === "--help"
+        ? "Usage: zless [OPTION]... [FILE]...\nLike 'less', but operate on the uncompressed contents of any compressed FILEs.\n\nOptions are the same as for 'less'.\n"
+        : "zless (safe-bash virtual implementation)\n");
+      return { exitCode: 0 };
+    }
     const decode = decodedInput(context, options);
     return createPagerCommand("less", {}, async function* (file) {
       try { yield* decode(file); }

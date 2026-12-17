@@ -168,3 +168,32 @@ for (const option of ["é", "😀", "𐐀"]) test(`invalid short option preserve
     exitCode: 125, stdout: "", stderr: `stdbuf: invalid option -- '${option}'\n${tryHelp}`, invoked: false,
   });
 });
+
+// GNU coreutils 9.11 help contract, adapted to the virtual stream boundary.
+test("help explains buffering modes, size suffixes, and command exit statuses", async () => {
+  const result = await fixture(["--help"], {
+    stdin: { [Symbol.asyncIterator]() { assert.fail("help must not read stdin"); } },
+  }).run();
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  assert.equal(result.invoked, false);
+  for (const explanation of [
+    "-i, --input=MODE", "-o, --output=MODE", "-e, --error=MODE",
+    "--help", "--version", "line buffered", "invalid with standard input",
+    "unbuffered", "fully buffered", "MODE bytes",
+    "KB 1000, K 1024, MB 1000*1000, M 1024*1024",
+    "G,T,P,E,Z,Y,R,Q", "KiB=K, MiB=M",
+    "125", "126", "127", "cannot be invoked", "cannot be found",
+    "exit status of COMMAND", "virtual streams are unchanged",
+  ]) assert.ok(result.stdout.includes(explanation), `missing help: ${explanation}`);
+});
+
+test("version identifies the Safe Bash command package release", async () => {
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const result = await fixture(["--version"], {
+    stdin: { [Symbol.asyncIterator]() { assert.fail("version must not read stdin"); } },
+  }).run();
+  assert.deepEqual(result, {
+    exitCode: 0, stdout: `stdbuf (safe-bash) ${version}\n`, stderr: "", invoked: false,
+  });
+});

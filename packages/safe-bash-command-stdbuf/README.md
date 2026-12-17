@@ -31,6 +31,6 @@ The example also needs `printf` registered in the shell.
 
 ## Behavior and limits
 
-Buffering settings are validated but do not change virtual stream buffering. Invalid options return status 125. Register the child command as well; `limits.maxArgumentBytes` bounds stdbuf’s own argument processing.
+Buffering settings are validated but do not change virtual stream buffering. `--help` explains buffering modes, size suffixes, and exit statuses; `--version` reports the command package version. Invalid options return status 125. Register the child command as well; `limits.maxArgumentBytes` bounds stdbuf’s own argument processing.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -1,3 +1,4 @@
+import packageMetadata from "../package.json" with { type: "json" };
 import {
   commandRuntimeIdentity, getCommandArguments,
   type CommandDefinition, type VirtualShellPlugin,
@@ -72,8 +73,31 @@ export function createStdbufCommand(options: StdbufCommandsOptions = {}): Comman
         if (arg === "-" || !arg.startsWith("-")) break;
         if ("--help".startsWith(arg) || "--version".startsWith(arg)) {
           await writeDiagnostic(context.stdout, "--help".startsWith(arg)
-            ? "Usage: stdbuf OPTION... COMMAND [ARG]...\n  -i, --input=MODE\n  -o, --output=MODE\n  -e, --error=MODE\nValidate buffering modes and run COMMAND; virtual streams are unchanged.\n"
-            : "stdbuf (safe-bash)\n", context.signal);
+            ? `Usage: stdbuf OPTION... COMMAND [ARG]...
+Validate buffering modes and run COMMAND; virtual streams are unchanged.
+
+Mandatory arguments to long options are mandatory for short options too.
+  -i, --input=MODE   request standard input stream buffering
+  -o, --output=MODE  request standard output stream buffering
+  -e, --error=MODE   request standard error stream buffering
+      --help        display this help and exit
+      --version     output version information and exit
+
+If MODE is 'L' the corresponding stream is requested to be line buffered.
+This option is invalid with standard input.
+If MODE is '0' the corresponding stream is requested to be unbuffered.
+Otherwise MODE requests a fully buffered stream with a size of MODE bytes.
+MODE is a number which may be followed by one of the following suffixes:
+KB 1000, K 1024, MB 1000*1000, M 1024*1024, and so on for G,T,P,E,Z,Y,R,Q.
+Binary prefixes can be used, too: KiB=K, MiB=M, and so on.
+
+Exit status:
+  125  if stdbuf itself fails
+  126  if COMMAND is found but cannot be invoked
+  127  if COMMAND cannot be found
+  otherwise the exit status of COMMAND
+`
+            : `stdbuf (safe-bash) ${packageMetadata.version}\n`, context.signal);
           return { exitCode: 0 };
         }
         let stream: string;

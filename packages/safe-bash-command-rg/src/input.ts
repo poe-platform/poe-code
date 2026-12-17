@@ -1,9 +1,28 @@
+import { BytePath, readFuseFileStream } from "@poe-code/safe-fs/core";
+import { assertCommandRequirements } from "safe-bash-contracts";
+import { searchRequirements } from "safe-bash-io-engine/commands/search/requirements";
+import { pathBytes } from "./paths.js";
 import { concatBytes } from "safe-bash-byte-engine";
-import { readBytes, toByteSource, type ByteSource, type CommandContext } from "safe-bash-contracts";
+import { createCommandArguments, shellValueFromBytes, readBytes, toByteSource, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import type { RegexSession } from "safe-bash-regex-engine/execution/portable";
 import { Glob } from "./glob.js";
 import { SearchError, type Arguments } from "./options.js";
 import type { Limits } from "./shared.js";
+
+export async function* fileInput(context: CommandContext, path: string, limits: Limits): AsyncGenerator<Uint8Array> {
+  assertCommandRequirements(context, searchRequirements, ["file"]);
+  const stream = readFuseFileStream(context.fs, new BytePath(pathBytes(path)), { signal: context.signal });
+  context.registerCleanup?.(async () => { await stream.return(undefined); });
+  let bytes = 0;
+  for await (const chunk of readBytes(stream, context.signal)) {
+    const pending = limits.tick();
+    if (pending) await pending;
+    bytes += chunk.length;
+    context.inputBudget?.check(bytes);
+    if (bytes > limits.maxFileBytes) throw new SearchError("input file byte limit exceeded (maxBytes)");
+    yield chunk;
+  }
+}
 
 export async function* decodeInput(source: ByteSource, encoding: string, limits: Limits): AsyncGenerator<Uint8Array> {
   let prefix = new Uint8Array(0);
@@ -82,7 +101,9 @@ export async function transformInput(source: ByteSource, path: string, context: 
   if (!context.invoke) throw new SearchError("input transformation requires virtual command invocation");
   const chunks: Uint8Array[] = [];
   let length = 0;
-  const result = await context.invoke(command, pre ? [path] : command === "uncompress" ? ["-c"] : ["-d", "-c"], {
+  const invocationArgs = createCommandArguments(pre ? [shellValueFromBytes(pathBytes(path))] : command === "uncompress" ? ["-c"] : ["-d", "-c"]);
+  const result = await context.invoke(command, invocationArgs.args, {
+    argumentValues: invocationArgs,
     stdin: source, stdinIsDefault: false, signal: limits.signal, cwd: context.cwd, env: context.env,
     stdout: { async write(chunk) {
       limits.signal.throwIfAborted();

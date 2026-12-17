@@ -1,9 +1,10 @@
+import { pathBytes } from "./paths.js";
 import { utf8ByteLength, bytesFrom } from "safe-bash-byte-engine";
 import { readFuseFile, scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import { collectBytes, createCommandArguments, getCommandArguments, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
 import { isDefaultCommandOptions } from "safe-bash-contracts/command";
-import { decodeInput, transformInput } from "./input.js";
+import { decodeInput, fileInput, transformInput } from "./input.js";
 import { Matcher, type Match } from "./matcher.js";
 import { parse, SearchError, type Arguments, type SearchOptions } from "./options.js";
 import { data, elapsed, Printer, stats, type Stats } from "./output.js";
@@ -59,9 +60,7 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
   if (!args.hasInfiniteMaxCount && args.maxCount === 0) return { found: false, stats: totals };
   const state: ReadState = { bytesRead: 0, bytesSearched: 0, binaryOffset: null, skipped: false };
   const binary = args.binary === "text" ? "text" : args.binary === "binary" || target.explicit ? "binary" : "skip";
-  let source: ByteSource | Uint8Array = target.path === "-"
-    ? stdin
-    : requiredFileInput(context, searchRequirements, "file", target.path, limits.maxFileBytes);
+  let source: ByteSource | Uint8Array = target.path === "-" ? stdin : fileInput(context, target.path, limits);
   source = decodeInput(await transformInput(source, target.path, context, args, limits, session), args.encoding, limits);
   let crossLineMatches: Match[] | undefined;
   if (matcher.crossLine) {
@@ -136,7 +135,7 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
   const begin = async () => {
     if (begun) return;
     begun = true; fileOutputStart = limits.outputBytes;
-    if (args.mode === "json") await printer.event("begin", { path: data(bytesFrom(target.label)) });
+    if (args.mode === "json") await printer.event("begin", { path: data(pathBytes(target.label)) });
   };
   const selectedOutput = !args.quiet && (args.mode === "lines" || args.mode === "json");
   const binaryOutput = selectedOutput && args.mode === "lines" && binary === "binary";
@@ -318,7 +317,7 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
       await printer.count(target.label, amount, filename);
     }
     if (begun && args.mode === "json") {
-      await printer.event("end", { path: data(bytesFrom(target.label)), binary_offset: state.binaryOffset, stats: totals });
+      await printer.event("end", { path: data(pathBytes(target.label)), binary_offset: state.binaryOffset, stats: totals });
     }
   }
   return { found, stats: totals };

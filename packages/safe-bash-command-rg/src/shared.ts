@@ -1,3 +1,4 @@
+import { pathBytes } from "./paths.js";
 import { readFuseFileStream } from "@poe-code/safe-fs/core";
 import { filledBytes, bytesFrom, concatBytes } from "safe-bash-byte-engine";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
@@ -438,7 +439,7 @@ export class Limits {
         return;
       }
     }
-    const chunk = typeof value === "string" ? bytesFrom(value) : value;
+    const chunk = typeof value === "string" ? pathBytes(value) : value;
     if (this.outputBytes + chunk.byteLength > this.maxOutputBytes) throw new SearchError("output byte limit exceeded");
     if (chunk.byteLength >= OUT_BUFFER_SIZE) {
       await this.flush();

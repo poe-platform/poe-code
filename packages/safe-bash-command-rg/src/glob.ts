@@ -1,3 +1,5 @@
+import { hasByteEscapes } from "./paths.js";
+import { encodeByteText } from "safe-bash-regex-engine/text/byte-text";
 import { bytesFrom } from "safe-bash-byte-engine";
 import { parseIgnorePatterns } from "safe-bash-regex-engine/glob";
 import { RegexExecutionError, type RegexSession } from "safe-bash-regex-engine/execution/portable";
@@ -63,6 +65,7 @@ export async function matchGlobs(globs: readonly Glob[], candidates: readonly { 
   const results: boolean[] = [];
   for (let offset = 0; offset < globs.length;) {
     const batch: Glob[] = [];
+    const patterns: string[] = [];
     const rows: Row[] = [];
     let bytes = 128;
     while (offset < globs.length && batch.length < 128) {
@@ -78,15 +81,21 @@ export async function matchGlobs(globs: readonly Glob[], candidates: readonly { 
         }
         if (ascii) path = path.slice(path.lastIndexOf("/") + 1);
       }
-      const size = 48 + glob.source.length * 2 + (candidate ? 32 + path!.length * 2 : 0);
+      // globset matches Unix path octets. Map both sides to one code unit per
+      // byte when a native name cannot be represented as Unicode scalars.
+      const bytePath = path !== undefined && hasByteEscapes(path);
+      const pattern = bytePath ? encodeByteText(glob.source) : glob.source;
+      if (bytePath) path = encodeByteText(path!);
+      const size = 48 + pattern.length * 2 + (candidate ? 32 + path!.length * 2 : 0);
       if (batch.length && bytes + size > 64 * 1024) break;
       batch.push(glob);
+      patterns.push(pattern);
       if (candidate) rows.push({ bytes: bytesFrom(path!, "utf16le"), all: false, terminated: true, directory: candidate.directory, ancestors: candidate.ancestors ?? true });
       bytes += size;
       offset++;
     }
     const descriptor: GlobDescriptor = {
-      kind: "glob", patterns: batch.map(glob => glob.source),
+      kind: "glob", patterns,
       globOptions: batch.map(glob => ({ insensitive: glob.insensitive, literalUnclosedClass: glob.literalUnclosedClass })),
     };
     try { results.push(...(await session.run(descriptor, rows)).map(result => result.length > 0)); }

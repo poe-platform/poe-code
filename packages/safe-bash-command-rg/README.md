@@ -38,7 +38,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-File discovery honors `.gitignore`, `.git/info/exclude`, `.ignore`, and `.rgignore`. Global Git ignores use `core.excludesFile` from the virtual `HOME` or `XDG_CONFIG_HOME` Git config, falling back to `git/ignore` in the virtual config directory. `--no-ignore-global` disables global rules. These reads stay within the supplied filesystem.
+File discovery honors `.gitignore`, `.git/info/exclude`, `.ignore`, and `.rgignore`. Global Git ignores use `core.excludesFile` from the virtual `HOME` or `XDG_CONFIG_HOME` Git config, falling back to `git/ignore` in the virtual config directory. `--no-ignore-global` disables global rules. These reads stay within the supplied filesystem. Native filename bytes are preserved during traversal and text output; JSON paths use base64 `bytes` when the name is not valid UTF-8.
 
 Use `--color=always` (or `ansi`) to emit ANSI colors, and `--colors=match:fg:blue` to customize them. `--color=auto` and `never` keep the virtual byte stream plain. `--passthru` also prints nonmatching lines; `--field-match-separator`, `--field-context-separator`, and `--path-separator` customize text output without changing JSON paths. Human and JSON statistics report measured search and total elapsed time.
 

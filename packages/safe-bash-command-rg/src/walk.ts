@@ -1,5 +1,6 @@
+import { pathText, pathBytes, canonicalPath } from "./paths.js";
 import { compareBytes, bytesFrom } from "safe-bash-byte-engine";
-import { readFuseFile, readFuseDirectory, statFusePath, realpathFusePath } from "@poe-code/safe-fs/core";
+import { BytePath, readFuseFile, readFuseDirectory, statFusePath } from "@poe-code/safe-fs/core";
 import { assertCommandRequirements, dirname, FsError, isPathWithin, relativePath, resolvePath, type CommandContext, type DirectoryEntry } from "safe-bash-contracts";
 import { RegexExecutionError, type RegexSession } from "safe-bash-regex-engine/execution/portable";
 import { Glob, ignoreRules, matchGlobs, type IgnoreRule } from "./glob.js";
@@ -33,7 +34,7 @@ function compareEntryNames(left: string, right: string): number {
   for (let i = 0; i < min; i++) {
     const a = left.charCodeAt(i);
     const b = right.charCodeAt(i);
-    if (a >= 0xd800 || b >= 0xd800) return compareBytes(bytesFrom(left), bytesFrom(right));
+    if (a >= 0xd800 || b >= 0xd800) return compareBytes(pathBytes(left), pathBytes(right));
     if (a !== b) return a - b;
   }
   return left.length - right.length;
@@ -112,7 +113,7 @@ export class Walker {
       for (const operand of this.args.ignorePaths) {
         const path = pathFor(this.context, operand);
         await assertPathRequirements(this.context, searchRequirements, ["ignore-file"], [path]);
-        const bytes = await readFuseFile(this.context.fs, path, { signal: this.context.signal });
+        const bytes = await readFuseFile(this.context.fs, new BytePath(pathBytes(path)), { signal: this.context.signal });
         this.explicitRules.push(...await ignoreRules(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytesFrom(bytes)), this.context.cwd, -2, this.session));
       }
     }
@@ -120,7 +121,7 @@ export class Walker {
   private async exists(path: string): Promise<boolean> {
     try {
       await assertPathRequirements(this.context, searchRequirements, ["metadata"], [path]);
-      await statFusePath(this.context.fs, path, { signal: this.context.signal, followFinal: false }); return true;
+      await statFusePath(this.context.fs, new BytePath(pathBytes(path)), { signal: this.context.signal, followFinal: false }); return true;
     }
     catch (error) { this.context.signal.throwIfAborted(); if ((error as { code?: string }).code === "ENOENT") return false; throw error; }
   }
@@ -128,7 +129,7 @@ export class Walker {
     await this.limits.tick();
     await assertPathRequirements(this.context, searchRequirements, ["ignore-file"], [path]);
     try {
-      const bytes = await readFuseFile(this.context.fs, path, {
+      const bytes = await readFuseFile(this.context.fs, new BytePath(pathBytes(path)), {
         signal: this.context.signal,
         ...(this.limits.hasFiniteMaxFileBytes ? { maxBytes: this.limits.maxFileBytes } : {}),
       });
@@ -188,7 +189,7 @@ export class Walker {
       if (root && this.args.ignoreVcs) {
         let gitDirectory = `${directory}/.git`;
         await assertPathRequirements(this.context, searchRequirements, ["metadata"], [gitDirectory]);
-        if ((await statFusePath(this.context.fs, gitDirectory, { signal: this.context.signal })).type === "file") {
+        if ((await statFusePath(this.context.fs, new BytePath(pathBytes(gitDirectory)), { signal: this.context.signal })).type === "file") {
           const marker = (await this.readIgnoreFile(gitDirectory))?.split("\n", 1)[0]?.trim();
           if (marker?.startsWith("gitdir: ")) {
             gitDirectory = resolvePath(directory, marker.slice(8));
@@ -217,7 +218,7 @@ export class Walker {
         checkedIgnoreReq = true;
         await assertPathRequirements(this.context, searchRequirements, ["ignore-file"], [`${directory}/${name}`]);
         try {
-          const data = await readFuseFile(this.context.fs, `${directory}/${name}`, { signal: this.context.signal });
+          const data = await readFuseFile(this.context.fs, new BytePath(pathBytes(`${directory}/${name}`)), { signal: this.context.signal });
           if (local === EMPTY_IGNORE_RULES) local = [];
           local.push(...await ignoreRules(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytesFrom(data)), base, priority, this.session));
         } catch (error) {
@@ -280,7 +281,7 @@ export class Walker {
   private async walkDirectory(path: string, label: string, depth: number, ancestors: Map<string, string>, rules: readonly IgnoreRule[], repository: boolean, onTarget: (target: FileTarget) => boolean | Promise<boolean>): Promise<boolean> {
     if (depth >= this.args.maxDepth) return true;
     await assertPathRequirements(this.context, searchRequirements, ["directory"], [path]);
-    const canonical = await realpathFusePath(this.context.fs, path, { signal: this.context.signal });
+    const canonical = await canonicalPath(this.context.fs, path, this.context.signal);
     if (ancestors.has(canonical)) { await this.report(new SearchError(`File system loop found: ${label} points to an ancestor ${ancestors.get(canonical)}`)); return true; }
     ancestors.set(canonical, label || ".");
     try {
@@ -289,8 +290,8 @@ export class Walker {
     const maxEntries = this.limits.maxFiles - this.limits.files;
     let entries: DirectoryEntry[];
       try {
-        entries = (await readFuseDirectory(this.context.fs, path, { signal: this.context.signal,
-          ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) })).map(entry => ({ ...entry, name: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name) }));
+        entries = (await readFuseDirectory(this.context.fs, new BytePath(pathBytes(path)), { signal: this.context.signal,
+          ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) })).map(entry => ({ ...entry, name: pathText(entry.name) }));
       } catch (error) {
         this.context.signal.throwIfAborted();
         if (Number.isFinite(maxEntries) && error instanceof FsError && error.code === "EFBIG" && error.syscall === "readdir") {
@@ -312,7 +313,7 @@ export class Walker {
           await this.limits.tick();
           const child = resolvePath(path, entry.name);
           await assertPathRequirements(this.context, searchRequirements, ["metadata"], [child]);
-          const stat = await statFusePath(this.context.fs, child, { signal: this.context.signal, followFinal: entry.type !== "symlink" || this.args.follow });
+          const stat = await statFusePath(this.context.fs, new BytePath(pathBytes(child)), { signal: this.context.signal, followFinal: entry.type !== "symlink" || this.args.follow });
           const time = stat[field];
           if (time === undefined) throw new SearchError(`${this.args.sort} time is unavailable: ${child}`);
           times.set(entry, time);
@@ -355,10 +356,10 @@ export class Walker {
       try {
         if (entryType === "symlink" && !this.args.follow) continue;
         if (entryType === "symlink") await assertPathRequirements(this.context, searchRequirements, ["metadata"], [child]);
-        const type = entryType === "symlink" ? (await statFusePath(this.context.fs, child, { signal: this.context.signal })).type : entryType;
+        const type = entryType === "symlink" ? (await statFusePath(this.context.fs, new BytePath(pathBytes(child)), { signal: this.context.signal })).type : entryType;
         if (entryType === "symlink" && type === "directory") {
           await assertPathRequirements(this.context, searchRequirements, ["canonical"], [child]);
-          const destination = await realpathFusePath(this.context.fs, child, { signal: this.context.signal });
+          const destination = await canonicalPath(this.context.fs, child, this.context.signal);
           if (ancestors.has(destination)) {
             await this.report(new SearchError(`File system loop found: ${display} points to an ancestor ${ancestors.get(destination)}`));
             continue;
@@ -375,7 +376,7 @@ export class Walker {
         } else if (type === "file") {
           if (Number.isFinite(this.args.maxFileSize)) {
             await assertPathRequirements(this.context, searchRequirements, ["metadata"], [child]);
-            if ((await statFusePath(this.context.fs, child, { signal: this.context.signal })).size > this.args.maxFileSize) continue;
+            if ((await statFusePath(this.context.fs, new BytePath(pathBytes(child)), { signal: this.context.signal })).size > this.args.maxFileSize) continue;
           }
           const res = onTarget({ path: child, label: display, explicit: false, recursive: true });
           if (res instanceof Promise ? !(await res) : !res) return false;
@@ -400,7 +401,7 @@ export class Walker {
         continue;
       }
       try {
-        const stat = await statFusePath(this.context.fs, path, { signal: this.context.signal });
+        const stat = await statFusePath(this.context.fs, new BytePath(pathBytes(path)), { signal: this.context.signal });
         if (stat.type !== "directory") {
           if (!await onTarget({ path, label: operand, explicit: true, recursive: false })) return;
           continue;

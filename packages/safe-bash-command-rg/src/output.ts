@@ -1,3 +1,4 @@
+import { pathBytes } from "./paths.js";
 import { base64Text } from "safe-bash-byte-engine";
 import { bytesFrom, concatBytes } from "safe-bash-byte-engine";
 import type { Match } from "./matcher.js";
@@ -72,7 +73,7 @@ export class Printer {
   async record(label: string, line: Line, matches: readonly Match[], selected: boolean, filename: boolean, multiline = false, sourceLines = 1): Promise<void> {
     if (this.args.mode === "json") {
       await this.event(selected ? "match" : "context", {
-        path: data(bytesFrom(label)), lines: data(line.rawBytes), line_number: line.number, absolute_offset: line.offset,
+        path: data(pathBytes(label)), lines: data(line.rawBytes), line_number: line.number, absolute_offset: line.offset,
         submatches: matches.map(match => ({ match: data(line.content.subarray(match.start, match.end)), start: match.start, end: match.end })),
       });
       return;
@@ -142,7 +143,7 @@ export class Printer {
           }
         }
         if (!multiline || !onlyMatch || chunk.length > 0) {
-          const parts = [bytesFrom(prefix)];
+          const parts = [pathBytes(prefix)];
           const style = this.color ? colorStart((this.args.colors ?? defaultColors).match) : "";
           let cursor = 0;
           if (style) for (const span of spans) {

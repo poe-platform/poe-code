@@ -32,6 +32,12 @@ test("readlink preserves successful output and continues after diagnosed failure
   assert.deepEqual(await run(["-q", "missing", "link"]), { exitCode: 1, stdout: "file\n", stderr: "" });
 });
 
+test("readlink honors the virtual UTF-8 locale's filename encoding", async () => {
+  assert.deepEqual(await run(["-v", "é"], { LC_ALL: "en_US.UTF-8" }), {
+    exitCode: 1, stdout: "", stderr: "readlink: é: No such file or directory\n",
+  });
+});
+
 test("readlink entry point exposes complete shared help", async () => {
   const result = await run(["--help"]);
   assert.equal(result.exitCode, 0);
@@ -41,7 +47,7 @@ test("readlink entry point exposes complete shared help", async () => {
   }
 });
 
-async function run(args: readonly string[]) {
+async function run(args: readonly string[], env: Record<string, string> = { LC_ALL: "C" }) {
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/file", new Uint8Array());
@@ -51,7 +57,7 @@ async function run(args: readonly string[]) {
     const values = createCommandArguments(args);
     let stdout = "", stderr = "";
     const result = await createReadlinkCommand().execute({
-      command: "readlink", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "C" },
+      command: "readlink", args: values.args, argumentValues: values, cwd: "/", env,
       fs, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

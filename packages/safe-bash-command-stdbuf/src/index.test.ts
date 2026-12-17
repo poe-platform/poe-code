@@ -197,3 +197,17 @@ test("version identifies the Safe Bash command package release", async () => {
     exitCode: 0, stdout: `stdbuf (safe-bash) ${version}\n`, stderr: "", invoked: false,
   });
 });
+
+for (const [exitCode, reason] of [[126, "Permission denied"], [127, "No such file or directory"]] as const) {
+  test(`reports a launch failure with status ${exitCode}`, async () => {
+    const invocation = fixture(["-oL", "can't-run"], { async invoke(_command, _args, options) {
+      assert.ok(options?.onLaunchFailure);
+      await options.onLaunchFailure(reason);
+      return { exitCode, launchFailure: true };
+    } });
+    assert.deepEqual(await invocation.run(), {
+      exitCode, launchFailure: true, stdout: "", invoked: false,
+      stderr: `stdbuf: failed to run command "can't-run": ${reason}\n`,
+    });
+  });
+}

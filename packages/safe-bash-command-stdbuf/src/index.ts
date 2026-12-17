@@ -4,7 +4,7 @@ import {
   type CommandDefinition, type VirtualShellPlugin,
 } from "safe-bash-contracts";
 import { shellValueByteLength } from "safe-bash-contracts/value";
-import { writeDiagnostic } from "safe-bash-contracts/escaping";
+import { quoteShellOperand, writeDiagnostic } from "safe-bash-contracts/escaping";
 
 export interface StdbufLimits {
   readonly maxArgumentBytes: number;
@@ -134,6 +134,7 @@ Exit status:
       const argumentValues = arguments_.slice(offset + 1);
       return context.invoke(command, argumentValues.args, {
         argumentValues, externalInvocation: true, signal: context.signal,
+        onLaunchFailure: reason => writeDiagnostic(context.stderr, `stdbuf: failed to run command ${quoteShellOperand(command)}: ${reason}\n`, context.signal),
         stdin: context.stdin, stdout: context.stdout, stderr: context.stderr,
         ...(context.stdinIsDefault === undefined ? {} : { stdinIsDefault: context.stdinIsDefault }),
       });

@@ -162,7 +162,7 @@ it("loads the retained Bun PDF entry first for text and Flate image pages", () =
 it("includes both PDF loaders when Bun bundles the package", () => {
   const result = execFileSync("bun", ["-e", `
     import assert from "node:assert/strict";
-    const build = await Bun.build({entrypoints: [import.meta.resolve("@poe-code/image-ast")],
+    const build = await Bun.build({entrypoints: [new URL(import.meta.resolve("@poe-code/image-ast")).pathname],
       target: "bun", write: false, metafile: true});
     assert.ok(build.success, String(build.logs));
     const inputs = Object.keys(build.metafile.inputs);

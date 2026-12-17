@@ -50,6 +50,8 @@ export interface ZipEntry {
   centralExtra?: Uint8Array;
   flags?: number;
   versionMadeBy?: number;
+  /** Original extraction version for members retained without decoding. */
+  versionNeeded?: number;
   internalAttributes?: number;
   externalAttributes?: number;
   dosTime?: number;
@@ -120,7 +122,7 @@ function legacyName(bytes: Uint8Array): string {
 
 interface ExtraMetadata { uid?: number; gid?: number; name?: string; modified?: number; accessed?: number; zip64?: Uint8Array; aes?: ZipAes & { readonly method: number } }
 
-function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, central: boolean, limits: ArchiveLimits, ignoreUnicode = false): ExtraMetadata {
+function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, central: boolean, limits: ArchiveLimits, ignoreUnicode = false, retain = false): ExtraMetadata {
   number(bytes.length, Math.min(limits.maxPaxBytes, 65535), "extra field");
   const result: ExtraMetadata = {};
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -150,7 +152,7 @@ function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, cen
       if (aes.method !== 0 && aes.method !== 8 && aes.method !== 12) fail("ZIP unsupported AES compression method");
       result.aes = aes;
     }
-    if (identifier === 0x0017 || identifier === 0x0018 || identifier === 0x0019) fail("ZIP encryption is unsupported");
+    if (!retain && (identifier === 0x0017 || identifier === 0x0018 || identifier === 0x0019)) fail("ZIP encryption is unsupported");
     if (!ignoreUnicode && (identifier === 0x7075 || identifier === 0x6375)) {
       if (length < 5 || bytes[offset] !== 1) fail("ZIP unsupported or truncated Unicode extra field");
       const original = identifier === 0x7075 ? rawName : comment;
@@ -261,13 +263,17 @@ function attributeMode(versionMadeBy: number, externalAttributes: number, direct
   return externalAttributes & 1 ? mode & ~0o222 : mode;
 }
 
-function entryBounds(entry: ZipEntry, limits: ArchiveLimits): void {
+function entryBounds(entry: ZipEntry, limits: ArchiveLimits, retain = false): void {
   pathBytes(entry.name, limits);
   number(entry.size, Math.min(limits.maxEntryBytes, limits.maxTotalBytes), "entry byte");
   number(entry.data.length, limits.maxArchiveBytes, "compressed byte");
   number(entry.crc32, 0xffffffff, "CRC32");
   number(entry.mode, 0xffff, "mode");
-  format(entry.method, entry.flags ?? 0x800, entry.method === 14 ? 63 : entry.method === 99 ? 51 : entry.method === 12 ? 46 : entry.method === 9 ? 21 : entry.method === 8 || (entry.flags ?? 0) & 9 ? 20 : 10);
+  number(entry.method, 65535, "compression method");
+  number(entry.flags ?? 0x800, 65535, "general purpose flags");
+  if (entry.versionNeeded !== undefined) number(entry.versionNeeded, 65535, "extraction version");
+  if (entry.flags! & 0x2000) fail("ZIP masked local headers are unsupported");
+  if (!retain) format(entry.method, entry.flags ?? 0x800, entry.versionNeeded === undefined ? entry.method === 14 ? 63 : entry.method === 99 ? 51 : entry.method === 12 ? 46 : entry.method === 9 ? 21 : entry.method === 8 || (entry.flags ?? 0) & 9 ? 20 : 10 : entry.versionNeeded & 0xff);
   if (entry.method === 99 && !entry.aes || entry.method !== 99 && entry.aes) fail("ZIP inconsistent AES metadata");
   if (entry.aes) {
     aesParameters(entry.aes);
@@ -277,7 +283,7 @@ function entryBounds(entry: ZipEntry, limits: ArchiveLimits): void {
   if (entry.directory !== entry.name.endsWith("/") || entry.directory && (entry.symlink || entry.size !== 0)) fail("ZIP inconsistent directory metadata");
   const type = entry.mode & 0o170000;
   const pipePayload = !entry.directory && !entry.symlink && type === 0o010000;
-  if (type !== 0 && !pipePayload && type !== (entry.directory ? 0o040000 : entry.symlink ? 0o120000 : 0o100000)) fail("ZIP unsupported or conflicting file type");
+  if (!retain && type !== 0 && !pipePayload && type !== (entry.directory ? 0o040000 : entry.symlink ? 0o120000 : 0o100000)) fail("ZIP unsupported or conflicting file type");
   if (!Number.isFinite(entry.modified.getTime())) fail("ZIP invalid modification time");
 }
 
@@ -352,10 +358,11 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     const versionMadeBy = (await view.getUint16(offset + 4, true));
     // Some Unix writers also put the host identifier in the extraction-version
     // field. The ZIP specification version is its low byte, as in version-made-by.
-    const version = (await view.getUint16(offset + 6, true)) & 0xff;
+    const versionNeeded = await view.getUint16(offset + 6, true);
+    const version = versionNeeded & 0xff;
     const flags = (await view.getUint16(offset + 8, true));
     const method = (await view.getUint16(offset + 10, true));
-    format(method, flags, version);
+    if (!profile.retain) format(method, flags, version);
     const dosTime = (await view.getUint16(offset + 12, true));
     const dosDate = (await view.getUint16(offset + 14, true));
     const checksum = (await view.getUint32(offset + 16, true));
@@ -365,7 +372,7 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     const extraLength = (await view.getUint16(offset + 30, true));
     const commentLength = (await view.getUint16(offset + 32, true));
     const internalAttributes = (await view.getUint16(offset + 36, true));
-    if (internalAttributes & ~1) fail("ZIP unsupported internal attributes");
+    if (!profile.retain && internalAttributes & ~1) fail("ZIP unsupported internal attributes");
     const externalAttributes = (await view.getUint32(offset + 38, true));
     let local = (await view.getUint32(offset + 42, true));
     const disk = (await view.getUint16(offset + 34, true));
@@ -377,7 +384,7 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     const centralExtra = (await bytes.subarray(offset + 46 + nameLength, next - commentLength));
     const comment = (await bytes.subarray(next - commentLength, next));
     if (flags & 0x800) text(comment);
-    const centralMetadata = extras(centralExtra, rawName, comment, true, limits, profile.unicode === "ignore");
+    const centralMetadata = extras(centralExtra, rawName, comment, true, limits, profile.unicode === "ignore", profile.retain);
     if (Boolean(centralMetadata.aes) !== (method === 99)) fail("ZIP inconsistent AES method and extra field");
     const aes = centralMetadata.aes;
     if (aes && aes.method !== 8 && flags & 6) fail("ZIP unsupported AES compression flags");
@@ -389,9 +396,9 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     local += displacement;
     number(size, limits.maxEntryBytes, "entry byte");
     number(compressedSize, limits.maxArchiveBytes, "compressed entry byte");
-    if (flags & 1 && compressedSize < (aes ? aesParameters(aes).saltBytes + 12 : 12)) fail("ZIP truncated encryption header");
+    if (!(flags & 64) && flags & 1 && compressedSize < (aes ? aesParameters(aes).saltBytes + 12 : 12)) fail("ZIP truncated encryption header");
     if (aes?.method === 0 && compressedSize !== size + aesParameters(aes).saltBytes + 12) fail("ZIP AES stored size mismatch");
-    if (method === 0 && compressedSize !== size + (flags & 1 ? 12 : 0)) fail("ZIP stored size mismatch");
+    if (!(flags & 64) && method === 0 && compressedSize !== size + (flags & 1 ? 12 : 0)) fail("ZIP stored size mismatch");
     const name = nameFrom(rawName, flags, centralMetadata, limits, versionMadeBy, profile.unicode);
     if (local + 30 > centralStart || (await view.getUint32(local, true)) !== 0x04034b50) fail("ZIP invalid local header span");
     if (((await view.getUint16(local + 4, true)) & 0xff) !== version || (await view.getUint16(local + 6, true)) !== flags || (await view.getUint16(local + 8, true)) !== method || (await view.getUint16(local + 10, true)) !== dosTime || (await view.getUint16(local + 12, true)) !== dosDate) fail("ZIP central/local metadata mismatch");
@@ -404,7 +411,7 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     const localName = (await bytes.subarray(local + 30, local + 30 + localNameLength));
     if (!equal(rawName, localName)) fail("ZIP central/local filename mismatch");
     const localExtra = (await bytes.subarray(local + 30 + localNameLength, payloadStart));
-    const localMetadata = extras(localExtra, localName, comment, false, limits, profile.unicode === "ignore");
+    const localMetadata = extras(localExtra, localName, comment, false, limits, profile.unicode === "ignore", profile.retain);
     if (aes ? !localMetadata.aes || aes.version !== localMetadata.aes.version || aes.strength !== localMetadata.aes.strength || aes.method !== localMetadata.aes.method : localMetadata.aes !== undefined) fail("ZIP central/local AES metadata mismatch");
     const localEffective = nameFrom(localName, flags, localMetadata, limits, versionMadeBy, profile.unicode);
     if (localMetadata.name !== undefined && localEffective !== name) fail("ZIP central/local Unicode name mismatch");
@@ -446,7 +453,8 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     if (aes) entry.aes = aes;
     entry.extendedTimestamp = timestamp !== undefined;
     if (localMetadata.accessed !== undefined) entry.accessed = new Date(localMetadata.accessed);
-    entryBounds(entry, limits);
+    if (profile.retain) entry.versionNeeded = versionNeeded;
+    entryBounds(entry, limits, profile.retain);
     if ((profile.grow || !buffered) && (centralMetadata.zip64 || localMetadata.zip64)) entry.zip64 = true;
     if (profile.grow) {
       entry.growStart = local; entry.growLength = payloadEnd - local;
@@ -459,6 +467,8 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
 }
 
 export type ZipReadProfile = Readonly<{
+  /** Validate member structure for byte-preserving updates without requiring a decoder. */
+  retain?: boolean;
   unicode?: "escape" | "ignore";
   grow?: boolean;
   prefix?: boolean;
@@ -737,7 +747,7 @@ export function setZipEntryComment(entry: ZipEntry, comment: Uint8Array, limits:
   const needUnicodePath = !(flags & 0x800) && legacyName(rawName) !== entry.name;
   const metadata: Uint8Array[] = [];
   for (const [original, central] of [[entry.localExtra ?? defaultExtras(entry), false], [entry.centralExtra ?? defaultExtras(entry, true), true]] as const) {
-    extras(original, rawName, entry.comment ?? new Uint8Array(), central, limits);
+    extras(original, rawName, entry.comment ?? new Uint8Array(), central, limits, false, entry.versionNeeded !== undefined);
     const fields: Uint8Array[] = [];
     const view = new DataView(original.buffer, original.byteOffset, original.byteLength);
     for (let offset = 0; offset < original.length;) {
@@ -767,7 +777,7 @@ export function setZipEntryComment(entry: ZipEntry, comment: Uint8Array, limits:
 }
 
 interface EncodedEntry {
-  entry: Pick<ZipEntry, "size" | "crc32" | "method" | "mode" | "directory" | "symlink" | "zip64" | "versionMadeBy" | "internalAttributes" | "externalAttributes">; rawName: Uint8Array; localExtra: Uint8Array; centralExtra: Uint8Array;
+  entry: Pick<ZipEntry, "size" | "crc32" | "method" | "mode" | "directory" | "symlink" | "zip64" | "versionMadeBy" | "versionNeeded" | "internalAttributes" | "externalAttributes">; rawName: Uint8Array; localExtra: Uint8Array; centralExtra: Uint8Array;
   comment: Uint8Array; wide: boolean; flags: number; date: number; time: number; offset: number; compressedSize: number; growVersion?: number;
 }
 
@@ -899,8 +909,9 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
     if (++work > limits.maxPatternSteps) fail("ZIP archive work limit exceeded");
     if ((work & 63) === 0) await yieldTurn(signal);
     else signal.throwIfAborted();
-    entryBounds(entry, limits);
-    if (!entry.source && entry.method === 0 && compressedLength(entry) !== entry.size + (entry.flags! & 1 ? 12 : 0)) fail("ZIP stored size mismatch");
+    const retain = entry.versionNeeded !== undefined && !entry.source && !entry.encryption;
+    entryBounds(entry, limits, retain);
+    if (!(entry.flags! & 64) && !entry.source && entry.method === 0 && compressedLength(entry) !== entry.size + (entry.flags! & 1 ? 12 : 0)) fail("ZIP stored size mismatch");
     if (entry.source && (entry.method === 1 || entry.method === 6 || entry.method === 9)) fail("ZIP legacy compression requires retained payloads");
     if (entry.source && (entry.data.length || entry.compressedSource || entry.directory || entry.symlink)) fail("ZIP invalid live source profile");
     if (entry.expectedSize !== undefined) number(entry.expectedSize, Math.min(limits.maxEntryBytes, limits.maxTotalBytes), "expected input byte");
@@ -915,13 +926,13 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
     number(comment.length, Math.min(limits.maxTextBytes, 65535), "entry comment");
     if (flags & 0x800) text(comment);
     const originalLocalExtra = entry.localExtra ?? defaultExtras(entry);
-    const originalLocalMetadata = extras(originalLocalExtra, rawName, comment, false, limits);
+    const originalLocalMetadata = extras(originalLocalExtra, rawName, comment, false, limits, false, retain);
     const wide = wideProfile(entry);
     if (wide && !wideArchive) { wideArchive = true; length += 76; }
     if (wide && (!allowZip64 || !forceZip64 && entry.zip64 === false)) fail("ZIP64 required but disabled");
     const member = zip64Member(entry.size, compressedLength(entry), localLength, forceZip64 || entry.zip64 === true, allowZip64 && (forceZip64 || entry.zip64 !== false), wide && descriptor);
     const originalCentralExtra = entry.centralExtra ?? defaultExtras(entry, true);
-    const originalCentralMetadata = extras(originalCentralExtra, rawName, comment, true, limits);
+    const originalCentralMetadata = extras(originalCentralExtra, rawName, comment, true, limits, false, retain);
     const record = forceZip64 ? undefined : zipGrowRecords.get(entry);
     const storedSize = storedPayloadSize(entry);
     const localValues = descriptor && wide
@@ -937,8 +948,8 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
     number(length + retainedSize, limits.maxArchiveBytes, "archive byte");
     const localExtra = record ? originalLocalExtra : localValues.length ? zip64Extra(localValues, stripZip64(originalLocalExtra)) : stripZip64(originalLocalExtra);
     const centralExtra = member.values.length ? zip64Extra(member.values, stripZip64(originalCentralExtra)) : stripZip64(originalCentralExtra);
-    const localMetadata = extras(localExtra, rawName, comment, false, limits);
-    const centralMetadata = extras(centralExtra, rawName, comment, true, limits);
+    const localMetadata = extras(localExtra, rawName, comment, false, limits, false, retain);
+    const centralMetadata = extras(centralExtra, rawName, comment, true, limits, false, retain);
     if (entry.aes ? !localMetadata.aes || !centralMetadata.aes || [localMetadata.aes, centralMetadata.aes].some(aes => aes.version !== entry.aes!.version || aes.strength !== entry.aes!.strength || aes.method !== entry.aes!.method) : localMetadata.aes || centralMetadata.aes) fail("ZIP retained AES metadata mismatch");
     if (nameFrom(rawName, flags, centralMetadata, limits, entry.versionMadeBy ?? 0x314) !== entry.name || localMetadata.name !== undefined && nameFrom(rawName, flags, localMetadata, limits, entry.versionMadeBy ?? 0x314) !== entry.name || entry.localName && !equal(rawName, entry.localName)) fail("ZIP retained filename metadata mismatch");
     if (localMetadata.modified !== undefined && centralMetadata.modified !== undefined && localMetadata.modified !== centralMetadata.modified) fail("ZIP retained timestamp metadata mismatch");
@@ -957,7 +968,7 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
       : Math.floor(extendedTimestamp / 1000) === Math.floor(entry.modified.getTime() / 1000);
     if (!timestampMatches) fail("ZIP retained or unrepresentable timestamp metadata mismatch");
     for (const [value, maximum, label] of [[entry.versionMadeBy ?? 0x31e, 65535, "creator version"], [entry.internalAttributes ?? 0, 65535, "internal attributes"], [entry.externalAttributes ?? 0, 0xffffffff, "external attributes"]] as const) number(value, maximum, label);
-    if ((entry.internalAttributes ?? 0) & ~1) fail("ZIP unsupported internal attributes");
+    if (!retain && (entry.internalAttributes ?? 0) & ~1) fail("ZIP unsupported internal attributes");
     if (entry.externalAttributes !== undefined) {
       const mode = attributeMode(entry.versionMadeBy ?? 0x31e, entry.externalAttributes, entry.directory);
       if (mode !== entry.mode || Boolean(entry.externalAttributes & 16) && !entry.directory) fail("ZIP retained file attributes mismatch");
@@ -971,6 +982,7 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
       size: entry.size, crc32: entry.crc32, method: entry.method, mode: entry.mode,
       directory: entry.directory, symlink: entry.symlink,
       ...(entry.zip64 === undefined ? {} : { zip64: entry.zip64 }),
+      ...(entry.versionNeeded === undefined ? {} : { versionNeeded: entry.versionNeeded }),
       ...(entry.versionMadeBy === undefined ? {} : { versionMadeBy: entry.versionMadeBy }),
       ...(entry.internalAttributes === undefined ? {} : { internalAttributes: entry.internalAttributes }),
       ...(entry.externalAttributes === undefined ? {} : { externalAttributes: entry.externalAttributes }),
@@ -1023,7 +1035,7 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
     const offset = 0;
     const bytes = new Uint8Array(30 + rawName.length + localExtra.length);
     const view = new DataView(bytes.buffer);
-    const version = entry.method === 14 ? 63 : entry.method === 99 ? 51 : entry.method === 12 ? 46 : wide || item.offset >= 0xffffffff ? 45 : entry.method === 9 ? 21 : entry.method === 8 || flags & 1 ? 20 : 10;
+    const version = entry.versionNeeded !== undefined ? (entry.versionNeeded & 0xff00) | Math.max(entry.versionNeeded & 0xff, wide || item.offset >= 0xffffffff ? 45 : 0) : entry.method === 14 ? 63 : entry.method === 99 ? 51 : entry.method === 12 ? 46 : wide || item.offset >= 0xffffffff ? 45 : entry.method === 9 ? 21 : entry.method === 8 || flags & 1 ? 20 : 10;
     view.setUint32(offset, 0x04034b50, true);
     view.setUint16(offset + 4, version, true);
     view.setUint16(offset + 6, flags, true);
@@ -1147,7 +1159,7 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
     else signal.throwIfAborted();
     const { entry, rawName, wide, flags, centralExtra, comment, date, time, offset } = item;
     const member = zip64Member(entry.size, item.compressedSize, offset, forceZip64 || entry.zip64 === true, allowZip64 && (forceZip64 || entry.zip64 !== false), wide && Boolean(flags & 8));
-    const version = item.growVersion ?? (entry.method === 14 ? 63 : entry.method === 99 ? 51 : entry.method === 12 ? 46 : wide || member.wide ? 45 : entry.method === 9 ? 21 : entry.method === 8 || flags & 1 ? 20 : 10);
+    const version = item.growVersion ?? (entry.versionNeeded !== undefined ? (entry.versionNeeded & 0xff00) | Math.max(entry.versionNeeded & 0xff, wide || member.wide ? 45 : 0) : entry.method === 14 ? 63 : entry.method === 99 ? 51 : entry.method === 12 ? 46 : wide || member.wide ? 45 : entry.method === 9 ? 21 : entry.method === 8 || flags & 1 ? 20 : 10);
     const central = 0;
     const bytes = new Uint8Array(46 + rawName.length + centralExtra.length + comment.length);
     const view = new DataView(bytes.buffer);

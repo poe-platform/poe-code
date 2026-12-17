@@ -3,7 +3,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import type { ImageByteSource, ImageFormat, ImageMetadata } from "@poe-code/image-ast/portable";
 
 export const textTags: Readonly<Record<string, number>> = { description: 270, make: 271, model: 272, artist: 315, copyright: 33432 };
-const pngTextKeys: Readonly<Record<string, string>> = { description: "Description", copyright: "Copyright", artist: "Author" };
+const pngTextKeys: Readonly<Record<string, string>> = { creation: "Creation Time", software: "Software", description: "Description", copyright: "Copyright", artist: "Author" };
 const encoder = new TextEncoder();
 const limit = 65500;
 type Range = { position: number; length: number };
@@ -17,9 +17,9 @@ export function imageDpi(meta: ImageMetadata, axis: "x" | "y"): number {
 
 export function textProperty(meta: ImageMetadata, key: string): string | undefined {
   const pngKey = pngTextKeys[key];
-  const property = meta.properties?.[key === "description" ? "comment" : `tiff:${key}`] ?? (pngKey ? meta.properties?.[pngKey] : undefined);
+  const property = meta.properties?.[key === "description" ? "comment" : key === "creation" ? "tiff:timestamp" : `tiff:${key}`] ?? (pngKey ? meta.properties?.[pngKey] : undefined);
   if (property !== undefined) return property;
-  const raw = meta.exif, tag = textTags[key];
+  const raw = meta.exif, tag = key === "creation" ? 306 : key === "software" ? 305 : textTags[key];
   if (!raw || !tag || raw.length < 8) return undefined;
   const little = raw[0] === 73 && raw[1] === 73;
   if (!little && !(raw[0] === 77 && raw[1] === 77)) return undefined;

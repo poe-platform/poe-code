@@ -3,6 +3,7 @@ import {runSipsFiles,type SipsInputReader,type SipsFileInput} from "./sips-file.
 export type {SipsFileInput} from "./sips-file.js";
 import {bufferedImageBackend,performImage,roundtripImage,runImageSteps,ImageStorageFailure,type SipsImageBackend} from "./image-backend.js";
 import { imageDpi, textProperty, textTags } from "./properties.js";
+import { readIccDescription } from "./icc-description.js";
 import {createIdentifyReader,inspectIdentifyBytes,type IdentifyReader,type IdentifyFileInput,type IdentifyInspection} from "./identify-reader.js";
 export type {IdentifyFileInput} from "./identify-reader.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -86,7 +87,7 @@ function formatSipsPropertyValue(
   key: string,
   inPath?: string
 ): string | undefined {
-  if (Object.hasOwn(textTags, key)) return textProperty(meta, key);
+  if (Object.hasOwn(textTags, key) || key === "creation" || key === "software") return textProperty(meta, key);
   switch (key) {
     case "path":
       return inPath;
@@ -98,7 +99,12 @@ function formatSipsPropertyValue(
       return formatToTypeIdentifier(meta.format);
     case "format":
       return meta.format;
+    case "profile":
+      return meta.icc ? readIccDescription(meta.icc) : undefined;
     case "formatOptions":
+      if (meta.format === "jpeg" && meta.quality !== undefined) return String(meta.quality);
+      if (meta.tiffCompression === 5) return "lzw";
+      if (meta.tiffCompression === 32773) return "packbits";
       return "default";
     case "dpiWidth":
       return `${imageDpi(meta, "x").toFixed(3)}`;
@@ -132,8 +138,11 @@ const ALL_SIPS_KEYS = [
   "make",
   "model",
   "artist",
+  "creation",
+  "software",
   "description",
-  "copyright"
+  "copyright",
+  "profile"
 ];
 
 function resolveQualityOption(opt: string | undefined): number {

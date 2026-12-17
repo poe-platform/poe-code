@@ -1,4 +1,7 @@
-import { parse, generate, ident, type CssNode, type Declaration } from "css-tree";
+import parse from "css-tree/parser";
+import generate from "css-tree/generator";
+import { ident } from "css-tree/utils";
+import type { CssNode, Declaration } from "css-tree";
 import { length } from "./length.js";
 import type { XmlElement } from "@poe-code/xml-ast";
 

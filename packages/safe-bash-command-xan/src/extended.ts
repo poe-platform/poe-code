@@ -1,4 +1,3 @@
-import { fromFormat, toFormat } from "./conversion.js";
 import { aggregateRows } from "./aggregation.js";
 import { mkdirFusePath } from "safe-bash-contracts/filesystem";
 import type { ByteSource } from 'safe-bash-contracts/io';
@@ -72,7 +71,7 @@ export async function aggregates(text: string, header: RecordRow | undefined, ar
 }
 
 export async function* extendedRows(args: Arguments, scope: InputScope, budget: Budget, writer: Writer): ByteSource {
-  if (args.command === 'from') { yield* fromFormat(args, scope, budget, writer); return; }
+  if (args.command === 'from') { yield* (await import('./conversion.js')).fromFormat(args, scope, budget, writer); return; }
   if (args.command === 'cat') { yield* concatenate(args, scope, budget, writer); return; }
   const scanner = scope.open(args.inputs[0]!, args);
   const header = await scanner.next();
@@ -140,7 +139,7 @@ export async function* extendedRows(args: Arguments, scope: InputScope, budget: 
       try { await publish(scope.context, destination, chunks(), operation, budget); } finally { await operation.close(); }
     }
   } else if (args.command === 'to') {
-    yield* toFormat(args, header, retained, budget, writer);
+    yield* (await import('./conversion.js')).toFormat(args, header, retained, budget, writer);
   }
 }
 

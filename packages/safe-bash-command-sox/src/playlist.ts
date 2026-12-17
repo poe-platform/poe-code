@@ -12,7 +12,7 @@ export function* playlistFiles(text: string, file: string, type: "m3u" | "pls"):
     if (type === "pls") {
       const equals = name.indexOf("=");
       const number = name.slice(4, equals);
-      if (name.slice(0, 4).toLowerCase() !== "file" || !number ||
+      if (equals < 5 || name.slice(0, 4).toLowerCase() !== "file" ||
           [...number].some((digit) => digit < "0" || digit > "9")) continue;
       name = name.slice(equals + 1);
     }

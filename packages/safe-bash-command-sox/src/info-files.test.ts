@@ -14,7 +14,7 @@ async function run(args: string[], limits: Partial<SoxLimits> = {}, context: Par
   const files = {
     "/bad.wav": "not audio",
     "/lists/main.M3U": "#EXTM3U\r\n ../a.wav # first\r\n nested.pls\r../b.wav\n",
-    "/lists/nested.pls": "[playlist]\nNumberOfEntries=1\nFile1=../a.wav ; first\nTitle1=ignored\nVersion=2\n",
+    "/lists/nested.pls": "[playlist]\nNumberOfEntries=1\nFile12\nFile1=../a.wav ; first\nTitle1=ignored\nVersion=2\n",
     "/broken.m3u": "a.wav\nmissing.wav\nb.wav\n",
     "/cycle.m3u": "cycle.m3u\n",
     "/empty.m3u": "# empty\n",

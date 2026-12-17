@@ -15,6 +15,7 @@ flowchart LR
 | Wait one second    | `sleep 1`   |
 | Wait half a second | `sleep 0.5` |
 | Wait one minute    | `sleep 1m`  |
+| Wait until cancelled | `sleep inf` |
 
 ## Use in Safe Bash
 
@@ -30,6 +31,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Waiting participates in the command’s cancellation signal. It does not launch a host sleep process.
+Positive infinity (`inf` or `infinity`) and overflowing durations wait until cancelled. Long waits use bounded timer intervals. Waiting participates in the command’s cancellation signal. It does not launch a host sleep process.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -4,9 +4,12 @@ import { command, CommandFailure, defaultSleepScheduler, emit, type Settings } f
 function duration(arguments_: readonly string[]): number {
   if (!arguments_.length) throw new CommandFailure("missing operand");
   const base = 1000000000n;
-  const maximum = BigInt(Number.MAX_SAFE_INTEGER);
+  let infinite = false;
   const columns = new Map<bigint, bigint>();
   for (const value of arguments_) {
+    const infinity = value.trimStart();
+    const unsuffixed = ["s", "m", "h", "d"].includes(infinity.at(-1) ?? "") ? infinity.slice(0, -1) : infinity;
+    if (["inf", "+inf", "infinity", "+infinity"].includes(unsuffixed.toLowerCase())) { infinite = true; continue; }
     const match = /^[ \t\n\r\v\f]*([+-]?)((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|0[xX](?:[\da-fA-F]+(?:\.[\da-fA-F]*)?|\.[\da-fA-F]+)(?:[pP][+-]?\d+)?)([smhd]?)$/.exec(value);
     if (!match) throw new CommandFailure(`invalid time interval: ${value}`);
     const hexadecimal = /^0[xX]([\da-fA-F]*)(?:\.([\da-fA-F]*))?(?:[pP]([+-]?\d+))?$/.exec(match[2]!);
@@ -18,7 +21,7 @@ function duration(arguments_: readonly string[]): number {
       if (match[1] === "-") throw new CommandFailure(`invalid time interval: ${value}`);
       const exponent = BigInt(hexadecimal[3] ?? "0") - 4n * BigInt(fraction.length);
       const bits = BigInt(coefficient.toString(2).length);
-      if (bits + exponent > 44n) throw new CommandFailure("time interval exceeds supported finite range");
+      if (bits + exponent > 1024n) { infinite = true; continue; }
       // C floating-point hexadecimal operands below the subnormal range become zero.
       if (bits + exponent < -1074n) continue;
       if (exponent >= 0n) { coefficient <<= exponent; scale = 3n; }
@@ -34,7 +37,8 @@ function duration(arguments_: readonly string[]): number {
     if (match[1] === "-") throw new CommandFailure(`invalid time interval: ${value}`);
     const multiplier = match[3] === "d" ? 86400n : match[3] === "h" ? 3600n : match[3] === "m" ? 60n : 1n;
     const coefficient = (BigInt(digits) * multiplier).toString();
-    if (BigInt(coefficient.length) + scale > 16n) throw new CommandFailure("time interval exceeds supported finite range");
+    // Bound exponent expansion even for operands with arbitrarily large exponents.
+    if (BigInt(coefficient.length) + scale > 312n) { infinite = true; continue; }
     const shift = (scale % 9n + 9n) % 9n;
     let position = (scale - shift) / 9n;
     const aligned = coefficient + "0".repeat(Number(shift));
@@ -47,9 +51,7 @@ function duration(arguments_: readonly string[]): number {
   const collect = (value: bigint, position: bigint): void => {
     if (position < 0n) fractional ||= value !== 0n;
     else if (value) {
-      if (position > 1n) throw new CommandFailure("time interval exceeds supported finite range");
       whole += value * base ** position;
-      if (whole > maximum) throw new CommandFailure("time interval exceeds supported finite range");
     }
   };
   const ordered = [...columns].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
@@ -68,8 +70,7 @@ function duration(arguments_: readonly string[]): number {
     carry /= base;
   }
   const rounded = whole + BigInt(fractional);
-  if (rounded > maximum) throw new CommandFailure("time interval exceeds supported finite range");
-  return Number(rounded);
+  return infinite ? Infinity : Number(rounded);
 }
 
 function delay(milliseconds: number, signal: AbortSignal, configuration: Settings): Promise<void> {
@@ -133,7 +134,7 @@ export function createSleepWithSettings(configuration: Settings): CommandDefinit
     }
     if (informational) {
       await emit(context, informational === "--help"
-        ? "Usage: sleep NUMBER[smhd] ...\nSum finite nonnegative decimal or hexadecimal durations; cancellation clears pending timers.\n"
+        ? "Usage: sleep NUMBER[smhd] ...\nSum nonnegative decimal or hexadecimal durations (inf waits indefinitely); cancellation clears pending timers.\n"
         : "sleep (safe-bash virtual command)\n", configuration.limits);
       return 0;
     }

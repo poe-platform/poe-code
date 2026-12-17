@@ -1293,8 +1293,9 @@
           "portable": true
         },
         "safe-bash-line-ending-engine": {
-          "version": "0.0.32",
+          "version": "0.0.40",
           "dependencies": {
+            "@kayahr/text-encoding": "https://registry.npmjs.org/@kayahr/text-encoding/-/text-encoding-2.2.0.tgz",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21"
           },
@@ -2009,17 +2010,17 @@
           "portable": true
         },
         "safe-bash-command-dos2unix": {
-          "version": "0.0.20",
+          "version": "0.0.27",
           "dependencies": {
-            "safe-bash-command-unix2dos": "npm:@poe-platform/safe-bash-command-unix2dos@0.0.22",
+            "safe-bash-command-unix2dos": "npm:@poe-platform/safe-bash-command-unix2dos@0.0.29",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
-            "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.31"
+            "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.39"
           },
           "devDependencies": {
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
-            "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.31",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-command-unix2dos": "npm:@poe-platform/safe-bash-command-unix2dos@0.0.22"
+            "safe-bash-command-unix2dos": "npm:@poe-platform/safe-bash-command-unix2dos@0.0.29",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
+            "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.39"
           },
           "assets": [
             "./dist/LICENSE"
@@ -2530,7 +2531,7 @@
           "portable": true
         },
         "safe-bash-command-node": {
-          "version": "0.0.34",
+          "version": "0.0.38",
           "dependencies": {
             "@jitl/quickjs-ng-wasmfile-release-asyncify": "0.32.0",
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.12",
@@ -2808,15 +2809,15 @@
           "portable": true
         },
         "safe-bash-command-unix2dos": {
-          "version": "0.0.22",
+          "version": "0.0.30",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
-            "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.31"
+            "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.39"
           },
           "devDependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
-            "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.31",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+            "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.39"
           },
           "assets": [
             "./dist/LICENSE"
@@ -5201,7 +5202,7 @@
     "safe-bash-command-mmdc": "npm:@poe-platform/safe-bash-command-mmdc@0.0.23",
     "safe-bash-command-sha1sum": "npm:@poe-platform/safe-bash-command-sha1sum@0.0.17",
     "safe-bash-command-sha256sum": "npm:@poe-platform/safe-bash-command-sha256sum@0.0.18",
-    "safe-bash-command-dos2unix": "npm:@poe-platform/safe-bash-command-dos2unix@0.0.20",
+    "safe-bash-command-dos2unix": "npm:@poe-platform/safe-bash-command-dos2unix@0.0.27",
     "safe-bash-command-egrep": "npm:@poe-platform/safe-bash-command-egrep@0.0.17",
     "safe-bash-command-fd": "npm:@poe-platform/safe-bash-command-fd@0.0.27",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.38",
@@ -5214,7 +5215,7 @@
     "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.29",
     "safe-bash-command-yq": "npm:@poe-platform/safe-bash-command-yq@0.0.28",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
-    "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.32",
+    "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.40",
     "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.59",
     "safe-bash-command-truncate": "npm:@poe-platform/safe-bash-command-truncate@0.0.24",
     "safe-bash-command-base64": "npm:@poe-platform/safe-bash-command-base64@0.0.17",
@@ -5252,7 +5253,7 @@
     "safe-bash-command-alias": "npm:@poe-platform/safe-bash-command-alias@0.0.23",
     "safe-bash-command-unalias": "npm:@poe-platform/safe-bash-command-unalias@0.0.28",
     "safe-bash-command-media": "npm:@poe-platform/safe-bash-command-media@0.0.21",
-    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.34",
+    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.38",
     "safe-bash-command-caller": "npm:@poe-platform/safe-bash-command-caller@0.0.24",
     "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.20",
     "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.26",
@@ -5264,7 +5265,7 @@
     "safe-bash-command-python": "npm:@poe-platform/safe-bash-command-python@0.0.47",
     "safe-bash-command-playwright-cli": "npm:@poe-platform/safe-bash-command-playwright-cli@0.0.19",
     "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.25",
-    "safe-bash-command-unix2dos": "npm:@poe-platform/safe-bash-command-unix2dos@0.0.22",
+    "safe-bash-command-unix2dos": "npm:@poe-platform/safe-bash-command-unix2dos@0.0.30",
     "safe-bash-command-zstd": "npm:@poe-platform/safe-bash-command-zstd@0.0.15",
     "safe-bash-command-cp": "npm:@poe-platform/safe-bash-command-cp@0.0.20",
     "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.29",

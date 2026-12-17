@@ -12,6 +12,7 @@ for (const command of ["dos2unix", "unix2dos"]) {
       assert.equal(version.exitCode, 0, version.stderr);
       assert.equal(version.stderr, "");
       assert.ok(version.stdout.startsWith(`${command} (Safe Bash) `));
+      assert.deepEqual(await shell.exec(`${command} -V input`), version);
       const license = await shell.exec(`${command} -L`);
       assert.equal(license.exitCode, 0, license.stderr);
       assert.equal(license.stderr, "");
@@ -22,6 +23,9 @@ for (const command of ["dos2unix", "unix2dos"]) {
       assert.equal(skipped.exitCode, 1);
       assert.equal(skipped.stdout, "");
       assert.ok(skipped.stderr.includes("Skipping binary file input"));
+      assert.deepEqual(await shell.exec(`${command} --error-binary --no-error-binary input`), {
+        ...skipped, exitCode: 0,
+      });
       assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), input);
     } finally { await shell.dispose(); }
   });

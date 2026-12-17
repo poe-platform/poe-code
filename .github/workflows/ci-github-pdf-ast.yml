@@ -78,6 +78,7 @@ on:
       - scripts/pdf-form-vertical.test.ts
       - scripts/pdf-form-fonts.test.ts
       - packages/pdf-ast-rust/src/fonts/LiberationSans-Regular.ttf
+      - scripts/pdf-shared-images.test.ts
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -155,6 +156,7 @@ on:
       - scripts/pdf-form-vertical.test.ts
       - scripts/pdf-form-fonts.test.ts
       - packages/pdf-ast-rust/src/fonts/LiberationSans-Regular.ttf
+      - scripts/pdf-shared-images.test.ts
   workflow_dispatch: {}
 permissions:
   contents: read

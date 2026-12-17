@@ -91,7 +91,8 @@
       "scripts/pdf-form-tabs.test.ts",
       "scripts/pdf-form-comb.test.ts",
       "scripts/pdf-form-vertical.test.ts",
-      "scripts/pdf-form-fonts.test.ts"
+      "scripts/pdf-form-fonts.test.ts",
+      "scripts/pdf-shared-images.test.ts"
     ]
   },
   "devDependencies": {

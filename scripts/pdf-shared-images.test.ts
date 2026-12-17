@@ -5,12 +5,12 @@ import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { PdfDocument, PdfMemoryBudget, cosArray, cosDict, cosName, cosNumber, cosString, decodePdfString, dictSet, dictGet } from "../index.js";
+import { PdfDocument, PdfMemoryBudget, cosArray, cosDict, cosName, cosNumber, cosString, decodePdfString, dictSet, dictGet } from "../packages/pdf-ast/src/index.js";
 
-const dependency = findPackageJSON("@poe-code/pdf-ast", new URL("../../../safe-bash-command-pdftk/src/index.ts", import.meta.url))!;
-vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../index.js"));
-const { createPdftkCommand, runPdftkCli } = await import("../../../safe-bash-command-pdftk/src/index.js");
-const input = new Uint8Array(readFileSync(new URL("../fixtures/shared-image-eight-pages.pdf", import.meta.url)));
+const dependency = findPackageJSON("@poe-code/pdf-ast", new URL("../packages/safe-bash-command-pdftk/src/index.ts", import.meta.url))!;
+vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../packages/pdf-ast/src/index.js"));
+const { createPdftkCommand, runPdftkCli } = await import("../packages/safe-bash-command-pdftk/src/index.js");
+const input = new Uint8Array(readFileSync(new URL("../packages/pdf-ast/src/fixtures/shared-image-eight-pages.pdf", import.meta.url)));
 
 for (const route of ["retained", "buffered"]) for (const order of [[1, 2, 3, 4, 5, 6, 7, 8], [8, 2, 1, 8, 1]]) {
   it(`${route} preserves shared image payloads for ${order}`, async () => {

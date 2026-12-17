@@ -75,7 +75,7 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
           }, undefined, { signal: context.signal });
         } finally { await entry.forget(); }
       });
-    });
+    }, 1, 1);
  return definition;
 }
 export function createTouchCommands(options: TouchCommandsOptions = {}): readonly CommandDefinition[] { return [createTouchCommand(options)]; }

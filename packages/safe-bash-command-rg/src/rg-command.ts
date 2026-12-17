@@ -7,6 +7,7 @@ import { Matcher, type Match } from "./matcher.js";
 import { parse, SearchError, type Arguments, type SearchOptions } from "./options.js";
 import { data, elapsed, Printer, stats, type Stats } from "./output.js";
 import { diagnostic, Limits, lineBatches, trySyncLineBatches, OutputClosed, pathFor, type Line, type ReadState } from "./shared.js";
+import { defaultFileTypes } from "./file-types.js";
 import { Walker, type FileTarget } from "./walk.js";
 import { RegexExecutor, RegexExecutionError, withRegexSession } from "safe-bash-regex-engine/execution/portable";
 import { inProcessRegexProviders } from "safe-bash-regex-engine/execution/protocol";
@@ -363,6 +364,9 @@ Default input depends on shell configuration.
   -l, --files-with-matches Print filenames with matches
       --files-without-match Print filenames without matches
       --files             List files without searching
+      --type-add=TYPE:GLOB Add a glob or TYPE:include:OTHER types
+      --type-clear=TYPE    Remove a file type definition
+      --type-list          List file types and their globs
   -c, --count              Print matching line counts
       --count-matches     Print match counts
       --json              Emit JSON events
@@ -409,6 +413,13 @@ Unicode case selection and extended regex syntax require a configured executor.
           }
           if (args.version) {
             await limits.output(bytesFrom(`rg (safe-bash bounded implementation)\n${args.version === "long" ? `Regex engine: ${options.regexExecutor === undefined ? "bounded ASCII regular expressions and UTF-8 literals" : "configured bounded regex executor (capabilities depend on provider)"}\nNative ripgrep revision, PCRE2 and SIMD capabilities are not reported by this implementation.\n` : ""}`));
+            await limits.flush();
+            return { exitCode: 0 };
+          }
+          if (args.typeList) {
+            for (const [name, globs] of Object.entries(args.fileTypes ?? defaultFileTypes).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
+              await limits.output(`${name}: ${[...new Set(globs)].sort().join(", ")}\n`);
+            }
             await limits.flush();
             return { exitCode: 0 };
           }

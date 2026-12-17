@@ -92,10 +92,10 @@ export class Walker {
       this.typeGlobs = [];
       const selected = new Map<string, boolean>();
       for (const selection of this.args.types) {
-        const names = selection.name === "all" ? Object.keys(defaultFileTypes) : [selection.name];
+        const names = selection.name === "all" ? Object.keys(this.args.fileTypes ?? defaultFileTypes) : [selection.name];
         for (const name of names) {
           await this.limits.tick();
-          for (const pattern of defaultFileTypes[name]!) {
+          for (const pattern of (this.args.fileTypes ?? defaultFileTypes)[name]!) {
             await this.limits.tick();
             selected.delete(pattern);
             selected.set(pattern, selection.include);

@@ -74,6 +74,8 @@ export interface Arguments {
   multiline?: boolean | undefined;
   multilineDotall?: boolean | undefined;
   globs: { source: string; insensitive: boolean }[];
+  typeList?: boolean;
+  fileTypes?: Record<string, readonly string[]> | undefined;
   types: { name: string; include: boolean }[];
 }
 
@@ -151,6 +153,8 @@ export class ParsedArguments implements Arguments {
   declare multiline?: boolean | undefined;
   declare multilineDotall?: boolean | undefined;
   declare globs: { source: string; insensitive: boolean }[];
+  declare typeList: boolean;
+  declare fileTypes: Record<string, readonly string[]> | undefined;
   declare types: { name: string; include: boolean }[];
   reset(): void {
     this.sort = "none";
@@ -214,6 +218,8 @@ export class ParsedArguments implements Arguments {
     this.multilineDotall = false;
     this.globs = EMPTY_GLOB_RULES;
     this.types = EMPTY_TYPE_RULES;
+    this.typeList = false;
+    this.fileTypes = undefined;
   }
   static {
     Object.assign(ParsedArguments.prototype, {
@@ -349,9 +355,31 @@ export function parse(args: readonly string[], target?: ParsedArguments): Argume
         case "g": case "glob": if (result.globs === EMPTY_GLOB_RULES) result.globs = []; result.globs.push({ source: ((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal))), insensitive: false }); break;
         case "iglob": if (result.globs === EMPTY_GLOB_RULES) result.globs = []; result.globs.push({ source: ((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal))), insensitive: true }); break;
         case "glob-case-insensitive": globCaseInsensitive = true; break;
+        case "type-list": result.typeList = true; break;
+        case "type-add": case "type-clear": {
+          const value = ((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal));
+          const catalogue = result.fileTypes ??= { ...defaultFileTypes };
+          if (flag === "type-clear") {
+            delete catalogue[value];
+            break;
+          }
+          const colon = value.indexOf(":");
+          const name = value.slice(0, colon);
+          const definition = value.slice(colon + 1);
+          if (colon <= 0 || !definition || name === "all" || [...name].some(char => !(char >= "a" && char <= "z") && !(char >= "A" && char <= "Z") && !(char >= "0" && char <= "9"))) {
+            throw new SearchError("invalid definition (format is type:glob, e.g., html:*.html)");
+          }
+          const patterns = definition.startsWith("include:")
+            ? definition.slice(8).split(",").flatMap(type => {
+                if (!Object.hasOwn(catalogue, type)) throw new SearchError(`unrecognized file type: ${type}`);
+                return catalogue[type]!;
+              })
+            : [definition];
+          catalogue[name] = [...(Object.hasOwn(catalogue, name) ? catalogue[name]! : []), ...patterns];
+          break;
+        }
         case "t": case "type": case "T": case "type-not": {
           const name = ((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal)));
-          if (name !== "all" && !Object.hasOwn(defaultFileTypes, name)) throw new SearchError(`unrecognized file type: ${name}`);
           if (result.types === EMPTY_TYPE_RULES) result.types = [];
           result.types.push({ name, include: flag === "t" || flag === "type" });
           break;
@@ -450,7 +478,10 @@ export function parse(args: readonly string[], target?: ParsedArguments): Argume
       if (long && equals >= 0 && !tookValue) throw new SearchError(`--${flag} does not take a value`);
     }
   }
-  if (!result.help && !result.version && result.mode !== "files" && !result.explicitPatterns) {
+  for (const { name } of result.types) {
+    if (name !== "all" && !Object.hasOwn(result.fileTypes ?? defaultFileTypes, name)) throw new SearchError(`unrecognized file type: ${name}`);
+  }
+  if (!result.help && !result.version && !result.typeList && result.mode !== "files" && !result.explicitPatterns) {
     if (opLen === 0) {
       patterns.length = 0;
       operands.length = 0;

@@ -12,6 +12,9 @@ flowchart LR
 
 | Task                       | Command                                |
 | -------------------------- | -------------------------------------- |
+| List available file types | `rg --type-list` |
+| Define a custom file type | `rg --type-add 'notes:*.note' -t notes TODO` |
+| Replace a built-in type | `rg --type-clear rust --type-add 'rust:*.custom' -t rust TODO` |
 | Find numbered matches      | `rg -n TODO src`                       |
 | Search literal text        | `rg -F 'hello world' notes.txt`        |
 | Print capture replacements | `rg 'item ([0-9]+)' -r '$1' notes.txt` |

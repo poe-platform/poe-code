@@ -405,7 +405,7 @@ async function* inputRecords<T extends { fileIndex: number }>(
 }
 
 
-async function execute(program: readonly Instruction[], context: CommandContext, files: readonly string[], quiet: boolean, budget: Budget, separator: string, outputState: OutputState, lineLength: number, posix: boolean): Promise<{ status: number; quit: boolean }> {
+async function execute(program: readonly Instruction[], context: CommandContext, files: readonly string[], quiet: boolean, budget: Budget, separator: string, outputState: OutputState, lineLength: number, posix: boolean, inPlaceFile?: string): Promise<{ status: number; quit: boolean }> {
   await outputState.flushStdout?.();
   const useBatches = separator !== "\0";
   const batchSource = useBatches ? inputRecords(context, files, budget, outputState, lineRecordBatches) : undefined;
@@ -802,7 +802,7 @@ async function execute(program: readonly Instruction[], context: CommandContext,
           case "q": quit = true; status = instruction.status ?? 0; pc = program.length; continue;
           case "Q": return { status: instruction.status ?? 0, quit: true };
           case "z": pattern = ""; break;
-          case "F": { const p = emit(`${record.file}${separator}`); if (p) await p; break; }
+          case "F": { const p = emit(`${inPlaceFile ?? record.file}${separator}`); if (p) await p; break; }
           case "a": append({ text: instruction.text! }); break;
           case "r": append({ file: instruction.file! }); break;
           case "R": {
@@ -1344,7 +1344,7 @@ async function executeSedGeneral(
               length += chunk.byteLength;
             } } }) as CommandContext;
             outputState.stdoutUnterminated = false;
-            const result = await execute(program, child, ["-"], quiet, budget, separator, outputState, lineLength, posix || context.env.POSIXLY_CORRECT !== undefined);
+            const result = await execute(program, child, ["-"], quiet, budget, separator, outputState, lineLength, posix || context.env.POSIXLY_CORRECT !== undefined, target.file);
             await outputState.flushStdout?.();
             const data = new Uint8Array(length);
             let offset = 0;

@@ -18,6 +18,29 @@ async function run(command: CommandDefinition, args: string[], input = "", fs: F
   return { ...result, stdout, stderr };
 }
 
+for (const separator of ["\n", "\0"]) {
+  test(`sed F retains operand names during in-place editing with ${JSON.stringify(separator)}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const files = ["./first", "/second"];
+    const input = `one${separator}two${separator}`;
+    for (const file of files) await writeFuseFile(fs, file, Buffer.from(input));
+    const result = await run(createSedCommand(), [...(separator === "\0" ? ["-z"] : []), "-i.bak", "F", ...files], "", fs);
+    assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
+    for (const file of files) {
+      assert.equal(Buffer.from(await readFuseFile(fs, file)).toString(), `${file}${separator}one${separator}${file}${separator}two${separator}`);
+      assert.equal(Buffer.from(await readFuseFile(fs, file + ".bak")).toString(), input);
+    }
+  });
+}
+
+test("sed F reports ordinary file and stdin operands without modifying the file", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("one\n"));
+  assert.deepEqual(await run(createSedCommand(), ["-n", "F", "./file", "-"], "two\n", fs),
+    { exitCode: 0, stdout: "./file\n-\n", stderr: "" });
+  assert.equal(Buffer.from(await readFuseFile(fs, "/file")).toString(), "one\n");
+});
+
 for (const [suffix, backup] of [["bak_*", "bak_f1"], ["*.orig", "f1.orig"], ["*-copy-*", "f1-copy-f1"], [".bak", "f1.bak"]]) {
   test(`sed expands in-place backup suffix ${suffix}`, async () => {
     const fs = createMemoryFuseFileSystem();

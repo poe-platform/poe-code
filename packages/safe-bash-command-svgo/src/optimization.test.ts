@@ -68,7 +68,12 @@ test("preserves text, precision and pretty printing with the published optimizer
 });
 
 test("rejects malformed SVG and resource limits without overwriting input", async () => {
-  for (const source of ["<svg><g></svg>", "<svg><text>&unknown;</text></svg>"]) {
+  for (const source of [
+    "<svg><g></svg>",
+    "<svg><text>&unknown;</text></svg>",
+    '<!DOCTYPE svg [<!ENTITY custom "expanded">]><svg><text>&custom;</text></svg>',
+    `<svg>${"<g>".repeat(256)}${"</g>".repeat(256)}</svg>`
+  ]) {
     const result = await run(source, ["input.svg"]);
     expect(result).toMatchObject({ exitCode: 1, stdout: "", file: source });
     expect(result.stderr).toContain("svgo:");

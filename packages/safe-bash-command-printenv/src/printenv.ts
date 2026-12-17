@@ -1,4 +1,4 @@
-import { writeBytes, type CommandDefinition } from "safe-bash-contracts";
+import type { CommandDefinition } from "safe-bash-contracts";
 import { concatShellValues, getEnvironmentValue, shellValueByteLength, shellValueBytes, type ShellValue } from "safe-bash-contracts/value";
 import { checkSize, command, CommandFailure, emit, timeEnvExecutorSettings, type Settings } from "safe-bash-calendar-engine/time-env/shared";
 
@@ -10,11 +10,11 @@ export function createPrintenvWithSettings(configuration: Settings): CommandDefi
       const argument = context.args[offset]!;
       if (argument === "--") { offset++; break; }
       if (argument.startsWith("--") && "--help".startsWith(argument)) {
-        await emit(context, "Usage: printenv [-0|--null] [--] [NAME ...]\nPrint only the virtual command environment.\n", configuration.limits);
+        await emit(context, "Usage: printenv [-0|--null] [--] [NAME ...]\nPrint only the virtual command environment.\n", configuration.limits, 2);
         return 0;
       }
       if (argument.startsWith("--") && "--version".startsWith(argument)) {
-        await emit(context, "printenv (safe-bash virtual command)\n", configuration.limits);
+        await emit(context, "printenv (safe-bash virtual command)\n", configuration.limits, 2);
         return 0;
       }
       if ((argument.startsWith("--") && "--null".startsWith(argument)) || /^-0+$/.test(argument)) { separator = "\0"; continue; }
@@ -46,9 +46,7 @@ export function createPrintenvWithSettings(configuration: Settings): CommandDefi
       }
     }
     const bytes = shellValueBytes(concatShellValues(lines));
-    for (let offset = 0; offset < bytes.length; offset += 16384) {
-      await writeBytes(context.stdout, bytes.slice(offset, offset + 16384), context.signal);
-    }
+    await emit(context, bytes, configuration.limits, 2);
     return missing ? 1 : 0;
   });
 }

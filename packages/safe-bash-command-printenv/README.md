@@ -32,6 +32,6 @@ console.log(result.stdout);
 
 Long options accept unique abbreviations, such as `--nul` for `--null` and `--hel` for `--help`.
 
-Values come from the virtual command environment. A requested variable that is absent produces a nonzero exit status.
+Values come from the virtual command environment. A requested variable that is absent produces exit status 1. An output write failure reports a diagnostic and exit status 2; cancellation and resource-limit failures remain errors.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

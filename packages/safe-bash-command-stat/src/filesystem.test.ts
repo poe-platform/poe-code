@@ -111,3 +111,12 @@ test("command collection and plugin forward filesystem statistics", async () => 
     });
   } finally { await fs.destroy(); }
 });
+
+test("BSD formats retain aggregate output and width limits, even with quiet enabled", async () => {
+  for (const args of [["-f", "%100z"], ["-f", "%.100Fm"], ["-f", "%Sm", "-t", "%100Y"], ["-f", "01234567890123456789"]]) {
+    const result = await run(["-q", ...args, "/"], { limits: { maxOutputBytes: 16 } });
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /limit exceeded/);
+  }
+});

@@ -191,3 +191,51 @@ for (const [type, gnu, bsd] of [
     assert.deepEqual(await statFusePath(memory, "/file"), before);
   } finally { await memory.destroy(); }
 });
+
+// Recorded from the macOS 15 stat(1) format contract; no host commands in tests.
+test("BSD literal formats, newline suppression and quiet missing operands", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("hello"));
+  assert.deepEqual(await run(["-f", "literal", "/file"], fs), { exitCode: 0, stdout: "literal\n", stderr: "" });
+  assert.deepEqual(await run(["-nq", "-f", "%@:%N%n%t%z", "/missing", "/file"], fs), { exitCode: 1, stdout: "2:/file\n\t5", stderr: "" });
+  assert.deepEqual(await run(["-q", "-f", "%Q", "/file"], fs).then(value => ({ ...value, stderr: value.stderr.includes("unsupported") })), { exitCode: 1, stdout: "", stderr: true });
+});
+
+test("BSD output types and permission subfields", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("hello"), { mode: 0o640 });
+  assert.deepEqual(await run(["-f", "%Op|%Hp|%Mp|%Lp|%SHp|%SMp|%SLp|%#Xz|%04Dz|%.3Uz|%R|%T", "/file"], fs), {
+    exitCode: 0, stdout: "100640|10|0|640|rw-|r--|---|0x5|0005|005|/file|\n", stderr: "",
+  });
+  await symlinkFusePath(fs, "file", "/link");
+  assert.deepEqual(await run(["-f", "%HT%SY|%LT", "/link"], fs), { exitCode: 0, stdout: "Symbolic Link -> file|@\n", stderr: "" });
+});
+
+test("BSD timestamps use time formats and fractional output without altering GNU terse", async () => {
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/file", new Uint8Array());
+  const fs: FuseFileSystem = { ...memory, async lookup(...args) {
+    const entry = await memory.lookup(...args);
+    return { ...entry, attr: { ...entry.attr, mtimeNs: 1_700_000_000_123_456_000n } };
+  } };
+  for (const args of [["-t", "%Y-%m-%d %T", "-f", "%Sm|%.6Fm"], ["-f", "%Sm|%.6Fm", "-t", "%Y-%m-%d %T"]]) {
+    assert.deepEqual(await run([...args, "/file"], fs, { TZ: "UTC" }), { exitCode: 0, stdout: "2023-11-14 22:13:20|1700000000.123456\n", stderr: "" });
+  }
+  assert.equal((await run(["-t", "/file"], fs)).stdout, (await run(["--terse", "/file"], fs)).stdout);
+});
+
+test("BSD raw, shell and verbose layouts use provider metadata and preserve file contents", async () => {
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/file", new TextEncoder().encode("hello"), { mode: 0o640 });
+  const before = await statFusePath(memory, "/file");
+  const fs: FuseFileSystem = { ...memory, async lookup(...args) {
+    const entry = await memory.lookup(...args);
+    return { ...entry, attr: { ...entry.attr, dev: 0x801n, ino: 42n, nlink: 1n, ioBlockSize: 4096n, allocatedBytes: 512n,
+      atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n, birthtimeNs: 0n } };
+  } };
+  assert.deepEqual(await run(["-r", "/file"], fs), { exitCode: 0, stderr: "", stdout: "2049 42 0100640 1 0 0 0 5 0 0 0 0 4096 1 ? /file\n" });
+  assert.deepEqual(await run(["-s", "/file"], fs), { exitCode: 0, stderr: "", stdout: "st_dev=2049 st_ino=42 st_mode=0100640 st_nlink=1 st_uid=0 st_gid=0 st_rdev=0 st_size=5 st_atime=0 st_mtime=0 st_ctime=0 st_birthtime=0 st_blksize=4096 st_blocks=1 st_flags=?\n" });
+  assert.deepEqual(await run(["-x", "-t", "%F %T", "/file"], fs), { exitCode: 0, stderr: "", stdout:
+    '  File: "/file"\n  Size: 5            FileType: Regular File\n  Mode: (0640/-rw-r-----)         Uid: (    0/    root)  Gid: (    0/    root)\nDevice: 8,1   Inode: 42    Links: 1\nAccess: 1970-01-01 00:00:00\nModify: 1970-01-01 00:00:00\nChange: 1970-01-01 00:00:00\n Birth: 1970-01-01 00:00:00\n' });
+  assert.deepEqual(await statFusePath(memory, "/file"), before);
+});

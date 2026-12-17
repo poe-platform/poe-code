@@ -1,4 +1,6 @@
 import { statFusePath, readlinkFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { deviceField } from "./device.js";
+import { bsdField, bsdFormats } from "./bsd.js";
 const syncStatEncoder = new TextEncoder();
 function concatBytes(chunks: readonly Uint8Array[]): Uint8Array {
   if (chunks.length === 0) return new Uint8Array(0);
@@ -54,6 +56,9 @@ function parse(args: readonly string[]) {
   let format: string | undefined;
   let printf = false;
   let bsd = false;
+  let newline = true;
+  let quiet = false;
+  let timeFormat: string | undefined;
   let literal = false;
   let cached = "default";
   let information: string | undefined;
@@ -94,15 +99,32 @@ function parse(args: readonly string[]) {
         if (argument[offset] === "L") follow = true;
         else if (argument[offset] === "f") {
           const next = args[index + 1];
-          const formatOption = next?.startsWith("-c") || next?.startsWith("--");
-          if (offset === argument.length - 1 && next?.includes("%") && !formatOption && index + 2 < args.length) {
+          const formatOption = next?.startsWith("-");
+          if (offset === argument.length - 1 && next !== undefined && !formatOption && index + 2 < args.length) {
             format = args[++index];
             bsd = true;
             filesystem = false;
             printf = false;
           } else filesystem = true;
         }
-        else if (argument[offset] === "t") terse = true;
+        else if (argument[offset] === "n") newline = false;
+        else if (argument[offset] === "q") quiet = true;
+        else if (argument[offset] === "r" || argument[offset] === "s" || argument[offset] === "x") {
+          format = bsdFormats[argument[offset]!];
+          if (argument[offset] === "x") timeFormat ??= "%a %b %e %T %Y";
+          bsd = true;
+          filesystem = false;
+          printf = false;
+        }
+        else if (argument[offset] === "t") {
+          const attached = argument.slice(offset + 1);
+          const next = args[index + 1];
+          if (attached || (!filesystem && next !== undefined && !next.startsWith("-") && index + 2 < args.length)) {
+            timeFormat = attached || args[++index];
+            break;
+          }
+          terse = true;
+        }
         else if (argument[offset] === "c") {
           format = argument.slice(offset + 1) || args[++index];
           if (format === undefined) throw new UsageError("missing format for '-c'");
@@ -114,7 +136,7 @@ function parse(args: readonly string[]) {
     }
   }
   if (!information) requireOperands(paths);
-  return { follow, filesystem, terse, format, printf, paths, bsd, cached, information };
+  return { follow, filesystem, terse, format, printf, paths, bsd, cached, information, newline, quiet, timeFormat };
 }
 
 function quoted(text: string, style: string, env: CommandContext["env"]): string {
@@ -180,27 +202,6 @@ function epoch(nanoseconds: bigint, precision: number): string {
   return `${nanoseconds < 0n ? "-" : ""}${seconds}${suffix}`;
 }
 
-// GNU/Linux dev_t stores 32-bit major and minor numbers in a 64-bit value.
-function deviceField(stat: FuseStat, code: string): bigint | undefined {
-  if (code === "Hd" || code === "Ld") {
-    const dev = stat.dev;
-    if (dev === undefined) return undefined;
-    if (dev < 0n || dev > 0xffffffffffffffffn) throw new FsError("EIO", { message: "invalid device number" });
-    return code === "Hd" ? ((dev >> 8n) & 0xfffn) | ((dev >> 32n) & 0xfffff000n)
-      : (dev & 0xffn) | ((dev >> 12n) & 0xffffff00n);
-  }
-  const major = stat.rdevMajor ?? (stat.type === "character" ? undefined : 0n);
-  const minor = stat.rdevMinor ?? (stat.type === "character" ? undefined : 0n);
-  for (const value of [major, minor]) {
-    if (value !== undefined && (value < 0n || value > 0xffffffffn)) throw new FsError("EIO", { message: "invalid device component" });
-  }
-  if (code === "Hr") return major;
-  if (code === "Lr") return minor;
-  if (major === undefined || minor === undefined) return undefined;
-  return ((major & 0xfffn) << 8n) | ((major & 0xfffff000n) << 32n)
-    | (minor & 0xffn) | ((minor & 0xffffff00n) << 12n);
-}
-
 function directive(format: string, start: number, bsd: boolean) {
   let index = start + 1;
   const flagsStart = index;
@@ -215,24 +216,20 @@ function directive(format: string, start: number, bsd: boolean) {
     while (index < format.length && format[index]! >= "0" && format[index]! <= "9") index++;
     precision = format.slice(precisionStart, index);
   }
+  let output = "";
+  let sub = "";
+  if (bsd && format[index] && "DOUXFS".includes(format[index]!)) output = format[index++]!;
+  if (bsd && format[index] && "HLM".includes(format[index]!)) sub = format[index++]!;
   let code = format[index];
-  if (bsd && code !== undefined) {
-    const pair = format.slice(index, index + 2);
-    const mapping: Record<string, string> = { z: "s", N: "n", m: "Y", a: "X", c: "Z", B: "W", Lp: "a", Sp: "A", u: "u", Su: "U", g: "g", Sg: "G", i: "i", l: "h", HT: "bsdType", Y: "bsdTarget", "%": "%" };
-    const key = Object.hasOwn(mapping, pair) ? pair : code;
-    if (!Object.hasOwn(mapping, key)) throw new UsageError(`unsupported BSD stat format: %${key}`);
-    code = mapping[key]!;
-    index += key.length - 1;
-  }
   if (!bsd && (code === "H" || code === "L") && (format[index + 1] === "d" || format[index + 1] === "r")) {
     code += format[++index];
   }
   if (code === undefined) throw new UsageError("invalid stat format directive");
   const codePoint = code.charCodeAt(0);
-  if (code !== "%" && !(codePoint >= 65 && codePoint <= 90) && !(codePoint >= 97 && codePoint <= 122)) {
+  if (!(bsd && "nt%@".includes(code)) && code !== "%" && !(codePoint >= 65 && codePoint <= 90) && !(codePoint >= 97 && codePoint <= 122)) {
     throw new UsageError("invalid stat format directive");
   }
-  return { code, flags, length: index + 1 - start, precision, width };
+  return { code, flags, length: index + 1 - start, precision, width, output, sub };
 }
 
 function formatField(text: string, code: string, flags: string, width: number, precision: number | undefined, numeric: boolean, epoch: boolean, signed = epoch): Uint8Array {
@@ -261,7 +258,7 @@ function formatField(text: string, code: string, flags: string, width: number, p
   return concatBytes([allocSpaces(padding), bytes]);
 }
 
-async function render(context: CommandContext, path: string, name: string, stat: FuseStat, format: string, escapes: boolean, limit: number, filesystem: StatFileSystem | undefined, defaultFormat: boolean, bsd: boolean, quotingStyle: string) {
+async function render(context: CommandContext, path: string, name: string, stat: FuseStat, format: string, escapes: boolean, limit: number, filesystem: StatFileSystem | undefined, defaultFormat: boolean, bsd: boolean, quotingStyle: string, timeFormat: string | undefined, fileNumber: number) {
   const chunks: Uint8Array[] = [];
   let zone: TimeZone | undefined;
   let exitCode = 0;
@@ -321,6 +318,11 @@ async function render(context: CommandContext, path: string, name: string, stat:
     const precision = parsed.precision === undefined ? undefined : Number(parsed.precision || (epochCode ? 9 : 0));
     if (precision !== undefined && (!Number.isSafeInteger(precision) || precision > limit)) throw new FsError("EFBIG", { message: "stat format precision limit exceeded" });
     if (code === "%" && parsed.length !== 2) throw new UsageError("invalid stat format directive");
+    if (bsd) {
+      const field = await bsdField(context, path, name, stat, parsed, precision, timeFormat, fileNumber, limit);
+      append(formatField(field.text, field.code, flags, width, parsed.output === "F" ? undefined : precision, field.numeric, false, field.signed));
+      continue;
+    }
     if (filesystem) {
       let text: string;
       let numeric = false;
@@ -356,17 +358,7 @@ async function render(context: CommandContext, path: string, name: string, stat:
       text = defaultFormat && value === undefined ? "?" : epoch(available(value, code), precision ?? 0);
       numeric = text !== "?";
     }
-    else if (code === "bsdType") text = {
-      directory: "Directory", symlink: "Symbolic Link", character: "Character Device",
-      fifo: "Fifo", socket: "Socket", file: "Regular File",
-    }[stat.type];
     else if (code === "n") text = name;
-    else if (code === "bsdTarget") {
-      text = "";
-      if (stat.type === "symlink") {
-        text = await readlinkFusePath(context.fs, path, { signal: context.signal });
-      }
-    }
     else if (code === "N") {
       text = quoted(name, quotingStyle, context.env);
       if (stat.type === "symlink") {
@@ -427,8 +419,9 @@ export function createStatCommand(configuration: StatCommandsOptions = {}) {
       message: `filesystem does not support metadata cache control (--cached=${parsed.cached})`,
     });
     let exitCode = 0;
-    for (const name of parsed.paths) {
+    for (const [fileIndex, name] of parsed.paths.entries()) {
       await budget.step();
+      let inspected = false;
       try {
         const path = pathOf(context, name);
         let stat: FuseStat;
@@ -441,6 +434,7 @@ export function createStatCommand(configuration: StatCommandsOptions = {}) {
             context.signal.throwIfAborted();
           } finally { await entry.forget(); }
         } else stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: parsed.follow || parsed.filesystem });
+        inspected = true;
         const terse = parsed.terse && parsed.format === undefined;
         const format = parsed.format ?? (parsed.filesystem ? (terse
           ? "%n %i %l %t %s %S %b %f %a %c %d"
@@ -450,13 +444,14 @@ export function createStatCommand(configuration: StatCommandsOptions = {}) {
             + (stat.type === "character" ? "%-5h Device type: %Hr,%Lr" : "%h")
             + "\nAccess: (%04a/%A)  Uid: (%5u/%8U)   Gid: (%5g/%8G)\nAccess: %x\nModify: %y\nChange: %z\n Birth: %w");
         const quotingStyle = parsed.format === undefined ? "literal" : context.env.QUOTING_STYLE ?? "shell-escape-always";
-        const text = await render(context, path, name, stat, format, parsed.printf, configured.limits.maxOutputBytes, filesystem, parsed.format === undefined, parsed.bsd, quotingStyle);
-        await budget.output(parsed.printf ? text.bytes : concatBytes([text.bytes, Uint8Array.of(10)]));
+        const text = await render(context, path, name, stat, format, parsed.printf, configured.limits.maxOutputBytes, filesystem, parsed.format === undefined, parsed.bsd, quotingStyle, parsed.timeFormat, fileIndex + 1);
+        await budget.output(parsed.printf || !parsed.newline ? text.bytes : concatBytes([text.bytes, Uint8Array.of(10)]));
         if (text.exitCode) exitCode = text.exitCode;
       } catch (error) {
         context.signal.throwIfAborted();
         if (codeOf(error) === "EFBIG") throw error;
-        await diagnostic(context, error); exitCode = 1;
+        if (!parsed.quiet || inspected) await diagnostic(context, error);
+        exitCode = 1;
       }
     }
     return { exitCode };

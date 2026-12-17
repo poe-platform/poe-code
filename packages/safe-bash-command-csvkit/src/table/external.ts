@@ -1,13 +1,17 @@
 import type { ReplayFile } from "./storage.js";
 
+const encoder = new TextEncoder();
+function serializeRow(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) => typeof item === "bigint" ? { csvkitBigint: item.toString() } : item) + "\n";
+}
+
 export interface ReplayRows<T> { read(): AsyncIterable<T>; close(): Promise<void> }
 
 /** At most one record plus a bounded I/O chunk is decoded at a time. */
 export class RowFile<T> implements ReplayRows<T> {
   constructor(readonly file: ReplayFile, readonly release: () => Promise<void>) {}
   async write(value: T): Promise<void> {
-    const text = JSON.stringify(value, (_key, item: unknown) => typeof item === "bigint" ? { csvkitBigint: item.toString() } : item) + "\n";
-    await this.file.write(new TextEncoder().encode(text));
+    await this.file.write(encoder.encode(serializeRow(value)));
   }
   async *read(): AsyncGenerator<T> {
     const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -33,7 +37,7 @@ export class RowStorage {
   readonly #files = new Set<ReplayFile>();
   readonly #pending = new Set<Promise<ReplayFile>>();
   #closing: Promise<void> | undefined;
-  constructor(readonly create: () => Promise<ReplayFile>) {}
+  constructor(readonly create: () => Promise<ReplayFile>, readonly retain: (bytes: number) => void = () => {}) {}
   async file<T>(): Promise<RowFile<T>> {
     if (this.#closing) throw new Error("Row storage closed");
     const pending = this.create().then(file => { this.#files.add(file); return file; });
@@ -58,6 +62,25 @@ export class RowStorage {
 export async function externalSort<T>(storage: RowStorage, rows: AsyncIterable<T>, compare: (a: T, b: T) => number,
   step: () => void, runBytes = 256 * 1024): Promise<ReplayRows<T>> {
   type Frame = [] | [T];
+  let pending = "", pendingTarget: RowFile<Frame> | undefined;
+  let reserved = false;
+  const flushWrites = async (): Promise<void> => {
+    if (!pending) return;
+    const text = pending;
+    pending = "";
+    await pendingTarget!.file.write(encoder.encode(text));
+  };
+  const write = async (target: RowFile<Frame>, frame: Frame): Promise<void> => {
+    const text = serializeRow(frame);
+    if (target !== pendingTarget || pending.length + text.length > 4096) await flushWrites();
+    if (text.length > 4096) { await target.file.write(encoder.encode(text)); return; }
+    // Reserve the bounded UTF-16 buffer once, across all tapes and merge passes.
+    if (!reserved) { storage.retain(4096 * 2); reserved = true; }
+    pendingTarget = target;
+    pending += text;
+    // A run boundary also precedes every seal, readback and tape close.
+    if (!frame.length) await flushWrites();
+  };
   let tapes = [await storage.file<Frame>(), await storage.file<Frame>()];
   let runs = 0;
   let block: T[] = [];
@@ -66,8 +89,8 @@ export async function externalSort<T>(storage: RowStorage, rows: AsyncIterable<T
     if (!block.length) return;
     block.sort(compare);
     const target = tapes[runs++ % 2]!;
-    for (const row of block) { step(); await target.write([row]); }
-    await target.write([]);
+    for (const row of block) { step(); await write(target, [row]); }
+    await write(target, []);
     block = []; bytes = 0;
   };
   for await (const row of rows) {
@@ -90,10 +113,10 @@ export async function externalSort<T>(storage: RowStorage, rows: AsyncIterable<T
         while (!a.done && a.value.length || !b.done && b.value.length) {
           step();
           if (b.done || !b.value.length || !a.done && a.value.length && compare(a.value[0], b.value[0]) <= 0) {
-            await target.write(a.value!); a = await left.next();
-          } else { await target.write(b.value); b = await right.next(); }
+            await write(target, a.value!); a = await left.next();
+          } else { await write(target, b.value); b = await right.next(); }
         }
-        await target.write([]);
+        await write(target, []);
       }
     } finally { await left.return?.(undefined); await right.return?.(undefined); }
     for (const tape of output) await tape.file.seal();

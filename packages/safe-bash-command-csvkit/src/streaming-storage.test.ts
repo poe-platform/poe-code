@@ -4,6 +4,9 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { FuseFileSystem } from "safe-bash-contracts/filesystem";
 import type { CsvkitContext } from "./contracts.js";
 import { createReplayFile } from "./table/storage.js";
+import { Runtime } from "./runtime.js";
+import { csvsort } from "./commands/csvsort.js";
+import { externalSort } from "./table/external.js";
 import { defaultLimits, run } from "./engine.js";
 import { utf8Codec } from "./codecs/utf8.js";
 
@@ -157,4 +160,41 @@ test("join spills duplicate groups and restores left and right-match input order
   expect(metrics.peakLive).toBeLessThanOrEqual(8);
   expect(metrics.live).toBe(0);
   expect(await readFuseDirectory(backing, "/")).toEqual([]);
+});
+
+for (const budget of [8191, 8192]) test(`external sort reserves its pending buffer once under a finite budget (${budget})`, async () => {
+  const { fs, metrics } = instrumentedStorage();
+  const invocation = context((async function* () {})(), { async write() {} }, fs, new AbortController().signal);
+  const runtime = new Runtime({ ...invocation, limits: { ...defaultLimits, maxRetainedBytes: budget, maxWork: 10000 } }, csvsort, {});
+  async function* rows() { for (let n = 0; n < 100; n++) yield n; }
+  try {
+    const pending = externalSort(runtime.storage!, rows(), (a, b) => b - a, runtime.step, 1000);
+    if (budget < 8192) await expect(pending).rejects.toThrow("retained byte budget exceeded");
+    else {
+      const result = await pending;
+      const values = [];
+      for await (const row of result.read()) values.push(row);
+      expect(values).toEqual(Array.from({ length: 100 }, (_, n) => 99 - n));
+      expect(() => runtime.retain(1)).toThrow("retained byte budget exceeded");
+    }
+  } finally { await runtime.close(); }
+  expect(metrics.live).toBe(0);
+});
+
+test("external sort keeps per-frame work admission with pending scratch writes", async () => {
+  const { fs, metrics } = instrumentedStorage();
+  let writes = 0;
+  const invocation = context((async function* () {})(), { async write() {} }, fs, new AbortController().signal);
+  const runtime = new Runtime({ ...invocation,
+    fs: { ...invocation.fs, async createReplayFile(options) {
+      const file = await invocation.fs.createReplayFile!(options);
+      return { ...file, async write(bytes) { writes++; await file.write(bytes); } };
+    } },
+    limits: { ...defaultLimits, maxWork: 4 }
+  }, csvsort, {});
+  try {
+    await expect(externalSort(runtime.storage!, (async function* () { yield* [3, 2, 1]; })(), (a, b) => a - b, runtime.step)).rejects.toThrow("work budget");
+    expect(writes).toBe(0);
+  } finally { await runtime.close(); }
+  expect(metrics.live).toBe(0);
 });

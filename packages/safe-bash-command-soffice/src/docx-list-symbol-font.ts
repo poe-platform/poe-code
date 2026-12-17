@@ -1,3 +1,4 @@
+import { decodeFontBytes } from "./font-bytes.js";
 import { decodeFlate, parseTrueTypeFont, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 
 // OpenSymbol 102.12 outlines and metrics, matching LibreOffice WASM 24.8.8
@@ -27,7 +28,7 @@ const fonts = new Map<string, ParsedTrueTypeFont>();
 export function docxListSymbolFont(family: "Symbol" | "Wingdings" | "WingdingsFallback"): ParsedTrueTypeFont {
   let font = fonts.get(family);
   if (!font) {
-    font = parseTrueTypeFont(decodeFlate(Uint8Array.from(atob(data[family]), char => char.charCodeAt(0))));
+    font = parseTrueTypeFont(decodeFlate(decodeFontBytes(data[family])));
     fonts.set(family, font);
   }
   return font;

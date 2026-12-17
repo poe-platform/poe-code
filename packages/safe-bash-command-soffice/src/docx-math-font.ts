@@ -1,3 +1,4 @@
+import { decodeFontBytes } from "./font-bytes.js";
 import { decodeFlate, parseTrueTypeFont, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 
 // OpenSymbol 102.12 from LibreOffice's pinned download.lst, SHA-256:
@@ -15,5 +16,5 @@ const data = "eNqtOQtwW1V25z5JT5KtOE+y/Ils7CfJspxItuIny0YEJ47j+BMT4jiJkWwnjmLLjs
 let font: ParsedTrueTypeFont | undefined;
 
 export function docxMathSymbolFont(): ParsedTrueTypeFont {
-  return font ??= parseTrueTypeFont(decodeFlate(Uint8Array.from(atob(data), char => char.charCodeAt(0))));
+  return font ??= parseTrueTypeFont(decodeFlate(decodeFontBytes(data)));
 }

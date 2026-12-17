@@ -1,3 +1,5 @@
+import { decodeFontBytes } from "./font-bytes.js";
+import { fontTables } from "#font-tables";
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
 import { docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
 import {docxColumnBalance, type ColumnBalanceLine} from "./docx-column-balance.js";
@@ -80,7 +82,6 @@ import { xlsxSheets, xlsxHtmlIndex, xlsxHtmlRows } from "./xlsx-sheets.js";
 import { xlsxDisplayText, xlsxDateSerial } from "./xlsx-dates.js";
 import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "./xlsx-parts.js";
 import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix, isWordPackage, wordMainContentTypes } from "./docx-parts.js";
-import { pdfaCjkData } from "./pdfa-cjk-data.js";
 import { plainTextTabStops, plainTextStories } from "./retained-plain.js";
 import { tryRetainedTextConversion } from "./retained-conversion.js";
 import { docxFontFamilies } from "./docx-run-font.js";
@@ -1350,7 +1351,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     for (const character of text) {
       if (encodeWinAnsiChar(character) !== 63 || character === "?") continue;
       const selected = typeof family === "object" ? family : docxPdfFont(character, bold, italic, family, bodyPaint);
-      if (selected === "cjk") return cjkFont ??= doc.embedFont(decodeFlate(Uint8Array.from(atob(pdfaCjkData), char => char.charCodeAt(0))));
+      if (selected === "cjk") return cjkFont ??= doc.embedFont(decodeFlate(decodeFontBytes(fontTables.pdfaCjkData)));
       if (typeof selected !== "string") embedded = selected;
     }
     if (!embedded) return doc.embedStandardFont(docxFontName(typeof family === "object" ? undefined : family, bold, italic));

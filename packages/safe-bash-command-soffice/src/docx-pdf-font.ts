@@ -1,19 +1,13 @@
+import { decodeFontBytes } from "./font-bytes.js";
+import { fontTables } from "#font-tables";
 import { docxListSymbolFont } from "./docx-list-symbol-font.js";
 import { docxNoteSymbolFont } from "./docx-note-symbol-font.js";
 import { docxCircleFont } from "./docx-circle-font.js";
-import { docxNotoSansFontData } from "./docx-noto-sans-font-data.js";
-import { calcSerifFontData } from "./calc-serif-font-data.js";
 import { decodeWinAnsiByte, measureStandard14TextWidth, cosArray, cosDict, cosName, cosNumber, parseTrueTypeFont, PdfDocument, PdfError, resolvePageFonts, encodeWinAnsiChar, type ParsedTrueTypeFont, type ResolvedPageFont } from "@poe-code/pdf-ast";
 import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
-import { pptxCarlitoFontData } from "./pptx-carlito-font-data.js";
-import { docxCaladeaFontData } from "./docx-caladea-font-data.js";
-import { docxNotoSerifFontData } from "./docx-noto-serif-font-data.js";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
-import { calcFontData } from "./calc-font-data.js";
-import { calcMonoFontData } from "./calc-mono-font-data.js";
-import { docxItalicUnicodeFontData } from "./docx-italic-unicode-font-data.js";
-import { docxBoldUnicodeFontData } from "./docx-bold-unicode-font-data.js";
-import { docxMonoUnicodeFontData } from "./docx-mono-unicode-font-data.js";
+import type { calcFontData } from "./calc-font-data.js";
+import type { docxItalicUnicodeFontData } from "./docx-italic-unicode-font-data.js";
 
 // Bundled faces bound decoding and metrics independently of document size.
 const fonts = new Map<string, ParsedTrueTypeFont>();
@@ -31,7 +25,7 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold
     const key = `${family}${style}`;
     let font = fonts.get(key);
     if (!font) {
-      const bytes = readZipArchiveEntries(Uint8Array.from(atob(docxNotoSansFontData[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
+      const bytes = readZipArchiveEntries(decodeFontBytes(fontTables.docxNotoSansFontData[style].zip)).get("font.ttf")!;
       font = parseTrueTypeFont(bytes);
       fonts.set(key, font);
     }
@@ -45,11 +39,11 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold
     if (style === "Italic") style = "UnicodeItalic";
     if (style === "BoldItalic") style = "UnicodeBoldItalic";
   }
-  const data = family === "Arial" ? calcFontData : (family === "Times New Roman" || family === "Times-Roman") ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
+  const data = family === "Arial" ? fontTables.calcFontData : (family === "Times New Roman" || family === "Times-Roman") ? fontTables.calcSerifFontData : family === "Courier" ? fontTables.calcMonoFontData : family === "NotoSerif" ? fontTables.docxNotoSerifFontData : family === "Carlito" ? fontTables.pptxCarlitoFontData : family === "Caladea" ? fontTables.docxCaladeaFontData : undefined;
   const key = (style === "UnicodeBold" || style === "UnicodeItalic" || style === "UnicodeBoldItalic" ? style : data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style) + (integerWidths ? "Body" : "");
   let font = fonts.get(key);
   if (!font) {
-    const bytes = readZipArchiveEntries(Uint8Array.from(atob((style === "UnicodeItalic" || style === "UnicodeBoldItalic" ? docxItalicUnicodeFontData[style] : style === "UnicodeBold" ? docxBoldUnicodeFontData : style === "Unicode" && family === "Courier" ? docxMonoUnicodeFontData : data && style !== "Unicode" ? data[style] : calcFontData[style]).zip), char => char.charCodeAt(0))).get("font.ttf")!;
+    const bytes = readZipArchiveEntries(decodeFontBytes((style === "UnicodeItalic" || style === "UnicodeBoldItalic" ? fontTables.docxItalicUnicodeFontData[style] : style === "UnicodeBold" ? fontTables.docxBoldUnicodeFontData : style === "Unicode" && family === "Courier" ? fontTables.docxMonoUnicodeFontData : data && style !== "Unicode" ? data[style] : fontTables.calcFontData[style]).zip)).get("font.ttf")!;
     font = parseTrueTypeFont(bytes);
     if (integerWidths || (family === "Arial" || family === "Times New Roman") && (style === "Regular" || style === "Bold" || style === "Italic" || style === "BoldItalic")) {
       // Simple-script painting can use Writer's integer division of embedded

@@ -90,5 +90,11 @@
       "scripts/soffice-portable-bundle.test.ts",
       "scripts/workerd-safe-bash-command-soffice.test.ts"
     ]
+  },
+  "imports": {
+    "#font-tables": {
+      "bun": "./dist/font-tables.bun.js",
+      "default": "./dist/font-tables.js"
+    }
   }
 }

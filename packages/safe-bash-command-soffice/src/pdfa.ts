@@ -1,14 +1,14 @@
+import { decodeFontBytes } from "./font-bytes.js";
+import { fontTables } from "#font-tables";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, cosString, createStandard14FontDict, decodeFlate, dictGet, dictSet, embedTrueTypeFontInCos, parseTrueTypeFont, resolvePageFonts, STANDARD_14_FONTS, type ParsedCosDocument, type PdfCosDict, type PdfDocument, type PdfMetadataInfo, type Standard14FontName, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
-import { pdfaFontData } from "./pdfa-font-data.js";
 import { pdfaProfile } from "./pdfa-profile.js";
-import { pdfaCjkData } from "./pdfa-cjk-data.js";
 import { flattenPdfa, pdfaDictionary } from "./pdfa-flatten.js";
 
 let cjkFont: ParsedTrueTypeFont | undefined;
 
 /** Preserve the writer's Adobe-Japan1 CIDs and UTF-16 CMap with embedded glyphs. */
 export function pdfaCjkFont(cos: ParsedCosDocument, dictionary: PdfCosDict): PdfCosDict {
-  cjkFont ??= parseTrueTypeFont(decodeFlate(Uint8Array.from(atob(pdfaCjkData), char => char.charCodeAt(0))));
+  cjkFont ??= parseTrueTypeFont(decodeFlate(decodeFontBytes(fontTables.pdfaCjkData)));
   const resolved = resolvePageFonts(cos, cosDict({Font: cosDict({CJK: dictionary})})).get("CJK")!;
   const mapping = resolved.cidUnicode!;
   const embedded = cos.resolveDict(embedTrueTypeFontInCos(cos, cjkFont))!;
@@ -46,8 +46,8 @@ export { pdfaPart } from "./pdfa-part.js";
 
 /** Embed the same CFF outlines and advances used by ordinary Standard 14 text. */
 export function pdfaStandardFont(cos: ParsedCosDocument, name: Standard14FontName): PdfCosDict {
-  const data = pdfaFontData[name], metrics = STANDARD_14_FONTS[name];
-  const program = cos.allocateObject(cosStream(Uint8Array.from(atob(data.data), char => char.charCodeAt(0)), {
+  const data = fontTables.pdfaFontData[name], metrics = STANDARD_14_FONTS[name];
+  const program = cos.allocateObject(cosStream(decodeFontBytes(data.data), {
     dict: cosDict({Subtype: cosName("Type1C")}), compress: true
   }));
   const descriptor = cos.allocateObject(cosDict({Type: cosName("FontDescriptor"), FontName: cosName(data.name),
@@ -79,7 +79,7 @@ ${info.keywords === undefined ? "" : `<pdf:Keywords>${escape(info.keywords)}</pd
 </rdf:Description></rdf:RDF></x:xmpmeta>
 <?xpacket end="w"?>`;
   const metadata = cos.allocateObject(cosStream(new TextEncoder().encode(xmp), {dict: cosDict({Type: cosName("Metadata"), Subtype: cosName("XML")})}));
-  const profile = cos.allocateObject(cosStream(Uint8Array.from(atob(pdfaProfile), char => char.charCodeAt(0)), {dict: cosDict({N: cosNumber(3)}), compress: true}));
+  const profile = cos.allocateObject(cosStream(decodeFontBytes(pdfaProfile), {dict: cosDict({N: cosNumber(3)}), compress: true}));
   const intent = cos.allocateObject(cosDict({Type: cosName("OutputIntent"), S: cosName("GTS_PDFA1"),
     OutputConditionIdentifier: cosString("sRGB"), Info: cosString("sRGB IEC61966-2.1"), DestOutputProfile: profile}));
   const id = cosString(crypto.getRandomValues(new Uint8Array(16)));
@@ -95,7 +95,7 @@ export function writePdfa(pdf: PdfDocument, part: 1 | 2 | 3): void {
     pdfaDictionary(object.value);
     if (object.value.kind !== "dict") continue;
     const subtype = dictGet(object.value, "Subtype"), name = dictGet(object.value, "BaseFont");
-    if (subtype?.kind === "name" && subtype.decoded === "Type1" && name?.kind === "name" && Object.hasOwn(pdfaFontData, name.decoded)) {
+    if (subtype?.kind === "name" && subtype.decoded === "Type1" && name?.kind === "name" && Object.hasOwn(fontTables.pdfaFontData, name.decoded)) {
       cos.setObject(object.objectNumber, pdfaStandardFont(cos, name.decoded as Standard14FontName));
     }
     if (subtype?.kind === "name" && subtype.decoded === "Type0" && name?.kind === "name" && name.decoded === "HeiseiMin-W3") {

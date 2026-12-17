@@ -1,3 +1,4 @@
+import { decodeFontBytes } from "./font-bytes.js";
 import { decodeFlate, parseTrueTypeFont, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 
 // Linux Libertine G 20120116, LibreOffice download SHA-256:
@@ -14,5 +15,5 @@ export function docxCircleFont(cp: number): ParsedTrueTypeFont | undefined {
   const index = cp >= 0x246a && cp <= 0x2473 ? 0
     : cp >= 0x3251 && cp <= 0x325f || cp >= 0x32b1 && cp <= 0x32bf ? 1 : -1;
   if (index < 0) return undefined;
-  return fonts[index] ??= parseTrueTypeFont(decodeFlate(Uint8Array.from(atob(data[index]!), char => char.charCodeAt(0))));
+  return fonts[index] ??= parseTrueTypeFont(decodeFlate(decodeFontBytes(data[index]!)));
 }

@@ -1,12 +1,8 @@
+import { decodeFontBytes } from "./font-bytes.js";
+import { fontTables } from "#font-tables";
 import type { ParsedTrueTypeFont, PdfPathSegment } from "@poe-code/pdf-ast";
-import { pptxCarlitoFontData } from "./pptx-carlito-font-data.js";
 import fontkit from "@pdf-lib/fontkit";
 import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
-import { calcFontData } from "./calc-font-data.js";
-import { calcSerifFontData } from "./calc-serif-font-data.js";
-import { calcMonoFontData } from "./calc-mono-font-data.js";
-import { docxCaladeaFontData } from "./docx-caladea-font-data.js";
-import { docxNotoSerifFontData } from "./docx-noto-serif-font-data.js";
 import { docxEmbeddedFont } from "./docx-pdf-font.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 
@@ -18,8 +14,7 @@ function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolve
   const key = resolved ?? `${family}:${style}`;
   let height = heights.get(key);
   if (height === undefined) {
-    const data = family === "NotoSerif" ? docxNotoSerifFontData : family === "Times-Roman" || family === "Times New Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "Caladea" ? docxCaladeaFontData : family === "Carlito" ? pptxCarlitoFontData : calcFontData;
-    const bytes = resolved?.bytes ?? readZipArchiveEntries(Uint8Array.from(atob(data[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
+    const bytes = resolved?.bytes ?? readZipArchiveEntries(decodeFontBytes((family === "NotoSerif" ? fontTables.docxNotoSerifFontData : family === "Times-Roman" || family === "Times New Roman" ? fontTables.calcSerifFontData : family === "Courier" ? fontTables.calcMonoFontData : family === "Caladea" ? fontTables.docxCaladeaFontData : family === "Carlito" ? fontTables.pptxCarlitoFontData : fontTables.calcFontData)[style].zip)).get("font.ttf")!;
     const font = fontkit.create(bytes);
     const {yStrikeoutSize: strikeSize, yStrikeoutPosition: strikePosition} = font["OS/2"] as typeof font["OS/2"] & {yStrikeoutSize: number; yStrikeoutPosition: number};
     height = {font, strikeSize: strikeSize / font.unitsPerEm, strikePosition: strikePosition / font.unitsPerEm, height: (font.ascent - font.descent + font.lineGap) / font.unitsPerEm, ascent: font.ascent / font.unitsPerEm, leading: font.lineGap / font.unitsPerEm};

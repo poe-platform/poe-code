@@ -366,9 +366,10 @@ class Cursor {
   }
 }
 
-async function compare(context: CommandContext, parsed: CmpOptions, requestedBlockBytes: number | undefined, limits: CmpLimits, legacy: boolean, budget: InputByteBudget): Promise<number> {
+async function compare(context: CommandContext, parsed: CmpOptions, requestedBlockBytes: number | undefined, limits: CmpLimits, legacy: boolean, budget: InputByteBudget, inputLabels?: readonly [string, string]): Promise<number> {
   let blockBytes = requestedBlockBytes ?? (legacy ? defaultBlockBytes : 65536);
   const { names, skips, silent, verbose, printBytes } = parsed;
+  const labels = inputLabels ?? names;
   const limit = parsed.limit >= maxCount ? Infinity : parsed.limit > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(parsed.limit);
   const controller = new AbortController();
   const signal = AbortSignal.any([context.signal, controller.signal]);
@@ -443,7 +444,7 @@ async function compare(context: CommandContext, parsed: CmpOptions, requestedBlo
         await flush();
         if (hasLeft === hasRight) return different ? 1 : 0;
         if (!silent) {
-          const shorter = hasLeft ? right.name : left.name;
+          const shorter = labels[hasLeft ? 1 : 0]!;
           const detail = compared === 0 ? "which is empty" : `after byte ${compared}${verbose || noStdout ? "" : `, ${lastByte === 10 ? "" : "in "}line ${newlines + (lastByte === 10 ? 0 : 1)}`}`;
           await output({ ...context, stdout: context.stderr }, Uint8Array.from(`cmp: EOF on ${legacy ? shorter : quote(shorter)} ${detail}\n`, unit => unit.charCodeAt(0)));
         }
@@ -461,7 +462,7 @@ async function compare(context: CommandContext, parsed: CmpOptions, requestedBlo
             const locale = context.env.LC_ALL || context.env.LC_MESSAGES || context.env.LANG;
             const unit = !printBytes && (!locale || locale === "C" || locale === "POSIX") ? "char" : "byte";
             const detail = printBytes ? ` is ${leftByte.toString(8).padStart(3)} ${printByte(leftByte)} ${rightByte.toString(8).padStart(3)} ${printByte(rightByte)}` : "";
-            await output(context, Uint8Array.from(`${left.name} ${right.name} differ: ${unit} ${compared}, line ${newlines + 1}${detail}\n`, character => character.charCodeAt(0)));
+            await output(context, Uint8Array.from(`${labels[0]} ${labels[1]} differ: ${unit} ${compared}, line ${newlines + 1}${detail}\n`, character => character.charCodeAt(0)));
             return 1;
           }
           report += `${String(compared).padStart(width)} ${leftByte.toString(8).padStart(3)} ${printBytes ? `${printByte(leftByte).padEnd(4)} ` : ""}${rightByte.toString(8).padStart(3)}${printBytes ? ` ${printByte(rightByte)}` : ""}\n`;
@@ -473,7 +474,7 @@ async function compare(context: CommandContext, parsed: CmpOptions, requestedBlo
       if (!legacy && left.bytes.length !== right.bytes.length) {
         await flush();
         if (!silent) {
-          const shorter = left.bytes.length < right.bytes.length ? left.name : right.name;
+          const shorter = labels[left.bytes.length < right.bytes.length ? 0 : 1]!;
           const detail = compared === 0 ? "which is empty" : `after byte ${compared}${verbose || noStdout ? "" : `, ${lastByte === 10 ? "" : "in "}line ${newlines + (lastByte === 10 ? 0 : 1)}`}`;
           await output({ ...context, stdout: context.stderr }, `cmp: EOF on ${quote(shorter)} ${detail}\n`);
         }
@@ -536,7 +537,7 @@ General help using GNU software: <https://www.gnu.org/gethelp/>
         return { exitCode: 0 };
       }
       silent = parsed.silent;
-      return { exitCode: await compare(context, parsed, options.comparisonBlockBytes, limits, legacy, budget) };
+      return { exitCode: await compare(context, parsed, options.comparisonBlockBytes, limits, legacy, budget, options.inputLabels) };
     } catch (error) {
       context.signal.throwIfAborted();
       budget.assertOpen();

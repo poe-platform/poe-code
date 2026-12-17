@@ -5,6 +5,8 @@ export interface CmpLimits {
 
 export interface CmpCommandsOptions {
   readonly replace?: boolean;
+  /** Display labels for mismatch and EOF reports; file access uses the operands. */
+  readonly inputLabels?: readonly [string, string];
   readonly comparisonBlockBytes?: number;
   readonly limits?: Partial<CmpLimits>;
 }

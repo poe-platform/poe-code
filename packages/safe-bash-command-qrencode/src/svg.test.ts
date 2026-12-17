@@ -68,7 +68,7 @@ test("SVG controls leave other renderers unchanged and reject attached values", 
   for (const flag of flags) {
     const result = await run([`${flag}=yes`, "-t", "SVG", "12345"]);
     assert.equal(result.exitCode, 1);
-    assert.equal(result.stderr, `qrencode: Unexpected option value: ${flag}=yes\n`);
+    assert.equal(result.stderr, `qrencode: option '${flag}' doesn't allow an argument\nTry "qrencode --help" for more information.\n`);
     assert.equal(result.stdout.length, 0);
   }
 });

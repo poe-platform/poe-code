@@ -20,6 +20,7 @@ import {
   type QrSymbol
 } from "./encoder.js";
 import { outputTypes, renderQr, type RenderOptions } from "./render.js";
+import { longHelp, shortHelp, versionHelp } from "./help.js";
 
 export interface QrencodeLimits {
   readonly maxInputBytes: number;
@@ -38,31 +39,6 @@ export {
   type QrLevel,
   type QrSymbol
 } from "./encoder.js";
-
-const help = `Usage: qrencode [OPTION]... [STRING]
-Generate QR codes from a string, stdin, or a virtual file.
-  -o, --output FILE       Virtual output file (- for stdout)
-  -r, --read-from FILE    Read input from a virtual file
-  -t, --type TYPE         PNG, PNG32, SVG, EPS, XPM, ASCII, ASCIIi,
-                         UTF8, UTF8i, ANSI, ANSI256, ANSIUTF8, ANSIUTF8i, ANSI256UTF8
-  -s, --size N            Module pixel size (default 3)
-  -m, --margin N          Quiet zone (default 4, Micro QR 2)
-  -l, --level L|M|Q|H     Error correction (default L)
-  -v, --symversion N      Minimum version (0 auto, QR 1..40, Micro 1..4)
-  -d, --dpi N            PNG resolution (default 72)
-  -8, --8bit             Encode raw bytes
-  -k, --kanji            Interpret Shift-JIS pairs as Kanji
-  -i, --ignorecase       Fold ASCII lowercase to uppercase
-  -S, --structured       Structured append (requires -v and -o)
-  -M, --micro            Generate Micro QR
-      --inline           Omit the SVG XML declaration
-      --rle              Combine adjacent SVG modules
-      --svg-path         Draw SVG modules with one path
-      --strict-version   Fail instead of increasing version
-      --foreground=RRGGBB[AA]  Foreground color
-      --background=RRGGBB[AA]  Background color
-  -h, --help             Show help
-`;
 
 // qrencode uses Linux atoi: strtol saturates before narrowing to a signed int.
 function integer(value: string): number {
@@ -96,29 +72,37 @@ function parse(args: readonly string[]) {
     ignorecase = false,
     structured = false,
     micro = false,
-    strict = false;
+    strict = false,
+    verbose = false;
   let foreground = [0, 0, 0, 255],
     background = [255, 255, 255, 255],
     end = false;
   let assistance: string | undefined;
   let shortOffset = 1;
   const aliases: Record<string, string> = {
+    help: "h",
     output: "o",
     "read-from": "r",
-    type: "t",
+    level: "l",
     size: "s",
+    symversion: "v",
     margin: "m",
     dpi: "d",
-    level: "l",
-    symversion: "v",
+    type: "t",
     structured: "S",
     kanji: "k",
     casesensitive: "c",
     ignorecase: "i",
     "8bit": "8",
     micro: "M",
-    help: "h",
-    version: "V"
+    rle: "rle",
+    "svg-path": "svg-path",
+    inline: "inline",
+    "strict-version": "strict-version",
+    foreground: "foreground",
+    background: "background",
+    version: "V",
+    verbose: "verbose"
   };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -132,8 +116,15 @@ function parse(args: readonly string[]) {
     }
     const long = arg.startsWith("--"),
       eq = long ? arg.indexOf("=") : -1;
-    const name = long ? arg.slice(2, eq < 0 ? undefined : eq) : arg[shortOffset]!;
-    const key = aliases[name] ?? name;
+    let name = long ? arg.slice(2, eq < 0 ? undefined : eq) : arg[shortOffset]!;
+    if (long && !Object.hasOwn(aliases, name)) {
+      const matches = Object.keys(aliases).filter(option => option.startsWith(name));
+      if (matches.length !== 1) return { optionError: matches.length
+        ? `option '${arg}' is ambiguous; possibilities: ${matches.map(option => `'--${option}'`).join(" ")}`
+        : `unrecognized option '${arg}'` };
+      name = matches[0]!;
+    }
+    const key = long ? aliases[name]! : name;
     let attached = long
       ? eq < 0
         ? undefined
@@ -142,9 +133,9 @@ function parse(args: readonly string[]) {
         ? arg.slice(shortOffset + 1)
         : undefined;
     if (!["o", "r", "t", "s", "m", "d", "l", "v", "foreground", "background"].includes(key)) {
-      if (long && attached !== undefined) throw new Error(`Unexpected option value: ${arg}`);
+      if (long && attached !== undefined) return { optionError: `option '--${name}' doesn't allow an argument` };
       if (key === "h" || key === "V") {
-        assistance = key === "h" ? help : "qrencode version 4.1.1\nCopyright (C) 2006-2017 Kentaro Fukuchi\n";
+        assistance = key === "h" ? (long ? longHelp : shortHelp) : versionHelp;
         break;
       } else if (key === "8") byte = true;
       else if (key === "k") kanji = true;
@@ -156,8 +147,8 @@ function parse(args: readonly string[]) {
       else if (key === "inline") inline = true;
       else if (key === "rle") rle = true;
       else if (key === "svg-path") svgPath = true;
-      else if (!long) return { invalidShortOption: { index: i, offset: shortOffset } };
-      else throw new Error(`Unknown option: ${arg}`);
+      else if (key === "verbose") verbose = true;
+      else return { invalidShortOption: { index: i, offset: shortOffset } };
       if (!long && ++shortOffset < arg.length) i--;
       else shortOffset = 1;
       continue;
@@ -165,7 +156,9 @@ function parse(args: readonly string[]) {
     shortOffset = 1;
     const valueOffset = attached === undefined ? 0 : arg.length - attached.length;
     attached ??= args[++i];
-    if (attached === undefined) throw new Error(`Missing value for ${arg}`);
+    if (attached === undefined) return { optionError: long
+      ? `option '--${name}' requires an argument`
+      : `option requires an argument -- '${key}'` };
     if (key === "o") output = attached;
     else if (key === "r") input = attached;
     else if (key === "t") {
@@ -197,6 +190,7 @@ function parse(args: readonly string[]) {
     ignorecase,
     structured,
     assistance,
+    verbose,
     encode: { version, level, byte, kanji, micro, strict },
     render: { type, size, margin: margin ?? (micro ? 2 : 4), dpi, foreground, background, inline, rle, svgPath }
   };
@@ -226,7 +220,7 @@ async function* symbols(
   const parts: Uint8Array[] = [];
   for (let offset = 0; offset < data.length; ) {
     await yieldTurn(signal);
-    if (parts.length === 16) throw new Error("Structured append exceeds 16 symbols");
+    if (parts.length === 16) throw new QrEncodingError("Structured append exceeds 16 symbols");
     let low = 0,
       high = Math.min(data.length - offset, 7089);
     while (low < high) {
@@ -247,7 +241,7 @@ async function* symbols(
         high = length - 1;
       }
     }
-    if (!low) throw new Error("Input does not fit a structured symbol");
+    if (!low) throw new QrEncodingError("Input does not fit a structured symbol");
     // Do not divide a Shift-JIS pair between symbols.
     if (options.kanji && !options.byte && offset + low < data.length) {
       let cursor = offset;
@@ -293,6 +287,8 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
       try {
         const carrier = getCommandArguments(context),
           parsed = parse(carrier.args);
+        if (parsed.optionError !== undefined)
+          return fail(`qrencode: ${parsed.optionError}\nTry "qrencode --help" for more information.`);
         if (parsed.diagnostic !== undefined) return fail(parsed.diagnostic);
         if (parsed.invalidValue) {
           const { label, index, offset } = parsed.invalidValue;
@@ -307,7 +303,7 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
           return fail("'\nTry \"qrencode --help\" for more information.");
         }
         if (!carrier.args.length) {
-          await writeBytes(context.stderr, new TextEncoder().encode(help), context.signal);
+          await writeBytes(context.stderr, new TextEncoder().encode(shortHelp), context.signal);
           return { exitCode: 1 };
         }
         if (parsed.assistance) {
@@ -382,6 +378,14 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
         let outputBytes = 0;
         let i = 0;
         for await (const code of symbols(data, parsed.encode, parsed.structured, context.signal)) {
+          let name = parsed.output;
+          if (name !== undefined && parsed.structured) {
+            const ext = type === "PNG" || type === "SVG" || type === "EPS" || type === "XPM" ? "." + type.toLowerCase() : ".txt";
+            const dot = name.length > ext.length && name.toLowerCase().endsWith(ext) ? name.length - ext.length : name.length;
+            name = name.slice(0, dot) + "-" + String(i + 1).padStart(2, "0") + name.slice(dot);
+          }
+          if (parsed.verbose)
+            await writeBytes(context.stderr, new TextEncoder().encode(`File: ${name ?? "(stdout)"}, Version: ${code.version}\n`), context.signal);
           await yieldTurn(context.signal);
           const output = await renderQr(
             code,
@@ -390,13 +394,7 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
           );
           outputBytes += output.length;
           if (outputBytes > limits.maxOutputBytes) throw new Error("QR output exceeds byte limit");
-          if (parsed.output !== undefined && (parsed.structured || parsed.output !== "-")) {
-            let name = parsed.output;
-            if (parsed.structured) {
-              const ext = type === "PNG" || type === "SVG" || type === "EPS" || type === "XPM" ? "." + type.toLowerCase() : ".txt";
-              const dot = name.length > ext.length && name.toLowerCase().endsWith(ext) ? name.length - ext.length : name.length;
-              name = name.slice(0, dot) + "-" + String(i + 1).padStart(2, "0") + name.slice(dot);
-            }
+          if (name !== undefined && (parsed.structured || name !== "-")) {
             if (!name) return fail("Failed to create file: \nNo such file or directory");
             await writeFileOutput(context, output, (bytes) =>
               writeFuseFile(context.fs, resolvePath(context.cwd, name), bytes, {
@@ -414,6 +412,7 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
           (error.name === "BudgetExceededError" || error.name === "AbortError")
         )
           throw error;
+        if (error instanceof QrEncodingError) return fail("Failed to encode the input data: Input data too large");
         return fail(`qrencode: ${error instanceof Error ? error.message : String(error)}`);
       }
     }

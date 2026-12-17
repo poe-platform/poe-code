@@ -286,7 +286,7 @@ for (const [version, level] of [["1", "M"], ["2", "Q"]] as const) {
   test(`strict Micro CLI ${version}/${level} fails without writing output`, async () => {
     const result = await run(["--micro", "-v", version, "-l", level, "--strict-version", "-t", "SVG", "-o", "/qr.svg", "1"]);
     assert.equal(result.exitCode, 1);
-    assert.equal(result.stderr, "qrencode: Input does not fit the requested QR symbol\n");
+    assert.equal(result.stderr, "Failed to encode the input data: Input data too large\n");
     assert.equal(result.stdout.length, 0);
     await assert.rejects(readFuseFile(result.fs, "/qr.svg"), { code: "ENOENT" });
   });
@@ -329,4 +329,90 @@ test("PNG32 stdout retains the output byte limit", async () => {
   assert.equal(result.stderr, "qrencode: QR output exceeds byte limit\n");
   assert.equal(result.stdout.length, 0);
   assert.deepEqual(await readFuseDirectory(result.fs, "/"), []);
+});
+
+// Diagnostics and help recorded from qrencode/libqrencode 4.1.1 with PNG support.
+test("verbose reports actual versions and destinations without changing output", async () => {
+  for (const [args, version] of [
+    [["hello"], 1],
+    [["-8", "x".repeat(30)], 2],
+    [["--micro", "12345"], 1]
+  ] as const) {
+    for (const destination of [undefined, "-", "/qr.svg"]) {
+      const flags = ["-t", "SVG", ...(destination === undefined ? [] : ["-o", destination]), ...args];
+      const quiet = await run(flags);
+      const verbose = await run(["--verbose", ...flags]);
+      assert.equal(verbose.exitCode, 0, verbose.stderr);
+      assert.equal(verbose.stderr, `File: ${destination ?? "(stdout)"}, Version: ${version}\n`);
+      assert.equal(quiet.stderr, "");
+      assert.deepEqual(verbose.stdout, quiet.stdout);
+      if (destination === "/qr.svg")
+        assert.deepEqual(await readFuseFile(verbose.fs, destination), await readFuseFile(quiet.fs, destination));
+    }
+  }
+});
+
+test("verbose structured output reports each numbered file", async () => {
+  const result = await run(["--verbose", "-S", "-v", "1", "-8", "-t", "SVG", "-o", "/qr.svg"], "x".repeat(40));
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout.length, 0);
+  assert.equal(result.stderr, "File: /qr-01.svg, Version: 1\nFile: /qr-02.svg, Version: 1\nFile: /qr-03.svg, Version: 1\n");
+  for (const n of [1, 2, 3]) assert.ok((await readFuseFile(result.fs, `/qr-0${n}.svg`)).length);
+  await assert.rejects(readFuseFile(result.fs, "/qr.svg"), { code: "ENOENT" });
+});
+
+test("short and long help match their distinct reference output", async () => {
+  for (const [arg, hash] of [
+    ["-h", "184ef10999da4e53f6bcd14677996e030e3854904d624af2b1dc0a27b5624a59"],
+    ["--help", "b967f7c14cecd1c9b372b17a43d2c80a3911f6b926b20c18bc2b26c4fb9eeb57"]
+  ]) {
+    const result = await run([arg!]);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.equal(createHash("sha256").update(result.stdout).digest("hex"), hash);
+  }
+  const empty = await run([]);
+  assert.equal(empty.exitCode, 1);
+  assert.equal(empty.stdout.length, 0);
+  assert.equal(empty.stderr, (await run(["-h"])).stdout.toString());
+});
+
+test("unique long-option prefixes work and ambiguous prefixes explain the choices", async () => {
+  const abbreviated = await run(["--verb", "--ty=SVG", "--out=-", "--sym=2", "hello"]);
+  const full = await run(["--verbose", "--type=SVG", "--output=-", "--symversion=2", "hello"]);
+  assert.equal(abbreviated.exitCode, 0, abbreviated.stderr);
+  assert.equal(abbreviated.stderr, "File: -, Version: 2\n");
+  assert.deepEqual(abbreviated.stdout, full.stdout);
+  assert.deepEqual((await run(["--he"])).stdout, (await run(["--help"])).stdout);
+  assert.deepEqual((await run(["--vers"])).stdout, (await run(["-V"])).stdout);
+  for (const [arg, diagnostic] of [
+    ["--ver", "option '--ver' is ambiguous; possibilities: '--version' '--verbose'"],
+    ["--s", "option '--s' is ambiguous; possibilities: '--size' '--symversion' '--structured' '--svg-path' '--strict-version'"],
+    ["--r", "option '--r' is ambiguous; possibilities: '--read-from' '--rle'"],
+    ["--o", "option '--output' requires an argument"],
+    ["--verb=x", "option '--verbose' doesn't allow an argument"],
+    ["--no-such", "unrecognized option '--no-such'"],
+    ["--M", "unrecognized option '--M'"]
+  ]) {
+    const result = await run([arg!]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout.length, 0);
+    assert.equal(result.stderr, `qrencode: ${diagnostic}\nTry "qrencode --help" for more information.\n`);
+  }
+});
+
+test("encoding failures retain upstream diagnostics and leave no output files", async () => {
+  for (const args of [
+    ["-8", "-v", "1", "--strict-version", "x".repeat(30)],
+    ["--micro", "-v", "1", "--strict-version", "hello"],
+    ["--micro", "x".repeat(40)],
+    ["-S", "-v", "1", "-8", "x".repeat(300)]
+  ]) {
+    const result = await run(["--verbose", "-t", "SVG", "-o", "/qr.svg", ...args]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout.length, 0);
+    assert.equal(result.stderr, "Failed to encode the input data: Input data too large\n");
+    await assert.rejects(readFuseFile(result.fs, "/qr.svg"), { code: "ENOENT" });
+    await assert.rejects(readFuseFile(result.fs, "/qr-01.svg"), { code: "ENOENT" });
+  }
 });

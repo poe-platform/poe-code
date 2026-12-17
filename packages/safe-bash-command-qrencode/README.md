@@ -34,6 +34,6 @@ PNG needs an explicit output destination (`-o -` writes to stdout); PNG32, vecto
 
 For embedded SVG, use `--inline` to omit the XML declaration. `--rle` combines horizontal runs of modules, and `--svg-path` draws them in a single path; combine both for compact SVG. Without these options, SVG uses one rectangle per dark module. These controls leave other formats unchanged.
 
-Other outputs include PNG32, EPS, XPM, ASCII and ANSI variants. `-8 -r FILE` reads binary payloads, `--micro` selects Micro QR, and `-S` enables structured append. The memory quota estimates admitted encoding allocations, not whole-process RSS.
+Other outputs include PNG32, EPS, XPM, ASCII and ANSI variants. `-8 -r FILE` reads binary payloads, `--micro` selects Micro QR, and `-S` enables structured append. `--verbose` reports each output filename and actual symbol version to stderr without changing the image. Use `-h` for short-option help or `--help` for full help; unique long-option prefixes are accepted. The memory quota estimates admitted encoding allocations, not whole-process RSS.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

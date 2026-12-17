@@ -1196,15 +1196,15 @@
           "portable": true
         },
         "safe-bash-command-timeout": {
-          "version": "0.0.15",
+          "version": "0.0.16",
           "dependencies": {
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22"
           },
           "portable": true
         },
@@ -5097,7 +5097,7 @@
     "safe-bash-base-encoding-engine": "npm:@poe-platform/safe-bash-base-encoding-engine@0.0.28",
     "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.27",
     "safe-bash-command-base32": "npm:@poe-platform/safe-bash-command-base32@0.0.18",
-    "safe-bash-command-timeout": "npm:@poe-platform/safe-bash-command-timeout@0.0.15",
+    "safe-bash-command-timeout": "npm:@poe-platform/safe-bash-command-timeout@0.0.16",
     "safe-bash-command-gpg": "npm:@poe-platform/safe-bash-command-gpg@0.0.35",
     "safe-bash-command-rev": "npm:@poe-platform/safe-bash-command-rev@0.0.18",
     "safe-bash-command-csvgrep": "npm:@poe-platform/safe-bash-command-csvgrep@0.0.26",

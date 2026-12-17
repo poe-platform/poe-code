@@ -288,11 +288,18 @@ export function compareBenchmarkRuns(
   candidate: BenchmarkRunRecord,
 ): BenchmarkComparisonReport {
   const baselineByName = new Map(baseline.scenarios.map((s) => [s.name, s]));
+  const candidateNames = new Set(candidate.scenarios.map((s) => s.name));
+  const missingFromBaseline = [...candidateNames].filter((name) => !baselineByName.has(name));
+  const missingFromCandidate = [...baselineByName.keys()].filter((name) => !candidateNames.has(name));
+  if (missingFromBaseline.length > 0 || missingFromCandidate.length > 0) {
+    throw new Error(
+      `Cannot compare benchmark runs with different scenarios: missing from baseline ${JSON.stringify(missingFromBaseline)}; missing from candidate ${JSON.stringify(missingFromCandidate)}.`,
+    );
+  }
   const scenarios: ScenarioComparison[] = [];
 
   for (const cand of candidate.scenarios) {
-    const base = baselineByName.get(cand.name);
-    if (!base) continue;
+    const base = baselineByName.get(cand.name)!;
     const speedupP50 =
       cand.p50Ms > 0 ? roundMetric(base.p50Ms / cand.p50Ms) : 1;
     const speedupMean =

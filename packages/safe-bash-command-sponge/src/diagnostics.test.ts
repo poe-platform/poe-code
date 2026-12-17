@@ -69,3 +69,19 @@ test("sponge preserves public limit diagnostics", async () => {
   assert.equal((await createSpongeCommand({ maxBufferedBytes: 2 }).execute(run.context)).exitCode, 1);
   assert.equal(run.stderr(), "sponge: input exceeds maximum buffered size of 2 bytes\n");
 });
+
+for (const args of [[], ["output"]]) {
+  test(`sponge identifies a spill replay read failure with args ${args.join(" ")}`, async () => {
+    const run = fixture(args);
+    await writeFuseFile(run.backing, "/output", new TextEncoder().encode("OLD"));
+    run.context.fs.read = async () => { throw new FsError("EIO"); };
+    const result = await createSpongeCommand().execute({ ...run.context,
+      memoryBudget: { reserve() { return () => {}; } },
+      stdin: toByteSource(new Uint8Array(40000)),
+    });
+    assert.equal(result.exitCode, 1);
+    assert.equal(run.stderr(), "read file: Input/output error\n");
+    assert.equal(run.stdout(), "");
+    assert.equal(new TextDecoder().decode(await readFuseFile(run.backing, "/output")), "OLD");
+  });
+}

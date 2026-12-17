@@ -108,7 +108,10 @@ export function createSpongeCommand(options: SpongeCommandsOptions = {}): Comman
         }
         async function* buffered(): ByteSource {
           for (let offset = 0; offset < length; offset += 16384) {
+            const previousOperation = operation;
+            operation = "read file";
             const bytes = await storage.read(start + offset, Math.min(16384, length - offset));
+            operation = previousOperation;
             yield bytes;
             await yieldTurn(context.signal);
           }
@@ -165,7 +168,10 @@ export function createSpongeCommand(options: SpongeCommandsOptions = {}): Comman
             async function* source(): AsyncGenerator<Uint8Array> {
               try {
                 for (let offset = 0; offset < previousLength; offset += 16384) {
-                  yield await storage.read(previousStart + offset, Math.min(16384, previousLength - offset));
+                  operation = "read file";
+                  const bytes = await storage.read(previousStart + offset, Math.min(16384, previousLength - offset));
+                  operation = "error writing buffer to output file";
+                  yield bytes;
                   await yieldTurn(context.signal);
                 }
                 yield* buffered();

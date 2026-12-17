@@ -57,7 +57,6 @@ test("rejects malformed SVG, limits, and preserves cancellation identity", async
   expect(await run("<svg><bad>")).toMatchObject({ exitCode: 1, chunks: [] });
   expect(await run(svg, [], { limits: { maxNodes: 0 } })).toMatchObject({ exitCode: 1, chunks: [] });
   expect(await run(svg, [], { limits: { maxPixels: 1 } })).toMatchObject({ exitCode: 1, chunks: [] });
-  await expect(run(svg, [], { limits: { maxInputBytes: 1 } })).rejects.toThrow("input byte limit");
   const controller = new AbortController(); const reason = new Error("stop SVG");
   registerYieldCheckpoint(controller.signal, () => controller.abort(reason));
   await expect(run(svg, [], {}, controller.signal)).rejects.toBe(reason);
@@ -148,5 +147,43 @@ test.each(["png", "svg"])("rejects multiple inputs for %s without writing output
 });
 
 test("charges all input documents against one byte budget", async () => {
-  await expect(run(svg, ["-f", "pdf", "--", "-drawing.svg", "-drawing.svg"], { limits: { maxInputBytes: new TextEncoder().encode(svg).length } })).rejects.toThrow("input byte limit");
+  const result = await run(svg, ["-f", "pdf", "--", "-drawing.svg", "-drawing.svg"], { limits: { maxInputBytes: new TextEncoder().encode(svg).length } });
+  expect(result).toMatchObject({ exitCode: 1, chunks: [] });
+  expect(result.stderr).toContain("rsvg-convert: EFBIG: command input byte limit exceeded");
+});
+
+// Standalone execute() reports ordinary failures just like renderer diagnostics.
+test.each(["stdin", "file"])("reports input-byte limits for %s without replacing output", async input => {
+  const args = input === "file" ? ["--", "-drawing.svg"] : [];
+  const result = await run(svg, ["-o", "-drawing.svg", ...args], { limits: { maxInputBytes: 1 } });
+  expect(result).toMatchObject({ exitCode: 1, chunks: [] });
+  expect(result.stderr).toContain("rsvg-convert: ");
+  expect(result.stderr).toContain("EFBIG");
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/-drawing.svg"))).toBe(svg);
+});
+
+test.each([
+  ["missing input", ["missing.svg", "-o", "-drawing.svg"]],
+  ["missing output directory", ["-o", "/missing/drawing.png"]],
+])("reports %s as a command failure", async (_name, args) => {
+  const result = await run(svg, args);
+  expect(result).toMatchObject({ exitCode: 1, chunks: [] });
+  expect(result.stderr).toContain("rsvg-convert: ");
+  expect(result.stderr).toContain("ENOENT");
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/-drawing.svg"))).toBe(svg);
+});
+
+test.each(["stdin", "stdout"])("reports a failing %s stream", async stream => {
+  const failure = new Error(`${stream} unavailable`);
+  let stdout = ""; let stderr = "";
+  const result = await createRsvgConvertCommand().execute({
+    command: "rsvg-convert", args: [], cwd: "/", env: {},
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
+    stdin: stream === "stdin" ? { [Symbol.asyncIterator]() { return { async next() { throw failure; } }; } } : toByteSource(svg),
+    stdout: { async write(bytes) { if (stream === "stdout") throw failure; stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  expect(result).toEqual({ exitCode: 1 });
+  expect(stdout).toBe("");
+  expect(stderr).toBe(`rsvg-convert: ${failure.message}\n`);
 });

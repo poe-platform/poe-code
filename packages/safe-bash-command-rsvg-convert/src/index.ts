@@ -72,6 +72,10 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
         else await writeBytes(operation.child(context.stdout).output, rendered, operation.signal);
         return { exitCode: 0 };
       } finally { await operation.close(); }
+    }).catch(async error => {
+      context.signal.throwIfAborted();
+      await writeBytes(context.stderr, new TextEncoder().encode(`rsvg-convert: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
+      return { exitCode: 1 };
     });
   } };
 }

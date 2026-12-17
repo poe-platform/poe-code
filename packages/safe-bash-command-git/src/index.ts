@@ -411,6 +411,7 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
   const limits:GitLimits={maxEntries:Infinity,maxBytes:Infinity,maxDepth:Infinity,maxHttpRequests:Infinity,maxHttpBytes:Infinity,...options.limits};
   for(const [name,value] of Object.entries(limits)) if(value!==Infinity && (!Number.isSafeInteger(value) || value<1)) throw new Error(`${name} must be a positive safe integer or Infinity`);
   const def: CommandDefinition = {name:'git',runtimeIdentity:commandRuntimeIdentity,description:'Git repositories in the virtual filesystem',async execute(context) {
+    let discardedOversizedInstance = false;
     try {
       let stdin: string | undefined;
       const env = {...context.env, POE_GIT_TIMESTAMP: String(Math.floor(Date.now()/1000))};
@@ -445,6 +446,7 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
           try {
             if (!wasmFailed) { exports.git_free(ptr,input.length); exports.git_clear_output?.(); }
           } finally {
+            discardedOversizedInstance ||= !customExports && exports.memory.buffer.byteLength > MAX_REUSABLE_GIT_WASM_MEMORY_BYTES;
             handle.release(wasmFailed);
           }
         }
@@ -499,6 +501,10 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
       const gc = (globalThis as { gc?: () => void }).gc;
       if (typeof gc === "function") {
         try { gc(); gc(); } catch { /* Optional collection must not change the command result. */ }
+      } else if (discardedOversizedInstance) {
+        // Request asynchronous collection after the discarded instance leaves scope.
+        try { (globalThis as { Bun?: { gc?: (sync: boolean) => void } }).Bun?.gc?.(false); }
+        catch { /* Optional collection must not change the command result. */ }
       }
     }
   }};

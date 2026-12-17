@@ -9,6 +9,8 @@ test.each<[SvgRenderOptions, number, number]>([
   [{ width: "20", height: "20" }, 20, 20],
   [{ width: "20", height: "20", keepAspectRatio: true }, 20, 10],
   [{ zoom: 2.5 }, 20, 10], [{ xZoom: 2, yZoom: 3 }, 16, 12],
+  [{ xZoom: 2, yZoom: 3, keepAspectRatio: true }, 16, 12],
+  [{ xZoom: 2, yZoom: 3, keepAspectRatio: true, width: "10" }, 10, 8],
   [{ zoom: 2, width: "30", height: "30" }, 16, 8],
   [{ zoom: 2, width: "10", height: "30" }, 10, 30],
   [{ zoom: 2, width: "10", height: "30", keepAspectRatio: true }, 10, 5],
@@ -41,6 +43,12 @@ test("measures and translates graphical extents including group transforms", asy
   expect([image.width, image.height]).toEqual([16, 8]);
   expect([...image.data.slice(0, 4)]).toEqual([255, 0, 0, 255]);
   expect([...image.data.slice(-4)]).toEqual([255, 0, 0, 255]);
+});
+
+test("measures both axes when only one root dimension is specified", async () => {
+  const image = decodePng(await renderSvgDocument('<svg width="100"><rect x="10" y="20" width="8" height="4" fill="red"/></svg>', "png"));
+  expect([image.width, image.height]).toEqual([8, 4]);
+  expect([...image.data.slice(0, 4)]).toEqual([255, 0, 0, 255]);
 });
 
 test("measures actual cubic extrema instead of the control polygon", async () => {

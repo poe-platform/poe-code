@@ -118,8 +118,8 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
   const intrinsicWidth = rootAttrs.width === undefined || rootAttrs.width.endsWith("%") ? undefined : svgLength(rootAttrs.width, 0, dpiX);
   const intrinsicHeight = rootAttrs.height === undefined || rootAttrs.height.endsWith("%") ? undefined : svgLength(rootAttrs.height, 0, dpiY);
   const bounds = !box && (intrinsicWidth === undefined || intrinsicHeight === undefined) ? await measureArtwork(root, dpiX, dpiY, signal) : undefined;
-  const width = intrinsicWidth ?? (box ? intrinsicHeight === undefined ? box[2]! : intrinsicHeight * box[2]! / box[3]! : bounds!.width);
-  const height = intrinsicHeight ?? (box ? intrinsicWidth === undefined ? box[3]! : intrinsicWidth * box[3]! / box[2]! : bounds!.height);
+  const width = bounds?.width ?? intrinsicWidth ?? (box ? intrinsicHeight === undefined ? box[2]! : intrinsicHeight * box[2]! / box[3]! : bounds!.width);
+  const height = bounds?.height ?? intrinsicHeight ?? (box ? intrinsicWidth === undefined ? box[3]! : intrinsicWidth * box[3]! / box[2]! : bounds!.height);
   const layout = svgLayout(width, height, options);
   const unitX = format === "pdf" ? 72 / dpiX : 1, unitY = format === "pdf" ? 72 / dpiY : 1;
   const doc = PdfDocument.create(); const page = doc.addPage([format === "png" ? Math.ceil(layout.pageWidth) : layout.pageWidth * unitX, format === "png" ? Math.ceil(layout.pageHeight) : layout.pageHeight * unitY]);

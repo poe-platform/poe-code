@@ -47,9 +47,9 @@ export function svgLayout(naturalWidth: number, naturalHeight: number, options: 
     height = requestedHeight ?? height;
   }
   if (options.keepAspectRatio) {
-    const scale = Math.min(width / naturalWidth, height / naturalHeight);
-    width = naturalWidth * scale;
-    height = naturalHeight * scale;
+    const scale = Math.min(width / (naturalWidth * zoomX), height / (naturalHeight * zoomY));
+    width = naturalWidth * zoomX * scale;
+    height = naturalHeight * zoomY * scale;
   }
   const pageWidth = svgLength(options.pageWidth, width, dpiX), pageHeight = svgLength(options.pageHeight, height, dpiY);
   const left = svgLength(options.left, 0, dpiX), top = svgLength(options.top, 0, dpiY);

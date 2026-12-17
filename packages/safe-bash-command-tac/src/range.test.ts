@@ -37,7 +37,7 @@ for (const [separator, range, byteOutput] of [
       assert.deepEqual(stdout, invalid ? [] : locale === "C"
         ? Array.from(byteOutput, character => character.charCodeAt(0))
         : [...new TextEncoder().encode(separator === "[a-z]" ? "Xé:Z" : ":ZXé")]);
-      assert.equal(new TextDecoder().decode(Uint8Array.from(stderr)), invalid ? "tac: EINVAL: Invalid collation character\n" : "");
+      assert.equal(new TextDecoder().decode(Uint8Array.from(stderr)), invalid ? "tac: Invalid collation character\n" : "");
     });
   }
 }

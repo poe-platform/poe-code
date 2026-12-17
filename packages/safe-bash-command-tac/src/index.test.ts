@@ -43,7 +43,8 @@ for (const { name, args, input, output = "", exitCode = 0, error = "" } of [
   });
   assert.equal(result.exitCode, exitCode);
   assert.equal(stdout, output);
-  if (error) assert.ok(stderr.includes(error), stderr);
+  if (error === "separator cannot be empty") assert.equal(stderr, `tac: ${error}\n`);
+  else if (error) assert.ok(stderr.includes(error), stderr);
   else assert.equal(stderr, "");
  });
 }

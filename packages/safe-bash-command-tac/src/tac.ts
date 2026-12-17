@@ -1,6 +1,6 @@
 import { bytesFrom } from "safe-bash-byte-engine";
 import { FsError, getCommandArguments, type ByteSource, type CommandDefinition } from "safe-bash-contracts";
-import { options } from "safe-bash-io-engine/internal";
+import { options, UsageError } from "safe-bash-io-engine/internal";
 import { command, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
 import { reverseEmacsSteps } from "safe-bash-regex-engine/bre-engine";
 import { reverseFile } from "./reverse-file.js";
@@ -22,7 +22,7 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
       }
     });
     if (!separator.length) {
-      if (parsed.flags.has("r")) throw new FsError("EINVAL", { message: "separator cannot be empty" });
+      if (parsed.flags.has("r")) throw new UsageError("separator cannot be empty");
       separator = bytesFrom("\0");
     }
     const reversed = Uint8Array.from(separator).reverse();
@@ -133,7 +133,10 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
             end = boundary;
           }
         } catch (error) {
-          if (error instanceof ExprMatchError) throw new FsError(error.category === "limit" ? "EFBIG" : "EINVAL", { message: error.message });
+          if (error instanceof ExprMatchError) {
+            if (error.category === "limit") throw new FsError("EFBIG", { message: error.message });
+            throw new UsageError(error.message);
+          }
           throw error;
         }
         session.check(end, limits.maxRecordBytes, "record");

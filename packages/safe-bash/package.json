@@ -425,19 +425,19 @@
           "portable": true
         },
         "safe-bash-command-tac": {
-          "version": "0.0.25",
+          "version": "0.0.27",
           "dependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.33",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
             "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.53",
             "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.15"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.33",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
             "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.53",
             "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.15"
@@ -5126,7 +5126,7 @@
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.21",
     "safe-bash-command-wkhtmltopdf": "npm:@poe-platform/safe-bash-command-wkhtmltopdf@0.0.24",
     "tsx": "^4.23.12",
-    "safe-bash-command-tac": "npm:@poe-platform/safe-bash-command-tac@0.0.25",
+    "safe-bash-command-tac": "npm:@poe-platform/safe-bash-command-tac@0.0.27",
     "safe-bash-command-xq": "npm:@poe-platform/safe-bash-command-xq@0.0.16",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.24",
     "safe-bash-command-expr": "npm:@poe-platform/safe-bash-command-expr@0.0.19",

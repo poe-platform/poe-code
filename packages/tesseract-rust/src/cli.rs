@@ -1,9 +1,66 @@
-pub const HELP: &str = "Usage: tesseract INPUT OUTPUTBASE [options] [CONFIGFILE ...]\n\nRecognize text using the original Tesseract engine.\nUse stdin for INPUT and stdout or - for OUTPUTBASE to pipe bytes.\n\n  -l LANG             Language (default: eng)\n  --tessdata-dir DIR  Read LANG.traineddata from this directory\n  --psm MODE          Page segmentation mode (default: 3)\n  --oem MODE          OCR engine mode (0–3, default: 3)\n  -c NAME=VALUE       Set a supported recognition parameter; repeatable\n  --user-words FILE   Read additional words from FILE\n  --user-patterns FILE  Read recognition patterns from FILE\n  --dpi DPI           Override image resolution in DPI\n  --list-langs        List available language models\n  --version          Show the Tesseract engine version\n  --help             Show this help\n\nEnglish is bundled. Additional languages require model files.\nOutput configs (combine to write multiple artifacts):\n  txt, tsv, hocr, pdf, alto, page, makebox, lstmbox, wordstrbox,\n  unlv, get.images\nConfig files accept bounded recognition and renderer settings.\n";
+pub const HELP: &str = "Usage: tesseract INPUT OUTPUTBASE [options] [CONFIGFILE ...]\n\nRecognize text using the original Tesseract engine.\nUse stdin for INPUT and stdout or - for OUTPUTBASE to pipe bytes.\n\n  -l LANG             Language (default: eng)\n  --tessdata-dir DIR  Read LANG.traineddata from this directory\n  --psm MODE          Page segmentation mode (default: 3)\n  --oem MODE          OCR engine mode (0–3, default: 3)\n  -c NAME=VALUE       Set a supported recognition parameter; repeatable\n  --user-words FILE   Read additional words from FILE\n  --user-patterns FILE  Read recognition patterns from FILE\n  --dpi DPI           Override image resolution in DPI\n  --list-langs        List available language models\n  --version          Show the Tesseract engine version\n  --help             Show this help\n  --help-extra       Show options and segmentation/engine modes\n  --help-psm         Show page segmentation modes\n  --help-oem         Show OCR engine modes\n  --print-parameters  Print Tesseract parameters\n\nEnglish is bundled. Additional languages require model files.\nOutput configs (combine to write multiple artifacts):\n  txt, tsv, hocr, pdf, alto, page, makebox, lstmbox, wordstrbox,\n  unlv, get.images\nConfig files accept bounded recognition and renderer settings.\n";
+
+pub const PSM_HELP: &str = "Page segmentation modes (PSM):
+  0  Orientation and script detection (OSD) only.
+  1  Automatic page segmentation with OSD.
+  2  Automatic page segmentation, but no OSD or OCR.
+  3  Fully automatic page segmentation, but no OSD. (Default)
+  4  Assume a single column of text of variable sizes.
+  5  Assume a single uniform block of vertically aligned text.
+  6  Assume a single uniform block of text.
+  7  Treat the image as a single text line.
+  8  Treat the image as a single word.
+  9  Treat the image as a single word in a circle.
+ 10  Treat the image as a single character.
+ 11  Sparse text. Find as much text as possible in no particular order.
+ 12  Sparse text with OSD.
+ 13  Raw line. Treat the image as a single text line, bypassing Tesseract-specific hacks.
+";
+
+pub const OEM_HELP: &str = "OCR Engine modes (OEM):
+  0  Legacy engine only.
+  1  Neural nets LSTM engine only.
+  2  Legacy + LSTM engines.
+  3  Default, based on what is available.
+Legacy modes require a compatible supplied model.
+";
+
+fn tesseract_parameters(config: &[String]) -> Result<String, String> {
+    // Validate before passing any caller-supplied values into the native API.
+    crate::recognition_config(config)?;
+    let engine = kreuzberg_tesseract::TesseractAPI::new().map_err(|e| e.to_string())?;
+    engine.init_for_analyse_page().map_err(|e| e.to_string())?;
+    for line in config {
+        let (name, value) = line.split_once(' ').ok_or("Invalid OCR configuration")?;
+        engine
+            .set_variable(name, value)
+            .map_err(|e| e.to_string())?;
+    }
+    // The native parameter table is fixed-size, not caller-sized. Bound its capture
+    // independently of shell output budgets and never open a host file.
+    let mut bytes = vec![0u8; 256 * 1024];
+    let handle = engine
+        .handle
+        .lock()
+        .map_err(|_| "OCR engine lock poisoned")?;
+    unsafe extern "C" {
+        fn PoeTesseractParameters(handle: *mut std::ffi::c_void, data: *mut u8, size: usize)
+        -> i32;
+    }
+    let length = unsafe { PoeTesseractParameters(*handle, bytes.as_mut_ptr(), bytes.len()) };
+    if length < 0 {
+        return Err("OCR parameter output byte limit exceeded".into());
+    }
+    bytes.truncate(length as usize);
+    let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+    Ok(format!("Tesseract parameters:\n{text}"))
+}
 
 #[derive(Debug)]
 pub enum Action {
     Help,
     Version,
+    Information(String),
     Languages(Option<String>),
     Recognize(Box<Request>),
 }
@@ -25,14 +82,6 @@ pub struct Request {
 }
 
 pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
-    if args.len() == 1 {
-        match args[0].as_str() {
-            "--help" | "-h" => return Ok(Action::Help),
-            "--version" | "-v" => return Ok(Action::Version),
-
-            _ => {}
-        }
-    }
     let mut request = Request {
         input: String::new(),
         output: String::new(),
@@ -48,6 +97,7 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
         config_files: Vec::new(),
     };
     let mut list_languages = false;
+    let mut print_parameters = false;
     let mut language_set = false;
     let mut positionals = Vec::new();
     let mut options = true;
@@ -58,6 +108,25 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
             options = false;
             i += 1;
             continue;
+        }
+        if options {
+            match arg {
+                "--help" | "-h" => return Ok(Action::Help),
+                "--version" | "-v" => return Ok(Action::Version),
+                "--help-extra" => {
+                    return Ok(Action::Information(format!(
+                        "{HELP}\n{PSM_HELP}\n{OEM_HELP}"
+                    )));
+                }
+                "--help-psm" => return Ok(Action::Information(PSM_HELP.into())),
+                "--help-oem" => return Ok(Action::Information(OEM_HELP.into())),
+                "--print-parameters" => {
+                    print_parameters = true;
+                    i += 1;
+                    continue;
+                }
+                _ => {}
+            }
         }
         if options && arg == "--list-langs" {
             list_languages = true;
@@ -116,6 +185,12 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     }
     if list_languages {
         return Ok(Action::Languages(request.tessdata_dir));
+    }
+    if print_parameters {
+        if !positionals.is_empty() {
+            return Err("Parameter listing accepts -c settings, not file operands".into());
+        }
+        return Ok(Action::Information(tesseract_parameters(&request.config)?));
     }
     if request.psm == 0 && !language_set {
         request.language = "osd".into();

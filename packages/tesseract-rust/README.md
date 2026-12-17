@@ -37,6 +37,11 @@ const scan = await recognizePdf(await readFile("scan.png"), { imageDpi: 300 });
 await writeFile("scan.pdf", scan.pdf);
 ```
 
+`tesseract --help-extra`, `--help-psm`, and `--help-oem` describe options and modes.
+`--print-parameters` prints the native parameter table and accepts supported `-c`
+settings. `TESSDATA_PREFIX` supplies the default model directory for the CLI;
+`--tessdata-dir` overrides it.
+
 `recognize` and `tesseract` use embedded image resolution when available and
 otherwise let Tesseract estimate it. Set `dpi` (`--dpi`) to override it.
 

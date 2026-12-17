@@ -374,6 +374,7 @@ pub fn parse_tesseract(
 ) -> Result<Either3<String, TesseractRequest, TesseractLanguagesRequest>> {
     use poe_tesseract::cli::Action;
     match poe_tesseract::cli::parse_tesseract(&args).map_err(Error::from_reason)? {
+        Action::Information(text) => Ok(Either3::A(text)),
         Action::Help => Ok(Either3::A(poe_tesseract::cli::HELP.into())),
         Action::Version => Ok(Either3::A(format!(
             "tesseract {}\n",

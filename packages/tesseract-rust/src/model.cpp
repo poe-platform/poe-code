@@ -193,3 +193,16 @@ extern "C" char *PoeTesseractAnalyse(void *handle, unsigned int psm, int page) {
   std::strcpy(result, text);
   return result;
 }
+
+// Capture the fixed native parameter table in caller-owned memory. No paths,
+// temporary files, process stdout, or environment variables enter this operation.
+extern "C" int PoeTesseractParameters(void *handle, unsigned char *data, size_t size) {
+  FILE *stream = fmemopen(data, size, "w");
+  if (!stream) return -1;
+  static_cast<tesseract::TessBaseAPI *>(handle)->PrintVariables(stream);
+  const bool failed = fflush(stream) != 0 || ferror(stream);
+  const long length = ftell(stream);
+  const int closed = fclose(stream);
+  return failed || closed != 0 || length < 0 || static_cast<size_t>(length) >= size
+      ? -1 : static_cast<int>(length);
+}

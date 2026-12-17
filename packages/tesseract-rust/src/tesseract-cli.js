@@ -6,7 +6,9 @@ import { read, readModels, listLanguages } from './cli-io.js';
 
 
 try {
-  const request = parseTesseract(process.argv.slice(2));
+  const request = parseTesseract(process.env.TESSDATA_PREFIX
+    ? ['--tessdata-dir', process.env.TESSDATA_PREFIX, ...process.argv.slice(2)]
+    : process.argv.slice(2));
   if (typeof request === 'string') process.stdout.write(request);
   else if ('listLanguages' in request) process.stdout.write(await listLanguages(request.tessdataDir));
   else {

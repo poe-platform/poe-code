@@ -38,6 +38,8 @@ Set `limits.maxInputBytes`, `maxOutputBytes`, and `maxArgumentBytes` for finite 
 
 Within `--pages`, a source’s `--password=...` may appear before or after its range: `qpdf report.pdf --pages . 1 appendix.pdf 2 --password=example -- selected.pdf`.
 
+`--min-version=1.7.8` raises the output to at least PDF 1.7 with Adobe extension level 8; `--force-version=1.7.8` sets that version exactly. Both accept `major.minor[.extension-level]`. Combine either with `--encrypt user owner 256 --` for PDF 1.7 AES-256 output. Forcing a version below 1.7.8 disables incompatible AES-256 encryption.
+
 `--replace-input` keeps the exact original bytes in `<input>.~qpdf-orig` when a rewrite succeeds with warnings, replacing any older backup. `--no-warn` and `--warning-exit-0` still preserve and announce that backup. Clean rewrites leave existing backups unchanged; failed rewrites preserve the input and backup.
 
 Default compression converts supported LZW and ASCII filters to Flate. `--decode-level=specialized` also converts RunLength, and `--decode-level=all` includes JPEG; combine with `--stream-data=uncompress` to write decoded samples without compression. Unsupported image codecs remain encoded.

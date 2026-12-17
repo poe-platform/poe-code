@@ -89,7 +89,7 @@ for (const path of ["buffered", "sync", "retained"]) {
 }
 
 for (const run of [runQpdfCli, runQpdfCliSync]) for (const option of ["--min-version", "--force-version"]) {
-  for (const value of ["", "=", "=garbage", "=1", "=1.7junk", "=1.7\n"]) {
+  for (const value of ["", "=", "=garbage", "=1", "=1.7junk", "=1.7\n", "=1.7.", "=1.7.-1", "=1.7.8junk", "=1.7.8.1", "=1.7.9007199254740992"]) {
     it(`${run.name}: rejects ${option}${JSON.stringify(value)} before reading or replacing files`, async () => {
       const original = new TextEncoder().encode("existing output");
       const files = new Map([["out.pdf", original]]);

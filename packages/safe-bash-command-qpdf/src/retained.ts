@@ -1,3 +1,4 @@
+import { comparePdfVersions, outputPdfVersion, setRetainedPdfVersion } from "./pdf-version.js";
 import { optimizeRetainedImages } from "./optimize-images.js";
 import { replaceWarnedInput } from "./replace-input.js";
 import { coalesceRetainedContents } from "./coalesce-contents.js";
@@ -120,6 +121,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
   let coalescedGraph: Awaited<ReturnType<typeof coalesceRetainedContents>> | undefined;
   let optimizedGraph: Awaited<ReturnType<typeof optimizeRetainedImages>> | undefined;
   let recompressedGraph: Awaited<ReturnType<typeof recompressRetainedFlate>> | undefined;
+  let versionedGraph: Awaited<ReturnType<typeof setRetainedPdfVersion>> | undefined;
   let editedGraph: Awaited<ReturnType<typeof editRetainedDocument>> | undefined;
   async function publishInspection(chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>, sink = context.stdout): Promise<void> {
     async function* admitted() {
@@ -430,7 +432,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       } finally { await copied?.close(); }
     }
     const encryption = outputEncryption?.encryption;
-    if (options.forceVersion && encryption && Number(options.forceVersion) < (encryption.revision >= 5 ? 2 : encryption.version === 4 ? 1.6 : encryption.revision >= 3 ? 1.4 : 1.3)) outputEncryption = undefined;
+    if (options.forceVersion && encryption && comparePdfVersions(options.forceVersion, encryption.revision >= 6 ? "1.7.8" : encryption.revision === 5 ? "1.7.3" : encryption.version === 4 ? "1.6" : encryption.revision >= 3 ? "1.4" : "1.3") < 0) outputEncryption = undefined;
     if (options.pageSpecs.length) {
       selectionGraph = await copyQpdfSelections(document, source, inputs, storage, options, signal, onWarning);
       document = await selectionGraph.openDocument();
@@ -549,7 +551,15 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     const root = await document.lookup(document.crossReference.rootRef);
     const override = root?.value.kind === "dict" ? dictGet(root.value, "Version") : undefined;
     const inputVersion = override?.kind === "name" && Number(override.decoded) > Number(document.crossReference.version) ? override.decoded : document.crossReference.version;
-    const outputVersion = options.forceVersion ?? (options.minVersion && Number(options.minVersion) > Number(inputVersion) ? options.minVersion : inputVersion);
+    const extensions = (await document.lookup(root?.value.kind === "dict" ? dictGet(root.value, "Extensions") : undefined))?.value;
+    const adobe = (await document.lookup(extensions?.kind === "dict" ? dictGet(extensions, "ADBE") : undefined))?.value;
+    const version = outputPdfVersion(inputVersion, adobe?.kind === "dict" ? adobe : undefined, options.minVersion, options.forceVersion);
+    const outputVersion = version.slice(0, 3);
+    const extensionLevel = Number(version.split(".")[2] ?? 0);
+    if (extensionLevel && version !== outputPdfVersion(inputVersion, adobe?.kind === "dict" ? adobe : undefined, undefined, undefined) && options.splitPagesGroup === undefined) {
+      versionedGraph = await setRetainedPdfVersion(outputDocument, storage, version, signal);
+      outputDocument = versionedGraph.document;
+    }
     for await (const object of retainedCosObjects(outputDocument, storage, { signal })) {
       if (!object.stream) continue;
       try {
@@ -565,7 +575,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       if (!editedGraph) for await (const object of retainedCosObjects(document, storage, { signal })) {
         if (object.stream) for await (const ignored of object.stream.chunks) void ignored;
       }
-      const parts = splitPageOutputs(outputDocument, storage, destination, options.splitPagesGroup, editedGraph ? [] : options.rotateSpecs, signal, options.decodeLevel, normalizeContent, options.linearize, options.objectStreamsMode, options.qdf, options.streamDataMode, outputVersion, options.compressionLevel);
+      const parts = splitPageOutputs(outputDocument, storage, destination, options.splitPagesGroup, editedGraph ? [] : options.rotateSpecs, signal, options.decodeLevel, normalizeContent, options.linearize, options.objectStreamsMode, options.qdf, options.streamDataMode, version, options.compressionLevel);
       async function* entries() {
         // Preserve original Map insertion order when a split filename replaces
         // an input. Empty seed entries are discarded after staging.
@@ -595,7 +605,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       return await success();
     }
-    const producer = saveRetainedDocumentChunks(outputDocument, storage, { removeUnreferencedObjects: true, ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, decodeLevel: options.decodeLevel, ...(options.streamDataMode === "uncompress" ? { streamMode: "uncompress" } : {}), compressStreams: options.streamDataMode === "compress", compressionLevel: options.compressionLevel, qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && inputEncryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && inputEncryption && !selectionGraph ? { omitId: true } : {}), version: outputVersion, removeAdobeExtension: Boolean(options.forceVersion) || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion) });
+    const producer = saveRetainedDocumentChunks(outputDocument, storage, { removeUnreferencedObjects: true, ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, decodeLevel: options.decodeLevel, ...(options.streamDataMode === "uncompress" ? { streamMode: "uncompress" } : {}), compressStreams: options.streamDataMode === "compress", compressionLevel: options.compressionLevel, qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && inputEncryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && inputEncryption && !selectionGraph ? { omitId: true } : {}), version: outputVersion, removeAdobeExtension: !extensionLevel && (Boolean(options.forceVersion) || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion)) });
     try {
       const chunks = outputEncryption ? encryptedOutput(producer, storage, { ...outputEncryption, signal, maxOutputBytes: limits.maxOutputBytes }) : producer;
       output = await PdfFileSource.fromStream(context.fs, storage.directory, chunks, { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: limits.maxOutputBytes });
@@ -623,7 +633,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     if (error instanceof PdfMissingAttachment) return await diagnostic(`qpdf: attachment ${error.key} not found\n`);
     if (error instanceof PdfDuplicateAttachment) return await diagnostic(`qpdf: duplicate attachment key ${error.key}\n`); if (error instanceof QpdfMissingInput || error instanceof QpdfMissingAttachment || error instanceof QpdfPasswordError || error instanceof QpdfInvalidDocument) return await diagnostic(error.message); throw error; }
   finally {
-    const results = await Promise.allSettled([jsonDocument?.close(), jsonOutput?.close(), splitOutputs?.close(), recompressedGraph?.close(), optimizedGraph?.close(), coalescedGraph?.close(), editedGraph?.close(), document?.close(), unrepairedDocument?.close(), repairedPages?.close(), selectionGraph?.close(), ...[...new Set([...inputs.values(), ...rebuilt, source, output])].map(input => input?.close())]);
+    const results = await Promise.allSettled([versionedGraph?.close(), jsonDocument?.close(), jsonOutput?.close(), splitOutputs?.close(), recompressedGraph?.close(), optimizedGraph?.close(), coalescedGraph?.close(), editedGraph?.close(), document?.close(), unrepairedDocument?.close(), repairedPages?.close(), selectionGraph?.close(), ...[...new Set([...inputs.values(), ...rebuilt, source, output])].map(input => input?.close())]);
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
   }
 }

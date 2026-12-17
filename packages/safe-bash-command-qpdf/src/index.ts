@@ -1,3 +1,4 @@
+import { comparePdfVersions, outputPdfVersion, setPdfExtension } from "./pdf-version.js";
 import { decodeHexKey, encryptionPassword } from "./encryption-password.js";
 import { encodeBase64 as encodeBytesBase64 } from "safe-bash-byte-codec-engine";
 import { optimizeImages } from "./optimize-images.js";
@@ -917,8 +918,9 @@ function* parseQpdfArguments(argv: readonly string[]) {
       else return { result: { exitCode: 2, stdout: "", stderr: `qpdf: invalid compress-streams value ${v}\n` } };
     } else if (arg.startsWith("--min-version=") || arg.startsWith("--force-version=") || arg === "--min-version" || arg === "--force-version") {
       const separator = arg.indexOf("="), value = separator < 0 ? "" : arg.slice(separator + 1);
-      if (value.length !== 3 || value[1] !== "." || value[0]! < "1" || value[0]! > "9" || value[2]! < "0" || value[2]! > "9") {
-        return { result: { exitCode: 2, stdout: "", stderr: `qpdf: ${arg.split("=")[0]} requires a PDF version in major.minor form\n` } };
+      const parts = value.split(".");
+      if ((parts.length !== 2 && parts.length !== 3) || parts[0]!.length !== 1 || parts[0]! < "1" || parts[0]! > "9" || parts[1]!.length !== 1 || parts[1]! < "0" || parts[1]! > "9" || (parts[2] !== undefined && (!parts[2] || ![...parts[2]].every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(Number(parts[2]))))) {
+        return { result: { exitCode: 2, stdout: "", stderr: `qpdf: ${arg.split("=")[0]} requires a PDF version in major.minor[.extension-level] form\n` } };
       }
       if (arg.startsWith("--min-version=")) minVersion = value;
       else forceVersion = value;
@@ -1131,10 +1133,10 @@ function* parseQpdfArguments(argv: readonly string[]) {
   }
   if (collateCounts?.every(count => count === 0)) collateCounts = undefined;
 
-  if (forceVersion && Number(forceVersion) < 1.5) objectStreamsMode = "disable";
+  if (forceVersion && comparePdfVersions(forceVersion, "1.5") < 0) objectStreamsMode = "disable";
   // AES-256 requires PDF 1.7 extensions or PDF 2.0. Plain older versions
   // disable incompatible encryption, as native qpdf does.
-  if (forceVersion && encryptConfig && Number(forceVersion) < (encryptConfig.revision === 2 ? 1.3 : encryptConfig.revision === 3 ? 1.4 : 2)) encryptConfig = undefined;
+  if (forceVersion && encryptConfig && comparePdfVersions(forceVersion, encryptConfig.revision === 2 ? "1.3" : encryptConfig.revision === 3 ? "1.4" : "1.7.8") < 0) encryptConfig = undefined;
 
   const inputFile = emptyInput ? undefined : positional[0];
   const outputFile = emptyInput ? positional[0] : positional[1];
@@ -3046,7 +3048,7 @@ function* executeQpdfCli(
     }
   }
   const encryption = outputEncryption?.encryption;
-  if (forceVersion && encryption && Number(forceVersion) < (encryption.revision >= 5 ? 2 : encryption.version === 4 ? 1.6 : encryption.revision >= 3 ? 1.4 : 1.3)) outputEncryption = undefined;
+  if (forceVersion && encryption && comparePdfVersions(forceVersion, encryption.revision >= 6 ? "1.7.8" : encryption.revision === 5 ? "1.7.3" : encryption.version === 4 ? "1.6" : encryption.revision >= 3 ? "1.4" : "1.3") < 0) outputEncryption = undefined;
 
   const finalTarget = replaceInput ? inputFile : outputFile;
   if (!finalTarget) {
@@ -3134,17 +3136,14 @@ function* executeQpdfCli(
     }
   }
 
-  const outputVersion = forceVersion ?? (minVersion && Number(minVersion) > Number(inputVersion) ? minVersion : inputVersion);
+  const catalog = workingDoc.cos.resolveDict(workingDoc.cos.rootRef)!;
+  const extensions = workingDoc.cos.resolveDict(dictGet(catalog, "Extensions"));
+  const adobe = workingDoc.cos.resolveDict(extensions && dictGet(extensions, "ADBE"));
+  const version = outputPdfVersion(inputVersion, adobe, minVersion, forceVersion);
+  const outputVersion = version.slice(0, 3);
   workingDoc.setVersion(outputVersion);
-  dictDelete(workingDoc.cos.resolveDict(workingDoc.cos.rootRef)!, "Version");
-  if (forceVersion || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion)) {
-    const catalog = workingDoc.cos.resolveDict(workingDoc.cos.rootRef);
-    const extensions = workingDoc.cos.resolveDict(catalog && dictGet(catalog, "Extensions"));
-    if (catalog && extensions) {
-      dictDelete(extensions, "ADBE");
-      if (!extensions.entries.length) dictDelete(catalog, "Extensions");
-    }
-  }
+  dictDelete(catalog, "Version");
+  setPdfExtension(catalog, extensions, version);
 
   // Split pages if requested (--split-pages[=n])
   if (splitPagesGroup !== undefined) {
@@ -3155,6 +3154,7 @@ function* executeQpdfCli(
       const endIdx = Math.min(total - 1, startIdx + splitPagesGroup - 1);
       const subDoc = PdfDocument.create({ memoryBudget });
       subDoc.setVersion(outputVersion);
+      setPdfExtension(subDoc.cos.resolveDict(subDoc.cos.rootRef)!, undefined, version);
       if (wMeta.title) subDoc.setTitle(wMeta.title);
       if (wMeta.author) subDoc.setAuthor(wMeta.author);
       if (wMeta.subject) subDoc.setSubject(wMeta.subject);

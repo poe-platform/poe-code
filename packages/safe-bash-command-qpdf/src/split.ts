@@ -1,7 +1,8 @@
+import { setRetainedPdfVersion } from "./pdf-version.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
 import { iterateQpdfPageRange } from "./page-range.js";
 import type { RetainedQpdfOptions } from "./retained.js";
-import { dictGet, copyRetainedPagesChunks, type PdfIndexStorage, type PdfOutputEntry, type PdfRetainedDocument } from "@poe-code/pdf-ast";
+import { dictGet, copyRetainedPagesChunks, createRetainedPageCopy, saveRetainedDocumentChunks, type PdfIndexStorage, type PdfOutputEntry, type PdfRetainedDocument } from "@poe-code/pdf-ast";
 
 export function formatSplitName(template: string, total: number, group: number, start: number, end: number): string {
   const padLen = String(total).length;
@@ -48,7 +49,17 @@ export async function* splitPageOutputs(document: PdfRetainedDocument, storage: 
     for (let start = 0; start < count; start += group) {
       signal.throwIfAborted(); const end = Math.min(count, start + group);
       function* indices() { for (let index = start; index < end; index++) yield index; }
-      yield { name: formatSplitName(target, count, group, start + 1, end), chunks: copyRetainedPagesChunks(document, indices(), storage, { ...(version ? { version } : {}), metadata, signal, compressionLevel, selectPageLabels: true, normalizeContent, decodeLevel, compressStreams: streamDataMode === "compress", uncompressStreams: streamDataMode === "uncompress", linearize, objectStreams, qdf, ...(pageRotation ? { pageRotation } : {}) }) };
+      const configured = { ...(version ? { version: version.slice(0, 3) } : {}), metadata, signal, compressionLevel, selectPageLabels: true, normalizeContent, decodeLevel, compressStreams: streamDataMode === "compress", uncompressStreams: streamDataMode === "uncompress", linearize, objectStreams, qdf, ...(pageRotation ? { pageRotation } : {}) };
+      async function* chunks() {
+        if (!Number(version?.split(".")[2] ?? 0)) { yield* copyRetainedPagesChunks(document, indices(), storage, configured); return; }
+        const copy = await createRetainedPageCopy([{ document, indices: indices() }], storage, { ...configured, normalizeContent: false, uncompressStreams: false });
+        let versioned: Awaited<ReturnType<typeof setRetainedPdfVersion>> | undefined;
+        try {
+          versioned = await setRetainedPdfVersion(await copy.openDocument(), storage, version!, signal);
+          yield* saveRetainedDocumentChunks(versioned.document, storage, { ...configured, ...(streamDataMode === "uncompress" ? { streamMode: "uncompress" as const } : {}) });
+        } finally { try { await versioned?.close(); } finally { await copy.close(); } }
+      }
+      yield { name: formatSplitName(target, count, group, start + 1, end), chunks: chunks() };
     }
   } catch (error) { failed = true; throw error; }
   finally { await backing?.close().catch(error => { if (!failed) return Promise.reject(error); }); }

@@ -115,7 +115,7 @@ class Parser {
   groups = 0;
   backreferences = false;
   readonly closed = new Set<number>();
-  constructor(readonly pattern: string, readonly quoted: readonly boolean[] | null, readonly ledger: EreLedger, readonly signal: AbortSignal | undefined, readonly insensitive: boolean, readonly localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean }) {}
+  constructor(readonly pattern: string, readonly quoted: readonly boolean[] | null, readonly ledger: EreLedger, readonly signal: AbortSignal | undefined, readonly insensitive: boolean, readonly localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean }, readonly noncapturingGroups: boolean) {}
 
   at(character: string, offset = this.offset): boolean { return !this.quoted?.[offset] && this.pattern[offset] === character; }
 
@@ -200,7 +200,7 @@ class Parser {
     this.offset += character.length;
     if (this.quoted?.[begin]) return this.node(() => ({ kind: "literal", code, insensitive: this.insensitive, nullable: false, captured: false }));
     if (character === "(") {
-      const capturing = !(this.at("?") && this.at(":", this.offset + 1));
+      const capturing = !(this.noncapturingGroups && this.at("?") && this.at(":", this.offset + 1));
       if (!capturing) this.offset += 2;
       if (this.at("?")) throw new EreUnsupportedError("extended group syntax", begin);
       const index = capturing ? ++this.groups : 0;
@@ -350,11 +350,11 @@ function compilationCacheKey(input: string | readonly EreFragment[], asciiInsens
   return `M:${mode}:${JSON.stringify(fragments)}`;
 }
 
-export async function compileEre(input: string | readonly EreFragment[], ledger: EreLedger, signal?: AbortSignal, asciiInsensitive = false, localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean } = { ranges: true, classes: true }, unicode = false): Promise<EreProgram> {
+export async function compileEre(input: string | readonly EreFragment[], ledger: EreLedger, signal?: AbortSignal, asciiInsensitive = false, localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean } = { ranges: true, classes: true }, unicode = false, noncapturingGroups = false): Promise<EreProgram> {
   ledger.check(signal);
   if (typeof asciiInsensitive !== "boolean") throw new TypeError("ASCII case mode must be boolean");
   const baseKey = compilationCacheKey(input, asciiInsensitive, localeProfile);
-  const cacheKey = baseKey === undefined ? undefined : `${unicode ? 1 : 0}:${localeProfile.unicode ? 1 : 0}:${baseKey}`;
+  const cacheKey = baseKey === undefined ? undefined : `${noncapturingGroups ? 1 : 0}:${unicode ? 1 : 0}:${localeProfile.unicode ? 1 : 0}:${baseKey}`;
   if (cacheKey !== undefined && ledger.charge === EreLedger.prototype.charge) {
     const cached = ereCompilationCache.get(cacheKey);
     if (
@@ -377,7 +377,7 @@ export async function compileEre(input: string | readonly EreFragment[], ledger:
   }
   const before = cacheKey !== undefined ? ledger.usage : undefined;
   const { pattern, quoted } = await flatten(input, ledger, signal, unicode);
-  const parser = new Parser(pattern, quoted, ledger, signal, asciiInsensitive, localeProfile);
+  const parser = new Parser(pattern, quoted, ledger, signal, asciiInsensitive, localeProfile, noncapturingGroups);
   const root = await parser.expression();
   if (parser.offset !== pattern.length) throw new EreSyntaxError("unmatched closing group", parser.offset);
   ledger.charge("allocationUnits", 4, signal);
@@ -409,7 +409,7 @@ export function tryCompileEreSync(
   localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean } = { ranges: true, classes: true },
 ): EreProgram | undefined {
   const baseKey = compilationCacheKey(input, asciiInsensitive, localeProfile);
-  const cacheKey = baseKey === undefined ? undefined : `0:${localeProfile.unicode ? 1 : 0}:${baseKey}`;
+  const cacheKey = baseKey === undefined ? undefined : `0:0:${localeProfile.unicode ? 1 : 0}:${baseKey}`;
   if (cacheKey === undefined) return undefined;
   const cached = ereCompilationCache.get(cacheKey);
   if (

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EreLedger } from "./ere/limits.js";
-import { compileEre } from "./ere/syntax.js";
+import { compileEre, tryCompileEreSync } from "./ere/syntax.js";
 import { matchEre, prepareUtf8EreSubject, canFastSyncEreProgram } from "./ere/matcher.js";
 
 // Recorded GNU grep -E, C locale: leftmost longest whole-match spans.
@@ -49,4 +49,15 @@ test("quoted group contents cannot become a noncapturing group marker", async ()
   const program = await compileEre([{ text: "(", literal: false }, { text: "?:a", literal: true }, { text: ")", literal: false }], ledger);
   const result = await matchEre(program, "?:a", ledger);
   assert.deepEqual(result.values, ["?:a", "?:a"]);
+});
+
+test("ERE rejects noncapturing groups unless internal matching explicitly enables them", async () => {
+  const limits = { maxExpansionBytes: Infinity, maxExpansionFields: Infinity };
+  const pattern = "^(?:foo)(bar)$";
+  await assert.rejects(compileEre(pattern, new EreLedger(limits)), /extended group syntax/);
+  const ledger = new EreLedger(limits);
+  const program = await compileEre(pattern, ledger, undefined, false, undefined, false, true);
+  assert.deepEqual((await matchEre(program, "foobar", ledger)).values, ["foobar", "bar"]);
+  assert.equal(tryCompileEreSync(pattern, new EreLedger(limits)), undefined);
+  await assert.rejects(compileEre(pattern, new EreLedger(limits)), /extended group syntax/);
 });

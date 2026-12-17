@@ -1181,7 +1181,7 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
       fragments.unshift({ text: "^(?:", literal: false });
       fragments.push({ text: ")$", literal: false });
     }
-    programs.push(await compileEre(fragments, ledger, signal, fold, { ranges: true, classes: true, unicode }, true));
+    programs.push(await compileEre(fragments, ledger, signal, fold, { ranges: true, classes: true, unicode }, true, true));
   }
   const snapAfterEre = ereKey !== undefined ? ledger.usage : undefined;
   const unboundedLedger =

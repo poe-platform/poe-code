@@ -24,6 +24,35 @@ const encoder = new TextEncoder();
 const blockSize = 8192;
 const controls: Readonly<Record<number, string>> = { 8: "\\b", 9: "\\t", 10: "\\n", 11: "\\v", 12: "\\f", 13: "\\r", 92: "\\\\" };
 
+const version = "xxd 2026-06-16 by Juergen Weigert et al.";
+const usage = `Usage:
+       xxd [options] [infile [outfile]]
+    or
+       xxd -r [-s [-]offset] [-c cols] [-ps] [infile [outfile]]
+Options:
+    -a          toggle autoskip: A single '*' replaces nul-lines. Default off.
+    -b          binary digit dump (incompatible with -ps). Default hex.
+    -C          capitalize variable names in C include file style (-i).
+    -c cols     format <cols> octets per line. Default 16 (-i: 12, -ps: 30).
+    -E          show characters in EBCDIC. Default ASCII.
+    -e          little-endian dump (incompatible with -ps,-i,-r).
+    -g bytes    number of octets per group in normal output. Default 2 (-e: 4).
+    -h          print this summary.
+    -i          output in C include file style.
+    -t          append terminating zero to C include output (-i).
+    -l len      stop after <len> octets.
+    -n name     set the variable name used in C include output (-i).
+    -o off      add <off> to the displayed file position.
+    -ps         output in postscript plain hexdump style.
+    -r          reverse operation: convert (or patch) hexdump into binary.
+    -r -s off   revert with <off> added to file positions found in hexdump.
+    -d          show offset in decimal instead of hex.
+    -s [+][-]seek  start at <seek> bytes abs. (or +: rel.) infile offset.
+    -u          use upper case hex letters.
+    -R when     colorize the output; <when> can be 'always', 'auto' or 'never'. Default: 'auto'.
+    -v          show version: "${version}".
+`;
+
 class UsageError extends PublicDiagnostic {}
 class SeekError extends PublicDiagnostic {}
 
@@ -101,62 +130,45 @@ function resolveMaxInputBytes(optionsOrLimit: number | XxdCommandOptions | undef
   return maxInputBytes;
 }
 
-function parseOptions(
-  args: readonly string[],
-  short: string,
-  long: Readonly<Record<string, string | false>> = {},
-): ParsedOptions {
+function parseOptions(args: readonly string[]): ParsedOptions {
   const flags = new Set<string>();
   const values = new Map<string, string[]>();
   const operands: string[] = [];
-  const specifications = new Map<string, boolean>();
-  for (let index = 0; index < short.length; index++) {
-    const key = short[index]!;
-    specifications.set(key, short[index + 1] === ":");
-    if (short[index + 1] === ":") index++;
-  }
-  let ended = false;
+  const valueNames: Readonly<Record<string, readonly string[]>> = {
+    c: ["cols"], g: ["group"], l: ["len"], s: ["seek", "skip"],
+    o: ["offset"], n: ["name"], R: [],
+  };
   for (let index = 0; index < args.length; index++) {
     const argument = args[index]!;
-    if (ended || argument === "-" || !argument.startsWith("-")) {
-      operands.push(argument);
-      continue;
-    }
     if (argument === "--") {
-      ended = true;
-      continue;
+      operands.push(...args.slice(index + 1));
+      break;
     }
-    if (argument.startsWith("--")) {
-      const equals = argument.indexOf("=");
-      const name = argument.slice(2, equals < 0 ? undefined : equals);
-      const alias = long[name];
-      const longValue = typeof alias === "string" && alias.endsWith(":");
-      const key = alias === false ? name : longValue ? alias.slice(0, -1) : alias;
-      if (!key || (alias !== false && !longValue && !specifications.has(key))) throw new UsageError(`unrecognized option '${argument}'`);
-      if (longValue || specifications.get(key)) {
-        const value = equals >= 0 ? argument.slice(equals + 1) : args[++index];
-        if (value === undefined) throw new UsageError(`option '--${name}' requires an argument`);
-        const list = values.get(key);
-        if (list) list.push(value);
-        else values.set(key, [value]);
-      } else if (equals >= 0) throw new UsageError(`option '--${name}' does not take an argument`);
+    if (argument === "-" || !argument.startsWith("-")) {
+      operands.push(...args.slice(index));
+      break;
+    }
+    // xxd uses the first option letter, not clustered POSIX switches.
+    const name = argument.slice(argument.startsWith("--") ? 2 : 1);
+    const key = name.startsWith("capitalize") ? "C" : name[0]!;
+    if (key === "h" || key === "v") {
       flags.add(key);
-      continue;
+      break;
     }
-    for (let offset = 1; offset < argument.length; offset++) {
-      const key = argument[offset]!;
-      if (!specifications.has(key)) throw new UsageError(`invalid option -- '${key}'`);
-      if (specifications.get(key)) {
-        const value = argument.slice(offset + 1) || args[++index];
-        if (value === undefined) throw new UsageError(`option requires an argument -- '${key}'`);
-        const list = values.get(key);
-        if (list) list.push(value);
-        else values.set(key, [value]);
-        offset = argument.length;
-      }
-      if (key === "a" && flags.has(key)) flags.delete(key);
-      else flags.add(key);
+    const names = valueNames[key];
+    if (names) {
+      const value = name.length > 1 && !names.some(prefix => name.startsWith(prefix))
+        ? name.slice(1)
+        : args[++index];
+      if (value === undefined) throw new UsageError(`option requires an argument -- '${key}'`);
+      const list = values.get(key);
+      if (list) list.push(value);
+      else values.set(key, [value]);
+    } else if (!"aCEprdubiet".includes(key)) {
+      throw new UsageError(`invalid option -- '${key}'`);
     }
+    if (key === "a" && flags.has(key)) flags.delete(key);
+    else flags.add(key);
   }
   return { flags, values, operands };
 }
@@ -532,29 +544,12 @@ function defineCommand(name: string, handler: CommandHandler): CommandDefinition
 export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions): CommandDefinition {
   const maxInputBytes = resolveMaxInputBytes(optionsOrMaxBytes);
   return defineCommand("xxd", async context => {
-    const aliases: Record<string, string> = {
-      "-ps": "-p",
-      "-plain": "-p",
-      "-postscript": "-p",
-      "-revert": "-r",
-      "-cols": "-c",
-      "-groupsize": "-g",
-      "-len": "-l",
-      "-seek": "-s",
-      "-skip": "-s",
-      "-bits": "-b",
-      "-include": "-i",
-      "-name": "-n",
-      "-autoskip": "-a",
-      "-capitalize": "-C",
-    };
-    let ended = false;
-    const args = context.args.map(argument => {
-      if (ended) return argument;
-      if (argument === "--") ended = true;
-      return aliases[argument] ?? argument;
-    });
-    const parsed = parseOptions(args, "aCEprdubietc:g:l:s:o:n:R:");
+    const parsed = parseOptions(context.args);
+    if (parsed.flags.has("h") || parsed.flags.has("v")) {
+      const help = parsed.flags.has("h");
+      await writeDiagnostic(context.stderr, help ? usage : `${version}\n`, context.signal);
+      return { exitCode: help ? 1 : 0 };
+    }
     requireOperands(parsed.operands, 0, 2);
     const colorMode = validatedOption(parsed, "R", text => {
       if (text !== "never" && text !== "auto" && text !== "always") throw new UsageError(`invalid color mode '${text}'`);

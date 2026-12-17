@@ -358,3 +358,69 @@ test("binary reverse retains partial bytes across input chunks", async () => {
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(result.bytes, Buffer.from([65, 255, 66]));
 });
+
+
+// Vim xxd 2026-06-16 (70af076f9522ecfad79393aae91e6074f391d395).
+for (const args of [["-h"], ["-help"], ["--help"], ["-h", "-v"]]) {
+  test(`${args.join(" ")} prints usage without touching input or output`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/output", Buffer.from("keep"));
+    const result = await run([...args, "/missing", "/output"], "", fs, {
+      stdin: (async function* () { yield await Promise.reject(new Error("must not read stdin")); })(),
+    });
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.startsWith("Usage:\n       xxd [options] [infile [outfile]]\n"));
+    assert.ok(result.stderr.includes("    -E          show characters in EBCDIC. Default ASCII.\n"));
+    assert.ok(result.stderr.includes("    -h          print this summary.\n"));
+    assert.ok(result.stderr.endsWith('    -v          show version: "xxd 2026-06-16 by Juergen Weigert et al.".\n'));
+    assert.equal(Buffer.from(await readFuseFile(fs, "/output")).toString(), "keep");
+  });
+}
+
+for (const args of [["-v"], ["-version"], ["--version"], ["-v", "-h"], ["-version", "--unknown"]]) {
+  test(`${args.join(" ")} reports version immediately on stderr`, async () => {
+    const result = await run(args, "", undefined, {
+      stdin: (async function* () { yield await Promise.reject(new Error("must not read stdin")); })(),
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "xxd 2026-06-16 by Juergen Weigert et al.\n");
+  });
+}
+
+for (const { args, input, expected } of [
+  { args: ["-EBCDIC"], input: "abcd", expected: "00000000: 6162 6364                                /...\n" },
+  { args: ["--EBCDIC"], input: "abcd", expected: "00000000: 6162 6364                                /...\n" },
+  { args: ["--plain"], input: "ab", expected: "6162\n" },
+  { args: ["-post"], input: "ab", expected: "6162\n" },
+  { args: ["-pu"], input: "z", expected: "7a\n" },
+  { args: ["--plain", "--cols", "2", "--length", "3"], input: "abcd", expected: "6162\n63\n" },
+  { args: ["--plain", "--skip", "1", "--len", "2"], input: "abcd", expected: "6263\n" },
+  { args: ["--group", "1", "--offset", "2", "--c2"], input: "ab", expected: "00000002: 61 62  ab\n" },
+  { args: ["--include", "--capitalize", "--name", "-help"], input: "z", expected: "unsigned char _HELP[] = {\n  0x7a\n};\nunsigned int _HELP_LEN = 1;\n" },
+  { args: ["--revert", "--plain"], input: "6162", expected: "ab" },
+  { args: ["-p", "-c2", "-l3"], input: "abcd", expected: "6162\n63\n" },
+]) {
+  test(`lazy option spelling ${args.join(" ")}`, async () => {
+    const result = await run(args, input);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, expected);
+  });
+}
+
+test("option parsing stops at the first operand or --", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("ab"));
+  await writeFuseFile(fs, "/-version", Buffer.from("z"));
+  const output = await run(["-p", "/input", "-help"], "", fs);
+  assert.equal(output.exitCode, 0, output.stderr);
+  assert.equal(output.stdout, "");
+  assert.equal(output.stderr, "");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/-help")).toString(), "6162\n");
+  const input = await run(["-p", "--", "-version"], "", fs);
+  assert.equal(input.exitCode, 0, input.stderr);
+  assert.equal(input.stdout, "7a\n");
+  assert.equal(input.stderr, "");
+});

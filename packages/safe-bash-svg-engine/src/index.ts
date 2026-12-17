@@ -353,10 +353,23 @@ export async function renderSvgDocument(source: string | readonly string[], form
       // PostScript has no alpha: composite on white, as Cairo does.
       const bitmap = await drainCooperativeSteps(renderDisplayListToBitmapSteps(display, { dpiX: options.dpiX ?? options.dpi ?? 96, dpiY: options.dpiY ?? options.dpi ?? 96 }), signal);
       output += `${page.width} ${page.height} scale\n${bitmap.width} ${bitmap.height} 8 [${bitmap.width} 0 0 -${bitmap.height} 0 ${bitmap.height}]\n{currentfile 3 string readhexstring pop} false 3 colorimage\n`;
-      for (let at = 0; at < bitmap.data.length; at += 4) {
-        if (at % 4096 === 0) await yieldTurn(signal);
-        for (let channel = 0; channel < 3; channel++) output += bitmap.data[at + channel]!.toString(16).padStart(2, "0");
-        if (at % 128 === 124) output += "\n";
+      // One cooperative batch: 1024 RGB pixels, with a newline every 32 pixels.
+      const buffer = new Uint8Array(1024 * 6 + 32);
+      const decoder = new TextDecoder();
+      const hex = "0123456789abcdef";
+      for (let start = 0; start < bitmap.data.length; start += 4096) {
+        await yieldTurn(signal);
+        const end = Math.min(start + 4096, bitmap.data.length);
+        let size = 0;
+        for (let at = start; at < end; at += 4) {
+          for (let channel = 0; channel < 3; channel++) {
+            const value = bitmap.data[at + channel]!;
+            buffer[size++] = hex.charCodeAt(value >>> 4);
+            buffer[size++] = hex.charCodeAt(value & 15);
+          }
+          if (at % 128 === 124) buffer[size++] = 10;
+        }
+        output += decoder.decode(buffer.subarray(0, size));
       }
       output += "\n";
     }

@@ -1,6 +1,6 @@
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
-import { createXqCommands } from "safe-bash-command-xq";
+import { createXqCommands, xqCommands } from "../../src/commands/xq/index.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as api from "../../src/index.js";
@@ -39,7 +39,7 @@ for (const [command, xml, expected] of [
   await writeFuseFile(fs, "/input", Buffer.from(xml));
   await writeFuseFile(fs, "/other", Buffer.from("<b/>"));
   await writeFuseFile(fs, "/filter", Buffer.from(".a"));
-  const shell = new api.Shell({ fs: fs }).use(api.agentCommands());
+  const shell = new api.Shell({ fs: fs }).use(xqCommands());
   try {
     const result = await shell.exec(command, { stdin: Buffer.from(xml) });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -57,10 +57,10 @@ for (const [command, xml, limits, status, diagnostic] of [
   ["xq .", "<!DOCTYPE a><a/>", {}, 1, "DTD"],
   ["xq -e .a", "<a/>", {}, 1, ""],
   ["xq '/a'", "<a/>", {}, 3, ""],
-  ["xq --xml-output .", "<a/>", {}, 2, "unsupported option"],
+  ["xq --unsupported .", "<a/>", {}, 2, "unsupported option"],
   ["xq --null-input -c '42'", "not XML", {}, 1, "Invalid XML"],
 ] as const) test(`xq preserves bounded failures and jq statuses: ${command} ${JSON.stringify(limits)}`, async () => {
-  const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()) }).use(xmlCommands({ limits }));
+  const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()) }).use(xqCommands({ limits }));
   try {
     const result = await shell.exec(command, { stdin: Buffer.from(xml) });
     assert.equal(result.exitCode, status, result.stderr);
@@ -69,12 +69,12 @@ for (const [command, xml, limits, status, diagnostic] of [
 });
 
 test("xq rejects mismatched closing tags before emitting JSON", async () => {
-  const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()) }).use(xmlCommands());
+  const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()) }).use(xqCommands());
   try {
     const result = await shell.exec("xq .", { stdin: Buffer.from("<a><broken></a>") });
     assert.equal(result.exitCode, 1, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(result.stderr, "jq: Invalid XML: mismatched closing tag\n");
+    assert.equal(result.stderr, "xq: Invalid XML: mismatched closing tag\n");
   } finally { await shell.dispose(); }
 });
 
@@ -82,7 +82,7 @@ test("xq counts original XML bytes across files rather than JSON expansion", asy
   const fs = api.createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/a", Buffer.from("<a/>"));
   await writeFuseFile(fs, "/b", Buffer.from("<b/>"));
-  const shell = new api.Shell({ fs: fs }).use(xmlCommands({ limits: { maxInputBytes: 4 } }));
+  const shell = new api.Shell({ fs: fs }).use(xqCommands({ limits: { maxInputBytes: 4 } }));
   try {
     const single = await shell.exec("xq -c . /a");
     assert.equal(single.exitCode, 0, single.stderr);
@@ -101,7 +101,7 @@ test("xq observes cancellation and closes its XML input", async () => {
     try { yield Buffer.from("<a>"); controller.abort(reason); yield Buffer.from("text</a>"); }
     finally { closed = true; }
   })();
-  const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()) }).use(xmlCommands());
+  const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()) }).use(xqCommands());
   try {
     await assert.rejects(shell.exec("xq .", { stdin, signal: controller.signal }), error => error === reason);
     assert.equal(closed, true);

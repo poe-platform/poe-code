@@ -34,12 +34,8 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
       const base = reference === undefined ? { atimeNs: now, mtimeNs: now }
         : await statFusePath(context.fs, pathOf(context, reference), { followFinal: follow, signal: context.signal });
       if (base.atimeNs === undefined || base.mtimeNs === undefined) throw new FsError("ENOTSUP", { syscall: "touch", message: "reference timestamps are unavailable" });
-      const parsedTimes = date === undefined && timestamp === undefined ? undefined
-        : touchTimes(date, timestamp, context.env.TZ ?? "UTC", { atimeMs: Number(base.atimeNs) / 1000000, mtimeMs: Number(base.mtimeNs) / 1000000 });
-      const times = parsedTimes === undefined ? base : {
-        atimeNs: BigInt(Math.trunc(parsedTimes.atimeMs)) * 1000000n + BigInt(Math.round((parsedTimes.atimeMs % 1) * 1000000)),
-        mtimeNs: BigInt(Math.trunc(parsedTimes.mtimeMs)) * 1000000n + BigInt(Math.round((parsedTimes.mtimeMs % 1) * 1000000)),
-      };
+      const times = date === undefined && timestamp === undefined ? base
+        : touchTimes(date, timestamp, context.env.TZ ?? "UTC", { atimeNs: base.atimeNs, mtimeNs: base.mtimeNs });
       const operandPath = (operand: string) => {
         if (operand !== "-") return pathOf(context, operand);
         if (!context.stdoutFile) throw new FsError("ENOTSUP", { syscall: "touch", message: "standard output has no filesystem target" });

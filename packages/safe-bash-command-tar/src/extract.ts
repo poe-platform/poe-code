@@ -189,6 +189,7 @@ function verbose(entry: ReadEntry, options: TarOptions): string {
 
 export interface ArchiveVisitor {
   readonly mutation?: boolean;
+  trailing?(start: number, end: number): Promise<void>;
   member(entry: ReadEntry, reader: Reader, selected: boolean, root: string, start: number): Promise<void>;
 }
 
@@ -260,15 +261,16 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
           if (!pending) memberStart = reader.position;
           continue;
         }
+        const end = reader.position - 512;
         if (!(await reader.exact(512)).every(byte => byte === 0)) fail("missing second end-of-archive block");
         if (pending) fail("orphan extended header at end of archive");
+        await visitor?.trailing?.(memberStart, end);
         await reader.finish(visitor?.mutation);
         break;
       }
       const header = parseHeader(block);
       await budget.member();
       if (["x", "g", "L", "K"].includes(header.type)) {
-        if (header.type === "g" && visitor?.mutation) fail("global PAX headers are unsupported for archive mutation");
         const size = numberField(block, 124, 12);
         if (size > budget.limits.maxPaxBytes) fail("extended header byte limit exceeded");
         const payload = await reader.exact(size);

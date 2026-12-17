@@ -79,9 +79,12 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
   if (options.compression) fail("cannot modify compressed archives");
   const { fs, signal } = context;
   const path = vfsPath(context.cwd, options.archive);
-  const archive = await resolveFusePath(fs, path, { signal, followFinal: false });
-  const stat = archive.attr;
-  if (stat.type !== "file" || !stat.revision) fail("archive mutation requires an existing regular file with revision");
+  const archive = await resolveFusePath(fs, path, { signal, followFinal: false }).catch(error => {
+    if ((options.mode !== "r" && options.mode !== "u") || !isFsError(error) || error.code !== "ENOENT") throw error;
+    return undefined;
+  });
+  const stat = archive?.attr;
+  if (stat && (stat.type !== "file" || !stat.revision)) fail("archive mutation requires an existing regular file with revision");
   if (!fs.publish) fail("archive mutation requires atomic publication");
   const parent = await resolveFuseParent(fs, path, { signal });
   const scratch = createArchiveScratchFactory({ context, limits: budget.limits, operation: action => Promise.resolve(action()) }, dirname(path));
@@ -89,7 +92,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
     await scratch.initialize();
     const writer = await scratch();
     const backing = { factory: scratch };
-    let changed = false;
+    let changed = !archive;
     let bytes = 0;
     const add = async (part: Uint8Array) => {
       if (part.length > budget.limits.maxArchiveBytes - bytes) fail("archive byte limit exceeded");
@@ -104,7 +107,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
       const expected = await resolveFusePath(fs, inputPath, { signal });
       if (expected.attr.type !== "file" || !expected.attr.revision) fail("concatenation source must be a regular archive with retained revision");
       if (expected.attr.size > BigInt(Number.MAX_SAFE_INTEGER)) fail("archive byte limit exceeded");
-      if (inputPath !== path && archive.ino === expected.ino) fail("cannot concatenate an archive to itself");
+      if (inputPath !== path && archive?.ino === expected.ino) fail("cannot concatenate an archive to itself");
       const fh = await fs.open(expected.ino, { signal });
       try {
         const validate = async () => {
@@ -136,6 +139,9 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
         // retained handle preserves PAX/long-name records without retaining bodies.
         await readArchive(context, bounded(range(0, Number(expected.attr.size)), budget.limits.maxArchiveBytes, signal, budget.limits.chunkSize), deleting ? options : { ...options, mode: "t", operands: [], excludes: [] }, budget, {
           mutation: true,
+          async trailing(start, end) {
+            for await (const chunk of range(start, end)) await add(chunk);
+          },
           async member(entry, reader, selected, _root, start) {
             const end = reader.position + entry.size + (512 - entry.size % 512) % 512;
             if (!deleting || !selected) for await (const chunk of range(start, end)) await add(chunk);
@@ -151,7 +157,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
         await validate();
       } finally { try { await fs.release(expected.ino, fh); } finally { await expected.forget(); } }
     };
-    await scan(path, options.mode === "delete");
+    if (archive) await scan(path, options.mode === "delete");
     if (options.mode === "A") {
       for (const operand of options.operands) {
         const inputPath = vfsPath(operand.cwd, operand.name);
@@ -202,12 +208,12 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
           yield chunk;
         }
       };
-      const published = await fs.publish(parent.ino, parent.name, source(), { signal, expected: stat.revision, maxBytes: budget.limits.maxArchiveBytes, ...(stat.mode === undefined ? {} : { mode: stat.mode & 0o7777 }) });
+      const published = await fs.publish(parent.ino, parent.name, source(), { signal, expected: stat?.revision ?? null, maxBytes: budget.limits.maxArchiveBytes, ...(stat?.mode === undefined ? {} : { mode: stat.mode & 0o7777 }) });
       await fs.forget(published.ino, 1);
       if (options.totals) await budget.output(`Total bytes written: ${bytes}\n`, true);
     }
   } finally {
     try { await scratch.close(); }
-    finally { try { await parent.forget(); } finally { await archive.forget(); } }
+    finally { try { await parent.forget(); } finally { await archive?.forget(); } }
   }
 }

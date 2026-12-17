@@ -30,7 +30,7 @@ test("unzip writes retained staging before reading the next payload chunk", asyn
     yield Uint8Array.of(4, 5);
   })();
   try {
-    await extraction.publish("/work", "/work/file", source, undefined, parent, 0o100644, new Date(2026, 0, 1));
+    await extraction.publish("/work", "/work/file", source, undefined, parent, { mode: 0o644, mtimeNs: BigInt(new Date(2026, 0, 1).getTime()) * 1_000_000n });
     assert.deepEqual(await readFuseFile(fs, "/work/file"), Uint8Array.of(1, 2, 3, 4, 5));
     assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["file"]);
   } finally { await extraction.close(); }

@@ -5,7 +5,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { byteLength,decodeBytes,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { checkPath,fail,text,type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
 
-export const unzipUsage = "usage: unzip [-l|-v] [-C] [-u|-f] [-p|-c] [-t] [-z] [-q[q]] [-o] [-n]\n             [-j] [-d DIR]\n             ARCHIVE [FILES...] [-x PATTERNS...]\n       unzip -Z [-12smlvhtTzC] ARCHIVE [FILES...] [-x PATTERNS...]";
+export const unzipUsage = "usage: unzip [-l|-v] [-C] [-u|-f] [-p|-c] [-t] [-z] [-q[q]] [-o] [-n]\n             [-j] [-a[a]|-b] [-L[L]] [-D[D]] [-B] [-T] [-U[U]] [-X] [-d DIR]\n             ARCHIVE [FILES...] [-x PATTERNS...]\n       unzip -Z [-12smlvhtTzC] ARCHIVE [FILES...] [-x PATTERNS...]";
 
 export type ZipInfoFormat = "1" | "2" | "s" | "m" | "l" | "v" | "none";
 
@@ -54,6 +54,13 @@ export function parseArguments(context: Pick<CommandContext, "args" | "argumentV
   let overwrite = false;
   let neverOverwrite = false;
   let junkPaths = false;
+  let textMode = 0;
+  let lowercase = 0;
+  let skipTimes = 0;
+  let backup = false;
+  let timestamp = false;
+  let unicode = 0;
+  let ownership = false;
   let destination: string | undefined;
   let archive: string | undefined;
   let ended = false;
@@ -100,6 +107,14 @@ export function parseArguments(context: Pick<CommandContext, "args" | "argumentV
         else if (flag === "o") overwrite = enabled;
         else if (flag === "n") neverOverwrite = enabled;
         else if (flag === "j") junkPaths = enabled;
+        else if (flag === "a") textMode = Math.max(0, Math.min(2, textMode + (negative ? -negative : 1)));
+        else if (flag === "b") textMode = 0;
+        else if (flag === "L") lowercase = Math.max(0, lowercase + (negative ? -negative : 1));
+        else if (flag === "D") skipTimes = Math.max(0, skipTimes + (negative ? -negative : 1));
+        else if (flag === "B") backup = enabled;
+        else if (flag === "T") timestamp = enabled;
+        else if (flag === "U") unicode = Math.max(0, unicode + (negative ? -negative : 1));
+        else if (flag === "X") ownership = enabled;
         else if (flag === "d") {
           if (destination !== undefined) fail("-d may only be specified once");
           destination = argument.slice(offset + 1) || args[++index];
@@ -128,7 +143,8 @@ export function parseArguments(context: Pick<CommandContext, "args" | "argumentV
   } else if (zipinfoFormat === "v") zipinfoHeader = zipinfoComment = true;
   if (archiveComment && (list || test || pipe || overwrite || destination !== undefined)) fail("archive comment mode cannot be combined with extraction, listing or test options");
   if (test && (list || pipe || destination !== undefined)) fail("unzip test mode cannot be combined with listing, pipe or destination");
-  return { test, quiet, password, zipinfo, zipinfoFormat, zipinfoHeader, zipinfoTotals, zipinfoComment, zipinfoTime, archiveComment, list: list && !pipe, verbose, caseInsensitive, update, freshen, exclusions, pipe, pipeHeaders, overwrite, neverOverwrite, junkPaths, destination, archive, patterns };
+  if (timestamp && (list || test || pipe || zipinfo || archiveComment || destination !== undefined)) fail("archive timestamp mode cannot be combined with other operations");
+  return { textMode, lowercase, skipTimes, backup, timestamp, unicode, ownership, test, quiet, password, zipinfo, zipinfoFormat, zipinfoHeader, zipinfoTotals, zipinfoComment, zipinfoTime, archiveComment, list: list && !pipe, verbose, caseInsensitive, update, freshen, exclusions, pipe, pipeHeaders, overwrite, neverOverwrite, junkPaths, destination, archive, patterns };
 }
 
 export class Answers {

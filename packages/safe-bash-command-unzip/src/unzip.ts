@@ -1,4 +1,4 @@
-import { iterateFuseDirectory, realpathFusePath, statFusePath, type FuseEntry, type FuseStat, type FuseInode, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
+import { iterateFuseDirectory, realpathFusePath, statFusePath, type FuseAttributes, type FuseEntry, type FuseStat, type FuseInode, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import { createZipScratchFactory } from "safe-bash-zip-engine/zip/scratch";
 import { ZipMetadataMap } from "safe-bash-zip-engine/zip/metadata";
 import { spoolZipSource } from "safe-bash-zip-engine/zip/safety";
@@ -127,7 +127,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             archivePath = "-";
             archiveStat = spool.stat;
             archiveInput = { source: spool.source, paths: [], volumes: [], close: spool.close };
-            if ((!parsed.pipe || parsed.pipeHeaders) && !parsed.zipinfo && !parsed.quiet) await budget.output(`Archive:  -\n`);
+            if ((!parsed.pipe || parsed.pipeHeaders) && !parsed.zipinfo && !parsed.timestamp && !parsed.quiet) await budget.output(`Archive:  -\n`);
           } else {
             for (const candidate of [archive, `${archive}.zip`, `${archive}.ZIP`]) {
               checkPath(candidate, limits);
@@ -146,7 +146,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             }
             if (archiveStat.attr.type !== "file") fail("input archive is not a regular file");
             if (archiveStat.attr.size < 0n || archiveStat.attr.size > BigInt(Number.MAX_SAFE_INTEGER) || Number(archiveStat.attr.size) > limits.maxArchiveBytes) fail("archive byte limit exceeded");
-            if ((!parsed.pipe || parsed.pipeHeaders) && !parsed.zipinfo && !parsed.quiet) await budget.output(`Archive:  ${filtered(archive)}\n`);
+            if ((!parsed.pipe || parsed.pipeHeaders) && !parsed.zipinfo && !parsed.timestamp && !parsed.quiet) await budget.output(`Archive:  ${filtered(archive)}\n`);
             archiveInput = await extraction.operation(() => openZipVolumes({ context, limits, operation: action => extraction.operation(async () => action()) }, archivePath, options.zipHost));
           }
           extraction.inputVolumes = archiveInput.volumes;
@@ -156,15 +156,30 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             && (await extraction.operation(() => statFusePath(context.fs, context.cwd, { signal: context.signal }))).anonymousFiles === true) {
             scratch = createZipScratchFactory(scope, context.cwd);
           }
-          const profile = { ...(archiveInput.disks ? { disks: archiveInput.disks } : { prefix: true }), grow: parsed.zipinfo && parsed.zipinfoFormat === "v" };
+          const profile = { ...(archiveInput.disks ? { disks: archiveInput.disks } : { prefix: true }),
+            grow: parsed.zipinfo && parsed.zipinfoFormat === "v",
+            ...(parsed.unicode ? { unicode: parsed.unicode === 1 ? "escape" as const : "ignore" as const } : {}),
+          };
           const zip = scratch
             ? indexed = await readZipIndexedArchive(archiveInput.source, limits, context.signal, scratch, profile)
             : await readZipArchive(archiveInput.source, limits, context.signal, profile);
-          if (parsed.archiveComment || (!parsed.pipe || parsed.pipeHeaders) && !parsed.zipinfo && !parsed.quiet) await comment(zip.comment, budget);
+          if (parsed.archiveComment || (!parsed.pipe || parsed.pipeHeaders) && !parsed.zipinfo && !parsed.timestamp && !parsed.quiet) await comment(zip.comment, budget);
           if (parsed.archiveComment) return { exitCode: 0 };
           if (!zip.entries.length) {
             await budget.output(`warning [${filtered(archive)}]:  zipfile is empty\n`, true);
             return { exitCode: 1 };
+          }
+          if (parsed.timestamp) {
+            if (archivePath === "-") fail("archive timestamp mode requires a named archive");
+            let modified: Date | undefined;
+            for await (const entry of zip.entries) {
+              await budget.member(entry.size);
+              if (!modified || entry.modified > modified) modified = entry.modified;
+            }
+            if (!context.fs.setattr || !archiveStat.attr.revision) fail("archive timestamp update requires atomic metadata support");
+            await extraction.operation(() => context.fs.setattr!(archiveStat.ino, { mtimeNs: BigInt(modified!.getTime()) * 1_000_000n }, undefined, { signal: context.signal, expected: archiveStat.attr.revision! }));
+            if (!parsed.quiet) await budget.output(`Updated time stamp for ${filtered(archive)}.\n`);
+            return { exitCode: 0 };
           }
           if (parsed.zipinfo) {
             if (parsed.zipinfoHeader) await budget.output(`Archive:  ${filtered(archive)}\n`);
@@ -258,11 +273,40 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             const { ino, revision } = authorities[stat.authority]!;
             return { ino, attr: { ...stat.attr, ...(revision === undefined ? {} : { revision }) } };
           };
-          type Link = { path: string; shown: string; target: string; existing: StoredStat | undefined; parent: StoredStat; mode: number; modified: Date };
-          type Directory = { path: string; identity: StoredStat; parent: StoredStat; mode: number; modified: Date; accessed?: Date };
+          const attributes = (entry: ZipEntry): FuseAttributes => ({
+            mode: entry.mode & 0o777,
+            ...(parsed.skipTimes >= (entry.directory ? 1 : 2) ? {} : {
+              mtimeNs: BigInt(entry.modified.getTime()) * 1_000_000n,
+              atimeNs: BigInt((entry.accessed ?? entry.modified).getTime()) * 1_000_000n,
+            }),
+            ...(parsed.ownership && entry.uid !== undefined ? { uid: entry.uid } : {}),
+            ...(parsed.ownership && entry.gid !== undefined ? { gid: entry.gid } : {}),
+          });
+          const converted = async function* (entry: ZipEntry) {
+            const convert = !entry.symlink && (parsed.textMode === 2 || parsed.textMode === 1 && Boolean((entry.internalAttributes ?? 0) & 1));
+            let carriageReturn = false;
+            for await (const chunk of payload(entry)) {
+              if (!convert) { yield chunk; continue; }
+              const bytes = new Uint8Array(chunk.length);
+              let size = 0;
+              for (const byte of chunk) {
+                if (byte === 26) continue;
+                if (byte === 13) bytes[size++] = 10;
+                else if (byte !== 10 || !carriageReturn) bytes[size++] = byte;
+                carriageReturn = byte === 13;
+              }
+              if (size) yield bytes.subarray(0, size);
+            }
+          };
+          const progress = (entry: ZipEntry, name: string) => `${entry.method === 0 ? " extracting" : "  inflating"}: ${padded(filtered(name))}${parsed.textMode === 1 ? (entry.internalAttributes ?? 0) & 1 ? "  [text]  " : "  [binary]" : "  "}\n`;
+          const backup = parsed.backup ? parsed.overwrite ? "replace" as const : "number" as const : undefined;
+          type Link = { path: string; shown: string; target: string; existing: StoredStat | undefined; parent: StoredStat; attributes: FuseAttributes };
+          type Directory = { path: string; identity: StoredStat; parent: StoredStat; attributes: FuseAttributes };
           const links = scratch ? new ZipMetadataMap<Link>(scratch, context.signal) : new Map<string, Link>();
           const directories = scratch ? new ZipMetadataMap<Directory>(scratch, context.signal) : new Map<string, Directory>();
           for await (const entry of zip.entries) {
+            const host = (entry.versionMadeBy ?? 0) >>> 8;
+            if (parsed.lowercase > 1 || parsed.lowercase === 1 && [0, 2, 4, 9, 10, 15, 17].includes(host)) entry.name = entry.name.toLowerCase();
             await budget.member(entry.size);
             checkPath(entry.name, limits);
             if (!await selection.matches(entry.name, true)) continue;
@@ -276,8 +320,8 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
                 continue;
               }
               if (parsed.pipe) {
-                if (parsed.pipeHeaders && !parsed.quiet) await budget.output(`${entry.method === 0 ? " extracting" : "  inflating"}: ${padded(filtered(entry.name))}  \n`);
-                for await (const chunk of payload(entry)) await output!.output.write(chunk);
+                if (parsed.pipeHeaders && !parsed.quiet) await budget.output(progress(entry, entry.name));
+                for await (const chunk of converted(entry)) await output!.output.write(chunk);
                 if (parsed.pipeHeaders && !parsed.quiet) await budget.output("\n");
                 continue;
               }
@@ -317,7 +361,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
                   if (!parsed.quiet) await budget.output(`   creating: ${filtered(shown)}\n`);
                 }
                 if (!identity || identity.attr.type !== "directory") fail("directory changed during creation");
-                await directories.set(String(directories.size), { path, mode: entry.mode, modified: entry.modified, accessed: entry.accessed ?? entry.modified, identity: storeStat(identity), parent: storeStat(parent) });
+                await directories.set(String(directories.size), { path, attributes: attributes(entry), identity: storeStat(identity), parent: storeStat(parent) });
                 continue;
               }
               let parent = (await extraction.stat(dirname(path)))!;
@@ -369,11 +413,11 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
                 const target = text(bytes);
                 await extraction.target(root, path, target);
                 if (!context.fs.publishSymlink) fail("filesystem does not support symlinks");
-                await links.set(String(links.size), { path, shown, target, existing: existing && storeStat(existing), parent: storeStat(parent), mode: entry.mode, modified: entry.modified });
+                await links.set(String(links.size), { path, shown, target, existing: existing && storeStat(existing), parent: storeStat(parent), attributes: attributes(entry) });
                 if (!parsed.quiet) await budget.output(`    linking: ${padded(filtered(shown))}  -> ${filtered(target)} \n`);
               } else {
-                await extraction.publish(root, path, payload(entry), existing, parent, entry.mode, entry.modified, undefined, entry.accessed);
-                if (!parsed.quiet) await budget.output(`${entry.method === 0 ? " extracting" : "  inflating"}: ${padded(filtered(shown))}  \n`);
+                await extraction.publish(root, path, converted(entry), existing, parent, attributes(entry), undefined, backup);
+                if (!parsed.quiet) await budget.output(progress(entry, shown));
               }
             } catch (error) {
               failed = true;
@@ -396,7 +440,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
               await extraction.parents(root, link.path, false);
               await extraction.target(root, link.path, link.target);
               await extraction.destination(link.path, archivePath, archiveStat);
-              await extraction.publish(root, link.path, [], link.existing && restoreStat(link.existing), restoreStat(link.parent), link.mode, link.modified, link.target);
+              await extraction.publish(root, link.path, [], link.existing && restoreStat(link.existing), restoreStat(link.parent), link.attributes, link.target, backup);
               if (!parsed.quiet) await budget.output(`  ${padded(filtered(link.shown))} -> ${filtered(link.target)}\n`);
               } catch (error) { failed = true; throw error; }
               finally { if (failed) await extraction.release().catch(() => {}); else await extraction.release(); }
@@ -404,7 +448,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             for (let ordinal = directories.size - 1; ordinal >= 0; ordinal--) {
               const directory = (await directories.get(String(ordinal)))!;
               let failed = false;
-              try { await extraction.metadata(root, directory.path, restoreStat(directory.identity), restoreStat(directory.parent), directory.mode, directory.modified, directory.accessed); }
+              try { await extraction.metadata(root, directory.path, restoreStat(directory.identity), restoreStat(directory.parent), directory.attributes); }
               catch (error) { failed = true; throw error; }
               finally { if (failed) await extraction.release().catch(() => {}); else await extraction.release(); }
             }

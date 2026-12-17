@@ -1,4 +1,4 @@
-import { resolveFusePath, readlinkFusePath, type FuseEntry, type FuseAncestorBinding } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, readlinkFusePath, type FuseEntry, type FuseAttributes, type FusePublicationBackup, type FuseAncestorBinding } from "@poe-code/safe-fs/runtime-core";
 import { dirname,isPathWithin,readBytes,resolvePath,type ByteSource,type CommandContext } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { checkPath,display,fail,type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
@@ -185,7 +185,7 @@ export class Extraction {
     if (stat && stat.attr.type !== "file") fail(`unsafe non-regular destination: ${display(path)}`);
     return stat;
   }
-  async metadata(root: string, path: string, identity: FuseEntry, parent: FuseEntry, mode: number, modified: Date, accessed = modified): Promise<void> {
+  async metadata(root: string, path: string, identity: FuseEntry, parent: FuseEntry, attributes: FuseAttributes): Promise<void> {
     const { fs, signal } = this.context;
     if (!isPathWithin(root, path)) fail("extraction path escapes root");
     const ancestors: FuseAncestorBinding[] = [];
@@ -195,15 +195,15 @@ export class Extraction {
     await this.operation(async () => {
       const current = await fs.getattr(identity.ino, undefined, { signal });
       if (!current.revision) fail("extraction requires directory revision");
-      await fs.setattr!(identity.ino, { mode: mode & 0o777, atimeNs: BigInt(accessed.getTime()) * 1_000_000n, mtimeNs: BigInt(modified.getTime()) * 1_000_000n }, undefined, { signal, expected: current.revision, ancestors });
+      await fs.setattr!(identity.ino, attributes, undefined, { signal, expected: current.revision, ancestors });
     });
   }
-  publish(root: string, path: string, chunks: ByteSource | readonly Uint8Array[], expected: FuseEntry | undefined, parent: FuseEntry, mode: number, modified: Date, target?: string, accessed = modified): Promise<void> {
-    const publication = this.stage(root, path, chunks, expected, parent, mode, modified, target, accessed);
+  publish(root: string, path: string, chunks: ByteSource | readonly Uint8Array[], expected: FuseEntry | undefined, parent: FuseEntry, attributes: FuseAttributes, target?: string, backup?: "replace" | "number"): Promise<void> {
+    const publication = this.stage(root, path, chunks, expected, parent, attributes, target, backup);
     this.publications.add(publication);
     return publication.finally(() => { this.publications.delete(publication); });
   }
-  private async stage(root: string, path: string, chunks: ByteSource | readonly Uint8Array[], expected: FuseEntry | undefined, parent: FuseEntry, mode: number, modified: Date, target: string | undefined, accessed: Date): Promise<void> {
+  private async stage(root: string, path: string, chunks: ByteSource | readonly Uint8Array[], expected: FuseEntry | undefined, parent: FuseEntry, attributes: FuseAttributes, target: string | undefined, backup: "replace" | "number" | undefined): Promise<void> {
     const { fs, signal } = this.context;
     if (expected && !expected.attr.revision) fail("extraction requires destination revision");
     if (!isPathWithin(root, path)) fail("extraction path escapes root");
@@ -220,8 +220,26 @@ export class Extraction {
       }
     };
     const name = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
+    let saved: FusePublicationBackup | undefined;
+    if (backup && expected) {
+      for (let ordinal = 0; ordinal <= 99999; ordinal++) {
+        const backupPath = `${path}~${ordinal || ""}`;
+        checkPath(backupPath, this.limits);
+        const prior = await this.stat(backupPath);
+        if (backup === "number" && prior) continue;
+        if (prior && prior.attr.type !== "file") fail("unsafe non-regular backup destination");
+        if (this.inputVolumes.some(volume => backupPath === volume.path || prior?.ino === volume.stat.ino)) fail("backup would overwrite input archive");
+        if (prior && !prior.attr.revision) fail("backup requires destination revision");
+        saved = { parent: parent.ino, name: new TextEncoder().encode(backupPath.slice(backupPath.lastIndexOf("/") + 1)), expected: prior?.attr.revision ?? null, rename: true, ancestors };
+        break;
+      }
+      if (!saved) fail("backup name limit exceeded");
+    }
+    if ((attributes.uid !== undefined || attributes.gid !== undefined) && !fs.setattr) fail("ownership restoration requires filesystem metadata support");
+    const { uid, gid, ...publicationAttributes } = attributes;
     const settings = { signal, expected: expected?.attr.revision ?? null, ancestors,
-      ...(target === undefined ? { mode: mode & 0o777, atimeNs: BigInt(accessed.getTime()) * 1_000_000n, mtimeNs: BigInt(modified.getTime()) * 1_000_000n } : {}),
+      ...(target === undefined ? publicationAttributes : {}),
+      ...(saved ? { backup: saved } : {}),
       maxBytes: this.limits.maxEntryBytes,
     };
     await this.operation(async () => {
@@ -233,7 +251,15 @@ export class Extraction {
         if (!fs.publishSymlink) fail("extraction requires atomic symlink publication");
         entry = await fs.publishSymlink(parent.ino, name, new TextEncoder().encode(target), settings);
       }
-      await fs.forget(entry.ino, 1);
+      try {
+        if (uid !== undefined || gid !== undefined) {
+          if (!entry.attr.revision) fail("ownership restoration requires published revision");
+          await fs.setattr!(entry.ino, {
+            ...(uid === undefined ? {} : { uid }),
+            ...(gid === undefined ? {} : { gid }),
+          }, undefined, { signal, expected: entry.attr.revision, ancestors });
+        }
+      } finally { await fs.forget(entry.ino, 1); }
     });
   }
 }

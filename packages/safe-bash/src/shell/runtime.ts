@@ -140,6 +140,7 @@ export const defaultLimits: ResolvedShellLimits = {
   maxMemoryBytes: Infinity,
   maxOutputBytes: Infinity,
   maxCommands: Infinity,
+  maxBackgroundJobs: Infinity,
   maxFileSystemOperations: Infinity,
   maxPathComponents: Infinity,
   maxPathnameComponents: Infinity,
@@ -417,6 +418,7 @@ export class Budget {
   declare private _wallClockDeadline: number;
   declare private _pipelineStages: number;
   private pipelineBytes = 0;
+  private backgroundJobs = 0;
   private memoryBytes = 0;
   readonly memoryBudget = { reserve: (bytes: number): (() => void) => {
     if (!Number.isSafeInteger(bytes) || bytes < 0) throw new RangeError("Invalid working-memory reservation");
@@ -640,6 +642,17 @@ export class Budget {
       if (released) return;
       released = true;
       this._pipelineStages -= count;};
+  }
+  reserveBackgroundJob(): () => void {
+    this.signal.throwIfAborted();
+    if (this.backgroundJobs >= this.limits.maxBackgroundJobs) this.fail("maxBackgroundJobs");
+    this.backgroundJobs++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.backgroundJobs--;
+    };
   }
   loop(): void {
     if (this._aborted || (this._hasExternalSignal && this.signal.aborted)) this.signal.throwIfAborted();
@@ -4510,6 +4523,7 @@ export class Runtime {
       || options.stdin !== "inherit" && options.stdin !== "async-default") throw new TypeError("Invalid shell child preparation");
     const signal = AbortSignal.any([this.commandSignal, options.signal, this.budget.executionCleanup.controller.signal]);
     signal.throwIfAborted();
+    const release = this.budget.reserveBackgroundJob();
     const scope = new InvocationScope(signal);
     const references = new PipeDescriptorFrame(scope);
     const descriptors = new PreparedDescriptorFrame(references, this.budget);
@@ -4523,11 +4537,14 @@ export class Runtime {
     const close = (): Promise<void> => {
       closed = true;
       return closing ??= Promise.resolve().then(async () => {
-        await acquisition;
-        await execution?.catch(() => undefined);
-        await scope.close();
-        if (child) stateMonitor(child)?.closeValues();
-        throwCleanupFailures(scope.failures);});};
+        try {
+          await acquisition;
+          await execution?.catch(() => undefined);
+          await scope.close();
+          if (child) stateMonitor(child)?.closeValues();
+          throwCleanupFailures(scope.failures);
+        } finally { release(); }
+      });};
     try {
       options.registerCleanup(close);
       if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");

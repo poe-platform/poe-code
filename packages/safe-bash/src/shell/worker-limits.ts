@@ -43,6 +43,7 @@ export const cloudflareWorkerLimits: Readonly<Required<ShellLimits>> = Object.fr
   maxInputBytes: 4 * 1024 * 1024,
   maxOutputBytes: 4 * 1024 * 1024,
   maxCommands: 1_000,
+  maxBackgroundJobs: Infinity,
   maxFileSystemOperations: 10_000,
   maxPathComponents: 64,
   maxPathnameComponents: 64,

@@ -57,6 +57,9 @@ export interface ShellLimits {
   readonly maxMemoryBytes?: number;
   readonly maxOutputBytes?: number;
   readonly maxCommands?: number;
+  /** Maximum concurrent background jobs per execution, including nested scopes and cleanup.
+   * Completed jobs retain wait statuses without occupying slots. Zero rejects all launches. */
+  readonly maxBackgroundJobs?: number;
   readonly maxFileSystemOperations?: number;
   /** Maximum PATH search directories consulted per lookup; direct paths do not consume this quota. */
   readonly maxPathComponents?: number;

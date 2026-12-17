@@ -133,6 +133,8 @@ try {
 
 Calls in a session run in submission order. A shell created with `backgroundJobs: true` lets session turns return while jobs continue; use `jobs`, `wait`, and `kill` to manage them. Redirect background output to files or supply persistent sinks. Disposing a session cancels and cleans up its owned jobs.
 
+To allow at most four concurrent background jobs per execution, use `new Shell({ fs, backgroundJobs: true, limits: { maxBackgroundJobs: 4 } })`. Nested scopes share the allowance; each session turn has its own. Excess launches reject with `ShellLimitError` before the refused job's expansions, redirects, or commands run. Jobs occupy slots through cleanup, including cancellation; completed jobs retain their `wait` statuses without occupying slots. Omission is unlimited, and zero rejects all background launches. Ordinary `shell.exec()` awaits its background jobs, including disowned jobs, before returning.
+
 ## Supply storage and capabilities
 
 [SafeFS](../safe-fs/README.md) provides memory, real, mounted, overlay, read-only, S3, and WebDAV storage. Select the backend explicitly. Memory storage retains its payload in RAM; use an external backend for large working files.

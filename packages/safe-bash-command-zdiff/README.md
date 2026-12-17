@@ -29,6 +29,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Underlying diff options are accepted. `maxDecodedBytes` bounds cumulative decoded bytes and sources remain unchanged.
+Underlying diff options are accepted. `--help` and `--version` (including `--h` and `--v` prefixes) display zdiff information without reading inputs. `maxDecodedBytes` bounds cumulative decoded bytes and sources remain unchanged.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

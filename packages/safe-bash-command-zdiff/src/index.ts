@@ -1,5 +1,5 @@
 import { commandRuntimeIdentity, getCommandArguments, withInputByteBudget, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
-import { define, pathOf, UsageError } from "safe-bash-io-engine/internal";
+import { define, output, pathOf, UsageError } from "safe-bash-io-engine/internal";
 import { type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
 import { createDiffCommand } from "safe-bash-command-diff";
 import { decodedContext } from "safe-bash-compression-engine/decoded-input";
@@ -12,7 +12,18 @@ export type ZdiffCommandsOptions = GzipHelperOptions;
 export function createZdiffCommand(options: ZdiffCommandsOptions = {}): CommandDefinition {
   const utility = createDiffCommand();
   const command = define("zdiff", async context => {
-    if (context.args.includes("--help") || context.args.includes("--version")) return utility.execute(context);
+    // GNU zdiff handles information before diff, except after -- or a short option needing a value.
+    for (let index = 0; index < context.args.length; index++) {
+      const arg = context.args[index]!;
+      if (arg === "--") break;
+      if (["-C", "-D", "-F", "-I", "-S", "-U", "-W", "-X", "-x"].includes(arg)) { index++; continue; }
+      if (arg.startsWith("--h") || arg.startsWith("--v")) {
+        await output(context, arg.startsWith("--h")
+          ? "Usage: zdiff [OPTION]... FILE1 [FILE2]\nCompare gzip or plain files using diff options.\nWith one compressed FILE1, compare it with the raw file obtained by removing its suffix.\n\n  --help     display this help and exit\n  --version  display implementation information and exit\n"
+          : "zdiff (safe-bash)\n");
+        return { exitCode: 0 };
+      }
+    }
     const files = flags(context.args, true).files;
     if (files.length === 1) {
       const file = files[0]!;

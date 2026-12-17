@@ -117,11 +117,11 @@ for (const rejection of [false, true]) test(`dense permutation yields for cancel
   const random = new RandomIntegers(ctx, "/entropy");
   await random.open();
   const reason = new Error("cancel dense permutation");
-  const timer = setTimeout(() => controller.abort(reason), 0);
+  const timer = setImmediate(() => controller.abort(reason));
   try {
     await assert.rejects(random.fillDense(new Uint32Array(rejection ? 10 : 10000), rejection ? 10 : 10000), error => error === reason);
   } finally {
-    clearTimeout(timer);
+    clearImmediate(timer);
     await random.close();
   }
 });

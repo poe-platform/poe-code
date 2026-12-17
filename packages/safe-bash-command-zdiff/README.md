@@ -1,8 +1,8 @@
 # zdiff
 
-Review what changed in an archived text file without unpacking both versions first. `zdiff` decodes gzip inputs as needed and produces line differences, making archived configuration or log comparisons a single step.
+Review what changed in an archived text file without unpacking both versions first. `zdiff` decodes gzip inputs as needed and produces line differences, making archived configuration or log comparisons a single step. With two operands, only recognized compressed filenames and standard input are decoded; other files are compared as raw bytes, even if they contain gzip data. Names containing `.gz` or `-gz`, or ending in `.z`, `-z`, `.Z`, `-Z`, `.tgz`, or `.taz`, are recognized.
 
-Mix compressed and plain inputs when one version has already been extracted.
+Mix compressed and plain inputs when one version has already been extracted. With one operand, compare the archive against the file with its suffix removed: `zdiff settings.gz` compares decoded `settings.gz` with raw `settings`. The suffixes `.gz`, `-gz`, `.z`, `-z`, `.Z`, `-Z`, `.tgz`, and `.taz` are recognized; single-file mode requires valid gzip data.
 
 ```mermaid
 flowchart LR

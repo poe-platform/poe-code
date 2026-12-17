@@ -3,7 +3,7 @@ import type { XmlElement } from "@poe-code/safe-fs/core";
 import type { CommandDefinition } from "safe-bash-contracts";
 import { resolveXmlQueryLimits, type XmlCommandsOptions } from "safe-bash-xml-engine/limits";
 import { parseXmlSteps, XmlLimitError } from "@poe-code/safe-fs/core";
-import { getCommandArguments, type CommandContext } from "safe-bash-contracts";
+import { createCommandArguments, getCommandArguments, type CommandContext } from "safe-bash-contracts";
 import { readXmlChunks } from "safe-bash-xml-engine/io";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { shellValueByteLength } from "safe-bash-contracts/value";
@@ -15,6 +15,8 @@ import { executeJq } from "safe-bash-command-jq/jq";
 import { JqError, resolveJqLimits } from "safe-bash-query-engine/limits";
 import { storedXmlToJson } from "safe-bash-xml-engine/json";
 import { StoredXmlDocument } from "safe-bash-xml-engine/stored-document";
+import { xqOptions } from "./options.js";
+import { xmlOutput } from "./xml-output.js";
 const runtime = { yieldTurn, pathOf, interruptible, writeDiagnostic };
 async function executeXq(
   context: CommandContext,
@@ -40,6 +42,7 @@ async function executeXq(
         throw new XmlQueryError("filters and filenames require lossless UTF-8", 2);
       await budget.tick(decoded.length);
     }
+    const options = xqOptions(carrier.args);
     const jqLimits = resolveJqLimits({
       maxOutputBytes: limits.maxOutputBytes,
       maxSourceBytes: limits.maxSourceBytes,
@@ -56,7 +59,7 @@ async function executeXq(
     }
     // Only XML conversion errors are translated; jq owns its sink failures.
     queryStarted = true;
-    const result = await executeJq(context, jqLimits, async (bytes) => {
+    const query = (context: CommandContext) => executeJq(context, jqLimits, async (bytes) => {
       try {
         if (active) await active.close();
         const source = readXmlChunks({ ...context, stdin: bytes }, undefined, budget, runtime);
@@ -73,6 +76,23 @@ async function executeXq(
         })();
       } catch (error) { return conversionError(error); }
     });
+    let result: { exitCode: number };
+    if (options.inPlace) {
+      const files = new Set(options.files);
+      const args = options.jq.filter((_, index) => !files.has(index));
+      result = { exitCode: 0 };
+      for (const index of options.files) {
+        const file = options.jq[index]!;
+        const argumentValues = createCommandArguments([...args, file]);
+        const current = { ...context, args: argumentValues.args, argumentValues };
+        result = await xmlOutput(current, budget, options.root, file, query);
+        if (result.exitCode !== 0) break;
+      }
+    } else {
+      const argumentValues = createCommandArguments(options.jq);
+      const current = { ...context, args: argumentValues.args, argumentValues };
+      result = options.xml ? await xmlOutput(current, budget, options.root, undefined, query) : await query(current);
+    }
     completed = true;
     return result;
   } catch (error) {

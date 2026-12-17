@@ -2,7 +2,7 @@
 
 Reuse jq-style data selection when an input arrives as XML. `xq` maps elements, attributes, and text into JSON-shaped values, so a pipeline can pick out the fields it needs without a separate XML-processing script.
 
-Use raw output for a single text value or JSON for a structured handoff to another command.
+Use raw output for a single text value, JSON for a structured handoff, or XML to save filtered documents.
 
 ```mermaid
 flowchart LR
@@ -15,6 +15,9 @@ flowchart LR
 | Select the root value | `xq '.root' document.xml`         |
 | Read raw text         | `xq -r '.root.name' document.xml` |
 | Emit compact JSON     | `xq -c '.' document.xml`          |
+| Write XML             | `xq -x '.' document.xml`          |
+| Wrap a selected value | `xq -x --xml-root=result '.root.name' document.xml` |
+| Update a file         | `xq -xi '.root.name = "new"' document.xml` |
 
 ## Use in Safe Bash
 
@@ -30,6 +33,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Attributes become `@name` and text becomes `#text`. DTDs and XML output are unsupported. Limits are opt-in; large XML uses caller-backed storage, while query values and individual tokens can still occupy memory.
+Attributes become `@name` and text becomes `#text`. XML output preserves this mapping and repeats elements for arrays; comments and original formatting are not retained. `--xml-root` wraps the result, and `-i` requires XML output and filename arguments. File replacement is atomic: query, conversion, cancellation, and output-limit failures preserve the original file. Concurrent edits are preserved too. DTDs remain unsupported. Limits are opt-in; large XML uses caller-backed storage, while query values and individual tokens can still occupy memory.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

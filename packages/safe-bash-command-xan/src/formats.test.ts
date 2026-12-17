@@ -119,7 +119,7 @@ test('conversion cancellation preserves the caller reason and borrowed stdin own
     try { yield encoder.encode('[{"a":1}'); controller.abort(reason); yield encoder.encode(']'); }
     finally { closed = true; }
   })();
-  await assert.rejects(createXanCommand().execute({
+  await assert.rejects(async () => createXanCommand().execute({
     command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {},
     fs: createMemoryFuseFileSystem(), signal: controller.signal,
     stdin,

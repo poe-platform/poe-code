@@ -14,6 +14,9 @@ flowchart LR
 | ----------------------- | --------------------------- |
 | Inspect a presentation  | `pptx inspect slides.pptx`  |
 | Read slide text         | `pptx text get slides.pptx` |
+| Edit a comment          | `pptx comments set slides.pptx --slide 1 --id ID --text "Reviewed" --in-place` |
+| Replace an equation     | `pptx equations set slides.pptx --slide 1 --shape Formula --file formula.xml --in-place` |
+| Remove an equation      | `pptx equations remove slides.pptx --slide 1 --shape Formula --in-place` |
 | Validate a presentation | `pptx validate slides.pptx` |
 | Create from a template | `pptx create --template design.potx --output deck.pptx` |
 
@@ -32,6 +35,8 @@ console.log(result.stdout);
 ## Behavior and limits
 
 The built-in engine owns document operations; an optional `engine` binding can replace it. `limits.maxArgumentBytes` bounds argument admission. Large documents need caller-backed scratch storage; some operations still use buffered document models.
+
+Modern threads and replies can be edited by ID or selector. Adding a comment to a slide with modern comments reuses an existing author identity. Equation set/remove requires exactly one equation in the selected shape; set accepts the same bounded OMML as add and rejects nonempty cached fallbacks. Remove deletes the equation and its fallback.
 
 Useful operation groups include slide text, frames, runs and paragraphs; speaker notes; properties, tags and settings; sections and shows; objects and fonts; XML parts; and package extraction. Semantic validation does not claim XML Schema validation. Extraction can require an explicit partial-output policy when the host cannot publish a complete transaction.
 

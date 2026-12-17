@@ -517,7 +517,7 @@ interface Arguments {
     | "sanitize"
     | `links.${"list" | "get" | "add" | "set" | "remove"}`
     | "batch"
-    | `equations.${"list" | "get" | "add"}`
+    | `equations.${"list" | "get" | "add" | "set" | "remove"}`
     | "objects.add"
     | "objects.list"
     | "objects.extract"
@@ -4649,7 +4649,7 @@ async function executeRequest(
           },
           comments: {
             supported: true, level: "edit", operations: Object.keys(commentSchemas),
-            subset: "Legacy slide comments with explicit authors, timestamps and positions; modern annotations are preserved."
+            subset: "Legacy and modern slide comments with explicit authors, timestamps and positions. Modern threads and replies support targeted edits; new modern comments reuse existing author identities. Reactions and opaque extensions are retained."
           },
           notes: {
             supported: true, level: "edit", operations: Object.keys(noteSchemas),
@@ -4803,7 +4803,7 @@ async function executeRequest(
           equations: {
             level: "edit",
             operations: Object.keys(equationSchemas),
-            subset: "F41: inspect and extract OMML; insert one validated caller-authored equation into a selected text body. Existing equations and fallbacks remain preserved. Set/remove, rendering and evaluation are unavailable."
+            subset: "F41: inspect and extract OMML; add, replace or remove one equation in a selected text body. Authored math is validated; ambiguous selections and replacement with cached fallbacks reject. Removal deletes the equation and its fallback. No rendering or evaluation."
           },
           objects: {
             level: "edit",

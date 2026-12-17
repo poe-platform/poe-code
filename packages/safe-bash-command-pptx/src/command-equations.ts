@@ -30,9 +30,9 @@ export function validateEquationCommand(args: EquationArguments, positionals: re
   if (args.scope !== undefined && args.scope !== "slides") usage("Equations support slides scope.");
   if (args.token && ["--slide", "--shape", "--scope"].some(flag => seen.has(flag))) usage("Opaque and simple selectors cannot be combined.");
   if (args.shape !== undefined && args.slide === undefined) usage("Shape selection requires a slide.");
-  if (args.operation !== "equations.add") return;
-  if (!args.file) usage("Equation insertion requires --file.");
-  if (!args.token && !args.shape) usage("Equation insertion requires a shape selector.");
+  if (["equations.list", "equations.get"].includes(args.operation)) return;
+  if (args.operation !== "equations.remove" && !args.file) usage("Equation add/set requires --file.");
+  if (!args.token && !args.shape) usage("Equation mutation requires a shape selector.");
   if (args.input === "-" && args.file === "-") usage("Only one input may consume stdin.");
   if (args.inPlace && args.input === "-") usage("Stdin cannot be edited in place.");
   if (args.inPlace && args.output) usage("Output and in-place cannot be combined.");
@@ -52,7 +52,7 @@ export async function executeEquationCommand(args: EquationArguments, request: P
     ...(args.token ? { select: { token: args.token } } : args.slide === undefined ? {} : { select: { kind: "slide" as const, position: { coordinateSystem: "one-based" as const, value: args.slide } } }),
     ...(args.shape === undefined ? {} : { shape: args.shape })
   };
-  if (args.operation !== "equations.add") {
+  if (["equations.list", "equations.get"].includes(args.operation)) {
     const equations = await readEquations(bytes, selection, context);
     if (args.operation === "equations.get" && equations.length !== 1) throw new SelectionError(equations.length ? "ambiguous-selection" : "missing-selection");
     return {
@@ -60,15 +60,18 @@ export async function executeEquationCommand(args: EquationArguments, request: P
       human: equations.map(equation => equation.omml).join("\n") + (equations.length ? "\n" : "")
     };
   }
-  const file = await request.readInput(args.file!, Math.min(context.limits.maxBytes, context.xmlLimits.maxBytes));
-  const mutation = await mutateEquations(bytes, "add", { ...selection, file }, context);
+  const mutation = args.operation === "equations.remove"
+    ? await mutateEquations(bytes, "remove", selection, context)
+    : await mutateEquations(bytes, args.operation === "equations.set" ? "set" : "add", {
+      ...selection, file: await request.readInput(args.file!, Math.min(context.limits.maxBytes, context.xmlLimits.maxBytes))
+    }, context);
   const dryRun = args.dryRun ?? false;
   const destination = args.inPlace ? args.input! : args.output;
   if (destination && destination !== "-" && !request.publishOutput) throw Object.assign(new Error("Output publication capability is unavailable."), { code: "publication-unsupported" });
   return {
     result: { version: 1, operation: args.operation, ok: true, data: { dryRun }, affected: mutation.affected, warnings: [], errors: [], locations: mutation.locations },
-    human: `${dryRun ? "Validated" : "Inserted"} ${mutation.affected} equation(s)\n`,
+    human: `${dryRun ? "Validated" : args.operation === "equations.remove" ? "Removed" : args.operation === "equations.set" ? "Updated" : "Inserted"} ${mutation.affected} equation(s)\n`,
     ...(destination === "-" && !dryRun ? { binary: mutation.bytes } : {}),
-    ...(destination && destination !== "-" ? { publication: { inputPath: args.input!, protectedInputPaths: [args.file!], outputPath: destination, bytes: mutation.bytes, originalBytes: bytes, inPlace: args.inPlace ?? false, force: args.force ?? false, dryRun } } : {})
+    ...(destination && destination !== "-" ? { publication: { inputPath: args.input!, protectedInputPaths: args.file ? [args.file] : [], outputPath: destination, bytes: mutation.bytes, originalBytes: bytes, inPlace: args.inPlace ?? false, force: args.force ?? false, dryRun } } : {})
   };
 }

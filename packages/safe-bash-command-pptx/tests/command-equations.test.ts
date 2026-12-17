@@ -49,6 +49,8 @@ it("rejects missing inputs and incompatible options before reading", async () =>
     ["list", "/deck.pptx", "--file", "/formula.xml"],
     ["add", "/deck.pptx", "--shape", "Formula", "--file", "/formula.xml", "--in-place", "--output", "/out.pptx"],
     ["list", "/deck.pptx", "--scope", "notes"],
+    ["set", "/deck.pptx", "--slide", "1", "--shape", "Formula", "--in-place"],
+    ["remove", "/deck.pptx", "--slide", "1", "--shape", "Formula", "--file", "/formula.xml", "--in-place"],
     ["add", "-", "--shape", "Formula", "--file", "-", "--dry-run"]
   ]) expect((await f.run(["equations", ...argv, "--json"])).exitCode).toBe(2);
   expect(f.readInput).not.toHaveBeenCalled();
@@ -90,9 +92,9 @@ it("reports empty lists, missing singular reads and explicit capability boundari
   const get = await f.run(["equations", "get", "/deck.pptx", "--json"]);
   expect(get.exitCode).toBe(1);
   const capabilities = await f.run(["capabilities", "--json"]);
-  expect(JSON.parse(capabilities.text).data.features.equations.operations).toEqual(["equations.list", "equations.get", "equations.add"]);
+  expect(JSON.parse(capabilities.text).data.features.equations.operations).toEqual(["equations.list", "equations.get", "equations.add", "equations.set", "equations.remove"]);
   const help = await f.run(["equations", "add", "--help"]);
-  expect(help.text).toContain("No rendering, evaluation, set or remove");
+  expect(help.text).toContain("No rendering or evaluation");
 });
 it("shape tokens select bounded inventories and singular reads reject multiple equations", async () => {
   const f = await fixture();
@@ -129,4 +131,31 @@ it("schema and argument admission agree about insertion selectors and publicatio
   }
   expect(f.readInput).not.toHaveBeenCalled();
   expect((await f.run(["equations", "list", "/deck.pptx", "--limit", "maxBytes=999999"])).exitCode).toBe(0);
+});
+
+it("replaces and removes a single equation while retaining neighboring text", async () => {
+  const f = await fixture();
+  const selected = ["--slide", "1", "--shape", "Formula"];
+  expect((await f.run(["equations", "add", "/deck.pptx", ...selected, "--file", "/formula.xml", "--in-place", "--json"])).exitCode).toBe(0);
+  f.volume.writeFileSync("/formula.xml", math.replace("λ + 4", "x²"));
+  const set = await f.run(["equations", "set", "/deck.pptx", ...selected, "--file", "/formula.xml", "--in-place", "--json"]);
+  expect(set.exitCode, set.text + set.error).toBe(0);
+  expect(JSON.parse(set.text)).toMatchObject({ operation: "equations.set", affected: 1 });
+  const get = await f.run(["equations", "get", "/deck.pptx", ...selected, "--json"]);
+  expect(JSON.parse(get.text).data.equations).toMatchObject([{ text: "x²" }]);
+  const remove = await f.run(["equations", "remove", "/deck.pptx", ...selected, "--in-place", "--json"]);
+  expect(remove.exitCode, remove.text + remove.error).toBe(0);
+  expect(JSON.parse(remove.text)).toMatchObject({ operation: "equations.remove", affected: 1 });
+  for (const [action, response] of [["set", set], ["remove", remove]] as const) {
+    const schema = await f.run(["schema", "equations", action, "--json"]);
+    const descriptor = JSON.parse(schema.text).data.operations[`equations.${action}`];
+    expect(compileJsonSchema(descriptor.result).validate(JSON.parse(response.text)).ok).toBe(true);
+    expect(compileJsonSchema(descriptor.options).validate({ slide: 1, shape: "Formula", inPlace: true,
+      ...(action === "set" ? { file: "/formula.xml" } : {}) }).ok).toBe(true);
+  }
+  expect(f.publishOutput.mock.calls.at(-1)![0].protectedInputPaths).toEqual([]);
+  const list = await f.run(["equations", "list", "/deck.pptx", "--json"]);
+  expect(JSON.parse(list.text).data.equations).toEqual([]);
+  const text = await f.run(["text", "get", "/deck.pptx", ...selected, "--json"]);
+  expect(text.text).toContain("Before");
 });

@@ -98,7 +98,8 @@ export const commentsUsage =
   "Usage: pptx comments list|get|add|set|remove INPUT [selection]\n" +
   "Selection: --slide N [--id ID] or --select TOKEN, never combined.\n" +
   "Add accepts a slide selector and assigns a new comment ID; --id is not accepted.\n" +
-  "Modern threads, replies, identities and reactions are read-only; unknown extensions remain opaque.\n" +
+  "Modern threads and replies support set/remove. Add reuses an existing modern author.\n" +
+  "Identities, reactions and unknown extensions are retained.\n" +
   "Legacy comments use explicit --author TEXT --timestamp UTC --text TEXT for add.\n" +
   "Set accepts --text, --author, --timestamp, --left LENGTH and --top LENGTH.\n" +
   "Optional --author-id ID and --initials TEXT distinguish authors sharing a display name.\n" +

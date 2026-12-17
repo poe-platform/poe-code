@@ -1,6 +1,6 @@
 import { Volume } from "memfs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createPptxCommandEngine } from "../src/command-engine.js";
+import { createPptxCommandEngine, type PptxPublicationRequest } from "../src/command-engine.js";
 import { mutateComments, readComments } from "safe-bash-presentation-engine/comments";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
 import { importSlides } from "safe-bash-presentation-engine/slide-import";
@@ -263,4 +263,33 @@ describe("coexisting review format safety", () => {
       expect(input).toEqual(original);
     }
   );
+});
+
+it("edits and adds modern comments through the command while retaining legacy comments", async () => {
+  const fs = Volume.fromJSON({});
+  fs.writeFileSync("/deck.pptx", await fixture());
+  const engine = createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 1000000 });
+  const publishOutput = vi.fn(async (p: PptxPublicationRequest) => { fs.writeFileSync(p.outputPath, p.bytes); });
+  const run = async (args: string[]) => {
+    const result = await engine.execute({ args: [...args, "--json"].map(encode), signal: new AbortController().signal,
+      readInput: async path => new Uint8Array(fs.readFileSync(path) as Buffer), publishOutput });
+    return { ...result, envelope: JSON.parse(new TextDecoder().decode(result.stdout)) };
+  };
+  const edited = await run(["comments", "set", "/deck.pptx", "--slide", "1", "--id", "thread-a", "--text", "Reviewed", "--in-place"]);
+  expect(edited.exitCode, JSON.stringify(edited.envelope)).toBe(0);
+  expect(edited.envelope).toMatchObject({ operation: "comments.set", affected: 1 });
+  const added = await run(["comments", "add", "/deck.pptx", "--slide", "1", "--author", "Casey", "--author-id", "person-a", "--timestamp", "2031-01-03T00:00:00Z", "--text", "New review", "--in-place"]);
+  expect(added.exitCode, JSON.stringify(added.envelope)).toBe(0);
+  const listed = await run(["comments", "list", "/deck.pptx"]);
+  expect(listed.envelope.data.comments).toMatchObject([
+    { text: "Legacy review" }, { format: "modern", id: "thread-a", text: "Reviewed" },
+    { format: "modern", authorId: "person-a", text: "New review" }
+  ]);
+  const count = publishOutput.mock.calls.length;
+  const rejected = await run(["comments", "set", "/deck.pptx", "--slide", "1", "--text", "Ambiguous", "--in-place"]);
+  expect(rejected.envelope.errors[0].code).toBe("ambiguous-selection");
+  expect(publishOutput).toHaveBeenCalledTimes(count);
+  const removed = await run(["comments", "remove", "/deck.pptx", "--slide", "1", "--id", "thread-a", "--in-place"]);
+  expect(removed.exitCode, JSON.stringify(removed.envelope)).toBe(0);
+  expect((await run(["comments", "list", "/deck.pptx"])).envelope.data.comments.map((row: { text: string }) => row.text)).toEqual(["Legacy review", "New review"]);
 });

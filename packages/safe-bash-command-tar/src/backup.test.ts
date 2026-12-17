@@ -1,0 +1,321 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { gunzipSync } from "node:zlib";
+import reference from "./fixtures/backup-reference.json" with { type: "json" };
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { linkFusePath, symlinkFusePath, mkdirFusePath, readFuseFile, removeFusePath, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createCommandArguments, toByteSource, type FuseFileSystem } from "safe-bash-contracts";
+import { createTarCommand, type TarLimits } from "./index.js";
+
+async function run(fs: FuseFileSystem, args: string[], limits: Partial<TarLimits> = {}) {
+  const values = createCommandArguments(args);
+  const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+  const result = await createTarCommand({ limits }).execute({
+    command: "tar", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+    signal: new AbortController().signal, stdin: toByteSource(""),
+    stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
+    stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
+  });
+  return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
+}
+
+// GNU tar 1.35: --newer-mtime includes a strictly newer file while still
+// traversing older directories; --keep-newer-files also keeps equal mtimes.
+test("date selection traverses old directories and excludes equal modification times", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/tree");
+    for (const [name, time] of [["old", 99n], ["equal", 100n], ["new", 101n]] as const) {
+      await writeFuseFile(fs, `/tree/${name}`, Buffer.from(name));
+      await setattrFusePath(fs, `/tree/${name}`, { mtimeNs: time * 1_000_000_000n });
+    }
+    await setattrFusePath(fs, "/tree", { mtimeNs: 1n });
+    assert.equal((await run(fs, ["cf", "archive", "--newer-mtime=@100", "--sort=name", "tree"])).exitCode, 0);
+    assert.equal((await run(fs, ["tf", "archive"])).stdout, "tree/\ntree/new\n");
+    assert.equal((await run(fs, ["cf", "ordinary", "--sort=name", "tree"])).exitCode, 0);
+    assert.equal((await run(fs, ["tf", "ordinary"])).stdout, "tree/\ntree/equal\ntree/new\ntree/old\n");
+  } finally { await fs.destroy(); }
+});
+
+test("keep-newer skips newer and equal files, and backup preserves the replaced contents", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/f", Buffer.from("archive"));
+    await setattrFusePath(fs, "/f", { mtimeNs: 100_000_000_000n });
+    assert.equal((await run(fs, ["cf", "archive", "f"])).exitCode, 0);
+    for (const time of [100n, 101n]) {
+      await writeFuseFile(fs, "/f", Buffer.from("keep"));
+      await setattrFusePath(fs, "/f", { mtimeNs: time * 1_000_000_000n });
+      const result = await run(fs, ["xf", "archive", "--keep-newer-files"]);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/f")).toString(), "keep");
+    }
+    await setattrFusePath(fs, "/f", { mtimeNs: 99_000_000_000n });
+    const result = await run(fs, ["xf", "archive", "--keep-newer-files", "--backup=numbered"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/f")).toString(), "archive");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/f.~1~")).toString(), "keep");
+    assert.equal((await run(fs, ["xf", "archive", "--backup=numbered"])).exitCode, 0);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/f.~2~")).toString(), "archive");
+  } finally { await fs.destroy(); }
+});
+
+test("verify reads back a newly published archive and rejects corruption", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/f", Buffer.from("payload"));
+    const good = await run(fs, ["cWf", "archive", "f"]);
+    assert.equal(good.exitCode, 0, good.stderr);
+    const publish = fs.publish!.bind(fs);
+    fs.publish = async (...args) => {
+      const result = await publish(...args);
+      if (new TextDecoder().decode(args[1]) === "corrupt") await writeFuseFile(fs, "/corrupt", Buffer.from("bad"));
+      return result;
+    };
+    const bad = await run(fs, ["cf", "corrupt", "--verify", "f"]);
+    assert.equal(bad.exitCode, 2);
+    assert.match(bad.stderr, /truncated|checksum/);
+  } finally { await fs.destroy(); }
+});
+
+test("sparse creation omits zero blocks and round trips with a neighboring file", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const content = Buffer.alloc(65536); content[0] = 65; content[32768] = 66;
+    await writeFuseFile(fs, "/sparse", content);
+    await writeFuseFile(fs, "/regular", Buffer.from("neighbor"));
+    const created = await run(fs, ["cSf", "archive", "sparse", "regular"]);
+    assert.equal(created.exitCode, 0, created.stderr);
+    assert.ok((await readFuseFile(fs, "/archive")).length < content.length / 2);
+    await mkdirFusePath(fs, "/dest");
+    const extracted = await run(fs, ["xf", "archive", "-C", "dest"]);
+    assert.equal(extracted.exitCode, 0, extracted.stderr);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/dest/sparse")), content);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/dest/regular")).toString(), "neighbor");
+    assert.equal((await run(fs, ["cSf", "limited", "sparse"], { maxEntryBytes: 65535 })).exitCode, 2);
+  } finally { await fs.destroy(); }
+});
+
+test("one-filesystem includes a mount directory but does not traverse its children", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/tree/mount", { recursive: true });
+    await writeFuseFile(fs, "/tree/local", Buffer.from("local"));
+    await writeFuseFile(fs, "/tree/mount/foreign", Buffer.from("foreign"));
+    const lookup = fs.lookup.bind(fs);
+    const domain = {};
+    fs.lookup = async (...args) => {
+      const entry = await lookup(...args);
+      return { ...entry, attr: { ...entry.attr, identityDomain: domain, dev: new TextDecoder().decode(args[1]) === "mount" || new TextDecoder().decode(args[1]) === "foreign" ? 2n : 1n } };
+    };
+    const result = await run(fs, ["cf", "archive", "--one-file-system", "--sort=name", "tree"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal((await run(fs, ["tf", "archive"])).stdout, "tree/\ntree/local\ntree/mount/\n");
+    assert.equal((await run(fs, ["cf", "explicit", "--one-file-system", "tree/mount"])).exitCode, 0);
+    assert.match((await run(fs, ["tf", "explicit"])).stdout, /foreign/);
+  } finally { await fs.destroy(); }
+});
+
+test("listed incremental snapshots omit unchanged files and restore deletions only when requested", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/tree");
+    await writeFuseFile(fs, "/tree/keep", Buffer.from("keep"));
+    await writeFuseFile(fs, "/tree/remove", Buffer.from("remove"));
+    const full = await run(fs, ["cf", "full", "-g", "snapshot", "--sort=name", "tree"]);
+    assert.equal(full.exitCode, 0, full.stderr);
+    await mkdirFusePath(fs, "/dest");
+    assert.equal((await run(fs, ["xf", "full", "-C", "dest", "-g", "snapshot"])).exitCode, 0);
+    await removeFusePath(fs, "/tree/remove");
+    await writeFuseFile(fs, "/tree/new", Buffer.from("new"));
+    const delta = await run(fs, ["cf", "delta", "--listed-incremental=snapshot", "--sort=name", "tree"]);
+    assert.equal(delta.exitCode, 0, delta.stderr);
+    assert.equal((await run(fs, ["tf", "delta"])).stdout, "tree/\ntree/new\n");
+    const restored = await run(fs, ["xf", "delta", "-C", "dest", "-G"]);
+    assert.equal(restored.exitCode, 0, restored.stderr);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/dest/tree/keep")).toString(), "keep");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/dest/tree/new")).toString(), "new");
+    await assert.rejects(readFuseFile(fs, "/dest/tree/remove"), { code: "ENOENT" });
+  } finally { await fs.destroy(); }
+});
+
+test("multivolume archives continue a file across explicitly named volumes", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/big", Buffer.alloc(4000, 65));
+    const volumes = ["-f", "v1", "-f", "v2", "-f", "v3", "-f", "v4"];
+    const created = await run(fs, ["-cM", "-L", "2", "-b", "1", ...volumes, "big"]);
+    assert.equal(created.exitCode, 0, created.stderr);
+    const restored = await run(fs, ["-xOM", ...volumes]);
+    assert.equal(restored.exitCode, 0, restored.stderr);
+    assert.equal(restored.stdout, "A".repeat(4000));
+    assert.equal((await run(fs, ["-tM", ...volumes])).stdout, "big\n");
+    const missing = await run(fs, ["-tM", "-f", "v1"]);
+    assert.equal(missing.exitCode, 2);
+    assert.match(missing.stderr, /volume|truncated/);
+  } finally { await fs.destroy(); }
+});
+
+test("verify resolves -C sources and transformed names", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/src"); await writeFuseFile(fs, "/src/f", Buffer.from("f"));
+    const result = await run(fs, ["cWf", "archive", "-C", "src", "--transform=s/f/renamed/", "f"]);
+    assert.equal(result.exitCode, 0, result.stderr + result.stdout);
+  } finally { await fs.destroy(); }
+});
+
+test("a failed incremental creation leaves the snapshot unchanged", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/tree"); await writeFuseFile(fs, "/tree/f", Buffer.from("f"));
+    assert.equal((await run(fs, ["cf", "full", "-g", "snapshot", "tree"])).exitCode, 0);
+    const snapshot = await readFuseFile(fs, "/snapshot");
+    const failed = await run(fs, ["cf", "delta", "-g", "snapshot", "tree", "missing"]);
+    assert.equal(failed.exitCode, 2);
+    assert.deepEqual(await readFuseFile(fs, "/snapshot"), snapshot);
+    const same = await run(fs, ["cf", "snapshot", "-g", "snapshot", "tree"]);
+    assert.equal(same.exitCode, 2);
+    assert.deepEqual(await readFuseFile(fs, "/snapshot"), snapshot);
+  } finally { await fs.destroy(); }
+});
+
+test("incremental deletion stays inside the restore root and honors excludes", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/tree"); await writeFuseFile(fs, "/tree/f", Buffer.from("f"));
+    assert.equal((await run(fs, ["cGf", "archive", "tree"])).exitCode, 0);
+    await mkdirFusePath(fs, "/dest/tree/stale", { recursive: true });
+    await writeFuseFile(fs, "/dest/tree/stale/nested", Buffer.from("delete"));
+    await writeFuseFile(fs, "/dest/tree/protected", Buffer.from("keep"));
+    await mkdirFusePath(fs, "/outside"); await writeFuseFile(fs, "/outside/f", Buffer.from("outside"));
+    await symlinkFusePath(fs, "/outside", "/dest/tree/link");
+    const result = await run(fs, ["xGf", "archive", "-C", "dest", "--exclude=tree/protected"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/outside/f")).toString(), "outside");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/dest/tree/protected")).toString(), "keep");
+    await assert.rejects(readFuseFile(fs, "/dest/tree/stale/nested"), { code: "ENOENT" });
+  } finally { await fs.destroy(); }
+});
+
+test("ordinary extraction does not apply incremental deletions", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/tree");
+    assert.equal((await run(fs, ["cGf", "archive", "tree"])).exitCode, 0);
+    await mkdirFusePath(fs, "/dest/tree", { recursive: true }); await writeFuseFile(fs, "/dest/tree/keep", Buffer.from("keep"));
+    assert.equal((await run(fs, ["xf", "archive", "-C", "dest"])).exitCode, 0);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/dest/tree/keep")).toString(), "keep");
+  } finally { await fs.destroy(); }
+});
+
+test("backup keeps an existing output archive and protects source aliases", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/f", Buffer.from("f")); await writeFuseFile(fs, "/archive", Buffer.from("old"));
+    const result = await run(fs, ["cf", "archive", "--backup=simple", "--suffix=.bak", "f"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/archive.bak")).toString(), "old");
+    const collision = await run(fs, ["cf", "archive", "--backup=simple", "--suffix=.bak", "archive.bak"]);
+    assert.equal(collision.exitCode, 2);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/archive.bak")).toString(), "old");
+  } finally { await fs.destroy(); }
+});
+
+test("backup preserves files replaced by hardlinks", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/f", Buffer.from("new")); await linkFusePath(fs, "/f", "/link");
+    assert.equal((await run(fs, ["cf", "archive", "f", "link"])).exitCode, 0);
+    await mkdirFusePath(fs, "/dest"); await writeFuseFile(fs, "/dest/link", Buffer.from("old"));
+    const result = await run(fs, ["xf", "archive", "-C", "dest", "--backup=simple"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/dest/link~")).toString(), "old");
+  } finally { await fs.destroy(); }
+});
+
+test("multivolume reading accepts unused names and protects every input volume", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/big", Buffer.alloc(4000, 65));
+    const names = ["v1", "v2", "v3", "v4", "unused"].flatMap(name => ["-f", name]);
+    assert.equal((await run(fs, ["-cM", "-L2", "-b1", ...names, "big"])).exitCode, 0);
+    const listed = await run(fs, ["-tM", ...names]);
+    assert.equal(listed.exitCode, 0, listed.stderr);
+    assert.equal(listed.stdout, "big\n");
+    const before = await readFuseFile(fs, "/v2");
+    const extracted = await run(fs, ["-xM", ...names, "--transform=s/big/v2/"]);
+    assert.equal(extracted.exitCode, 2);
+    assert.deepEqual(await readFuseFile(fs, "/v2"), before);
+  } finally { await fs.destroy(); }
+});
+
+test("recorded GNU volumes, incremental directory records, and snapshots are accepted", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    for (let index = 0; index < reference.volumes.length; index++) await writeFuseFile(fs, `/v${index}`, gunzipSync(Buffer.from(reference.volumes[index]!, "base64")));
+    const result = await run(fs, ["-xOM", ...reference.volumes.flatMap((_, index) => ["-f", `v${index}`])]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "A".repeat(4000));
+    await writeFuseFile(fs, "/full", gunzipSync(Buffer.from(reference.incremental, "base64")));
+    await mkdirFusePath(fs, "/tree"); await writeFuseFile(fs, "/tree/stale", Buffer.from("stale"));
+    assert.equal((await run(fs, ["xGf", "full"])).exitCode, 0);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/tree/f")).toString(), "hello");
+    await assert.rejects(readFuseFile(fs, "/tree/stale"), { code: "ENOENT" });
+    await writeFuseFile(fs, "/snapshot", Buffer.from(reference.snapshot));
+    const delta = await run(fs, ["cf", "delta", "-g", "snapshot", "tree"]);
+    assert.equal(delta.exitCode, 0, delta.stderr);
+  } finally { await fs.destroy(); }
+});
+
+for (const format of ["pax", "gnu"]) test(`sparse ${format} handles all-zero files and partial final blocks`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/zero", Buffer.alloc(32769));
+    const tail = Buffer.alloc(32769); tail[32768] = 90; await writeFuseFile(fs, "/tail", tail);
+    const created = await run(fs, ["cSf", "archive", `--format=${format}`, "zero", "tail"], { maxArchiveBytes: 8192 });
+    assert.equal(created.exitCode, 0, created.stderr);
+    await mkdirFusePath(fs, "/dest");
+    assert.equal((await run(fs, ["xf", "archive", "-C", "dest"])).exitCode, 0);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/dest/zero")), Buffer.alloc(32769));
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/dest/tail")), tail);
+  } finally { await fs.destroy(); }
+});
+
+test("incremental directory metadata and snapshots obey byte limits", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/tree"); await writeFuseFile(fs, "/tree/file", Buffer.from("f"));
+    const limited = await run(fs, ["cGf", "archive", "tree"], { maxPaxBytes: 4 });
+    assert.equal(limited.exitCode, 2); assert.match(limited.stderr, /incremental directory byte limit/);
+    await assert.rejects(readFuseFile(fs, "/archive"), { code: "ENOENT" });
+    const snapshot = await run(fs, ["cf", "archive", "-g", "snapshot", "tree"], { maxFilesFromBytes: 8 });
+    assert.equal(snapshot.exitCode, 2); assert.match(snapshot.stderr, /snapshot byte limit/);
+    await assert.rejects(readFuseFile(fs, "/snapshot"), { code: "ENOENT" });
+  } finally { await fs.destroy(); }
+});
+
+test("multivolume rejects a mismatched continuation before yielding its payload", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const volumes = reference.volumes.map(value => gunzipSync(Buffer.from(value, "base64")));
+    for (const [index, bytes] of volumes.entries()) await writeFuseFile(fs, `/v${index}`, bytes);
+    await writeFuseFile(fs, "/v1", volumes[2]!);
+    const result = await run(fs, ["-xOM", ...volumes.flatMap((_, index) => ["-f", `v${index}`])]);
+    assert.equal(result.exitCode, 2); assert.match(result.stderr, /continuation does not match/);
+    assert.equal(result.stdout.length, 1536);
+  } finally { await fs.destroy(); }
+});
+
+test("backup also protects archives replaced by append", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/f", Buffer.from("f")); await writeFuseFile(fs, "/g", Buffer.from("g"));
+    assert.equal((await run(fs, ["cf", "archive", "f"])).exitCode, 0);
+    const original = await readFuseFile(fs, "/archive");
+    const result = await run(fs, ["rf", "archive", "--backup=simple", "g"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(await readFuseFile(fs, "/archive~"), original);
+    assert.equal((await run(fs, ["tf", "archive"])).stdout, "f\ng\n");
+  } finally { await fs.destroy(); }
+});

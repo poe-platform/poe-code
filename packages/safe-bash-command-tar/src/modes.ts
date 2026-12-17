@@ -1,8 +1,13 @@
+import { prepareCopyBackup } from "safe-bash-io-engine/commands/copy-backup";
+import { readDirectory } from "safe-bash-io-engine/commands/directory-admission";
+import type { FuseEntry } from "@poe-code/safe-fs/runtime-core";
+import { readVolumes } from "./volumes.js";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { dirname } from "@poe-code/safe-fs/core";
 import { isFsError, resolveFusePath, resolveFuseParent, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { ArchiveMetadataMap } from "safe-bash-io-engine/commands/archive/metadata";
 import { createArchiveScratchFactory } from "safe-bash-io-engine/commands/archive/scratch";
+import type { SourceEntry } from "./manifest-storage.js";
 import { createArchive,manifest } from "./create.js";
 import { readArchive } from "./extract.js";
 import { entryBody } from "./sparse.js";
@@ -13,9 +18,10 @@ import { resolvePath,type ByteSource,type CommandContext } from "safe-bash-contr
 import { encodeBytes,equalBytes } from "safe-bash-io-engine/byte-encoding";
 import { bounded,Budget,display,fail,fileSource,maybeStat,operation,vfsPath } from "safe-bash-io-engine/commands/archive/internal";
 
-export async function compareArchive(context: CommandContext, options: TarOptions, budget: Budget): Promise<number> {
+export async function compareArchive(context: CommandContext, options: TarOptions, budget: Budget, sources?: readonly SourceEntry[]): Promise<number> {
   let different = false;
-  const input = bounded(options.archive === "-" ? context.stdin : fileSource(context, vfsPath(context.cwd, options.archive), budget.limits), budget.limits.maxArchiveBytes, context.signal, budget.limits.chunkSize);
+  const paths = new Map(sources?.map(source => [source.entry.name, source.path]));
+  const input = bounded(options.volumes ? readVolumes(context, options, budget) : options.archive === "-" ? context.stdin : fileSource(context, vfsPath(context.cwd, options.archive), budget.limits), budget.limits.maxArchiveBytes, context.signal, budget.limits.chunkSize);
   const source = options.compression ? compressed(input, true, context.signal, budget.limits, options.compression) : autodetected(input, context.signal, budget.limits);
   await readArchive(context, source, options, budget, { async member(entry, reader, selected, root) {
     const difference = async (message: string) => {
@@ -24,7 +30,7 @@ export async function compareArchive(context: CommandContext, options: TarOption
     };
     if (!selected) { await reader.discard(entry.size); return; }
     if (entry.name.split("/").includes("..")) fail(`unsafe parent component in member: ${display(entry.name)}`);
-    const path = resolvePath(root, entry.name);
+    const path = paths.get(entry.name) ?? resolvePath(root, entry.name);
     const stat = await maybeStat(context, path);
     if (!stat) { await difference("File is missing"); await reader.discard(entry.size); return; }
     if (["3", "4", "6"].includes(entry.type)) { await difference("File type differs"); await reader.discard(entry.size); return; }
@@ -49,7 +55,7 @@ export async function compareArchive(context: CommandContext, options: TarOption
       const source = await resolveFusePath(context.fs, path, { signal: context.signal });
       try {
         let target;
-        try { target = await resolveFusePath(context.fs, resolvePath(root, entry.linkname), { signal: context.signal }); }
+        try { target = await resolveFusePath(context.fs, paths.get(entry.linkname) ?? resolvePath(root, entry.linkname), { signal: context.signal }); }
         catch (error) { if (!(typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT")) throw error; }
         try { if (!target || source.ino !== target.ino) await difference("Not linked to archive target"); }
         finally { await target?.forget(); }
@@ -102,12 +108,14 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
       }
       bytes += part.length;
     };
+    const backupSources: FuseEntry[] = [];
     const times = new ArchiveMetadataMap<number | undefined>(scratch, signal);
     const scan = async (inputPath: string, deleting: boolean) => {
       const expected = await resolveFusePath(fs, inputPath, { signal });
       if (expected.attr.type !== "file" || !expected.attr.revision) fail("concatenation source must be a regular archive with retained revision");
       if (expected.attr.size > BigInt(Number.MAX_SAFE_INTEGER)) fail("archive byte limit exceeded");
       if (inputPath !== path && archive?.ino === expected.ino) fail("cannot concatenate an archive to itself");
+      backupSources.push(expected);
       const fh = await fs.open(expected.ino, { signal });
       try {
         const validate = async () => {
@@ -178,6 +186,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
             }
           }
           changed = true;
+          if (options.backup) backupSources.push({ ino: source.ino, attr: source.stat });
           yield source;
         }
       } };
@@ -208,7 +217,9 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
           yield chunk;
         }
       };
-      const published = await fs.publish(parent.ino, parent.name, source(), { signal, expected: stat?.revision ?? null, maxBytes: budget.limits.maxArchiveBytes, ...(stat?.mode === undefined ? {} : { mode: stat.mode & 0o7777 }) });
+      const backup = options.backup && archive ? await prepareCopyBackup(context, path, archive, options.backup,
+        (ctx, directory) => readDirectory(ctx.fs, directory, { signal, ...(Number.isFinite(budget.limits.maxMembers) ? { maxEntries: budget.limits.maxMembers } : {}) }), backupSources) : undefined;
+      const published = await fs.publish(parent.ino, parent.name, source(), { ...(backup?.options ?? {}), signal, expected: stat?.revision ?? null, maxBytes: budget.limits.maxArchiveBytes, ...(stat?.mode === undefined ? {} : { mode: stat.mode & 0o7777 }) });
       await fs.forget(published.ino, 1);
       if (options.totals) await budget.output(`Total bytes written: ${bytes}\n`, true);
     }

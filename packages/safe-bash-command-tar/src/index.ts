@@ -1,8 +1,12 @@
+import { prepareCopyBackup } from "safe-bash-io-engine/commands/copy-backup";
+import { readDirectory } from "safe-bash-io-engine/commands/directory-admission";
 import { filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
-import { resolveFuseParent, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { resolveFuseParent, resolveFusePath, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { withArchiveInputByteBudget } from "safe-bash-io-engine/commands/archive/internal";
 
+import { readVolumes, writeVolumes } from "./volumes.js";
+import { prepareIncremental } from "./incremental.js";
 import { createArchive,manifest } from "./create.js";
 import { readArchive } from "./extract.js";
 import { compareArchive,mutateArchive } from "./modes.js";
@@ -54,13 +58,15 @@ export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandD
       if (parsed.mode === "d") return { exitCode: await compareArchive(context, parsed, budget) };
       if (parsed.mode === "r" || parsed.mode === "u" || parsed.mode === "delete" || parsed.mode === "A") {
         await mutateArchive(context, parsed, budget);
-        return { exitCode: 0 };
+        return { exitCode: parsed.verify ? await compareArchive(context, { ...parsed, mode: "d", operands: [] }, new Budget(context, limits)) : 0 };
       }
       if (parsed.mode === "c") {
         const prepared = await manifest(context, parsed, budget);
-        let source: ByteSource = bounded(recorded(createArchive(context, prepared.entries, parsed, budget), parsed, budget), limits.maxArchiveBytes, signal, limits.chunkSize);
+        const incremental = parsed.incremental ? await prepareIncremental(context, parsed, budget, prepared.entries) : undefined;
+        let source: ByteSource = bounded(recorded(createArchive(context, incremental?.entries ?? prepared.entries, parsed, budget), parsed, budget), limits.maxArchiveBytes, signal, limits.chunkSize);
         if (parsed.compression) source = compressed(source, false, signal, limits, parsed.compression, parsed.compressionLevel);
-        if (prepared.output) {
+        if (parsed.volumes) await writeVolumes(context, parsed, budget, source, prepared.entries);
+        else if (prepared.output) {
           if (!fs.publish) fail("filesystem does not support atomic archive publication");
           if (prepared.outputStat && !prepared.outputStat.attr.revision) fail("filesystem lacks output archive revision");
           const parent = await resolveFuseParent(fs, prepared.output, { signal });
@@ -83,18 +89,26 @@ export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandD
               }
               if (used) yield buffer.subarray(0, used);
             };
-            const published = await fs.publish(parent.ino, parent.name, counted(), { signal, expected: prepared.outputStat?.attr.revision ?? null, maxBytes: limits.maxArchiveBytes, ...(prepared.outputStat?.attr.mode === undefined ? {} : { mode: prepared.outputStat.attr.mode & 0o7777 }) });
+            const current = parsed.backup && prepared.outputStat ? await resolveFusePath(fs, prepared.output, { signal, followFinal: false }) : undefined;
+            const backup = current ? await prepareCopyBackup(context, prepared.output, current, parsed.backup!,
+              (ctx, directory) => readDirectory(ctx.fs, directory, { signal, ...(Number.isFinite(limits.maxMembers) ? { maxEntries: limits.maxMembers } : {}) }), prepared.entries.map(source => ({ ino: source.ino, attr: source.stat }))) : undefined;
+            const published = await fs.publish(parent.ino, parent.name, counted(), { ...(backup?.options ?? {}), signal, expected: prepared.outputStat?.attr.revision ?? null, maxBytes: limits.maxArchiveBytes, ...(prepared.outputStat?.attr.mode === undefined ? {} : { mode: prepared.outputStat.attr.mode & 0o7777 }) });
             await fs.forget(published.ino, 1);
           } finally { await parent.forget(); }
         } else {
           for await (const chunk of readBytes(source, signal)) await writeBytes(context.stdout, chunk, signal);
         }
+        if (parsed.verify) {
+          const status = await compareArchive(context, { ...parsed, mode: "d", operands: [], cwd: context.cwd, verbose: false }, new Budget(context, limits), prepared.entries);
+          if (status !== 0) return { exitCode: status };
+        }
         if (prepared.missingMembers && !parsed.ignoreFailedRead) {
           await budget.output("tar: Exiting with failure status due to previous errors\n", true);
           return { exitCode: 2 };
         }
+        if (!prepared.missingMembers) await incremental?.commit();
       } else {
-        let source = bounded(parsed.archive === "-" ? context.stdin : fileSource(context, vfsPath(context.cwd, parsed.archive), limits), limits.maxArchiveBytes, signal, limits.chunkSize);
+        let source = bounded(parsed.volumes ? readVolumes(context, parsed, budget) : parsed.archive === "-" ? context.stdin : fileSource(context, vfsPath(context.cwd, parsed.archive), limits), limits.maxArchiveBytes, signal, limits.chunkSize);
         source = parsed.compression ? compressed(source, true, signal, limits, parsed.compression) : autodetected(source, signal, limits);
         await readArchive(context, source, parsed, budget);
       }
@@ -140,6 +154,16 @@ Create, read or modify USTAR/PAX archives in the virtual filesystem.
       --utc               Show UTC timestamps; implies verbose listing
       --quoting-style=STYLE Display literal, escape (default), or c filenames
       --totals            Report archive bytes read or written to stderr
+  -S, --sparse             Omit zero blocks in GNU/PAX file payloads
+  -W, --verify             Read back and compare a written uncompressed archive
+  -N, --newer=DATE         Select files with newer modification or change times
+      --newer-mtime=DATE  Select files with newer modification times
+      --one-file-system  Do not descend across source filesystem boundaries
+  -g, --listed-incremental=FILE Use a GNU version 2 backup snapshot
+  -G, --incremental       Create or restore GNU incremental directory records
+      --level=0          Start a new full listed-incremental backup
+  -M, --multi-volume      Use explicitly named GNU volumes (repeat -f)
+  -L, --tape-length=NUM   Limit each output volume to NUM KiB; implies -M
   -v, --verbose            List processed members
   -C, --directory=DIR      Change directory for subsequent operands
   -T, --files-from=FILE    Read filenames from FILE (- for standard input)
@@ -187,6 +211,9 @@ Create, read or modify USTAR/PAX archives in the virtual filesystem.
       --no-delay-directory-restore Restore after leaving each directory subtree
   -k, --keep-old-files     Keep existing files and report conflicts as errors
       --skip-old-files    Skip existing files without reporting errors
+      --keep-newer-files  Keep regular files with equal or newer timestamps
+      --backup[=CONTROL]  Save replaced files (simple, numbered, existing)
+      --suffix=STRING    Set the simple-backup suffix (default ~)
       --overwrite         Replace existing entries using safe extraction checks
       --help              Display this help and exit
       --                  End options; remaining arguments are filenames

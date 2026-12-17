@@ -1,4 +1,5 @@
 import { modeChange } from "safe-bash-io-engine/commands/mode-change";
+import { matchBackupMode, normalizeBackupSuffix, type CopyBackup } from "safe-bash-io-engine/commands/copy-backup";
 import { realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { parseDate, TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { ownEnvironment } from "safe-bash-calendar-engine/time-env/shared";
@@ -44,13 +45,34 @@ export interface TarOptions {
   recursion: boolean;
   occurrence?: number;
   metadata: { mtime?: number; uid?: number; gid?: number; mode?: ReturnType<typeof modeChange>; uname?: string; gname?: string; sameOwner?: boolean; numericOwner?: boolean; touch?: boolean; permissions?: boolean; fullTime?: boolean; delayDirectories?: boolean; preserveAtime?: boolean };
-  overwrite: "replace" | "keep" | "skip";
+  overwrite: "replace" | "keep" | "skip" | "newer";
+  backup?: CopyBackup;
+  newer?: { seconds: number; ctime: boolean };
+  oneFileSystem?: boolean;
+  sparse?: boolean;
+  verify?: boolean;
+  incremental?: boolean;
+  snapshot?: string;
+  level?: number;
+  volumes?: string[];
+  volumeSize?: number;
 }
 
 export async function parseOptions(context: CommandContext, limits: ArchiveLimits): Promise<TarOptions | "help"> {
   if (context.args.reduce((total, argument) => total + byteLength(argument), 0) > limits.maxArgumentBytes) fail("argument byte limit exceeded");
   let mode: TarOptions["mode"] | undefined;
   let archive = "-";
+  const archives: string[] = [];
+  let multiVolume = false;
+  let volumeSize: number | undefined;
+  let incremental = false;
+  let snapshot: string | undefined;
+  let level: number | undefined;
+  let sparse = false, verify = false, oneFileSystem = false;
+  let newer: TarOptions["newer"];
+  let backupMode: CopyBackup["mode"] | "none" = "none";
+  let backupSuffix = normalizeBackupSuffix(ownEnvironment(context, "SIMPLE_BACKUP_SUFFIX"));
+  let explicitFormat = false;
   let compression: TarOptions["compression"];
   let compressionLevel: number | undefined;
   let autoCompress = false;
@@ -228,10 +250,36 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
       if (!value || value === "@" || !Number.isFinite(seconds) || Math.abs(seconds * 1000) > 8.64e15) fail(`invalid mtime: ${value}`);
       metadata.mtime = seconds;
     }
+    else if (flag === "S") sparse = true;
+    else if (flag === "W") verify = true;
+    else if (flag === "one-file-system") oneFileSystem = true;
+    else if (flag === "M") multiVolume = true;
+    else if (flag === "L") {
+      const size = Number(value) * 1024;
+      if (!value || ![...value].every(char => "0123456789".includes(char)) || !Number.isSafeInteger(size) || size < 1024 || size > limits.maxArchiveBytes) fail("invalid tape length in KiB");
+      volumeSize = size; multiVolume = true;
+    }
+    else if (flag === "G") incremental = true;
+    else if (flag === "g") { checkPath(value!, limits); snapshot = value; incremental = true; }
+    else if (flag === "level") {
+      if (!value || ![...value].every(char => "0123456789".includes(char)) || !Number.isSafeInteger(Number(value))) fail("invalid incremental level");
+      level = Number(value);
+    }
+    else if (flag === "backup") backupMode = matchBackupMode(value ?? ownEnvironment(context, "VERSION_CONTROL") ?? "existing");
+    else if (flag === "suffix") backupSuffix = normalizeBackupSuffix(value);
+    else if (flag === "N" || flag === "newer-mtime") {
+      let seconds: number;
+      try {
+        seconds = value!.startsWith("@") ? Number(value!.slice(1)) : Number(parseDate(value!, new TimeZone(ownEnvironment(context, "TZ") ?? "UTC"), () => BigInt(Date.now()) * 1000000n)) / 1e9;
+      } catch { fail(`invalid date: ${value}`); }
+      if (!value?.trim() || value === "@" || !Number.isFinite(seconds) || Math.abs(seconds * 1000) > 8.64e15) fail(`invalid date: ${value}`);
+      newer = { seconds, ctime: flag === "N" };
+    }
+    else if (flag === "keep-newer-files") overwrite = "newer";
     else if (flag === "k" || flag === "keep-old-files") overwrite = "keep";
     else if (flag === "skip-old-files") overwrite = "skip";
     else if (flag === "overwrite") overwrite = "replace";
-    else if (flag === "f") { if (!value) fail("empty archive name"); archive = value; }
+    else if (flag === "f") { if (!value) fail("empty archive name"); archive = value; archives.push(value); }
     else if (flag === "C") await directory(value!);
     else if (flag === "T") await names(value!);
     else if (flag === "exclude") exclude(value!);
@@ -266,15 +314,15 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
       strip = Number(value);
     } else if (flag === "format") {
       if (value !== "ustar" && value !== "pax" && value !== "posix" && value !== "gnu" && value !== "v7") fail(`unsupported archive format: ${value}`);
-      format = value === "posix" ? "pax" : value;
+      format = value === "posix" ? "pax" : value; explicitFormat = true;
     } else if (flag === "null") { nullFiles = true; verbatim = true; }
     else if (flag === "no-null") nullFiles = false;
     else if (flag === "verbatim-files-from") verbatim = true;
     else if (flag === "no-verbatim-files-from") verbatim = false;
     else fail(`unsupported option: ${flag}`);
   };
-  const long: Record<string, string> = { "use-compress-program": "I", create: "c", list: "t", extract: "x", get: "x", append: "r", update: "u", compare: "d", diff: "d", catenate: "A", concatenate: "A", file: "f", gzip: "z", bzip2: "j", xz: "J", "auto-compress": "a", verbose: "v", directory: "C", "files-from": "T", "exclude-from": "X", xform: "transform", "blocking-factor": "b", "read-full-records": "B", "ignore-zeros": "i", seek: "n" };
-  const values = new Set(["I", "f", "C", "T", "X", "exclude", "strip-components", "format", "transform", "mtime", "owner", "group", "mode", "sort", "b", "record-size", "quoting-style"]);
+  const long: Record<string, string> = { sparse: "S", verify: "W", "multi-volume": "M", "tape-length": "L", "listed-incremental": "g", incremental: "G", newer: "N", "after-date": "N", "use-compress-program": "I", create: "c", list: "t", extract: "x", get: "x", append: "r", update: "u", compare: "d", diff: "d", catenate: "A", concatenate: "A", file: "f", gzip: "z", bzip2: "j", xz: "J", "auto-compress": "a", verbose: "v", directory: "C", "files-from": "T", "exclude-from": "X", xform: "transform", "blocking-factor": "b", "read-full-records": "B", "ignore-zeros": "i", seek: "n" };
+  const values = new Set(["L", "g", "level", "N", "newer-mtime", "suffix","I", "f", "C", "T", "X", "exclude", "strip-components", "format", "transform", "mtime", "owner", "group", "mode", "sort", "b", "record-size", "quoting-style"]);
   // Lists without an explicit decoding mode also accept trailing mode flags.
   // Explicit mode changes, directories and operands retain their original order.
   const actions: (() => void | Promise<void>)[] = [];
@@ -298,10 +346,10 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
       if (values.has(flag) && value === undefined) value = context.args[++index];
       if (values.has(flag) && value === undefined) fail(`missing argument for --${name}`);
       if (flag === "atime-preserve" && value === undefined) value = "replace";
-      if (!values.has(flag) && flag !== "atime-preserve" && flag !== "occurrence" && flag !== "one-top-level" && value !== undefined) fail(`option --${name} does not take an argument`);
+      if (!values.has(flag) && flag !== "atime-preserve" && flag !== "occurrence" && flag !== "one-top-level" && flag !== "backup" && value !== undefined) fail(`option --${name} does not take an argument`);
       if (flag === "help") return "help";
       await schedule(flag, value);
-    } else if (!end && ((argument.startsWith("-") && argument !== "-") || (index === 0 && argument.length > 0 && [...argument].every(flag => "ctxrudAzjJavfCTXmpkhbBinOI".includes(flag))))) {
+    } else if (!end && ((argument.startsWith("-") && argument !== "-") || (index === 0 && argument.length > 0 && [...argument].every(flag => "ctxrudAzjJavfCTXmpkhbBinOISWMGLgN".includes(flag))))) {
       const old = !argument.startsWith("-");
       const cluster = old ? argument : argument.slice(1);
       for (let offset = 0; offset < cluster.length; offset++) {
@@ -318,6 +366,23 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
   }
   for (const action of actions) await action();
   if (!mode) fail("exactly one tar operation is required (-c, -t, -x, -r, -u, -d, --delete, -A)");
+  if (level !== undefined && !snapshot) fail("--level requires --listed-incremental");
+  if (incremental && !["c", "t", "x", "d"].includes(mode)) fail("incremental mode requires creation, listing, extraction or comparison");
+  if (incremental && (transforms.length || strip)) fail("incremental restore does not support member name rewriting");
+  if (incremental || multiVolume) {
+    if (!explicitFormat) format = "gnu";
+    if (format !== "gnu") fail("incremental and multivolume archives require GNU format");
+  }
+  if (sparse && !["pax", "gnu"].includes(format)) fail("sparse creation requires PAX or GNU format");
+  if (multiVolume) {
+    if (sparse || backupMode !== "none") fail("multivolume creation does not support sparse or backup options");
+    if (!["c", "t", "x", "d"].includes(mode)) fail("multivolume archive mutation is unsupported");
+    if (archive === "-" || archives.includes("-") || new Set(archives).size !== archives.length) fail("multivolume archives require distinct named volume files");
+    if (mode === "c" && volumeSize === undefined) fail("multivolume creation requires --tape-length");
+    if (volumeSize !== undefined && volumeSize % recordSize !== 0) fail("tape length must be a multiple of record size");
+    archive = archives[0]!;
+  } else if (archives.length > 1) fail("multiple archive files require --multi-volume");
+  if (verify && (!["c", "r", "u", "A"].includes(mode) || archive === "-")) fail("verification requires writing a named archive");
   const creating = mode === "c" || mode === "r" || mode === "u";
   if (occurrence !== undefined && (creating || mode === "A" || !operands.length)) fail("--occurrence requires member operands when reading archives");
   if (mode !== "c" && archive === "-" && stdinUsed) fail("archive and file list cannot both use standard input");
@@ -330,6 +395,7 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
       : archive.endsWith(".xz") || archive.endsWith(".txz") ? "xz"
       : archive.endsWith(".zst") || archive.endsWith(".tzst") ? "zstd" : undefined;
   }
+  if ((multiVolume || verify) && compression) fail("multivolume and verification do not support compressed archives");
   if (oneTopLevel === "") {
     const basename = archive.slice(archive.lastIndexOf("/") + 1);
     const suffix = [".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tar.Z", ".tar.lz", ".tar.lzma", ".tar.lzo", ".tar.lz4", ".tgz", ".taz", ".tbz2", ".tbz", ".txz", ".tzst", ".tlz", ".tar", ".gz", ".bz2", ".xz", ".zst", ".Z", ".lz", ".lzma", ".lzo", ".lz4"].find(suffix => basename.endsWith(suffix));
@@ -337,7 +403,10 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
     oneTopLevel = basename.slice(0, -suffix.length);
   }
   if (oneTopLevel !== undefined) checkPath(oneTopLevel, limits);
-  return { mode, archive, ...(oneTopLevel !== undefined ? { oneTopLevel } : {}), ...(compression ? { compression } : {}), ...(compressionLevel !== undefined ? { compressionLevel } : {}), verbose, toStdout, utc, recordSize, ignoreZeros, ignoreFailedRead, totals, quotingStyle, showTransformedNames, transforms, strip, format, cwd, operands, excludes, sort, dereference, excludeCaches, excludeVcsIgnores, recursion, ...(occurrence !== undefined ? { occurrence } : {}), metadata, overwrite };
+  return { mode, archive, sparse, verify, oneFileSystem, incremental,
+    ...(snapshot !== undefined ? { snapshot } : {}), ...(level !== undefined ? { level } : {}),
+    ...(multiVolume ? { volumes: archives } : {}), ...(volumeSize !== undefined ? { volumeSize } : {}),
+    ...(newer ? { newer } : {}), ...(backupMode !== "none" ? { backup: { mode: backupMode, suffix: backupSuffix } } : {}), ...(oneTopLevel !== undefined ? { oneTopLevel } : {}), ...(compression ? { compression } : {}), ...(compressionLevel !== undefined ? { compressionLevel } : {}), verbose, toStdout, utc, recordSize, ignoreZeros, ignoreFailedRead, totals, quotingStyle, showTransformedNames, transforms, strip, format, cwd, operands, excludes, sort, dereference, excludeCaches, excludeVcsIgnores, recursion, ...(occurrence !== undefined ? { occurrence } : {}), metadata, overwrite };
 }
 
 function unquoteFileName(name: string): string {

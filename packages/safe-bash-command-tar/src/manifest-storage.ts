@@ -3,7 +3,7 @@ import type { CommandContext } from "safe-bash-contracts";
 import { ArchiveMetadataMap, type ArchiveMetadataFactory } from "safe-bash-io-engine/commands/archive/metadata";
 import type { Entry } from "./format.js";
 
-export interface SourceEntry { readonly path: string; readonly canonical: string; readonly stat: FuseStat; readonly ino: FuseInode; readonly entry: Entry; readonly sourceLink?: string }
+export interface SourceEntry { readonly path: string; readonly canonical: string; readonly stat: FuseStat; readonly ino: FuseInode; readonly entry: Entry; readonly sourceLink?: string; readonly dump?: string; readonly recursion?: boolean }
 export interface ManifestBacking { readonly factory: ArchiveMetadataFactory }
 type Store<Value> = Map<string, Value> | ArchiveMetadataMap<Value>;
 interface Binding { identity: string; name: string; previous?: string | undefined; next?: string | undefined }

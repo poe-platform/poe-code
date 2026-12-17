@@ -15,6 +15,7 @@ export interface Entry {
   gid: number;
   mtime: number;
   atime?: number;
+  sparse?: SparseData;
 }
 
 export interface ReadEntry extends Omit<Entry, "uid" | "gid" | "mtime" | "atime"> {
@@ -154,10 +155,34 @@ export function encodeEntry(entry: Entry, limits: ArchiveLimits, format: "pax" |
         base[key] = "LongEntry";
       }
     }
-    headers.push(headerBytes(base, format));
+    if (entry.sparse) {
+      if (format !== "gnu") fail("sparse creation requires GNU or PAX format");
+      const blocks = [...entry.sparse.blocks, { offset: entry.sparse.size, size: 0 }];
+      const header = headerBytes({ ...base, type: "S" }, "gnu");
+      octal(header, 483, 12, entry.sparse.size);
+      const encodeBlocks = (bytes: Uint8Array, start: number, items: typeof blocks) => {
+        items.forEach((block, index) => { octal(bytes, start + index * 24, 12, block.offset); octal(bytes, start + index * 24 + 12, 12, block.size); });
+      };
+      encodeBlocks(header, 386, blocks.slice(0, 4));
+      header[482] = blocks.length > 4 ? 1 : 0;
+      header.fill(32, 148, 156);
+      header.set(encodeBytes(`${header.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, "0")}\0 `), 148);
+      headers.push(header);
+      for (let offset = 4; offset < blocks.length; offset += 21) {
+        const extension = new Uint8Array(512);
+        encodeBlocks(extension, 0, blocks.slice(offset, offset + 21));
+        extension[504] = offset + 21 < blocks.length ? 1 : 0;
+        headers.push(extension);
+      }
+    } else headers.push(headerBytes(base, format));
     return headers;
   }
   const records: Uint8Array[] = [];
+  if (entry.sparse) {
+    const blocks = [...entry.sparse.blocks, { offset: entry.sparse.size, size: 0 }];
+    records.push(paxRecord("GNU.sparse.size", String(entry.sparse.size)), paxRecord("GNU.sparse.numblocks", String(blocks.length)),
+      paxRecord("GNU.sparse.name", entry.name), paxRecord("GNU.sparse.map", blocks.flatMap(block => [block.offset, block.size]).join(",")));
+  }
   if (!splitName(base.name) || /[^\x01-\x7f]/u.test(base.name)) { records.push(paxRecord("path", base.name)); base.name = "PaxEntry"; }
   if (byteLength(base.linkname) > 100 || /[^\x01-\x7f]/u.test(base.linkname)) {
     records.push(paxRecord("linkpath", base.linkname)); base.linkname = "PaxLink";

@@ -1,0 +1,132 @@
+import { isFsError, resolveFuseParent, resolveFusePath, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
+import type { ByteSource, CommandContext } from "safe-bash-contracts";
+import { Budget, fail, fileSource, text, vfsPath } from "safe-bash-io-engine/commands/archive/internal";
+import { headerBytes, numberField, parseHeader } from "./format.js";
+import type { TarOptions } from "./options.js";
+import type { SourceEntry } from "./manifest-storage.js";
+import { Reader } from "./stream.js";
+
+class VolumeMember {
+  zeros = 0;
+  name = "";
+  size = 0;
+  offset = 0;
+  remaining = 0;
+  accept(block: Uint8Array): void {
+    if (this.remaining) {
+      this.offset += Math.min(512, this.size - this.offset);
+      this.remaining -= 512;
+      return;
+    }
+    if (block.every(byte => byte === 0)) { this.zeros++; return; }
+    this.zeros = 0;
+    const header = parseHeader(block);
+    if (["S", "x", "g"].includes(header.type)) fail("multivolume archives require nonsparse GNU members");
+    if (header.type === "M") fail("unexpected multivolume continuation header");
+    const raw = block.subarray(0, 100);
+    this.name = text(raw.subarray(0, raw.indexOf(0) < 0 ? raw.length : raw.indexOf(0)));
+    this.size = numberField(block, 124, 12);
+    this.offset = 0;
+    this.remaining = Math.ceil(this.size / 512) * 512;
+  }
+  continuation(): Uint8Array {
+    const header = headerBytes({ name: this.name, type: "M", size: this.size - this.offset, linkname: "", mode: 0, uid: 0, gid: 0, mtime: 0 }, "gnu");
+    const offset = this.offset.toString(8);
+    if (offset.length > 11) fail("multivolume offset exceeds GNU header capacity");
+    header.set(new TextEncoder().encode(offset.padStart(11, "0")), 369);
+    header.fill(32, 148, 156);
+    header.set(new TextEncoder().encode(`${header.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, "0")}\0 `), 148);
+    return header;
+  }
+  check(block: Uint8Array): void {
+    const header = parseHeader(block);
+    const raw = block.subarray(0, 100);
+    const name = text(raw.subarray(0, raw.indexOf(0) < 0 ? raw.length : raw.indexOf(0)));
+    if (header.type !== "M" || name !== this.name || numberField(block, 369, 12) !== this.offset || numberField(block, 124, 12) !== this.size - this.offset) fail("multivolume continuation does not match the preceding volume");
+  }
+}
+
+export async function* readVolumes(context: CommandContext, options: TarOptions, budget: Budget): ByteSource {
+  const member = new VolumeMember();
+  let volume = 0, bytes = 0;
+  for (const name of options.volumes!) {
+    const reader = new Reader(fileSource(context, vfsPath(context.cwd, name), budget.limits), context.signal);
+    try {
+      let first = true;
+      while (true) {
+        const prefix = await reader.take(1);
+        if (!prefix) break;
+        const block = new Uint8Array(512);
+        block[0] = prefix[0]!; block.set(await reader.exact(511), 1);
+        bytes += 512;
+        if (bytes > budget.limits.maxArchiveBytes) fail("archive byte limit exceeded");
+        if (first && volume > 0 && member.remaining) {
+          member.check(block);
+          await budget.member();
+        } else {
+          member.accept(block);
+          yield block;
+        }
+        first = false;
+      }
+      if (first) fail("empty archive volume");
+    } finally { await reader.close(); }
+    if (member.zeros >= 2 && !options.ignoreZeros) return;
+    volume++;
+  }
+  if (member.remaining) fail("missing archive volume");
+}
+
+export async function writeVolumes(context: CommandContext, options: TarOptions, budget: Budget, source: ByteSource, entries: SourceEntry[]): Promise<void> {
+  const { fs, signal } = context;
+  if (!fs.publish) fail("multivolume creation requires atomic publication");
+  const targets = [];
+  const names = new Set<string>(), inodes = new Set();
+  for (const name of options.volumes!) {
+    const path = vfsPath(context.cwd, name);
+    const parent = await resolveFuseParent(fs, path, { signal });
+    let existing: ResolvedFusePath | undefined;
+    try { existing = await resolveFusePath(fs, path, { signal, followFinal: false }); }
+    catch (error) { if (!isFsError(error) || error.code !== "ENOENT") throw error; }
+    if (existing && (existing.attr.type !== "file" || !existing.attr.revision)) fail("volume output requires a regular file with revision");
+    const canonical = new TextDecoder().decode(parent.canonicalPath.bytes()) + "/" + new TextDecoder().decode(parent.name);
+    if (names.has(canonical) || (existing && inodes.has(existing.ino))) fail("archive volumes must be distinct files");
+    if (entries.some(entry => entry.canonical === path || (existing && existing.ino === entry.ino))) fail("archive volume is also a source");
+    names.add(canonical); if (existing) inodes.add(existing.ino);
+    targets.push({ parent, existing });
+  }
+  const reader = new Reader(source, signal);
+  const member = new VolumeMember();
+  let bytes = 0;
+  try {
+    let prefix = await reader.take(1);
+    for (const { parent, existing } of targets) {
+      if (!prefix) break;
+      const content = async function* (): ByteSource {
+        let used = 0;
+        if (member.remaining) {
+          await budget.member();
+          const header = member.continuation();
+          used += 512; bytes += 512;
+          if (bytes > budget.limits.maxArchiveBytes) fail("archive byte limit exceeded");
+          await writeFileOutput(context, header, async () => {});
+          yield header;
+        }
+        while (prefix && used < options.volumeSize!) {
+          const block = new Uint8Array(512);
+          block[0] = prefix[0]!; block.set(await reader.exact(511), 1);
+          member.accept(block);
+          used += 512; bytes += 512;
+          if (bytes > budget.limits.maxArchiveBytes) fail("archive byte limit exceeded");
+          await writeFileOutput(context, block, async () => {});
+          yield block;
+          prefix = await reader.take(1);
+        }
+      };
+      const published = await fs.publish(parent.ino, parent.name, content(), { signal, expected: existing?.attr.revision ?? null, maxBytes: options.volumeSize!, ancestors: parent.ancestors });
+      await fs.forget(published.ino, 1);
+    }
+    if (prefix) fail("not enough archive volume names; provide another -f");
+  } finally { await reader.close(); }
+}

@@ -99,3 +99,33 @@ export async function* entryBody(reader: Reader, entry: ReadEntry, chunkSize: nu
     position += block.size;
   }
 }
+
+/** Scan fixed tar blocks; retained revisions are checked again by createArchive. */
+export async function scanSparse(context: import("safe-bash-contracts").CommandContext, source: import("./manifest-storage.js").SourceEntry, limits: ArchiveLimits): Promise<SparseData | undefined> {
+  const sparse: SparseData = { size: source.entry.size, blocks: [] };
+  const fh = await context.fs.open(source.ino, { signal: context.signal });
+  let stored = 0;
+  try {
+    let offset = 0, blockOffset = 0, used = 0, data = false;
+    while (offset < sparse.size) {
+      const bytes = await context.fs.read(source.ino, fh, BigInt(offset), Math.min(limits.chunkSize, sparse.size - offset), { signal: context.signal });
+      if (!bytes.length || bytes.length > Math.min(limits.chunkSize, sparse.size - offset)) fail("source changed during sparse scan");
+      for (let index = 0; index < bytes.length;) {
+        const count = Math.min(512 - used, bytes.length - index);
+        data ||= bytes.subarray(index, index + count).some(byte => byte !== 0);
+        used += count; index += count;
+        if (used !== 512 && offset + index !== sparse.size) continue;
+        if (data) {
+          const previous = sparse.blocks.at(-1);
+          if (previous && previous.offset + previous.size === blockOffset) previous.size += used;
+          else sparse.blocks.push({ offset: blockOffset, size: used });
+          stored += used;
+          if (sparse.blocks.length * 40 > limits.maxPaxBytes) fail("GNU sparse map byte limit exceeded");
+        }
+        blockOffset += used; used = 0; data = false;
+      }
+      offset += bytes.length;
+    }
+  } finally { await context.fs.release(source.ino, fh); }
+  return stored < sparse.size ? sparse : undefined;
+}

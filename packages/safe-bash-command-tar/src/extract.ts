@@ -1,5 +1,7 @@
+import { prepareCopyBackup } from "safe-bash-io-engine/commands/copy-backup";
+import { readDirectory } from "safe-bash-io-engine/commands/directory-admission";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
-import { isFsError, resolveFusePath, realpathFusePath, readlinkFusePath, type FuseEntry, type FuseInode, type ResolvedFusePath, type FuseStat, type FuseAncestorBinding, type FuseAttributes } from "@poe-code/safe-fs/runtime-core";
+import { isFsError, iterateFuseDirectory, resolveFusePath, realpathFusePath, readlinkFusePath, type FuseEntry, type FuseInode, type ResolvedFusePath, type FuseStat, type FuseAncestorBinding, type FuseAttributes } from "@poe-code/safe-fs/runtime-core";
 import { dirname,isPathWithin,resolvePath } from "@poe-code/safe-fs/core";
 import { applyPax,numberField,parseHeader,parsePax,type ReadEntry } from "./format.js";
 import { quoteName } from "./listing.js";
@@ -137,13 +139,20 @@ async function metadata(context: CommandContext, ancestors: FuseAncestorBinding[
   }, undefined, { signal, expected: expected.revision, ancestors });
 }
 
-async function stageEntry(context: CommandContext, path: string, source: ByteSource, existing: FuseStat | undefined, entry: ReadEntry, options: TarOptions, budget: Budget, ancestors: FuseAncestorBinding[]): Promise<FuseEntry> {
+async function stageEntry(context: CommandContext, path: string, source: ByteSource, existing: FuseStat | undefined, entry: ReadEntry, options: TarOptions, budget: Budget, ancestors: FuseAncestorBinding[], protectedEntries: readonly FuseEntry[]): Promise<FuseEntry> {
   const { fs, signal } = context;
   if (existing && !existing.revision) fail("extraction requires destination revision");
   const parent = ancestors.at(-1)?.ino ?? fs.root;
   const name = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
   const parentStat = await fs.getattr(parent, undefined, { signal });
-  const settings = { signal, expected: existing?.revision ?? null, ancestors, ...attributes(entry, options, parentStat.permissions), maxBytes: budget.limits.maxEntryBytes };
+  const current = options.backup && existing ? await resolveFusePath(fs, path, { signal, followFinal: false }) : undefined;
+  if (current && current.attr.revision !== existing?.revision) {
+    // Revision receipts are opaque: validate the retained destination before preparing its backup.
+    await fs.getattr(current.ino, undefined, { signal, expected: existing!.revision! });
+  }
+  const backup = current ? await prepareCopyBackup(context, path, current, options.backup!,
+    (ctx, directory) => readDirectory(ctx.fs, directory, { signal, ...(Number.isFinite(budget.limits.maxMembers) ? { maxEntries: budget.limits.maxMembers } : {}) }), protectedEntries) : undefined;
+  const settings = { ...(backup?.options ?? {}), signal, expected: existing?.revision ?? null, ancestors, ...attributes(entry, options, parentStat.permissions), maxBytes: budget.limits.maxEntryBytes };
   if (entry.type === "2") {
     if (!fs.publishSymlink) fail("filesystem does not support atomic symlink publication");
     const published = await fs.publishSymlink(parent, name, new TextEncoder().encode(entry.linkname), settings);
@@ -232,6 +241,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
   const retainedRoots: ResolvedFusePath[] = [];
   let archivePath: string | undefined;
   let archiveStat: ResolvedFusePath | undefined;
+  const archiveInputs = new Map<string, ResolvedFusePath>();
   let failed = false;
   const link = async ({ path, target, root, existing, ancestors }: PendingHardlink): Promise<boolean> => {
     const sourceAncestors = await parents(context, root, target, retainedDirectories, false, true);
@@ -255,8 +265,11 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       if (existing && existing.type !== "file") await removeExisting(context, path, existing, bindings);
       const parent = ancestors.at(-1)?.ino ?? context.fs.root;
       const name = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
+      const current = options.backup && existing ? await resolveFusePath(context.fs, path, { signal: context.signal, followFinal: false }) : undefined;
+      const backup = current ? await prepareCopyBackup(context, path, current, options.backup!,
+        (ctx, directory) => readDirectory(ctx.fs, directory, { signal: context.signal, ...(Number.isFinite(budget.limits.maxMembers) ? { maxEntries: budget.limits.maxMembers } : {}) }), [source, ...archiveInputs.values()]) : undefined;
       published.set(path, await context.fs.link!(source.ino, parent, name, {
-        signal: context.signal, expected: existing?.type === "file" ? existing.revision! : null, ancestors: bindings,
+        ...(backup?.options ?? {}), signal: context.signal, expected: existing?.type === "file" ? existing.revision! : null, ancestors: bindings,
         entries: [{ parent: sourceAncestors.at(-1)?.ino ?? context.fs.root, name: new TextEncoder().encode(target.slice(target.lastIndexOf("/") + 1)), expected: source.attr.revision }],
       }));
       return true;
@@ -288,6 +301,13 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
     if (options.mode === "x" && !options.toStdout && options.archive !== "-") {
       archivePath = await operation(context, () => realpathFusePath(context.fs, vfsPath(context.cwd, options.archive), { signal: context.signal }));
       archiveStat = await resolveFusePath(context.fs, archivePath!, { signal: context.signal });
+      archiveInputs.set(archivePath, archiveStat);
+      for (const volume of options.volumes?.slice(1) ?? []) {
+        try {
+          const path = await realpathFusePath(context.fs, vfsPath(context.cwd, volume), { signal: context.signal });
+          archiveInputs.set(path, await resolveFusePath(context.fs, path, { signal: context.signal }));
+        } catch (error) { if (!isFsError(error) || error.code !== "ENOENT") throw error; }
+      }
     }
     while (true) {
       let block: Uint8Array;
@@ -411,8 +431,25 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         if (options.toStdout) continue;
         fail(`filesystem does not support extracting ${entry.type === "6" ? "FIFO" : "device"} entries: ${display(entry.name)}`);
       }
+      let dumpNames: Set<string> | undefined;
       if (entry.type === "D") {
-        await reader.discard(entry.size); await reader.padding(entry.size);
+        if (options.incremental && !options.toStdout) {
+          if (entry.size > budget.limits.maxPaxBytes) fail("incremental directory byte limit exceeded");
+          const payload = text(await reader.exact(entry.size));
+          if (!payload.endsWith("\0") || (payload.length > 1 && !payload.endsWith("\0\0"))) fail("invalid incremental directory terminator");
+          dumpNames = new Set();
+          const records = payload.slice(0, -1).split("\0");
+          if (records.at(-1) === "") records.pop();
+          for (const record of records) {
+            if (!"YND".includes(record[0] ?? "") || record.length < 2) fail("unsupported incremental directory record");
+            const child = record.slice(1);
+            if (child === "." || child === ".." || child.includes("/")) fail("unsafe incremental directory child");
+            checkPath(child, budget.limits);
+            dumpNames.add(child);
+            if (dumpNames.size > budget.limits.maxMembers) fail("incremental directory member limit exceeded");
+          }
+        } else await reader.discard(entry.size);
+        await reader.padding(entry.size);
         entry.type = "5"; entry.size = 0;
       }
       if (entry.name.startsWith("/") && !warnedAbsolute) {
@@ -464,8 +501,15 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       const held = retainedDirectories.get(path);
       if (held && held !== existingNode?.ino) fail(`extraction directory changed: ${display(path)}`);
       const existing = existingNode?.attr;
-      if (archivePath && (path === archivePath || existingNode?.ino === archiveStat?.ino)) fail("entry would overwrite the input archive");
-      if (existing && !(entry.type === "5" && existing.type === "directory") && options.overwrite !== "replace") {
+      if (archiveInputs.has(path) || [...archiveInputs.values()].some(input => input.ino === existingNode?.ino)) fail("entry would overwrite the input archive");
+      if (existing?.type === "file" && options.overwrite === "newer") {
+        if (existing.mtimeNs === undefined || entry.mtime === undefined) fail("filesystem or archive lacks mtime for --keep-newer-files");
+        if (Number(existing.mtimeNs) >= entry.mtime * 1e9) {
+          await budget.output(`tar: ${display(entry.name)}: Current file is newer or same age\n`, true);
+          await reader.discard(entry.size); await reader.padding(entry.size); continue;
+        }
+      }
+      if (existing && !(entry.type === "5" && existing.type === "directory") && options.overwrite !== "replace" && options.overwrite !== "newer") {
         if (options.overwrite === "keep") {
           await budget.output(`tar: ${display(entry.name)}: Cannot open: File exists\n`, true);
           keptExisting = true;
@@ -480,12 +524,13 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         if (!siblings.size) waiting.delete(superseded.target);
         hardlinks.delete(path);
       }
+      if (options.backup && existing && existing.type !== "file" && !(entry.type === "5" && existing.type === "directory")) fail("backup replacement requires an existing regular file");
       if (entry.type !== "5") retainedDirectories.delete(path);
       if (entry.type === "2") {
         const hadNonFile = Boolean(existing && existing.type !== "file");
         if (hadNonFile) await removeExisting(context, path, existing, preparedAncestors);
         published.delete(path); directories.delete(path);
-        published.set(path, await stageEntry(context, path, reader.body(0), existing?.type === "file" ? existing : undefined, entry, options, budget, preparedAncestors));
+        published.set(path, await stageEntry(context, path, reader.body(0), existing?.type === "file" ? existing : undefined, entry, options, budget, preparedAncestors, [...archiveInputs.values()]));
       } else if (entry.type === "1") {
         published.delete(path); directories.delete(path);
         const pendingLink = { path, target: hardTarget!, root, existing, ancestors: preparedAncestors };
@@ -505,11 +550,38 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         const ancestors = path === root ? preparedAncestors : [...preparedAncestors, { parent: parentIno, name: basename, ino: existingNode!.ino }];
         retainedDirectories.set(path, existingNode!.ino);
         directories.set(path, { ancestors, entry });
+        if (dumpNames) {
+          const purge = async (directory: string, bindings: FuseAncestorBinding[], keep: Set<string>, depth: number): Promise<boolean> => {
+            if (depth > budget.limits.maxDepth) fail("incremental removal depth limit exceeded");
+            let retained = false;
+            for await (const child of iterateFuseDirectory(context.fs, directory, { signal: context.signal })) {
+              await budget.member();
+              const childName = text(child.name);
+              if (!childName || childName === "." || childName === ".." || childName.includes("/")) fail("unsafe incremental removal child");
+              if (keep.has(childName)) { retained = true; continue; }
+              const childPath = resolvePath(directory, childName);
+              const member = childPath.slice(root === "/" ? 1 : root.length + 1);
+              if (exclusions.matches(member)) { retained = true; continue; }
+              const parent = bindings.at(-1)?.ino ?? context.fs.root;
+              const node = await context.fs.lookup(parent, child.name, { signal: context.signal });
+              if (archiveInputs.has(childPath) || [...archiveInputs.values()].some(input => input.ino === node.ino)) fail("incremental restore would delete its input archive");
+              if (node.attr.type === "directory") {
+                const chain = [...bindings, { parent, name: child.name, ino: node.ino }];
+                if (await purge(childPath, chain, new Set(), depth + 1)) { retained = true; continue; }
+                const stat = await context.fs.getattr(node.ino, undefined, { signal: context.signal });
+                await removeExisting(context, childPath, stat, bindings);
+              } else await removeExisting(context, childPath, node.attr, bindings);
+              published.delete(childPath); directories.delete(childPath); retainedDirectories.delete(childPath);
+            }
+            return retained;
+          };
+          await purge(path, ancestors, dumpNames, 0);
+        }
       } else {
         const hadNonFile = Boolean(existing && existing.type !== "file");
         if (hadNonFile) await removeExisting(context, path, existing, preparedAncestors);
         published.delete(path); directories.delete(path);
-        published.set(path, await stageEntry(context, path, entryBody(reader, entry, budget.limits.chunkSize), existing?.type === "file" ? existing : undefined, entry, options, budget, preparedAncestors));
+        published.set(path, await stageEntry(context, path, entryBody(reader, entry, budget.limits.chunkSize), existing?.type === "file" ? existing : undefined, entry, options, budget, preparedAncestors, [...archiveInputs.values()]));
       }
       // Each deferred link is visited only when its target becomes available.
       // Iteration also resolves chains without recursion or repeated full scans.
@@ -544,7 +616,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
     if (options.totals) await budget.output(`Total bytes read: ${reader.position}\n`, true);
   } catch (error) { failed = true; throw error; }
   finally {
-    await Promise.allSettled([archiveStat?.forget(), reader.close(), ...retainedRoots.map(root => root.forget())]).then(results => {
+    await Promise.allSettled([...Array.from(archiveInputs.values(), input => input.forget()), reader.close(), ...retainedRoots.map(root => root.forget())]).then(results => {
       const cleanup = results.find(result => result.status === "rejected");
       if (!failed && cleanup?.status === "rejected") throw cleanup.reason;
     });

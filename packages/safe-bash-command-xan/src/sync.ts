@@ -264,91 +264,9 @@ export function evalSyncXan(
 
   if (sub === "slice") {
     if (rows.length === 0) return "";
-    const hdr = rows[0]!;
-    if ((startCondExpr !== undefined || endCondExpr !== undefined) && !noHeaders && new Set(hdr).size !== hdr.length) {
-      return undefined;
-    }
-    const compileCond = (expr: string | undefined): ((row: string[]) => boolean | undefined) | null | undefined => {
-      if (expr === undefined) return null;
-      if (noHeaders || lastNum !== undefined) return undefined;
-      let split = -1;
-      let op = "";
-      for (let k = 0; k < expr.length; k++) {
-        const ch = expr[k]!;
-        if (ch === "=" || ch === "!" || ch === "<" || ch === ">") {
-          split = k;
-          op = ch;
-          if (expr[k + 1] === "=") op += "=";
-          break;
-        }
-      }
-      if (split < 0 || !["==", "!=", "<", "<=", ">", ">="].includes(op)) return undefined;
-      const colName = expr.slice(0, split).trim();
-      const litRaw = expr.slice(split + op.length).trim();
-      const colIdx = hdr.indexOf(colName);
-      if (colIdx < 0) return undefined;
-      let targetText = "";
-      let isNum = false;
-      if (litRaw.startsWith("\"")) {
-        try {
-          const parsed = JSON.parse(litRaw);
-          if (typeof parsed !== "string") return undefined;
-          targetText = parsed;
-        } catch {
-          return undefined;
-        }
-      } else if (litRaw.startsWith("\x27") && litRaw.endsWith("\x27") && litRaw.length >= 2) {
-        targetText = litRaw.slice(1, -1);
-      } else {
-        if (!litRaw || !Number.isFinite(Number(litRaw))) return undefined;
-        targetText = litRaw;
-        isNum = true;
-      }
-      const rhsNum = isNum ? Number(targetText) : 0;
-      return (row: string[]) => {
-        const cell = row[colIdx] ?? "";
-        let cmp = 0;
-        if (isNum) {
-          const n = Number(cell);
-          if (!cell.trim() || !Number.isFinite(n)) return undefined;
-          cmp = n < rhsNum ? -1 : n > rhsNum ? 1 : 0;
-        } else {
-          cmp = cell < targetText ? -1 : cell > targetText ? 1 : 0;
-        }
-        return op === "==" ? cmp === 0
-          : op === "!=" ? cmp !== 0
-          : op === "<" ? cmp < 0
-          : op === "<=" ? cmp <= 0
-          : op === ">" ? cmp > 0
-          : cmp >= 0;
-      };
-    };
-    const startCond = compileCond(startCondExpr);
-    const endCond = compileCond(endCondExpr);
-    if (startCond === undefined || endCond === undefined) return undefined;
-
-    const dataStart = noHeaders ? 0 : 1;
-    const rawDataRows = rows.slice(dataStart);
-    const dataRows: string[][] = [];
-    if (startCond || endCond) {
-      let started = !startCond;
-      for (const r of rawDataRows) {
-        if (!started) {
-          const m = startCond!(r);
-          if (m === undefined) return undefined;
-          if (!m) continue;
-          started = true;
-        }
-        if (endCond) {
-          const m = endCond(r);
-          if (m === undefined) return undefined;
-          if (m) break;
-        }
-        dataRows.push(r);
-      }
-    } else {
-      for (const r of rawDataRows) dataRows.push(r);
-    }
+    // Conditions use the bounded shared Moonblade evaluator in the async path.
+    if (startCondExpr !== undefined || endCondExpr !== undefined) return undefined;
+    const dataRows = rows.slice(noHeaders ? 0 : 1);
 
     let s = startNum;
     let e = dataRows.length;

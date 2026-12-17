@@ -81,7 +81,7 @@ export async function* transformRows(args: Arguments, scope: InputScope, budget:
         } finally { budget.release(selected.length * 32 + (first?.width ?? 0) * 32); }
       } finally { replacement?.free(); await names.close(); budget.release(bytes.length); }
     } else if (!args.noHeaders && first) yield* emitted(await writer.row(first.cells), budget);
-    const predicate = args.command === 'filter' ? await condition(args.operand, first, args.noHeaders, budget, scope) : undefined;
+    const predicate = args.command === 'filter' ? await condition(args.operand, first, args.noHeaders, budget) : undefined;
     const pattern = args.command === 'search' ? await budget.encode(options.has('ignore-case') ? args.operand!.toLowerCase() : args.operand!) : undefined;
     if (pattern) scope.own(() => budget.release(pattern.length));
     const limit = options.has('limit') ? await unsigned(options.get('limit')!, '--limit', budget) : args.command === 'top' ? 10n : undefined;

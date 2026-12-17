@@ -31,7 +31,11 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Expressions support the documented column, arithmetic and comparison profile. Conversion requires valid UTF-8. Command limits bound data and expression processing; the agent command collection already includes xan.
+Filter, slice conditions, `select -e`, and map share the same expression language: arithmetic (`+ - * / %`), numeric comparisons (`== != < <= > >=`), string comparisons (`eq ne lt le gt ge`), short-circuit `and`/`or` (`&&`/`||`), `!`, and parentheses. Use `col(0)` or `col(-1)` with headerless input, or `col("Column name", 1)` for the second occurrence of a header.
+
+For example, `xan filter 'abs(score) > threshold and name in ["alice", "bob"]'` combines computed values, column comparisons, and list membership. Lists support indexing (including negative indices), `in`/`not in`, `contains`, `get`, and `len`. String functions include `upper`, `lower`, `trim`, and `split`. `date` parses strict ISO `YYYY-MM-DD` dates for comparison; `year` and `month` extract their components. Custom date formats, datetime/timezone parsing, maps, lambdas, regexes, and IO functions are unsupported.
+
+String equality uses `eq`; numeric `==` casts numeric cells, so `"02" == 2` is true while `"02" eq "2"` is false. Conversion requires valid UTF-8. Command limits bound data and expression processing; the agent command collection already includes xan.
 
 Also available: row counts and slices, numeric sorting, frequency tables, deduplication, joins, transpose, aggregation, row/column concatenation, and split output. The expression language is a supported subset rather than arbitrary JavaScript; nesting is limited to 128.
 

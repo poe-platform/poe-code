@@ -2,7 +2,7 @@ import { utf8ByteLength } from "safe-bash-query-engine/bytes";
 import { escapeText } from "safe-bash-contracts/escaping";
 import { decodeFormat, encodeFormat } from "./formats.js";
 import { commandRuntimeIdentity, FsError, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
-import { mikeCommandMode, mikeFormat, mikeHelp, mikeUsage, mikeEvalHelp, mikeAllHelp, parseMikeArguments } from "./arguments.js";
+import { mikeCommandMode, mikeFormat, mikeFilenameFormat, mikeHelp, mikeUsage, mikeEvalHelp, mikeAllHelp, parseMikeArguments } from "./arguments.js";
 import { compileExpression } from "./expression.js";
 import { Evaluator } from "./evaluate.js";
 import { decodeDocuments, dereference, loadYaml, nodeTag, root, type Candidate, type NativeDocument, type YamlModule } from "./nodes.js";
@@ -88,7 +88,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
     if (options.nullInput && operands.length) throw new MikeError("cannot pass files in when using null-input flag");
     const inputOption = mikeFormat(options.input);
     const outputOption = mikeFormat(options.output);
-    const inferred = operands[0]?.toLowerCase().endsWith(".json") ? "json" : "yaml";
+    const inferred = inputOption === "auto" ? mikeFilenameFormat(operands[0] ?? "") : "yaml";
     const format = inputOption === "auto" ? inferred : inputOption;
     const output = outputOption === "auto" ? inputOption === "auto" ? inferred : "yaml" : outputOption;
     const expressionOptions = { ...options, maxExpressionBytes: limits.maxExpressionBytes, maxExpressionDepth: limits.maxExpressionDepth };

@@ -3351,7 +3351,7 @@
           "portable": true
         },
         "safe-bash-command-zdiff": {
-          "version": "0.0.19",
+          "version": "0.0.20",
           "dependencies": {
             "safe-bash-command-diff": "npm:@poe-platform/safe-bash-command-diff@0.0.31",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.46",
@@ -5337,7 +5337,7 @@
     "safe-bash-command-zgrep": "npm:@poe-platform/safe-bash-command-zgrep@0.0.15",
     "safe-bash-command-zegrep": "npm:@poe-platform/safe-bash-command-zegrep@0.0.15",
     "safe-bash-command-zfgrep": "npm:@poe-platform/safe-bash-command-zfgrep@0.0.15",
-    "safe-bash-command-zdiff": "npm:@poe-platform/safe-bash-command-zdiff@0.0.19",
+    "safe-bash-command-zdiff": "npm:@poe-platform/safe-bash-command-zdiff@0.0.20",
     "safe-bash-command-zcmp": "npm:@poe-platform/safe-bash-command-zcmp@0.0.20",
     "safe-bash-command-zless": "npm:@poe-platform/safe-bash-command-zless@0.0.15",
     "safe-bash-command-zmore": "npm:@poe-platform/safe-bash-command-zmore@0.0.15",

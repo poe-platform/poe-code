@@ -132,3 +132,19 @@ test("the aggregate forwards pr input limits", async () => {
     assert.match(result.stderr, /limit/u);
   } finally { await shell.dispose(); }
 });
+
+test("pr uses command-local timezone and UTF-8 filename widths in redirected reports", async () => {
+  const fs = entry.createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/界.txt", new TextEncoder().encode("a\n"));
+  await setattrFusePath(fs, "/界.txt", { mtimeNs: 946684800000000000n });
+  const shell = new entry.Shell({ fs, env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
+  try {
+    const result = await shell.exec("LC_ALL=C.UTF-8 TZ=Asia/Kathmandu pr -l12 -w40 界.txt > /report");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, "");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/report")),
+      "\n\n2000-01-01 05:45      界.txt      Page 1\n\n\na\n\n\n\n\n\n\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/界.txt")), "a\n");
+  } finally { await shell.dispose(); }
+});

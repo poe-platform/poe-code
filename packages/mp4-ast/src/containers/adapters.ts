@@ -1678,7 +1678,7 @@ export function mp3Ast(): MediaAstPlugin {
         : codec === "aac" ? decodeAacTrack(doc, track)
           : codec === "vorbis" ? decodeVorbisTrack(track) : undefined);
       if (!audio) throw new Error(`Cannot decode ${codec} for MP3 encoding`);
-      return concatBytes([header, encodeMp3(audio, options.writeXing), trailer]);
+      return concatBytes([header, encodeMp3(audio, options.writeXing, options.audioQuality), trailer]);
     },
     probe(bytes, options = {}) {
       const result = mp3Records(bytes.length, readMp3Frames(bytes), options);

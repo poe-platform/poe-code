@@ -897,6 +897,8 @@ export interface SerializeMediaOptions {
   readonly fps?: number | undefined;
   readonly videoBitrate?: number | undefined;
   readonly audioBitrate?: number | undefined;
+  /** MP3 libmp3lame VBR quality: 0 is highest, 9 is lowest. */
+  readonly audioQuality?: number | undefined;
 }
 
 export interface ConcatMediaOptions {

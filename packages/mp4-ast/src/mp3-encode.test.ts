@@ -33,3 +33,18 @@ for (const [sampleRate, channels, count] of [[44100, 1, 44100], [48000, 2, 4097]
     }
   });
 }
+
+it("passes MP3 quality to the encoder and preserves presentation duration", () => {
+  const doc = parseWav(encodeWav({ sampleRate: 44100, channels: [Float64Array.from({ length: 11025 },
+    (_, i) => 0.3 * Math.sin(i * 0.1) + 0.2 * Math.sin(i * 1.1))] }));
+  const plugin = mp3Ast();
+  const outputs = [0, 9].map(audioQuality => plugin.serialize(doc, { audioQuality }));
+  assert.ok(outputs[0]!.length > outputs[1]!.length);
+  for (const bytes of outputs) {
+    const audio = decodeMp3Track(plugin.parse(bytes).tracks[0]!);
+    assert.equal(audio.sampleRate, 44100);
+    assert.equal(audio.channels, 1);
+    assert.equal(audio.channelData[0]!.length, 11025);
+    assert.ok(audio.channelData[0]!.some(sample => Math.abs(sample) > 0.1));
+  }
+});

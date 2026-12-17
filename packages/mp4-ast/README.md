@@ -35,6 +35,7 @@ Use retained-source probes when you need metadata without loading the full media
 | Encode H.264 with presets, tunes and 8/10-bit planar YUV | `encodeH264PresetTrack` |
 | Combine or select media                       | `concatMp4`, `sliceMp4`, `muxMp4`                   |
 | Inspect retained media without loading it all | `probeMp4Source`, `scanMp4Packets`, `scanMp4Frames` |
+| Encode quality-based MP3 | `mp3Ast().serialize(document, { audioQuality: 2 })` |
 | Read other containers                         | Container plugins exported by the package           |
 
 The package also provides codec configuration parsers, audio and video helpers,

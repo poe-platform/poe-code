@@ -124,7 +124,16 @@ Regular expression support depends on the configured regex executor.
         const prefix = [...(files.length > 1 ? ["-H"] : []), ...(zeroCount || listFiles ? ["-q"] : []), `--label=${file === "-" ? "(standard input)" : file}`];
         const args = carrier.withValues(prefix).concat(search);
         const { stdinInput: ignoredStdinInput, ...rest } = context;
-        const stdin = hasStdinPatterns && file === "-" ? toByteSource("") : decode(file);
+        const stdin = hasStdinPatterns && file === "-" ? toByteSource("") : (async function* () {
+          try {
+            yield* decode(file);
+          } catch (error) {
+            context.signal.throwIfAborted();
+            // gzip diagnostics are independent of grep's --no-messages option.
+            await diagnostic(context, error);
+            status = 2;
+          }
+        })();
         result = (await searchCommand.execute({ ...rest, args: args.args, argumentValues: args, stdin, stdinIsDefault: false })).exitCode;
         if (parsed.flags.has("l") ? result === 0 : parsed.flags.has("L") && result === 1) {
           await output(context, file + "\n");

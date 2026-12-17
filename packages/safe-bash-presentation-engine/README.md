@@ -12,7 +12,8 @@ flowchart LR
     A --> B --> C
 ```
 
-- Slide creation, copying, ordering, and removal.
+- Slide creation from scratch or an existing template, copying, ordering, and removal.
+- Slide import and merge with source or destination theme colors and fonts.
 - Text, tables, shapes, images, charts, and notes.
 - Themes, layouts, masters, transitions, and supported animation edits.
 - Retained inspection and extraction of media and opaque objects.

@@ -1,3 +1,5 @@
+import type { BinaryInput } from "./contracts.js";
+import { createFromTemplate } from "./template-creation.js";
 import { OfficeError } from "./errors.js";
 import type { SelectionContext } from "./selectors.js";
 import { writePackageArchive, type ArchiveMember } from "./package-writer.js";
@@ -33,6 +35,7 @@ export interface PresentationProperties {
   readonly last_printed?: Date;
 }
 export interface CreatePresentationOptions {
+  readonly template?: BinaryInput;
   readonly kind?: "pptx" | "potx" | "ppsx";
   readonly dialect?: "transitional" | "strict";
   readonly width?: number;
@@ -175,7 +178,8 @@ export async function createPresentation(
     "slides",
     "properties",
     "author",
-    "timestamp"
+    "timestamp",
+    "template"
   ]);
   if (context?.signal?.aborted) throw new OfficeError("cancelled", "Operation cancelled.", "admit");
   if (
@@ -395,5 +399,7 @@ export async function createPresentation(
     "[Content_Types].xml",
     `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>${overrides.join("")}</Types>`
   );
-  return writePackageArchive(members, context, { compression: "auto" });
+  return options.template === undefined
+    ? writePackageArchive(members, context, { compression: "auto" })
+    : createFromTemplate(options, members, context);
 }

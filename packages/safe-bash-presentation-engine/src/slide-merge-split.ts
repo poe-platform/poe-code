@@ -112,12 +112,6 @@ function mergeIntent(
     throw new OfficeError("invalid-value", "Invalid merge sources or policies.", "usage");
   if (sources.length > context.relationshipLimits.maxParts)
     throw new OfficeError("resource-limit", "Too many merge sources.", "usage");
-  if (options.themePolicy === "destination")
-    throw new OfficeError(
-      "unsupported-edit",
-      "Merge currently requires source theme preservation.",
-      "validate-intent"
-    );
   const selected =
     options.sourceSlides === undefined
       ? undefined

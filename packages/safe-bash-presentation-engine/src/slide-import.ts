@@ -162,8 +162,6 @@ export async function importSlides(
       "Explicit XML and relationship limits are required.",
       "usage"
     );
-  if (options.themePolicy === "destination")
-    unsupported("Import currently requires source theme preservation.");
   if (options.sourceSlides.length > context.relationshipLimits.maxParts)
     throw new OfficeError("resource-limit", "Too many source slide selections.", "usage");
   options = { ...options, sourceSlides: Array.from(options.sourceSlides) };
@@ -300,8 +298,9 @@ export async function importSelectedSlides(
   }
   for (const name of ["defaultTextStyle", "kinsoku"])
     if (
+      options.themePolicy !== "destination" &&
       presentationDefaults(presentation, d, name) !==
-      presentationDefaults(sourcePresentation, d, name)
+        presentationDefaults(sourcePresentation, d, name)
     )
       unsupported("Import requires equivalent presentation-wide text and line-break defaults.");
   if (
@@ -347,6 +346,26 @@ export async function importSelectedSlides(
   };
   const opaqueChartTypes = new Set<string>(Object.values(chartImportTypes));
   const opaqueDiagramTypes = new Set<string>(Object.values(diagramContentTypes));
+  let destinationTheme: string | undefined;
+  if (options.themePolicy === "destination") {
+    const masterList = presentation.root.children.find(
+      (node) => node.name.namespace === d.p && node.name.localName === "sldMasterIdLst"
+    );
+    const masterId = masterList?.children[0] && attr(masterList.children[0], "id", d.r);
+    const master = destinationGraph
+      .outgoing(destinationMain)
+      .find((edge) => edge.id === masterId && edge.type === `${d.r}/slideMaster`)?.targetPart;
+    const themes = master
+      ? destinationGraph.outgoing(master).filter((edge) => edge.type === `${d.r}/theme`)
+      : [];
+    if (themes.length !== 1 || themes[0]!.external || !themes[0]!.targetPart)
+      unsupported("Destination theme policy requires a theme on the first destination master.");
+    destinationTheme = themes[0]!.targetPart!;
+    const theme = parse(destinationReader.get(destinationTheme));
+    if (theme.root.name.namespace !== d.a || theme.root.name.localName !== "theme")
+      unsupported("Destination master must reference a DrawingML theme.");
+  }
+  const themeCopies = new Map<string, string>();
   const closure = [...selected];
   const visited = new Set(selected);
   for (let cursor = 0; cursor < closure.length; cursor++) {
@@ -403,6 +422,10 @@ export async function importSelectedSlides(
         unsupported("Import supports embedded workbooks only as chart dependencies.");
       if (kind === "slide" && !selected.includes(edge.targetPart))
         unsupported("Import requires selecting every internally linked source slide.");
+      if (destinationTheme && kind === "theme") {
+        themeCopies.set(edge.targetPart, destinationTheme);
+        continue;
+      }
       if (!visited.has(edge.targetPart)) {
         visited.add(edge.targetPart);
         closure.push(edge.targetPart);
@@ -433,7 +456,7 @@ export async function importSelectedSlides(
       parseContentTypes(destinationReader.get("/[Content_Types].xml"), limits).get(name)
   });
   const usedNames = new Set(destinationReader.names.map(asciiKey));
-  const copies = new Map<string, string>();
+  const copies = new Map(themeCopies);
   for (const part of closure) {
     const dot = part.lastIndexOf(".");
     const stem = dot > part.lastIndexOf("/") ? part.slice(0, dot) : part;

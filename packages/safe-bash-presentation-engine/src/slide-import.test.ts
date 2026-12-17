@@ -305,6 +305,47 @@ describe("cross-deck slide import", () => {
     );
     expect(attrs(result.get("ppt/presentation.xml")!, "notesMasterId")).toHaveLength(1);
   });
+  it.each(["import", "merge"])(
+    "uses destination theme colors and fonts for %s without changing destination parts",
+    async (operation) => {
+      const destination = await deck("Amber");
+      const source = await deck("Violet");
+      const bytes =
+        operation === "import"
+          ? await importSlides(
+              archive(destination),
+              archive(source),
+              { sourceSlides: [1], themePolicy: "destination" },
+              context
+            )
+          : await mergeSlides(
+              archive(destination),
+              [archive(source)],
+              { themePolicy: "destination" },
+              {
+                ...context,
+                archiveLimits: { ...context.archiveLimits, maxMembers: 1000 },
+                relationshipLimits: {
+                  ...context.relationshipLimits,
+                  maxParts: 1000,
+                  maxRelationships: 2000
+                }
+              }
+            );
+      const result = parts(bytes);
+      expect(result.get("ppt/theme/theme1.xml")).toEqual(destination.get("ppt/theme/theme1.xml"));
+      expect([...result.keys()].filter((name) => name.startsWith("ppt/theme/"))).toEqual([
+        "ppt/theme/theme1.xml"
+      ]);
+      const master = attrs(
+        result.get("ppt/slideMasters/_rels/slideMaster1-import1.xml.rels")!,
+        "Relationship"
+      );
+      expect(master.find((edge) => edge.Type === `${r}/theme`)!.Target).toBe("../theme/theme1.xml");
+      expect(result.get("ppt/slides/slide1.xml")).toEqual(destination.get("ppt/slides/slide1.xml"));
+      expect(decoder.decode(result.get("ppt/slides/slide1-import1.xml"))).toContain("Violet");
+    }
+  );
   it("copies the complete source graph and preserves unrelated destination hashes", async () => {
     const destination = await deck("Amber");
     const source = await deck("Indigo", true);
@@ -699,8 +740,7 @@ describe("cross-deck slide import", () => {
     { sourceSlides: [1, 1] },
     { sourceSlides: [2] },
     { sourceSlides: [1], position: 0 },
-    { sourceSlides: [1], position: 3 },
-    { sourceSlides: [1], themePolicy: "destination" }
+    { sourceSlides: [1], position: 3 }
   ])("rejects invalid or unsupported import options %j", async (options) => {
     const input = archive(await deck("Amber"));
     await expect(

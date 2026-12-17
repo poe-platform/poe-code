@@ -42,6 +42,63 @@ function elements(xml: string, local: string) {
 }
 
 describe("authored presentation creation", () => {
+  it("creates from a template while retaining its content and applying explicit overrides", async () => {
+    const template = await createPresentation(
+      {
+        kind: "potx",
+        width: 9144000,
+        properties: { title: "Template title", subject: "Keep subject" },
+        slides: [{ name: "Cover" }]
+      },
+      context
+    );
+    const original = reopen(template);
+    const result = reopen(
+      await createPresentation(
+        { template, properties: { title: "New title" }, slides: [{ name: "Appendix" }] },
+        context
+      )
+    );
+    expect(elements(result.get("ppt/presentation.xml")!, "sldSz")[0]!.attributes.cx).toBe(
+      "9144000"
+    );
+    expect(elements(result.get("ppt/presentation.xml")!, "sldId")).toHaveLength(2);
+    expect(result.get("ppt/slides/slide1.xml")).toBe(original.get("ppt/slides/slide1.xml"));
+    expect(result.get("ppt/theme/theme1.xml")).toBe(original.get("ppt/theme/theme1.xml"));
+    expect([...result.keys()].filter((name) => name.startsWith("ppt/theme/"))).toHaveLength(1);
+    expect(
+      [...result.keys()].filter(
+        (name) => name.startsWith("ppt/slideMasters/") && name.endsWith(".xml")
+      )
+    ).toHaveLength(1);
+    expect(result.get("ppt/slides/_rels/slide2.xml.rels")).toContain(
+      "../slideLayouts/slideLayout1.xml"
+    );
+    expect(result.get("docProps/core.xml")).toContain("New title");
+    expect(result.get("docProps/core.xml")).toContain("Keep subject");
+    expect(result.get("[Content_Types].xml")).toContain("presentationml.presentation.main+xml");
+    expect(reopen(template)).toEqual(original);
+  });
+  it("retains a template without slides and enforces admission limits", async () => {
+    const template = await createPresentation({ kind: "potx" }, context);
+    const result = reopen(
+      await createPresentation({ template, kind: "ppsx", height: 9144000 }, context)
+    );
+    expect(elements(result.get("ppt/presentation.xml")!, "sldId")).toHaveLength(0);
+    expect(elements(result.get("ppt/presentation.xml")!, "sldSz")[0]!.attributes.cy).toBe(
+      "9144000"
+    );
+    expect(result.get("[Content_Types].xml")).toContain("presentationml.slideshow.main+xml");
+    await expect(
+      createPresentation(
+        { template },
+        {
+          ...context,
+          archiveLimits: { ...context.archiveLimits, maxArchiveBytes: template.length - 1 }
+        }
+      )
+    ).rejects.toMatchObject({ code: "resource-limit" });
+  });
   it.each(["pptx", "potx", "ppsx"] as const)(
     "creates deterministic macro-free %s packages with an explicit empty graph",
     async (kind) => {

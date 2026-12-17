@@ -68,8 +68,8 @@ test("meters WASM execution and recovers with an independent instance", async ()
   expect([...png.data.slice(0, 4)]).toEqual([255, 0, 0, 128]);
 });
 
-test("applies opacity to text spans and paint servers selected by CSS", async () => {
-  const text = decodePng(await renderSvgDocument('<svg width="32" height="16"><text x="1" y="12"><tspan opacity="0.5">Text</tspan></text></svg>', "png"));
+test("applies fill opacity to text spans and paint servers selected by CSS", async () => {
+  const text = decodePng(await renderSvgDocument('<svg width="32" height="16"><text x="1" y="12"><tspan fill-opacity="0.5">Text</tspan></text></svg>', "png"));
   let alpha = 0;
   for (let offset = 3; offset < text.data.length; offset += 4) alpha = Math.max(alpha, text.data[offset]!);
   expect(alpha).toBe(128);

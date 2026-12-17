@@ -114,7 +114,7 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
   if (box && (box.length !== 4 || box[2]! <= 0 || box[3]! <= 0)) throw new SyntaxError("Invalid SVG viewBox");
   const dpiX = options.dpiX ?? options.dpi ?? 96, dpiY = options.dpiY ?? options.dpi ?? 96;
   if (![dpiX, dpiY].every(value => Number.isFinite(value) && value > 0)) throw new RangeError("Invalid SVG DPI");
-  const artwork = await needsArtwork(root, signal, style);
+  const artwork = await needsArtwork(root, signal, options.maxPixels ?? 16_000_000, style);
   const intrinsicWidth = rootAttrs.width === undefined || rootAttrs.width.endsWith("%") ? undefined : svgLength(rootAttrs.width, 0, dpiX);
   const intrinsicHeight = rootAttrs.height === undefined || rootAttrs.height.endsWith("%") ? undefined : svgLength(rootAttrs.height, 0, dpiY);
   const bounds = !box && (intrinsicWidth === undefined || intrinsicHeight === undefined) ? await measureArtwork(root, dpiX, dpiY, signal) : undefined;

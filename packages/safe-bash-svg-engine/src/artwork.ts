@@ -2,10 +2,12 @@ import { svgLength, type svgLayout } from "./layout.js";
 import type { XmlElement } from "@poe-code/xml-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { inheritedStyle } from "./style.js";
+import { readImageMetadataFromSource } from "@poe-code/image-ast";
 
 /** Select the full renderer before drawing anything; never retry malformed input. */
-export async function needsArtwork(root: XmlElement, signal: AbortSignal, style: (node: XmlElement, inherited: Record<string, string>) => Record<string, string>): Promise<boolean> {
+export async function needsArtwork(root: XmlElement, signal: AbortSignal, maxPixels: number, style: (node: XmlElement, inherited: Record<string, string>) => Record<string, string>): Promise<boolean> {
   let artwork = false;
+  let imagePixels = 0;
   const nodes = [{ node: root, inherited: {} as Record<string, string> }];
   while (nodes.length) {
     await yieldTurn(signal);
@@ -20,6 +22,13 @@ export async function needsArtwork(root: XmlElement, signal: AbortSignal, style:
         if (!["image", "feImage"].includes(node.localName) || !["data:image/png;base64,", "data:image/jpeg;base64,"].some(prefix => value.startsWith(prefix))) {
           throw new SyntaxError("External SVG resources are not supported");
         }
+        const bytes = Uint8Array.from(atob(value.slice(value.indexOf(",") + 1)), character => character.charCodeAt(0));
+        const metadata = await readImageMetadataFromSource({ size: bytes.length, async read(position, length) {
+          await yieldTurn(signal);
+          return bytes.subarray(position, position + length);
+        } }, signal);
+        imagePixels += metadata.width * metadata.height;
+        if (!Number.isFinite(imagePixels) || imagePixels > maxPixels) throw new RangeError("SVG embedded image pixel limit exceeded");
       }
       if (["clip-path", "mask", "filter", "marker-start", "marker-mid", "marker-end", "opacity", "fill-opacity", "stroke-opacity"].includes(name)
         || name === "d" && (value.includes("a") || value.includes("A"))

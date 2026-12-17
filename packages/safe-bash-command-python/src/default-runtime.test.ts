@@ -59,7 +59,7 @@ test('default Python runs computation-only asyncio coroutines', async () => {
 });
 
 test('default Python schedules asyncio tasks, timers, cancellation and virtual file writes', async () => {
-  const f = await fixture(['-c', `import asyncio, contextvars, time
+  const f = await fixture(['-c', `import asyncio, contextvars, gc, time
 value = contextvars.ContextVar('value', default=0)
 async def child(number):
  value.set(number)
@@ -68,6 +68,15 @@ async def child(number):
 async def main():
  assert await asyncio.gather(child(20), child(22)) == [20, 22]
  assert value.get() == 0
+ closed = asyncio.Event()
+ async def values():
+  try: yield 42
+  finally: closed.set()
+ iterator = values()
+ assert await anext(iterator) == 42
+ del iterator
+ gc.collect()
+ await asyncio.wait_for(closed.wait(), 0.1)
  started = time.monotonic()
  await asyncio.sleep(0.002)
  assert time.monotonic() - started >= 0.002

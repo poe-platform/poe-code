@@ -24,6 +24,10 @@ class _EventLoop(asyncio.BaseEventLoop):
  def _process_events(self, events):
   pass
 
+ def _write_to_self(self):
+  # Async-generator finalizers enqueue callbacks on this same guest thread.
+  pass
+
 class _EventLoopPolicy(asyncio.DefaultEventLoopPolicy):
  _loop_factory = _EventLoop
 

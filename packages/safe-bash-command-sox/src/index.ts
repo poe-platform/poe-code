@@ -1,4 +1,5 @@
 import { formatNames } from "./formats.js";
+import { playlistFiles, playlistType } from "./playlist.js";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { probeAudio } from "@poe-code/audio-ast";
 import {
@@ -126,14 +127,53 @@ export async function audioInfo(
     let totalBytes = 0,
       totalSamples = 0,
       totalDuration = 0;
-    let text = "";
-    for (const file of files) {
-      const data = await readAudio(context, file, limits.maxInputBytes - totalBytes);
+    let outputBytes = 0, inputFiles = 0, successfulFiles = 0;
+    const command = context.args[0] === "--i" ? "sox" : "soxi";
+    async function reportFailure(file: string, error: unknown): Promise<number> {
+      context.signal.throwIfAborted();
+      if (verbosity !== 0)
+        await writeText(context.stderr, `${command}: ${file}: ${error instanceof Error ? error.message : String(error)}\n`);
+      return 1;
+    }
+    async function output(text: string): Promise<void> {
+      outputBytes += new TextEncoder().encode(text).length;
+      if (outputBytes > limits.maxOutputBytes) throw new Error("Output byte limit exceeded");
+      if (text) await writeText(context.stdout, text);
+    }
+    async function inspect(file: string): Promise<number> {
+      context.signal.throwIfAborted();
+      if (++inputFiles > limits.maxFiles) throw new Error("Expected bounded input files");
+      let data: Uint8Array;
+      try {
+        data = await readAudio(context, file, limits.maxInputBytes - totalBytes);
+      } catch (error) {
+        // Quotas and stdin failures terminate the invocation; ordinary file errors
+        // only fail this operand. Shell input-budget failures stay outside this catch.
+        if (file === "-" || (error instanceof Error && "code" in error && error.code === "EFBIG")) throw error;
+        return reportFailure(file, error);
+      }
       totalBytes += data.length;
       context.inputBudget?.check(totalBytes);
-      const audio = probeAudio(data, { maxAtomDepth: 64 }),
-        s = audio.streams[0];
-      if (!s) throw new Error("No audio stream");
+      const playlist = playlistType(file);
+      if (playlist) {
+        for (const entry of playlistFiles(new TextDecoder().decode(data), file, playlist)) {
+          const errors = await inspect(entry);
+          // SoX stops this playlist on a failed audio callback, while nested
+          // playlist failures do not stop its parent. Reading the list succeeded.
+          if (errors && !playlistType(entry)) break;
+        }
+        return 0;
+      }
+      let audio: ReturnType<typeof probeAudio>;
+      try {
+        audio = probeAudio(data, { maxAtomDepth: 64 });
+        if (!audio.streams[0]) throw new Error("No audio stream");
+      } catch (error) {
+        return reportFailure(file, error);
+      }
+      const s = audio.streams[0]!;
+      successfulFiles++;
+      let text = "";
       totalSamples += s.samples;
       totalDuration += s.duration;
       const duration = infoDuration(s.duration);
@@ -190,9 +230,12 @@ export async function audioInfo(
           .join("\n");
         text += `\nInput File     : '${file}'\nChannels       : ${s.channels}\nSample Rate    : ${s.sampleRate}\nPrecision      : ${precision}-bit${s.samples ? `\nDuration       : ${duration} = ${s.samples} samples ~ ${Number((s.duration * 75).toPrecision(6))} CDDA sectors\nFile Size      : ${infoMetric(data.length)}\nBit Rate       : ${values.B}` : ""}\nSample Encoding: ${sampleBits}${encoding}\n${comments ? `Comment        : '${comments}'\n` : ""}\n`;
       }
-      if (new TextEncoder().encode(text).length > limits.maxOutputBytes)
-        throw new Error("Output byte limit exceeded");
+      await output(text);
+      return 0;
     }
+    let errors = 0;
+    for (const file of files) errors += await inspect(file);
+    let text = "";
     if (totals && flag)
       text +=
         (flag === "s"
@@ -200,12 +243,10 @@ export async function audioInfo(
           : flag === "D"
             ? totalDuration.toFixed(6)
             : infoDuration(totalDuration)) + "\n";
-    else if (!flag && files.length > 1)
-      text += `Total Duration of ${files.length} files: ${infoDuration(totalDuration)}\n`;
-    if (new TextEncoder().encode(text).length > limits.maxOutputBytes)
-      throw new Error("Output byte limit exceeded");
-    await writeText(context.stdout, text);
-    return 0;
+    else if (!flag && successfulFiles > 1 && totalDuration > 0)
+      text += `Total Duration of ${successfulFiles} files: ${infoDuration(totalDuration)}\n`;
+    await output(text);
+    return errors;
   } catch (error) {
     context.signal.throwIfAborted();
     if (verbosity !== 0) throw error;

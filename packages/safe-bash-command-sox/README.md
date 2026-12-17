@@ -61,4 +61,6 @@ Remix supports channel ranges, linear (`v`), dB (`p`), and inverted (`i`) weight
 
 Effects share a cumulative work budget (128 Mi sample operations by default). Output expansion, filter storage, and delays are checked before allocation. Invalid arguments or exceeded limits leave existing output files intact.
 
+Inspection reports each successful file immediately and counts failed file operands in its exit status. Local M3U and PLS playlists expand relative paths and nested playlists inside the virtual filesystem. Playlist reads and entries share the input byte and file limits; output limits apply across all reports. As in SoX, a failed audio entry stops its playlist, while later command-line operands still run.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

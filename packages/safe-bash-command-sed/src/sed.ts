@@ -60,12 +60,13 @@ interface CachedSedProgram {
 const sedProgramCache = new Map<string, CachedSedProgram>();
 const EMPTY_STRINGS: readonly string[] = Object.freeze([]);
 
-function normalizeEscapes(source: string, replacement = false): string {
+function normalizeEscapes(source: string, replacement = false, posix = false): string {
   let result = "";
   for (let index = 0; index < source.length; index++) {
     const character = source[index]!;
     if (character !== "\\" || index + 1 === source.length) { result += character; continue; }
     const escaped = source[++index]!;
+    if (posix && replacement && "LUluE".includes(escaped)) { result += escaped; continue; }
     let decoded: string;
     if (escaped === "c" && index + 1 < source.length) {
       let code = source.charCodeAt(++index);
@@ -88,7 +89,7 @@ function normalizeEscapes(source: string, replacement = false): string {
   return result;
 }
 
-async function parse(source: string, extended: boolean, separator: string, maxProgramInstructions: number, budget: Budget, unicode: boolean): Promise<Instruction[]> {
+async function parse(source: string, extended: boolean, separator: string, maxProgramInstructions: number, budget: Budget, unicode: boolean, posix: boolean): Promise<Instruction[]> {
   const result: Instruction[] = [];
   const groups: number[] = [];
   const labels = new Map<string, number>();
@@ -110,7 +111,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
         }
         const next = source[offset++];
         if (next === undefined) break;
-        text += next === "\n"
+        text += (posix && regex && !bracket && ((!extended && "+?|".includes(next)) || "bB<>wWsS`'".includes(next))) || next === "\n"
           || (!bracket && next === delimiter && (regex ? (!extended && "()|+?{}".includes(next)) || "ntrfva".includes(next) : (next === "n" || next === "t" || (next >= "0" && next <= "9"))))
           ? next : `\\${next}`;
         if (bracket) first = 0;
@@ -146,7 +147,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       offset += number[0].length;
       const value = Number(number[0]);
       if (!Number.isSafeInteger(value)) throw new ProgramError("sed line address exceeds safe integer range");
-      if (source[offset] === "~") {
+      if (source[offset] === "~" && !posix) {
         offset++;
         const stepMatch = /^[0-9]+/u.exec(source.slice(offset));
         if (!stepMatch) throw new ProgramError("invalid step address");
@@ -163,7 +164,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
     else if (source[offset] === "\\" && source[offset + 1] && source[offset + 1] !== "\n") { offset++; delimiter = source[offset++]; }
     if (delimiter !== undefined) {
       const pattern = normalizeEscapes(delimited(delimiter, true));
-      const ignoreCase = source[offset] === "I";
+      const ignoreCase = !posix && source[offset] === "I";
       if (ignoreCase) offset++;
       if (!pattern && ignoreCase) throw new ProgramError("flags on an empty regex are not supported");
       const compiled = pattern ? new Pattern(pattern, extended, ignoreCase) : undefined;
@@ -181,6 +182,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
   };
   const textArgument = (terminator: string): string => {
     horizontal();
+    if (posix && source[offset] !== "\\") throw new ProgramError("text command requires a backslash in POSIX mode");
     if (source[offset] === "\\") {
       offset++;
       if (offset === source.length) return "";
@@ -216,7 +218,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
     if (source[offset] === ",") {
       offset++;
       horizontal();
-      if (source[offset] === "+" || source[offset] === "~") {
+      if (!posix && (source[offset] === "+" || source[offset] === "~")) {
         const relKind = source[offset]!;
         const relMatch = /^[0-9]+/u.exec(source.slice(offset + 1));
         if (relMatch) {
@@ -235,6 +237,11 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
     if (negate) { offset++; horizontal(); }
     const kind = source[offset++];
     if (kind === undefined) throw new ProgramError("missing sed command");
+    if (posix) {
+      if ("QTzF".includes(kind)) throw new ProgramError(`unsupported sed command '${kind}' in POSIX mode`);
+      if (first?.kind === "number" && first.number === 0) throw new ProgramError("zero address is not allowed in POSIX mode");
+      if (second && "ail=".includes(kind)) throw new ProgramError(`'${kind}' accepts at most one address in POSIX mode`);
+    }
     const instruction: Instruction = { kind, negate, ...(first ? { first } : {}), ...(second ? { second } : {}) };
     if (kind === "{") { groups.push(result.length); result.push(instruction); continue; }
     if (kind === "}") {
@@ -246,7 +253,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       const delimiter = source[offset++];
       if (!delimiter || delimiter === "\\" || delimiter === "\n") throw new ProgramError("invalid substitution delimiter");
       const pattern = normalizeEscapes(delimited(delimiter, true));
-      instruction.replacement = normalizeEscapes(delimited(delimiter), true);
+      instruction.replacement = normalizeEscapes(delimited(delimiter), true, posix);
       instruction.replacementGroupCount = 0;
       for (let index = 0; index < instruction.replacement.length; index++) {
         if (instruction.replacement[index] !== "\\") continue;
@@ -260,7 +267,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
         const flag = source[offset++]!;
         if (flag === "g" && !instruction.global) instruction.global = true;
         else if (flag === "p" && !instruction.print) instruction.print = true;
-        else if ((flag === "i" || flag === "I") && !ignoreCase) ignoreCase = true;
+        else if (!posix && (flag === "i" || flag === "I") && !ignoreCase) ignoreCase = true;
         else if (flag === "w" && instruction.file === undefined) { instruction.file = fileArgument(); break; }
         else if (/^[1-9]$/u.test(flag) && instruction.occurrence === undefined) {
           const rest = /^[0-9]*/u.exec(source.slice(offset))![0]; offset += rest.length;
@@ -287,7 +294,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       }
     } else if (kind === "l") {
       horizontal();
-      if (source.charCodeAt(offset) >= 48 && source.charCodeAt(offset) <= 57) {
+      if (!posix && source.charCodeAt(offset) >= 48 && source.charCodeAt(offset) <= 57) {
         let width = 0;
         do {
           width = (width * 10 + source.charCodeAt(offset++) - 48) >>> 0;
@@ -298,7 +305,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       if (second) throw new ProgramError("quit accepts at most one address");
       horizontal();
       const status = /^[0-9]+/u.exec(source.slice(offset));
-      if (status) { offset += status[0].length; instruction.status = Number(status[0]); if (instruction.status > 255) throw new ProgramError("quit status exceeds 255"); }
+      if (status && !posix) { offset += status[0].length; instruction.status = Number(status[0]); if (instruction.status > 255) throw new ProgramError("quit status exceeds 255"); }
     } else if (kind === "y") {
       const delimiter = source[offset++];
       if (!delimiter || delimiter === "\\" || delimiter === "\n") throw new ProgramError("invalid translation delimiter");
@@ -367,7 +374,7 @@ async function* inputRecords<T extends { fileIndex: number }>(
 }
 
 
-async function execute(program: readonly Instruction[], context: CommandContext, files: readonly string[], quiet: boolean, budget: Budget, separator: string, outputState: OutputState, lineLength: number): Promise<{ status: number; quit: boolean }> {
+async function execute(program: readonly Instruction[], context: CommandContext, files: readonly string[], quiet: boolean, budget: Budget, separator: string, outputState: OutputState, lineLength: number, posix: boolean): Promise<{ status: number; quit: boolean }> {
   await outputState.flushStdout?.();
   const useBatches = separator !== "\0";
   const batchSource = useBatches ? inputRecords(context, files, budget, outputState, lineRecordBatches) : undefined;
@@ -965,7 +972,7 @@ async function execute(program: readonly Instruction[], context: CommandContext,
             else if ((await peekNextRecord()) !== undefined) { const p = flush(false); if (p) await p; }
             const next = await readNextRecord();
             if (next === undefined) {
-              if (instruction.kind === "N") { const p = flush(); if (p) await p; }
+              if (instruction.kind === "N" && !posix) { const p = flush(); if (p) await p; }
               return { status: 0, quit: false };
             }
             record = next; number++;
@@ -1083,6 +1090,7 @@ async function executeSedGeneral(
     const files: string[] = [];
     let unbuffered = false;
     let quiet = false;
+    let posix = false;
     let extended = false;
     let separate = false;
     let lineLength = 70;
@@ -1103,7 +1111,7 @@ async function executeSedGeneral(
       if (argument === "--null-data") { separator = "\0"; continue; }
       if (argument === "--quiet" || argument === "--silent") { quiet = true; continue; }
       if (argument === "--unbuffered") { unbuffered = true; continue; }
-      if (argument === "--posix") continue;
+      if (argument === "--posix") { posix = true; continue; }
       if (argument === "--follow-symlinks") { followSymlinks = true; continue; }
       if (argument === "--regexp-extended") { extended = true; continue; }
       if (argument === "--in-place" || argument.startsWith("--in-place=")) {
@@ -1162,13 +1170,13 @@ async function executeSedGeneral(
     const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG;
     const unicode = locale !== "C" && locale !== "POSIX";
     const canCache = sourceText.length <= 8192;
-    const cacheKey = canCache ? `${unicode ? 1 : 0}:${extended ? 1 : 0}:${separator}:${maxProgramInstructions}:${sourceText}` : "";
+    const cacheKey = canCache ? `${posix ? 1 : 0}:${unicode ? 1 : 0}:${extended ? 1 : 0}:${separator}:${maxProgramInstructions}:${sourceText}` : "";
     let cached = canCache ? sedProgramCache.get(cacheKey) : undefined;
     if (cached) {
       if (cached.steps > 0) budget.step(cached.steps);
     } else {
       const stepsBefore = budget.stepsUsed;
-      const parsedProgram = await parse(sourceText, extended, separator, maxProgramInstructions, budget, unicode);
+      const parsedProgram = await parse(sourceText, extended, separator, maxProgramInstructions, budget, unicode, posix);
       const steps = budget.stepsUsed - stepsBefore;
       let outFiles: string[] | undefined;
       let rdFiles: string[] | undefined;
@@ -1240,7 +1248,7 @@ async function executeSedGeneral(
               length += chunk.byteLength;
             } } }) as CommandContext;
             outputState.stdoutUnterminated = false;
-            const result = await execute(program, child, ["-"], quiet, budget, separator, outputState, lineLength);
+            const result = await execute(program, child, ["-"], quiet, budget, separator, outputState, lineLength, posix || context.env.POSIXLY_CORRECT !== undefined);
             await outputState.flushStdout?.();
             const data = new Uint8Array(length);
             let offset = 0;
@@ -1253,10 +1261,10 @@ async function executeSedGeneral(
       }
       if (outputFiles.length > 0) await prepareOutputs();
       if (separate) {
-        for (const file of files.length ? files : ["-"]) { const result = await execute(program, context, [file], quiet, budget, separator, outputState, lineLength); if (result.quit || result.status) return outputState.inputFailed ? 2 : result.status; }
+        for (const file of files.length ? files : ["-"]) { const result = await execute(program, context, [file], quiet, budget, separator, outputState, lineLength, posix || context.env.POSIXLY_CORRECT !== undefined); if (result.quit || result.status) return outputState.inputFailed ? 2 : result.status; }
         return outputState.inputFailed ? 2 : 0;
       }
-      const result = await execute(program, context, files, quiet, budget, separator, outputState, lineLength);
+      const result = await execute(program, context, files, quiet, budget, separator, outputState, lineLength, posix || context.env.POSIXLY_CORRECT !== undefined);
       return outputState.inputFailed ? 2 : result.status;
     } finally {
       // GNU sed closes its script files before draining the final stdout buffer.

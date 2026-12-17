@@ -520,3 +520,68 @@ test("sed next-record EOF preserves the last in-place record", async () => {
   assert.equal(result.stderr, "");
   assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "a-b\nc\n");
 });
+
+
+// GNU sed mode rules from sed/compile.c and sed/regexp.c; no native reference calls.
+for (const mode of ["default", "--posix", "POSIXLY_CORRECT"]) {
+  test(`sed ${mode} handles N at EOF and retains supported syntax`, async () => {
+    const flags = mode === "--posix" ? [mode] : [];
+    const env = mode === "POSIXLY_CORRECT" ? { POSIXLY_CORRECT: "" } : {};
+    for (const [script, input, expected] of [
+      ["N;s/\\n/-/", "a\nb\nc\n", mode === "default" ? "a-b\nc\n" : "a-b\n"],
+      ["N;s/\\n/-/", "a\nb\n", "a-b\n"],
+      ["n", "a\n", "a\n"],
+      ["s/a/b/", "a\n", "b\n"],
+    ]) {
+      const result = await run(createSedCommand(), [...flags, script!], input, undefined, env);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.equal(result.stdout, expected);
+    }
+  });
+}
+
+for (const script of ["Q", "z", "F", "T", "0,/a/p", "1~2p", "1,+1p", "1,~2p", "s/a/b/i", "/a/Ip", "q 1", "l 10", "a text", "1,2i\\\ntext", "1,2=", "1,2l"]) {
+  test(`sed --posix rejects GNU syntax before file side effects: ${script}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Buffer.from("a\nb\n"));
+    for (const flags of [[], ["--posix"], []]) {
+      const result = await run(createSedCommand(), [...flags, "-i", `w /output\n${script}`, "/input"], "", fs);
+      assert.equal(result.exitCode, flags.length ? 2 : script === "q 1" ? 1 : 0, result.stderr);
+      if (flags.length) {
+        assert.equal(result.stdout, "");
+        assert.notEqual(result.stderr, "");
+      }
+    }
+  });
+}
+
+test("sed POSIXLY_CORRECT preserves GNU syntax and --posix takes precedence", async () => {
+  assert.equal((await run(createSedCommand(), ["Q"], "a\n", undefined, { POSIXLY_CORRECT: "1" })).exitCode, 0);
+  assert.equal((await run(createSedCommand(), ["--posix", "Q"], "a\n", undefined, { POSIXLY_CORRECT: "1" })).exitCode, 2);
+});
+
+test("sed --posix rejects programs without truncating output or editing input", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a\n"));
+  await writeFuseFile(fs, "/output", Buffer.from("keep\n"));
+  const result = await run(createSedCommand(), ["--posix", "-i", "w /output\nz", "/input"], "", fs);
+  assert.equal(result.exitCode, 2);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "a\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/output")).toString(), "keep\n");
+});
+
+
+for (const [script, input, normal, strict] of [
+  ["s/a\\+/X/", "aaa a+\n", "X a+\n", "aaa X\n"],
+  ["s/a\\|b/X/", "a|b\n", "X|b\n", "X\n"],
+  ["s/a/\\U&/", "a\n", "A\n", "Ua\n"],
+] as const) {
+  test(`sed --posix disables GNU regex and replacement syntax: ${script}`, async () => {
+    for (const flags of [[], ["--posix"], []]) {
+      const result = await run(createSedCommand(), [...flags, script], input);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, flags.length ? strict : normal);
+    }
+  });
+}

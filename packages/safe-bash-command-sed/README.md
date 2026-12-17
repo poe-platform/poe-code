@@ -30,6 +30,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`--posix` restricts GNU script syntax and uses POSIX end-of-input behavior for `N`. Setting `POSIXLY_CORRECT` also selects that end-of-input behavior while retaining GNU script syntax.
+
 UTF-8 locales match characters; C/POSIX locales retain byte matching. In-place edits replace the named file and keep other hard links on the original content. Set finite quotas for large or untrusted programs and input.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

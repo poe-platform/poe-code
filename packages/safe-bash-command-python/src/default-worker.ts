@@ -1,4 +1,5 @@
 import { defaultPythonWasmSource } from './default-wasm.js';
+import { defaultPythonAsyncio } from './default-asyncio.js';
 
 // Self-contained so both bundled public commands and the standalone package use
 // the same worker without depending on a sibling JS file surviving bundling.
@@ -186,6 +187,7 @@ const { pathToFileURL } = require('node:url');
   }
   const bootstrap = [
     'import os, sys',
+    'exec(' + JSON.stringify(${JSON.stringify(defaultPythonAsyncio)}) + ', {})',
     'os.chdir(' + JSON.stringify(start.cwd) + ')',
     'sys.orig_argv = ' + JSON.stringify([start.command, ...start.args]),
     'sys.argv = ' + JSON.stringify([mode === 'c' ? '-c' : operand ?? '', ...args]),
@@ -230,6 +232,35 @@ const { pathToFileURL } = require('node:url');
     const view = new DataView(wasi.inst.exports.memory.buffer);
     view.setUint32(count, wasi.env.length, true);
     view.setUint32(size, wasi.env.reduce((sum, value) => sum + new TextEncoder().encode(value).length + 1, 0), true);
+    return 0;
+  };
+  // Clock-only waits retain the shim's descriptor restrictions. Its clock flags
+  // overlap precision and it omits nevents; decode the preview1 layout directly.
+  wasi.wasiImport.poll_oneoff = (input, output, count, nevents) => {
+    if (count === 0) return defs.ERRNO_INVAL;
+    if (count !== 1) return defs.ERRNO_NOTSUP;
+    const view = new DataView(wasi.inst.exports.memory.buffer);
+    if (view.getUint8(input + 8) !== defs.EVENTTYPE_CLOCK) return defs.ERRNO_NOTSUP;
+    const clock = view.getUint32(input + 16, true);
+    if (clock !== defs.CLOCKID_MONOTONIC && clock !== defs.CLOCKID_REALTIME) return defs.ERRNO_INVAL;
+    const now = () => clock === defs.CLOCKID_MONOTONIC
+      ? BigInt(Math.round(performance.now() * 1e6)) : BigInt(Date.now()) * 1000000n;
+    const timeout = view.getBigUint64(input + 24, true);
+    const flags = view.getUint16(input + 40, true);
+    if (flags & ~defs.SUBCLOCKFLAGS_SUBSCRIPTION_CLOCK_ABSTIME) return defs.ERRNO_INVAL;
+    const deadline = flags & defs.SUBCLOCKFLAGS_SUBSCRIPTION_CLOCK_ABSTIME ? timeout : now() + timeout;
+    while (true) {
+      const status = Atomics.load(control, 0);
+      if (Atomics.load(control, 2)) throw new Error('Python execution cancelled');
+      const remaining = deadline - now();
+      if (remaining <= 0n) break;
+      Atomics.wait(control, 0, status, Number(remaining) / 1e6);
+    }
+    const userdata = view.getBigUint64(input, true);
+    new Uint8Array(view.buffer, output, 32).fill(0);
+    view.setBigUint64(output, userdata, true);
+    view.setUint8(output + 10, defs.EVENTTYPE_CLOCK);
+    view.setUint32(nevents, 1, true);
     return 0;
   };
   const pathString = (pointer, length) => new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(wasi.inst.exports.memory.buffer, pointer, length));

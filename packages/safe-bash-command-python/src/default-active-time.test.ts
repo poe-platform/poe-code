@@ -18,15 +18,19 @@ async function fixture(t: TestContext, source: string) {
   return { context, async run() { return { ...await createPythonCommands()[1]!.execute(context), stdout, stderr }; } };
 }
 
-test('default Python independently interrupts CPU even when tracing is disabled and the outer timeout is two hours', { timeout: 10_000 }, async t => {
-  const f = await fixture(t, 'import sys\nsys.settrace(None)\nprint("started")\nwhile True: pass');
+for (const [name, source] of [
+  ['CPU with tracing disabled', 'import sys\nsys.settrace(None)\nprint("started")\nwhile True: pass'],
+  ['asyncio sleep', 'import asyncio\nasync def main():\n print("started")\n await asyncio.sleep(3600)\nasyncio.run(main())'],
+  ['asyncio without pending timers', 'import asyncio\nasync def main():\n print("started")\n await asyncio.Future()\nasyncio.run(main())'],
+]) test(`default Python independently interrupts ${name} even when the outer timeout is two hours`, { timeout: 10_000 }, async t => {
+  const f = await fixture(t, source!);
   const delay = setTimeout;
   t.mock.timers.enable({ apis: ['setTimeout'] });
   t.mock.method(performance, 'now', () => 0);
   const write = f.context.stdout.write.bind(f.context.stdout);
   f.context.stdout.write = async bytes => {
     await write(bytes);
-    // Let the real worker leave stdout and enter its CPU loop before advancing
+    // Let the real worker leave stdout and enter its loop or wait before advancing
     // the independent host timer. No thirty-second sleep in this regression.
     delay(() => t.mock.timers.tick(30_001), 20);
   };

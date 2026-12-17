@@ -14,7 +14,7 @@ flowchart LR
 | -------------------------- | -------------------------------------- |
 | Evaluate Python            | `python3 -c "print(42)"`               |
 | Run a script               | `python3 analysis.py`                  |
-| Run synchronous unit tests | `python3 -m unittest test_analysis.py` |
+| Run sync or async unit tests | `python3 -m unittest test_analysis.py` |
 
 ## Use in Safe Bash
 
@@ -30,7 +30,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-The default interpreter provides standard-library modules, ordinary virtual-file imports, and synchronous `unittest`. It has no guest JavaScript bridge, host networking, subprocesses, native extension packages, or bundled third-party libraries. `asyncio` can import, but its event loop and `IsolatedAsyncioTestCase` cannot run because sockets are unavailable.
+The default interpreter provides standard-library modules, ordinary virtual-file imports, and `unittest`, including `IsolatedAsyncioTestCase`. Its `asyncio` event loop supports computation, tasks, timers, and cancellation. It has no guest JavaScript bridge, host networking, subprocesses, native extension packages, or bundled third-party libraries. Socket operations, descriptor polling, and thread executors remain unavailable.
 
 Each invocation runs in a terminable worker with a 30-second active execution limit, a 256 MiB WebAssembly memory cap, a shared 1 MiB stdout/stderr limit, and a 32 MiB stdin limit. Trusted filesystem waits pause the active timer; output waits and guest sleeps remain charged. File writes and allocated growth each have a 32 MiB invocation budget. Files are accessed on demand rather than copying mounted repositories at startup. Mutations take effect as they execute and can survive cancellation.
 

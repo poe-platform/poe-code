@@ -50,11 +50,88 @@ test('default Python runs ast and unittest, preserving failing test diagnostics'
   assert.match(result.stderr, /FAILED \(failures=1\)/);
 });
 
-test('default Python reports the actual WASI asyncio limitation', async () => {
+test('default Python runs computation-only asyncio coroutines', async () => {
   const f = await fixture(['-c', 'import asyncio\nasync def main(): return 42\nprint(asyncio.run(main()))']);
   const result = await f.run();
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, '42\n');
+  assert.equal(result.stderr, '');
+});
+
+test('default Python schedules asyncio tasks, timers, cancellation and virtual file writes', async () => {
+  const f = await fixture(['-c', `import asyncio, contextvars, time
+value = contextvars.ContextVar('value', default=0)
+async def child(number):
+ value.set(number)
+ await asyncio.sleep(0)
+ return value.get()
+async def main():
+ assert await asyncio.gather(child(20), child(22)) == [20, 22]
+ assert value.get() == 0
+ started = time.monotonic()
+ await asyncio.sleep(0.002)
+ assert time.monotonic() - started >= 0.002
+ try:
+  await asyncio.wait_for(asyncio.Event().wait(), 0.002)
+ except TimeoutError:
+  pass
+ else:
+  raise AssertionError('timeout ignored')
+ async def pending():
+  try:
+   await asyncio.Future()
+  finally:
+   with open('cancelled.txt', 'w') as output: output.write('cancelled')
+ asyncio.create_task(pending())
+ await asyncio.sleep(0)
+ return 42
+print(asyncio.run(main()))
+print(asyncio.run(child(7)))`]);
+  const result = await f.run();
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, '42\n7\n');
+  assert.equal(result.stderr, '');
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, '/work/cancelled.txt')), 'cancelled');
+});
+
+test('default Python runs isolated async unit tests and preserves assertion failures', async () => {
+  const f = await fixture(['-m', 'unittest', 'test_async']);
+  await writeFuseFile(f.fs, '/work/test_async.py', encoder.encode(`import asyncio, unittest
+class TestAsync(unittest.IsolatedAsyncioTestCase):
+ async def asyncSetUp(self):
+  self.value = await asyncio.sleep(0, result=42)
+ async def test_pass(self):
+  self.assertEqual(self.value, 42)
+ async def test_fail(self):
+  self.assertEqual(self.value, 43)
+ async def asyncTearDown(self):
+  await asyncio.sleep(0)
+`));
+  const result = await f.run();
   assert.equal(result.exitCode, 1);
-  assert.match(result.stderr, /OSError: \[Errno 58\] Not supported/);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /AssertionError: 42 != 43/);
+  assert.match(result.stderr, /Ran 2 tests/);
+  assert.match(result.stderr, /FAILED \(failures=1\)/);
+  assert.doesNotMatch(result.stderr, /ERROR|never awaited|Exception ignored/);
+});
+
+test('default asyncio still rejects sockets, subprocesses and descriptor polling', async () => {
+  const f = await fixture(['-c', `import asyncio
+async def main():
+ for operation in [lambda: asyncio.open_connection('127.0.0.1', 80), lambda: asyncio.create_subprocess_exec('echo', 'host')]:
+  try: await operation()
+  except (OSError, NotImplementedError): pass
+  else: raise AssertionError('host authority')
+ try: asyncio.get_running_loop().add_reader(0, lambda: None)
+ except NotImplementedError: pass
+ else: raise AssertionError('descriptor polling')
+ return 'isolated'
+print(asyncio.run(main()))`]);
+  const result = await f.run();
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, 'isolated\n');
+  assert.equal(result.stderr, '');
 });
 
 test('default Python preserves cwd, stdin, Unicode arguments, and virtual file writes', async () => {

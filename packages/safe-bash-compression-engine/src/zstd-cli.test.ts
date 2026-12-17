@@ -23,3 +23,10 @@ test("Zstandard environment defaults yield to command line controls", () => {
   assert.doesNotThrow(() => parseOptions("zstd", ["-T1"], { ZSTD_NBTHREADS: "2" }));
   assert.doesNotThrow(() => parseOptions("zstd", ["--single-thread"], { ZSTD_NBTHREADS: "2" }));
 });
+
+test("synchronous zstd defers diagnostics and help to the command", async () => {
+  const { evalSyncCompression } = await import("./sync.js");
+  for (const flag of ["-v", "--verbose", "-V", "--version", "-H", "--help"]) {
+    assert.equal(evalSyncCompression("zstd", new Uint8Array(), [flag, "-c"]), undefined, flag);
+  }
+});

@@ -73,3 +73,16 @@ test.each(["pdf", "png"])("converts SVG stdin into %s output", async format => {
   if (format === "pdf") expect(PdfDocument.load(output).getPage(0).width).toBe(72);
   else expect(decodePng(output).width).toBe(96);
 });
+
+test("converts styled spans and stroked text through the shared engine", async () => {
+  const source = '<svg width="100" height="40"><style>.label { font-family:monospace; font-weight:bold }</style><text class="label" x="10" y="25" fill="none" stroke="red">A<tspan dx="2">B</tspan></text></svg>';
+  const result = await run(source, ["-f", "pdf", "-o", "text.pdf"]);
+  expect(result).toMatchObject({ exitCode: 0, chunks: [], stderr: "" });
+  const glyphs = PdfDocument.load(await readFuseFile(result.fs, "/text.pdf")).getPage(0).evaluateDisplayList().glyphs;
+  expect(glyphs.map(g => g.unicode).join("")).toBe("AB");
+  expect(glyphs[0]).toMatchObject({ fontName: "Courier-Bold", renderMode: 1 });
+  const png = await run(source);
+  expect(png).toMatchObject({ exitCode: 0, stderr: "" });
+  const image = decodePng(png.chunks[0]!);
+  expect(image.data.some((value, index) => index % 4 === 0 && value === 255 && image.data[index + 3]! > 0)).toBe(true);
+});

@@ -2,6 +2,7 @@ import { BytePath, type ResolvedFusePath } from "@poe-code/safe-fs";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { readFuseDirectory, statFuseChildren, statFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { decodeFindName, findPath, joinFindPath } from "./find-path.js";
+import { readFindTree, type FindTree } from "./scan-tree.js";
 import { compileFindExpression, type Entry } from "./expression.js";
 import { basename,FsError,type CommandDefinition,type CommandHandler,type FuseStat } from "safe-bash-contracts";
 import { isSyncResolved } from "safe-bash-contracts/runtime-control";
@@ -25,7 +26,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
   const readDirectory = createByteDirectoryReader(maxDirectoryEntries);
   return [define("find", executeFindSlow)];
   async function executeFindSlow(context: Parameters<Parameters<typeof define>[1]>[0]) {
-    const { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, evaluate, flushes, status } =
+    const { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, canScan, evaluate, flushes, status } =
       await compileFindExpression(context, execute, readDirectory);
     const useSharedPrintBuf = !sharedFindPrintBufInUse;
     if (useSharedPrintBuf) sharedFindPrintBufInUse = true;
@@ -54,7 +55,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
       else { printBuf.set(escaped, printPos); printPos += escaped.length; }
       printBuf[printPos++] = 10;
     };
-    const visit = async (display: string | Uint8Array, depth: number, ancestors: ReadonlySet<string>, root: string | Uint8Array, relative: string | Uint8Array, knownName?: string | Uint8Array, known?: FuseStat, knownType?: FuseStat["type"], parent?: ResolvedFusePath): Promise<void> => {
+    const visit = async (display: string | Uint8Array, depth: number, ancestors: ReadonlySet<string>, root: string | Uint8Array, relative: string | Uint8Array, knownName?: string | Uint8Array, known?: FuseStat, knownType?: FuseStat["type"], parent?: ResolvedFusePath, tree?: FindTree): Promise<void> => {
       if (status.quitRequested) return;
       context.signal.throwIfAborted();
       const path = findPath(context, display);
@@ -64,7 +65,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
         let retained: ResolvedFusePath | undefined;
         let failed = false;
         try {
-          if (!needsStat && follow === "-P" && depth < maxDepth && (knownType === undefined || knownType === "directory")) {
+          if (!tree && !needsStat && follow === "-P" && depth < maxDepth && (knownType === undefined || knownType === "directory")) {
             const bytes = typeof path === "string" ? encoder.encode(path) : path.bytes();
             if (parent) {
               const limits = context.fs.pathLimits;
@@ -86,9 +87,9 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
           }
           // Only regular-file leaves can use the admitted directory observation.
           // Roots, directories, links and metadata-dependent expressions retain real stats.
-          let stat = known ?? retained?.attr ?? (knownType === "file" && !needsStat ? undefined
+          let stat = known ?? retained?.attr ?? ((tree || knownType === "file" && !needsStat) ? undefined
             : await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));
-          const symlink = stat?.type === "symlink";
+          const symlink = (stat?.type ?? knownType) === "symlink";
           if ((follow === "-L" || follow === "-H" && depth === 0) && symlink) {
             try { stat = await statFusePath(context.fs, path, { signal: context.signal }); }
             catch (error) { if (codeOf(error) !== "ENOENT") throw error; }
@@ -111,19 +112,20 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
             if (status.quitRequested) return;
           }
           if (type === "directory" && depth < maxDepth && (!entry.prune || depthFirst)) {
-            const resolved = retained ?? await resolveFusePath(context.fs, path, { signal: context.signal });
+            const resolved = tree ? undefined : retained ?? await resolveFusePath(context.fs, path, { signal: context.signal });
             let physical: string;
             try {
-              const canonical = retained && parent ? path : resolved.canonicalPath;
+              const canonical = tree || retained && parent ? path : resolved!.canonicalPath;
               physical = decodeBytes(typeof canonical === "string" ? encoder.encode(canonical) : canonical.bytes(), "hex");
             }
-            finally { if (!retained) await resolved.forget(); }
+            finally { if (resolved && !retained) await resolved.forget(); }
             if (ancestors.has(physical)) throw new FsError("ELOOP");
             let next: Set<string> | undefined;
-            const children = retained && parent
+            const scanned = tree ?? (canScan && retained ? await readFindTree(context, retained.ino, path, maxDepth - depth, maxDirectoryEntries) : undefined);
+            const children = scanned?.children ?? (retained && parent
               ? await readFuseDirectory(context.fs, childPath!, { root: parent.ino, signal: context.signal, ...(maxDirectoryEntries === undefined ? {} : { maxEntries: maxDirectoryEntries }) })
-              : await readDirectory(context, path, true);
-            if (retained && parent) {
+              : await readDirectory(context, path, true));
+            if (!scanned && retained && parent) {
               await yieldTurn(context.signal);
               children.sort((left, right) => {
                 for (let index = 0; index < Math.min(left.name.length, right.name.length); index++) {
@@ -143,7 +145,8 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
               const name = names[index]!;
               const childDisplay = joinFindPath(display, name);
               const childRel = relative.length ? joinFindPath(relative, name) : name;
-              await visit(childDisplay, depth + 1, next, root, childRel, name, stats[index], child.type, retained);
+              const childTree = scanned ? child as FindTree : undefined;
+              await visit(childDisplay, depth + 1, next, root, childRel, name, stats[index], child.type, retained, childTree?.fallback ? undefined : childTree);
             }
           }
           if (status.quitRequested) return;

@@ -145,7 +145,7 @@ test("symlink expansion, trailing slashes, streams and readwrite preserve existi
     const chunks = [];
     for await (const chunk of readFuseFileStream(f.fs, "/file", { maxBytes: 3 })) chunks.push(...chunk);
     assert.deepEqual(chunks, [...f.bytes]);
-    assert.deepEqual(f.calls, []);
+    assert.deepEqual(f.calls, [3]);
     await assert.rejects(readFuseFile(f.fs, "/link", { noFollow: true }), { code: "ELOOP" });
     await assert.rejects(readFuseFile(f.fs, "/../file", { root: f.fs.root }), { code: "EACCES" });
   } finally { await f.core.destroy(); }
@@ -235,4 +235,108 @@ test("a backing device directory forwards ordinary names but declines its synthe
     assert.deepEqual(await readFuseFile(view, "/dev/other"), f.bytes);
     assert.deepEqual(f.calls, [Infinity]);
   } finally { await view.destroy(); await f.core.destroy(); }
+});
+
+
+test("streaming tiny files uses one bounded child read without a leaf handle", async () => {
+  const f = await fixture();
+  try {
+    const chunks = [];
+    for await (const chunk of readFuseFileStream(f.fs, "/dir/file")) chunks.push(...chunk);
+    assert.deepEqual(chunks, [...f.bytes]);
+    assert.deepEqual(f.calls, [65536]);
+    assert.deepEqual(f.lookups, ["dir"]);
+    assert.deepEqual(f.counts(), { opens: 0, forgets: 1, reads: 0 });
+  } finally { await f.core.destroy(); }
+});
+
+test("streaming child overflow falls back within the same traversal and preserves chunk bounds", async () => {
+  const f = await fixture();
+  try {
+    const chunks = [];
+    for await (const chunk of readFuseFileStream(f.fs, "/dir/file", { chunkSize: 2 })) chunks.push([...chunk]);
+    assert.deepEqual(chunks, [[1, 2], [3]]);
+    assert.deepEqual(f.calls, [2]);
+    assert.deepEqual(f.lookups, ["dir", "file"]);
+    assert.equal(f.counts().forgets, 2);
+    await assert.rejects(async () => {
+      for await (const chunk of readFuseFileStream(f.fs, "/file", { maxBytes: 2 })) void chunk;
+    }, { code: "EFBIG" });
+  } finally { await f.core.destroy(); }
+});
+
+test("streaming direct reads propagate provider failures without opening a handle", async () => {
+  for (const code of ["ENOENT", "EAGAIN", "EACCES", "EIO"] as const) {
+    const f = await fixture();
+    try {
+      const fs = { ...f.fs, async readChild() { throw new FsError(code); } };
+      await assert.rejects(readFuseFileStream(fs, "/dir/file").next(), { code, path: "/dir/file" });
+      assert.deepEqual(f.counts(), { opens: 0, forgets: 1, reads: 0 });
+    } finally { await f.core.destroy(); }
+  }
+});
+
+test("stream ranges bypass whole-child reads", async () => {
+  const f = await fixture();
+  try {
+    const chunks = [];
+    for await (const chunk of readFuseFileStream(f.fs, "/file", { start: 1, endExclusive: 2 })) chunks.push(...chunk);
+    assert.deepEqual(chunks, [2]);
+    assert.deepEqual(f.calls, []);
+  } finally { await f.core.destroy(); }
+});
+
+test("returning during a child read aborts it and drains ancestor ownership", async () => {
+  const f = await fixture();
+  let entered!: () => void;
+  const ready = new Promise<void>(resolve => { entered = resolve; });
+  const fs = { ...f.fs, async readChild(_parent: FuseInode, _name: Uint8Array, _max: number, controls: FsOptions = {}): Promise<Uint8Array> {
+    entered();
+    return new Promise((_resolve, reject) => {
+      controls.signal!.addEventListener("abort", () => reject(controls.signal!.reason), { once: true });
+    });
+  } };
+  try {
+    const stream = readFuseFileStream(fs, "/dir/file");
+    const pending = stream.next();
+    await ready;
+    assert.equal(f.counts().forgets, 0);
+    await stream.return(undefined);
+    assert.equal((await pending).done, true);
+    assert.deepEqual(f.counts(), { opens: 0, forgets: 1, reads: 0 });
+  } finally { await f.core.destroy(); }
+});
+
+test("streaming child reads preserve quota limits", async () => {
+  const f = await fixture(), view = createQuotaFuseFileSystem(f.fs, { maxFileBytes: 2 });
+  try {
+    await assert.rejects(async () => {
+      for await (const chunk of readFuseFileStream(view, "/file")) void chunk;
+    }, { code: "EFBIG" });
+  } finally { await view.destroy(); await f.core.destroy(); }
+});
+
+
+test("streaming an empty child yields no chunks and copies nonempty child buffers", async () => {
+  const f = await fixture();
+  try {
+    const fs = { ...f.fs, async readChild() { return new Uint8Array(); } };
+    assert.deepEqual(await readFuseFileStream(fs, "/file").next(), { done: true, value: undefined });
+    const stream = readFuseFileStream(f.fs, "/file");
+    const first = await stream.next();
+    f.bytes[0] = 9;
+    assert.deepEqual(first.value, Uint8Array.of(1, 2, 3));
+    await stream.return(undefined);
+  } finally { await f.core.destroy(); }
+});
+
+
+test("streaming child reads use the intrinsic byte extent", async () => {
+  const f = await fixture();
+  try {
+    Object.defineProperty(f.bytes, "byteLength", { value: 0 });
+    const stream = readFuseFileStream(f.fs, "/file");
+    assert.deepEqual((await stream.next()).value, Uint8Array.of(1, 2, 3));
+    await stream.return(undefined);
+  } finally { await f.core.destroy(); }
 });

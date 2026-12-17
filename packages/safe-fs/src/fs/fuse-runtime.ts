@@ -199,7 +199,7 @@ export function resolveOwningLayerOperand(fs: FuseFileSystem, proof: FuseFollowC
   return proof.allowMissing ? walkFusePath(fs, proof.operand, options, "target") : walkFusePath(fs, proof.operand, options);
 }
 
-type ChildRead = { maxBytes: number; bytes?: Uint8Array };
+type ChildRead = { maxBytes: number; stream?: boolean; bytes?: Uint8Array };
 type ChildStat = { stat: FuseStat | undefined };
 type ChildDirectory = { maxEntries: number; entries?: readonly FuseDirectoryEntry[] };
 type ChildWrite = { bytes: Uint8Array; mode?: number };
@@ -373,7 +373,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
           try { content = await readChild.call(fs, parent.ino, name, read.maxBytes, controls); }
           catch (error) {
             signal?.throwIfAborted();
-            if (!isFsError(error, "ENOTSUP")) throw error;
+            if (!isFsError(error, "ENOTSUP") && !(read.stream && isFsError(error, "EFBIG"))) throw error;
             unsupported = true;
           }
           signal?.throwIfAborted();
@@ -808,8 +808,10 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
       if (!nonnegative(start) || !nonnegative(end) || end < start || !nonnegative(chunkSize) || chunkSize === 0) fail("EINVAL", "readStream");
       const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
       const resolution = { ...controls, ...(root === undefined ? {} : { root }), ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), followFinal: !options.noFollow };
-      if (wholeFile && (options.access ?? "read") === "read") {
-        const read: ChildRead = { maxBytes };
+      if ((wholeFile || (start === 0 && options.endExclusive === undefined)) && (options.access ?? "read") === "read") {
+        // A bounded child read avoids a leaf handle for small files. Overflow
+        // resumes ordinary streaming in the same path walk.
+        const read: ChildRead = wholeFile ? { maxBytes } : { maxBytes: Math.min(maxBytes, chunkSize, 65536), stream: true };
         try { resolved = await walkFusePath(fs, path, resolution, read); }
         catch (error) {
           if (isFsError(error)) signal?.throwIfAborted();
@@ -820,7 +822,11 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
           }
           throw error;
         }
-        if (!resolved) { yield read.bytes!; return; }
+        if (!resolved) {
+          if (wholeFile) yield read.bytes!;
+          else if (byteLength.call(read.bytes!)) yield new Uint8Array(read.bytes!);
+          return;
+        }
       } else resolved = await resolveFusePath(fs, path, resolution);
       signal?.throwIfAborted();
       if (resolved.attr.type === "symlink") throw new FsError("ELOOP");

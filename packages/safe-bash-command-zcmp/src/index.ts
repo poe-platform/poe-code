@@ -22,7 +22,14 @@ export function createZcmpCommand(options: ZcmpCommandsOptions = {}): CommandDef
       context = { ...context, args: args.args, argumentValues: args };
     }
     const decoded = decodedContext(context, options);
-    try { return await utility.execute(decoded); }
+    try {
+      const result = await utility.execute(decoded);
+      if (result.exitCode === 0 && files.length === 2 && files.every(file => file === "-")) {
+        // cmp skips shared stdin; gzip must still validate it and enforce its budget.
+        for await (const ignoredChunk of decoded.stdin) { /* discard validated bytes */ }
+      }
+      return result;
+    }
     finally { await decoded.fs.destroy(); }
   }, 2);
   return { ...command, runtimeIdentity: commandRuntimeIdentity, execute: withInputByteBudget(async context => command.execute(context)) };

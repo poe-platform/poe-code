@@ -146,7 +146,7 @@ export function mergeResults(results: readonly EvaluationResult[]): EvaluationRe
   const merged = validResult();
   for (const result of results) {
     merged.valid &&= result.valid;
-    merged.issues.push(...result.issues);
+    for (const error of result.issues) merged.issues.push(error);
     for (const key of result.evaluatedProperties) {
       merged.evaluatedProperties.add(key);
     }

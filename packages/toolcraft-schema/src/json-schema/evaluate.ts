@@ -304,7 +304,8 @@ function evaluateArrayApplicators(
   value: unknown[],
   context: EvaluationContext
 ): EvaluationResult[] {
-  const results: EvaluationResult[] = [];
+  const items = validResult();
+  const results = [items];
   if (node.dialect === "draft2020-12") {
     const prefixItems = Array.isArray(schema.prefixItems) ? schema.prefixItems : [];
     prefixItems.forEach((_, index) => {
@@ -316,7 +317,7 @@ function evaluateArrayApplicators(
           value[index],
           childContext(context, String(index))
         );
-        results.push(markItem(atChildLocation(result), index));
+        markItem(items, result, index);
       }
     });
     if (schema.items !== undefined && !Array.isArray(schema.items)) {
@@ -328,7 +329,7 @@ function evaluateArrayApplicators(
           value[index],
           childContext(context, String(index))
         );
-        results.push(markItem(atChildLocation(result), index));
+        markItem(items, result, index);
       }
     }
   } else if (Array.isArray(schema.items)) {
@@ -341,7 +342,7 @@ function evaluateArrayApplicators(
           value[index],
           childContext(context, String(index))
         );
-        results.push(markItem(atChildLocation(result), index));
+        markItem(items, result, index);
       }
     });
     if (schema.additionalItems !== undefined) {
@@ -353,7 +354,7 @@ function evaluateArrayApplicators(
           value[index],
           childContext(context, String(index))
         );
-        results.push(markItem(atChildLocation(result), index));
+        markItem(items, result, index);
       }
     }
   } else if (schema.items !== undefined) {
@@ -365,7 +366,7 @@ function evaluateArrayApplicators(
         value[index],
         childContext(context, String(index))
       );
-      results.push(markItem(atChildLocation(result), index));
+      markItem(items, result, index);
     }
   }
 
@@ -752,7 +753,7 @@ function childContext(context: EvaluationContext, segment: string): EvaluationCo
 
 function mergeInto(target: EvaluationResult, source: EvaluationResult): void {
   target.valid &&= source.valid;
-  target.issues.push(...source.issues);
+  for (const error of source.issues) target.issues.push(error);
   for (const key of source.evaluatedProperties) {
     target.evaluatedProperties.add(key);
   }
@@ -775,7 +776,8 @@ function markProperty(result: EvaluationResult, key: string): EvaluationResult {
   return result;
 }
 
-function markItem(result: EvaluationResult, index: number): EvaluationResult {
-  result.evaluatedItems.add(index);
-  return result;
+function markItem(items: EvaluationResult, result: EvaluationResult, index: number): void {
+  items.valid &&= result.valid;
+  for (const error of result.issues) items.issues.push(error);
+  items.evaluatedItems.add(index);
 }

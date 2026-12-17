@@ -176,7 +176,11 @@ export async function pdfExportOptions(options: readonly string[], context: Capa
   return options;
 }
 export interface PdfCellIcon {
-  readonly direction: "down" | "right" | "up";
+  readonly direction?: "down" | "right" | "up";
+  readonly paths?: readonly {
+    readonly points: readonly (readonly [number, number])[];
+    readonly color: readonly [number, number, number];
+  }[];
   readonly showValue: boolean;
 }
 
@@ -1406,8 +1410,15 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             });
             const color = icon.direction === "up" ? [0.2, 0.65, 0.25] as const : icon.direction === "right" ? [1, 0.75, 0] as const : [0.85, 0.15, 0.15] as const;
             if (merge) page.pushOperators(...mergedClip);
-            page.pushOperators(pushGraphicsState(), setFillingRgbColor(color[0], color[1], color[2]), moveTo(...points[0]!),
-              ...points.slice(1).map(point => lineTo(...point)), closePath(), fillPath(), popGraphicsState());
+            const paths = icon.paths?.map(path => ({ ...path, points: path.points.map(([a, b]) => {
+              tick(); return [left + a * size, bottom + b * size] as const;
+            }) })) ?? [{ points, color }];
+            for (const path of paths) {
+              tick();
+              if (!path.points.length) continue;
+              page.pushOperators(pushGraphicsState(), setFillingRgbColor(...path.color), moveTo(...path.points[0]!),
+                ...path.points.slice(1).map(point => lineTo(...point)), closePath(), fillPath(), popGraphicsState());
+            }
             if (merge) page.pushOperators(popGraphicsState());
           }
           const drawDiagonals = ({width, height, style, x, y}: typeof paintedCells[number]) => {

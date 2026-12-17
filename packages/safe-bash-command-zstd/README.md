@@ -50,4 +50,6 @@ Use `-M2MiB` (or `--memory=2MiB`, `--memlimit`, `--memlimit-decompress`) to limi
 
 The portable codec runs on one thread. `-T0`, `-T1`, and `--single-thread` use that codec; larger thread counts, adaptive compression, rsyncable mode, and multithreaded overlap controls are unsupported and fail explicitly.
 
+Compression produces Zstandard frames only (`--format=zstd`). Decoding also accepts gzip, XZ, and LZMA streams. LZ4 and legacy Zstandard frames from before v0.8.0 are unsupported. Recognized LZ4 frames fail even with plaintext pass-through enabled. Upstream [Zstandard build options](https://github.com/facebook/zstd/blob/v1.5.7/programs/README.md#compilation-variables) make alternative formats and legacy decoding optional. Use the `gzip` or `xz` commands to create those formats in Safe Bash.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -108,7 +108,8 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
           dictionaries[key] = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
         }
         const result = await recognize(image, {
-          language: request.language, config, oem: request.oem, ...dictionaries, psm: request.psm, dpi: request.dpi,
+          language: request.language, config, oem: request.oem, ...dictionaries, psm: request.psm,
+          ...(request.dpi === undefined ? {} : { dpi: request.dpi }),
           ...(model === undefined ? {} : { model }), sublanguages,
           ...(options.limits === undefined ? {} : { limits: options.limits }), signal,
         });

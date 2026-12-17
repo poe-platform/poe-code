@@ -31,6 +31,7 @@ export async function openCommandFile(
 ): Promise<CommandFileDescriptor> {
   const path = typeof target === "string" ? target : new TextDecoder("utf-8", { ignoreBOM: true }).decode(target.bytes());
   const { fs, cleanupFailurePrioritySignal } = context;
+  const openSignal = options.signal;
   const registerCleanup = context.outputBudget === "independent" ? undefined : context.registerCleanup;
   let alreadyBudgeted = false;
   let file: Awaited<ReturnType<typeof openFuseFile>> | undefined;
@@ -49,7 +50,7 @@ export async function openCommandFile(
   const callerSignals = new Map<AbortSignal, AbortSignal>();
   const release = (options?: FuseReleaseOptions): Promise<void> => {
     accepting = false;
-    if (acquiring) acquisitionController.abort(new FsError("EBADF", { syscall: "open", path, message: "file descriptor is closed" }));
+    if (acquiring) acquisitionController.abort(scope?.aborted ? scope.reason : new FsError("EBADF", { syscall: "open", path, message: "file descriptor is closed" }));
     closing ??= (async () => {
       if (acquiring) {
         acquired ??= new Promise<void>(resolve => { acquisitionSettled = resolve; });
@@ -79,6 +80,7 @@ export async function openCommandFile(
   const aborted = (): void => { void release({ discard: true }).catch(() => {}); };
   const check = (signal?: AbortSignal): void => {
     context.signal.throwIfAborted();
+    openSignal?.throwIfAborted();
     scope?.throwIfAborted();
     signal?.throwIfAborted();
   };
@@ -140,7 +142,7 @@ export async function openCommandFile(
       check();
     });
     const request = { ...options };
-    scope = request.signal ? combineManagedSignals(context.signal, request.signal) : context.signal;
+    scope = openSignal ? combineManagedSignals(context.signal, openSignal) : context.signal;
     if (isManagedAbortSignal(scope)) addAbortSignalWaiter(scope, aborted);
     else scope.addEventListener("abort", aborted, { once: true });
     check();
@@ -221,7 +223,7 @@ export async function openCommandFile(
       acknowledgeReleaseFailure(reason) {
         if (!closeFailure || !Object.is(reason, closeFailure.reason)) return false;
         if (closeFailure.acknowledged) return true;
-        if (context.signal.aborted || scope?.aborted) return false;
+        if (context.signal.aborted || openSignal?.aborted || scope?.aborted) return false;
         closeFailure.acknowledged = true;
         return true;
       },

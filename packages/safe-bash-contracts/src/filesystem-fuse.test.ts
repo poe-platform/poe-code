@@ -5,6 +5,52 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { openCommandFile } from "./filesystem-descriptor.js";
 import { openFileOutput } from "./filesystem-output.js";
 
+test("command file cancellation preserves the reason passed to a pending backend open", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Uint8Array.of(1));
+  const controller = new AbortController();
+  const reason = Object.freeze({ code: "EPIPE" });
+  let entered!: () => void;
+  const pending = new Promise<void>(resolve => { entered = resolve; });
+  let backendSignal: AbortSignal | undefined;
+  const opening = openCommandFile({ fs: { ...fs,
+    async open(_ino, options) {
+      backendSignal = options?.signal;
+      entered();
+      return new Promise<never>((_resolve, reject) => {
+        backendSignal!.addEventListener("abort", () => reject(backendSignal!.reason), { once: true });
+      });
+    },
+  }, signal: controller.signal }, "/file", { flag: "r" });
+  const rejected = assert.rejects(opening, error => error === reason);
+  await pending;
+  controller.abort(reason);
+  try {
+    await rejected;
+    assert.equal(backendSignal!.reason, reason);
+  } finally { await fs.destroy(); }
+});
+
+for (const acknowledged of [false, true]) test(`open cancellation survives listener retirement after release acknowledgement=${acknowledged}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Uint8Array.of(1));
+  const local = new AbortController();
+  const failure = new Error("release failed");
+  let cleanup!: () => void | Promise<void>;
+  const descriptor = await openCommandFile({
+    fs: { ...fs, async release(...args) { await fs.release(...args); throw failure; } },
+    signal: new AbortController().signal,
+    registerCleanup(callback) { cleanup = callback; },
+  }, "/file", { flag: "r", signal: local.signal });
+  await assert.rejects(descriptor.release(), error => error === failure);
+  if (acknowledged) assert.equal(descriptor.acknowledgeReleaseFailure(failure), true);
+  local.abort(false);
+  try {
+    assert.equal(descriptor.acknowledgeReleaseFailure(failure), acknowledged);
+    await assert.rejects(Promise.resolve().then(cleanup), error => error === false);
+  } finally { await fs.destroy(); }
+});
+
 for (const route of ["descriptor", "output"] as const) {
   test(`${route} metadata guards reject changes to the retained file`, async () => {
     const fs = createMemoryFuseFileSystem();

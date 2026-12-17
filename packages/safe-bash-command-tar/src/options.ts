@@ -1,3 +1,5 @@
+import { createOptionsParser, formats, profiles, type CompressionOptions } from "safe-bash-compression-engine/options";
+import { xzProfile } from "safe-bash-command-xz/options";
 import { modeChange } from "safe-bash-io-engine/commands/mode-change";
 import { matchBackupMode, normalizeBackupSuffix, type CopyBackup } from "safe-bash-io-engine/commands/copy-backup";
 import { realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
@@ -20,8 +22,8 @@ export interface Operand extends NamePattern { readonly cwd: string; readonly ex
 export interface TarOptions {
   mode: "c" | "t" | "x" | "r" | "u" | "d" | "delete" | "A";
   archive: string;
-  compression?: "gzip" | "bzip2" | "xz" | "zstd";
-  compressionLevel?: number;
+  compression?: "gzip" | "bzip2" | "xz" | "zstd" | "compress" | "lzip" | "lzma" | "lzop";
+  compressionOptions?: CompressionOptions;
   verbose: boolean;
   toStdout: boolean;
   utc: boolean;
@@ -74,7 +76,7 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
   let backupSuffix = normalizeBackupSuffix(ownEnvironment(context, "SIMPLE_BACKUP_SUFFIX"));
   let explicitFormat = false;
   let compression: TarOptions["compression"];
-  let compressionLevel: number | undefined;
+  let compressionOptions: CompressionOptions | undefined;
   let autoCompress = false;
   let verbose = false;
   let toStdout = false;
@@ -158,18 +160,26 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
     if (flag === "c" || flag === "t" || flag === "x" || flag === "r" || flag === "u" || flag === "d" || flag === "delete" || flag === "A") {
       if (mode) fail("exactly one tar operation is required (-c, -t, -x, -r, -u, -d, --delete, -A)");
       mode = flag;
-    } else if (flag === "z" || flag === "j" || flag === "J" || flag === "zstd") {
-      const selected = flag === "z" ? "gzip" : flag === "j" ? "bzip2" : flag === "J" ? "xz" : "zstd";
+    } else if (["z", "j", "J", "Z", "zstd", "lzip", "lzma", "lzop"].includes(flag)) {
+      const selected = ({ z: "gzip", j: "bzip2", J: "xz", Z: "compress" } as const)[flag as "z" | "j" | "J" | "Z"] ?? flag as NonNullable<TarOptions["compression"]>;
       if (compression && compression !== selected) fail("conflicting compression options");
       compression = selected;
     } else if (flag === "I") {
-      const words = value!.split(" ").flatMap(word => word.split("\t")).filter(Boolean);
-      const [program, level, ...extra] = words;
-      if (program !== "gzip" && program !== "bzip2" && program !== "xz" && program !== "zstd") fail(`unsupported compression program: ${value}`);
-      if (extra.length || (level !== undefined && (level.length !== 2 || level[0] !== "-" || !"123456789".includes(level[1]!)))) fail(`unsupported compression program arguments: ${value}`);
+      const [program, ...args] = value!.split(" ").flatMap(word => word.split("\t")).filter(Boolean);
+      if (!["gzip", "bzip2", "xz", "zstd", "compress", "lzip", "lzma", "lzop"].includes(program!)) fail(`unsupported compression program: ${value}`);
       if (compression && compression !== program) fail("conflicting compression options");
-      compression = program;
-      compressionLevel = level === undefined ? undefined : Number(level[1]);
+      compression = program as NonNullable<TarOptions["compression"]>;
+      if (["compress", "lzip", "lzop"].includes(program!)) {
+        if (args.length) fail(`unsupported compression program arguments: ${value}`);
+      } else {
+        // Only codec options: no operands, alternate output, or host execution.
+        for (const arg of args) {
+          if (!(arg.startsWith("--") ? ["--fast", "--best", "--no-name", "--small", "--extreme", "--check=none", "--check=crc32", "--check=crc64", "--check=sha256", "--no-check", "--check"].includes(arg)
+            : arg.startsWith("-") && arg.length > 1 && [...arg.slice(1)].every(c => "0123456789esn".includes(c)))) fail(`unsupported compression program arguments: ${value}`);
+        }
+        compressionOptions = createOptionsParser([...profiles, xzProfile, { ...formats.xz, format: "xz", names: ["lzma"] }])(program!, args);
+        if (program === "lzma") compressionOptions.xzFormat = "lzma";
+      }
     } else if (flag === "a") autoCompress = true;
     else if (flag === "v") verbose = true;
     else if (flag === "O" || flag === "to-stdout") toStdout = true;
@@ -321,7 +331,7 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
     else if (flag === "no-verbatim-files-from") verbatim = false;
     else fail(`unsupported option: ${flag}`);
   };
-  const long: Record<string, string> = { sparse: "S", verify: "W", "multi-volume": "M", "tape-length": "L", "listed-incremental": "g", incremental: "G", newer: "N", "after-date": "N", "use-compress-program": "I", create: "c", list: "t", extract: "x", get: "x", append: "r", update: "u", compare: "d", diff: "d", catenate: "A", concatenate: "A", file: "f", gzip: "z", bzip2: "j", xz: "J", "auto-compress": "a", verbose: "v", directory: "C", "files-from": "T", "exclude-from": "X", xform: "transform", "blocking-factor": "b", "read-full-records": "B", "ignore-zeros": "i", seek: "n" };
+  const long: Record<string, string> = { sparse: "S", verify: "W", "multi-volume": "M", "tape-length": "L", "listed-incremental": "g", incremental: "G", newer: "N", "after-date": "N", "use-compress-program": "I", create: "c", list: "t", extract: "x", get: "x", append: "r", update: "u", compare: "d", diff: "d", catenate: "A", concatenate: "A", file: "f", compress: "Z", uncompress: "Z", gzip: "z", bzip2: "j", xz: "J", "auto-compress": "a", verbose: "v", directory: "C", "files-from": "T", "exclude-from": "X", xform: "transform", "blocking-factor": "b", "read-full-records": "B", "ignore-zeros": "i", seek: "n" };
   const values = new Set(["L", "g", "level", "N", "newer-mtime", "suffix","I", "f", "C", "T", "X", "exclude", "strip-components", "format", "transform", "mtime", "owner", "group", "mode", "sort", "b", "record-size", "quoting-style"]);
   // Lists without an explicit decoding mode also accept trailing mode flags.
   // Explicit mode changes, directories and operands retain their original order.
@@ -393,6 +403,10 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
     compression = archive.endsWith(".gz") || archive.endsWith(".tgz") ? "gzip"
       : archive.endsWith(".bz2") || archive.endsWith(".tbz2") || archive.endsWith(".tbz") ? "bzip2"
       : archive.endsWith(".xz") || archive.endsWith(".txz") ? "xz"
+      : archive.endsWith(".Z") || archive.endsWith(".taz") ? "compress"
+      : archive.endsWith(".lz") ? "lzip"
+      : archive.endsWith(".lzma") || archive.endsWith(".tlz") ? "lzma"
+      : archive.endsWith(".lzo") ? "lzop"
       : archive.endsWith(".zst") || archive.endsWith(".tzst") ? "zstd" : undefined;
   }
   if ((multiVolume || verify) && compression) fail("multivolume and verification do not support compressed archives");
@@ -406,7 +420,7 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
   return { mode, archive, sparse, verify, oneFileSystem, incremental,
     ...(snapshot !== undefined ? { snapshot } : {}), ...(level !== undefined ? { level } : {}),
     ...(multiVolume ? { volumes: archives } : {}), ...(volumeSize !== undefined ? { volumeSize } : {}),
-    ...(newer ? { newer } : {}), ...(backupMode !== "none" ? { backup: { mode: backupMode, suffix: backupSuffix } } : {}), ...(oneTopLevel !== undefined ? { oneTopLevel } : {}), ...(compression ? { compression } : {}), ...(compressionLevel !== undefined ? { compressionLevel } : {}), verbose, toStdout, utc, recordSize, ignoreZeros, ignoreFailedRead, totals, quotingStyle, showTransformedNames, transforms, strip, format, cwd, operands, excludes, sort, dereference, excludeCaches, excludeVcsIgnores, recursion, ...(occurrence !== undefined ? { occurrence } : {}), metadata, overwrite };
+    ...(newer ? { newer } : {}), ...(backupMode !== "none" ? { backup: { mode: backupMode, suffix: backupSuffix } } : {}), ...(oneTopLevel !== undefined ? { oneTopLevel } : {}), ...(compression ? { compression } : {}), ...(compressionOptions ? { compressionOptions } : {}), verbose, toStdout, utc, recordSize, ignoreZeros, ignoreFailedRead, totals, quotingStyle, showTransformedNames, transforms, strip, format, cwd, operands, excludes, sort, dereference, excludeCaches, excludeVcsIgnores, recursion, ...(occurrence !== undefined ? { occurrence } : {}), metadata, overwrite };
 }
 
 function unquoteFileName(name: string): string {

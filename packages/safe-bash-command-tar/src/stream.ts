@@ -1,3 +1,4 @@
+import { unixCompress, lzip, lzop } from "./legacy-compression.js";
 import type { TarOptions } from "./options.js";
 import { boundedCodec } from "safe-bash-compression-engine/bounded-codec";
 import { codec,CodecReader } from "safe-bash-compression-engine/codec";
@@ -8,7 +9,7 @@ const profiles = [...sharedProfiles, xzProfile];
 import { readBytes,type ByteSource } from "safe-bash-contracts";
 import { bounded,fail,type ArchiveLimits,type Budget } from "safe-bash-io-engine/commands/archive/internal";
 
-export async function* compressed(source: ByteSource, decode: boolean, signal: AbortSignal, limits: ArchiveLimits, format: NonNullable<TarOptions["compression"]> = "gzip", level?: number): ByteSource {
+export async function* compressed(source: ByteSource, decode: boolean, signal: AbortSignal, limits: ArchiveLimits, format: NonNullable<TarOptions["compression"]> = "gzip", options?: TarOptions["compressionOptions"]): ByteSource {
   signal.throwIfAborted();
   const controller = new AbortController();
   const combined = AbortSignal.any([signal, controller.signal]);
@@ -19,9 +20,13 @@ export async function* compressed(source: ByteSource, decode: boolean, signal: A
     const onFailure = (error: unknown) => {
         if (!hasFailure) { hasFailure = true; failure = error; controller.abort(error); }
     };
-    const output = format === "gzip"
+    const level = options?.level;
+    const output = format === "compress" ? unixCompress(reader, decode, combined)
+      : format === "lzip" ? lzip(reader, decode, combined, level)
+      : format === "lzop" ? lzop(reader, decode, combined)
+      : format === "gzip"
       ? codec(reader, { mode: decode ? "gunzip" : "gzip", ...(level !== undefined ? { level } : {}), chunkSize: limits.chunkSize, onFailure }, combined)
-      : boundedCodec(reader, { format, decompress: decode, level: level ?? profiles.find(profile => profile.format === format)!.level, onFailure }, combined);
+      : boundedCodec(reader, { ...options, format: format === "lzma" ? "xz" : format, ...(format === "lzma" ? { xzFormat: "lzma" as const } : {}), decompress: decode, level: level ?? profiles.find(profile => profile.format === (format === "lzma" ? "xz" : format))!.level, onFailure }, combined);
     yield* bounded(output, limits.maxArchiveBytes, combined, limits.chunkSize);
   } catch (error) {
     signal.throwIfAborted();
@@ -35,7 +40,7 @@ export async function* compressed(source: ByteSource, decode: boolean, signal: A
 export async function* autodetected(source: ByteSource, signal: AbortSignal, limits: ArchiveLimits): ByteSource {
   const iterator = readBytes(source, signal)[Symbol.asyncIterator]();
   try {
-    const prefix = new Uint8Array(6);
+    const prefix = new Uint8Array(13);
     let size = 0;
     let remainder: Uint8Array | undefined;
     while (size < prefix.length) {
@@ -63,7 +68,11 @@ export async function* autodetected(source: ByteSource, signal: AbortSignal, lim
     const format = size >= 2 && prefix[0] === 31 && prefix[1] === 139 ? "gzip"
       : size >= 3 && prefix[0] === 66 && prefix[1] === 90 && prefix[2] === 104 ? "bzip2"
       : size >= 4 && prefix[0] === 0x28 && prefix[1] === 0xb5 && prefix[2] === 0x2f && prefix[3] === 0xfd ? "zstd"
-      : size === 6 && [253, 55, 122, 88, 90, 0].every((byte, index) => prefix[index] === byte) ? "xz" : undefined;
+      : size >= 6 && [253, 55, 122, 88, 90, 0].every((byte, index) => prefix[index] === byte) ? "xz"
+      : size >= 2 && prefix[0] === 31 && prefix[1] === 157 ? "compress"
+      : size >= 4 && [76, 90, 73, 80].every((byte, index) => prefix[index] === byte) ? "lzip"
+      : size >= 9 && [137, 76, 90, 79, 0, 13, 10, 26, 10].every((byte, index) => prefix[index] === byte) ? "lzop"
+      : size === 13 && prefix[0] === 93 && prefix[1] === 0 && prefix[2] === 0 ? "lzma" : undefined;
     yield* format ? compressed(replay, true, signal, limits, format) : replay;
   } finally {
     if (iterator.return) await iterator.return(undefined);

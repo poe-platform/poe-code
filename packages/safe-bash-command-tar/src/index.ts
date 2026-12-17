@@ -64,7 +64,7 @@ export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandD
         const prepared = await manifest(context, parsed, budget);
         const incremental = parsed.incremental ? await prepareIncremental(context, parsed, budget, prepared.entries) : undefined;
         let source: ByteSource = bounded(recorded(createArchive(context, incremental?.entries ?? prepared.entries, parsed, budget), parsed, budget), limits.maxArchiveBytes, signal, limits.chunkSize);
-        if (parsed.compression) source = compressed(source, false, signal, limits, parsed.compression, parsed.compressionLevel);
+        if (parsed.compression) source = compressed(source, false, signal, limits, parsed.compression, parsed.compressionOptions);
         if (parsed.volumes) await writeVolumes(context, parsed, budget, source, prepared.entries);
         else if (prepared.output) {
           if (!fs.publish) fail("filesystem does not support atomic archive publication");
@@ -109,7 +109,7 @@ export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandD
         if (!prepared.missingMembers) await incremental?.commit();
       } else {
         let source = bounded(parsed.volumes ? readVolumes(context, parsed, budget) : parsed.archive === "-" ? context.stdin : fileSource(context, vfsPath(context.cwd, parsed.archive), limits), limits.maxArchiveBytes, signal, limits.chunkSize);
-        source = parsed.compression ? compressed(source, true, signal, limits, parsed.compression) : autodetected(source, signal, limits);
+        source = parsed.compression ? compressed(source, true, signal, limits, parsed.compression, parsed.compressionOptions) : autodetected(source, signal, limits);
         await readArchive(context, source, parsed, budget);
       }
       return { exitCode: 0 };
@@ -142,6 +142,9 @@ Create, read or modify USTAR/PAX archives in the virtual filesystem.
   -z, --gzip               Use gzip compression
   -j, --bzip2              Use bzip2 compression
   -J, --xz                 Use xz compression
+  -Z, --compress           Use Unix compress (LZW)
+      --zstd, --lzip, --lzma, --lzop Select a built-in codec
+  -I, --use-compress-program=CODEC Built-in codec and supported tuning options
   -a, --auto-compress      Select output compression by archive suffix
   -b, --blocking-factor=N  Use N 512-byte blocks per output record
       --record-size=SIZE  Set output record bytes (multiple of 512; K/M/G suffixes)
@@ -219,7 +222,7 @@ Create, read or modify USTAR/PAX archives in the virtual filesystem.
       --                  End options; remaining arguments are filenames
 
 Exactly one of -c, -t, -x, -r, -u, -d, --delete or -A is required.
-When reading, gzip, bzip2 and xz compression is detected from archive bytes.
+When reading, supported compression is detected from archive bytes.
 Examples: tar cf archive.tar file; tar tf archive.tar; tar xf archive.tar -C directory
 `;
 

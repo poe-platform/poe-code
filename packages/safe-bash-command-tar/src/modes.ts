@@ -22,7 +22,7 @@ export async function compareArchive(context: CommandContext, options: TarOption
   let different = false;
   const paths = new Map(sources?.map(source => [source.entry.name, source.path]));
   const input = bounded(options.volumes ? readVolumes(context, options, budget) : options.archive === "-" ? context.stdin : fileSource(context, vfsPath(context.cwd, options.archive), budget.limits), budget.limits.maxArchiveBytes, context.signal, budget.limits.chunkSize);
-  const source = options.compression ? compressed(input, true, context.signal, budget.limits, options.compression) : autodetected(input, context.signal, budget.limits);
+  const source = options.compression ? compressed(input, true, context.signal, budget.limits, options.compression, options.compressionOptions) : autodetected(input, context.signal, budget.limits);
   await readArchive(context, source, options, budget, { async member(entry, reader, selected, root) {
     const difference = async (message: string) => {
       different = true;

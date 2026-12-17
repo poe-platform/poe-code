@@ -671,7 +671,7 @@ for (const mode of ["-rf", "-uf", "--delete", "-Af"]) test(`tar mutation ${mode}
   assert.equal((await run(createTarCommand(), ["-tf", "/archive.tar"], "", fs)).stdout, mode === "--delete" ? "" : "a\nb\n");
 });
 
-for (const flags of [["-I", "zstd"], ["--use-compress-program=gzip"], ["-I", "gzip -9"], ["-Ibzip2"], ["--use-compress-program", "xz"]]) test(`tar compression program ${flags.join(" ")} round trips`, async () => {
+for (const flags of [["--lzma"], ["--lzip"], ["--lzop"], ["-Z"], ["-I", "xz -0 -e"], ["-I", "gzip --fast --no-name"], ["-I", "bzip2 --best --small"], ["-I", "zstd"], ["--use-compress-program=gzip"], ["-I", "gzip -9"], ["-Ibzip2"], ["--use-compress-program", "xz"]]) test(`tar compression program ${flags.join(" ")} round trips`, async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/a", new TextEncoder().encode("hi\n"));
   const created = await run(createTarCommand(), [...flags, "-cf", "archive", "a"], "", fs);

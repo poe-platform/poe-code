@@ -19,6 +19,8 @@ for (const [pattern, input, expected] of [
   [String.raw`(?i-u:é+)`, "éé É", ["éé"]],
   ["(?x)a\u2003b", "ab", ["ab"]],
   ["(?x)a{1 # count\n,2}", "aaa", ["aa", "a"]],
+  [String.raw`(?x)\x{ 61 }+`, "aa", ["aa"]],
+  ["(?x)a{1 # } ignored\n,2}", "aaa", ["aa", "a"]],
   [String.raw`(?x)\p{ Greek }`, "α", ["α"]],
   [String.raw`(?i-u:k)`, "K k K", ["K", "k"]],
   [String.raw`(?i-u:[a-z]+)`, "ABC K ſ", ["ABC"]],

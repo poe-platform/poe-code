@@ -256,15 +256,25 @@ function parsePattern(
         throw new SearchError(`unsupported regex escape '\\${esc}'`);
       }
     }
-    if (esc === "\n" && !multiline) throw new SearchError("unsupported ERE literal newline without --multiline (-U)");
+    if (esc === "\n") {
+      if (!multiline) throw new SearchError("unsupported ERE literal newline without --multiline (-U)");
+      needsVm = true;
+      hasCrossLinePotential = true;
+    }
     return esc.codePointAt(0)!;
   }
 
   function readHexEscape(): number {
     const braced = pattern[pos] === "{";
-    const end = braced ? pattern.indexOf("}", pos + 1) : pos + 2;
-    const digits = pattern.slice(pos + (braced ? 1 : 0), end);
-    if (end < 0 || digits.length === 0 || (!braced && digits.length !== 2)
+    let digits = "";
+    if (braced) pos++;
+    while (pos < pattern.length) {
+      skipIgnored();
+      if (braced ? pattern[pos] === "}" : digits.length === 2) break;
+      if (pos === pattern.length) break;
+      digits += pattern[pos++]!;
+    }
+    if (digits.length === 0 || (braced ? pattern[pos++] !== "}" : digits.length !== 2)
       || [...digits].some(ch => !"0123456789abcdefABCDEF".includes(ch))) {
       throw new SearchError("invalid hexadecimal escape: expected two hex digits or {hex digits}");
     }
@@ -273,7 +283,6 @@ function parsePattern(
       throw new SearchError("invalid hexadecimal escape: expected a Unicode scalar value");
     }
     if (!unicode && cp > 255) throw new SearchError("hexadecimal escape exceeds byte range with Unicode disabled");
-    pos = end + (braced ? 1 : 0);
     needsVm = true;
     if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
     if (cp === 10) hasCrossLinePotential = true;
@@ -460,14 +469,14 @@ function parsePattern(
 
   function parseQuantifierBounds(): { min: number; max: number } {
     const closeSeq = bre ? "\\}" : "}";
-    const closeIdx = pattern.indexOf(closeSeq, pos);
-    if (closeIdx < 0) throw new SearchError("invalid ERE: unclosed repetition interval");
     let body = "";
-    while (pos < closeIdx) {
+    while (pos < pattern.length) {
       skipIgnored();
-      if (pos < closeIdx) body += pattern[pos++]!;
+      if (pattern.startsWith(closeSeq, pos) || pos === pattern.length) break;
+      body += pattern[pos++]!;
     }
-    pos = closeIdx + closeSeq.length;
+    if (!pattern.startsWith(closeSeq, pos)) throw new SearchError("invalid ERE: unclosed repetition interval");
+    pos += closeSeq.length;
     if (!/^\d+(?:,\d*)?$/u.test(body) && !(grepEre && /^,\d*$/u.test(body))) {
       throw new SearchError(`invalid ERE repetition interval '{${body}}'`);
     }
@@ -757,7 +766,10 @@ function parsePattern(
             const cp = pattern.codePointAt(pos)!;
             pos += String.fromCodePoint(cp).length;
             if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
-            if (cp === 10) hasCrossLinePotential = true;
+            if (cp === 10) {
+              if (!multiline) throw new SearchError("unsupported ERE literal newline without --multiline (-U)");
+              hasCrossLinePotential = true;
+            }
             literals.push({ type: "literal", unicode, cp, insensitive });
           }
           if (pattern.startsWith("\\E", pos)) pos += 2;

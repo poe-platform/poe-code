@@ -62,16 +62,16 @@ export async function runCommand(
     return encoder.encode(text);
   }
   try {
+    if (parsed.stderr) {
+      if (parsed.kind === "terminal" && parsed.stderrBytes) {
+        if (parsed.stderrBytes.byteLength > (engine.limits.commandOutputBytes ?? Infinity) - outputBytes)
+          throw new SsconvertError("resource-limit", "ssconvert output bytes limit exceeded");
+        outputBytes += parsed.stderrBytes.byteLength;
+        await report(parsed.stderrBytes);
+      } else await report(encodeOutput(parsed.stderr));
+    }
     if (parsed.kind === "terminal") {
       if (parsed.stdout) await operation.stdout.write(encodeOutput(parsed.stdout));
-      if (parsed.stderr) {
-        if (parsed.stderrBytes) {
-          if (parsed.stderrBytes.byteLength > (engine.limits.commandOutputBytes ?? Infinity) - outputBytes)
-            throw new SsconvertError("resource-limit", "ssconvert output bytes limit exceeded");
-          outputBytes += parsed.stderrBytes.byteLength;
-          await report(parsed.stderrBytes);
-        } else await report(encodeOutput(parsed.stderr));
-      }
       operation.signal.throwIfAborted();
       return { exitCode: parsed.exitCode };
     }
@@ -124,7 +124,7 @@ export async function runCommand(
         "unsupported-feature",
         `Unsupported ssconvert feature: ${parsed.action}`
       );
-    for (const name of Object.keys(parsed.arrays).filter((name) => name !== "set" && name !== "goal-seek" && name !== "tool-test"))
+    for (const name of Object.keys(parsed.arrays).filter((name) => name !== "set" && name !== "goal-seek" && name !== "tool-test" && name !== "gtk-module"))
       throw new SsconvertError("unsupported-feature", `Unsupported ssconvert feature: --${name}`);
     if (parsed.operandBytes) {
       const filenameDecoder = new TextDecoder("utf8", { fatal: true, ignoreBOM: true });

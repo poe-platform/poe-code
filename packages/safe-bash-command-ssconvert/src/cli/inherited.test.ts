@@ -35,7 +35,7 @@ describe("captured inherited help and options", () => {
       stderr: `Unknown option --${name}\nRun 'ssconvert --help' to see a full list of available command line options.\n` });
   });
   it("does not hide observable GTK module loading behind version", () => {
-    expect(parseCommand(["--gtk-module=missing", "--version"])).toMatchObject({ exitCode: 1,
-      stderr: "Unsupported ssconvert feature: --gtk-module (virtual runtime parity blocker)\n" });
+    expect(parseCommand(["--gtk-module=missing", "--version"])).toMatchObject({ exitCode: 0,
+      stderr: 'Gtk-Message: Failed to load module "missing"\n' });
   });
 });

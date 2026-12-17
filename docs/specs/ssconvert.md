@@ -329,9 +329,20 @@ uses the explicit mappings in `runtime.virtualReferenceMapping`. Diagnostic argv
 references map the recorded native executable to virtual argv[0] `ssconvert`;
 fixture/evidence paths map to invocation-owned VFS paths. Any further translation
 must enumerate its mapping rather than apply blanket diagnostic normalization.
-Missing module timestamps/process IDs remain raw evidence; deterministic virtual
-diagnostics require an explicitly specified replay policy in the implementation
-contract. No host module loading or native executable fallback is implied.
+Missing module timestamps/process IDs remain raw evidence. The virtual command
+emits `Gtk-Message: Failed to load module "<name>"\n` without the native timestamp
+or process identity, before version, listings, usage or conversion. Its module
+namespace is empty: module names (including paths and tildes) are opaque names,
+never host filesystem paths. Colon-separated names are trimmed of ASCII whitespace;
+empty entries and GTK's built-in `gail`/`atk-bridge` names produce no message.
+Repeated missing names produce repeated messages. Parsing errors, early help and
+libspreadsheet version exit before module diagnostics. Messages count toward the
+command output budget and do not change the operation's status, including with
+`--g-fatal-warnings`: GTK logs missing modules at message level, not warning level.
+The JavaScript runtime has no GLib warning source or global fatal-warning mask.
+`--display`, `--class` and `--name` retain their parsed values, without opening a
+display or creating windows, matching the reference's `gtk_get_option_group(FALSE)`
+headless initialization. No host module loading or native fallback is performed.
 
 ### Hidden options and diagnostic observations
 

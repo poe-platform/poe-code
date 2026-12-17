@@ -27,7 +27,7 @@ describe("independent inherited option stress", () => {
     expect(parseCommand(["--gtk-module=x", "--libspreadsheet-version"]))
       .toMatchObject({ exitCode: 0, stdout: expect.stringMatching(/^gnumeric version/) });
     expect(parseCommand(["--display=x", "--gtk-module=y", "--version"]))
-      .toMatchObject({ exitCode: 1, stderr: "Unsupported ssconvert feature: --gtk-module (virtual runtime parity blocker)\n" });
+      .toMatchObject({ exitCode: 0, stderr: 'Gtk-Message: Failed to load module "y"\n' });
     expect(parseCommand(["--gtk-module=x", "--help", "--unknown"]))
       .toMatchObject({ exitCode: 0, stderr: "" });
     expect(parseCommand(["--", "--gtk-module=x", "out"]))
@@ -36,8 +36,8 @@ describe("independent inherited option stress", () => {
 
   it("retains module callback occurrences when a later module argument is empty", () => {
     expect(parseCommand(["--gtk-module=missing", "--gtk-gtk-module=", "--version"]))
-      .toMatchObject({ exitCode: 1,
-        stderr: "Unsupported ssconvert feature: --gtk-module (virtual runtime parity blocker)\n" });
+      .toMatchObject({ exitCode: 0,
+        stderr: 'Gtk-Message: Failed to load module "missing"\n' });
   });
 
   it("runs inherited terminal paths through the SDK without reading or changing virtual files", async () => {
@@ -64,7 +64,7 @@ describe("independent inherited option stress", () => {
       stderr: { async write(bytes: Uint8Array) { stderr.push(new Uint8Array(bytes)); } }
     };
     try {
-      for (const argv of [["-L", "/unmounted", "--version"], ["--gtk-module=missing", "/input", "/output"], ["--help-all"]]) {
+      for (const argv of [["-L", "/unmounted", "--version"], ["--gtk-module=missing", "--version"], ["--help-all"]]) {
         const parsed = parseCommand(argv);
         if (parsed.kind !== "terminal") throw Error("terminal expected");
         expect(await runCommand(argv, engine, operation)).toEqual({ exitCode: parsed.exitCode });

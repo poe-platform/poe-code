@@ -8,12 +8,11 @@ describe("independent inherited namespace review", () => {
   it("keeps abbreviated GTK group names attached to their full entry names", () => {
     for (const prefix of ["g", "gt"]) {
       expect(parseCommand([`--${prefix}-gtk-module=missing`, "--version"]))
-        .toMatchObject({ exitCode: 1, stdout: "",
-          stderr: "Unsupported ssconvert feature: --gtk-module (virtual runtime parity blocker)\n" });
+        .toMatchObject({ exitCode: 0,
+          stderr: 'Gtk-Message: Failed to load module "missing"\n' });
       expect(parseCommand([`--${prefix}-name`])).toMatchObject({ exitCode: 1,
         stderr: `Missing argument for --name${suffix}` });
-      expect(parseCommand([`--${prefix}-name=`, "in", "out"])).toMatchObject({ exitCode: 1,
-        stderr: "Unsupported ssconvert feature: --name (virtual runtime parity blocker)\n" });
+      expect(parseCommand([`--${prefix}-name=`, "in", "out"])).toMatchObject({ kind: "operation", scalars: { name: "" }, operands: ["in", "out"] });
       expect(parseCommand([`--${prefix}-gtk-debug=all`, "--version"]))
         .toMatchObject({ exitCode: 1, stderr: `Unknown option --${prefix}-gtk-debug=all${suffix}` });
     }

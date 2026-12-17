@@ -2,6 +2,8 @@ import { referenceText } from "./reference.js";
 
 export interface CommandOperation {
   readonly kind: "operation";
+  /** GTK startup messages, emitted before the operation. */
+  readonly stderr?: string;
   readonly action:
     | "convert"
     | "merge"
@@ -231,21 +233,30 @@ export function parseCommand(supplied: readonly CommandArgument[], profile?: Com
     return terminal("", 0, profile?.libraryVersion ?? (profile?.configurationRoots
       ? `gnumeric version '1.12.61'\ndatadir := '${profile.configurationRoots.dataDir}'\nlibdir := '${profile.configurationRoots.libDir}'\n`
       : referenceText["libspreadsheet-version"]!));
-  if (arrays["gtk-module"] !== undefined)
-    return terminal("Unsupported ssconvert feature: --gtk-module (virtual runtime parity blocker)\n");
+  // No native modules exist in the virtual runtime. Preserve GTK's nonfatal
+  // missing-module messages, omitting the ambient timestamp for deterministic replay.
+  let stderr = "";
+  for (const modules of arrays["gtk-module"] ?? []) {
+    for (const entry of modules.split(":")) {
+      let start = 0, end = entry.length;
+      while (start < end && " \t\n\r\v\f".includes(entry[start]!)) start++;
+      while (end > start && " \t\n\r\v\f".includes(entry[end - 1]!)) end--;
+      const name = entry.slice(start, end);
+      // GTK suppresses missing-module messages for its built-in accessibility modules.
+      if (name && name !== "gail" && name !== "atk-bridge")
+        stderr += `Gtk-Message: Failed to load module "${name}"\n`;
+    }
+  }
   if (flags.has("version"))
-    return terminal("", 0, profile?.version ?? (profile?.configurationRoots
+    return terminal(stderr, 0, profile?.version ?? (profile?.configurationRoots
       ? `ssconvert version '1.12.61'\ndatadir := '${profile.configurationRoots.dataDir}'\nlibdir := '${profile.configurationRoots.libDir}'\n`
       : referenceText.version!));
-  for (const name of ["display", "class", "name", "g-fatal-warnings"])
-    if (scalars[name] !== undefined || flags.has(name))
-      return terminal(`Unsupported ssconvert feature: --${name} (virtual runtime parity blocker)\n`);
   if (flags.has("export-file-per-sheet") && scalars["merge-to"] !== undefined)
-    return terminal("--export-file-per-sheet and --merge-to are incompatible\n");
+    return terminal(stderr + "--export-file-per-sheet and --merge-to are incompatible\n");
   const exportOptionsQuery = scalars["export-options"]?.trim().toLowerCase();
   if (exportOptionsQuery === "help" || exportOptionsQuery === "?" || exportOptionsQuery === "list") {
     return terminal(
-      "",
+      stderr,
       0,
       [
         "Export options (-O 'key=value ...'):",
@@ -285,9 +296,10 @@ export function parseCommand(supplied: readonly CommandArgument[], profile?: Com
         ? operands.length !== 2 || scalars["export-range"] === undefined
         : operands.length < 1 || operands.length > 2)
   )
-    return terminal("Usage: ssconvert [OPTION...] INFILE [OUTFILE]\n");
+    return terminal(stderr + "Usage: ssconvert [OPTION...] INFILE [OUTFILE]\n");
   return Object.freeze({
     kind: "operation",
+    ...(stderr ? { stderr } : {}),
     action,
     operands: Object.freeze(operands),
     ...(byteMode ? { operandBytes: Object.freeze(operandBytes) } : {}),

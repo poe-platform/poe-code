@@ -195,9 +195,7 @@ export function evalSyncXq(
     return undefined;
   }
   let jsonStr: string;
-  if (nullInput) {
-    jsonStr = "null";
-  } else if (xmlText === lastXqXmlText && lastXqJsonStr !== undefined) {
+  if (xmlText === lastXqXmlText && lastXqJsonStr !== undefined) {
     jsonStr = lastXqJsonStr;
   } else {
     let root: XmlElement;
@@ -222,7 +220,7 @@ export function evalSyncXq(
   else if (compactOut) jqArgs.push("-c");
   if (nullInput) jqArgs.push("-n");
   jqArgs.push(...extraJqArgs, filter);
-  return { jsonStr, jqArgs };
+  return { jsonStr: nullInput ? "null" : jsonStr, jqArgs };
 }
 
 import { syncCommandEvaluators } from "safe-bash-contracts/runtime-control";

@@ -103,6 +103,7 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
       let flagI = false;
       let flagO = false;
       let endOfOptions = false;
+      let firstOperand: string | undefined;
 
       for (let i = 0; i < context.args.length; i++) {
         let arg = context.args[i]!;
@@ -169,7 +170,12 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
           }
           continue;
         }
-        await writeText(context.stderr, `uname: extra operand '${arg}'\n`);
+        firstOperand ??= arg;
+        if (endOfOptions || context.env.POSIXLY_CORRECT !== undefined) break;
+      }
+
+      if (firstOperand !== undefined) {
+        await writeText(context.stderr, `uname: extra operand '${firstOperand}'\n`);
         return { exitCode: 1 };
       }
 

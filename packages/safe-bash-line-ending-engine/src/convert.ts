@@ -50,19 +50,27 @@ export async function convert(direction: Direction, reader: Reader, writer: Writ
   if (options.verbose && options.codePage !== undefined && !wide) await diagnostic(`using code page ${options.codePage}.`);
   const byte = input.byte;
   let pushed = -1;
+  let incomplete = false;
   const unit = (): number | Promise<number> => {
     if (pushed !== -1) { const value = pushed; pushed = -1; return value; }
     const lead = byte();
     if (typeof lead === "number") {
       if (lead === -1 || !wide) return lead;
       const trail = byte();
-      if (typeof trail === "number") return trail === -1 ? -1 : bom === "le" ? lead + trail * 256 : lead * 256 + trail;
-      return trail.then(t => t === -1 ? -1 : bom === "le" ? lead + t * 256 : lead * 256 + t);
+      if (typeof trail === "number") {
+        if (trail === -1) { incomplete = true; return -1; }
+        return bom === "le" ? lead + trail * 256 : lead * 256 + trail;
+      }
+      return trail.then(t => {
+        if (t === -1) { incomplete = true; return -1; }
+        return bom === "le" ? lead + t * 256 : lead * 256 + t;
+      });
     }
     return lead.then(async l => {
       if (l === -1 || !wide) return l;
       const trail = await byte();
-      return trail === -1 ? -1 : bom === "le" ? l + trail * 256 : l * 256 + trail;
+      if (trail === -1) { incomplete = true; return -1; }
+      return bom === "le" ? l + trail * 256 : l * 256 + trail;
     });
   };
   let line = 1;
@@ -165,6 +173,10 @@ export async function convert(direction: Direction, reader: Reader, writer: Writ
       }
       previous = current;
     }
+  }
+  if (result.kind === "ok" && incomplete) {
+    if (!options.quiet) await diagnostic("Invalid or incomplete multibyte or wide character");
+    result.kind = "unicode";
   }
   if (result.kind === "ok" && high >= 0xd800 && high < 0xdc00) {
     if (!options.quiet) await diagnostic("error: Invalid surrogate pair. Missing low surrogate.");

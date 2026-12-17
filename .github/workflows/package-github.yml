@@ -50,11 +50,11 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/safe-bash/${{ hashFiles('package-lock.json', 'packages/safe-bash/package.json') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/safe-bash/
       - uses: oven-sh/setup-bun@v2
-        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-soffice' || inputs.package == 'safe-bash-command-ruby' || inputs.package == 'safe-bash-command-sqlite3' || inputs.package == 'safe-bash-command-sed' || inputs.package == 'safe-bash-command-awk' || inputs.package == 'safe-bash-command-grep' || inputs.package == 'safe-bash-command-nl' || inputs.package == 'safe-bash-command-rg' || inputs.package == 'safe-bash-command-pdfinfo' || inputs.package == 'safe-bash-command-sort' || inputs.package == 'image-ast' || inputs.package == 'safe-bash-command-xmllint' || inputs.package == 'safe-bash-command-truncate' || inputs.package == 'safe-bash-io-engine' || inputs.package == 'safe-bash-command-tar' || inputs.package == 'safe-bash-command-find' || inputs.package == 'safe-bash-command-ls' || inputs.package == 'safe-bash-command-du' || inputs.package == 'safe-bash-command-tree' || inputs.package == 'safe-bash-command-svgo' || inputs.package == 'safe-bash-command-touch'
+        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-soffice' || inputs.package == 'safe-bash-command-ruby' || inputs.package == 'safe-bash-command-sqlite3' || inputs.package == 'safe-bash-command-sed' || inputs.package == 'safe-bash-command-awk' || inputs.package == 'safe-bash-command-grep' || inputs.package == 'safe-bash-command-nl' || inputs.package == 'safe-bash-command-rg' || inputs.package == 'safe-bash-command-pdfinfo' || inputs.package == 'safe-bash-command-sort' || inputs.package == 'image-ast' || inputs.package == 'safe-bash-command-xmllint' || inputs.package == 'safe-bash-command-truncate' || inputs.package == 'safe-bash-io-engine' || inputs.package == 'safe-bash-command-tar' || inputs.package == 'safe-bash-command-find' || inputs.package == 'safe-bash-command-ls' || inputs.package == 'safe-bash-command-du' || inputs.package == 'safe-bash-command-tree' || inputs.package == 'safe-bash-command-svgo' || inputs.package == 'safe-bash-command-touch' || inputs.package == 'safe-bash-command-tac'
         with:
           bun-version: 1.4.2
       - name: Restore Bun download cache
-        if: inputs.package == 'safe-bash'
+        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-tac'
         uses: actions/cache@v6.1.0
         with:
           path: ~/.bun/install/cache
@@ -64,7 +64,7 @@ jobs:
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
       - name: Install published dependencies and build tools
         run: |-
-          if [ "$PACKAGE" = safe-bash-command-touch ] || [ "$PACKAGE" = safe-bash-command-svgo ] || [ "$PACKAGE" = safe-bash-io-engine ] || [ "$PACKAGE" = safe-bash-command-tar ] || [ "$PACKAGE" = safe-bash-command-find ] || [ "$PACKAGE" = safe-bash-command-ls ] || [ "$PACKAGE" = safe-bash-command-du ] || [ "$PACKAGE" = safe-bash-command-tree ] || [ "$PACKAGE" = safe-bash-command-truncate ] || [ "$PACKAGE" = safe-bash-command-xmllint ] || [ "$PACKAGE" = safe-bash-command-sort ] || [ "$PACKAGE" = safe-bash-command-pdfinfo ] || [ "$PACKAGE" = safe-bash-command-rg ] || [ "$PACKAGE" = safe-bash-command-nl ] || [ "$PACKAGE" = safe-bash-command-sed ] || [ "$PACKAGE" = safe-bash-command-awk ] || [ "$PACKAGE" = safe-bash-command-grep ]; then
+          if [ "$PACKAGE" = safe-bash-command-tac ] || [ "$PACKAGE" = safe-bash-command-touch ] || [ "$PACKAGE" = safe-bash-command-svgo ] || [ "$PACKAGE" = safe-bash-io-engine ] || [ "$PACKAGE" = safe-bash-command-tar ] || [ "$PACKAGE" = safe-bash-command-find ] || [ "$PACKAGE" = safe-bash-command-ls ] || [ "$PACKAGE" = safe-bash-command-du ] || [ "$PACKAGE" = safe-bash-command-tree ] || [ "$PACKAGE" = safe-bash-command-truncate ] || [ "$PACKAGE" = safe-bash-command-xmllint ] || [ "$PACKAGE" = safe-bash-command-sort ] || [ "$PACKAGE" = safe-bash-command-pdfinfo ] || [ "$PACKAGE" = safe-bash-command-rg ] || [ "$PACKAGE" = safe-bash-command-nl ] || [ "$PACKAGE" = safe-bash-command-sed ] || [ "$PACKAGE" = safe-bash-command-awk ] || [ "$PACKAGE" = safe-bash-command-grep ]; then
             # shellcheck disable=SC2016 # npm expands the literal auth placeholder.
             echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' >> .npmrc
             bun install --ignore-scripts --backend=copyfile
@@ -127,7 +127,7 @@ jobs:
           NODE
           fi
       - name: Use the published shared command runtime
-        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-python' || inputs.package == 'safe-bash-command-awk' || inputs.package == 'safe-bash-command-grep' || inputs.package == 'safe-bash-command-nl' || inputs.package == 'safe-bash-command-pdfinfo' || inputs.package == 'safe-bash-command-sort' || inputs.package == 'safe-bash-command-xmllint' || inputs.package == 'safe-bash-command-truncate' || inputs.package == 'safe-bash-io-engine' || inputs.package == 'safe-bash-command-tar' || inputs.package == 'safe-bash-command-find' || inputs.package == 'safe-bash-command-ls' || inputs.package == 'safe-bash-command-du' || inputs.package == 'safe-bash-command-tree' || inputs.package == 'safe-bash-command-svgo' || inputs.package == 'safe-bash-command-touch'
+        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-python' || inputs.package == 'safe-bash-command-awk' || inputs.package == 'safe-bash-command-grep' || inputs.package == 'safe-bash-command-nl' || inputs.package == 'safe-bash-command-pdfinfo' || inputs.package == 'safe-bash-command-sort' || inputs.package == 'safe-bash-command-xmllint' || inputs.package == 'safe-bash-command-truncate' || inputs.package == 'safe-bash-io-engine' || inputs.package == 'safe-bash-command-tar' || inputs.package == 'safe-bash-command-find' || inputs.package == 'safe-bash-command-ls' || inputs.package == 'safe-bash-command-du' || inputs.package == 'safe-bash-command-tree' || inputs.package == 'safe-bash-command-svgo' || inputs.package == 'safe-bash-command-touch' || inputs.package == 'safe-bash-command-tac'
         run: >-
           node --input-type=module <<'NODE'
 

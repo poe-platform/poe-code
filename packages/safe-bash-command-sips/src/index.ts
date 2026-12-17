@@ -697,9 +697,13 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                     }
                 }
                 const outFmt = targetFormat ?? (meta.format === "pdf" || meta.format === "svg" ? "png" : meta.format);
+                const formatOption = formatOptionsStr?.toLowerCase().trim();
+                const tiffCompression = outFmt === "tiff" && (formatOption === "lzw" || formatOption === "packbits")
+                    ? formatOption : undefined;
                 const quality = resolveQualityOption(formatOptionsStr);
                 const encoded=yield* performImage(backend.encode(image,{
-                    format:outFmt,...(quality===undefined?{}:{quality}),
+                    format:outFmt,quality,
+                    ...(tiffCompression===undefined?{}:{tiffCompression}),
                     ...(targetDpi===undefined?{}:{density:targetDpi})
                 }));
                 const outBytes=yield* performImage(backend.writeProperties(encoded,outFmt,mergedProps));

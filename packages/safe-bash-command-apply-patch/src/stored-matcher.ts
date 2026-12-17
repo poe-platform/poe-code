@@ -18,12 +18,57 @@ async function matches(document: IndexedDocument, index: number, expected: Patch
   return equalText({ document, start: bounds.start, end: bounds.end }, expected, pass, work);
 }
 
+/** Scan a bounded exact context, normalizing only the document's line separators. */
+async function exactLines(document: IndexedDocument, pattern: { readonly length: number } & (Iterable<PatchText> | AsyncIterable<PatchText>), start: number, work: Work): Promise<number | undefined> {
+  const needle = new Uint8Array(4096);
+  needle[0] = 10;
+  let length = 1;
+  for await (const part of pattern) {
+    if (typeof part === "string" || !part.document.validUtf8 || length + part.end - part.start >= needle.length) return;
+    const bytes = await part.document.data.read(8 + part.start, part.end - part.start);
+    if (bytes.includes(13) || bytes.includes(10)) return;
+    needle.set(bytes, length);
+    length += bytes.length;
+    needle[length++] = 10;
+  }
+  // Prefix links retain overlapping candidates without rescanning their bytes.
+  const prefix = new Uint16Array(length);
+  for (let index = 1, matched = 0; index < length; index++) {
+    while (matched && needle[matched] !== needle[index]) matched = prefix[matched - 1]!;
+    if (needle[matched] === needle[index]) matched++;
+    prefix[index] = matched;
+  }
+  let line = start, matched = 1, carriageReturn = false;
+  for await (const bytes of document.range((await document.line(start)).start, document.size)) {
+    work.check();
+    for (let index = 0; index < bytes.length; index++) {
+      let byte = bytes[index]!;
+      if (carriageReturn && byte === 10) { carriageReturn = false; continue; }
+      carriageReturn = byte === 13;
+      if (carriageReturn) byte = 10;
+      while (matched && needle[matched] !== byte) matched = prefix[matched - 1]!;
+      if (needle[matched] === byte) matched++;
+      if (byte === 10) line++;
+      if (matched === length) return line - pattern.length;
+    }
+  }
+  // The last unterminated line still has an implicit record boundary.
+  return line < document.length && matched === length - 1 ? line + 1 - pattern.length : -1;
+}
+
 async function find(document: IndexedDocument, pattern: { readonly length: number; readonly first?: PatchText | undefined } & (Iterable<PatchText> | AsyncIterable<PatchText>), start: number, eof: boolean, work: Work): Promise<number> {
   if (!pattern.length) return start;
   const last = document.length - pattern.length;
   const first = eof ? last : start;
   if (first < start || first > last) return -1;
   let pass = 0;
+  if (!eof && pattern.length > 1 && pattern.length < 4096 && work.limits.maxWork === Infinity && document.validUtf8) {
+    const result = await exactLines(document, pattern, start, work);
+    if (result !== undefined) {
+      if (result >= 0) return result;
+      pass = 1;
+    }
+  }
   const target = pattern.first;
   if (!eof && pattern.length === 1 && target !== undefined && typeof target !== "string"
     && target.end - target.start <= 4096 && work.limits.maxWork === Infinity

@@ -559,7 +559,7 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     const colorMode = validatedOption(parsed, "R", text => {
       if (text !== "never" && text !== "auto" && text !== "always") throw new UsageError(`invalid color mode '${text}'`);
       return text;
-    }, "never");
+    }, context.env.NO_COLOR ? "never" : "auto");
     const color = colorMode === "always" || (colorMode === "auto" &&
       (parsed.operands[1] === undefined || parsed.operands[1] === "-") && context.shellPredicates?.terminal(1) === true);
     let fileOutput: FileOutput | undefined;
@@ -669,9 +669,8 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
       const code = printable ? 32 : whitespace ? 33 : byte === 0 ? 37 : byte === 255 ? 34 : 31;
       return `\x1b[1;${code}m${text}\x1b[0m`;
     };
-    const hex = upper ? HEX_UPPER : HEX_LOWER;
-    const hexTable = color && !plain && !include ? hex.map(colorize) : hex;
-    const byteTable = binary ? BIN_TABLE : hexTable;
+    const digits = binary ? BIN_TABLE : upper ? HEX_UPPER : HEX_LOWER;
+    const byteTable = color && !plain && !include ? digits.map(colorize) : digits;
     const characters = parsed.flags.has("E") ? Array.from(EBCDIC_CHAR) : ASCII_CHAR;
     const charTable = color ? characters.map(colorize) : characters;
     const decimalAddress = parsed.flags.has("d");
@@ -725,7 +724,7 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
               bytes[rowStart + 8] = 58;
               for (let j = 0; j < 16; j++) {
                 const byte = batch[start + index + j]!;
-                const pair = hexTable[byte]!;
+                const pair = byteTable[byte]!;
                 const position = rowStart + 10 + 2 * j + Math.floor(j / 2);
                 bytes[position] = pair.charCodeAt(0);
                 bytes[position + 1] = pair.charCodeAt(1);
@@ -762,7 +761,7 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
             for (let start = 0; start < row.length; start += octets) {
               if (start) data += " ";
               for (let index = start + octets - 1; index >= start; index--) {
-                data += index < row.length ? hexTable[row[index]!]! : "  ";
+                data += index < row.length ? byteTable[row[index]!]! : "  ";
               }
             }
           }
@@ -770,7 +769,7 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
           else {
             const address = offset.toString(decimalAddress ? 10 : 16).padStart(8, "0");
             // Each colored byte adds an 11-character ANSI prefix/reset pair.
-            const formatted = `${address}: ${data.padEnd(width + (color && !binary ? row.length * 11 : 0))}  ${ascii}\n`;
+            const formatted = `${address}: ${data.padEnd(width + (color ? row.length * 11 : 0))}  ${ascii}\n`;
             if (parsed.flags.has("a") && row.length === columns && row.every(byte => byte === 0)) {
               if (zeroRun === 0) outBuf += formatted;
               if (zeroRun === 1) zeroSecond = formatted;

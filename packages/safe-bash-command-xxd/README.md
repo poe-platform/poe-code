@@ -37,6 +37,8 @@ console.log(result.stdout);
 
 `-i -b` emits six binary literals per row by default. `-i -t` appends a zero at EOF without including it in the reported array length; reaching `-l LENGTH` suppresses the terminator.
 
+`xxd` colors hexadecimal and binary dumps on terminals by default. A nonempty `NO_COLOR` disables the default; `-R auto`, `-R always`, or `-R never` explicitly selects the policy. Plain hex, C literals, and automatic output to files stay uncolored.
+
 Reverse writes preserve existing bytes outside decoded ranges. Seekable files support out-of-order addresses; stdout fills forward gaps with zeros. Set `limits.maxInputBytes` to bound admitted data.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

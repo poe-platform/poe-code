@@ -5,13 +5,13 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createXxdCommand } from "./index.js";
 
-async function run(args: string[], input: string | Uint8Array = "", fs = createMemoryFuseFileSystem(), context: Partial<Pick<CommandContext, "shellPredicates" | "stdin">> = {}) {
+async function run(args: string[], input: string | Uint8Array = "", fs = createMemoryFuseFileSystem(), context: Partial<Pick<CommandContext, "shellPredicates" | "stdin" | "env">> = {}) {
   const values = createCommandArguments(args);
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await createXxdCommand().execute({
     ...context,
-    command: "xxd", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
+    command: "xxd", args: values.args, argumentValues: values, cwd: "/", env: context.env ?? {}, fs: fs,
     stdin: context.stdin ?? toByteSource(input), signal: new AbortController().signal,
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -139,7 +139,7 @@ test("colored cells ignore equivalent SGR grouping and retain color and intensit
 
 // Fixed cells for bytes 00..ff. Digits are bold ANSI foreground colors:
 // 1 red (other), 2 green (printable), 3 yellow (whitespace), 4 blue (ff), 7 white (00).
-// Native xxd versions differ in SGR grouping and whether binary digits are colored.
+// Vim xxd 2026-06-16 colors both data digits and character cells.
 const colorFixtures = [
   { mode: [], rows: [
     ["................", "7111111113311311"],
@@ -193,8 +193,7 @@ for (const { mode, rows } of colorFixtures) {
           const row = input.subarray(offset, offset + columns);
           for (const [index, byte] of row.entries()) {
             if (index > 0 && (binary || index % 2 === 0)) spans.push([" ", "0"]);
-            // The supported binary contract colors only the character column.
-            spans.push([byte.toString(binary ? 2 : 16).padStart(binary ? 8 : 2, "0"), binary ? "0" : `1;3${colors[byte]}`]);
+            spans.push([byte.toString(binary ? 2 : 16).padStart(binary ? 8 : 2, "0"), `1;3${colors[byte]}`]);
           }
           const characterColumn = binary ? (columns === 16 ? 155 : 128) : (columns === 16 ? 51 : 44);
           spans.push([" ".repeat(characterColumn - spans.reduce((length, [text]) => length + text.length, 0)), "0"]);
@@ -214,11 +213,12 @@ for (const { mode, rows } of colorFixtures) {
 }
 
 for (const [mode, expected] of [
+  ["-i -b", "  0b00000000, 0b00001001, 0b01000001, 0b11000001, 0b11111111\n"],
   ["-p", "000941c1ff\n"],
   ["-i", "  0x00, 0x09, 0x41, 0xc1, 0xff\n"],
 ]) {
   test(`-R always leaves ${mode} output uncolored`, async () => {
-    const result = await run(["-Ralways", mode!], Uint8Array.of(0, 9, 65, 193, 255));
+    const result = await run(["-Ralways", ...mode!.split(" ")], Uint8Array.of(0, 9, 65, 193, 255));
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, expected);
@@ -234,15 +234,58 @@ test("color escapes preserve partial row alignment", async () => {
   }
 });
 
-test("-R auto uses the command's terminal capability and never overrides it", async () => {
+// Vim xxd 2026-06-16 (70af076f9522ecfad79393aae91e6074f391d395):
+// nonempty NO_COLOR disables the default; explicit -R overrides the environment.
+for (const [args, terminal, noColor, colored] of [
+  [[], true, undefined, true],
+  [[], true, "", true],
+  [[], true, "1", false],
+  [[], false, undefined, false],
+  [["-Rauto"], true, "1", true],
+  [["-Rauto"], false, undefined, false],
+  [["-Rnever"], true, undefined, false],
+  [["-Ralways"], false, "1", true],
+] as const) {
+  test(`terminal color policy ${JSON.stringify({ args, terminal, noColor })}`, async () => {
+    const context = {
+      env: noColor === undefined ? {} : { NO_COLOR: noColor },
+      shellPredicates: {
+        variable: () => false, reference: () => false, option: () => false,
+        terminal: (descriptor: number) => terminal && descriptor === 1,
+      },
+    };
+    for (const mode of [[], ["-b"]]) {
+      const result = await run([...args, ...mode, "-c1"], "A", undefined, context);
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stderr, "");
+      const digits = mode.length ? "01000001" : "41";
+      assert.deepEqual(ansiCells(result.stdout), [
+        ...Array.from("00000000: ", character => [character, "0"]),
+        ...Array.from(digits, character => [character, colored ? "1;32" : "0"]),
+        [" ", "0"], [" ", "0"], ["A", colored ? "1;32" : "0"], ["\n", "0"],
+      ]);
+    }
+  });
+}
+
+test("automatic color respects output files and the explicit stdout operand", async () => {
+  const fs = createMemoryFuseFileSystem();
   const context = { shellPredicates: {
     variable: () => false, reference: () => false, option: () => false,
     terminal: (descriptor: number) => descriptor === 1,
   } };
-  for (const when of ["auto", "never"]) {
-    const result = await run(["-R", when], "abcd", undefined, context);
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout.includes("\x1b["), when === "auto");
+  for (const args of [[], ["-Rauto"], ["-Ralways"]]) {
+    const file = await run([...args, "-c1", "-", "/dump"], "A", fs, context);
+    assert.equal(file.exitCode, 0);
+    assert.equal(file.stderr, "");
+    assert.equal(file.stdout, "");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/dump")), args[0] === "-Ralways"
+      ? "00000000: \x1b[1;32m41\x1b[0m  \x1b[1;32mA\x1b[0m\n"
+      : "00000000: 41  A\n");
+    const stdout = await run([...args, "-c1", "-", "-"], "A", fs, context);
+    assert.equal(stdout.exitCode, 0);
+    assert.equal(stdout.stderr, "");
+    assert.equal(stdout.stdout, "00000000: \x1b[1;32m41\x1b[0m  \x1b[1;32mA\x1b[0m\n");
   }
 });
 

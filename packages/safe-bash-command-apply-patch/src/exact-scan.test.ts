@@ -11,7 +11,8 @@ import { Work } from "./shared.js";
 import { storedContents } from "./stored-matcher.js";
 import { parseDocument } from "./stored-parser.js";
 
-for (const multiline of [false, true]) for (const abort of [false, true]) test(`${multiline ? "multi-line" : "single-line"} exact matching scans bounded blocks${abort ? " and observes cancellation" : ""}`, async t => {
+for (const mode of ["single-line", "multi-line", "named anchor"]) for (const abort of [false, true]) test(`${mode} exact matching scans bounded blocks${abort ? " and observes cancellation" : ""}`, async t => {
+  const multiline = mode === "multi-line";
   const fs = await fixture();
   const controller = new AbortController();
   const reason = new Error("cancel exact scan");
@@ -25,7 +26,7 @@ for (const multiline of [false, true]) for (const abort of [false, true]) test(`
     const before = multiline ? "x\n" : "";
     const after = multiline ? "tail\n" : "";
     await original.load(toByteSource(prefix + "old\n" + after), "universal");
-    await patch.load(toByteSource(`*** Begin Patch\n*** Update File: input\n@@\n${before ? " " + before : ""}-old\n+new\n${after ? " " + after : ""}*** End Patch\n`));
+    await patch.load(toByteSource(`*** Begin Patch\n*** Update File: input\n@@${mode === "named anchor" ? " old" : ""}\n${before ? " " + before : ""}-old\n+new\n${after ? " " + after : ""}*** End Patch\n`));
     const [file] = await parseDocument(patch, work, metadata);
     const line = t.mock.method(original, "line");
     const read = original.data.read.bind(original.data);
@@ -77,6 +78,12 @@ const cases = [
   { input: "old\nold\n", edit: "-old\n+one\n@@\n-old\n+two", output: "one\ntwo\n" },
   { input: "old\nold", edit: "-old\n+one\n@@\n-old\n+two\n ", output: "one\ntwo\n" },
   { input: "anchor\nold\n", edit: "-old\n+new", anchor: "anchor", output: "anchor\nnew\n" },
+  { input: "old \nold\n", edit: "-old\n+new", anchor: "old", output: "old \nnew\n" },
+  { input: "old \n", edit: "-old\n+new", anchor: "old", output: "new\n" },
+  { input: " old \n", edit: "-old\n+new", anchor: "old", output: "new\n" },
+  { input: "‘old’—\n", edit: "-'old'-\n+new", anchor: "'old'-", output: "new\n" },
+  { input: "anchor\nold\nanchor\nold\n", edit: "-old\n+one\n@@ anchor\n-old\n+two", anchor: "anchor", output: "anchor\none\nanchor\ntwo\n" },
+  { input: "anchor\nold\nanchor\nold\n", edit: "@@ anchor\n-old\n+new", anchor: "anchor", output: "anchor\nold\nanchor\nnew\n" },
 ];
 for (const maxWork of [Infinity, 100000]) test(`exact scan preserves selection and fallback with maxWork=${maxWork}`, async () => {
   const commands = createApplyPatchCommands({ limits: { maxWork } });
@@ -89,12 +96,13 @@ for (const maxWork of [Infinity, 100000]) test(`exact scan preserves selection a
   }
 });
 
-for (const multiline of [false, true]) for (const boundary of ["CRLF", "UTF8"] as const) test(`${multiline ? "multi-line" : "single-line"} exact matching carries ${boundary} across storage blocks`, async () => {
+for (const mode of ["single-line", "multi-line", "named anchor"]) for (const boundary of ["CRLF", "UTF8"] as const) test(`${mode} exact matching carries ${boundary} across storage blocks`, async () => {
+  const multiline = mode === "multi-line";
   const prefix = boundary === "CRLF" ? "x".repeat(16383) + "\r\n" : "x".repeat(16382) + "\n";
   const input = prefix + "😀漢\r\n\rnext";
   const fs = await fixture({ input });
   const result = await run("apply_patch", [], { fs, commands: createApplyPatchCommands(),
-    stdin: `*** Begin Patch\n*** Update File: input\n@@\n-😀漢\n+new\n${multiline ? "" : "@@\n"}-\n+blank\n${multiline ? " next\n" : ""}*** End Patch\n` });
+    stdin: `*** Begin Patch\n*** Update File: input\n@@${mode === "named anchor" ? " 😀漢" : ""}\n-😀漢\n+new\n${multiline ? "" : "@@\n"}-\n+blank\n${multiline ? " next\n" : ""}*** End Patch\n` });
   assert.equal(result.exitCode, 0, result.stderr);
   const ending = boundary === "CRLF" ? "\r\n" : "\n";
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/input")), prefix + `new${ending}blank${ending}next${ending}`);
@@ -118,4 +126,23 @@ test("multi-line exact misses preserve the context diagnostic and target", async
     assert.deepEqual(result, { exitCode: 1, stdout: "", stderr: "apply_patch: expected context not found: input\n" });
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/input")), input);
   }
+});
+
+for (const length of [4096, 4097]) test(`named anchors handle the byte cap: ${length}`, async () => {
+  const anchor = "x".repeat(length);
+  const fs = await fixture({ input: `prefix\n${anchor}\nold\n` });
+  const result = await run("apply_patch", [], { fs, commands: createApplyPatchCommands(),
+    stdin: `*** Begin Patch\n*** Update File: input\n@@ ${anchor}\n-old\n+new\n*** End Patch\n` });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/input")), `prefix\n${anchor}\nnew\n`);
+});
+
+for (const maxWork of [Infinity, 100000, 50]) test(`named anchor failures preserve every target with maxWork=${maxWork}`, async () => {
+  const fs = await fixture({ first: "old\n", input: "anchor\nold\n" });
+  const result = await run("apply_patch", [], { fs, commands: createApplyPatchCommands({ limits: { maxWork } }),
+    stdin: "*** Begin Patch\n*** Update File: first\n@@\n-old\n+new\n*** Update File: input\n@@ missing\n-old\n+new\n*** End Patch\n" });
+  assert.deepEqual(result, { exitCode: 1, stdout: "", stderr: maxWork === 50
+    ? "apply_patch: maxWork limit exceeded\n" : "apply_patch: context anchor not found: input\n" });
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/first")), "old\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/input")), "anchor\nold\n");
 });

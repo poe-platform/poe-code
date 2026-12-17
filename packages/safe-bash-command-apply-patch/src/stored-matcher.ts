@@ -115,7 +115,7 @@ async function* records(file: PatchFile<PatchText>, original: IndexedDocument | 
   for await (const hunk of file.hunks) {
     let anchorPosition: number | undefined;
     for await (const anchor of hunk.anchors) {
-      const position = await find(old, [anchor], cursor, false, work);
+      const position = await find(old, Object.assign([anchor], { first: anchor }), cursor, false, work);
       if (position < 0) throw new PatchError(`context anchor not found: ${file.label}`);
       cursor = position + 1; anchorPosition = position;
     }

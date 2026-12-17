@@ -41,24 +41,37 @@ for (const unicode of [false, true]) {
       await storage.append(Uint8Array.of(42, 42, 42));
       const start = await storage.append(bytes);
       const appended = t.mock.method(storage, "append");
-      const input = await regexInput(session, storage, start, bytes.length, unicode);
+      if (unicode) await session.step(2);
+      const input = await regexInput(session, storage, start, bytes.length, unicode, unicode ? 1 : 0);
       assert.equal(input.length, expected.length);
       assert.equal(input.byteLength, bytes.length);
-      assert.equal(appended.mock.calls.reduce((sum, call) => sum + call.arguments[0].length, 0), unicode ? Math.ceil(expected.length / 2048) * 8 : 0);
+      assert.equal(appended.mock.calls.reduce((sum, call) => sum + call.arguments[0].length, 0), unicode ? Math.ceil(expected.length / 1365) * 8 : 0);
       const indices = new Set([0, 1, expected.length - 2, expected.length - 1]);
-      for (let i = 2048; i < expected.length; i += 2048) for (let delta = -4; delta <= 4; delta++) indices.add(i + delta);
+      for (let i = 1365; i < expected.length; i += 1365) for (let delta = -4; delta <= 4; delta++) indices.add(i + delta);
       for (let i = 16384; i < bytes.length; i += 16384) {
         const symbol = offsets.findIndex(offset => offset >= i);
         for (let delta = -4; delta <= 4; delta++) indices.add(symbol + delta);
       }
       // Alternate adjacent blocks and revisit old blocks, in both directions.
-      for (const index of [...indices].reverse().flatMap(i => [i, Math.max(0, i - 2048), i])) {
+      for (const index of [...indices].reverse().flatMap(i => [i, Math.max(0, i - 1365), i])) {
         assert.equal(await finish(input.value(index)), expected[index], `value ${index}`);
         assert.equal(await finish(input.boundary(index)), offsets[index], `boundary ${index}`);
       }
       assert.equal(await finish(input.boundary(expected.length)), bytes.length);
       assert.equal(await finish(input.value(-1)), undefined);
       assert.equal(await finish(input.value(expected.length)), undefined);
+      if (unicode) {
+        // Switching windows still yields once even when the previous window
+        // is cached: the search caller accounts for these protocol steps.
+        await finish(input.value(0));
+        for (const index of [1365, 0, 1365, 0]) {
+          const steps = input.value(index);
+          const read = steps.next();
+          assert.equal(read.done, false);
+          await read.value;
+          assert.deepEqual(steps.next(), { done: true, value: expected[index] });
+        }
+      }
     } finally {
       await storage.close();
       await session.close();

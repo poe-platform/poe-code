@@ -4,6 +4,23 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, FsError, toByteSource } from "safe-bash-contracts";
 import { createTacCommand } from "./index.js";
 
+test("tac regex charges an ASCII prefix once before multibyte indexing", async () => {
+  const input = new TextEncoder().encode("a".repeat(16383) + "é文💜b\nc");
+  let stdout = "", stderr = "";
+  const result = await createTacCommand({ limits: { maxSteps: 18000 } }).execute({
+    command: "tac", args: ["-r"], cwd: "/", env: { LC_ALL: "C.UTF-8" },
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
+    stdin: (async function* () {
+      for (let offset = 0; offset < input.length; offset += 509) yield input.subarray(offset, offset + 509);
+    })(),
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.deepEqual({ ...result, stdout, stderr }, {
+    exitCode: 1, stdout: "c", stderr: "tac: EFBIG: regex work limit exceeded\n",
+  });
+});
+
 for (const locale of ["C", "C.UTF-8"]) {
   test(`tac regex keeps 8 KiB ASCII in memory in ${locale}`, async t => {
     const fs = createMemoryFuseFileSystem();

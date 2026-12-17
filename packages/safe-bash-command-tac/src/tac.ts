@@ -121,13 +121,14 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
       try {
         const start = storage.allocate(0);
         let size = 0;
-        let ascii = utf8 && parsed.flags.has("r");
+        let asciiPrefix = 0;
         for await (const chunk of source) {
           charge(chunk.length);
-          if (ascii) for (const byte of chunk) {
+          if (utf8 && parsed.flags.has("r") && asciiPrefix === size) for (const byte of chunk) {
             const step = session.step();
             if (step) await step;
-            if (byte >= 0x80) { ascii = false; break; }
+            if (byte >= 0x80) break;
+            asciiPrefix++;
           }
           await storage.append(chunk);
           size += chunk.length;
@@ -145,7 +146,7 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
           const matches = reverseEmacsSteps({ kind: "bre-search", pattern: separator, profile: utf8 ? "utf8-scalar" : "byte",
             collate: session.context.env.LC_ALL || session.context.env.LC_COLLATE || session.context.env.LANG || "C", limits: {
             ...exprMatchCeilings, maxSubjectBytes: limits.maxInputBytes, maxSteps: Math.min(limits.maxSteps, exprMatchCeilings.maxSteps),
-          } }, await regexInput(session, storage, start, size, utf8 && !ascii));
+          } }, await regexInput(session, storage, start, size, utf8, asciiPrefix));
           try {
             for (const match of matches) {
               const s = session.step();

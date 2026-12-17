@@ -23,6 +23,13 @@ export function createUnaliasCommand(options: UnaliasCommandsOptions = {}): Comm
       const arg = context.args[index]!;
       if (arg === "--") { index++; break; }
       if (!arg.startsWith("-") || arg === "-") break;
+      if (arg === "--help") {
+        await writeText(context.stdout, "unalias: unalias [-a] name [name ...]\n"
+          + "    Remove each NAME from the list of defined aliases.\n    \n"
+          + "    Options:\n      -a\tremove all alias definitions\n    \n"
+          + "    Return success unless a NAME is not an existing alias.\n");
+        return { exitCode: 2 };
+      }
       if ([...arg.slice(1)].every(flag => flag === "a")) all = true;
       else { await writeText(context.stderr, `unalias: ${arg}: invalid option\n`); return { exitCode: 2 }; }
     }

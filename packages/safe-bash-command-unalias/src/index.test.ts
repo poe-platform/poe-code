@@ -3,6 +3,50 @@ import test from "node:test";
 import type { CommandContext } from "safe-bash-contracts";
 import { createUnaliasCommand } from "./index.js";
 
+// GNU Bash 5.2.21, without the shell's invocation/location prefix.
+for (const args of [["-x"], ["-ax"], ["-xa"], ["-a", "-x"], ["-axy"], ["--bad"]]) {
+  test(`unalias diagnoses the first invalid flag in ${args.join(" ")}`, async () => {
+    let stdout = "";
+    let stderr = "";
+    const aliases = new Map([["a", "old"], ["b", "keep"]]);
+    const command = createUnaliasCommand({ aliases });
+    const context = { args, signal: new AbortController().signal,
+      stdout: { write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
+    } as CommandContext;
+    assert.equal((await command.execute(context)).exitCode, 2);
+    assert.equal(stdout, "");
+    assert.equal(stderr, `unalias: -${args[0] === "--bad" ? "-" : "x"}: invalid option\nunalias: usage: unalias [-a] name [name ...]\n`);
+    assert.deepEqual([...aliases], [["a", "old"], ["b", "keep"]]);
+  });
+}
+
+for (const args of [["-a"], ["-aa"], ["-a", "-a"]]) {
+  test(`unalias clears aliases with ${args.join(" ")}`, async () => {
+    let stderr = "";
+    const aliases = new Map([["a", "old"]]);
+    const command = createUnaliasCommand({ aliases });
+    const context = { args, signal: new AbortController().signal,
+      stderr: { write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
+    } as CommandContext;
+    assert.equal((await command.execute(context)).exitCode, 0);
+    assert.equal(stderr, "");
+    assert.equal(aliases.size, 0);
+  });
+}
+
+test("unalias treats flags after -- as alias names", async () => {
+  let stderr = "";
+  const aliases = new Map([["-x", "old"], ["a", "keep"]]);
+  const command = createUnaliasCommand({ aliases });
+  const context = { args: ["--", "-x"], signal: new AbortController().signal,
+    stderr: { write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
+  } as CommandContext;
+  assert.equal((await command.execute(context)).exitCode, 0);
+  assert.equal(stderr, "");
+  assert.deepEqual([...aliases], [["a", "keep"]]);
+});
+
 test("unalias checks argument admission before clearing the table", async () => {
   const aliases = new Map([["a", "old"]]);
   const command = createUnaliasCommand({ aliases, limits: { maxArgumentBytes: 1 } });
@@ -21,4 +65,49 @@ test("unalias removes requested definitions and diagnoses missing ones", async (
   assert.equal((await command.execute(context)).exitCode, 1);
   assert.equal(stderr, "unalias: missing: not found\n");
   assert.deepEqual([...aliases], [["b", "keep"]]);
+});
+
+// Recorded from GNU Bash 5.2.21: help goes to stdout and returns status 2.
+for (const args of [["--help"], ["-a", "--help"]]) {
+  test(`unalias ${args.join(" ")} prints builtin help without removing aliases`, async () => {
+    const aliases = new Map([["a", "old"], ["--help", "keep"]]);
+    let stdout = "";
+    let stderr = "";
+    const context = { args, signal: new AbortController().signal,
+      stdout: { write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
+    } as CommandContext;
+    assert.equal((await createUnaliasCommand({ aliases }).execute(context)).exitCode, 2);
+    assert.equal(stdout, "unalias: unalias [-a] name [name ...]\n"
+      + "    Remove each NAME from the list of defined aliases.\n    \n"
+      + "    Options:\n      -a\tremove all alias definitions\n    \n"
+      + "    Return success unless a NAME is not an existing alias.\n");
+    assert.equal(stderr, "");
+    assert.deepEqual([...aliases], [["a", "old"], ["--help", "keep"]]);
+  });
+}
+
+for (const args of [["--", "--help"], ["a", "--help"], ["-a"]]) {
+  test(`unalias ${args.join(" ")} still removes aliases`, async () => {
+    const aliases = new Map([["a", "old"], ["--help", "keep"]]);
+    let stdout = "";
+    let stderr = "";
+    const context = { args, signal: new AbortController().signal,
+      stdout: { write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
+    } as CommandContext;
+    assert.equal((await createUnaliasCommand({ aliases }).execute(context)).exitCode, 0);
+    assert.equal(stdout, "");
+    assert.equal(stderr, "");
+    assert.deepEqual([...aliases], args[0] === "--" ? [["a", "old"]] : []);
+  });
+}
+
+test("unalias help respects argument limits and cancellation", async () => {
+  const aliases = new Map([["a", "old"]]);
+  const context = { args: ["--help"], signal: new AbortController().signal } as CommandContext;
+  await assert.rejects(async () => createUnaliasCommand({ aliases, limits: { maxArgumentBytes: 5 } }).execute(context), /argument limit/);
+  const reason = new Error("cancelled");
+  await assert.rejects(async () => createUnaliasCommand({ aliases }).execute({ ...context, signal: AbortSignal.abort(reason) }), reason);
+  assert.deepEqual([...aliases], [["a", "old"]]);
 });

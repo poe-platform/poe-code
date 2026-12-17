@@ -1,3 +1,4 @@
+import { win32 } from "node:path";
 import type {
   ProviderService,
   ProviderContext,
@@ -110,6 +111,7 @@ export function createProvider<
       await runMutations(opts.manifest.configure, {
         fs: context.fs,
         homeDir: context.env.homeDir,
+        paths: context.env.platform === "win32" ? win32 : undefined,
         observers: runOptions?.observers,
         templates: loadTemplate,
         pathMapper: context.pathMapper
@@ -123,6 +125,7 @@ export function createProvider<
       const result = await runMutations(opts.manifest.unconfigure, {
         fs: context.fs,
         homeDir: context.env.homeDir,
+        paths: context.env.platform === "win32" ? win32 : undefined,
         observers: runOptions?.observers,
         templates: loadTemplate,
         pathMapper: context.pathMapper

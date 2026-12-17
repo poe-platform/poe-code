@@ -211,6 +211,15 @@ describe("claude-code service", () => {
     });
   }
 
+  it("configures and removes Claude settings under a Windows drive exactly once", async () => {
+    const homeDir = String.raw`D:\Users\Ada`;
+    env = createCliEnvironment({ cwd: homeDir, homeDir, platform: "win32" });
+    const target = path.win32.join(homeDir, ".claude", "settings.json");
+    await configureClaude();
+    expect(JSON.parse(await readText(mockFsObj, target)).env.ANTHROPIC_BASE_URL).toBe("https://api.poe.com");
+    expect(await unconfigureClaude()).toBe(true);
+  });
+
   it("removeClaudeCode prunes manifest-managed env keys from settings json", async () => {
     await mkdirFusePath(mockFsObj, path.dirname(settingsPath), { recursive: true });
     await writeFuseFile(mockFsObj, settingsPath, new TextEncoder().encode(JSON.stringify(

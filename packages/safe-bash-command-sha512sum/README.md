@@ -30,6 +30,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Each digest has 128 hexadecimal characters. Verification supports quiet, status-only, strict, warning and ignore-missing options. Resource quotas are unlimited unless configured.
+Each digest has 128 hexadecimal characters. Verification supports quiet, status-only, strict, warning and ignore-missing options. Manifest filenames preserve non-UTF-8 bytes when the filesystem supports them. Filename length limits come from the filesystem. Resource quotas are unlimited unless configured.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

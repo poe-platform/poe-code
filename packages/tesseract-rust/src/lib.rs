@@ -228,7 +228,34 @@ fn set_image(
     Ok((rgb.width(), rgb.height()))
 }
 
+pub fn image_list(bytes: &[u8]) -> Result<Option<Vec<String>>, String> {
+    if image::guess_format(bytes).is_ok() {
+        return Ok(None);
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| "Invalid OCR image or image list")?;
+    if text.contains('\0') {
+        return Err("Invalid OCR image or image list".into());
+    }
+    let names: Vec<_> = text.lines().map(str::to_owned).collect();
+    if names.is_empty() || names.iter().any(String::is_empty) {
+        return Err("OCR image list is empty".into());
+    }
+    Ok(Some(names))
+}
+
 pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, String> {
+    recognize_images(&[bytes], options)
+}
+
+pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recognition, String> {
+    let mut remaining = options.limits.max_input_bytes;
+    for image in images {
+        remaining = remaining
+            .checked_sub(image.len())
+            .ok_or("OCR input byte limit exceeded")?;
+    }
+    let mut images = images.iter().copied();
+    let mut bytes = images.next().ok_or("OCR image list is empty")?;
     let mut renderers = renderers::Renderers::new(options)?;
     let (engine, width, height, started) = prepare(bytes, options)?;
     let tiff_error = |error| format!("Invalid OCR TIFF: {error}");
@@ -332,6 +359,18 @@ pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, Str
             remaining_time(options, started)?;
         }
         let Some(pages) = pages.as_mut().filter(|pages| pages.more_images()) else {
+            if let Some(next) = images.next() {
+                bytes = next;
+                page_bytes = Cow::Borrowed(bytes);
+                pages = if image::guess_format(bytes).ok() == Some(ImageFormat::Tiff) {
+                    Some(tiff::decoder::Decoder::new(Cursor::new(bytes)).map_err(tiff_error)?)
+                } else {
+                    None
+                };
+                set_image(&engine, bytes, options, &mut pixels_left)?;
+                page = page.checked_add(1).ok_or("OCR page count exceeded")?;
+                continue;
+            }
             result.artifacts = match options.psm {
                 0 => vec![renderers::Artifact {
                     extension: "osd",

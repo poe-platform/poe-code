@@ -136,3 +136,14 @@ test('PDF metadata crosses the JavaScript/native boundary', async () => {
   assert.ok(pdf.includes('/keywords<feff007300630061006e002c0064006f0063>'));
   assert.match(result.text, /HELLO WORLD/);
 });
+
+test('image arrays retain document page numbering and aggregate input limits', async () => {
+  const second = await readFile(new URL('./fixtures/second-page.png', import.meta.url));
+  const result = await recognize([image, second]);
+  assert.equal(result.text, 'HELLO WORLD 12345\n\fSECOND PAGE 67890\n');
+  assert.equal(result.tsv.split('level\tpage_num').length, 2);
+  assert.match(result.tsv, /1\t2\t0\t0\t0\t0\t/);
+  assert.match(result.hocr, /id='page_2'/);
+  await assert.rejects(recognize([image, second], { limits: { maxInputBytes: image.length + second.length - 1 } }), /input byte limit/);
+  await assert.rejects(recognize([]), /empty/);
+});

@@ -64,6 +64,7 @@ pub struct OcrResult {
 
 pub struct RecognizeTask {
     image: Vec<u8>,
+    images: Vec<Vec<u8>>,
     model: Option<Vec<u8>>,
     sublanguages: Vec<(String, Vec<u8>)>,
     language: String,
@@ -81,8 +82,10 @@ impl Task for RecognizeTask {
     type Output = poe_tesseract::Recognition;
     type JsValue = OcrResult;
     fn compute(&mut self) -> Result<Self::Output> {
-        poe_tesseract::recognize(
-            &self.image,
+        poe_tesseract::recognize_images(
+            &std::iter::once(self.image.as_slice())
+                .chain(self.images.iter().map(Vec::as_slice))
+                .collect::<Vec<_>>(),
             &poe_tesseract::Options {
                 model: poe_tesseract::Model {
                     language: &self.language,
@@ -134,15 +137,27 @@ impl Task for RecognizeTask {
 
 #[napi]
 pub fn recognize(
-    image: Uint8Array,
+    image: Either<Uint8Array, Vec<Uint8Array>>,
     options: OcrOptions,
     cancellation: &Cancellation,
 ) -> Result<AsyncTask<RecognizeTask>> {
-    Ok(AsyncTask::new(RecognizeTask::new(
-        image,
-        options,
-        cancellation,
-    )?))
+    let mut images = match image {
+        Either::A(image) => vec![image],
+        Either::B(images) => images,
+    }
+    .into_iter();
+    let first = images
+        .next()
+        .ok_or_else(|| Error::from_reason("OCR image list is empty"))?;
+    let mut task = RecognizeTask::new(first, options, cancellation)?;
+    let mut remaining = task.limits.max_input_bytes - task.image.len();
+    for image in images {
+        remaining = remaining
+            .checked_sub(image.len())
+            .ok_or_else(|| Error::from_reason("OCR input byte limit exceeded"))?;
+        task.images.push(image.to_vec());
+    }
+    Ok(AsyncTask::new(task))
 }
 
 impl RecognizeTask {
@@ -193,6 +208,7 @@ impl RecognizeTask {
         }
         Ok(RecognizeTask {
             image: image.to_vec(),
+            images: Vec::new(),
             model: options.model.map(|model| model.to_vec()),
             sublanguages: sublanguages
                 .into_iter()
@@ -509,4 +525,9 @@ pub fn model_sublanguages(model: Uint8Array) -> Result<Vec<String>> {
     poe_tesseract::model_sublanguages(&model)
         .map(|languages| languages.into_iter().map(str::to_owned).collect())
         .map_err(Error::from_reason)
+}
+
+#[napi]
+pub fn image_list(bytes: Uint8Array) -> Result<Option<Vec<String>>> {
+    poe_tesseract::image_list(&bytes).map_err(Error::from_reason)
 }

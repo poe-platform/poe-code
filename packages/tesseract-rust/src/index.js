@@ -99,3 +99,21 @@ export const tesseractConfigs = Object.freeze({
   wordstrbox: 'tessedit_create_wordstrbox 1', unlv: 'tessedit_write_unlv 1',
   'get.images': 'tessedit_write_images 1',
 });
+
+/** Resolve a CLI image list through the caller's bounded filesystem reader. */
+export async function readTesseractImages(bytes, read, maxBytes = 64 << 20) {
+  native ??= loadNative();
+  let remaining = maxBytes - bytes.length;
+  if (remaining < 0) throw new Error('OCR input byte limit exceeded');
+  const names = native.imageList(bytes);
+  if (!names) return bytes;
+  const images = [];
+  for (const name of names) {
+    if (remaining <= 0) throw new Error('OCR input byte limit exceeded');
+    const image = await read(name, remaining);
+    remaining -= image.length;
+    if (remaining < 0) throw new Error('OCR input byte limit exceeded');
+    images.push(image);
+  }
+  return images;
+}

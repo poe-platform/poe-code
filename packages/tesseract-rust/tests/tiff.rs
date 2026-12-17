@@ -139,3 +139,65 @@ fn cyclic_tiff_directories_are_rejected() {
     bytes[next..next + 4].copy_from_slice(&(first as u32).to_le_bytes());
     assert!(recognize(&bytes, &Options::default()).is_err());
 }
+
+#[test]
+fn image_list_uses_the_same_document_rendering_and_limits_as_tiff() {
+    let options = Options::default();
+    let list = poe_tesseract::recognize_images(&[FIRST, SECOND], &options).unwrap();
+    let tiff = recognize(&encode(&pages()), &options).unwrap();
+    assert_eq!(list.text, tiff.text);
+    assert_eq!(list.tsv, tiff.tsv);
+    assert_eq!(list.hocr, tiff.hocr);
+    let mixed = poe_tesseract::recognize_images(&[&encode(&pages()), FIRST], &options).unwrap();
+    assert_eq!(
+        mixed.text,
+        format!(
+            "{}\u{c}{}",
+            tiff.text,
+            recognize(FIRST, &options).unwrap().text
+        )
+    );
+    for limits in [
+        Limits {
+            max_input_bytes: FIRST.len() + SECOND.len() - 1,
+            ..Limits::default()
+        },
+        Limits {
+            max_pixels: pages()[0].width() as usize * pages()[0].height() as usize,
+            ..Limits::default()
+        },
+        Limits {
+            max_output_bytes: list.text.len() + list.tsv.len() + list.hocr.len() - 1,
+            ..Limits::default()
+        },
+    ] {
+        assert!(
+            poe_tesseract::recognize_images(
+                &[FIRST, SECOND],
+                &Options {
+                    limits,
+                    ..Options::default()
+                }
+            )
+            .unwrap_err()
+            .contains("limit exceeded")
+        );
+    }
+    assert!(poe_tesseract::recognize_images(&[FIRST, b"invalid"], &options).is_err());
+}
+
+#[test]
+fn image_list_detection_preserves_binary_images_and_ascii_pnm() {
+    for bytes in [FIRST, b"P3\n1 1\n255\n255 255 255\n"] {
+        assert_eq!(poe_tesseract::image_list(bytes).unwrap(), None);
+    }
+    assert_eq!(
+        poe_tesseract::image_list(b"first.png\r\nsecond page.png\r\n")
+            .unwrap()
+            .unwrap(),
+        ["first.png", "second page.png"]
+    );
+    assert!(poe_tesseract::image_list(b"").is_err());
+    assert!(poe_tesseract::image_list(b"first.png\n\nsecond.png").is_err());
+    assert!(poe_tesseract::image_list(b"\0bad").is_err());
+}

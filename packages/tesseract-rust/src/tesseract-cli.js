@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+import { resolve } from 'node:path';
 import { writeFile } from 'node:fs/promises';
-import { recognize, parseTesseract, tesseractConfigs } from './index.js';
+import { recognize, readTesseractImages, parseTesseract, tesseractConfigs } from './index.js';
 import { read, readModels, listLanguages } from './cli-io.js';
 
 
@@ -13,7 +14,7 @@ try {
     const abort = () => controller.abort(new Error('OCR interrupted'));
     process.once('SIGINT', abort);
     try {
-      const image = await read(request.input, 64 << 20, controller.signal);
+      const image = await readTesseractImages(await read(request.input, 64 << 20, controller.signal), (path, maxBytes) => read(resolve(path), maxBytes, controller.signal));
       const models = await readModels(request, controller.signal);
       const config = [];
       let remaining = 65536 - request.config.reduce((total, text) => total + Buffer.byteLength(text), 0);

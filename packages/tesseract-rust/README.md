@@ -53,11 +53,18 @@ code 10; `--force-ocr` replaces page content with its rendered image and new OCR
 Defaults bound input and aggregate model bytes to 64 MiB each, decoded pixels to 40 million,
 output to 16 MiB, and processing to 30 seconds. Override these with `limits`:
 `maxInputBytes`, `maxModelBytes`, `maxPixels`, `maxOutputBytes`, `timeoutMs`.
-For TIFFs, pixels, output bytes, and processing time are cumulative across the
+For image lists and TIFFs, pixels, output bytes, and processing time are cumulative across the
 whole document. A failed or cancelled page rejects the entire result. The JavaScript
 result's `width`, `height`, and `confidence` describe the first page.
 Cancellation is cooperative; native decoding and PDF parsing cannot be forcibly
 interrupted. These limits are not an OS memory or process isolation boundary.
+
+The `tesseract` CLI accepts a newline-delimited list of image filenames, resolved
+from the current working directory. List bytes and all referenced images share
+`maxInputBytes`. The SDK accepts an array of image byte buffers in `recognize`;
+`readTesseractImages` resolves lists using a caller-supplied bounded reader.
+Supported image codecs remain PNG, JPEG, TIFF, PNM, BMP and WebP; this is not
+Leptonica's full codec set (GIF and JPEG2000 are not enabled).
 
 Multipage TIFF results follow source order: text uses form-feed separators,
 TSV has one header and numbered pages, and hOCR keeps each page's coordinates.

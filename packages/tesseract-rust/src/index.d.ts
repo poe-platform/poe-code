@@ -37,7 +37,7 @@ export interface OcrResult {
   artifacts: { extension: string; data: Uint8Array }[];
   diagnostics: string;
 }
-export function recognize(image: Uint8Array, options?: OcrOptions): Promise<OcrResult>;
+export function recognize(image: Uint8Array | Uint8Array[], options?: OcrOptions): Promise<OcrResult>;
 export interface PdfOcrOptions extends OcrOptions {
   skipText?: boolean;
   forceOcr?: boolean;
@@ -126,3 +126,6 @@ export interface OcrMyPdfRequest {
   verbose: number;
 }
 export function parseOcrmypdf(args: string[]): string | OcrMyPdfRequest;
+
+/** Read an image or newline-delimited image list with one aggregate byte budget. */
+export function readTesseractImages(bytes: Uint8Array, read: (path: string, maxBytes: number) => Promise<Uint8Array>, maxBytes?: number): Promise<Uint8Array | Uint8Array[]>;

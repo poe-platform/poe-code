@@ -115,7 +115,8 @@
   },
   "poeCode": {
     "scriptTests": [
-      "scripts/gzip-reader-worker.test.ts"
+      "scripts/gzip-reader-worker.test.ts",
+      "scripts/xz-paged-memory-worker.test.ts"
     ]
   }
 }

@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, readdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -19,7 +18,7 @@ if (execFileSync(zig, ['version'], { encoding: 'utf8' }).trim() !== manifest.too
 const binaryenVersion = execFileSync(process.execPath, [wasm2js, '--version'], { encoding: 'utf8' }).trim();
 if (binaryenVersion !== 'wasm2js version 132 (version_132)') throw new Error('Binaryen version mismatch');
 if (esbuildVersion !== manifest.tools.esbuild || ts.version !== manifest.tools.typescript) throw new Error('JavaScript build tool version mismatch');
-const temporary = await mkdtemp(join(tmpdir(), 'safe-bash-codecs-'));
+const temporary = await mkdtemp(join(directory, '../../../../out/safe-bash-codecs-'));
 const artifacts = [];
 try {
   for (const [name, codec] of Object.entries(manifest.codecs)) {
@@ -58,6 +57,67 @@ try {
         // Binaryen 132 omits the WASM grow failure return. Keep the address-space maximum,
         // and return -1 so the native allocator cannot mistake refusal for success.
         edits.push([branch.thenStatement.end, branch.thenStatement.end, ' else { return -1; }']);
+        if (name === 'xz') {
+          const fail = () => { throw new Error('Unexpected Binaryen XZ memory shape'); };
+          const allocation = expression => ts.isNewExpression(expression) && ts.isIdentifier(expression.expression)
+            && expression.expression.text === 'ArrayBuffer' && expression.arguments?.length === 1;
+          const declarations = node.parent.statements.filter(ts.isVariableStatement).flatMap(statement => [...statement.declarationList.declarations]);
+          const buffers = declarations.filter(declaration => declaration.initializer && allocation(declaration.initializer));
+          if (buffers.length !== 1 || !ts.isIdentifier(buffers[0].name)) fail();
+          const buffer = buffers[0];
+          const length = buffer.initializer.arguments[0];
+          if (!ts.isNumericLiteral(length) || Number(length.text) <= 0 || Number(length.text) % 65536) fail();
+          const views = declarations.filter(declaration => declaration.initializer && ts.isNewExpression(declaration.initializer)
+            && declaration.initializer.arguments?.length === 1 && declaration.initializer.arguments[0].getText(tree) === buffer.name.text);
+          if (views.length !== 8 || new Set(views.map(view => view.initializer.expression.getText(tree))).size !== 8) fail();
+          if (!ts.isBlock(branch.thenStatement) || node.parameters.length !== 1 || !ts.isIdentifier(node.parameters[0].name)) fail();
+          const [allocate, copyView, copy, ...refresh] = branch.thenStatement.statements;
+          const grown = ts.isVariableStatement(allocate) && allocate.declarationList.declarations.length === 1 && allocate.declarationList.declarations[0];
+          const copying = ts.isVariableStatement(copyView) && copyView.declarationList.declarations.length === 1 && copyView.declarationList.declarations[0];
+          if (!grown || !ts.isIdentifier(grown.name) || !grown.initializer || !allocation(grown.initializer)
+            || !copying || !ts.isIdentifier(copying.name) || !copying.initializer || !ts.isNewExpression(copying.initializer)
+            || copying.initializer.expression.getText(tree) !== 'Int8Array' || copying.initializer.arguments?.length !== 1
+            || copying.initializer.arguments[0].getText(tree) !== grown.name.text
+            || !ts.isExpressionStatement(copy) || !ts.isCallExpression(copy.expression)
+            || copy.expression.expression.getText(tree) !== copying.name.text + '.set' || copy.expression.arguments.length !== 1) fail();
+          const signedBytes = views.find(view => view.initializer.expression.getText(tree) === 'Int8Array');
+          if (!signedBytes || copy.expression.arguments[0].getText(tree) !== signedBytes.name.getText(tree)) fail();
+          // Leave Binaryen's complete refresh sequence intact, including outer aliases
+          // used by memory.fill/copy. Refuse output that no longer refreshes each view.
+          const assignments = refresh.map(statement => ts.isExpressionStatement(statement) && ts.isBinaryExpression(statement.expression)
+            && statement.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken && statement.expression);
+          if (assignments.some(assignment => !assignment)) fail();
+          for (const view of views) {
+            const matches = assignments.filter(assignment => assignment.left.getText(tree) === view.name.getText(tree));
+            if (matches.length !== 1 || !ts.isNewExpression(matches[0].right)
+              || matches[0].right.expression.getText(tree) !== view.initializer.expression.getText(tree)
+              || matches[0].right.arguments?.length !== 1 || matches[0].right.arguments[0].getText(tree) !== grown.name.text) fail();
+          }
+          if (assignments.filter(assignment => assignment.left.getText(tree) === buffer.name.text && assignment.right.getText(tree) === grown.name.text).length !== 1) fail();
+          const exports = node.parent.statements.filter(ts.isReturnStatement);
+          if (exports.length !== 1 || !ts.isObjectLiteralExpression(exports[0].expression)) fail();
+          const memory = exports[0].expression.properties.filter(property => ts.isPropertyAssignment(property) && property.name.text === 'memory');
+          if (memory.length !== 1 || !ts.isCallExpression(memory[0].initializer) || memory[0].initializer.expression.getText(tree) !== 'Object.create') fail();
+          // The constructor can be missing or denied by the host. No codec logic is
+          // compiled to Wasm: Memory supplies only per-invocation backing storage.
+          edits.push([buffer.parent.parent.getStart(tree), buffer.parent.parent.getStart(tree), `var xzLinearMemory;
+ try {
+  if (typeof WebAssembly === 'object' && typeof WebAssembly.Memory === 'function') xzLinearMemory = new WebAssembly.Memory({ initial: ${Number(length.text) / 65536} });
+ } catch { xzLinearMemory = undefined; }
+ `]);
+          edits.push([buffer.initializer.getStart(tree), buffer.initializer.end, 'xzLinearMemory ? xzLinearMemory.buffer : ' + buffer.initializer.getText(tree)]);
+          edits.push([allocate.getStart(tree), copy.end, `var ${grown.name.text};
+ try {
+  if (xzLinearMemory) {
+   xzLinearMemory.grow(${node.parameters[0].name.text});
+   ${grown.name.text} = xzLinearMemory.buffer;
+  } else {
+   ${grown.name.text} = ${grown.initializer.getText(tree)};
+   ${source.slice(copyView.getStart(tree), copy.end)}
+  }
+ } catch { return -1; }`]);
+          edits.push([memory[0].initializer.getStart(tree), memory[0].initializer.getStart(tree), 'xzLinearMemory || ']);
+        }
         growthFunctions++;
       }
       ts.forEachChild(node, inspect);
@@ -74,6 +134,7 @@ try {
     artifacts.push({ path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
   }
   manifest.artifacts = artifacts;
+  manifest.profile.transform = "Binaryen wasm2js132; AST instance-factory isolation, memory.grow failure repair and XZ page-backed memory with ArrayBuffer fallback; esbuild minify with legal comments";
   await writeFile(join(directory, 'sources.json'), JSON.stringify(manifest, null, 2) + '\n');
 } finally {
   await rm(temporary, { recursive: true, force: true });

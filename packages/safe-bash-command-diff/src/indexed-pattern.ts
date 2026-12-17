@@ -8,9 +8,9 @@ import { documentText } from "./indexed-normalization.js";
 export async function matchesPattern(pattern: Pattern, document: IndexedDocument, start: number, end: number, utf8: boolean, budget: Budget): Promise<boolean> {
   if (await pattern.supportsStreamTest(budget)) return pattern.testStream(documentText(document, start, end, utf8), budget);
   const cache = new PagedStorageCache();
-  const text = new PagedStorage(budget.context, undefined, cache);
-  const records = new PagedStorage(budget.context, undefined, cache);
-  const index = new PagedStorage(budget.context, undefined, cache);
+  const text = new PagedStorage(document.budget.context, undefined, cache);
+  const records = new PagedStorage(document.budget.context, undefined, cache);
+  const index = new PagedStorage(document.budget.context, undefined, cache);
   const hashes = new IntegerTable(index);
   let length = 0, cursor = 8, tail = 8;
   const record = async (offset: number): Promise<Uint8Array> => {

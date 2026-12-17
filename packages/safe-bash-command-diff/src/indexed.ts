@@ -8,7 +8,7 @@ import { comparisonSource, documentText, expandedSource, stripTrailingCr, termin
 import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { matchesPattern } from "./indexed-pattern.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { IndexedDocument, closeDocumentResources } from "safe-bash-diff-engine/document";
+import { IndexedDocument, closeDocumentResources, type DocumentBudget } from "safe-bash-diff-engine/document";
 import { Budget, ToolError } from "safe-bash-diff-engine/shared";
 import type { DiffFlags } from "./diff-options.js";
 import { colorText, quoteDiffArgument, quoteDiffName } from "./diff-output.js";
@@ -118,9 +118,9 @@ async function line(document: IndexedDocument, position: number, prefix: string,
 }
 
 export async function indexedDiff(budget: Budget, options: DiffFlags, left: string | BytePath, right: string | BytePath, nested: boolean, append: Append,
-  sources: { left: DocumentSource; right: DocumentSource; leftMtimeNs: bigint | undefined; rightMtimeNs: bigint | undefined }, stdin: StdinDocument): Promise<{ different: boolean; trouble: boolean }> {
+  sources: { left: DocumentSource; right: DocumentSource; leftMtimeNs: bigint | undefined; rightMtimeNs: bigint | undefined }, stdin: StdinDocument, resources: DocumentBudget): Promise<{ different: boolean; trouble: boolean }> {
   let trouble = false;
-  const acquire = (source: DocumentSource) => source === "-" ? stdin.document ??= new IndexedDocument(budget) : new IndexedDocument(budget);
+  const acquire = (source: DocumentSource) => source === "-" ? stdin.document ??= new IndexedDocument(resources) : new IndexedDocument(resources);
   const rawOld = acquire(sources.left), rawNext = acquire(sources.right);
   let old = rawOld, next = rawNext;
   const load = async (document: IndexedDocument, source: DocumentSource) => {
@@ -130,9 +130,9 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
     else await document.load(input);
   };
   const keys: IndexedDocument[] = [];
-  const matrix = new PagedStorage(budget.context), groups = new PagedStorage(budget.context);
-  budget.context.registerCleanup?.(() => matrix.close());
-  budget.context.registerCleanup?.(() => groups.close());
+  const matrix = new PagedStorage(resources.context), groups = new PagedStorage(resources.context);
+  resources.context.registerCleanup?.(() => matrix.close());
+  resources.context.registerCleanup?.(() => groups.close());
   const text = async (value: string | Uint8Array, color?: 1 | 36) => { await append(typeof value === "string" ? encoder.encode(color === undefined ? value : colorText(value, color, options)) : value); };
   const group = async (index: number): Promise<Group> => {
     const bytes = await groups.read(8 + index * 40, 40), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -179,14 +179,14 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
       }
     }
     if (options.stripTrailingCr) {
-      old = new IndexedDocument(budget); next = new IndexedDocument(budget);
+      old = new IndexedDocument(resources); next = new IndexedDocument(resources);
       keys.push(old, next);
       await old.load(stripTrailingCr(rawOld.range(0, rawOld.size), budget.context.signal));
       await next.load(stripTrailingCr(rawNext.range(0, rawNext.size), budget.context.signal));
     }
     if ((options.format === "ed" || options.format === "forward-ed") && !options.brief && trouble) {
       const before = old, after = next;
-      old = new IndexedDocument(budget); next = new IndexedDocument(budget);
+      old = new IndexedDocument(resources); next = new IndexedDocument(resources);
       keys.push(old, next);
       await old.load(terminatedSource(before)); await next.load(terminatedSource(after));
     }
@@ -200,7 +200,7 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
     const counted = options.format === "ifdef" || options.format === "side" || options.format === "custom" || normalize && !sameRaw;
     if (counted) budget.countLines(old.length + next.length);
     if (normalize && !sameRaw) {
-      oldKeys = new IndexedDocument(budget); nextKeys = new IndexedDocument(budget);
+      oldKeys = new IndexedDocument(resources); nextKeys = new IndexedDocument(resources);
       keys.push(oldKeys, nextKeys);
       const utf8 = old.validUtf8 && next.validUtf8;
       await oldKeys.load(comparisonSource(old, options, utf8));

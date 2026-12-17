@@ -132,6 +132,16 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
 async function runStored(context: CommandContext, budget: Budget, storage: PagedStorage, stdinDocument: StdinDocument, exclusions: StoredExclusions): Promise<number> {
   const options = flags(context.args, false, context.env);
   await exclusions.load(options);
+  const active: (() => void | Promise<void>)[] = [];
+  context.registerCleanup?.(async () => {
+    const results = await Promise.allSettled(active.map(cleanup => Promise.resolve().then(cleanup)));
+    const errors = results.filter(result => result.status === "rejected").map(result => result.reason);
+    if (errors.length) throw new AggregateError(errors, "Pair cleanup failed");
+  });
+  const pairBudget = {
+    context: { ...context, registerCleanup(cleanup: () => void | Promise<void>) { active.push(cleanup); } },
+    step: budget.step.bind(budget), checkpoint: budget.checkpoint.bind(budget),
+  };
   let outputSize = 0;
   let encoding: "utf8" | "latin1" = "utf8";
   const appendBytes = async (bytes: Uint8Array) => {
@@ -269,7 +279,9 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
         left: !leftStat ? undefined : isStdin(left) ? "-" : streamType(leftStat.type) ? { stream: absoluteDiffPath(context, left) } : absoluteDiffPath(context, left),
         right: !rightStat ? undefined : isStdin(right) ? "-" : streamType(rightStat.type) ? { stream: absoluteDiffPath(context, right) } : absoluteDiffPath(context, right),
         leftMtimeNs: leftStat?.mtimeNs, rightMtimeNs: rightStat?.mtimeNs,
-      }, stdinDocument);
+      }, stdinDocument, pair.nested ? pairBudget : budget);
+      // indexedDiff has finished closing every pair-owned resource, including generators.
+      active.length = 0;
       different ||= result.different;
       trouble ||= result.trouble;
       continue;

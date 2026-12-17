@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createVersionsCommand, createVersionsCommands, versionsCommands } from "./index.js";
 import type { VersionsBackend, VersionsCommandsOptions } from "./types.js";
 
@@ -36,14 +36,14 @@ function fixture() {
   return { backend, calls, content };
 }
 
-async function run(args: string[], options: VersionsCommandsOptions = {}, signal = new AbortController().signal) {
+async function run(args: string[], options: VersionsCommandsOptions = {}, signal = new AbortController().signal, checks: Pick<CommandContext, "checkBudget" | "inputBudget"> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const fs = createMemoryFuseFileSystem();
   const values = createCommandArguments(args);
   try {
     const result = await createVersionsCommand(options).execute({
       command: "versions", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs,
-      stdin: toByteSource(""), signal,
+      stdin: toByteSource(""), signal, ...checks,
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
       stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
     });
@@ -212,4 +212,82 @@ test("diff handles binary, missing revisions, no final newline, and reversed ran
   assert.equal(missing.exitCode, 1);
   assert.equal(missing.stdout, "");
   assert.match(missing.stderr, /revision not found/);
+});
+
+test("displayed backend fields, labels and errors escape control characters", async () => {
+  const { backend } = fixture();
+  const unsafe = "value\x1b[2J\nforged\trow\r\x7f";
+  backend.log = async function* () { yield { revision: 7, date: unsafe, author: unsafe, message: unsafe, changes: [{ action: "M", path: unsafe }] }; };
+  backend.info = async () => ({ path: unsafe, kind: "file", revision: 7, date: unsafe, currentVersion: "g7" });
+  for (const args of [["log", "-v"], ["info", "a"], ["diff", "-r2:7", unsafe]]) {
+    const result = await run(args, { backend });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.doesNotMatch(result.stdout, /[\x1b\x7f\r\t]/);
+    assert.ok(result.stdout.includes("\\nforged\\trow\\r\\177"), result.stdout);
+    assert.ok(!result.stdout.includes("\nforged"));
+  }
+  backend.read = async () => { throw new Error(unsafe); };
+  const failed = await run(["cat", "-r2", "a"], { backend });
+  assert.equal(failed.exitCode, 1);
+  assert.doesNotMatch(failed.stderr, /[\x1b\x7f\r\t]/);
+  assert.ok(!failed.stderr.includes("\nforged"));
+});
+
+test("backend bytes and revision numbers are validated", async () => {
+  const { backend } = fixture();
+  backend.read = async () => "not bytes" as unknown as Uint8Array;
+  const invalidBytes = await run(["cat", "-r2", "a"], { backend });
+  assert.equal(invalidBytes.exitCode, 1);
+  assert.match(invalidBytes.stderr, /bytes/);
+  for (const revision of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, "7\nforged" as unknown as number]) {
+    backend.log = async function* () { yield { revision, date: "today" }; };
+    backend.info = async path => ({ path, kind: "file", revision, date: "today", currentVersion: "g7" });
+    for (const args of [["log"], ["info", "a"], ["restore", "-r2", "a"]]) {
+      const result = await run(args, { backend });
+      assert.equal(result.exitCode, 1);
+      assert.match(result.stderr, /revision/);
+    }
+  }
+});
+
+test("host budgets are checked before/after backend calls and during log iteration", async () => {
+  const { backend, calls } = fixture();
+  const reason = { budget: "expired" };
+  let expired = true;
+  const checkBudget = () => { if (expired) { expired = false; throw reason; } };
+  await assert.rejects(run(["info", "a"], { backend }, undefined, { checkBudget }), error => error === reason);
+  assert.deepEqual(calls, []);
+  backend.read = async () => { expired = true; return new Uint8Array(); };
+  await assert.rejects(run(["cat", "-r2", "a"], { backend }, undefined, { checkBudget }), error => error === reason);
+  backend.log = async function* () { for (const revision of [7, 2]) { expired = true; yield { revision, date: "today" }; } };
+  await assert.rejects(run(["log"], { backend }, undefined, { checkBudget }), error => error === reason);
+});
+
+test("budget reasons thrown inside backend work and input admission propagate unchanged", async () => {
+  const { backend } = fixture();
+  const reason = new Error("host quota exceeded");
+  let checks = 0;
+  backend.read = async (_path, _revision, _max, context) => { context.checkBudget?.(); return new Uint8Array(); };
+  await assert.rejects(run(["cat", "-r2", "a"], { backend }, undefined, {
+    checkBudget() { if (++checks === 3) throw reason; },
+  }), error => error === reason);
+  await assert.rejects(run(["cat", "-r2", "a"], { backend }, undefined, {
+    inputBudget: { maxBytes: 100, check() { throw reason; } },
+  }), error => error === reason);
+});
+
+test("restore rejects missing files before mutation and never retries a deleted target", async () => {
+  const { backend, calls } = fixture();
+  backend.info = async () => { throw new Error("file not found"); };
+  assert.equal((await run(["restore", "-r2", "a"], { backend })).exitCode, 1);
+  assert.deepEqual(calls, []);
+});
+
+test("diff preserves a host input-budget failure raised inside the reused engine", async () => {
+  const { backend } = fixture();
+  const reason = { budget: "diff input" };
+  let admissions = 0;
+  await assert.rejects(run(["diff", "-r2:7", "a"], { backend }, undefined, {
+    inputBudget: { maxBytes: 100, check() { if (++admissions === 3) throw reason; } },
+  }), error => error === reason);
 });

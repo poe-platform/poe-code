@@ -35,14 +35,17 @@ export interface VersionsLogOptions {
  * supplied bounds before allocating or fetching data. Historical revisions are
  * immutable. Directory log includes descendant changes in descending revision
  * order, once per revision; file log contains only changes to that file.
- * Missing paths/revisions throw; they must never silently return current data. */
+ * Historical revision numbers are exact IDs from that file's log, not global
+ * as-of timestamps: reject IDs absent from the file's history, even between two
+ * of its revisions. Missing paths/revisions throw; never return current data. */
 export interface VersionsBackend {
   log(path: string, options: VersionsLogOptions, context: CommandContext): AsyncIterable<VersionLogEntry>;
   info(path: string, context: CommandContext): Promise<VersionInfo>;
   /** undefined selects current content; numeric revisions select historical content. */
   read(path: string, revision: number | undefined, maxBytes: number, context: CommandContext): Promise<Uint8Array>;
-  /** Atomically compare identity/content generation with expectedVersion and
-   * replace with the selected revision, creating a new revision. Reject stale
+  /** Atomically compare an existing file's identity/content generation with
+   * expectedVersion and replace with the exact historical revision, creating a
+   * new revision. Never recreate a missing file. Reject stale
    * tokens, including delete/recreate races; never implement as check then write.
    * Enforce maxBytes before loading/restoring content. */
   restore(path: string, revision: number, expectedVersion: string, maxBytes: number, context: CommandContext): Promise<void>;

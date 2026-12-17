@@ -2,6 +2,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createDiffCommand } from "safe-bash-command-diff";
 import { createCommandArguments, getCommandArguments, normalizePath, toByteSource, writeText, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { escapeText } from "safe-bash-contracts/escaping";
 import type { VersionsCommandsOptions, VersionsLimits } from "./types.js";
 export type { VersionChange, VersionInfo, VersionLogEntry, VersionsBackend, VersionsCommandsOptions, VersionsLimits, VersionsLogOptions } from "./types.js";
 
@@ -16,6 +17,10 @@ function positiveInteger(value: string | undefined): number {
   const number = Number(value);
   if (!Number.isSafeInteger(number) || number < 1) throw new Error("expected a positive safe integer revision or limit");
   return number;
+}
+
+function validateRevision(revision: number): void {
+  if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("invalid backend revision");
 }
 
 function parse(args: readonly string[], maxEntries: number) {
@@ -51,16 +56,32 @@ function parse(args: readonly string[], maxEntries: number) {
 
 export function createVersionsCommand(options: VersionsCommandsOptions = {}): CommandDefinition {
   const limits: VersionsLimits = { maxEntries: 1000, maxInputBytes: 16 * 1024 * 1024,
-    maxOutputBytes: 16 * 1024 * 1024, maxLines: 100000, maxWork: 10000000,
-    maxMatrixCells: 1000000, ...options.limits };
+    maxOutputBytes: 16 * 1024 * 1024, maxLines: 100000, maxWork: 100000000,
+    maxMatrixCells: 16000000, ...options.limits };
   for (const value of Object.values(limits)) if (!Number.isSafeInteger(value) || value < 1) throw new RangeError("invalid versions limit");
   return { name: "versions", async execute(context) {
     let outputBytes = 0, inputBytes = 0;
-    const write = async (bytes: Uint8Array) => {
+    let hostFailure: { reason: unknown } | undefined;
+    const check = () => {
       context.signal.throwIfAborted();
+      try { context.checkBudget?.(); }
+      catch (reason) { hostFailure = { reason }; throw reason; }
+    };
+    const backendContext = { ...context, checkBudget: check,
+      ...(context.inputBudget ? { inputBudget: { maxBytes: context.inputBudget.maxBytes, check(totalBytes: number) {
+        try { context.inputBudget!.check(totalBytes); }
+        catch (reason) { hostFailure = { reason }; throw reason; }
+      } } } : {}),
+    };
+    const display = (text: string) => escapeText(text, "display", bytes => {
+      if (bytes > limits.maxOutputBytes - outputBytes) throw new Error("output byte limit exceeded");
+    });
+    const write = async (bytes: Uint8Array) => {
+      check();
       outputBytes += bytes.byteLength;
       if (outputBytes > limits.maxOutputBytes) throw new Error("output byte limit exceeded");
       await context.stdout.write(bytes);
+      check();
     };
     const output = async (text: string) => {
       // Reject oversized strings before allocating their UTF-8 representation.
@@ -68,7 +89,7 @@ export function createVersionsCommand(options: VersionsCommandsOptions = {}): Co
       await write(new TextEncoder().encode(text));
     };
     try {
-      context.signal.throwIfAborted();
+      check();
       const args = getCommandArguments(context).args;
       if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) { await output(help); return { exitCode: 0 }; }
       const parsed = parse(args, limits.maxEntries);
@@ -77,50 +98,61 @@ export function createVersionsCommand(options: VersionsCommandsOptions = {}): Co
       const path = normalizePath(parsed.path.startsWith("/") ? parsed.path : `${context.cwd}/${parsed.path}`);
       const maxInput = Math.min(limits.maxInputBytes, context.inputBudget?.maxBytes ?? Infinity);
       const read = async (revision: number | undefined) => {
-        context.signal.throwIfAborted();
+        check();
         const remaining = maxInput - inputBytes;
-        const bytes = await backend.read(path, revision, remaining, context);
-        context.signal.throwIfAborted();
+        const bytes = await backend.read(path, revision, remaining, backendContext);
+        check();
+        if (!(bytes instanceof Uint8Array)) throw new Error("backend read must return Uint8Array bytes");
         if (bytes.byteLength > remaining) throw new Error("input byte limit exceeded");
         inputBytes += bytes.byteLength;
-        context.inputBudget?.check(inputBytes);
+        backendContext.inputBudget?.check(inputBytes);
         return bytes;
       };
       if (parsed.command === "log") {
         let count = 0;
-        for await (const entry of backend.log(path, { limit: parsed.limit, verbose: parsed.verbose, maxOutputBytes: limits.maxOutputBytes }, context)) {
-          context.signal.throwIfAborted();
-          await output(`------------------------------------------------------------------------\nr${entry.revision} | ${entry.author ?? ""} | ${entry.date}\n`);
+        check();
+        for await (const entry of backend.log(path, { limit: parsed.limit, verbose: parsed.verbose, maxOutputBytes: limits.maxOutputBytes }, backendContext)) {
+          check();
+          validateRevision(entry.revision);
+          await output(`------------------------------------------------------------------------\nr${entry.revision} | ${display(entry.author ?? "")} | ${display(entry.date)}\n`);
           if (parsed.verbose && entry.changes) {
             if (entry.changes.length > limits.maxEntries) throw new Error("changed paths exceed entry limit");
             await output("Changed paths:\n");
-            for (const change of entry.changes) await output(`   ${change.action} ${change.path}\n`);
+            for (const change of entry.changes) { check(); await output(`   ${display(change.action)} ${display(change.path)}\n`); }
           }
-          if (entry.message) await output(`\n${entry.message}\n`);
+          if (entry.message) await output(`\n${display(entry.message)}\n`);
           if (++count >= parsed.limit) break;
         }
         if (count) await output("------------------------------------------------------------------------\n");
       } else if (parsed.command === "cat") {
         await write(await read(parsed.revision));
       } else if (parsed.command === "info" || parsed.command === "restore") {
-        const info = await backend.info(path, context);
-        context.signal.throwIfAborted();
+        check();
+        const info = await backend.info(path, backendContext);
+        check();
+        validateRevision(info.revision);
         if (parsed.command === "info") {
-          await output(`Path: ${info.path}\nNode Kind: ${info.kind}\nRevision: ${info.revision}\nLast Changed Date: ${info.date}\n`);
-          if (info.size !== undefined) await output(`Size: ${info.size}\n`);
+          await output(`Path: ${display(info.path)}\nNode Kind: ${display(info.kind)}\nRevision: ${info.revision}\nLast Changed Date: ${display(info.date)}\n`);
+          if (info.size !== undefined) {
+            if (!Number.isSafeInteger(info.size) || info.size < 0) throw new Error("invalid backend file size");
+            await output(`Size: ${info.size}\n`);
+          }
         } else {
           if (info.kind !== "file") throw new Error("restore requires a file");
-          if (!info.currentVersion) throw new Error("restore requires a current version guard");
-          await backend.restore(path, parsed.revision!, info.currentVersion, maxInput, context);
-          context.signal.throwIfAborted();
+          if (typeof info.currentVersion !== "string" || !info.currentVersion) throw new Error("restore requires a current version guard");
+          check();
+          await backend.restore(path, parsed.revision!, info.currentVersion, maxInput, backendContext);
+          check();
         }
       } else {
         let leftRevision = parsed.revision, rightRevision = parsed.endRevision;
         if (parsed.change !== undefined) {
           rightRevision = parsed.change;
-          for await (const previous of backend.log(path, { limit: 1, verbose: false, beforeRevision: parsed.change, maxOutputBytes: limits.maxOutputBytes }, context)) {
-            context.signal.throwIfAborted();
-            if (!Number.isSafeInteger(previous.revision) || previous.revision < 1 || previous.revision >= parsed.change) throw new Error("invalid previous file revision");
+          check();
+          for await (const previous of backend.log(path, { limit: 1, verbose: false, beforeRevision: parsed.change, maxOutputBytes: limits.maxOutputBytes }, backendContext)) {
+            check();
+            validateRevision(previous.revision);
+            if (previous.revision >= parsed.change) throw new Error("invalid previous file revision");
             leftRevision = previous.revision;
             break;
           }
@@ -129,24 +161,34 @@ export function createVersionsCommand(options: VersionsCommandsOptions = {}): Co
         const right = await read(rightRevision);
         const fs = createMemoryFuseFileSystem();
         try {
+          check();
           await writeFuseFile(fs, "/before", left, { signal: context.signal });
           await writeFuseFile(fs, "/after", right, { signal: context.signal });
-          const values = createCommandArguments(["-u", "--label", `${path} (revision ${leftRevision ?? 0})`,
-            "--label", `${path} (${rightRevision === undefined ? "working copy" : `revision ${rightRevision}`})`, "/before", "/after"]);
+          const label = display(path);
+          const values = createCommandArguments(["-u", "--label", `${label} (revision ${leftRevision ?? 0})`,
+            "--label", `${label} (${rightRevision === undefined ? "working copy" : `revision ${rightRevision}`})`, "/before", "/after"]);
+          check();
           const result = await createDiffCommand({ maxInputBytes: maxInput, maxOutputBytes: limits.maxOutputBytes,
             maxLines: limits.maxLines, maxWork: limits.maxWork, maxMatrixCells: limits.maxMatrixCells,
-          }).execute({ ...context, command: "diff", args: values.args, argumentValues: values, fs, cwd: "/", env: {},
+          }).execute({ ...backendContext, command: "diff", args: values.args, argumentValues: values, fs, cwd: "/", env: {},
             stdin: toByteSource(""), stdout: { write },
+            stderr: { async write(bytes) {
+              if (hostFailure) throw hostFailure.reason;
+              await context.stderr.write(bytes);
+            } },
           });
+          if (hostFailure) throw hostFailure.reason;
+          check();
           // SVN diff succeeds whether or not the contents differ.
           if (result.exitCode > 1) return { exitCode: 1 };
         } finally { await fs.destroy(); }
       }
-      context.signal.throwIfAborted();
+      check();
       return { exitCode: 0 };
     } catch (error) {
-      context.signal.throwIfAborted();
-      await writeText(context.stderr, `versions: ${(error instanceof Error ? error.message : "operation failed").slice(0, 1000)}\n`);
+      if (hostFailure) throw hostFailure.reason;
+      check();
+      await writeText(context.stderr, `versions: ${escapeText((error instanceof Error ? error.message : "operation failed").slice(0, 1000), "display")}\n`);
       return { exitCode: 1 };
     }
   } };

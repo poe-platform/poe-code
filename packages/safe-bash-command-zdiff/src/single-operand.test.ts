@@ -71,3 +71,22 @@ test("zdiff rejects an unknown single-file suffix", async () => {
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /a.txt: unknown compressed file extension/);
 });
+
+// GNU diffutils 3.10 quotes control characters in filenames, but copies labels verbatim.
+for (const name of ["plain", "a\tb", "a\nb", "a\rb"]) {
+  test(`zdiff compares Unix filenames and preserves labels: ${JSON.stringify(name)}`, async () => {
+    const files = { [`/${name}.gz`]: gzipSync("old\n"), [`/${name}`]: new TextEncoder().encode("new\n") };
+    assert.deepEqual(await compare([`${name}.gz`], files), {
+      exitCode: 1, stdout: "1c1\n< old\n---\n> new\n", stderr: "",
+    });
+    assert.deepEqual(await compare(["-u", "-L", name, "-L", "after", `${name}.gz`, name], files), {
+      exitCode: 1, stdout: `--- ${name}\n+++ after\n@@ -1 +1 @@\n-old\n+new\n`, stderr: "",
+    });
+    const unified = await compare(["-u", `${name}.gz`, name], files);
+    assert.equal(unified.exitCode, 1, unified.stderr);
+    assert.equal(unified.stderr, "");
+    const quoted = name.replaceAll("\t", "\\t").replaceAll("\n", "\\n").replaceAll("\r", "\\r");
+    assert.equal(unified.stdout.split("\n")[0]!.split("\t")[0], `--- ${name === "plain" ? `${name}.gz` : `"${quoted}.gz"`}`);
+    assert.equal(unified.stdout.split("\n")[1]!.split("\t")[0], `+++ ${name === "plain" ? name : `"${quoted}"`}`);
+  });
+}

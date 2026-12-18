@@ -83,8 +83,16 @@ export function parseOptions(args: readonly string[]): Options {
       if (contextMode !== undefined && contextMode !== mode)
         throw new Error("--context cannot be combined with --after or --before");
       contextMode = mode;
-      const v = Number(value());
-      if (!Number.isSafeInteger(v) || v < 0) throw new Error("invalid context count");
+      const count = value();
+      const start = count.startsWith("+") ? 1 : 0;
+      if (count.length === start) throw new Error("invalid context count");
+      let v = 0;
+      for (let digit = start; digit < count.length; digit++) {
+        const code = count.charCodeAt(digit);
+        if (code < 48 || code > 57) throw new Error("invalid context count");
+        v = v * 10 + code - 48;
+        if (v > 65535) throw new Error("invalid context count");
+      }
       if (["-A", "--after", "-C", "--context"].includes(key)) out.after = v;
       if (["-B", "--before", "-C", "--context"].includes(key)) out.before = v;
     } else throw new Error(`unknown option: ${key}`);

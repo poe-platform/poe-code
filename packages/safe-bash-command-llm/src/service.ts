@@ -303,6 +303,7 @@ export function createLlmService(options: LlmServiceOptions): LlmService {
         validateOptions(request.options);
         const entry = this.resolve(request.model);
         if (!entry.model.capabilities?.includes("embed") || !entry.provider.embedSources) throw new Error(`Model ${entry.model.id} does not support streamed embeddings`);
+        if (request.inputs.length > (entry.model.embeddingBatchSize ?? Infinity)) throw new RangeError(`Model ${entry.model.id} embedding batch limit exceeded (maximum ${entry.model.embeddingBatchSize} inputs)`);
         if (request.binary !== undefined && typeof request.binary !== "boolean") throw new TypeError("Invalid embedding binary flag");
         if (request.inputTypes !== undefined) {
           if (request.binary !== undefined || !Array.isArray(request.inputTypes) || request.inputTypes.length !== request.inputs.length || Array.from(request.inputTypes).some(kind => kind !== "text" && kind !== "binary")) throw new TypeError("Invalid embedding input types");
@@ -325,9 +326,11 @@ export function createLlmService(options: LlmServiceOptions): LlmService {
     async embed(request: Omit<LlmEmbeddingRequest, "model"> & { readonly model?: string }): Promise<LlmEmbeddingResponse> {
       request.signal.throwIfAborted();
       validateOptions(request.options);
-      if (!Array.isArray(request.inputs) || Array.from(request.inputs).some(input => typeof input !== "string")) throw new TypeError("Embedding inputs must be strings");
+      if (!Array.isArray(request.inputs)) throw new TypeError("Embedding inputs must be strings");
       const entry = this.resolve(request.model);
       if (!entry.model.capabilities?.includes("embed") || !entry.provider.embed) throw new Error(`Model ${entry.model.id} does not support embeddings`);
+      if (request.inputs.length > (entry.model.embeddingBatchSize ?? Infinity)) throw new RangeError(`Model ${entry.model.id} embedding batch limit exceeded (maximum ${entry.model.embeddingBatchSize} inputs)`);
+      if (Array.from(request.inputs).some(input => typeof input !== "string")) throw new TypeError("Embedding inputs must be strings");
       const embed = entry.provider.embed.bind(entry.provider);
       const result = await abortable(() => embed({ ...request, model: entry.model.id, options: validateModelOptions(entry.model, request.options) }), request.signal);
       request.signal.throwIfAborted();

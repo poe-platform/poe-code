@@ -12139,6 +12139,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 1 };
             }
           } else if (arg === "-af" || arg === "-filter:a" || arg.startsWith("-af:") || arg.startsWith("-filter:a:")) {
+            if (features.filterGraph === false) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: Filtergraph processing is disabled by consumer feature configuration\n"), context.signal);
+              return { exitCode: 1 };
+            }
             const f = args[++i];
             // Native -af always targets all audio streams, even with a suffix.
             const selector = arg.startsWith("-filter:a:") ? arg.slice(10) : undefined;

@@ -117,10 +117,18 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
       for (const args of [defaults, commandArgs]) {
         let endOfOptions = false;
         for (let i = 0; i < args.length; i++) {
-          const arg = args[i]!;
+          let arg = args[i]!;
           if (!endOfOptions && arg === "--") {
             endOfOptions = true;
             continue;
+          }
+          if (!endOfOptions && arg.startsWith("--")) {
+            const matches = matchingLongOptions(arg, name);
+            if (matches.length !== 1) {
+              await writeText(context.stderr, `${name}: ${matches.length ? "ambiguous" : "unsupported"} option: ${arg}\n`);
+              return { exitCode: 1 };
+            }
+            arg = matches[0]!;
           }
           if (!endOfOptions && (arg === "--help" || arg === "-?")) {
             await writeText(context.stdout, usage);
@@ -355,7 +363,28 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
 
 const syncLessDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 // Terminal display flags are accepted without changing noninteractive output.
-const LESS_DISPLAY_OPTIONS = new Set(["--quit-if-one-screen", "--raw-control-chars", "--RAW-CONTROL-CHARS", "--no-init", "--chop-long-lines"]);
+const LESS_DISPLAY_OPTIONS = new Set([
+  "--quit-if-one-screen", "--raw-control-chars", "--RAW-CONTROL-CHARS", "--no-init", "--chop-long-lines",
+  "--quiet", "--QUIET", "--quit-at-eof", "--QUIT-AT-EOF",
+]);
+const LESS_LONG_OPTIONS = [
+  "--help", "--version", "--line-numbers", "--LINE-NUMBERS", "--squeeze-blank-lines",
+  "--ignore-case", "--IGNORE-CASE", "--pattern", ...LESS_DISPLAY_OPTIONS,
+];
+
+function matchingLongOptions(arg: string, name: "less" | "more"): string[] {
+  const equals = arg.indexOf("=");
+  const prefix = equals < 0 ? arg : arg.slice(0, equals);
+  const lower = prefix.toLowerCase();
+  const options = name === "more" ? [...LESS_LONG_OPTIONS, "--lines", "--squeeze"] : LESS_LONG_OPTIONS;
+  const matches = options.filter(option => option === option.toLowerCase() && option.startsWith(lower));
+  // Exact names win over longer names, e.g. more's --squeeze.
+  const exact = matches.find(option => option === lower);
+  return (exact ? [exact] : matches).map(option => {
+    if (prefix[2] !== lower[2] && options.includes(option.toUpperCase())) option = option.toUpperCase();
+    return option + (equals < 0 ? "" : arg.slice(equals));
+  });
+}
 const LESS_SIMPLE_FLAGS = new Set(["N", "s", "F", "R", "X", "S", "i", "I", "q", "Q", "e", "E", "m", "M", "w", "W", "c", "d", "f", "u", "n", "G", "g", "J", "K", "L", "r", "U", "V"]);
 
 export function evalSyncLess(
@@ -372,10 +401,15 @@ export function evalSyncLess(
   let parsingFlags = true;
 
   for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
+    let arg = args[i]!;
     if (parsingFlags && arg === "--") {
       parsingFlags = false;
       continue;
+    }
+    if (parsingFlags && arg.startsWith("--")) {
+      const matches = matchingLongOptions(arg, "less");
+      if (matches.length !== 1) return undefined;
+      arg = matches[0]!;
     }
     if (parsingFlags && arg.startsWith("+")) {
       everyFile = arg.startsWith("++");

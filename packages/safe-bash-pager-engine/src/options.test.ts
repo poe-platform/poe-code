@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createPagerCommand, evalSyncLess } from "./index.js";
 
-async function run(t: TestContext, args: string[], name: "less" | "more" = "less") {
+async function run(t: TestContext, args: string[], name: "less" | "more" = "less", env: Record<string, string> = {}) {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
   let reads = 0;
@@ -13,7 +13,7 @@ async function run(t: TestContext, args: string[], name: "less" | "more" = "less
   const lookup = fs.lookup.bind(fs);
   fs.lookup = async (...values) => { reads++; return lookup(...values); };
   const result = await createPagerCommand(name).execute({
-    command: name, args, cwd: "/", env: {}, fs,
+    command: name, args, cwd: "/", env, fs,
     signal: new AbortController().signal,
     stdin: (async function* () { reads++; yield* toByteSource("skip\nmatch\ntail\n"); })(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
@@ -117,3 +117,63 @@ for (const [args, stdout] of [
     assert.equal(evalSyncLess(new TextEncoder().encode("skip\nmatch\ntail\n"), args), stdout);
   });
 }
+
+// less(1): supported long names accept unique prefixes; the initial letter
+// selects the uppercase variant independently of the remaining letters.
+for (const [args, stdout] of [
+  [["--Line-numbers"], "     1  skip\n     2  match\n     3  tail\n"],
+  [["--LINE-NUM"], "     1  skip\n     2  match\n     3  tail\n"],
+  [["--LiNe-NuM"], "     1  skip\n     2  match\n     3  tail\n"],
+  [["-N", "--line-num"], "skip\nmatch\ntail\n"],
+  [["--Line-num", "--lINE-NUM"], "skip\nmatch\ntail\n"],
+  [["--Raw-control", "--quit-at", "--Quiet"], "skip\nmatch\ntail\n"],
+] satisfies [string[], string][]) {
+  test(`less long option spelling: ${args.join(" ")}`, async t => {
+    assert.deepEqual(await run(t, args), { exitCode: 0, stdout, stderr: "", reads: 1 });
+  });
+  test(`sync less long option spelling: ${args.join(" ")}`, () => {
+    assert.equal(evalSyncLess(new TextEncoder().encode("skip\nmatch\ntail\n"), args), stdout);
+  });
+}
+
+for (const name of ["less", "more"] as const) {
+  test(`${name} shares long numbering aliases`, async t => {
+    for (const option of ["--LINE-NUMBERS", "--Line-numbers", "--LINE-NUM"]) {
+      assert.deepEqual(await run(t, [option], name), {
+        exitCode: 0, stdout: "     1  skip\n     2  match\n     3  tail\n", stderr: "", reads: 1,
+      });
+    }
+  });
+  test(`${name} rejects ambiguous long options before stdin or file reads`, async t => {
+    for (const option of ["--qui", "--Qui", ...(name === "more" ? ["--li"] : [])]) {
+      for (const args of [[option], ["file", option]]) {
+        assert.deepEqual(await run(t, args, name), {
+          exitCode: 1, stdout: "", stderr: `${name}: ambiguous option: ${option}\n`, reads: 0,
+        });
+      }
+    }
+  });
+}
+
+test("sync less defers ambiguous options before file reads", () => {
+  for (const option of ["--qui", "--Qui"]) {
+    assert.equal(evalSyncLess(undefined, ["file", option], () => {
+      assert.fail("ambiguous options must not read operands");
+    }), undefined);
+  }
+});
+
+test("LESS long aliases preserve command-line precedence", async t => {
+  assert.deepEqual(await run(t, ["--line-num"], "less", { LESS: "--Line-numbers" }), {
+    exitCode: 0, stdout: "skip\nmatch\ntail\n", stderr: "", reads: 1,
+  });
+});
+
+test("abbreviated pattern options preserve argument case and equals signs", async t => {
+  assert.deepEqual(await run(t, ["--Ignore-c", "--patt=MATCH"]), {
+    exitCode: 0, stdout: "match\ntail\n", stderr: "", reads: 1,
+  });
+  assert.deepEqual(await run(t, ["--patt=match=missing"]), {
+    exitCode: 1, stdout: "skip\nmatch\ntail\n", stderr: "less: Pattern not found\n", reads: 1,
+  });
+});

@@ -10,6 +10,7 @@ for (const [source, stdout, stderr] of [
   ['set -v\n# tab\tand carriage return\r\n:', '', '# tab\tand carriage return\r\n:\n'],
   ['set -v; say same\nsay "$USER"\nset +v\nsay last', 'same\nguest\nlast\n', 'say "$USER"\nset +v\n'],
   ['set -o verbose\n# comment\n\nsay end', 'end\n', '# comment\n\nsay end\n'],
+  ['set -v\nsay café', 'café\n', 'say café\n'],
   ['set -v\nfor x in a b; do\n say "$x"\ndone\n', 'a\nb\n', 'for x in a b; do\n say "$x"\ndone\n'],
   ["set -v\npass <<'EOF'\n$USER\nEOF\n", '$USER\n', "pass <<'EOF'\n$USER\nEOF\n"],
   ["set -v\neval 'say evaluated'\nsay $(say substituted)", 'evaluated\nsubstituted\n', "eval 'say evaluated'\nsay evaluated\nsay $(say substituted)\n"],
@@ -97,4 +98,21 @@ test('verbose preserves byte-valued eval source', async context => {
   const result = await shell.exec(String.raw`set -v; eval $': #\xff'`);
   assert.equal(result.exitCode, 0);
   assert.deepEqual(result.stderrBytes, Uint8Array.of(58, 32, 35, 255, 10));
+});
+
+test('verbose cancellation preserves the abort reason and prevents command effects', async context => {
+  const { shell, fs } = setup();
+  context.after(() => shell.dispose());
+  const controller = new AbortController();
+  const reason = new Error('verbose output cancelled');
+  const chunks: Uint8Array[] = [];
+  await assert.rejects(shell.exec('set -v\nsay skipped >after', {
+    signal: controller.signal,
+    stderr: { async write(bytes) {
+      chunks.push(bytes.slice());
+      controller.abort(reason);
+    } },
+  }), error => error === reason);
+  assert.deepEqual(chunks, [new TextEncoder().encode('say skipped >after')]);
+  assert.deepEqual(await readFuseDirectory(fs, '/'), []);
 });

@@ -7584,14 +7584,14 @@ export class Runtime {
     for (const [offset, value] of sourceValues ?? []) {
       if (offset < start) continue;
       if (offset >= stop) break;
-      await writeText(io.stderr, source.slice(start, offset), this.signal);
+      await writeBytes(io.stderr, fastSharedTextEncoder.encode(source.slice(start, offset)), this.signal);
       await writeBytes(io.stderr, shellValueBytes(value), this.signal);
       start = offset + 1;
     }
     const input = source.slice(start, stop);
     if (byteSource) await writeBytes(io.stderr, latin1Bytes(input), this.signal);
-    else await writeText(io.stderr, input, this.signal);
-    if (source[stop - 1] !== "\n") await writeText(io.stderr, "\n", this.signal);
+    else await writeBytes(io.stderr, fastSharedTextEncoder.encode(input), this.signal);
+    if (source[stop - 1] !== "\n") await writeBytes(io.stderr, fastSharedTextEncoder.encode("\n"), this.signal);
   }
   async runCommandString(source: string, state: State, io: IO): Promise<number> {
     const lineIndex = new SourceLineIndex(source, this.budget.parsing);

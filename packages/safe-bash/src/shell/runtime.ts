@@ -2233,16 +2233,22 @@ class DirectoryStackWork {
   }
   async emit(text: string): Promise<void> {
     for (let offset = 0; offset < text.length;) {
-      const point = text.codePointAt(offset)!;
-      const width = cdUtf8Width(point);
-      if (width > this.limits.maxDirectoryStackOutputBytes - this.outputBytes) this.fail("display byte limit exceeded");
-      await this.charge(width);
-      if (width > 16_384 - this.chunkBytes) await this.flushOutput();
-      const units = point > 0xffff ? 2 : 1;
-      this.chunk += text.slice(offset, offset + units);
-      this.chunkBytes += width;
-      this.outputBytes += width;
-      offset += units;
+      const start = offset;
+      const available = Math.min(128, 16_384 - this.chunkBytes, this.limits.maxDirectoryStackOutputBytes - this.outputBytes, this.limits.maxCdWork - this.spent);
+      let bytes = 0;
+      do {
+        const point = text.codePointAt(offset)!;
+        const width = cdUtf8Width(point);
+        if (bytes && width > available - bytes) break;
+        if (width > this.limits.maxDirectoryStackOutputBytes - this.outputBytes - bytes) this.fail("display byte limit exceeded");
+        bytes += width;
+        offset += point > 0xffff ? 2 : 1;
+      } while (offset < text.length && bytes < available);
+      await this.charge(bytes);
+      if (bytes > 16_384 - this.chunkBytes) await this.flushOutput();
+      this.chunk += text.slice(start, offset);
+      this.chunkBytes += bytes;
+      this.outputBytes += bytes;
     }
   }
   async flushOutput(): Promise<void> {

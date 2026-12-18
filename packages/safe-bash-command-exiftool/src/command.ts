@@ -25,6 +25,7 @@ import { isNumericShift } from "./shifts.js";
 import { CsvTable } from "./csv.js";
 import { expandArgfiles } from "./argfiles.js";
 import { virtualPath } from "./paths.js";
+import { sortFiles } from "./file-order.js";
 import { encodeJsonTagValue, renderPresentation, sortTags, tagDescription, textTagId, xmlHeader } from "./presentation.js";
 
 export interface ExiftoolCommandOptions { readonly replace?: boolean; readonly limits?: Partial<ResourceLimits> }
@@ -260,6 +261,7 @@ Limits:
           for (const line of listFormats(invocation.long, resources)) await output(line);
           return { exitCode: 0 };
         }
+        sortFiles(invocation, resources);
         latinOutput = invocation.latin && !invocation.json && !invocation.xml;
         const warnings = convertWriteAssignments(invocation, resources);
         if (invocation.quiet < 2) for (const name of warnings) await output("Warning: Can't convert IFD0:" + name + " (not in PrintConv)\n", true);
@@ -509,6 +511,7 @@ export function evalSyncExiftool(
     const syncSignal = new AbortController().signal;
     const resources = new Resources({ signal: syncSignal });
     const invocation = parseArguments([...opArgs], resources.limits);
+    sortFiles(invocation, resources);
     if (invocation.listFormats) {
       let output = "";
       for (const line of listFormats(invocation.long, resources)) {

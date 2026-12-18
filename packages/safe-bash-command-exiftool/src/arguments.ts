@@ -9,6 +9,7 @@ export interface Invocation {
   composite: boolean;
   tagIds?: "decimal" | "hex";
   sort?: boolean;
+  fileOrder?: "FileName" | "-FileName";
   numeric: boolean; readonly valueConvTags: string[]; readonly excludedTags: Set<string>;
   latin: boolean; long: boolean; json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
   style: "description" | "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
@@ -51,6 +52,14 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     if (option === "-ec" || option === "-escapec") { result.escapeC = true; continue; }
     if (option === "-l" || option === "-long") { result.long = true; continue; }
     if (option === "-j" || option === "-json") { result.json = true; continue; }
+    if (option === "-fileorder") {
+      const key = value().toLowerCase();
+      const name = key.endsWith("#") ? key.slice(0, -1) : key;
+      if (name !== "filename" && name !== "-filename") throw new Error("ExifTool file order tag not yet supported: " + key);
+      // Repeated identical keys cannot break ties; the first direction wins.
+      result.fileOrder ??= name === "filename" ? "FileName" : "-FileName";
+      continue;
+    }
     if (option === "-sort" || option === "--sort") { result.sort = option === "-sort"; continue; }
     if (option === "-args" || option === "-argformat") { result.argFormat = true; continue; }
     if (option === "-listitem") {
@@ -118,6 +127,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
   const writing = result.assignments.length > 0 || result.tagsFromFile !== undefined || result.destination !== undefined;
   if (result.listFormats && writing) throw new Error("Listing formats cannot be combined with metadata writes");
   if (!result.files.length && !result.listFormats) throw new Error("No file specified");
+  if (result.fileOrder && result.files.includes("-")) throw new Error("ExifTool file ordering requires explicit files");
   if (result.files.filter(file => file === "-").length > 1) throw new Error("Repeated stdin operands are not supported");
   if (result.files.length > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
   if (result.long && !result.listFormats && (!result.json || writing)) throw new Error("Long output currently requires JSON extraction");

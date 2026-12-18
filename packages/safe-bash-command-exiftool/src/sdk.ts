@@ -28,6 +28,8 @@ export interface ExiftoolInvocationOptions {
   readonly escape?: "html" | "xml" | "c";
   /** Sort tags alphabetically; false disables sorting and automatic grouping. */
   readonly sort?: boolean;
+  /** Order explicit files by FileName; prefix - to reverse and append # for raw values. */
+  readonly fileOrder?: string;
   readonly style?: "short" | "compact" | "values";
   readonly duplicates?: boolean;
   readonly missing?: boolean;
@@ -49,7 +51,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -102,6 +104,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     if (!flag) throw new TypeError("Unsupported ExifTool output style");
     append(flag);
   }
+  if (options.fileOrder !== undefined) { append("-fileOrder"); append(options.fileOrder); }
   if (options.sort !== undefined) {
     if (typeof options.sort !== "boolean") throw new TypeError("Invalid ExifTool sort option");
     append(options.sort ? "-sort" : "--sort");

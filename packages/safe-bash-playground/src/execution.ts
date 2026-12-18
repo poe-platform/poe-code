@@ -1,4 +1,4 @@
-import { createFilesystemHost, encodeWorkerFailure, decodeWorkerFailure, type FuseFileSystem } from "./engine/index.js";
+import { browserLimits, createFilesystemHost, encodeWorkerFailure, decodeWorkerFailure, type FuseFileSystem } from "./engine/index.js";
 import { browserWorkerRuntime } from "./engine/workers.mjs";
 import type { BrowserWorkerResource } from "./engine/workers.mjs";
 import type { ExecutionMessage, PageMessage } from "./execution-protocol.js";
@@ -9,8 +9,7 @@ export function executeInWorker(
   command: string,
   cwd: string,
   help: string,
-  onState: (cwd: string) => void,
-  signal?: AbortSignal
+  onState: (cwd: string) => void
 ): Promise<RunResult> {
   if (new TextEncoder().encode(command).length > 16 * 1024) {
     return Promise.resolve({ stdout: "", stderr: "Shell source exceeds 16 KiB\n", exitCode: 1 });
@@ -30,12 +29,14 @@ export function executeInWorker(
     let worker: Worker | undefined;
     let finished = false;
     let started = false;
-    const timeout = setTimeout(() => finish({ stdout: "", stderr: "Shell worker exceeded the 5-second deadline\n", exitCode: 124 }), 5000);
+    const output = { stdout: "", stderr: "" };
+    const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
+    let outputBytes = 0;
+    const timeout = setTimeout(() => fail("Shell worker exceeded the 5-second deadline", 124), 5000);
     async function finish(result: RunResult): Promise<void> {
       if (finished) return;
       finished = true;
       clearTimeout(timeout);
-      signal?.removeEventListener("abort", cancel);
       controller.abort();
       for (const request of pulls.values()) request.reject(controller.signal.reason);
       pulls.clear(); scopes.clear();
@@ -62,14 +63,15 @@ export function executeInWorker(
       }
     }
     const fail = (error: unknown, exitCode = 1): void => {
-      void finish({ stdout: "", stderr: `${error instanceof Error ? error.message : String(error)}\n`, exitCode });
+      if (finished) return;
+      output.stdout += decoders.stdout.decode();
+      output.stderr += decoders.stderr.decode();
+      void finish({
+        stdout: output.stdout,
+        stderr: `${output.stderr}${output.stderr && !output.stderr.endsWith("\n") ? "\n" : ""}${error instanceof Error ? error.message : String(error)}\n`,
+        exitCode
+      });
     };
-    const cancel = (): void => fail("Command cancelled", 130);
-    signal?.addEventListener("abort", cancel, { once: true });
-    if (signal?.aborted) {
-      cancel();
-      return;
-    }
     const send = (message: PageMessage): void => {
       if (!finished) worker?.postMessage(message);
     };
@@ -83,6 +85,17 @@ export function executeInWorker(
           send({ kind: "start", command, cwd, help, filesystem: filesystem.data });
         } else if (!started) {
           throw new Error("Worker message before startup");
+        } else if (message.kind === "output") {
+          if ((message.stream !== "stdout" && message.stream !== "stderr") || !(message.bytes instanceof Uint8Array)) {
+            throw new Error("Invalid worker output");
+          }
+          if (outputBytes + message.bytes.byteLength > browserLimits.maxOutputBytes!) {
+            throw new Error("Worker output limit exceeded");
+          }
+          outputBytes += message.bytes.byteLength;
+          output[message.stream] += decoders[message.stream].decode(message.bytes, { stream: true });
+        } else if (message.kind === "failure") {
+          fail(message.error);
         } else if (message.kind === "result") {
           if (!message.result || typeof message.result.stdout !== "string" ||
               typeof message.result.stderr !== "string" || !Number.isInteger(message.result.exitCode)) {

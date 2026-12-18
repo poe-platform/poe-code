@@ -100,12 +100,15 @@ globalThis.addEventListener("message", async (event: MessageEvent<PageMessage>) 
     try {
       const executed = await shell.exec(message.command, {
         cwd: message.cwd,
+        stdout: { write: async bytes => send({ kind: "output", stream: "stdout", bytes }) },
+        stderr: { write: async bytes => send({ kind: "output", stream: "stderr", bytes }) },
         onCwd: (cwd) => send({ kind: "state", cwd }),
         onRootState: ({ cwd }) => send({ kind: "state", cwd })
       });
       result = { stdout: executed.stdout, stderr: executed.stderr, exitCode: executed.exitCode };
     } catch (error) {
-      result = { stdout: "", stderr: `${error instanceof Error ? error.message : String(error)}\n`, exitCode: 1 };
+      send({ kind: "failure", error: error instanceof Error ? error.message : String(error) });
+      return;
     } finally {
       await shell.dispose();
     }

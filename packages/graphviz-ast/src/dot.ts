@@ -37,6 +37,7 @@ interface Token {
   kind: "id" | "html" | "quoted" | "symbol" | "eof";
   offset: number;
 }
+const reserved = new Set(["graph", "node", "edge", "subgraph", "strict", "digraph"]);
 const compass = new Set(["n", "ne", "e", "se", "s", "sw", "w", "nw", "c", "_"]);
 const whitespace = (c: string) => c === " " || c === "\n" || c === "\r" || c === "\t" || c === "\f";
 const digit = (c: string) => c >= "0" && c <= "9";
@@ -175,7 +176,10 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
   };
   const id = (): string => {
     const token = peek();
-    if (!["id", "html", "quoted"].includes(token.kind)) fail("Expected ID");
+    if (
+      !["id", "html", "quoted"].includes(token.kind) ||
+      (token.kind === "id" && reserved.has(token.value.toLowerCase()))
+    ) fail("Expected ID");
     position++;
     let value = token.value;
     if (token.kind === "quoted")

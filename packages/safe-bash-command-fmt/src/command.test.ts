@@ -121,7 +121,7 @@ test('failed output retires the producer once and repeated cleanup shares comple
   assert.equal(run.returned(), 1);
 });
 test('closed output rejects with the original EPIPE without diagnostics or retries', async () => {
-  for (const args of [[], ['--help']]) {
+  for (const args of [[], ['--help'], ['--version']]) {
     for (const retainedBytes of [16384, Infinity]) {
       const run = fixture(args, 'x'.repeat(5001));
       const failure = new FsError('EPIPE');
@@ -133,6 +133,43 @@ test('closed output rejects with the original EPIPE without diagnostics or retri
       assert.equal(run.returned(), args.length ? 0 : 1);
       await run.cleanups[0]!();
       assert.equal(run.returned(), args.length ? 0 : 1);
+    }
+  }
+});
+test('information output admits its encoded extent before allocation or publication', async t => {
+  for (const option of ['--help', '--version']) {
+    const baseline = fixture([option], 'unused');
+    assert.equal((await fmt(baseline.context)).exitCode, 0);
+    const expected = Uint8Array.from(baseline.stdout);
+    const information = new TextDecoder().decode(expected);
+    assert.ok(expected.length > 0);
+    for (const outputBytes of [0, expected.length - 1, expected.length, undefined, Infinity]) {
+      const run = fixture([option, '-', 'file'], 'unused');
+      let lookups = 0, writes = 0, allocations = 0;
+      run.context.fs.lookup = async () => { lookups++; throw new Error('information acquired a file'); };
+      const encode = TextEncoder.prototype.encode;
+      const encoding = t.mock.method(TextEncoder.prototype, 'encode', function (this: TextEncoder, text?: string) {
+        if (text === information) allocations++;
+        return encode.call(this, text);
+      });
+      const context = { ...run.context, stdout: { async write(bytes: Uint8Array) {
+        writes++;
+        await new Promise<void>(resolve => setImmediate(resolve));
+        run.stdout.push(...bytes);
+      } } };
+      const result = await fmtCommand({ limits: outputBytes === undefined ? {} : { outputBytes } }).execute(context);
+      encoding.mock.restore();
+      const admitted = outputBytes === undefined || outputBytes >= expected.length;
+      assert.equal(result.exitCode, admitted ? 0 : 1, `${option}: ${outputBytes}`);
+      assert.deepEqual(run.stdout, admitted ? [...expected] : []);
+      assert.ok(run.stdout.length <= (outputBytes ?? Infinity));
+      assert.equal(writes, admitted ? 1 : 0);
+      assert.equal(allocations, admitted ? 1 : 0);
+      assert.deepEqual(run.stderr, admitted ? [] : [...encoder.encode('fmt: output limit exceeded\n')]);
+      assert.equal(run.acquired(), 0);
+      assert.equal(lookups, 0);
+      await run.cleanups[0]!();
+      assert.equal(writes, admitted ? 1 : 0);
     }
   }
 });

@@ -1420,9 +1420,18 @@ export class AwkRuntime {
       const sepsTarget = args[3] ? await this.arrayExpression(args[3]) : undefined;
       if (sepsTarget && (this.containsArray(target, sepsTarget) || this.containsArray(sepsTarget, target))) throw new ProgramError("split arrays must be distinct");
       this.clearArray(target);
+      if (sepsTarget) this.clearArray(sepsTarget);
+      if (this.entries + parts.length + (seps?.length ?? 0) > (this.budget.options.maxArrayEntries ?? Infinity)) throw new ProgramError("array entry limit exceeded");
+      let bytes = 0;
+      for (const values of seps ? [parts, seps] : [parts]) {
+        for (let index = 0; index < values.length; index++) {
+          this.budget.step();
+          bytes += String(index + 1).length + textSize(values[index]);
+        }
+      }
+      if (bytes > this.retention.capacity - this.retention.retainedBytes) throw new ProgramError("awk retained text limit exceeded");
       for (let index = 0; index < parts.length; index++) this.arraySet(target, String(index + 1), parts[index]!);
       if (sepsTarget && seps) {
-        this.clearArray(sepsTarget);
         for (let index = 0; index < seps.length; index++) this.arraySet(sepsTarget, String(index + 1), seps[index]!);
       }
       return numeric(parts.length);

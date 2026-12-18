@@ -20,8 +20,12 @@ export function createGzipCommands(config: GzipCommandsOptions = {}): readonly C
     const command = define(name, async (context) => {
     const level = gzipEnvironmentLevel(context.env.GZIP);
     const options = parseOptions(name, level === undefined ? context.args : [`-${level}`, ...context.args]);
+    if (options.gzipLicense) {
+      await output(context, 'Safe Bash gzip (gzip, gunzip, zcat)\nCopyright (c) 2026 Poe Platform\nMIT License: permission to use, copy, modify, and distribute this software.\nThe software is provided "AS IS", without warranty of any kind.\nSee the package LICENSE for the full terms.\n');
+      return { exitCode: 0 };
+    }
     if (options.help) {
-      await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-k, --keep\n-f, --force\n-t, --test\n-l, --list\n-v, --verbose (ratios, file results, and detailed listings)\n${options.format === "zstd" ? "-1..-9, --best\nHigher levels and --fast[=NUM] are unsupported by the bounded codec.\n" : "-1..-9, --fast, --best\n"}${options.format === "zstd" ? "-q, --quiet (repeat to suppress errors)\n" : ""}${options.format === "gzip" ? "-q, --quiet (suppress warnings)\n-r, --recursive (traverse directories without following symlinks)\n-n, --no-name (omit or ignore saved name and timestamp)\n-N, --name (save or restore name and timestamp)\n" : `Default compression level: ${options.level}.\n`}-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
+      await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-k, --keep\n-f, --force\n-t, --test\n-l, --list\n-v, --verbose (ratios, file results, and detailed listings)\n${options.format === "zstd" ? "-1..-9, --best\nHigher levels and --fast[=NUM] are unsupported by the bounded codec.\n" : "-1..-9, --fast, --best\n"}${options.format === "zstd" ? "-q, --quiet (repeat to suppress errors)\n" : ""}${options.format === "gzip" ? "-q, --quiet (suppress warnings)\n-r, --recursive (traverse directories without following symlinks)\n-n, --no-name (omit or ignore saved name and timestamp)\n-N, --name (save or restore name and timestamp)\n" : `Default compression level: ${options.level}.\n`}-L, --license\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
       return { exitCode: 0 };
     }
     let plans: Awaited<ReturnType<typeof planOperands>> = [];

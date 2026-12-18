@@ -15,6 +15,7 @@ flowchart LR
 | Compress to stdout      | `gzip -c /report.txt`    |
 | Read compressed content | `zcat /report.txt.gz`    |
 | Check integrity         | `gzip -t /report.txt.gz` |
+| Show license information | `gzip --license` or `gzip -L` |
 
 ## Use it in Safe Bash
 

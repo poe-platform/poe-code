@@ -1,17 +1,22 @@
 import type { CommandDefinition } from "safe-bash-contracts";
+import { decodeFoldUnit, portableWidth } from "safe-bash-command-fold";
 import { UsageError } from "safe-bash-io-engine/internal";
-import { ByteOutput, command, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
+import { ByteOutput, command, type Session, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
 
-function parseArguments(args: readonly string[], posixlyCorrect: boolean) {
+async function parseArguments(session: Session) {
+  const args = session.context.args;
+  const posixlyCorrect = session.context.env.POSIXLY_CORRECT !== undefined;
   const operands: string[] = [];
   let initialOnly = false, ended = false;
   const stops: bigint[] = [];
   let absoluteRepeat = 0n, relativeRepeat = 0n;
-  const addTabs = (specification: string): void => {
+  const addTabs = async (specification: string): Promise<void> => {
     let marker = "", numberStart = 0;
     let stop: bigint | undefined;
     const errors: string[] = [];
     for (let index = 0; index <= specification.length; index++) {
+      const step = session.step();
+      if (step) await step;
       const char = specification[index];
       if (char === undefined || char === "," || char === " " || char === "\t") {
         if (char === undefined && errors.length) break;
@@ -34,7 +39,13 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean) {
         if (stop === undefined) { stop = 0n; numberStart = index; }
         stop = stop * 10n + BigInt(char);
         if (stop > 18446744073709551615n) {
-          while (specification[index + 1] !== undefined && specification[index + 1]! >= "0" && specification[index + 1]! <= "9") index++;
+          while (index + 1 < specification.length) {
+            const step = session.step();
+            if (step) await step;
+            const next = specification[index + 1]!;
+            if (next < "0" || next > "9") break;
+            index++;
+          }
           errors.push(`tab stop is too large '${specification.slice(numberStart, index + 1)}'`);
         }
       } else {
@@ -61,7 +72,7 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean) {
       if (option === "tabs") {
         const value = equal < 0 ? args[++index] : arg.slice(equal + 1);
         if (value === undefined) throw new UsageError("option '--tabs' requires an argument");
-        addTabs(value);
+        await addTabs(value);
       } else {
         if (equal >= 0) throw new UsageError(`option '--${option}' does not take an argument`);
         if (option === "initial") initialOnly = true;
@@ -90,16 +101,18 @@ With no FILE, or when FILE is -, read standard input.
       else if (option === "t") {
         const value = arg.slice(offset + 1) || args[++index];
         if (value === undefined) throw new UsageError("option requires an argument -- 't'");
-        addTabs(value);
+        await addTabs(value);
         break;
       } else if (option >= "0" && option <= "9") {
-        addTabs(arg.slice(offset));
+        await addTabs(arg.slice(offset));
         break;
       } else throw new UsageError(`invalid option -- '${option}'`);
     }
   }
   // GNU finalizes tab ordering only after all options, including information.
   for (let index = 0; index < stops.length; index++) {
+    const step = session.step();
+    if (step) await step;
     if (stops[index] === 0n) throw new UsageError("tab size cannot be 0");
     if (stops[index]! <= (stops[index - 1] ?? 0n)) throw new UsageError("tab sizes must be ascending");
   }
@@ -124,20 +137,32 @@ With no FILE, or when FILE is -, read standard input.
 
 export function createExpandWithSettings(limits: StreamInspectionLimits): CommandDefinition {
   return command("expand", limits, async session => {
-    const parsed = parseArguments(session.context.args, session.context.env.POSIXLY_CORRECT !== undefined);
+    const parsed = await parseArguments(session);
     if (parsed.information !== undefined) {
       await session.output(new TextEncoder().encode(parsed.information));
       return;
     }
     const { nextTab, initialOnly } = parsed;
+    const env = session.context.env;
+    const locale = (env.LC_ALL || env.LC_CTYPE || env.LANG || "C.UTF-8").toUpperCase().split("@")[0]!;
+    const utf8 = locale !== "C" && locale !== "POSIX";
+    const encoding = locale.slice(locale.lastIndexOf(".") + 1);
+    if (utf8 && encoding !== "UTF-8" && encoding !== "UTF8") throw new UsageError("Unavailable locale profile");
     const output = new ByteOutput(session);
     let column = 0, initial = true;
     await session.files(session.names(parsed.operands), async source => {
+      // Only incomplete UTF-8 is retained: at most three bytes between iterations.
+      const pending: number[] = [];
       for await (const chunk of source) {
         for (let i = 0; i < chunk.length; i++) {
           const byte = chunk[i]!;
           const s = session.step();
           if (s) await s;
+          if (byte < 128 && pending.length) {
+            // An ASCII byte terminates any malformed UTF-8 prefix.
+            column += pending.length;
+            pending.length = 0;
+          }
           if (byte === 9 && (initial || !initialOnly)) {
             const stop = Number(nextTab(BigInt(column)));
             // Keep emitted column counts exact even when the configured budget is unlimited.
@@ -154,11 +179,28 @@ export function createExpandWithSettings(limits: StreamInspectionLimits): Comman
             const b = output.byte(byte);
             if (b) await b;
             if (byte === 10) { column = 0; initial = true; }
-            else { column = byte === 8 ? Math.max(0, column - 1) : column + 1; if (byte !== 32 && byte !== 9) initial = false; }
+            else {
+              if (byte === 8) column = Math.max(0, column - 1);
+              else if (utf8 && byte >= 128) {
+                pending.push(byte);
+                while (pending.length) {
+                  const unit = decodeFoldUnit(pending, 0, pending.length, false);
+                  if (!unit) break;
+                  const width = unit.valid ? portableWidth(unit.cp) : -1;
+                  column += width < 0 ? 1 : width;
+                  pending.splice(0, unit.length);
+                }
+              } else if (byte !== 0) column++;
+              session.check(column, Number.MAX_SAFE_INTEGER, "column");
+              if (byte !== 32 && byte !== 9) initial = false;
+            }
           }
         }
         await output.flush();
       }
+      // GNU decodes each file separately, but retains its display column.
+      column += pending.length;
+      session.check(column, Number.MAX_SAFE_INTEGER, "column");
     });
     await output.flush();
   });

@@ -1257,6 +1257,9 @@ impl<'a> EvalState<'a> {
             if let Some(cmd) = self.env.get(&format!("\0job_cmd__{pid}")) {
                 env.insert(format!("\0parent_job_cmd__{pid}"), cmd.clone());
             }
+            if let Some(signal) = self.env.get(&format!("\0job_stopped__{pid}")) {
+                env.insert(format!("\0parent_job_stopped__{pid}"), signal.clone());
+            }
         }
         let own_job_keys: Vec<String> = env
             .keys()
@@ -1266,6 +1269,7 @@ impl<'a> EvalState<'a> {
                     || k.starts_with("\0job_notified__")
                     || k.starts_with("\0job_saved__")
                     || k.starts_with("\0job_settled__")
+                    || k.starts_with("\0job_stopped__")
                     || k.starts_with("\0job_id__")
                     || k.starts_with("\0job_cmd__")
                     || *k == "\0job_next_id"
@@ -14660,6 +14664,7 @@ impl<'a> EvalState<'a> {
         self.env.remove(&format!("\0job_notified__{pid}"));
         self.env.remove(&format!("\0job_saved__{pid}"));
         self.env.remove(&format!("\0job_settled__{pid}"));
+        self.env.remove(&format!("\0job_stopped__{pid}"));
         self.env.remove(&format!("\0job_id__{pid}"));
         self.env.remove(&format!("\0job_cmd__{pid}"));
     }
@@ -14975,7 +14980,8 @@ impl<'a> EvalState<'a> {
             let mut eligible: Vec<(u32, u32)> = candidate_pids
                 .into_iter()
                 .filter(|pid| {
-                    !self
+                    !self.env.contains_key(&format!("\0job_stopped__{pid}"))
+                        && !self
                         .env
                         .get(&format!("\0job_saved__{pid}"))
                         .is_some_and(|v| v == "1")
@@ -15033,6 +15039,9 @@ impl<'a> EvalState<'a> {
                 })
                 .collect();
             for p in all_pids {
+                if self.env.contains_key(&format!("\0job_stopped__{p}")) {
+                    continue;
+                }
                 if Some(p) == latest_pid
                     && !self
                         .env
@@ -15065,6 +15074,13 @@ impl<'a> EvalState<'a> {
             let parsed_pid = Self::parse_wait_pid(op, false);
             last_waited_pid = None;
             let handle_pid = self.resolve_job_operand_ex(op, false);
+            if let Some(signal) = handle_pid
+                .and_then(|pid| self.env.get(&format!("\0job_stopped__{pid}")))
+                .and_then(|signal| signal.parse::<i32>().ok())
+            {
+                code = 128 + signal;
+                continue;
+            }
             if op.starts_with('%') {
                 let Some(pid) = handle_pid else {
                     stderr.push_str(&format!("{prefix}wait: `{op}': no such job\n"));
@@ -15169,27 +15185,31 @@ impl<'a> EvalState<'a> {
         let mut stderr = String::new();
         let mut status = 0;
         let format_entry = |jid: u32, pid: u32, cmd: &str, marker: char| -> String {
+            let stopped = self.env.contains_key(&format!("\0job_stopped__{pid}"))
+                || self.env.contains_key(&format!("\0parent_job_stopped__{pid}"));
+            if (mode == "-s" && !stopped) || (mode == "-r" && stopped) {
+                return String::new();
+            }
+            let state = if stopped { "Stopped" } else { "Running" };
             if mode == "-p" {
                 format!("{pid}\n")
             } else if mode == "-l" {
-                format!("[{jid}]{marker} {pid} {:<24}{cmd}\n", "Running")
+                format!("[{jid}]{marker} {pid} {:<24}{cmd}\n", state)
             } else {
-                format!("[{jid}]{marker}  {:<24}{cmd}\n", "Running")
+                format!("[{jid}]{marker}  {:<24}{cmd}\n", state)
             }
         };
         if offset == args.len() {
-            if mode != "-s" {
-                let len = entries.len();
-                for (idx, (jid, pid, cmd)) in entries.iter().enumerate() {
-                    let marker = if idx + 1 == len {
-                        '+'
-                    } else if idx + 2 == len {
-                        '-'
-                    } else {
-                        ' '
-                    };
-                    out.push_str(&format_entry(*jid, *pid, cmd, marker));
-                }
+            let len = entries.len();
+            for (idx, (jid, pid, cmd)) in entries.iter().enumerate() {
+                let marker = if idx + 1 == len {
+                    '+'
+                } else if idx + 2 == len {
+                    '-'
+                } else {
+                    ' '
+                };
+                out.push_str(&format_entry(*jid, *pid, cmd, marker));
             }
             return BuiltinOutcome {
                 stdout: out,
@@ -15236,9 +15256,8 @@ impl<'a> EvalState<'a> {
                 status = 1;
                 continue;
             };
-            if mode != "-s"
-                && let Some((idx, (jid, _, cmd))) =
-                    entries.iter().enumerate().find(|(_, (_, p, _))| *p == pid)
+            if let Some((idx, (jid, _, cmd))) =
+                entries.iter().enumerate().find(|(_, (_, p, _))| *p == pid)
             {
                 let marker = if idx + 1 == len {
                     '+'
@@ -15293,6 +15312,9 @@ impl<'a> EvalState<'a> {
             if all || running_only {
                 if !nohup_only {
                     for (_, pid, _) in entries {
+                        if running_only && self.env.contains_key(&format!("\0job_stopped__{pid}")) {
+                            continue;
+                        }
                         self.forget_job(pid);
                     }
                 }
@@ -15431,15 +15453,6 @@ impl<'a> EvalState<'a> {
                 exit_code: 1,
             };
         };
-        if matches!(sig_num, 17 | 18 | 19 | 20 | 21 | 22 | 23 | 28) {
-            return BuiltinOutcome {
-                stdout: String::new(),
-                stderr: format!(
-                    "{prefix}kill: signal is not supported by virtual job termination\n"
-                ),
-                exit_code: 1,
-            };
-        }
         if offset >= args.len() {
             return BuiltinOutcome {
                 stdout: String::new(),
@@ -15463,6 +15476,23 @@ impl<'a> EvalState<'a> {
                 status = 1;
                 continue;
             };
+            match sig_num {
+                0 if self.env.contains_key(&format!("\0job_stopped__{pid}")) => continue,
+                19..=22 => {
+                    self.env
+                        .insert(format!("\0job_stopped__{pid}"), sig_num.to_string());
+                    continue;
+                }
+                18 => {
+                    self.env.remove(&format!("\0job_stopped__{pid}"));
+                    continue;
+                }
+                17 | 23 | 28 => continue,
+                _ => {}
+            }
+            if sig_num != 0 {
+                self.env.remove(&format!("\0job_stopped__{pid}"));
+            }
             if sig_num == 0 {
                 self.env
                     .insert(format!("\0job_settled__{pid}"), "1".to_string());

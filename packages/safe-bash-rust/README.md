@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Virtual job records support `kill -STOP` / `kill -CONT` (also `-s` and numeric `-n` signals), `jobs -s` / `jobs -r`, and stop statuses from `wait`. Resuming preserves the job’s eventual exit status; CHLD, URG, and WINCH leave it unchanged. These signals apply to shell job records and never target host processes.
+
 Native `dot` and `neato` implement a bounded portable Graphviz profile. `-Kdot` selects layered layout and `-Kneato` selects spring layout. Output defaults to SVG; `-T` accepts `svg`, `pdf`, `png`, `jpg`, `jpeg`, `webp`, `json`, `dot`, `canon`, and `plain`. Other layouts, including `fdp`, `sfdp`, `circo`, and `twopi`, and unlisted output formats return an error before writing output. Input bytes, graph size, layout work, raster pixels, and output bytes remain bounded. This profile matches the pinned Safe Bash 1.0.43 companion; newer JavaScript command packages may support additional formats. It does not promise full native Graphviz compatibility.
 
 `OverlayFuse` copies lower regular files, directories, and symlinks into its writable upper layer when needed. Copy-up returns `ENOTSUP` for a lower regular file with multiple hardlinks: copying one name would split the shared inode from its other names. It also refuses lower special files (devices, FIFOs, and sockets), whose behavior cannot be preserved by copying bytes. These restrictions preserve the lower layer; use ordinary files or prepare the entries in the writable upper layer when mutations are required.

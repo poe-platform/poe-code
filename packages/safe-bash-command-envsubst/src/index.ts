@@ -88,9 +88,18 @@ const sharedDecoder = new TextDecoder();
 
 export function extractVariablesFromBytes(bytes: Uint8Array, maxOutputBytes = Infinity): string[] {
   const vars: string[] = [];
+  for (const name of scanVariables(bytes, maxOutputBytes)) {
+    if (name !== undefined) vars.push(name);
+  }
+  return vars;
+}
+
+function* scanVariables(bytes: Uint8Array, maxOutputBytes = Infinity): Generator<string | undefined> {
+  let nextCheck = 4096;
   let outputBytes = 0;
   let i = 0;
   while (i < bytes.byteLength) {
+    if (i >= nextCheck) { yield; nextCheck += 4096; }
     if (bytes[i] !== 36) { // '$'
       i++;
       continue;
@@ -104,32 +113,38 @@ export function extractVariablesFromBytes(bytes: Uint8Array, maxOutputBytes = In
       let j = i + 2;
       if (j < bytes.byteLength && isIdentStart(bytes[j]!)) {
         j++;
-        while (j < bytes.byteLength && isIdentPart(bytes[j]!)) j++;
+        while (j < bytes.byteLength && isIdentPart(bytes[j]!)) {
+          if (j >= nextCheck) { yield; nextCheck += 4096; }
+          j++;
+        }
         if (j < bytes.byteLength && bytes[j] === 125) { // '}'
           const lineBytes = j - (i + 2) + 1; // ASCII name plus newline.
           if (lineBytes > maxOutputBytes - outputBytes) throw new Error("envsubst: output byte budget exceeded");
           outputBytes += lineBytes;
-          vars.push(sharedDecoder.decode(bytes.subarray(i + 2, j)));
+          yield sharedDecoder.decode(bytes.subarray(i + 2, j));
           i = j + 1;
           continue;
         }
       }
-      i++;
+      i = j;
       continue;
     }
     if (isIdentStart(next)) {
       let j = i + 2;
-      while (j < bytes.byteLength && isIdentPart(bytes[j]!)) j++;
+      while (j < bytes.byteLength && isIdentPart(bytes[j]!)) {
+        if (j >= nextCheck) { yield; nextCheck += 4096; }
+        j++;
+      }
       const lineBytes = j - (i + 1) + 1; // ASCII name plus newline.
       if (lineBytes > maxOutputBytes - outputBytes) throw new Error("envsubst: output byte budget exceeded");
       outputBytes += lineBytes;
-      vars.push(sharedDecoder.decode(bytes.subarray(i + 1, j)));
+      yield sharedDecoder.decode(bytes.subarray(i + 1, j));
       i = j;
       continue;
     }
     i++;
   }
-  return vars;
+  if (i >= nextCheck) yield;
 }
 
 export function substituteBytes(input: Uint8Array, env: Readonly<Record<string, string | undefined>>, allowedVars: ReadonlySet<string> | undefined, maxOutputBytes: number): Uint8Array {
@@ -317,16 +332,33 @@ export function createEnvsubstCommand(options: EnvsubstCommandsOptions = {}): Co
             await writeText(context.stderr, "envsubst: missing arguments\n");
             return { exitCode: 1 };
           }
-          const vars = extractVariablesFromBytes(sharedEncoder.encode(operands[0]!), limits.maxOutputBytes);
-          if (vars.length > 0) {
-            await writeText(context.stdout, `${vars.join("\n")}\n`);
+          // Admit the complete listing before writing, preserving the output budget contract.
+          const chunks: string[] = [];
+          let batch = "";
+          for (const name of scanVariables(sharedEncoder.encode(operands[0]!), limits.maxOutputBytes)) {
+            if (name === undefined) await yieldTurn(context.signal);
+            else {
+              batch += `${name}\n`;
+              if (batch.length >= 4096) { chunks.push(batch); batch = ""; }
+            }
+          }
+          if (batch) chunks.push(batch);
+          for (const chunk of chunks) {
+            for (let offset = 0; offset < chunk.length; offset += 4096) {
+              await writeBytes(context.stdout, sharedEncoder.encode(chunk.slice(offset, offset + 4096)), context.signal);
+              if (offset + 4096 <= chunk.length) await yieldTurn(context.signal);
+            }
           }
           return { exitCode: 0 };
         }
 
-        const allowedVars = operands.length === 1
-          ? new Set(extractVariablesFromBytes(sharedEncoder.encode(operands[0]!)))
-          : undefined;
+        const allowedVars = operands.length === 1 ? new Set<string>() : undefined;
+        if (allowedVars) {
+          for (const name of scanVariables(sharedEncoder.encode(operands[0]!))) {
+            if (name === undefined) await yieldTurn(context.signal);
+            else allowedVars.add(name);
+          }
+        }
         const substitution = new Substitution(context.env, allowedVars, limits.maxOutputBytes);
         let inputBytes = 0;
         for await (const input of readBytes(context.stdin, context.signal)) {

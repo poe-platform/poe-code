@@ -2758,10 +2758,8 @@ export class Runtime {
       scope.assertOpen();
       const global = monitor!.globalVariableFrame(name)?.get(name);
       const saved = global ? typedSavedVariables.get(global)! : undefined;
-      const readOnly = global ? global.readOnly : state.readonlyVariables?.has(name);
       const exported = global ? global.exported : state.exported.has(name);
       const binding = saved ? saved.binding : store.get(name);
-      if (readOnly) { await this.ereDiagnostic(io, `${name}: readonly variable`); return status; }
       if (exported && binding?.associative !== false) throw new ArrayFailure("exported binding cannot be indexed");
       if (!watch.valid()) throw new ArrayFailure("stale binding");
       const supersede = await stateMonitor(state)!.prepareTypedPublication(name, operation, this.signal);
@@ -2778,7 +2776,6 @@ export class Runtime {
       }
       this.signal.throwIfAborted();
       scope.assertOpen();
-      if (!global && state.readonlyVariables?.has(name)) { await this.ereDiagnostic(io, `${name}: readonly variable`); return status; }
       if (!global && state.exported.has(name) && store.get(name)?.associative !== false) throw new ArrayFailure("exported binding cannot be indexed");
       if (!watch.valid()) throw new ArrayFailure("stale binding");
       let released: Promise<void> | undefined;
@@ -2789,10 +2786,13 @@ export class Runtime {
           global.heldValue?.release();
           delete global.heldValue;
           global.value = undefined;
+          global.readOnly = false;
           released = saved.binding?.release();
           return;
         }
         supersede();
+        // Regex captures replace the special result, including its readonly attribute.
+        state.readonlyVariables?.delete(name);
         delete state.variables[name];
         released = store.publish(name, staged!, tickets, prepared);});
       staged = undefined;

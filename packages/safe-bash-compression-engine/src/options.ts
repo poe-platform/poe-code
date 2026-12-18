@@ -573,7 +573,8 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
     throw new UsageError("the LZMA format supports only --check=none");
   }
   if (!result.operands.length && !result.xzFiles && !result.zstdFileLists && !result.zstdBenchmark) result.operands.push("-");
-  if (result.xzList || result.zstdList || command === profile.names[2] && !(profile.format === "bzip2" && result.test)) result.stdout = true;
+  if (result.xzList || result.zstdList || command === profile.names[2] &&
+    !(profile.format === "bzip2" && result.test && result.operands.every(operand => operand === "-"))) result.stdout = true;
   if (result.xzList && result.xzFormat !== undefined && result.xzFormat !== "auto" && result.xzFormat !== "xz") throw new UsageError("--list works only on .xz files (--format=xz or --format=auto)");
   if (result.xzRobot && !result.xzList) throw new UsageError("robot mode is only supported for --list");
   return result;

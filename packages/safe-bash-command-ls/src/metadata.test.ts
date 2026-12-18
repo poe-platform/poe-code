@@ -247,7 +247,7 @@ test("cleanup failures do not replace the primary provider failure", async () =>
 for (const limits of [{ maxDirectoryEntries: 2 }, { maxRecursiveDirectoryDepth: 0 }]) test(`metadata listings preserve limits ${JSON.stringify(limits)}`, async () => {
   const host = tracked(await fixture());
   const result = await run(host.fs, ["-lR", "/home/user"], { limits });
-  assert.equal(result.exitCode, 1);
+  assert.equal(result.exitCode, "maxDirectoryEntries" in limits ? 2 : 1);
   assert.ok(result.stderr.includes("maxDirectoryEntries" in limits ? "EFBIG" : "directory depth limit"), result.stderr);
   host.checkCleanup();
 });
@@ -305,7 +305,7 @@ for (const method of ["opendir", "readdir", "releasedir"] as const) test(`direct
     host.fs.releasedir = async (...args) => { await release(...args); throw new FsError("EIO"); };
   } else host.fs[method] = async () => { throw new FsError("EIO"); };
   const result = await run(host.fs, ["-l", "/home/user"]);
-  assert.equal(result.exitCode, 1);
+  assert.equal(result.exitCode, 2);
   assert.equal(result.stdout, "");
   assert.ok(result.stderr.includes("EIO"));
   host.checkCleanup();
@@ -462,4 +462,54 @@ test("classify abbreviations inspect executable modes only while classification 
     assert.equal(host.names.includes("b"), args.length === 1, args.join(" "));
     host.checkCleanup();
   }
+});
+
+for (const independent of [false, true]) test(`explicit directory access failure is serious with independent operand: ${independent}`, async () => {
+  const backing = await fixture(), host = tracked(backing);
+  const denied = (await statFusePath(backing, "/home/user")).ino;
+  const opendir = host.fs.opendir;
+  host.fs.opendir = async (...args) => {
+    if ((await backing.getattr(args[0])).ino === denied) throw new FsError("EACCES");
+    return opendir(...args);
+  };
+  const result = await run(host.fs, independent ? ["/home/user", "/home/user/sub"] : ["/home/user"]);
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stdout, independent ? "/home/user:\n\n/home/user/sub:\n" : "");
+  assert.ok(result.stderr.includes("EACCES"), result.stderr);
+  host.checkCleanup();
+});
+
+for (const code of ["EACCES", "ENOENT"] as const) test(`recursive child directory ${code} remains minor with independent operands`, async () => {
+  const backing = await fixture(), host = tracked(backing);
+  await mkdirFusePath(backing, "/readable");
+  await writeFuseFile(backing, "/readable/leaf", new Uint8Array());
+  const denied = (await statFusePath(backing, "/home/user/sub")).ino;
+  const opendir = host.fs.opendir;
+  host.fs.opendir = async (...args) => {
+    if ((await backing.getattr(args[0])).ino === denied) throw new FsError(code);
+    return opendir(...args);
+  };
+  const result = await run(host.fs, ["-R", "/home/user", "/readable"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "/home/user:\na\nb\nsub\n\n/home/user/sub:\n\n/readable:\nleaf\n");
+  assert.ok(result.stderr.includes(code), result.stderr);
+  host.checkCleanup();
+});
+
+test("recursive ancestor loops are serious and stop traversal without losing independent output", async () => {
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/d");
+  await symlinkFusePath(backing, ".", "/d/loop");
+  await mkdirFusePath(backing, "/readable");
+  await writeFuseFile(backing, "/readable/leaf", new Uint8Array());
+  const host = tracked(backing), opendir = host.fs.opendir;
+  let opened = 0;
+  host.fs.opendir = async (...args) => { opened++; return opendir(...args); };
+  const result = await run(host.fs, ["-LR", "/d", "/readable"], { limits: { maxRecursiveDirectoryDepth: 1 } });
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stdout, "/d:\nloop\n\n/readable:\nleaf\n");
+  assert.ok(result.stderr.includes("ELOOP"), result.stderr);
+  assert.ok(result.stderr.includes("/d/loop"), result.stderr);
+  assert.equal(opened, 2, "the ancestor is not opened again");
+  host.checkCleanup();
 });

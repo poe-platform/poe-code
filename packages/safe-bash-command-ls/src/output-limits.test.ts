@@ -6,7 +6,7 @@ import { createLsCommand } from "./index.js";
 
 // The package's output budget covers the complete UTF-8 listing, including
 // formatting and directory headers. Reject the whole write that would exceed it.
-for (const [args, expected, prefix] of [
+for (const [args, expected, prefix, failureCode = 1] of [
   [["a", "é"], "a\né\n", "a\n"],
   [["-Q", "a", "é"], '"a"\n"é"\n', '"a"\n'],
   [["-m", "a", "é"], "a, é\n", ""],
@@ -15,9 +15,9 @@ for (const [args, expected, prefix] of [
   [["-m", "-w2", "a", "é"], "a,\né\n", "a,\n"],
   [["-l", "--time-style=+Y", "a"], "-rw-rw-rw- 1 0 0 0 Y a\n", ""],
   [["-n", "--author", "--time-style=+Y", "a"], "-rw-rw-rw- 1 0 0 0 0 Y a\n", ""],
-  [["-l", "--time-style=+Y", "d"], "total 0\n-rw-rw-rw- 1 0 0 0 Y b\n", "total 0\n"],
-  [["d", "e"], "d:\nb\n\ne:\nc\n", "d:\nb\n\ne:\n"],
-  [["-R", "d"], "d:\nb\n", "d:\n"],
+  [["-l", "--time-style=+Y", "d"], "total 0\n-rw-rw-rw- 1 0 0 0 Y b\n", "total 0\n", 2],
+  [["d", "e"], "d:\nb\n\ne:\nc\n", "d:\nb\n\ne:\n", 2],
+  [["-R", "d"], "d:\nb\n", "d:\n", 2],
   [["-R", "."], ".:\na\nd\ne\né\n\n./d:\nb\n\n./e:\nc\n", ".:\na\nd\ne\né\n\n./d:\nb\n\n./e:\n"],
 ] as const) {
   test(`ls ${args.join(" ")} accounts for aggregate output bytes`, async () => {
@@ -42,7 +42,7 @@ for (const [args, expected, prefix] of [
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         });
         const limited = maxOutputBytes < size;
-        assert.equal(result.exitCode, limited ? 1 : 0);
+        assert.equal(result.exitCode, limited ? failureCode : 0);
         assert.equal(stdout, limited ? prefix : expected);
         if (limited) assert.ok(stderr.includes("ls output limit exceeded"), stderr);
         else assert.equal(stderr, "");

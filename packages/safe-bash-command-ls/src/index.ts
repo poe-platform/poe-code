@@ -448,7 +448,10 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       context.signal.throwIfAborted();
       admitFilesystemModes(context, "ls", ["directory"]);
       const physical = tree ? path : await realpathFusePath(context.fs, path, { signal: context.signal });
-      if (ancestors.has(physical)) throw new FsError("ELOOP", { path });
+      if (ancestors.has(physical)) {
+        result.exitCode = 2;
+        throw new FsError("ELOOP", { path });
+      }
       context.signal.throwIfAborted();
       if (ancestors.size > maxRecursiveDirectoryDepth) {
         throw new FsError("ELOOP", { path, message: `ls directory depth limit exceeded (${maxRecursiveDirectoryDepth})` });
@@ -568,7 +571,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       const rendered = await eachOperand(context, [entry.display], async () => {
         await list(entry, operands.length > 1 || parsed.flags.has("R"));
       });
-      result.exitCode = Math.max(result.exitCode, rendered.exitCode);
+      result.exitCode = Math.max(result.exitCode, rendered.exitCode === 0 ? 0 : 2);
     }
     return result;
   });

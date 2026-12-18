@@ -49,7 +49,7 @@ for (const [args, stdout] of [
 
 for (const flag of ["-U", "-f"]) test(`${flag} retains directory entry limits`, async () => {
   const result = await run([flag], { limits: { maxDirectoryEntries: 3 } });
-  assert.equal(result.exitCode, 1);
+  assert.equal(result.exitCode, 2);
   assert.equal(result.stdout, "");
   assert.ok(result.stderr.includes("EFBIG"), result.stderr);
 });

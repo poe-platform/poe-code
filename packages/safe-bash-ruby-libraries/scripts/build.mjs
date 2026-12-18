@@ -30,7 +30,8 @@ for (const [name, pin] of Object.entries(catalog)) {
   const bytes = Buffer.from(await response.arrayBuffer());
   if (createHash('sha256').update(bytes).digest('hex') !== pin.sha256) throw new Error(`Gem integrity mismatch: ${name}`);
   const archive = await entries(bytes);
-  const metadata = parse(gunzipSync(archive.get('metadata.gz')).toString(), { logLevel: 'silent' });
+  const yaml = gunzipSync(archive.get('metadata.gz')).toString();
+  const metadata = parse(yaml, { logLevel: 'silent' });
   if (metadata.name !== name || metadata.version.version !== pin.version || metadata.extensions.length) throw new Error(`Unsupported gem metadata: ${name}`);
   const dependencies = metadata.dependencies.filter(dependency => dependency.type === ':runtime');
   specifications.set(name, dependencies.map(dependency => dependency.name));
@@ -43,9 +44,7 @@ for (const [name, pin] of Object.entries(catalog)) {
     const filename = path.split('/').at(-1).toLowerCase();
     if (['license', 'copying', 'notice', 'copyright'].some(prefix => filename.startsWith(prefix))) licenses.push(`${name}@${pin.version} — ${path}\n\n${content.toString()}`);
   }
-  const specification = `Gem::Specification.new do |s|\n  s.name = ${literal(name)}\n  s.version = ${literal(pin.version)}\n  s.require_paths = [${metadata.require_paths.map(literal).join(', ')}]\n`
-    + dependencies.map(dependency => `  s.add_runtime_dependency ${literal(dependency.name)}, ${dependency.requirement.requirements.map(([operator, version]) => literal(operator + ' ' + version.version)).join(', ')}\n`).join('')
-    + 'end\n';
+  const specification = `Gem::Specification.from_yaml(${literal(yaml)})\n`;
   payload.push([`specifications/${name}-${pin.version}.gemspec`, Buffer.from(specification).toString('base64')]);
   await writeFile(new URL(`sources/${name}.js`, output), `export const files = ${JSON.stringify(payload)};\n`);
 }

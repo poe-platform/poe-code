@@ -97,6 +97,26 @@ test('unselected third-party gems are absent', async () => {
   assert.equal(result.stdout, 'not selected\n');
 });
 
+test('RubyGems preserves upstream specifications and discovers bundled executables', async () => {
+  const result = await execute(['-e', `
+require 'json'
+mustache = Gem::Specification.find_by_name('mustache')
+puts JSON.generate([mustache.executables, mustache.licenses, mustache.summary,
+  mustache.required_ruby_version.to_s, mustache.files.include?('bin/mustache'),
+  %w[mustache kramdown].map { |name| path = Gem.bin_path(name, name); [path, File.file?(path)] },
+  Gem::Specification.find_by_name('csv').require_paths])
+`], { libraries: baseline });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.deepEqual(JSON.parse(result.stdout), [
+    ['mustache'], ['MIT'], 'Mustache is a framework-agnostic way to render logic-free views.',
+    '>= 2.0', true,
+    [['/.ruby-libraries/gems/mustache-1.1.3/bin/mustache', true],
+      ['/.ruby-libraries/gems/kramdown-2.6.1/bin/kramdown', true]],
+    ['lib'],
+  ]);
+});
+
 test('a deadline cancels a stalled library loader before starting Ruby', { timeout: 1000 }, async () => {
   const result = await execute(['-e', 'puts 1'], { libraries: [{ stalled: () => new Promise(() => {}) }], limits: { timeoutMs: 20 } });
   assert.equal(result.exitCode, 1);

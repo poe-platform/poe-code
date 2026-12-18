@@ -28,7 +28,7 @@ test('all Ruby loaders preserve gem bytes and return independently mutable Uint8
     }
     assert.deepEqual(await load(), second);
   }
-  assert.equal(hash.digest('hex'), '7097d679c6a4dcb8c70c6b0e57488ef13054082b50c7b84860bb2805c9d6f235');
+  assert.equal(hash.digest('hex'), '9f4a675146f6ff099d788e6b0ae2ab9760470faef96ce56bc8d3fcace8bed4e9');
 });
 
 test('Ruby selections carry real gems and share dependency loaders', async () => {
@@ -38,7 +38,7 @@ test('Ruby selections carry real gems and share dependency loaders', async () =>
   const files = await csv.csv();
   assert.ok(files.has('gems/csv-3.3.7/lib/csv.rb'));
   const specification = new TextDecoder().decode(files.get('specifications/csv-3.3.7.gemspec'));
-  assert.ok(specification.includes('Gem::Specification.new'));
+  assert.ok(specification.includes('Gem::Specification.from_yaml'));
   assert.ok(specification.includes('3.3.7'));
 });
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { classify } from "./classify.js";
-import { sniffMimeType } from "./index.js";
+import { acceptsMimeType, sniffMimeType } from "./index.js";
 
 function entry(name: string, payload: Uint8Array = Buffer.alloc(0), extra: Uint8Array = Buffer.alloc(0)): Buffer {
   const filename = Buffer.from(name);
@@ -29,6 +29,7 @@ for (const [part, application, subtype] of [
       });
       assert.equal(sniffMimeType("upload.zip", sample), mime);
     }
+    assert.equal(classify(Buffer.concat([entry("xl/notes.txt"), entry(part)]), true).mime, mime);
     // Openpyxl places document properties before the Office parts.
     assert.equal(classify(Buffer.concat([entry("docProps/app.xml"), entry(part)]), true).mime, mime);
   });
@@ -40,9 +41,18 @@ test("ZIP payloads and misleading extensions do not identify Office documents", 
     entry("readme.txt", entry("xl/workbook.xml")),
     entry("backup/xl/workbook.xml"),
     entry("xl-not-a-workbook.xml"),
+    ...["xl/", "word/", "ppt/"].flatMap(directory => [
+      entry(directory), entry(`${directory}notes.txt`),
+    ]),
+    ...["xl/workbook.xml", "word/document.xml", "ppt/presentation.xml"].flatMap(part => [
+      entry(`${part}.bak`), entry(`${part}/`), entry(`${part}\0`),
+    ]),
   ]) {
     assert.equal(classify(bytes, true).mime, "application/zip");
     assert.equal(sniffMimeType("book.xlsx", bytes), "application/zip");
+    assert.equal(acceptsMimeType([
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ], sniffMimeType("book.xlsx", bytes)), false);
   }
 });
 

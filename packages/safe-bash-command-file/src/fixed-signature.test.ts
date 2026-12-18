@@ -106,8 +106,8 @@ test("late text, JSON, CSV, ZIP Office entries and PE offsets still require furt
   zip.writeUInt16LE(1, 26);
   zip.write("x", 30);
   zip.set([80, 75, 3, 4], 20031);
-  zip.writeUInt16LE(5, 20031 + 26);
-  zip.write("word/", 20031 + 30);
+  zip.writeUInt16LE("word/document.xml".length, 20031 + 26);
+  zip.write("word/document.xml", 20031 + 30);
   const pe = Buffer.alloc(20024);
   pe.write("MZ");
   pe.writeUInt32LE(20000, 60);

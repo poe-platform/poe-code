@@ -51,7 +51,7 @@ type AstNode =
   | { readonly type: "empty" }
   | { readonly type: "reset" }
   | { readonly type: "backref"; readonly index: number; readonly insensitive: boolean }
-  | { readonly type: "look"; readonly child: AstNode; readonly negative: boolean; readonly behind: number | undefined }
+  | { readonly type: "look"; readonly child: AstNode; readonly negative: boolean; readonly behind: { readonly min: number; readonly max: number } | undefined }
   | { readonly type: "literal"; readonly unicode?: boolean; readonly cp: number; readonly insensitive: boolean }
   | { readonly type: "dot"; readonly unicode?: boolean; readonly crlf?: boolean; readonly dotall: boolean; readonly nullData: boolean }
   | { readonly type: "class"; readonly unicode?: boolean; readonly negated: boolean; readonly items: readonly ClassItem[]; readonly insensitive: boolean; readonly multiline: boolean }
@@ -228,6 +228,7 @@ function parsePattern(
   let crlf = false;
   let ungreedy = false;
   let ignoreWhitespace = false;
+  let noAutoCapture = false;
   let classOperations = 0;
   let needsVm = false;
   let hasCrossLinePotential = dotall;
@@ -237,10 +238,10 @@ function parsePattern(
   const captureNames = new Map<string, number>();
   const references: (number | string)[] = [];
 
-  function skipIgnored(): void {
-    if (!ignoreWhitespace) return;
+  function skipIgnored(inClass = false): void {
+    if (!ignoreWhitespace || (perl && inClass)) return;
     while (pos < pattern.length) {
-      if (matchShorthand("s", pattern.codePointAt(pos)!, true)) pos++;
+      if (perl ? isAsciiSpaceCp(pattern.codePointAt(pos)!) : matchShorthand("s", pattern.codePointAt(pos)!, true)) pos++;
       else if (pattern[pos] === "#") {
         while (pos < pattern.length && pattern[pos] !== "\n") pos++;
       } else break;
@@ -313,7 +314,7 @@ function parsePattern(
   }
 
   function parseBracket(): { node: Extract<AstNode, { type: "class" }>; ere: string } {
-    skipIgnored();
+    skipIgnored(true);
     let negated = false;
     let ereInner = "";
     if (pos < pattern.length && pattern[pos] === "^") {
@@ -410,7 +411,7 @@ function parsePattern(
     };
 
     while (pos < pattern.length) {
-      skipIgnored();
+      skipIgnored(true);
       if (pattern[pos] === "]" && !first) {
         pos++;
         finishOperand();
@@ -434,11 +435,11 @@ function parsePattern(
       }
       first = false;
       const startAtom = readClassAtom();
-      skipIgnored();
+      skipIgnored(true);
       if (pos + 1 < pattern.length && pattern[pos] === "-" && pattern[pos + 1] !== "]"
         && !(kind === "rg" && !perl && pattern[pos + 1] === "-")) {
         pos++;
-        skipIgnored();
+        skipIgnored(true);
         if (pattern[pos] === "]") {
           items.push(startAtom.item, { kind: "char", cp: 45 });
           ereInner += `${startAtom.ereText}-`;
@@ -474,9 +475,10 @@ function parsePattern(
     const parts = body.split(",");
     const min = Number(parts[0]!);
     const max = parts.length === 1 ? min : parts[1] === "" ? Infinity : Number(parts[1]!);
-    if (!Number.isSafeInteger(min) || (max !== Infinity && (!Number.isSafeInteger(max) || max < min)) || min > 1000 || (max !== Infinity && max > 1000)) {
+    if (!Number.isSafeInteger(min) || (max !== Infinity && (!Number.isSafeInteger(max) || max < min))) {
       throw new SearchError(`invalid ERE repetition bounds '{${body}}'`);
     }
+    if (min > 1000 || (max !== Infinity && max > 1000)) needsVm = true;
     return { min, max };
   }
 
@@ -524,8 +526,10 @@ function parsePattern(
     if (!behind) return { type: "look", child, negative, behind: undefined };
     const branches = child.type === "alt" ? child.branches : [child];
     const looks: AstNode[] = branches.map(branch => {
-      const length = fixedScalarLength(branch);
-      if (length === undefined) throw new SearchError("unsupported PCRE variable-length lookbehind");
+      const length = scalarLengthBounds(branch);
+      if (length === undefined || (length.min !== length.max && length.max > 255)) {
+        throw new SearchError("unsupported PCRE variable-length lookbehind: maximum must be bounded to 255 scalars");
+      }
       return { type: "look", child: branch, negative, behind: length };
     });
     return looks.length === 1 ? looks[0]! : negative ? { type: "seq", children: looks } : { type: "alt", branches: looks };
@@ -533,8 +537,8 @@ function parsePattern(
 
   function parseGroup(): { node: AstNode; ere: string } | undefined {
     pos++;
-    const enclosing = { insensitive, anchorMultiline, dotall, unicode, crlf, ungreedy, ignoreWhitespace };
-    let capturing = true;
+    const enclosing = { insensitive, anchorMultiline, dotall, unicode, crlf, ungreedy, ignoreWhitespace, noAutoCapture };
+    let capturing = !noAutoCapture;
     let atomic = false;
     let look: { negative: boolean; behind: boolean } | undefined;
     let name: string | undefined;
@@ -568,7 +572,7 @@ function parsePattern(
         let no: AstNode = { type: "empty" };
         if (pattern[pos] === "|") { pos++; no = parseSequence(true).node; }
         if (pattern[pos++] !== ")") throw new SearchError("invalid PCRE conditional branches");
-        ({ insensitive, anchorMultiline, dotall, unicode, crlf, ungreedy, ignoreWhitespace } = enclosing);
+        ({ insensitive, anchorMultiline, dotall, unicode, crlf, ungreedy, ignoreWhitespace, noAutoCapture } = enclosing);
         return { node: { type: "condition", condition, yes: yes.node, no }, ere: "" };
       } else if (perl && (pattern[pos] === "R" || pattern[pos] === "&" || pattern.startsWith("P>", pos)
         || "0123456789".includes(pattern[pos] ?? " ")
@@ -582,7 +586,7 @@ function parsePattern(
         pos = end + 1;
         needsVm = true;
         return { node: { type: "call", reference: target }, ere: "" };
-      } else if ((kind === "rg" && !perl ? "imsRUux-" : "ims-").includes(pattern[pos] ?? " ")) {
+      } else if ((perl ? "imsUnx-" : kind === "rg" ? "imsRUux-" : "ims-").includes(pattern[pos] ?? " ")) {
         needsVm = true;
         capturing = false;
         let enabled = true;
@@ -596,8 +600,9 @@ function parsePattern(
           if (flag === "i") insensitive = enabled;
           else if (flag === "m") anchorMultiline = enabled;
           else if (flag === "s") dotall = enabled;
-          else if (kind === "rg" && !perl && flag === "U") ungreedy = enabled;
-          else if (kind === "rg" && !perl && flag === "x") ignoreWhitespace = enabled;
+          else if ((kind === "rg" || perl) && flag === "U") ungreedy = enabled;
+          else if ((kind === "rg" || perl) && flag === "x") ignoreWhitespace = enabled;
+          else if (perl && flag === "n") noAutoCapture = enabled;
           else if (kind === "rg" && !perl && flag === "u") unicode = enabled;
           else if (kind === "rg" && !perl && flag === "R") crlf = enabled;
           else throw new SearchError("unsupported inline regular expression flag");
@@ -617,6 +622,7 @@ function parsePattern(
         if (behind) pos++;
         look = { behind, negative: pattern[pos++] === "!" };
       } else if (pattern[pos] === "<" || pattern.startsWith("P<", pos)) {
+        capturing = true;
         pos += pattern[pos] === "<" ? 1 : 2;
         const end = pattern.indexOf(">", pos);
         name = pattern.slice(pos, end);
@@ -631,7 +637,7 @@ function parsePattern(
     const index = capturing ? ++captureCount : 0;
     if (name !== undefined) captureNames.set(name, index);
     const inner = parseAlternation(true);
-    ({ insensitive, anchorMultiline, dotall, unicode, crlf, ungreedy, ignoreWhitespace } = enclosing);
+    ({ insensitive, anchorMultiline, dotall, unicode, crlf, ungreedy, ignoreWhitespace, noAutoCapture } = enclosing);
     if (pos >= pattern.length || pattern[pos] !== ")") {
       throw new SearchError("invalid ERE: unclosed '('");
     }
@@ -639,7 +645,7 @@ function parsePattern(
     if (inner.node.type === "empty") needsVm = true;
     if (capturing) closedCaptures.add(index);
     let atomNode: AstNode = (captures || perl || grepEre) && capturing ? { type: "capture", child: inner.node, index } : inner.node;
-    // Preserve nested alternatives: only top-level lookbehind branches may differ in length.
+    // Preserve top-level branch boundaries for lookbehind width limits.
     if (perl && !capturing && inner.node.type === "alt") atomNode = { type: "seq", children: [inner.node] };
     if (look) atomNode = makeLook(inner.node, look.negative, look.behind);
     if (atomic) atomNode = { type: "atomic", child: atomNode };
@@ -941,28 +947,27 @@ function parsePattern(
 }
 
 // Lookbehind lengths count Unicode scalars, while match offsets remain bytes.
-function fixedScalarLength(node: AstNode): number | undefined {
+function scalarLengthBounds(node: AstNode): { min: number; max: number } | undefined {
   switch (node.type) {
-    case "empty": case "assert": case "look": return 0;
+    case "empty": case "assert": case "look": return { min: 0, max: 0 };
     case "reset": case "backref": case "call": case "condition": return undefined;
-    case "literal": case "dot": case "class": return 1;
-    case "atomic": case "capture": return fixedScalarLength(node.child);
-    case "seq": {
-      let total = 0;
-      for (const child of node.children) {
-        const length = fixedScalarLength(child);
+    case "literal": case "dot": case "class": return { min: 1, max: 1 };
+    case "atomic": case "capture": return scalarLengthBounds(node.child);
+    case "seq": case "alt": {
+      let min = node.type === "seq" ? 0 : Infinity;
+      let max = 0;
+      for (const child of node.type === "seq" ? node.children : node.branches) {
+        const length = scalarLengthBounds(child);
         if (length === undefined) return undefined;
-        total += length;
+        min = node.type === "seq" ? min + length.min : Math.min(min, length.min);
+        max = node.type === "seq" ? max + length.max : Math.max(max, length.max);
       }
-      return total;
-    }
-    case "alt": {
-      const lengths = node.branches.map(fixedScalarLength);
-      return lengths.every(length => length === lengths[0]) ? lengths[0] : undefined;
+      return Number.isSafeInteger(max) ? { min, max } : undefined;
     }
     case "rep": {
-      const length = fixedScalarLength(node.child);
-      return length !== undefined && node.min === node.max ? length * node.min : undefined;
+      const length = scalarLengthBounds(node.child);
+      if (!length || !Number.isSafeInteger(node.max * length.max)) return undefined;
+      return { min: length.min * node.min, max: length.max * node.max };
     }
   }
 }
@@ -984,18 +989,19 @@ type NfaInst =
   | { readonly op: "dot"; readonly unicode?: boolean | undefined; readonly crlf?: boolean | undefined; readonly dotall: boolean; readonly nullData: boolean; readonly out: number }
   | { readonly op: "class"; readonly node: Extract<AstNode, { type: "class" }>; readonly out: number };
 
-function compileAstToNfa(root: AstNode, groups: ReadonlyMap<number, AstNode>, names: ReadonlyMap<string, number>): NfaInst[] {
+function compileAstToNfa(root: AstNode, groups: ReadonlyMap<number, AstNode>, names: ReadonlyMap<string, number>, budget: { remaining: number }): NfaInst[] {
   const insts: NfaInst[] = [{ op: "jump", out: 0 }];
   const routines = new Map<number, number>();
 
   function emit(inst: NfaInst): number {
     const id = insts.length;
-    if (id >= 100_000) throw new SearchError("PCRE compilation limit exceeded");
+    if (--budget.remaining < 0) throw new SearchError("PCRE compilation limit exceeded");
     insts.push(inst);
     return id;
   }
 
   function build(node: AstNode, next: number): number {
+    if (--budget.remaining < 0) throw new SearchError("PCRE compilation limit exceeded");
     switch (node.type) {
       case "atomic": {
         const end = emit({ op: "atomic-end", out: next });
@@ -1161,7 +1167,7 @@ export class ErgonomicVmMatcher {
   private readonly lookMatchers = new Map<number, ErgonomicVmMatcher>();
   private readonly groups: ReadonlyMap<number, AstNode>;
 
-  constructor(rootAst: AstNode, multiline: boolean, private readonly captureCount = 0, private readonly captureNames: ReadonlyMap<string, number> = new Map(), private readonly binaryText = false, private readonly unicodeWord = false, private readonly longest = false, groups?: ReadonlyMap<number, AstNode>) {
+  constructor(rootAst: AstNode, multiline: boolean, private readonly captureCount = 0, private readonly captureNames: ReadonlyMap<string, number> = new Map(), private readonly binaryText = false, private readonly unicodeWord = false, private readonly longest = false, groups?: ReadonlyMap<number, AstNode>, private readonly compilationBudget = { remaining: 100_000 }) {
     if (!groups) {
       const captures = new Map<number, AstNode>([[0, rootAst]]);
       const pending = [rootAst];
@@ -1179,7 +1185,7 @@ export class ErgonomicVmMatcher {
       groups = captures;
     }
     this.groups = groups;
-    this.insts = compileAstToNfa(rootAst, groups, captureNames);
+    this.insts = compileAstToNfa(rootAst, groups, captureNames, this.compilationBudget);
     this.needsBacktracking = this.insts.some(inst => inst.op === "backref" || inst.op === "atomic-start" || inst.op === "call" || inst.op === "condition" || inst.op === "look");
     this.multiline = multiline;
     const n = this.insts.length;
@@ -1202,7 +1208,7 @@ export class ErgonomicVmMatcher {
       const inst = this.insts[state]!;
       const child = inst.op === "look" ? inst.node.child : inst.op === "condition" && typeof inst.condition === "object" ? inst.condition : undefined;
       if (!child) throw new SearchError("invalid PCRE assertion");
-      matcher = new ErgonomicVmMatcher(child, this.multiline, this.captureCount, this.captureNames, this.binaryText, this.unicodeWord, false, this.groups);
+      matcher = new ErgonomicVmMatcher(child, this.multiline, this.captureCount, this.captureNames, this.binaryText, this.unicodeWord, false, this.groups, this.compilationBudget);
       this.lookMatchers.set(state, matcher);
     }
     return matcher;
@@ -1331,16 +1337,23 @@ export class ErgonomicVmMatcher {
         } else if (inst.op === "assert") {
           if (!this.evalAssertion(inst.kind, subject, pos, inst.multiline, inst.unicode, inst.crlf)) continue;
         } else if (inst.op === "look") {
-          let lookStart = pos;
-          if (inst.node.behind !== undefined) {
-            for (let n = inst.node.behind; n > 0 && lookStart >= 0; n--) {
+          const behind = inst.node.behind;
+          const starts = [pos];
+          if (behind) {
+            let lookStart = pos;
+            for (let n = 0; n < behind.max && lookStart > 0; n++) {
+              if (--budget.remaining < 0) throw new SearchError("PCRE execution limit exceeded");
               lookStart--;
               while (lookStart >= 0 && cps[lookStart]! < 0) lookStart--;
+              if (lookStart < 0) break;
+              starts.push(lookStart);
             }
           }
-          const found = lookStart >= 0
-            ? this.lookMatcher(state).findNext(subject, lookStart, true, inst.node.behind === undefined ? undefined : pos, budget, slots)
-            : undefined;
+          let found;
+          for (let n = starts.length - 1; n >= (behind?.min ?? 0); n--) {
+            found = this.lookMatcher(state).findNext(subject, starts[n]!, true, behind ? pos : undefined, budget, slots);
+            if (found) break;
+          }
           if (Boolean(found) === inst.node.negative) continue;
           if (found?.slots && !inst.node.negative) saved = found.slots;
         } else if (inst.op === "backref") {

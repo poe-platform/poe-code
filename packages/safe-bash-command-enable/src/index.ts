@@ -17,6 +17,19 @@ export interface EnableCommandsOptions {
   readonly replace?: boolean;
 }
 
+// Return as soon as the remaining budget is exceeded, without an encoded copy.
+function byteLength(text: string, remaining: number): number {
+  if (text.length > remaining) return text.length;
+  let bytes = 0;
+  for (let index = 0; index < text.length; index++) {
+    const point = text.codePointAt(index)!;
+    bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+    if (bytes > remaining) return bytes;
+    if (point > 0xffff) index++;
+  }
+  return bytes;
+}
+
 export function createEnableCommand(options: EnableCommandsOptions = {}): CommandDefinition {
   const builtins = options.builtins ?? new Set<string>();
   const disabled = options.disabled ?? new Set<string>();
@@ -27,19 +40,20 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
   return { name: "enable", async execute(context) {
     context.signal.throwIfAborted();
     if (builtins.size > limits.maxBuiltins) throw new RangeError("enable builtin limit exceeded");
-    const encoder = new TextEncoder();
     let argumentBytes = 0;
     for (const arg of context.args) {
       context.signal.throwIfAborted();
-      argumentBytes += encoder.encode(arg).length;
+      argumentBytes += byteLength(arg, limits.maxArgumentBytes - argumentBytes);
       if (argumentBytes > limits.maxArgumentBytes) throw new RangeError("enable argument limit exceeded");
     }
     let outputBytes = 0;
-    const emit = async (text: string, diagnostic = false) => {
+    const emit = async (parts: readonly string[], diagnostic = false) => {
       context.signal.throwIfAborted();
-      outputBytes += encoder.encode(text).length;
-      if (outputBytes > limits.maxOutputBytes) throw new RangeError("enable output limit exceeded");
-      await writeText(diagnostic ? context.stderr : context.stdout, text);
+      for (const part of parts) {
+        outputBytes += byteLength(part, limits.maxOutputBytes - outputBytes);
+        if (outputBytes > limits.maxOutputBytes) throw new RangeError("enable output limit exceeded");
+      }
+      await writeText(diagnostic ? context.stderr : context.stdout, parts.join(""));
     };
     let disable = false;
     let all = false;
@@ -51,7 +65,7 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
       if (arg === "--") { index++; break; }
       if (!arg.startsWith("-") || arg === "-") break;
       if (arg === "--help") {
-        await emit("enable: enable [-a] [-dnps] [-f filename] [name ...]\n"
+        await emit(["enable: enable [-a] [-dnps] [-f filename] [name ...]\n"
           + "    Enable and disable shell builtins.\n    \n"
           + "    Enables and disables builtin shell commands.  Disabling allows you to\n"
           + "    execute a disk command which has the same name as a shell builtin\n"
@@ -68,7 +82,7 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
           + "    To use the `test' found in $PATH instead of the shell builtin\n"
           + "    version, type `enable -n test'.\n    \n"
           + "    Exit Status:\n"
-          + "    Returns success unless NAME is not a shell builtin or an error occurs.\n");
+          + "    Returns success unless NAME is not a shell builtin or an error occurs.\n"]);
         return { exitCode: 2 };
       }
       for (const flag of arg.slice(1)) {
@@ -77,7 +91,7 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
         else if (flag === "p") print = true;
         else if (flag === "s") special = true;
         else {
-          await emit(`enable: -${flag}: invalid option\nenable: usage: enable [-a] [-dnps] [-f filename] [name ...]\n`, true);
+          await emit(["enable: -", flag, ": invalid option\nenable: usage: enable [-a] [-dnps] [-f filename] [name ...]\n"], true);
           return { exitCode: 2 };
         }
       }
@@ -87,7 +101,7 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
         context.signal.throwIfAborted();
         if (special && !specialBuiltins.has(name)) continue;
         const off = disabled.has(name);
-        if (all || off === disable) await emit(`enable ${off ? "-n " : ""}${name}\n`);
+        if (all || off === disable) await emit(["enable ", off ? "-n " : "", name, "\n"]);
       }
       return { exitCode: 0 };
     }
@@ -96,7 +110,7 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
       context.signal.throwIfAborted();
       const name = context.args[index]!;
       if (!builtins.has(name)) {
-        await emit(`enable: ${name}: not a shell builtin\n`, true);
+        await emit(["enable: ", name, ": not a shell builtin\n"], true);
         exitCode = 1;
       } else if (disable) disabled.add(name);
       else disabled.delete(name);

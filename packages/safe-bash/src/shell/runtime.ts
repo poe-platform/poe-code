@@ -10476,6 +10476,7 @@ export class Runtime {
     try { index = await this.arrayIndex(binding, selector.index, state, io, store.owner, false, maximum); }
     catch (error) {
       if (!(error instanceof NegativeArrayIndexFailure)) throw error;
+      if (part.length) throw new ExpansionFailure(`${part.name}: bad array subscript`, io.diagnosticLine ?? part.line);
       await this.diagnostic(io, `${part.name}: bad array subscript`);
       // Retain a resolved missing index so later reads cannot evaluate it again.
       index = -1;

@@ -12922,26 +12922,64 @@ export class Runtime {
     const value = state.variables.GLOBSORT ?? "";
     const key = (value.startsWith("-") || value.startsWith("+") ? value.slice(1) : value) || "name";
     const scratch = this.budget.values.scope();
+    let directory: ResolvedFusePath | undefined;
+    let directoryPath: string | undefined;
+    let reusable = false;
+    let failed = true;
     try {
       let sizes: Map<string, bigint> | undefined;
       if (key === "size" && found.length > 1) {
-        scratch.reserveBytes(found.length * 64);
+        scratch.reserveBytes(found.length * 64 + 192);
         sizes = new Map();
         for (const name of found) {
           this.signal.throwIfAborted();
+          const path = pathOf(state, name);
           try {
-            const stat = await interruptible(statFusePath(this.fs, pathOf(state, name), { signal: this.signal }), this.signal);
+            const separator = path.lastIndexOf("/");
+            const parent = path.slice(0, separator) || "/";
+            const child = path.slice(separator + 1);
+            let stat;
+            if (child && child !== "." && child !== ".."
+              && shellValueByteLength(path) <= (this.fs.pathLimits?.maxPathBytes ?? Infinity)
+              && path.split("/").filter(Boolean).length <= (this.fs.pathLimits?.maxPathComponents ?? Infinity)) {
+              if (parent !== directoryPath) {
+                const previous = directory;
+                directory = undefined;
+                directoryPath = undefined;
+                await previous?.forget();
+                directory = await resolveFusePath(this.fs, new BytePath(new TextEncoder().encode(parent)), { signal: this.signal });
+                directoryPath = parent;
+                reusable = new TextDecoder().decode(directory.canonicalPath.bytes()) === parent;
+              }
+              // Borrow the parent only for ordinary children. Following a link
+              // from that root would change absolute and parent-relative targets.
+              if (reusable) stat = await interruptible(statFusePath(this.fs, new BytePath(new TextEncoder().encode(child)), {
+                signal: this.signal, root: directory!.ino, followFinal: false,
+              }), this.signal);
+            }
+            if (!stat || stat.type === "symlink") stat = await interruptible(statFusePath(this.fs, path, { signal: this.signal }), this.signal);
             sizes.set(name, stat.size);
           } catch (error) {
             this.signal.throwIfAborted();
-            if (!["ENOENT", "ENOTDIR", "EACCES", "EINVAL"].includes(errorCode(error) ?? "")) throw error;
+            if (!["ENOENT", "ENOTDIR", "EACCES", "EINVAL"].includes(errorCode(error) ?? "")) {
+              if (error instanceof FsError && error.path === undefined) {
+                const annotated = toFsError(error, { path });
+                annotated.message = `${error.message} '${path}'`;
+                throw annotated;
+              }
+              throw error;
+            }
             sizes.set(name, 0n);
           }
         }
       }
       await sortExpansionStrings(found, work, true, sizes);
       if (value.startsWith("-") && (key === "name" || key === "size")) found.reverse();
-    } finally { scratch.close(); }
+      failed = false;
+    } finally {
+      try { await directory?.forget().catch(error => { if (!failed) throw error; }); }
+      finally { scratch.close(); }
+    }
   }
   private async recursiveGlob(value: string, pattern: string, state: State): Promise<string[]> {
     const failWalk = (message: string): never => {

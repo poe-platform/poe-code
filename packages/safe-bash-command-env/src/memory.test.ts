@@ -79,7 +79,7 @@ test("env accounts for entry metadata and copied assignments, but shares inherit
 for (const capability of ["invoke", "execute"] as const) {
  for (const outcome of ["success", "failure", "cancel"] as const) {
   test(`env retains admission through ${capability} ${outcome} settlement`, async () => {
-   const f = fixture(["A=value", "child"]);
+   const f = fixture(["2=b", "1=a", "child"]);
    const reason = new Error("child stopped");
    let started!: () => void, settle!: () => void;
    const entered = new Promise<void>(resolve => { started = resolve; });

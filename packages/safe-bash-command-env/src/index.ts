@@ -87,7 +87,7 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
         // Reserve the construction upper bound before creating maps, key lists,
         // assignment slices, or raw value copies. Inherited names/values are shared.
         if (context.memoryBudget) {
-          let bytes = 128; // Environment object and ordered-name array headers.
+          let bytes = 256; // Environment, ordered-name array, and child enumeration proxy.
           if (!parsed.flags.has("i")) for (const name in context.env) {
             await checkpoint();
             if (Object.hasOwn(context.env, name)) bytes += 192; // Binding, byte accessor, and name slot.
@@ -109,10 +109,14 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
         debug = parsed.flags.has("v");
         if (debug && parsed.flags.has("i")) await trace("cleaning environ\n");
         env = Object.create(null) as Record<string, string>;
+        names = [];
         if (!parsed.flags.has("i")) {
           for (const name in context.env) {
             await checkpoint();
-            if (Object.hasOwn(context.env, name)) setEnvironmentValue(env, name, getEnvironmentValue(context.env, name)!);
+            if (Object.hasOwn(context.env, name)) {
+              setEnvironmentValue(env, name, getEnvironmentValue(context.env, name)!);
+              names.push(name);
+            }
           }
           for (const name of parsed.values.get("u") ?? []) {
             await checkpoint();
@@ -121,8 +125,12 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
             delete env[name];
           }
         }
-        names = [];
-        for (const name in env) { await checkpoint(); names.push(name); }
+        let retained = 0;
+        for (const name of names) {
+          await checkpoint();
+          if (Object.hasOwn(env, name)) names[retained++] = name;
+        }
+        names.length = retained;
         while (offset < parsed.operands.length) {
           await checkpoint();
           const assignment = parsed.operands[offset]!;
@@ -190,6 +198,9 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
           }
         }
         await checkpoint();
+        // Ordinary objects sort numeric keys. Reuse the admitted name list so
+        // child enumeration preserves assignment order without copying values.
+        env = new Proxy(env, { ownKeys: () => names });
         const childArguments = parsed.operandValues!.slice(offset + 1);
         try {
           checkBudget();

@@ -25,7 +25,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-renderer.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --format=esm --target=es2022 --packages=external --external:#svg-wasm --outfile=dist/index.js",
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-renderer.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --format=esm --target=es2022 --packages=external --external:#svg-wasm --external:../dist/font.js --outfile=dist/index.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/safe-bash-svg-engine",

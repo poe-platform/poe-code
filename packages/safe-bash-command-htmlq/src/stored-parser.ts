@@ -447,8 +447,8 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
                     await stack.splice(index, 1);
                 continue;
             }
-            if (name === "caption") {
-                const index = await inScope(["caption"]);
+            if (["caption", "object", "applet", "marquee"].includes(name)) {
+                const index = await inScope([name]);
                 if (index > 0) {
                     await stack.truncate(index);
                     await clearFormatting();
@@ -650,7 +650,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             }
             if (name === "a" && await activeAnchor())
                 await adopt("a");
-            if (formatting.has(name))
+            if (formatting.has(name) || ["object", "applet", "marquee"].includes(name))
                 await reconstruct();
             if (name === "nobr" && await inScope(["nobr"]) > 0) {
                 await adopt("nobr");
@@ -676,6 +676,10 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
         await append(parent, node, before);
         if (name === "form" && ns === "html" && await find("template") < 0)
             form = node;
+        if (["object", "applet", "marquee"].includes(name) && ns === "html") {
+            budget.charge("retainedBytes", 8);
+            await active.push(0);
+        }
         if (["caption", "td", "th"].includes(name) && ns === "html")
             await active.push(0);
         if (name === "template" && ns === "html") {

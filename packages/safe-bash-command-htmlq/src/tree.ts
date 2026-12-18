@@ -690,8 +690,8 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
         if (index > 0 && stack[index] === node) stack.splice(index, 1);
         continue;
       }
-      if (name === "caption") {
-        const index = inScope(["caption"]);
+      if (["caption", "object", "applet", "marquee"].includes(name)) {
+        const index = inScope([name]);
         if (index > 0) {
           stack.length = index;
           clearFormatting();
@@ -889,7 +889,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
         active.slice(active.lastIndexOf(null) + 1).some((node) => node?.name === "a")
       )
         adopt("a");
-      if (formatting.has(name)) reconstruct();
+      if (formatting.has(name) || ["object", "applet", "marquee"].includes(name)) reconstruct();
       if (name === "nobr" && inScope(["nobr"]) > 0) {
         adopt("nobr");
         reconstruct();
@@ -915,6 +915,10 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
       ns === "html" && !tableAllowedElements.has(name) ? location() : [target(), undefined];
     append(parent, node, before);
     if (name === "form" && ns === "html" && find("template") < 0) form = node;
+    if (["object", "applet", "marquee"].includes(name) && ns === "html") {
+      budget.charge("retainedBytes", 8);
+      active.push(null);
+    }
     if (["caption", "td", "th"].includes(name) && ns === "html") active.push(null);
     if (name === "template" && ns === "html") {
       node.templateContents = make("fragment");

@@ -96,3 +96,23 @@ it("does not emit a replacement when filename is not selected", async () => {
   expect(result.exitCode, result.stderr).toBe(0);
   expect(JSON.parse(result.stdout)).toEqual({ format: { nb_streams: 1 } });
 });
+
+it.each(["replace", "fail"])("applies writer string validation %s to replacement text", async mode => {
+  const result = await run([...rawOptions, "-print_filename", "a\udcffb", "-show_entries", "format=filename", "-of", `json=sv=${mode}:svr=?`, "/private.raw"]);
+  expect(result.exitCode).toBe(mode === "fail" ? 1 : 0);
+  if (mode === "replace") expect(JSON.parse(result.stdout)).toEqual({ format: { filename: "a?b" } });
+  else expect(result.stderr).toContain("Invalid UTF-8");
+});
+
+it("validates replacement text in the retained audio writer", async () => {
+  const bytes = encodeWav({ sampleRate: 8000, channels: [new Float64Array(8)] }, { tags: { title: "tiny" } });
+  const result = await run(["-print_filename", "a\udcffb", "-show_entries", "format=filename", "-of", "json=sv=replace:svr=?", "/private.raw"], bytes);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(JSON.parse(result.stdout)).toEqual({ format: { filename: "a?b" } });
+});
+
+it("does not validate an unselected replacement filename", async () => {
+  const result = await run([...rawOptions, "-print_filename", "a\udcffb", "-show_entries", "format=nb_streams", "-of", "json=sv=fail", "/private.raw"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(JSON.parse(result.stdout)).toEqual({ format: { nb_streams: 1 } });
+});

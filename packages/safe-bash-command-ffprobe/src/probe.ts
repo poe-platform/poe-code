@@ -2,7 +2,7 @@ import { applyBitexact } from "./bitexact.js";
 import { parseStreamOrdinal } from "./stream-ordinal.js";
 import { parseEntrySelections } from "./sections.js";
 import { parseProbeLogOptions } from "./loglevel.js";
-import { stringValidationOption } from "./string-validation.js";
+import { StringValidation, stringValidationOption } from "./string-validation.js";
 import { parseWriterOptions } from "./writer-options.js";
 import { parseWriterBoolean } from "./writer-boolean.js";
 import { optionalFields, parseOptionalFields } from "./optional-fields.js";
@@ -255,7 +255,7 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
     }
   if ((sections.has("format") && sections.get("format")?.length !== 0) || (sections.has("format_tags") && sections.get("format_tags")?.length !== 0)) {
     const row = filter("format", {
-      filename: parsed.printFilename ?? parsed.filename,
+      filename: parsed.printFilename === undefined ? parsed.filename : new StringValidation(parsed.writer).replace(parsed.printFilename),
       nb_streams: audio.streams.length,
       nb_programs: 0,
       nb_stream_groups: 0,

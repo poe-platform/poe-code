@@ -686,7 +686,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     return prepared;
   };
   const format: Record<string, unknown> = { ...probe.format };
-  if (opts.printFilename !== undefined) format.filename = opts.printFilename;
+  if (opts.printFilename !== undefined) format.filename = new StringValidation(opts.printFormat).replace(opts.printFilename);
   if (format.format_name === "webvtt") {
     // Cue timestamps do not declare container timing or an overall bit rate.
     delete format.start_time;
@@ -1411,6 +1411,10 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         const showPackets = requestedPackets || !!readIntervals && (countPackets || showFrames);
         const inlineInput = inputTarget.startsWith("data:");
         const entryFilter = parseEntryFilter(showEntries);
+        const formatFields = entryFilter.get("format");
+        if (parsed.printFilename !== undefined && (showFormat || includesEntries(entryFilter, "format")) &&
+            (formatFields == null || formatFields.has("filename")) && !await validation.accepts(parsed.printFilename))
+          throw new Error("Invalid UTF-8 sequence found in replacement filename");
         const mp4Records = !options.asts ? { packets: showPackets, frames: showFrames,
           metadata: !!selectStreams || !(showPackets || showFrames) || showStreams || showFormat || showChapters || countFrames || countPackets || showPrograms || parsed.showStreamGroups || ["streams", "format", "chapters", "programs", "stream_groups"].some(section => includesEntries(entryFilter, section)) } : undefined;
         const packetPlugins = mp4Records ? [registry.findByFormatName("mp4"), registry.findByFormatName("mov")] : [];

@@ -93,6 +93,7 @@ function* parseArguments(args: readonly string[], b: CsvBudget): Generator<strin
     "-f": "file",
     "--file": "file"
   };
+  let extra: string | undefined;
   let shortOffset = 1;
   for (let i = 0; i < args.length; i++) {
     b.charge("work", 1);
@@ -191,12 +192,19 @@ function* parseArguments(args: readonly string[], b: CsvBudget): Generator<strin
       dialect.skipInitialSpace = true;
       continue;
     }
-    if (!ended && arg.startsWith("-") && arg !== "-")
-      throw new CsvError("ARGUMENT", `Unsupported option ${arg}`);
-    if (operand) throw new CsvError("ARGUMENT", "Only one CSV operand is accepted");
+    // argparse reports unrecognized arguments after executing actions such as help.
+    if (!ended && arg.startsWith("-") && arg !== "-") {
+      extra ??= `Unsupported option ${arg}`;
+      continue;
+    }
+    if (operand) {
+      extra ??= "Only one CSV operand is accepted";
+      continue;
+    }
     options.filePath = arg;
     operand = true;
   }
+  if (extra !== undefined) throw new CsvError("ARGUMENT", extra);
   options.dialect = dialect;
   return options;
 }

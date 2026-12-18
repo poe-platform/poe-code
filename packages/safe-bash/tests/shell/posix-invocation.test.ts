@@ -26,7 +26,7 @@ for (const [options, mode, inherited] of [
     const invocation = mode === "string" ? `bash ${options} -c '${source}'`
       : mode === "file" ? `bash ${options} /script` : `bash ${options} -s`;
 
-    const result = await shell.exec(invocation, { stdin: mode === "stdin" ? source : undefined });
+    const result = await shell.exec(invocation, mode === "stdin" ? { stdin: source } : {});
 
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], inherited ? ["", "", 1] : ["published\n", "", 0]);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/published")), inherited ? "old\n" : "data\n");

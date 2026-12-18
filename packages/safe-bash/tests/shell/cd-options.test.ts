@@ -186,7 +186,9 @@ test("cdable_vars survives serialized sessions and remains local to subshells", 
   const enabled = await shell.exec("shopt -s cdable_vars; dest=dir", { onState() {} });
   assert.equal(enabled.exitCode, 0, enabled.stderr);
   assert.equal(enabled.state?.options?.cdable_vars, true);
-  assert.ok(enabled.state?.variables?.BASHOPTS?.split(":").includes("cdable_vars"));
+  const bashopts = enabled.state?.variables?.BASHOPTS;
+  assert.equal(typeof bashopts, "string");
+  assert.ok(typeof bashopts === "string" && bashopts.split(":").includes("cdable_vars"));
   const restored = await shell.exec('(shopt -u cdable_vars); shopt -q cdable_vars && cd dest', {
     state: JSON.parse(JSON.stringify(enabled.state)),
   });

@@ -16,6 +16,7 @@ test("bundled cal rejects nondecimal month counts in execution and substitution"
     assert.equal(substitution.exitCode, 1);
     assert.equal(substitution.stdout, "");
     assert.equal(substitution.stderr, "cal: invalid month count '0x2'\n");
+    assert.ok(substitution?.state?.variables);
     assert.equal(substitution.state?.variables.calendar, "");
 
     const valid = await shell.exec("cal -n2 9 2026");

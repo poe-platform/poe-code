@@ -31,7 +31,7 @@ test("bundled dot bounds malformed entity searches and retains byte/work caps", 
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       if (error === "EFBIG") {
-        await assert.rejects(execution, { code: "EFBIG" });
+        await assert.rejects(Promise.resolve(execution), { code: "EFBIG" });
         assert.equal(stdout, "");
         assert.equal(stderr, "dot: EFBIG: command input byte limit exceeded\n");
         assert.equal(scanned, 0);

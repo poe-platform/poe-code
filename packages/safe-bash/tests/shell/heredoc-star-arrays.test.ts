@@ -17,7 +17,7 @@ for (const limits of [undefined, { maxExpansionBytes: 65536 }]) for (const [init
     ["${*@Q}", "'north west' 'south' 'east'"],
   ]) {
     test(`heredoc star array separators: ${initial}; ${expansion}; bounded=${!!limits}`, async context => {
-      const { shell } = setup({ extensions: [arraysExtension()], limits });
+      const { shell } = setup({ extensions: [arraysExtension()], ...(limits === undefined ? {} : { limits }) });
       context.after(() => shell.dispose());
       const result = await shell.exec(`${initial}; a=('north west' south east); set -- "\${a[@]}"
 pass <<EOF

@@ -16,6 +16,7 @@ test("bundled date honors locales through execution and command substitution", a
     assert.equal(substitution.exitCode, 0);
     assert.equal(substitution.stderr, "");
     assert.equal(substitution.stdout, "");
+    assert.ok(substitution?.state?.variables);
     assert.equal(substitution.state?.variables.stamp, "令和06年 五");
     const unchanged = await shell.exec("date -u -d 2024-01-05 '+%A %x'");
     assert.equal(unchanged.exitCode, 0);

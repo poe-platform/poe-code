@@ -8,7 +8,7 @@ test("bundled table-text commands preserve execution-budget refusal before readi
   t.after(() => fs.destroy());
   const reason = new Error("table-text execution budget exhausted");
   let checks = 0;
-  await assert.rejects(createCommCommand().execute({
+  await assert.rejects(Promise.resolve(createCommCommand().execute({
     command: "comm", args: ["-", "-"], fs, cwd: "/", env: {},
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {
@@ -18,6 +18,6 @@ test("bundled table-text commands preserve execution-budget refusal before readi
     stdout: { async write() { assert.fail("budget refusal must precede stdout"); } },
     stderr: { async write() { assert.fail("budget refusal must not become a diagnostic"); } },
     checkBudget() { checks++; throw reason; },
-  }), error => error === reason);
+  })), error => error === reason);
   assert.equal(checks, 1);
 });

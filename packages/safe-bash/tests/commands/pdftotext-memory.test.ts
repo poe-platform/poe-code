@@ -1,3 +1,4 @@
+/// <reference lib="es2024.promise" />
 import assert from "node:assert/strict";
 import { inflateSync } from "node:zlib";
 import { test } from "node:test";

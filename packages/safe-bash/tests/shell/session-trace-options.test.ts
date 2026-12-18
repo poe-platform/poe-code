@@ -30,6 +30,7 @@ for (const [option, flag, source, expected] of [
       const session = shell.createSession(snapshot);
       assert.equal((await session.exec(source)).stdout, expected);
       assert.equal((await session.exec(`set +${flag}`)).exitCode, 0);
+      assert.ok(session?.state);
       assert.equal(session.state.options?.[option], false);
       assert.equal((await session.exec(source)).stdout, "next\n");
       assert.equal((await shell.exec(source, { state: { ...snapshot, options: {} } })).stdout, "next\n");

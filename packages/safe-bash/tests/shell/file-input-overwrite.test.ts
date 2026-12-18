@@ -129,7 +129,7 @@ for (const publication of ["conditional", "staged"] as const) {
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.commands.register(command);
     await writeFuseFile(fs, "/rows", new TextEncoder().encode("x\n".repeat(100)));
-    context.mock.method(fs, "fileInfo", async () => ({ seekable: true, publication }));
+    context.mock.method(fs as Required<Pick<typeof fs, "fileInfo">>, "fileInfo", async () => ({ seekable: true, publication }));
     const read = context.mock.method(fs, "read");
     const getattr = context.mock.method(fs, "getattr");
     const result = await shell.exec('i=0; while read -r x; do ((++i)); done <rows; echo "$i"');

@@ -9,6 +9,7 @@ const input = new TextEncoder().encode(String.raw`{\rtf1{\info{\title Report}}A{
 test('picture export defers synchronous evaluation to the filesystem-capable command', () => {
   const suppressed = evalSyncUnrtf(input,['--text','--nopict']);
   assert.ok(suppressed?.includes('Report'));
+  assert.ok(suppressed);
   assert.ok(suppressed.endsWith('AB'));
   assert.equal(evalSyncUnrtf(input,['--text']),undefined);
   assert.equal(evalSyncUnrtf(input,['--text','-n']),suppressed);

@@ -35,6 +35,7 @@ for (const [source, value] of [
     const result = await shell.exec(`${source}; echo "$x"`, { onState() {} });
 
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], [`${value}\n`, "", 0]);
+    assert.ok(result?.state?.variables);
     assert.equal(result.state?.variables.x, value);
   });
 }
@@ -47,6 +48,7 @@ test("POSIX colon assignments persist through middleware dispatch and restored s
 
   const result = await shell.exec("set -o posix; x=old; x=new :", { onState() {} });
   assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["", "", 0]);
+  assert.ok(result?.state?.variables);
   assert.equal(result.state?.variables.x, "new");
   const restored = await shell.exec('echo "$x"', { state: result.state });
   assert.deepEqual([restored.stdout, restored.stderr, restored.exitCode], ["new\n", "", 0]);
@@ -59,6 +61,7 @@ test("a failing POSIX eval keeps its prefix assignment and exit status", async t
   const result = await shell.exec('set -o posix; x=old; x=new eval "false"', { onState() {} });
 
   assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["", "", 1]);
+  assert.ok(result?.state?.variables);
   assert.equal(result.state?.variables.x, "new");
 });
 
@@ -86,6 +89,7 @@ for (const [mode, command, body, value, status] of [
     const result = await shell.exec(`${mode} x=old; x=new ${command} ./file; status=$?; echo "$x"; exit "$status"`, { onState() {} });
 
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], [`${value}\n`, "", status]);
+    assert.ok(result?.state?.variables);
     assert.equal(result.state?.variables.x, value);
   });
 }
@@ -109,6 +113,7 @@ for (const [mode, command, value, retained] of [
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], [
       `0:${value}\n`, retained ? "" : "shell: line 1: 3: Bad file descriptor\n", retained ? 0 : 1,
     ]);
+    assert.ok(result?.state?.variables);
     assert.equal(result.state?.variables.x, value);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/log")), retained ? "retained\n" : "");
   });

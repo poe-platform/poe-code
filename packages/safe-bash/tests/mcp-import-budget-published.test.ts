@@ -17,13 +17,13 @@ test("bundled MCP credential imports preserve the shell input budget", async () 
         try { yield new TextEncoder().encode("{}"); assert.fail("read beyond input budget"); }
         finally { closed = true; }
       })();
-      await assert.rejects(command.execute({
+      await assert.rejects(Promise.resolve(command.execute({
         command: "mcp", args: ["import", "catalog", ...args], fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin,
         inputBudget: { maxBytes: 1, check(total) { checked++; assert.equal(total, 2); throw reason; } },
         stdout: { async write() { assert.fail("unexpected stdout"); } },
         stderr: { async write() { assert.fail("unexpected stderr"); } }
-      }), error => error === reason);
+      })), error => error === reason);
       assert.equal(checked, 1);
       assert.equal(closed, args.at(-1) !== "/credentials.json");
     }

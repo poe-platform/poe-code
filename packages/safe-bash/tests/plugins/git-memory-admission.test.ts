@@ -10,14 +10,14 @@ for (const args of [['--version'], ['status']]) {
     t.after(() => fs.destroy());
     const reason = new Error('Git working memory exhausted');
     let reservations = 0;
-    await assert.rejects(createGitCommand().execute({
+    await assert.rejects(Promise.resolve(createGitCommand().execute({
       command: 'git', args, cwd: '/', env: {}, fs,
       signal: new AbortController().signal,
       memoryBudget: { reserve() { reservations++; throw reason; } },
       stdin: { [Symbol.asyncIterator]() { assert.fail('unexpected stdin read'); } },
       stdout: { async write() { assert.fail('unexpected output'); } },
       stderr: { async write() { assert.fail('unexpected diagnostic'); } },
-    }), error => error === reason);
+    })), error => error === reason);
     assert.equal(reservations, 1);
   });
 }

@@ -57,7 +57,7 @@ for (const [source, expected] of [
   ['a=(); args "${a[@]:-new}" "${a[*]-new}" "${#a[@]}"', '["new","new","0"]'],
   ['a=(kept); args "${a[@]:=new}" "${a[*]=new}" "${a[@]}"', '["kept","kept","kept"]'],
   ['a=(""); args "${a[@]=new}" "${a[*]=new}" "${#a[@]}" "${a[0]}"', '["","","1",""]'],
-]) {
+] as const) {
   test(`whole-array defaults preserve valid reads: ${source}`, async t => {
     const { shell } = setup();
     t.after(() => shell.dispose());

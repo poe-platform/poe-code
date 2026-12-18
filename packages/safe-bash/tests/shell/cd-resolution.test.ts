@@ -44,7 +44,7 @@ for (const mode of ["-L", "-P"]) {
       lookup: async (...args) => { lookups++; return fs.lookup(...args); },
       forget: async (ino, count) => { forgotten += count; await fs.forget(ino, count); },
       access: async (...args) => {
-        if (denied && new TextDecoder().decode((await fs.getpath(args[0])).bytes()) === "/target") throw new FsError("EACCES");
+        if (denied && new TextDecoder().decode((await fs.getpath!(args[0])).bytes()) === "/target") throw new FsError("EACCES");
         await fs.access(...args);
       },
     } });

@@ -31,6 +31,7 @@ for (const [name, source, stdout, value, exitCode = 0] of [
     const result = await shell.exec(source, { onState() {} });
 
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], [stdout, "", exitCode]);
+    assert.ok(result?.state?.variables);
     assert.equal(result.state?.variables.x, value);
   });
 }

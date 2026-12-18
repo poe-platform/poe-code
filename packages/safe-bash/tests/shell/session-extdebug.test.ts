@@ -20,6 +20,7 @@ for (const enabled of [true, false]) {
         const resumed = await fresh.exec(source, { state });
         assert.deepEqual([resumed.stdout, resumed.stderr, resumed.exitCode], expected);
       }
+      assert.ok(session?.state);
       assert.equal(session.state.options?.extdebug, enabled);
       const resumed = await session.exec(source);
       assert.deepEqual([resumed.stdout, resumed.stderr, resumed.exitCode], expected);

@@ -24,6 +24,7 @@ for (const indexed of [false, true]) {
         if (measuring && stack) traversed++;
         yield entry;
       }
+      return undefined;
     };
     const get = IndexedBinding.prototype.get;
     context.mock.method(IndexedBinding.prototype, "get", function (this: IndexedBinding, index: Parameters<typeof get>[0]) {

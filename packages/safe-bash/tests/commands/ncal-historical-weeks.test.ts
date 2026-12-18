@@ -16,6 +16,7 @@ test("bundled ncal suppresses Julian week cells in execution and substitution", 
     assert.equal(substitution.exitCode, 0);
     assert.equal(substitution.stderr, "");
     assert.equal(substitution.stdout, "");
+    assert.ok(substitution?.state?.variables);
     assert.equal(substitution.state?.variables.calendar, direct.stdout.slice(0, -1));
   } finally {
     await shell.dispose();

@@ -6,7 +6,7 @@ import { setup } from "./helpers.js";
 // Recorded GNU Bash 5.2.21, LC_ALL=C: a command prefix shadows the nameref.
 for (const limits of [undefined, { maxExpansionBytes: 1024 * 1024 }]) {
   test(`temporary element nameref assignment preserves the parent array, bounded=${!!limits}`, async context => {
-    const { shell, commands } = setup({ limits });
+    const { shell, commands } = setup(limits === undefined ? {} : { limits });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) commands.register(command);
     const session = shell.createSession();

@@ -11,13 +11,13 @@ test("published mcpfs honors owning memory admission before calling a tool", asy
   });
   const args = createCommandArguments(["/a/tools/echo"]), reason = new Error("owning memory exhausted");
   try {
-    await assert.rejects(createMcpfsCommand().execute({
+    await assert.rejects(Promise.resolve(createMcpfsCommand().execute({
       command: "mcpfs", args: args.args, argumentValues: args, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: toByteSource('{"value":"x"}'),
       stdout: { async write() { assert.fail("unexpected stdout"); } },
       stderr: { async write() { assert.fail("unexpected stderr"); } },
       memoryBudget: { reserve() { reservations++; throw reason; } }
-    }), error => error === reason);
+    })), error => error === reason);
     assert.equal(reservations, 1);
     assert.equal(calls, 0);
   } finally { await fs.destroy(); }

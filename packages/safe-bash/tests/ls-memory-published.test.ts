@@ -17,7 +17,7 @@ test("bundled ls admits explicit operands and balances column rendering memory",
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },
     memoryBudget: { reserve() { calls++; throw reason; } },
   };
-  await assert.rejects(createLsCommand().execute(context), error => error === reason);
+  await assert.rejects(Promise.resolve(createLsCommand().execute(context)), error => error === reason);
   assert.equal(calls, 1);
   assert.equal(stdout, "");
   const result = await createLsCommand().execute({ ...context,

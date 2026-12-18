@@ -33,7 +33,7 @@ for (const operation of ["flush", "release"] as const) {
     const original = fs[operation]!.bind(fs);
     const failure = new Error(`${operation} failed`);
     let calls = 0;
-    t.mock.method(fs, operation, async (...[ino, handle]: Parameters<typeof fs.release>) => {
+    t.mock.method(fs as Required<Pick<typeof fs, "flush" | "release">>, operation, async (...[ino, handle]: Parameters<typeof fs.release>) => {
       await original(ino, handle);
       calls++;
       throw failure;
@@ -104,7 +104,7 @@ for (const operation of ["flush", "release"] as const) {
       const failure = new FsError("ENOSPC", { syscall: operation });
       const original = fs[operation]!.bind(fs);
       let failed = false;
-      t.mock.method(fs, operation, async (...args: Parameters<typeof fs.release>) => {
+      t.mock.method(fs as Required<Pick<typeof fs, "flush" | "release">>, operation, async (...args: Parameters<typeof fs.release>) => {
         await original(...args);
         if (!failed) { failed = true; throw failure; }
       });
@@ -130,7 +130,7 @@ for (const operation of ["flush", "release"] as const) {
     const fs = createMemoryFuseFileSystem();
     const failure = new FsError("ENOSPC", { syscall: operation });
     const original = fs[operation]!.bind(fs);
-    t.mock.method(fs, operation, async (...args: Parameters<typeof fs.release>) => {
+    t.mock.method(fs as Required<Pick<typeof fs, "flush" | "release">>, operation, async (...args: Parameters<typeof fs.release>) => {
       await original(...args);
       throw failure;
     });

@@ -17,6 +17,7 @@ test("bundled cal preserves reform ordinals in execution and substitution", asyn
     assert.equal(substitution.exitCode, 0);
     assert.equal(substitution.stderr, "");
     assert.equal(substitution.stdout, "");
+    assert.ok(substitution?.state?.variables);
     assert.equal(substitution.state?.variables.calendar, direct.stdout.slice(0, -1));
     const vertical = await shell.exec("ncal -j 9 1752");
     assert.equal(vertical.exitCode, 0);

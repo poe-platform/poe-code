@@ -2068,7 +2068,7 @@ class CdLookup {
         // only for ordinary relative paths, retaining the full resolver otherwise.
         if (search && reusable && !absolute && !component.startsWith("/") && !raw.split("/").includes("..")
           && operand.startsWith(`${prefix}/`) && operand.length > prefix.length + 1
-          && isWellFormedString(operand) && !operand.includes("\0")
+          && isWellFormedString(operand, false) && !operand.includes("\0")
           && (resolvePhysical ? rawBytes : pathBytes) <= (fs.pathLimits?.maxPathBytes ?? Infinity)
           && operand.split("/").filter(Boolean).length <= (fs.pathLimits?.maxPathComponents ?? Infinity)) {
           try {

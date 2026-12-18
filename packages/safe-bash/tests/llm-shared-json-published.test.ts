@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createLlmToolRegistry, serializeOpenAiChatRequest } from "../src/commands/llm/index.js";
+import { createLlmToolRegistry, serializeOpenAiChatRequest, type LlmRegisteredTool } from "../src/commands/llm/index.js";
 
 test("bundled LLM admits shared JSON controls without expanding every path", async () => {
   let scans = 0;
-  let schema: Record<string, unknown> = new Proxy({ type: "string" }, {
+  let schema: LlmRegisteredTool["inputSchema"] = new Proxy({ type: "string" }, {
     ownKeys(target) {
       scans++;
       return Reflect.ownKeys(target);

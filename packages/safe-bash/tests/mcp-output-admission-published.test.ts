@@ -31,10 +31,10 @@ test("bundled MCP preserves the owning memory refusal for tool and management ou
   const reason = new Error("owning output memory exhausted");
   for (const [command, args] of [[await echo(), ["echo"]], [createMcpCommand({ servers: [server] }), ["init"]]] as const) {
     let reservations = 0;
-    await assert.rejects(command.execute({ ...context(), args,
+    await assert.rejects(Promise.resolve(command.execute({ ...context(), args,
       memoryBudget: { reserve() { reservations++; throw reason; } },
       stdout: { async write() { assert.fail("output must be admitted first"); } }
-    }), error => error === reason);
+    })), error => error === reason);
     assert.equal(reservations, 1);
   }
 });

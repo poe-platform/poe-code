@@ -75,7 +75,7 @@ for (const mode of ["-L", "-P"]) {
         lookup: async (...args) => { const entry = await fs.lookup(...args); retained++; return entry; },
         forget: async (ino, count) => { retained -= count; await fs.forget(ino, count); },
         access: async (...args) => {
-          if (new TextDecoder().decode((await fs.getpath(args[0])).bytes()) === "/work/denied/job") throw new FsError("EACCES");
+          if (new TextDecoder().decode((await fs.getpath!(args[0])).bytes()) === "/work/denied/job") throw new FsError("EACCES");
           return fs.access(...args);
         },
       } });

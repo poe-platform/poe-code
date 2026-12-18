@@ -16,6 +16,7 @@ test("bundled cal preserves option semantics through direct execution and substi
     assert.equal(substitution.exitCode, 0);
     assert.equal(substitution.stderr, "");
     assert.equal(substitution.stdout, "");
+    assert.ok(substitution?.state?.variables);
     assert.equal(substitution.state?.variables.calendar, direct.stdout.slice(0, -1));
 
     const vertical = await shell.exec("cal -v -Y -c 2 9 2026");
@@ -36,6 +37,7 @@ test("bundled cal preserves option semantics through direct execution and substi
     assert.equal(conflictSubstitution.exitCode, 1);
     assert.equal(conflictSubstitution.stdout, "");
     assert.equal(conflictSubstitution.stderr, conflict.stderr);
+    assert.ok(conflictSubstitution?.state?.variables);
     assert.equal(conflictSubstitution.state?.variables.calendar, "");
   } finally {
     await shell.dispose();
@@ -52,6 +54,7 @@ test("bundled cal exposes Easter, highlighting and BSD conflicts through shell e
     const orthodox = await shell.exec('date=$(ncal -o 2026)', { onState() {} });
     assert.equal(orthodox.exitCode, 0);
     assert.equal(orthodox.stderr, "");
+    assert.ok(orthodox?.state?.variables);
     assert.equal(orthodox.state?.variables.date, "April 12 2026");
 
     const colored = await shell.exec("cal --color=always 2 9 2026");
@@ -61,6 +64,7 @@ test("bundled cal exposes Easter, highlighting and BSD conflicts through shell e
     const substitution = await shell.exec('calendar=$(cal --color=always 2 9 2026)', { onState() {} });
     assert.equal(substitution.exitCode, 0);
     assert.equal(substitution.stderr, "");
+    assert.ok(substitution?.state?.variables);
     assert.equal(substitution.state?.variables.calendar, colored.stdout.slice(0, -1));
 
     const conflict = await shell.exec("ncal -3 -A 2 -y 2026");
@@ -70,6 +74,7 @@ test("bundled cal exposes Easter, highlighting and BSD conflicts through shell e
     const failedSubstitution = await shell.exec('calendar=$(ncal -3 -A 2 -y 2026)', { onState() {} });
     assert.equal(failedSubstitution.exitCode, 1);
     assert.equal(failedSubstitution.stderr, conflict.stderr);
+    assert.ok(failedSubstitution?.state?.variables);
     assert.equal(failedSubstitution.state?.variables.calendar, "");
   } finally {
     await shell.dispose();
@@ -87,6 +92,7 @@ test("bundled cal honors a month count with a year in execution and substitution
     const substitution = await shell.exec('calendar=$(cal -n 2 2026)', { env, onState() {} });
     assert.equal(substitution.exitCode, 0);
     assert.equal(substitution.stderr, "");
+    assert.ok(substitution?.state?.variables);
     assert.equal(substitution.state?.variables.calendar, direct.stdout.slice(0, -1));
   } finally {
     await shell.dispose();
@@ -103,6 +109,7 @@ test("bundled cal centers even spans in execution and substitution", async () =>
     const substitution = await shell.exec('calendar=$(cal -S -n 2 1 2026)', { onState() {} });
     assert.equal(substitution.exitCode, 0);
     assert.equal(substitution.stderr, "");
+    assert.ok(substitution?.state?.variables);
     assert.equal(substitution.state?.variables.calendar, direct.stdout.slice(0, -1));
 
     const invalid = await shell.exec("cal -S -n 2 1 1");
@@ -112,6 +119,7 @@ test("bundled cal centers even spans in execution and substitution", async () =>
     const invalidSubstitution = await shell.exec('calendar=$(cal -S -n 2 1 1)', { onState() {} });
     assert.equal(invalidSubstitution.exitCode, 1);
     assert.equal(invalidSubstitution.stderr, invalid.stderr);
+    assert.ok(invalidSubstitution?.state?.variables);
     assert.equal(invalidSubstitution.state?.variables.calendar, "");
   } finally {
     await shell.dispose();

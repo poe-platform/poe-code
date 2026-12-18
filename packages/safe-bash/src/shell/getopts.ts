@@ -253,7 +253,7 @@ export async function scanGetopts(state: GetoptsState, optstring: ShellValue, in
     if (!owned) return byteText(args[argument]!);
     if (owned.token?.argument === argument) return owned.token.text;
     owned.token?.reservation?.release();
-    owned.token = undefined;
+    delete owned.token;
     const value = args[argument]!;
     const reservation = owned.allocation?.reserve(shellValueByteLength(value) * 3 + 64, 1);
     try {

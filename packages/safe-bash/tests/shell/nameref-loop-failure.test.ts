@@ -6,7 +6,7 @@ import { setup } from "./helpers.js";
 // GNU Bash 5.2.21, LC_ALL=C: a failed loop binding returns status 1.
 for (const limits of [undefined, { maxExpansionBytes: 1024 * 1024 }]) {
   test(`invalid nameref loop target allows script recovery, bounded=${!!limits}`, async context => {
-    const { shell, commands } = setup({ limits });
+    const { shell, commands } = setup(limits === undefined ? {} : { limits });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) commands.register(command);
     const result = await shell.exec('declare -n r=x; x=initial; for r in valid bad-name; do echo ran; done; echo "recovered $?"');
@@ -22,7 +22,7 @@ for (const limits of [undefined, { maxExpansionBytes: 1024 * 1024 }]) {
     ["final loop status", "", "", "ran\n", 1],
   ] as const) {
     test(`invalid nameref loop target: ${label}, bounded=${!!limits}`, async context => {
-      const { shell } = setup({ limits });
+      const { shell } = setup(limits === undefined ? {} : { limits });
       context.after(() => shell.dispose());
       const result = await shell.exec(`${prefix}declare -n r=x; x=initial; for r in valid bad-name later; do r=changed; say ran; done${recovery}`);
       assert.equal(result.stdout, stdout);

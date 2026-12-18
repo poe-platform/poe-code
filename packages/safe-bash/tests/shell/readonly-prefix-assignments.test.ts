@@ -23,6 +23,7 @@ for (const [mode, command, stdout, exitCode] of [
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], [
       stdout, "shell: line 1: x: readonly variable\n", exitCode,
     ]);
+    assert.ok(result?.state?.variables);
     assert.equal(result.state?.variables.x, "1");
   });
 }
@@ -40,6 +41,7 @@ test("POSIX readonly prefixes stop before redirections and registered command di
   assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["", "shell: line 1: x: readonly variable\n", 1]);
   assert.equal(dispatched, false);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "retained");
+  assert.ok(result?.state?.variables);
   assert.equal(result.state?.variables.x, "1");
   assert.equal(result.state?.variables.y, undefined);
 });

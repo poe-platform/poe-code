@@ -16,6 +16,7 @@ test("bundled ncal centers --span and preserves Monday in execution and substitu
     const substitution = await shell.exec('calendar=$(ncal -M --span -n 3 9 2026)', { onState() {} });
     assert.equal(substitution.exitCode, 0);
     assert.equal(substitution.stderr, "");
+    assert.ok(substitution?.state?.variables);
     assert.equal(substitution.state?.variables.calendar, direct.stdout.slice(0, -1));
   } finally {
     await shell.dispose();

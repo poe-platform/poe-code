@@ -16,7 +16,7 @@ test('bundled Git preserves the owning budget reason before filesystem work', as
     stdout: { async write() { assert.fail('expired execution wrote stdout'); } },
     stderr: { async write() { assert.fail('expired execution wrote stderr'); } },
   } as CommandContext;
-  await assert.rejects(createGitCommand().execute(context), error => error === expired);
+  await assert.rejects(Promise.resolve(createGitCommand().execute(context)), error => error === expired);
   assert.equal(lookup.mock.callCount(), 0);
 });
 
@@ -43,7 +43,7 @@ test('bundled Git consults its owner inside WASM execution and recovers after re
     stdout: { async write() { assert.fail('expired engine published stdout'); } },
     stderr: { async write() { assert.fail('expired engine published stderr'); } },
   } as CommandContext;
-  await assert.rejects(command.execute(context), error => error === expired);
+  await assert.rejects(Promise.resolve(command.execute(context)), error => error === expired);
   assert.equal(checks, 2);
   assert.equal(retained, 0);
   let stdout = '';

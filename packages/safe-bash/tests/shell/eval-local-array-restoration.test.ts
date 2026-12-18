@@ -24,6 +24,7 @@ for (const declaration of ["-a target=(one two)", "-A target=([key]=one)"]) {
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], [
       "inside:staging.state\noutside:batch.state\n", "", 0,
     ]);
+    assert.ok(result?.state?.variables);
     assert.equal(result.state?.variables.target, "batch.state");
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/batch.state")), "updated\n");
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/staging.state")), "pending\n");

@@ -15,12 +15,12 @@ test("bundled date rejects an incomplete oversized line before pulling its suffi
       }
     } finally { closed = true; }
   };
-  await assert.rejects(createDateCommand({ limits: { maxArgumentBytes: 8 } }).execute({
+  await assert.rejects(Promise.resolve(createDateCommand({ limits: { maxArgumentBytes: 8 } }).execute({
     command: "date", args: values.args, argumentValues: values, cwd: "/", env: {},
     fs: createMemoryFuseFileSystem(), stdin: source(), signal: new AbortController().signal,
     stdout: { async write() { assert.fail("output before line admission"); } },
     stderr: { async write() { assert.fail("diagnostic before line admission"); } },
-  }), { code: "EFBIG" });
+  })), { code: "EFBIG" });
   assert.equal(pulls, 2);
   assert.equal(closed, true);
 });

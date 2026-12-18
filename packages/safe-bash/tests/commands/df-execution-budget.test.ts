@@ -12,12 +12,12 @@ test("bundled df preserves the owning execution-budget refusal before configured
   const command = createDfCommand({ mounts: [
     { source: "root", target: "/", fstype: "vfs", totalBytes: 8192, totalInodes: 10 },
   ] });
-  await assert.rejects(command.execute({
+  await assert.rejects(Promise.resolve(command.execute({
     command: "df", args: [], fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() { assert.fail("budget refusal must precede stdout"); } },
     stderr: { async write() { assert.fail("budget refusal must not become a diagnostic"); } },
     checkBudget() { checks++; throw reason; },
-  }), error => error === reason);
+  })), error => error === reason);
   assert.equal(checks, 1);
 });

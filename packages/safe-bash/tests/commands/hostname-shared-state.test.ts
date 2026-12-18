@@ -43,6 +43,7 @@ test("published hostname reads session identity before an oversized stale file",
     const substitution = await shell.exec('name=$(hostname)', { onState() {} });
     assert.equal(substitution.exitCode, 0);
     assert.equal(substitution.stderr, "");
+    assert.ok(substitution?.state?.variables);
     assert.equal(substitution.state?.variables.name, "new");
     assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/etc/hostname")), "stale-too-long\n");
   } finally {

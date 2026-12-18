@@ -17,6 +17,7 @@ test("bundled cal renders selected weeks and rejects invalid weeks in substituti
     assert.equal(substitution.exitCode, 0);
     assert.equal(substitution.stderr, "");
     assert.equal(substitution.stdout, "");
+    assert.ok(substitution?.state?.variables);
     assert.equal(substitution.state?.variables.calendar, direct.stdout.slice(0, -1));
 
     const invalid = await shell.exec("cal --week=99 2021");
@@ -27,6 +28,7 @@ test("bundled cal renders selected weeks and rejects invalid weeks in substituti
     assert.equal(failed.exitCode, 1);
     assert.equal(failed.stderr, invalid.stderr);
     assert.equal(failed.stdout, "");
+    assert.ok(failed?.state?.variables);
     assert.equal(failed.state?.variables.calendar, "");
   } finally {
     await shell.dispose();

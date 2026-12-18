@@ -3,7 +3,7 @@ import test from "node:test";
 import { createRemoteMcpCommands } from "safe-bash-command-mcp";
 import type { CommandContext } from "safe-bash-contracts";
 
-const server = { name: "tools", url: "https://example.test/mcp", protocolVersion: "2025-03-26", tools: [
+const server = { name: "tools", url: "https://example.test/mcp", protocolVersion: "2025-03-26" as const, tools: [
   { name: "echo", inputSchema: { type: "object" as const } }
 ] };
 
@@ -13,7 +13,7 @@ test("bundled MCP admits stdin memory before parsing or making a request", async
   const [command] = await createRemoteMcpCommands([server], {
     fetch: async () => { requests++; throw new Error("unexpected request"); }
   });
-  await assert.rejects(command!.execute({
+  await assert.rejects(Promise.resolve(command!.execute({
     command: "tools", args: ["echo", "--raw", "-"], cwd: "/", env: {}, fs: {} as CommandContext["fs"],
     signal: new AbortController().signal,
     stdin: (async function* () {
@@ -23,7 +23,7 @@ test("bundled MCP admits stdin memory before parsing or making a request", async
     memoryBudget: { reserve() { throw reason; } },
     stdout: { async write() { assert.fail("unexpected stdout"); } },
     stderr: { async write() { assert.fail("unexpected stderr"); } }
-  }), error => error === reason);
+  })), error => error === reason);
   assert.equal(requests, 0);
   assert.equal(closed, true);
 });
@@ -41,7 +41,7 @@ test("bundled MCP retains admitted arguments through the request and releases th
         assert.ok(live > 0 && live <= 4096);
       }
       return Response.json({ jsonrpc: "2.0", id: request.id, result: request.method === "initialize"
-        ? { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "test", version: "1" } }
+        ? { protocolVersion: "2025-03-26" as const, capabilities: { tools: {} }, serverInfo: { name: "test", version: "1" } }
         : { content: [] } });
     }
   });

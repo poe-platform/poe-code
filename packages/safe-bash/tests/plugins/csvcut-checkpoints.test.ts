@@ -18,7 +18,7 @@ test('published csvcut preserves the shell runtime checkpoint and retires denied
     stdout: { async write() { writes++; } },
     stderr: { async write() { writes++; } }
   } as unknown as CommandContext;
-  await assert.rejects(csvcutCommand.execute(context), error => error === denied);
+  await assert.rejects(Promise.resolve(csvcutCommand.execute(context)), error => error === denied);
   assert.equal(calls, 1);
   assert.equal(retired, 1);
   assert.equal(writes, 0);

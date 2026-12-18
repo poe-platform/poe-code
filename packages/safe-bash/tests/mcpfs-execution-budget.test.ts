@@ -12,13 +12,13 @@ test("published mcpfs rejects an exhausted owning CPU budget before contacting a
   const args = createCommandArguments(["/a/tools/echo", '{"value":"x"}']);
   const reason = new Error("owning CPU budget exhausted");
   try {
-    await assert.rejects(createMcpfsCommand().execute({
+    await assert.rejects(Promise.resolve(createMcpfsCommand().execute({
       command: "mcpfs", args: args.args, argumentValues: args, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() { assert.fail("unexpected stdout"); } },
       stderr: { async write() { assert.fail("unexpected stderr"); } },
       checkBudget() { throw reason; }
-    }), error => error === reason);
+    })), error => error === reason);
     assert.equal(calls, 0);
   } finally { await fs.destroy(); }
 });

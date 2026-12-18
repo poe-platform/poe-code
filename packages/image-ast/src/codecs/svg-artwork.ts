@@ -1,0 +1,47 @@
+import { rasterizeSvg } from "safe-bash-svg-engine/rasterizer";
+import type { ImageMetadata } from "../ast.js";
+import type { SvgPixel } from "./svg-renderer.js";
+
+/** A streaming probe: large paths and text stay on the caller-backed renderer. */
+export class SvgArtworkProbe {
+  private tag = "";
+  private inTag = false;
+  private tail = "";
+  private root = false;
+  private artwork = false;
+
+  write(text: string): boolean {
+    if (this.artwork) return true;
+    for (const character of text) {
+      this.tail = (this.tail + character).slice(-4);
+      if (this.tail === "url(") return this.artwork = true;
+      if (character === "<") { this.inTag = true; this.tag = ""; continue; }
+      if (!this.inTag) continue;
+      if (character === ":") return this.artwork = true;
+      if (character === ">" || character === "/" || !character.trim()) {
+        if (["defs", "symbol", "use", "style", "linearGradient", "radialGradient", "pattern", "mask", "clipPath", "filter", "image", "foreignObject", "script"].includes(this.tag)) return this.artwork = true;
+        if (this.tag === "svg") { if (this.root) return this.artwork = true; this.root = true; }
+        this.inTag = false;
+      } else {
+        // Retain only enough to identify supported tags, even in very long names.
+        if (this.tag.length <= "radialGradient".length) this.tag += character;
+      }
+    }
+    return false;
+  }
+}
+
+export function* svgArtworkPixels(text: string, metadata: ImageMetadata): Generator<SvgPixel | undefined> {
+  // SVG without a namespace is accepted by the image API as well as ImageMagick.
+  const root = /<svg\b[^>]*>/i.exec(text);
+  if (root && !/\sxmlns\s*=/.test(root[0])) text = text.slice(0, root.index + 4) + ' xmlns="http://www.w3.org/2000/svg"' + text.slice(root.index + 4);
+  const image = rasterizeSvg(text, metadata.density / 72);
+  if (image.width !== metadata.width || image.height !== metadata.height) throw new RangeError("SVG raster dimensions do not match metadata");
+  for (let y = 0; y < image.height; y++) {
+    yield undefined;
+    for (let x = 0; x < image.width; x++) {
+      const at = (y * image.width + x) * 4;
+      yield [x, y, image.data[at]!, image.data[at + 1]!, image.data[at + 2]!, image.data[at + 3]!];
+    }
+  }
+}

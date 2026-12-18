@@ -67,7 +67,8 @@
     "miniflare": "4.20260708.1",
     "sharp": "0.34.5",
     "esbuild": "0.28.1",
-    "acorn": "https://registry.npmjs.org/acorn/-/acorn-8.17.0.tgz"
+    "acorn": "https://registry.npmjs.org/acorn/-/acorn-8.17.0.tgz",
+    "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.48"
   },
   "poeCode": {
     "safeLibraryExports": {

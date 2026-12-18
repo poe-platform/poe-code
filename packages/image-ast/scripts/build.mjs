@@ -4,7 +4,7 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 const options = {
   entryPoints: ["src/index.ts"], bundle: true, minifySyntax: true,
   platform: "browser", conditions: ["workerd"], format: "esm", target: "es2022",
-  external: ["safe-bash-checksum-engine/*", "safe-bash-byte-codec-engine",
+  external: ["safe-bash-svg-engine/rasterizer", "safe-bash-checksum-engine/*", "safe-bash-byte-codec-engine",
     "safe-bash-compression-engine/*", "@poe-code/pdf-ast", "@poe-code/safe-fs", "@poe-code/safe-fs/*"]
 };
 await build({ ...options, outfile: "dist/index.js" });

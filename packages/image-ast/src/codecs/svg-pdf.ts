@@ -1,3 +1,4 @@
+import { SvgArtworkProbe, svgArtworkPixels } from "./svg-artwork.js";
 import { pdfImageDimensions } from "./pdf-geometry.js";
 import { compositePdfBackground } from "./pdf-background.js";
 import { embedPdfImage } from "./pdf-pixels.js";
@@ -47,7 +48,7 @@ export function isSvgBytes(bytes: Uint8Array): boolean {
   const head = new TextDecoder("utf-8", { fatal: false })
     .decode(bytes.subarray(0, Math.min(bytes.length, 512)))
     .trimStart();
-  return head.startsWith("<svg") || (head.startsWith("<?xml") && head.includes("<svg"));
+  return head.startsWith("<svg") || /<(?:[\w.-]+:)?svg(?:\s|\/?>)/.test(head);
 }
 
 export function readPdfMetadata(
@@ -143,7 +144,7 @@ export function readSvgMetadata(
   options?: { readonly density?: number }
 ): ImageMetadata {
   const text = new TextDecoder().decode(bytes);
-  const svgTagMatch = /<svg\b[^>]*>/i.exec(text);
+  const svgTagMatch = /<(?:[\w.-]+:)?svg\b[^>]*>/i.exec(text);
   const svgTag = svgTagMatch?.[0] ?? "";
   const viewBoxRaw = getAttr(svgTag, "viewBox");
   let baseW = 300;
@@ -207,7 +208,8 @@ export function* svgRasterSteps(
 ): Generator<SvgPixel | undefined, void, unknown> {
   const { width, height, density } = meta;
   const text = new TextDecoder().decode(bytes);
-  const svgTagMatch = /<svg\b[^>]*>/i.exec(text);
+  if (new SvgArtworkProbe().write(text)) { yield* svgArtworkPixels(text, meta); return; }
+  const svgTagMatch = /<(?:[\w.-]+:)?svg\b[^>]*>/i.exec(text);
   const svgTag = svgTagMatch?.[0] ?? "";
   const viewBoxRaw = getAttr(svgTag, "viewBox");
   let vbMinX = 0;

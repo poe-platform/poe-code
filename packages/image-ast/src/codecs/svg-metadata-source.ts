@@ -11,7 +11,13 @@ const word=(byte:number|undefined)=>byte!==undefined&&(byte>=48&&byte<=57||byte>
 export async function svgHeaderStart(reader:SourceBytes,size:number):Promise<number|undefined>{
  for(let position=0;position<size;position++){
   if(await reader.at(position)!==60)continue;
-  if((((await reader.at(position+1))??0)|32)!==115||(((await reader.at(position+2))??0)|32)!==118||(((await reader.at(position+3))??0)|32)!==103||word(await reader.at(position+4)))continue;
+  let name=position+1;
+  for(let end=name;end<size;end++){
+   const byte=await reader.at(end);
+   if(byte===58)name=end+1;
+   else if(!word(byte)&&byte!==45&&byte!==46)break;
+  }
+  if((((await reader.at(name))??0)|32)!==115||(((await reader.at(name+1))??0)|32)!==118||(((await reader.at(name+2))??0)|32)!==103||word(await reader.at(name+3)))continue;
   return position;
  }
  return undefined;

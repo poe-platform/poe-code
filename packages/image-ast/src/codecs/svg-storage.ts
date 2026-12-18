@@ -1,3 +1,5 @@
+import { SvgArtworkProbe, svgArtworkPixels } from "./svg-artwork.js";
+import { svgText } from "./svg-metadata-source.js";
 import {readSvgMetadataFromSource} from "./svg-metadata-source.js";
 import {svgSourcePixels} from "./svg-source-raster.js";
 import type {SvgPixel} from "./svg-renderer.js";
@@ -18,6 +20,13 @@ export async function decodeSvgToStorage(bytes:Uint8Array,storage:ImageByteStora
 
 export async function decodeSvgSourceToStorage(source:ImageByteSource,storage:ImageByteStorage,signal:AbortSignal,options?:SharpInputOptions):Promise<StoredRgbaImage>{
  const metadata=await readSvgMetadataFromSource(source,signal,options);
+ checkLimitInputPixels(metadata.width,metadata.height,options);
+ const probe=new SvgArtworkProbe();
+ for await(const chunk of svgText(source,[0,source.size],signal)) {
+  if(!probe.write(chunk))continue;
+  let text="";for await(const part of svgText(source,[0,source.size],signal))text+=part;
+  return storeSvgPixels(metadata,svgArtworkPixels(text,metadata),storage,signal,options);
+ }
  return storeSvgPixels(metadata,svgSourcePixels(source,storage,signal,metadata),storage,signal,options);
 }
 

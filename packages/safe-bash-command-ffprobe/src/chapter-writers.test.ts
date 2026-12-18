@@ -62,7 +62,7 @@ it("shares chapter rendering with the synchronous command and flat writer option
     .toBe(outputs.flat.replaceAll("chapters.", "").replaceAll("chapter.0.", "chapter_0_").replaceAll("chapter.1.", "chapter_1_").replaceAll("tags.title", "tags_title"));
 });
 
-for (const printFormat of ["csv", "compact", "flat"]) {
+for (const printFormat of ["csv", "compact", "flat", "default", "ini", "xml"]) {
   for (const mode of ["limit", "cancel"]) {
     it(`retires lazy ${printFormat} chapters before publication on ${mode}`, async () => {
       const controller = new AbortController();
@@ -76,7 +76,7 @@ for (const printFormat of ["csv", "compact", "flat"]) {
           }
         } finally { retired = true; }
       }
-      const budget = new MediaBudgetTracker({ maxOutputBytes: 8 });
+      const budget = new MediaBudgetTracker({ maxOutputBytes: printFormat === "xml" ? 100 : printFormat === "ini" ? 48 : 8 });
       const parts = formatFfprobeSourceChunks({ streams: [], chapters: rows() }, {
         printFormat, showChapters: true, showFormat: false, showStreams: false,
         showPackets: false, showFrames: false, showPrograms: false

@@ -905,8 +905,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   if (fmt === "xml" && includeChapters) yield "    <chapters>\n";
   let chapterIndex = 0;
   if (includeChapters) yield { rows: probe.chapters, *render(row) {
-    const chapter = row as MediaProbeResult["chapters"][number];
-    yield* render({ id: chapter.id, time_base: chapter.time_base, start: chapter.start, start_time: chapter.start_time, end: chapter.end, end_time: chapter.end_time, tags: chapter.tags }, "chapter", chapterIndex++);
+    yield* render(filterObject(row as Record<string, unknown>, "chapter", "chapter_tags"), "chapter", chapterIndex++);
   } };
   if (fmt === "xml" && includeChapters) yield "    </chapters>\n";
   if (finalFormat) yield* render(finalFormat, "format");

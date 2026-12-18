@@ -2725,56 +2725,26 @@ pub fn execute_git_cli_with_input(
             }
         }
         "hash-object" => {
-            let mut object_type = "blob";
-            let mut write_flag = false;
-            let mut use_stdin = false;
-            let mut file = None;
-            let mut args = sub_args.iter().copied();
-            while let Some(arg) = args.next() {
-                match arg {
-                    "-w" => write_flag = true,
-                    "--stdin" => use_stdin = true,
-                    "-t" => {
-                        let Some(value) = args.next() else {
-                            return CliResult::err(129, "error: -t requires an object type\n");
-                        };
-                        object_type = value;
-                    }
-                    "--" => { file = args.next(); break; }
-                    value if value.starts_with("-t") => object_type = &value[2..],
-                    value if value.starts_with('-') => {
-                        return CliResult::err(129, format!("error: unknown option '{value}'\n"));
-                    }
-                    value => file = Some(value),
-                }
-            }
-            let owned;
-            let bytes = if use_stdin {
-                stdin
+            let write_flag = sub_args.contains(&"-w");
+            let bytes = if sub_args.contains(&"--stdin") {
+                stdin.to_vec()
             } else {
-                let Some(file_arg) = file else {
+                let Some(&file_arg) = sub_args.iter().find(|a| !a.starts_with('-')) else {
                     return CliResult::err(128, "fatal: missing file\n");
                 };
-                let path = absolute_path(&effective_cwd, file_arg);
-                if fs.stat(&path).is_ok_and(|stat| stat.size > crate::models::git_pack_index::MAX_OBJECT_BYTES as u64) {
-                    return CliResult::err(128, "fatal: object exceeds size limit\n");
-                }
-                let Some(bytes) = fs.read(&path) else {
+                let Some(bytes) = fs.read(&absolute_path(&effective_cwd, file_arg)) else {
                     return CliResult::err(128, format!("fatal: Cannot open '{file_arg}'\n"));
                 };
-                owned = bytes;
-                &owned
+                bytes
             };
-            let result = if write_flag {
-                crate::models::GitObject::validate(object_type, bytes).and_then(|()| {
-                    crate::storage::_write_object(fs, &gitdir, object_type, bytes, "content", None, false)
-                })
+            if write_flag {
+                match write_blob(fs, &gitdir, &bytes) {
+                    Ok(oid) => CliResult::ok(format!("{oid}\n")),
+                    Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
+                }
             } else {
-                crate::commands::plumbing::hash_object(object_type, bytes)
-            };
-            match result {
-                Ok(oid) => CliResult::ok(format!("{oid}\n")),
-                Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
+                let res = crate::commands::plumbing::hash_blob(&bytes);
+                CliResult::ok(format!("{}\n", res.oid))
             }
         }
         "ls-files" => {
@@ -3084,29 +3054,20 @@ pub fn execute_git_cli_with_input(
             let Some(&ref_name) = positionals.first() else {
                 return CliResult::err(128, "fatal: missing ref\n");
             };
-            let new_oid = if delete {
-                None
+            if delete {
+                match crate::delete_ref(fs, &gitdir, ref_name) {
+                    Ok(()) => CliResult::ok(""),
+                    Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
+                }
             } else if let Some(&new_val) = positionals.get(1) {
-                match crate::cli_history::resolve(fs, &gitdir, new_val) {
-                    Ok(oid) => Some(oid),
-                    Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                match crate::cli_history::resolve(fs, &gitdir, new_val)
+                    .and_then(|oid| crate::write_ref(fs, &gitdir, ref_name, &oid, true, false))
+                {
+                    Ok(()) => CliResult::ok(""),
+                    Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
                 }
             } else {
-                return CliResult::err(128, "fatal: missing new value\n");
-            };
-            let expected_old = match positionals.get(if delete { 1 } else { 2 }) {
-                Some(&"") => Some("0".repeat(40)),
-                Some(&old) => match crate::cli_history::resolve(fs, &gitdir, old) {
-                    Ok(oid) => Some(oid),
-                    Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
-                },
-                None => None,
-            };
-            match crate::GitRefManager::update_ref(
-                fs, &gitdir, ref_name, new_oid.as_deref(), expected_old.as_deref(),
-            ) {
-                Ok(()) => CliResult::ok(""),
-                Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
+                CliResult::err(128, "fatal: missing new value\n")
             }
         }
         "rev-list" => {

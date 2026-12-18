@@ -3,7 +3,7 @@ import {
   commandRuntimeIdentity,
   isFsError,
   pathOf,
-  writeText,
+  writeBytes,
   type CommandContext,
   type CommandDefinition,
   type CommandResult,
@@ -163,7 +163,7 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
             const code = arg.codePointAt(i)!;
             argBytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
             if (argBytes > limits.maxArgumentBytes) {
-              await writeText(context.stderr, "getconf: argument budget exceeded\n");
+              await writeBytes(context.stderr, new TextEncoder().encode("getconf: argument budget exceeded\n"), context.signal);
               return { exitCode: 1 };
             }
             if (code >= 0x10000) i++;
@@ -182,11 +182,11 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
           continue;
         }
         if (!endOfOptions && arg === "--help") {
-          await writeText(context.stdout, HELP_TEXT);
+          await writeBytes(context.stdout, new TextEncoder().encode(HELP_TEXT), context.signal);
           return { exitCode: 0 };
         }
         if (!endOfOptions && arg === "--version") {
-          await writeText(context.stdout, VERSION_TEXT);
+          await writeBytes(context.stdout, new TextEncoder().encode(VERSION_TEXT), context.signal);
           return { exitCode: 0 };
         }
         if (!endOfOptions && arg === "-a") {
@@ -196,23 +196,23 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
         if (!endOfOptions && arg.startsWith("-v")) {
           const spec = arg.length > 2 ? arg.slice(2) : context.args[++i];
           if (spec === undefined) {
-            await writeText(context.stderr, "getconf: option requires an argument -- 'v'\n");
+            await writeBytes(context.stderr, new TextEncoder().encode("getconf: option requires an argument -- 'v'\n"), context.signal);
             return { exitCode: 1 };
           }
           const prefix = ["POSIX_V7_", "POSIX_V6_", "XBS5_"].find(value => spec.startsWith(value));
           const model = prefix === undefined ? "" : spec.slice(prefix.length);
           if (!["LP64_OFF64", "ILP32_OFF32", "ILP32_OFFBIG", "LPBIG_OFFBIG"].includes(model)) {
-            await writeText(context.stderr, `getconf: unknown specification "${spec}"\n`);
+            await writeBytes(context.stderr, new TextEncoder().encode(`getconf: unknown specification "${spec}"\n`), context.signal);
             return { exitCode: 2 };
           }
           if (model !== "LP64_OFF64") {
-            await writeText(context.stderr, `getconf: unsupported specification "${spec}"\n`);
+            await writeBytes(context.stderr, new TextEncoder().encode(`getconf: unsupported specification "${spec}"\n`), context.signal);
             return { exitCode: 2 };
           }
           continue;
         }
         if (!endOfOptions && arg.startsWith("-")) {
-          await writeText(context.stderr, `getconf: invalid option -- '${arg[1] ?? ""}'\n`);
+          await writeBytes(context.stderr, new TextEncoder().encode(`getconf: invalid option -- '${arg[1] ?? ""}'\n`), context.signal);
           return { exitCode: 1 };
         }
         operands.push(arg);
@@ -221,11 +221,11 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
       const table = buildConfigTable(options);
 
       if (allMode && operands.length > 1) {
-        await writeText(context.stderr, "getconf: too many arguments\n");
+        await writeBytes(context.stderr, new TextEncoder().encode("getconf: too many arguments\n"), context.signal);
         return { exitCode: 1 };
       }
       if (!allMode && (operands.length === 0 || operands.length > 2)) {
-        await writeText(context.stderr, HELP_TEXT);
+        await writeBytes(context.stderr, new TextEncoder().encode(HELP_TEXT), context.signal);
         return { exitCode: 1 };
       }
 
@@ -240,18 +240,18 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
       const value = Object.hasOwn(table, varName) ? table[varName]
         : Object.hasOwn(table, normalized) ? table[normalized] : undefined;
       if (!allMode && value === undefined) {
-        await writeText(context.stderr, `getconf: Unrecognized variable \`${varName}'\n`);
+        await writeBytes(context.stderr, new TextEncoder().encode(`getconf: Unrecognized variable \`${varName}'\n`), context.signal);
         return { exitCode: 2 };
       }
 
       if (!allMode) {
         if (pathArg !== undefined && !isPathVariable) {
-          await writeText(context.stderr, `getconf: ${varName} does not accept a pathname\n`);
+          await writeBytes(context.stderr, new TextEncoder().encode(`getconf: ${varName} does not accept a pathname\n`), context.signal);
           return { exitCode: 1 };
         }
         if (pathArg === undefined && isPathVariable && normalized !== "NAME_MAX" && normalized !== "PATH_MAX" && normalized !== "PIPE_BUF") {
           // NAME_MAX, PATH_MAX, and PIPE_BUF retain optional pathnames for convenience.
-          await writeText(context.stderr, `getconf: ${varName} requires a pathname\n`);
+          await writeBytes(context.stderr, new TextEncoder().encode(`getconf: ${varName} requires a pathname\n`), context.signal);
           return { exitCode: 1 };
         }
       }
@@ -268,18 +268,18 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
             EACCES: "Permission denied", EPERM: "Operation not permitted", EIO: "Input/output error",
             ELOOP: "Too many levels of symbolic links", ENAMETOOLONG: "File name too long",
           };
-          await writeText(context.stderr, `getconf: pathconf: ${pathArg}: ${descriptions[error.code] ?? error.message}\n`);
+          await writeBytes(context.stderr, new TextEncoder().encode(`getconf: pathconf: ${pathArg}: ${descriptions[error.code] ?? error.message}\n`), context.signal);
           return { exitCode: 3 };
         }
       }
 
       if (allMode) {
         const lines = Object.entries(table).map(([k, v]) => `${k.padEnd(35, " ")}${v}`);
-        await writeText(context.stdout, `${lines.join("\n")}\n`);
+        await writeBytes(context.stdout, new TextEncoder().encode(`${lines.join("\n")}\n`), context.signal);
         return { exitCode: 0 };
       }
 
-      await writeText(context.stdout, `${value}\n`);
+      await writeBytes(context.stdout, new TextEncoder().encode(`${value}\n`), context.signal);
       return { exitCode: 0 };
     },
   };

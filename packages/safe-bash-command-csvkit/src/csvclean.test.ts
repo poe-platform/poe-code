@@ -73,3 +73,17 @@ test("csvclean rejects overridden shared options and historical output mode", as
     });
   }
 });
+
+for (const omit of [false, true]) test(`csvclean CLI and SDK preserve overlapping short-row joins (omit=${omit})`, async () => {
+  const input = "a,b,c,d\ndrop,old,value\nkeep,tail,last\nright,end\n";
+  const expected = { status: 0, stdout: "a,b,c,d\n" + (omit ? "" : "drop,old,value\nkeep,tail,last\n") + "keep,tail,last|right,end\n", stderr: "" };
+  assert.deepEqual(await invoke(input, ["--join-short-rows", "--separator", "|", ...(omit ? ["--omit-error-rows"] : [])]), expected);
+  assert.deepEqual(await invoke(input, [], { join_short_rows: true, separator: "|", omit_error_rows: omit }), expected);
+});
+
+test("csvclean CLI and SDK retain unresolved length errors when omitting short rows", async () => {
+  const input = "a,b\nx\ny\n";
+  const expected = { status: 1, stdout: "a,b\n", stderr: 'line_number,msg,a,b\n1,"Expected 2 columns, found 1 columns",x\n2,"Expected 2 columns, found 1 columns",y\n' };
+  assert.deepEqual(await invoke(input, ["--join-short-rows", "--length-mismatch", "--omit-error-rows"]), expected);
+  assert.deepEqual(await invoke(input, [], { join_short_rows: true, length_mismatch: true, omit_error_rows: true }), expected);
+});

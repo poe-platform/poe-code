@@ -473,7 +473,48 @@ function normalizedHeader(value: CsvCell): string {
   return words.join(" ");
 }
 
-interface RowError { line: number; row: CsvCell[]; message: string }
+interface RowError { line: number; row: readonly CsvCell[]; message: string }
+
+async function joinedRow(runtime: Runtime, rows: RowError[], start: number, width: number): Promise<CsvCell[]> {
+  const separator = String(runtime.options.separator);
+  const count = rows.length - start;
+  // Reserve both arrays, conversions, and the complete string payload before copying.
+  let bytes = 64 + (width + count) * 16 + (count - 1) * separator.length * 2;
+  for (let index = start; index < rows.length; index++) {
+    for (const cell of rows[index]!.row) {
+      runtime.step();
+      bytes += typeof cell === "string" ? cell.length * 2 : 128;
+    }
+  }
+  runtime.retain(bytes);
+  runtime.step();
+  const merged: CsvCell[] = [];
+  const parts: string[] = [];
+  for (let index = start; index < rows.length; index++) {
+    const cells = rows[index]!.row;
+    if (index > start) {
+      const right = cells.length ? cells[0]! : "";
+      runtime.step(separator.length + (typeof right === "string" ? right.length : 64));
+      await runtime.checkpoint();
+      parts.push(right === null ? "None" : pythonValueText(inputWriteCell(right)));
+      if (cells.length > 1 || index === rows.length - 1) {
+        merged[merged.length - 1] = parts.join(separator);
+        parts.length = 0;
+      }
+    }
+    for (let column = index === start ? 0 : 1; column < cells.length; column++) {
+      runtime.step();
+      merged.push(cells[column]!);
+    }
+    if ((index === start || cells.length > 1) && index < rows.length - 1) {
+      const left = cells.at(-1) as string;
+      runtime.step(left.length);
+      parts.push(left);
+    }
+    await runtime.checkpoint();
+  }
+  return merged;
+}
 
 async function clean(runtime: Runtime): Promise<number> {
   const o = runtime.options;
@@ -485,6 +526,9 @@ async function clean(runtime: Runtime): Promise<number> {
   const checkEmpty = Boolean(o.empty_columns || o.enable_all_checks);
   const errors: RowError[] = [];
   let joinable: RowError[] = [];
+  let joinStart = 0;
+  let joinWidth = 0;
+  let joinTail: CsvCell | undefined;
   let headers: string[] | undefined;
   let empties: number[] = [];
   let count = 0;
@@ -496,41 +540,52 @@ async function clean(runtime: Runtime): Promise<number> {
       continue;
     }
     count++;
-    let row: CsvCell[] = [...record.cells];
+    let row: readonly CsvCell[] = record.cells;
     const error: RowError = { line: record.line - 1, row, message: `Expected ${headers.length} columns, found ${row.length} columns` };
     let retained = false;
-    if (o.fill_short_rows) while (row.length < headers.length) { runtime.step(); row.push(o.fillvalue as string | null); }
-    else if (o.join_short_rows) {
-      if (row.length >= headers.length) joinable = [];
-      else {
+    if (o.fill_short_rows) {
+      const filled = [...row];
+      while (filled.length < headers.length) { runtime.step(); filled.push(o.fillvalue as string | null); }
+      row = error.row = filled;
+    } else if (o.join_short_rows) {
+      if (row.length >= headers.length) {
+        joinable = [];
+        joinStart = 0;
+        joinWidth = 0;
+      } else {
+        runtime.step(row.length + 1);
         runtime.retain(64 + row.reduce<number>((size, cell) => size + (typeof cell === "string" ? cell.length : 0) * 2 + 16, 0));
         retained = true;
+        if (joinable.length > joinStart) {
+          if (joinTail === undefined) throw new CsvkitDiagnostic("IndexError: list index out of range");
+          if (typeof joinTail !== "string") throw new CsvkitDiagnostic(`TypeError: unsupported operand type(s) for +=: '${joinTail === null ? "NoneType" : "float"}' and 'str'`);
+          joinWidth += Math.max(0, row.length - 1);
+          // A one-cell or empty continuation leaves a string at the boundary.
+          joinTail = row.length > 1 ? row.at(-1) : "";
+        } else {
+          joinWidth = row.length;
+          joinTail = row.at(-1);
+        }
         joinable.push(error);
-        if (joinable.length > 1) {
-          while (joinable.length) {
-            const merged = [...joinable[0]!.row];
-            for (const next of joinable.slice(1)) {
-              runtime.step();
-              if (merged.length === 0) throw new CsvkitDiagnostic("IndexError: list index out of range");
-              const left = merged.at(-1)!;
-              if (typeof left !== "string") throw new CsvkitDiagnostic(`TypeError: unsupported operand type(s) for +=: '${left === null ? "NoneType" : "float"}' and 'str'`);
-              const right = next.row.length ? next.row[0]! : "";
-              merged[merged.length - 1] = left + String(o.separator) + (right === null ? "None" : pythonValueText(inputWriteCell(right)));
-              merged.push(...next.row.slice(1));
-            }
-            if (merged.length < headers.length) break;
-            if (merged.length === headers.length) {
-              row = merged;
-              if (checkLength) for (const fixed of joinable) {
-                const index = errors.indexOf(fixed);
-                if (index < 0) throw new CsvkitDiagnostic("ValueError: list.remove(x): x not in list");
-                errors.splice(index, 1);
-              }
-              joinable = [];
-              break;
-            }
-            joinable = joinable.slice(1);
+        // Slide over overshooting candidates without copying their prefixes.
+        while (joinWidth > headers.length) {
+          runtime.step();
+          joinWidth -= joinable[joinStart]!.row.length - Math.min(1, joinable[joinStart + 1]!.row.length);
+          joinStart++;
+          if (joinable[joinStart]!.row.length === 0 && joinable.length - joinStart > 1)
+            throw new CsvkitDiagnostic("IndexError: list index out of range");
+        }
+        if (joinWidth === headers.length) {
+          row = await joinedRow(runtime, joinable, joinStart, joinWidth);
+          if (checkLength) for (let index = joinStart; index < joinable.length; index++) {
+            runtime.step(errors.length);
+            const errorIndex = errors.indexOf(joinable[index]!);
+            if (errorIndex < 0) throw new CsvkitDiagnostic("ValueError: list.remove(x): x not in list");
+            errors.splice(errorIndex, 1);
           }
+          joinable = [];
+          joinStart = 0;
+          joinWidth = 0;
         }
       }
     }

@@ -1,4 +1,5 @@
 import type { RgbaColor, RgbaImage, StoredRgbaImage } from "@poe-code/image-ast/portable";
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { regionContains, type Region } from "./region.js";
 import type { ConvolveRequest } from "./convolve-kernel.js";
 import { virtualPixelIndex } from "./virtual-pixel.js";
@@ -98,8 +99,12 @@ export function* blurPixelSteps(image: Pick<RgbaImage, "space" | "hueSamples"> &
         weights[k + half] = weight; total += weight;
     }
     for (let k = 0; k < weights.length; k++) weights[k]! /= total;
-    for (let left = 0; left < width; left += 1024) {
-        const count = Math.min(1024, width - left), rows = new Map<number, Float64Array>();
+    // Keep the whole vertical window: evicting a still-needed horizontal row
+    // turns a separable blur into quadratic work in the kernel width.
+    const rowCount = gaussianChecker ? weights.length : Math.min(height, weights.length);
+    const stripWidth = Math.max(1, Math.min(1024, Math.floor(defaultStorageCacheBytes / (rowCount * stride * 8))));
+    for (let left = 0; left < width; left += stripWidth) {
+        const count = Math.min(stripWidth, width - left), rows = new Map<number, Float64Array>();
         for (let y = 0; y < height; y++) {
             yield;
             const sums = new Float64Array(count * stride);
@@ -164,7 +169,10 @@ export function* blurPixelSteps(image: Pick<RgbaImage, "space" | "hueSamples"> &
                         }
                         row[x * stride + 3] = storedAlpha;
                     }
-                    if (rows.size >= 32) rows.delete(rows.keys().next().value!);
+                    if (rows.size >= rowCount) rows.delete(rows.keys().next().value!);
+                    rows.set(sampleY, row);
+                } else {
+                    rows.delete(sampleY);
                     rows.set(sampleY, row);
                 }
                 for (let i = 0; i < sums.length; i++) sums[i]! += row[i]! * weights[ky + half]!;

@@ -17,7 +17,7 @@ export function formatFdPath(template: string | ReturnType<typeof fdTemplate>, p
   const base = posixPath.basename(path), extension = posixPath.extname(base);
   const components: Record<string, string> = {
     '{}': path, '{/}': base, '{//}': posixPath.dirname(path),
-    '{.}': extension ? path.slice(0, -extension.length) : path,
+    '{.}': path.slice(path.startsWith('./') ? 2 : 0, path.length - extension.length),
     '{/.}': extension ? base.slice(0, -extension.length) : base,
   };
   const replacements = new Map<string, { text: string; length: number }>();

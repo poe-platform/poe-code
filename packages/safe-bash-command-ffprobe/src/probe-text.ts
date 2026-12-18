@@ -71,6 +71,31 @@ export async function* textChunks(text: MediaProbeText, signal?: AbortSignal): A
   }
 }
 
+/** Compare retained metadata without accumulating text or reading past a mismatch. */
+export async function probeTextEquals(text: MediaProbeText, expected: string, signal?: AbortSignal, budget?: MediaBudgetTracker): Promise<boolean> {
+  signal?.throwIfAborted();
+  budget?.checkCpu();
+  const source = text.chunks(), iterator = Symbol.asyncIterator in source ? source[Symbol.asyncIterator]() : source[Symbol.iterator]();
+  let offset = 0, ended = false, failed = false, steps = 0;
+  try {
+    for (;;) {
+      signal?.throwIfAborted(); budget?.checkCpu();
+      const next = await iterator.next();
+      signal?.throwIfAborted(); budget?.checkCpu();
+      if (next.done) { ended = true; return offset === expected.length; }
+      if (!expected.startsWith(next.value, offset)) return false;
+      offset += next.value.length;
+      if (++steps % 256 === 0) await yieldTurn(signal);
+    }
+  } catch (error) { failed = true; throw error; }
+  finally {
+    if (!ended) {
+      if (failed) { try { await iterator.return?.(); } catch { /* Preserve the comparison failure. */ } }
+      else await iterator.return?.();
+    }
+  }
+}
+
 export async function* formatProbeText(step: ProbeTextStep, signal?: AbortSignal, budget?: MediaBudgetTracker): AsyncGenerator<string> {
   const separator = step.separator ?? '.', quoted = step.mode === 'flat' || step.mode === 'json';
   let csvQuoted = step.mode === 'csv' && separator === '';

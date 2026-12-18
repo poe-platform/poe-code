@@ -20,7 +20,7 @@ import { packetHashAlgorithm, packetHash, packetSourceHash } from "./packet-hash
 import { packetHexRows, packetSourceData } from "./packet-data.js";
 import { interleaveProbeRecords } from "./interleave-records.js";
 import { parseReadIntervals, readPacketIntervals } from "./read-intervals.js";
-import { formatProbeText, textChunks, xmlSection, iniSection, sexagesimalRow, prefixRow, isProbeText, probeJsonSteps, type ProbeOutputPart } from './probe-text.js';
+import { formatProbeText, probeTextEquals, textChunks, xmlSection, iniSection, sexagesimalRow, prefixRow, isProbeText, probeJsonSteps, type ProbeOutputPart } from './probe-text.js';
 import { PagedStorage, IntegerTable } from "@poe-code/safe-fs/storage";
 import { probeStoredOgg } from "./ogg-probe.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -324,7 +324,8 @@ type SyncProbeRows = Omit<MediaProbeRecords, "streams" | "chapters" | "format"> 
   readonly streams: Iterable<MediaProbeStream>;
   readonly chapters: Iterable<MediaProbeResult["chapters"][number]>;
 };
-type FormatPart = ProbeOutputPart | { tags: Record<string, string | MediaProbeText> };
+type StreamTextMatch = { text: MediaProbeText; equals: string; matches: boolean };
+type FormatPart = ProbeOutputPart | StreamTextMatch | { tags: Record<string, string | MediaProbeText> };
 type FormatStep = FormatPart | {
   rows: Iterable<unknown> | AsyncIterable<unknown>;
   render: (row: unknown, index: number) => Iterable<FormatPart>;
@@ -358,7 +359,7 @@ function createStreamSelector(selectStreams: string | undefined, programs: Probe
   const streamId = spec.startsWith("i:") ? parseStreamId(spec.slice(2))
     : spec.startsWith("#") ? parseStreamId(spec.slice(1)) : undefined;
   let typeOrdinal = 0;
-  return (stream: MediaProbeSourceStream): boolean => {
+  return (stream: MediaProbeSourceStream): boolean | StreamTextMatch => {
     if (types.some(type => stream.codec_type !== type)) return false;
     if (excludePictures && (stream.disposition?.attached_pic || stream.disposition?.timed_thumbnails)) return false;
     if (programIndices && !programIndices.has(stream.index)) return false;
@@ -375,7 +376,11 @@ function createStreamSelector(selectStreams: string | undefined, programs: Probe
       if (spec.startsWith("m:")) {
         const [key, ...value] = spec.slice(2).split(":");
         const tag = Object.entries(stream.tags ?? {}).find(([name]) => name.toLowerCase() === key!.toLowerCase());
-        if (!tag || (value.length > 0 && tag[1] !== value.join(":"))) return false;
+        if (!tag) return false;
+        if (value.length > 0) {
+          const expected = value.join(":");
+          return typeof tag[1] === "string" ? tag[1] === expected : { text: tag[1], equals: expected, matches: false };
+        }
       }
       const ordinal = parseStreamOrdinal(spec);
       if (ordinal !== undefined) {
@@ -473,6 +478,7 @@ export async function* formatFfprobeSourceChunks(probe: ProbeSourceRows, opts: F
     budget?.checkCpu();
     if (typeof step === "string") { yield step; continue; }
     if ("tags" in step) { await validateTags(step.tags); continue; }
+    if ("equals" in step) { step.matches = await probeTextEquals(step.text, step.equals, signal, budget); continue; }
     if ("text" in step) { yield* formatProbeText(step, signal, budget); continue; }
     const iterator = Symbol.asyncIterator in step.rows ? step.rows[Symbol.asyncIterator]() : step.rows[Symbol.iterator]();
     let index = 0, ended = false, failed = false;
@@ -488,6 +494,7 @@ export async function* formatFfprobeSourceChunks(probe: ProbeSourceRows, opts: F
           budget?.checkCpu();
           if (typeof part === "string") yield part;
           else if ("tags" in part) await validateTags(part.tags);
+          else if ("equals" in part) part.matches = await probeTextEquals(part.text, part.equals, signal, budget);
           else yield* formatProbeText(part, signal, budget);
         }
         if (index % 256 === 0) await yieldTurn(signal);
@@ -607,8 +614,10 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     return { ...row, tags };
   }
   function* prepareStream(row: unknown): Generator<FormatPart, Record<string, unknown> | undefined> {
-    const stream = row as MediaProbeStream;
-    if (!matchesStream(stream)) return;
+    const stream = row as MediaProbeSourceStream;
+    const selection = matchesStream(stream);
+    if (typeof selection !== "boolean") yield selection;
+    if (!(typeof selection === "boolean" ? selection : selection.matches)) return;
     const recordCount = probe.format?.format_name === "wav" && stream.duration_ts !== undefined
       ? String(Math.ceil(stream.duration_ts / wavPacketFrames(Number(stream.sample_rate),
         Math.max(1, (stream.channels ?? 1) * (stream.bits_per_sample ?? 16) / 8), opts.maxSize)))
@@ -1557,7 +1566,9 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             for await (const stream of streams) {
               context.signal.throwIfAborted(); budget.checkCpu(); budget.checkStreams(metadata.length + 1);
               metadata.push(stream);
-              if (matchesStream(stream)) selected.add(stream.index);
+              const selection = matchesStream(stream);
+              if (typeof selection === "boolean" ? selection
+                : await probeTextEquals(selection.text, selection.equals, context.signal, budget)) selected.add(stream.index);
             }
             // Metadata sources may be one-shot; replay them for stream output and counts.
             streams = metadata;

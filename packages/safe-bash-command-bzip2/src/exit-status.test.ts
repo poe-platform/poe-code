@@ -26,7 +26,7 @@ test('bzip2 reports unexpected failures before operand processing as internal er
   const failure = new Error('private failure details');
   const seen: unknown[] = [];
   const result = await run('bzip2', ['--help'], chunks(), {
-    stdout: { async write() { throw failure; } },
+    env: { get BZIP2(): string { throw failure; } },
     onInternalError(error) { seen.push(error); },
   });
   assert.equal(result.exitCode, 3);

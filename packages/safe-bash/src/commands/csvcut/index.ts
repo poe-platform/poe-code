@@ -66,10 +66,11 @@ export function evalSyncCsvcut(
       return undefined;
     }
     let sourceBytes = inBytes;
-    if (supplied.filePath !== undefined && supplied.filePath !== "-") {
-      if ([".gz", ".bz2", ".xz"].some(suffix => supplied.filePath!.endsWith(suffix))) return undefined;
+    const path = supplied.filePath || "-";
+    if (path !== "-") {
+      if ([".gz", ".bz2", ".xz"].some(suffix => path.endsWith(suffix))) return undefined;
       if (!readFileSync) return undefined;
-      const fileBytes = readFileSync(supplied.filePath);
+      const fileBytes = readFileSync(path);
       if (!fileBytes || fileBytes.byteLength > 16384) return undefined;
       sourceBytes = fileBytes;
     }
@@ -77,7 +78,7 @@ export function evalSyncCsvcut(
     const dialect: CsvDialect = {
       ...supplied.dialect,
       profile: supplied.dialect?.profile ?? "utf8-sig-permissive-v1",
-      textFile: supplied.filePath !== undefined && supplied.filePath !== "-",
+      textFile: path !== "-",
     };
     if (Number.isSafeInteger(dialect.skipLines) && dialect.skipLines! < 0) dialect.skipLines = 0;
     if (sourceBytes === undefined || sourceBytes.includes(0)) return undefined;

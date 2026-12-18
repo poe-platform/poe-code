@@ -346,7 +346,7 @@ pub unsafe extern "C" fn codec_deflate_destroy(session: *mut DeflateSession) {
 }
 
 pub struct InflateSession {
-    decoder: zlib_rs::Inflate,
+    decoder: Option<zlib_rs::Inflate>,
     bits: i32,
     dictionary_id: u32,
     read: usize,
@@ -365,7 +365,7 @@ pub extern "C" fn codec_inflate_memory_bytes() -> usize {
 pub extern "C" fn codec_inflate_create(bits: i32) -> *mut InflateSession {
     assert!(matches!(bits, -15 | 15 | 31 | 47));
     Box::into_raw(Box::new(InflateSession {
-        decoder: zlib_rs::Inflate::new(bits > 0, bits.unsigned_abs() as u8),
+        decoder: Some(zlib_rs::Inflate::new(bits > 0, bits.unsigned_abs() as u8)),
         bits,
         dictionary_id: 0,
         read: 0,
@@ -383,13 +383,12 @@ pub unsafe extern "C" fn codec_inflate_push(
     let session = unsafe { &mut *session };
     let input = unsafe { std::slice::from_raw_parts(lzw_input(), length) };
     let output = unsafe { std::slice::from_raw_parts_mut(codec_decode_output(), capacity) };
-    let before_in = session.decoder.total_in();
-    let before_out = session.decoder.total_out();
-    let result = session
-        .decoder
-        .decompress(input, output, zlib_rs::InflateFlush::NoFlush);
-    session.read = (session.decoder.total_in() - before_in) as usize;
-    session.written = (session.decoder.total_out() - before_out) as usize;
+    let decoder = session.decoder.as_mut().unwrap();
+    let before_in = decoder.total_in();
+    let before_out = decoder.total_out();
+    let result = decoder.decompress(input, output, zlib_rs::InflateFlush::NoFlush);
+    session.read = (decoder.total_in() - before_in) as usize;
+    session.written = (decoder.total_out() - before_out) as usize;
     match result {
         Ok(zlib_rs::Status::Ok) => 0,
         Ok(zlib_rs::Status::StreamEnd) => 1,
@@ -414,12 +413,12 @@ pub unsafe extern "C" fn codec_inflate_written(session: *const InflateSession) -
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn codec_inflate_message(session: *const InflateSession) -> *const u8 {
-    unsafe { (*session).decoder.error_message().unwrap_or("").as_ptr() }
+    unsafe { (*session).decoder.as_ref().unwrap().error_message().unwrap_or("").as_ptr() }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn codec_inflate_message_length(session: *const InflateSession) -> usize {
-    unsafe { (*session).decoder.error_message().unwrap_or("").len() }
+    unsafe { (*session).decoder.as_ref().unwrap().error_message().unwrap_or("").len() }
 }
 
 #[unsafe(no_mangle)]
@@ -435,7 +434,7 @@ pub unsafe extern "C" fn codec_inflate_set_dictionary(
     assert!(length <= 65536);
     let session = unsafe { &mut *session };
     let dictionary = unsafe { std::slice::from_raw_parts(lzw_input(), length) };
-    match session.decoder.set_dictionary(dictionary) {
+    match session.decoder.as_mut().unwrap().set_dictionary(dictionary) {
         Ok(_) => 0,
         Err(error) => zlib_rs::ReturnCode::from(error) as i32,
     }
@@ -444,7 +443,10 @@ pub unsafe extern "C" fn codec_inflate_set_dictionary(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn codec_inflate_reset(session: *mut InflateSession) {
     let session = unsafe { &mut *session };
-    session.decoder = zlib_rs::Inflate::new(session.bits > 0, session.bits.unsigned_abs() as u8);
+    // Reclaim the old arena before allocating its replacement under the same admission.
+    // Inflate::reset(bool) would lose gzip-only and automatic framing.
+    drop(session.decoder.take());
+    session.decoder = Some(zlib_rs::Inflate::new(session.bits > 0, session.bits.unsigned_abs() as u8));
     session.dictionary_id = 0;
     session.read = 0;
     session.written = 0;

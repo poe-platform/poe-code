@@ -92,3 +92,28 @@ test("bundled cal honors a month count with a year in execution and substitution
     await shell.dispose();
   }
 });
+
+test("bundled cal centers even spans in execution and substitution", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(createCalCommands()) });
+  try {
+    const direct = await shell.exec("cal -S -n 2 1 2026");
+    assert.equal(direct.exitCode, 0);
+    assert.equal(direct.stderr, "");
+    assert.deepEqual(direct.stdout.match(/[A-Z][a-z]+ [0-9]+/g), ["December 2025", "January 2026"]);
+    const substitution = await shell.exec('calendar=$(cal -S -n 2 1 2026)', { onState() {} });
+    assert.equal(substitution.exitCode, 0);
+    assert.equal(substitution.stderr, "");
+    assert.equal(substitution.state?.variables.calendar, direct.stdout.slice(0, -1));
+
+    const invalid = await shell.exec("cal -S -n 2 1 1");
+    assert.equal(invalid.exitCode, 1);
+    assert.equal(invalid.stdout, "");
+    assert.ok(invalid.stderr.includes("year range"));
+    const invalidSubstitution = await shell.exec('calendar=$(cal -S -n 2 1 1)', { onState() {} });
+    assert.equal(invalidSubstitution.exitCode, 1);
+    assert.equal(invalidSubstitution.stderr, invalid.stderr);
+    assert.equal(invalidSubstitution.state?.variables.calendar, "");
+  } finally {
+    await shell.dispose();
+  }
+});

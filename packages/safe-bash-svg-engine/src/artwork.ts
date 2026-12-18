@@ -75,7 +75,7 @@ export async function renderArtwork(root: XmlElement, width: number, height: num
     const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(layout.pageWidth)}" height="${Math.ceil(layout.pageHeight)}">${background}<g transform="translate(${layout.left} ${layout.top}) scale(${layout.scaleX} ${layout.scaleY})">${serialize(root, width, height, layout.dpiX, layout.dpiY, bounds)}</g></svg>`;
     const svg = new renderer.Resvg(source, {
       dpi: 96,
-      font: { fontBuffers: [font], defaultFontFamily: "Liberation Sans", sansSerifFamily: "Liberation Sans" }
+      font: { fontBuffers: [font], defaultFontSize: 16, defaultFontFamily: "Liberation Sans", sansSerifFamily: "Liberation Sans" }
     });
     await yieldTurn(signal);
     if (Math.ceil(svg.width) * Math.ceil(svg.height) > maxPixels) throw new RangeError("SVG pixel limit exceeded");
@@ -101,7 +101,7 @@ export async function measureArtwork(root: XmlElement, dpiX: number, dpiY: numbe
   renderer.budget(100_000_000);
   try {
     const svg = new renderer.Resvg(serialize(root, undefined, undefined, dpiX, dpiY), {
-      dpi: 96, font: { fontBuffers: [font], defaultFontFamily: "Liberation Sans", sansSerifFamily: "Liberation Sans" }
+      dpi: 96, font: { fontBuffers: [font], defaultFontSize: 16, defaultFontFamily: "Liberation Sans", sansSerifFamily: "Liberation Sans" }
     });
     await yieldTurn(signal);
     const bounds = svg.getBBox();

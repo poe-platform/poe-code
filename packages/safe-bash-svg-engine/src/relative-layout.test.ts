@@ -62,3 +62,11 @@ test("keeps font-relative geometry as PDF vectors and enforces existing boundari
   await expect(renderSvgDocument(source.replace('</svg>', '<image href="https://example.com/image.png"/></svg>'), "png")).rejects.toThrow("External SVG resources");
   await expect(renderSvgDocument(source.replace('2em', '-2em'), "png")).rejects.toThrow("Negative SVG rectangle");
 });
+
+test("uses the same default em size in vector and artwork geometry", async () => {
+  for (const opacity of ["", 'opacity="1"']) {
+    const image = decodePng(await renderSvgDocument(`<svg width="64" height="32"><rect x="1em" width="2em" height="1em" fill="red" ${opacity}/></svg>`, "png"));
+    const offset = (4 * 64 + 44) * 4;
+    expect([...image.data.slice(offset, offset + 4)], opacity).toEqual([255, 0, 0, 255]);
+  }
+});

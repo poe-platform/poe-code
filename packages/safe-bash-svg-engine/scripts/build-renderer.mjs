@@ -63,7 +63,7 @@ const body = glue.slice(0, exports[0].getStart()) + glue.slice(exports[0].end);
 // Each render owns its glue heap and WASM instance, including after a budget trap.
 await writeFile(new URL("dist/renderer.js", root), `// resvg-wasm 2.6.2, MPL-2.0. See LICENSE.resvg and NOTICE.resvg.\nexport async function createRenderer(module) {\n${body}\nawait initWasm(module);\nreturn { Resvg: Resvg2, budget(value) { wasm.svgFuel.value = value; } };\n}\n`);
 await writeFile(new URL("dist/renderer.d.ts", root), `export declare function createRenderer(module: WebAssembly.Module): Promise<{
-  Resvg: new (source: string, options?: { dpi: number; fitTo?: { mode: "zoom"; value: number }; font: { fontBuffers: Uint8Array[]; defaultFontFamily: string; sansSerifFamily: string } }) => {
+  Resvg: new (source: string, options?: { dpi: number; fitTo?: { mode: "zoom"; value: number }; font: { fontBuffers: Uint8Array[]; defaultFontSize: number; defaultFontFamily: string; sansSerifFamily: string } }) => {
     width: number; height: number; imagesToResolve(): unknown[];
     free(): void;
     getBBox(): { x: number; y: number; width: number; height: number; free(): void } | undefined;

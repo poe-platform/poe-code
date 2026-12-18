@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, readlinkFusePath, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { xzCommands } from "../../src/commands/xz/index.js";
+import { Shell } from "../../src/shell/index.js";
+
+test("bundled xz maps tar suffixes and reports skipped operands", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(xzCommands());
+  t.after(() => shell.dispose());
+  await writeFuseFile(fs, "/input", Buffer.from("archive contents\n"));
+  const encoded = await shell.exec("lzma -c /input > /archive.tlz");
+  assert.equal(encoded.exitCode, 0, encoded.stderr);
+  const skipped = await shell.exec("lzma -f /archive.tlz");
+  assert.equal(skipped.exitCode, 2, skipped.stderr);
+  assert.equal(skipped.stdout, "");
+  assert.match(skipped.stderr, /suffix, skipping/);
+  const quiet = await shell.exec("lzma -q /archive.tlz");
+  assert.equal(quiet.exitCode, 2);
+  assert.equal(quiet.stderr, "");
+  const decoded = await shell.exec("unlzma /archive.tlz");
+  assert.equal(decoded.exitCode, 0, decoded.stderr);
+  assert.equal(decoded.stdout, "");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/archive.tar")).toString(), "archive contents\n");
+  await assert.rejects(statFusePath(fs, "/archive.tlz"), { code: "ENOENT" });
+});
+
+test("bundled xz follows links with keep, force and test while preserving target metadata", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(xzCommands());
+  t.after(() => shell.dispose());
+  await writeFuseFile(fs, "/target", Buffer.from("linked contents\n"));
+  await setattrFusePath(fs, "/target", { mode: 0o4640, atimeNs: 123456789n, mtimeNs: 987654321n });
+  const before = await statFusePath(fs, "/target");
+  await symlinkFusePath(fs, "target", "/link");
+  assert.equal((await shell.exec("xz /target")).exitCode, 2);
+  assert.equal((await shell.exec("xz /link")).exitCode, 2);
+  const kept = await shell.exec("xz -k /link");
+  assert.equal(kept.exitCode, 0, kept.stderr);
+  assert.equal(await readlinkFusePath(fs, "/link"), "target");
+  const after = await statFusePath(fs, "/link.xz");
+  assert.equal(after.mode! & 0o7777, before.mode! & 0o777);
+  for (const key of ["uid", "gid", "atimeNs", "mtimeNs"] as const) assert.equal(after[key], before[key], key);
+  await symlinkFusePath(fs, "link.xz", "/packed");
+  const checked = await shell.exec("xz -t /packed");
+  assert.equal(checked.exitCode, 0, checked.stderr);
+  assert.equal(checked.stdout, "");
+  const forced = await shell.exec("xz -f /link");
+  assert.equal(forced.exitCode, 0, forced.stderr);
+  await assert.rejects(statFusePath(fs, "/link", { followFinal: false }), { code: "ENOENT" });
+  assert.equal(Buffer.from(await readFuseFile(fs, "/target")).toString(), "linked contents\n");
+  const read = await shell.exec("xzcat /packed");
+  assert.equal(read.exitCode, 0, read.stderr);
+  assert.equal(read.stdout, "linked contents\n");
+});

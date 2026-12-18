@@ -11376,8 +11376,8 @@ export class Runtime {
     if (part.kind === "variable" && part.length && (part.name === "@" || part.name === "*")) return String(state.positional.length - (state.positionalOffset ?? 0));
     const memberSelector = getArraySelector(part);
     if (part.kind === "variable" && memberSelector?.kind === "members" && part.operator && defaultParameterOperators.includes(part.operator)) {
-      const members = await this.arrayMembers(part.name, state, io);
-      const missing = members.length === 0 || part.operator.startsWith(":") && members.length === 1 && shellValueByteLength(members[0]!) === 0;
+      const value = this.arrayDefaultValue(part.name, state);
+      const missing = value === undefined || part.operator.startsWith(":") && value === "";
       const operator = part.operator.at(-1)!;
       if (operator === "+" ? !missing : missing) {
         if (operator === "=" && arrayStore(state)?.get(part.name)?.associative) {
@@ -12632,9 +12632,11 @@ export class Runtime {
       quoteGroup = prefixNameQuoteGroups.get(part);
       const quotedPresence = part.quoted && !((arrayOwned || prefixOwned || positionalOwned) && isQuoteMarker(part));
       const selector = getArraySelector(part);
-      const defaultMembers = part.kind === "variable" && defaultParameterOperators.includes(part.operator ?? "")
-        ? selector?.kind === "members" ? await this.arrayMembers(part.name, state, partIO) : part.name === "@" ? this.positionalValues(state) : undefined : undefined;
-      const expandMembers = !(scalarNamerefTransform in part) && (!defaultMembers || defaultMembers.length > 0 && !(part.kind === "variable" && (part.operator!.endsWith("+") || (part.operator === ":?" || selector?.kind === "members" && part.operator === ":=") && defaultMembers.length === 1 && shellValueByteLength(defaultMembers[0]!) === 0)));
+      const defaultMembers = part.kind === "variable" && defaultParameterOperators.includes(part.operator ?? "") && (selector?.kind === "members" || part.name === "@");
+      const positionalCount = state.positional.length - (state.positionalOffset ?? 0);
+      const defaultValue = defaultMembers ? selector?.kind === "members" ? this.arrayDefaultValue(part.name, state)
+        : positionalCount > 1 ? "set" : positionalCount === 1 ? state.positional[state.positionalOffset ?? 0] : undefined : undefined;
+      const expandMembers = !(scalarNamerefTransform in part) && (!defaultMembers || defaultValue !== undefined && !(part.kind === "variable" && (part.operator!.endsWith("+") || (part.operator === ":?" || selector?.kind === "members" && part.operator === ":=") && defaultValue === "")));
       if (part.kind === "variable" && ["-", "+", ":-", ":+"].includes(part.operator ?? "") && (part.name === "@" || /^\d+$/u.test(part.name) || /^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(part.name))) {
         let value: ShellValue | undefined = /^\d+$/u.test(part.name)
           ? Number(part.name) === 0 ? state.arg0 ?? "virtual-bash" : state.positional[(state.positionalOffset ?? 0) + Number(part.name) - 1]
@@ -12642,7 +12644,7 @@ export class Runtime {
           ? state.variables[part.name] === undefined ? undefined : this.referenceName(state, part.name)
           : this.variable(state, part.name);
         if (defaultMembers) {
-          value = defaultMembers.length ? defaultMembers.length === 1 ? defaultMembers[0] : "set" : undefined;
+          value = defaultValue;
         } else if (selector?.kind === "element") {
           const binding = arrayStore(state)?.get(part.name);
           const index = binding?.associative
@@ -12958,6 +12960,19 @@ export class Runtime {
       if (index % 4096 === 0) await yieldTurn(this.signal);
     }
     return values;
+  }
+  private arrayDefaultValue(name: string, state: State): string | undefined {
+    // Default operators only distinguish unset, one empty member, and set.
+    const binding = arrayStore(state)?.get(name);
+    if (binding) {
+      if (binding.values.size === 0) return undefined;
+      if (binding.values.size > 1) return "set";
+      return binding.values.values().next().value!.text!.bytes === 0 ? "" : "set";
+    }
+    const entries = this.presenceArrayEntries(state, name);
+    if (entries) return entries.length > 1 ? "set" : entries[0];
+    const text = state.variables[name];
+    return text === undefined ? undefined : text.length === 0 ? "" : "set";
   }
   async arrayMembers(name: string, state: State, io: IO, keys = false, substring?: Extract<WordPart, { kind: "variable" }>["substring"]): Promise<ShellValue[]> {
     const store = requireArrays(state);

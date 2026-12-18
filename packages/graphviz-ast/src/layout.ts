@@ -1,4 +1,5 @@
 import { isHtmlId, type Attributes, type DotGraph, type NodeRef } from "./dot.js";
+import { endpointLabels, type EndpointLabel } from "./endpoint-labels.js";
 import { resolveGraph } from "./model.js";
 import { htmlLabel } from "./html-label.js";
 import { polygonVertices } from "./polygons.js";
@@ -42,6 +43,7 @@ export interface LayoutEdge {
   points: Point[];
   path: string;
   label: Point;
+  endpointLabels?: EndpointLabel[];
   xlabel?: ExternalLabel;
 }
 export interface LayoutCluster {
@@ -713,6 +715,26 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
         if (reverse) e.points.reverse();
       }
     }
+    e.endpointLabels = endpointLabels(e, horizontal, splines);
+  }
+  // Endpoint labels follow final routing, including ratio scaling and compound clipping.
+  // Extend the canvas without changing their distance from the edge endpoints.
+  const endLabels = edges.flatMap((e) => e.endpointLabels ?? []);
+  const left = Math.min(0, ...endLabels.map((l) => finite(l.x - l.width / 2 - (mx + px) * 72)));
+  const top = Math.min(0, ...endLabels.map((l) => finite(l.y - l.height / 2 - (my + py) * 72)));
+  width = finite(Math.max(width, ...endLabels.map((l) => finite(l.x + l.width / 2 + (mx + px) * 72))) - left);
+  height = finite(Math.max(height, ...endLabels.map((l) => finite(l.y + l.height / 2 + (my + py) * 72 + labelHeight))) - top);
+  if (left || top) {
+    const points = new Set<Point>([
+      ...nodes, ...nodes.flatMap((n) => Object.values(n.ports)), ...clusters,
+      ...edges.flatMap((e) => [...e.points, e.label]), ...externalLabels, ...endLabels
+    ]);
+    for (const p of points) {
+      p.x = finite(p.x - left);
+      p.y = finite(p.y - top);
+    }
+  }
+  for (const e of edges) {
     e.path =
       splines === "none" || splines === ""
         ? ""

@@ -191,6 +191,8 @@ export function renderSvg(layout: GraphLayout): string {
       );
     if (e.xlabel)
       content.push(hyperlink(text(e.attributes.xlabel!, e.xlabel.x, e.xlabel.y, e.attributes, "", "xlabel"), e.attributes));
+    for (const label of e.endpointLabels ?? [])
+      content.push(hyperlink(text(label.attributes.label!, label.x, label.y, label.attributes), e.attributes));
     content.push("</g>");
   }
   for (const n of layout.nodes) {

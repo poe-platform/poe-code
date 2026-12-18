@@ -48,7 +48,10 @@ subgraph retains its defaults, attributes and combined node membership; anonymou
 subgraphs keep independent scopes. Pass
 `positions` in resolved node order to route edges around supplied point coordinates;
 compass and record ports, shape clipping, spline modes, parallel edges and labels
-use the same routing as the layered layout. Node and edge `xlabel` attributes add
+use the same routing as the layered layout. Edge `headlabel` and `taillabel` sit
+at the routed endpoints; `labeldistance` and `labelangle` control their placement,
+and `labelfontname`, `labelfontsize`, and `labelfontcolor` override the edge font.
+Endpoint labels expand the canvas to keep their text visible. Node and edge `xlabel` attributes add
 external labels after routing without replacing normal labels or changing node
 spacing. Their bounds extend the canvas; crowded labels may overlap.
 

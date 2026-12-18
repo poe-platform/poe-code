@@ -2,6 +2,7 @@ import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type CommandContext, type CommandInvokeOptions, toByteSource } from "../../../src/contracts/index.js";
+import { getEnvironmentValue, setEnvironmentValue, shellValueFromBytes } from "../../../src/contracts/value.js";
 import { directExecutor, executionCommands } from "../../../src/commands/execution.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 
@@ -94,4 +95,24 @@ test("preaborted env never invokes a child", async () => {
   const controller = new AbortController(); controller.abort(new Error("stop"));
   const parent = { ...context(["-i", "child"]), signal: controller.signal, invoke: async () => { throw new Error("unexpected invocation"); } };
   await assert.rejects(Promise.resolve().then(() => executionCommands(() => ({ exitCode: 0 }))[0]!.execute(parent)), /stop/);
+});
+
+
+test("bundled env accounts inherited byte output and releases its storage", async () => {
+  const parent = { ...context([]), env: {} };
+  const raw = shellValueFromBytes(Uint8Array.of(0xff));
+  setEnvironmentValue(parent.env, "RAW", raw);
+  let live = 0, writes = 0;
+  const command = executionCommands(() => { throw new Error("unexpected child"); })[0]!;
+  assert.equal((await command.execute({ ...parent,
+    memoryBudget: { reserve(bytes) { live += bytes; return () => { live -= bytes; }; } },
+    stdout: { async write(bytes) {
+      writes++;
+      assert.ok(live >= bytes.byteLength);
+      assert.deepEqual([...bytes], [82, 65, 87, 61, 0xff, 10]);
+    } },
+  })).exitCode, 0);
+  assert.equal(writes, 1);
+  assert.equal(live, 0);
+  assert.equal(getEnvironmentValue(parent.env, "RAW"), raw);
 });

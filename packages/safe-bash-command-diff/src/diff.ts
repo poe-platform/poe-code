@@ -4,6 +4,7 @@ import { readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { customFormat } from "./custom-format.js";
 import { StoredExclusions } from "./stored-exclusions.js";
 import { directoryMatches } from "./stored-directory.js";
+import { StoredPairs } from "./stored-pairs.js";
 import { closeDocumentResources } from "safe-bash-diff-engine/document";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { indexedDiff, type StdinDocument } from "./indexed.js";
@@ -124,12 +125,13 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
   const storage = new PagedStorage(context);
   const stdin: StdinDocument = {};
   const exclusions = new StoredExclusions(budget);
-  context.registerCleanup?.(() => closeDocumentResources([storage, exclusions]));
-  try { return await runStored(context, budget, storage, stdin, exclusions); }
-  finally { await closeDocumentResources([storage, exclusions, ...(stdin.document ? [stdin.document] : [])]); }
+  const pending = new StoredPairs(budget);
+  context.registerCleanup?.(() => closeDocumentResources([storage, exclusions, pending]));
+  try { return await runStored(context, budget, storage, stdin, exclusions, pending); }
+  finally { await closeDocumentResources([storage, exclusions, pending, ...(stdin.document ? [stdin.document] : [])]); }
 }
 
-async function runStored(context: CommandContext, budget: Budget, storage: PagedStorage, stdinDocument: StdinDocument, exclusions: StoredExclusions): Promise<number> {
+async function runStored(context: CommandContext, budget: Budget, storage: PagedStorage, stdinDocument: StdinDocument, exclusions: StoredExclusions, pending: StoredPairs): Promise<number> {
   const options = flags(context.args, false, context.env);
   await exclusions.load(options);
   const active: (() => void | Promise<void>)[] = [];
@@ -165,12 +167,11 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
       return undefined;
     }
   };
-  const pairs = options.fromFile !== undefined ? options.files.map(right => ({ left: options.fromFile!, right }))
-    : options.toFile !== undefined ? options.files.map(left => ({ left, right: options.toFile! }))
-    : [{ left: options.files[0]!, right: options.files[1]! }];
-  type DirectoryIdentity = string;
-  interface Pair { left: string | BytePath; right: string | BytePath; nested: boolean; leftParents: DirectoryIdentity[]; rightParents: DirectoryIdentity[]; leftEntry?: boolean; rightEntry?: boolean }
-  const pending: Pair[] = pairs.reverse().map(pair => ({ ...pair, nested: false, leftParents: [], rightParents: [] }));
+  if (options.fromFile !== undefined || options.toFile !== undefined) {
+    for (let index = options.files.length - 1; index >= 0; index--) {
+      await pending.push({ left: options.fromFile ?? options.files[index]!, right: options.toFile ?? options.files[index]!, nested: false, parents: 0 });
+    }
+  } else await pending.push({ left: options.files[0]!, right: options.files[1]!, nested: false, parents: 0 });
   while (pending.length) {
     // Previous pair sources are retired; only the current pair needs receipts.
     await budget.clearInspected();
@@ -178,7 +179,7 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
     inspectionFailed = false;
     budget.file();
     { const c = budget.checkpoint(); if (c) await c; }
-    const pair = pending.pop()!;
+    const pair = await pending.pop();
     let left = pair.left;
     let right = pair.right;
     const isStdin = (path: string | BytePath) => path === "-" || !options.noDereference
@@ -241,19 +242,17 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
         decodeBytes(budget.inspected.get("/" + diffPathKey(absoluteDiffPath(context, left)).split("/").filter(Boolean).join("/"))!.canonicalPath.bytes(), "latin1");
       const rightIdentity = rightStat?.type !== "directory" ? undefined :
         decodeBytes(budget.inspected.get("/" + diffPathKey(absoluteDiffPath(context, right)).split("/").filter(Boolean).join("/"))!.canonicalPath.bytes(), "latin1");
-      const isLoop = (identity: DirectoryIdentity | undefined, parents: DirectoryIdentity[]) => identity !== undefined && parents.includes(identity);
-      const cycle = isLoop(leftIdentity, pair.leftParents) ? left : isLoop(rightIdentity, pair.rightParents) ? right : undefined;
+      const ancestry = await pending.parents(pair.parents, leftIdentity, rightIdentity);
+      const cycle = ancestry.cycle === "left" ? left : ancestry.cycle === "right" ? right : undefined;
       if (cycle !== undefined) {
         await writeDiagnostic(context.stderr, `diff: ${quoteDiffName(cycle)}: recursive directory loop\n`, context.signal);
         trouble = true;
         continue;
       }
-      const leftParents = leftIdentity === undefined ? pair.leftParents : [...pair.leftParents, leftIdentity];
-      const rightParents = rightIdentity === undefined ? pair.rightParents : [...pair.rightParents, rightIdentity];
       for await (const match of directoryMatches(leftStat ? left : undefined, rightStat ? right : undefined, budget,
         options.ignoreFileNameCase, budget.remainingFiles - pending.length, name => exclusions.matches(name), pair.nested ? undefined : options.startingFile)) {
-        pending.push({ left: childPath(left, match.left ?? match.right!), right: childPath(right, match.right ?? match.left!),
-          nested: true, leftParents, rightParents, leftEntry: match.left !== undefined, rightEntry: match.right !== undefined });
+        await pending.push({ left: childPath(left, match.left ?? match.right!), right: childPath(right, match.right ?? match.left!),
+          nested: true, parents: ancestry.parent, leftEntry: match.left !== undefined, rightEntry: match.right !== undefined });
       }
       continue;
     }

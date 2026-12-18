@@ -39,19 +39,15 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
     checkBudget();
     const byteLength = (text: string): number => {
       let length = 0;
-      let nextCheck = 0;
       for (let offset = 0; offset < text.length; offset++) {
-        if (offset >= nextCheck) {
-          checkBudget();
-          nextCheck = offset + 1024;
-        }
+        if (offset % 1024 === 0) checkBudget();
         const code = text.charCodeAt(offset);
         if (code < 128) length++;
         else if (code < 2048) length += 2;
-        else if (code >= 0xd800 && code <= 0xdbff && text.charCodeAt(offset + 1) >= 0xdc00 && text.charCodeAt(offset + 1) <= 0xdfff) {
-          length += 4;
-          offset++;
-        } else length += 3;
+        // Count a pair as three bytes for the high surrogate and one for the low.
+        // Visiting each code unit keeps cancellation checkpoints exactly 1024 units apart.
+        else if (code >= 0xdc00 && code <= 0xdfff && text.charCodeAt(offset - 1) >= 0xd800 && text.charCodeAt(offset - 1) <= 0xdbff) length++;
+        else length += 3;
       }
       return length;
     };

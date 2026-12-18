@@ -107,6 +107,8 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
     maxTimeMs: limits.maxTimeMs, maxRedirects: limits.maxRedirects, maxFileSize: limits.maxDownloadBytes,
   });
   let result = defaults();
+  let remoteNameAll = false;
+  let outputIndex = 0;
   const operations: CurlArguments[] = [];
   const globals: Partial<CurlArguments> = {};
   const apply = (option: string, value?: string): void => {
@@ -117,15 +119,17 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
       if (["parallel", "failEarly", "silent", "showError", "verbose", "traceTime", "progressMeter", "progressBar"].includes(property)) Object.assign(globals, { [property]: result[property] });
       if (property === "verbose" && result.verbose) Object.assign(globals, { trace: undefined });
       if (property === "remoteName") {
-        (result.outputs ??= []).push({ remoteName: result.remoteName });
+        (result.outputs ??= [])[outputIndex++] = { remoteName: result.remoteName };
         if (result.remoteName) delete result.output;
       }
       return;
     }
     switch (option) {
+      case "remote-name-all": remoteNameAll = true; break;
+      case "no-remote-name-all": remoteNameAll = false; break;
       case "next":
         if (!result.urls.length) throw new CurlError(2, "No URL specified before --next");
-        operations.push(result); result = defaults(); break;
+        operations.push(result); result = defaults(); remoteNameAll = false; outputIndex = 0; break;
       case "parallel-max": {
         const count = number(value!, true);
         if (count < 1) throw new CurlError(2, "Parallel maximum must be positive");
@@ -196,13 +200,16 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
       case "json": case "form": case "form-string": result.data.push({ kind: option, value: value! }); break;
       case "output":
         result.output = value!; result.remoteName = false;
-        (result.outputs ??= []).push({ output: value!, remoteName: false }); break;
+        (result.outputs ??= [])[outputIndex++] = { output: value!, remoteName: false }; break;
       case "output-dir": result.outputDirectory = value!; break;
       case "dump-header": result.dumpHeader = value!; break;
       case "write-out": result.writeOut = value!; break;
       case "trace": case "trace-ascii": Object.assign(globals, { trace: value!, traceAscii: option === "trace-ascii", verbose: false }); break;
       case "upload-file": result.upload = value!; break;
-      case "url": result.urls.push(value!); break;
+      case "url":
+        if (result.urls.length >= limits.maxUrls) throw new CurlError(2, "URL count exceeds host limit");
+        (result.outputs ??= [])[result.urls.length] ??= { remoteName: remoteNameAll };
+        result.urls.push(value!); break;
       case "max-time": {
         const milliseconds = Math.trunc(timeoutSeconds(value!) * 1000);
         result.maxTimeMs = Math.min(milliseconds === 0 ? Infinity : milliseconds, limits.maxTimeMs);
@@ -235,7 +242,7 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
   let ended = false;
   for (let index = 0; index < args.length; index++) {
     const argument = args[index]!;
-    if (ended || !argument.startsWith("-") || argument === "-") { result.urls.push(argument); continue; }
+    if (ended || !argument.startsWith("-") || argument === "-") { apply("url", argument); continue; }
     if (argument === "--") { ended = true; continue; }
     if (argument.startsWith("--")) {
       const equals = argument.indexOf("=");

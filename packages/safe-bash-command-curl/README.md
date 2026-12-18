@@ -14,6 +14,7 @@ flowchart LR
 | -------------------------- | ----------------------------------------- |
 | Fetch a response           | `curl https://example.com/`               |
 | Save to a virtual file     | `curl -o /page.html https://example.com/` |
+| Save each URL filename     | `curl --remote-name-all https://example.com/a https://example.com/b` |
 | Save response cookies      | `curl -c /cookies https://example.com/login` |
 | Reuse saved cookies        | `curl -b /cookies https://example.com/` |
 | Follow permitted redirects | `curl -L https://example.com/`            |
@@ -69,6 +70,8 @@ Fetch does not expose the negotiated HTTP version: included/dumped headers use a
 `--trace FILE` writes a hex trace and `--trace-ascii FILE` a text trace; `-` selects stdout and `%` stderr. `--trace-time` adds timestamps. Traces include response headers and body bytes; request header values and request paths remain redacted. Trace and verbosity options override one another in argument order and apply across `--next`. `--progress-meter` or `--progress-bar` (`-#`) enables progress; `--no-progress-meter` and `--silent` suppress it. Progress stays quiet by default.
 
 `--remote-header-name` (`-J`) with `--remote-name` (`-O`) uses the Content-Disposition filename, strips directory components, honors `--output-dir`, and refuses to overwrite an existing file. Without a usable filename it retains the URL filename.
+
+`--remote-name-all` makes remote filenames the default for following URL slots. Explicit `-o FILE`, `-o -`, and `--no-remote-name` override individual slots in URL order. `--no-remote-name-all` disables the default for subsequent URLs; `--next` resets it along with the other output options.
 
 `--random-file FILE`, `--egd-file FILE`, and `--ntlm-wb` are obsolete: curl warns and continues without reading those files or running authentication helpers.
 

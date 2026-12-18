@@ -3769,7 +3769,10 @@ export class Runtime {
   }
   async run(script: Script, state: State, io: IO): Promise<number> {
     try { return await this.finishShell(state, io, (await this.runUnit(script, state, io)).exitCode); }
-    finally { await closeExecDescriptors(state); }
+    finally {
+      try { await closeExecDescriptors(state); }
+      finally { await io[invocationScope].cleanup(() => this.releaseCwd(state)); }
+    }
   }
   private extensionContext(state: State, io: IO, command = "", args: readonly string[] = [], argumentValues: readonly ShellValue[] = args): ShellExtensionContext {
     const frame = state.extensions!;
@@ -4871,6 +4874,7 @@ export class Runtime {
                 }
                 const work = inCurrentShell
                   ? runtime.command(command, child, { ...childIO, terminal: undefined })
+                    .finally(() => io[invocationScope].cleanup(() => runtime.releaseCwd(child)))
                   : runtime.runPipelineStageWork(command, child, childIO, io, reason => { checkpointFailure = reason; });
                 preparedChild = undefined;
                 started = true;
@@ -5034,6 +5038,7 @@ export class Runtime {
       if (hadCheckpointFailure) io[invocationScope].failures.push(cleanup);
       else stageOutcome = { kind: "throw", reason: cleanup };
     } finally {
+      await io[invocationScope].cleanup(() => this.releaseCwd(child));
       stateMonitor(child)?.closeValues();
     }
     if (stageOutcome.kind === "throw") throw stageOutcome.reason;
@@ -5128,6 +5133,13 @@ export class Runtime {
     }
     return status;
   }
+  private async releaseCwd(state: State): Promise<void> {
+    const raw = stateMonitor(state)?.raw ?? state;
+    const held = this.directoryReferences.get(raw);
+    this.directoryReferences.delete(raw);
+    // Subshells can borrow a live parent's reference without owning it.
+    if (held && !held.borrowed) await held.entry.forget();
+  }
   private async refreshCwd(state: State): Promise<void> {
     if (this.sourceFs.getpath) {
       // Tracking shell state did not consume command filesystem admissions in
@@ -5143,8 +5155,7 @@ export class Runtime {
       const raw = stateMonitor(state)?.raw ?? state;
       let held = this.directoryReferences.get(raw);
       if (held && held.path !== state.cwd) {
-        if (!held.borrowed) await held.entry.forget();
-        this.directoryReferences.delete(raw);
+        await this.releaseCwd(state);
         held = undefined;
       }
       try {
@@ -6651,6 +6662,7 @@ export class Runtime {
     const runtime = fastInline
       ? this
       : new Runtime( this.sourceFs, this.commands, this.middleware, this.budget, combineManagedSignals(this.signal, scope.signal), this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame, );
+    if (!fastInline) scope.registerFinalizer(() => runtime.releaseCwd(state));
     try { return await runtime.dispatchScoped(name, values, state, { ...io, [invocationScope]: scope }, assignments, bypassFunctions, temporaryEnvironment, defaultPath, !fastInline, forceBuiltin); }
     finally { await scope.close(); }
   }
@@ -10665,7 +10677,8 @@ export class Runtime {
     }
     if (part.transform === "A") {
       if (!hasBindingOrVar) return "";
-      if (binding) {
+      const selector = getArraySelector(part);
+      if (binding && selector?.kind === "members") {
         if (!binding.assigned) return [`declare -${flags || "a"} ${name}`, ""];
         const pairs: string[] = [];
         for (const idx of [...binding.values.keys()].sort((l, r) => l < r ? -1 : l > r ? 1 : 0)) {
@@ -10676,9 +10689,15 @@ export class Runtime {
         }
         return [`declare -${flags || "a"} ${name}=`, `(${pairs.join(" ")}${binding.associative && pairs.length ? " " : ""})`];
       }
-      const rawVal = state.variables[name];
+      let rawVal: ShellValue | undefined = state.variables[name];
+      if (binding) {
+        const index = binding.associative
+          ? await this.arrayIndex(binding, selector?.kind === "element" ? selector.index : { decimal: "0" }, state, io, binding.owner)
+          : selector?.kind === "element" ? numericIndex(selector.index) : 0;
+        rawVal = index === undefined ? undefined : binding.getValue(index);
+      } else if (rawVal !== undefined) rawVal = stateMonitor(state)?.values.get(name, rawVal) ?? rawVal;
       if (rawVal === undefined) return flags ? `declare -${flags} ${name}` : "";
-      const quoted = shellValueText(await this.transformValue(stateMonitor(state)?.values.get(name, rawVal) ?? rawVal, "Q", state, io));
+      const quoted = shellValueText(await this.transformValue(rawVal, "Q", state, io));
       return `${flags ? `declare -${flags} ` : ""}${name}=${quoted}`;
     }
     if (binding) {

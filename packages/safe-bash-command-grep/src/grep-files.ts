@@ -24,10 +24,19 @@ export async function* grepFiles(context: CommandContext, parsed: ParsedOptions,
   }
   const excludedDirectories = parsed.values.get("exclude-dir") ?? [];
   const initialInclude = !rules[0]?.include;
+  async function matchesFile(pattern: string, name: string, explicit: boolean): Promise<boolean> {
+    // Command-line operands match suffixes at path boundaries; descendants match only basenames.
+    let start = explicit ? 0 : name.lastIndexOf("/") + 1;
+    do {
+      if (await matchesPattern(pattern, name.slice(start), work)) return true;
+      if (!explicit) break;
+      start = name.indexOf("/", start) + 1;
+    } while (start > 0);
+    return false;
+  }
   async function* visit(name: string, ancestors: Set<string>, depth: number, explicit: boolean): AsyncGenerator<GrepFile> {
     context.signal.throwIfAborted();
     if (name === "-") { yield { name, nested: false }; return; }
-    const base = name.slice(name.lastIndexOf("/") + 1);
     try {
       let size: bigint | undefined;
       // Keep plain searches usable on read-only adapters without metadata.
@@ -39,7 +48,7 @@ export async function* grepFiles(context: CommandContext, parsed: ParsedOptions,
         if (stat.type === "directory") {
           if (directories === "skip") return;
           if (directories === "read") { yield { name, nested: depth > 0 }; return; }
-          for (const pattern of excludedDirectories) if (await matchesPattern(pattern, base, work)) return;
+          for (const pattern of excludedDirectories) if (await matchesFile(pattern, name, explicit)) return;
           assertCommandRequirements(context, grepRequirements, ["directory"]);
           const canonical = await realpathFusePath(context.fs, path, { signal: context.signal });
           if (ancestors.has(canonical)) throw new UsageError(`${name}: recursive directory loop`);
@@ -57,7 +66,7 @@ export async function* grepFiles(context: CommandContext, parsed: ParsedOptions,
         if (stat.type === "file") size = stat.size;
       }
       let included = initialInclude;
-      for (const rule of rules) if (await matchesPattern(rule.pattern, base, work)) included = rule.include;
+      for (const rule of rules) if (await matchesFile(rule.pattern, name, explicit)) included = rule.include;
       if (included) yield { name, nested: depth > 0, ...(size === undefined ? {} : { size }) };
     } catch (error) {
       context.signal.throwIfAborted();

@@ -75,3 +75,20 @@ test("bundled cal exposes Easter, highlighting and BSD conflicts through shell e
     await shell.dispose();
   }
 });
+
+test("bundled cal honors a month count with a year in execution and substitution", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(createCalCommands()) });
+  try {
+    const env = { SOURCE_DATE_EPOCH: "1790424000", TZ: "UTC", LC_ALL: "C" };
+    const direct = await shell.exec("cal -n 2 2026", { env });
+    assert.equal(direct.exitCode, 0);
+    assert.equal(direct.stderr, "");
+    assert.deepEqual(direct.stdout.match(/[A-Z][a-z]+ [0-9]+/g), ["September 2026", "October 2026"]);
+    const substitution = await shell.exec('calendar=$(cal -n 2 2026)', { env, onState() {} });
+    assert.equal(substitution.exitCode, 0);
+    assert.equal(substitution.stderr, "");
+    assert.equal(substitution.state?.variables.calendar, direct.stdout.slice(0, -1));
+  } finally {
+    await shell.dispose();
+  }
+});

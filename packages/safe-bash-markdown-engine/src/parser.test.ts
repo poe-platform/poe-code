@@ -8,6 +8,21 @@ const context: AdapterContext = {
   checkpoint() {}, charge() {}, bound() {}, async cooperate() {},
   decodeEntity: String.fromCodePoint
 };
+test("GFM body rows need no pipe and stop at blank lines or block starts", async () => {
+  // GFM §4.10, example 202: a bare line is a short row until a blank line.
+  for (const body of ["x", "x | y", "x\\|y"]) {
+    const doc = await parseCommonMarkBlocks(`a|b\n-|-\n${body}\n\nnext`, context, "input", {pipe_tables: true});
+    assert.deepEqual(doc.blocks.map(block => block.kind), ["table", "paragraph"]);
+    assert.equal(doc.blocks[0]?.kind, "table");
+    if (doc.blocks[0]?.kind !== "table") throw new Error("Expected table");
+    assert.deepEqual(doc.blocks[0].rows, [body === "x | y" ? ["x", "y"] : [body === "x" ? "x" : "x|y"]]);
+    assert.equal(doc.blocks[0].source.end.line, 3);
+  }
+  for (const [suffix, kind] of [["> quote", "quote"], ["# heading", "heading"], ["- item", "list"]]) {
+    const doc = await parseCommonMarkBlocks(`a|b\n-|-\nx\n${suffix}`, context, "input", {pipe_tables: true});
+    assert.deepEqual(doc.blocks.map(block => block.kind), ["table", kind]);
+  }
+});
 test("shared parser keeps fenced headings inert and recognizes setext inside containers", async () => {
   const doc = await parseCommonMarkBlocks("```\n# inert\n```\n\n> Title\n> =====\n\n- ## Nested\n", context);
   assert.deepEqual(doc.blocks.map(b => b.kind), ["code", "quote", "list"]);

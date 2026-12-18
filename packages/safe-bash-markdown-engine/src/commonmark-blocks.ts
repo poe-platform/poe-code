@@ -521,7 +521,7 @@ export async function parseCommonMarkBlocks(
       }
     }
     if (leaf?.kind === "table") {
-      const row = !interrupts(line.text, offset, extensions.raw_html !== false, extensions.fancy_lists) ? pipeRow(rawFrom(line, offset), context) : undefined;
+      const row = !interrupts(line.text, offset, extensions.raw_html !== false, extensions.fancy_lists) ? pipeRow(rawFrom(line, offset), context, true) : undefined;
       if (row) {
         context.charge("tableCells", extensions.preserve_table_columns ? row.length : leaf.node.alignments.length);
         leaf.node.rows.push(extensions.preserve_table_columns ? row : row.slice(0, leaf.node.alignments.length));

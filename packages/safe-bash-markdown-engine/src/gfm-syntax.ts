@@ -9,7 +9,7 @@ export function taskSymbol(prefix: string, allowBare: boolean): "☒" | "☐" | 
 }
 
 /** Pipe splitting precedes inline parsing, even inside code spans (GFM §4.10). */
-export function pipeRow(text: string, context: AdapterContext): string[] | undefined {
+export function pipeRow(text: string, context: AdapterContext, allowBare = false): string[] | undefined {
   const cells: string[] = [];
   let value = "";
   let pipes = 0;
@@ -19,7 +19,7 @@ export function pipeRow(text: string, context: AdapterContext): string[] | undef
     else if (text[i] === "|") { cells.push(value.trim()); value = ""; pipes++; }
     else value += text[i];
   }
-  if (!pipes) return;
+  if (!pipes && !allowBare) return;
   cells.push(value.trim());
   if (text.trimStart().startsWith("|")) cells.shift();
   if (text.trimEnd().endsWith("|") && cells[cells.length - 1] === "") cells.pop();

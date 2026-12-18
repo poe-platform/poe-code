@@ -603,14 +603,14 @@
           "portable": true
         },
         "safe-bash-command-id": {
-          "version": "0.0.43",
+          "version": "0.0.45",
           "dependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32"
           },
           "portable": true
         },
@@ -5208,7 +5208,7 @@
     "safe-bash-command-pr": "npm:@poe-platform/safe-bash-command-pr@0.0.28",
     "safe-bash-command-cal": "npm:@poe-platform/safe-bash-command-cal@0.0.47",
     "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.64",
-    "safe-bash-command-id": "npm:@poe-platform/safe-bash-command-id@0.0.43",
+    "safe-bash-command-id": "npm:@poe-platform/safe-bash-command-id@0.0.45",
     "safe-bash-command-whoami": "npm:@poe-platform/safe-bash-command-whoami@0.0.29",
     "@noble/hashes": "2.4.0",
     "safe-bash-command-date": "npm:@poe-platform/safe-bash-command-date@0.0.45",

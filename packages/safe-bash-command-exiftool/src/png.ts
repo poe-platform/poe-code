@@ -181,6 +181,24 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false, c
       instances.set(name, instance + 1);
       tags.push(Object.freeze({ name, rawName: name, chunkType: type, index: chunks.length, value, raw: new Uint8Array(raw), instance, offset: position, group, ...details }));
     };
+    if (type === "pHYs") {
+      if (size !== 9) throw new Error("Invalid PNG pHYs length");
+      // Two uint32 strings, a byte string and its label: at most 36 characters.
+      // Admit strings, owned field bytes and three tag records before allocation.
+      resources.admit("decoded", 72);
+      resources.admit("retained", 1280);
+      resources.admit("work", 128);
+      const physical = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      for (const [name, position, length] of [["PixelsPerUnitX", 0, 4], ["PixelsPerUnitY", 4, 4], ["PixelUnits", 8, 1]] as const) {
+        const value = String(length === 4 ? physical.getUint32(position) : data[position]);
+        const instance = instances.get(name) ?? 0;
+        instances.set(name, instance + 1);
+        tags.push(Object.freeze({ name, rawName: name, chunkType: type, index: chunks.length,
+          group: "PNG-pHYs", instance, id: position, offset: offset + 8 + position, value,
+          ...(length === 1 ? { printValue: data[8] === 0 ? "Unknown" : data[8] === 1 ? "meters" : "Unknown (" + value + ")" } : {}),
+          raw: data.slice(position, position + length) }));
+      }
+    }
     if (type === "eXIf") inspectExif(data, resources, add, offset + 8);
     if (type === "iCCP") {
       const separator = data.indexOf(0);

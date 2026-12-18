@@ -37,7 +37,7 @@ function reserveScopeBytes(allocation: ValueAllocation | undefined, bytes: numbe
   else allocation.reserve(bytes, slots);
 }
 
-async function project(bytes: Uint8Array, work: StringWork): Promise<Projection> {
+export async function projectParameterBytes(bytes: Uint8Array, work: StringWork): Promise<Projection> {
   work.allocation?.reserve(128 + (bytes.length + 1) * 16, 0);
   const offsets = new Int32Array(bytes.length + 1).fill(-1);
   const invalid = new Uint32Array(bytes.length + 1);
@@ -152,7 +152,7 @@ export async function trimParameter(value: ShellValue, parts: readonly { value: 
     }
   }
   const bytes = shellValueBytes(value, work.allocation);
-  const subject = await project(bytes, work);
+  const subject = await projectParameterBytes(bytes, work);
   let bytePattern = "";
   for (const part of parts) {
     const fragment = shellValueBytes(part.value, work.allocation);
@@ -172,7 +172,7 @@ export async function trimParameter(value: ShellValue, parts: readonly { value: 
     if (pending) await pending;
     patternBytes[position] = bytePattern.charCodeAt(position);
   }
-  const projectedPattern = await project(patternBytes, work);
+  const projectedPattern = await projectParameterBytes(patternBytes, work);
   const unicodePattern = projectedPattern.text;
   const patternInvalid = projectedPattern.invalid.at(-1)! > 0;
   if (["^", "^^", ",", ",,"].includes(operator)) {

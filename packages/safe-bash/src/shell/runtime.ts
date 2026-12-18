@@ -47,13 +47,13 @@ import { createCallerCommand, type CallerFrame } from "safe-bash-command-caller"
 import { createUnaliasCommand } from "safe-bash-command-unalias";
 import { expandTildes, resolveTildePrefix } from "./tilde-expansion.js";
 import { evaluatePositionalArithmetic } from "./arithmetic-parameters.js";
-import { compilePattern, compilePatternBoundaries, matchesPattern } from "./pattern.js";
+import { compilePattern, compilePatternBoundaries, matchesPattern, patternText } from "./pattern.js";
 import { nextCodePointOffset, scanString, stringCheckpoint } from "./string-operations.js";
 import { selectMenu } from "./select-menu.js";
 import type { StringWork } from "./string-operations.js";
 import { byteLocale } from "./locale.js";
 import { diagnosticCommandName } from "./diagnostic-name.js";
-import { trimParameter } from "./parameter-trim.js";
+import { isWellFormedString, projectParameterBytes, trimParameter } from "./parameter-trim.js";
 import { ownedShellSource, type OwnedShellSource } from "./source-value.js";
 import { commandText, functionDisplay, scriptText } from "./display.js";
 import { ConditionalUnsupported, evaluateConditional, isLiteralStringConditional } from "./conditional.js";
@@ -11721,28 +11721,50 @@ export class Runtime {
     const work = { remaining: Math.min(Number.MAX_SAFE_INTEGER, limit * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation: scratch };
     try {
     if (trimParts) return await trimParameter(value, trimParts, operator, byteLocale(state.variables), work, io[valueScope], limit, !!state.extglob);
-    const text = shellValueText(value);
+    const byteMode = byteLocale(state.variables);
+    let text: string;
+    let bytes: Uint8Array | undefined;
+    let offsets: Int32Array | undefined;
+    if (typeof value === "string" && isWellFormedString(value, byteMode)) text = value;
+    else {
+      bytes = shellValueBytes(value, scratch);
+      const subject = await projectParameterBytes(bytes, work);
+      text = byteMode ? subject.bytes : subject.text;
+      if (!byteMode) {
+        scratch.reserve((text.length + 1) * 4, 0);
+        offsets = new Int32Array(text.length + 1);
+        for (let index = 0; index < subject.offsets.length; index++) {
+          const pending = stringCheckpoint(work);
+          if (pending) await pending;
+          if (subject.offsets[index]! >= 0) offsets[subject.offsets[index]!] = index;
+        }
+      }
+    }
     await scanString(text, work);
-    const boundaries = await compilePatternBoundaries(pattern, work, !!state.nocasematch, !!state.extglob);
-    if (!pattern && operator !== "/#" && operator !== "/%") return text;
+    const matchPattern = byteMode && !isWellFormedString(pattern, true)
+      ? (await projectParameterBytes(shellValueBytes(pattern, scratch), work)).bytes : pattern;
+    const boundaries = await compilePatternBoundaries(matchPattern, work, !!state.nocasematch, !!state.extglob);
+    if (!pattern && operator !== "/#" && operator !== "/%") return value;
     // Bash searches an empty value only for a leading star (or a suffix-anchored pattern).
-    if (!text && pattern && operator !== "/%" && !pattern.startsWith("*")) return text;
-    let result = "";
+    if (!text && pattern && operator !== "/%" && !pattern.startsWith("*")) return value;
+    const result: ShellValue[] = [];
     let resultBytes = 0;
-    let retained: ValueReservation | undefined;
-    const append = async (value: string, start = 0, end = value.length): Promise<void> => {
-      resultBytes += (await scanString(value, work, start, end)).bytes;
+    const append = async (fragment: string | Uint8Array, start = 0, end = fragment.length, positions?: Int32Array): Promise<void> => {
+      start = positions?.[start] ?? start;
+      end = positions?.[end] ?? end;
+      resultBytes += typeof fragment === "string" ? (await scanString(fragment, work, start, end)).bytes : end - start;
       if (resultBytes > limit) this.budget.fail("maxExpansionBytes");
       if (start === end) return;
-      const fragment = scratch.reserve((end - start) * 2, 0);
-      const next = scratch.reserve((result.length + end - start) * 2, 0);
-      result += value.slice(start, end);
-      fragment.release();
-      retained?.release();
-      retained = next;};
+      if (typeof fragment !== "string") {
+        const pending = stringCheckpoint(work, end - start + 1);
+        if (pending) await pending;
+      }
+      scratch.reserve(32 + (typeof fragment === "string" ? (end - start) * 2 : 0), 0);
+      result.push(typeof fragment === "string" ? fragment.slice(start, end) : shellValueFromBytes(fragment.subarray(start, end), scratch));
+    };
     const ends = await boundaries(text, false, operator === "/%");
     let position = 0;
-    while (position <= text.length) {
+    search: while (position <= text.length) {
       let found = false;
       for (let start = position; start <= text.length; start = nextCodePointOffset(text, start)) {
         if (operator === "/#" && start !== 0) break;
@@ -11753,7 +11775,7 @@ export class Runtime {
           if (start === text.length) break;
           continue;
         }
-        await append(text, position, start);
+        await append(bytes ?? text, position, start, offsets);
         for (const replacement of replacements) {
           if (replacement.quoted || state.patsub_replacement === false) await append(replacement.value);
           else {
@@ -11770,7 +11792,7 @@ export class Runtime {
               }
               if (replacement.value[cursor] !== "&") continue;
               await append(replacement.value, fragment, cursor);
-              await append(text, start, end);
+              await append(bytes ?? text, start, end, offsets);
               fragment = cursor + 1;
             }
             await append(replacement.value, fragment);
@@ -11778,21 +11800,23 @@ export class Runtime {
         }
         position = end;
         found = true;
-        if (operator !== "//" || end === text.length) { await append(text, end); return result; }
+        if (operator !== "//" || end === text.length) { await append(bytes ?? text, end, text.length, offsets); break search; }
         if (end === start) {
           position = nextCodePointOffset(text, end);
-          await append(text, end, position);
-          if (position === text.length) return result;
+          await append(bytes ?? text, end, position, offsets);
+          if (position === text.length) break search;
         }
         break;
       }
       if (!found) {
-        if (position === 0) return text;
-        await append(text, position);
+        if (position === 0) return value;
+        await append(bytes ?? text, position, text.length, offsets);
         break;
       }
     }
-    return result;
+    const output = concatShellValues(result, io[valueScope]);
+    if (result.length === 1) io[valueScope]?.hold(output);
+    return output;
     } finally { scratch.close(); }
     };
   }

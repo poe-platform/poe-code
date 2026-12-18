@@ -1,0 +1,28 @@
+TIP 1 1 1
+author A User
+author-mail <a@example.com>
+author-time 1700000000
+author-tz +0000
+committer A User
+committer-mail <a@example.com>
+committer-time 1700000000
+committer-tz +0000
+summary insert
+previous BASE file
+filename file
+	inserted
+BASE 1 2 2
+author A User
+author-mail <a@example.com>
+author-time 1700000000
+author-tz +0000
+committer A User
+committer-mail <a@example.com>
+committer-time 1700000000
+committer-tz +0000
+summary base
+boundary
+filename file
+	first
+BASE 2 3
+	second

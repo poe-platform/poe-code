@@ -1,7 +1,7 @@
 use crate::commands::network::{clone, fetch, pull, push};
 use crate::commands::plumbing::{
     add_remote, annotated_tag, branch, delete_branch, delete_remote, delete_tag, find_root,
-    get_config, init, list_remotes, read_tree, rename_branch, set_config, tag, write_blob,
+    get_config, list_remotes, read_tree, rename_branch, set_config, tag, write_blob,
 };
 use crate::commands::worktree::{
     abort_merge, add, checkout, cherry_pick, commit, list_files, merge_many, remove, reset_index, stash,
@@ -208,40 +208,15 @@ pub fn execute_git_cli_with_input(
     if matches!(subcmd, "--version" | "-v" | "version") {
         return CliResult::ok(format!("git version {}\n", version()));
     }
-    if subcmd == "--help" || subcmd == "-h" || subcmd == "help" {
-        let topic = positionals.first().copied().unwrap_or("git");
-        return CliResult::ok(format!("usage: git {topic} [<args>]\n"));
+    if matches!(subcmd, "--help" | "-h" | "help") {
+        return crate::cli_help::run(positionals.first().copied().unwrap_or("git"));
+    }
+    if matches!(sub_args.first(), Some(&"--help") | Some(&"-h")) {
+        return crate::cli_help::run(subcmd);
     }
 
     if subcmd == "init" {
-        let mut bare = false;
-        let mut quiet = false;
-        let mut default_branch = "master";
-        let mut target_dir = explicit_worktree.clone().unwrap_or_else(|| effective_cwd.clone());
-        let mut i = 0;
-        while i < sub_args.len() {
-            match sub_args[i] {
-                "--bare" => bare = true,
-                "-q" | "--quiet" => quiet = true,
-                "-b" | "--initial-branch" if i + 1 < sub_args.len() => {
-                    default_branch = sub_args[i + 1];
-                    i += 1;
-                }
-                arg if !arg.starts_with('-') => {
-                    target_dir = if arg.starts_with('/') {
-                        arg.to_string()
-                    } else {
-                        join(&[&effective_cwd, arg])
-                    };
-                }
-                _ => {}
-            }
-            i += 1;
-        }
-        return match init(fs, Some(&target_dir), explicit_gitdir.as_deref(), bare, Some(default_branch)) {
-            Ok(()) => CliResult::ok(if quiet { String::new() } else { format!("Initialized empty Git repository in {target_dir}/.git/\n") }),
-            Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
-        };
+        return crate::cli_init::run(fs, &effective_cwd, explicit_worktree.as_deref(), explicit_gitdir.as_deref(), sub_args);
     }
 
     if subcmd == "clone" {

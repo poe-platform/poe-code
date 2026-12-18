@@ -9,6 +9,8 @@ pub mod crypto;
 mod openpgp;
 pub mod hooks;
 pub mod ssh;
+mod cli_init;
+mod cli_help;
 mod cli_files;
 mod cli_history;
 mod cli_patch;

@@ -44,3 +44,14 @@ test("yearless numeric dates keep the current year literal", () => {
   assert.equal(parseDate("1/5", new TimeZone("UTC"), ancient),
     BigInt(Date.parse("0068-01-05T00:00:00Z")) * 1000000n);
 });
+
+for (const year of [0, 1, 24, 68, 69, 99, 100, 999, 1000]) {
+  for (const input of ["Jan 5", "5 Jan"]) {
+    test(`yearless month date keeps virtual year ${year}: ${input}`, () => {
+      const zone = new TimeZone("UTC");
+      const yearText = String(year).padStart(4, "0");
+      const ancient = () => parseDate(`${yearText}-01-01`, zone, () => 0n);
+      assert.equal(parseDate(input, zone, ancient), parseDate(`${yearText}-01-05`, zone, () => 0n));
+    });
+  }
+}

@@ -261,7 +261,14 @@ class Cursor {
     }
   }
 
-  async prepare(): Promise<void> {
+  async prepare(skip: bigint): Promise<void> {
+    if (skip > 9223372036854775807n) {
+      if (this.stat?.type !== "file") throw new InputError(`${pathQuote(this.name)}: Value too large to be stored in data type`, false);
+      this.finished = true;
+      this.skip = 0n;
+      this.size = 0n;
+      return;
+    }
     const input = this.name === "-" ? this.context.stdinInput : undefined;
     if (input?.seek) {
       this.signal.throwIfAborted();
@@ -283,7 +290,7 @@ class Cursor {
 
   async fill(remaining: number): Promise<boolean> {
     this.signal.throwIfAborted();
-    if (remaining === 0 && this.skip === 0n) return false;
+    if (this.finished || remaining === 0 && this.skip === 0n) return false;
     if (!this.reader) {
       try { this.iterator = this.source!()[Symbol.asyncIterator](); }
       catch (error) { throw inputError(error, this.name); }
@@ -410,8 +417,8 @@ async function compare(context: CommandContext, parsed: CmpOptions, requestedBlo
       blockBytes = Number(preferred);
       for (const cursor of cursors) cursor.blockBytes = blockBytes;
     }
-    for (const cursor of cursors) await cursor.prepare();
     if (!sharedStdin && left.position === right.position && left.inode !== undefined && left.inode === right.inode) return 0;
+    for (const index of [0, 1] as const) await cursors[index]!.prepare(skips[index]);
     const noStdout = !silent && await discardsOutput(context);
     if ((silent || noStdout) && left.size !== undefined && right.size !== undefined && left.size !== right.size && (limit === Infinity || (left.size < right.size ? left.size : right.size) < BigInt(limit))) return 1;
     for (const cursor of cursors) if (cursor.stat?.type === "directory") throw inputError(new FsError("EISDIR"), cursor.name);

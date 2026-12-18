@@ -7,7 +7,8 @@ export function tempoAudio(
   effect: string,
   args: readonly string[],
   check: (frames: number, channels?: number) => void,
-  charge: (work: number) => void
+  charge: (work: number) => void,
+  checkOutput: (samples: number) => void
 ): PcmAudio {
   let index = 0,
     quick = false,
@@ -74,8 +75,15 @@ export function tempoAudio(
       pcm.channels.length *
       (segment + overlap * (quick ? 64 + Math.ceil(search / 64) : Math.max(1, search)))
   );
+  checkOutput(length * pcm.channels.length);
   const output = pcm.channels.map(() => new Float64Array(length));
-  const sample = (c: number, at: number) => Math.fround(pcm.channels[c]![at] ?? 0);
+  let reads = 0;
+  const sample = (c: number, at: number) => {
+    // Work was admitted above; zero-cost checkpoints also observe cancellation
+    // inside correlation searches, whose windows may dwarf the input clip.
+    if (reads++ % 1024 === 0) charge(0);
+    return Math.fround(pcm.channels[c]![at] ?? 0);
+  };
   let previous = 0;
   for (let block = 0; block < count; block++) {
     const base = Math.round(factor * block * hop) - Math.floor(search / 2);

@@ -229,7 +229,10 @@ export function processAudio(
         pcm = earwaxAudio(pcm, bound, charge, options.signal);
       } else if (effect === "tempo" || effect === "pitch") {
         const originalRate = pcm.sampleRate;
-        pcm = tempoAudio(pcm, effect, effectArgs(), check, charge);
+        pcm = tempoAudio(pcm, effect, effectArgs(), check, charge, (samples) => {
+          // Pitch resamples the intermediate tempo buffer back to its duration.
+          if (effect === "tempo") checkWavOutput(samples, 0);
+        });
         if (effect === "pitch") pcm = rateAudio(pcm, { rate: originalRate }, check, charge);
       } else if (effect === "phaser") {
         pcm = phaserAudio(pcm, effectArgs(), check, charge, options.signal);

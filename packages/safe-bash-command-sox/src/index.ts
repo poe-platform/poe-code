@@ -371,14 +371,14 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           }
           const separator = arg.startsWith("--") ? arg.indexOf("=") : -1;
           const option = separator < 0 ? arg : arg.slice(0, separator);
-          if (option === "--buffer" || option === "--input-buffer") {
-            const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
-            const size = Number(value);
           if (option === "--effects-file") {
             effectsFile = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (!effectsFile) throw new Error("Missing --effects-file filename");
             continue;
           }
+          if (option === "--buffer" || option === "--input-buffer") {
+            const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
+            const size = Number(value);
             if (!Number.isSafeInteger(size) || size <= 16)
               throw new Error(`Buffer size '${value}' must be an integer > 16`);
             if (option === "--buffer") bufferSize = size;

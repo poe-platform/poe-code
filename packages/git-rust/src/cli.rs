@@ -3901,7 +3901,48 @@ pub fn execute_git_cli_with_input(
                     }
                     CliResult::ok(out)
                 }
-                "init" | "update" | "sync" => CliResult::ok(""),
+                "init" => {
+                    let paths: Vec<_> = positionals[1..].iter()
+                        .map(|path| repository_path(&repo_root, &effective_cwd, path))
+                        .collect();
+                    let result = crate::GitIndexManager::acquire(fs, &gitdir, |index| {
+                        let modules = crate::models::GitConfig::from(
+                            &fs.read_str(&join(&[&repo_root, ".gitmodules"])).unwrap_or_default(),
+                        );
+                        let mut config = crate::GitConfigManager::get(fs, &gitdir);
+                        let mut changed = false;
+                        for name in modules.get_subsections("submodule").into_iter().flatten() {
+                            let Some(path) = modules.get_str(&format!("submodule.{name}.path")) else {
+                                continue;
+                            };
+                            if !crate::cli_history::matches_path(&path, &paths)
+                                || !index.entries_map().get(&path).is_some_and(|entry| {
+                                    entry.mode == 0o160000 && entry.flags.stage == 0 && entry.stages.len() == 1
+                                })
+                            {
+                                continue;
+                            }
+                            let key = format!("submodule.{name}.url");
+                            if config.get(&key).is_some() {
+                                continue;
+                            }
+                            let url = modules.get_str(&key).ok_or_else(|| {
+                                crate::GitError::internal(&format!("No url found for submodule path '{path}' in .gitmodules"))
+                            })?;
+                            config.set(&key, Some(&url));
+                            changed = true;
+                        }
+                        if changed {
+                            crate::GitConfigManager::save(fs, &gitdir, &config);
+                        }
+                        Ok(())
+                    });
+                    match result {
+                        Ok(()) => CliResult::ok(""),
+                        Err(error) => CliResult::err(128, format!("fatal: {}\n", error.message)),
+                    }
+                }
+                "update" | "sync" => CliResult::ok(""),
                 "add" => {
                     let Some(&url) = positionals.get(1) else {
                         return CliResult::err(128, "fatal: submodule add requires url and path\n");
@@ -3985,12 +4026,15 @@ pub fn execute_git_cli_with_input(
                     CliResult::ok(format!("Preparing worktree (new branch '{branch_name}')\n"))
                 }
                 "remove" => {
-                    if let Some(&path_arg) = positionals.get(1) {
-                        let name = path_arg.rsplit('/').next().unwrap_or("wt");
-                        let _ = fs.rmdir(&join(&[&wt_base, name]));
-                        let _ = fs.rmdir(&absolute_path(&effective_cwd, path_arg));
+                    let args = &sub_args[1..];
+                    let args = args.strip_prefix(&["--"]).unwrap_or(args);
+                    if args.len() != 1 || args[0].starts_with('-') {
+                        return CliResult::err(129, "usage: git worktree remove <worktree>\n");
                     }
-                    CliResult::ok("")
+                    match crate::commands::remove_worktree(fs, &gitdir, &absolute_path(&effective_cwd, args[0])) {
+                        Ok(()) => CliResult::ok(""),
+                        Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
+                    }
                 }
                 "prune" => CliResult::ok(""),
                 _ => CliResult::err(128, format!("fatal: unknown worktree subcommand '{action}'\n")),

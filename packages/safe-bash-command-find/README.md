@@ -39,6 +39,8 @@ console.log(result.exitCode, result.stdout);
 
 `-xdev` (also `-mount`) visits directories on other filesystems but does not descend into them. Each starting path sets its own device boundary, using the target metadata when links are followed. Device numbers are qualified by their filesystem identity domain; unavailable directory identity reports an error and prevents descent.
 
+`-fstype TYPE` selects the exact filesystem type exposed by each entry's metadata; `-printf '%F'` prints it. For example, `find /work -fstype remote-store -prune -o -print` skips directories of that type. Missing filesystem type metadata produces a diagnostic when evaluated. These operations use virtual metadata without consulting host mounts or opening file contents.
+
 `-noleaf` is accepted and always true. Traversal already visits children without relying on Unix directory link counts, so this option requires no extra filesystem work.
 
 `-ls` lists inode, allocated blocks, symbolic permissions, link count, owner, group, size, modification time and escaped path; symbolic links include their stored target. `-fls FILE` writes the same rows to a virtual file, creating or truncating it even when nothing matches. Blocks are 1024 bytes, or 512 when `POSIXLY_CORRECT` is set. Dates use the virtual `TZ` (UTC by default) and English month names. Owners use virtual `/etc/passwd` and `/etc/group` names, with numeric fallback and `root` for ID zero when no virtual mapping exists. Listing never opens the listed file contents; unavailable required metadata produces a diagnostic.

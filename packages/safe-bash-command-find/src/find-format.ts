@@ -178,6 +178,11 @@ async function field(entry: FindFormatEntry, part: Directive, budget: FindFormat
     : code === "M" ? symbolicMode(entry.stat!)
     : code === "y" ? ({ file: "f", directory: "d", symlink: "l", character: "c", fifo: "p", socket: "s" })[entry.type ?? entry.stat!.type]
     : entry.display;
+  if (code === "F") {
+    const type = entry.stat?.filesystemType;
+    if (type === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.display === "string" ? { path: entry.display } : {}), message: "filesystem type unavailable" });
+    value = type;
+  }
   if (code === "U" || code === "G") {
     const field = code === "U" ? "uid" : "gid";
     const id = entry.stat?.[field];
@@ -295,13 +300,13 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
           }
           directive += String.fromCharCode(selector);
           needsStat = true;
-        } else if (!"pfhsdPHylYUGmMiDnbkS".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
+        } else if (!"pfhsdPHylYUGmMiDnbkSF".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
         if (directive === "S" && !hasSparseness) {
           budget.reserve(16384); // Exact double decimal digits and bounded arithmetic scratch.
           hasSparseness = true;
         }
         parts.push({ directive, width, precision, left, zero, alternate, sign });
-        if ("sUGmMiDnbkS".includes(directive)) needsStat = true;
+        if ("sUGmMiDnbkSF".includes(directive)) needsStat = true;
       }
       index++;
     } else {

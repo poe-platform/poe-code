@@ -396,6 +396,7 @@ export function evalSyncDf(
       continue;
     }
     operands.push(arg);
+    if (env.POSIXLY_CORRECT !== undefined) endOfOptions = true;
   }
   const envBlock = env.DF_BLOCK_SIZE ?? env.BLOCK_SIZE ?? env.BLOCKSIZE;
   if (scaleMode === undefined && !portability && envBlock) {
@@ -741,6 +742,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
           continue;
         }
         operands.push(i);
+        if (context.env.POSIXLY_CORRECT !== undefined) endOfOptions = true;
       }
 
       const envBlock = context.env.DF_BLOCK_SIZE ?? context.env.BLOCK_SIZE ?? context.env.BLOCKSIZE;

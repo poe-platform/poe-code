@@ -333,7 +333,7 @@ export class StateMonitor {
       if (key === "exported") this._exportedProxy = undefined;
       if (key === "locals") this._localsProxy = undefined;
     } else if (field === "variables" && (this.raw.variables === target || this._variablesProxy === target || this.raw.variables === this._wrapped?.get(target))) {
-      if (key === "PATH") this.raw.hashedCommands?.clear();
+      if (key === "PATH") delete this.raw.hashedCommands;
       if (key === "BASH_ARGV0" && this.raw.variables.BASH_ARGV0 !== undefined && !this.raw.bashArgv0Disabled) this._positionals?.invalidate("-1");
       if (key === "GLOBIGNORE") {
         this.raw.globIgnoreActive = Boolean(this.raw.variables.GLOBIGNORE);
@@ -573,7 +573,7 @@ export class StateMonitor {
   publishStringVariable(name: string, value: string): void {
     const tickets = this.mutation(name);
     this.values.publishString(name, value, this.raw.variables);
-    if (name === "PATH") this.raw.hashedCommands?.clear();
+    if (name === "PATH") delete this.raw.hashedCommands;
     if (name === "GLOBIGNORE") {
       this.raw.globIgnoreActive = value !== "";
       if (this.raw.globIgnoreActive) this.raw.dotglob = true;

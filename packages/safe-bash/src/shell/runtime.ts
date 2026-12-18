@@ -1094,7 +1094,7 @@ export interface State extends DynamicVariableState {
   callerFrames?: (CallerFrame & { readonly routine: string })[];
   callerTopLevel?: boolean;
   shellStartedAt?: number;
-  hashedCommands?: Map<string, { path: string; hits: number; checkDot?: boolean }>;
+  hashedCommands?: Map<string, { readonly path: string; readonly hits: number; readonly checkDot?: boolean }>;
 }
 export const declarationArrays = Symbol("declarationArrays");
 export function captureCallerFrame(state: State, io: IO, routine: string, line = io.diagnosticLine ?? 1): CallerFrame & { readonly routine: string } {
@@ -1714,6 +1714,14 @@ export function bindCommandIO(context: CommandContext, io?: IO, limits: ShellLim
       return ownership?.write === context.stdout.write ? ownership.file : undefined;
     } }, });
 }
+// Both parent and children must detach before writing a shared table. Entries
+// are immutable so detaching only copies the Map, not every command record.
+const sharedCommandHashes = new WeakSet<NonNullable<State["hashedCommands"]>>();
+function writableCommandHash(state: State): NonNullable<State["hashedCommands"]> {
+  const table = (stateMonitor(state)?.raw ?? state).hashedCommands;
+  if (!table || sharedCommandHashes.has(table)) state.hashedCommands = new Map(table);
+  return state.hashedCommands!;
+}
 function cloneRawState(raw: State, hasLocals: boolean): State {
   const variables = cloneScalarVariables(raw.variables);
   const exported = raw.exported.size ? new Set(raw.exported) : new Set<string>();
@@ -1737,7 +1745,7 @@ function cloneRawState(raw: State, hasLocals: boolean): State {
   if (raw.callerFrames) cloned.callerFrames = [...raw.callerFrames];
   if (raw.aliases) cloned.aliases = new Map(raw.aliases);
   if (raw.disabledBuiltins) cloned.disabledBuiltins = new Set(raw.disabledBuiltins);
-  if (raw.hashedCommands) cloned.hashedCommands = new Map([...raw.hashedCommands].map(([name, entry]) => [name, { ...entry }]));
+  if (raw.hashedCommands) sharedCommandHashes.add(raw.hashedCommands);
   if (raw.loopDepth > 0 || (raw as { _subshellInLoop?: boolean })._subshellInLoop) {
     (cloned as { _subshellInLoop?: boolean })._subshellInLoop = true;
   }
@@ -1845,7 +1853,7 @@ export function hasActiveVariableAttributes(state: State): boolean {
   return active > 0;
 }
 export function publishVariable(state: State, name: string, value: ShellValue): void {
-  if (name === "PATH") state.hashedCommands?.clear();
+  if (name === "PATH") delete state.hashedCommands;
   const monitor = stateMonitor(state);
   if (monitor) {
     if (typeof value === "string") {
@@ -3090,7 +3098,7 @@ export class Runtime {
     if (dereference) name = this.referenceName(state, name);
     if (state.readonlyVariables?.has(name)) throw new PublicDiagnostic(`${name}: readonly variable`);
     delete state.variables[name];
-    if (name === "PATH") state.hashedCommands?.clear();
+    if (name === "PATH") delete state.hashedCommands;
     if (name === "GLOBIGNORE") { state.globIgnoreActive = false; state.dotglob = false; }
     if (name === "DIRSTACK") state.dirstackDisabled = true;
     if (name === "RANDOM") state.randomDisabled = true;
@@ -6991,12 +6999,12 @@ export class Runtime {
       if (snapshotScope) {
         // Redirect expansion has child-local variables; resolving the external
         // command still updates the invoking shell's command cache.
-        if (previous?.has("PATH")) outerState.hashedCommands?.clear();
+        if (previous?.has("PATH")) delete outerState.hashedCommands;
         else if (outerState.variables.PATH ?? (outerState.pathUnset ? "" : defaultCommandPath)) {
           const name = words[0]!;
           const entry = state.hashedCommands?.get(name);
-          if (entry) (outerState.hashedCommands ??= new Map()).set(name, { ...entry });
-          else outerState.hashedCommands?.delete(name);
+          if (entry) writableCommandHash(outerState).set(name, entry);
+          else if (outerState.hashedCommands?.has(name)) writableCommandHash(outerState).delete(name);
         }
       }
     }
@@ -7589,7 +7597,7 @@ export class Runtime {
           if (context.command.includes("/") || !defaultPath && (state.variables.PATH === "" || state.variables.PATH === undefined && state.pathUnset)) return { exitCode: await this.scriptFile(context, state, io, context.command, context.args, true) };
           let cached = defaultPath ? undefined : await this.cachedCommandPath(context.command, state);
           if (cached && (state.checkhash || state.posix) && !(await this.searchPaths(pathOf(state, cached), state, false, true)).length) {
-            state.hashedCommands!.delete(context.command);
+            writableCommandHash(state).delete(context.command);
             cached = undefined;
           }
           let target: string | undefined;
@@ -7603,8 +7611,7 @@ export class Runtime {
               const entry = cached ? state.hashedCommands!.get(context.command)! : {
                 path: target, hits: 0, checkDot: this.pathSearchChecksCwd(context.command, target, state),
               };
-              entry.hits++;
-              (state.hashedCommands ??= new Map()).set(context.command, entry);
+              writableCommandHash(state).set(context.command, { ...entry, hits: entry.hits + 1 });
             }
             return { exitCode: await this.scriptFile(context, state, io, target, context.args, true) };
           }
@@ -9929,7 +9936,7 @@ export class Runtime {
           }
         }
       }
-      if (reset) state.hashedCommands?.clear();
+      if (reset) delete state.hashedCommands;
       if (printTarget && hashArgs.length === 0) {
         await this.diagnostic(context, "hash: -t: option requires arguments");
         return 1;
@@ -9948,20 +9955,19 @@ export class Runtime {
           return 0;
         }
         let status = 0;
-        const table = (state.hashedCommands ??= new Map());
         const checkedTargets = printTarget && hashArgs.length > 1 ? new Map<string, number>() : undefined;
         for (const name of hashArgs) {
           this.signal.throwIfAborted();
           if (deleteMode) {
-            if (!table.delete(name)) {
+            if (!state.hashedCommands?.has(name)) {
               await output?.flush();
               await this.diagnostic(context, `hash: ${name}: not found`);
               status = 1;
-            }
+            } else writableCommandHash(state).delete(name);
             continue;
           }
           if (customPath !== undefined) {
-            table.set(name, { path: customPath, hits: 0 });
+            writableCommandHash(state).set(name, { path: customPath, hits: 0 });
             continue;
           }
           if (printTarget) {
@@ -9976,7 +9982,7 @@ export class Runtime {
             continue;
           }
           const [resolved] = await this.searchPaths(name, state, false, true, false);
-          if (resolved !== undefined) table.set(name, { path: resolved, hits: 0, checkDot: this.pathSearchChecksCwd(name, resolved, state) }); else if (!shellBuiltinNames.has(name) && !this.commands.has(name) && name !== "bash" && name !== "sh" && name !== "zsh") {
+          if (resolved !== undefined) writableCommandHash(state).set(name, { path: resolved, hits: 0, checkDot: this.pathSearchChecksCwd(name, resolved, state) }); else if (!shellBuiltinNames.has(name) && !this.commands.has(name) && name !== "bash" && name !== "sh" && name !== "zsh") {
             await this.diagnostic(context, `hash: ${name}: not found`);
             status = 1;
           }
@@ -10739,7 +10745,7 @@ export class Runtime {
           }
         } else if (command === "local" || command === "declare") {
           if (name === "OPTIND") this.syncGetopts(state);
-          if (name === "PATH") state.hashedCommands?.clear();
+          if (name === "PATH") delete state.hashedCommands;
         }
         if (removedReference) state.variableAttributes!.set(removedReference, state.variableAttributes!.get(removedReference)!.split("n").join(""));
         if (command === "export" && !enabled.has("n") || enabled.has("x")) {

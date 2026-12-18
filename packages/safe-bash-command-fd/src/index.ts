@@ -60,7 +60,7 @@ function compileSimpleFdMatcher(pattern: string, mode: "regex" | "glob" | "fixed
     }
     rx += "$";
     try {
-      const re = new RegExp(rx, isSensitive ? "" : "i");
+      const re = new RegExp(rx, isSensitive ? "s" : "is");
       return (s: string) => re.test(s);
     } catch { return undefined; }
   }

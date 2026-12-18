@@ -1,4 +1,5 @@
 import { createYqQuerySession } from "safe-bash-query-engine";
+import { encodeUtf8 } from "./crypto-ssh.js";
 import { templatePrintf, templatePrint } from "./template-printf.js";
 import { templateTimeAgo, templateTimeFormat } from "./template-time.js";
 type YqInput = Parameters<ReturnType<typeof createYqQuerySession>["run"]>[0];
@@ -29,21 +30,27 @@ export async function evaluateJqExpression(
   maxOutputBytes = Infinity
 ): Promise<string> {
   const session = createYqQuerySession({ signal });
-  session.compileOnce(expression);
   try {
+    session.compileOnce(expression);
     const lines: string[] = [];
+    let remainingBytes = maxOutputBytes;
     for await (const value of session.run(data as YqInput)) {
-      if (typeof value === "string") {
-        lines.push(value);
-      } else {
-        lines.push(
-          await session.ownedWork.stringifyJson(value, {
-            pretty: false,
-            maxBytes: maxOutputBytes,
-            limitName: "maxOutputBytes",
-          })
-        );
-      }
+      signal.throwIfAborted();
+      // Reserve each result's trailing newline before formatting or retaining it.
+      const maxBytes = remainingBytes - 1;
+      if (maxBytes < 0) throw new Error("gh output byte limit exceeded");
+      const line = typeof value === "string" ? value : await session.ownedWork.stringifyJson(value, {
+        pretty: false,
+        maxBytes,
+        limitName: "maxOutputBytes",
+      });
+      signal.throwIfAborted();
+      // Reject oversized strings before allocating their UTF-8 representation.
+      if (line.length > maxBytes) throw new Error("gh output byte limit exceeded");
+      const bytes = encodeUtf8(line).length;
+      if (bytes > maxBytes) throw new Error("gh output byte limit exceeded");
+      remainingBytes -= bytes + 1;
+      lines.push(line);
     }
     return lines.join("\n") + (lines.length > 0 ? "\n" : "");
   } finally {

@@ -832,12 +832,12 @@ test("release jq formatting receives the configured output limit", async (t) => 
   const { run } = createTestHarness({ limits: { maxOutputBytes: 100 } });
   await run("gh", ["release", "create", "v1", "-R", "octocat/Hello-World", "--notes", "x".repeat(200)]);
   const result = await run("gh", ["release", "view", "v1", "-R", "octocat/Hello-World", "--json", "body", "--jq", ". | length"], { allowFailure: true });
-  // Serialization of the selected object must respect the configured query limit.
+  // Serialization reserves the trailing newline within the configured query limit.
   const bounded = await run("gh", ["release", "view", "v1", "-R", "octocat/Hello-World", "--json", "body", "--jq", "."], { allowFailure: true });
   assert.equal(result.exitCode, 0);
   assert.equal(bounded.exitCode, 1);
   assert.ok(caps.length > 0);
-  assert.ok(caps.every((cap) => cap === 100));
+  assert.ok(caps.every((cap) => cap === 99));
 });
 
 

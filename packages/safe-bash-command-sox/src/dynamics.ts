@@ -5,10 +5,28 @@ export function compandAudio(
   pcm: PcmAudio,
   args: readonly string[],
   check: (frames: number, channels?: number) => void,
-  charge: (work: number) => void
+  charge: (work: number) => void,
+  signal?: AbortSignal
 ): PcmAudio {
   if (args.length < 2 || args.length > 5)
     throw new Error("Expected compand times and transfer points");
+  // Admit parsing before split/map allocate storage proportional to user input.
+  charge(args.reduce((sum, arg) => sum + arg.length, 0));
+  const counts = [1, 1];
+  for (let argument = 0; argument < counts.length; argument++) {
+    const text = args[argument]!;
+    for (let index = 0; index < text.length; index++) {
+      if (index % 1024 === 0) signal?.throwIfAborted();
+      if (text[index] === ",") counts[argument] = counts[argument]! + 1;
+    }
+  }
+  const length = pcm.channels[0]!.length;
+  const pointCount = Math.ceil(counts[1]! / 2) + 2;
+  // Live input/output, times, envelopes/gains, transfer values, and worst-case
+  // point/segment numeric fields (two fields per point, four per segment).
+  const state = 2 * counts[0]! + counts[1]! + 2 * pointCount + 4 * (2 * pointCount - 1);
+  check(2 * length * pcm.channels.length + state, 1);
+  charge(state);
   const times = args[0]!.split(",").map((text) => {
     const value = numeric(text, "attack/decay");
     if (value < 0) throw new Error("Negative attack/decay");
@@ -33,15 +51,21 @@ export function compandAudio(
     points.push({ x: values[0]!, y: 0 });
     index++;
   }
-  for (; index < values.length; index += 2)
+  for (; index < values.length; index += 2) {
+    if (index % 1024 < 2) signal?.throwIfAborted();
     points.push({ x: values[index]!, y: values[index + 1]! - values[index]! });
+  }
   if (points.at(-1)!.x < 0) points.push({ x: 0, y: 0 });
-  for (let i = 1; i < points.length; i++)
+  for (let i = 1; i < points.length; i++) {
+    if (i % 1024 === 0) signal?.throwIfAborted();
     if (points[i]!.x <= points[i - 1]!.x) throw new Error("Transfer inputs must increase");
+  }
   points.unshift({ x: points[0]!.x - 2 * knee, y: points[0]!.y });
   for (let i = 2; i < points.length; i++) {
+    signal?.throwIfAborted();
     const [a, b, c] = [points[i - 2]!, points[i - 1]!, points[i]!];
     if ((b.y - a.y) * (c.x - b.x) === (c.y - b.y) * (b.x - a.x)) {
+      charge(points.length - i);
       points.splice(i - 1, 1);
       i--;
     }
@@ -49,6 +73,7 @@ export function compandAudio(
   // Quadratic knees join the straight gain segments without a slope jump.
   const segments: { x: number; y: number; a: number; b: number }[] = [];
   for (let i = 1; i < points.length; i++) {
+    if (i % 1024 === 0) signal?.throwIfAborted();
     const previous = points[i - 1]!,
       center = points[i]!,
       next = points[i + 1];
@@ -80,12 +105,14 @@ export function compandAudio(
   if (initial > 0 || delay < 0 || !Number.isFinite(10 ** (gain / 20)))
     throw new Error("Invalid compand gain or delay");
   check(delay);
-  const length = pcm.channels[0]!.length;
-  charge(length * pcm.channels.length * (segments.length + 1));
+  charge(length * pcm.channels.length * (segments.length + 1) +
+    Math.min(length, delay) * pcm.channels.length);
+  signal?.throwIfAborted();
   const envelopes = new Float64Array(times.length / 2).fill(10 ** (initial / 20));
   const gains = new Float64Array(envelopes.length);
   const output = pcm.channels.map(() => new Float64Array(length));
   for (let i = 0; i < length; i++) {
+    if (i % 1024 === 0) signal?.throwIfAborted();
     for (let c = 0; c < envelopes.length; c++) {
       const level =
         envelopes.length === 1
@@ -95,7 +122,9 @@ export function compandAudio(
       envelopes[c] = envelopes[c]! + delta * times[2 * c + (delta > 0 ? 0 : 1)]!;
       const db = Math.max(segments[0]!.x, 20 * Math.log10(envelopes[c]!));
       let s = 0;
-      while (s + 1 < segments.length && db > segments[s + 1]!.x) s++;
+      while (s + 1 < segments.length && db > segments[s + 1]!.x) {
+        if (++s % 1024 === 0) signal?.throwIfAborted();
+      }
       const segment = segments[s]!,
         offset = db - segment.x;
       gains[c] = 10 ** ((gain + segment.y + offset * (segment.a * offset + segment.b)) / 20);
@@ -106,8 +135,11 @@ export function compandAudio(
           pcm.channels[c]![i - delay]! * gains[envelopes.length === 1 ? 0 : c]!;
   }
   for (let c = 0; c < output.length; c++)
-    for (let i = Math.max(0, length - delay); i < length; i++)
+    for (let i = Math.max(0, length - delay); i < length; i++) {
+      if (i % 1024 === 0) signal?.throwIfAborted();
       output[c]![i] = pcm.channels[c]![i]! * gains[envelopes.length === 1 ? 0 : c]!;
+    }
+  signal?.throwIfAborted();
   return { ...pcm, channels: output };
 }
 

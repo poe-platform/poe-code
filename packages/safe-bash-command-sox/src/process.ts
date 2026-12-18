@@ -240,7 +240,8 @@ export function processAudio(
         defaultChannels ??= pcm.channels.length;
         pcm = reverbAudio(pcm, effectArgs(), check, charge);
       } else if (effect === "compand") {
-        pcm = compandAudio(pcm, effectArgs(), check, charge);
+        checkWavOutput(frames() * pcm.channels.length, 0);
+        pcm = compandAudio(pcm, effectArgs(), check, charge, options.signal);
       } else if (effect === "silence") {
         const result = silenceAudio(pcm, effectArgs(), check);
         pcm = result.pcm;

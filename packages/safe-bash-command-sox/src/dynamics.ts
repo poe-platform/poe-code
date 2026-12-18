@@ -146,7 +146,9 @@ export function compandAudio(
 export function silenceAudio(
   pcm: PcmAudio,
   args: readonly string[],
-  check: (frames: number, channels?: number) => void
+  check: (frames: number, channels?: number) => void,
+  charge: (work: number) => void,
+  signal?: AbortSignal
 ): { pcm: PcmAudio; consumed: number } {
   let index = 0;
   const leave = args[index] === "-l";
@@ -181,7 +183,13 @@ export function silenceAudio(
   const stopThreshold = below ? threshold() : 0;
   if (index < args.length) throw new Error("Unexpected silence argument");
   const windowLength = Math.max(1, Math.floor((pcm.sampleRate / 50) * pcm.channels.length));
-  check(windowLength, 1);
+  const length = pcm.channels[0]!.length;
+  const samples = length * pcm.channels.length;
+  // Retain input, an output buffer, and the interleaved RMS window together.
+  check(2 * samples + windowLength, 1);
+  // Window initialization, output initialization, two RMS passes, and copying.
+  charge(windowLength + 4 * samples);
+  const blockFrames = Math.max(1, Math.floor(1024 / pcm.channels.length));
   const window = new Float64Array(windowLength);
   const output = pcm.channels.map((ch) => new Float64Array(ch.length));
   let sum = 0,
@@ -194,11 +202,14 @@ export function silenceAudio(
     consumed = pcm.channels[0]!.length;
   const copy = (start: number, end: number) => {
     for (let c = 0; c < output.length; c++)
-      for (let frame = start; frame < end; frame++)
+      for (let frame = start; frame < end; frame++) {
+        if ((frame - start) % 1024 === 0) signal?.throwIfAborted();
         output[c]![written + frame - start] = pcm.channels[c]![frame]!;
+      }
     written += end - start;
   };
-  for (let i = 0; i < pcm.channels[0]!.length; i++) {
+  for (let i = 0; i < length; i++) {
+    if (i % blockFrames === 0) signal?.throwIfAborted();
     const thresholdValue = trimming ? startThreshold : stopThreshold;
     let anyAbove = false,
       allAbove = true;
@@ -244,7 +255,11 @@ export function silenceAudio(
           found = 0;
           sum = 0;
           windowIndex = 0;
-          window.fill(0);
+          charge(windowLength);
+          for (let offset = 0; offset < windowLength; offset += 1024) {
+            signal?.throwIfAborted();
+            window.fill(0, offset, offset + 1024);
+          }
         } else {
           if (!leave) copy(i + 1 - held, i + 1);
           held = 0;
@@ -252,7 +267,7 @@ export function silenceAudio(
       }
     }
   }
-  const length = pcm.channels[0]!.length;
+  signal?.throwIfAborted();
   if (!stopped && !trimming && held && !leave) copy(length - held, length);
-  return { pcm: { ...pcm, channels: output.map((ch) => ch.slice(0, written)) }, consumed };
+  return { pcm: { ...pcm, channels: output.map((ch) => ch.subarray(0, written)) }, consumed };
 }

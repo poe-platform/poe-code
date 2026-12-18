@@ -267,7 +267,7 @@ export function processAudio(
         }
         pcm = compandAudio(pcm, parameters, check, charge, options.signal);
       } else if (effect === "silence") {
-        const result = silenceAudio(pcm, effectArgs(), check);
+        const result = silenceAudio(pcm, effectArgs(), check, charge, options.signal);
         pcm = result.pcm;
         if (firstEffect) consumed = result.consumed;
       } else if (effect === "trim") {

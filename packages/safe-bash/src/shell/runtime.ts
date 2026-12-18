@@ -11619,12 +11619,19 @@ export class Runtime {
       }
       finally { retained?.release(); }};
     const offsetExpression = await arithmetic(expression.offset);
-    let bytes: Uint8Array | undefined;
-    if (byteLocale(state.variables)) {
-      bytes = shellValueBytes(value, scratch);
+    const byteCount = byteLocale(state.variables);
+    const bytes = byteCount || typeof value !== "string" ? shellValueBytes(value, scratch) : undefined;
+    const text = typeof value === "string" ? value : "";
+    let count = bytes?.byteLength ?? (await scanString(text, work)).count;
+    if (bytes && !byteCount) {
+      count = 0;
+      for (let position = 0; position < bytes.length; position += shellCharacterWidth(bytes, position, false)) {
+        count++;
+        const pending = stringCheckpoint(work);
+        if (pending) await pending;
+      }
     }
-    const text = shellValueText(value);
-    const size = BigInt(bytes?.byteLength ?? (await scanString(text, work)).count);
+    const size = BigInt(count);
     const offset = offsetExpression.value < 0n ? size + offsetExpression.value : offsetExpression.value;
     if (offset < 0n || offset > size) return undefined;
     let end = size;
@@ -11641,7 +11648,17 @@ export class Runtime {
       if (finish > start) scratch.reserve((finish - start) * 2, 0);
       return text.slice(start, finish);
     }
-    return shellValueFromBytes(bytes.subarray(Number(offset), Number(end)), io[valueScope]);
+    let start = Number(offset), finish = Number(end);
+    if (!byteCount) {
+      start = finish = 0;
+      for (let index = 0; index < Number(end); index++) {
+        finish += shellCharacterWidth(bytes, finish, false);
+        if (index < Number(offset)) start = finish;
+        const pending = stringCheckpoint(work);
+        if (pending) await pending;
+      }
+    }
+    return shellValueFromBytes(bytes.subarray(start, finish), io[valueScope]);
     } finally { scratch.close(); }
   }
   private tryFastParameterPatternSync(_part: Extract<WordPart, { kind: "variable" }>, _value: ShellValue, _state: State, _io: IO): string | undefined { return undefined; }

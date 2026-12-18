@@ -74,6 +74,7 @@ export class Budget {
   check(value: number, maximum: number, label: string): void {
     if (value > maximum || value < 0 || ((value | 0) !== value && !Number.isSafeInteger(value))) throw new LineEndingError(`${label} limit exceeded`);
   }
+  get remainingBufferedBytes(): number { return this.limits.maxBufferedBytes - this.memory; }
   retain(amount: number): void { this.check(this.memory + amount, this.limits.maxBufferedBytes, "buffered bytes"); this.memory += amount; }
   incoming(amount: number): void { this.check(this.input + amount, this.limits.maxInputBytes, "input bytes"); this.input += amount; }
   emitted(amount: number, diagnostic = false): void {

@@ -98,7 +98,7 @@ export class Stage {
   }
   async publish(input: FuseStat, options: ConversionOptions): Promise<void> {
     const { life } = this.files;
-    const { context: { fs }, signal } = life.budget;
+    const { context: { fs }, signal, limits } = life.budget;
     if (input.mode === undefined || options.keepDate && (input.atimeNs === undefined || input.mtimeNs === undefined)) throw new LineEndingError("input metadata is unavailable");
     const mask: unknown = options.newFile ? Reflect.get(fs, creationUmask) : 0;
     life.assertOpen();
@@ -112,24 +112,30 @@ export class Stage {
           life.assertOpen();
           const read = fs.read;
           life.assertOpen();
-          const bytes = await read.call(fs, staging.ino, staging.fh, position, 65536, { signal });
+          const maximum = Math.min(65536, limits.chunkSize === Infinity ? 16_384 : limits.chunkSize, life.budget.remainingBufferedBytes);
+          life.budget.check(1, maximum, "buffered bytes");
+          const bytes = await read.call(fs, staging.ino, staging.fh, position, maximum, { signal });
           life.assertOpen();
           if (!(bytes instanceof Uint8Array)) throw new FsError("EIO");
           const length = byteLength.call(bytes) as number;
-          if (length > 65536) throw new FsError("EIO");
+          if (length > maximum) throw new FsError("EIO");
           if (!length) return;
           position += BigInt(length);
-          yield new Uint8Array(bytes);
+          life.budget.retain(length);
+          try { yield new Uint8Array(bytes); }
+          finally { life.budget.retain(-length); }
         }
       })();
-      const publish = fs.publish!;
-      life.assertOpen();
-      const published = await publish.call(fs, target.parent, target.name, source, {
-        signal, ancestors: target.ancestors, expected: this.expected?.attr.revision ?? null,
-        mode,
-        ...(options.keepDate ? { atimeNs: input.atimeNs! / 1_000_000_000n * 1_000_000_000n, mtimeNs: input.mtimeNs! / 1_000_000_000n * 1_000_000_000n } : {}),
-      });
-      await fs.forget(published.ino, 1);
+      try {
+        const publish = fs.publish!;
+        life.assertOpen();
+        const published = await publish.call(fs, target.parent, target.name, source, {
+          signal, ancestors: target.ancestors, expected: this.expected?.attr.revision ?? null,
+          mode,
+          ...(options.keepDate ? { atimeNs: input.atimeNs! / 1_000_000_000n * 1_000_000_000n, mtimeNs: input.mtimeNs! / 1_000_000_000n * 1_000_000_000n } : {}),
+        });
+        await fs.forget(published.ino, 1);
+      } finally { await source.return(); }
     });
   }
 }

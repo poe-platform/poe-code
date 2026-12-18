@@ -1702,7 +1702,7 @@ function parse(
         .split("-")
         .map((part, i) => (i ? part[0]!.toUpperCase() + part.slice(1) : part))
         .join("");
-      if (key === "contentType" && !["image/png", "image/jpeg", "image/gif", "image/bmp", "image/tiff", "image/x-wmf"].includes(value))
+      if (key === "contentType" && !["image/png", "image/jpeg", "image/gif", "image/bmp", "image/tiff", "image/x-wmf", "image/svg+xml", "image/emf", "image/x-emf"].includes(value))
         usage("Unsupported image content type.");
       if (argument.startsWith("--preserve-") && value !== "true" && value !== "false")
         usage("Image preservation requires true or false.");
@@ -1726,7 +1726,7 @@ function parse(
             : argument.slice(2);
       if (key === "fit" && !["contain", "cover", "stretch"].includes(value))
         usage("Invalid image fit.");
-      if (key === "contentType" && !["image/png", "image/jpeg", "image/gif", "image/bmp", "image/tiff", "image/x-wmf"].includes(value))
+      if (key === "contentType" && !["image/png", "image/jpeg", "image/gif", "image/bmp", "image/tiff", "image/x-wmf", "image/svg+xml", "image/emf", "image/x-emf"].includes(value))
         usage("Unsupported image content type.");
       const parsed = ["left", "top", "width", "height"].includes(key)
         ? commandLength(value, key === "left" || key === "top" ? -27273042316900 : 1)
@@ -2798,7 +2798,7 @@ function parse(
     if (!imageOptions?.contentType) {
       const extension = result.file.slice(result.file.lastIndexOf(".") + 1).toLowerCase();
       const contentType = (
-        { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", tif: "image/tiff", tiff: "image/tiff", wmf: "image/x-wmf" } as Record<
+        { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", tif: "image/tiff", tiff: "image/tiff", wmf: "image/x-wmf", svg: "image/svg+xml", emf: "image/emf" } as Record<
           string,
           string
         >

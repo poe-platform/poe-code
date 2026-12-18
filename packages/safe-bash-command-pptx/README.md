@@ -35,6 +35,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+Image insertion and replacement accept PNG, JPEG, GIF, BMP, TIFF, WMF, SVG and EMF. SVG and EMF insertion requires explicit width and height with stretch fit; vector bytes are retained without rendering or fetching external links. SVG document type declarations are rejected. Encoded image size follows configured document and archive limits, with no separate 32 MiB cap.
+
 The built-in engine owns document operations; an optional `engine` binding can replace it. `limits.maxArgumentBytes` bounds argument admission. Large documents need caller-backed scratch storage; some operations still use buffered document models.
 
 Modern threads and replies can be edited by ID or selector. Adding a comment to a slide with modern comments reuses an existing author identity. Equation set/remove requires exactly one equation in the selected shape; set accepts the same bounded OMML as add and rejects nonempty cached fallbacks. Remove deletes the equation and its fallback.

@@ -301,7 +301,7 @@ export const imageSchemas = {
   },
   "images.replace": {
     description:
-      "Clone and rebind selected image occurrences by default. Explicit shared replacement reports all references across scopes. PNG/JPEG/GIF bytes only; external links, vector/fallback pairs and media owning relationships are rejected. No fetching or decoding. Preservation defaults to true; false geometry resets to intrinsic size at origin, false crop clears crop, false alt text clears description and title. Explicit altText overrides description.",
+      "Clone and rebind selected image occurrences by default. Explicit shared replacement reports all references across scopes. PNG, JPEG, GIF, BMP, TIFF, WMF, SVG and EMF bytes; external links, vector/fallback pairs and media owning relationships are rejected. No fetching or decoding. Preservation defaults to true; false geometry resets to intrinsic size at origin, false crop clears crop, false alt text clears description and title. Explicit altText overrides description.",
     input: textGetSchema.input,
     options: {
       type: "object",
@@ -310,7 +310,7 @@ export const imageSchemas = {
       required: ["file"],
       properties: {
         file: { type: "string", minLength: 1 },
-        contentType: { enum: ["image/png", "image/jpeg", "image/gif", "image/bmp", "image/tiff", "image/x-wmf"] },
+        contentType: { enum: ["image/png", "image/jpeg", "image/gif", "image/bmp", "image/tiff", "image/x-wmf", "image/svg+xml", "image/emf", "image/x-emf"] },
         select: textGetSchema.options.properties.select,
         scope: { enum: scopes },
         slide: textGetSchema.options.properties.slide,
@@ -402,7 +402,7 @@ export const imageSchemas = {
   },
   "images.add": {
     description:
-      "Insert explicit PNG/JPEG/GIF bytes on one slide. A supported extension supplies the content type unless explicit; bytes must match. Intrinsic sizing uses admitted dimensions and DPI. One dimension preserves aspect; two dimensions default to stretch. No image decoding or network access.",
+      "Insert PNG, JPEG, GIF, BMP, TIFF, WMF, SVG or EMF bytes on one slide. SVG and EMF require explicit width and height with stretch fit. A supported extension supplies the content type unless explicit; bytes must match. Intrinsic sizing uses admitted dimensions and DPI. One dimension preserves aspect; two dimensions default to stretch. No image decoding or network access.",
     input: textGetSchema.input,
     options: {
       type: "object",
@@ -412,7 +412,7 @@ export const imageSchemas = {
         slide: textGetSchema.options.properties.slide,
         placeholder: { type: "integer", minimum: 0, maximum: 4294967295 },
         file: { type: "string", minLength: 1 },
-        contentType: { enum: ["image/png", "image/jpeg", "image/gif", "image/bmp", "image/tiff", "image/x-wmf"] },
+        contentType: { enum: ["image/png", "image/jpeg", "image/gif", "image/bmp", "image/tiff", "image/x-wmf", "image/svg+xml", "image/emf", "image/x-emf"] },
         left: imageLength,
         top: imageLength,
         width: imageLength,

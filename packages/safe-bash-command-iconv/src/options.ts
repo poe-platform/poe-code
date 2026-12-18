@@ -100,10 +100,12 @@ export function parse(budget: Budget): Parsed | { readonly information: string }
   let transliterate: Parsed["transliterate"] = false;
   if (to !== undefined) {
     const [name, ...suffixes] = to.split("//");
-    for (const suffix of suffixes) {
-      if (suffix.toUpperCase() === "TRANSLIT") transliterate = "C";
-      else if (suffix.toUpperCase() === "IGNORE") discard = true;
-      else throw new IconvError(`unsupported encoding suffix: ${to}`);
+    for (const group of suffixes) {
+      for (const suffix of group.toUpperCase().split(",")) {
+        if (suffix === "TRANSLIT") transliterate = "C";
+        else if (suffix === "IGNORE") discard = true;
+        else if (suffix) throw new IconvError(`unsupported encoding suffix: ${to}`);
+      }
     }
     to = name!;
   }

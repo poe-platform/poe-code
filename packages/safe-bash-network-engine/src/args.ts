@@ -57,6 +57,12 @@ export interface CurlArguments {
   outputDirectory?: string;
   dumpHeader?: string;
   writeOut?: string;
+  remoteHeaderName?: boolean;
+  trace?: string;
+  traceAscii?: boolean;
+  traceTime?: boolean;
+  progressMeter?: boolean;
+  progressBar?: boolean;
   include: boolean;
   head: boolean;
   get: boolean;

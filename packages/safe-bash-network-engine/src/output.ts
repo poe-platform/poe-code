@@ -5,7 +5,21 @@ import { outputFailure } from "safe-bash-contracts/io";
 import { byteLength,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { pathOf } from "safe-bash-io-engine/internal";
 import { encode } from "./shared.js";
-import { CurlError,type HttpResponse } from "./types.js";
+import { CurlError,type HttpHeaders,type HttpResponse } from "./types.js";
+import { header } from "./shared.js";
+
+/** Render bounded trace rows without retaining a streamed request or response. */
+export function* traceOutput(label: string, bytes: Uint8Array, ascii: boolean, timestamp: boolean): Iterable<Uint8Array> {
+  const prefix = timestamp ? `${new Date().toISOString().slice(11, 23)}000 ` : "";
+  yield encode(`${prefix}${label}, ${bytes.length} bytes\n`);
+  const width = ascii ? 64 : 16;
+  for (let offset = 0; offset < bytes.length; offset += width) {
+    const row = bytes.subarray(offset, offset + width);
+    const text = Array.from(row, byte => byte >= 32 && byte < 127 ? String.fromCharCode(byte) : ".").join("");
+    const hex = ascii ? "" : Array.from(row, byte => byte.toString(16).padStart(2, "0")).join(" ").padEnd(47) + " ";
+    yield encode(`${offset.toString(16).padStart(4, "0")}: ${hex}${text}\n`);
+  }
+}
 
 export function responseHeaders(response: HttpResponse, maxBytes: number): Uint8Array {
   if (!Number.isInteger(response.status) || response.status < 100 || response.status > 599 || /[\r\n]/.test(response.statusText)) {
@@ -22,7 +36,7 @@ export function responseHeaders(response: HttpResponse, maxBytes: number): Uint8
   return new Uint8Array(encodeBytes(`${text}\r\n`, "latin1"));
 }
 
-export async function writeOutput(context: CommandContext, path: string | undefined, source: ByteSource, signal: AbortSignal, flag: "w" | "a" | "wx" = "w", preserveEmpty = false): Promise<void> {
+export async function writeOutput(context: CommandContext, path: string | undefined, source: ByteSource, signal: AbortSignal, flag: "w" | "a" | "wx" = "w", preserveEmpty = false, unique = false): Promise<void> {
   if (path === undefined || path === "-") {
     try {
       for await (const chunk of readBytes(source, signal)) {
@@ -44,7 +58,7 @@ export async function writeOutput(context: CommandContext, path: string | undefi
             pathOf(context, copy ? `${path}.${copy}` : path), { flag });
         } catch (error) {
           signal.throwIfAborted();
-          if (flag !== "wx" || !(error instanceof FsError) || error.code !== "EEXIST") throw error;
+          if (unique || flag !== "wx" || !(error instanceof FsError) || error.code !== "EEXIST") throw error;
         }
       }
     };
@@ -78,16 +92,20 @@ export async function dumpHeaders(context: CommandContext, path: string, bytes: 
   }
 }
 
-export function writeOutFormat(format: string, values: Readonly<Record<string, string>>, maxBytes: number): Uint8Array {
-  let result = "";
+export function writeOutFormat(format: string, values: Readonly<Record<string, string | number | null>>, maxBytes: number, headers: HttpHeaders = []): { destination: "stdout" | "stderr"; bytes: Uint8Array }[] {
+  const result: { destination: "stdout" | "stderr"; text: string }[] = [];
+  let destination: "stdout" | "stderr" = "stdout";
   let bytes = 0;
   const sizes = new Map<string, number>();
-  const append = (text: string): void => {
+  const append = (text: string, target = destination): void => {
     let size = sizes.get(text);
     if (size === undefined) { size = byteLength(text); sizes.set(text, size); }
     if (size > maxBytes - bytes) throw new CurlError(63, "Write-out exceeds host buffer limit");
     bytes += size;
-    result += text;
+    if (!text) return;
+    const last = result.at(-1);
+    if (last?.destination === target) last.text += text;
+    else result.push({ destination: target, text });
   };
   for (let index = 0; index < format.length; index++) {
     const character = format[index]!;
@@ -95,17 +113,31 @@ export function writeOutFormat(format: string, values: Readonly<Record<string, s
       const next = format[++index];
       append(next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next === undefined ? "\\" : `\\${next}`);
     } else if (character === "%" && format[index + 1] === "%") { append("%"); index++; }
-    else if (character === "%" && format[index + 1] === "{") {
-      const end = format.indexOf("}", index + 2);
+    else if (character === "%" && (format[index + 1] === "{" || format.startsWith("header{", index + 1))) {
+      const isHeader = format[index + 1] !== "{";
+      const start = index + (isHeader ? 8 : 2);
+      const end = format.indexOf("}", start);
       if (end < 0) throw new CurlError(2, "Invalid write-out format");
-      const name = format.slice(index + 2, end);
-      if (!Object.hasOwn(values, name)) throw new CurlError(2, "Unsupported write-out variable");
-      append(values[name]!); index = end;
+      const name = format.slice(start, end);
+      index = end;
+      if (isHeader) append(header(headers, name.toLowerCase())?.trim() ?? "");
+      else if (name === "stdout" || name === "stderr") destination = name;
+      else if (name === "onerror") { if (values.exitcode === 0) break; }
+      else if (name === "json") append(JSON.stringify(values));
+      else if (name === "header_json") {
+        const entries: Record<string, string[]> = Object.create(null);
+        for (const [key, value] of headers) (entries[key.toLowerCase()] ??= []).push(value.trim());
+        append(JSON.stringify(entries));
+      } else if (Object.hasOwn(values, name)) {
+        const value = values[name];
+        append(value == null ? "" : typeof value === "number" && name.startsWith("time_") ? value.toFixed(6)
+          : name === "http_code" || name === "response_code" ? String(value).padStart(3, "0") : String(value));
+      } else append(`curl: unknown --write-out variable: '${name}'\n`, "stderr");
     } else {
       const start = index;
       while (index + 1 < format.length && format[index + 1] !== "%" && format[index + 1] !== "\\") index++;
       append(format.slice(start, index + 1));
     }
   }
-  return encode(result);
+  return result.map(({ destination, text }) => ({ destination, bytes: encode(text) }));
 }

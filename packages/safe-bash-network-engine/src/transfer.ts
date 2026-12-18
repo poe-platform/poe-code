@@ -10,7 +10,7 @@ import { createBody,queryData,type RequestBody } from "./body.js";
 import { scheduleNetworkDeadline } from "./deadline.js";
 import { decodeContent } from "./decode.js";
 import { expandUrls,globFilename,type ExpandedUrl } from "./glob.js";
-import { dumpHeaders,responseHeaders,writeOutFormat,writeOutput } from "./output.js";
+import { dumpHeaders,responseHeaders,traceOutput,writeOutFormat,writeOutput } from "./output.js";
 import { createDefaultHttpTransport,requiresFiniteUrlLimits } from "./platform-portable.js";
 import { collectNetworkBytes as collectBytes,delay,diagnostic,encode,header,limitsFor,networkError,withSignal } from "./shared.js";
 import { CurlError,type HttpHeaders,type HttpResponse,type NetworkCommandsOptions,type NetworkLimits } from "./types.js";
@@ -20,10 +20,14 @@ import { contentDispositionFilename } from "./content-disposition.js";
 
 const retryStatuses = new Set([408, 429, 500, 502, 503, 504]);
 const redirectStatuses = new Set([301, 302, 303, 307, 308]);
-const writeOutDefaults: Readonly<Record<string, string>> = Object.freeze({
-  http_code: "000", response_code: "000", url_effective: "", redirect_url: "", content_type: "",
-  size_download: "0", size_upload: "0", num_redirects: "0", num_retries: "0", time_total: "0.000000",
-  exitcode: "0", errormsg: "", filename_effective: "", method: "GET", http_version: "",
+const writeOutDefaults: Readonly<Record<string, string | number | null>> = Object.freeze({
+  http_code: 0, response_code: 0, url_effective: "", redirect_url: "", content_type: "",
+  size_download: 0, size_upload: 0, size_header: 0, num_headers: 0, num_redirects: 0, num_retries: 0, time_total: 0,
+  time_starttransfer: 0, time_redirect: 0, speed_download: 0, speed_upload: 0,
+  time_connect: null, time_namelookup: null, time_appconnect: null, time_pretransfer: null,
+  remote_ip: null, remote_port: null, local_ip: null, local_port: null, num_connects: null,
+  size_request: null, ssl_verify_result: null, scheme: "", url: "",
+  exitcode: 0, errormsg: "", filename_effective: "", method: "GET", http_version: "",
 });
 
 function parseUrl(text: string, redirect = false): { url: URL; user?: string } {
@@ -172,6 +176,9 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
           context = { ...context, stderr: { async write(bytes) {
             await writeOutput(logContext, file, toByteSource(bytes), context.signal, "a");
           } } };
+        }
+        if (args.trace !== undefined && args.trace !== "-" && args.trace !== "%") {
+          await writeOutput(context, args.trace, toByteSource(""), parsingSignal);
         }
         const operations = [args, ...(args.operations ?? [])];
         expanded = [];
@@ -369,8 +376,31 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
   let uploaded = 0;
   let included: Uint8Array[] = [];
   let closedOutput = false;
-  const publish = async (bytes: Uint8Array): Promise<void> => {
-    const writing = createDeadlineOutput(context, context.stdout, remaining());
+  let lastProgress = -Infinity;
+  const reportProgress = async (done = false): Promise<void> => {
+    if (args.silent || args.progressMeter === false || !(args.progressMeter || args.progressBar)) return;
+    const now = performance.now();
+    if (!done && now - lastProgress < 100) return;
+    lastProgress = now;
+    const length = response && !response.contentDecoded ? header(response.headers, "content-length") : undefined;
+    const total = length === undefined ? undefined : Number(length);
+    const percent = total !== undefined && Number.isFinite(total) && total > 0 ? Math.min(100, downloaded * 100 / total) : undefined;
+    const line = args.progressBar && percent !== undefined
+      ? `[${"#".repeat(Math.floor(percent / 5)).padEnd(20)}] ${percent.toFixed(1)}%`
+      : `${downloaded} bytes received, ${uploaded} bytes sent`;
+    await writeBytes(context.stderr, encode(`\r${line}${done ? "\n" : ""}`), signal);
+  };
+  const trace = async (label: string, bytes: Uint8Array): Promise<void> => {
+    if (args.trace === undefined) return;
+    const target = args.trace === "%" ? { ...context, stdout: context.stderr } : context;
+    const path = args.trace === "%" ? "-" : args.trace;
+    const source = (async function* () {
+      for (const row of traceOutput(label, bytes, !!args.traceAscii, !!args.traceTime)) yield row;
+    })();
+    await writeOutput(target, path, source, signal, "a");
+  };
+  const publish = async (bytes: Uint8Array, destination = context.stdout): Promise<void> => {
+    const writing = createDeadlineOutput(context, destination, remaining());
     try { await writeBytes(writing.output, bytes, writing.signal); }
     catch (error) {
       context.signal.throwIfAborted();
@@ -413,9 +443,11 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         format = decodeBytes(encodeBytes(bytes), "utf8");
       } catch { signal.throwIfAborted(); throw new CurlError(26, "Failed reading write-out format"); }
     }
-    if (format !== undefined) { writeOutFormat(format, values, limits.maxBufferBytes); formatReady = true; }
+    formatReady = format !== undefined;
     const parsed = parseUrl(input);
     const initial = parsed.url;
+    values.url = input;
+    values.scheme = initial.protocol.slice(0, -1);
     const cookies = cookieState.cookies ??= await readCookies(context, args, limits, signal);
     const rawTarget = curlRequestTarget(input);
     let initialTarget = rawTarget;
@@ -483,7 +515,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
       }
       try {
       if (attempt && args.download?.resume && output && output !== "-") resumeOffset = await existingSize(context, output, signal) ?? 0;
-      values.num_retries = String(attempt);
+      values.num_retries = attempt;
       downloaded = 0;
       downloadSizeKnown = true;
       uploaded = 0;
@@ -527,12 +559,16 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         }
         if (args.download?.verbose && !args.silent) await writeBytes(context.stderr, encode(`-- ${currentUrl}\n`), signal);
         if (args.verbose) await writeBytes(context.stderr, encode(`> ${method} ${current.origin}\n${headers.map(([name]) => `> ${name}: [redacted]\n`).join("")}`), signal);
+        if (args.trace !== undefined) await trace("=> Send header", encode(`${method} ${current.origin}\r\n${headers.map(([name]) => `${name}: [redacted]\r\n`).join("")}\r\n`));
         const upload: ByteSource | undefined = currentBody && (async function* () {
           const began = performance.now();
           let sent = 0;
           for await (const chunk of currentBody!.open(signal)) {
             sent += chunk.length; await throttle(sent, began);
-            uploaded += chunk.length; progress += chunk.length; yield chunk;
+            uploaded += chunk.length; progress += chunk.length;
+            await trace("=> Send data", chunk);
+            await reportProgress();
+            yield chunk;
           }
         })();
         response = await attemptOperation.acquire(async () => {
@@ -550,9 +586,13 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         }, result => result.dispose());
         const block = responseHeaders(response, limits.maxHeaderBytes);
         headerBytes += block.length;
+        values.size_header = headerBytes;
+        values.num_headers = response.headers.length;
+        values.time_starttransfer = (performance.now() - start) / 1000;
         if (headerBytes > limits.maxHeaderBytes) throw new CurlError(63, "Combined response headers exceed host byte limit");
+        await trace("<= Recv header", block);
         if (args.cookies !== undefined || args.cookieFile !== undefined || args.cookieJar !== undefined) learnCookies(cookies, response.headers, current, limits.maxBufferBytes);
-        values.http_code = values.response_code = String(response.status).padStart(3, "0");
+        values.http_code = values.response_code = response.status;
         values.content_type = header(response.headers, "content-type") ?? "";
         values.http_version = response.httpVersion ?? "";
         if (args.verbose) await writeBytes(context.stderr, encode(`< HTTP ${response.status}\n`), signal);
@@ -619,7 +659,8 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
             previous = currentUrl;
             current = target;
             currentUrl = targetUrl;
-            values.num_redirects = String(redirects);
+            values.num_redirects = redirects;
+            values.time_redirect = (performance.now() - start) / 1000;
             await stop(response, signal); response = undefined;
             continue;
           }
@@ -627,14 +668,22 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         break;
       }
       if (!response) throw new CurlError(56, "No HTTP response");
-      if (args.download?.contentDisposition && args.remoteName) {
+      let headerFilename = false;
+      if ((args.download?.contentDisposition || args.remoteHeaderName) && args.remoteName) {
         const disposition = header(response.headers, "content-disposition");
         let filename = disposition === undefined ? undefined : contentDispositionFilename(disposition);
         if (filename) {
           filename = posix.basename(filename.split("\\").join("/"));
-          if (filename && filename !== "." && filename !== ".." && !filename.includes("\0")) output = args.outputDirectory === undefined ? filename : `${args.outputDirectory}/${filename}`;
+          if (filename && filename !== "." && filename !== ".." && !filename.includes("\0")) {
+            output = args.outputDirectory === undefined ? filename : `${args.outputDirectory}/${filename}`;
+            headerFilename = !!args.remoteHeaderName;
+          }
         }
       }
+      values.filename_effective = output && output !== "-" ? output : "";
+      if (headerFilename && output && await existingSize(context, output, signal) !== undefined) throw new CurlError(23, "Remote header output file already exists");
+      if (output && output !== "-" && args.dumpHeader && args.dumpHeader !== "-" &&
+          normalizePath(pathOf(context, output)) === normalizePath(pathOf(context, args.dumpHeader))) throw new CurlError(23, "Body and header output files must differ");
       if (args.download?.noClobber && args.remoteName && output && output !== "-" && await existingSize(context, output, signal) !== undefined) return 0;
       let append = !!args.download && !args.remoteName && !args.download.resume && !args.download.overwrite;
       if (resumeOffset && response.status === 206) {
@@ -676,6 +725,8 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
                 if (downloaded > args.maxFileSize) throw new CurlError(63, "Response exceeds download byte limit");
                 await throttle(downloaded, began);
                 progress += chunk.length;
+                await trace("<= Recv data", chunk);
+                await reportProgress();
                 if (args.download?.verbose && !args.silent && performance.now() - reported >= 1000) {
                   await writeBytes(context.stderr, encode(`${downloaded} bytes\n`), bodySignal);
                   reported = performance.now();
@@ -710,14 +761,15 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
             }
           }
         })();
-        const flag = args.download && args.remoteName && !args.download.resume && !args.download.noClobber && !args.download.overwrite ? "wx" : append ? "a" : "w";
-        try { await writeOutput(writing ? { ...context, stdout: writing.output } : context, output, source, bodySignal, flag, args.failWithBody && failure !== undefined); }
+        const flag = headerFilename || args.download && args.remoteName && !args.download.resume && !args.download.noClobber && !args.download.overwrite ? "wx" : append ? "a" : "w";
+        try { await writeOutput(writing ? { ...context, stdout: writing.output } : context, output, source, bodySignal, flag, args.failWithBody && failure !== undefined, headerFilename); }
         catch (error) {
           context.signal.throwIfAborted();
           if (!pipeClosed(error)) throw error;
           closedOutput = true;
         } finally { await writing?.close(); }
       }
+      await reportProgress(true);
       const retrySpiderWithGet = args.download?.spider && args.method === undefined && method === "HEAD" &&
         (response.status === 500 || response.status === 501);
       if ((retrySpiderWithGet || retryStatuses.has(response.status) || args.retryAllErrors && failure) && attempt < args.retries && retryRemaining() > 0) {
@@ -770,13 +822,17 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
       finally { context.signal.throwIfAborted(); }
     }
   }
-  values.size_download = downloadSizeKnown ? String(downloaded) : "";
-  values.size_upload = String(uploaded);
-  values.time_total = ((performance.now() - start) / 1000).toFixed(6);
-  values.exitcode = String(failure?.exitCode ?? 0);
+  values.size_download = downloadSizeKnown ? downloaded : null;
+  values.size_upload = uploaded;
+  values.time_total = (performance.now() - start) / 1000;
+  values.speed_download = downloadSizeKnown ? Math.floor(downloaded / (values.time_total || 1)) : null;
+  values.speed_upload = Math.floor(uploaded / (values.time_total || 1));
+  values.exitcode = failure?.exitCode ?? 0;
   values.errormsg = failure?.message ?? "";
   if (format !== undefined && formatReady) {
-    try { await publish(writeOutFormat(format, values, limits.maxBufferBytes)); }
+    try {
+      for (const part of writeOutFormat(format, values, limits.maxBufferBytes, response?.headers)) await publish(part.bytes, context[part.destination]);
+    }
     catch (error) { context.signal.throwIfAborted(); failure = error instanceof CurlError ? error : new CurlError(23, "Failed writing write-out result"); }
   }
   if (failure && (!args.silent || args.showError)) {

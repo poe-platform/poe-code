@@ -34,4 +34,8 @@ Fetch requests `Accept-Encoding: identity` unless compression or a custom header
 
 Fetch does not expose the negotiated HTTP version. Its rendered status line is `HTTP 200 OK` (with the actual status and reason), and `%{http_version}` is empty. A transport-provided version is preserved. `%{size_download}` counts encoded body bytes; for a decoded Fetch response it uses Content-Length only after the body completes, and is empty when the encoded size is unavailable. Decoded body bytes remain subject to the download quota.
 
+Write-out supports response status, headers (`%header{name}` and `%{header_json}`), transfer counts, elapsed time, speeds, filenames, `%{json}`, `%{onerror}`, and switching between `%{stderr}` and `%{stdout}`. Unknown variables warn after the transfer without changing its status. All expanded write-out output shares the host buffer limit. Socket addresses, ports, connection/DNS/TLS timings, connection counts, wire request size, and TLS verification results are unavailable in this transport contract: their text values are empty and their JSON values are `null`. Header size counts the rendered header blocks, and start-transfer time measures arrival of response headers.
+
+Trace output streams through virtual files or the supplied output sinks, with bounded hex or text rows. Request header values and request paths remain redacted; response headers and body bytes are included. Progress is opt-in, throttled to ten updates per second, and suppressed by silent mode. Response-selected filenames stay in the chosen virtual directory and cannot overwrite an existing file.
+
 See [Safe Bash](../safe-bash/README.md) for plugin setup and [the network types](src/types.ts) for transport contracts.

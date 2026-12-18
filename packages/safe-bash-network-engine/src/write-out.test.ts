@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { toByteSource } from "safe-bash-contracts";
+import type { CurlArguments } from "./args.js";
+import { createTransferCommand } from "./transfer.js";
+import type { NetworkCommandsOptions } from "./types.js";
+
+async function run(args: Partial<CurlArguments>, options: NetworkCommandsOptions = {}, fs = createMemoryFuseFileSystem()) {
+  let stdout = "", stderr = "", requests = 0, disposed = 0;
+  const command = createTransferCommand({ authorize: () => true, transport: async () => {
+    requests++;
+    return { status: 200, statusText: "OK", httpVersion: "1.1", headers: [["X-Result", "yes"], ["Content-Length", "4"]],
+      body: toByteSource("body"), async dispose() { disposed++; } };
+  }, ...options }, {
+    name: "curl", help: "", version: "", status: code => code,
+    parse: (_context, limits) => ({
+      urls: ["https://example.test/input"], data: [], headers: [], include: false, head: false, get: false,
+      location: false, remoteName: false, fail: false, failWithBody: false, silent: false,
+      showError: false, verbose: false, globoff: true, help: false, version: false,
+      retries: 0, retryDelayMs: 0, maxTimeMs: Infinity, maxRedirects: limits.maxRedirects,
+      maxFileSize: limits.maxDownloadBytes, ...args,
+      outputs: [{ remoteName: args.remoteName ?? false, ...(args.output === undefined ? {} : { output: args.output }) }],
+    }),
+  });
+  const result = await command.execute({
+    command: "curl", args: [], cwd: "/", env: {}, fs, stdin: toByteSource(""),
+    signal: new AbortController().signal,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  return { ...result, stdout, stderr, requests, disposed, fs };
+}
+
+// curl's documented write-out contract: routing changes only write-out output;
+// %header is case-insensitive and missing headers are empty. Fetch-only values
+// deliberately remain unavailable rather than claiming socket measurements.
+test("write-out routes common values and response headers after the body", async () => {
+  const result = await run({ writeOut: "|%{http_code}|%{time_connect}|%{remote_ip}|%{size_header}|%header{x-result}|%header{missing}%{stderr}err:%{size_download}%{stdout}|%%|\\n" });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "body|200|||53|yes||%|\n");
+  assert.equal(result.stderr, "err:4");
+  assert.equal(result.requests, 1);
+  assert.equal(result.disposed, 1);
+});
+
+test("JSON write-out retains numeric types and unavailable measurements", async () => {
+  const result = await run({ output: "/body", writeOut: "%{json}" });
+  assert.equal(result.exitCode, 0, result.stderr);
+  const values = JSON.parse(result.stdout);
+  assert.equal(values.http_code, 200);
+  assert.equal(values.size_download, 4);
+  assert.equal(values.size_header, 53);
+  assert.equal(values.time_connect, null);
+  assert.equal(values.remote_ip, null);
+  assert.equal(values.filename_effective, "/body");
+  assert.equal(values.url_effective, "https://example.test/input");
+  assert.ok(values.time_total >= values.time_starttransfer);
+  assert.equal(new TextDecoder().decode(await readFuseFile(result.fs, "/body")), "body");
+});
+
+test("unknown write-out variables warn without cancelling the request", async () => {
+  const result = await run({ writeOut: "%{not_real}|%{response_code}" });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, "body|200");
+  assert.equal(result.stderr, "curl: unknown --write-out variable: 'not_real'\n");
+  assert.equal(result.requests, 1);
+});
+
+test("onerror writes failure information and skips success tails", async () => {
+  const success = await run({ writeOut: "%{onerror}failure:%{exitcode}" });
+  assert.equal(success.stdout, "body");
+  const failure = await run({ silent: true, writeOut: "%{onerror}%{stderr}%{exitcode}:%{errormsg}" }, { authorize: () => false });
+  assert.equal(failure.exitCode, 7);
+  assert.equal(failure.stdout, "");
+  assert.equal(failure.stderr, "7:Network access denied by host policy");
+  assert.equal(failure.requests, 0);
+});
+
+test("write-out expansion shares one byte limit across stdout and stderr", async () => {
+  const result = await run({ writeOut: "%{url_effective}%{stderr}%{url_effective}" }, { limits: { maxBufferBytes: 50 } });
+  assert.equal(result.exitCode, 63);
+  assert.equal(result.stdout, "body");
+  assert.match(result.stderr, /Write-out exceeds host buffer limit/);
+});
+
+test("trace uses virtual files, redacts request headers, and retains body bytes", async () => {
+  const result = await run({ trace: "/trace", headers: [["Authorization", "secret"]] });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "body");
+  const trace = new TextDecoder().decode(await readFuseFile(result.fs, "/trace"));
+  assert.match(trace, /=> Send header/);
+  assert.match(trace, /<= Recv header/);
+  assert.match(trace, /<= Recv data, 4 bytes/);
+  assert.match(trace, /62 6f 64 79/);
+  assert.ok(!trace.includes("secret"));
+});
+
+test("ASCII trace can route to stderr with timestamps", async () => {
+  const result = await run({ trace: "%", traceAscii: true, traceTime: true });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "body");
+  assert.match(result.stderr, /\d\d:\d\d:\d\d\.\d{6} <= Recv data, 4 bytes/);
+  assert.match(result.stderr, /0000: body/);
+});
+
+for (const silent of [false, true]) test(`progress bar respects silent=${silent}`, async () => {
+  const result = await run({ progressBar: true, silent });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, "body");
+  if (silent) assert.equal(result.stderr, "");
+  else assert.match(result.stderr, /100\.0%/);
+});
+
+test("unknown-length progress counts bytes without claiming a percentage", async () => {
+  const result = await run({ progressMeter: true }, { transport: async () => ({ status: 200, statusText: "OK", headers: [], body: toByteSource("abc"), async dispose() {} }) });
+  assert.equal(result.exitCode, 0);
+  assert.match(result.stderr, /3 bytes received/);
+  assert.ok(!result.stderr.includes("100"));
+});
+
+test("remote header names stay in the output directory and refuse overwrites", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const options: NetworkCommandsOptions = { transport: async () => ({ status: 200, statusText: "OK",
+    headers: [["Content-Disposition", 'attachment; filename="../../saved.txt"']],
+    body: toByteSource("saved"), async dispose() {} }) };
+  const args = { remoteName: true, remoteHeaderName: true, writeOut: "%{filename_effective}" };
+  const first = await run(args, options, fs);
+  assert.equal(first.exitCode, 0, first.stderr);
+  assert.equal(first.stdout, "saved.txt");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/saved.txt")), "saved");
+  await writeFuseFile(fs, "/saved.txt", new TextEncoder().encode("original"));
+  const second = await run(args, options, fs);
+  assert.equal(second.exitCode, 23);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/saved.txt")), "original");
+});

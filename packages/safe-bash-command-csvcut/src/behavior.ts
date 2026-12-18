@@ -1,4 +1,4 @@
-import { yieldTurn } from "safe-bash-contracts/yield";
+import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import {
   CsvBudget, CsvError, CsvParser, formatCsvCell, generatedHeaders, resolveColumns, serializeRow,
   type CsvCell, type CsvDialect, type CsvLimits, type CsvRow, type CsvSelection
@@ -48,6 +48,7 @@ export function cutCsv(
   const sharedBudget = configuration.budget;
   const controller = new AbortController();
   const signal = controller.signal;
+  inheritYieldCheckpoint(parent, signal);
   let accepting = true;
   let producer: AsyncIterator<Uint8Array> | undefined;
   let retirement: Promise<void> | undefined;

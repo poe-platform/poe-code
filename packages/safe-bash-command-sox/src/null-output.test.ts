@@ -12,20 +12,21 @@ vi.mock("@poe-code/audio-ast", async (importOriginal) => {
 afterEach(() => vi.clearAllMocks());
 
 it.each([
-  { name: "mono", channels: [[0.25, 0.5, -0.25, -0.5]] },
+  { name: "mono --null", output: "--null", channels: [[0.25, 0.5, -0.25, -0.5]] },
+  { name: "mono -n", channels: [[0.25, 0.5, -0.25, -0.5]] },
   { name: "one sample", channels: [[0.5]] },
   { name: "stereo", channels: [[0.25, 0.5], [-0.5, -0.25]] }
-])("reports statistics for discarded $name audio without encoding it", async ({ channels }) => {
+])("reports statistics for discarded $name audio without encoding it", async ({ channels, output = "-n" }) => {
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
-  const input = encodeWav({ sampleRate: 8, channels: channels.map(values => new Float64Array(values)) });
+  const input = encodeWav({ sampleRate: 8, channels: channels.map(values => new Float64Array(values)) }, { bitsPerSample: 16 });
   await writeFuseFile(fs, "/in.wav", input);
   const expected = processAudio([input], ["stat"], {}, { maxSamples: 100 }).stderr;
   vi.mocked(encodeWav).mockClear();
   const stdout = vi.fn(async (_bytes: Uint8Array) => {});
   const stderr: Uint8Array[] = [];
   const result = await createSoxCommand({ limits: { maxOutputBytes: 1 } }).execute({
-    args: ["in.wav", "-n", "stat"], cwd: "/", env: {}, fs,
+    args: ["in.wav", output, "stat"], cwd: "/", env: {}, fs,
     signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { write: stdout },
@@ -33,10 +34,12 @@ it.each([
   } as unknown as CommandContext);
   expect(result.exitCode).toBe(0);
   expect(Buffer.concat(stderr).toString()).toBe(expected);
-  expect(expected).toContain("Samples read:");
+  expect(expected.split("\n")[0]).toBe("Samples read:" + String(channels.flat().length).padStart(18));
   expect(encodeWav).not.toHaveBeenCalled();
   expect(stdout).not.toHaveBeenCalled();
   await expect(readFuseFile(fs, "/-n")).rejects.toThrow();
+  await expect(readFuseFile(fs, "/--null")).rejects.toThrow();
+  expect(await readFuseFile(fs, "/in.wav")).toEqual(input);
 });
 
 it.each(["out.wav", "-"])("still enforces the WAV byte cap for %s", async (output) => {

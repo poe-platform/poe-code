@@ -309,7 +309,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         const processing: ProcessingOptions = {};
         let index = 0;
         for (; index < args.length; index++) {
-          const arg = args[index]!;
+          const arg = args[index] === "--null" ? "-n" : args[index]!;
           if (effects.has(arg) || [":", "newfile", "restart"].includes(arg)) break;
           if (arg === "--clobber" || arg === "--no-clobber") {
             noClobber = arg === "--no-clobber";

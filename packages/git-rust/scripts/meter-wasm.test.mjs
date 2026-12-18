@@ -13,8 +13,10 @@ const observed = binaryen.readBinary(bytes);
 observed.addFunctionImport('observe', 'test', 'observe', binaryen.i32, binaryen.none);
 const phases = ['4json5parse', 'execute_git_cli_with_input', '17read_object_loose', '4json9stringify'];
 const found = new Set();
+let aliasImport;
 for (let i = 0; i < observed.getNumFunctions(); i++) {
   const fn = observed.getFunctionByIndex(i), info = binaryen.getFunctionInfo(fn);
+  if (!info.body && info.name.endsWith('8portable12check_budget')) aliasImport = info;
   const phase = phases.findIndex(name => info.name.endsWith(name));
   if (phase < 0 || !info.body) continue;
   found.add(phase);
@@ -23,6 +25,10 @@ for (let i = 0; i < observed.getNumFunctions(); i++) {
   ], binaryen.getExpressionType(info.body)));
 }
 assert.equal(found.size, phases.length, 'all observed engine phases must exist');
+// Observe the explicit alias guard separately from generic loop checkpoints.
+assert.ok(aliasImport, 'alias dispatch must retain its owning-budget guard');
+observed.removeFunction(aliasImport.name);
+observed.addFunctionImport(aliasImport.name, 'test', 'alias', aliasImport.params, aliasImport.results);
 const observedModule = new WebAssembly.Module(observed.emitBinary());
 observed.dispose();
 const entry = (path, text) => ({ path, kind: 'file', mode: 0o644, data: Buffer.from(text).toString('hex') });
@@ -43,12 +49,13 @@ entries.push(entry('/repo/.git/refs/heads/main', parent + '\n'));
 
 function invoke(args, check = () => 1, observe) {
   let active = false;
-  const { exports } = new WebAssembly.Instance(observe ? observedModule : module, { test: { observe }, git_host: {
+  const { exports } = new WebAssembly.Instance(observe ? observedModule : module, { test: { observe, alias() { observe(4); return 1; } }, git_host: {
     reserve_memory() {}, release_memory() {},
     grow_memory(pages) { return exports.memory.grow(pages); },
     check_budget() {
-    return active ? check() : 1;
-  } } });
+      return active ? check() : 1;
+    }
+  } });
   const input = Buffer.from(JSON.stringify({cwd: '/repo', args, entries}));
   const ptr = exports.git_alloc(input.length);
   new Uint8Array(exports.memory.buffer, ptr, input.length).set(input);
@@ -73,8 +80,8 @@ test('portable ABI refuses work immediately and a fresh invocation succeeds', ()
   assert.equal(result.stdout.trim().split('\n').length, 3);
 });
 
-for (const [phase, allowed] of [[0, 2], [1, 2], [2, 1], [3, 2]]) {
-  test(`refusal in ${phases[phase]} stops all later work and publication`, () => {
+for (const [phase, allowed] of [[0, 2], [1, 2], [2, 1], [3, 2], [4, 2]]) {
+  test(`refusal in ${phases[phase] ?? 'alias expansion'} stops all later work and publication`, () => {
     let current = -1, steps = 0, checks = 0, refusedAt = 0;
     const seen = [];
     assert.throws(() => invoke(['recent'], () => {

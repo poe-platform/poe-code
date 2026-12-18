@@ -32,4 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 Inputs must already be sorted with the same collation. Columns 1, 2, and 3 contain left-only, right-only, and common records; `-1`, `-2`, and `-3` suppress those columns. Locale precedence is `LC_ALL`, `LC_COLLATE`, then `LANG`; UTF-8 (also the default when no codeset is specified) and ISO-8859-1 / Latin-1 codesets use the selected language’s ICU collation. C/POSIX locales and unsupported locales or codesets use byte order. ICU ordering is not guaranteed to match every libc locale table; sort both inputs with the same collation implementation, or use `LC_ALL=C` for portable byte ordering. Use `--check-order` for full validation or `--nocheck-order` to disable it. Default checking starts with reads after the first unpaired record; it does not retroactively check earlier transitions.
 
+Locale comparison prepares each live record once and releases its stored text as the merge advances. When supplied, `CommandContext.memoryBudget` admits this storage before decoding.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

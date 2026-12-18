@@ -1,9 +1,16 @@
-import { getCommandArguments, isFsError, writeBytes, type CommandDefinition } from "safe-bash-contracts";
+import { getCommandArguments, isFsError, writeBytes, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
 import { command, compare, encode, Inputs, OrderCheck, settings, type OrderMode, type RecordReader, type TableTextCommandsOptions } from "safe-bash-table-text-engine/table-text/internal";
 
-function recordComparison(env: Readonly<Record<string, string>>): typeof compare {
+interface LocaleRecord {
+  text: string;
+  parts: string[];
+  release: (() => void) | undefined;
+}
+
+function recordComparison(context: CommandContext, records: Map<Uint8Array, LocaleRecord>): typeof compare {
+  const { env } = context;
   const locales = ["LC_CTYPE", "LC_COLLATE", "LC_MESSAGES", "LC_MONETARY", "LC_NUMERIC", "LC_TIME",
     "LC_PAPER", "LC_NAME", "LC_ADDRESS", "LC_TELEPHONE", "LC_MEASUREMENT", "LC_IDENTIFICATION"]
     .map(category => env.LC_ALL || env[category] || env.LANG || "C");
@@ -54,16 +61,35 @@ function recordComparison(env: Readonly<Record<string, string>>): typeof compare
     }
     return text;
   }
+  function prepare(bytes: Uint8Array): LocaleRecord {
+    const cached = records.get(bytes);
+    if (cached) return cached;
+    let portions = 1;
+    for (const byte of bytes) if (byte === 0) portions++;
+    // Bound UTF-16 text and portion copies (4 bytes/input byte), fallback
+    // concatenation nodes (64/byte), and portion/array/map metadata.
+    const release = context.memoryBudget?.reserve(bytes.length * 68 + portions * 64 + 128);
+    try {
+      context.signal.throwIfAborted();
+      const text = decode(bytes);
+      // GNU xmemcoll compares NUL-separated portions, including empty ones.
+      const record = { text, parts: text.split("\0"), release };
+      records.set(bytes, record);
+      return record;
+    } catch (error) {
+      release?.();
+      throw error;
+    }
+  }
   return (left, right) => {
-    const first = decode(left), second = decode(right);
-    // GNU xmemcoll compares NUL-separated portions, including empty ones.
-    const firstParts = first.split("\0"), secondParts = second.split("\0");
+    const first = prepare(left), second = prepare(right);
+    const firstParts = first.parts, secondParts = second.parts;
     for (let index = 0; index < Math.min(firstParts.length, secondParts.length); index++) {
       const result = collator.compare(firstParts[index]!, secondParts[index]!);
       if (result !== 0) return result;
     }
     // Runtime collation can equate distinct Unicode records; keep their byte order.
-    return firstParts.length - secondParts.length || (first === second ? 0 : compare(left, right));
+    return firstParts.length - secondParts.length || (first.text === second.text ? 0 : compare(left, right));
   };
 }
 
@@ -117,7 +143,8 @@ export function createCommCommand(options: TableTextCommandsOptions = {}): Comma
       return usageError(`missing operand${after}`);
     }
     if (files.length > 2) return usageError(`extra operand ${quoteShellOperand(files[2]!)}`);
-    const compareRecords = recordComparison(context.env);
+    const records = new Map<Uint8Array, LocaleRecord>();
+    const compareRecords = recordComparison(context, records);
     const input = context.stdinInput;
     const stdin = input ? (async function* () {
       while (true) {
@@ -158,6 +185,11 @@ export function createCommCommand(options: TableTextCommandsOptions = {}): Comma
           if ((index === 0 && comparison > 0) || (index === 1 && comparison < 0)) continue;
           const next = await readers[index]!.next();
           const oc = order.check(rows[index], next, index + 1); if (oc) await oc;
+          const previous = rows[index];
+          if (previous !== undefined) {
+            records.get(previous)?.release?.();
+            records.delete(previous);
+          }
           rows[index] = next;
         }
       }
@@ -165,6 +197,10 @@ export function createCommCommand(options: TableTextCommandsOptions = {}): Comma
       if (total) await budget.output([encode(totals[0]!.toString()), delimiter, encode(totals[1]!.toString()), delimiter, encode(totals[2]!.toString()), delimiter, encode("total"), terminator]);
       await order.finish();
       return { exitCode: order.failed ? 1 : 0 };
-    } finally { await inputs.close(); }
+    } finally {
+      for (const record of records.values()) record.release?.();
+      records.clear();
+      await inputs.close();
+    }
   });
 }

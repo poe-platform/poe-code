@@ -594,21 +594,29 @@ class Lexer {
       let terminated = false;
       while (this.position < this.source.length) {
         let line = "";
+        let start = this.position;
         const lineValues = this.sourceValues ? new Map<number, ByteShellValue>() : undefined;
         while (this.position < this.source.length) {
           const opaque = this.sourceValues?.get(this.sourceOffset + this.position);
-          if (opaque !== undefined) { this.budget.admit(); lineValues!.set(line.length, opaque); }
+          if (opaque !== undefined) { this.budget.admit(); lineValues!.set(line.length + this.position - start, opaque); }
           const current = this.source[this.position++]!;
           if (!document.quoted && current === "\\" && this.position < this.source.length) {
             const escaped = this.sourceValues?.get(this.sourceOffset + this.position);
             const next = this.source[this.position++]!;
-            if (next !== "\n") {
-              if (escaped !== undefined) { this.budget.admit(); lineValues!.set(line.length + 1, escaped); }
-              line += current + next;
+            if (next === "\n") {
+              line += this.source.slice(start, this.position - 2);
+              start = this.position;
+            } else if (escaped !== undefined) {
+              this.budget.admit();
+              lineValues!.set(line.length + this.position - start - 1, escaped);
             }
-          } else if (current === "\n") break;
-          else line += current;
+          } else if (current === "\n") {
+            line += this.source.slice(start, this.position - 1);
+            start = this.position;
+            break;
+          }
         }
+        line += this.source.slice(start, this.position);
         const stripped = document.stripTabs ? line.replace(/^\t+/u, "") : line;
         const delimiter = documentDelimiters.get(document);
         let matches = stripped === document.delimiter;

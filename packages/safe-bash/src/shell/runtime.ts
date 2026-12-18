@@ -257,13 +257,29 @@ export const devNullSyncSink: ByteSink = { write: () => resolvedVoid };
 syncSinks.set(devNullSyncSink, () => {});
 async function sortExpansionStrings(values: string[], work: StringWork, utf8 = false, sizes?: ReadonlyMap<string, bigint>): Promise<void> {
   if (values.length <= 1) return;
+  // Prove the shared prefix once, keeping UTF-8 comparisons at code point boundaries.
+  const reference = values[0]!;
+  let commonLength = reference.length;
+  for (let index = 1; index < values.length && commonLength; index++) {
+    const value = values[index]!;
+    let offset = 0;
+    while (offset < commonLength && offset < value.length) {
+      const pending = stringCheckpoint(work);
+      if (pending) await pending;
+      const a = utf8 ? reference.codePointAt(offset)! : reference.charCodeAt(offset);
+      const b = utf8 ? value.codePointAt(offset)! : value.charCodeAt(offset);
+      if (a !== b) break;
+      offset += utf8 && a > 0xffff ? 2 : 1;
+    }
+    commonLength = offset;
+  }
   const compareSyncOrAsync = (left: string, right: string): number | Promise<number> => {
     const sizeDifference = !sizes || sizes.get(left) === sizes.get(right) ? 0 : sizes.get(left)! < sizes.get(right)! ? -1 : 1;
     if (sizeDifference) {
       const pending = stringCheckpoint(work);
       return pending ? pending.then(() => sizeDifference) : sizeDifference;
     }
-    let first = 0, second = 0;
+    let first = commonLength, second = commonLength;
     while (first < left.length && second < right.length) {
       const pending = stringCheckpoint(work);
       if (pending) {

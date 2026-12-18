@@ -11739,7 +11739,7 @@ export class Runtime {
     if (!expression.offset.parts.length && !expression.length) throw new ExpansionFailure(`${expression.source}: bad substitution`, line);
     if (value === undefined) return "";
     const limit = this.budget.limits.maxExpansionBytes;
-    if (shellValueByteLength(value) > limit) this.budget.fail("maxExpansionBytes");
+    if ((typeof value !== "string" || value.length * 3 > limit) && shellValueByteLength(value) > limit) this.budget.fail("maxExpansionBytes");
     const scratch = this.budget.values.scope();
     const work = { remaining: Math.min(Number.MAX_SAFE_INTEGER, limit * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
     try {
@@ -11776,10 +11776,36 @@ export class Runtime {
       finally { retained?.release(); }};
     const offsetExpression = await arithmetic(expression.offset);
     const byteCount = byteLocale(state.variables);
-    const bytes = byteCount || typeof value !== "string" ? shellValueBytes(value, scratch) : undefined;
-    const text = typeof value === "string" ? value : "";
-    let count = bytes?.byteLength ?? (await scanString(text, work)).count;
-    if (bytes && !byteCount) {
+    if (typeof value === "string" && !byteCount) {
+      const text = value;
+      let offset = offsetExpression.value;
+      let size: bigint | undefined;
+      if (offset < 0n) {
+        size = BigInt((await scanString(text, work)).count);
+        offset += size;
+        if (offset < 0n) return undefined;
+      }
+      const start = await scanString(text, work, 0, text.length, Number(offset));
+      // Out-of-range offsets must skip even a side-effecting length operand.
+      if (BigInt(start.count) < offset) return undefined;
+      let maximum = Infinity;
+      if (expression.length) {
+        const length = await arithmetic(expression.length);
+        let count = length.value;
+        if (count < 0n) {
+          size ??= offset + BigInt((await scanString(text, work, start.end)).count);
+          count += size - offset;
+          if (count < 0n) throw new ExpansionFailure(`${length.source}: substring expression < 0`, line);
+        }
+        maximum = Number(count);
+      }
+      const finish = (await scanString(text, work, start.end, text.length, maximum)).end;
+      if (finish > start.end) scratch.reserve((finish - start.end) * 2, 0);
+      return text.slice(start.end, finish);
+    }
+    const bytes = shellValueBytes(value, scratch);
+    let count = bytes.byteLength;
+    if (!byteCount) {
       count = 0;
       for (let position = 0; position < bytes.length; position += shellCharacterWidth(bytes, position, false)) {
         count++;
@@ -11798,12 +11824,6 @@ export class Runtime {
       if (end > size) end = size;
     }
     this.signal.throwIfAborted();
-    if (!bytes) {
-      const start = (await scanString(text, work, 0, text.length, Number(offset))).end;
-      const finish = (await scanString(text, work, start, text.length, Number(end - offset))).end;
-      if (finish > start) scratch.reserve((finish - start) * 2, 0);
-      return text.slice(start, finish);
-    }
     let start = Number(offset), finish = Number(end);
     if (!byteCount) {
       start = finish = 0;

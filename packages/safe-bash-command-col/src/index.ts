@@ -1,10 +1,48 @@
 import type { CommandDefinition, VirtualShellPlugin } from "safe-bash-contracts";
 import { portableWidth } from "safe-bash-command-fold";
 import { options as parseOptions, diagnostic, UsageError, type ParsedOptions } from "safe-bash-io-engine/internal";
-import { command, settings, type StreamInspectionCommandsOptions, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
+import { command, settings, type StreamInspectionCommandsOptions, type StreamInspectionLimits, type Session } from "safe-bash-text-stream-engine/stream-inspection/shared";
 
 export type ColCommandsOptions = StreamInspectionCommandsOptions;
 export type ColLimits = StreamInspectionLimits;
+
+// One heap entry per retained map entry; admission precedes copying and each
+// comparison. Yielding entries incrementally also preserves output backpressure.
+async function* orderedEntries<T>(entries: Map<number, T>, session: Session) {
+  const heap: [number, T][] = [];
+  for (const entry of entries) {
+    const step = session.step(); if (step) await step;
+    let index = heap.length;
+    heap.push(entry);
+    while (index > 0) {
+      const step = session.step(); if (step) await step;
+      const parent = Math.floor((index - 1) / 2);
+      if (heap[parent]![0] <= entry[0]) break;
+      heap[index] = heap[parent]!;
+      index = parent;
+    }
+    heap[index] = entry;
+  }
+  while (heap.length) {
+    const step = session.step(); if (step) await step;
+    const entry = heap[0]!;
+    const last = heap.pop()!;
+    if (heap.length) {
+      let index = 0;
+      while (index * 2 + 1 < heap.length) {
+        const step = session.step(); if (step) await step;
+        let child = index * 2 + 1;
+        if (child + 1 < heap.length && heap[child + 1]![0] < heap[child]![0]) child++;
+        const compare = session.step(); if (compare) await compare;
+        if (last[0] <= heap[child]![0]) break;
+        heap[index] = heap[child]!;
+        index = child;
+      }
+      heap[index] = last;
+    }
+    yield entry;
+  }
+}
 
 export function createColCommand(options: ColCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
@@ -12,32 +50,50 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
     const encoder = new TextEncoder();
     let tabOption: "h" | "x" | undefined;
     let bufferLines = 32;
-    let parsed: ParsedOptions;
+    let parsed: ParsedOptions | undefined;
     let optionFailure = false;
     try {
-      parsed = parseOptions(session.context.args, "bfhxpHVl:", {
-        "no-backspaces": "b", fine: "f", tabs: "h", spaces: "x", pass: "p", lines: "l", help: "H", version: "V",
-      }, false, undefined, undefined, (flag, value) => {
-        if (flag === "H" || flag === "V") throw flag;
-        if (flag === "h" || flag === "x") {
-          if (tabOption !== undefined && tabOption !== flag) {
-            optionFailure = true;
-            throw new UsageError("mutually exclusive arguments: --tabs --spaces");
+      const lineCounts: string[] = [];
+      let parseFailure: unknown;
+      try {
+        parsed = parseOptions(session.context.args, "bfhxpHVl:", {
+          "no-backspaces": "b", fine: "f", tabs: "h", spaces: "x", pass: "p", lines: "l", help: "H", version: "V",
+        }, false, undefined, undefined, (flag, value) => {
+          if (flag === "H" || flag === "V") throw flag;
+          if (flag === "h" || flag === "x") {
+            if (tabOption !== undefined && tabOption !== flag) {
+              optionFailure = true;
+              throw new UsageError("mutually exclusive arguments: --tabs --spaces");
+            }
+            tabOption = flag;
           }
-          tabOption = flag;
-        }
-        if (flag === "l") {
-          let start = 0;
-          while (start < value!.length && " \t\n\r\v\f".includes(value![start]!)) start++;
-          const trimmed = value!.slice(start);
-          const digits = trimmed.startsWith("+") ? trimmed.slice(1) : trimmed;
-          bufferLines = Number(digits);
-          if (!digits || [...digits].some(char => char < "0" || char > "9") || !Number.isInteger(bufferLines) || bufferLines > 0xffffffff) {
-            optionFailure = true;
-            throw new UsageError(`bad -l argument: '${value}'`);
+          if (flag === "l") lineCounts.push(value!);
+        });
+      } catch (error) { parseFailure = error; }
+      // The option callback is synchronous. Validate preceding line counts with
+      // cooperative checkpoints before reporting a later option error or help.
+      for (const value of lineCounts) {
+        let leading = true, digits = false, invalid = false;
+        bufferLines = 0;
+        for (let index = 0; index < value.length; index++) {
+          const step = session.step(); if (step) await step;
+          const code = value.charCodeAt(index);
+          if (leading) {
+            if (code === 32 || code >= 9 && code <= 13) continue;
+            leading = false;
+            if (code === 43) continue;
           }
+          if (code < 48 || code > 57) { invalid = true; break; }
+          digits = true;
+          bufferLines = bufferLines * 10 + code - 48;
+          if (bufferLines > 0xffffffff) { invalid = true; break; }
         }
-      });
+        if (!digits || invalid) {
+          optionFailure = true;
+          throw new UsageError(`bad -l argument: '${value}'`);
+        }
+      }
+      if (!parsed) throw parseFailure;
       if (parsed.operands.length) throw new UsageError("bad usage");
     } catch (error) {
       if (error === "H" || error === "V") {
@@ -61,7 +117,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
     const tabs = tabOption !== "x";
     const noBackspaces = parsed.flags.has("b");
     const fine = parsed.flags.has("f");
-    const rows = new Map<number, Map<number, { text: string; width: number; alternate: boolean }[]>>();
+    const rows = new Map<number, { cells: Map<number, { bytes: Uint8Array; width: number; alternate: boolean }[]>; bytes: number }>();
     let row = 0, column = 0, lastLine = -Infinity, firstLine = 0, maxMotion = 0, retained = 0, escape = false, alternate = false;
     let lastWidth = 1;
     let flushedHalfLines = 0, warned = false;
@@ -77,14 +133,13 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
     let outputLine = 0, outputAlternate = false, started = false;
     const flush = async (before: number) => {
       if (!started) { outputLine = firstLine; started = true; }
-      for (const [lineNumber, line] of [...rows].sort((a, b) => a[0] - b[0])) {
+      for await (const [lineNumber, line] of orderedEntries(rows, session)) {
         if (lineNumber >= before) break;
         const step = session.step(); if (step) await step;
         await advance(lineNumber - outputLine);
         outputLine = lineNumber;
         let outputColumn = 0;
-        for (const cells of line.values()) for (const cell of cells) retained -= encoder.encode(cell.text).length;
-        for (const [position, cells] of [...line].sort((a, b) => a[0] - b[0])) {
+        for await (const [position, cells] of orderedEntries(line.cells, session)) {
           if (noBackspaces && position < outputColumn) break;
           while (outputColumn < position) {
             const step = session.step(); if (step) await step;
@@ -94,19 +149,20 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
             outputColumn = useTab ? nextTab : outputColumn + 1;
           }
           for (let index = 0; index < cells.length; index++) {
+            const step = session.step(); if (step) await step;
             const cell = cells[index]!;
             if (index) await session.output(encoder.encode("\b".repeat(Math.max(0, cells[index - 1]!.width))));
             if (cell.alternate !== outputAlternate) {
               await session.output(Uint8Array.of(cell.alternate ? 14 : 15));
               outputAlternate = cell.alternate;
             }
-            const bytes = encoder.encode(cell.text);
-            await session.output(bytes);
+            await session.output(cell.bytes);
           }
           // Keep the existing column-zero boundary; native unsigned wraparound
           // can otherwise request enormous padding after a leading control.
           outputColumn = Math.max(0, outputColumn + cells.at(-1)!.width);
         }
+        retained -= line.bytes;
         rows.delete(lineNumber);
       }
     };
@@ -158,15 +214,15 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
           await flush(firstLine + flushedHalfLines / scale);
         }
         let line = rows.get(position);
-        if (!line) { line = new Map(); rows.set(position, line); }
-        const cell = { text: character, width, alternate };
-        const previous = line.get(column);
-        if (noBackspaces && previous) {
-          for (const old of previous) retained -= encoder.encode(old.text).length;
-        }
-        retained += encoder.encode(character).length;
+        if (!line) { line = { cells: new Map(), bytes: 0 }; rows.set(position, line); }
+        const cell = { bytes: encoder.encode(character), width, alternate };
+        const previous = line.cells.get(column);
+        // With -b a column always contains exactly one retained cell.
+        const added = cell.bytes.length - (noBackspaces && previous ? previous[0]!.bytes.length : 0);
+        retained += added;
+        line.bytes += added;
         session.check(retained, limits.maxRecordBytes, "record");
-        if (noBackspaces || !previous) line.set(column, [cell]);
+        if (noBackspaces || !previous) line.cells.set(column, [cell]);
         else previous.push(cell);
         lastWidth = cell.width;
         column += Math.max(0, cell.width);

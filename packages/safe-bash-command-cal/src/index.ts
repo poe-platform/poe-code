@@ -4,12 +4,14 @@ import { calendarLocale } from "./locale.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import {
   commandRuntimeIdentity,
-  writeText,
+  writeBytes,
   type CommandContext,
   type CommandDefinition,
   type CommandResult,
   type VirtualShellPlugin,
 } from "safe-bash-contracts";
+
+const encoder = new TextEncoder();
 
 export interface CalLimits {
   readonly maxArgumentBytes: number;
@@ -755,13 +757,13 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
           const step = output.next();
           if (step.done) {
             if ("stderr" in step.value) {
-              await writeText(context.stderr, step.value.stderr);
+              await writeBytes(context.stderr, encoder.encode(step.value.stderr), context.signal);
               return { exitCode: 1 };
             }
-            if (step.value.stdout) await writeText(context.stdout, step.value.stdout);
+            if (step.value.stdout) await writeBytes(context.stdout, encoder.encode(step.value.stdout), context.signal);
             return { exitCode: 0 };
           }
-          if (typeof step.value === "string") await writeText(context.stdout, step.value);
+          if (typeof step.value === "string") await writeBytes(context.stdout, encoder.encode(step.value), context.signal);
           else await yieldTurn(context.signal);
           context.checkBudget?.();
         }

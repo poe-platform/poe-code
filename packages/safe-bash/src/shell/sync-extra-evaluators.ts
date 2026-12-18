@@ -3404,7 +3404,7 @@ const syncExtraRuntimeMethods = {
     if (existingRematch.associative || existingRematch.references !== 1) return undefined;
     const collation = state.variables.LC_ALL || state.variables.LC_COLLATE || state.variables.LANG || "C";
     const characters = state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG || "C";
-    if (![collation, characters].every(locale => cCollation(locale) || utf8Locale(locale))) return undefined;
+    if (!cCollation(collation) || !(cCollation(characters) || utf8Locale(characters))) return undefined;
     let fastMatchValues: string[] | null | undefined;
     const fastAnchoredRe: RegExp | undefined = this.getFastAnchoredEreRegex(pattern, state);
     const patEreCache = pattern as {

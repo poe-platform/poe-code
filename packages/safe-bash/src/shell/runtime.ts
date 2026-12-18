@@ -51,7 +51,7 @@ import { compilePattern, compilePatternBoundaries, matchesPattern } from "./patt
 import { nextCodePointOffset, scanString, stringCheckpoint } from "./string-operations.js";
 import { selectMenu } from "./select-menu.js";
 import type { StringWork } from "./string-operations.js";
-import { byteLocale, cCollation, utf8Locale } from "./locale.js";
+import { byteLocale } from "./locale.js";
 import { diagnosticCommandName } from "./diagnostic-name.js";
 import { trimParameter } from "./parameter-trim.js";
 import { ownedShellSource, type OwnedShellSource } from "./source-value.js";
@@ -2655,45 +2655,44 @@ export class Runtime {
     if ( monitor && existingStore && existingRematch && !existingRematch.associative && existingRematch.references === 1 && !existingStore.watches.has("BASH_REMATCH") && !monitor.hasOverlay("BASH_REMATCH") && !state.readonlyVariables?.has("BASH_REMATCH") && !state.exported.has("BASH_REMATCH") && simplePat) {
       const collation = state.variables.LC_ALL || state.variables.LC_COLLATE || state.variables.LANG || "C";
       const characters = state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG || "C";
-      if ([collation, characters].every(locale => cCollation(locale) || utf8Locale(locale))) {
-        const p0 = { value: simplePat.text, quoted: simplePat.literal };
-        const ledger = new EreLedger({
-          maxExpansionBytes: this.budget.limits.maxExpansionBytes, maxExpansionFields: this.budget.limits.maxExpansionFields, });
-        let result: Awaited<ReturnType<typeof matchEre>> | undefined;
-        let syntaxErr = false;
-        try {
-          const program = await compileEre([{ text: p0.value, literal: !!p0.quoted }], ledger, this.signal, !!state.nocasematch, {
-            ranges: cCollation(collation), classes: !utf8Locale(characters), });
-          result = await matchEre(program, subject, ledger, this.signal);
-        } catch (error) {
-          this.signal.throwIfAborted();
-          if (error instanceof EreSyntaxError || error instanceof EreUnsupportedError) syntaxErr = true; else throw error;
+      const unicode = !["C", "POSIX"].includes(characters);
+      const p0 = { value: simplePat.text, quoted: simplePat.literal };
+      const ledger = new EreLedger({
+        maxExpansionBytes: this.budget.limits.maxExpansionBytes, maxExpansionFields: this.budget.limits.maxExpansionFields, });
+      let result: Awaited<ReturnType<typeof matchEre>> | undefined;
+      let syntaxErr = false;
+      try {
+        const program = await compileEre([{ text: p0.value, literal: !!p0.quoted }], ledger, this.signal, !!state.nocasematch, {
+          ranges: true, classes: true, unicode, collate: collation }, unicode);
+        result = await matchEre(program, subject, ledger, this.signal);
+      } catch (error) {
+        this.signal.throwIfAborted();
+        if (error instanceof EreSyntaxError || error instanceof EreUnsupportedError) syntaxErr = true; else throw error;
+      }
+      if (!syntaxErr && result !== undefined && !existingStore.watches.has("BASH_REMATCH") && !monitor.hasOverlay("BASH_REMATCH") && existingRematch.references === 1) {
+        const status = result.matched ? 0 : 1;
+        const capLen = result.matched ? result.captures.length : 0;
+        for (const key of existingRematch.values.keys()) {
+          if (key >= capLen) existingRematch.remove(key);
         }
-        if (!syntaxErr && result !== undefined && !existingStore.watches.has("BASH_REMATCH") && !monitor.hasOverlay("BASH_REMATCH") && existingRematch.references === 1) {
-          const status = result.matched ? 0 : 1;
-          const capLen = result.matched ? result.captures.length : 0;
-          for (const key of existingRematch.values.keys()) {
-            if (key >= capLen) existingRematch.remove(key);
+        existingRematch.maximum = capLen - 1;
+        for (let index = 0; index < capLen; index++) {
+          const span = result.captures[index]!;
+          const value = span === null ? "" : subject.slice(span.start, span.end);
+          const byteLen = shellValueByteLength(value);
+          const elem = existingRematch.values.get(index);
+          if (elem && elem.text.references === 1 && elem.text.bytes === byteLen) elem.text.shellValue = value; else {
+            existingRematch.owner.chargeWork(byteLen);
+            const token = new OwnedText(value, byteLen, existingRematch.owner.reserve({ payload: byteLen, metadata: 32, work: 4 }));
+            try { existingRematch.insert(index, token); }
+            catch (error) { token.release(); throw error; }
           }
-          existingRematch.maximum = capLen - 1;
-          for (let index = 0; index < capLen; index++) {
-            const span = result.captures[index]!;
-            const value = span === null ? "" : subject.slice(span.start, span.end);
-            const byteLen = shellValueByteLength(value);
-            const elem = existingRematch.values.get(index);
-            if (elem && elem.text.references === 1 && elem.text.bytes === byteLen) elem.text.shellValue = value; else {
-              existingRematch.owner.chargeWork(byteLen);
-              const token = new OwnedText(value, byteLen, existingRematch.owner.reserve({ payload: byteLen, metadata: 32, work: 4 }));
-              try { existingRematch.insert(index, token); }
-              catch (error) { token.release(); throw error; }
-            }
-          }
-          delete state.variables.BASH_REMATCH;
-          const tickets = existingStore.owner.charge({ generation: true, version: true, epoch: true, work: 8 });
-          monitor.epoch = tickets.epoch;
-          existingStore.changed(tickets, "BASH_REMATCH");
-          return status;
         }
+        delete state.variables.BASH_REMATCH;
+        const tickets = existingStore.owner.charge({ generation: true, version: true, epoch: true, work: 8 });
+        monitor.epoch = tickets.epoch;
+        existingStore.changed(tickets, "BASH_REMATCH");
+        return status;
       }
     }
     const store = requireArrays(state);
@@ -2722,10 +2721,7 @@ export class Runtime {
       if (state.xtrace) await this.trace(`[[ ${negated ? "! " : ""}${subject || "''"} =~ ${fragments.map(fragment => fragment.text).join("") || "''"} ]]`, state, io);
       const collation = state.variables.LC_ALL || state.variables.LC_COLLATE || state.variables.LANG || "C";
       const characters = state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG || "C";
-      if (![collation, characters].every(locale => cCollation(locale) || utf8Locale(locale))) {
-        await this.ereDiagnostic(io, "[[ unsupported ERE profile: locale must be C, POSIX or UTF-8");
-        return 2;
-      }
+      const unicode = !["C", "POSIX"].includes(characters);
       await textToken(operation, subject, this.signal);
       const name = "BASH_REMATCH";
       const watch = await store.watch(name, operation, this.signal);
@@ -2734,7 +2730,7 @@ export class Runtime {
       let result: Awaited<ReturnType<typeof matchEre>>;
       try {
         const program = await compileEre(fragments, ledger, this.signal, !!state.nocasematch, {
-          ranges: cCollation(collation), classes: !utf8Locale(characters), });
+          ranges: true, classes: true, unicode, collate: collation }, unicode);
         result = await matchEre(program, subject, ledger, this.signal);
       }
       catch (error) {

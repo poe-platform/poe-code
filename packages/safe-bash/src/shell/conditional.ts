@@ -77,40 +77,6 @@ async function charge(context: ConditionalContext, amount = 1): Promise<void> {
   }
 }
 
-function cLocale(context: ConditionalContext): void {
-  if (!cCollation(context.locale)) unsupported("collation locale");
-}
-
-async function patternAdmission(pattern: string, context: ConditionalContext): Promise<void> {
-  if (!cCollation(context.locale) && !utf8Locale(context.locale)) unsupported("collation locale");
-  let bracket = false;
-  let bracketStart = 0;
-  for (let index = 0; index < pattern.length; index++) {
-    await charge(context);
-    const character = pattern[index]!;
-    if (character === "\\") { if (++index < pattern.length) await charge(context); continue; }
-    if (bracket && character === "-" && index > bracketStart + 1 && pattern[index + 1] !== "]") cLocale(context);
-    if (!bracket && !context.extglob && "?*+@!".includes(character) && pattern[index + 1] === "(") unsupported("extglob");
-    if (character === "[" && !bracket) {
-      bracket = true;
-      bracketStart = index + (["!", "^"].includes(pattern[index + 1] ?? "") ? 1 : 0);
-    } else if (character === "[" && bracket) {
-      const marker = pattern[index + 1];
-      if (marker === "." || marker === "=") unsupported("bracket collation");
-      if (marker === ":") {
-        const characters = context.characterLocale ?? context.locale;
-        if (characters !== "C" && characters !== "POSIX") unsupported("locale character class");
-        while (index + 1 < pattern.length && !(pattern[index] === ":" && pattern[index + 1] === "]")) {
-          index++;
-          await charge(context);
-        }
-        if (index + 1 < pattern.length) { index++; await charge(context); }
-      }
-    } else if (character === "]" && bracket && index > bracketStart + 1) bracket = false;
-  }
-  // The pattern tokenizer treats an unclosed bracket as a literal '['.
-}
-
 async function unary(operator: string, value: string, context: ConditionalContext): Promise<boolean> {
   if (operator === "-n") return value.length > 0;
   if (operator === "-z") return value.length === 0;
@@ -178,8 +144,14 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
     }
   }
   if (pattern) {
-    await patternAdmission(right, context);
-    const match = await matchesPattern(right, left, context.work, context.ignoreCase, !!context.extglob);
+    let match: boolean;
+    try {
+      match = await matchesPattern(right, left, context.work, context.ignoreCase, !!context.extglob,
+        { collate: context.locale, ctype: context.characterLocale ?? context.locale });
+    } catch (error) {
+      if (error instanceof RangeError) unsupported("collation locale");
+      throw error;
+    }
     return node.operator === "!=" ? !match : match;
   }
   if (node.operator === "<" || node.operator === ">") {

@@ -114,11 +114,11 @@ for (const source of [
 }
 
 for (const expression of ['[[ a == [a-z] ]]', '[[ a =~ [a-z] ]]', '[[ a =~ [[:alpha:]] ]]', '[[ a == [[:alpha:]] ]]']) {
-  test(`unsupported locale-sensitive conditional: ${expression}`, async context => {
+  test(`locale-sensitive conditional: ${expression}`, async context => {
     const { shell } = setup({ extensions: [arraysExtension()] });
     context.after(() => shell.dispose());
     const result = await shell.exec(expression, { env: { LC_ALL: "en_US.UTF-8" } });
-    assert.equal(result.exitCode, 2);
-    assert.ok(result.stderr.includes("unsupported"));
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
   });
 }

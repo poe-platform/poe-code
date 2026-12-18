@@ -408,7 +408,10 @@ export async function parseCommonMarkBlocks(
       finish();
       stack.length = matched;
     }
-    for (const container of stack) container.node.source.end = endPoint(line);
+    for (const container of stack) {
+      // A list without a matched item may close when this line is processed.
+      if (container.kind !== "list" || container !== stack[stack.length - 1]) container.node.source.end = endPoint(line);
+    }
     if (leaf?.kind === "fence") {
       const indent = spaces(line.text, offset);
       const at = offset + indent;
@@ -650,6 +653,7 @@ export async function parseCommonMarkBlocks(
         const node: PendingItem = { blocks: [], source: range(line, at), ...(task ? {task} : {}) };
         context.charge("nodes", 1);
         context.charge("retainedBytes", 128);
+        listContainer.node.source.end = endPoint(line);
         listContainer.node.items.push(node);
         push({ kind: "item", node, list: listContainer.node, indent: indent + item.indent, blank: false, empty: item.empty });
         offset = item.content;

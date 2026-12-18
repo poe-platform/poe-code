@@ -4,7 +4,6 @@ import { HtmlBudget, type HtmlOptions, type HtmlNamespace, type HtmlNode } from 
 import { DocumentStore, StoredSequence } from "./document-store.js";
 import { decodedHtml } from "./tree.js";
 import { StoredHtmlTokenizer, StoredNames, type StoredHtmlToken } from "./stored-tokenizer.js";
-import { lowerStoredName } from "./stored-name.js";
 import { StoredQueries } from "./stored-selectors.js";
 import { rawElements, voidElements } from "./tokenizer.js";
 import { htmlSpace } from "./entities.js";
@@ -535,7 +534,9 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             else {
                 for (let i = stack.length - 1; i > 0; i--) {
                     budget.charge("work", 1);
-                    if (await queries.equal(await lowerStoredName(strings, (await tree.read((await stack.get(i))!)).name, budget), t.name)) {
+                    const node = await tree.read((await stack.get(i))!);
+                    const adjusted = node.namespace === "svg" ? svgNames[name] : undefined;
+                    if (adjusted ? await queries.literal(node.name, adjusted) : await queries.equal(node.name, t.name)) {
                         await stack.truncate(i);
                         break;
                     }

@@ -778,7 +778,8 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
       } else {
         for (let i = stack.length - 1; i > 0; i--) {
           budget.charge("work", 1);
-          if (stack[i]!.name.toLowerCase() === name) {
+          const node = stack[i]!;
+          if (node.name === (node.namespace === "svg" ? (svgNames[name] ?? name) : name)) {
             stack.length = i;
             break;
           }

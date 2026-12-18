@@ -4,7 +4,7 @@ Prepare an audio recording for the next audio step. `sox` can trim an excerpt, r
 
 `sox --no-clobber input.wav output.wav` creates a new output and refuses to replace an existing virtual file without prompting or reading stdin.
 
-Use it for sample preparation, equalization, tempo and pitch changes, silence removal, compression, reverberation, channel adjustments, and generated tones within the virtual workspace. `sox -V1 input.wav output.wav` copies audio silently while retaining error diagnostics.
+Use it for sample preparation, equalization, tempo and pitch changes, silence removal, compression, reverberation, channel adjustments, and generated tones within the virtual workspace. Quiet mode (`-q` or `--no-show-progress`) copies audio without progress text and still reports errors. `sox -V1 input.wav output.wav` copies audio silently while retaining error diagnostics.
 
 ```mermaid
 flowchart LR

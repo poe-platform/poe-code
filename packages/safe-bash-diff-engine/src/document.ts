@@ -39,52 +39,56 @@ export class IndexedDocument {
   async load(source: ByteSource, lineEndings: "lf" | "universal" = "lf"): Promise<void> {
     if (this.loaded) throw new Error("Document is already loaded");
     this.loaded = true;
-    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-    const records = new Uint8Array(12 * 1024);
-    const view = new DataView(records.buffer);
-    let used = 0, start = 0, hash = 2166136261;
-    let carriageReturn = false;
-    const record = (end: number) => {
-      view.setFloat64(used, end, true);
-      view.setUint32(used + 8, hash, true);
-      used += 12;
-      this.length++;
-      start = end;
-      hash = 2166136261;
-      if (used === records.length) { used = 0; return this.index.append(records); }
-    };
-    for await (const bytes of readBytes(source, this.budget.context.signal)) {
-      if (bytes.length === 0) {
-        this.budget.step();
-        const checkpoint = this.budget.checkpoint();
-        if (checkpoint) await checkpoint;
-      }
-      for (let offset = 0; offset < bytes.length; offset += 16384) {
-        const block = bytes.subarray(offset, offset + 16384);
-        this.budget.step(block.length);
-        await this.data.append(block);
-        if (this.validUtf8) {
-          try { decoder.decode(block, { stream: true }); }
-          catch { this.validUtf8 = false; }
+    const scratchBytes = 12 * 1024;
+    const release = this.budget.context.memoryBudget?.reserve(scratchBytes);
+    try {
+      const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+      const records = new Uint8Array(scratchBytes);
+      const view = new DataView(records.buffer);
+      let used = 0, start = 0, hash = 2166136261;
+      let carriageReturn = false;
+      const record = (end: number) => {
+        view.setFloat64(used, end, true);
+        view.setUint32(used + 8, hash, true);
+        used += 12;
+        this.length++;
+        start = end;
+        hash = 2166136261;
+        if (used === records.length) { used = 0; return this.index.append(records); }
+      };
+      for await (const bytes of readBytes(source, this.budget.context.signal)) {
+        if (bytes.length === 0) {
+          this.budget.step();
+          const checkpoint = this.budget.checkpoint();
+          if (checkpoint) await checkpoint;
         }
-        for (let i = 0; i < block.length; i++) {
-          const byte = block[i]!;
-          if (carriageReturn && byte !== 10) { const flush = record(this.size + i); if (flush) await flush; }
-          carriageReturn = lineEndings === "universal" && byte === 13;
-          this.binary ||= byte === 0;
-          hash = Math.imul(hash ^ byte, 16777619) >>> 0;
-          if (byte === 10) { const flush = record(this.size + i + 1); if (flush) await flush; }
+        for (let offset = 0; offset < bytes.length; offset += 16384) {
+          const block = bytes.subarray(offset, offset + 16384);
+          this.budget.step(block.length);
+          await this.data.append(block);
+          if (this.validUtf8) {
+            try { decoder.decode(block, { stream: true }); }
+            catch { this.validUtf8 = false; }
+          }
+          for (let i = 0; i < block.length; i++) {
+            const byte = block[i]!;
+            if (carriageReturn && byte !== 10) { const flush = record(this.size + i); if (flush) await flush; }
+            carriageReturn = lineEndings === "universal" && byte === 13;
+            this.binary ||= byte === 0;
+            hash = Math.imul(hash ^ byte, 16777619) >>> 0;
+            if (byte === 10) { const flush = record(this.size + i + 1); if (flush) await flush; }
+          }
+          this.size += block.length;
+          const checkpoint = this.budget.checkpoint();
+          if (checkpoint) await checkpoint;
         }
-        this.size += block.length;
-        const checkpoint = this.budget.checkpoint();
-        if (checkpoint) await checkpoint;
       }
-    }
-    if (this.validUtf8) {
-      try { decoder.decode(); } catch { this.validUtf8 = false; }
-    }
-    if (start < this.size) { const flush = record(this.size); if (flush) await flush; }
-    if (used) await this.index.append(records.subarray(0, used));
+      if (this.validUtf8) {
+        try { decoder.decode(); } catch { this.validUtf8 = false; }
+      }
+      if (start < this.size) { const flush = record(this.size); if (flush) await flush; }
+      if (used) await this.index.append(records.subarray(0, used));
+    } finally { release?.(); }
   }
 
   async line(position: number): Promise<DocumentLine> {

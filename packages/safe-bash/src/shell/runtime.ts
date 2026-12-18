@@ -5843,7 +5843,7 @@ export class Runtime {
       try {
         if (command.kind === "for") {
           const rawLoopState = stateMonitor(state)?.raw ?? state;
-          const fastLoopWords = command.words?.length === 1 && rawLoopState.braceexpand !== false && !hasActiveVariableAttributes(rawLoopState) && !guestArrays(rawLoopState)
+          const fastLoopWords = command.words?.length === 1 && rawLoopState.braceexpand !== false
             ? tryFastExpandBraceRange(command.words[0]!, this.budget, io[valueScope] ? (b, o) => io[valueScope]!.reserve(b, o) : undefined)
             : undefined;
           const values = fastLoopWords ?? (command.words ? await this.valueWords(command.words, state, io) : this.positionalValues(state));
@@ -11171,7 +11171,7 @@ export class Runtime {
           fields.push(fast);
           continue;
         }
-        if (split && state.braceexpand !== false && !hasActiveVariableAttributes(state) && !guestArrays(state)) {
+        if (split && state.braceexpand !== false) {
           const valScope = io[valueScope];
           const fastBrace = tryFastExpandBraceRange(word, this.budget, valScope ? (b, o) => valScope.reserve(b, o) : undefined);
           if (fastBrace !== undefined) {

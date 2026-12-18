@@ -1,6 +1,6 @@
 import type { Row } from "safe-bash-regex-engine/execution/protocol";
 import type { Match as MatchRange } from "safe-bash-regex-engine/execution/protocol";
-import { simpleCaseFold } from "safe-bash-regex-engine/text/rust-syntax";
+import { simpleCaseFold, unicodeProperty } from "safe-bash-regex-engine/text/rust-syntax";
 
 export interface Match extends MatchRange {
   readonly captures?: ReadonlyMap<string | number, MatchRange>;
@@ -41,7 +41,7 @@ type ClassItem =
   | { readonly kind: "nested"; readonly node: Extract<AstNode, { type: "class" }> }
   | { readonly kind: "set"; readonly op: "&&" | "--" | "~~"; readonly left: Extract<AstNode, { type: "class" }>; readonly right: Extract<AstNode, { type: "class" }> }
   | { readonly kind: "shorthand"; readonly unicode: boolean; readonly id: "d" | "D" | "w" | "W" | "s" | "S" }
-  | { readonly kind: "unicode"; readonly matcher: RegExp; readonly negated: boolean }
+  | { readonly kind: "unicode"; readonly matcher: (char: string) => boolean; readonly negated: boolean }
   | { readonly kind: "posix"; readonly name: string; readonly unicode: boolean };
 
 type AstNode =
@@ -167,7 +167,7 @@ function evalClassNode(
         break;
       }
     } else if (item.kind === "unicode") {
-      if (item.matcher.test(String.fromCodePoint(cp)) !== item.negated) {
+      if (item.matcher(String.fromCodePoint(cp)) !== item.negated) {
         matched = true;
         break;
       }
@@ -284,7 +284,7 @@ function parsePattern(
     }
     if (!unicode && cp > 255) throw new SearchError("hexadecimal escape exceeds byte range with Unicode disabled");
     needsVm = true;
-    if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
+    if (/\p{Uppercase}/u.test(String.fromCodePoint(cp))) hasUppercaseLiteral = true;
     if (cp === 10) hasCrossLinePotential = true;
     return cp;
   }
@@ -302,23 +302,14 @@ function parsePattern(
       }
       if (pattern[pos++] !== "}") throw new SearchError("invalid Unicode property escape");
     } else name = pattern[pos++] ?? "";
-    // Only property identifiers reach the host engine, never regex syntax.
-    if (name.length === 0 || [...name].some(ch =>
-      !"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_=".includes(ch))) {
-      throw new SearchError("invalid Unicode property escape");
+    try {
+      const matcher = unicodeProperty(name, insensitive);
+      needsVm = true;
+      if (matcher("\n") !== negated) hasCrossLinePotential = true;
+      return { kind: "unicode", matcher, negated };
+    } catch {
+      throw new SearchError(`unknown Unicode property '${name}'`);
     }
-    for (const property of [name, `Script=${name}`]) {
-      try {
-        // The host regex classifies a single scalar; the bounded VM handles repetition.
-        const matcher = new RegExp(`\\p{${property}}`, insensitive ? "iu" : "u");
-        needsVm = true;
-        if (matcher.test("\n") !== negated) hasCrossLinePotential = true;
-        return { kind: "unicode", matcher, negated };
-      } catch {
-        // Bare script names (e.g. Greek) need an explicit Script property in JS.
-      }
-    }
-    throw new SearchError(`unknown Unicode property '${name}'`);
   }
 
   function parseBracket(): { node: Extract<AstNode, { type: "class" }>; ere: string } {
@@ -402,7 +393,7 @@ function parsePattern(
           return { item: { kind: "char", cp: 10 }, ereText: "", isSingleChar: true, cp: 10 };
         }
         const cp = literalEscape(esc);
-        if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
+        if (/\p{Uppercase}/u.test(String.fromCodePoint(cp))) hasUppercaseLiteral = true;
         return { item: { kind: "char", cp }, ereText: esc === "]" || esc === "\\" || esc === "^" || esc === "-" ? `\\${esc}` : String.fromCodePoint(cp), isSingleChar: true, cp };
       }
       const cp = pattern.codePointAt(pos)!;
@@ -414,7 +405,7 @@ function parsePattern(
       }
       if (!unicode && cp > 127) throw new SearchError("non-ASCII literal with Unicode disabled");
       pos += charStr.length;
-      if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
+      if (/\p{Uppercase}/u.test(String.fromCodePoint(cp))) hasUppercaseLiteral = true;
       return { item: { kind: "char", cp }, ereText: charStr, isSingleChar: true, cp };
     };
 
@@ -765,7 +756,7 @@ function parsePattern(
           while (pos < pattern.length && !pattern.startsWith("\\E", pos)) {
             const cp = pattern.codePointAt(pos)!;
             pos += String.fromCodePoint(cp).length;
-            if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
+            if (/\p{Uppercase}/u.test(String.fromCodePoint(cp))) hasUppercaseLiteral = true;
             if (cp === 10) {
               if (!multiline) throw new SearchError("unsupported ERE literal newline without --multiline (-U)");
               hasCrossLinePotential = true;
@@ -836,7 +827,7 @@ function parsePattern(
           atomEre = "";
         } else {
           const cp = literalEscape(esc);
-          if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
+          if (/\p{Uppercase}/u.test(String.fromCodePoint(cp))) hasUppercaseLiteral = true;
           atomNode = { type: "literal", unicode, cp, insensitive };
           atomEre = escapeEreLiteral(String.fromCodePoint(cp));
         }
@@ -849,7 +840,7 @@ function parsePattern(
           hasCrossLinePotential = true;
         }
         pos += charStr.length;
-        if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
+        if (/\p{Uppercase}/u.test(String.fromCodePoint(cp))) hasUppercaseLiteral = true;
         // Raw UTF-8 literals remain exact byte sequences when Unicode is disabled.
         atomNode = { type: "literal", unicode: unicode || cp > 127, cp, insensitive: insensitive && (unicode || cp < 128) };
         atomEre = escapeEreLiteral(charStr);
@@ -1609,7 +1600,8 @@ export function prepareErgonomicRegex(
   if (cached !== undefined) return cached;
 
   const multiline = Boolean(config.multiline);
-  const dotall = Boolean(config.multilineDotall || config.kind === "grep" && !config.perl && config.nullData);
+  const dotall = Boolean(config.multilineDotall);
+  const unicodeCase = config.caseMode !== "sensitive" && patterns.some(p => /[^\x00-\x7f]/u.test(p));
   const bre = config.kind === "grep" && !config.extended;
   const grepEre = config.kind === "grep" && !bre && !config.perl;
 
@@ -1622,9 +1614,9 @@ export function prepareErgonomicRegex(
     if (!multiline && hasNewline) {
       throw new SearchError("literal newline in pattern requires --multiline (-U)");
     }
-    if ((multiline && hasNewline) || config.binaryText || config.forceVm) {
+    if ((multiline && hasNewline) || config.binaryText || config.forceVm || unicodeCase) {
       const branches: AstNode[] = patterns.map(p => {
-        const hasUpper = /[A-Z]/u.test(p);
+        const hasUpper = /\p{Uppercase}/u.test(p);
         const insensitive = config.caseMode === "insensitive" || (config.caseMode === "smart" && !hasUpper);
         return buildFixedAst(p, insensitive);
       });
@@ -1638,7 +1630,7 @@ export function prepareErgonomicRegex(
 
   const translated: string[] = [];
   const branches: AstNode[] = [];
-  let anyNeedsVm = Boolean(config.captures || config.binaryText || config.forceVm);
+  let anyNeedsVm = Boolean(config.captures || config.binaryText || config.forceVm || unicodeCase);
   let anyCrossLine = false;
   let captureCount = 0;
   const captureNames = new Map<string, number>();

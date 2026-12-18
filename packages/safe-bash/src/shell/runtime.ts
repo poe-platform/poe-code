@@ -7923,13 +7923,22 @@ export class Runtime {
       if (loadedSource?.path === path) source = loadedSource.source;
       else {
         const options = { signal: this.signal };
-        const stat = await interruptible(statFusePath(this.fs, path, options), this.signal);
-        if (stat.type === "directory") throw new CommandLaunchFailure(target, "Is a directory", 126, "Permission denied");
-        if (stat.type !== "file" && (direct || (stat.type !== "character" && (stat.type as string) !== "fifo"))) throw new CommandLaunchFailure(target, "not a regular file", 126, "Permission denied");
-        await interruptible(accessFusePath(this.fs, path, ACCESS_MODES.R_OK | (direct ? ACCESS_MODES.X_OK : 0), options), this.signal);
         const maxBytes = this.budget.limits.maxSourceBytes - this.budget.sourceBytes;
-        if (stat.size > maxBytes) this.budget.fail("maxSourceBytes");
-        const bytes = await interruptible(readFuseFile(this.fs, path, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) }), this.signal);
+        const descriptor = direct ? undefined : descriptorPath(target);
+        let bytes: Uint8Array;
+        if (descriptor !== undefined) {
+          const entry = io.descriptors?.get(descriptor);
+          const input = entry?.closed ? undefined : entry?.input ?? (!io.descriptors && descriptor === 0 ? io.stdin : undefined);
+          if (!input || input === closedSource) throw new FsError("ENOENT", { path: target });
+          bytes = await collectBytes(input, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) });
+        } else {
+          const stat = await interruptible(statFusePath(this.fs, path, options), this.signal);
+          if (stat.type === "directory") throw new CommandLaunchFailure(target, "Is a directory", 126, "Permission denied");
+          if (stat.type !== "file" && (direct || (stat.type !== "character" && (stat.type as string) !== "fifo"))) throw new CommandLaunchFailure(target, "not a regular file", 126, "Permission denied");
+          await interruptible(accessFusePath(this.fs, path, ACCESS_MODES.R_OK | (direct ? ACCESS_MODES.X_OK : 0), options), this.signal);
+          if (stat.size > maxBytes) this.budget.fail("maxSourceBytes");
+          bytes = await interruptible(readFuseFile(this.fs, path, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) }), this.signal);
+        }
         this.budget.source(bytes.byteLength);
         sourceBytes = bytes;
         const newline = bytes.indexOf(10);

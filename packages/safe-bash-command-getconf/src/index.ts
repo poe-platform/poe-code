@@ -137,6 +137,31 @@ function buildConfigTable(options: GetconfCommandsOptions): Record<string, strin
     COLL_WEIGHTS_MAX: "255",
     EXPR_NEST_MAX: "32",
     RE_DUP_MAX: "32767",
+    _POSIX_CLOCKRES_MIN: "20000000",
+    _POSIX_AIO_LISTIO_MAX: "2",
+    _POSIX_AIO_MAX: "1",
+    _POSIX_DELAYTIMER_MAX: "32",
+    _POSIX_RE_DUP_MAX: "255",
+    _POSIX_RTSIG_MAX: "8",
+    _POSIX_SEM_NSEMS_MAX: "256",
+    _POSIX_SEM_VALUE_MAX: "32767",
+    _POSIX_SIGQUEUE_MAX: "32",
+    _POSIX_SSIZE_MAX: "32767",
+    _POSIX_STREAM_MAX: "8",
+    _POSIX_SYMLINK_MAX: "255",
+    _POSIX_THREAD_DESTRUCTOR_ITERATIONS: "4",
+    _POSIX_THREAD_KEYS_MAX: "128",
+    _POSIX_THREAD_THREADS_MAX: "64",
+    _POSIX_TIMER_MAX: "32",
+    _POSIX_TTY_NAME_MAX: "9",
+    _POSIX2_BC_BASE_MAX: "99",
+    _POSIX2_BC_DIM_MAX: "2048",
+    _POSIX2_BC_SCALE_MAX: "99",
+    _POSIX2_BC_STRING_MAX: "1000",
+    _POSIX2_CHARCLASS_NAME_MAX: "14",
+    _POSIX2_COLL_WEIGHTS_MAX: "2",
+    _POSIX2_EXPR_NEST_MAX: "32",
+    _POSIX2_RE_DUP_MAX: "255",
     GNU_LIBC_VERSION: "glibc 2.39",
     GNU_LIBPTHREAD_VERSION: "NPTL 2.39",
     LFS_CFLAGS: "-D_LARGEFILE_SOURCE -D_FILE_OFFSET_BITS=64",
@@ -234,6 +259,10 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
         ? varName.slice(4)
         : varName;
       if (PATH_VARIABLES.has(`_POSIX_${normalized}`)) normalized = `_POSIX_${normalized}`;
+      if (["POSIX2_BC_BASE_MAX", "POSIX2_BC_DIM_MAX", "POSIX2_BC_SCALE_MAX",
+        "POSIX2_BC_STRING_MAX", "POSIX2_EXPR_NEST_MAX", "POSIX2_LINE_MAX"].includes(normalized)) {
+        normalized = `_${normalized}`;
+      }
       if (normalized === "LOGNAME_MAX") normalized = "LOGIN_NAME_MAX";
       const isPathVariable = PATH_VARIABLES.has(normalized);
       const pathArg = operands[allMode ? 0 : 1];

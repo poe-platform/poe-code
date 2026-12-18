@@ -9728,7 +9728,7 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                     stdout: [
                         "Name                  Value",
                         "-------------------------------------------------------------------------------",
-                        "DELEGATES             png jpeg webp tiff gif svg freetype",
+                        "DELEGATES             png jpeg webp tiff gif svg freetype lcms",
                         "FEATURES              Cipher DPC",
                         "NAME                  ImageMagick",
                         "VERSION               7.1.1",

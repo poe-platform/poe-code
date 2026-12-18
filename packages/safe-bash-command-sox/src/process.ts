@@ -131,6 +131,25 @@ export function processAudio(
       return n;
     };
     const check = (length = frames(), channels = pcm.channels.length) => bound(length, channels);
+    const channels = (count: number) => {
+      check(frames(), count);
+      const inputs = pcm.channels.length;
+      charge(frames() * count * inputs);
+      // SoX channels_start averages interleaved inputs when reducing channels
+      // and repeats input channels cyclically when expanding them.
+      const matrix = Array.from({ length: count }, (_, out) =>
+        pcm.channels.map((_, input) =>
+          count < inputs
+            ? input % count === out
+              ? 1 / Math.ceil((inputs - out) / count)
+              : 0
+            : input === out % inputs
+              ? 1
+              : 0
+        )
+      );
+      pcm = remix(pcm, count, matrix);
+    };
     check();
     for (let i = 0; i < args.length; i++) {
       if (args[i] !== "trim") charge(Math.max(1, frames() * pcm.channels.length));
@@ -188,8 +207,7 @@ export function processAudio(
         pcm = rateAudio(pcm, rate, quality ?? "h", check, charge);
       } else if (effect === "channels") {
         const count = numeric(next(), "channels");
-        check(frames(), count);
-        pcm = remix(pcm, count);
+        channels(count);
         defaultChannels = count;
       } else if (effect === "remix") {
         const matrix = remixMatrix(pcm.channels.length, effectArgs());
@@ -276,8 +294,7 @@ export function processAudio(
     }
     const finalChannels = output.channels ?? defaultChannels;
     if (finalChannels !== undefined && finalChannels !== pcm.channels.length) {
-      check(frames(), finalChannels);
-      pcm = remix(pcm, finalChannels);
+      channels(finalChannels);
     }
     return { pcm, consumed, stopped };
   };

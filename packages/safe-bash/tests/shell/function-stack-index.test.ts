@@ -10,6 +10,7 @@ for (const [expression, expected] of [
   ['${BASH_LINENO[0]}', '1'],
   ['${BASH_LINENO[-2]}', '1'],
   ['$BASH_LINENO', '1'],
+  ['$((BASH_LINENO))', '1'],
   ['$((BASH_LINENO[0]))', '1'],
   ['$((BASH_LINENO[-2]))', '1'],
 ] as const) {
@@ -38,6 +39,8 @@ for (const [expression, expected] of [
 }
 
 for (const [name, source, expected] of [
+  ["scalar line at top level", 'echo "${BASH_LINENO-unset}:$((BASH_LINENO))"', "0:0\n"],
+  ["scalar line without caller frames", "bash -c 'echo \"${BASH_LINENO-unset}:$((BASH_LINENO))\"'", "unset:0\n"],
   ["top level and missing elements", "echo \"${FUNCNAME[0]-unset}:${FUNCNAME[99]-unset}:${#FUNCNAME[@]}|${BASH_LINENO[0]}:${BASH_LINENO[-1]}:${BASH_LINENO[1]-unset}\"", "unset:unset:0|0:0:unset\n"],
   ["nested negative indices and main", "inner() {\n  set -u\n  echo \"${FUNCNAME[0]}:${FUNCNAME[1]}:${FUNCNAME[2]}:${FUNCNAME[-1]}:${FUNCNAME[-2]}:${FUNCNAME[-3]}\"\n  echo \"${BASH_LINENO[0]}:${BASH_LINENO[1]}:${BASH_LINENO[2]}:${BASH_LINENO[-1]}:${BASH_LINENO[-2]}:${BASH_LINENO[-3]}\"\n  echo \"${FUNCNAME[3]-unset}:${BASH_LINENO[9223372036854775807]-unset}:${#FUNCNAME[0]}:${#BASH_LINENO[0]}\"\n  [[ -v FUNCNAME[2] && -v FUNCNAME[-3] && ! -v FUNCNAME[3] && -v BASH_LINENO[2] && -v BASH_LINENO[-3] && ! -v BASH_LINENO[3] ]] && echo present\n}\nouter() { inner; }\nouter", "inner:outer:main:main:outer:inner\n8:9:0:0:9:8\nunset:unset:5:1\npresent\n"],
   ["source frames", "f() {\n  source /dev/stdin <<'SOURCE'\necho \"${FUNCNAME[0]}:${FUNCNAME[1]}:${FUNCNAME[-1]}|${BASH_LINENO[0]}:${BASH_LINENO[1]}:${BASH_LINENO[-1]}\"\nSOURCE\n}\nf", "source:f:main|2:6:0\n"],

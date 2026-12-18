@@ -3727,8 +3727,19 @@ const syncExtraRuntimeMethods = {
           return false;
         }
         case "unary": return checkOperands(tree.operand, depth + 1);
-        case "binary": return checkOperands(tree.left, depth + 1) && checkOperands(tree.right, depth + 1);
-        case "conditional": return checkOperands(tree.condition, depth + 1) && checkOperands(tree.yes, depth + 1) && checkOperands(tree.no, depth + 1);
+        case "binary":
+          if (!checkOperands(tree.left, depth + 1)) return false;
+          if (tree.left.kind === "literal" && (
+            tree.operator === "||" && tree.left.value !== 0n ||
+            tree.operator === "&&" && tree.left.value === 0n
+          )) return true;
+          return checkOperands(tree.right, depth + 1);
+        case "conditional":
+          if (!checkOperands(tree.condition, depth + 1)) return false;
+          if (tree.condition.kind === "literal") {
+            return checkOperands(tree.condition.value !== 0n ? tree.yes : tree.no, depth + 1);
+          }
+          return checkOperands(tree.yes, depth + 1) && checkOperands(tree.no, depth + 1);
       }
     };
     return checkOperands(tree, depth);

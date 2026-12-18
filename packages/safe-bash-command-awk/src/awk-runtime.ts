@@ -799,6 +799,7 @@ export class AwkRuntime {
         this.budget.step(k.length);
         return k;
       }
+      return first.then(value => this.join([this.asText(value)], this.varText("SUBSEP")));
     }
     return this.keySlow(items);
   }

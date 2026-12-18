@@ -1,4 +1,4 @@
-import { isHtmlId, type Attributes } from "./dot.js";
+import { isHtmlId, maxNesting, type Attributes } from "./dot.js";
 import { htmlLabel } from "./html-label.js";
 import { finite } from "./numbers.js";
 /** Relative advance widths for the default Times-like font; CJK and emoji use an em. */
@@ -117,7 +117,7 @@ export interface RecordField {
 }
 export function recordFields(label: string): RecordField[] {
   let i = 0;
-  const parse = (): RecordField[] => {
+  const parse = (depth: number): RecordField[] => {
     const fields: RecordField[] = [];
     let text = "";
     let port: string | undefined;
@@ -131,7 +131,8 @@ export function recordFields(label: string): RecordField[] {
       if (c === "\\" && i < label.length) text += label[i++]!;
       else if (c === "{") {
         if (text || port) flush();
-        fields.push({ label: "", children: parse() });
+        if (depth >= maxNesting) throw new SyntaxError(`Record nesting exceeds ${maxNesting}`);
+        fields.push({ label: "", children: parse(depth + 1) });
       } else if (c === "}") {
         if (text || port || !fields.length) flush();
         return fields;
@@ -148,7 +149,7 @@ export function recordFields(label: string): RecordField[] {
     if (text || port || !fields.length) flush();
     return fields;
   };
-  return parse();
+  return parse(0);
 }
 export function nodeSize(id: string, attributes: Attributes): [number, number] {
   const size = numeric(attributes.fontsize, 14, 1);

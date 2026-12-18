@@ -1,3 +1,4 @@
+export const maxNesting = 256;
 /** HTML token values, keyed by their field; ordinary strings remain literal. */
 export const htmlIds: unique symbol = Symbol("DOT HTML IDs");
 const htmlKeys: unique symbol = Symbol("DOT HTML attribute names");
@@ -277,7 +278,7 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
     return result;
   }
   function statements(): Statement[] {
-    if (++nesting > 256) fail("DOT nesting exceeds 256");
+    if (++nesting > maxNesting) fail(`DOT nesting exceeds ${maxNesting}`);
     expect("{");
     const result: Statement[] = [];
     while (!accept("}")) {

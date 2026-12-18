@@ -43,6 +43,8 @@ Boolean flags accept `-noNAME` to disable them, with the last occurrence winning
 
 Select a writer with `-output_format`, `-of`, or `-print_format`; the last selection wins. Writer option values support FFmpeg single quotes and backslash escapes. For example, `-of "compact=s=\:"` selects a colon separator and `-of "csv=s='|'"` selects a pipe. Compact and CSV separators must decode to one byte. Quoted or escaped colons also work in `string_validation_replacement` values.
 
+`-nofind_stream_info` skips optional audio metadata enrichment while preserving container-provided header information and requested packet/frame reports. `-find_stream_info` enables enrichment (the default); the last flag wins. Both asynchronous and synchronous probing honor this choice.
+
 FLAC, MP3, and WAV probes use retained reads or caller-backed staging for supported metadata and packet/frame requests. Replay Gain tags appear as stream side data for supported FLAC and MP3 inputs; Broadcast WAV exposes its recording metadata. Independent storage caches inherit SafeFS defaults and add their resident pages. Use external backing for large inputs; other formats and readFile-only backends still have buffering paths.
 
 HTTP(S) inputs and HLS/DASH resources require a host-supplied `capabilities.fetch` on the shell. That capability must authorize each requested destination; there is no ambient network fallback. Relative resources resolve against the manifest URL, and downloaded bytes share the input limits. Redirects, URLs containing credentials, and remote concat manifests are rejected. Remote manifests cannot load `file:` resources. Local paths, `file:` inputs, and stdin remain available without networking.

@@ -2725,26 +2725,56 @@ pub fn execute_git_cli_with_input(
             }
         }
         "hash-object" => {
-            let write_flag = sub_args.contains(&"-w");
-            let bytes = if sub_args.contains(&"--stdin") {
-                stdin.to_vec()
+            let mut object_type = "blob";
+            let mut write_flag = false;
+            let mut use_stdin = false;
+            let mut file = None;
+            let mut args = sub_args.iter().copied();
+            while let Some(arg) = args.next() {
+                match arg {
+                    "-w" => write_flag = true,
+                    "--stdin" => use_stdin = true,
+                    "-t" => {
+                        let Some(value) = args.next() else {
+                            return CliResult::err(129, "error: -t requires an object type\n");
+                        };
+                        object_type = value;
+                    }
+                    "--" => { file = args.next(); break; }
+                    value if value.starts_with("-t") => object_type = &value[2..],
+                    value if value.starts_with('-') => {
+                        return CliResult::err(129, format!("error: unknown option '{value}'\n"));
+                    }
+                    value => file = Some(value),
+                }
+            }
+            let owned;
+            let bytes = if use_stdin {
+                stdin
             } else {
-                let Some(&file_arg) = sub_args.iter().find(|a| !a.starts_with('-')) else {
+                let Some(file_arg) = file else {
                     return CliResult::err(128, "fatal: missing file\n");
                 };
-                let Some(bytes) = fs.read(&absolute_path(&effective_cwd, file_arg)) else {
+                let path = absolute_path(&effective_cwd, file_arg);
+                if fs.stat(&path).is_ok_and(|stat| stat.size > crate::models::git_pack_index::MAX_OBJECT_BYTES as u64) {
+                    return CliResult::err(128, "fatal: object exceeds size limit\n");
+                }
+                let Some(bytes) = fs.read(&path) else {
                     return CliResult::err(128, format!("fatal: Cannot open '{file_arg}'\n"));
                 };
-                bytes
+                owned = bytes;
+                &owned
             };
-            if write_flag {
-                match write_blob(fs, &gitdir, &bytes) {
-                    Ok(oid) => CliResult::ok(format!("{oid}\n")),
-                    Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
+            let result = crate::models::GitObject::validate(object_type, bytes).and_then(|()| {
+                if write_flag {
+                    crate::storage::_write_object(fs, &gitdir, object_type, bytes, "content", None, false)
+                } else {
+                    Ok(crate::hash_object(object_type, bytes))
                 }
-            } else {
-                let res = crate::commands::plumbing::hash_blob(&bytes);
-                CliResult::ok(format!("{}\n", res.oid))
+            });
+            match result {
+                Ok(oid) => CliResult::ok(format!("{oid}\n")),
+                Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
             }
         }
         "ls-files" => {

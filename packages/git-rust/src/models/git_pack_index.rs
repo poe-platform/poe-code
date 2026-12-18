@@ -7,7 +7,7 @@ use crate::utils::{apply_delta, crc32, from_hex, shasum, shasum_bytes, to_hex};
 
 use crate::utils::zlib::zlib_inflate_bounded;
 
-const MAX_OBJECT_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const MAX_OBJECT_BYTES: usize = 64 * 1024 * 1024;
 pub(crate) const MAX_PACK_BYTES: usize = 256 * 1024 * 1024;
 pub(crate) const MAX_OBJECTS: usize = 1_000_000;
 const MAX_DELTA_DEPTH: usize = 64;

@@ -588,8 +588,10 @@ pub fn expand_oid(fs: &MemoryFs, raw_gitdir: &str, short: &str) -> Result<String
 }
 
 pub fn hash_object(obj_type: &str, object: &[u8]) -> String {
-    let wrapped = GitObject::wrap(obj_type, object);
-    shasum(&wrapped)
+    let mut hash = crate::utils::Sha1::new();
+    hash.update(format!("{obj_type} {}\0", object.len()).as_bytes());
+    hash.update(object);
+    crate::utils::to_hex(&hash.finalize())
 }
 
 pub fn list_pack_and_loose_objects(fs: &MemoryFs, gitdir: &str) -> BTreeMap<String, String> {

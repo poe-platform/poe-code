@@ -389,7 +389,7 @@ export function evalSyncFile(
           if (!listBytes || listBytes.byteLength > 16384 || listBytes.includes(0)) return undefined;
           let listText: string;
           try {
-            listText = new TextDecoder("utf-8", { fatal: true }).decode(listBytes);
+            listText = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(listBytes);
           } catch {
             return undefined;
           }

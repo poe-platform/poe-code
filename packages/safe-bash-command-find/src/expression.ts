@@ -2,7 +2,8 @@ import type { FusePath } from "@poe-code/safe-fs";
 import { decodeFindName } from "./find-path.js";
 import { statFusePath, accessFusePath, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
 import { basename, FsError, getCommandArguments, type CommandContext, type CommandHandler } from "safe-bash-contracts";
-import { shellValueBytes } from "safe-bash-contracts/value";
+import { yieldTurn } from "safe-bash-contracts/yield";
+import { shellValueByteLength, shellValueBytes } from "safe-bash-contracts/value";
 import { decodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import type { ByteDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
@@ -15,37 +16,68 @@ import type { FuseStat } from "safe-bash-contracts";
 import { createFindInvocation } from "./invocation.js";
 export interface Entry extends FindFormatEntry { path: FusePath; name: string | Uint8Array; type: FuseStat["type"]; symlink: boolean; prune: boolean }
 type Expression = (entry: Entry) => boolean | Promise<boolean>;
+type Operator = "NOT" | "AND" | "OR" | "LIST";
+type Node = { kind: "primary"; evaluate: Expression; start: number; end: number }
+  | { kind: Operator; left: number; right: number };
+const precedence = { "(": 0, LIST: 1, OR: 2, AND: 3, NOT: 4 };
 const timeFields: Readonly<Record<string, "atimeNs" | "ctimeNs" | "mtimeNs" | "birthtimeNs">> = {
   a: "atimeNs", c: "ctimeNs", m: "mtimeNs", B: "birthtimeNs",
 };
 
 /** Compile actions before traversal, preserving their left-to-right lazy evaluation. */
 export async function compileFindExpression(context: CommandContext, execute: CommandHandler, readDirectory: ByteDirectoryReader) {
+    let untilYield = 1024;
+    const step = (): void | Promise<void> => {
+      context.signal.throwIfAborted();
+      context.checkBudget?.();
+      if (--untilYield > 0) return;
+      untilYield = 1024;
+      return yieldTurn(context.signal);
+    };
+    { const pending = step(); if (pending) await pending; }
     const startedAt = Date.now();
     const rawArgumentValues = context.argumentValues ? getCommandArguments(context) : undefined;
-    const args = rawArgumentValues ? [...rawArgumentValues.args] : [...context.args];
-    const values = rawArgumentValues ? [...rawArgumentValues.values] : [...context.args];
+    // Borrow the caller's argv. One admission covers nodes, parser/evaluator/debug
+    // stacks, roots, reference metadata and action closures (512 bytes per token),
+    // plus encoded argument and debug copies. Formats admit their own parts.
+    const args = rawArgumentValues?.args ?? context.args;
+    const values = rawArgumentValues?.values ?? context.args;
+    let bytes = 512 + args.length * 512;
+    for (let index = 0; index < args.length; index++) {
+      { const pending = step(); if (pending) await pending; }
+      const value = values[index]!;
+      bytes += (typeof value === "string" ? value.length * 3 : shellValueByteLength(value)) * 16;
+    }
+    if (!Number.isSafeInteger(bytes)) throw new RangeError("find expression allocation is too large");
+    let formatBudget: FindFormatBudget | undefined;
+    let release = context.memoryBudget?.reserve(bytes);
+    const dispose = () => { formatBudget?.[Symbol.dispose](); const owned = release; release = undefined; owned?.(); };
+    try {
+    { const pending = step(); if (pending) await pending; }
+    let offset = 0;
     let follow = "-P";
     let debugTree = false;
-    while (["-P", "-L", "-H", "-D"].includes(args[0] ?? "")) {
-      const option = args.shift()!;
-      values.shift();
+    while (["-P", "-L", "-H", "-D"].includes(args[offset] ?? "")) {
+      { const pending = step(); if (pending) await pending; }
+      const option = args[offset++]!;
       if (option !== "-D") { follow = option; continue; }
-      const debug = args.shift();
-      values.shift();
+      const debug = args[offset++];
       if (debug === undefined) throw new UsageError("-D requires a debug option");
       if (debug !== "tree") throw new UsageError(`unsupported debug option '${debug}' (supported: tree)`);
       debugTree = true;
     }
-    if (args[0] === "--") { args.shift(); values.shift(); }
+    if (args[offset] === "--") offset++;
     const roots: (string | Uint8Array)[] = [];
-    while (args.length && !args[0]!.startsWith("-") && !["!", "("].includes(args[0]!)) { args.shift(); const root = values.shift()!; roots.push(typeof root === "string" ? root : decodeFindName(shellValueBytes(root))); }
+    while (offset < args.length && !args[offset]!.startsWith("-") && !["!", "("].includes(args[offset]!)) {
+      { const pending = step(); if (pending) await pending; }
+      const root = values[offset++]!;
+      roots.push(typeof root === "string" ? root : decodeFindName(shellValueBytes(root)));
+    }
     if (!roots.length) roots.push(".");
     let maxDepth = Infinity;
     let minDepth = 0;
     let depthFirst = false;
     let explicitDepth = false;
-    let offset = 0;
     let explicitAction = false;
     // Traversal supplies real metadata whenever any predicate or action needs it.
     let needsStat = false;
@@ -56,31 +88,9 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     const references = new Map<string, { stat?: FuseStat; needsBirthTime: boolean }>();
     const flushes: (() => Promise<void>)[] = [];
     const formats: (() => Promise<void>)[] = [];
-    let formatBudget: FindFormatBudget | undefined;
-    const trees = new Map<Expression, string>();
-    const primary = (): Expression => {
-      const start = offset;
-      const expression = parsePrimary();
-      if (debugTree && !trees.has(expression)) trees.set(expression, JSON.stringify(args.slice(start, offset)));
-      return expression;
-    };
-    const parsePrimary = (): Expression => {
+    const parsePrimary = async (): Promise<Expression> => {
       const token = args[offset++];
       if (token === undefined) throw new UsageError("missing expression");
-      if (token === "!" || token === "-not") {
-        const inner = primary();
-        const expression: Expression = entry => {
-          const res = inner(entry);
-          return typeof res === "boolean" ? !res : res.then(v => !v);
-        };
-        if (debugTree) trees.set(expression, `NOT(${trees.get(inner)})`);
-        return expression;
-      }
-      if (token === "(") {
-        const inner = listExpression();
-        if (args[offset++] !== ")") throw new UsageError("missing ')'");
-        return inner;
-      }
       if (token === "-depth") {
         depthFirst = true;
         explicitDepth = true;
@@ -209,11 +219,12 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         const rawOperand = values[offset - 1]!;
         const bytes = shellValueBytes(rawOperand);
         const decoded = decodeFindName(bytes);
-        const matcherPromise = compilePattern(typeof decoded === "string" ? decoded : "", work, ignoreCase);
-        const byteMatcherPromise = compilePattern(decodeBytes(bytes, "latin1"), work, ignoreCase);
-        let compiledMatcher: Awaited<typeof matcherPromise>;
-        let byteMatcher: Awaited<typeof byteMatcherPromise>;
-        formats.push(async () => { compiledMatcher = await matcherPromise; byteMatcher = await byteMatcherPromise; });
+        let compiledMatcher: Awaited<ReturnType<typeof compilePattern>>;
+        let byteMatcher: Awaited<ReturnType<typeof compilePattern>>;
+        formats.push(async () => {
+          compiledMatcher = await compilePattern(typeof decoded === "string" ? decoded : "", work, ignoreCase);
+          byteMatcher = await compilePattern(decodeBytes(bytes, "latin1"), work, ignoreCase);
+        });
         const useName = token === "-name" || token === "-iname";
         return entry => {
           const value = useName ? entry.name : entry.display;
@@ -303,7 +314,10 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         needsStat = true;
         const command: string[] = [];
         const start = offset;
-        while (args[offset] !== undefined && args[offset] !== ";" && !(args[offset] === "+" && args[offset - 1] === "{}")) command.push(args[offset++]!);
+        while (args[offset] !== undefined && args[offset] !== ";" && !(args[offset] === "+" && args[offset - 1] === "{}")) {
+          { const pending = step(); if (pending) await pending; }
+          command.push(args[offset++]!);
+        }
         const commandArguments = (rawArgumentValues ?? getCommandArguments(context)).withValues(values.slice(start, offset));
         const terminator = args[offset++];
         if (!command.length || terminator === undefined) throw new UsageError(`${token} requires a command terminated by ';' or '+'`);
@@ -314,62 +328,144 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       }
       throw new UsageError(`unsupported expression '${token}'`);
     };
-    const conjunction = (): Expression => {
-      let predicate = primary();
-      while (offset < args.length && !["-o", "-or", ",", ")"].includes(args[offset]!)) {
-        if (args[offset] === "-a" || args[offset] === "-and") offset++;
-        const left = predicate;
-        const right = primary();
-        predicate = entry => {
-          const l = left(entry);
-          return typeof l === "boolean" ? (l && !status.quitRequested ? right(entry) : false)
-            : l.then(lv => lv && !status.quitRequested ? right(entry) : false);
-        };
-        if (debugTree) trees.set(predicate, `AND(${trees.get(left)}, ${trees.get(right)})`);
-      }
-      return predicate;
+    const nodes: Node[] = [];
+    const operands: number[] = [];
+    const operators: (Operator | "(")[] = [];
+    const reduce = () => {
+      const kind = operators.pop()!;
+      if (kind === "(") throw new UsageError("missing ')'");
+      const right = operands.pop();
+      const left = kind === "NOT" ? right : operands.pop();
+      if (right === undefined || left === undefined) throw new UsageError("missing expression");
+      operands.push(nodes.length);
+      nodes.push({ kind, left, right });
     };
-    const disjunction = (): Expression => {
-      let predicate = conjunction();
-      while (args[offset] === "-o" || args[offset] === "-or") {
+    let expectingPrimary = true;
+    const expressionStart = offset;
+    while (offset < args.length) {
+      { const pending = step(); if (pending) await pending; }
+      const token = args[offset]!;
+      if (expectingPrimary) {
+        if (token === "!" || token === "-not" || token === "(") {
+          operators.push(token === "(" ? "(" : "NOT");
+          offset++;
+          continue;
+        }
+        const start = offset;
+        const evaluate = await parsePrimary();
+        operands.push(nodes.length);
+        nodes.push({ kind: "primary", evaluate, start, end: offset });
+        expectingPrimary = false;
+      } else if (token === ")") {
+        while (operators.length && operators.at(-1) !== "(") {
+          { const pending = step(); if (pending) await pending; }
+          reduce();
+        }
+        if (operators.pop() !== "(") throw new UsageError(`unexpected expression '${token}'`);
         offset++;
-        const left = predicate;
-        const right = conjunction();
-        predicate = entry => {
-          const l = left(entry);
-          return typeof l === "boolean" ? (l || status.quitRequested ? true : right(entry))
-            : l.then(lv => lv || status.quitRequested ? true : right(entry));
-        };
-        if (debugTree) trees.set(predicate, `OR(${trees.get(left)}, ${trees.get(right)})`);
+      } else {
+        const kind = token === "," ? "LIST" : token === "-o" || token === "-or" ? "OR" : "AND";
+        while (operators.length && precedence[operators.at(-1)!] >= precedence[kind]) {
+          { const pending = step(); if (pending) await pending; }
+          reduce();
+        }
+        operators.push(kind);
+        if (kind !== "AND" || token === "-a" || token === "-and") offset++;
+        expectingPrimary = true;
       }
-      return predicate;
+    }
+    if (expectingPrimary && offset !== expressionStart) throw new UsageError("missing expression");
+    while (operators.length) {
+      { const pending = step(); if (pending) await pending; }
+      reduce();
+    }
+    const root = operands.pop();
+    // Reuse admitted frames across sequential directory entries, and clear them
+    // on every outcome. No recursive closure calls, even for deeply nested input.
+    const frames: number[] = [];
+    const evaluate = async (entry: Entry): Promise<boolean> => {
+      let current = root;
+      let result = true;
+      try {
+        do {
+          { const pending = step(); if (pending) await pending; }
+          if (current !== undefined) {
+            const node = nodes[current]!;
+            if (node.kind !== "primary") {
+              frames.push(current);
+              current = node.left;
+              continue;
+            }
+            const value = node.evaluate(entry);
+            result = typeof value === "boolean" ? value : await value;
+            current = undefined;
+          } else if (frames.length) {
+            const node = nodes[frames.pop()!]!;
+            if (node.kind === "NOT") result = !result;
+            else if (node.kind === "AND") {
+              if (result && !status.quitRequested) current = node.right;
+              else result = false;
+            } else if (node.kind === "OR") {
+              if (!result && !status.quitRequested) current = node.right;
+              else result = true;
+            } else if (node.kind === "LIST") {
+              if (!status.quitRequested) current = node.right;
+              else result = false;
+            }
+          }
+        } while (current !== undefined || frames.length);
+        context.signal.throwIfAborted();
+        context.checkBudget?.();
+        return result;
+      } finally { frames.length = 0; }
     };
-    const listExpression = (): Expression => {
-      let predicate = disjunction();
-      while (args[offset] === ",") {
-        offset++;
-        const left = predicate;
-        const right = disjunction();
-        predicate = entry => {
-          const l = left(entry);
-          return typeof l === "boolean" ? !status.quitRequested && right(entry)
-            : l.then(() => !status.quitRequested && right(entry));
-        };
-        if (debugTree) trees.set(predicate, `LIST(${trees.get(left)}, ${trees.get(right)})`);
+      for (const prepare of formats) {
+        { const pending = step(); if (pending) await pending; }
+        await prepare();
       }
-      return predicate;
-    };
-    const evaluate: Expression = args.length ? listExpression() : () => true;
-    if (offset !== args.length) throw new UsageError(`unexpected expression '${args[offset]}'`);
-    try {
-      for (const prepare of formats) await prepare();
       if (deletes && prunes && !explicitDepth) throw new PublicDiagnostic("-delete implies -depth; -prune is ineffective unless -depth is explicitly supplied");
       if (debugTree) {
-        const tree = trees.get(evaluate) ?? "true";
-        await context.stderr.write(new TextEncoder().encode(`find: virtual expression tree (evaluation order; no optimizer)\n${explicitAction ? tree : `AND(${tree}, implicit -print)`}\n`));
+        // Emit the tree once in bounded chunks instead of copying each subtree
+        // into all its ancestors. Stack items are node indexes or punctuation.
+        using debug = new FindFormatBudget({ ...context, stdout: context.stderr });
+        await debug.text("find: virtual expression tree (evaluation order; no optimizer)\n");
+        if (!explicitAction) await debug.text("AND(");
+        const pending: (number | string)[] = [root ?? "true"];
+        while (pending.length) {
+          { const wait = step(); if (wait) await wait; }
+          const item = pending.pop()!;
+          if (typeof item === "string") { await debug.text(item); continue; }
+          const node = nodes[item]!;
+          if (node.kind === "primary") {
+            await debug.text("[");
+            for (let index = node.start; index < node.end; index++) {
+              { const wait = step(); if (wait) await wait; }
+              if (index > node.start) await debug.text(",");
+              const argument = args[index]!;
+              await debug.text('"');
+              for (let start = 0; start < argument.length;) {
+                { const wait = step(); if (wait) await wait; }
+                let end = Math.min(start + 1024, argument.length);
+                if (end < argument.length && argument.charCodeAt(end - 1) >= 0xd800 && argument.charCodeAt(end - 1) <= 0xdbff) end--;
+                await debug.text(JSON.stringify(argument.slice(start, end)).slice(1, -1));
+                start = end;
+              }
+              await debug.text('"');
+            }
+            await debug.text("]");
+          } else {
+            await debug.text(`${node.kind}(`);
+            pending.push(")");
+            if (node.kind !== "NOT") pending.push(node.right, ", ");
+            pending.push(node.left);
+          }
+        }
+        if (!explicitAction) await debug.text(", implicit -print)");
+        await debug.text("\n");
+        await debug.flush();
       }
       for (const [reference, metadata] of references) {
-        context.signal.throwIfAborted();
+        { const pending = step(); if (pending) await pending; }
         const path = pathOf(context, reference);
         let stat: FuseStat;
         try { stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: follow !== "-P" }); }
@@ -384,11 +480,6 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         }
         metadata.stat = stat;
       }
-      return { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, canScan: follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status,
-        [Symbol.dispose]() { formatBudget?.[Symbol.dispose](); },
-      };
-    } catch (error) {
-      formatBudget?.[Symbol.dispose]();
-      throw error;
-    }
+      return { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, canScan: follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status, [Symbol.dispose]: dispose };
+      } catch (error) { dispose(); throw error; }
 }

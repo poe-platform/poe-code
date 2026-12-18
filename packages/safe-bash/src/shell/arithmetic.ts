@@ -28,8 +28,9 @@ class ArithmeticConstantError extends ShellSyntaxError {
   constructor(reason: string, offset: number, readonly token: string) { super(reason, offset); }
 }
 
-const preparedArithmeticCache = new Map<string, { program: ArithmeticProgram; units: number }>();
+const preparedArithmeticCache = new Map<string, { program: ArithmeticProgram; units: number; depth: number }>();
 
+let lastParsedSyntaxDepth = 0;
 let lastParsedHasSubscript = false;
 let lastParsedHasMutation = false;
 let lastParsedCompleted: Arithmetic | undefined;
@@ -63,7 +64,8 @@ export function fastDecimalLiteral(text: string | undefined, budget: ParseBudget
 export function prepareArithmetic(source: string, budget = new ParseBudget()): ArithmeticProgram {
   if (source.length <= 256) {
     const cached = preparedArithmeticCache.get(source);
-    if (cached) {
+    // Reparse below the recorded depth to preserve cold diagnostics and admission.
+    if (cached && cached.depth <= budget.maxSyntaxDepth) {
       budget.admit(cached.units);
       return cached.program;
     }
@@ -79,7 +81,7 @@ export function prepareArithmetic(source: string, budget = new ParseBudget()): A
         const oldest = preparedArithmeticCache.keys().next().value;
         if (oldest !== undefined) preparedArithmeticCache.delete(oldest);
       }
-      preparedArithmeticCache.set(source, { program, units });
+      preparedArithmeticCache.set(source, { program, units, depth: lastParsedSyntaxDepth });
     }
     return program;
   }
@@ -93,7 +95,7 @@ export function prepareArithmetic(source: string, budget = new ParseBudget()): A
         const oldest = preparedArithmeticCache.keys().next().value;
         if (oldest !== undefined) preparedArithmeticCache.delete(oldest);
       }
-      preparedArithmeticCache.set(source, { program, units });
+      preparedArithmeticCache.set(source, { program, units, depth: lastParsedSyntaxDepth });
     }
     return program;
   }
@@ -179,6 +181,7 @@ function matchArithOperator(source: string, pos: number): string | undefined {
 }
 
 export function parseArithmetic(source: string, offset = 0, budget = new ParseBudget()): Arithmetic {
+  lastParsedSyntaxDepth = 0;
   lastParsedHasSubscript = false;
   lastParsedHasMutation = false;
   lastParsedCompleted = undefined;
@@ -205,6 +208,7 @@ export function parseArithmetic(source: string, offset = 0, budget = new ParseBu
         if (character === "'" || character === '"') quote = character;
         else if (character === "[") depth++;
         else if (character === "]") depth--;
+        lastParsedSyntaxDepth = Math.max(lastParsedSyntaxDepth, depth);
         if (depth > budget.maxSyntaxDepth) throw new ShellSyntaxError(`Arithmetic nesting exceeds ${budget.maxSyntaxDepth}`, offset + start);
       }
       if (depth) throw new ShellSyntaxError("Unclosed arithmetic subscript", offset + start);
@@ -261,6 +265,7 @@ export function parseArithmetic(source: string, offset = 0, budget = new ParseBu
   const error = (message: string): never => { throw new ShellSyntaxError(message, cursor < tokenLen ? tokenOffsets[cursor]! : offset + source.length); };
   const expression = (minimum = 1): Arithmetic => {
     if (++depth > budget.maxSyntaxDepth) error(`Arithmetic nesting exceeds ${budget.maxSyntaxDepth}`);
+    lastParsedSyntaxDepth = Math.max(lastParsedSyntaxDepth, depth);
     let left: Arithmetic;
     const start = cursor < tokenLen ? tokenOffsets[cursor]! : offset + source.length;
     const token = current();

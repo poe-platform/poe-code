@@ -335,7 +335,7 @@ for (const [program, stdout, prefix] of [
   ["print 123", "123", ""],
   ['"é🙂"', "é🙂", ""],
   ['print "é", "🙂"', "é🙂", "é"],
-  ['x="é"; x="🙂"', "é🙂", "é"],
+  ['"é"; "🙂"', "é🙂", "é"],
   ['1; print "é"; "🙂"', "1\né🙂", "1\né"],
   ["obase=1001; 1002", " 0001 0001\n", " 0001 0001"],
   ['define f() { print "é"; return (1); }\nf(); halt; "unused"', "é1\n", "é1"],
@@ -948,5 +948,40 @@ for (const definition of ["define f(*a) { return a; }", "define void f() { retur
 test("bc rejects scalar arguments for reference array parameters", async () => {
   assert.deepEqual(await evaluate("define f(*a[]) { a[0]=7; }; f(1)"), {
     exitCode: 1, stdout: "", stderr: "bc: Function f argument type mismatch.\n",
+  });
+});
+
+// GNU bc strings are statements or print items, never numeric operands.
+for (const expression of [
+  '1+"x"', '"x"+1', 'a="x"', 'a+="x"', 'sqrt("x")', 'f("x")',
+  '("x")', '-"x"', 'a["x"]', 'if ("x") 1',
+  'print 1+"x"', 'print "x"+1', 'define f() { return("x"); }',
+]) {
+  test(`bc rejects string operands before evaluation: ${expression}`, async () => {
+    assert.deepEqual(await evaluate(`a=7\n${expression}\na\n2`), {
+      exitCode: 0, stdout: "7\n2\n", stderr: "(standard_in) 2: syntax error\n",
+    });
+  });
+}
+
+for (const [program, stdout] of [
+  ['"literal\\n"', 'literal\\n'],
+  ['"first\nsecond"', 'first\nsecond'],
+  ['print "a\\n", 1+2, "\\tend"', 'a\n3\tend'],
+  ['if (1) "yes" else "no"', 'yes'],
+] as const) {
+  test(`bc preserves string statements and print items: ${JSON.stringify(program)}`, async () => {
+    assert.deepEqual(await evaluate(program), { exitCode: 0, stdout, stderr: "" });
+  });
+}
+
+test("bc rejects string operands before output encoding while retaining input limits", async () => {
+  const program = '1+"é🙂"';
+  const bytes = new TextEncoder().encode(program).byteLength;
+  assert.deepEqual(await evaluate(program, { maxInputBytes: bytes, maxOutputBytes: 1 }), {
+    exitCode: 0, stdout: "", stderr: "(standard_in) 1: syntax error\n",
+  });
+  assert.deepEqual(await evaluate(program, { maxInputBytes: bytes - 1 }), {
+    exitCode: 1, stdout: "", stderr: `bc: input exceeds maximum size (${bytes - 1} bytes)\n`,
   });
 });

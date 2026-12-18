@@ -439,7 +439,6 @@ function* tokenizeBc(source: string, standard: boolean, tokens: Token[]): Genera
 
 type Expr =
   | { kind: "num"; raw: string }
-  | { kind: "str"; value: string }
   | { kind: "array"; name: string }
   | { kind: "var"; name: string; index?: Expr }
   | { kind: "unary"; op: string; arg: Expr; prefix: boolean }
@@ -447,9 +446,12 @@ type Expr =
   | { kind: "assign"; parenthesized?: boolean; op: string; target: { name: string; index?: Expr }; right: Expr }
   | { kind: "call"; name: string; args: Expr[] };
 
+type StringLiteral = { kind: "str"; value: string };
+
 type Stmt =
+  | StringLiteral
   | { kind: "expr"; expr: Expr }
-  | { kind: "print"; items: Expr[] }
+  | { kind: "print"; items: (Expr | StringLiteral)[] }
   | { kind: "block"; stmts: Stmt[] }
   | { kind: "if"; cond: Expr; thenBranch: Stmt; elseBranch?: Stmt }
   | { kind: "while"; cond: Expr; body: Stmt }
@@ -728,13 +730,20 @@ class BcParser {
     if (this.matchId("quit")) throw new FlowSignal("halt");
     if (this.matchId("halt")) return { kind: "halt" };
     if (this.matchId("print")) {
-      const items: Expr[] = [this.parseExpr()];
-      while (this.matchPunct(",")) {
-        items.push(this.parseExpr());
-      }
+      const items: (Expr | StringLiteral)[] = [];
+      do {
+        items.push(this.peek()?.type === "string" ? this.parseString() : this.parseExpr());
+      } while (this.matchPunct(","));
       return { kind: "print", items };
     }
+    if (this.peek()?.type === "string") return this.parseString();
     return { kind: "expr", expr: this.parseExpr() };
+  }
+
+  private parseString(): StringLiteral {
+    const value = this.next()!.value ?? "";
+    if (this.peek()?.type === "op") throw new SyntaxError("string is not a numeric operand");
+    return { kind: "str", value };
   }
 
   private parseExpr(condition = false): Expr {
@@ -839,7 +848,6 @@ class BcParser {
     const t = this.next();
     if (!t) throw new SyntaxError("unexpected end of expression");
     if (t.type === "number") return { kind: "num", raw: (t.raw ?? "") };
-    if (t.type === "string") return { kind: "str", value: (t.value ?? "") };
     if (t.type === "punct" && (t.value ?? "") === ".") return { kind: "var", name: "last" };
     if (t.type === "punct" && (t.value ?? "") === "(") {
       const expr = this.parseExpr();
@@ -1172,9 +1180,6 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       switch (expr.kind) {
         case "num":
           return parseLiteralInBase(expr.raw, callStack.at(-1)?.ibase ?? ibase);
-        case "str":
-          appendOutput(expr.value);
-          return ZERO;
         case "array":
           throw new Error("array argument requires an array parameter");
         case "var":
@@ -1405,11 +1410,10 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
           throw new FlowSignal("continue");
         case "halt":
           throw new FlowSignal("halt");
+        case "str":
+          appendOutput(stmt.value);
+          return;
         case "expr": {
-          if (stmt.expr.kind === "str") {
-            appendOutput(stmt.expr.value);
-            return;
-          }
           const val = await evalExpr(stmt.expr, true);
           if (val === undefined) return;
           if (stmt.expr.kind !== "assign" || stmt.expr.parenthesized) {

@@ -25,3 +25,15 @@ test("bundled column supports version flags and deprecated aliases", async t => 
   assert.equal(Buffer.from(await readFuseFile(fs, "/result")).toString(), "a  1\n   \nb  22\n");
   assert.equal(Buffer.from(await readFuseFile(fs, "/rows")).toString(), input);
 });
+
+
+test("bundled column preserves a quoted empty separator through shell parsing", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(columnCommands());
+  t.after(() => shell.dispose());
+  for (const command of ["column -t -s ''", "column -t --separator="]) {
+    const result = await shell.exec(command, { stdin: "a b\n" });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "a b\n");
+    assert.equal(result.stderr, "");
+  }
+});

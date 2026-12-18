@@ -138,7 +138,7 @@ class Walker {
         return (typeof stat.identityDomain === "object" && stat.identityDomain !== null) && stat.identityDomain === parent.identityDomain && stat.dev !== undefined && stat.dev >= 0n && stat.dev === parent.dev && stat.ino !== undefined && stat.ino >= 0n && stat.ino === parent.ino;
       })) throw new PublicDiagnostic("directory cycle detected");
     } catch (error) { await this.failure(error, display); return { bytes: 0n, complete: false }; }
-    const bytes = this.args.inodes ? 1n : this.args.apparent ? stat.size : stat.allocatedBytes;
+    const bytes = this.args.inodes ? 1n : this.args.apparent ? stat.type === "character" ? 0n : stat.size : stat.allocatedBytes;
     let amount: Amount;
     if (bytes === undefined || typeof bytes !== "bigint" || bytes < 0n) {
       await this.failure(new PublicDiagnostic(`${this.args.apparent ? "apparent size" : "allocated bytes"} ${bytes === undefined ? "unknown" : "invalid"}; total suppressed`), display);

@@ -81,7 +81,7 @@ test("ls groups directories before files", async context => {
   for (const [args, expected] of [
     [["--group-directories-first"], "b\nd\na\nz\n"],
     [["--group-directories-first", "-r"], "d\nb\nz\na\n"],
-    [["--group-directories-first", "-U"], "a\nb\nd\nz\n"],
+    [["--group-directories-first", "-U"], "a\nz\nd\nb\n"],
     [["--group-directories-first", "-d", "z", "d", "a", "b"], "b\nd\na\nz\n"],
   ] as const) {
     const listed = await run("ls", [...args], { fs });
@@ -1349,7 +1349,7 @@ test("readlink and realpath distinguish literal targets, existing and missing pa
   await mkdirFusePath(fs, "/work/deep/inside", { recursive: true });
   await symlinkFusePath(fs, "deep/inside", "/work/directory-link");
   assert.equal((await run("realpath", ["directory-link/.."], { fs })).stdout, "/work/deep\n");
-  assert.match((await run("realpath", ["file/.."], { fs })).stderr, /ENOTDIR/u);
+  assert.equal((await run("realpath", ["file/.."], { fs })).stderr, "realpath: file/..: Not a directory\n");
 });
 
 test("readlink canonicalize-missing resolves virtual paths and preserves output bytes", async () => {
@@ -1377,10 +1377,10 @@ test("readlink canonicalize-missing resolves virtual paths and preserves output 
   assert.equal((await run("readlink", ["-m", "--", "-missing"], { fs })).stdout, "/work/-missing\n");
 });
 
-test("readlink missing canonicalization preserves filesystem failures and cancellation", async context => {
+test("readlink missing canonicalization preserves resource failures and cancellation", async context => {
   const fs = await fixture();
   const native = fs;
-  context.mock.method(native, "lookup", async () => { throw new FsError("EACCES", { path: "/work" }); });
+  context.mock.method(native, "lookup", async () => { throw new FsError("ENOMEM", { path: "/work" }); });
   const denied = await run("readlink", ["-m", "missing"], { fs });
   assert.equal(denied.exitCode, 1);
   assert.equal(denied.stdout, "");
@@ -1388,7 +1388,7 @@ test("readlink missing canonicalization preserves filesystem failures and cancel
   const verbose = await run("readlink", ["-vm", "missing"], { fs });
   assert.equal(verbose.exitCode, 1);
   assert.equal(verbose.stdout, "");
-  assert.equal(verbose.stderr, "readlink: EACCES: permission denied '/work'\n");
+  assert.equal(verbose.stderr, "readlink: missing: Cannot allocate memory\n");
   const controller = new AbortController();
   const reason = new Error("cancel canonicalization");
   context.mock.method(native, "lookup", async () => { controller.abort(reason); throw new FsError("ENOENT"); });

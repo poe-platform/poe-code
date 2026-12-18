@@ -11,6 +11,7 @@ pub(super) struct Graph<'a> {
     merge: bool,
     normalize: bool,
     duration: &'a str,
+    dropout_transition: f32,
 }
 
 impl<'a> Graph<'a> {
@@ -62,6 +63,7 @@ impl<'a> Graph<'a> {
             _ => return Err(invalid.into()),
         };
         let (mut count, mut normalize, mut duration) = (2usize, true, "longest");
+        let mut dropout_transition = 2.0f32;
         for (i, option) in args.split(':').filter(|s| !s.is_empty()).enumerate() {
             let (key, value) = option
                 .split_once('=')
@@ -82,6 +84,11 @@ impl<'a> Graph<'a> {
                         _ => return Err("Invalid amix normalization".into()),
                     }
                 }
+                "dropout_transition" if !merge => {
+                    dropout_transition = value.trim().parse::<f32>().ok()
+                        .filter(|n| n.is_finite() && *n >= 0. && *n <= i32::MAX as f32)
+                        .ok_or("Invalid amix dropout transition")?;
+                }
                 "duration" if !merge && matches!(value, "longest" | "shortest" | "first") => {
                     duration = value
                 }
@@ -100,6 +107,7 @@ impl<'a> Graph<'a> {
             merge,
             normalize,
             duration,
+            dropout_transition,
         }))
     }
 
@@ -185,9 +193,6 @@ impl<'a> Graph<'a> {
         } else {
             longest
         };
-        if !self.merge && self.normalize && length > shortest {
-            return Err("Normalized amix with unequal input durations is not supported".into());
-        }
         let channels = if self.merge {
             waves.len()
         } else {
@@ -199,7 +204,24 @@ impl<'a> Graph<'a> {
             .filter(|&n| n <= remaining)
             .ok_or("Audio graph memory limit exceeded")?;
         let mut data = vec![0u8; size];
+        let mut normalization = waves.len() as f32;
+        let mut block_end = 0;
         for frame in 0..length {
+            if frame == block_end {
+                // Preserve the leading active input's packet boundaries, including
+                // partial packets at another input's EOF. Apply the gain once per block.
+                let leading = waves.iter().find(|w| frame < frames(w)).unwrap();
+                let packet = leading.packet_frames();
+                block_end = ((frame / packet + 1) * packet).min(length);
+                for wave in &waves {
+                    if frames(wave) > frame { block_end = block_end.min(frames(wave)); }
+                }
+                let active = waves.iter().filter(|w| frame < frames(w)).count() as f32;
+                if normalization > active {
+                    normalization = (normalization - (block_end - frame) as f32
+                        / (self.dropout_transition * first.rate as f32)).max(active);
+                }
+            }
             for channel in 0..channels {
                 let sample = if self.merge {
                     let wave = &waves[channel];
@@ -211,7 +233,7 @@ impl<'a> Graph<'a> {
                         .map(|w| w.sample(frame, channel))
                         .sum();
                     if self.normalize {
-                        f64::from(sum / waves.len() as f32)
+                        f64::from(sum * (1.0 / normalization))
                     } else {
                         f64::from(sum)
                     }

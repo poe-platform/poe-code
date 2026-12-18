@@ -148,6 +148,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
         const prefix = typeof path === "string" ? new TextEncoder().encode(path) : path.bytes();
         const separator = prefix.at(-1) === 47 ? prefix.length - 1 : prefix.length;
         const handle = await fs.opendir(directory.ino, { signal: context.signal });
+        let traversalFailed = false;
         try {
           let offset = 0n;
           while (true) {
@@ -182,7 +183,8 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
             }
             if (page.eof) break;
           }
-        } finally { await fs.releasedir(directory.ino, handle); }
+        } catch (error) { traversalFailed = true; throw error; }
+        finally { await fs.releasedir(directory.ino, handle).catch(error => { if (!traversalFailed) throw error; }); }
       }
       if (deferred) await apply();
       } catch (error) {

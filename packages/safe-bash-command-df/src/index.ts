@@ -31,10 +31,12 @@ function listedMounts(
   showAll: boolean,
   includeTypes: ReadonlySet<string>,
   excludeTypes: ReadonlySet<string>,
+  checkBudget?: CommandContext["checkBudget"],
 ): readonly DfMountEntry[] {
   if (showAll) return mounts;
   const filesystems = new Map<string, DfMountEntry>();
   for (const mount of mounts) {
+    checkBudget?.();
     if (mount.pseudo || mount.totalBytes === 0) continue;
     if (includeTypes.size > 0 && !includeTypes.has(mount.fstype)) continue;
     if (excludeTypes.has(mount.fstype)) continue;
@@ -178,11 +180,12 @@ const FIELD_HEADERS: Record<string, string> = {
   target: "Mounted on",
 };
 
-function resolveVfsPath(cwd: string, target: string): string {
+function resolveVfsPath(cwd: string, target: string, checkBudget?: CommandContext["checkBudget"]): string {
   const raw = target.startsWith("/") ? target : (cwd.endsWith("/") ? cwd + target : `${cwd}/${target}`);
   const parts = raw.split("/");
   const stack: string[] = [];
   for (const part of parts) {
+    checkBudget?.();
     if (!part || part === ".") continue;
     if (part === "..") stack.pop();
     else stack.push(part);
@@ -302,11 +305,13 @@ export interface SyncDfVfsNode {
   readonly children?: ReadonlyArray<{ readonly name: string; readonly type: "file" | "directory" | "symlink"; readonly size: number }>;
 }
 
-function withinArgumentBudget(args: readonly string[], maxBytes: number): boolean {
+function withinArgumentBudget(args: readonly string[], maxBytes: number, checkBudget?: CommandContext["checkBudget"]): boolean {
   if (maxBytes === Infinity) return true;
   let bytes = 0;
   for (const arg of args) {
+    checkBudget?.();
     for (const character of arg) {
+      checkBudget?.();
       const point = character.codePointAt(0)!;
       bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
       if (bytes > maxBytes) return false;
@@ -529,10 +534,24 @@ export function evalSyncDf(
   return formatTable(activeFields, headerRow, dataRows);
 }
 
-function formatTable(fields: readonly string[], header: string[], rows: string[][]): string {
+function formatTable(
+  fields: readonly string[], header: string[], rows: string[][],
+  reserve?: (bytes: number) => void,
+  checkBudget?: CommandContext["checkBudget"],
+): string {
+  // Cell records, row/column slots and sanitized UTF-16 copies coexist with the input rows.
+  let tableBytes = (rows.length + 1) * (32 + fields.length * 64) + fields.length * 16;
+  for (const row of rows) {
+    checkBudget?.();
+    for (const value of row) tableBytes += value.length * 2;
+  }
+  for (const value of header) tableBytes += value.length * 2;
+  reserve?.(tableBytes);
   const table = [header, ...rows].map(row => row.map(value => {
+    checkBudget?.();
     let text = "", width = 0;
     for (const character of value) {
+      checkBudget?.();
       const point = character.codePointAt(0)!;
       const columns = portableWidth(point);
       if (point === 0 || columns < 0) {
@@ -547,14 +566,47 @@ function formatTable(fields: readonly string[], header: string[], rows: string[]
   }));
   const widths = fields.map((field, col) => {
     let width = field === "source" ? 14 : field === "size" || field === "used" ? 5 : 0;
-    for (const row of table) width = Math.max(width, row[col]!.width);
+    for (const row of table) {
+      checkBudget?.();
+      width = Math.max(width, row[col]!.width);
+    }
     return width;
   });
   const rightAligned = new Set(["itotal", "iused", "iavail", "ipcent", "size", "used", "avail", "pcent"]);
-  return table.map(row => row.map(({ text, width }, col) => {
-    const padding = " ".repeat(widths[col]! - width);
-    return rightAligned.has(fields[col]!) ? padding + text : col + 1 === row.length ? text : text + padding;
-  }).join(" ")).join("\n") + "\n";
+  let characters = 0, encodedBytes = 0, paddingCharacters = 0;
+  for (const row of table) {
+    for (let col = 0; col < row.length; col++) {
+      checkBudget?.();
+      const { text, width } = row[col]!;
+      const padding = rightAligned.has(fields[col]!) || col + 1 < row.length ? widths[col]! - width : 0;
+      paddingCharacters += padding;
+      characters += text.length + padding + 1; // Separator or final newline.
+      encodedBytes += padding + 1;
+      for (const character of text) {
+        checkBudget?.();
+        const point = character.codePointAt(0)!;
+        encodedBytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+      }
+    }
+  }
+  // Keep only padding and references to cells until the final join. Include the
+  // UTF-8 buffer that writeText will retain alongside that joined UTF-16 string.
+  reserve?.(paddingCharacters * 2 + characters * 2 + encodedBytes + table.length * fields.length * 32);
+  const chunks: string[] = [];
+  for (const row of table) {
+    for (let col = 0; col < row.length; col++) {
+      checkBudget?.();
+      const { text, width } = row[col]!;
+      if (rightAligned.has(fields[col]!)) chunks.push(" ".repeat(widths[col]! - width), text);
+      else {
+        chunks.push(text);
+        if (col + 1 < row.length) chunks.push(" ".repeat(widths[col]! - width));
+      }
+      chunks.push(col + 1 === row.length ? "\n" : " ");
+    }
+  }
+  checkBudget?.();
+  return chunks.join("");
 }
 
 export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinition {
@@ -566,7 +618,8 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
-      if (!withinArgumentBudget(context.args, limits.maxArgumentBytes)) {
+      context.checkBudget?.();
+      if (!withinArgumentBudget(context.args, limits.maxArgumentBytes, context.checkBudget)) {
         await writeText(context.stderr, "df: argument budget exceeded\n");
         return { exitCode: 1 };
       }
@@ -591,6 +644,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
       };
 
       for (let i = 0; i < context.args.length; i++) {
+        context.checkBudget?.();
         const arg = endOfOptions ? context.args[i]! : expandOption(context.args[i]!);
         if (typeof arg !== "string") {
           await writeText(context.stderr, `df: ${arg.error}\nTry 'df --help' for more information.\n`);
@@ -621,6 +675,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
             if (arg !== "--output") {
               let start = getCommandArguments(context).bytes(i)!.indexOf(61) + 1;
               for (const f of arg.slice("--output=".length).split(",")) {
+                context.checkBudget?.();
                 const reason = !VALID_OUTPUT_FIELDS.has(f) ? "unknown" : outputFields.includes(f) ? "used more than once" : undefined;
                 if (reason) {
                   const bytes = getCommandArguments(context).bytes(i)!;
@@ -666,6 +721,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         }
         if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
           for (let j = 1; j < arg.length; j++) {
+            context.checkBudget?.();
             const ch = arg[j]!;
             if (outputFields && "iPT".includes(ch)) return outputConflict(ch);
             switch (ch) {
@@ -768,6 +824,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
       scaleMode ??= "blocks";
 
       for (const t of includeTypes) {
+        context.checkBudget?.();
         if (excludeTypes.has(t)) {
           await writeText(context.stderr, `df: file system type '${t}' both selected and excluded\n`);
           return { exitCode: 1 };
@@ -808,6 +865,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         const budget = { remaining: limits.maxVisitedEntries };
         const mountTargets = defaultMounts.map(mount => mount.target);
         for (let index = 0; index < defaultMounts.length; index++) {
+          context.checkBudget?.();
           const mount = defaultMounts[index]!;
           if (mount.pseudo) continue;
           const usage = await computeVfsUsage(context, mount.target, budget, mountTargets);
@@ -830,181 +888,208 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         fileOperand: string;
       }
 
-      const selected: SelectedRow[] = [];
-
-      if (operands.length > 0) {
-        for (const index of operands) {
-          const op = context.args[index]!;
-          const needsRawCheck = (op.length > 1 && (op.endsWith("/") || op.endsWith("/.") || op.includes("/./"))) || /(?:^|\/)\.\.(?:\/|$)/u.test(op);
-          const rawTarget = op.startsWith("/") ? op : (context.cwd.endsWith("/") ? context.cwd + op : `${context.cwd}/${op}`);
-          let resolved = resolveVfsPath(context.cwd, op);
-          const isMountTarget = !needsRawCheck && mountTable.some((m) => m.target === resolved);
-          let reason = op ? undefined : "No such file or directory";
-          if (!reason && !isMountTarget) {
-            try {
-              resolved = await realpathFusePath(context.fs, rawTarget, { signal: context.signal });
-            } catch (error) {
-              if (!isFsError(error)) throw error;
-              if (error.code === "ENOENT") reason = "No such file or directory";
-              else if (error.code === "ENOTDIR") reason = "Not a directory";
-              else if (error.code === "ELOOP") reason = "Too many levels of symbolic links";
-              else if (error.code === "EACCES") reason = "Permission denied";
-              else throw error;
-            }
-          }
-          let best: DfMountEntry | undefined;
-          for (const m of mountTable) {
-            if (m.target === "/" || resolved === m.target || resolved.startsWith(m.target + "/")) {
-              if (!best || m.target.length >= best.target.length) best = m;
-            }
-          }
-          if (reason || !best) {
-            const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG;
-            const name = quote(getCommandArguments(context).bytes(index)!, "filename", locale === "C.UTF-8" || locale === "C.utf8");
-            await writeText(context.stderr, `df: ${name}: ${reason ?? "cannot find mount point"}\n`);
-            exitCode = 1;
-            continue;
-          }
-          selected.push({ mount: best, fileOperand: op });
-        }
-      } else {
-        for (const m of listedMounts(mountTable, showAll, includeTypes, excludeTypes)) {
-          selected.push({ mount: m, fileOperand: "-" });
-        }
-      }
-
-      const filtered = selected.filter(({ mount }) => {
-        if (includeTypes.size > 0 && !includeTypes.has(mount.fstype)) return false;
-        if (excludeTypes.has(mount.fstype)) return false;
-        return true;
-      });
-
-      if (filtered.length === 0) {
-        if (exitCode === 0) {
-          await writeText(context.stderr, "df: no file systems processed\n");
-          exitCode = 1;
-        }
-        return { exitCode };
-      }
-
-      const formatSize = (bytes: number | null): string => {
-        if (bytes === null) return "-";
-        if (scaleMode === "human-1024") return formatHuman(bytes, 1024);
-        if (scaleMode === "human-1000") return formatHuman(bytes, 1000);
-        return String(Math.sign(bytes) * Math.ceil(Math.abs(bytes) / blockSize));
+      const releases: Array<() => void> = [];
+      const reserve = (bytes: number) => {
+        context.signal.throwIfAborted();
+        const release = context.memoryBudget?.reserve(bytes);
+        if (release) releases.push(release);
       };
+      try {
+        // Selection records, deduplication map and filtered/listed array slots.
+        reserve(128 * (mountTable.length + operands.length + 1));
+        const selected: SelectedRow[] = [];
 
-      let activeFields: string[];
-      if (outputFields) {
-        activeFields = outputFields.length ? outputFields : [...DEFAULT_OUTPUT_FIELDS];
-      } else if (showInodes) {
-        activeFields = printType
-          ? ["source", "fstype", "itotal", "iused", "iavail", "ipcent", "target"]
-          : ["source", "itotal", "iused", "iavail", "ipcent", "target"];
-      } else {
-        activeFields = printType
-          ? ["source", "fstype", "size", "used", "avail", "pcent", "target"]
-          : ["source", "size", "used", "avail", "pcent", "target"];
-      }
-
-      const headerRow = activeFields.map(f => {
-        if (f === "size") {
-          if (scaleMode === "human-1024" || scaleMode === "human-1000") return "Size";
-          return blockHeader;
+        if (operands.length > 0) {
+          for (const index of operands) {
+            context.checkBudget?.();
+            const op = context.args[index]!;
+            const needsRawCheck = (op.length > 1 && (op.endsWith("/") || op.endsWith("/.") || op.includes("/./"))) || /(?:^|\/)\.\.(?:\/|$)/u.test(op);
+            const rawTarget = op.startsWith("/") ? op : (context.cwd.endsWith("/") ? context.cwd + op : `${context.cwd}/${op}`);
+            let resolved = resolveVfsPath(context.cwd, op, context.checkBudget);
+            const isMountTarget = !needsRawCheck && mountTable.some((m) => {
+              context.checkBudget?.();
+              return m.target === resolved;
+            });
+            let reason = op ? undefined : "No such file or directory";
+            if (!reason && !isMountTarget) {
+              try {
+                resolved = await realpathFusePath(context.fs, rawTarget, { signal: context.signal });
+              } catch (error) {
+                if (!isFsError(error)) throw error;
+                if (error.code === "ENOENT") reason = "No such file or directory";
+                else if (error.code === "ENOTDIR") reason = "Not a directory";
+                else if (error.code === "ELOOP") reason = "Too many levels of symbolic links";
+                else if (error.code === "EACCES") reason = "Permission denied";
+                else throw error;
+              }
+            }
+            let best: DfMountEntry | undefined;
+            for (const m of mountTable) {
+              context.checkBudget?.();
+              if (m.target === "/" || resolved === m.target || resolved.startsWith(m.target + "/")) {
+                if (!best || m.target.length >= best.target.length) best = m;
+              }
+            }
+            if (reason || !best) {
+              const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG;
+              const name = quote(getCommandArguments(context).bytes(index)!, "filename", locale === "C.UTF-8" || locale === "C.utf8");
+              await writeText(context.stderr, `df: ${name}: ${reason ?? "cannot find mount point"}\n`);
+              exitCode = 1;
+              continue;
+            }
+            selected.push({ mount: best, fileOperand: op });
+          }
+        } else {
+          for (const m of listedMounts(mountTable, showAll, includeTypes, excludeTypes, context.checkBudget)) {
+            context.checkBudget?.();
+            selected.push({ mount: m, fileOperand: "-" });
+          }
         }
-        if (f === "avail" && portability && scaleMode === "blocks" && !outputFields) return "Available";
-        if (f === "pcent" && portability && scaleMode === "blocks" && !outputFields) return "Capacity";
-        return FIELD_HEADERS[f] ?? f;
-      });
 
-      const dataRows: string[][] = [];
-      let sumTotalBytes = 0;
-      let sumUsedBytes = 0;
-      let sumAvailBytes = 0;
-      let sumTotalInodes = 0;
-      let sumUsedInodes = 0;
-      let sumAvailInodes = 0;
-
-      for (const { mount, fileOperand } of filtered) {
-        const usedB = mount.usedBytes === undefined ? 0 : mount.usedBytes;
-        const availB = available(mount.totalBytes, usedB, mount.availableBytes);
-        const usedI = mount.usedInodes === undefined ? 0 : mount.usedInodes;
-        const availI = available(mount.totalInodes, usedI, mount.availableInodes);
-
-        sumTotalBytes += mount.totalBytes ?? 0;
-        sumUsedBytes += usedB ?? 0;
-        sumAvailBytes += availB ?? 0;
-        sumTotalInodes += mount.totalInodes ?? 0;
-        sumUsedInodes += usedI ?? 0;
-        sumAvailInodes += availI ?? 0;
-
-        const row = activeFields.map(f => {
-          switch (f) {
-            case "source":
-              return mount.source;
-            case "fstype":
-              return mount.fstype;
-            case "itotal":
-              return scaleMode === "blocks" ? String(mount.totalInodes ?? "-") : formatSize(mount.totalInodes);
-            case "iused":
-              return scaleMode === "blocks" ? String(usedI ?? "-") : formatSize(usedI);
-            case "iavail":
-              return scaleMode === "blocks" ? String(availI ?? "-") : formatSize(availI);
-            case "ipcent":
-              return formatPct(usedI, availI);
-            case "size":
-              return formatSize(mount.totalBytes);
-            case "used":
-              return formatSize(usedB);
-            case "avail":
-              return formatSize(availB);
-            case "pcent":
-              return formatPct(usedB, availB);
-            case "file":
-              return fileOperand;
-            case "target":
-              return mount.target;
-            default:
-              return "";
-          }
+        const filtered = selected.filter(({ mount }) => {
+          context.checkBudget?.();
+          if (includeTypes.size > 0 && !includeTypes.has(mount.fstype)) return false;
+          if (excludeTypes.has(mount.fstype)) return false;
+          return true;
         });
-        dataRows.push(row);
-      }
 
-      if (showTotal) {
-        const totalRow = activeFields.map(f => {
-          switch (f) {
-            case "source":
-              return "total";
-            case "fstype":
-              return "-";
-            case "itotal":
-              return scaleMode === "blocks" ? String(sumTotalInodes) : formatSize(sumTotalInodes);
-            case "iused":
-              return scaleMode === "blocks" ? String(sumUsedInodes) : formatSize(sumUsedInodes);
-            case "iavail":
-              return scaleMode === "blocks" ? String(sumAvailInodes) : formatSize(sumAvailInodes);
-            case "ipcent":
-              return formatPct(sumUsedInodes, sumAvailInodes);
-            case "size":
-              return formatSize(sumTotalBytes);
-            case "used":
-              return formatSize(sumUsedBytes);
-            case "avail":
-              return formatSize(sumAvailBytes);
-            case "pcent":
-              return formatPct(sumUsedBytes, sumAvailBytes);
-            case "target":
-              return activeFields.includes("source") ? "-" : "total";
-            default:
-              return "-";
+        if (filtered.length === 0) {
+          if (exitCode === 0) {
+            await writeText(context.stderr, "df: no file systems processed\n");
+            exitCode = 1;
           }
-        });
-        dataRows.push(totalRow);
-      }
+          return { exitCode };
+        }
 
-      await writeText(context.stdout, formatTable(activeFields, headerRow, dataRows));
-      return { exitCode };
+        const formatSize = (bytes: number | null): string => {
+          if (bytes === null) return "-";
+          if (scaleMode === "human-1024") return formatHuman(bytes, 1024);
+          if (scaleMode === "human-1000") return formatHuman(bytes, 1000);
+          return String(Math.sign(bytes) * Math.ceil(Math.abs(bytes) / blockSize));
+        };
+
+        let activeFields: string[];
+        if (outputFields) {
+          activeFields = outputFields.length ? outputFields : [...DEFAULT_OUTPUT_FIELDS];
+        } else if (showInodes) {
+          activeFields = printType
+            ? ["source", "fstype", "itotal", "iused", "iavail", "ipcent", "target"]
+            : ["source", "itotal", "iused", "iavail", "ipcent", "target"];
+        } else {
+          activeFields = printType
+            ? ["source", "fstype", "size", "used", "avail", "pcent", "target"]
+            : ["source", "size", "used", "avail", "pcent", "target"];
+        }
+
+        // Numeric cells need at most 25 UTF-16 code units; names remain borrowed.
+        // Include row arrays, cell slots and temporary numeric formatting strings.
+        reserve((filtered.length + 2) * (32 + activeFields.length * 128));
+        const headerRow = activeFields.map(f => {
+          if (f === "size") {
+            if (scaleMode === "human-1024" || scaleMode === "human-1000") return "Size";
+            return blockHeader;
+          }
+          if (f === "avail" && portability && scaleMode === "blocks" && !outputFields) return "Available";
+          if (f === "pcent" && portability && scaleMode === "blocks" && !outputFields) return "Capacity";
+          return FIELD_HEADERS[f] ?? f;
+        });
+
+        const dataRows: string[][] = [];
+        let sumTotalBytes = 0;
+        let sumUsedBytes = 0;
+        let sumAvailBytes = 0;
+        let sumTotalInodes = 0;
+        let sumUsedInodes = 0;
+        let sumAvailInodes = 0;
+
+        for (const { mount, fileOperand } of filtered) {
+          context.checkBudget?.();
+          const usedB = mount.usedBytes === undefined ? 0 : mount.usedBytes;
+          const availB = available(mount.totalBytes, usedB, mount.availableBytes);
+          const usedI = mount.usedInodes === undefined ? 0 : mount.usedInodes;
+          const availI = available(mount.totalInodes, usedI, mount.availableInodes);
+
+          sumTotalBytes += mount.totalBytes ?? 0;
+          sumUsedBytes += usedB ?? 0;
+          sumAvailBytes += availB ?? 0;
+          sumTotalInodes += mount.totalInodes ?? 0;
+          sumUsedInodes += usedI ?? 0;
+          sumAvailInodes += availI ?? 0;
+
+          const row = activeFields.map(f => {
+            switch (f) {
+              case "source":
+                return mount.source;
+              case "fstype":
+                return mount.fstype;
+              case "itotal":
+                return scaleMode === "blocks" ? String(mount.totalInodes ?? "-") : formatSize(mount.totalInodes);
+              case "iused":
+                return scaleMode === "blocks" ? String(usedI ?? "-") : formatSize(usedI);
+              case "iavail":
+                return scaleMode === "blocks" ? String(availI ?? "-") : formatSize(availI);
+              case "ipcent":
+                return formatPct(usedI, availI);
+              case "size":
+                return formatSize(mount.totalBytes);
+              case "used":
+                return formatSize(usedB);
+              case "avail":
+                return formatSize(availB);
+              case "pcent":
+                return formatPct(usedB, availB);
+              case "file":
+                return fileOperand;
+              case "target":
+                return mount.target;
+              default:
+                return "";
+            }
+          });
+          dataRows.push(row);
+        }
+
+        if (showTotal) {
+          const totalRow = activeFields.map(f => {
+            switch (f) {
+              case "source":
+                return "total";
+              case "fstype":
+                return "-";
+              case "itotal":
+                return scaleMode === "blocks" ? String(sumTotalInodes) : formatSize(sumTotalInodes);
+              case "iused":
+                return scaleMode === "blocks" ? String(sumUsedInodes) : formatSize(sumUsedInodes);
+              case "iavail":
+                return scaleMode === "blocks" ? String(sumAvailInodes) : formatSize(sumAvailInodes);
+              case "ipcent":
+                return formatPct(sumUsedInodes, sumAvailInodes);
+              case "size":
+                return formatSize(sumTotalBytes);
+              case "used":
+                return formatSize(sumUsedBytes);
+              case "avail":
+                return formatSize(sumAvailBytes);
+              case "pcent":
+                return formatPct(sumUsedBytes, sumAvailBytes);
+              case "target":
+                return activeFields.includes("source") ? "-" : "total";
+              default:
+                return "-";
+            }
+          });
+          dataRows.push(totalRow);
+        }
+
+        const table = formatTable(activeFields, headerRow, dataRows, reserve, context.checkBudget);
+        context.signal.throwIfAborted();
+        context.checkBudget?.();
+        await writeText(context.stdout, table);
+        context.signal.throwIfAborted();
+        return { exitCode };
+      } finally {
+        for (const release of releases) release();
+      }
     },
   };
   dfExecutorOptions.set(def.execute, options);

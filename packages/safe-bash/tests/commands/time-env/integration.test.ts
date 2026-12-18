@@ -12,19 +12,19 @@ import { timeEnvCommands, createTimeEnvCommands } from "../../../src/commands/ti
 import { run, Timers } from "./helpers.js";
 
 test("sleep consumes only the option terminator and preserves duration operands", async () => {
-  for (const args of [["--", "0.00s"], ["--", "0E-3m", ".00h"], ["0", "--", "0.0s"]]) {
+  for (const args of [["--"], ["--", "0.00s"], ["--", "0E-3m", ".00h"], ["0", "--", "0.0s"]]) {
     const result = await run("sleep", args);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, ""); assert.equal(result.stderr, "");
   }
   for (const [args, message] of [
-    [["--"], "missing operand"],
-    [["--", "0", "--"], "invalid time interval: --"],
-    [["--", "--help"], "invalid time interval: --help"],
+    [[], "missing operand"],
+    [["--", "0", "--"], "invalid time interval '--'"],
+    [["--", "--help"], "invalid time interval '--help'"],
   ] as const) {
     const result = await run("sleep", args);
     assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, ""); assert.equal(result.stderr, `sleep: ${message}\n`);
+    assert.equal(result.stdout, ""); assert.equal(result.stderr, `sleep: ${message}\nTry 'sleep --help' for more information.\n`);
   }
   const fs = createMemoryFuseFileSystem();
   const fixture = Uint8Array.from([0xfa, 0, 13, 10]);

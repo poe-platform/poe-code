@@ -49,6 +49,8 @@ flowchart LR
 
 `dither` without options preserves WAV PCM when output precision does not decrease, including PCM16 → PCM16 after `trim`. Output precision above 24 bits also skips dithering, as in SoX 14.4.2. Sample-changing effects conservatively use 32-bit precision. Precision-reducing dithering, noise shaping, and dither options remain unsupported.
 
+`sox --temp . in.wav out.wav` (also `--temp=.`) accepts a temporary-directory hint. Processing stays bounded in memory and creates no temporary files; the option never accesses a host directory or enables disk spilling.
+
 ## Use in Safe Bash
 
 Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:

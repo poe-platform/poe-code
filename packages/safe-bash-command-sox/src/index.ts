@@ -375,6 +375,12 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           }
           const separator = arg.startsWith("--") ? arg.indexOf("=") : -1;
           const option = separator < 0 ? arg : arg.slice(0, separator);
+          if (option === "--temp") {
+            const directory = separator < 0 ? args[++index] : arg.slice(separator + 1);
+            if (!directory) throw new Error("Missing --temp directory");
+            // Processing is bounded in memory; this hint never opens host or spill storage.
+            continue;
+          }
           if (option === "--replay-gain") {
             const mode = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (mode !== "off") throw new Error("--replay-gain supports only off");

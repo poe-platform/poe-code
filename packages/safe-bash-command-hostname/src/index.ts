@@ -69,11 +69,8 @@ const LONG_OPTIONS = {
 async function readHostnameFile(context: CommandContext, filePath: string, maxBytes: number): Promise<string> {
   if (!filePath) throw new FsError("ENOENT");
   const resolved = filePath.startsWith("/") ? filePath : (context.cwd.endsWith("/") ? context.cwd + filePath : context.cwd + "/" + filePath);
-  const bytes = await readFuseFile(context.fs, resolved, { signal: context.signal });
+  const bytes = await readFuseFile(context.fs, resolved, { signal: context.signal, maxBytes });
   context.signal.throwIfAborted();
-  if (bytes.byteLength > maxBytes) {
-    throw new RangeError("hostname file exceeds size limit");
-  }
   const text = new TextDecoder().decode(bytes);
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.replace(/#.*$/, "").trim();
@@ -83,9 +80,9 @@ async function readHostnameFile(context: CommandContext, filePath: string, maxBy
 }
 
 function fileErrorReason(error: unknown): string {
-  if (error instanceof RangeError) return "hostname file exceeds size limit";
   if (isFsError(error)) {
     const reasons: Partial<Record<FsError["code"], string>> = {
+      EFBIG: "hostname file exceeds size limit",
       EACCES: "Permission denied", EISDIR: "Is a directory", ELOOP: "Too many levels of symbolic links",
       ENOENT: "No such file or directory", ENOTDIR: "Not a directory", EPERM: "Operation not permitted",
       EIO: "Input/output error", ENAMETOOLONG: "File name too long",
@@ -304,17 +301,17 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
       if (mode === "fqdn" || mode === "domain" || mode === "alias" || mode === "all-fqdns") {
         let hosts: Uint8Array | undefined;
         try {
-          hosts = await readFuseFile(context.fs, "/etc/hosts", { signal: context.signal });
+          hosts = await readFuseFile(context.fs, "/etc/hosts", { signal: context.signal, maxBytes: limits.maxFileBytes });
           context.signal.throwIfAborted();
         } catch (error) {
           context.signal.throwIfAborted();
-          if (!isFsError(error, "ENOENT")) throw error;
-        }
-        if (hosts !== undefined) {
-          if (hosts.byteLength > limits.maxFileBytes) {
+          if (isFsError(error, "EFBIG")) {
             await writeText(context.stderr, "hostname: hosts file exceeds size limit\n");
             return { exitCode: 1 };
           }
+          if (!isFsError(error, "ENOENT")) throw error;
+        }
+        if (hosts !== undefined) {
           const records = new TextDecoder().decode(hosts).split("\n")
             .map(line => line.split("#", 1)[0]!.trim().split(/\s+/))
             .filter(fields => fields.length >= 2);

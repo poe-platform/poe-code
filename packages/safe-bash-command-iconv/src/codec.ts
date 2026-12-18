@@ -152,7 +152,11 @@ export async function convert(reader: Reader, options: Parsed, state: Conversion
   let input: Uint8Array = new Uint8Array();
   let targetSuppressed = false, started = false, firstTargetBatch = true;
   const flush = async (): Promise<void> => {
-    if (used) { await lifecycle.write(buffer.slice(0, used)); used = 0; }
+    if (!used) return;
+    budget.retain(used);
+    try { await lifecycle.write(buffer.slice(0, used)); }
+    finally { budget.retain(-used); }
+    used = 0;
   };
   const flushFullOutput = async (): Promise<void> => {
     await flush(); batchCount = 1; targetSuppressed = false; firstTargetBatch = false;

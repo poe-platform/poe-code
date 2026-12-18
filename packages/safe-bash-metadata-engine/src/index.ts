@@ -47,8 +47,8 @@ export class MetadataBudget {
     this.context.signal.throwIfAborted();
   }
   async output(text: string | Uint8Array): Promise<void> {
+    if (byteLength(text) > this.limits.maxOutputBytes - this.outputBytes) throw new FsError("EFBIG", { message: "metadata output limit exceeded" });
     const bytes = typeof text === "string" ? new TextEncoder().encode(text) : text;
-    if (bytes.byteLength > this.limits.maxOutputBytes - this.outputBytes) throw new FsError("EFBIG", { message: "metadata output limit exceeded" });
     this.outputBytes += bytes.byteLength;
     await writeBytes(this.context.stdout, bytes, this.context.signal);
   }

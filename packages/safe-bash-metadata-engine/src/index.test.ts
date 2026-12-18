@@ -72,3 +72,62 @@ test("metadata information shares invocation budgets without running the handler
     }
   } finally { await fs.destroy(); }
 });
+
+test("metadata output rejects oversized verbose text before encoding or writing", async (t) => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const values = createCommandArguments([]);
+    const writes: Uint8Array[] = [];
+    const context: CommandContext = {
+      command: "chmod", args: values.args, argumentValues: values, fs, cwd: "/", env: {},
+      stdin: toByteSource(""), signal: new AbortController().signal,
+      stdout: { async write(bytes) { writes.push(bytes); } },
+      stderr: { async write() { assert.fail("unexpected diagnostic"); } },
+    };
+    const budget = new MetadataBudget(context, settings({ limits: { maxOutputBytes: 1 } }).limits);
+    const encode = t.mock.method(TextEncoder.prototype, "encode");
+    const encodeInto = t.mock.method(TextEncoder.prototype, "encodeInto");
+    const message = `mode of '${"é界😀".repeat(16_384)}' changed from 0644 (rw-r--r--) to 0600 (rw-------)\n`;
+    await assert.rejects(budget.output(message),
+      (error: unknown) => error instanceof FsError && error.code === "EFBIG");
+    assert.equal(encode.mock.callCount(), 0);
+    assert.equal(encodeInto.mock.callCount(), 0);
+    assert.deepEqual(writes, []);
+    await budget.output("x");
+    assert.deepEqual(writes, [Uint8Array.of(120)]);
+  } finally { await fs.destroy(); }
+});
+
+test("metadata output uses the remaining UTF-8 byte budget and accepts exact fits", async (t) => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const values = createCommandArguments([]);
+    for (const text of ["é", "界", "😀", "\ud800", "\udc00", Uint8Array.of(255, 0, 128)]) {
+      const expected = typeof text === "string" ? new TextEncoder().encode(text) : text;
+      const writes: Uint8Array[] = [];
+      const context: CommandContext = {
+        command: "chmod", args: values.args, argumentValues: values, fs, cwd: "/", env: {},
+        stdin: toByteSource(""), signal: new AbortController().signal,
+        stdout: { async write(bytes) { writes.push(bytes); } },
+        stderr: { async write() { assert.fail("unexpected diagnostic"); } },
+      };
+      const budget = new MetadataBudget(context, settings({ limits: { maxOutputBytes: expected.byteLength + 1 } }).limits);
+      await budget.output("é");
+      const encode = t.mock.method(TextEncoder.prototype, "encode");
+      const encodeInto = t.mock.method(TextEncoder.prototype, "encodeInto");
+      await assert.rejects(budget.output(text),
+        (error: unknown) => error instanceof FsError && error.code === "EFBIG");
+      assert.equal(encode.mock.callCount(), 0);
+      assert.equal(encodeInto.mock.callCount(), 0);
+      assert.deepEqual(writes, [Uint8Array.of(195, 169)]);
+      await budget.output(new Uint8Array(expected.byteLength - 1));
+      await assert.rejects(budget.output("x"),
+        (error: unknown) => error instanceof FsError && error.code === "EFBIG");
+      const exact = new MetadataBudget(context, settings({ limits: { maxOutputBytes: expected.byteLength + 1 } }).limits);
+      await exact.output("x");
+      await exact.output(text);
+      assert.deepEqual(writes.at(-1), expected);
+      t.mock.restoreAll();
+    }
+  } finally { await fs.destroy(); }
+});

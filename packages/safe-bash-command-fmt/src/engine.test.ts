@@ -292,7 +292,7 @@ test('accounting distinguishes opaque input from decoded storage and counts form
   assert.equal(counters.outputBytes, 4);
   assert.equal(counters.retainedBytes, 0);
   assert.ok(counters.work >= counters.inputBytes + counters.outputBytes);
-  assert.equal(counters.peakRetainedBytes, 5000 + 4096 + 1024);
+  assert.equal(counters.peakRetainedBytes, 5000 + 4096 + 1024 + 4);
 });
 test('engine checks cancellation before admitting input after a suspended request', () => {
   const controller = new AbortController();
@@ -305,6 +305,43 @@ test('an already cancelled invocation never acquires engine buffers', () => {
   const controller = new AbortController(); controller.abort();
   assert.throws(() => createFmtEngine(parseFmtArguments([]), limits, controller.signal), { code: 'CANCELLED' });
 });
+for (const size of [6, 1024]) {
+  test(`output admission accounts for a ${size}-byte event before copying`, t => {
+    const fixedBytes = 10120;
+    const slice = Uint8Array.prototype.slice;
+    for (const fits of [false, true]) {
+      const engine = createFmtEngine(parseFmtArguments([]), { ...limits, retainedBytes: fixedBytes + size - (fits ? 0 : 1) }, new AbortController().signal);
+      const machine = engine.run();
+      let copies = 0;
+      const mock = t.mock.method(Uint8Array.prototype, 'slice', function (this: Uint8Array, start?: number, end?: number) {
+        copies++;
+        assert.equal(engine.accounting().retainedBytes, fixedBytes + size);
+        assert.equal(engine.accounting().peakRetainedBytes, fixedBytes + size);
+        return slice.call(this, start, end);
+      });
+      const outputs: Uint8Array[] = [];
+      const run = () => {
+        assert.equal(machine.next().value, 'input');
+        let step = machine.next(encoder.encode('a'.repeat(size - 1)));
+        while (!step.done) {
+          if (step.value instanceof Uint8Array) {
+            assert.equal(step.value.byteLength, size);
+            assert.equal(engine.accounting().retainedBytes, fixedBytes + size);
+            outputs.push(step.value);
+          }
+          step = machine.next(step.value === 'input' ? null : undefined);
+        }
+      };
+      try {
+        if (fits) run();
+        else assert.throws(run, { code: 'LIMIT' });
+        assert.equal(copies, fits ? 1 : 0);
+        assert.deepEqual(outputs.flatMap(bytes => [...bytes]), fits ? [...encoder.encode('a'.repeat(size - 1) + '\n')] : []);
+        assert.equal(engine.accounting().retainedBytes, 0);
+      } finally { mock.mock.restore(); engine.dispose(); }
+    }
+  });
+}
 test('cancellation while the receiver writes final output is checked before completion', () => {
   for (const length of [1, 1023]) {
     const controller = new AbortController();

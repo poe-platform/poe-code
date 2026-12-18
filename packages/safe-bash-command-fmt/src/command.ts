@@ -201,9 +201,10 @@ export async function fmt(context: CommandContext, configuration: FmtRunOptions 
           await output(context, settings.information === "version" ? "fmt (virtual-bash)\n" : "Usage: fmt [-WIDTH] [OPTION]... [FILE]...\nReformat paragraphs; omitted FILE or '-' reads standard input.\n  -c, --crown-margin       preserve indentation of first two lines\n  -t, --tagged-paragraph   use distinct first and following margins\n  -p, --prefix=STRING      format only lines with this prefix\n  -s, --split-only         split lines without joining\n  -u, --uniform-spacing    one space between words, two after sentences\n  -w, --width=WIDTH        maximum width (default 75)\n  -g, --goal=WIDTH         preferred width (default 93% of width)\n      --help              display this help\n      --version           display virtual command identity\n");
           return { exitCode: 0 };
         }
-        // Reserve batching alongside the engine and a normal source fragment.
+        // Reserve batching alongside the engine, its yielded output copy and a
+        // normal source fragment.
         // Small explicit limits retain the unbatched streaming path.
-        const engineBytes = 10120 + settings.prefix.length;
+        const engineBytes = 10120 + 1024 + settings.prefix.length;
         const batchBytes = limits.retainedBytes >= Math.max(32768, engineBytes + 16384 + 4096) ? 16384 : 0;
         const engineLimit = limits.retainedBytes - batchBytes;
         const budget = new InputBudget(limits.inputBytes, engineLimit - engineBytes, context.inputBudget);
@@ -279,6 +280,8 @@ export async function fmt(context: CommandContext, configuration: FmtRunOptions 
                     await output(outputContext, step.value);
                   }
                 } else if (++checkpoints % 64 === 0) await contractYieldTurn(local.signal);
+                // Release the consumed event before the engine allocates another.
+                step.value = undefined;
                 step = machine.next();
               }
             }

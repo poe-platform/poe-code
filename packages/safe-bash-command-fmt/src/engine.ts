@@ -13,6 +13,7 @@ export interface FmtAccounting {
 export interface FmtEngine {
   /** Single-use coroutine: send owned/admitted bytes on 'input', or null for EOF.
    * Uint8Array events are owned output; undefined events are cooperative checkpoints.
+   * Output stays charged until resumption; consume or transfer it before resuming.
    * Do not send bytes on output/checkpoint events. */
   run(): FmtMachine;
   dispose(): void;
@@ -167,20 +168,28 @@ class Formatter {
 
   private *flushEmit(needCheckpoint: boolean): FmtMachine {
     if (needCheckpoint) yield* this.budget.checkpoint();
-    if (this.pendingUsed === this.pending.length) {
-      if ((yield this.pending.slice()) !== undefined) throw new FmtError('INPUT', 'Unexpected input on fmt output event');
-      this.pendingUsed = 0;
+    if (this.pendingUsed === this.pending.length) yield* this.flushPending();
+  }
+
+  private *flushPending(): FmtMachine {
+    const size = this.pendingUsed;
+    if (size > this.budget.limits.retainedBytes - this.budget.retained) throw new FmtError('LIMIT', 'fmt buffer retention limit exceeded');
+    this.budget.retained += size;
+    this.budget.peakRetained = Math.max(this.budget.peakRetained, this.budget.retained);
+    try {
+      if ((yield this.pending.slice(0, size)) !== undefined) throw new FmtError('INPUT', 'Unexpected input on fmt output event');
+    } finally {
+      // The receiver has consumed or transferred the owned event on resumption.
+      this.budget.retained -= size;
     }
+    this.pendingUsed = 0;
   }
 
   private *emit(byte: number): FmtMachine {
     if (this.budget.tick()) yield* this.budget.checkpoint();
     this.budget.admitOutput();
     this.pending[this.pendingUsed++] = byte;
-    if (this.pendingUsed === this.pending.length) {
-      if ((yield this.pending.slice()) !== undefined) throw new FmtError('INPUT', 'Unexpected input on fmt output event');
-      this.pendingUsed = 0;
-    }
+    if (this.pendingUsed === this.pending.length) yield* this.flushPending();
   }
 
   private *spaces(count: number): FmtMachine {
@@ -445,10 +454,7 @@ class Formatter {
       yield* this.optimize();
       yield* this.render(this.words.length);
     }
-    if (this.pendingUsed) {
-      if ((yield this.pending.slice(0, this.pendingUsed)) !== undefined) throw new FmtError('INPUT', 'Unexpected input on fmt output event');
-      this.pendingUsed = 0;
-    }
+    if (this.pendingUsed) yield* this.flushPending();
   }
 }
 

@@ -213,6 +213,54 @@ test('finite retention reserves the output batch before admitting a source chunk
   assert.equal((await fmt(admitted.context, { limits: { retainedBytes: 32768 } })).exitCode, 0);
   assert.deepEqual(admitted.stdout, [...encoder.encode('x'.repeat(4096) + '\n')]);
 });
+test('source admission reserves full and partial output copies beside the batch', async t => {
+  const input = 'a'.repeat(6264);
+  const slice = Uint8Array.prototype.slice;
+  const set = Uint8Array.prototype.set;
+  let allowance = 32768;
+  const events: number[] = [];
+  t.mock.method(Uint8Array.prototype, 'slice', function (this: Uint8Array, start = 0, end = this.length) {
+    if (this.length === 1024) {
+      assert.ok(input.length + 10120 + 16384 + end - start <= allowance, 'admit the event before allocating its copy');
+      events.push(end - start);
+    }
+    return slice.call(this, start, end);
+  });
+  t.mock.method(Uint8Array.prototype, 'set', function (this: Uint8Array, source: ArrayLike<number>, offset?: number) {
+    if (this.length === 16384 && source instanceof Uint8Array) {
+      assert.notEqual(this.buffer, source.buffer);
+      assert.ok(input.length + 10120 + this.byteLength + source.buffer.byteLength <= allowance);
+    }
+    return set.call(this, source, offset);
+  });
+  const rejected = fixture([], input);
+  assert.equal((await fmt(rejected.context, { limits: { retainedBytes: allowance } })).exitCode, 1);
+  assert.match(new TextDecoder().decode(Uint8Array.from(rejected.stderr)), /source chunk retention limit exceeded/);
+  assert.equal(events.length, 0);
+  assert.deepEqual(rejected.stdout, []);
+  assert.equal(rejected.returned(), 1);
+
+  allowance = 33792;
+  const admitted = fixture([], input);
+  const retained: Uint8Array[] = [], snapshots: Uint8Array[] = [];
+  let writing = false;
+  const context = { ...admitted.context, stdout: { async write(bytes: Uint8Array) {
+    assert.equal(writing, false);
+    writing = true;
+    retained.push(bytes);
+    snapshots.push(slice.call(bytes));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(bytes, snapshots.at(-1));
+    writing = false;
+  } } };
+  assert.equal((await fmt(context, { limits: { retainedBytes: allowance } })).exitCode, 0);
+  assert.equal(writing, false);
+  assert.ok(events.includes(1024));
+  assert.equal(events.at(-1), 121);
+  assert.deepEqual(retained, snapshots);
+  assert.deepEqual(retained.flatMap(bytes => [...bytes]), [...encoder.encode(input + '\n')]);
+  assert.deepEqual(admitted.stderr, []);
+});
 test('VFS allocation admission shares the batch allowance and small limits keep streaming', async () => {
   const run = fixture(['file'], '');
   let maximum = Infinity;
@@ -221,7 +269,7 @@ test('VFS allocation admission shares the batch allowance and small limits keep 
       return encoder.encode('one two');
   }) } as unknown as CommandContext;
   assert.equal((await fmt(context, { limits: { retainedBytes: 32768 } })).exitCode, 0);
-  assert.ok(maximum + 10120 + 16384 <= 32768, 'source, engine and batch must fit together');
+  assert.ok(maximum + 10120 + 1024 + 16384 <= 32768, 'source, engine, output event and batch must fit together');
   const small = fixture([], 'x'.repeat(4096));
   assert.equal((await fmt(small.context, { limits: { retainedBytes: 16384 } })).exitCode, 0);
   assert.deepEqual(small.stdout, [...encoder.encode('x'.repeat(4096) + '\n')]);

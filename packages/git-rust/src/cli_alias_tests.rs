@@ -28,7 +28,7 @@ fn run(fs: &MemoryFs, args: &[&str], stdin: &[u8]) -> (CliResult, usize) {
 
 fn repository(config: &str) -> MemoryFs {
     let fs = MemoryFs::new();
-    init(&fs, Some("/repo"), None, false, None).unwrap();
+    crate::init(&fs, Some("/repo"), None, false, None).unwrap();
     fs.write_str("/repo/.git/config", config);
     fs
 }

@@ -95,7 +95,7 @@ run(join(emscripten, 'em++'), ['-O2', '-fexceptions', join(directory, 'utilities
     'heif', 'de265', 'kvazaar', 'aom', 'tiff', 'lcms2', 'freetype', 'jpeg', 'png16', 'webpmux', 'webpdemux', 'webp', 'sharpyuv', 'z'].map(name => join(prefix, 'lib', 'lib' + name + '.a')),
   '-lm', '--embed-file', assets + '@/', '-sMODULARIZE=1', '-sEXPORT_NAME=createMedia', '-sENVIRONMENT=node',
   '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1', '-sALLOW_MEMORY_GROWTH=1', '-sIMPORTED_MEMORY=1', '-sINITIAL_MEMORY=33554432',
-  '-sMAXIMUM_MEMORY=268435456', '-sSTACK_SIZE=2097152', '-sEXPORTED_RUNTIME_METHODS=SYSCALLS,HEAPU8,mmapAlloc,FS,callMain,ENV', '-sEXPORTED_FUNCTIONS=_main,_free', '-sFORCE_FILESYSTEM=1',
+  '-sMAXIMUM_MEMORY=536870912', '-sSTACK_SIZE=2097152', '-sEXPORTED_RUNTIME_METHODS=SYSCALLS,HEAPU8,mmapAlloc,FS,callMain,ENV', '-sEXPORTED_FUNCTIONS=_main,_free', '-sFORCE_FILESYSTEM=1',
   '-o', join(destination, 'magick.cjs')]);
 const licenses = ['ImageMagick-7.1.2-38/LICENSE', 'ghostscript-10.08.1/LICENSE', 'ghostscript-10.08.1/DroidSansFallback.NOTICE',
   'ghostscript-10.08.1/brotli/LICENSE', 'ghostscript-10.08.1/openjpeg/LICENSE', 'ghostscript-10.08.1/jbig2dec/LICENSE',

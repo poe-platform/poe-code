@@ -15,7 +15,10 @@ export function preloadImageMagickWasm(directory = new URL('./runtime/', import.
   return runtime ??= Promise.all([
     readFile(new URL('magick.cjs', directory), 'utf8'),
     readFile(new URL('magick.wasm', directory)),
-  ]).then(async ([source, bytes]) => ({ source, module: await WebAssembly.compile(bytes), threaded: false }));
+  ]).then(([source, bytes]) => {
+    let compiled: Promise<WebAssembly.Module> | undefined;
+    return { source, get module() { return compiled ??= WebAssembly.compile(bytes); }, threaded: false };
+  });
 }
 
 function command(name: string, options: ImageMagickCommandOptions): CommandDefinition {

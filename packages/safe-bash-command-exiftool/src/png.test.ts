@@ -253,7 +253,7 @@ test("all= strips opaque metadata while preserving rendering chunks and independ
   const { crc32, inflateSync } = await import("node:zlib");
   const base = fixture();
   const rendering = ["PLTE", "tRNS", "gAMA", "cHRM", "sRGB", "bKGD", "pHYs", "sBIT", "sPLT", "hIST"];
-  const kept = rendering.map(type => pngChunk(type, new Uint8Array([1, 2, 3])));
+  const kept = rendering.map(type => pngChunk(type, type === "pHYs" ? new Uint8Array(9) : new Uint8Array([1, 2, 3])));
   const metadata = ["tEXt", "zTXt", "iTXt", "tIME", "eXIf", "iCCP"].map(type => pngChunk(type, new Uint8Array([1, 2, 3])));
   const input = new Uint8Array(Buffer.concat([base.subarray(0, 33), ...kept, ...metadata, base.subarray(33)]));
   const output = editPng(input, [{ name: "all", operation: "set", value: "" }], { signal });

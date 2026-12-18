@@ -10511,7 +10511,7 @@ export class Runtime {
       if (part.length) return this.valueLength(value ?? "", state, io);
       if (part.substring) return await this.substring(part, value, state, io) ?? "";
       if (part.transform) {
-        if (part.transform === "a" || part.transform === "A" || part.transform === "K" || part.transform === "k") {
+        if (part.transform === "a" || part.transform === "A") {
           const value = await this.variableMetaTransform(part, state, io);
           return Array.isArray(value) ? value.join("") : value;
         }
@@ -10520,7 +10520,7 @@ export class Runtime {
       if (part.operator) return this.parameterPattern(part, value ?? "", state, io, hereString);
       return value ?? "";
     }
-    if (part.kind === "variable" && (part.transform === "a" || part.transform === "A" || (part.transform === "K" || part.transform === "k") && part.name !== "@" && part.name !== "*")) {
+    if (part.kind === "variable" && (part.transform === "a" || part.transform === "A" || (part.transform === "K" || part.transform === "k") && getArraySelector(part)?.kind === "members")) {
       const value = await this.variableMetaTransform(part, state, io);
       return Array.isArray(value) ? value.join("") : value;
     }
@@ -11540,7 +11540,7 @@ export class Runtime {
           emptyNameGroups ??= new Set<object>();
           emptyNameGroups.add(quoteGroup);
         }
-      } else if (part.kind === "variable" && (part.transform === "a" || part.transform === "A" || (part.transform === "K" || part.transform === "k") && part.name !== "@" && part.name !== "*")) {
+      } else if (part.kind === "variable" && (part.transform === "a" || part.transform === "A" || (part.transform === "K" || part.transform === "k") && selector?.kind === "members")) {
         if (part.transform === "k" && selector?.kind === "members" && split && (part.quoted && selector.separator === "@" || !part.quoted)) {
           const name = this.referenceName(state, part.name);
           const binding = arrayStore(state)?.get(name);

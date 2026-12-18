@@ -21,6 +21,7 @@ const cases: readonly [string, string[]][] = [
   ["value=$'line1\\nline2'; args \"${value@k}\" \"${value@K}\"", ["$'line1\\nline2'", "$'line1\\nline2'"]],
   ['unset value; args "${value@k}" "${value@K}"', ["", ""]],
   ['values=([2]="two words" [7]=""); args "${values[@]@k}" "${values[*]@k}"', ["2", "two words", "7", "", "2 two words 7 "]],
+  ['values=([2]="two words" [7]=""); args "${values[@]@K}" "${values[*]@K}"', ['2 "two words" 7 ""', '2 "two words" 7 ""']],
   [String.raw`export value='$(echo injected) $HOME ` + "`echo injected`" + String.raw` "quoted" \ slash'; dump="${"$"}{value@A}"; unset value; eval "$dump"; args "$value"`, ['$(echo injected) $HOME `echo injected` "quoted" \\ slash']],
   [String.raw`export value=$'line1\nline2\t\r'; dump="${"$"}{value@A}"; unset value; eval "$dump"; args "$value"`, ["line1\nline2\t\r"]],
   [String.raw`arr=([2]='$(echo injected) $HOME' [5]=$'line1\nline2\t\r' [8]=''); dump="${"$"}{arr[@]@A}"; unset arr; eval "$dump"; args "${"$"}{arr[2]}" "${"$"}{arr[5]}" "${"$"}{arr[8]}"`, ['$(echo injected) $HOME', "line1\nline2\t\r", ""]],
@@ -86,6 +87,29 @@ const cases: readonly [string, string[]][] = [
 ];
 
 for (const operator of ["K", "k"]) {
+  test(`element @${operator} keeps eval arguments scalar and preserves the array`, async context => {
+    const { shell, fs } = setup({ env: { LC_ALL: "C" } });
+    context.after(() => shell.dispose());
+    // Recorded GNU Bash 5.2.21 output and state after the original eval reproduction.
+    const result = await shell.exec(`a=(alpha beta gamma); s=\${a[1]@${operator}}; eval "set -- $s"; say "$# $*"; args "$#" "$@" "\${a[@]}" > /state`);
+    assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["1 beta\n", "", 0]);
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/state"))), ["1", "beta", "alpha", "beta", "gamma"]);
+  });
+
+  for (const [source, expected] of [
+    ['a=(alpha "two words" ""); args "${a[1]@OP}" "${a[2]@OP}" "${a[9]@OP}" "${a@OP}"', ["'two words'", "''", "", "'alpha'"]],
+    ['declare -A a=([first]="two words" [empty]="" [0]=zero); args "${a[first]@OP}" "${a[empty]@OP}" "${a[absent]@OP}" "${a@OP}"', ["'two words'", "''", "", "'zero'"]],
+    ['a=([3]=present); args ${a[1]@OP} "${a@OP}"', [""]],
+    ['a=(alpha beta gamma); declare -n ref="a[1]"; args "${ref@OP}"', ["'beta'"]],
+  ] as const) {
+    test(`scalar @${operator} selection: ${source}`, async context => {
+      const { shell } = setup({ env: { LC_ALL: "C" } });
+      context.after(() => shell.dispose());
+      const result = await shell.exec(source.replaceAll("@OP", `@${operator}`));
+      assert.deepEqual([JSON.parse(result.stdout), result.stderr, result.exitCode], [expected, "", 0]);
+    });
+  }
+
   test(`positional @${operator} preserves quoted arguments and shell state`, async context => {
     const { shell, fs } = setup({ env: { LC_ALL: "C" } });
     context.after(() => shell.dispose());

@@ -4,12 +4,18 @@ export class SourceLineIndex {
   #source: string;
   #scanned = 0;
   #newlines: number[] | undefined;
+  #hasBrace: boolean | undefined;
 
   constructor(source: string, readonly budget: ParseBudget) { this.#source = source; }
 
   get source(): string { return this.#source; }
 
-  append(source: string): void { this.#source += source; }
+  get hasBrace(): boolean { return this.#hasBrace ??= this.#source.includes("{"); }
+
+  append(source: string): void {
+    if (this.#hasBrace === false) this.#hasBrace = source.includes("{");
+    this.#source += source;
+  }
 
   lineAt(position: number): number {
     this.budget.admit(0);

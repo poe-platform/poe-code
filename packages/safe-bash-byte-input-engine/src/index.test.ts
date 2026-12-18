@@ -89,3 +89,67 @@ for (const limit of [0, 1, Number.MAX_SAFE_INTEGER, Infinity]) {
     }
   });
 }
+
+for (const reason of [new Error("cancel during admission"), undefined, null, false, 0, ""]) {
+  test(`host cancellation prevents delivery for ${String(reason)}`, async () => {
+    const controller = new AbortController();
+    const checked: number[] = [];
+    const budget = new ByteInputBudget(1, {
+      maxBytes: 1,
+      check(bytes) {
+        checked.push(bytes);
+        controller.abort(reason);
+      },
+    });
+    let pulls = 0;
+    let cleanups = 0;
+    let delivered = 0;
+    const source = (async function* () {
+      try {
+        pulls++;
+        yield new Uint8Array([65]);
+        pulls++;
+      } finally {
+        cleanups++;
+      }
+    })();
+    const reader = budget.read(source, controller.signal)[Symbol.asyncIterator]();
+    await assert.rejects(async () => {
+      const result = await reader.next();
+      if (!result.done) delivered++;
+    }, error => error === controller.signal.reason);
+    assert.equal(controller.signal.aborted, true);
+    assert.equal(delivered, 0);
+    assert.equal(pulls, 1);
+    assert.equal(cleanups, 1);
+    assert.deepEqual(checked, [1]);
+    assert.equal((await reader.next()).done, true);
+    assert.equal(pulls, 1);
+    assert.equal(cleanups, 1);
+  });
+}
+
+test("host admission without cancellation delivers the original chunk", async () => {
+  const controller = new AbortController();
+  const chunk = new Uint8Array([65]);
+  const checked: number[] = [];
+  const budget = new ByteInputBudget(1, {
+    maxBytes: 1,
+    check(bytes) { checked.push(bytes); },
+  });
+  let cleanups = 0;
+  const reader = budget.read((async function* () {
+    try {
+      yield chunk;
+    } finally {
+      cleanups++;
+    }
+  })(), controller.signal)[Symbol.asyncIterator]();
+  const result = await reader.next();
+  assert.equal(result.done, false);
+  assert.equal(result.value, chunk);
+  assert.deepEqual(checked, [1]);
+  assert.equal(controller.signal.aborted, false);
+  assert.equal((await reader.next()).done, true);
+  assert.equal(cleanups, 1);
+});

@@ -50,6 +50,7 @@ export class ByteInputBudget {
         this.#failure = { error };
         throw error;
       }
+      this.assertOpen(signal);
       yield chunk;
       this.assertOpen(signal);
     }

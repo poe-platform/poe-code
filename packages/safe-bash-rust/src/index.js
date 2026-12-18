@@ -103,20 +103,32 @@ function suspendingCallback(read, resume) {
 function streamHost(x) {
   let host = streamHosts.get(x);
   if (host) return host;
-  const jobs = new Map(), table = x.__indirect_function_table;
-  const next = suspendingCallback(async (id, ptr, ms) => {
+  const jobs = new Map(), frames = new Map(), table = x.__indirect_function_table;
+  const next = suspendingCallback(async (id, ptr, ms, callId) => {
       const job = jobs.get(id);
-      job.sp = x.__stack_pointer.value;
-      job.stack = new Uint8Array(x.memory.buffer.slice(job.sp, job.top));
+      const frame = { sp: x.__stack_pointer.value };
+      frame.stack = new Uint8Array(x.memory.buffer.slice(frame.sp, job.top));
+      frames.set(callId, frame);
       x.__stack_pointer.value = job.top;
       try {
         job.signal?.throwIfAborted();
-        if (ptr === 0) {
-          // A stream read always supplies a data pointer; sleep supplies the delay instead.
-          let timer;
+        if (ms === 0) {
+          const request = new DataView(x.memory.buffer), token = request.getUint32(ptr, true), delay = request.getUint32(ptr + 4, true);
+          const waiters = fuseDriver(job.shell).sleepWaiters;
+          let timer, cancel;
+          const callbacks = waiters.get(token) ?? new Set();
+          waiters.set(token, callbacks);
           try {
-            await untilAbort(new Promise(resolve => { timer = setTimeout(resolve, ms); }), job.signal);
-          } finally { clearTimeout(timer); }
+            await untilAbort(new Promise(resolve => {
+              cancel = () => { frame.timerFailed = true; resolve(); };
+              callbacks.add(cancel);
+              timer = setTimeout(resolve, delay);
+            }), job.signal);
+          } finally {
+            clearTimeout(timer);
+            callbacks.delete(cancel);
+            if (!callbacks.size) waiters.delete(token);
+          }
           return;
         }
         const read = job.iterator.next();
@@ -133,28 +145,29 @@ function streamHost(x) {
           }
           // Allocating the transfer buffer can grow and detach Wasm memory.
           if (bytes.buffer === x.memory.buffer) bytes = new Uint8Array(bytes);
-          job.data = job.shell._allocBytes(bytes);
+          frame.data = job.shell._allocBytes(bytes);
         }
-        job.status = job.done ? 0 : 1;
+        frame.status = job.done ? 0 : 1;
       } catch {
-        if (ptr === 0) { job.timerFailed = true; return; }
-        job.status = -1;
-        job.data = job.shell._allocBytes(encoder.encode("internal error"));
+        if (ms === 0) { frame.timerFailed = true; return; }
+        frame.status = -1;
+        frame.data = job.shell._allocBytes(encoder.encode("internal error"));
       }
-    }, (id,p,n) => {
-      const job = jobs.get(id);
+    }, (id,p,n,callId) => {
+      const job = jobs.get(id), frame = frames.get(callId);
+      frames.delete(callId);
       fuseDriver(job.shell).context.enter(undefined);
-      new Uint8Array(x.memory.buffer, job.sp, job.stack.length).set(job.stack);
-      x.__stack_pointer.value = job.sp;
-      job.stack = undefined;
-      if (job.signal?.aborted || job.timerFailed) return -2;
-      if (p === 0) return 0;
-      if (job.data) {
+      new Uint8Array(x.memory.buffer, frame.sp, frame.stack.length).set(frame.stack);
+      x.__stack_pointer.value = frame.sp;
+      frame.stack = undefined;
+      if (job.signal?.aborted || frame.timerFailed) return -2;
+      if (n === 0) return 0;
+      if (frame.data) {
         const v = new DataView(x.memory.buffer);
-        v.setUint32(p,job.data.ptr,true); v.setUint32(n,job.data.len,true);
-        job.data = undefined; // Rust now owns this allocation.
+        v.setUint32(p,frame.data.ptr,true); v.setUint32(n,frame.data.len,true);
+        frame.data = undefined; // Rust now owns this allocation.
       }
-      return job.status;
+      return frame.status;
     });
   const slot = table.grow(1);
   table.set(slot,next);
@@ -1147,6 +1160,9 @@ export class RustWasmBash extends WasmShell {
         if (split !== undefined) shell._setBinding("\0limit_split_max_files", String(split));
         if (html !== undefined) shell._setBinding("\0limit_html_to_markdown_max_input_bytes", String(html));
       }
+      if (fuseDriver(shell).hasJspi && shell.exports.safe_bash_enable_background(shell.sessionId) !== 0) {
+        throw new Error("Could not enable background execution");
+      }
       let stdinData = options.stdin ?? "";
       const asyncInput = stdinData && typeof stdinData === "object" && !(stdinData instanceof Uint8Array) && Symbol.asyncIterator in stdinData;
       if (this.#commands) {
@@ -1166,7 +1182,7 @@ export class RustWasmBash extends WasmShell {
       }
       if (asyncInput && typeof WebAssembly.Suspending === "function" && typeof WebAssembly.promising === "function") {
         res = await execAsyncStdin(shell,script,stdinData,options.signal,failures);
-      } else if (releaseCommands || releaseFs || timerHost) {
+      } else if (releaseCommands || releaseFs || timerHost || fuseDriver(shell).hasJspi) {
         const scriptBytes = shell._allocBytes(encoder.encode(script));
         let input;
         try {

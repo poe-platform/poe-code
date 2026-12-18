@@ -490,7 +490,13 @@ fn poe_agent_rust_host_enforces_policies_retains_output_and_manages_background_j
         .unwrap();
     assert_eq!(handle, "background-1");
 
-    let status = host.read_background(&handle).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    let status = loop {
+        let status = host.read_background(&handle).unwrap();
+        if status.exit_code.is_some() { break status; }
+        assert!(std::time::Instant::now() < deadline, "background job did not finish");
+        std::thread::yield_now();
+    };
     assert_eq!(status.handle, "background-1");
     assert_eq!(status.status, "exited");
     assert_eq!(status.exit_code, Some(0));

@@ -47,3 +47,6 @@ tzdb = { version = "=0.7.3", default-features = false }
 
 [profile.test]
 debug = "line-tables-only"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+corosensei = "=0.3.4"

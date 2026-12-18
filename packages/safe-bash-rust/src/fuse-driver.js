@@ -10,8 +10,8 @@ function diagnostic(error) {
 }
 
 export function createFuseImports(suspendingCallback) {
-  let x, top, nextSource = 1;
-  const sources = new Map(), waiters = new Map(), callsByCell = new Map();
+  let x, top, nextSource = 1, backgroundYields = 0;
+  const sources = new Map(), waiters = new Map(), callsByCell = new Map(), sleepWaiters = new Map();
   let active;
   const context = {
     enter(cell) { const previous = active; active = cell; return previous; },
@@ -59,6 +59,16 @@ export function createFuseImports(suspendingCallback) {
     return call.failed ? -1 : 0;
   };
   const imports = {
+    wake_sleep(token) { for (const wake of sleepWaiters.get(token >>> 0) ?? []) wake(); },
+    start_background(task) {
+      if (!hasJspi) return -1;
+      queueMicrotask(() => { void WebAssembly.promising(x.safe_bash_background_run)(task); });
+      return 0;
+    },
+    yield_background: suspend(() => ++backgroundYields % 64 === 0 ? new Promise(resolve => setTimeout(resolve, 0)) : Promise.resolve(), call => {
+      if (call.failed) throw call.error;
+      return 0;
+    }),
     wait_fuse: suspend(id => new Promise(resolve => waiters.set(id, resolve)), call => {
       if (call.failed) throw call.error;
       return 0;
@@ -87,7 +97,7 @@ export function createFuseImports(suspendingCallback) {
       x = exports;
       top = x.__stack_pointer.value;
       drivers.set(x, {
-        hasJspi, suspend, reply, context,
+        hasJspi, suspend, reply, context, sleepWaiters,
         source(source, signal) {
           if (!hasJspi) throw new FsError("ENOTSUP", { syscall: "publish" });
           if (nextSource > 0xffffffff) throw new FsError("ENOSPC", { syscall: "publish" });

@@ -1,9 +1,9 @@
 use crate::fs::{normalize_posix_path, resolve_posix_path};
-use crate::vfs::fuse::FuseFileSystem;
 use crate::shell::{ExecOptions, Shell, ShellOptions};
+use crate::vfs::fuse::FuseFileSystem;
 use poe_agent_rust::shell_tools::{RetainedOutput, timeout_ms, validate_policy};
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShellMode {
@@ -46,11 +46,44 @@ pub struct BackgroundStatus {
     pub formatted: String,
 }
 
+struct BackgroundJob {
+    cancel: crate::CancellationToken,
+    output: Arc<Mutex<Option<Result<crate::ExecOutput, String>>>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    task: Option<std::thread::JoinHandle<()>>,
+    #[cfg(target_arch = "wasm32")]
+    task: crate::background::Task,
+}
+#[cfg(not(target_arch = "wasm32"))]
+impl BackgroundJob {
+    fn reap(&mut self) {
+        if self
+            .task
+            .as_ref()
+            .is_some_and(std::thread::JoinHandle::is_finished)
+            && self.task.take().unwrap().join().is_err()
+        {
+            *self.output.lock().unwrap() = Some(Err("Background command panicked".into()));
+        }
+    }
+}
+impl Drop for BackgroundJob {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(task) = self.task.take() {
+            let _ = task.join();
+        }
+        #[cfg(target_arch = "wasm32")]
+        self.task.wait();
+    }
+}
+
 pub struct PoeAgentShellHost {
     shell: Shell,
     default_cwd: String,
     allowed_paths: Vec<String>,
-    background_jobs: BTreeMap<String, BackgroundStatus>,
+    background_jobs: BTreeMap<String, BackgroundJob>,
     next_handle: usize,
 }
 
@@ -112,6 +145,82 @@ impl PoeAgentShellHost {
         }
 
         let effective_cwd = self.resolve_allowed_cwd(req.cwd.as_deref())?;
+        if req.run_in_background {
+            if self.shell.backend.mode != crate::BackendMode::NativeOnly {
+                return Err("Background execution requires the native backend".into());
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            for job in self.background_jobs.values_mut() {
+                job.reap();
+            }
+            let active = self
+                .background_jobs
+                .values()
+                .filter(|job| job.output.lock().unwrap().is_none())
+                .count();
+            if active >= self.shell.limits().max_memory_bytes / crate::background::STACK_BYTES {
+                return Err(crate::ShellLimits::limit_error(
+                    "maxMemoryBytes",
+                    self.shell.limits().max_memory_bytes,
+                ));
+            }
+            let mut shell = self.shell.clone();
+            let cancel = crate::CancellationToken::new();
+            let token = cancel.clone();
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let deadline = std::time::Instant::now()
+                    + std::time::Duration::from_millis(timeout_ms_f64 as u64);
+                shell.backend.sleep_wait = Some(Arc::new(move |ms, cancel| {
+                    let remaining = deadline
+                        .saturating_duration_since(std::time::Instant::now())
+                        .as_millis() as u64;
+                    crate::background::sleep(ms.min(remaining), cancel)
+                }));
+            }
+            let output = Arc::new(Mutex::new(None));
+            let completed = output.clone();
+            let run = move || {
+                let result = shell.exec_cancellable(
+                    &req.command,
+                    ExecOptions {
+                        cwd: Some(effective_cwd),
+                        timeout_ms: Some(timeout_ms_f64 as u64),
+                        ..Default::default()
+                    },
+                    token,
+                );
+                let result = result
+                    .map(|mut out| {
+                        out.stdout = retain_utf16_output(&out.stdout);
+                        out.stderr = retain_utf16_output(&out.stderr);
+                        out
+                    })
+                    .map_err(|error| retain_utf16_output(&error));
+                *completed.lock().unwrap() = Some(result);
+            };
+            #[cfg(not(target_arch = "wasm32"))]
+            let task = Some(
+                std::thread::Builder::new()
+                    .name("safe-bash-background".into())
+                    .stack_size(crate::background::STACK_BYTES)
+                    .spawn(run)
+                    .map_err(|error| error.to_string())?,
+            );
+            #[cfg(target_arch = "wasm32")]
+            let task = crate::background::Task::new(run)?;
+            self.next_handle += 1;
+            let handle = format!("background-{}", self.next_handle);
+            self.background_jobs.insert(
+                handle.clone(),
+                BackgroundJob {
+                    cancel,
+                    output,
+                    task,
+                },
+            );
+            return Ok(handle);
+        }
         let exec_res = self.shell.exec_with_options(
             &req.command,
             ExecOptions {
@@ -135,37 +244,6 @@ impl PoeAgentShellHost {
         let formatted_stderr = retain_utf16_output(&exec_res.stderr);
         let combined = combine_streams(&formatted_stdout, &formatted_stderr);
 
-        if req.run_in_background {
-            self.next_handle += 1;
-            let handle = format!("background-{}", self.next_handle);
-            let formatted = format!(
-                "Handle: {handle}\nStatus: exited\nExit code: {}\nStdout:\n{}\nStderr:\n{}",
-                exec_res.exit_code,
-                if formatted_stdout.trim().is_empty() {
-                    "(empty)"
-                } else {
-                    formatted_stdout.trim()
-                },
-                if formatted_stderr.trim().is_empty() {
-                    "(empty)"
-                } else {
-                    formatted_stderr.trim()
-                },
-            );
-            self.background_jobs.insert(
-                handle.clone(),
-                BackgroundStatus {
-                    handle: handle.clone(),
-                    status: "exited".to_string(),
-                    exit_code: Some(exec_res.exit_code),
-                    stdout: formatted_stdout,
-                    stderr: formatted_stderr,
-                    formatted,
-                },
-            );
-            return Ok(handle);
-        }
-
         if exec_res.exit_code != 0 {
             if combined.is_empty() {
                 return Err(format!(
@@ -180,17 +258,72 @@ impl PoeAgentShellHost {
     }
 
     pub fn read_background(&mut self, handle: &str) -> Result<BackgroundStatus, String> {
-        self.background_jobs
-            .get(handle)
-            .cloned()
-            .ok_or_else(|| format!("Unknown background command handle: {handle}"))
+        let job = self
+            .background_jobs
+            .get_mut(handle)
+            .ok_or_else(|| format!("Unknown background command handle: {handle}"))?;
+        #[cfg(not(target_arch = "wasm32"))]
+        job.reap();
+        crate::background::yield_now();
+        let output = job.output.lock().unwrap();
+        let (status, exit_code, stdout, stderr) = match output.as_ref() {
+            None => ("running", None, String::new(), String::new()),
+            Some(Ok(out)) => (
+                "exited",
+                Some(out.exit_code),
+                out.stdout.clone(),
+                out.stderr.clone(),
+            ),
+            Some(Err(error)) => (
+                "exited",
+                Some(if job.cancel.is_cancelled() { 143 } else { 1 }),
+                String::new(),
+                error.clone(),
+            ),
+        };
+        let mut formatted = format!("Handle: {handle}\nStatus: {status}");
+        if let Some(code) = exit_code {
+            formatted.push_str(&format!("\nExit code: {code}"));
+        }
+        formatted.push_str(&format!(
+            "\nStdout:\n{}\nStderr:\n{}",
+            if stdout.trim().is_empty() {
+                "(empty)"
+            } else {
+                stdout.trim()
+            },
+            if stderr.trim().is_empty() {
+                "(empty)"
+            } else {
+                stderr.trim()
+            }
+        ));
+        Ok(BackgroundStatus {
+            handle: handle.into(),
+            status: status.into(),
+            exit_code,
+            stdout,
+            stderr,
+            formatted,
+        })
     }
 
     pub fn kill_background(&mut self, handle: &str) -> Result<String, String> {
-        if !self.background_jobs.contains_key(handle) {
-            return Err(format!("Unknown background command handle: {handle}"));
+        let job = self
+            .background_jobs
+            .get_mut(handle)
+            .ok_or_else(|| format!("Unknown background command handle: {handle}"))?;
+        if job.output.lock().unwrap().is_some() {
+            return Ok(format!("Background command {handle} has already exited."));
         }
-        Ok(format!("Background command {handle} has already exited."))
+        job.cancel.cancel();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(task) = job.task.take() {
+            task.join().map_err(|_| "Background command panicked")?;
+        }
+        #[cfg(target_arch = "wasm32")]
+        job.task.wait();
+        Ok(format!("Background command {handle} terminated."))
     }
 }
 
@@ -214,10 +347,25 @@ fn combine_streams(stdout: &str, stderr: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use crate::shell::fixtures::{seed_directory, seed_file};
     use super::*;
     use crate::backend::BackendMode;
     use crate::fs::MemoryVfs;
+    use crate::shell::fixtures::{seed_directory, seed_file};
+
+    fn completed(host: &mut PoeAgentShellHost, handle: &str) -> BackgroundStatus {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        loop {
+            let status = host.read_background(handle).unwrap();
+            if status.exit_code.is_some() {
+                return status;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "background job did not finish"
+            );
+            std::thread::yield_now();
+        }
+    }
 
     #[test]
     fn unit_poe_agent_shell_host_confinement_modes_and_background_jobs() {
@@ -269,7 +417,7 @@ mod tests {
             .unwrap();
         assert_eq!(handle, "background-1");
 
-        let bg = host.read_background(&handle).unwrap();
+        let bg = completed(&mut host, &handle);
         assert_eq!(bg.exit_code, Some(0));
         assert!(bg.stdout.contains("bg-task"));
         assert!(
@@ -284,8 +432,7 @@ mod tests {
     fn unit_poe_agent_shell_host_read_mode_and_multiple_background_handles() {
         let vfs = MemoryVfs::new();
         seed_directory(&vfs, "/workspace/proj").unwrap();
-        seed_file(&vfs, "/workspace/proj/readme.md", b"agent-doc\n")
-            .unwrap();
+        seed_file(&vfs, "/workspace/proj/readme.md", b"agent-doc\n").unwrap();
         let mut host = PoeAgentShellHost::new(
             Arc::new(vfs.fuse()),
             PoeAgentShellOptions {
@@ -314,24 +461,15 @@ mod tests {
             .unwrap();
         assert_eq!(h1, "background-1");
         assert_eq!(h2, "background-2");
-        assert!(
-            host.read_background(&h1)
-                .unwrap()
-                .stdout
-                .contains("agent-doc")
-        );
-        assert!(
-            host.read_background(&h2)
-                .unwrap()
-                .stdout
-                .contains("second-bg")
-        );
+        assert!(completed(&mut host, &h1).stdout.contains("agent-doc"));
+        assert!(completed(&mut host, &h2).stdout.contains("second-bg"));
     }
 
     #[test]
     fn unit_poe_agent_shell_host_rejects_unknown_background_handle() {
         let vfs = MemoryVfs::new();
-        let mut host = PoeAgentShellHost::new(Arc::new(vfs.fuse()), PoeAgentShellOptions::default());
+        let mut host =
+            PoeAgentShellHost::new(Arc::new(vfs.fuse()), PoeAgentShellOptions::default());
         assert!(host.read_background("background-999").is_err());
         assert!(host.kill_background("background-999").is_err());
     }

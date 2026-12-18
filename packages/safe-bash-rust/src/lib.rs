@@ -43,6 +43,7 @@
 )]
 
 pub mod agent;
+mod background;
 pub mod backend;
 pub mod budget;
 pub mod commands;

@@ -87,6 +87,8 @@ pub struct HybridBackend {
     pub(crate) used_typescript_bridge: Arc<AtomicBool>,
     pub(crate) last_elapsed_ms: AtomicU32,
     pub(crate) sleep_wait: Option<crate::budget::SleepWait>,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) background_enabled: bool,
 }
 
 impl Clone for HybridBackend {
@@ -98,6 +100,8 @@ impl Clone for HybridBackend {
             middleware: self.middleware.clone(),
             last_elapsed_ms: AtomicU32::default(),
             sleep_wait: None, // A host timer belongs to its execution fork.
+            #[cfg(target_arch = "wasm32")]
+            background_enabled: false,
             bindings: Mutex::new(self.bindings.lock().unwrap().clone()),
             integration_states: self.integration_states.clone(),
             gh_state_owner: self.gh_state_owner,
@@ -178,6 +182,8 @@ impl HybridBackend {
         self.used_typescript_bridge.store(false, Ordering::Relaxed);
         let mut budget = ExecutionBudget::with_token(limits.clone(), timeout_ms, cancel.unwrap_or_default());
         budget.sleep_wait.clone_from(&self.sleep_wait);
+        #[cfg(target_arch = "wasm32")]
+        { budget.background_enabled = self.background_enabled; }
         let allow_fallback = self.mode == BackendMode::Hybrid && stream.is_none();
         let mut shell_cwd = shell_text(cwd).into_owned();
         let mut eval = EvalState::new(

@@ -13,7 +13,12 @@ impl Waiter {
     }
 
     fn wait(&self) {
-        std::thread::park();
+        if crate::background::active() {
+            crate::background::yield_now();
+            std::thread::yield_now();
+        } else {
+            std::thread::park();
+        }
     }
 
     fn notify(&self) {

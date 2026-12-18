@@ -143,21 +143,23 @@ impl CancellationToken {
     }
 }
 
-pub(crate) type SleepWait = Arc<dyn Fn(u64) -> bool + Send + Sync>;
+pub(crate) type SleepWait = Arc<dyn Fn(u64, &CancellationToken) -> bool + Send + Sync>;
 pub(crate) type FilesystemAdmission = Arc<dyn Fn(usize) -> Result<(), String> + Send + Sync>;
 
+#[derive(Clone)]
 pub struct ExecutionBudget {
     pub(crate) sleep_wait: Option<SleepWait>,
+    pub(crate) background_enabled: bool,
     pub limits: ShellLimits,
     pub cancel_token: CancellationToken,
     pub alloc_guard: AllocationGuard,
-    loop_iterations: AtomicUsize,
-    commands: AtomicUsize,
-    output_bytes: AtomicUsize,
-    source_bytes: AtomicUsize,
+    loop_iterations: Arc<AtomicUsize>,
+    commands: Arc<AtomicUsize>,
+    output_bytes: Arc<AtomicUsize>,
+    source_bytes: Arc<AtomicUsize>,
     fs_ops: Arc<AtomicUsize>,
-    recursion_depth: AtomicUsize,
-    substitution_depth: AtomicUsize,
+    recursion_depth: Arc<AtomicUsize>,
+    substitution_depth: Arc<AtomicUsize>,
     exceeded_error: Arc<Mutex<Option<String>>>,
     #[cfg(not(target_arch = "wasm32"))]
     deadline: Option<Instant>,
@@ -183,15 +185,16 @@ impl ExecutionBudget {
         Self {
             limits,
             sleep_wait: None,
+            background_enabled: !cfg!(target_arch = "wasm32"),
             cancel_token,
             alloc_guard: AllocationGuard::new(max_mem),
-            loop_iterations: AtomicUsize::new(0),
-            commands: AtomicUsize::new(0),
-            output_bytes: AtomicUsize::new(0),
-            source_bytes: AtomicUsize::new(0),
+            loop_iterations: Arc::new(AtomicUsize::new(0)),
+            commands: Arc::new(AtomicUsize::new(0)),
+            output_bytes: Arc::new(AtomicUsize::new(0)),
+            source_bytes: Arc::new(AtomicUsize::new(0)),
             fs_ops: Arc::new(AtomicUsize::new(0)),
-            recursion_depth: AtomicUsize::new(0),
-            substitution_depth: AtomicUsize::new(0),
+            recursion_depth: Arc::new(AtomicUsize::new(0)),
+            substitution_depth: Arc::new(AtomicUsize::new(0)),
             exceeded_error: Arc::new(Mutex::new(None)),
             #[cfg(not(target_arch = "wasm32"))]
             deadline,
@@ -243,6 +246,7 @@ impl ExecutionBudget {
     }
 
     pub fn tick_loop(&self) -> Result<(), String> {
+        if self.background_enabled { crate::background::yield_now(); }
         self.check_cancelled()?;
         let prev = self.loop_iterations.fetch_add(1, Ordering::Relaxed);
         if prev + 1 > self.limits.max_loop_iterations {
@@ -301,6 +305,7 @@ impl ExecutionBudget {
     }
 
     pub fn tick_command(&self) -> Result<(), String> {
+        if self.background_enabled { crate::background::yield_now(); }
         self.check_cancelled()?;
         let prev = self.commands.fetch_add(1, Ordering::Relaxed);
         if prev + 1 > self.limits.max_commands {

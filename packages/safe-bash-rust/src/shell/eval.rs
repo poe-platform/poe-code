@@ -929,7 +929,19 @@ enum InputMode {
     ParsedString,
 }
 
+struct BackgroundJob {
+    task: crate::background::Task,
+    cancel: crate::CancellationToken,
+    output: Rc<RefCell<Option<Result<BuiltinOutcome, EvalError>>>>,
+}
+impl Drop for BackgroundJob {
+    fn drop(&mut self) { self.cancel.cancel(); }
+}
+
 pub struct EvalState<'a> {
+    background_jobs: BTreeMap<u32, BackgroundJob>,
+    background_stdout: Option<Rc<RefCell<String>>>,
+    background_stderr: Option<Rc<RefCell<String>>>,
     pub(crate) integration_states: Arc<IntegrationStates>,
     pub(crate) gh_state_owner: u32,
     pub cwd: &'a mut String,
@@ -1170,6 +1182,9 @@ impl<'a> EvalState<'a> {
             pending_out_procsubs: Vec::new(),
             forwarded_output: Rc::default(),
             pending_forwarded: (0, 0),
+            background_jobs: BTreeMap::new(),
+            background_stdout: None,
+            background_stderr: None,
             pending_stdout: String::new(),
             pending_stderr: String::new(),
             exit_requested: None,
@@ -1339,6 +1354,9 @@ impl<'a> EvalState<'a> {
             pending_out_procsubs: Vec::new(),
             forwarded_output: self.forwarded_output.clone(),
             pending_forwarded: (0, 0),
+            background_jobs: BTreeMap::new(),
+            background_stdout: None,
+            background_stderr: None,
             pending_stdout: String::new(),
             pending_stderr: String::new(),
             exit_requested: None,
@@ -1538,6 +1556,7 @@ impl<'a> EvalState<'a> {
             out.exit_code = self.exit_requested.unwrap_or(out.exit_code);
             self.last_exit = out.exit_code;
             self.run_exit_trap_if_needed(&mut out);
+            self.drain_background(&mut out)?;
             self.close_shell_outputs(&mut out)?;
             let final_code = out.exit_code;
             Ok(CommandResult {
@@ -2003,11 +2022,20 @@ impl<'a> EvalState<'a> {
         );
 
         for list in &script.lists {
+            for pid in self.background_jobs.keys().copied().collect::<Vec<_>>() {
+                self.collect_background(pid, false)?;
+            }
+            let (pending_out, pending_err) = self.take_pending_output()?;
+            stdout.push_str(&pending_out);
+            stderr.push_str(&pending_err);
             if self.noexec || crate::commands::is_timeout_expired() {
                 break;
             }
             self.budget.check_cancelled().map_err(EvalError::Budget)?;
             if list.background {
+                if !self.budget.background_enabled {
+                    return Err(EvalError::Budget("Background execution requires asynchronous WebAssembly Promise Integration".into()));
+                }
                 self.retire_notified_jobs();
                 let next_pid = self
                     .env
@@ -2046,11 +2074,44 @@ impl<'a> EvalState<'a> {
                     }
                 }
 
-                let mut sub_cwd = self.cwd.clone();
-                let mut sub_env = self.env.clone();
-                let mut sub = self.make_child(&mut sub_cwd, &mut sub_env);
+                // Give foreground and background commands the same live output sinks.
+                // Captured pipelines and redirects already own their own destinations.
+                self.fd_table.entry(1).or_insert(FdTarget::Stdout);
+                self.fd_table.entry(2).or_insert(FdTarget::Stderr);
+                for target in self.fd_table.values_mut() {
+                    let pipe_peer_retired = match target {
+                        FdTarget::Stdout => None,
+                        FdTarget::PipeStdout { peer_retired } => Some(*peer_retired),
+                        FdTarget::Stderr => {
+                            *target = FdTarget::SavedStderr(self.background_stderr.get_or_insert_with(Rc::default).clone());
+                            continue;
+                        }
+                        _ => continue,
+                    };
+                    *target = FdTarget::SavedStdout { data: self.background_stdout.get_or_insert_with(Rc::default).clone(), pipe_peer_retired };
+                }
+                let mut child_cwd = Box::new(self.cwd.clone());
+                let mut child_env = Box::new(self.env.clone());
+                let child_commands = Box::new(self.custom_commands.clone());
+                let child_middleware = self.middleware.cloned();
+                let mut child_budget = Box::new(self.budget.clone());
+                child_budget.cancel_token = crate::CancellationToken::linked([&self.budget.cancel_token]);
+                let cancel = child_budget.cancel_token.clone();
+                let allocation = self.budget.alloc_guard.scope();
+                allocation.reserve(crate::background::STACK_BYTES).map_err(EvalError::Budget)?;
+                // These boxes move into the task, and outlive the child evaluator.
+                // All borrowed fields are rebound to owned storage before extending the lifetime.
+                let mut sub = self.make_child(unsafe { &mut *std::ptr::from_mut(child_cwd.as_mut()) },
+                    unsafe { &mut *std::ptr::from_mut(child_env.as_mut()) });
+                sub.budget = unsafe { &*std::ptr::from_ref(child_budget.as_ref()) };
+                sub.custom_commands = unsafe { &*std::ptr::from_ref(child_commands.as_ref()) };
+                // Box the optional middleware too; moving an inline Arc would invalidate its reference.
+                let child_middleware = Box::new(child_middleware);
+                sub.middleware = unsafe { &*std::ptr::from_ref(child_middleware.as_ref()) }.as_ref();
+                let mut sub: EvalState<'static> = unsafe { std::mem::transmute(sub) };
                 sub.errexit = self.errexit;
                 sub.async_default_stdin = true;
+                sub.forwarded_output = Rc::default();
                 let mut fg_list = list.clone();
                 fg_list.background = false;
                 if !fg_list.rest.is_empty() || fg_list.first.commands.len() == 1
@@ -2071,46 +2132,31 @@ impl<'a> EvalState<'a> {
                     sub.in_condition = true;
                     fg_list.first.negated = false;
                 }
-                let bg_out = match sub.eval_and_or_list(&fg_list, stdin) {
-                    Ok(mut o) => {
-                        if let Some(code) = sub.exit_requested {
-                            o.exit_code = code;
-                        }
-                        sub.run_exit_trap_if_needed(&mut o);
-                        sub.close_child_outputs(&mut o);
-                        o
-                    }
-                    Err(EvalError::Syntax(msg)) => BuiltinOutcome {
-                        stdout: String::new(),
-                        stderr: {
-                            let clean = msg
-                                .strip_prefix("__param_err__")
-                                .or_else(|| msg.strip_prefix("__nounset__"))
-                                .unwrap_or(&msg);
-                            let pfx = sub.diag_prefix();
-                            if clean.starts_with(&pfx) || clean.starts_with("bash:") {
-                                format!("{clean}\n")
-                            } else {
-                                format!("{pfx}{clean}\n")
+                let output = Rc::new(RefCell::new(None));
+                let completed = output.clone();
+                let mut child_stdin = stdin.clone();
+                let task = crate::background::Task::new(move || {
+                    let _storage = (child_cwd, child_env, child_budget, child_commands, child_middleware, allocation);
+                    let mut sub = sub;
+                    let result = (|| {
+                        let mut out = match sub.eval_and_or_list(&fg_list, &mut child_stdin) {
+                            Ok(out) => out,
+                            Err(EvalError::Syntax(message)) => {
+                                let mut stderr = String::new();
+                                let exit_code = sub.fatal_expansion_error(&message, &mut stderr);
+                                BuiltinOutcome { stdout: String::new(), stderr, exit_code }
                             }
-                        },
-                        exit_code: 1,
-                    },
-                    Err(e) => return Err(e),
-                };
-                let canon0 = self.resolve_in_fd(0);
-                if canon0 >= 3
-                    && canon0 != STDIN_STREAM_FD
-                    && let Some(updated) = self.in_fds.get(&canon0)
-                {
-                    *stdin = updated.borrow().clone();
-                }
-                stdout.push_str(&bg_out.stdout);
-                stderr.push_str(&bg_out.stderr);
-                self.env.insert(
-                    format!("\0job_status__{pid_str}"),
-                    bg_out.exit_code.to_string(),
-                );
+                            Err(error) => return Err(error),
+                        };
+                        if let Some(code) = sub.exit_requested { out.exit_code = code; }
+                        sub.run_exit_trap_if_needed(&mut out);
+                        sub.drain_background(&mut out)?;
+                        sub.close_child_outputs(&mut out);
+                        Ok(out)
+                    })();
+                    *completed.borrow_mut() = Some(result);
+                }).map_err(EvalError::Budget)?;
+                self.background_jobs.insert(next_pid, BackgroundJob { task, cancel, output });
                 self.env
                     .insert(format!("\0job_active__{pid_str}"), "1".to_string());
                 self.env.remove(&format!("\0job_notified__{pid_str}"));
@@ -2633,6 +2679,11 @@ impl<'a> EvalState<'a> {
     }
 
     fn close_child_outputs(&mut self, out: &mut BuiltinOutcome) {
+        if let Err(error) = self.drain_background(out) {
+            let message = match error { EvalError::Budget(message) | EvalError::Syntax(message) | EvalError::OutputClose(message) | EvalError::UnportedCommand(message) => message };
+            self.budget.record_exceeded(message);
+            out.exit_code = 1;
+        }
         if let Err(EvalError::OutputClose(e)) = self.close_shell_outputs(out) {
             out.stderr.push_str(&format!("{}{e}\n", self.diag_prefix()));
             out.exit_code = 1;
@@ -2800,6 +2851,9 @@ impl<'a> EvalState<'a> {
         }
         self.budget.check_cancelled().map_err(EvalError::Budget)?;
         self.budget.tick_command().map_err(EvalError::Budget)?;
+        // A background task may have consumed an inherited descriptor while
+        // this command yielded. Its shared cursor owns the current position.
+        self.sync_shared_stdin(self.resolve_in_fd(0), stdin, false);
         match node {
             CommandNode::Simple(simple) => self.eval_simple_command(simple, stdin, standalone),
             CommandNode::Subshell { body, redirects } => {
@@ -5229,18 +5283,16 @@ impl<'a> EvalState<'a> {
                 | u32::from(self.is_fd_writable(1)) << 1
                 | u32::from(self.is_fd_writable(2)) << 2
                 | u32::from(
-                    next.is_some()
-                        && self
-                            .fd_table
-                            .get(&1)
-                            .is_some_and(FdTarget::is_redirected_output),
+                    self.fd_table.get(&1).is_some_and(|target| {
+                        matches!(target, FdTarget::SavedStdout { .. } | FdTarget::SavedStderr(_))
+                            || next.is_some() && target.is_redirected_output()
+                    }),
                 ) << 3
                 | u32::from(
-                    next.is_some()
-                        && self
-                            .fd_table
-                            .get(&2)
-                            .is_some_and(FdTarget::is_redirected_output),
+                    self.fd_table.get(&2).is_some_and(|target| {
+                        matches!(target, FdTarget::SavedStdout { .. } | FdTarget::SavedStderr(_))
+                            || next.is_some() && target.is_redirected_output()
+                    }),
                 ) << 4,
             shared_output: self
                 .fd_table
@@ -6908,6 +6960,9 @@ impl<'a> EvalState<'a> {
                     pending_out_procsubs: Vec::new(),
                     forwarded_output: self.forwarded_output.clone(),
                     pending_forwarded: (0, 0),
+                    background_jobs: BTreeMap::new(),
+            background_stdout: None,
+            background_stderr: None,
                     pending_stdout: String::new(),
                     pending_stderr: String::new(),
                     exit_requested: None,
@@ -7067,14 +7122,14 @@ impl<'a> EvalState<'a> {
                 let elapsed = (crate::commands::virtual_clock_elapsed_ms() - start).ceil() as u64;
                 if elapsed != 0 {
                     let _clock = crate::commands::suspend_execution_clock();
-                    if !wait(elapsed) {
+                    if !wait(elapsed, &self.budget.cancel_token) {
                         return Err(EvalError::Budget(
-                            self.budget
-                                .record_exceeded("Execution aborted: cancelled".into()),
+                            "Execution aborted: cancelled".into(),
                         ));
                     }
                 }
             }
+            self.budget.check_cancelled().map_err(EvalError::Budget)?;
             return Ok(c_out);
         }
 
@@ -14591,6 +14646,55 @@ impl<'a> EvalState<'a> {
         entries
     }
 
+    fn collect_background(&mut self, pid: u32, wait: bool) -> Result<(), EvalError> {
+        let Some(job) = self.background_jobs.get(&pid) else { return Ok(()); };
+        if wait { job.task.wait(); }
+        if !job.task.done() { return Ok(()); }
+        let job = self.background_jobs.remove(&pid).unwrap();
+        let result = job.output.borrow_mut().take().expect("completed background output");
+        match result {
+            Ok(out) => {
+                self.env.entry(format!("\0job_status__{pid}")).or_insert_with(|| out.exit_code.to_string());
+                self.pending_forwarded.0 += stream_byte_len(&out.stdout);
+                self.pending_forwarded.1 += stream_byte_len(&out.stderr);
+                self.pending_stdout.push_str(&out.stdout);
+                self.pending_stderr.push_str(&out.stderr);
+            }
+            Err(EvalError::Budget(_)) if job.cancel.is_cancelled() => {
+                self.env.entry(format!("\0job_status__{pid}")).or_insert_with(|| "143".into());
+            }
+            Err(error) => return Err(error),
+        }
+        Ok(())
+    }
+
+    fn drain_background(&mut self, out: &mut BuiltinOutcome) -> Result<(), EvalError> {
+        for pid in self.background_jobs.keys().copied().collect::<Vec<_>>() {
+            self.collect_background(pid, true)?;
+        }
+        let (stdout, stderr) = self.take_pending_output()?;
+        out.stdout.push_str(&stdout);
+        out.stderr.push_str(&stderr);
+        if let Some(stdout) = self.background_stdout.take() {
+            for target in self.fd_table.values_mut() {
+                if let FdTarget::SavedStdout { data, pipe_peer_retired } = target
+                    && Rc::ptr_eq(data, &stdout) {
+                    *target = pipe_peer_retired.map_or(FdTarget::Stdout, |peer_retired| FdTarget::PipeStdout { peer_retired });
+                }
+            }
+            out.stdout.push_str(&stdout.take());
+        }
+        if let Some(stderr) = self.background_stderr.take() {
+            for target in self.fd_table.values_mut() {
+                if matches!(target, FdTarget::SavedStderr(data) if Rc::ptr_eq(data, &stderr)) {
+                    *target = FdTarget::Stderr;
+                }
+            }
+            out.stderr.push_str(&stderr.take());
+        }
+        Ok(())
+    }
+
     fn retire_notified_jobs(&mut self) {
         let notified_pids: Vec<String> = self
             .env
@@ -14869,6 +14973,29 @@ impl<'a> EvalState<'a> {
                     );
                 }
             }
+        }
+        let selected: Vec<u32> = if operands.is_empty() {
+            self.env.keys().filter_map(|key| key.strip_prefix("\0job_active__")?.parse().ok()).collect()
+        } else { operands.iter().filter_map(|op| self.resolve_job_operand_ex(op, next_mode)).collect() };
+        let selected: Vec<u32> = selected.into_iter().filter(|pid| {
+            !self.env.contains_key(&format!("\0job_stopped__{pid}"))
+                && (!next_mode || !self.env.contains_key(&format!("\0job_saved__{pid}"))
+                    && !self.env.contains_key(&format!("\0job_notified__{pid}")))
+        }).collect();
+        if next_mode {
+            while selected.iter().any(|pid| self.background_jobs.contains_key(pid))
+                && !selected.iter().any(|pid| self.background_jobs.get(pid).is_none_or(|job| job.task.done())) {
+                crate::background::yield_now();
+            }
+        }
+        for pid in selected {
+            if let Err(error) = self.collect_background(pid, !next_mode) {
+                let message = match error { EvalError::Budget(message) | EvalError::Syntax(message) | EvalError::OutputClose(message) | EvalError::UnportedCommand(message) => message };
+                self.budget.record_exceeded(message.clone());
+                return BuiltinOutcome { stdout: String::new(), stderr: message, exit_code: 1 };
+            }
+        }
+        if next_mode {
             let mut stderr = String::new();
             let mut candidate_pids: Vec<u32> = Vec::new();
             if operands.is_empty() {
@@ -14928,7 +15055,8 @@ impl<'a> EvalState<'a> {
             let mut eligible: Vec<(u32, u32)> = candidate_pids
                 .into_iter()
                 .filter(|pid| {
-                    !self.env.contains_key(&format!("\0job_stopped__{pid}"))
+                    !self.background_jobs.contains_key(pid)
+                        && !self.env.contains_key(&format!("\0job_stopped__{pid}"))
                         && !self
                         .env
                         .get(&format!("\0job_saved__{pid}"))
@@ -15441,6 +15569,10 @@ impl<'a> EvalState<'a> {
             if sig_num != 0 {
                 self.env.remove(&format!("\0job_stopped__{pid}"));
             }
+            if sig_num == 0 && self.background_jobs.get(&pid).is_some_and(|job| !job.task.done()) {
+                continue;
+            }
+            if sig_num != 0 && let Some(job) = self.background_jobs.get(&pid) { job.cancel.cancel(); }
             if sig_num == 0 {
                 self.env
                     .insert(format!("\0job_settled__{pid}"), "1".to_string());

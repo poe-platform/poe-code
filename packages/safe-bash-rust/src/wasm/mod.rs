@@ -782,6 +782,16 @@ pub extern "C" fn safe_bash_set_gh_state_owner(id: u32, owner: u32) -> i32 {
     0
 }
 
+/// Only asynchronous hosts may launch jobs that suspend through JSPI.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn safe_bash_enable_background(id: u32) -> i32 {
+    let mut map = sessions().lock().unwrap();
+    let Some(session) = map.get_mut(&id) else { return -1; };
+    session.shell.backend.background_enabled = true;
+    0
+}
+
 /// Bind a fork's cancellable sleep. Each callback waits up to one host timer interval;
 /// a nonzero reply aborts the execution before the next shell command.
 #[unsafe(no_mangle)]
@@ -795,10 +805,27 @@ pub extern "C" fn safe_bash_set_sleep_wait(
     let Some(sess) = map.get_mut(&id) else {
         return -1;
     };
-    sess.shell.backend.sleep_wait = Some(std::sync::Arc::new(move |mut ms| {
+    sess.shell.backend.sleep_wait = Some(std::sync::Arc::new(move |mut ms, cancel| {
+        #[cfg(target_arch = "wasm32")]
+        struct SleepWake(u32);
+        #[cfg(target_arch = "wasm32")]
+        impl std::task::Wake for SleepWake {
+            fn wake(self: std::sync::Arc<Self>) {
+                #[link(wasm_import_module = "safe_bash_host")]
+                unsafe extern "C" { fn wake_sleep(token: u32); }
+                unsafe { wake_sleep(self.0); }
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        let mut cancellation = std::pin::pin!(cancel.cancelled());
+        #[cfg(target_arch = "wasm32")]
+        let waker = std::task::Waker::from(std::sync::Arc::new(SleepWake(std::ptr::from_ref(cancel) as u32)));
+        #[cfg(target_arch = "wasm32")]
+        if std::future::Future::poll(cancellation.as_mut(), &mut std::task::Context::from_waker(&waker)).is_ready() { return false; }
         while ms > 0 {
             let chunk = ms.min(i32::MAX as u64);
-            if wait(id, 0, chunk as u32) != 0 {
+            let request = [std::ptr::from_ref(cancel) as usize as u32, chunk as u32];
+            if wait(id, request.as_ptr() as usize as u32, 0) != 0 || cancel.is_cancelled() {
                 return false;
             }
             ms -= chunk;

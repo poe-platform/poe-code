@@ -96,3 +96,27 @@ test("device fields preserve missing metadata failures and output limits", async
     });
   } finally { await memory.destroy(); }
 });
+
+// Information output has the same invocation limits as ordinary metadata output.
+test("stat help and version enforce argument and output budgets before writing", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const lookup = t.mock.method(fs, "lookup");
+  try {
+    for (const flag of ["--help", "--version"]) {
+      const normal = await run([flag], fs);
+      assert.equal(normal.exitCode, 0);
+      assert.equal(normal.stderr, "");
+      assert.ok(normal.stdout.length > 0);
+      for (const limits of [{ maxArgumentBytes: 1, maxOutputBytes: 1 }, { maxOutputBytes: 1 }]) {
+        const result = await run([flag], fs, { limits });
+        assert.equal(result.exitCode, 1);
+        assert.equal(result.stdout, "");
+        assert.ok(result.stderr.includes("EFBIG"));
+      }
+      assert.deepEqual(await run([flag], fs, { limits: {
+        maxArgumentBytes: flag.length, maxOutputBytes: new TextEncoder().encode(normal.stdout).length,
+      } }), normal);
+    }
+    assert.equal(lookup.mock.callCount(), 0);
+  } finally { await fs.destroy(); }
+});

@@ -4,7 +4,7 @@ import { randomInteger } from "safe-bash-metadata-engine/random";
 import { dirname, FsError, validatePath } from "safe-bash-contracts";
 import { codeOf, diagnostic, pathOf, UsageError } from "safe-bash-io-engine/internal";
 import { mkdirFusePath, removeFusePath, rmdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { MetadataBudget, metadataCommand, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
+import { metadataCommand, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
 
 function parse(args: readonly string[]) {
   let directory = false;
@@ -82,8 +82,7 @@ function sampleTemplateChars(count: number): string {
 export function createMktempCommand(configuration: MetadataCommandsOptions = {}) {
   const configured = settings(configuration);
   const configuredUmask = configuration.umask === undefined ? undefined : configured.umask;
-  return metadataCommand("mktemp", async context => {
-    const budget = new MetadataBudget(context, configured.limits);
+  return metadataCommand("mktemp", async (context, budget) => {
     const parsed = parse(context.args);
     const parent = (parsed.deprecatedTmpdir && context.env.TMPDIR) || parsed.tmpdir || context.env.TMPDIR || "/tmp";
     validatePath(parent);
@@ -146,5 +145,5 @@ export function createMktempCommand(configuration: MetadataCommandsOptions = {})
       if (!parsed.quiet) await diagnostic(context, error);
       return { exitCode: 1 };
     }
-  });
+  }, configured.limits);
 }

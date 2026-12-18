@@ -5,7 +5,7 @@ import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { FsError } from "safe-bash-contracts";
 import { codeOf, diagnostic, options, pathOf, requireOperands, syncCommandEvaluators, UsageError, value } from "safe-bash-io-engine/internal";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
-import { MetadataBudget, metadataCommand, permissionString, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
+import { metadataCommand, permissionString, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
 
 const longOptions = {
   recursive: "R", verbose: "v", changes: "c", silent: "f", quiet: "f", reference: "reference:",
@@ -15,12 +15,11 @@ const longOptions = {
 export function createChmodCommand(configuration: MetadataCommandsOptions = {}) {
   const configured = settings(configuration);
   const configuredUmask = configuration.umask === undefined ? undefined : configured.umask;
-  return metadataCommand("chmod", async original => {
+  return metadataCommand("chmod", async (original, budget) => {
     const fs = scopeFuseFileSystem(original.fs, () => {}, original.signal);
     original.registerCleanup?.(() => fs.destroy());
     const context = { ...original, fs };
     try {
-    const budget = new MetadataBudget(context, configured.limits);
     const modeOptions: string[] = [];
     let ended = false, referenceValue = false;
     let preserveRoot = true;
@@ -146,7 +145,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
     }
     return { exitCode };
     } finally { await fs.destroy(); }
-  });
+  }, configured.limits);
 }
 
 

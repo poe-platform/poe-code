@@ -26,7 +26,7 @@ import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
 import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { codeOf, diagnostic, pathOf, requireOperands, UsageError } from "safe-bash-io-engine/internal";
-import { MetadataBudget, metadataCommand, permissionString, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
+import { metadataCommand, permissionString, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
 
 /** Filesystem counters use statfs units: blocks are measured in frsize bytes. */
 export interface StatFileSystem {
@@ -421,8 +421,7 @@ async function render(context: CommandContext, path: string, name: string, stat:
 
 export function createStatCommand(configuration: StatCommandsOptions = {}) {
   const configured = settings(configuration);
-  return metadataCommand("stat", async context => {
-    const budget = new MetadataBudget(context, configured.limits);
+  return metadataCommand("stat", async (context, budget) => {
     const parsed = parse(context.args);
     if (parsed.information) {
       await budget.output(gnuInformationSync("stat", [parsed.information])!);
@@ -468,5 +467,5 @@ export function createStatCommand(configuration: StatCommandsOptions = {}) {
       }
     }
     return { exitCode };
-  });
+  }, configured.limits);
 }

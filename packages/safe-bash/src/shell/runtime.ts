@@ -7165,15 +7165,22 @@ export class Runtime {
             if (!result.launchFailure && state.extensions) state.extensions.exitStatus = result.exitCode;
             throw completedExit(result.exitCode, "exit");
           }
-          if (context.command === "read" && context.args.some(arg => arg.startsWith("-") && (arg.includes("u") || arg.includes("t")))) {
-            const { executeRead } = await import("./read-builtin.js");
-            return { exitCode: await executeRead(true, this.extensionContext(state, { ...io, ...context }, context.command, context.args, context.argumentValues.values)) };
-          }
-          const builtinWork = this.builtin({ ...io, ...context, [declarationArrays]: io[declarationArrays] }, state, assignments, (error, diagnostic) => { builtinFailure = { error, diagnostic }; }, bypassFunctions);
-          const builtin = await interruptible(builtinWork, this.signal);
-          if (builtin !== undefined) {
-            if (special && builtin !== 0 && context.command !== "shift") throw new Flow("exit", builtin);
-            return { exitCode: builtin };
+          const readAssignments = context.command === "read" && assignments.size
+            ? [...assignments.values()].filter(saved => !saved.superseded) : undefined;
+          try {
+            if (context.command === "read" && context.args.some(arg => arg.startsWith("-") && (arg.includes("u") || arg.includes("t")))) {
+              const { executeRead } = await import("./read-builtin.js");
+              return { exitCode: await executeRead(true, this.extensionContext(state, { ...io, ...context }, context.command, context.args, context.argumentValues.values)) };
+            }
+            const builtinWork = this.builtin({ ...io, ...context, [declarationArrays]: io[declarationArrays] }, state, assignments, (error, diagnostic) => { builtinFailure = { error, diagnostic }; }, bypassFunctions);
+            const builtin = await interruptible(builtinWork, this.signal);
+            if (builtin !== undefined) {
+              if (special && builtin !== 0 && context.command !== "shift") throw new Flow("exit", builtin);
+              return { exitCode: builtin };
+            }
+          } finally {
+            // Indexed read writes belong to the temporary environment, like scalar writes.
+            if (readAssignments) for (const saved of readAssignments) delete saved.superseded;
           }
         }
         const disabled = state.disabledBuiltins?.has(context.command);

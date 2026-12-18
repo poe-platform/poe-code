@@ -19,10 +19,10 @@ export async function serializePdf(context: PDFContext, budget: SerializationBud
   if (objects.length !== context.largestObjectNumber) invalid("Sparse PDF object identities");
   const identities = new Set(objects.map(([ref]) => ref));
   const path = new Set<PDFObject>();
-  let visited = 0;
   const validate = (object: PDFObject, depth = 0): void => {
     budget.work?.();
-    if (++visited > 1_000_000 || depth > 64) limit("PDF object graph exhausted");
+    // Bound recursive pdf-lib sizing/copying independently of host work quotas.
+    if (depth > 64) limit("PDF direct object nesting exceeds 64");
     if (object instanceof PDFNumber && !Number.isFinite(object.asNumber())) invalid("Nonfinite PDF number");
     if (object instanceof PDFRef) {if (!identities.has(object)) invalid("Dangling PDF reference"); return;}
     if (path.has(object)) invalid("Direct PDF object cycle");

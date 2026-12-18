@@ -39,7 +39,7 @@ const pdf = await renderPdf(
 
 ## Behavior and limits
 
-Fonts and images must be supplied explicitly; system fonts are not discovered. All resource quotas default to `Infinity`. The text profile covers left-to-right Latin, Greek, Cyrillic, and supported symbols with font coverage; complex emoji sequences are unsupported. Tagged accessibility, PDF/A, encryption, JavaScript, and attachments are unsupported. Document-converter and Pandoc DOCX/PDF writers use separate Rust document engines.
+Fonts and images must be supplied explicitly; system fonts are not discovered. All host resource quotas default to `Infinity`. Graph validation charges each visit to `layoutWork`; there is no separate fixed visit quota. Serializer safety and format boundaries still apply: direct object nesting is limited to 64 levels to bound recursive sizing/copying, and output is limited to 9,999,999,999 bytes for classic ten-digit cross-reference offsets. These fixed boundaries raise `E_LIMIT` and cannot be overridden by host quotas. Indirect references do not increase direct nesting depth. The text profile covers left-to-right Latin, Greek, Cyrillic, and supported symbols with font coverage; complex emoji sequences are unsupported. Tagged accessibility, PDF/A, encryption, JavaScript, and attachments are unsupported. Document-converter and Pandoc DOCX/PDF writers use separate Rust document engines.
 
 Text lines use the larger of their font metrics and font size times `lineHeight` (default `1.2`). Blank lines use the newline run’s size times `lineHeight`; an empty paragraph uses its first run’s size, or 12 points when it has no runs. A trailing newline ends the current line without adding another blank line.
 

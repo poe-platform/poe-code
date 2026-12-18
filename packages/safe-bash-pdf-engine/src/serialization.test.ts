@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {PDFContext, PDFRef} from "pdf-lib";
+import {PDFArray, PDFContext, PDFNumber, PDFRef, type PDFObject} from "pdf-lib";
 import {serializePdf} from "./serialization.js";
 
 function minimal() {
@@ -59,4 +59,36 @@ it("rejects nonfinite PDF numbers and direct cycles before copying", async () =>
   const context = minimal(); const dict = context.obj({});
   const {PDFName} = await import("pdf-lib"); dict.set(PDFName.of("Cycle"), dict); context.register(dict);
   expect(await serializePdf(context, {outputBytes: 1000, objects: 10}).then(() => "accepted", error => error.code as string)).toBe("E_CAPABILITY");
+});
+
+it("allows more than a million graph visits when the host permits the work", async () => {
+  const context = minimal();
+  const values = PDFArray.withContext(context);
+  const zero = PDFNumber.of(0);
+  for (let i = 0; i < 1_000_001; i++) values.push(zero);
+  context.register(values);
+  let visits = 0;
+  const bytes = await serializePdf(context, {outputBytes: Infinity, objects: Infinity, work: () => {visits++;}});
+  expect(visits).toBeGreaterThan(1_000_000);
+  expect(new TextDecoder().decode(bytes).endsWith("%%EOF")).toBe(true);
+  const copy = vi.spyOn(values, "copyBytesInto");
+  await expect(serializePdf(context, {outputBytes: Infinity, objects: Infinity, work: () => {throw new Error("host work exhausted");}})).rejects.toThrow("host work exhausted");
+  expect(copy).not.toHaveBeenCalled();
+});
+it.each([64, 65])("enforces the documented direct nesting boundary at depth %i", async depth => {
+  const context = minimal();
+  let object: PDFObject = context.obj(0);
+  for (let i = 0; i < depth; i++) {const parent = PDFArray.withContext(context); parent.push(object); object = parent;}
+  context.register(object);
+  const result = serializePdf(context, {outputBytes: Infinity, objects: Infinity});
+  if (depth === 64) expect(new TextDecoder().decode(await result)).toContain("%%EOF");
+  else await expect(result).rejects.toMatchObject({code: "E_LIMIT"});
+});
+it("retains the classic xref size boundary even with unlimited output quota", async () => {
+  const context = minimal();
+  const object = context.lookup(context.trailerInfo.Root!)!;
+  vi.spyOn(object, "sizeInBytes").mockReturnValue(10_000_000_000);
+  const copy = vi.spyOn(object, "copyBytesInto");
+  await expect(serializePdf(context, {outputBytes: Infinity, objects: Infinity})).rejects.toMatchObject({code: "E_LIMIT"});
+  expect(copy).not.toHaveBeenCalled();
 });

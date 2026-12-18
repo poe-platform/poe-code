@@ -17,6 +17,7 @@ function context(args: readonly string[]): CommandContext {
 
 const cases = [
   { args: ["-i", "A=1", "B=2", "child", "a;b"], expected: { A: "1", B: "2" } },
+  { args: ["-i", "-u", "A=B", "A=child", "child"], expected: { A: "child" } },
   { args: ["-i", "child"], expected: {} },
   { args: ["-u", "DROP", "child"], expected: { PUBLIC: "parent", PWD: "/" } },
   { args: ["PUBLIC=child", "child"], expected: { PUBLIC: "child", DROP: "remove", PWD: "/" } },

@@ -9880,7 +9880,7 @@ export class Runtime {
         const reference = namerefDeclaration && assignedText !== undefined && append
           ? (clearLocal ? "" : state.variables[name] ?? "") + assignedText
           : assignedText ?? state.variables[name];
-        if (namerefDeclaration && reference !== undefined && (reference === name || !variableTarget(reference))) {
+        if (namerefDeclaration && !compound && reference !== undefined && (reference === name || !variableTarget(reference))) {
           await this.diagnostic(context, `${command}: ${reference}: invalid name reference`); status = 1; continue;
         }
         const assignedValue = (): ShellValue => {
@@ -9919,7 +9919,7 @@ export class Runtime {
             const entries = parseCompoundArrayValue(source, byteLocale(state.variables), typeof assigned !== "string", state.extensions?.syntax, this.budget.parsing, !!state.extglob);
             compound = { kind: "compound", name, append, entries };
           }
-          const targetName = !namerefDeclaration && !disabled.has("n") && (!localDeclaration || locals!.has(name))
+          const targetName = (!namerefDeclaration || compound) && !disabled.has("n") && (!localDeclaration || locals!.has(name))
             ? this.referenceName(state, name) : name;
           if (variableTarget(targetName)?.subscript !== undefined) {
             await this.diagnostic(context, `\`${targetName}': not a valid identifier`);
@@ -9949,7 +9949,11 @@ export class Runtime {
               if (!inheritLocal) state.variableAttributes?.delete(targetName);
               else if (state.variableAttributes?.has(targetName)) state.variableAttributes.set(targetName, state.variableAttributes.get(targetName)!.split("n").join(""));
             }
-            this.declareAttributes(state, targetName, enabled, disabled);
+            // Compound assignment creates the array before the incompatible
+            // nameref attribute is rejected. Existing namerefs write their target.
+            this.declareAttributes(state, targetName,
+              compound && namerefDeclaration ? new Set([...enabled].filter(flag => flag !== "n")) : enabled,
+              compound && namerefDeclaration ? new Set([...disabled, "n"]) : disabled);
             if (compound) {
               if (saved) locals!.set(targetName, saved);
               await this.arrayAssignment({ ...compound, name: targetName, append: compound.append && (!saved || inheritLocal) }, state, context, enabled.has("r") ? "readonly" : undefined, saved && !inheritLocal ? "local" : "declaration", indexedLocal ? associativeDeclaration : undefined);
@@ -10021,6 +10025,10 @@ export class Runtime {
           if (disabled.has("x")) state.exported.delete(targetName);
           if (enabled.has("r")) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(targetName); }
           if (removedReference) state.variableAttributes!.set(removedReference, state.variableAttributes!.get(removedReference)!.split("n").join(""));
+          if (compound && namerefDeclaration && targetName === name) {
+            await this.diagnostic(context, `${command}: ${name}: reference variable cannot be an array`);
+            status = 1;
+          }
           continue;
         }
         if (localDeclaration && !locals!.has(name)) {

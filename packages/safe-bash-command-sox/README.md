@@ -99,6 +99,8 @@ Remix supports channel ranges, linear (`v`), dB (`p`), and inverted dB (`i`) wei
 
 `loudness 0 [REFERENCE [FILTER_SIZE]]` preserves samples, rate, channels, and frame count. Reference defaults to 65 (range 50–75); filter size defaults to 1023 (range 127–2047). Zero gain skips filter setup, as in SoX 14.4.2. Nonzero gain, including the default gain of −10, is unsupported.
 
+`splice` with no arguments preserves samples, sample rate, channels, and frame count. Splice positions and crossfade options are unsupported.
+
 Effects share a cumulative work budget (128 Mi sample operations by default). Output expansion, filter storage, and delays are checked before allocation. Invalid arguments or exceeded limits leave existing output files intact.
 
 Inspection reports each successful file immediately and counts failed file operands in its exit status. Local M3U and PLS playlists expand relative paths and nested playlists inside the virtual filesystem. Playlist reads and entries share the input byte and file limits; output limits apply across all reports. As in SoX, a failed audio entry stops its playlist, while later command-line operands still run.

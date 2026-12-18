@@ -6,6 +6,7 @@ import type { CommandContext } from "safe-bash-contracts";
 import { createSoxCommand } from "./index.js";
 
 it.each([
+  { name: "splice identity", args: ["in.wav", "-t", "wav", "-", "splice"], stream: "stdout" },
   { name: "loudness identity", args: ["in.wav", "-t", "wav", "-", "loudness", "0"], stream: "stdout" },
   { name: "bend identity", args: ["in.wav", "-t", "wav", "-", "bend"], stream: "stdout" },
   { name: "vad audio", args: ["in.wav", "-t", "wav", "-", "vad"], stream: "stdout" },

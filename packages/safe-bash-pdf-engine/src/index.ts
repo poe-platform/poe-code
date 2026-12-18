@@ -309,8 +309,11 @@ export async function renderPdf(document: LayoutDocument, context: PdfContext = 
         top += height;
       };
       const continuation = () => {newPage(); for (const h of headers) drawRow(h.cells, h.height, h.alignments);};
-      // Start headers with at least one body line, avoiding a header-only page.
-      if (preparedRows.length > headerCount) room(headerHeight + Math.max(...preparedRows[headerCount]!.cells.map(cell => (cell[0]?.height ?? 0) + 8)));
+      // Admit headers with the first body fragment allowed by the row-splitting policy.
+      if (preparedRows.length > headerCount) {
+        const firstRow = preparedRows[headerCount]!;
+        room(headerHeight + (block.rowSplit === "lines" ? Math.max(...firstRow.cells.map(cell => (cell[0]?.height ?? 0) + 8)) : firstRow.height));
+      }
       else room(headerHeight);
       for (let r = 0; r < preparedRows.length; r++) {
         const row = preparedRows[r]!;

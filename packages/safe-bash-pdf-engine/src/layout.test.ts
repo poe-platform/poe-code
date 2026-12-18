@@ -55,6 +55,18 @@ it("repeats table headers and splits oversized rows without dropping cell lines"
   expect(boxes.filter(b => b.text === "HEAD")).toHaveLength(pdf.getPageCount());
   for (let i = 0; i < 18; i++) expect(boxes.filter(b => b.text === `r${i}`)).toHaveLength(1);
 });
+it.each([undefined, "error", "lines"] as const)("admits table headers with the first permitted body fragment (%s)", async rowSplit => {
+  const {boxes, pdf} = await inspect([p("a\nb\nc"), {
+    kind: "table", widths: [1], headerRows: 1, ...(rowSplit === undefined ? {} : {rowSplit}),
+    rows: [[p("HEAD")], [p("one\ntwo\nthree")]]
+  }]);
+  expect(pdf.getPageCount()).toBe(2);
+  expect(boxes.filter(b => b.text === "HEAD").map(b => b.page)).toEqual(rowSplit === "lines" ? [1, 2] : [2]);
+  expect(boxes.filter(b => ["one", "two", "three"].includes(b.text ?? "")).map(b => [b.text, b.page])).toEqual(
+    rowSplit === "lines" ? [["one", 1], ["two", 2], ["three", 2]] : [["one", 2], ["two", 2], ["three", 2]]
+  );
+  for (const b of boxes) expect(b.y + b.height).toBeLessThanOrEqual(110.00001);
+});
 it("contains large images with their intrinsic aspect ratio", async () => {
   const bytes = Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,2,0,0,0,144,119,83,222,0,0,0,12,73,68,65,84,120,156,99,80,104,56,0,0,2,36,1,97,221,20,154,144,0,0,0,0,73,69,78,68,174,66,96,130]);
   const {boxes} = await inspect([{kind: "image", bytes, media: "png", width: 400, height: 300, fit: "contain"}]);

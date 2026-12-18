@@ -3,6 +3,14 @@ import { test } from "node:test";
 import { createMatcher, matchesRow, pythonRstrip } from "./match.js";
 import { CsvBudget } from "safe-bash-csv-engine";
 const budget = () => new CsvBudget({}, new AbortController().signal);
+test("incomplete repetition fallback preserves search work and memory limits", () => {
+  for (const limits of [{ work: 100 }, { retainedBytes: 1000 }]) {
+    const b = new CsvBudget(limits, new AbortController().signal);
+    const match = createMatcher({ regex: "a{1" }, new Set(), b)!;
+    assert.throws(() => match("a".repeat(100)), { code: "LIMIT" });
+  }
+});
+
 test("closing brackets are literals outside a character class", () => {
   // Python re.search controls: standalone, escaped, initial class member, and trailing literal.
   for (const [regex, text, expected] of [

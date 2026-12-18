@@ -56,6 +56,28 @@ async function fixture(args: readonly string[], input: string, files: Record<str
   };
 }
 const base = "x,y,id\na,a,1\na,b,2\nb,a,3\nb,b,4\n";
+test("CLI and SDK use the shared parser for incomplete repetition braces", async () => {
+  for (const sdk of [false, true]) {
+    const valid = await fixture(["-cx", "-ra{1"], "x\na{1\na\n");
+    const result = sdk
+      ? await csvgrep(valid.context, { columns: "x", regex: "a{1" })
+      : await createCsvgrepCommand().execute(valid.context);
+    assert.equal(result.exitCode, 0, valid.error());
+    assert.equal(valid.text(), "x\na{1\n");
+    assert.equal(valid.error(), "");
+    assert.equal(result.accounting.retainedBytes, 0);
+
+    const invalid = await fixture(["-cx", "-ra{2,1}"], "x\naa\n");
+    const failure = sdk
+      ? await csvgrep(invalid.context, { columns: "x", regex: "a{2,1}" })
+      : await createCsvgrepCommand().execute(invalid.context);
+    assert.equal(failure.exitCode, 1);
+    assert.equal(invalid.text(), "");
+    assert.notEqual(invalid.error(), "");
+    assert.equal(failure.accounting.retainedBytes, 0);
+  }
+});
+
 test("CLI and SDK filter literal closing brackets and preserve unclosed-class diagnostics", async () => {
   for (const sdk of [false, true]) {
     const valid = await fixture(["-cx", "-r]"], "x\n]\na\n");

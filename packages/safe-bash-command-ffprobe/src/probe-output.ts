@@ -1,3 +1,4 @@
+import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { encodeProbeText } from "./string-validation.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { openFileOutput, type FileOutput } from "safe-bash-contracts/filesystem-output";
@@ -6,29 +7,43 @@ import { writeBytes } from "safe-bash-contracts/io";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { CommandContext } from "safe-bash-contracts/command";
 
-async function* encodeParts(parts: Iterable<string> | AsyncIterable<string>, signal: AbortSignal): AsyncGenerator<Uint8Array> {
-  let high = "", steps = 0;
-  for await (const part of parts) {
-    signal.throwIfAborted();
-    for (let offset = 0; offset < part.length; offset += 4096) {
+async function* encodeParts(parts: Iterable<string> | AsyncIterable<string>, signal: AbortSignal, budget?: MediaBudgetTracker): AsyncGenerator<Uint8Array> {
+  let high = "", steps = 0, pendingBytes = 0;
+  try {
+    for await (const part of parts) {
       signal.throwIfAborted();
-      let text = high + part.slice(offset, offset + 4096); high = "";
-      const last = text.charCodeAt(text.length - 1);
-      if (last >= 0xd800 && last <= 0xdbff) { high = text.at(-1)!; text = text.slice(0, -1); }
-      if (text) yield encodeProbeText(text);
-      if (++steps % 256 === 0) await yieldTurn(signal);
+      for (let offset = 0; offset < part.length; offset += 4096) {
+        signal.throwIfAborted();
+        // UTF-16 slice plus the encoder's three-byte-per-unit backing buffer.
+        const bytes = (high.length + Math.min(4096, part.length - offset)) * 5;
+        try {
+          budget?.allocateMemory(bytes);
+          let text = high + part.slice(offset, offset + 4096); high = "";
+          budget?.releaseMemory(pendingBytes); pendingBytes = 0;
+          const last = text.charCodeAt(text.length - 1);
+          if (last >= 0xd800 && last <= 0xdbff) {
+            pendingBytes = 2; budget?.allocateMemory(pendingBytes);
+            high = text.at(-1)!; text = text.slice(0, -1);
+          }
+          if (text) yield encodeProbeText(text);
+        } finally { budget?.releaseMemory(bytes); }
+        if (++steps % 256 === 0) await yieldTurn(signal);
+      }
     }
-  }
-  if (high) yield encodeProbeText(high);
+    if (high) {
+      try { budget?.allocateMemory(5); yield encodeProbeText(high); }
+      finally { budget?.releaseMemory(5); }
+    }
+  } finally { budget?.releaseMemory(pendingBytes); }
 }
 
 /** Preserve admission-before-publication with a bounded cache in caller backing. */
-export async function writeProbeOutput(context: CommandContext, parts: Iterable<string> | AsyncIterable<string>, check: (total: number) => void, beforePublish?: () => Promise<void>, outputTarget?: string): Promise<void> {
+export async function writeProbeOutput(context: CommandContext, parts: Iterable<string> | AsyncIterable<string>, check: (total: number) => void, beforePublish?: () => Promise<void>, outputTarget?: string, budget?: MediaBudgetTracker): Promise<void> {
   const storage = new PagedStorage(context), start = storage.allocate(0);
   let size = 0, failed = true;
   let output: FileOutput | undefined;
   try {
-    for await (const bytes of encodeParts(parts, context.signal)) {
+    for await (const bytes of encodeParts(parts, context.signal, budget)) {
       size += bytes.length; check(size);
       await storage.append(bytes);
     }

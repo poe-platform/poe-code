@@ -1,3 +1,4 @@
+import { yieldTurn } from "safe-bash-contracts/yield";
 import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { parseWriterOptions } from "./writer-options.js";
 
@@ -103,17 +104,43 @@ export class StringValidation {
     }
     return output;
   }
+  /** Keep each owned slice charged while the downstream writer consumes it. */
+  private *chunks(text: string, start = 0, end = text.length): Generator<string> {
+    for (let offset = start; offset < end; offset += 1024) {
+      this.budget?.checkCpu();
+      const stop = Math.min(end, offset + 1024), bytes = (stop - offset) * 2;
+      try {
+        this.budget?.allocateMemory(bytes);
+        yield text.slice(offset, stop);
+      } finally { this.budget?.releaseMemory(bytes); }
+    }
+  }
   async *text(value: Text): AsyncGenerator<string> {
     const source = typeof value === "string" ? [value] : value();
     const iterator = Symbol.asyncIterator in source ? source[Symbol.asyncIterator]() : source[Symbol.iterator]();
-    let ended = false, failed = false;
+    let ended = false, failed = false, steps = 0;
     try {
       for (;;) {
         this.budget?.checkCpu();
         const next = await iterator.next();
         this.budget?.checkCpu();
         if (next.done) { ended = true; break; }
-        yield this.replace(next.value);
+        const text = next.value;
+        let start = 0, offset = 0;
+        if (this.mode === "replace") for (const character of text) {
+          const code = character.codePointAt(0)!;
+          if (code >= 0xdc80 && code <= 0xdcff) {
+            yield* this.chunks(text, start, offset);
+            for (const part of this.chunks(this.replacement)) {
+              yield part;
+              if (++steps % 256 === 0) await yieldTurn();
+            }
+            start = offset + 1;
+          }
+          offset += character.length;
+          if (offset % 4096 === 0) { this.budget?.checkCpu(); await yieldTurn(); }
+        }
+        yield* this.chunks(text, start);
       }
     } catch (error) { failed = true; throw error; }
     finally {

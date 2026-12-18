@@ -1,7 +1,7 @@
 import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
-import { StringValidation, probeJsonString } from "./string-validation.js";
+import { StringValidation } from "./string-validation.js";
 import { parseWriterBoolean } from "./writer-boolean.js";
-import { escapeIni } from "./probe-text.js";
+import { escapeIni, formatProbeText } from "./probe-text.js";
 import type { AudioAst } from "@poe-code/audio-ast";
 import { audioProbeRows, parseArguments } from "./probe.js";
 type Text = string | (() => AsyncIterable<string>);
@@ -13,9 +13,6 @@ export interface StoredAudioTags {
 type Value = string | number | (() => AsyncIterable<string>);
 async function* parts(value: Value): AsyncGenerator<string> {
   if (typeof value === "function") yield* value(); else yield String(value);
-}
-async function* jsonString(input: AsyncIterable<string>) {
-  yield '"'; for await (const part of input) yield probeJsonString(part).slice(1, -1); yield '"';
 }
 async function* replace(input: AsyncIterable<string>, needle: string, replacement: string): AsyncGenerator<string> {
   let pending = "", first = true;
@@ -89,12 +86,12 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
         yield "{"; let firstTag = true;
         for await (const field of tagFields(section)) {
           yield (firstTag ? "\n" : ",\n") + " ".repeat(indent + 8); firstTag = false;
-          yield* jsonString(parts(field.key)); yield ": ";
-          yield* jsonString(parts(field.value));
+          yield* formatProbeText({ mode: "json", text: { kind: "text", chunks: () => parts(field.key) } }, undefined, budget); yield ": ";
+          yield* formatProbeText({ mode: "json", text: { kind: "text", chunks: () => parts(field.value) } }, undefined, budget);
         }
         yield (firstTag ? "\n\n" : "\n") + " ".repeat(indent + 4) + "}";
       } else if (typeof value === "number") yield JSON.stringify(value);
-      else yield* jsonString(parts(value));
+      else yield* formatProbeText({ mode: "json", text: { kind: "text", chunks: () => parts(value) } }, undefined, budget);
     }
     yield (first ? "\n\n" : "\n") + " ".repeat(indent) + "}";
   }

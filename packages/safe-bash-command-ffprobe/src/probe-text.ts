@@ -1,5 +1,5 @@
 import { probeJsonString } from "./string-validation.js";
-import type { MediaProbeText } from '@poe-code/mp4-ast';
+import type { MediaProbeText, MediaBudgetTracker } from '@poe-code/mp4-ast';
 import { yieldTurn } from 'safe-bash-contracts/yield';
 
 export type ProbeTextStep = { text: MediaProbeText; mode: 'json' | 'plain' | 'flat' | 'csv' | 'compact' | 'ini' | 'xml'; separator?: string };
@@ -71,7 +71,7 @@ export async function* textChunks(text: MediaProbeText, signal?: AbortSignal): A
   }
 }
 
-export async function* formatProbeText(step: ProbeTextStep, signal?: AbortSignal): AsyncGenerator<string> {
+export async function* formatProbeText(step: ProbeTextStep, signal?: AbortSignal, budget?: MediaBudgetTracker): AsyncGenerator<string> {
   const separator = step.separator ?? '.', quoted = step.mode === 'flat' || step.mode === 'json';
   let csvQuoted = step.mode === 'csv' && separator === '';
   if (step.mode === 'csv') {
@@ -84,19 +84,25 @@ export async function* formatProbeText(step: ProbeTextStep, signal?: AbortSignal
   }
   if (quoted || csvQuoted) yield '"';
   for await (const chunk of textChunks(step.text, signal)) {
-    if (step.mode === 'xml') { yield escapeXml(chunk); continue; }
-    if (step.mode === 'ini') { yield escapeIni(chunk); continue; }
-    if (step.mode === 'plain') { yield chunk; continue; }
-    if (step.mode === 'json') { yield probeJsonString(chunk).slice(1, -1); continue; }
-    if (step.mode === 'csv') { yield chunk.replaceAll('"', '""'); continue; }
-    let escaped = '';
-    for (const character of chunk) {
-      if (character === '\n') escaped += '\\n';
-      else if (character === '\r') escaped += '\\r';
-      else if (character === '\\' || (step.mode === 'flat' ? character === '"' : character === separator)) escaped += '\\' + character;
-      else escaped += character;
-    }
-    yield escaped;
+    // Escaping expands each UTF-16 unit to at most six; allow the working
+    // string and its returned slice to coexist until the writer resumes us.
+    const bytes = step.mode === 'plain' ? 0 : (chunk.length * 6 + 2) * 4;
+    try {
+      budget?.allocateMemory(bytes);
+      if (step.mode === 'xml') { yield escapeXml(chunk); continue; }
+      if (step.mode === 'ini') { yield escapeIni(chunk); continue; }
+      if (step.mode === 'plain') { yield chunk; continue; }
+      if (step.mode === 'json') { yield probeJsonString(chunk).slice(1, -1); continue; }
+      if (step.mode === 'csv') { yield chunk.replaceAll('"', '""'); continue; }
+      let escaped = '';
+      for (const character of chunk) {
+        if (character === '\n') escaped += '\\n';
+        else if (character === '\r') escaped += '\\r';
+        else if (character === '\\' || (step.mode === 'flat' ? character === '"' : character === separator)) escaped += '\\' + character;
+        else escaped += character;
+      }
+      yield escaped;
+    } finally { budget?.releaseMemory(bytes); }
   }
   if (quoted || csvQuoted) yield '"';
 }

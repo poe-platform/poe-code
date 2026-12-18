@@ -463,7 +463,7 @@ export async function* formatFfprobeSourceChunks(probe: ProbeSourceRows, opts: F
     budget?.checkCpu();
     if (typeof step === "string") { yield step; continue; }
     if ("tags" in step) { await validateTags(step.tags); continue; }
-    if ("text" in step) { yield* formatProbeText(step, signal); continue; }
+    if ("text" in step) { yield* formatProbeText(step, signal, budget); continue; }
     const iterator = Symbol.asyncIterator in step.rows ? step.rows[Symbol.asyncIterator]() : step.rows[Symbol.iterator]();
     let index = 0, ended = false, failed = false;
     try {
@@ -478,7 +478,7 @@ export async function* formatFfprobeSourceChunks(probe: ProbeSourceRows, opts: F
           budget?.checkCpu();
           if (typeof part === "string") yield part;
           else if ("tags" in part) await validateTags(part.tags);
-          else yield* formatProbeText(part, signal);
+          else yield* formatProbeText(part, signal, budget);
         }
         if (index % 256 === 0) await yieldTurn(signal);
       }
@@ -1394,7 +1394,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
 
         parsed = parseProbeArguments(args);
         if (parsed.showSections) {
-          await writeProbeOutput(context, formatProbeSections(), checkOutput, async () => { publishing = true; }, parsed.outputTarget);
+          await writeProbeOutput(context, formatProbeSections(), checkOutput, async () => { publishing = true; }, parsed.outputTarget, budget);
           options.onMetrics?.(budget.getStats());
           return { exitCode: 0 };
         }
@@ -1403,7 +1403,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         const validation = new StringValidation(printFormat, budget);
         if (!inputTarget) {
           await writeProbeOutput(context, formatFfprobeSourceChunks({ streams: [], chapters: [] }, parsed, undefined, context.signal, validation, budget),
-            checkOutput, async () => { publishing = true; }, parsed.outputTarget);
+            checkOutput, async () => { publishing = true; }, parsed.outputTarget, budget);
           options.onMetrics?.(budget.getStats());
           return { exitCode: 0 };
         }
@@ -1568,7 +1568,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         await writeProbeOutput(context, formatted, checkOutput, async () => {
           await closeInputs();
           publishing = true;
-        }, parsed.outputTarget);
+        }, parsed.outputTarget, budget);
         options.onMetrics?.(budget.getStats());
         if (validation.failed && log.level >= 16) await writeBytes(context.stderr, encodeUtf8(`${log.showLevel ? "[error] " : ""}ffprobe: Invalid UTF-8 sequence found in metadata string\n`), context.signal);
         return { exitCode: validation.failed ? 1 : 0 };
@@ -1584,7 +1584,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
                 : { code: -1094995529, string: "Invalid data found when processing input" }
             }, { ...parsed, showFormat: false, showStreams: false, showPackets: false, showFrames: false,
               showChapters: false, showPrograms: false, showEntries: undefined }, undefined, context.signal),
-            checkOutput, undefined, parsed.outputTarget);
+            checkOutput, undefined, parsed.outputTarget, budget);
           } catch (outputError) {
             rethrowRuntimeError(context, outputError);
             failure = outputError;

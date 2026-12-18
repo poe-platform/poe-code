@@ -33,3 +33,20 @@ it("cleans staged fragments when record enumeration fails before publication", a
   await expect(writeProbeOutput(context, parts(), () => {})).rejects.toBe(reason);
   expect(writes).toBe(0); expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+it("admits encoding before allocation while retaining the source charge", async () => {
+  const { MediaBudgetTracker } = await import("@poe-code/mp4-ast");
+  const budget = new MediaBudgetTracker({ maxMemoryBytes: 20 });
+  let writes = 0, retired = false;
+  const context: CommandContext = { command: "ffprobe", args: [], cwd: "/", env: {},
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
+    stdin: { async *[Symbol.asyncIterator]() {} }, stderr: { async write() {} }, stdout: { async write() { writes++; } } };
+  async function* parts() {
+    try { budget.allocateMemory(16); yield "abcdefgh"; }
+    finally { retired = true; budget.releaseMemory(16); }
+  }
+  await expect(writeProbeOutput(context, parts(), () => {}, undefined, undefined, budget)).rejects.toThrow("maxMemoryBytes");
+  expect(writes).toBe(0); expect(retired).toBe(true);
+  expect(budget.getStats().currentMemoryBytes).toBe(0);
+  expect(await readFuseDirectory(context.fs, "/")).toEqual([]);
+});

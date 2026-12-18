@@ -270,3 +270,33 @@ it("serializes deletion holes exactly like a document containing only surviving 
   } finally { await store.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
+
+it("accepts one-shot serialized bodies with measured lengths and stream snapshots", async () => {
+  const fs = createMemoryFuseFileSystem(), store = new PdfMutableObjectStore({ fs, directory: "/" });
+  let reads = 0;
+  try {
+    await store.setSerializedValue({ objectNumber: 1, generationNumber: 0,
+      body: { chunks: (async function* () { reads++; yield new TextEncoder().encode("<< /Length 3 >>"); })() },
+      stream: { length: 3, chunks: [Uint8Array.of(1, 2, 3)] } });
+    expect(reads).toBe(1);
+    const object = (await store.get(1))!;
+    expect(object.value).toMatchObject({ kind: "dict" });
+    const bytes = []; for await (const chunk of object.stream!.chunks) bytes.push(...chunk);
+    expect(bytes).toEqual([1, 2, 3]);
+    await expect(store.setSerializedValue({ objectNumber: 1, generationNumber: 0,
+      body: { chunks: (async function* () { yield Uint8Array.of(49); throw new Error("broken input"); })() } })).rejects.toThrow("broken input");
+    expect((await store.get(1))!.stream?.length).toBe(3);
+  } finally { await store.close(); }
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
+});
+
+it("bounds unknown serialized body sizes before storing oversized chunks", async () => {
+  const fs = createMemoryFuseFileSystem(), store = new PdfMutableObjectStore({ fs, directory: "/" }, { maxStagingBytes: 8192 });
+  let closed = false;
+  try {
+    await expect(store.setSerializedValue({ objectNumber: 1, generationNumber: 0,
+      body: { chunks: (async function* () { try { yield new Uint8Array(8192); } finally { closed = true; } })() } })).rejects.toThrow("backing byte limit");
+    expect(closed).toBe(true); expect(await store.get(1)).toBeUndefined();
+  } finally { await store.close(); }
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
+});

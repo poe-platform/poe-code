@@ -117,14 +117,17 @@ export class QpdfJsonDocument {
       scratch = new PagedStorage(context);
     let values: QpdfJsonValues | undefined,
       failed = false,
-      work = 0;
+      work = 0, sinceYield = 0, yieldedAt = performance.now();
     const cooperate = async (units = 1) => {
       this.signal.throwIfAborted();
       work += units;
       if (work >= 4096) {
-        work = 0;
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        this.signal.throwIfAborted();
+        sinceYield += work; work = 0;
+        if (sinceYield >= 65536 || performance.now() - yieldedAt >= 8) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          this.signal.throwIfAborted();
+          sinceYield = 0; yieldedAt = performance.now();
+        }
       }
     };
     const tree = new BackedJson(tape, cooperate);
@@ -287,12 +290,9 @@ export class QpdfJsonDocument {
                 raw = existing;
               }
               const dictionary = (await isNull(dict)) ? undefined : dict;
-              let length = 0;
-              for await (const bytes of values.streamDictionary(dictionary, raw.length))
-                length += bytes.length;
               await this.store.setSerializedValue({
                 ...ref,
-                body: { length, chunks: values.streamDictionary(dictionary, raw.length) },
+                body: { chunks: values.streamDictionary(dictionary, raw.length) },
                 stream: raw
               });
               await this.remember(ref.objectNumber);
@@ -311,11 +311,9 @@ export class QpdfJsonDocument {
               await this.positions.set(BigInt(ref.objectNumber), 0n);
               await this.catalogs.set(BigInt(ref.objectNumber), 0n);
             } else {
-              let length = 0;
-              for await (const bytes of values.chunks(value)) length += bytes.length;
               await this.store.setSerializedValue({
                 ...ref,
-                body: { length, chunks: values.chunks(value) }
+                body: { chunks: values.chunks(value) }
               });
               await this.remember(ref.objectNumber);
               const type = await values.property(value, "Type");

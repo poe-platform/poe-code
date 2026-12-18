@@ -12,17 +12,39 @@ export class QpdfJsonValues {
   private readonly first: IntegerTable;
   private readonly next: IntegerTable;
   private closed = false;
+  private textPosition = 0;
+  private textValue: string | undefined;
+  private readonly releaseText: (() => void) | undefined;
   private work = 0;
+  private sinceYield = 0;
+  private yieldedAt = performance.now();
   constructor(private readonly tree: BackedJson, private readonly sourceOrder: Awaited<ReturnType<typeof indexJsonObjects>>, storage: PdfIndexStorage, private readonly signal: AbortSignal) {
+    this.releaseText = storage.memoryBudget?.reserve(8192);
     this.scratch = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
     this.first = new IntegerTable(this.scratch); this.next = new IntegerTable(this.scratch);
   }
   private async cooperate(units = 1): Promise<void> {
     this.signal.throwIfAborted(); if (this.closed) throw new Error("QPDF JSON view is closed");
     this.work += units;
-    if (this.work >= 4096) { this.work = 0; await new Promise<void>(resolve => setTimeout(resolve, 0)); this.signal.throwIfAborted(); }
+    if (this.work >= 4096) {
+      this.sinceYield += this.work; this.work = 0;
+      if (this.sinceYield >= 65536 || performance.now() - this.yieldedAt >= 8) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0)); this.signal.throwIfAborted();
+        this.sinceYield = 0; this.yieldedAt = performance.now();
+      }
+    }
   }
   private async *text(position: number, skip = 0): AsyncGenerator<string> {
+    if (this.textPosition !== position) {
+      this.textValue = undefined;
+      this.textValue = await this.tree.smallText(position, 4096);
+      this.textPosition = position;
+    }
+    if (this.textValue !== undefined) {
+      await this.cooperate(this.textValue.length);
+      if (skip < this.textValue.length) yield this.textValue.slice(skip);
+      return;
+    }
     for await (const text of this.tree.scalarChunks(position)) {
       await this.cooperate(text.length);
       const count = Math.min(skip, text.length); skip -= count;
@@ -264,5 +286,5 @@ export class QpdfJsonValues {
       else { yield encoder.encode(parent.kind === "array" ? "]" : ">>"); position = header.parent; closing = true; }
     }
   }
-  async close(): Promise<void> { this.closed = true; await this.scratch.close(); }
+  async close(): Promise<void> { this.closed = true; this.textValue = undefined; this.releaseText?.(); await this.scratch.close(); }
 }

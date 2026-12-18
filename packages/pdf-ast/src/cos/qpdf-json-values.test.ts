@@ -1,5 +1,5 @@
 import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { BackedJson, indexJsonObjects, parseBackedJson } from "@poe-code/json-ast";
@@ -185,4 +185,34 @@ it("does not index unrelated inspection dictionaries when converting a selected 
     await values?.close(); await tape.close(); await scratch.close();
   }
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
+});
+
+it("does not schedule a timer for each few kilobytes of cached JSON text", async () => {
+  await fixture(JSON.stringify("u:" + "x".repeat(4096)), async (values, root) => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    const timer = vi.spyOn(globalThis, "setTimeout");
+    try {
+      expect(await collect(values.chunks(root))).toEqual(serializeCosNodeBytes(cosString("x".repeat(4096))));
+      expect(timer).not.toHaveBeenCalled();
+    } finally { timer.mockRestore(); clock.mockRestore(); }
+  });
+});
+
+it.each([true, false])("yields JSON text conversion to timer cancellation (clock advances=%s)", async advances => {
+  const controller = new AbortController(), reason = new Error("cancel JSON conversion");
+  await fixture(JSON.stringify("u:" + "x".repeat(100000)), async (values, root) => {
+    let time = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => advances ? time += 10 : 0);
+    const timer = setTimeout(() => controller.abort(reason), 0);
+    try { await expect(collect(values.chunks(root))).rejects.toBe(reason); }
+    finally { clearTimeout(timer); clock.mockRestore(); }
+  }, controller.signal);
+});
+
+it("reads a short scalar once while classifying and serializing it", async () => {
+  await fixture('"ordinary text"', async (values, root, tree) => {
+    const read = vi.spyOn(tree, "scalarChunks");
+    expect(await collect(values.chunks(root))).toEqual(serializeCosNodeBytes(cosString("ordinary text")));
+    expect(read).toHaveBeenCalledTimes(1);
+  });
 });

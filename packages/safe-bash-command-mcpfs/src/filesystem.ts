@@ -2,6 +2,7 @@ import { FsError, BytePath, type FuseFileSystem, type FuseInode, type FuseFileHa
 import { accessRemoteMcpResources, callRemoteMcpTool, compileToolArguments, preflightRemoteMcpServers, snapshotRemoteMcpServer } from "safe-bash-command-mcp";
 import { parseDocument } from "yaml";
 import { discover, catalogBytes, type CatalogKind, type FileData, type McpFileSystemOptions, type McpFsServer, type McpfsLimits, type ResourceReadResult } from "./catalog.js";
+import { resourceBytes } from "./resource-bytes.js";
 import { templatePaths, templateMatches, templateUri, type TemplatePath } from "./templates.js";
 import { bounded, component, decoder, digest, encoder } from "./paths.js";
 
@@ -332,23 +333,29 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
     if (additions.size) directorySnapshots.delete(node);
   };
 
-  const readContent = async (node: Node, signal: AbortSignal): Promise<Pick<Handle, "bytes" | "modified" | "revision">> => {
-    if (node.script) return { bytes: node.script, modified: node.modified, revision: node.revision! };
+  const readContent = async (node: Node, signal: AbortSignal, reserve: (size: number) => void): Promise<Pick<Handle, "bytes" | "modified" | "revision">> => {
+    if (node.script) { reserve(node.script.length); return { bytes: node.script, modified: node.modified, revision: node.revision! }; }
     const data = node.data!;
     const cached = cache.get(data);
-    if (cached && cached.expires > Date.now()) { cache.delete(data); cache.set(data, cached); return cached; }
+    if (cached && cached.expires > Date.now()) { reserve(cached.bytes.length); cache.delete(data); cache.set(data, cached); return cached; }
     if (cached) { cache.delete(data); cacheUsed -= cached.bytes.length; }
+    const admit = (size: number) => {
+      if (size > limits.maxResourceBytes) fail("EFBIG", "MCP resource byte limit exceeded");
+      reserve(size);
+    };
+    // A digest-backed manifest fixes the size; ordinary resource metadata can be stale.
+    if (data.digest && data.size !== undefined) admit(data.size);
     const epoch = epochs.get(data.server) ?? 0;
     let result: ResourceReadResult;
     try { result = await remote(() => accessRemoteMcpResources(data.server, { operation: "read", uri: data.uri! }, network(signal))) as ResourceReadResult; }
     catch (cause) { signal.throwIfAborted(); if (cause instanceof FsError) throw cause; throw new FsError("EIO", { message: "MCP resource read failed", cause }); }
     signal.throwIfAborted();
+    admit(resourceBytes(result.contents, admit));
     let bytes: Uint8Array;
     if (result.contents.length === 1) {
       const content = result.contents[0];
       bytes = "text" in content ? encoder.encode(content.text) : Uint8Array.from(atob(content.blob), char => char.charCodeAt(0));
     } else bytes = json(result.contents);
-    if (bytes.length > limits.maxResourceBytes) fail("EFBIG", "MCP resource byte limit exceeded");
     if (data.digest && (bytes.length !== data.size || `sha256:${digest(bytes)}` !== data.digest)) fail("EIO", "MCP skill content does not match its manifest");
     if (data.frontmatter) {
       try {
@@ -429,11 +436,19 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
       if (controls?.synchronization) fail("ENOTSUP");
       if (node.children) fail("EISDIR");
       if (handles.size + directories.size >= limits.maxOpenFiles) fail("EMFILE");
-      const { bytes, modified, revision } = await readContent(node, signal); signal.throwIfAborted();
-      if (handles.size + directories.size >= limits.maxOpenFiles) fail("EMFILE");
-      if (openUsed + bytes.length > limits.maxOpenBytes) fail("ENOSPC", "MCP open snapshot byte limit exceeded");
-      const fh = Object.freeze({}) as FuseFileHandle; node.opens++; openUsed += bytes.length;
-      handles.set(fh, { node, bytes, modified, revision, pending: new Set(), closed: false }); return fh;
+      let reserved = 0;
+      const reserve = (size: number) => {
+        if (openUsed - reserved + size > limits.maxOpenBytes) fail("ENOSPC", "MCP open snapshot byte limit exceeded");
+        openUsed += size - reserved; reserved = size;
+      };
+      try {
+        const { bytes, modified, revision } = await readContent(node, signal, reserve); signal.throwIfAborted();
+        if (handles.size + directories.size >= limits.maxOpenFiles) fail("EMFILE");
+        const fh = Object.freeze({}) as FuseFileHandle; node.opens++;
+        handles.set(fh, { node, bytes, modified, revision, pending: new Set(), closed: false });
+        reserved = 0; // The handle owns the reservation until release.
+        return fh;
+      } finally { openUsed -= reserved; }
     }),
     fileInfo: (ino, fh, controls) => run(controls, () => { handle(ino, fh); return { seekable: true, wholeFile: true }; }),
     seekEnd: (ino, fh, controls) => run(controls, () => BigInt(handle(ino, fh).bytes.length)),

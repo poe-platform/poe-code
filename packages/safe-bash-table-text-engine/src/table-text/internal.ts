@@ -67,7 +67,7 @@ export function command(name: string, limits: TableTextLimits, handler: (context
       if (budget?.hasPendingOutput()) await budget.flushOutput();
       await diagnostic(context, error);
       return { exitCode: 1 };
-    }
+    } finally { budget?.dispose(); }
   } };
 }
 
@@ -92,8 +92,45 @@ export class Budget {
   steps = 0;
   executionFailure: { readonly reason: unknown } | undefined;
   constructor(readonly context: CommandContext, readonly limits: TableTextLimits, outputChunkBytes = 16384) {
-    this.outBuf = new Uint8Array(outputChunkBytes);
     this.check(getCommandArguments(context).values.reduce((size, value) => size + shellValueByteLength(value), 0), limits.maxArgumentBytes, "argument");
+    this.outBuf = this.allocate(outputChunkBytes);
+  }
+  private readonly storage = new Map<ArrayBufferLike, { references: number; release: () => void }>();
+  allocate(size: number): Uint8Array {
+    const release = this.context.memoryBudget?.reserve(size);
+    try {
+      const bytes = new Uint8Array(size);
+      if (release) this.storage.set(bytes.buffer, { references: 1, release });
+      return bytes;
+    } catch (error) { release?.(); throw error; }
+  }
+  copy(parts: readonly Uint8Array[], size: number): Uint8Array {
+    const bytes = this.allocate(size);
+    try {
+      let offset = 0;
+      for (const part of parts) { bytes.set(part, offset); offset += part.length; }
+      return bytes;
+    } catch (error) { this.releaseBytes(bytes); throw error; }
+  }
+  /** Retain a row or field sharing engine-owned backing storage. */
+  retainBytes(bytes: Uint8Array): Uint8Array {
+    const storage = this.storage.get(bytes.buffer);
+    if (storage) storage.references++;
+    return bytes;
+  }
+  /** Release one owner after its last use, including any subarrays. */
+  releaseBytes(bytes: Uint8Array): void {
+    const storage = this.storage.get(bytes.buffer);
+    if (storage && --storage.references === 0) {
+      this.storage.delete(bytes.buffer);
+      storage.release();
+    }
+  }
+  dispose(): void {
+    this.outBuf = empty;
+    this.outUsed = 0;
+    for (const storage of this.storage.values()) storage.release();
+    this.storage.clear();
   }
   check(value: number | bigint, maximum: number, label: string): void {
     if (value > maximum) throw new FsError("EFBIG", { message: `table-text ${label} limit exceeded` });
@@ -133,9 +170,10 @@ export class Budget {
     if (this.outUsed === 0) return;
     this.checkExecution();
     this.firstFlushed = true;
-    const slice = this.outBuf.slice(0, this.outUsed);
+    const slice = this.copy([this.outBuf.subarray(0, this.outUsed)], this.outUsed);
     this.outUsed = 0;
-    await writeBytes(this.context.stdout, slice, this.context.signal);
+    try { await writeBytes(this.context.stdout, slice, this.context.signal); }
+    finally { this.releaseBytes(slice); }
   }
   output(parts: readonly Uint8Array[]): void | Promise<void> {
     const step = this.step();
@@ -170,16 +208,9 @@ export class Budget {
     if (!this.firstFlushed) {
       this.firstFlushed = true;
       if (totalLen <= this.outBuf.length) {
-        const combined = new Uint8Array(totalLen);
-        let offset = 0;
-        for (let i = 0; i < parts.length; i++) {
-          const part = parts[i]!;
-          if (part.length) {
-            combined.set(part, offset);
-            offset += part.length;
-          }
-        }
-        await writeBytes(this.context.stdout, combined, this.context.signal);
+        const combined = this.copy(parts, totalLen);
+        try { await writeBytes(this.context.stdout, combined, this.context.signal); }
+        finally { this.releaseBytes(combined); }
         return;
       }
       for (const part of parts) if (part.length) await writeBytes(this.context.stdout, part, this.context.signal);
@@ -220,7 +251,7 @@ export class RecordReader {
           const fragment = this.chunk.subarray(this.offset, end);
           this.budget.check(fragment.length, this.budget.limits.maxRecordBytes, "record");
           this.offset = end + 1;
-          return fragment;
+          return this.budget.retainBytes(fragment);
         }
         return this.nextSlow(step);
       }
@@ -232,46 +263,52 @@ export class RecordReader {
     let parts: Uint8Array[] | undefined;
     let size = 0;
     let skipFirstStep = Boolean(firstStep);
-    while (!this.done) {
-      if (skipFirstStep) {
-        skipFirstStep = false;
-      } else {
-        const step = this.budget.step();
-        if (step) await step;
-      }
-      if (this.offset === this.chunk.length) {
-        if (this.budget.hasPendingOutput()) await this.budget.flushOutput();
-        let result: IteratorResult<Uint8Array>;
-        try { result = await this.iterator.next(); }
-        catch (error) {
-          this.signal.throwIfAborted();
-          if (!this.onReadError) throw error;
-          this.onReadError(error);
-          this.done = true;
-          this.chunk = empty;
-          break;
+    try {
+      while (!this.done) {
+        if (skipFirstStep) {
+          skipFirstStep = false;
+        } else {
+          const step = this.budget.step();
+          if (step) await step;
         }
-        if (result.done) { this.done = true; this.chunk = empty; break; }
-        this.budget.input(result.value.length);
-        this.chunk = Uint8Array.from(result.value);
-        this.offset = 0;
-        if (!this.chunk.length) continue;
+        if (this.offset === this.chunk.length) {
+          if (this.budget.hasPendingOutput()) await this.budget.flushOutput();
+          this.budget.releaseBytes(this.chunk);
+          this.chunk = empty;
+          let result: IteratorResult<Uint8Array>;
+          try { result = await this.iterator.next(); }
+          catch (error) {
+            this.signal.throwIfAborted();
+            if (!this.onReadError) throw error;
+            this.onReadError(error);
+            this.done = true;
+            this.chunk = empty;
+            break;
+          }
+          if (result.done) { this.done = true; this.chunk = empty; break; }
+          this.budget.input(result.value.length);
+          this.chunk = this.budget.copy([result.value], result.value.length);
+          this.offset = 0;
+          if (!this.chunk.length) continue;
+        }
+        const end = this.chunk.indexOf(this.separator, this.offset);
+        const stop = end < 0 ? this.chunk.length : end;
+        const fragment = this.chunk.subarray(this.offset, stop);
+        size += fragment.length;
+        this.budget.check(size, this.budget.limits.maxRecordBytes, "record");
+        this.offset = stop + (end < 0 ? 0 : 1);
+        if (end >= 0) {
+          if (!parts) return this.budget.retainBytes(fragment);
+          if (fragment.length) parts.push(this.budget.retainBytes(fragment));
+          return this.budget.copy(parts, size);
+        }
+        if (fragment.length) (parts ??= []).push(this.budget.retainBytes(fragment));
       }
-      const end = this.chunk.indexOf(this.separator, this.offset);
-      const stop = end < 0 ? this.chunk.length : end;
-      const fragment = this.chunk.subarray(this.offset, stop);
-      size += fragment.length;
-      this.budget.check(size, this.budget.limits.maxRecordBytes, "record");
-      this.offset = stop + (end < 0 ? 0 : 1);
-      if (end >= 0) {
-        if (!parts) return fragment;
-        if (fragment.length) parts.push(fragment);
-        return concatBytes(parts, size);
-      }
-      if (fragment.length) (parts ??= []).push(fragment);
+      if (!size || !parts) return undefined;
+      return parts.length === 1 ? this.budget.retainBytes(parts[0]!) : this.budget.copy(parts, size);
+    } finally {
+      for (const part of parts ?? []) this.budget.releaseBytes(part);
     }
-    if (!size || !parts) return undefined;
-    return parts.length === 1 ? parts[0]! : concatBytes(parts, size);
   }
   async closeOperand(name: string): Promise<void> {
     this.budget.context.signal.throwIfAborted();
@@ -281,7 +318,8 @@ export class RecordReader {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    await this.iterator.return(undefined);
+    try { await this.iterator.return(undefined); }
+    finally { this.budget.releaseBytes(this.chunk); this.chunk = empty; }
   }
 }
 

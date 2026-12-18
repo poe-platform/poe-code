@@ -18,7 +18,25 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
     a0 = 1,
     a1: number,
     a2 = 0;
-  if (poles === 1) {
+  if (effect === "band") {
+    const width = args[index++] ?? `${hz / 2}h`;
+    const suffix = width.slice(-1);
+    const unit = ["h", "k", "q", "o"].includes(suffix) ? suffix : "h";
+    const amount = numeric(unit === suffix ? width.slice(0, -1) : width, "filter width");
+    const bandwidth = unit === "q" ? hz / amount : unit === "o"
+      ? hz * (2 ** amount - 1) * 2 ** (-amount / 2)
+      : amount * (unit === "k" ? 1000 : 1);
+    if (amount <= 0 || !Number.isFinite(bandwidth) || bandwidth <= 0)
+      throw new Error("Invalid filter width");
+    // SoX band.h: Copyright 1991 Lance Norskog And Sundry Contributors.
+    // Freely redistributable and usable for any purpose; retain this notice.
+    // The authors are not responsible for the consequences of using this software.
+    a2 = Math.exp(-2 * Math.PI * bandwidth / pcm.sampleRate);
+    a1 = -4 * a2 / (1 + a2) * Math.cos(omega);
+    b0 = Math.sqrt(1 - a1 * a1 / (4 * a2)) * (1 - a2);
+    b1 = 0;
+    if (!Number.isFinite(b0)) throw new Error("Invalid filter width");
+  } else if (poles === 1) {
     a1 = -Math.exp(-omega);
     b0 = effect === "lowpass" ? 1 + a1 : (1 - a1) / 2;
     b1 = effect === "lowpass" ? 0 : -b0;

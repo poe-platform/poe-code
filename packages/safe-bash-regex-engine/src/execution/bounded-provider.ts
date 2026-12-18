@@ -7,6 +7,8 @@ import { EreLedger } from "../ere/limits.js";
 import { compileEre } from "../ere/syntax.js";
 import { canFastSyncEreProgram, prepareUtf8EreSubject, tryMatchEreAsciiRangeSync, warmEreProgram } from "../ere/matcher.js";
 import { validateUtf8 } from "../utf8.js";
+import { Pattern } from "../text/regex.js";
+import { byteTextPosition } from "../text/byte-text.js";
 import { executeBoundedGlobs } from "./bounded-glob.js";
 import type { EreFragment, EreProgram } from "../ere/types.js";
 import type { BoundedRegexProvider, RegexWorker, RegexWorkerRequest } from "./provider.js";
@@ -751,7 +753,7 @@ function tryExecuteEreSync(input: OwnedRequest, signal: AbortSignal, fold: boole
   const maxMatches = input.limits.maxTotalMatches === Infinity && input.limits.maxResultBytes === Infinity
     ? 0x3fffffff
     : Math.min(input.limits.maxTotalMatches, Math.floor(input.limits.maxResultBytes / 16));
-  const leftmostFirst = selected.kind === "rg";
+  const leftmostFirst = false;
   const word = selected.word;
   for (let r = 0; r < rows.length; r++) {
     if (ledger.workAllowanceUntilCheckpoint(signal) < 256) {
@@ -1143,6 +1145,91 @@ async function insensitiveAsync(selected: Extract<SelectionDescriptor, { kind: "
   return true;
 }
 
+async function executeRg(input: OwnedRequest, selected: SearchDescriptor, fold: boolean, signal: AbortSignal): Promise<Reply> {
+  const { ledger, rows, limits } = input;
+  let captureSlots = 2;
+  // Conservatively account for each VM step's state and capture storage, including
+  // compilation, against the same cumulative ledger as admission and results.
+  const budget = {
+    step(count = 1): void {
+      ledger.charge("work", count, signal);
+      ledger.charge("states", count, signal);
+      ledger.charge("allocationUnits", count * (16 + captureSlots), signal);
+    },
+    checkpoint(): void | Promise<void> { return ledger.checkpoint(signal); },
+    get maxBufferBytes(): number { return ledger.limits.allocationUnits - ledger.usage.allocationUnits; },
+  };
+  const programs: Pattern[] = [];
+  for (const source of selected.patterns) {
+    // Retain UTF-8, NUL, multiline and aggregate pattern-byte admission.
+    await literalBytes(source, selected, ledger, signal);
+    if (ledger.usage.patternBytes > limits.maxPatternBytes) fail("limit", "aggregate pattern byte limit exceeded");
+    budget.step(source.length);
+    await budget.checkpoint();
+    const pattern = selected.whole ? `\\A(?:${source})\\z` : source;
+    const program = new Pattern(pattern, true, fold, "rust-regex", "", {
+      maxPatternInstructions: Math.max(1, Math.min(
+        limits.maxWork - ledger.usage.work,
+        limits.maxStates - ledger.usage.states,
+        Math.floor(budget.maxBufferBytes / 18),
+      )),
+    });
+    captureSlots = (program.groupCount + 1) * 2;
+    await program.prepare(budget);
+    programs.push(program);
+  }
+  const results: Float64Array[] = [];
+  const usage: MatchUsage = { count: 0 };
+  for (const row of rows) {
+    await validateUtf8(row.bytes, ledger, signal);
+    if (selected.word && row.bytes.some(byte => byte >= 128)) fail("unsupported", "rg word matching supports ASCII subjects only");
+    ledger.charge("allocationUnits", (row.bytes.length + 1) * 6 + programs.length * 2 + 3, signal);
+    const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(row.bytes);
+    const offsets = new Uint32Array(text.length + 1);
+    let byte = 0;
+    for (let index = 0; index < text.length;) {
+      ledger.charge("work", 1, signal);
+      const pending = ledger.checkpoint(signal);
+      if (pending) await pending;
+      const code = text.codePointAt(index)!;
+      offsets[index++] = byte;
+      if (code > 65535) offsets[index++] = byte;
+      byte += code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
+    }
+    offsets[text.length] = byte;
+    const decoded = { text, offsets };
+    const finders = programs.map(program => async (from: number): Promise<Span | undefined> => {
+      captureSlots = (program.groupCount + 1) * 2;
+      for (let cursor = byteTextPosition(decoded, from); cursor <= text.length;) {
+        const match = await program.find(text, budget, cursor);
+        if (!match) return undefined;
+        const start = offsets[match.start]!, end = offsets[match.end]!;
+        if (!selected.word || (start === 0 || !isAsciiWord(row.bytes[start - 1]!))
+          && (end === row.bytes.length || !isAsciiWord(row.bytes[end]!))) return { start, end };
+        cursor = match.start + (text.codePointAt(match.start)! > 65535 ? 2 : 1);
+      }
+      return undefined;
+    });
+    if (row.all) {
+      results.push(await enumerate(input, row, finders, usage, signal));
+      continue;
+    }
+    let span: Span | undefined;
+    for (const find of finders) {
+      const candidate = await find(0);
+      if (candidate && (!span || candidate.start < span.start)) span = candidate;
+    }
+    signal.throwIfAborted();
+    if (span) {
+      if (usage.count >= limits.maxTotalMatches || usage.count >= Math.floor(limits.maxResultBytes / 16)) fail("limit", "total match or result byte limit exceeded");
+      ledger.charge("allocationUnits", 2, signal);
+      usage.count++;
+    }
+    results.push(span ? new Float64Array([span.start, span.end]) : emptyFloat64);
+  }
+  return { id: input.id, results };
+}
+
 async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCache): Promise<Reply> {
   const { descriptor: selected, rows, ledger } = input;
   const foldOrPromise = insensitive(selected, ledger, signal);
@@ -1162,17 +1249,15 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
   }
   const unicode = selected.kind === "grep" && selected.unicode === true;
   if (literal && (!unicode || !fold && !selected.word)) return executeLiteral(input, signal, fold, cache);
+  if (selected.kind === "rg") return executeRg(input, selected, fold, signal);
   const ereKey = ereCacheKeyFor(selected, fold);
   const snapBeforeEre = ledger.usage;
   const programs: EreProgram[] = [];
   for (const source of selected.patterns) {
     // Grep descriptors carry byte strings; ERE syntax consumes Unicode scalars.
-    const pattern = selected.kind === "grep"
-      ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(await literalBytes(source, selected, ledger, signal))
-      : source;
-    if (selected.kind === "rg" && !selected.nullData && pattern.includes("\n")) fail("unsupported", "rg multiline matching is unsupported");
+    const pattern = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await literalBytes(source, selected, ledger, signal));
     ledger.charge("allocationUnits", (selected.whole ? 3 : 1) * 3 + 2, signal);
-    const fragments: EreFragment[] = selected.fixed ? [{ text: pattern, literal: true }] : selected.kind === "grep" && !selected.extended
+    const fragments: EreFragment[] = selected.fixed ? [{ text: pattern, literal: true }] : !selected.extended
       ? await breFragments(pattern, ledger, signal)
       : [{ text: pattern, literal: false }];
     if (selected.whole) {
@@ -1195,7 +1280,6 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
   ledger.charge("allocationUnits", 3, signal);
   const results: Float64Array[] = [];
   const usage: MatchUsage = { count: 0 };
-  const leftmostFirst = selected.kind === "rg";
   for (const row of rows) {
     if (!row.all && canFastSync) {
       const rWithRange = row as Row & { chunk?: Uint8Array; start?: number; searchEnd?: number };
@@ -1219,11 +1303,11 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
         let fastOk = true;
         let fastSpan: { readonly start: number; readonly end: number } | undefined;
         for (let p = 0; p < programs.length; p++) {
-          const candidate = tryMatchEreAsciiRangeSync(programs[p]!, buf, rStart, rEnd, ledger, signal, leftmostFirst, selected.word, true);
+          const candidate = tryMatchEreAsciiRangeSync(programs[p]!, buf, rStart, rEnd, ledger, signal, false, selected.word, true);
           if (candidate === null) { fastOk = false; break; }
           if (!candidate) continue;
-          if (selected.kind === "grep") { fastSpan = candidate; break; }
-          if (!fastSpan || candidate.start < fastSpan.start) fastSpan = candidate;
+          fastSpan = candidate;
+          break;
         }
         if (fastOk) {
           const pending = ledger.checkpoint(signal);
@@ -1237,8 +1321,7 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
         }
       }
     }
-    if (selected.kind === "rg" && selected.word && row.bytes.some(byte => byte >= 128)) fail("unsupported", "rg word matching supports ASCII subjects only");
-    const subject = await prepareUtf8EreSubject(row.bytes, ledger, signal, selected.kind === "rg", selected.word, unicode || programs.some(program => !program.ascii), selected.kind === "grep");
+    const subject = await prepareUtf8EreSubject(row.bytes, ledger, signal, false, selected.word, unicode || programs.some(program => !program.ascii), true);
     if (row.all) {
       ledger.charge("allocationUnits", programs.length + 1, signal);
       const finders: ((from: number) => Promise<Span | undefined>)[] = [];
@@ -1250,9 +1333,8 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
     for (const program of programs) {
       const candidate = await subject(program)(0);
       if (!candidate) continue;
-      if (selected.kind === "grep") { span = candidate; break; }
-      // Rg selects the first occurrence, breaking ties by pattern order.
-      if (!span || candidate.start < span.start) span = candidate;
+      span = candidate;
+      break;
     }
     signal.throwIfAborted();
     if (span) {
@@ -1269,8 +1351,8 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
       key: ereKey,
       kind: selected.kind,
       fold,
-      nullData: selected.kind === "rg" && selected.nullData,
-      bre: selected.kind === "grep" && !selected.extended,
+      nullData: false,
+      bre: !selected.extended,
       whole: selected.whole,
       pattern0: selected.patterns[0]!,
       programs,

@@ -111,6 +111,7 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
     let result = "";
     let size = 0;
     let offset = 0;
+    let replaced = false;
     const appendPiece = (piece: string): void => {
       size += byteLength(piece);
       if (size > limits.maxBufferBytes) throw new CurlError(2, "Variable expansion exceeds host buffer limit");
@@ -119,6 +120,12 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
     while (offset < value.length) {
       const start = value.indexOf("{{", offset);
       if (start < 0) { appendPiece(value.slice(offset)); break; }
+      if (start > offset && value[start - 1] === "\\") {
+        appendPiece(value.slice(offset, start - 1));
+        appendPiece("{{");
+        offset = start + 2;
+        continue;
+      }
       appendPiece(value.slice(offset, start));
       const end = value.indexOf("}}", start + 2);
       if (end < 0) { appendPiece(value.slice(start)); break; }
@@ -159,9 +166,11 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
       catch { throw new CurlError(2, "Binary variable requires url or b64 expansion"); }
       if (replacement.includes("\0")) throw new CurlError(2, "Variable expansion contains NUL");
       appendPiece(replacement);
+      replaced = true;
       offset = end + 2;
     }
-    return result;
+    // curl retains the original operand when no variable was replaced.
+    return replaced ? result : value;
   };
   const define = async (value: string): Promise<void> => {
     const fromEnv = value.startsWith("%");

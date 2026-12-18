@@ -1,5 +1,5 @@
 import { createCommandArguments, type CommandArguments } from "safe-bash-contracts/command";
-import { parseArguments } from "./arguments.js";
+import { parseArguments, type EchoMessage } from "./arguments.js";
 import type { TagAssignment } from "./png.js";
 import { metadataTagName } from "./registry.js";
 import { Resources, type EngineOptions } from "./resources.js";
@@ -7,6 +7,8 @@ import { Resources, type EngineOptions } from "./resources.js";
 /** Typed options for the currently admitted CLI profile, not the full native catalog. */
 export interface ExiftoolInvocationOptions {
   readonly files: readonly string[];
+  /** Ordered literal messages: 1/2 before processing, 3/4 after; odd stdout, even stderr. */
+  readonly echo?: readonly EchoMessage[];
   /** PNG extraction stops at IDAT; ignored when writing (-fast2). */
   readonly fast?: 2;
   /** List admitted file extensions without opening operands (-listf). */
@@ -53,7 +55,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -89,6 +91,10 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   if (options.fast !== undefined) {
     if (options.fast !== 2) throw new TypeError("Unsupported ExifTool fast level");
     append("-fast2");
+  }
+  for (const message of options.echo ?? []) {
+    if (message.number !== 1 && message.number !== 2 && message.number !== 3 && message.number !== 4) throw new TypeError("Unsupported ExifTool echo number");
+    append("-echo", String(message.number)); append(message.text);
   }
   if (options.quiet !== undefined) {
     if (options.quiet !== 0 && options.quiet !== 1 && options.quiet !== 2) throw new TypeError("Unsupported ExifTool quiet level");

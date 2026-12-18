@@ -10,7 +10,7 @@ import { readBytes, writeBytes, withInputByteBudget } from "safe-bash-contracts/
 import { createOutputOperation, type OutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import { shellValueByteLength } from "safe-bash-contracts/value";
-import { parseArguments, type Invocation } from "./arguments.js";
+import { parseArguments, type EchoMessage, type Invocation } from "./arguments.js";
 import { inspectPng, editPng, type MetadataTag } from "./png.js";
 import { inspectXmpFile, editXmp, xmpWriteTags } from "./xmp.js";
 import { inspectTiff, editTiff, tiffWriteTags } from "./tiff.js";
@@ -238,7 +238,29 @@ Limits:
           await output(exiftoolRegistry.source.version + "\n");
           return { exitCode: 0 };
         }
+        const messages: EchoMessage[] = [];
+        const echo = async (status?: number): Promise<void> => {
+          for (const message of messages) {
+            if ((message.number <= 2) !== (status === undefined)) continue;
+            resources.admit("work", message.text.length * 2 + 1);
+            resources.admit("retained", message.text.length * 4 + 2);
+            // Echo is literal argv text, independent of metadata escaping/charset.
+            const text = status === undefined ? message.text : message.text.replaceAll("${status}", String(status));
+            const length = text.length + 1;
+            resources.admit("work", length * 2);
+            resources.admit("output", length * 3);
+            resources.admit("retained", length * 5);
+            await writeBytes(message.number === 2 || message.number === 4 ? stderr!.output : stdout!.output,
+              new TextEncoder().encode(text + "\n"), context.signal);
+            context.signal.throwIfAborted();
+          }
+        };
+        const finish = async (exitCode: number) => {
+          await echo(exitCode);
+          return { exitCode };
+        };
         let invocation;
+        let argumentError: string | undefined;
         try {
           const carrier = getCommandArguments(context);
           for (let index = 0; index < carrier.values.length; index++) {
@@ -251,16 +273,20 @@ Limits:
               if (new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) !== context.args[index]) throw new Error("Argv Unicode mismatch");
             } catch { throw new Error("Only qualified UTF-8 argv is currently supported"); }
           }
-          invocation = parseArguments(await expandArgfiles(context.args, context, publication, resources), resources.limits);
+          invocation = parseArguments(await expandArgfiles(context.args, context, publication, resources), resources.limits, messages);
         } catch (error) {
           context.signal.throwIfAborted();
           if (error instanceof ResourceLimitError || (error instanceof Error && error.name === "BudgetExceededError") || (error instanceof FsError && error.code === "EFBIG")) throw error;
-          await output("Error: " + (error instanceof Error ? error.message : String(error)) + "\n", true);
-          return { exitCode: 1 };
+          argumentError = error instanceof Error ? error.message : String(error);
+        }
+        await echo();
+        if (!invocation) {
+          await output("Error: " + argumentError + "\n", true);
+          return await finish(1);
         }
         if (invocation.listFormats) {
           for (const line of listFormats(invocation.long, resources)) await output(line);
-          return { exitCode: 0 };
+          return await finish(0);
         }
         sortFiles(invocation, resources);
         latinOutput = invocation.latin && !invocation.json && !invocation.xml;
@@ -268,7 +294,7 @@ Limits:
         if (invocation.quiet < 2) for (const name of warnings) await output("Warning: Can't convert IFD0:" + name + " (not in PrintConv)\n", true);
         if (warnings.length && !invocation.assignments.length) {
           if (!invocation.quiet) await output("Nothing to do.\n", true);
-          return { exitCode: 1 };
+          return await finish(1);
         }
         const json: string[] = [];
         const xml: string[] = [];
@@ -277,7 +303,7 @@ Limits:
         if (assignment?.operation === "add" && Object.hasOwn(exiftoolRegistry.scalarShiftErrorGroups, assignment.name) && !isNumericShift(assignment.value)) {
           if (invocation.quiet < 2) await output("Warning: Shift value for " + exiftoolRegistry.scalarShiftErrorGroups[assignment.name] + ":" + assignment.name + " is not a number\n", true);
           if (!invocation.quiet) await output("Nothing to do.\n", true);
-          return { exitCode: 1 };
+          return await finish(1);
         }
         const acquire = async (file: string) => {
           const path = file === "-" ? "-" : virtualPath(context.cwd, file, resources);
@@ -480,7 +506,7 @@ Limits:
         if (!invocation.quiet && created) await output(String(created).padStart(5) + " image files created\n", binaryOutput);
         if (!invocation.quiet && copied) await output(String(copied).padStart(5) + " image files copied\n", binaryOutput);
         if (!invocation.quiet && unchanged) await output(String(unchanged).padStart(5) + " image files unchanged\n", binaryOutput);
-        return { exitCode: errors ? 1 : 0 };
+        return await finish(errors ? 1 : 0);
       } catch (error) { failed = true; failure = error; throw error; }
       finally { await cleanup(); const gc = (globalThis as { gc?: () => void }).gc; if (typeof gc === "function") { gc(); gc(); } }
     }),
@@ -512,6 +538,8 @@ export function evalSyncExiftool(
     const syncSignal = new AbortController().signal;
     const resources = new Resources({ signal: syncSignal });
     const invocation = parseArguments([...opArgs], resources.limits);
+    // Echo needs ordered stdout/stderr writes and the final command status.
+    if (invocation.echo.length) return undefined;
     sortFiles(invocation, resources);
     if (invocation.listFormats) {
       let output = "";

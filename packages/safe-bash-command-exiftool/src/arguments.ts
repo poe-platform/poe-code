@@ -1,7 +1,9 @@
 import { exiftoolRegistry, metadataTagName } from "./registry.js";
 import type { TagAssignment } from "./png.js";
 import type { ResourceLimits } from "./resources.js";
+export interface EchoMessage { readonly number: 1 | 2 | 3 | 4; readonly text: string }
 export interface Invocation {
+  readonly echo: EchoMessage[];
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
   fast?: 2;
   quiet: number;
@@ -20,11 +22,11 @@ export interface Invocation {
   groupFamily: 1 | 4 | undefined;
   argFormat: boolean; html: boolean; xml: boolean; tab: boolean; tabular: boolean; template: string | undefined;
 }
-export function parseArguments(args: readonly string[], limits: ResourceLimits): Invocation {
+export function parseArguments(args: readonly string[], limits: ResourceLimits, echo: EchoMessage[] = []): Invocation {
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
-  const result: Invocation = { quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
+  const result: Invocation = { echo, quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
     binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, tagsFromFile: undefined, groupFamily: undefined, argFormat: false, html: false, xml: false, tab: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
@@ -35,6 +37,10 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     const value = (): string => { if (++index >= args.length) throw new Error("Missing argument for " + arg); return args[index]!; };
     if (literal || !arg.startsWith("-") || arg === "-") { result.files.push(arg); continue; }
     if (arg === "--") { literal = true; continue; }
+    if (["-echo", "-echo1", "-echo2", "-echo3", "-echo4"].includes(option)) {
+      echo.push({ number: option === "-echo2" ? 2 : option === "-echo3" ? 3 : option === "-echo4" ? 4 : 1, text: value() });
+      continue;
+    }
     if (option === "-fast2") { result.fast = 2; continue; }
     if (option === "-listf") { result.listFormats = true; continue; }
     if (option === "-q" || option === "-quiet") { result.quiet++; continue; }

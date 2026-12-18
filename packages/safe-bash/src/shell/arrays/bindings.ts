@@ -270,18 +270,20 @@ export class IndexedBinding {
     if (!length) throw new ArrayFailure("bad array subscript");
     const admission = owner.reserve({ payload: length * 5, metadata: 64 + length * 16, work: length + 2 });
     try {
-    const bytes = shellValueBytes(value);
-    if (bytes.length <= 4096) {
-      const p = owner.ledger.checkpoint(signal, bytes.length);
-      if (p) await p;
-      return bytesToHex(bytes);
-    }
-    const parts: string[] = [];
-    for (const byte of bytes) {
-      parts.push(byte.toString(16).padStart(2, "0"));
-      { const p = owner.ledger.checkpoint(signal); if (p) await p; }
-    }
-    return parts.join("");
+      const bytes = shellValueBytes(value);
+      if (bytes.length <= 4096) {
+        const pending = owner.ledger.checkpoint(signal, bytes.length);
+        if (pending) await pending;
+        return bytesToHex(bytes);
+      }
+      const parts: string[] = [];
+      for (let offset = 0; offset < bytes.length; offset += 4096) {
+        const end = Math.min(bytes.length, offset + 4096);
+        const pending = owner.ledger.checkpoint(signal, end - offset);
+        if (pending) await pending;
+        parts.push(bytesToHex(bytes.subarray(offset, end)));
+      }
+      return parts.join("");
     } finally { admission.release(); }
   }
 

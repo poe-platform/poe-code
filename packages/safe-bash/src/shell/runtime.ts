@@ -2575,11 +2575,13 @@ export function arithTreeTouchesArray(tree: ArithmeticProgram["tree"], store: Re
       return false;
   }
 }
-export interface CachedSingleEvalUnit {
+export interface ParsedEvalUnit {
   readonly script: Script;
   readonly unitsCharged: number;
+  readonly next: number;
+  readonly lineIndex?: SourceLineIndex;
 }
-const evalSingleUnitCache = new Map<string, CachedSingleEvalUnit>();
+const evalSingleUnitCache = new Map<string, ParsedEvalUnit>();
 // Parser charges account for syntax allocations; source length alone does not.
 const maxEvalSingleUnitCacheUnits = 131_072;
 let evalSingleUnitCacheUnits = 0;
@@ -2587,7 +2589,7 @@ export function isDefaultShellSyntax(syntax: NonNullable<State["extensions"]>["s
   if (!syntax) return true;
   return ( !syntax.listTerminators?.length && !syntax.specialParameters?.length && !syntax.arrayKeys && !syntax.indexedDeclarations?.length && !syntax.indexedElementOperators);
 }
-export function getOrParseSingleEvalUnit(source: string, unitLocale: boolean, parseBudget: ParseBudget, extglob = false): CachedSingleEvalUnit | undefined {
+export function getOrParseEvalUnit(source: string, unitLocale: boolean, parseBudget: ParseBudget, extglob = false): ParsedEvalUnit {
   const key = (extglob ? "1:" : "0:") + (unitLocale ? "1:" : "0:") + parseBudget.maxSyntaxDepth + ":" + source;
   const existing = evalSingleUnitCache.get(key);
   if (existing !== undefined) {
@@ -2595,16 +2597,14 @@ export function getOrParseSingleEvalUnit(source: string, unitLocale: boolean, pa
     return existing;
   }
   const beforeUnits = parseBudget.admittedUnits;
-  const snap = parseBudget.snapshot();
   const lineIndex = new SourceLineIndex(source, parseBudget);
   const unit = parseShellUnit(source, 0, unitLocale, parseBudget, lineIndex, undefined, false, undefined, undefined, extglob);
-  if (unit.next < source.length || (unit.script.warnings && unit.script.warnings.length > 0)) {
-    parseBudget.restore(snap);
-    return undefined;
-  }
   const unitsCharged = parseBudget.admittedUnits - beforeUnits;
-  const entry: CachedSingleEvalUnit = {
-    script: unit.script, unitsCharged, };
+  if (unit.next < source.length || (unit.script.warnings && unit.script.warnings.length > 0)) {
+    return { ...unit, unitsCharged, lineIndex };
+  }
+  const entry: ParsedEvalUnit = {
+    ...unit, unitsCharged, };
   if (unitsCharged > maxEvalSingleUnitCacheUnits) return entry;
   while (evalSingleUnitCache.size >= 512 || evalSingleUnitCacheUnits + unitsCharged > maxEvalSingleUnitCacheUnits) {
     const [oldest, evicted] = evalSingleUnitCache.entries().next().value!;
@@ -8482,10 +8482,11 @@ export class Runtime {
     } finally { await references.close(); }
   }
   async runCurrentText(source: string, state: State, io: IO, fatalSyntax: boolean, syntaxName?: string, byteSource = false, includeSyntaxContext = true, sourceValues?: OwnedShellSource["values"]): Promise<number> {
+    let firstUnit: ParsedEvalUnit | undefined;
     if (!state.verbose && !state.expand_aliases && !sourceValues && !byteSource && isDefaultShellSyntax(state.extensions?.syntax) && source.length <= 4096) {
       try {
-        const cachedUnit = getOrParseSingleEvalUnit(source, byteLocale(state.variables), this.budget.parsing, !!state.extglob);
-        if (cachedUnit) {
+        const cachedUnit = getOrParseEvalUnit(source, byteLocale(state.variables), this.budget.parsing, !!state.extglob);
+        if (cachedUnit.lineIndex === undefined) {
           const rawSt = stateMonitor(state)?.raw ?? state;
           const pendingEval = (rawSt as { _syncPendingEvalResume?: { script: Script; listIndex: number; pipelineIndex: number } })._syncPendingEvalResume;
           if (pendingEval && pendingEval.script === cachedUnit.script) {
@@ -8495,6 +8496,7 @@ export class Runtime {
           if (cachedUnit.script.lists.length) return await this.inputUnit(cachedUnit.script, state, io);
           return 0;
         }
+        firstUnit = cachedUnit;
       } catch (error) {
         if (!(error instanceof ShellSyntaxError)) throw error;
         const status = await this.syntaxFailure(error, source, syntaxName === undefined ? io : { ...io, scriptName: syntaxName }, false, includeSyntaxContext);
@@ -8502,14 +8504,15 @@ export class Runtime {
         return status;
       }
     }
-    const lineIndex = new SourceLineIndex(source, this.budget.parsing);
+    const lineIndex = firstUnit?.lineIndex ?? new SourceLineIndex(source, this.budget.parsing);
     let position = 0;
     let status = 0;
     let executed = false;
     try {
       do {
         this.signal.throwIfAborted();
-        const unit = parseShellUnit(source, position, byteLocale(state.variables), this.budget.parsing, lineIndex, sourceValues, byteSource, state.extensions?.syntax, state.expand_aliases ? state.aliases : undefined, !!state.extglob);
+        const unit = firstUnit ?? parseShellUnit(source, position, byteLocale(state.variables), this.budget.parsing, lineIndex, sourceValues, byteSource, state.extensions?.syntax, state.expand_aliases ? state.aliases : undefined, !!state.extglob);
+        firstUnit = undefined;
         if (state.verbose) await this.echoInput(source, position, unit.next, io, sourceValues, byteSource);
         for (const warning of unit.script.warnings ?? []) await writeDiagnostic(io.stderr, `${io.scriptName ?? "shell"}: warning: ${warning}\n`);
         if (unit.script.lists.length) {

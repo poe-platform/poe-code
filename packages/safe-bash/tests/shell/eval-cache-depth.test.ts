@@ -4,38 +4,38 @@ import { CommandRegistry } from "../../src/contracts/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { ParseBudget } from "../../src/shell/parse-budget.js";
-import { getOrParseSingleEvalUnit } from "../../src/shell/runtime.js";
+import { getOrParseEvalUnit } from "../../src/shell/runtime.js";
 import { ShellLimitError, ShellSyntaxError } from "../../src/shell/types.js";
 
 test("global eval cache rejects nested syntax admitted under a more permissive depth", () => {
   const source = "{ { { :; }; }; }";
   let coldError: ShellSyntaxError | undefined;
-  assert.throws(() => getOrParseSingleEvalUnit(source, false, new ParseBudget(1000, undefined, undefined, 1)), error => {
+  assert.throws(() => getOrParseEvalUnit(source, false, new ParseBudget(1000, undefined, undefined, 1)), error => {
     assert.ok(error instanceof ShellSyntaxError);
     assert.equal(error.reason, "Syntax nesting exceeds 1");
     coldError = error;
     return true;
   });
   assert.ok(coldError);
-  const entry = getOrParseSingleEvalUnit(source, false, new ParseBudget(1000, undefined, undefined, 32));
+  const entry = getOrParseEvalUnit(source, false, new ParseBudget(1000, undefined, undefined, 32));
   assert.ok(entry);
-  assert.throws(() => getOrParseSingleEvalUnit(source, false, new ParseBudget(1000, undefined, undefined, 1)), coldError);
-  assert.equal(getOrParseSingleEvalUnit(source, false, new ParseBudget(1000, undefined, undefined, 32)), entry);
+  assert.throws(() => getOrParseEvalUnit(source, false, new ParseBudget(1000, undefined, undefined, 1)), coldError);
+  assert.equal(getOrParseEvalUnit(source, false, new ParseBudget(1000, undefined, undefined, 32)), entry);
 });
 
 test("same-depth eval cache hits preserve parse charges and cancellation", () => {
   const source = "{ { { : cached_depth_budget; }; }; }";
   const budget = new ParseBudget(1000, undefined, undefined, 32);
-  const entry = getOrParseSingleEvalUnit(source, false, budget);
+  const entry = getOrParseEvalUnit(source, false, budget);
   assert.ok(entry);
   assert.equal(budget.admittedUnits, entry.unitsCharged);
   const hitBudget = new ParseBudget(entry.unitsCharged, undefined, undefined, 32);
-  assert.equal(getOrParseSingleEvalUnit(source, false, hitBudget), entry);
+  assert.equal(getOrParseEvalUnit(source, false, hitBudget), entry);
   assert.equal(hitBudget.admittedUnits, entry.unitsCharged);
-  assert.throws(() => getOrParseSingleEvalUnit(source, false, new ParseBudget(entry.unitsCharged - 1, undefined, undefined, 32)),
+  assert.throws(() => getOrParseEvalUnit(source, false, new ParseBudget(entry.unitsCharged - 1, undefined, undefined, 32)),
     error => error instanceof ShellLimitError && error.limit === "maxParseUnits");
   const reason = new Error("cancelled cached eval");
-  assert.throws(() => getOrParseSingleEvalUnit(source, false, new ParseBudget(0, AbortSignal.abort(reason), undefined, 32)),
+  assert.throws(() => getOrParseEvalUnit(source, false, new ParseBudget(0, AbortSignal.abort(reason), undefined, 32)),
     error => error === reason);
 });
 

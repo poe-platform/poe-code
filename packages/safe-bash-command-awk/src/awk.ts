@@ -38,7 +38,7 @@ function tryExecuteAwkFastSync(
   }
   const source = byteString(context.args[1]!);
   if (source.includes("@")) return undefined;
-  const program = new AwkParser(source, builtinArities).parse();
+  const program = new AwkParser(source, builtinArities, undefined, budget).parse();
   const budget = new Budget(context, options);
   const retention = new AwkRetention(Infinity, context.signal);
   return new AwkRuntime(program, context, budget, retention, [context.args[2]!], EMPTY_ARGS, separator, true, false, undefined).runSyncOrAsync();
@@ -131,7 +131,7 @@ function executeAwkSlow(
       const source = programs.length === 1 ? programs[0]! : programs.join("\n");
       if (!source.includes("@")) {
       const arities = ordchr ? ordchrArities : builtinArities;
-      const program = new AwkParser(source, arities).parse();
+      const program = new AwkParser(source, arities, undefined, budget).parse();
       const hasInspection = inspection.trace !== undefined || inspection.dump !== undefined || inspection.profile !== undefined;
       const observer = hasInspection ? new AwkInspection(context, budget, inspection) : undefined;
       const remainingArgs = index >= context.args.length ? EMPTY_ARGS : context.args.slice(index);
@@ -205,11 +205,10 @@ function executeAwkSlow(
     const source = programs.length === 1 ? programs[0]! : programs.join("\n");
     const arities = ordchr ? ordchrArities : builtinArities;
     const includes = new Map<string, string>();
-    let parser = new AwkParser(source, arities, includes);
+    let parser = new AwkParser(source, arities, includes, budget);
     let program;
     let sourceBytes = source.length;
     while (true) {
-      budget.check(source); budget.step(sourceBytes);
       try { program = parser.parse(); break; }
       catch (error) {
         if (!(error instanceof AwkInclude)) throw error;
@@ -217,7 +216,7 @@ function executeAwkSlow(
         sourceBytes += included.length;
         if (sourceBytes > budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
         includes.set(error.path, included);
-        parser = new AwkParser(source, arities, includes);
+        parser = new AwkParser(source, arities, includes, budget);
       }
     }
     ordchr ||= program.ordchr === true;

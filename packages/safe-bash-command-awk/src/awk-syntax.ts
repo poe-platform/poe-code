@@ -1,7 +1,7 @@
 import { decodeString, strtonum } from "./float.js";
 export { decodeString };
 import { validateFormat } from "./awk-values.js";
-import { ProgramError } from "safe-bash-io-engine/commands/text-programs/shared";
+import { ProgramError, type Budget } from "safe-bash-io-engine/commands/text-programs/shared";
 import { BytePattern as Pattern } from "safe-bash-regex-engine/text/regex";
 
 export type Expression = { kind: "number"; value: number } | { kind: "string"; value: string }
@@ -36,14 +36,23 @@ class Lexer {
   private offset = 0;
   readonly messages = new Set<string>();
   regexSource = "";
-  constructor(private source: string) {}
-  include(source: string): void { this.source = source + "\n" + this.source.slice(this.offset); this.offset = 0; }
+  constructor(private source: string, private readonly budget?: Budget) {
+    budget?.check(source);
+    budget?.step(source.length);
+  }
+  include(source: string): void {
+    this.budget?.step(source.length);
+    if (source.length + 1 + this.source.length - this.offset > (this.budget?.maxBufferBytes ?? Infinity)) throw new ProgramError("text buffer limit exceeded");
+    this.source = source + "\n" + this.source.slice(this.offset); this.offset = 0;
+  }
   next(): Token {
+    this.budget?.step();
     while (this.offset < this.source.length) {
+      this.budget?.step();
       const character = this.source[this.offset]!;
       if (/[ \t\r]/u.test(character)) { this.offset++; continue; }
       if (character === "\\" && this.source[this.offset + 1] === "\n") { this.offset += 2; continue; }
-      if (character === "#") { while (this.offset < this.source.length && this.source[this.offset] !== "\n") this.offset++; continue; }
+      if (character === "#") { while (this.offset < this.source.length && this.source[this.offset] !== "\n") { this.budget?.step(); this.offset++; } continue; }
       break;
     }
     const offset = this.offset;
@@ -74,6 +83,7 @@ class Lexer {
       this.offset++;
       let text = "";
       while (this.offset < this.source.length && this.source[this.offset] !== '"') {
+        this.budget?.step();
         const character = this.source[this.offset++]!;
         if (character === "\n") throw new ProgramError("newline in string literal");
         text += character;
@@ -96,6 +106,7 @@ class Lexer {
   regex(source = ""): Pattern {
     let bracket = false;
     while (this.offset < this.source.length) {
+      this.budget?.step();
       const character = this.source[this.offset++]!;
       if (character === "\\") {
         const next = this.source[this.offset++];
@@ -143,7 +154,17 @@ export class AwkParser {
   private parameters = new Set<string>();
   private arrays = new Set<string>();
   private readonly calls: { expression: Extract<Expression, { kind: "call" }>; owner: string | undefined }[] = [];
-  constructor(source: string, private readonly arities = builtinArities, private readonly includes: ReadonlyMap<string, string> = new Map()) { this.arities = { ...arities }; this.lexer = new Lexer(source); this.token = this.lexer.next(); }
+  private instructions = 0;
+  private readonly maxProgramInstructions: number;
+  constructor(source: string, private readonly arities = builtinArities, private readonly includes: ReadonlyMap<string, string> = new Map(), private readonly budget?: Budget) {
+    this.maxProgramInstructions = budget?.options.maxProgramInstructions ?? Infinity;
+    this.arities = { ...arities }; this.lexer = new Lexer(source, budget); this.token = this.lexer.next();
+  }
+  private instruction(): void {
+    this.budget?.step();
+    if (this.instructions >= this.maxProgramInstructions) throw new ProgramError("program instruction limit exceeded");
+    this.instructions++;
+  }
   get messages(): ReadonlySet<string> { return this.lexer.messages; }
   private advance(): Token { const previous = this.token; this.token = this.lexer.next(); return previous; }
   private at(text: string): boolean { return this.token.text === text && (this.token.kind === "operator" || this.token.kind === "name"); }
@@ -184,8 +205,9 @@ export class AwkParser {
         const name = this.name();
         if (program.functions.has(name) || Object.hasOwn(this.arities, name)) throw new ProgramError(`duplicate or reserved function '${name}'`);
         this.expect("(");
+        this.instruction();
         const parameters: string[] = [];
-        if (!this.at(")")) do { this.parameters.add(this.token.text); parameters.push(this.name()); } while (this.accept(",") && (this.newlines(), true));
+        if (!this.at(")")) do { this.instruction(); this.parameters.add(this.token.text); parameters.push(this.name()); } while (this.accept(",") && (this.newlines(), true));
         this.expect(")"); this.newlines();
         if (new Set(parameters).size !== parameters.length) throw new ProgramError("duplicate function parameter");
         if (parameters.some(parameter => Object.hasOwn(this.arities, parameter))) throw new ProgramError("reserved function parameter");
@@ -202,12 +224,17 @@ export class AwkParser {
         let pattern: Expression | undefined;
         let end: Expression | undefined;
         if (!this.at("{")) {
+        this.instruction();
           pattern = this.expression();
           if (this.accept(",")) end = this.expression();
         }
-        let action: Statement = { kind: "print", formatted: false, args: [] };
+        let action: Statement;
         if (this.at("{")) action = this.block();
-        else if (!this.at("\n") && !this.at(";") && !this.ended()) throw new ProgramError(`expected rule separator at byte ${this.token.offset}`);
+        else {
+          if (!this.at("\n") && !this.at(";") && !this.ended()) throw new ProgramError(`expected rule separator at byte ${this.token.offset}`);
+          this.instruction();
+          action = { kind: "print", formatted: false, args: [] };
+        }
         program.rules.push({ ...(pattern ? { pattern } : {}), ...(end ? { end } : {}), action });
       }
       this.separators();
@@ -216,6 +243,7 @@ export class AwkParser {
       const definition = program.functions.get(call.expression.name);
       const arity = Object.hasOwn(this.arities, call.expression.name) ? this.arities[call.expression.name] : definition ? [0, definition.parameters.length] : undefined;
       if (!arity) throw new ProgramError(`unsupported function '${call.expression.name}'`);
+      this.budget?.step();
       if (call.expression.args.length < arity[0]! || call.expression.args.length > arity[1]!) throw new ProgramError(`invalid argument count for '${call.expression.name}'`);
       if ((call.expression.name === "split" || call.expression.name === "patsplit") && ((call.expression.args[1]?.kind !== "variable" && call.expression.args[1]?.kind !== "array") || (call.expression.args[3] && call.expression.args[3].kind !== "variable" && call.expression.args[3].kind !== "array"))) throw new ProgramError("split requires an array variable as its second argument");
       if (call.expression.name === "match" && call.expression.args[2] && call.expression.args[2].kind !== "variable" && call.expression.args[2].kind !== "array") throw new ProgramError("match requires an array variable as its third argument");
@@ -230,10 +258,12 @@ export class AwkParser {
         const callee = program.functions.get(call.expression.name);
         const owner = call.owner ? program.functions.get(call.owner) : undefined;
         if (!callee || !owner) continue;
+        this.budget?.step();
         callee.parameters.forEach((parameter, index) => {
           const argument = call.expression.args[index];
           if (callee.arrays.has(parameter) && argument?.kind === "variable" && !owner.arrays.has(argument.name)) { owner.arrays.add(argument.name); changed = true; }
         });
+          this.budget?.step();
       }
     }
     return program;
@@ -244,6 +274,7 @@ export class AwkParser {
     const body: Statement[] = [];
     this.separators();
     while (!this.at("}")) {
+    this.instruction();
       if (this.token.kind === "end") throw new ProgramError("unterminated action block");
       const statement = this.statement(); body.push(statement);
       if (["expression", "print", "flow", "delete"].includes(statement.kind) && !this.at(";") && !this.at("\n") && !this.at("}")) throw new ProgramError(`expected statement separator at byte ${this.token.offset}`);
@@ -262,6 +293,7 @@ export class AwkParser {
     if (this.accept("if")) {
       const condition = this.condition(); const yes = this.body();
       this.separators();
+    this.instruction();
       const no = this.accept("else") ? this.body() : undefined;
       return { kind: "if", condition, yes, ...(no ? { no } : {}) };
     }
@@ -274,6 +306,7 @@ export class AwkParser {
         if (this.accept("case")) label = this.expression();
         else { this.expect("default"); if (cases.some(entry => !entry.value)) throw new ProgramError("duplicate default"); }
         this.expect(":"); this.separators();
+        this.instruction();
         const body: Statement[] = [];
         while (!this.at("case") && !this.at("default") && !this.at("}")) { body.push(this.statement()); this.separators(); }
         cases.push({ ...(label ? { value: label } : {}), body });
@@ -346,22 +379,25 @@ export class AwkParser {
         do { this.newlines(); indexes.push(this.expression()); } while (this.accept(","));
         this.newlines(); this.expect("]");
         left = { kind: "array", name: left.name, indexes, parent: left }; continue;
+        this.instruction();
       }
       if ((token === "++" || token === "--") && minimum <= 15 && isLvalue(left)) {
         this.advance(); if (!isLvalue(left)) throw new ProgramError("increment requires an assignable expression");
         left = { kind: "unary", operator: token, operand: left, postfix: true }; continue;
       }
       if (token === "?" && minimum <= 2) {
+        this.instruction();
         this.advance(); const yes = this.expression(); this.expect(":"); const no = this.expression(2, print);
         left = { kind: "conditional", condition: left, yes, no }; continue;
       }
       if (print && (token === ">" || token === ">>" || token === "|" || token === "|&")) break;
+        this.instruction();
       if ((token === "|" || token === "|&") && minimum <= 7) {
         this.advance();
         if (!this.at("getline")) throw new ProgramError("expected getline after command pipe");
         const read = this.prefix();
         if (read.kind !== "getline" || read.file) throw new ProgramError("invalid command pipe getline");
-        left = { ...read, pipe: left, coprocess: token === "|&" }; continue;
+        left = Object.assign(read, { pipe: left, coprocess: token === "|&" }); continue;
       }
       const precedence = Object.hasOwn(precedences, token) ? precedences[token] : undefined;
       if (precedence !== undefined) {
@@ -370,6 +406,7 @@ export class AwkParser {
         const right = this.expression(precedence === 1 || token === "^" ? precedence : precedence + 1, print);
         if (precedence === 1 && !isLvalue(left)) throw new ProgramError("assignment requires an assignable expression");
         if (token === "in") {
+        this.instruction();
           if (right.kind !== "variable" && right.kind !== "array") throw new ProgramError("right operand of 'in' must be an array name");
           this.arrays.add(right.name);
         }
@@ -381,6 +418,7 @@ export class AwkParser {
       }
       break;
     }
+        this.instruction();
     return left;
   }
 
@@ -389,6 +427,7 @@ export class AwkParser {
     if (this.accept("@")) {
       const name = this.name(); this.expect("("); this.newlines();
       const args: Expression[] = [];
+    this.instruction();diff --git a/packages/safe-bash-command-awk/src/awk.ts b/packages/safe-bash-command-awk/src/awk.ts
       if (!this.at(")")) do { this.newlines(); args.push(this.expression()); } while (this.accept(","));
       this.newlines(); this.expect(")");
       return { kind: "call", name, args, indirect: true };

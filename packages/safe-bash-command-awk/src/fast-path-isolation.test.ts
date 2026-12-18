@@ -62,10 +62,10 @@ test("random seeds observe the current environment rather than memoized output",
   assert.equal(replay.stdout, first.stdout);
 });
 
-test("file and stdin both succeed at the 19-step record budget on repeated runs", async () => {
+test("file and stdin both succeed with a shared parsing and record budget on repeated runs", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/data", bytes("a\n"));
-  const command = createAwkCommand({ maxSteps: 19 });
+  const command = createAwkCommand({ maxSteps: 40 });
   for (let invocation = 0; invocation < 2; invocation++) {
     for (const operands of [["/data"], ["-"], []]) {
       const result = await run(command, fs, ["{print}", ...operands], {}, "a\n");

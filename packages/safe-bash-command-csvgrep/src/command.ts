@@ -23,8 +23,9 @@ import {
   type CsvRow
 } from "safe-bash-csv-engine";
 import { parsePythonInteger } from "./integer.js";
+import { decimalDigit, parsePythonInteger } from "./integer.js";
 import { openCsvInput } from "./compressed-input.js";
-import { createMatcher, matchesRow, pythonRstrip, pythonWhitespace, type MatchOptions } from "./match.js";
+import { createMatcher, matchesRow, pythonRstrip, type MatchOptions } from "./match.js";
 const bytePrototype = Object.getPrototypeOf(Uint8Array.prototype);
 const byteExtent = Object.getOwnPropertyDescriptor(bytePrototype, "byteLength")!.get!;
 const sharedEncoder = new TextEncoder();
@@ -155,7 +156,7 @@ function* parseArguments(args: readonly string[], b: CsvBudget): Generator<strin
         value !== undefined &&
         value.length > 1 &&
         value[0] === "-" &&
-        ((value.charCodeAt(1) >= 48 && value.charCodeAt(1) <= 57) ||
+        (decimalDigit(value.codePointAt(1)!, b) >= 0 ||
           (value[1] === "." && value.length > 2 && value.charCodeAt(2) >= 48 && value.charCodeAt(2) <= 57));
       if (value === undefined || (inline === undefined && value.startsWith("-") && value !== "-" && !negativeNumber))
         throw new CsvError("ARGUMENT", `Expected a value for ${arg}`);
@@ -168,36 +169,7 @@ function* parseArguments(args: readonly string[], b: CsvBudget): Generator<strin
       else if (arg === "-e" || arg === "--encoding") {
         dialect.encoding = value;
       } else if (arg === "-K" || arg === "--skip-lines") {
-        let start = 0,
-          end = value.length;
-        while (start < end && pythonWhitespace(value.charCodeAt(start))) {
-          b.charge("work", 1);
-          start++;
-        }
-        while (end > start && pythonWhitespace(value.charCodeAt(end - 1))) {
-          b.charge("work", 1);
-          end--;
-        }
-        if (value[start] === "+") start++;
-        let count = 0,
-          digit = false;
-        for (let at = start; at < end; at++) {
-          b.charge("work", 1);
-          const code = value.charCodeAt(at);
-          if (code === 95 && digit && at + 1 < end) {
-            digit = false;
-            continue;
-          }
-          if (code < 48 || code > 57)
-            throw new CsvError("ARGUMENT", "Invalid skip-lines value");
-          count = count * 10 + (code - 48);
-          if (!Number.isSafeInteger(count))
-            throw new CsvError("ARGUMENT", "Invalid skip-lines value");
-          digit = true;
-        }
-        if (!digit)
-          throw new CsvError("ARGUMENT", "Invalid skip-lines value");
-        dialect.skipLines = count;
+        dialect.skipLines = Math.max(0, parsePythonInteger(value, b, "Invalid skip-lines value"));
       } else if (arg === "-u" || arg === "--quoting") {
         if (!["0", "1", "2", "3", "4", "5"].includes(value))
           throw new CsvError("ARGUMENT", "Invalid quoting value");

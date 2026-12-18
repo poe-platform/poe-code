@@ -1,12 +1,17 @@
 import { shellValueByteLength, shellValueBytes, shellValueText } from "../contracts/value.js";
-import type { ShellValue, ValueAllocation } from "../contracts/value.js";
+import type { ShellValue, ValueAllocation, ValueReservation } from "../contracts/value.js";
 import { latin1Text } from "../byte-encoding.js";
 
 export interface GetoptsInput {
   readonly args: readonly ShellValue[];
 }
 
-const ownedInputs = new WeakMap<GetoptsInput, { bytes?: number; ascii?: boolean }>();
+const ownedInputs = new WeakMap<GetoptsInput, {
+  bytes?: number;
+  ascii?: boolean;
+  allocation: ValueAllocation | undefined;
+  token?: { argument: number; text: string; reservation: ValueReservation | undefined };
+}>();
 
 export function getoptsInputAllocationSize(argumentsCount: number): { bytes: number; slots: number } {
   return { bytes: 256 + argumentsCount * 8, slots: argumentsCount + 2 };
@@ -30,7 +35,7 @@ export async function createGetoptsInput(args: readonly ShellValue[], allocation
     if (args.length !== length) throw new GetoptsError("INVALID_INPUT", "Getopts argument extent changed during admission");
     const input = Object.freeze({ args: Object.freeze(snapshot) });
     reservation?.commit(input);
-    ownedInputs.set(input, {});
+    ownedInputs.set(input, { allocation });
     return input;
   } catch (error) {
     try { reservation?.release(); }
@@ -243,6 +248,25 @@ export async function scanGetopts(state: GetoptsState, optstring: ShellValue, in
       if (!await validateString(args[argument], work)) ascii = false;
     }
   }
+  const tokenAt = (argument: number): string => {
+    if (ascii) return args[argument] as string;
+    if (!owned) return byteText(args[argument]!);
+    if (owned.token?.argument === argument) return owned.token.text;
+    owned.token?.reservation?.release();
+    owned.token = undefined;
+    const value = args[argument]!;
+    const reservation = owned.allocation?.reserve(shellValueByteLength(value) * 3 + 64, 1);
+    try {
+      const token = { argument, text: byteText(value), reservation };
+      reservation?.commit(token);
+      owned.token = token;
+      return token.text;
+    } catch (error) {
+      try { reservation?.release(); }
+      catch (cleanup) { throw new AggregateError([error, cleanup], "Getopts token allocation and release failed"); }
+      throw error;
+    }
+  };
   const spec = byteText(optstring);
   const silent = spec.startsWith(":");
   const specification = new Int8Array(256).fill(-1);
@@ -277,9 +301,9 @@ export async function scanGetopts(state: GetoptsState, optstring: ShellValue, in
     // Bash retains the cluster cursor when a helper has no remaining arguments.
     return finish("end", "?", { kind: "unset" }, null);
   }
-  if (active && (args[active.argument] === undefined || active.offset >= (ascii ? (args[active.argument] as string).length : shellValueByteLength(args[active.argument]!)))) active = undefined;
+  if (active && (args[active.argument] === undefined || active.offset >= tokenAt(active.argument).length)) active = undefined;
   if (!active) {
-    const token = ascii ? args[index - 1] as string : byteText(args[index - 1]!);
+    const token = tokenAt(index - 1);
     if (token.length < 2 || token[0] !== "-") return end();
     if (token === "--") {
       index++;
@@ -289,7 +313,7 @@ export async function scanGetopts(state: GetoptsState, optstring: ShellValue, in
     }
     active = { argument: index - 1, offset: 1 };
   }
-  const token = ascii ? args[active.argument] as string : byteText(args[active.argument]!);
+  const token = tokenAt(active.argument);
   const option = token[active.offset]!;
   const code = option.charCodeAt(0);
   const offset = active.offset + 1;

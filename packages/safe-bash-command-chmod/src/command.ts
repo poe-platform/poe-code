@@ -91,9 +91,15 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
       const stat = entry.attr;
       if (stat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", path: display, message: "file mode unavailable" });
       const oldMode = stat.mode;
-      const mode = referenceMode ?? change!(stat);
+      const requestedMode = referenceMode ?? change!(stat);
       const apply = async () => {
-        try { await fs.setattr!(entry.ino, { mode }, undefined, { signal: context.signal }); }
+        let mode: number;
+        try {
+          const receipt = await fs.setattr!(entry.ino, { mode: requestedMode }, undefined, { signal: context.signal });
+          const effectiveMode = receipt.mode ?? (await fs.getattr(entry.ino, undefined, { signal: context.signal })).mode;
+          if (effectiveMode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", path: display, message: "file mode unavailable after change" });
+          mode = effectiveMode & 0o7777;
+        }
         catch (error) {
           context.signal.throwIfAborted();
           if (codeOf(error) === "EFBIG") throw error;
@@ -114,7 +120,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
           await diagnostic(context, new UsageError(`'${display}': new permissions are ${permissionString(mode, stat.type).slice(1)}, not ${permissionString(expectedMode, stat.type).slice(1)}`));
         }
       };
-      const deferred = stat.type === "directory" && directory !== undefined && (oldMode & 0o777 & ~mode) !== 0;
+      const deferred = stat.type === "directory" && directory !== undefined && (oldMode & 0o777 & ~requestedMode) !== 0;
       if (!deferred) await apply();
       if (directory) {
         const prefix = typeof path === "string" ? new TextEncoder().encode(path) : path.bytes();

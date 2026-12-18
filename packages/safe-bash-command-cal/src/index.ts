@@ -286,11 +286,16 @@ function* calendarOutput(
   clock?: () => Date,
 ): Generator<void, { stdout: string } | { stderr: string }> {
   let rawArgs = context.args;
-  let totalArgBytes = 0;
-  for (const a of rawArgs) {
-    totalArgBytes += a.length;
-    if (totalArgBytes > lim.maxArgumentBytes) {
-      return { stderr: "cal: argument list too long\n" };
+  if (lim.maxArgumentBytes !== Infinity) {
+    let remaining = lim.maxArgumentBytes;
+    for (const arg of rawArgs) {
+      for (let index = 0; index < arg.length; index++) {
+        const point = arg.codePointAt(index)!;
+        // Unpaired surrogates encode as the three-byte replacement character.
+        remaining -= point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+        if (remaining < 0) return { stderr: "cal: argument list too long\n" };
+        if (point >= 0x10000) index++;
+      }
     }
   }
 

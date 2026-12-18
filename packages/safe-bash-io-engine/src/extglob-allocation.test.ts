@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import type { ValueAllocation } from "safe-bash-contracts/value";
 import { compilePattern, compilePatternBoundaries, matchesPattern } from "./shell/pattern.js";
 import type { StringWork } from "./shell/string-operations.js";
@@ -174,3 +175,20 @@ test("failed extglob compilation releases its token reservation", async () => {
     assert.equal(memory.live, 0);
   }
 });
+
+for (const mode of modes) {
+  test(`${mode} releases extglob scratch when the scheduler cancels evaluation`, async () => {
+    const memory = ledger();
+    const controller = new AbortController();
+    const work = workFor(memory, controller.signal);
+    const run = await prepare(mode, "+(a|aa)", work);
+    const baseline = memory.live;
+    const reason = new Error("cancelled during reachability evaluation");
+    registerYieldCheckpoint(work.signal, () => {
+      if (memory.calls >= 8) controller.abort(reason);
+    });
+    await assert.rejects(async () => run("a".repeat(32)), error => error === reason);
+    assert.ok(memory.calls >= 8);
+    assert.equal(memory.live, baseline);
+  });
+}

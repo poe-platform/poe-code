@@ -210,7 +210,9 @@ function createExtglobEvaluator(value: string, work: StringWork, ignoreCase: boo
   catch (error) { characterReservation?.release(); throw error; }
   const N = chars.length;
   const rows = new Map<Uint8Array, ValueReservation | undefined>();
-  const allocateRow = (): Uint8Array => {
+  const allocateRow = async (): Promise<Uint8Array> => {
+    const initialized = stringCheckpoint(work, N + 1);
+    if (initialized) await initialized;
     // Include row and ownership/memo map entries as well as the payload.
     const reservation = work.allocation?.reserve(128 + N + 1, 0);
     try {
@@ -225,13 +227,9 @@ function createExtglobEvaluator(value: string, work: StringWork, ignoreCase: boo
   };
   const branchMemo = new Map<PatternToken, Map<number, Uint8Array>>();
 
-  const chargeStep = (amount = 1): void => {
-    work.signal.throwIfAborted();
-    work.remaining -= amount;
-    if (work.remaining < 0) work.exhausted();
-  };
-
-  const unionBranchesAt = (token: Extract<PatternToken, { kind: "extglob" }>, p: number): Uint8Array => {
+  const unionBranchesAt = async (token: Extract<PatternToken, { kind: "extglob" }>, p: number): Promise<Uint8Array> => {
+    const pending = stringCheckpoint(work);
+    if (pending) await pending;
     let byPos = branchMemo.get(token);
     if (!byPos) {
       byPos = new Map();
@@ -239,10 +237,12 @@ function createExtglobEvaluator(value: string, work: StringWork, ignoreCase: boo
     }
     const cached = byPos.get(p);
     if (cached) return cached;
-    const union = allocateRow();
+    const union = await allocateRow();
     for (const branch of token.branches) {
-      const branchReach = allEnds(branch, p);
+      const branchReach = await allEnds(branch, p);
       for (let q = p; q <= N; q++) {
+        const pending = stringCheckpoint(work);
+        if (pending) await pending;
         if (branchReach[q]) union[q] = 1;
       }
       releaseRow(branchReach);
@@ -251,16 +251,19 @@ function createExtglobEvaluator(value: string, work: StringWork, ignoreCase: boo
     return union;
   };
 
-  const allEnds = (seq: readonly PatternToken[], startCp: number): Uint8Array => {
-    chargeStep(seq.length + 1);
-    let cur = allocateRow();
+  const allEnds = async (seq: readonly PatternToken[], startCp: number): Promise<Uint8Array> => {
+    const pending = stringCheckpoint(work);
+    if (pending) await pending;
+    let cur = await allocateRow();
     cur[startCp] = 1;
     for (let tIdx = 0; tIdx < seq.length; tIdx++) {
       const token = seq[tIdx]!;
-      const next = allocateRow();
+      const next = await allocateRow();
       if (token.kind === "star") {
         let seen = 0;
         for (let p = startCp; p <= N; p++) {
+          const pending = stringCheckpoint(work);
+          if (pending) await pending;
           if (cur[p] && (!explicitPeriod || p !== 0)) seen = 1;
           if (seen) next[p] = 1;
           // Bash's terminal star accepts the remainder, including slashes.
@@ -268,31 +271,54 @@ function createExtglobEvaluator(value: string, work: StringWork, ignoreCase: boo
         }
       } else if (token.kind === "extglob") {
         for (let p = startCp; p <= N; p++) {
+          const pending = stringCheckpoint(work);
+          if (pending) await pending;
           if (!cur[p] || explicitPeriod && p === 0 && token.operator === "!") continue;
-          chargeStep(N - p + 1);
-          const u = unionBranchesAt(token, p);
-          if (token.operator === "@") {
-            for (let q = p; q <= N; q++) if (u[q]) next[q] = 1;
-          } else if (token.operator === "?") {
-            next[p] = 1;
-            for (let q = p; q <= N; q++) if (u[q]) next[q] = 1;
+          const u = await unionBranchesAt(token, p);
+          if (token.operator === "@" || token.operator === "?") {
+            if (token.operator === "?") next[p] = 1;
+            for (let q = p; q <= N; q++) {
+              const pending = stringCheckpoint(work);
+              if (pending) await pending;
+              if (u[q]) next[q] = 1;
+            }
           } else if (token.operator === "+" || token.operator === "*") {
-            const plus = allocateRow();
-            plus.set(u);
+            const plus = await allocateRow();
+            for (let q = p; q <= N; q++) {
+              const pending = stringCheckpoint(work);
+              if (pending) await pending;
+              plus[q] = u[q]!;
+            }
             for (let q = p + 1; q <= N; q++) {
+              const pending = stringCheckpoint(work);
+              if (pending) await pending;
               if (!plus[q]) continue;
-              const more = unionBranchesAt(token, q);
-              for (let r = q + 1; r <= N; r++) if (more[r]) plus[r] = 1;
+              const more = await unionBranchesAt(token, q);
+              for (let r = q + 1; r <= N; r++) {
+                const pending = stringCheckpoint(work);
+                if (pending) await pending;
+                if (more[r]) plus[r] = 1;
+              }
             }
             if (token.operator === "*") next[p] = 1;
-            for (let q = p; q <= N; q++) if (plus[q]) next[q] = 1;
+            for (let q = p; q <= N; q++) {
+              const pending = stringCheckpoint(work);
+              if (pending) await pending;
+              if (plus[q]) next[q] = 1;
+            }
             releaseRow(plus);
           } else if (token.operator === "!") {
-            for (let q = p; q <= N; q++) if (!u[q]) next[q] = 1;
+            for (let q = p; q <= N; q++) {
+              const pending = stringCheckpoint(work);
+              if (pending) await pending;
+              if (!u[q]) next[q] = 1;
+            }
           }
         }
       } else {
         for (let p = startCp; p < N; p++) {
+          const pending = stringCheckpoint(work);
+          if (pending) await pending;
           if (cur[p] && (!explicitPeriod || p !== 0 || token.kind === "literal") && acceptsSingleChar(token, chars[p]!, ignoreCase, pathname)) {
             next[p + 1] = 1;
           }
@@ -321,9 +347,9 @@ export async function compilePattern(pattern: string, work: StringWork, ignoreCa
   work.signal.throwIfAborted();
   const { patternTokens } = await tokens(pattern, work, ignoreCase, extglob);
   if (hasExtglobTokens(patternTokens)) {
-    return (value, start = 0, end = value.length) => {
+    return async (value, start = 0, end = value.length) => {
       const evaluator = createExtglobEvaluator(value, work, ignoreCase, pathname, explicitPeriod, start, end);
-      try { return evaluator.allEnds(patternTokens, 0)[evaluator.N] === 1; }
+      try { return (await evaluator.allEnds(patternTokens, 0))[evaluator.N] === 1; }
       finally { evaluator.dispose(); }
     };
   }
@@ -484,7 +510,7 @@ export async function matchesPattern(pattern: string, value: string, work: Strin
   try {
     if (hasExtglobTokens(patternTokens)) {
       const evaluator = createExtglobEvaluator(value, work, ignoreCase);
-      try { return evaluator.allEnds(patternTokens, 0)[evaluator.N] === 1; }
+      try { return (await evaluator.allEnds(patternTokens, 0))[evaluator.N] === 1; }
       finally { evaluator.dispose(); }
     }
     return await matchTokens(patternTokens, value, work, 0, value.length, ignoreCase);
@@ -510,17 +536,21 @@ export async function compilePatternBoundaries(pattern: string, work: StringWork
         offsetReservation = work.allocation?.reserve(64 + (N + 1) * 8, 0);
         const utf16Offsets = new Float64Array(N + 1);
         for (let cp = 0; cp < N; cp++) {
+          const pending = stringCheckpoint(work);
+          if (pending) await pending;
           utf16Offsets[cp + 1] = utf16Offsets[cp]! + evaluator.chars[cp]!.length;
         }
         for (let startCp = 0; startCp <= N; startCp++) {
           const pending = stringCheckpoint(work);
           if (pending) await pending;
-          const reach = evaluator.allEnds(patternTokens, startCp);
+          const reach = await evaluator.allEnds(patternTokens, startCp);
           const startOffset = utf16Offsets[startCp]!;
           if (suffix) {
             ends[startOffset] = reach[N] === 1 ? value.length : -1;
           } else if (shortest) {
             for (let endCp = startCp; endCp <= N; endCp++) {
+              const pending = stringCheckpoint(work);
+              if (pending) await pending;
               if (reach[endCp] === 1) {
                 ends[startOffset] = utf16Offsets[endCp]!;
                 break;
@@ -528,6 +558,8 @@ export async function compilePatternBoundaries(pattern: string, work: StringWork
             }
           } else {
             for (let endCp = N; endCp >= startCp; endCp--) {
+              const pending = stringCheckpoint(work);
+              if (pending) await pending;
               if (reach[endCp] === 1) {
                 ends[startOffset] = utf16Offsets[endCp]!;
                 break;

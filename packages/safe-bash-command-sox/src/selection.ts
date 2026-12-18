@@ -48,7 +48,11 @@ export function trimAudio(
   };
 }
 
-export function remixMatrix(channels: number, args: readonly string[]): number[][] {
+export function remixMatrix(
+  channels: number,
+  args: readonly string[],
+  admit: (outputs: number) => void
+): number[][] {
   let index = 0,
     mode = "auto",
     power = false;
@@ -62,6 +66,7 @@ export function remixMatrix(channels: number, args: readonly string[]): number[]
   }
   if (args.length - index < 1 || args.length - index > 64)
     throw new Error("Invalid remix output channels");
+  admit(args.length - index);
   const matrix = args.slice(index).map((spec) => {
     const entries: { channel: number; weight: number }[] = [];
     let weighted = false;

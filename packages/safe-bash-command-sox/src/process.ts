@@ -214,9 +214,10 @@ export function processAudio(
         channels(count);
         defaultChannels = count;
       } else if (effect === "remix") {
-        const matrix = remixMatrix(pcm.channels.length, effectArgs());
-        charge(frames() * matrix.length * pcm.channels.length);
-        check(frames(), matrix.length);
+        const matrix = remixMatrix(pcm.channels.length, effectArgs(), (count) => {
+          check(frames(), count);
+          charge(frames() * count * pcm.channels.length);
+        });
         pcm = remix(pcm, matrix.length, matrix);
         defaultChannels = matrix.length;
       } else if (effect === "swap") {

@@ -542,7 +542,7 @@ for (const maxExpansionBytes of [undefined, 4096]) {
 for (const [name, source, expected] of [
   ['input path', 'file=outer; say input >outer; file=inner read -r x <"$file"; say "$x:$file"', 'input:outer\n'],
   ['output path', 'file=outer; file=inner say output >"$file"; pass <outer; say "$file"', 'output\nouter\n'],
-  ['assignment-only output path', 'file=outer; file=inner >"$file"; say "$file"; [[ -f outer ]]', 'inner\n'],
+  ['assignment-only output path', 'file=outer; file=inner >"$file"; say "$file"; [[ -f inner ]]', 'inner\n'],
   ['command substitution retains outer value (GNU Bash 5.3)', 'V=outer; V=child read -r x <<<"$(say "$V")"; say "$x:$V"', 'outer:outer\n'],
   ['assignment only', 'V=outer; V=inner <<<"${V:=made}"; say "$V"', 'inner\n'],
   ['builtin receives temporary IFS', 'IFS=:; IFS= read -r x <<<"a:b"; say "$x:$IFS"', 'a:b::\n'],

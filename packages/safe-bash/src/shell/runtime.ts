@@ -6493,7 +6493,8 @@ export class Runtime {
         stateMonitor(state)?.openOverlay(previous!);
         overlayOpen = true;
       }
-      if (inlineInput || (state.profile === "sh" || state.posix || !words.length) && assignments.some(assignment => state.readonlyVariables?.has(assignment.name))) await assign();
+      // Standalone assignments also supply redirect operands and snapshot input before truncation.
+      if (inlineInput || !words.length || (state.profile === "sh" || state.posix) && assignments.some(assignment => state.readonlyVariables?.has(assignment.name))) await assign();
       if (inlineInput && previous?.size) {
         if (stateMonitor(state)?.lazyPipeStatus !== undefined) stateMonitor(state)!.activate(true);
         const redirectState = tryCloneStateSync(state) ?? await cloneState(state, this.signal);
@@ -6567,7 +6568,7 @@ export class Runtime {
         terminal.io = io;
         await terminal.frame.reconcile(io.descriptors!);
       }
-      if (!inlineInput && assignments.length > 0) await assign();
+      if (!inlineInput && words.length > 0 && assignments.length > 0) await assign();
       if (state.xtrace && words.length) await this.trace(words, state, io.stderr === closedSink ? { ...io, stderr: originalIO.stderr } : io);
       if (fileShortcut) {
         const descriptor = command.redirects[0]!.descriptor;

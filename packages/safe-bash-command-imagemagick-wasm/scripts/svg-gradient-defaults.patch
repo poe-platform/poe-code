@@ -1,0 +1,17 @@
+--- a/coders/svg.c
++++ b/coders/svg.c
+@@ -1623,6 +1623,14 @@
+       svg_info->bounds.x=0.0;
+       svg_info->bounds.y=0.0;
+     }
++  if (LocaleCompare((char *) name,"linearGradient") == 0)
++    {
++      /* SVG's omitted gradient coordinates are 0%,0% to 100%,0%. */
++      svg_info->segment.x1=0.0;
++      svg_info->segment.y1=0.0;
++      svg_info->segment.x2=GetUserSpaceCoordinateValue(svg_info,1,"100%");
++      svg_info->segment.y2=0.0;
++    }
+   if (attributes != (const xmlChar **) NULL)
+     for (i=0; (attributes[i] != (const xmlChar *) NULL); i+=2)
+     {

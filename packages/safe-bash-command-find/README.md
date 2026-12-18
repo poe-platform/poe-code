@@ -39,6 +39,8 @@ Predicates include name/type selection, link-target globs (`-lname` and case-ins
 
 `-inum n` selects the filesystem’s display inode number; `+n` selects numbers above it and `-n` below it. Comparisons preserve full integer precision. Filesystems without display inode metadata report an error. `-samefile path` selects hard links to the reference by matching its identity domain, device, and inode. Missing reference files or identity metadata produce a diagnostic before actions run. `-L` and `-H` follow reference symlinks; `-P` compares the link itself.
 
+`-used n` compares access time minus change time without consulting the current clock. Whole-day operands use GNU boundaries: `n` selects ages from `n - 1` days inclusive to `n` days exclusive; `+n` selects ages greater than `n` days and `-n` selects ages less than `n` days. Access times before change times never match. Both timestamps are required; missing metadata produces a diagnostic.
+
 Batched commands are attempted once, including when a command throws after side effects. A failed flush marks the search as failed and interrupts the entry that triggered it; traversal continues with later entries without retrying the failed batch. Cancellation stops traversal.
 
 `-quit` immediately stops expression evaluation and traversal. Actions after it do not run; queued `-exec … +` and `-execdir … +` batches still finish before exit.

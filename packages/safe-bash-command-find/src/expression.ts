@@ -168,6 +168,28 @@ export async function compileFindExpression(context: CommandContext, execute: Co
             && stat.dev === reference.stat!.dev && stat.ino === reference.stat!.ino;
         };
       }
+      if (token === "-used") {
+        needsStat = true;
+        const operand = args[offset++];
+        if (operand === undefined) throw new UsageError("-used requires an argument");
+        const comparison = operand[0] === "+" || operand[0] === "-" ? operand[0] : "";
+        const digits = comparison ? operand.slice(1) : operand;
+        if (!digits) throw new UsageError(`invalid time '${operand}'`);
+        for (const digit of digits) {
+          { const pending = step(); if (pending) await pending; }
+          if (digit < "0" || digit > "9") throw new UsageError(`invalid time '${operand}'`);
+        }
+        const day = 86_400_000_000_000n;
+        const threshold = BigInt(digits) * day;
+        return entry => {
+          const { atimeNs, ctimeNs } = entry.stat!;
+          if (atimeNs === undefined || ctimeNs === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: "timestamp unavailable" });
+          const age = atimeNs - ctimeNs;
+          // GNU -used excludes negative ages and uses [n - 1, n) for unsigned n.
+          return age >= 0n && (comparison === "+" ? age > threshold : comparison === "-" ? age < threshold
+            : age >= threshold - day && age < threshold);
+        };
+      }
       if (token === "-newer" || token === "-anewer" || token === "-cnewer" || token.length === 8 && token.startsWith("-newer")
         && timeFields[token[6]!] && (timeFields[token[7]!] || token[7] === "t")) {
         needsStat = true;

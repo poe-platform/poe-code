@@ -375,6 +375,11 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           }
           const separator = arg.startsWith("--") ? arg.indexOf("=") : -1;
           const option = separator < 0 ? arg : arg.slice(0, separator);
+          if (option === "--replay-gain") {
+            const mode = separator < 0 ? args[++index] : arg.slice(separator + 1);
+            if (mode !== "off") throw new Error("--replay-gain supports only off");
+            continue; // Audio processing does not apply replay gain metadata.
+          }
           if (option === "--comment" || option === "--add-comment") {
             const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (value === undefined) throw new Error(`Missing ${option}`);

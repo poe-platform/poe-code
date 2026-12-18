@@ -36,6 +36,8 @@ console.log(result.exitCode, result.stdout);
 
 Enable virtual-file modules with `-L /modules`. Import and include directives accept constant object metadata, including `search:"lib"` or `search:["lib","vendor"]`. These directories are searched before `-L`, relative to the importing file or the command working directory for inline filters. Module files are read only from the supplied filesystem.
 
+Use `--unbuffered` to write and await each output result before processing the next input. Buffered raw output uses bounded 64 KiB staging.
+
 Set `limits.maxSteps`, `maxOutputBytes`, and other structured-query limits for untrusted filters or large JSON. This implementation supports a defined jq language profile; unsupported functions or syntax fail explicitly.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

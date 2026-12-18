@@ -27,6 +27,7 @@ interface Options {
   streamErrors: boolean;
   sequence: boolean;
   raw: boolean;
+  unbuffered: boolean;
   rawInput: boolean;
   joinOutput: boolean;
   rawOutput0: boolean;
@@ -54,7 +55,7 @@ function argumentsFor(context: CommandContext, budget: Budget): Options | Promis
     argumentBytes += utf8ByteLength(argument);
     if (argumentBytes > budget.limits.maxInputBytes) throw new JqLimitError("maxInputBytes");
   }
-  const options: Options = { stream: false, streamErrors: false, sequence: false, raw: false, rawInput: false, joinOutput: false, rawOutput0: false, monochrome: false, format: { indent: "  ", ascii: false, color: false }, sortKeys: false, slurp: false, nullInput: false, exitStatus: false, source: undefined, programFile: undefined, files: [], moduleDirectories: [], variables: new Map() };
+  const options: Options = { stream: false, streamErrors: false, sequence: false, raw: false, unbuffered: false, rawInput: false, joinOutput: false, rawOutput0: false, monochrome: false, format: { indent: "  ", ascii: false, color: false }, sortKeys: false, slurp: false, nullInput: false, exitStatus: false, source: undefined, programFile: undefined, files: [], moduleDirectories: [], variables: new Map() };
   let named: ReturnType<typeof object> | undefined;
   const positional: Json[] = [];
   let positionalMode: "--args" | "--jsonargs" | undefined;
@@ -98,7 +99,7 @@ function argumentsFor(context: CommandContext, budget: Budget): Options | Promis
     }
     if (!ended && argument === "--tab") { options.format.indent = "\t"; continue; }
     if (!ended && argument === "--raw-output0") { options.rawOutput0 = true; options.raw = true; continue; }
-    if (!ended && argument === "--unbuffered") continue;
+    if (!ended && argument === "--unbuffered") { options.unbuffered = true; continue; }
     const flagStart = argument[1] ?? "";
     const positionalOperand = (positionalMode !== undefined || (options.source === undefined && options.programFile === undefined)) && flagStart !== "-" && !(flagStart >= "a" && flagStart <= "z") && !(flagStart >= "A" && flagStart <= "Z");
     if (!ended && argument.startsWith("-") && argument !== "-" && !positionalOperand) {
@@ -150,7 +151,7 @@ async function argumentsForAsync(context: CommandContext, budget: Budget): Promi
     argumentBytes += utf8ByteLength(argument);
     if (argumentBytes > budget.limits.maxInputBytes) throw new JqLimitError("maxInputBytes");
   }
-  const options: Options = { stream: false, streamErrors: false, sequence: false, raw: false, rawInput: false, joinOutput: false, rawOutput0: false, monochrome: false, format: { indent: "  ", ascii: false, color: false }, sortKeys: false, slurp: false, nullInput: false, exitStatus: false, source: undefined, programFile: undefined, files: [], moduleDirectories: [], variables: new Map() };
+  const options: Options = { stream: false, streamErrors: false, sequence: false, raw: false, unbuffered: false, rawInput: false, joinOutput: false, rawOutput0: false, monochrome: false, format: { indent: "  ", ascii: false, color: false }, sortKeys: false, slurp: false, nullInput: false, exitStatus: false, source: undefined, programFile: undefined, files: [], moduleDirectories: [], variables: new Map() };
   const named = object();
   const positional: Json[] = [];
   let positionalMode: "--args" | "--jsonargs" | undefined;
@@ -205,8 +206,7 @@ async function argumentsForAsync(context: CommandContext, budget: Budget): Promi
     }
     if (!ended && argument === "--tab") { options.format.indent = "\t"; continue; }
     if (!ended && argument === "--raw-output0") { options.rawOutput0 = true; options.raw = true; continue; }
-    // Each result already reaches the awaited sink before the next input is read.
-    if (!ended && argument === "--unbuffered") continue;
+    if (!ended && argument === "--unbuffered") { options.unbuffered = true; continue; }
     const long: Readonly<Record<string, string>> = JQ_LONG_FLAGS;
     const flagStart = argument[1] ?? "";
     // jq treats negative numbers and punctuation after '-' as operands.
@@ -542,7 +542,7 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
     const suffix = options.rawOutput0 ? "\0" : options.joinOutput ? "" : "\n";
     const isPlainFormat = !options.format.ascii && !options.format.color && !options.sequence && !options.rawOutput0;
     const tryPublishSync = (result: Json): boolean => {
-      if (!isPlainFormat || budget.needsYield() || !options.raw || typeof result !== "string") return false;
+      if (options.unbuffered || !isPlainFormat || budget.needsYield() || !options.raw || typeof result !== "string") return false;
       const chunkLen = result.length + suffix.length;
       // Probe before charging: a declined publication is accounted by publishResult.
       if (chunkLen === 0 || outPos + chunkLen > OUT_BUF_SIZE) return false;

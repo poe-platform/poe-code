@@ -49,7 +49,8 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     let explicitAction = false;
     // Traversal supplies real metadata whenever any predicate or action needs it.
     let needsStat = false;
-    const status = { quitRequested: false, exitCode: 0 };
+    const status = { quitRequested: false, exitCode: 0, metadataVersion: 0 };
+    let execs = false;
     let deletes = false;
     let prunes = false;
     const references = new Map<string, { stat?: FuseStat; needsBirthTime: boolean }>();
@@ -258,9 +259,11 @@ export async function compileFindExpression(context: CommandContext, execute: Co
             try {
               if (directory) {
                 if (!context.fs.rmdir || target.attr.snapshotRmdir) throw new FsError("ENOTSUP", { syscall: "rmdir", ...(typeof entry.path === "string" ? { path: entry.path } : {}) });
+                status.metadataVersion++;
                 await context.fs.rmdir(target.ino, target.name, { signal: context.signal });
               } else {
                 if (!context.fs.unlink) throw new FsError("ENOTSUP", { syscall: "unlink", ...(typeof entry.path === "string" ? { path: entry.path } : {}) });
+                status.metadataVersion++;
                 await context.fs.unlink(target.ino, target.name, { signal: context.signal });
               }
             } finally { await target.forget(); }
@@ -295,6 +298,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         return async entry => { await render!(entry); return true; };
       }
       if (token === "-exec" || token === "-execdir") {
+        execs = true;
         explicitAction = true;
         needsStat = true;
         const command: string[] = [];
@@ -303,7 +307,10 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         const commandArguments = (rawArgumentValues ?? getCommandArguments(context)).withValues(values.slice(start, offset));
         const terminator = args[offset++];
         if (!command.length || terminator === undefined) throw new UsageError(`${token} requires a command terminated by ';' or '+'`);
-        return createFindInvocation(context, execute, commandArguments, command, terminator, flushes, () => { status.exitCode = 1; }, token === "-execdir");
+        return createFindInvocation(context, child => {
+          status.metadataVersion++;
+          return execute(child);
+        }, commandArguments, command, terminator, flushes, () => { status.exitCode = 1; }, token === "-execdir");
       }
       throw new UsageError(`unsupported expression '${token}'`);
     };
@@ -376,5 +383,5 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       }
       metadata.stat = stat;
     }
-    return { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, canScan: follow === "-P" && !depthFirst && !prunes, evaluate, flushes, status };
+    return { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, canScan: follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status };
 }

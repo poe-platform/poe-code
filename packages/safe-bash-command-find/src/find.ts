@@ -134,6 +134,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
                 return left.name.length - right.name.length;
               });
             }
+            const metadataVersion = status.metadataVersion;
             const names = children.map(child => decodeFindName(child.name));
             const stats = !scanned && needsStat && typeof path === "string" && names.every(name => typeof name === "string")
               ? await statFuseChildren(context.fs, path, names, { signal: context.signal })
@@ -145,7 +146,9 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
               const childDisplay = joinFindPath(display, name);
               const childRel = relative.length ? joinFindPath(relative, name) : name;
               const childTree = scanned ? child as FindTree : undefined;
-              await visit(childDisplay, depth + 1, next, root, childRel, name, childTree?.fallback ? undefined : childTree?.attr ?? stats[index], child.type, retained, childTree?.fallback ? undefined : childTree);
+              // An executed action can replace or remove any unvisited sibling.
+              const current = metadataVersion === status.metadataVersion;
+              await visit(childDisplay, depth + 1, next, root, childRel, name, !current || childTree?.fallback ? undefined : childTree?.attr ?? stats[index], current ? child.type : undefined, retained, childTree?.fallback ? undefined : childTree);
             }
           }
           if (status.quitRequested) return;

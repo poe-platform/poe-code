@@ -107,22 +107,81 @@ test("find keeps optional metadata batching for size queries only", async contex
   assert.ok(lookup.mock.calls.every(call => new TextDecoder().decode(call.arguments[1]) !== "file"));
 });
 
-test("find observes replacements made by an earlier exec action", async () => {
-  const fs = createMemoryFuseFileSystem();
-  await mkdirFusePath(fs, "/input");
-  for (const name of ["a", "b"]) await writeFuseFile(fs, `/input/${name}`, new Uint8Array());
-  const result = await run(fs, ["/input", "-mindepth", "1", "-exec", "mutate", "{}", ";", "-printf", "%P %y\n"], {
-    async invoke(_command, args) {
-      if (args[0] === "/input/a") {
-        await removeFusePath(fs, "/input/b");
-        await mkdirFusePath(fs, "/input/b");
-        await writeFuseFile(fs, "/input/b/child", new Uint8Array());
+for (const batched of [false, true]) {
+  for (const replacement of [false, true]) {
+    test(`find observes earlier exec mutations: batched=${batched}, replacement=${replacement}`, async context => {
+      const backing = createMemoryFuseFileSystem();
+      const fs: FuseFileSystem = { ...backing };
+      await mkdirFusePath(fs, "/input");
+      for (const name of ["a", "b"]) await writeFuseFile(fs, `/input/${name}`, new Uint8Array());
+      const batch = context.mock.fn<NonNullable<FuseFileSystem["statChildren"]>>(async (parent, names) => {
+        const stats = [];
+        for (const name of names) {
+          const entry = await fs.lookup(parent, name);
+          try { stats.push({ ...await fs.getattr(entry.ino) }); }
+          finally { await fs.forget(entry.ino, 1); }
+        }
+        return stats;
+      });
+      if (batched) fs.statChildren = batch;
+      let acquired = 0;
+      const originalLookup = fs.lookup.bind(fs);
+      const lookup = context.mock.method(fs, "lookup", async (...args: Parameters<typeof fs.lookup>) => {
+        const entry = await originalLookup(...args);
+        acquired++;
+        return entry;
+      });
+      const forget = context.mock.method(fs, "forget");
+      const result = await run(fs, ["/input", "-mindepth", "1", "-exec", "mutate", "{}", ";", "-printf", "%P %y\n"], {
+        async invoke(_command, args) {
+          if (args[0] === "/input/a") {
+            await removeFusePath(backing, "/input/b");
+            if (replacement) {
+              await mkdirFusePath(backing, "/input/b");
+              await writeFuseFile(backing, "/input/b/child", new Uint8Array());
+            }
+          }
+          return { exitCode: 0 };
+        },
+      });
+      if (replacement) assert.deepEqual(result, { exitCode: 0, stdout: "a f\nb d\nb/child f\n", stderr: "" });
+      else {
+        assert.equal(result.exitCode, 1);
+        assert.equal(result.stdout, "a f\n");
+        assert.ok(result.stderr.includes("ENOENT"), result.stderr);
+        assert.ok(result.stderr.includes("/input/b"), result.stderr);
       }
-      return { exitCode: 0 };
-    },
+      assert.equal(batch.mock.callCount(), batched ? replacement ? 2 : 1 : 0);
+      assert.equal(lookup.mock.calls.filter(call => new TextDecoder().decode(call.arguments[1]) === "a").length, 1,
+        "the first entry's metadata has not been invalidated");
+      assert.equal(forget.mock.callCount(), acquired, "all successful lookups are released");
+    });
+  }
+}
+
+for (const action of ["skipped", "queued"] as const) {
+  test(`find retains snapshots while exec is ${action}`, async context => {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/input");
+    const names = ["a", "b", "c"];
+    for (const name of names) await writeFuseFile(fs, `/input/${name}`, new Uint8Array());
+    const stats = await Promise.all(names.map(name => statFusePath(fs, `/input/${name}`)));
+    const batch = context.mock.fn<NonNullable<FuseFileSystem["statChildren"]>>(async () => stats);
+    fs.statChildren = batch;
+    const lookup = context.mock.method(fs, "lookup");
+    const forget = context.mock.method(fs, "forget");
+    const invoke = context.mock.fn(async () => ({ exitCode: 0 }));
+    const expression = action === "skipped" ? ["-false", "-exec", "mutate", "{}", ";"] : ["-exec", "mutate", "{}", "+"];
+    assert.deepEqual(await run(fs, ["/input", "-mindepth", "1", ...expression, ",", "-printf", "%P %y\n"], { invoke }), {
+      exitCode: 0, stdout: "a f\nb f\nc f\n", stderr: "",
+    });
+    assert.equal(invoke.mock.callCount(), action === "skipped" ? 0 : 1);
+    assert.equal(batch.mock.callCount(), 1);
+    assert.ok(lookup.mock.calls.every(call => !names.includes(new TextDecoder().decode(call.arguments[1]))),
+      "unmodified snapshots need no leaf lookups");
+    assert.equal(forget.mock.callCount(), lookup.mock.callCount());
   });
-  assert.deepEqual(result, { exitCode: 0, stdout: "a f\nb d\nb/child f\n", stderr: "" });
-});
+}
 
 test("find still enforces directory admission and releases its handle", async context => {
   const fs = createMemoryFuseFileSystem();

@@ -63,13 +63,14 @@ test("find resumes normal traversal only at a scan boundary", async context => {
   assert.equal(forget.mock.callCount(), lookup.mock.callCount());
 });
 
-for (const args of [["-depth"], ["-name", "a", "-prune", "-o", "-print"]]) {
+for (const args of [["-depth"], ["-name", "a", "-prune", "-o", "-print"], ["-exec", "probe", "{}", ";"], ["-execdir", "probe", "{}", "+"]]) {
   test(`find leaves incompatible expressions on ordinary traversal: ${args.join(" ")}`, async context => {
     const fs = await fixture();
-    const expected = await run(fs, args);
+    const options = { invoke: async () => ({ exitCode: 0 }) };
+    const expected = await run(fs, args, options);
     const scan = context.mock.fn(async () => rows);
     Reflect.set(fs, "scanTree", scan);
-    assert.deepEqual(await run(fs, args), expected);
+    assert.deepEqual(await run(fs, args, options), expected);
     assert.equal(scan.mock.callCount(), 0);
   });
 }

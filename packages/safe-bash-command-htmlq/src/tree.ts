@@ -822,6 +822,16 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
         pop("dt");
         pop("dd");
       }
+      if (["rb", "rtc", "rp", "rt"].includes(name) && inScope(["ruby"]) > 0) {
+        while (true) {
+          budget.charge("work", 1);
+          const node = current();
+          if (node.namespace !== "html" ||
+            !["dd", "dt", "li", "optgroup", "option", "p", "rb", "rp", "rt", "rtc"].includes(node.name) ||
+            (node.name === "rtc" && (name === "rp" || name === "rt"))) break;
+          stack.pop();
+        }
+      }
       if (name === "option") pop("option");
       if (name === "optgroup") {
         if (current().name === "option") stack.pop();

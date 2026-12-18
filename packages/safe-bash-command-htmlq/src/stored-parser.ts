@@ -583,6 +583,16 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
                 await pop("dt");
                 await pop("dd");
             }
+            if (["rb", "rtc", "rp", "rt"].includes(name) && await inScope(["ruby"]) > 0) {
+                while (true) {
+                    budget.charge("work", 1);
+                    const node = await meta(await current());
+                    if (node.namespace !== "html" ||
+                        !["dd", "dt", "li", "optgroup", "option", "p", "rb", "rp", "rt", "rtc"].includes(node.name) ||
+                        (node.name === "rtc" && (name === "rp" || name === "rt"))) break;
+                    await stack.pop();
+                }
+            }
             if (name === "option")
                 await pop("option");
             if (name === "optgroup") {

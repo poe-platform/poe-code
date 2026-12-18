@@ -7,6 +7,8 @@ import { factorRecord, parseNumber } from "./factor.js";
 export function createFactorCommand(options: FactorCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
   return { name: "factor", description: "Print prime factors of nonnegative integers", async execute(context) {
+    context.signal.throwIfAborted();
+    context.checkBudget?.();
     const output = createOutputOperation(context, context.stdout);
     const budget = new Budget(context, limits, output.signal);
     let lifecycle: Lifecycle | undefined;
@@ -88,6 +90,7 @@ ${limits.maxValue === Infinity ? "" : `Maximum supported value: ${limits.maxValu
             let token: string | undefined;
             try { token = await reader.next(); }
             catch (error) {
+              if (budget.failure) throw budget.failure.reason;
               try { await writer.finish(); }
               catch (flush) { throw new AggregateError([error, flush], "factor input and output failed"); }
               throw error;
@@ -100,7 +103,7 @@ ${limits.maxValue === Infinity ? "" : `Maximum supported value: ${limits.maxValu
       }
     } catch (error) {
       primary = { reason: error };
-      if (error instanceof FactorError && !output.signal.aborted && lifecycle) {
+      if (error instanceof FactorError && !budget.failure && !output.signal.aborted && lifecycle) {
         exitCode = 1;
         try { await lifecycle.diagnostic(`factor: ${error.message}\n${error.usage ? "Try 'factor --help' for more information.\n" : ""}`); }
         catch (reporting) { failure = { reason: new AggregateError([error, reporting], "factor failure reporting failed") }; }
@@ -113,6 +116,7 @@ ${limits.maxValue === Infinity ? "" : `Maximum supported value: ${limits.maxValu
     }
     context.signal.throwIfAborted();
     output.signal.throwIfAborted();
+    if (budget.failure) throw budget.failure.reason;
     if (failure) throw failure.reason;
     return { exitCode };
   } };

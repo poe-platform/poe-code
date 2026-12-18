@@ -349,6 +349,8 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
           normalized = `_${normalized}`;
         }
         if (normalized === "LOGNAME_MAX") normalized = "LOGIN_NAME_MAX";
+        if (normalized === "VERSION") normalized = "_POSIX_VERSION";
+        if (normalized === "V6_LP64_OFF64" || normalized === "V7_LP64_OFF64") normalized = `POSIX_${normalized}`;
         const isPathVariable = PATH_VARIABLES.has(normalized);
         const pathArg = operands[allMode ? 0 : 1];
 

@@ -5,6 +5,16 @@ import { setup } from "./helpers.js";
 
 // Recorded GNU Bash 5.2 results, with LC_ALL=C.
 for (const [source, stdout] of [
+  ['x="one flag=changed"; flag=old; declare v[0]=$x; echo "$? [${v[0]}] $flag"', "0 [one flag=changed] old\n"],
+  ['x="one flag=changed"; flag=old; v=(outer); f(){ local v[0]=$x; echo "$? [${v[0]}] $flag"; }; f; echo "[${v[0]}] $flag"', "0 [one flag=changed] old\n[outer] old\n"],
+  ['x="two words"; key="key with spaces"; declare -A v; declare v[$key]=$x; echo "$? [${v[$key]}] ${#v[@]}"', "0 [two words] 1\n"],
+  ['set -- first second; declare v[1]="$@"; echo "$? [${v[1]}] ${#v[@]}"', "0 [first second] 1\n"],
+  ['x=" two words"; v=(old); typeset v[0]+=$x; echo "$? [${v[0]}]"', "0 [old two words]\n"],
+  ['declare v[0]=$(echo "two words"); echo "$? [${v[0]}]"', "0 [two words]\n"],
+  ['a=(first second); declare v[1]="${a[@]}"; echo "$? [${v[1]}] ${#v[@]}"', "0 [first second] 1\n"],
+  [': > v0=match; declare v[0]=*; echo "$? [${v[0]}] ${v0-unset}"', "0 [*] unset\n"],
+  ['entry="v[0]=one flag=changed"; flag=old; declare $entry; echo "$? [${v[0]}] $flag"', "0 [one] changed\n"],
+  ['x="one flag=changed"; flag=old; declare "v[0]=$x"; echo "$? [${v[0]}] $flag"', "0 [one flag=changed] old\n"],
   ["a=(old); declare 'a[0]=new'; echo \"${a[0]}\"", "new\n"],
   ['a=(old keep); entry="a[3]=two words"; declare "$entry"; declare -p a', 'declare -a a=([0]="old" [1]="keep" [3]="two words")\n'],
   ["a=(old keep); declare 'a[1]+=new'; declare -p a", 'declare -a a=([0]="old" [1]="keepnew")\n'],
@@ -53,11 +63,14 @@ for (const [declaration, diagnostic] of [
   });
 }
 
-test("indexed declaration operands preserve assigned bytes", async t => {
+for (const source of [
+  "declare $'a[2]=\\xff'; echo -n \"${a[2]}\"",
+  "x=$'\\xff'; declare a[2]=$x; echo -n \"${a[2]}\"",
+]) test(`indexed declaration operands preserve assigned bytes: ${source}`, async t => {
   const { shell, commands } = setup({ env: { LC_ALL: "C" } });
   t.after(() => shell.dispose());
   for (const command of basicCommands()) commands.register(command);
-  const result = await shell.exec("declare $'a[2]=\\xff'; printf %s \"${a[2]}\"");
+  const result = await shell.exec(source);
   assert.deepEqual(result.stdoutBytes, new Uint8Array([255]));
   assert.equal(result.stderr, "");
   assert.equal(result.exitCode, 0);

@@ -10511,7 +10511,11 @@ export class Runtime {
         fields.push(assignment.name);
       } else {
         const scalarAssignment = declaration || state.profile !== "sh" ? this.assignment(word) : undefined;
-        const split = !(declaration && scalarAssignment);
+        // Indexed declaration operands are assignment words before expansion;
+        // splitting here can turn part of their value into another declaration.
+        const indexedAssignment = indexedDeclaration && word.spelling !== undefined
+          ? parseIndexedDeclaration(word.spelling, this.budget.parsing, byteLocale(state.variables), state.depth, state.extensions?.syntax, !!state.extglob) : undefined;
+        const split = !(declaration && scalarAssignment || indexedAssignment?.valueOffset !== undefined);
         const assignmentStart = scalarAssignment ? scalarAssignment.name.length + (scalarAssignment.append ? 2 : 1) : undefined;
         const fast = this.fastValueWord(word, state, io, split, false, false, true, assignmentStart);
         if (fast !== undefined) {

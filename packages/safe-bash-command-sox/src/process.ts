@@ -1,3 +1,4 @@
+import { chorusAudio } from "./chorus.js";
 import { sincAudio } from "./sinc.js";
 import { noiseProfile } from "./noiseprof.js";
 import { flangerAudio } from "./flanger.js";
@@ -373,6 +374,14 @@ export function processAudio(
           })
         };
         if (clipped) stderr += `sox WARN echo: echo clipped ${clipped} samples; decrease volume?\n`;
+      } else if (effect === "chorus") {
+        const result = chorusAudio(pcm, effectArgs(), bound, charge, (samples) => {
+          bound(outputSamples + samples, 1);
+          checkWavOutput(samples, 0);
+        }, options.signal);
+        pcm = result.pcm;
+        if (result.clipped)
+          stderr += `sox WARN chorus: chorus clipped ${result.clipped} samples; decrease volume?\n`;
       } else if (effect === "echos") {
         const result = echosAudio(pcm, effectArgs(), (length, count) => {
           check(length, count);

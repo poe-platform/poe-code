@@ -47,6 +47,8 @@ console.log(result.exitCode, result.stdout);
 
 `-noleaf` is accepted and always true. Traversal already visits children without relying on Unix directory link counts, so this option requires no extra filesystem work.
 
+`-warn` enables advisory warnings from that point in the expression; `-nowarn` disables them. Warnings identify slash-containing `-name`/`-iname` patterns and global traversal options placed after tests or actions. They default to enabled only when virtual stdin is a terminal and `POSIXLY_CORRECT` is unset. Both controls are always true and preserve implicit printing; format warnings and errors remain visible with `-nowarn`.
+
 `-ls` lists inode, allocated blocks, symbolic permissions, link count, owner, group, size, modification time and escaped path; symbolic links include their stored target. `-fls FILE` writes the same rows to a virtual file, creating or truncating it even when nothing matches. Blocks are 1024 bytes, or 512 when `POSIXLY_CORRECT` is set. Dates use the virtual `TZ` (UTC by default) and English month names. Owners use virtual `/etc/passwd` and `/etc/group` names, with numeric fallback and `root` for ID zero when no virtual mapping exists. Listing never opens the listed file contents; unavailable required metadata produces a diagnostic.
 
 `-printf` selects timestamps with `%A` (access), `%C` (metadata change), `%T` (modification), or `%B` (birth), followed by a time selector. For example, `find /work -printf '%T@ %p\n'` prints seconds since the epoch with nanoseconds; `%T+` prints a calendar timestamp in the virtual `TZ` (UTC by default). Unknown birth time produces an empty field.

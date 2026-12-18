@@ -262,3 +262,16 @@ test("decoded consumers retain independent writable scratch for comparison index
     }
   } finally { await directory.forget(); }
 });
+
+test("decoded files preserve revision-guarded retained reads for diff", async t => {
+  const { decoded } = await fixture(t);
+  const first = await resolveFusePath(decoded.fs, "/a");
+  const second = await resolveFusePath(decoded.fs, "/b");
+  try {
+    assert.ok(first.attr.revision);
+    assert.ok(second.attr.revision);
+    assert.notEqual(first.attr.revision, second.attr.revision);
+    assert.equal((await decoded.fs.getattr(first.ino, undefined, { expected: first.attr.revision })).size, 9n);
+    await assert.rejects(decoded.fs.getattr(first.ino, undefined, { expected: second.attr.revision }), { code: "EAGAIN" });
+  } finally { await first.forget(); await second.forget(); }
+});

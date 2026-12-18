@@ -146,8 +146,13 @@ export function decodedContext(context: CommandContext, options: CompressionComm
             }
           }
           signal.throwIfAborted();
-          const { revision: ignoredRevision, ...attr } = source.attr;
-          nodes.set(ino, { path, attr: { ...attr, type: "file", size, nlink: 1n }, ...(storage && file ? { storage, file } : {}) });
+          if (storage && file) {
+            const attr = await storage.getattr(file.ino, file.fh, { signal });
+            nodes.set(ino, { path, attr, storage, file });
+          } else {
+            nodes.set(ino, { path, attr: { ...source.attr, type: "file", size }, source });
+            retained = true;
+          }
           return ino;
         } catch (error) { await storage?.destroy().catch(() => {}); throw error; }
         finally { if (!retained) await source.forget(); }
@@ -194,7 +199,11 @@ export function decodedContext(context: CommandContext, options: CompressionComm
     async getattr(ino, fh, settings) {
       if (scratch.has(ino)) return sourceFs.getattr(ino, fh, settings);
       if (fh !== undefined) handle(ino, fh);
-      return ino === root ? sourceFs.getattr(sourceFs.root) : node(ino).attr;
+      if (ino === root) return sourceFs.getattr(sourceFs.root, undefined, settings);
+      const entry = node(ino);
+      if (entry.file) return entry.storage!.getattr(entry.file.ino, entry.file.fh, settings);
+      await sourceFs.getattr(entry.source!.ino, undefined, settings);
+      return entry.attr;
     },
     async open(ino, settings) {
       if (scratch.has(ino)) return sourceFs.open(ino, settings);

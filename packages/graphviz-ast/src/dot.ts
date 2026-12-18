@@ -283,14 +283,19 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
     const result: Statement[] = [];
     while (!accept("}")) {
       if (accept(";") || accept(",")) continue;
-      if (["graph", "node", "edge"].some(keyword) && tokens[position + 1]?.value === "[") {
+      if (
+        ["graph", "node", "edge"].some(keyword) &&
+        tokens[position + 1]?.kind === "symbol" &&
+        tokens[position + 1]?.value === "["
+      ) {
         const target = peek().value.toLowerCase() as AttributeStatement["target"];
         position++;
         result.push({ kind: "attributes", target, attributes: attrs() });
         continue;
       }
       let endpoint: NodeRef | Subgraph;
-      if (keyword("subgraph") || peek().value === "{") endpoint = subgraph();
+      if (keyword("subgraph") || (peek().kind === "symbol" && peek().value === "{"))
+        endpoint = subgraph();
       else {
         const name = id();
         if (peek().kind === "symbol" && peek().value === "=") {
@@ -301,13 +306,17 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
         }
         endpoint = ref(name);
       }
-      if (peek().value === "->" || peek().value === "--") {
-        const endpoints = [endpoint];
-        while (peek().value === "->" || peek().value === "--") {
-          if (peek().value !== (directed ? "->" : "--")) fail("Wrong edge operator for graph type");
-          position++;
-          endpoints.push(keyword("subgraph") || peek().value === "{" ? subgraph() : ref(id()));
-        }
+      const endpoints = [endpoint];
+      while (peek().kind === "symbol" && (peek().value === "->" || peek().value === "--")) {
+        if (peek().value !== (directed ? "->" : "--")) fail("Wrong edge operator for graph type");
+        position++;
+        endpoints.push(
+          keyword("subgraph") || (peek().kind === "symbol" && peek().value === "{")
+            ? subgraph()
+            : ref(id())
+        );
+      }
+      if (endpoints.length > 1) {
         result.push({ kind: "edge", endpoints, attributes: attrs() });
       } else if ("kind" in endpoint) result.push(endpoint);
       else result.push({ kind: "node", node: endpoint, attributes: attrs() });

@@ -255,7 +255,7 @@ export function classify(bytes: Uint8Array, complete: boolean): Classification {
     encoding = "ebcdic";
   }
   if (!bom && encoding === "utf-8" && bytes.every(value => value < 128)) encoding = "us-ascii";
-  if (complete && /^[\x20\t\r\n]*(?:\{|\[)/u.test(text)) {
+  if (complete) {
     try { JSON.parse(text); return result("JSON text data", "application/json", encoding); } catch { /* Preserve the primary failure. */ }
   }
   const description = encoding === "us-ascii" ? "ASCII text"

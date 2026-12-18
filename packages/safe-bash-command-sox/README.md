@@ -55,6 +55,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`sox in.wav --comment-file comment.txt out.wav` reads comments from a virtual file; `--comment-file=FILE` is also accepted. WAV output preserves the audio samples and omits comments, matching SoX. Missing files fail before output is written. Comment files share the input byte, file-count, and work limits with audio and effects files.
+
 `sox in.wav --add-comment hello out.wav` accepts an output comment while preserving the audio. `--add-comment=hello`, empty comments, and repeated comments are accepted. As in SoX 14.4.2, WAV output does not store comments. This option currently requires WAV output; comment text shares the input byte and work limits.
 
 `sox in.wav --comment hello out.wav` accepts an output comment while preserving the audio samples. `--comment=hello` and empty comments also work. As in SoX 14.4.2, this WAV output contains no comment metadata. Comment bytes share the input and work budgets; comment persistence in other formats is unsupported.

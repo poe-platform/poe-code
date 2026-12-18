@@ -299,6 +299,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           return { exitCode: await audioInfo(context, args.slice(1), limits) };
         }
         const files: { name: string; options: FormatOptions }[] = [];
+        const commentFiles: string[] = [];
         let noClobber = false;
         let pending: FormatOptions = {};
         let commentBytes = 0;
@@ -387,6 +388,14 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             pending.comment = value;
             continue;
           }
+          if (option === "--comment-file") {
+            const file = separator < 0 ? args[++index] : arg.slice(separator + 1);
+            if (!file) throw new Error("Missing --comment-file filename");
+            if (commentFiles.length >= limits.maxFiles) throw new Error("Input file limit exceeded");
+            commentFiles.push(file);
+            pending.comment = "";
+            continue;
+          }
           if (option === "--effects-file") {
             effectsFile = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (!effectsFile) throw new Error("Missing --effects-file filename");
@@ -463,8 +472,21 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         let effectArgs = args.slice(index);
         let total = commentBytes;
         let effectWork = commentBytes;
+        const inputFiles = files.length + commentFiles.length + Number(effectsFile !== undefined);
+        if (inputFiles > limits.maxFiles) throw new Error("Input file limit exceeded");
+        for (const file of commentFiles) {
+          const path = file.startsWith("/") ? file : context.cwd + "/" + file;
+          const data = await readFuseFile(context.fs, path, {
+            signal: context.signal,
+            maxBytes: Math.min(limits.maxInputBytes - total, limits.maxWorkSamples - effectWork)
+          });
+          total += data.length;
+          effectWork += data.length;
+          context.inputBudget?.check(total);
+          // WAV omits comments, so no decoded text or retained metadata is needed.
+          context.signal.throwIfAborted();
+        }
         if (effectsFile !== undefined) {
-          if (files.length + 1 > limits.maxFiles) throw new Error("Input file limit exceeded");
           const path = effectsFile.startsWith("/") ? effectsFile : context.cwd + "/" + effectsFile;
           const data = await readFuseFile(context.fs, path, {
             signal: context.signal,
@@ -524,7 +546,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             throw new Error("stdin already in use by audio input");
           processing.noiseProfiles ??= new Map();
           if (processing.noiseProfiles.has(name)) continue;
-          if (files.length + Number(effectsFile !== undefined) + processing.noiseProfiles.size >= limits.maxFiles)
+          if (inputFiles + processing.noiseProfiles.size >= limits.maxFiles)
             throw new Error("Input file limit exceeded");
           const data = await readAudio(context, name, limits.maxInputBytes - total);
           total += data.length;

@@ -9,6 +9,8 @@ import { chunkBytes, stagingLimit, transform } from "./stream.js";
 import { FileOperation } from "./file-operation.js";
 import { readGzipHeader, type GzipHeader } from "./gunzip.js";
 
+class XzFileWarning extends PublicDiagnostic {}
+
 const gzipSuffixes = [".gz", ".z", "-gz", "-z", "_z"];
 type Parent = Awaited<ReturnType<typeof resolveFuseParent>>;
 export interface Operand {
@@ -19,6 +21,7 @@ export interface Operand {
   readonly followSourceSymlink?: boolean;
   readonly sourceStat?: FuseStat;
   readonly sourceEntry?: ResolvedFusePath;
+  readonly sourceLink?: ResolvedFusePath;
   readonly sourceParent?: Parent;
   readonly destination?: string;
   readonly destinationEntry?: ResolvedFusePath;
@@ -39,20 +42,31 @@ async function existing(context: CommandContext, path: string): Promise<Resolved
   catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "ENOENT") return undefined; throw error; }
 }
 function outputPath(source: string, options: CompressionOptions): string {
+  if (options.format === "xz") {
+    const name = source.slice(source.lastIndexOf("/") + 1);
+    const suffixes = options.xzFormat === "raw" ? [] : options.decompress
+      ? [".xz", ".txz", ".lzma", ".tlz", ".lz"]
+      : options.xzFormat === "lzma" ? [".lzma", ".tlz"] : [".xz", ".txz"];
+    if (options.suffix) suffixes.push(options.suffix);
+    const matched = suffixes.find(suffix => name.length > suffix.length && name.endsWith(suffix));
+    if (options.decompress) {
+      if (!matched) throw new XzFileWarning(`${source}: Filename has an unknown suffix, skipping`);
+      return source.slice(0, -matched.length) + (options.xzFormat !== "raw" && (matched === ".txz" || matched === ".tlz") ? ".tar" : "");
+    }
+    if (matched) throw new XzFileWarning(`${source}: File already has '${matched}' suffix, skipping`);
+    if (options.xzFormat === "raw" && !options.suffix) throw new FsError("EINVAL", { path: source, message: "raw format requires a suffix (use -S or -c)" });
+    return source + (options.suffix ?? (options.xzFormat === "lzma" ? ".lzma" : ".xz"));
+  }
   if (options.format !== "gzip") {
     if (options.format === "bzip2" && options.decompress) {
       if (source.endsWith(".tbz2")) return source.slice(0, -5) + ".tar";
       if (source.endsWith(".tbz")) return source.slice(0, -4) + ".tar";
     }
-    if (options.xzFormat === "raw" && !options.suffix) throw new FsError("EINVAL", { path: source, message: "raw format requires a suffix (use -S or -c)" });
     if (options.decompress && options.suffix === undefined) {
-      if (options.format === "xz" && source.endsWith(".txz")) return source.slice(0, -4) + ".tar";
       if (options.format === "zstd" && source.endsWith(".tzst")) return source.slice(0, -5) + ".tar";
     }
     const suffix = options.suffix ?? (options.format === "bzip2" && options.decompress && source.endsWith(".bz") ? ".bz"
-      : options.format === "xz" && options.decompress && source.endsWith(".lz") ? ".lz"
-      : options.format === "xz" && (options.decompress ? source.endsWith(".lzma") : options.xzFormat === "lzma")
-      ? ".lzma" : formats[options.format].suffix);
+      : formats[options.format].suffix);
     if (options.decompress) {
       if (options.format === "bzip2" && !source.endsWith(suffix)) return source + ".out";
       if (!source.endsWith(suffix)) throw new FsError("EINVAL", { path: source, message: `unknown ${options.format} suffix (use -c for stdout)` });
@@ -156,6 +170,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
       let source = name === "-" ? "-" : pathOf(context, name);
       let sourceEntry: ResolvedFusePath | undefined;
       let followSourceSymlink = false;
+      let sourceLink: ResolvedFusePath | undefined;
       let sourceStat: FuseStat | undefined;
       let realSource: string | undefined;
       let gzipHeader: GzipHeader | undefined;
@@ -175,8 +190,13 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
           }
         }
         if (!sourceEntry) throw new FsError("ENOENT", { path: source });
-        if (sourceEntry.attr.type === "symlink" && options.format === "bzip2" && (options.stdout || options.test)) {
-          await sourceEntry.forget();
+        if (sourceEntry.attr.type === "symlink" && options.format === "xz" && !options.stdout && !options.keep && !options.force) {
+          throw new XzFileWarning(`${name}: Is a symbolic link, skipping`);
+        }
+        if (sourceEntry.attr.type === "symlink" && (options.format === "bzip2" && (options.stdout || options.test)
+          || options.format === "xz" && (options.stdout || options.keep || options.force))) {
+          if (options.format === "xz") sourceLink = sourceEntry;
+          else await sourceEntry.forget();
           sourceEntry = await resolveFusePath(context.fs, source, { signal: context.signal });
           followSourceSymlink = true;
         }
@@ -190,7 +210,10 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
         }
         if (options.recursive && sourceStat.type === "symlink") continue;
         if (sourceStat.type !== "file") throw new FsError("EINVAL", { path: source, message: "input must be a regular, non-symlink file" });
-        realSource = spelling(sourceEntry);
+        if (options.format === "xz" && !options.stdout && !options.keep && !options.force && ((sourceStat.mode ?? 0) & 0o7000)) {
+          throw new XzFileWarning(`${name}: File has ${((sourceStat.mode ?? 0) & 0o6000) ? "setuid or setgid" : "sticky"} bit set, skipping`);
+        }
+        realSource = spelling(sourceLink ?? sourceEntry);
         if (oversized) continue;
         if (options.format === "gzip" && !options.decompress && options.gzipName !== false) {
           const seconds = (sourceStat.mtimeNs ?? 0n) / 1000000000n;
@@ -198,7 +221,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
         } else if (options.format === "gzip" && options.decompress && options.gzipName && !options.stdout && !options.test) {
           gzipHeader = await readGzipHeader(sourceBytes(context, { ...base, source, sourceEntry }, context.signal), context.signal);
         }
-        if (options.stdout || options.test) { plans.push({ ...base, source, sourceStat, sourceEntry, realSource, followSourceSymlink, ...(gzipHeader ? { gzipHeader } : {}), name: source === pathOf(context, name) ? name : name + (options.suffix ?? ".gz") }); continue; }
+        if (options.stdout || options.test) { plans.push({ ...base, source, sourceStat, sourceEntry, realSource, followSourceSymlink, ...(sourceLink ? { sourceLink } : {}), ...(gzipHeader ? { gzipHeader } : {}), name: source === pathOf(context, name) ? name : name + (options.suffix ?? ".gz") }); continue; }
       }
       if (options.format === "gzip" && !options.decompress && !options.force && options.output === undefined) {
         const suffix = [(options.suffix ?? ".gz").toLowerCase(), ...gzipSuffixes, ".tgz", ".taz"].find(value => realSource!.toLowerCase().endsWith(value));
@@ -224,7 +247,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
           if (codeOf(error) !== "ENOTSUP" || sourceParent.attr.permissions !== false) throw error;
         }
       }
-      if (sourceParent && (!context.fs.unlink || sourceStat?.revision === undefined || sourceParent.attr.conditionalRemoval !== true)) throw new FsError("ENOTSUP", { path: source, message: "conditional source removal unavailable (use -k or -c)" });
+      if (sourceParent && (!context.fs.unlink || (sourceLink ?? sourceEntry)?.attr.revision === undefined || sourceParent.attr.conditionalRemoval !== true)) throw new FsError("ENOTSUP", { path: source, message: "conditional source removal unavailable (use -k or -c)" });
       if (!context.fs.publish) throw new FsError("ENOTSUP", { path: destination, message: "atomic publication unavailable (use -c)" });
       const destinationParent = await resolveFuseParent(context.fs, destination, { signal: context.signal });
       if (destinationParent.attr.permissions !== false || destinationParent.attr.atomicPublication !== true) {
@@ -237,9 +260,14 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
         if (!options.force) throw new FsError("EEXIST", { path: destination });
         if (destinationEntry.attr.revision === undefined) throw new FsError("ENOTSUP", { path: destination, message: "conditional publication unavailable" });
       }
-      plans.push({ ...base, source, destination, destinationParent, ...(gzipHeader ? { gzipHeader } : {}), ...(sourceEntry ? { sourceEntry, sourceStat: sourceEntry.attr } : {}), ...(sourceParent ? { sourceParent } : {}), ...(realSource ? { realSource } : {}), ...(destinationEntry ? { destinationEntry } : {}) });
+      plans.push({ ...base, source, destination, destinationParent, followSourceSymlink, ...(sourceLink ? { sourceLink } : {}), ...(gzipHeader ? { gzipHeader } : {}), ...(sourceEntry ? { sourceEntry, sourceStat: sourceEntry.attr } : {}), ...(sourceParent ? { sourceParent } : {}), ...(realSource ? { realSource } : {}), ...(destinationEntry ? { destinationEntry } : {}) });
     } catch (error) {
       context.signal.throwIfAborted();
+      if (error instanceof XzFileWarning) {
+        (options.xzWarnings ??= []).push(error.message);
+        if (!options.quiet) await diagnostic(context, error);
+        continue;
+      }
       if (!onError || codeOf(error) === "EROFS") throw error;
       await onError(error);
     }
@@ -251,6 +279,12 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
 
 export async function unchangedSource(context: CommandContext, plan: Operand): Promise<void> {
   if (!plan.sourceEntry) return;
+  if (plan.sourceLink) {
+    const link = await resolveFusePath(plan.fs, plan.source, { signal: context.signal, followFinal: false });
+    try {
+      if (link.ino !== plan.sourceLink.ino || !sameSnapshot(plan.sourceLink.attr, link.attr)) throw new FsError("EBUSY", { path: plan.source, message: "input link changed; input retained" });
+    } finally { await link.forget(); }
+  }
   const current = await resolveFusePath(plan.fs, plan.source, { signal: context.signal, followFinal: plan.followSourceSymlink ?? false });
   try {
     if (current.ino !== plan.sourceEntry.ino || !sameSnapshot(plan.sourceEntry.attr, current.attr)) throw new FsError("EBUSY", { path: plan.source, message: "input identity or metadata changed; input retained" });
@@ -310,7 +344,7 @@ export async function writeFileOperand(context: CommandContext, plan: Operand, o
       } finally { await plan.fs.forget(entry.ino, 1); }
     }, { ...options, ...(plan.gzipHeader ? { gzipHeader: plan.gzipHeader } : {}), force: options.format === "bzip2" && options.force }, operation.signal, stagingLimit, decodedBudget));
     if (!options.keep && plan.sourceParent) {
-      await operation.run(() => plan.fs.unlink!(plan.sourceParent!.ino, plan.sourceParent!.name, { expected: plan.sourceEntry!.attr.revision!, ancestors: plan.sourceParent!.ancestors, signal: operation.signal }));
+      await operation.run(() => plan.fs.unlink!(plan.sourceParent!.ino, plan.sourceParent!.name, { expected: (plan.sourceLink ?? plan.sourceEntry)!.attr.revision!, ancestors: plan.sourceParent!.ancestors, signal: operation.signal }));
     }
     return warned;
   } finally { await operation.close(); context.signal.throwIfAborted(); }

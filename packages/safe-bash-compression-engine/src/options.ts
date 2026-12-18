@@ -33,6 +33,7 @@ export interface CompressionOptions {
   zstdDictID?: number;
   xzRobot?: boolean;
   xzVerbose?: number;
+  xzWarnings?: string[];
   bzip2Verbose?: number;
   bzip2License?: boolean;
   bzip2Warnings?: string[];

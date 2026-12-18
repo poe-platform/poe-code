@@ -911,6 +911,17 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
           a.namespace = prefix as "xml" | "xmlns" | "xlink";
         else if (a.name === "xmlns") a.namespace = "xmlns";
       }
+    let hiddenInput = false;
+    if (ns === "html" && name === "input") {
+      for (const attribute of node.attributes) {
+        budget.charge("work", 1 + attribute.name.length);
+        if (attribute.namespace === "none" && attribute.name === "type") {
+          budget.charge("work", attribute.value.length);
+          hiddenInput = attribute.value.length === 6 && asciiLower(attribute.value) === "hidden";
+          break;
+        }
+      }
+    }
     const [parent, before] =
       ns === "html" && !hiddenInput && !tableAllowedElements.has(name) ? location() : [target(), undefined];
     append(parent, node, before);

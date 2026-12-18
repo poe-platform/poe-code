@@ -1,5 +1,5 @@
 import { expect, it, onTestFinished } from "vitest";
-import { encodeWav, decodePcm } from "@poe-code/audio-ast";
+import { encodeWav, decodePcm, parseAudio } from "@poe-code/audio-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import type { CommandContext } from "safe-bash-contracts";
 import { createSoxCommand, type SoxLimits } from "./index.js";
@@ -43,6 +43,46 @@ async function run(args: string[], input: Uint8Array, limits: Partial<SoxLimits>
   };
 }
 const wav = encodeWav({ sampleRate: 8000, channels: [new Float64Array([0, 0.25, -0.5])] });
+// SoX 14.4.2 format options accept long names, = values, and encoding aliases.
+it.each([
+  ["-t", "raw", "-r", "8000", "-c", "1", "-b", "16", "-e", "signed"],
+  ["--type", "raw", "--rate", "8000", "--channels", "1", "--bits", "16", "--encoding", "signed"],
+  ["--type=raw", "--rate=8000", "--channels=1", "--bits=16", "--encoding=signed"]
+])("accepts raw input format options: %j", async (...format) => {
+  const result = await run([...format, "-L", "input", "-t", "wav", "output"], new Uint8Array([0, 0, 0, 32, 0, 192]));
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.stdout).toHaveLength(0);
+  const pcm = decodePcm(result.output);
+  expect(pcm.sampleRate).toBe(8000);
+  expect(pcm.channels).toHaveLength(1);
+  expect([...pcm.channels[0]!]).toEqual([0, 0.25, -0.5]);
+});
+it.each([
+  { encoding: "signed", bits: 16, codec: "pcm" },
+  { encoding: "unsigned", bits: 8, codec: "pcm" },
+  { encoding: "float", bits: 32, codec: "pcm_float" }
+])("applies long output options with $encoding encoding", async ({ encoding, bits, codec }) => {
+  const result = await run(["input", "--type=wav", "--rate", "8000", "--channels=2", "--bits", String(bits), "--encoding", encoding, "output"], wav);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.stdout).toHaveLength(0);
+  expect(parseAudio(result.output).streams[0]).toMatchObject({ sampleRate: 8000, channels: 2, bitsPerSample: bits, codec });
+  expect(decodePcm(result.output).channels.map(channel => [...channel])).toEqual([[0, 0.25, -0.5], [0, 0.25, -0.5]]);
+});
+it.each([
+  ["--rate"], ["--rate="], ["--channels=65"], ["--bits=0"],
+  ["--encoding=unknown"], ["--type=unknown"], ["--rate=8000=16000"]
+])("rejects invalid format aliases without replacing output: %j", async (...format) => {
+  const result = await run(["input", "-t", "wav", ...format, "output"], wav);
+  expect(result.exitCode).toBe(1);
+  expect(result.stdout).toHaveLength(0);
+  expect(result.stderr).toContain("sox:");
+});
+it("preserves the sample budget with long output options", async () => {
+  const result = await run(["input", "--type=wav", "--channels=2", "output"], wav, { maxSamples: 5 });
+  expect(result.exitCode).toBe(1);
+  expect(result.stdout).toHaveLength(0);
+  expect(result.stderr).toContain("limit");
+});
 it("converts WAV to raw stdout and raw stdin to WAV", async () => {
   const raw = await run(["input", "-t", "raw", "-B", "-"], wav);
   expect(raw.exitCode).toBe(0);

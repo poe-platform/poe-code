@@ -289,7 +289,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (args[0] === "--help" || args[0] === "-h") {
           await writeBytes(
             context.stdout,
-            new TextEncoder().encode("Usage: sox [GLOBAL] [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nGLOBAL: --combine concatenate|sequence|mix|mix-power|merge|multiply\n        -m mix, -M merge, -T multiply, --norm[=DB], -G, -D\nINPUT:  -v FACTOR adjusts the next input volume\nFORMAT: -t TYPE -r RATE -c CHANNELS -b BITS -e ENCODING -L|-B\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  trim pad delay norm gain rate channels remix fade reverse swap repeat\n  equalizer highpass lowpass tempo pitch silence reverb compand\n  stat stats synth\nChains: EFFECT ... : EFFECT ... ; : newfile : restart splits output\n"),
+            new TextEncoder().encode("Usage: sox [GLOBAL] [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nGLOBAL: --combine concatenate|sequence|mix|mix-power|merge|multiply\n        -m mix, -M merge, -T multiply, --norm[=DB], -G, -D\nINPUT:  -v FACTOR adjusts the next input volume\nFORMAT: -t|--type TYPE -r|--rate RATE -c|--channels CHANNELS\n        -b|--bits BITS -e|--encoding ENCODING -L|-B\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  trim pad delay norm gain rate channels remix fade reverse swap repeat\n  equalizer highpass lowpass tempo pitch silence reverb compand\n  stat stats synth\nChains: EFFECT ... : EFFECT ... ; : newfile : restart splits output\n"),
             context.signal
           );
           return { exitCode: 0 };
@@ -346,10 +346,15 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
               throw new Error("Normalization level is out of range");
             continue;
           }
-          if (["-r", "-c", "-b", "-e", "-t"].includes(arg)) {
-            const value = args[++index];
+          const separator = arg.startsWith("--") ? arg.indexOf("=") : -1;
+          const formatOption = ({
+            "--rate": "-r", "--channels": "-c", "--bits": "-b",
+            "--encoding": "-e", "--type": "-t"
+          } as Record<string, string>)[separator < 0 ? arg : arg.slice(0, separator)] ?? arg;
+          if (["-r", "-c", "-b", "-e", "-t"].includes(formatOption)) {
+            const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (value === undefined) throw new Error(`Missing ${arg}`);
-            if (arg === "-e")
+            if (formatOption === "-e")
               pending.encoding =
                 (
                   {
@@ -358,14 +363,14 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
                     float: "floating-point"
                   } as Record<string, string>
                 )[value] ?? value;
-            else if (arg === "-t") {
+            else if (formatOption === "-t") {
               if (!formatNames.includes(value)) throw new Error("Unsupported audio format");
               pending.type = value;
             } else {
               const number = numeric(value, arg);
               if (!Number.isInteger(number) || number < 1) throw new Error(`Invalid ${arg}`);
-              if (arg === "-r") pending.rate = number;
-              else if (arg === "-c") {
+              if (formatOption === "-r") pending.rate = number;
+              else if (formatOption === "-c") {
                 if (number > 64) throw new Error("Channel limit exceeded");
                 pending.channels = number;
               } else pending.bits = number;

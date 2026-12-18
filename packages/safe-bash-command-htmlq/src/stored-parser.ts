@@ -488,8 +488,18 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             (ns === "mathml" &&
                 (await meta(await current())).name === "annotation-xml" && await integration(await current())))
             ns = "html";
+        let fontBreakout = false;
+        if (ns !== "html" && name === "font") {
+            for await (const attribute of tree.attributes(t.attributes)) {
+                budget.charge("work", 1);
+                if (attribute.namespace === "none" && ["color", "face", "size"].includes(await value(attribute.name))) {
+                    fontBreakout = true;
+                    break;
+                }
+            }
+        }
         if (ns !== "html" &&
-            [
+            (fontBreakout || [
                 "b",
                 "big",
                 "blockquote",
@@ -534,9 +544,11 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
                 "u",
                 "ul",
                 "var"
-            ].includes(name)) {
-            while ((await meta(await current())).namespace !== "html")
+            ].includes(name))) {
+            while ((await meta(await current())).namespace !== "html") {
+                budget.charge("work", 1);
                 await stack.pop();
+            }
             ns = "html";
         }
         if (name === "svg")

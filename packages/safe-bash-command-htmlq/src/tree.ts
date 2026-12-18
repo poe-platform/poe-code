@@ -733,9 +733,19 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
         ))
     )
       ns = "html";
+    let fontBreakout = false;
+    if (ns !== "html" && name === "font") {
+      for (const attribute of t.attributes) {
+        budget.charge("work", 1);
+        if (attribute.namespace === "none" && ["color", "face", "size"].includes(attribute.name)) {
+          fontBreakout = true;
+          break;
+        }
+      }
+    }
     if (
       ns !== "html" &&
-      [
+      (fontBreakout || [
         "b",
         "big",
         "blockquote",
@@ -780,9 +790,12 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
         "u",
         "ul",
         "var"
-      ].includes(name)
+      ].includes(name))
     ) {
-      while (current().namespace !== "html") stack.pop();
+      while (current().namespace !== "html") {
+        budget.charge("work", 1);
+        stack.pop();
+      }
       ns = "html";
     }
     if (name === "svg") ns = "svg";

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { collectBytes, toByteSource } from "safe-bash-contracts";
+import { createFetchTransport } from "./fetch-transport.js";
 import { createTransferCommand } from "./transfer.js";
 import type { CurlArguments, DataArgument } from "./args.js";
 import type { NetworkCommandsOptions } from "./types.js";
@@ -152,4 +153,15 @@ test("upload product obeys the retained URL buffer quota", async () => {
   assert.equal(result.exitCode, 2);
   assert.equal(result.stdout, "");
   assert.deepEqual(result.requests, []);
+});
+
+for (const method of ["GET", "HEAD"]) test(`Fetch-backed transfer reports unsupported ${method} bodies without fetching`, async () => {
+  let fetched = 0;
+  const result = await run({ method, data: [{ kind: "raw", value: "upload" }] }, {
+    transport: createFetchTransport({ fetch: async () => { fetched++; return new Response("unexpected"); } }),
+  });
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "curl: (2) Fetch transport cannot send GET/HEAD request bodies\n");
+  assert.equal(fetched, 0);
 });

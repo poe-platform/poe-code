@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { CurlError } from "./types.js";
 import { createFetchTransport } from "./fetch-transport.js";
 
 const request = () => ({ url: "https://example.test/", method: "GET", headers: [], signal: new AbortController().signal });
@@ -145,4 +146,73 @@ test("Fetch registered cleanup aborts before headers and retires a late syntheti
   await cleanup();
   assert.equal(cancelled, 1);
   assert.equal(source.locked, false);
+});
+
+for (const method of ["GET", "HEAD", "get", "head"]) test(`Fetch rejects ${method} uploads before acquiring the producer`, async () => {
+  let acquired = 0, pulled = 0, returned = 0, fetched = 0;
+  const transport = createFetchTransport({ fetch: async () => { fetched++; return new Response("unexpected"); } });
+  await assert.rejects(transport({ ...request(), method, body: {
+    [Symbol.asyncIterator]() {
+      acquired++;
+      return {
+        async next() { pulled++; return { done: false, value: new Uint8Array([1]) }; },
+        async return() { returned++; return { done: true, value: undefined }; },
+      };
+    },
+  } }), error => error instanceof CurlError && error.exitCode === 2 && error.message.includes("request bodies"));
+  assert.deepEqual({ acquired, pulled, returned, fetched }, { acquired: 0, pulled: 0, returned: 0, fetched: 0 });
+});
+
+for (const invalid of [{ method: "bad method" }, { headers: [["bad header", "value"]] as [string, string][] }]) {
+  test(`Fetch construction failure retires its upload: ${JSON.stringify(invalid)}`, async () => {
+    let pulled = 0, returned = 0, fetched = 0;
+    let cleanup: (() => void | Promise<void>) | undefined;
+    const transport = createFetchTransport({ fetch: async () => { fetched++; return new Response("unexpected"); } });
+    await assert.rejects(transport({ ...request(), method: "POST", ...invalid, body: {
+      [Symbol.asyncIterator]() {
+        return {
+          async next() { pulled++; return { done: false, value: new Uint8Array([1]) }; },
+          async return() { returned++; throw new Error("cleanup failed"); },
+        };
+      },
+    }, registerCleanup(dispose) { cleanup = dispose; } }), TypeError);
+    assert.deepEqual({ pulled, returned, fetched }, { pulled: 0, returned: 1, fetched: 0 });
+    await cleanup?.();
+    assert.equal(returned, 1);
+  });
+}
+
+test("Fetch POST preserves upload bytes and finalizes its producer", async () => {
+  let finalized = 0;
+  const transport = createFetchTransport({ fetch: async input => {
+    assert.equal((input as Request).method, "POST");
+    assert.equal(await (input as Request).text(), "upload");
+    return new Response("accepted", { status: 201 });
+  } });
+  const response = await transport({ ...request(), method: "POST", body: (async function* () {
+    try { yield new TextEncoder().encode("upload"); }
+    finally { finalized++; }
+  })() });
+  assert.equal(response.status, 201);
+  let output = "";
+  for await (const bytes of response.body) output += new TextDecoder().decode(bytes);
+  assert.equal(output, "accepted");
+  await response.dispose();
+  assert.equal(finalized, 1);
+});
+
+test("Fetch rejection retires a partially consumed upload without outer cleanup", async () => {
+  let finalized = 0;
+  const failure = new Error("fetch failed");
+  const transport = createFetchTransport({ fetch: async input => {
+    const reader = (input as Request).body!.getReader();
+    assert.deepEqual((await reader.read()).value, new Uint8Array([1]));
+    reader.releaseLock();
+    throw failure;
+  } });
+  await assert.rejects(transport({ ...request(), method: "POST", body: (async function* () {
+    try { yield new Uint8Array([1]); yield new Uint8Array([2]); }
+    finally { finalized++; }
+  })() }), error => error === failure);
+  assert.equal(finalized, 1);
 });

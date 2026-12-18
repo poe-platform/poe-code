@@ -26,6 +26,8 @@ Applications enable [curl](../safe-bash-command-curl/README.md) or [wget](../saf
 
 Only HTTP and HTTPS transfers are supported. Scheme-less URLs use HTTP unless curl infers an unsupported protocol from a `dict.`, `ftp.`, `imap.`, `ldap.`, `pop3.`, or `smtp.` hostname prefix. Unsupported protocols fail before authorization or transport; the engine does not access host files or open non-HTTP connections.
 
+Fetch rejects GET/HEAD request bodies with status 2 before opening the upload source; use a capable host transport for those requests. Failed request construction retires any acquired upload iterator without reading its bytes.
+
 Fetch transport supports a response-header timeout, including connection setup, upload, and server delay; it does not promise an exact connection timeout. The timer ends when headers arrive. Stdin replay uses retained storage in the supplied filesystem; missing replay support fails rather than falling back to host storage. `maxUploadBytes` limits payloads, while `maxBufferBytes` limits materialized control values. Use external storage for large uploads when running in a memory-constrained host.
 
 Fetch requests `Accept-Encoding: identity` unless compression or a custom header is requested. If the host has already decoded a response, reading it requires `--compressed` without `--raw`; otherwise the transfer fails with status 61 before opening the output file. For encoded bytes, supply a transport that preserves them (or `createFetchTransport({ contentDecoded: false })` only when the supplied Fetch implementation does so). The explicit decoder supports gzip and deflate, advertises only those encodings, and rejects Brotli/zstd with status 61. Encoding-layer and decoded-byte limits still apply.

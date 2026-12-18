@@ -23,7 +23,7 @@ function requestBody(source: ByteSource | undefined, signal: AbortSignal): Reada
       } catch (error) { controller.error(error); }
     },
     async cancel(reason) { await iterator.return?.(reason); },
-  });
+  }, { highWaterMark: 0 });
 }
 
 export function createFetchTransport(options: FetchTransportOptions = {}): HttpTransport {
@@ -42,20 +42,12 @@ export function createFetchTransport(options: FetchTransportOptions = {}): HttpT
     if (curlRequestTarget(input.url) !== url.pathname + url.search) {
       throw new CurlError(2, "Fetch transport cannot preserve the literal request target");
     }
+    if (input.body && ["GET", "HEAD"].includes(input.method.toUpperCase())) {
+      throw new CurlError(2, "Fetch transport cannot send GET/HEAD request bodies");
+    }
     const stopped = new AbortController();
     const signal = AbortSignal.any([input.signal, stopped.signal]);
-    const body = requestBody(input.body, signal);
-    const headers = new Headers();
-    for (const [name, value] of input.headers) headers.append(name, value);
-    const request = new Request(url, {
-      method: input.method,
-      headers,
-      body,
-      credentials: "omit",
-      redirect: "manual",
-      signal,
-      ...(body ? { duplex: "half" } : {}),
-    } as RequestInit & { duplex?: "half" });
+    let body: ReadableStream<Uint8Array> | undefined;
     // Cleanup must be registered before the request settles, so assignment happens afterward.
     let response: Response | undefined;
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
@@ -65,6 +57,9 @@ export function createFetchTransport(options: FetchTransportOptions = {}): HttpT
     const dispose = (): Promise<void> => {
       // Share completion before abort or cancellation can re-enter cleanup.
       disposal ??= Promise.resolve().then(async () => {
+        try {
+          if (body && !body.locked) await body.cancel();
+        } catch { /* Preserve the request error if the upload producer cannot be retired. */ }
         try {
           await (reader ? reader.cancel() : response?.body?.cancel());
         } catch { /* Cancellation errors must not prevent releasing the owned lock. */ }
@@ -76,6 +71,18 @@ export function createFetchTransport(options: FetchTransportOptions = {}): HttpT
     };
     try {
       input.registerCleanup?.(dispose);
+      body = requestBody(input.body, signal);
+      const headers = new Headers();
+      for (const [name, value] of input.headers) headers.append(name, value);
+      const request = new Request(url, {
+        method: input.method,
+        headers,
+        body,
+        credentials: "omit",
+        redirect: "manual",
+        signal,
+        ...(body ? { duplex: "half" } : {}),
+      } as RequestInit & { duplex?: "half" });
       response = await withSignal(async () => {
         signal.throwIfAborted();
         const received = await fetchRequest(request);
@@ -85,6 +92,9 @@ export function createFetchTransport(options: FetchTransportOptions = {}): HttpT
         }
         return received;
       }, signal);
+    } catch (error) {
+      await dispose();
+      throw error;
     } finally { cancelDeadline(); }
     reader = response.body?.getReader();
     const responseBody: ByteSource = (async function* () {

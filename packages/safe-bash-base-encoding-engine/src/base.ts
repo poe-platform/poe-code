@@ -1,6 +1,6 @@
 import {RustByteCodec, CodecFormat, CodecStatus} from "safe-bash-byte-codec-engine";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import type { CommandContext, CommandDefinition } from "safe-bash-contracts";
+import type { ByteSource, CommandContext, CommandDefinition } from "safe-bash-contracts";
 import { define, options, output, requireOperands, UsageError } from "safe-bash-io-engine/internal";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { rows, sources } from "./shared.js";
@@ -16,6 +16,32 @@ const formats: Record<string, CodecFormat> = {
   z85: CodecFormat.Z85,
 };
 
+/** GNU fills a 5600-byte Base64url block after optional garbage filtering. */
+async function* base64urlBlocks(source: ByteSource, ignoreGarbage: boolean, context: CommandContext): ByteSource {
+  const release = context.memoryBudget?.reserve(5600);
+  try {
+    const block = new Uint8Array(5600);
+    let used = 0;
+    for await (const chunk of source) {
+      for (const byte of chunk) {
+        if (ignoreGarbage && !((byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122)
+          || (byte >= 48 && byte <= 57) || byte === 45 || byte === 95 || byte === 61)) continue;
+        block[used++] = byte;
+        if (used === block.length) {
+          context.signal.throwIfAborted();
+          yield block;
+          context.signal.throwIfAborted();
+          used = 0;
+        }
+      }
+    }
+    if (used) {
+      context.signal.throwIfAborted();
+      yield block.subarray(0, used);
+    }
+  } finally { release?.(); }
+}
+
 async function convert(context: CommandContext, files: readonly string[], format: CodecFormat, decode: boolean, parameter: number | boolean, maxInputBytes: number): Promise<void> {
   const codec = new RustByteCodec(format, parameter, !decode, context.memoryBudget);
   let releaseBuffer: (() => void) | undefined;
@@ -27,10 +53,14 @@ async function convert(context: CommandContext, files: readonly string[], format
       try { await output(context, buffer.slice(0, length)); }
       finally { release?.(); }
     };
-    const source = sources(context, files, maxInputBytes);
+    let source = sources(context, files, maxInputBytes);
+    const base64url = format === CodecFormat.Base64Url && decode;
+    if (base64url) source = base64urlBlocks(source, parameter === true, context);
     const z85 = format === CodecFormat.Z85 && !decode;
     // GNU validates each complete 30 KiB Z85 input block before publishing it.
     for await (const chunk of z85 ? rows(source, 30720, context.memoryBudget) : source) {
+      // GNU rejects the entire URL block before decoding any of its bytes.
+      if (base64url && (chunk.includes(43) || chunk.includes(47))) throw new PublicDiagnostic("invalid input");
       if (z85 && chunk.length % 4) throw new PublicDiagnostic("invalid input (length must be multiple of 4 characters)");
       let at = 0;
       for (;;) {

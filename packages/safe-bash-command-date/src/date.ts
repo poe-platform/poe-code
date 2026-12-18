@@ -196,7 +196,7 @@ export function createDateWithSettings(configuration: Settings) {
           throw error;
         }
       };
-      for await (const line of lines(source(), 10,
+      for await (const line of lines(source(), 10, undefined,
         size => checkSize(size, configuration.limits.maxArgumentBytes, "date input line"))) {
         let instant: bigint;
         // Admission above counts the entire record, including its ignored NUL suffix.

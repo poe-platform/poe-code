@@ -75,6 +75,35 @@ test("date preserves backpressure across chunked NUL records", async () => {
   assert.ok(closed);
 });
 
+test("date rejects an oversized incomplete line before pulling its suffix", async () => {
+  let pulls = 0, closed = false;
+  const source = async function* () {
+    try {
+      pulls++; yield new TextEncoder().encode("        ");
+      pulls++; yield new TextEncoder().encode("        ");
+      pulls++; yield new TextEncoder().encode("@0\n");
+    } finally { closed = true; }
+  };
+  await assert.rejects(run(source(), { limits: { maxArgumentBytes: 8 } }), {
+    code: "EFBIG", message: "EFBIG: time-env date input line limit exceeded",
+  });
+  assert.equal(pulls, 2);
+  assert.equal(closed, true);
+});
+
+test("date accepts exact-limit split records and unbounded input", async () => {
+  for (const maximum of [8, Infinity]) {
+    for (const ending of ["", "\n"]) {
+      const source = async function* () {
+        yield new TextEncoder().encode("@0  ");
+        yield new TextEncoder().encode("    " + ending);
+      };
+      assert.deepEqual(await run(source(), { limits: { maxArgumentBytes: maximum } }),
+        { exitCode: 0, stdout: "0\n", stderr: "" });
+    }
+  }
+});
+
 test("date closes NUL input when the output sink fails", async () => {
   let closed = false;
   const failure = new Error("sink failed");

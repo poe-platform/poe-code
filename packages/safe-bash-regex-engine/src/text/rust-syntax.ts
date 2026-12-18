@@ -117,8 +117,8 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     }
     if (char === undefined || !"dDsSwWhH".includes(char)) return;
     at++;
-    const unicode = dialect !== "yq" && flags.has("u"), lower = char.toLowerCase();
-    const accepts = lower === "h" ? (value: string) => /^[0-9A-Fa-f]$/u.test(value) : lower === "w" ? unicode ? word : asciiWord
+    const unicode = dialect !== "yq" && flags.has("u"), lower = char.toLowerCase(), insensitive = flags.has("i");
+    const accepts = lower === "h" ? (value: string) => /^[0-9A-Fa-f]$/u.test(value) : lower === "w" ? unicode ? word : dialect === "yq" && insensitive ? (value: string) => asciiWord(simpleCaseFold(value)) : asciiWord
       : lower === "d" ? unicode ? (value: string) => /^\p{Nd}$/u.test(value) : (value: string) => value >= "0" && value <= "9"
       : unicode ? (value: string) => /^\p{White_Space}$/u.test(value) : (value: string) => (dialect === "yq" ? " \t\n\r\f" : " \t\n\r\f\v").includes(value);
     return char === lower ? accepts : value => !accepts(value);

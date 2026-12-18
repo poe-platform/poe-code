@@ -4758,7 +4758,7 @@ async function executeRequest(
           creation: {
             level: "edit",
             subset:
-              "Original macro-free Transitional pptx, potx and ppsx; explicit size and metadata; blank master/layout and structured text slides. Existing templates retain slides and design; explicit metadata and dimensions override template values. Strict creation is rejected."
+              "Original macro-free Transitional and Strict pptx, potx and ppsx; explicit size and metadata; blank master/layout and structured text slides. Existing templates retain slides and design; explicit metadata and dimensions override template values."
           },
           selectors: { level: "read", subset: "slide, part and drawing object locations" },
           inventory: {
@@ -6536,7 +6536,10 @@ async function executeRequest(
       const index = await readSelectionIndex(bytes, context);
       const dryRun = args.dryRun ?? false;
       const mainPart = index.inventory.relationships.find(
-        edge => edge.owner === "/" && edge.type === "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+        edge => edge.owner === "/" && [
+          "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument",
+          "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument"
+        ].includes(edge.type)
       )!.targetPart!;
       const location = {
         fingerprint: index.fingerprint,

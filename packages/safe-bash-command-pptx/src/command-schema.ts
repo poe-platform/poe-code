@@ -538,7 +538,7 @@ const settingsOptions = {
 };
 export const createSchema = {
   description:
-    "Transitional macro-free presentation, template or show. Empty slide list by default; a template retains existing slides, design and metadata. New slides use its first blank layout, or first layout. Explicit size and metadata override template values. Strict creation is unsupported.",
+    "Transitional or Strict macro-free presentation, template or show. Empty slide list by default; a template retains existing slides, design and metadata. New slides use its first blank layout, or first layout. Explicit size and metadata override template values.",
   input: { type: "null" },
   options: {
     $schema: "https://json-schema.org/draft/2020-12/schema",

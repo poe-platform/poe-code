@@ -212,14 +212,21 @@ describe("presentation creation command", () => {
     expect(request.readInput).not.toHaveBeenCalled();
     expect(request.publishOutput).not.toHaveBeenCalled();
   });
-  it.each([
-    ["--dialect", "strict"]
-  ])("discloses unsupported %s creation before input reads", async (...args) => {
-    const request = invocation(["create", ...args, "--dry-run", "--json"]);
+  it.each(["strict", "transitional"])("publishes %s through the consuming command", async dialect => {
+    const request = invocation(["create", "--dialect", dialect, "--output", "/work/deck.pptx", "--json"]);
     const result = await engine.execute(request);
-    expect(result.exitCode).toBe(1);
-    expect(JSON.parse(decode(result.stdout)).errors[0].code).toBe("unsupported-profile");
+    expect(result.exitCode, decode(result.stdout) + decode(result.stderr)).toBe(0);
+    expect(result.stderr.length).toBe(0);
+    expect(JSON.parse(decode(result.stdout))).toMatchObject({
+      ok: true,
+      affected: 1,
+      locations: [{ scope: "presentation", owner: "/ppt/presentation.xml" }]
+    });
     expect(request.readInput).not.toHaveBeenCalled();
+    expect(request.publishOutput).toHaveBeenCalledTimes(1);
+    const bytes = new Uint8Array(request.volume.readFileSync("/work/deck.pptx") as Buffer);
+    const index = await readSelectionIndex(bytes, { ...context, signal: request.signal });
+    expect(index.inventory.counts).toMatchObject({ slides: 0, masters: 1, layouts: 1, themes: 1 });
   });
   it("publishes executable discovery schemas for the actual options and result", async () => {
     const help = await engine.execute(invocation(["help", "create"]));

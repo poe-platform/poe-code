@@ -6573,7 +6573,14 @@ export class Runtime {
   }
   private async trace(words: readonly string[] | string, state: State, io: IO, assignment?: string): Promise<void> {
     const quote = (value: string): string => {
-      if (value.length && [...value].every(character => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_@%+=:,./-".includes(character))) return value;
+      let plain = value.length > 0;
+      for (const character of value) {
+        if (!"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_@%+=:,./-".includes(character)) {
+          plain = false;
+          break;
+        }
+      }
+      if (plain) return value;
       if (!value.includes("'")) return `'${value}'`;
       return `'${value.split("'").join("'\\''")}'`;
     };

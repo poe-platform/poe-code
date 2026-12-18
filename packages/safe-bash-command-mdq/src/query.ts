@@ -150,16 +150,38 @@ export function parseQuery(query: string, budget: MdqBudget): Selector[] {
   }
   return result;
 }
-function expand(template: string, match: Match, pattern: Pattern): string {
-  let out = "";
-  for (let i = 0; i < template.length; i++) {
-    if (template[i] !== "$") { out += template[i]; continue; }
-    if (template[i + 1] === "$") { out += "$"; i++; continue; }
-    let end = i + 1, name: string;
-    if (template[end] === "{") { const close = template.indexOf("}", end + 1); if (close < 0) { out += "$"; continue; } name = template.slice(end + 1, close); end = close + 1; }
-    else { while (end < template.length && (template[end] === "_" || template[end]!.toLowerCase() !== template[end]!.toUpperCase() || template[end]! >= "0" && template[end]! <= "9")) end++; name = template.slice(i + 1, end); }
-    if (!name) out += "$";
-    else { out += match.groups[pattern.groupNames.get(name) ?? Number(name)] ?? ""; i = end - 1; }
+async function expand(template: string, match: Match, pattern: Pattern, budget: MdqBudget): Promise<string> {
+  let out = "", bytes = 32;
+  // Measure and admit the complete replacement before concatenating any captures.
+  for (const building of [false, true]) {
+    for (let i = 0; i < template.length; i++) {
+      await budget.cooperate();
+      let value = template[i]!;
+      if (value === "$" && template[i + 1] === "$") i++;
+      else if (value === "$") {
+        let end = i + 1, name: string;
+        if (template[end] === "{") {
+          let close = end + 1;
+          while (close < template.length && template[close] !== "}") {
+            budget.checkpoint();
+            if (++close % 256 === 0) await budget.cooperate(0);
+          }
+          name = close < template.length ? template.slice(end + 1, close) : "";
+          end = close + 1;
+        } else {
+          while (end < template.length && (template[end] === "_" || template[end]!.toLowerCase() !== template[end]!.toUpperCase() || template[end]! >= "0" && template[end]! <= "9")) {
+            budget.checkpoint();
+            if (++end % 256 === 0) await budget.cooperate(0);
+          }
+          name = template.slice(i + 1, end);
+        }
+        if (name) { value = match.groups[pattern.groupNames.get(name) ?? Number(name)] ?? ""; i = end - 1; }
+      }
+      budget.checkpoint(value.length);
+      if (building) out += value;
+      else { bytes += value.length * 2; budget.bound("retainedBytes", bytes); }
+    }
+    if (!building) budget.charge("retainedBytes", bytes);
   }
   return out;
 }
@@ -178,8 +200,7 @@ async function matches(m: Matcher, text: string, budget: MdqBudget): Promise<{ m
     if (match.start === match.end && ranges.at(-1)?.end === match.start) {
       at = match.end + (text.codePointAt(match.end)! > 0xffff ? 2 : 1); continue;
     }
-    const value = expand(m.replacement, match, m.pattern);
-    budget.charge("retainedBytes", value.length * 2 + 32);
+    const value = await expand(m.replacement, match, m.pattern, budget);
     ranges.push({ start: match.start, end: match.end, value });
     continuation = match.end;
     at = match.end > match.start ? match.end : match.end + (text.codePointAt(match.end)! > 0xffff ? 2 : 1);

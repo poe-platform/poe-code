@@ -7,8 +7,9 @@ import type { CommandContext, InvocationCleanup } from "safe-bash-contracts/comm
 import { toByteSource, type ByteSource } from "safe-bash-contracts/io";
 import { createMdqCommand, mdq, parseMdqArguments, type MdqLimits, type MdqOptions } from "./index.js";
 import { admitLimits, MdqBudget } from "./budget.js";
-import { inline, node, parseDocument } from "./document.js";
+import { inline, node, parseDocument, plain } from "./document.js";
 import { render } from "./render.js";
+import { parseQuery, select } from "./query.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -527,4 +528,140 @@ test("mdq keeps native reads bounded when byte limits are unlimited", async () =
   };
   assert.equal((await mdq(f.context, { limits: { inputBytes: Infinity, retainedBytes: Infinity } })).exitCode, 0, f.error());
   assert.equal(f.text(), "hello\n");
+});
+
+test("mdq admits expanded capture storage between measurement and concatenation", async t => {
+  const text = "a".repeat(16), copies = 130, bytes = text.length * copies * 2 + 32;
+  for (const retainedBytes of [4096, bytes - 1, bytes]) {
+    const budget = new MdqBudget(fixture().context, admitLimits({ retainedBytes }));
+    const selectors = parseQuery("``` !s/(" + text + ")/" + "$1".repeat(copies) + "/", budget);
+    const pattern = selectors[0]!.matcher.pattern!, find = pattern.find.bind(pattern);
+    const events: string[] = [];
+    t.mock.method(pattern, "find", async (...args: Parameters<typeof find>) => {
+      const match = await find(...args);
+      if (!match) return match;
+      return { ...match, groups: new Proxy(match.groups, { get(target, key, receiver) {
+        if (key === "1") events.push("capture");
+        return Reflect.get(target, key, receiver);
+      } }) };
+    });
+    const charge = budget.charge.bind(budget);
+    t.mock.method(budget, "charge", (key: Parameters<typeof charge>[0], units: number) => {
+      if (key === "retainedBytes") events.push("admit");
+      charge(key, units);
+    });
+    const document = { roots: [node("code", { text })], footnotes: new Map() };
+    if (retainedBytes < bytes) {
+      await assert.rejects(select(document, selectors, budget), { message: "mdq: retainedBytes limit exceeded\n" });
+      assert.equal(document.roots[0]!.text, text);
+      assert.ok(events.filter(event => event === "capture").length <= copies);
+    } else {
+      const result = await select(document, selectors, budget);
+      assert.equal(result[0]!.text, text.repeat(copies));
+      assert.equal(budget.counts.retainedBytes, bytes);
+      assert.deepEqual(events, [...Array<string>(copies).fill("capture"), "admit", ...Array<string>(copies).fill("capture")]);
+    }
+  }
+});
+
+test("mdq charges expansion work according to template and capture length", async () => {
+  const work: number[] = [];
+  for (const copies of [1, 8, 130]) {
+    const text = "a".repeat(16), query = "``` !s/(" + text + ")/" + "$1".repeat(copies) + "/";
+    const budget = new MdqBudget(fixture().context, admitLimits());
+    await select({ roots: [node("code", { text })], footnotes: new Map() }, parseQuery(query, budget), budget);
+    work.push(budget.counts.work!);
+    if (copies > 1) {
+      const limited = new MdqBudget(fixture().context, admitLimits({ work: work[0]! }));
+      await assert.rejects(select({ roots: [node("code", { text })], footnotes: new Map() }, parseQuery(query, limited), limited),
+        { message: "mdq: work limit exceeded\n" });
+    }
+  }
+  assert.ok(work[1]! >= work[0]! + 7 * 16);
+  assert.ok(work[2]! >= work[1]! + 122 * 16);
+});
+
+for (const template of ["$1".repeat(130), "x".repeat(300), "${" + "name".repeat(80) + "}", "$" + "name".repeat(80)]) {
+  for (const building of [false, true]) {
+    test(`mdq cooperates during replacement ${building ? "construction" : "measurement"} of ${template.slice(0, 12)}`, async t => {
+      const f = fixture(), budget = new MdqBudget(f.context, admitLimits()), reason = new Error("replacement cancelled");
+      const selectors = parseQuery("``` !s/(a)/" + template + "/", budget);
+      const pattern = selectors[0]!.matcher.pattern!, find = pattern.find.bind(pattern);
+      let expanding = false, checkpoints = 0;
+      t.mock.method(pattern, "find", async (...args: Parameters<typeof find>) => {
+        const match = await find(...args); expanding = Boolean(match); return match;
+      });
+      const checkpoint = budget.regex.checkpoint.bind(budget.regex);
+      t.mock.method(budget.regex, "checkpoint", async () => {
+        if (expanding && Boolean(budget.counts.retainedBytes) === building && ++checkpoints === 2) f.caller.abort(reason);
+        await checkpoint();
+      });
+      const document = { roots: [node("code", { text: "a" })], footnotes: new Map() };
+      await assert.rejects(select(document, selectors, budget), error => error === reason);
+      assert.equal(document.roots[0]!.text, "a");
+    });
+  }
+}
+
+test("quiet mdq still admits replacement storage and charges expansion work", async () => {
+  const input = "```\n" + "a".repeat(16) + "\n```\n";
+  const query = "``` !s/(" + "a".repeat(16) + ")/" + "$1".repeat(130) + "/";
+  const success = fixture(["--quiet", query], input);
+  const result = await mdq(success.context, { limits: { outputBytes: 0 } });
+  assert.equal(result.exitCode, 0, success.error());
+  assert.equal(success.text(), "");
+  for (const key of ["retainedBytes", "work"] as const) {
+    const exact = result.accounting[key]!;
+    for (const limit of [exact - 1, exact]) {
+      const f = fixture(["--quiet", query], input);
+      assert.equal((await mdq(f.context, { limits: { outputBytes: 0, [key]: limit } })).exitCode, limit === exact ? 0 : 1);
+      assert.equal(f.text(), "");
+      assert.equal(f.error(), limit === exact ? "" : `mdq: ${key} limit exceeded\n`);
+    }
+  }
+});
+
+for (const [text, pattern, template, expected] of [
+  ["a", "(a)", "$0:${1}:$2:$missing:$$", "a:a:::$"],
+  ["é😀", "(?P<word>é😀)", "${word}-$word", "é😀-é😀"],
+  ["b", "(a)?b", "<$1>", "<>"],
+  ["a", "(a)", "$1x|${1}x|${}|${missing|$", "|ax|${}|${missing|$"],
+  ["😀", "", "[$0]", "[]😀[]"],
+  ["a", "(a)", "", ""]
+] as const) {
+  test(`mdq preserves replacement syntax ${JSON.stringify(template)} with cumulative storage boundaries`, async () => {
+    for (const kind of ["code", "paragraph"] as const) {
+      const query = (kind === "code" ? "```" : "P:") + ` !s/${pattern}/${template}/`;
+      const run = async (retainedBytes = Infinity) => {
+        const budget = new MdqBudget(fixture().context, admitLimits({ retainedBytes }));
+        budget.charge("retainedBytes", 4096); // Leave room for the regex engine's independent state buffer.
+        const root = kind === "code" ? node(kind, { text }) : node(kind, { inline: [inline("text", text)] });
+        const result = await select({ roots: [root], footnotes: new Map() }, parseQuery(query, budget), budget);
+        assert.equal(kind === "code" ? result[0]!.text : plain(result[0]!.inline), expected);
+        return budget.counts.retainedBytes!;
+      };
+      const bytes = await run();
+      assert.equal(await run(bytes), bytes);
+      await assert.rejects(run(bytes - 1), { message: "mdq: retainedBytes limit exceeded\n" });
+    }
+  });
+}
+
+test("mdq refuses overflowing cumulative replacement storage before construction", async t => {
+  const budget = new MdqBudget(fixture().context, admitLimits());
+  budget.counts.retainedBytes = Number.MAX_SAFE_INTEGER;
+  const selectors = parseQuery("``` !s/(a)/$1/", budget);
+  const pattern = selectors[0]!.matcher.pattern!, find = pattern.find.bind(pattern);
+  let reads = 0;
+  t.mock.method(pattern, "find", async (...args: Parameters<typeof find>) => {
+    const match = await find(...args);
+    if (!match) return match;
+    return { ...match, groups: new Proxy(match.groups, { get(target, key, receiver) {
+      if (key === "1") reads++;
+      return Reflect.get(target, key, receiver);
+    } }) };
+  });
+  await assert.rejects(select({ roots: [node("code", { text: "a" })], footnotes: new Map() }, selectors, budget),
+    { message: "mdq: retainedBytes limit exceeded\n" });
+  assert.equal(reads, 1, "only the measurement pass may read captures");
 });

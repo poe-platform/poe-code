@@ -1118,7 +1118,7 @@ export interface IO {
     readonly frame: PreparedDescriptorFrame;
     io?: IO;
     publicationNegate?: boolean | undefined;
-    pipelineStage?: boolean;
+    deferErrexit?: boolean;
     published?: number;
     completed?: boolean;
   } | undefined;
@@ -4737,7 +4737,7 @@ export class Runtime {
       scope.register(() => allocation.close());
       const childIO = isolateIO({ ...io, [invocationScope]: scope, [valueScope]: allocation }, references);
       descriptors.acquire(childIO.descriptors!);
-      Object.assign(childIO, { terminal: list.pipelines.length === 1 ? { target: list.pipelines[0]!, frame: descriptors } : undefined });
+      Object.assign(childIO, { terminal: list.pipelines.length === 1 ? { target: list.pipelines[0]!, frame: descriptors, deferErrexit: true } : undefined });
       if (options.stdin === "async-default" && !io.compoundInputRedirected) {
         const input = new ShellInput((async function* () {})(), this.budget, signal);
         scope.register(async () => {
@@ -4785,8 +4785,13 @@ export class Runtime {
     try {
     const terminal = io.terminal?.target === pipeline ? io.terminal : undefined;
     let status: number;
-    if (pipeline.commands.length === 1) status = await this.command(pipeline.commands[0]!, state, terminal ? { ...io, terminal: { target: pipeline.commands[0]!, frame: terminal.frame } } : io, false, pipeline.negate);
-    else {
+    if (pipeline.commands.length === 1) {
+      const command = pipeline.commands[0]!;
+      status = await this.command(command, state, terminal ? { ...io, terminal: {
+        target: command, frame: terminal.frame,
+        deferErrexit: terminal.deferErrexit && (command.kind === "simple" || command.kind === "subshell"),
+      } } : io, false, pipeline.negate);
+    } else {
       const pipefail = state.pipefail;
       const release = this.budget.reservePipelineStages(pipeline.commands.length);
       const retained = new Set<Promise<unknown>>();
@@ -4928,7 +4933,7 @@ export class Runtime {
                 } else {
                   const inherited = isolateIO(io, references!);
                   childIO = {
-                    ...inherited, stdin: input, ...(incoming ? { asyncDefaultInput: undefined } : {}), ...(incoming ? { stdinIsDefault: false } : {}), stdout: outgoing ? new BudgetedPipeStageSink(this.budget, writable!, signal, written, index, controllers[index]!) : signalSink(io.stdout, signal), stderr: signalSink(io.stderr, signal), terminal: { target: command, frame: descriptorFrame!, pipelineStage: command.kind === "simple" }, };
+                    ...inherited, stdin: input, ...(incoming ? { asyncDefaultInput: undefined } : {}), ...(incoming ? { stdinIsDefault: false } : {}), stdout: outgoing ? new BudgetedPipeStageSink(this.budget, writable!, signal, written, index, controllers[index]!) : signalSink(io.stdout, signal), stderr: signalSink(io.stderr, signal), terminal: { target: command, frame: descriptorFrame!, deferErrexit: command.kind === "simple" }, };
                   const descriptors = inherited.descriptors as Map<number, Descriptor>;
                   descriptors.set(0, incoming ? { input, stdinIsDefault: false, ...(readReference ? { pipe: readReference } : {}) } : { ...descriptors.get(0), input });
                   descriptors.set(1, outgoing ? { output: childIO.stdout, ...(writeReference ? { pipe: writeReference } : {}) } : { ...descriptors.get(1), output: childIO.stdout });
@@ -5065,7 +5070,7 @@ export class Runtime {
       await this.publishStatus(state, statuses, io);
       status = pipefail ? statuses.findLast((status) => status !== 0) ?? 0 : statuses.at(-1)!;
     }
-    if (pipeline.commands.length > 1) await this.errexit(status, state, io);
+    if (pipeline.commands.length > 1 && !terminal?.deferErrexit) await this.errexit(status, state, io);
     return pipeline.negate && !terminal ? Number(status === 0) : status;
     } finally {
       if (started !== undefined) {
@@ -5137,7 +5142,7 @@ export class Runtime {
     const reported = terminal.publicationNegate && (command.kind === "conditional" || command.kind === "arithmetic") ? Number(status === 0) : status;
     const statuses = reported === 0 ? singleStatusZero : reported === 1 ? singleStatusOne : [reported];
     const publishing = this.publishStatus(state, statuses, completionIO, terminal);
-    if (!publishing && (terminal.pipelineStage || status === 0 || (!state.errexit && !hasActiveExtensions(state)) || completionIO.execution?.ignoreErrexit)) {
+    if (!publishing && (terminal.deferErrexit || status === 0 || (!state.errexit && !hasActiveExtensions(state)) || completionIO.execution?.ignoreErrexit)) {
       this.signal.throwIfAborted();
       terminal.published = status;
       return;
@@ -5145,9 +5150,9 @@ export class Runtime {
     return (async () => {
       if (publishing) await publishing;
       terminal.published = status;
-      // Simple pipeline children defer ERR/errexit to the aggregate pipeline status.
-      // Commands inside compound stages still perform their own error handling.
-      if (!terminal.pipelineStage) await this.errexit(status, state, completionIO);
+      // Pipeline stages and standalone background jobs defer completion error handling.
+      // Commands inside compound bodies still perform their own error handling.
+      if (!terminal.deferErrexit) await this.errexit(status, state, completionIO);
     })();
   }
   private beforeCommand(command: Command, state: State, io: IO): false | Promise<boolean> {
@@ -5201,7 +5206,7 @@ export class Runtime {
         const publishing = this.publishStatus(state, statuses, io, terminal);
         if (publishing) await publishing;
       }
-      if (!terminal?.completed && !terminal?.pipelineStage && status !== 0) await this.errexit(status, state, io);
+      if (!terminal?.completed && !terminal?.deferErrexit && status !== 0) await this.errexit(status, state, io);
     }
     return status;
   }

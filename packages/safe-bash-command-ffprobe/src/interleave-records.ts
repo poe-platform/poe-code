@@ -14,9 +14,15 @@ export function interleaveProbeRecords(packets: Rows<MediaProbePacket>, frames: 
   return {
     *[Symbol.iterator]() {
       const iterator = (frames as Iterable<MediaProbeFrame>)[Symbol.iterator]();
+      let packetIterator: Iterator<MediaProbePacket> | undefined;
       let next: IteratorResult<MediaProbeFrame> | undefined;
+      let packetsDone = false, failed = false, failure: unknown;
       try {
-        for (const packet of packets as Iterable<MediaProbePacket>) {
+        packetIterator = (packets as Iterable<MediaProbePacket>)[Symbol.iterator]();
+        for (;;) {
+          const item = packetIterator.next();
+          if (item.done) { packetsDone = true; break; }
+          const packet = item.value;
           yield { type: "packet", record: packet };
           next ??= iterator.next();
           while (!next.done && released(next.value, packet)) {
@@ -29,15 +35,29 @@ export function interleaveProbeRecords(packets: Rows<MediaProbePacket>, frames: 
           yield { type: "frame", record: next.value };
           next = iterator.next();
         }
-      } finally {
-        if (!next?.done) iterator.return?.();
+      } catch (error) { failed = true; failure = error; }
+      finally {
+        // Retire both sources without replacing an earlier read/cancellation error.
+        for (const pending of [packetsDone ? undefined : packetIterator, next?.done ? undefined : iterator]) {
+          try { pending?.return?.(); }
+          catch (error) { if (!failed) { failed = true; failure = error; } }
+        }
+        // Cleanup errors must also reach callers that return early; the first failure wins.
+        // eslint-disable-next-line no-unsafe-finally
+        if (failed) throw failure;
       }
     },
     async *[Symbol.asyncIterator]() {
       const iterator = Symbol.asyncIterator in frames ? frames[Symbol.asyncIterator]() : frames[Symbol.iterator]();
+      let packetIterator: Iterator<MediaProbePacket> | AsyncIterator<MediaProbePacket> | undefined;
       let next: IteratorResult<MediaProbeFrame> | undefined;
+      let packetsDone = false, failed = false, failure: unknown;
       try {
-        for await (const packet of packets) {
+        packetIterator = Symbol.asyncIterator in packets ? packets[Symbol.asyncIterator]() : packets[Symbol.iterator]();
+        for (;;) {
+          const item = await packetIterator.next();
+          if (item.done) { packetsDone = true; break; }
+          const packet = item.value;
           yield { type: "packet", record: packet };
           next ??= await iterator.next();
           while (!next.done && released(next.value, packet)) {
@@ -50,8 +70,16 @@ export function interleaveProbeRecords(packets: Rows<MediaProbePacket>, frames: 
           yield { type: "frame", record: next.value };
           next = await iterator.next();
         }
-      } finally {
-        if (!next?.done) await iterator.return?.();
+      } catch (error) { failed = true; failure = error; }
+      finally {
+        // Retire both sources without replacing an earlier read/cancellation error.
+        for (const pending of [packetsDone ? undefined : packetIterator, next?.done ? undefined : iterator]) {
+          try { await pending?.return?.(); }
+          catch (error) { if (!failed) { failed = true; failure = error; } }
+        }
+        // Cleanup errors must also reach callers that return early; the first failure wins.
+        // eslint-disable-next-line no-unsafe-finally
+        if (failed) throw failure;
       }
     },
   };

@@ -204,6 +204,9 @@ export async function formatCustom(format: CustomFormat, block: Uint8Array, used
           if (count === repeat - 1 && repeat > 1 && i === unit.parts.length - 1 && end && ' \t\n\r\f\v'.includes(part[end - 1]!)) end--;
           append(part.slice(0, end));
         } else {
+          if ((part.code.startsWith('_a') || part.code.startsWith('_A') || part.colors?.length) && position > Number.MAX_SAFE_INTEGER - address) {
+            throw new HexdumpError('offset exceeds safe integer range');
+          }
           const sequence = part.colors ? colorSequence(part.colors, block, position, used, address, part.bytes, budget) : '';
           const pending = result.length + part.prefix.length + (sequence ? sequence.length + 4 : 0);
           const text = part.prefix + converted(part, block, position, used, address, budget, characters, decimalPoint, pending);

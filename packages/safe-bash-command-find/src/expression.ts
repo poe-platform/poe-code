@@ -102,6 +102,8 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     const parsePrimary = async (): Promise<Expression> => {
       const token = args[offset++];
       if (token === undefined) throw new UsageError("missing expression");
+      // The walker never relies on Unix directory link counts.
+      if (token === "-noleaf") return () => true;
       if (token === "-follow") {
         follow = "-L";
         return () => true;

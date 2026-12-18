@@ -2698,7 +2698,7 @@ export class FastShellCommandContext {
   declare private _invoke: ShellCommandContext["invoke"] | undefined;
   constructor( runtime: Runtime, state: State, io: IO, scope: InvocationScope, name: string, args: readonly string[], argumentValues: CommandArguments | undefined, env: Record<string, string> | undefined, signalIsScoped: boolean, definition: NonNullable<ReturnType<CommandRegistry["get"]>>, ) {
     const directContext = builtInDirectContextExecutors.has(definition.execute) && !customRegisteredCommands.has(definition.execute)
-      && (FAST_DIRECT_CONTEXT_COMMANDS.has(name) || (name === "find" && !args.includes("-exec") && !args.includes("-execdir") && !args.includes("-ok")));
+      && (FAST_DIRECT_CONTEXT_COMMANDS.has(name) || (name === "find" && !args.includes("-exec") && !args.includes("-execdir") && !args.includes("-ok") && !args.includes("-okdir")));
     if (!directContext) {
       const { [invocationScope]: ignoredScope, [valueScope]: ignoredAllocation, [declarationArrays]: ignoredArrays, argumentValues: ignoredArguments, signal: ignoredSignal, ...publicIO } = io as IO & { argumentValues?: unknown; signal?: AbortSignal };
       Object.defineProperties(this, Object.getOwnPropertyDescriptors(publicIO));
@@ -2937,7 +2937,7 @@ export function isFastDirectCommand(name: string, words: readonly Word[]): boole
   if (name !== "find") return false;
   for (let i = 1; i < words.length; i++) {
     const p = words[i]!.plain;
-    if (p === "-exec" || p === "-ok") return false;
+    if (p === "-exec" || p === "-execdir" || p === "-ok" || p === "-okdir") return false;
   }
   return true;
 }

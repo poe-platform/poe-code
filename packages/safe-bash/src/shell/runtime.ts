@@ -9401,16 +9401,44 @@ export class Runtime {
     }
     return status;
   }
-  private async printDeclarationValue(value: ShellValue, state: State, io: IO, associativeKey = false): Promise<void> {
+  private declarationOutput(io: IO): (ByteSink & { flush(): Promise<void> }) | undefined {
+    const ownership = budgetedSinks.get(io.stdout);
+    if (ownership?.budget !== this.budget || ownership.write !== io.stdout.write
+      || !ownership.file || io.descriptors?.get(1)?.file?.attr.type !== "file") return undefined;
+    const capacity = 16384;
+    const buffered = createBufferedOutput(io.stdout, this.signal, capacity);
+    let pending = 0;
+    const flush = async (): Promise<void> => {
+      await buffered.flush();
+      pending = 0;
+    };
+    return {
+      write: async bytes => {
+        // Preserve admission of each original fragment, including the file prefix
+        // when the next fragment exceeds the shared output budget.
+        if (bytes.length > this.budget.limits.maxOutputBytes - this.budget.bytes - pending) {
+          await flush();
+          await io.stdout.write(bytes);
+          return;
+        }
+        await buffered.write(bytes);
+        pending = (pending + bytes.length) % capacity;
+      },
+      flush,
+    };
+  }
+  private async printDeclarationValue(value: ShellValue, state: State, stdout: ByteSink & { flush?(): Promise<void> }, associativeKey = false): Promise<void> {
     const allocation = this.budget.values.scope();
     try {
       allocation.hold(value);
       const maximumBytes = this.budget.limits.maxOutputBytes;
+      // Quoting can reject an oversized value before it reaches write().
+      if (shellValueByteLength(value) * 4 + 3 > maximumBytes) await stdout.flush?.();
       const quoted = shellValueBytes(await transformParameter(value, "Q", {
         quoteStyle: associativeKey ? "key" : "double", maximumBytes, byteLocale: byteLocale(state.variables), allocation,
         work: { remaining: Math.min(Number.MAX_SAFE_INTEGER, maximumBytes * 8 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxOutputBytes") },
       }), allocation);
-      await io.stdout.write(quoted);
+      await stdout.write(quoted);
     } finally { allocation.close(); }
   }
   private async printfBuiltin(context: CommandContext & IO, state: State, assignments: Map<string, SavedVariable>): Promise<number> {
@@ -9977,6 +10005,9 @@ export class Runtime {
       }
       if (positionals) { this.replacePositionals(state, getCommandArguments(context).values.slice(index)); state.positionalSetVersion = (state.positionalSetVersion ?? 0) + 1; }
       if (args.length) return 0;
+      const output = this.declarationOutput(context);
+      const stdout = output ?? context.stdout;
+      try {
       const store = arrayStore(state);
       const varNames = [...new Set([...Object.keys(state.variables), ...store?.bindings.keys() ?? []])].sort();
       for (const name of varNames) {
@@ -9989,10 +10020,10 @@ export class Runtime {
             let first = true;
             for (const idx of [...binding.values.keys()].sort((left, right) => left < right ? -1 : left > right ? 1 : 0)) {
               await writeText(stdout, first ? "[" : " [");
-              if (binding.associative) await this.printDeclarationValue(binding.keys.get(binding.keyByIndex.get(idx)!)!.text.shellValue, state, context, true);
+              if (binding.associative) await this.printDeclarationValue(binding.keys.get(binding.keyByIndex.get(idx)!)!.text.shellValue, state, stdout, true);
               else await writeText(stdout, String(idx));
               await writeText(stdout, "]=");
-              if (binding.getValue(idx) !== undefined) await this.printDeclarationValue(binding.getValue(idx)!, state, context);
+              if (binding.getValue(idx) !== undefined) await this.printDeclarationValue(binding.getValue(idx)!, state, stdout);
               first = false;
             }
             await writeText(stdout, binding.associative && !first ? " )\n" : ")\n");
@@ -10003,7 +10034,7 @@ export class Runtime {
             await writeText(stdout, `${name}=${val}\n`);
           } else {
             await writeText(stdout, `${name}=`);
-            await this.printDeclarationValue(val, state, context);
+            await this.printDeclarationValue(val, state, stdout);
             await writeText(stdout, "\n");
           }
         }
@@ -10014,6 +10045,7 @@ export class Runtime {
         if (body) await writeText(stdout, functionDisplay(name, body));
       }
       return 0;
+      } finally { if (!this.signal.aborted) await output?.flush(); }
     }
     if (command === "shift") {
       if (args[0] === "--help") {
@@ -10187,6 +10219,8 @@ export class Runtime {
       const attributeListing = !declarationArgs.length && (command === "readonly" || command === "export");
       if ((command === "declare" || command === "local") && (enabled.has("p") || disabled.has("p") || indexedLocal && !declarationArgs.length) || attributeListing) {
         const allocation = this.budget.values.scope();
+        const output = this.declarationOutput(context);
+        const stdout = output ?? context.stdout;
         try {
           let status = 0;
           const selected = command === "readonly" ? state.readonlyVariables : state.exported;
@@ -10197,6 +10231,7 @@ export class Runtime {
             this.signal.throwIfAborted();
             const binding = arrayStore(state)?.get(name);
             if (!binding && !Object.hasOwn(state.variables, name) && !locals?.has(name) && !state.variableAttributes?.has(name) && !state.exported.has(name) && !state.readonlyVariables?.has(name)) {
+              await output?.flush();
               await this.diagnostic(context, `${context.command}: ${name}: not found`);
               status = 1;
               continue;
@@ -10218,22 +10253,25 @@ export class Runtime {
                 let first = true;
                 for (const index of [...binding.values.keys()].sort((left, right) => left < right ? -1 : left > right ? 1 : 0)) {
                   await writeText(stdout, first ? "[" : " [");
-                  if (binding.associative) await this.printDeclarationValue(binding.keys.get(binding.keyByIndex.get(index)!)!.text.shellValue, state, context, true);
+                  if (binding.associative) await this.printDeclarationValue(binding.keys.get(binding.keyByIndex.get(index)!)!.text.shellValue, state, stdout, true);
                   else await writeText(stdout, String(index));
                   await writeText(stdout, "]=");
-                  if (binding.getValue(index) !== undefined) await this.printDeclarationValue(binding.getValue(index)!, state, context);
+                  if (binding.getValue(index) !== undefined) await this.printDeclarationValue(binding.getValue(index)!, state, stdout);
                   first = false;
                 }
                 await writeText(stdout, binding.associative && !first ? " )" : ")");
               } finally { await binding.release(); }
             } else if (!binding && Object.hasOwn(state.variables, name)) {
               await writeText(stdout, "=");
-              await this.printDeclarationValue(stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name]!, state, context);
+              await this.printDeclarationValue(stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name]!, state, stdout);
             }
             await writeText(stdout, "\n");
           }
           return status;
-        } finally { allocation.close(); }
+        } finally {
+          try { if (!this.signal.aborted) await output?.flush(); }
+          finally { allocation.close(); }
+        }
       }
       let status = 0;
       if (!declarationArgs.length && context.command === "typeset" && disabled.has("x")) {
@@ -10250,7 +10288,7 @@ export class Runtime {
           await writeText(stdout, `${prefix} ${name}`);
           if (command !== "export" || Object.hasOwn(state.variables, name)) {
             await writeText(stdout, "=");
-            if (command === "export") await this.printDeclarationValue(stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name]!, state, context);
+            if (command === "export") await this.printDeclarationValue(stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name]!, state, stdout);
             else await writeText(stdout, JSON.stringify(state.variables[name] ?? ""));
           }
           await writeText(stdout, "\n");

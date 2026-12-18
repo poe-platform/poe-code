@@ -10067,6 +10067,11 @@ export class Runtime {
             }
           }
         }
+        if (namerefDeclaration && arrayStore(state)?.get(name)) {
+          await this.diagnostic(context, `${command}: ${name}: reference variable cannot be an array`);
+          status = 1;
+          continue;
+        }
         const attributeName = namerefDeclaration || disabled.has("n") && !removedReference ? name : variableTarget(this.referenceName(state, name))!.name;
         const integerReference = namerefDeclaration && enabled.has("i") && assignedText !== undefined;
         const declared = Object.hasOwn(state.variables, name) || state.variableAttributes?.has(name);

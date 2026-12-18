@@ -1852,8 +1852,7 @@ export function exportedEnvironment(state: State): Record<string, string> {
 
 export function saveVariable(state: State, name: string): SavedVariable {
   const monitor = stateMonitor(state);
-  const value = monitor?.values.get(name, state.variables[name] ?? "");
-  const heldValue = state.variables[name] !== undefined && value !== undefined ? monitor!.values.scope.hold(value) : undefined;
+  const heldValue = state.variables[name] !== undefined ? monitor?.values.hold(name, state.variables[name]!) : undefined;
   return { attributes: state.variableAttributes?.get(name), value: state.variables[name], ...(heldValue ? { heldValue } : {}), exported: state.exported.has(name), readOnly: state.readonlyVariables?.has(name) ?? false, ...(name === "OPTIND" ? { getopts: cloneGetoptsBinding(state) } : {}) };
 }
 
@@ -3436,7 +3435,14 @@ export class Runtime {
       const tickets = owner.reserve({ generation: true, version: true, epoch: true, slots: 1, metadata: 64, work: 14 });
       const token = await textToken(owner, name, this.signal);
       const admission = owner.reserve({ slots: 1, metadata: 32, work: 5 });
-      if (saved.value !== undefined) await textToken(owner, saved.value, this.signal);
+      if (saved.value !== undefined) {
+        const held = saved.heldValue;
+        if (held?.textBytes !== undefined) owner.reserve({ payload: held.textBytes, metadata: 32, work: 4 });
+        else {
+          const token = await textToken(owner, held?.value ?? saved.value, this.signal);
+          if (held && typeof held.value === "string") held.textBytes = token.bytes;
+        }
+      }
       if (!watch.valid()) throw new ArrayFailure("stale binding");
       binding = scalarLegacy ? undefined : store.get(name)?.retain();
       typedSavedVariables.set(saved, { owner, binding, tickets, prepared: { name: token, admission, identity: store.bindings.get(name)?.identity }, watch, scalarLegacy });

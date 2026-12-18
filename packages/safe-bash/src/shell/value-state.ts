@@ -13,6 +13,7 @@ interface AllocationRecord {
 
 export interface HeldValue {
   readonly value: ShellValue;
+  textBytes?: number;
   release(): void;
 }
 
@@ -401,6 +402,14 @@ export class ValueStore {
     if (this._k0 === name) return this._v0!;
     if (this._k1 === name) return this._v1!;
     return this._values?.get(name)?.value ?? this._strings?.get(name) ?? text;
+  }
+
+  hold(name: string, text: string): HeldValue {
+    const held = this.scope.hold(this.get(name, text));
+    // Restoration keeps this measurement with the held value; writes invalidate it.
+    const textBytes = this._values?.get(name)?.textBytes;
+    if (textBytes !== undefined) held.textBytes = textBytes;
+    return held;
   }
 
   publishString(name: string, value: string, rawVariables: Record<string, string | undefined>): void {

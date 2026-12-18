@@ -70,8 +70,12 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
         case 'one-file-system': a.oneFileSystem=true; break;
         case 'regex': a.mode='regex'; break;
         case 'follow': a.follow=true; break;
-        case 'glob': a.mode='glob'; break;
-        case 'fixed-strings': a.mode='fixed'; break;
+        case 'glob':
+          if (a.mode==='fixed') throw new FdUsageError('--glob and --fixed-strings cannot be combined');
+          a.mode='glob'; break;
+        case 'fixed-strings':
+          if (a.mode==='glob') throw new FdUsageError('--glob and --fixed-strings cannot be combined');
+          a.mode='fixed'; break;
         case 'case-sensitive': a.caseMode='sensitive'; break;
         case 'ignore-case': a.caseMode='insensitive'; break;
         case 'full-path': a.fullPath=true; break;

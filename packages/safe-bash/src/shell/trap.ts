@@ -1,4 +1,4 @@
-import type { ShellExtension, ShellExtensionContext, ShellExtensionInstance, ShellExtensionOption, ShellExtensionScope } from "./extensions.js";
+import type { ShellExtension, ShellExtensionContext, ShellExtensionInstance, ShellExtensionOption, ShellExtensionScope, ShellExtensionSession } from "./extensions.js";
 import { shellValueByteLength, shellValueBytes, shellValueText, type ShellValue } from "../contracts/value.js";
 import { commandRuntimeIdentity } from "../contracts/command.js";
 
@@ -67,10 +67,11 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
     return names.has(number) ? number : undefined;
   };
 
+  const sessionErrorActions = new WeakMap<ShellExtensionSession, Action>();
   const emptyIgnored: ReadonlySet<number> = Object.freeze(new Set<number>());
   const initialIgnored = new Set(configuration.inheritedIgnoredSignals ?? []);
   for (const number of initialIgnored) if (!names.has(number) || number === 0 || number === 9 || number === 19) throw new TypeError("Invalid inherited ignored signal");
-  function instance(actions?: Map<number, Action>, errorTrace = false, functionTrace = false, inheritedIgnored: ReadonlySet<number> = emptyIgnored, extendedDebug = false): ShellExtensionInstance {
+  function instance(actions?: Map<number, Action>, errorTrace = false, functionTrace = false, inheritedIgnored: ReadonlySet<number> = emptyIgnored, extendedDebug = false, session?: ShellExtensionSession): ShellExtensionInstance {
     const options: ShellExtensionOption[] = [{ name: "errtrace", flag: "E", enabled: errorTrace }, { name: "functrace", flag: "T", enabled: functionTrace }];
     let running: Set<number> | undefined;
     let signalScope: object | undefined;
@@ -157,6 +158,11 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
             else if (action === undefined || shellValueText(action) === "-") actions?.delete(number);
             else { actions ??= new Map<number, Action>(); actions.set(number, { source: action, active: true }); }
           }
+          if (!print && session) {
+            const errorAction = actions?.get(aliases.get("ERR")!);
+            if (errorAction) sessionErrorActions.set(session, errorAction);
+            else sessionErrorActions.delete(session);
+          }
           if (!print) await configuration.signalHost?.dispositions?.(signalScope ?? context.scope, new Map([...actions ?? []]
             .filter(([number, action]) => number > 0 && number < pseudoBase && action.active)
             .map(([number, action]) => [number, shellValueByteLength(action.source) ? "trap" : "ignore"] as const)));
@@ -205,10 +211,16 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
     return created;
   }
 
-  return { name: "trap", runtimeIdentity: commandRuntimeIdentity, create: () => instance(
-    initialIgnored.size ? new Map([...initialIgnored].map(number => [number, { source: "", active: true }])) : undefined,
-    false, false, initialIgnored,
-  ) };
+  return { name: "trap", runtimeIdentity: commandRuntimeIdentity, create: session => {
+    let actions: Map<number, Action> | undefined = initialIgnored.size
+      ? new Map([...initialIgnored].map(number => [number, { source: "", active: true }])) : undefined;
+    const errorAction = session && sessionErrorActions.get(session);
+    if (errorAction) {
+      actions ??= new Map();
+      actions.set(aliases.get("ERR")!, errorAction);
+    }
+    return instance(actions, false, false, initialIgnored, false, session);
+  } };
 }
 
 export const defaultPortableTrapExtension = portableTrapExtension();

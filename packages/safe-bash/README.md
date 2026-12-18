@@ -135,7 +135,7 @@ try {
 }
 ```
 
-Calls in a session run in submission order. A shell created with `backgroundJobs: true` lets session turns return while jobs continue; use `jobs`, `wait`, `kill`, and `disown` to manage them. Select a job by `%1`, `%+`, `%-`, a unique `%command-prefix`, or `%?substring`. Use `jobs -pr` to list running child IDs, `jobs -n` to list changed jobs, or `jobs -x command args...` to substitute job specs with virtual child IDs before running a command. Redirect background output to files or supply persistent sinks. Disposing a session cancels and cleans up its owned jobs.
+Calls in a session run in submission order. A top-level `ERR` trap remains installed between calls on that live session until replaced or removed with `trap - ERR`. A shell created with `backgroundJobs: true` lets session turns return while jobs continue; use `jobs`, `wait`, `kill`, and `disown` to manage them. Select a job by `%1`, `%+`, `%-`, a unique `%command-prefix`, or `%?substring`. Use `jobs -pr` to list running child IDs, `jobs -n` to list changed jobs, or `jobs -x command args...` to substitute job specs with virtual child IDs before running a command. Redirect background output to files or supply persistent sinks. Disposing a session cancels and cleans up its owned jobs.
 
 The same option enables `coproc [name] command`: `${name[0]}` reads its output, `${name[1]}` writes its input, and `${name_PID}` identifies the job (`COPROC` is the default name). Coprocesses use bounded pipes and share the background-job, pipeline-byte, output and cancellation limits. Duplicate a descriptor with `exec 3<&${name[0]}` to retain it after the job exits or pass it to a subshell.
 

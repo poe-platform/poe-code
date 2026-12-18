@@ -361,7 +361,7 @@ function createIdlePortableTrapExtensionState(): ShellExtensionState {
 
 export function extensionState(definitions: readonly ShellExtension[], parent?: ShellExtensionState, scope?: ShellExtensionScope, fallback?: ShellExtension, session?: ShellExtensionSession): ShellExtensionState | undefined {
   if (!definitions.length && !fallback) return undefined;
-  if (!definitions.length && !parent && fallback === defaultPortableTrapExtension) {
+  if (!definitions.length && !parent && !session && fallback === defaultPortableTrapExtension) {
     return createIdlePortableTrapExtensionState();
   }
   const captured = captureShellExtensions(definitions);

@@ -8,7 +8,6 @@ import { PatchError, type Work } from "./shared.js";
 export async function parseDocument(document: IndexedDocument, work: Work, metadata: PatchMetadata): Promise<ParsedFile<StoredText>[]> {
   await work.utf8(work.cwd, work.limits.maxPathBytes, 2);
   if (!work.cwd.startsWith("/") || work.cwd.includes("\0")) throw new PatchError("cwd must be an absolute virtual path", 2);
-  if (document.binary) throw new PatchError("NUL bytes are unsupported", 2);
   if (!document.validUtf8) throw new PatchError("invalid UTF-8", 2);
   const trimmed = await trimStored({ document, start: 0, end: document.size }, true, work, character => character.trim().length === 0);
   let first = 0, last = document.length;

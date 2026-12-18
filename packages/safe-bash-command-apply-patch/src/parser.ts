@@ -35,7 +35,6 @@ async function patchLines(text: string, work: Work): Promise<string[]> {
   for (let index = 0; index < text.length; index++) {
     if (work.due) await work.checkpoint();
     work.step();
-    if (text.charCodeAt(index) === 0) throw new PatchError("NUL bytes are unsupported", 2);
     if (text[index] === "\n") {
       work.count("maxLines", 1);
       lines.push(await work.slice(text, start, text[index - 1] === "\r" ? index - 1 : index));

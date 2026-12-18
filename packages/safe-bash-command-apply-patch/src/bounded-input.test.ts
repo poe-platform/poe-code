@@ -28,7 +28,7 @@ for (const ending of ["\n", "\r\n"]) test(`patch input retains long payload line
     command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {
       yield encoder.encode(`*** Begin Patch${ending}*** ${update ? "Update" : "Add"} File: /file${ending}${update ? `@@${ending}-` : "+"}`);
-      for (let index = 0; index < 32; index++) { block.fill(120); yield block; }
+      for (let index = 0; index < 32; index++) { block.fill(120); block[8191] = 0; yield block; }
       assert.ok(opens > 0, "patch input must spill before its producer finishes");
       block.fill(121);
       yield encoder.encode(`${ending}${update ? `+done${ending}` : ""}*** End Patch${ending}`);
@@ -39,7 +39,7 @@ for (const ending of ["\n", "\r\n"]) test(`patch input retains long payload line
   assert.equal((await run(false)).exitCode, 0, error);
   const bytes = await readFuseFile(fs, "/file");
   assert.equal(bytes.length, 32 * 16384 + 1);
-  assert.ok(bytes.subarray(0, -1).every(byte => byte === 120));
+  assert.ok(bytes.subarray(0, -1).every((byte, index) => byte === (index % 16384 === 8191 ? 0 : 120)));
   assert.equal((await run(true)).exitCode, 0, error);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "done\n");
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["file"]);
@@ -51,6 +51,7 @@ for (const failure of ["source", "cancel"] as const) test(`patch staging cleans 
   const controller = new AbortController();
   await writeFuseFile(fs, "/file", new TextEncoder().encode("unchanged\n"));
   const block = new Uint8Array(16384).fill(120);
+  block[8191] = 0;
   const result = Promise.resolve(createApplyPatchCommand().execute({
     command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs, signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() {
@@ -81,8 +82,8 @@ test("literal patch arguments preserve surrogate pairs at encoding boundaries", 
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), value + "\n");
 });
 
-for (const [bytes, message] of [[new Uint8Array([255]), "invalid UTF-8"], [new Uint8Array([255, 0]), "NUL bytes are unsupported"]] as const) {
-  test(`staged input validates bytes before parsing: ${message}`, async () => {
+for (const bytes of [new Uint8Array([255]), new Uint8Array([255, 0])]) {
+  test(`staged input validates UTF-8 before parsing: ${JSON.stringify([...bytes])}`, async () => {
     const fs = createMemoryFuseFileSystem();
     let error = "";
     const result = await createApplyPatchCommand().execute({
@@ -91,7 +92,7 @@ for (const [bytes, message] of [[new Uint8Array([255]), "invalid UTF-8"], [new U
       stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
     });
     assert.equal(result.exitCode, 2);
-    assert.equal(error, `apply_patch: ${message}\n`);
+    assert.equal(error, "apply_patch: invalid UTF-8\n");
     assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   });
 }

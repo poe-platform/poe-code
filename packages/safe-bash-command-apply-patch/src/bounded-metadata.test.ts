@@ -76,7 +76,7 @@ for (const failure of ["write", "cancel"] as const) test(`metadata spill ${failu
     throw error;
   });
   t.mock.method(core, "release", async (...args: Parameters<typeof core.release>) => { closes++; await release(...args); });
-  const block = new TextEncoder().encode("+x\n".repeat(512));
+  const block = new TextEncoder().encode("+x\0y\n".repeat(512));
   await assert.rejects(Promise.resolve(createApplyPatchCommand().execute({
     command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs, signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() {

@@ -61,18 +61,28 @@ for (const failure of ["none", "write", "cancel"] as const) test(`target process
   const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const block = new Uint8Array(16384).fill(120);
+  block[8191] = 0;
   await writeFuseFile(fs, "/file", { async *[Symbol.asyncIterator]() {
     for (let index = 0; index < 32; index++) yield block;
     yield new TextEncoder().encode("\nold\n");
   } });
   let opens = 0, closes = 0, publications = 0, supplied = 0, storage = 0;
+  const scratch = new Set<typeof target.ino>();
+  let retired = 0;
   const backing = fs;
   const target = await backing.lookup(backing.root, new TextEncoder().encode("file"));
   const view: FuseFileSystem = {
     ...backing,
-    async createAnonymous(...args) { storage++; return backing.createAnonymous!(...args); },
+    async createAnonymous(...args) {
+      const entry = await backing.createAnonymous!(...args);
+      storage++; scratch.add(entry.ino); return entry;
+    },
     async open(...args) { if (args[0] === target.ino) opens++; return backing.open(...args); },
-    async release(...args) { if (args[0] === target.ino) closes++; return backing.release(...args); },
+    async release(...args) {
+      if (args[0] === target.ino) closes++;
+      if (scratch.delete(args[0])) retired++;
+      return backing.release(...args);
+    },
     async read(...args) { assert.ok(args[3] <= 16384); return backing.read(...args); },
     async publish(parent, name, source, options) {
       const streamed = { async *[Symbol.asyncIterator]() {
@@ -98,9 +108,11 @@ for (const failure of ["none", "write", "cancel"] as const) test(`target process
   else assert.equal((await operation).exitCode, 0, diagnostic);
   assert.equal(publications, failure !== "none" ? 0 : 1);
   assert.ok(storage >= 2, "input and replacement must spill through the injected backend");
+  assert.equal(retired, storage, "all scratch handles must be released");
   assert.ok(opens >= 2); assert.equal(closes, opens);
   const result = await readFuseFile(fs, "/file");
   assert.equal(result.length, 32 * 16384 + 5);
+  assert.ok(result.subarray(0, -5).every((byte, index) => byte === (index % 16384 === 8191 ? 0 : 120)));
   assert.equal(new TextDecoder().decode(result.subarray(-5)), failure !== "none" ? "\nold\n" : "\nnew\n");
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["file"]);
   await backing.forget(target.ino, 1);

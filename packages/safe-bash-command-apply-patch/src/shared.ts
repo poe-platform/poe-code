@@ -145,11 +145,6 @@ export class Work {
 
   async text(bytes: Uint8Array, status: 1 | 2): Promise<string> {
     this.admit(bytes.length * 2);
-    for (let offset = 0; offset < bytes.length; offset += 2048) {
-      const end = Math.min(offset + 2048, bytes.length);
-      await this.charge(end - offset);
-      for (let index = offset; index < end; index++) if (bytes[index] === 0) throw new PatchError("NUL bytes are unsupported", status);
-    }
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     const parts: string[] = [];
     let length = 0;

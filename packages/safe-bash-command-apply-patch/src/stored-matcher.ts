@@ -278,7 +278,6 @@ export async function storedContents(file: PatchFile<PatchText>, original: Index
   if (file.kind === "update" && !original) throw new PatchError(`missing target: ${file.label}`);
   if (file.kind === "update" && !file.hunks.length) return original;
   if (file.kind === "update") {
-    if (original!.binary) throw new PatchError("NUL bytes are unsupported");
     if (!original!.validUtf8) throw new PatchError("invalid UTF-8");
     work.count("maxLines", original!.length);
   }

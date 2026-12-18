@@ -466,3 +466,36 @@ test("curl max-time resets across retries through the published network engine",
   assert.deepEqual(await pending, { exitCode: 0, stdout: "ok", stderr: "" });
   assert.equal(calls, 2);
 });
+
+for (const knownLength of [true, false]) for (const [option, cap, code] of [
+  ["0", undefined, 0], ["0", 2, 0], ["0", 1, 63],
+  ["1", undefined, 63], ["2", undefined, 0], ["2", 1, 63],
+] as const) test(`max-filesize ${option} respects host cap ${cap} with ${knownLength ? "known" : "streamed"} length`, async () => {
+  let disposed = 0, reads = 0, completed = false, closed = false;
+  const command = createCurlCommand({
+    limits: cap === undefined ? {} : { maxDownloadBytes: cap },
+    authorize: () => true,
+    transport: async () => ({
+      status: 200, statusText: "OK", headers: knownLength ? [["Content-Length", "2"]] : [],
+      body: (async function* () {
+        try {
+          for (const chunk of ["o", "k"]) {
+            reads++;
+            yield new TextEncoder().encode(chunk);
+          }
+          completed = true;
+        } finally { closed = true; }
+      })(),
+      async dispose() { disposed++; },
+    }),
+  });
+  const result = await run(command, ["--max-filesize", option, "https://example.test/a"]);
+  assert.equal(result.exitCode, code, result.stderr);
+  assert.equal(result.stdout, code === 0 ? "ok" : knownLength ? "" : "o");
+  if (code === 0) assert.equal(result.stderr, "");
+  else assert.ok(result.stderr.includes("(63) Response exceeds download byte limit"), result.stderr);
+  assert.equal(disposed, 1);
+  assert.equal(reads, code !== 0 && knownLength ? 0 : 2);
+  assert.equal(completed, code === 0);
+  assert.equal(closed, reads > 0);
+});

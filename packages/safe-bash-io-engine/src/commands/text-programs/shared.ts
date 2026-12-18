@@ -41,10 +41,12 @@ export function write(context: CommandContext, text: string): Promise<void> {
   if (!stdoutSink.isPipeStage) {
     if (len <= 256 && typeof stdoutSink.writeRangeSync === "function") {
       if (stdoutSink.writeRangeSync(bytes(text), len) !== false) {
+        context.signal.throwIfAborted();
         return RESOLVED_VOID_SYNC;
       }
     } else if (typeof stdoutSink.writeSync === "function") {
       if (stdoutSink.writeSync(bytes(text)) !== false) {
+        context.signal.throwIfAborted();
         return RESOLVED_VOID_SYNC;
       }
     }

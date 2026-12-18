@@ -177,9 +177,11 @@ export function outputRange(context: CommandContext, src: Uint8Array, len: numbe
   const stdout = context.stdout as { isPipeStage?: boolean; writeRangeSync?: (src: Uint8Array, len: number) => boolean; writeSync?: (chunk: Uint8Array) => boolean };
   if (!stdout.isPipeStage) {
     if (typeof stdout.writeRangeSync === "function" && stdout.writeRangeSync(src, len) !== false) {
+      context.signal.throwIfAborted();
       return resolvedVoid;
     }
     if (typeof stdout.writeSync === "function" && stdout.writeSync(new Uint8Array(src.subarray(0, len))) !== false) {
+      context.signal.throwIfAborted();
       return resolvedVoid;
     }
   }
@@ -191,9 +193,11 @@ export function output(context: CommandContext, text: string | Uint8Array): Prom
   const stdout = context.stdout as { isPipeStage?: boolean; writeSync?: (chunk: Uint8Array) => boolean; writeRangeSync?: (src: Uint8Array, len: number) => boolean };
   const bytes = typeof text === "string" ? encoder.encode(text) : text;
   if (typeof text === "string" && !stdout.isPipeStage && typeof stdout.writeRangeSync === "function" && stdout.writeRangeSync(bytes, bytes.length) !== false) {
+    context.signal.throwIfAborted();
     return resolvedVoid;
   }
   if (!stdout.isPipeStage && typeof stdout.writeSync === "function" && stdout.writeSync(bytes) !== false) {
+    context.signal.throwIfAborted();
     return resolvedVoid;
   }
   return writeBytes(context.stdout, bytes, context.signal);

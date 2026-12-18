@@ -223,7 +223,7 @@ import { bindFileOutputBudget } from "../contracts/filesystem-output.js";
 import { OwnedText } from "./arrays/bindings.js";
 import { tryCompileEreSync } from "../commands/regex-execution/ere/syntax.js";
 import { tryMatchEreSync } from "../commands/regex-execution/ere/matcher.js";
-import { budgetedSinks, Capture, type SavedVariable, LocalVariables, typedSavedVariables, syncLocalArrayVariables, valueScope, invokedValues, functionDiagnostics, captureCallerFrame, type IO, type RuntimeOutcomeFrame, Flow, completedExit, BudgetedPipeStageSink, bindCommandIO, declarationArrays, NEVER_ABORTED_SIGNAL, signalSink, cloneGetoptsBinding, saveVariable, hasActiveVariableAttributes, tryRestoreVariableSync, isShellIdentifier, message, mapfileCallbackStates, singleStatusZero, syncPipePools, defaultParameterOperators, ArithmeticExpansionFailure, NounsetFailure, NounsetDiagnosticFailure, ExtensionCheckpointFailure, publishVariable, restoreVariable } from "./runtime.js";
+import { budgetedSinks, Capture, type SavedVariable, LocalVariables, localVariableBindings, typedSavedVariables, syncLocalArrayVariables, valueScope, invokedValues, functionDiagnostics, captureCallerFrame, type IO, type RuntimeOutcomeFrame, Flow, completedExit, BudgetedPipeStageSink, bindCommandIO, declarationArrays, NEVER_ABORTED_SIGNAL, signalSink, cloneGetoptsBinding, saveVariable, hasActiveVariableAttributes, tryRestoreVariableSync, isShellIdentifier, message, mapfileCallbackStates, singleStatusZero, syncPipePools, defaultParameterOperators, ArithmeticExpansionFailure, NounsetFailure, NounsetDiagnosticFailure, ExtensionCheckpointFailure, publishVariable, restoreVariable } from "./runtime.js";
 
 import { hasYieldCheckpoint } from "../contracts/yield.js";
 import { ShellSyntaxError } from "./types.js";
@@ -288,9 +288,12 @@ function hasGlobOrEscape(text: string, extglob = false): boolean {
 }
 
 function hasUnpreparedLocal(state: State, name: string): boolean {
-  for (const frame of state.locals) {
-    const saved = frame.get(name);
-    if (saved && !typedSavedVariables.has(saved) && !syncLocalArrayVariables.has(saved)) return true;
+  // Cache binding identities, not preparation flags: promotion and restoration
+  // can change those flags without changing the local frame itself.
+  const bindings = localVariableBindings(state).get(name);
+  if (!bindings) return false;
+  for (const saved of bindings) {
+    if (!typedSavedVariables.has(saved) && !syncLocalArrayVariables.has(saved)) return true;
   }
   return false;
 }

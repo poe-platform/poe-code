@@ -1001,6 +1001,8 @@ export interface SavedVariable {
 // Saved local exports remain visible to children when an inner binding is unexported.
 // Index them as locals change so child launches never walk unrelated bindings.
 export class LocalVariables extends Map<string, SavedVariable> {
+  // Saved binding edits invalidate indexes even when the active frame is unchanged.
+  static revision = 0;
   declare private exportedValues: Map<string, SavedVariable> | undefined;
 
   get exported(): ReadonlyMap<string, SavedVariable> {
@@ -1009,6 +1011,7 @@ export class LocalVariables extends Map<string, SavedVariable> {
 
   override set(name: string, saved: SavedVariable): this {
     super.set(name, saved);
+    LocalVariables.revision++;
     if (saved.exported) (this.exportedValues ??= new Map()).set(name, saved);
     else this.exportedValues?.delete(name);
     return this;
@@ -1016,13 +1019,40 @@ export class LocalVariables extends Map<string, SavedVariable> {
 
   override delete(name: string): boolean {
     this.exportedValues?.delete(name);
-    return super.delete(name);
+    const removed = super.delete(name);
+    if (removed) LocalVariables.revision++;
+    return removed;
   }
 
   override clear(): void {
     this.exportedValues?.clear();
+    if (this.size) LocalVariables.revision++;
     super.clear();
   }
+}
+
+const savedLocalBindings = new WeakMap<State["locals"], {
+  revision: number;
+  top: Map<string, SavedVariable> | undefined;
+  depth: number;
+  names: Map<string, SavedVariable[]>;
+}>();
+
+export function localVariableBindings(state: State): ReadonlyMap<string, readonly SavedVariable[]> {
+  const frames = (stateMonitor(state)?.raw ?? state).locals;
+  const top = frames.at(-1);
+  let indexed = savedLocalBindings.get(frames);
+  if (!indexed || indexed.revision !== LocalVariables.revision || indexed.top !== top || indexed.depth !== frames.length) {
+    const names = new Map<string, SavedVariable[]>();
+    for (const frame of frames) for (const [key, saved] of frame) {
+      const bindings = names.get(key);
+      if (bindings) bindings.push(saved);
+      else names.set(key, [saved]);
+    }
+    indexed = { revision: LocalVariables.revision, top, depth: frames.length, names };
+    savedLocalBindings.set(frames, indexed);
+  }
+  return indexed.names;
 }
 
 interface TypedSavedVariable {
@@ -3518,7 +3548,7 @@ export class Runtime {
   }
   async prepareArrayObservers(state: State, owner: ArrayOwner): Promise<void> {
     owner.reserve({ metadata: 128, work: 6 });
-    for (const frame of state.locals) for (const [name, saved] of frame) {
+    if (localVariableBindings(state).size) for (const frame of state.locals) for (const [name, saved] of frame) {
       if (!typedSavedVariables.has(saved)) await this.prepareVariable(state, name, saved, syncLocalArrayVariables.has(saved));
       await owner.ledger.checkpoint(this.signal);
     }
@@ -6870,7 +6900,7 @@ export class Runtime {
       return s;
     })() : undefined;
     let io = snapshotScope ? { ...originalIO, [invocationScope]: snapshotScope } : originalIO;
-    const previous = words.length > 0 ? (assignments.length > 0 || declaration ? new Map<string, SavedVariable>() : emptySavedVariables) : undefined;
+    const previous = words.length > 0 ? (assignments.length > 0 || declaration ? new LocalVariables() : emptySavedVariables) : undefined;
     const assign = async () => {
       try {
       for (const original of assignments) {

@@ -1,33 +1,33 @@
 import { mountPythonFileSystem } from '@poe-code/safe-fs/core';
-import { parentPort, workerData, receiveMessageOnPort, type MessagePort } from 'node:worker_threads';
+import { receiveReply } from './transport.js';
 
 // Emscripten's FS objects are its own dynamic ABI. Never expose a host filesystem.
-const start = workerData as { module: WebAssembly.Module; source: string; threaded: boolean;
-  control: Int32Array; port: MessagePort; args: string[]; command: string; cwd: string;
-  env: Record<string, string>; memoryBytes: number };
+interface Start { module: WebAssembly.Module; source: string; threaded: boolean;
+  shared: SharedArrayBuffer; args: string[]; command: string; cwd: string;
+  env: Record<string, string>; memoryBytes: number }
 const errno: Record<string, number> = { EACCES: 2, EBADF: 8, EEXIST: 20, EFBIG: 22, EINVAL: 28,
   EIO: 29, EISDIR: 31, ELOOP: 32, EMFILE: 33, ENAMETOOLONG: 37, ENODEV: 43,
   ENOENT: 44, ENOMEM: 48, ENOSPC: 51, ENOSYS: 52, ENOTDIR: 54, ENOTEMPTY: 55,
   EOVERFLOW: 61, ENOTSUP: 138, EPERM: 63, EPIPE: 64, EROFS: 69, ESPIPE: 70, EXDEV: 75 };
 
-async function main() {
+export async function run(start: Start, port: { postMessage(value: unknown): void; close(): void }): Promise<void> {
+ try {
+  const control = new Int32Array(start.shared, 0, 4), payload = new Uint8Array(start.shared, 16);
   const createRuntime = (globalThis as any).__mediaCreate;
   function request(op: string, ...args: unknown[]): any {
-    if (Atomics.load(start.control, 1)) throw new Error('Media execution cancelled');
-    Atomics.store(start.control, 0, 0);
-    start.port.postMessage({ op, args });
-    while (Atomics.load(start.control, 0) === 0 && !Atomics.load(start.control, 1)) Atomics.wait(start.control, 0, 0);
-    if (Atomics.load(start.control, 1)) throw new Error('Media execution cancelled');
-    const reply = receiveMessageOnPort(start.port)?.message;
-    if (!reply) throw new Error('Media filesystem reply missing');
+    if (Atomics.load(control, 1)) throw new Error('Media execution cancelled');
+    Atomics.store(control, 0, 0);
+    port.postMessage({ op, args });
+    const reply = receiveReply(control, payload);
     if (reply.error) throw Object.assign(new Error(reply.error.message), {
-      name: 'ErrnoError', errno: errno[reply.error.code] ?? errno.EIO,
+      name: 'ErrnoError', errno: errno[reply.error.code ?? 'EIO'] ?? errno.EIO,
     });
     return reply.value;
   }
   const memory = new WebAssembly.Memory({ initial: 512, maximum: start.memoryBytes / 65536, shared: start.threaded });
   const runtime = await createRuntime({ noInitialRun: true, thisProgram: start.command, wasmMemory: memory,
     workerSource: start.source,
+    mainScriptUrlOrBlob: new Blob([start.source], { type: 'text/javascript' }),
     preRun: [(module: any) => Object.assign(module.ENV, start.env, { HOME: start.cwd, TMPDIR: start.env.TMPDIR ?? start.cwd })],
     instantiateWasm(imports: WebAssembly.Imports, receive: (instance: WebAssembly.Instance, module: WebAssembly.Module) => void) {
       const getdents = imports.env?.__syscall_getdents64;
@@ -50,7 +50,7 @@ async function main() {
     },
     print(text: string) { request('stdout', new TextEncoder().encode(text + '\n')); },
     printErr(text: string) { request('stderr', new TextEncoder().encode(text + '\n')); },
-    onExit(exitCode: number) { parentPort!.postMessage({ exitCode }); start.port.close(); parentPort!.close(); },
+    onExit(exitCode: number) { port.postMessage({ exitCode }); port.close(); },
   });
   const FS = runtime.FS;
   for (const [fd, op] of [[0, 'stdin'], [1, 'stdout'], [2, 'stderr']] as const) {
@@ -78,10 +78,10 @@ async function main() {
     maxTransferBytes: 65536, errno, synchronizationFlags: 1052672, runtimeModule: runtime });
   const result = runtime.callMain([...start.args]);
   if (!start.threaded) {
-    parentPort!.postMessage({ exitCode: result ?? 0 }); start.port.close(); parentPort!.close();
+    port.postMessage({ exitCode: result ?? 0 }); port.close();
   }
+ } catch (error) {
+  port.postMessage({ error: error instanceof Error ? error.message : String(error) });
+  port.close();
+ }
 }
-void main().catch(error => {
-  parentPort!.postMessage({ error: error instanceof Error ? error.message : String(error) });
-  start.port.close(); parentPort!.close();
-});

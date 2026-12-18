@@ -1,5 +1,7 @@
 /// <reference lib="dom" preserve="true" />
-import { MessageChannel, Worker } from 'node:worker_threads';
+import { createMediaWorker } from '#platform';
+import { sendReply } from './transport.js';
+export { loadMediaAssets } from '#platform';
 import { PythonFileSystem, PythonStatTranslator, readBytes, type FuseEntry } from '@poe-code/safe-fs/core';
 import { commandRuntimeIdentity, type CommandContext, type CommandResult } from 'safe-bash-contracts';
 import { createOutputOperation } from 'safe-bash-contracts/output';
@@ -23,10 +25,10 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
   const controller = new AbortController();
   const signal = AbortSignal.any([context.signal, controller.signal]);
   const timeout = setTimeout(() => controller.abort(new Error('Media execution deadline exceeded')), limits.timeoutMs);
-  const control = new Int32Array(new SharedArrayBuffer(8));
-  const ports = new MessageChannel();
+  const shared = new SharedArrayBuffer(16 + 65536);
+  const control = new Int32Array(shared, 0, 4), payload = new Uint8Array(shared, 16);
   const pending = new Set<Promise<void>>();
-  let worker: Worker | undefined;
+  let terminateWorker: (() => Promise<void>) | undefined;
   let service: PythonFileSystem | undefined;
   let releaseMemory: (() => void) | undefined;
   let closing: Promise<void> | undefined;
@@ -41,8 +43,7 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
     Atomics.store(control, 1, 1);
     Atomics.store(control, 0, -1);
     Atomics.notify(control, 0);
-    const termination = worker?.terminate();
-    ports.port1.close(); ports.port2.close();
+    const termination = terminateWorker?.();
     const results = await Promise.allSettled([termination, ...pending, service?.close(), output.close(), diagnostic.close(), input.return?.(undefined)]);
     releaseMemory?.();
     for (const result of results) if (result.status === 'rejected') throw result.reason;
@@ -114,29 +115,30 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
       if (op === 'stat' || op === 'lstat' || op === 'fstat' || op === 'directoryLookup') return metadata.translate(value as FuseEntry);
       return value;
     };
-    ports.port1.on('message', request => {
-      const task = (async () => {
-        let reply: unknown;
-        try { reply = { value: await dispatch(request) }; }
-        catch (error) { reply = { error: { message: String(error), code: (error as { code?: string }).code } }; }
-        if (!signal.aborted && !closing) {
-          ports.port1.postMessage(reply);
-          Atomics.store(control, 0, 1); Atomics.notify(control, 0);
-        }
-      })();
-      pending.add(task);
-      void task.then(() => pending.delete(task), error => { pending.delete(task); controller.abort(error); });
-    });
     const result = new Promise<number>((resolve, reject) => {
       rejectRun = reject;
-      worker = new Worker(runtime.source + '\nglobalThis.__mediaCreate = module.exports;\n' + workerSource, { eval: true, execArgv: [], workerData: {
+      terminateWorker = createMediaWorker(runtime.source + '\nglobalThis.__mediaCreate = createMedia;\n' + workerSource, {
         module, source: runtime.source, threaded: runtime.threaded,
-        control, port: ports.port2, args: [...args], command: context.command, cwd: context.cwd,
+        shared, args: [...args], command: context.command, cwd: context.cwd,
         env: { ...context.env }, memoryBytes: limits.memoryBytes,
-      }, transferList: [ports.port2] });
-      worker.on('message', message => message.error ? reject(new Error(message.error)) : resolve(message.exitCode));
-      worker.on('error', reject);
-      worker.on('exit', code => reject(new Error(`Media worker exited unexpectedly (${code})`)));
+      }, message => {
+        if (!message.op) {
+          if (message.error) reject(new Error(message.error));
+          else resolve(message.exitCode);
+          return;
+        }
+        const task = (async () => {
+          let value: unknown, failure: { message: string; code?: string } | undefined;
+          try { value = await dispatch(message); }
+          catch (error) {
+            const code = (error as { code?: string }).code;
+            failure = { message: String(error), ...(code === undefined ? {} : { code }) };
+          }
+          if (!signal.aborted && !closing) await sendReply(control, payload, value, failure);
+        })();
+        pending.add(task);
+        void task.then(() => pending.delete(task), error => { pending.delete(task); controller.abort(error); });
+      }, reject);
       if (signal.aborted) reject(signal.reason);
     });
     return { exitCode: (await result) & 255 };

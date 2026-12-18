@@ -9,7 +9,6 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "browser": null,
       "import": "./dist/index.js"
     },
     "./options": {
@@ -36,5 +35,12 @@
   "overrides": {
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz"
   },
-  "description": "Bounded WebAssembly media execution over SafeFS for Node and Bun"
+  "description": "Bounded WebAssembly media execution over SafeFS for Node, Bun and browsers",
+  "imports": {
+    "#platform": {
+      "types": "./dist/platform.node.d.ts",
+      "browser": "./dist/platform.browser.js",
+      "default": "./dist/platform.node.js"
+    }
+  }
 }

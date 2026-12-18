@@ -1,6 +1,7 @@
 # Safe Bash media Wasm
 
-Run compiled media tools over the shell's SafeFS filesystem in Node and Bun.
+Run compiled media tools over the shell's SafeFS filesystem in Node, Bun,
+browsers and browser Web Workers, using the same commands and limits.
 Commands run in a disposable worker with binary streams, retained file handles,
 cancellation, and bounded I/O. No host filesystem is mounted into the guest.
 
@@ -19,5 +20,8 @@ await runMediaWasm(context, preloadedRuntime, limits);
 
 Runtime assets must be trusted and preloaded before a host seals filesystem
 access. A runtime may compile its module on first use; unused engines need no
-compiled code. Requires worker threads, shared memory, and dynamic Wasm compilation;
-browser and Cloudflare Worker exports are unavailable.
+compiled code. Requires workers, shared memory, and dynamic Wasm compilation.
+Browser applications must serve the runtime assets and enable cross-origin
+isolation with `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp`. Their content security policy must
+allow the command workers created from `blob:` URLs.

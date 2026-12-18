@@ -1,0 +1,19 @@
+export async function loadMediaAssets(directory: URL, name: string): Promise<{ source: string; module: WebAssembly.Module }> {
+  const responses = await Promise.all(['.cjs', '.wasm'].map(suffix => fetch(new URL(name + suffix, directory))));
+  for (const response of responses) if (!response.ok) throw new Error(`Cannot load Wasm asset: ${response.status} ${response.url}`);
+  const [source, bytes] = await Promise.all([responses[0]!.text(), responses[1]!.arrayBuffer()]);
+  return { source, module: await WebAssembly.compile(bytes) };
+}
+
+export function createMediaWorker(source: string, start: unknown, message: (value: any) => void, error: (reason: unknown) => void): () => Promise<void> {
+  const url = URL.createObjectURL(new Blob([source + '\nself.onmessage = event => { self.onmessage=null; MediaWorker.run(event.data, {postMessage: value => self.postMessage(value), close: () => self.close()}); };'], { type: 'text/javascript' }));
+  let worker: Worker;
+  try {
+    worker = new Worker(url);
+    worker.onmessage = event => message(event.data);
+    worker.onerror = event => error(new Error(event.message));
+    worker.onmessageerror = () => error(new Error('Invalid media worker message'));
+    worker.postMessage(start);
+  } catch (reason) { URL.revokeObjectURL(url); throw reason; }
+  return async () => { worker.terminate(); URL.revokeObjectURL(url); };
+}

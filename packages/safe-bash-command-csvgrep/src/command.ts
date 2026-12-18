@@ -248,12 +248,14 @@ export async function csvgrep(
     const b = new CsvBudget(limits, signal);
     stdout = createOutputOperation({ signal }, context.stdout);
     stderr = createOutputOperation({ signal }, context.stderr);
-    const outBatch = new Uint8Array(16384);
+    let outBatch: Uint8Array | undefined;
     let outBatchUsed = 0;
     let stdoutWrites = 0;
     const flushStdout = async (): Promise<void> => {
       if (outBatchUsed > 0) {
-        const slice = outBatch.slice(0, outBatchUsed);
+        const slice = outBatch!.subarray(0, outBatchUsed);
+        // Transfer this buffer to the sink; it may retain the view after writing.
+        outBatch = undefined;
         outBatchUsed = 0;
         stdoutWrites++;
         await writeBytes(stdout!.output, slice, signal);
@@ -284,7 +286,11 @@ export async function csvgrep(
         stdoutWrites++;
         await writeBytes(stdout!.output, bytes, signal);
       } else {
-        if (outBatchUsed + bytes.byteLength > outBatch.byteLength) await flushStdout();
+        if (outBatch && outBatchUsed + bytes.byteLength > outBatch.byteLength) await flushStdout();
+        if (!outBatch) {
+          b.charge("retainedBytes", 16384);
+          outBatch = new Uint8Array(16384);
+        }
         outBatch.set(bytes, outBatchUsed);
         outBatchUsed += bytes.byteLength;
       }

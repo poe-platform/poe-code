@@ -12,6 +12,7 @@ flowchart LR
 
 | Task           | Use                                                         |
 | -------------- | ----------------------------------------------------------- |
+| Discover sections | `ffprobe -sections` |
 | Report streams | `ffprobe -show_streams -of json /input.wav`                 |
 | Report format  | `ffprobe -show_format -of json /input.wav`                  |
 | Choose fields  | `ffprobe -show_entries format=duration -of json /input.wav` |
@@ -29,6 +30,8 @@ console.log(result.exitCode, result.stdout);
 ```
 
 ## Behavior and limits
+
+`-sections` prints the section hierarchy, flags, and section names accepted by `-show_entries`, without opening an input file or reading stdin.
 
 Reports include format, streams, chapters, programs, packets, and frames for supported containers. `-show_stream_groups` reports an empty list for the currently supported containers. `-show_log LEVEL` accepts a numeric FFmpeg log level; with `-show_frames`, nonzero levels include empty frame logs because metadata inspection does not run native decoders. Writers include JSON, compact, CSV, default, flat, INI, and XML. `-show_entries` narrows fields and `-select_streams` narrows tracks. Packet positions describe the actual input representation. `-read_intervals` restricts packet and frame inspection and counts; packet-count intervals such as `%+#10` select packets before frame reordering.
 

@@ -62,6 +62,36 @@ export const probeSections = new Set([
   ...Object.keys(children), ...Object.values(children).flat(), ...Object.keys(aliases)
 ]);
 
+// Flags from the ffprobe section schema; hierarchy and names are shared with selection.
+const arraySections = new Set([
+  "chapters", "frames", "frame_side_data_list", "timecodes", "frame_side_data_components",
+  "frame_side_data_pieces", "logs", "packets", "packets_and_frames", "packet_side_data_list",
+  "programs", "program_streams", "stream_groups", "stream_group_side_data_list",
+  "stream_group_components", "subcomponents", "stream_group_pieces", "subpieces", "blocks",
+  "stream_group_streams", "streams", "stream_side_data_list", "library_versions",
+  "pixel_formats", "pixel_format_components"
+]);
+const typedSections = new Set([
+  "frame_side_data", "frame_side_data_component", "frame_side_data_piece", "packet_side_data",
+  "stream_group_component", "subcomponent", "stream_group_piece", "subpiece", "block",
+  "stream_side_data", "stream_group_side_data"
+]);
+
+export function* formatProbeSections(section = "root", depth = 0): Generator<string> {
+  if (depth === 0) yield "Sections:\n"
+    + "W... = Section is a wrapper (contains other sections, no local entries)\n"
+    + ".A.. = Section contains an array of elements of the same type\n"
+    + "..V. = Section may contain a variable number of fields with variable keys\n"
+    + "...T = Section contain a unique type\n"
+    + "FLAGS NAME/UNIQUE_NAME\n----\n";
+  const name = Object.entries(aliases).find(([, names]) => names.includes(section))?.[0] ?? section;
+  const typed = typedSections.has(section);
+  const flags = (section === "root" ? "W" : ".") + (arraySections.has(section) ? "A" : ".")
+    + (name === "tags" || typed ? "V" : ".") + (typed ? "T" : ".");
+  yield `${flags}${" ".repeat(Math.max(1, depth * 4))}  ${name}${name === section ? "" : `/${section}`}\n`;
+  for (const child of children[section] ?? []) yield* formatProbeSections(child, depth + 1);
+}
+
 export function* parseEntrySelections(input: string): Generator<{ section: string; fields: string[] | null }> {
   let at = 0;
   while (at < input.length) {

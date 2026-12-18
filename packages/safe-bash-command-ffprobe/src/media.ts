@@ -1,4 +1,4 @@
-import { includesEntries, parseEntryFilter, parseEntrySelections, probeSections } from "./sections.js";
+import { formatProbeSections, includesEntries, parseEntryFilter, parseEntrySelections, probeSections } from "./sections.js";
 import { parseProbeLogOptions } from "./loglevel.js";
 import { programVersion, pixelFormats } from "./reports.js";
 import { formatIntrospectionOutput } from "./introspection.js";
@@ -946,6 +946,7 @@ function parseProbeArguments(args: readonly string[]) {
     showPackets = false, showFrames = false, showChapters = false, showPrograms = false,
     countFrames = false, countPackets = false, showData = false, unit = false, sexagesimal = false, prefix = false, byteBinaryPrefix = false;
   let showProgramVersion = false, showLibraryVersions = false, showPixelFormats = false, showStreamGroups = false;
+  let showSections = false;
   let showLog = 0;
   let showPrivateData = true;
   let webvttKind: string | undefined;
@@ -967,6 +968,7 @@ function parseProbeArguments(args: readonly string[]) {
       return next;
     };
     if (arg === "-v" || arg === "-loglevel") value();
+    else if (arg === "-sections") showSections = true;
     else if (arg === "-max_size") {
       maxSize = Number(value());
       if (!Number.isInteger(maxSize) || maxSize < 0 || maxSize > 0x7fffffff)
@@ -1113,8 +1115,8 @@ You need to disable such option with '-no${option}'`);
   showProgramVersion ||= includesEntries(entryFilter, "program_version");
   showLibraryVersions ||= includesEntries(entryFilter, "library_versions");
   showPixelFormats ||= includesEntries(entryFilter, "pixel_formats");
-  if (!inputTarget && !showProgramVersion && !showLibraryVersions && !showPixelFormats) throw new Error("must specify an input file");
-  return { showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
+  if (!inputTarget && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats) throw new Error("must specify an input file");
+  return { showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
     selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe };
 }
 
@@ -1341,6 +1343,11 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         }
 
         parsed = parseProbeArguments(args);
+        if (parsed.showSections) {
+          await writeProbeOutput(context, formatProbeSections(), total => budget.checkOutputBytes(total));
+          options.onMetrics?.(budget.getStats());
+          return { exitCode: 0 };
+        }
         const { printFormat, showFormat, showStreams, showPackets: requestedPackets, showData, showDataHash, showFrames: requestedFrames, showChapters, showPrograms,
           selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe } = parsed;
         const validation = new StringValidation(printFormat);
@@ -1570,6 +1577,7 @@ export function evalSyncFfprobe(
     }
 
     const parsed = parseProbeArguments(args);
+    if (parsed.showSections) return Array.from(formatProbeSections()).join("");
     const { printFormat, showPackets, showData, showDataHash, showFrames,
       countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata } = parsed;
     if (new StringValidation(printFormat).requested) return undefined;

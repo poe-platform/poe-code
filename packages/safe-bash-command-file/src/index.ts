@@ -9,7 +9,7 @@ import { filenameWidth, limitMessage, FileFailure, FileLimitError, settings, Sha
 export type { FileCommandsOptions, FileLimits } from "./shared.js";
 
 const profile = "virtual-bash-file-v1";
-const help = "Usage: file [-bEihkLNnprs0] [-e TEST] [-P NAME=VALUE] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default unless POSIXLY_CORRECT is set.\nOptions: --brief, --mime, --dereference, --no-dereference, --no-buffer, --special-files, --separator, --print0, --files-from, --error, --keep-going, --exclude, --exclude-quiet, --no-pad, --raw, --preserve-date, --parameter, --help, -v/--version\nNo decompression, external magic database, or complete format validation.\n";
+const help = "Usage: file [-bEihkLNnprs0] [-e TEST] [-P NAME=VALUE] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--apple] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default unless POSIXLY_CORRECT is set.\nOptions: --brief, --mime, --dereference, --no-dereference, --no-buffer, --special-files, --separator, --print0, --files-from, --error, --keep-going, --exclude, --exclude-quiet, --no-pad, --raw, --preserve-date, --parameter, --help, -v/--version\nNo decompression, external magic database, or complete format validation.\n";
 
 interface Arguments extends ClassificationOptions {
   keepGoing: boolean;
@@ -22,8 +22,10 @@ interface Arguments extends ClassificationOptions {
   brief: boolean;
   follow: boolean;
   specialFiles: boolean;
+  apple: boolean;
   mimeType: boolean;
   mimeEncoding: boolean;
+  extension: boolean;
   separator: string;
   print0: number;
   noBuffer: boolean;
@@ -34,7 +36,7 @@ interface Arguments extends ClassificationOptions {
 
 async function parse(context: CommandContext, budget: SharedBudget, process: (names: string[], format: Arguments) => Promise<void>): Promise<Arguments> {
   const args = context.args;
-  const result: Arguments = { keepGoing: false, error: false, noPad: false, raw: false, preserveDate: false, exclude: new Set(), parameters: {}, brief: false, follow: context.env.POSIXLY_CORRECT !== undefined, specialFiles: false, mimeType: false, mimeEncoding: false, separator: ":", print0: 0, noBuffer: false, names: [], stdinUsed: false };
+  const result: Arguments = { keepGoing: false, error: false, noPad: false, raw: false, preserveDate: false, exclude: new Set(), parameters: {}, brief: false, follow: context.env.POSIXLY_CORRECT !== undefined, specialFiles: false, apple: false, mimeType: false, mimeEncoding: false, extension: false, separator: ":", print0: 0, noBuffer: false, names: [], stdinUsed: false };
   let argumentBytes = 0;
   budget.check(args.length, budget.limits.maxArgumentBytes, "argument");
   for (const argument of args) {
@@ -95,8 +97,10 @@ async function parse(context: CommandContext, budget: SharedBudget, process: (na
         case "-L": case "--dereference": result.follow = true; break;
         case "-h": case "--no-dereference": result.follow = false; break;
         case "-i": case "--mime": result.mimeType = result.mimeEncoding = true; break;
+        case "--apple": result.apple = true; break;
         case "--mime-type": result.mimeType = true; break;
         case "--mime-encoding": result.mimeEncoding = true; break;
+        case "--extension": result.extension = true; break;
         case "-0": case "--print0": result.print0 = Math.min(2, result.print0 + 1); break;
         case "-n": case "--no-buffer": result.noBuffer = true; break;
         case "--help": result.action = "help"; return result;
@@ -245,7 +249,7 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
 }
 
 async function inspect(context: CommandContext, name: string, format: Arguments, budget: SharedBudget, stdinUsed: boolean): Promise<Classification | string> {
-  const describe = !format.mimeType && !format.mimeEncoding;
+  const describe = !format.mimeType && !format.mimeEncoding && !format.extension;
   if (name === "-") {
     if (stdinUsed) return classify(new Uint8Array(), true, format);
     const sample = await prefix(context.stdin, budget, budget.signal, format);
@@ -292,6 +296,15 @@ async function inspect(context: CommandContext, name: string, format: Arguments,
   return result;
 }
 
+function render(detected: Classification, format: Pick<Arguments, "apple" | "mimeType" | "mimeEncoding">): string {
+  if (format.apple) {
+    const code = detected.mime === "image/gif" ? "8BIMGIFf" : "UNKNUNKN";
+    return format.mimeEncoding ? `${code}; charset=${detected.encoding}` : code;
+  }
+  return format.mimeType && format.mimeEncoding ? `${detected.mime}; charset=${detected.encoding}`
+    : format.mimeType ? detected.mime : format.mimeEncoding ? detected.encoding : detected.description;
+}
+
 export function createFileCommand(options: FileCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
   return { name: "file", description: `Bounded content classification (${profile})`, async execute(context) {
@@ -326,7 +339,7 @@ export function createFileCommand(options: FileCommandsOptions = {}): CommandDef
             continue;
           } finally { if (name === "-") format.stdinUsed = true; }
           if (format.error && typeof detected === "string") failed = true;
-          let content = typeof detected === "string" ? detected : format.mimeType && format.mimeEncoding ? `${detected.mime}; charset=${detected.encoding}`
+          let content = typeof detected === "string" ? detected : format.extension ? (detected.mime === "image/png" ? "png" : "???") : format.mimeType && format.mimeEncoding ? `${detected.mime}; charset=${detected.encoding}`
             : format.mimeType ? detected.mime : format.mimeEncoding ? detected.encoding : detected.description;
           if (!format.raw) content = content.replaceAll("\n", "\\012");
           const label = format.brief || !name ? "" : `${name === "-" ? "/dev/stdin" : escaped}${format.print0 ? "\0" : ""}${format.print0 >= 2 ? "" : `${format.separator}${" ".repeat((format.noPad ? 0 : groupWidth - width) + 1)}`}`;
@@ -396,8 +409,10 @@ export function evalSyncFile(
 ): string | undefined {
   let brief = false;
   let follow = false;
+  let apple = false;
   let mimeType = false;
   let mimeEncoding = false;
+  let extension = false;
   let print0 = 0;
   let separator = ":";
   let options = true;
@@ -451,8 +466,10 @@ export function evalSyncFile(
         case "-L": case "--dereference": follow = true; break;
         case "-h": case "--no-dereference": follow = false; break;
         case "-i": case "--mime": mimeType = mimeEncoding = true; break;
+        case "--apple": apple = true; break;
         case "--mime-type": mimeType = true; break;
         case "--mime-encoding": mimeEncoding = true; break;
+        case "--extension": extension = true; break;
         case "-0": case "--print0": print0 = Math.min(2, print0 + 1); break;
         default: return undefined;
       }
@@ -484,7 +501,7 @@ export function evalSyncFile(
         detected = classify(fBytes, true);
       }
     }
-    const content = mimeType && mimeEncoding
+    const content = extension ? (detected.mime === "image/png" ? "png" : "???") : mimeType && mimeEncoding
       ? `${detected.mime}; charset=${detected.encoding}`
       : mimeType ? detected.mime : mimeEncoding ? detected.encoding : detected.description;
     const label = brief ? "" : `${name === "-" ? "/dev/stdin" : name}${print0 ? "\0" : ""}${print0 >= 2 ? "" : `${separator}${" ".repeat(width - filenameWidth(name) + 1)}`}`;

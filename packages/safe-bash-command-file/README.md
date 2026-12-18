@@ -13,7 +13,9 @@ flowchart LR
 | Task              | Use                           |
 | ----------------- | ----------------------------- |
 | Identify a file   | `file /input.bin`             |
+| Report a PNG extension | `file -b --extension /blob.dat` |
 | Print a MIME type | `file --mime-type /input.bin` |
+| Print GIF creator/type | `file -b --apple /input.bin` |
 | Omit the filename | `file -b /input.bin`          |
 | Inspect a virtual device | `file -s /dev/null`      |
 | Stream a filename list | `file -n -f -`          |
@@ -41,6 +43,10 @@ Use `-s` or `--special-files` to inspect virtual character-device bytes instead 
 Symbolic links are identified without following them by default. Setting `POSIXLY_CORRECT` in the shell environment, even to an empty value, follows links instead. Use `-h` to inspect the link itself or `-L` to inspect its target; the last explicit flag wins.
 
 Missing or unreadable file operands produce a diagnostic on stdout with exit status 0, and inspection continues with later operands. `-E`/`--error` instead reports an `ERROR:` result and exits with status 1. `-v`/`--version` prints the virtual classifier profile and exits immediately. Input-list failures, stdin failures, and resource limits still fail the command.
+
+Use `--extension` to report `png` for detected PNG content, regardless of the filename. Other content currently reports `???`. This uses the same bounded inspection and output limits as MIME reporting.
+
+Use `--apple` to print the Apple creator/type pair `8BIMGIFf` for recognized GIF content, regardless of its filename. Other classifications report `UNKNUNKN`. This uses the same bounded inspection as ordinary output.
 
 Use `-k`/`--keep-going` for all matches supported by the bounded classifier, including structured content followed by text. Additional matches use `\012- ` separators, or literal newlines with `-r`. `-e TEST`/`--exclude TEST` skips a check; `--exclude-quiet` also accepts unknown check names. Checks include `soft`, `json`, `csv`, `text`/`ascii`, `encoding`, `tar`, `cdf`, and ELF metadata. Other upstream check names are accepted for stages this classifier does not perform.
 

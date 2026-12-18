@@ -25,6 +25,8 @@ Applications use these facilities through [Safe Bash commands](../safe-bash/READ
 
 ## Behavior and limits
 
+`lines(source, separator, admit, checkSize)` checks each growing record with `checkSize` before retaining or finalizing its bytes. Use it for caller line-size limits; `admit` remains a once-per-completed-record callback for accounting. Neither callback counts the separator.
+
 Directory listings reserve shared memory before retaining names and entries, and before allocating sort storage. Callers own returned listings with `using` so memory stays reserved until the last use and is released on errors and early returns. Entry-count limits remain independent.
 
 Directory readers check the command’s execution budget before opening a directory, while collecting and decoding entries, and during ordering. Large listings yield during collection and sorting so cancellation can interrupt the work; byte names and text names keep their respective ordering rules.

@@ -388,7 +388,9 @@ export async function collect(source: ByteSource, signal: AbortSignal, limit = b
 
 export interface Line { readonly bytes: Uint8Array; readonly terminated: boolean }
 
-export async function* lines(source: ByteSource, separator = 10, admit?: (size: number) => void): AsyncGenerator<Line> {
+// admit runs once per completed record; checkSize also checks incomplete records before buffering.
+export async function* lines(source: ByteSource, separator = 10, admit?: (size: number) => void,
+  checkSize?: (size: number) => void): AsyncGenerator<Line> {
   const pending = new RecordBuffer(bufferLimit);
   try {
     for await (const chunk of source) {
@@ -396,10 +398,14 @@ export async function* lines(source: ByteSource, separator = 10, admit?: (size: 
       while (start < chunk.length) {
         const offset = chunk.indexOf(separator, start);
         if (offset < 0) break;
+        checkSize?.(pending.size + offset - start);
         yield { bytes: pending.finish(admit, chunk, start, offset), terminated: true };
         start = offset + 1;
       }
-      pending.append(chunk, start);
+      if (start < chunk.length) {
+        checkSize?.(pending.size + chunk.length - start);
+        pending.append(chunk, start);
+      }
     }
     if (pending.size) yield { bytes: pending.finish(admit), terminated: false };
   } finally { pending.clear(); }

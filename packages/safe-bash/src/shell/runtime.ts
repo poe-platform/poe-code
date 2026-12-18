@@ -12901,9 +12901,6 @@ export class Runtime {
           if (start < index) yield slice(start, index);
           yield character;
           start = end;
-        } else if (end - start >= 4096) {
-          yield slice(start, end);
-          start = end;
         }
         work.scanned += character.length;
         index = end;

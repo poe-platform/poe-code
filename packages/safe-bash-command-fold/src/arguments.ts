@@ -2,14 +2,31 @@ import { quoteBytes } from 'safe-bash-byte-codec-engine/quote';
 import type { CommandContext } from 'safe-bash-contracts/command';
 import { FoldError, defaultFoldLimits, validateLimits, type FoldLimits, type FoldOptions, type FoldMode } from './contracts.js';
 export function parseFoldArguments(args: readonly string[], configuration: Partial<FoldLimits> = {}, posixlyCorrect = false, env: CommandContext['env'] = {}): FoldOptions & { readonly information?: string } {
+  const parser = parseFoldArgumentSteps(args, configuration, posixlyCorrect, env);
+  let work = 0;
+  for (let next = parser.next();; next = parser.next()) {
+    if (next.done) return next.value;
+    work += next.value;
+    if (work > (configuration.work ?? Infinity)) throw new FoldError('LIMIT', 'Argument work limit exceeded');
+  }
+}
+
+// Yield before scanning so synchronous and session callers admit the same work.
+export function* parseFoldArgumentSteps(args: readonly string[], configuration: Partial<FoldLimits> = {}, posixlyCorrect = false, env: CommandContext['env'] = {}): Generator<number, FoldOptions & { readonly information?: string }> {
   const limits = { ...defaultFoldLimits, ...configuration };
   validateLimits(limits);
   let size = 0;
   // Admission precedes encoder allocation, including astral and lone-surrogate strings.
   for (const arg of args) {
+    yield 1;
+    // UTF-16 length is a lower bound; reject before retaining parser structures.
+    if (arg.length + 1 > limits.argumentBytes - size) throw new FoldError('LIMIT', 'Argument byte limit exceeded');
     size++;
-    for (const ch of arg) {
-      const cp = ch.codePointAt(0)!; size += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+    for (let i = 0; i < arg.length;) {
+      yield 1;
+      const cp = arg.codePointAt(i)!;
+      i += cp > 65535 ? 2 : 1;
+      size += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
       if (size > limits.argumentBytes || size > limits.work) throw new FoldError('LIMIT', 'Argument byte/work limit exceeded');
     }
     if (size > limits.argumentBytes || size > limits.work) throw new FoldError('LIMIT', 'Argument byte limit exceeded');
@@ -19,13 +36,18 @@ export function parseFoldArguments(args: readonly string[], configuration: Parti
   function optionError(message: string): never {
     throw new FoldError('OPTION', `${message}\nTry 'fold --help' for more information.`);
   }
-  const setWidth = (value: string): void => {
+  function* setWidth(value: string): Generator<number, void> {
     let i = 0;
-    while (' \t\r\n\v\f'.includes(value[i] ?? '\u0000')) i++;
+    while (i < value.length) {
+      yield 1;
+      if (!' \t\r\n\v\f'.includes(value[i]!)) break;
+      i++;
+    }
     if (value[i] === '+') i++;
     const start = i;
     let number = 0n;
     for (; i < value.length; i++) {
+      yield 1;
       const digit = value.charCodeAt(i) - 48;
       if (digit < 0 || digit > 9) break;
       // Saturate after the GNU maximum, but still inspect the suffix: malformed
@@ -42,8 +64,9 @@ export function parseFoldArguments(args: readonly string[], configuration: Parti
     // Columns cannot exceed checked safe-integer arithmetic. Larger CLI widths
     // are equivalent within that domain; keep the engine and SDK numeric.
     width = number > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(number);
-  };
+  }
   for (let i = 0; i < args.length; i++) {
+    yield 1;
     const arg = args[i]!;
     if (ended || arg === '-' || !arg.startsWith('-')) { files.push(arg); ended ||= posixlyCorrect; continue; }
     if (arg === '--') { ended = true; continue; }
@@ -56,7 +79,7 @@ export function parseFoldArguments(args: readonly string[], configuration: Parti
       if (option === 'width') {
         const value = equal < 0 ? args[++i] : arg.slice(equal + 1);
         if (value === undefined) optionError(`option '--${option}' requires an argument`);
-        setWidth(value);
+        yield* setWidth(value);
       } else {
         if (equal >= 0) optionError(`option '--${option}' doesn't allow an argument`);
         if (option === 'help' || option === 'version') {
@@ -88,6 +111,7 @@ Mandatory arguments to long options are mandatory for short options too.
       continue;
     }
     for (let j = 1; j < arg.length; j++) {
+      yield 1;
       const ch = arg[j]!;
       if (ch === 'b') mode = 'bytes';
       else if (ch === 'c') mode = 'characters';
@@ -95,9 +119,9 @@ Mandatory arguments to long options are mandatory for short options too.
       else if (ch === 'w') {
         const value = j + 1 < arg.length ? arg.slice(j + 1) : args[++i];
         if (value === undefined) optionError("option requires an argument -- 'w'");
-        setWidth(value); break;
+        yield* setWidth(value); break;
       } else if (ch >= '0' && ch <= '9') {
-        setWidth(arg.slice(j)); break;
+        yield* setWidth(arg.slice(j)); break;
       } else optionError(`invalid option -- '${ch}'`);
     }
   }

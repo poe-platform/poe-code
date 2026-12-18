@@ -2,12 +2,19 @@ import { resolveFoldLocale } from "./column.js";
 import { foldLineBytes } from "./contracts.js";
 import { decodeFoldUnit, portableWidth, type FoldUnit } from "./index.js";
 import type { CommandDefinition } from "safe-bash-contracts";
-import { parseFoldArguments } from "./arguments.js";
+import { parseFoldArgumentSteps } from "./arguments.js";
 import { command, RecordBuffer, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
 
 export function createFoldCommand(limits: StreamInspectionLimits): CommandDefinition {
   return command("fold", limits, async session => {
-    const parsed = parseFoldArguments(session.context.args, { argumentBytes: limits.maxArgumentBytes }, session.context.env.POSIXLY_CORRECT !== undefined, session.context.env);
+    const parser = parseFoldArgumentSteps(session.context.args, { argumentBytes: limits.maxArgumentBytes }, session.context.env.POSIXLY_CORRECT !== undefined, session.context.env);
+    let next = parser.next();
+    while (!next.done) {
+      const step = session.step(next.value);
+      if (step) await step;
+      next = parser.next();
+    }
+    const parsed = next.value;
     if (parsed.information !== undefined) {
       await session.output(new TextEncoder().encode(parsed.information));
       return;

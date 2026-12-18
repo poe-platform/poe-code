@@ -81,7 +81,7 @@ export function historicalOptions(name: "cal" | "ncal", input: readonly string[]
         } else {
           remaining += flag;
           // A week argument is optional and must be attached to -w.
-          if (flag === "w") {
+          if (flag === "w" && name === "cal") {
             remaining += arg.slice(j + 1);
             break;
           }

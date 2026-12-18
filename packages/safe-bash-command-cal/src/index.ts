@@ -506,8 +506,10 @@ function* calendarOutput(
         }
         else if (ch === "w") {
           showWeeks = true;
-          if (j + 1 < arg.length) weekValue = arg.slice(j + 1);
-          break;
+          if (!isNcalDefault) {
+            if (j + 1 < arg.length) weekValue = arg.slice(j + 1);
+            break;
+          }
         }
         else if (ch === "m" && isNcalDefault) {
           const rest = arg.slice(j + 1) || rawArgs[++i];

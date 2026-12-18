@@ -103,3 +103,11 @@ test("week numbering handles year ends, the reform, and the rare US week 54", as
   assert.equal((await run(["--week=54", "2001"])).exitCode, 1);
   assert.equal((await run(["-wJ", "2021"])).exitCode, 1);
 });
+
+test("BSD ncal keeps clustered week flags without consuming following options", async () => {
+  for (const flag of ["j", "J", "h"]) {
+    const clustered = await run([`-w${flag}`, "2", "2024"], "ncal");
+    const separate = await run(["-w", `-${flag}`, "2", "2024"], "ncal");
+    assert.deepEqual(clustered, separate);
+  }
+});

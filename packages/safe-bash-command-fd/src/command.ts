@@ -44,21 +44,60 @@ function sizeFilter(source: string): (size: bigint) => boolean {
   const value=BigInt(parsed[2]!) * (unit.includes('i') ? 1024n : 1000n)**BigInt(power);
   return size => parsed[1]==='+' ? size>=value : parsed[1]==='-' ? size<=value : size===value;
 }
-function timestamp(source: string, now: number): bigint {
-  const duration=/^(\d+(?:\.\d+)?)\s*(ms|s|sec|seconds?|m|min|minutes?|h|hours?|d|days?|w|weeks?)$/iu.exec(source);
-  const fractional=/^(\d{4}-\d{2}-\d{2}[t ]\d{2}:\d{2}:\d{2})\.(\d+)(z|[+-]\d{2}:\d{2})$/iu.exec(source);
-  let value: number;
-  if (duration) {
-    const unit=duration[2]!.toLowerCase(); const factor=unit==='ms' ? 1 : ({s:1000,m:60000,h:3600000,d:86400000,w:604800000} as Record<string,number>)[unit[0]!]!;
-    value=now-Number(duration[1])*factor;
-  } else {
-    value=source.startsWith('@') ? Number(source.slice(1))*1000 : Date.parse(fractional ? fractional[1]!+fractional[3]! : source);
+// humantime 2.1.0 units, in nanoseconds. M is months; m is minutes.
+const durationUnits: Readonly<Record<string, bigint>> = {
+  nanos: 1n, nsec: 1n, ns: 1n,
+  usec: 1000n, us: 1000n,
+  millis: 1_000_000n, msec: 1_000_000n, ms: 1_000_000n,
+  seconds: 1_000_000_000n, second: 1_000_000_000n, secs: 1_000_000_000n, sec: 1_000_000_000n, s: 1_000_000_000n,
+  minutes: 60_000_000_000n, minute: 60_000_000_000n, mins: 60_000_000_000n, min: 60_000_000_000n, m: 60_000_000_000n,
+  hours: 3_600_000_000_000n, hour: 3_600_000_000_000n, hrs: 3_600_000_000_000n, hr: 3_600_000_000_000n, h: 3_600_000_000_000n,
+  days: 86_400_000_000_000n, day: 86_400_000_000_000n, d: 86_400_000_000_000n,
+  weeks: 604_800_000_000_000n, week: 604_800_000_000_000n, w: 604_800_000_000_000n,
+  months: 2_630_016_000_000_000n, month: 2_630_016_000_000_000n, M: 2_630_016_000_000_000n,
+  years: 31_557_600_000_000_000n, year: 31_557_600_000_000_000n, y: 31_557_600_000_000_000n,
+};
+function duration(source: string): bigint | undefined {
+  let offset = 0, total = 0n, components = 0;
+  while (offset < source.length) {
+    while (offset < source.length && source[offset]!.trim() === '') offset++;
+    if (offset === source.length) break;
+    if (source[offset]! < '0' || source[offset]! > '9') return undefined;
+    let amount = 0n;
+    while (offset < source.length) {
+      const char = source[offset]!;
+      if (char >= '0' && char <= '9') {
+        amount = amount * 10n + BigInt(char);
+        if (amount > 18_446_744_073_709_551_615n) return undefined;
+      } else if (char.trim() !== '') break;
+      offset++;
+    }
+    const start = offset;
+    while (offset < source.length && (source[offset]! >= 'a' && source[offset]! <= 'z' || source[offset]! >= 'A' && source[offset]! <= 'Z')) offset++;
+    const unit = source.slice(start, offset);
+    if (!Object.hasOwn(durationUnits, unit)) return undefined;
+    total += amount * durationUnits[unit]!;
+    if (total > 18_446_744_073_709_551_615_999_999_999n) return undefined;
+    components++;
   }
+  return components ? total : undefined;
+}
+function timestamp(source: string, now: number): bigint {
+  if (source.startsWith('@')) {
+    let offset = source[1] === '+' || source[1] === '-' ? 2 : 1;
+    if (offset === source.length) throw new FdUsageError(`invalid time '${source}'`);
+    for (; offset < source.length; offset++) {
+      if (source[offset]! < '0' || source[offset]! > '9') throw new FdUsageError(`invalid time '${source}'`);
+    }
+    const value = Number(source.slice(1)) * 1000;
+    if (!Number.isSafeInteger(value)) throw new FdUsageError(`invalid time '${source}'`);
+    return BigInt(value) * 1_000_000n;
+  }
+  const elapsed = duration(source);
+  if (elapsed !== undefined) return BigInt(now) * 1_000_000n - elapsed;
+  const value = Date.parse(source);
   if (!Number.isFinite(value)) throw new FdUsageError(`invalid time '${source}'`);
-  // Scale whole milliseconds as bigint; parse RFC3339 fractions separately so
-  // neither Date.parse nor floating-point multiplication loses nanoseconds.
-  const nanoseconds=BigInt(Math.trunc(value))*1_000_000n;
-  return nanoseconds + (fractional ? BigInt(fractional[2]!.slice(0,9).padEnd(9,'0')) : BigInt(Math.trunc((value%1)*1e6)));
+  return BigInt(value) * 1_000_000n;
 }
 export function createFdCommandWithMatcher(scope: FdMatchingScope, options: FdCommandOptions = {}): CommandDefinition {
   const maxEntries=options.limits?.maxEntries ?? options.maxEntries ?? Infinity;

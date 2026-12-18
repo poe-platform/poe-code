@@ -30,6 +30,8 @@ xmllint --xpath "//item/@id" catalog.xml
 
 ## Behavior and limits
 
+Input uses the XML 1.0 parser profile; XML 1.1 declarations are unsupported. The `c14n11` mode selects [Canonical XML 1.1](https://www.w3.org/TR/xml-c14n11/), which is defined for XML 1.0 documents, not XML 1.1. Canonicalization covers whole documents; it does not select document subsets.
+
 Quotas default to `Infinity`; configure byte, depth, node, attribute, namespace, work, and result limits as needed. Document and parser caches inherit SafeFS’s `defaultStorageCacheBytes`; parsing can retain both caches at once. Index tables have separate entry-count limits. Individual tokens and namespace scopes still have memory costs. A memory filesystem keeps its backing bytes in RAM. `StoredXmlDocument.parseItems` yields completed subtrees at a positive XML depth before reading the document tail. Pass their references and optional forced-list names to `storedXmlToJson`; iteration owns and closes the stored document. The convenience `xmlToJson` API returns a complete value.
 
 See [xmllint](../safe-bash-command-xmllint/README.md) and [xq](../safe-bash-command-xq/README.md) for command profiles.

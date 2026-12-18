@@ -499,16 +499,22 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         let remaining = Infinity;
         const work = {
           get remaining() { return remaining; },
-          set remaining(value: number) { context.checkBudget?.(); remaining = value; },
+          set remaining(value: number) { context.signal.throwIfAborted(); context.checkBudget?.(); context.signal.throwIfAborted(); remaining = value; },
           signal: context.signal,
+          allocation: {
+            assertOpen() { context.signal.throwIfAborted(); },
+            reserve(bytes: number) {
+              context.signal.throwIfAborted();
+              let owned = context.memoryBudget?.reserve(bytes);
+              const release = () => { const current = owned; owned = undefined; current?.(); };
+              if (owned) patternReleases.push(release);
+              // The expression owns compiled tokens until traversal finishes.
+              return { commit() {}, release };
+            },
+          },
           exhausted(): never { throw new UsageError(`pattern work limit exceeded for '${operand}'`); },
         };
         const rawOperand = values[offset - 1]!;
-        if (linkName) {
-          // Both Unicode and byte glob programs stay live for the traversal.
-          const release = context.memoryBudget?.reserve(256 + shellValueByteLength(rawOperand) * 144);
-          if (release) patternReleases.push(release);
-        }
         const bytes = shellValueBytes(rawOperand);
         const decoded = decodeFindName(bytes);
         let compiledMatcher: Awaited<ReturnType<typeof compilePattern>>;

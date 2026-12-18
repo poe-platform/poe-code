@@ -8026,7 +8026,7 @@ export class Runtime {
     let denied: CommandFailure | undefined;
     let nonExecutable: string | undefined;
     const matches: string[] = [];
-    for (const target of pathTargets(name, defaultPath ? defaultCommandPath : state.variables.PATH ?? (state.pathUnset ? undefined : defaultCommandPath), this.budget.limits, this.signal, limit => this.budget.fail(limit))) {
+    for (const target of pathTargets(name, defaultPath ? defaultCommandPath : state.variables.PATH ?? (state.pathUnset ? undefined : defaultCommandPath), this.budget.limits, this.signal, limit => this.budget.fail(limit), batch)) {
       const resolved = pathOf(state, target);
       if (this.virtualExecutable(resolved) !== undefined) {
         matches.push(target);
@@ -8038,6 +8038,7 @@ export class Runtime {
         const options = { signal: this.signal };
         if (batch) {
           const entry = await batch.resolve(resolved);
+          if (!entry) continue;
           try {
             if (entry.attr.type !== "file") continue;
             fileExists = true;

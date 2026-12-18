@@ -1428,7 +1428,7 @@ function isIndexedDeclarationWords(words: readonly Word[]): boolean {
   let index = 0;
   while (words[index] && scalarAssignmentName(words[index]!)) index++;
   const p = words[index]?.plain;
-  return p === "declare" || p === "typeset" || p === "local" || p === "readonly";
+  return p === "declare" || p === "typeset" || p === "local" || p === "readonly" || p === "export";
 }
 
 class Parser {

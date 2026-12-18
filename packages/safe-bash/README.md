@@ -174,7 +174,7 @@ Handlers also receive arguments, stdin, stderr, working directory, environment, 
 
 Set individual `limits` to bound source size, input/output bytes, commands, loops, expansions, filesystem operations, and other work. Omitted quotas are unlimited; setting one does not enable the rest. Command-family budgets are separate. `maxMemoryBytes` bounds live reservations made by cooperating commands through `CommandContext.memoryBudget`; nested commands and pipeline stages share the invocation allowance. It does not measure process RSS, filesystem backing, or runtime overhead. The [option types](src/shell/types.ts) and [streaming contract](src/contracts/streaming-execution.md) describe the controls.
 
-Indexed arrays store sparse indices from `0` through `9223372036854775807` exactly, including across session snapshots. Array quotas account for stored elements and their values, rather than the largest index.
+Indexed arrays store sparse indices from `0` through `9223372036854775807` exactly, including across session snapshots. Array quotas account for stored elements and their values, rather than the largest index. Compound declarations such as `export jobs=(alpha beta)` retain their entries and export attribute in the current shell; array contents are not passed to child processes.
 
 Conditional patterns and regular expressions honor `LC_ALL`, `LC_CTYPE`, `LC_COLLATE`, and `LANG`. Named classes use Unicode outside C/POSIX; single-character collating symbols and equivalence classes are supported. Language collation uses the runtime's `Intl.Collator`. Glob ranges keep Bash's default ASCII ordering; ERE ranges follow the selected collation.
 

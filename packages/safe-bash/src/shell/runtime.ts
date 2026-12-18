@@ -7919,7 +7919,7 @@ export class Runtime {
       throw new CommandLaunchFailure(`${context.command}: `, "No such file or directory", 127);
     }
     if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
-    const path = pathOf(state, target);
+    let path = pathOf(state, target);
     let source: string;
     let environmentInterpreter: RegExpExecArray | null = null;
     let interpreterCommand: { name: string; argument?: string } | undefined;
@@ -7938,7 +7938,29 @@ export class Runtime {
           if (!input || input === closedSource) throw new FsError("ENOENT", { path: target });
           bytes = await collectBytes(input, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) });
         } else {
-          const stat = await interruptible(statFusePath(this.fs, path, options), this.signal);
+          let stat;
+          try {
+            stat = await interruptible(statFusePath(this.fs, path, options), this.signal);
+          } catch (error) {
+            this.signal.throwIfAborted();
+            if (direct || target.includes("/") || errorCode(error) !== "ENOENT") throw error;
+            for (const candidate of pathTargets(target, child?.variables.PATH ?? defaultCommandPath, this.budget.limits, this.signal, limit => this.budget.fail(limit))) {
+              const candidatePath = pathOf(state, candidate);
+              try {
+                const candidateStat = await interruptible(statFusePath(this.fs, candidatePath, options), this.signal);
+                if (candidateStat.type !== "file") continue;
+                await interruptible(accessFusePath(this.fs, candidatePath, ACCESS_MODES.R_OK, options), this.signal);
+                stat = candidateStat;
+                path = candidatePath;
+                target = candidate;
+                break;
+              } catch (error) {
+                this.signal.throwIfAborted();
+                if (!["ENOENT", "ENOTDIR", "EACCES", "EPERM"].includes(errorCode(error) ?? "")) throw error;
+              }
+            }
+            if (!stat) throw error;
+          }
           if (stat.type === "directory") throw new CommandLaunchFailure(target, "Is a directory", 126, "Permission denied");
           if (stat.type !== "file" && (direct || (stat.type !== "character" && (stat.type as string) !== "fifo"))) throw new CommandLaunchFailure(target, "not a regular file", 126, "Permission denied");
           await interruptible(accessFusePath(this.fs, path, ACCESS_MODES.R_OK | (direct ? ACCESS_MODES.X_OK : 0), options), this.signal);

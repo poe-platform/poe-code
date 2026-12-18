@@ -422,7 +422,15 @@ export function extensionState(definitions: readonly ShellExtension[], parent?: 
     }
     return { definition, instance };
   });
-  return { entries, syntax: captured.syntax, builtins, options, shoptOptions, listTerminators, specialParameters, checkpoints: Object.freeze(checkpoints), cleanup: [] };
+  return {
+    entries, syntax: captured.syntax, builtins, options, shoptOptions, listTerminators, specialParameters, checkpoints: Object.freeze(checkpoints), cleanup: [],
+    get isIdleTrapState() {
+      return entries.length === 1 && entries[0]!.definition === defaultPortableTrapExtension
+        && isIdlePortableTrapInstance(entries[0]!.instance)
+        && !options.get("errtrace")?.enabled && !options.get("functrace")?.enabled
+        && !shoptOptions.get("extdebug")?.enabled;
+    },
+  };
 }
 
 export function forkExtensions(parent: ShellExtensionState | undefined, scope: ShellExtensionScope): ShellExtensionState | undefined {

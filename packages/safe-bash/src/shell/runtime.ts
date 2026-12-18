@@ -5484,9 +5484,13 @@ export class Runtime {
   async executeCommand(command: Command, state: State, originalIO: IO, fileShortcut = false): Promise<number> {
     const raw = stateMonitor(state)?.raw ?? state;
     const checkedCwd = this.directoryReferences.get(raw)?.path === state.cwd || this.missingCwds.get(raw) === state.cwd;
-    // Pin cwd before any command can rename it. Pure computations can reuse
-    // both retained directories and an absent initial cwd; path users retry below.
-    if (!checkedCwd) await this.refreshCwd(state);
+    const deferredCwd = (command.kind === "arithmetic" || command.kind === "conditional" && isLiteralStringConditional(command.expression)
+      || checkedCwd && command.kind === "subshell")
+      && command.redirects.length === 0 && !fileShortcut
+      && this.middleware.length === 0 && !state.xtrace && !hasActiveExtensions(state);
+    // Arithmetic expansion resolves cwd when it needs a path. Other commands
+    // pin it before they can rename it, including through a child shell.
+    if (!checkedCwd && !deferredCwd) await this.refreshCwd(state);
     originalIO = this.persistentIO(state, originalIO);
     const terminal = originalIO.terminal?.target === command ? originalIO.terminal : undefined;
     if (!state._readOnlyStage) state = trackState(state, this.budget, originalIO[invocationScope]);
@@ -5509,9 +5513,7 @@ export class Runtime {
     this.signal.throwIfAborted();
     const fastCmdRes = this.tryFastExecuteCommandSync(command, state, originalIO, fileShortcut, terminal, diagnosticLine);
     if (fastCmdRes !== undefined) return await fastCmdRes;
-    if (checkedCwd && !((command.kind === "arithmetic" || command.kind === "subshell" || command.kind === "conditional" && isLiteralStringConditional(command.expression))
-      && command.redirects.length === 0 && !fileShortcut
-      && this.middleware.length === 0 && !state.xtrace && !hasActiveExtensions(state))) await this.refreshCwd(state);
+    if (checkedCwd && !deferredCwd) await this.refreshCwd(state);
     const hasRedirects = command.redirects.length > 0 || fileShortcut || command.kind === "subshell";
     const inputs = hasRedirects ? new Set<{ close(): void | Promise<void> }>() : emptyInputs;
     const outputs = hasRedirects ? new Set<OutputFinalizer>() : emptyOutputs;

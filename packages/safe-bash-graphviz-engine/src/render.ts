@@ -87,7 +87,7 @@ function admit(graph: DotGraph, limits: GraphvizLimits): number {
   visit(graph.statements, { nodes: new Set(), children: new Map(), labels: { headlabel: 0, taillabel: 0 } });
   const expanded = count + (edges + (extremal ? count * count : 0)) * count * minlen;
   // Each external label tries four positions against nodes and existing labels.
-  const cost = expanded * expanded + (externalLabels ? 16 * (nodes.size + edges) ** 2 : 0);
+  const cost = expanded * expanded + labelBytes + (externalLabels ? 16 * (nodes.size + edges) ** 2 : 0);
   if (!Number.isSafeInteger(cost) || cost > limits.maxLayoutCost)
     throw new UsageError("graph layout cost limit exceeded");
   return cost;

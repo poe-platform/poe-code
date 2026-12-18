@@ -3104,6 +3104,7 @@ export class Runtime {
           let key: string | undefined;
           if (binding?.associative) {
             const word = parseArraySubscript(subscript ?? "0", this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob);
+            if (word.parts.some(part => part.kind !== "text")) await this.refreshCwd(state);
             const fields = await this.valueWord(word, state, io, false);
             const value = concatShellValues(fields, io[valueScope]);
             key = shellValueText(value);
@@ -3119,6 +3120,7 @@ export class Runtime {
               let operand = prepareArithmetic(subscript ?? "0", this.budget.parsing);
               if (operand.error) {
                 const word = parseArraySubscript(subscript ?? "0", this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob);
+                await this.refreshCwd(state);
                 const fields = await this.valueWord(word, state, io, false);
                 operand = prepareArithmetic(shellValueText(concatShellValues(fields, io[valueScope])), this.budget.parsing);
               }
@@ -3191,10 +3193,12 @@ export class Runtime {
         this.budget.parsing.restore(snap);
       }
     }
-    await this.refreshCwd(state);
     const allocation = this.budget.values.scope();
     try {
       if (program.error) {
+        // Arithmetic alone needs no path; shell expansion does, including in
+        // subscripts resolved by the general evaluator.
+        await this.refreshCwd(state);
         const canCacheWord = !byteLocale(state.variables) && (state.depth + (io.parameterDepth ?? 0)) === 0;
         const cachedProg = program as { _cachedArithWord?: Word; _cachedArithSyntax?: unknown };
         let word = canCacheWord && cachedProg._cachedArithSyntax === state.extensions?.syntax ? cachedProg._cachedArithWord : undefined;

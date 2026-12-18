@@ -164,9 +164,13 @@ test("env admits inherited output copies before writing", async () => {
  const reason = new FsError("EFBIG", { message: "memory budget exceeded" });
  let reservations = 0;
  assert.equal((await createEnvCommand().execute({ ...context,
-  memoryBudget: { reserve() { reservations++; throw reason; } },
+  memoryBudget: { reserve() {
+   reservations++;
+   if (reservations === 1) return () => {};
+   throw reason;
+  } },
  })).exitCode, 1);
- assert.equal(reservations, 1);
+ assert.equal(reservations, 2);
  assert.deepEqual(output, { stdout: [], stderr: `env: ${reason.message}\n` });
  assert.equal(getEnvironmentValue(parent, "RAW"), raw);
 });

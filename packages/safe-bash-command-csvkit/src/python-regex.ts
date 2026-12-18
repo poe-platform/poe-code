@@ -1,3 +1,4 @@
+import { unicodeName } from "./unicode-names.js";
 import { decimalZeroes } from "./unicode-profile.js";
 import { CsvkitBlocked } from "./errors.js";
 export { CsvkitBlocked } from "./errors.js";
@@ -142,6 +143,20 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
       let number = value;
       if (chars[index] && "0123456789".includes(chars[index]!)) number += chars[index++];
       return reference(Number(number), mode);
+    }
+    if (value === "N") {
+      if (chars[index++] !== "{") return unsupported();
+      let name = "";
+      while (index < chars.length && chars[index] !== "}") {
+        tick(); retain(4); // Own the name and its ASCII uppercase lookup key before allocation.
+        const char = chars[index++]!;
+        if (char.codePointAt(0)! > 127) return unsupported();
+        name += char;
+      }
+      if (chars[index++] !== "}" || !name) return unsupported();
+      const code = unicodeName(name, tick);
+      if (code === undefined) return unsupported();
+      return literal(String.fromCodePoint(code), mode);
     }
     if (value === "x" || value === "u" || value === "U") {
       const length = value === "x" ? 2 : value === "u" ? 4 : 8;

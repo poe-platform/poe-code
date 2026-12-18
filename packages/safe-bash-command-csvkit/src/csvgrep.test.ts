@@ -212,3 +212,14 @@ test("csvgrep argv and SDK filter inline comments and preserve unterminated-comm
     stderr: "csvkit: unsupported or unqualified: Python regex syntax or diagnostic outside qualified subset\n"
   });
 });
+
+
+test("csvgrep argv and SDK resolve Unicode character names", async () => {
+  const regex = String.raw`\N{LATIN SMALL LETTER A}`;
+  const expected = { stdout: "x\na\n", stderr: "", status: 0 };
+  assert.deepEqual(await invoke("x\na\nb\n", ["-c", "1", "-r", regex]), expected);
+  assert.deepEqual(await invoke("x\na\nb\n", [], { columns: "1", regex }), expected);
+  const unknown = await invoke("x\na\n", ["-c", "1", "-r", String.raw`\N{UNKNOWN NAME}`]);
+  assert.equal(unknown.status, 78);
+  assert.equal(unknown.stdout, "");
+});

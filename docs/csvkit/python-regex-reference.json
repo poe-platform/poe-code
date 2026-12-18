@@ -1462,7 +1462,7 @@
       "texts": [
         "a"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true

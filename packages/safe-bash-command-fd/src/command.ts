@@ -4,7 +4,7 @@ import { ownerFilter } from './ownership.js';
 import { FdUsageError } from './errors.js';
 import { assertCommandRequirements } from 'safe-bash-contracts/command-requirements';
 import { FdMemory } from './memory.js';
-import { fdTemplate, fdTemplateLength, formatFdPath } from './templates.js';
+import { fdTemplate, formatFdPath } from './templates.js';
 export { formatFdPath } from './templates.js';
 import { commandRuntimeIdentity, getCommandArguments, writeBytes, FsError, type CommandHandler, type CommandContext, type CommandDefinition, type CommandResult } from 'safe-bash-contracts';
 import { resolvePath, posixPath, FsError as CoreFsError, type FuseStat } from '@poe-code/safe-fs/core';
@@ -93,10 +93,12 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
   const signal=context.signal, fs=context.fs, io={signal}, checkBudget=context.checkBudget;
   const sizes=a.sizes.map(sizeFilter), now=Date.now(), within=a.within===undefined ? -Infinity : timestamp(a.within,now), before=a.before===undefined ? Infinity : timestamp(a.before,now);
   if (a.color === 'always') memory.reserve(32768 + (context.env.LS_COLORS?.length ?? 0) * 128);
-  const output=createFdOutput(context,a);
+  const outputMemory = new FdMemory(memory), matchMemory = new FdMemory(memory);
+  const output=createFdOutput(context,a,outputMemory);
+  const commands = a.exec.map(command => command.map(fdTemplate));
+  const pathTemplate = fdTemplate('{}');
   const owner=a.owner===undefined ? undefined : await ownerFilter(a.owner,context,memory);
   const matches: string[]=[]; let visited=0, found=0, failed=false, executionFailed=false;
-  const outputMemory = new FdMemory(memory), matchMemory = new FdMemory(memory);
   let emitPending = "";
   const flushEmit = async () => {
     checkBudget();
@@ -127,22 +129,20 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
   const invoke=async (paths: string[]) => {
     const invocationMemory = new FdMemory(memory);
     try {
-    for (const template of a.exec) {
+    for (const template of commands) {
       checkBudget();
-      const releaseParts = invocationMemory.reserve(128 + template.reduce((bytes, token) => bytes + 64 + token.length * 64, 0));
+      invocationMemory.reserve(128 + template.length * 64);
       const command: string[]=[]; let placeholder=false;
       for (const token of template) {
-        const has=fdTemplate(token).count>0; placeholder ||= has;
+        const has=token.count>0; placeholder ||= has;
         for (const path of has ? paths : ['']) {
-          invocationMemory.reserve(128 + fdTemplateLength(token, path.length) * 48);
-          command.push(formatFdPath(token,path));
+          command.push(formatFdPath(token,path,a.pathSeparator,invocationMemory));
         }
       }
       if (!placeholder) {
-        invocationMemory.reserve(64 + paths.reduce((bytes, path) => bytes + 128 + path.length * 48, 0));
-        for (const path of paths) command.push(path);
+        invocationMemory.reserve(64 + paths.length * 16);
+        for (const path of paths) command.push(formatFdPath(pathTemplate,path,a.pathSeparator,invocationMemory));
       }
-      releaseParts();
       const argumentValues = getCommandArguments(context).withValues(command.slice(1).map(encodeFdPath));
       const result=context.invoke ? await context.invoke(command[0]!,argumentValues.args,{argumentValues,cwd:context.cwd,stdin:(async function*(){})(),stdinIsDefault:true,signal}) : execute ? await execute({...context,command:command[0]!,args:argumentValues.args,argumentValues,stdin:(async function*(){})()}) : (()=>{throw new Error('command invocation is unavailable');})();
       invocationMemory.clear();
@@ -327,7 +327,7 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
         if ((visited&1023)===0) { await new Promise<void>(resolve=>setTimeout(resolve,0)); checkBudget(); }
         const entryMemory = new FdMemory(memory);
         try {
-        entryMemory.reserve(256 + (dir.length + label.length + entry.name.length * 2 + 4) * 32 * Math.max(1, a.pathSeparator?.length ?? 1));
+        entryMemory.reserve(256 + (dir.length + label.length + entry.name.length * 2 + 4) * 32);
         const path=posixPath.join(dir,entry.name), display=label ? label+(label.endsWith('/') ? '' : '/')+entry.name : entry.name;
         try {
         let type=entry.type, stat: FuseStat | undefined;
@@ -340,22 +340,23 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
         if (!await accepted(path,entry.name,directory,local,searchRoot)) continue;
         if (await selected(path,entry.name,type,depth+1,stat)) {
           found++; const rawOut=a.absolute ? path : !a.stripCwdPrefix && prefixCwd && !display.startsWith('/') && rootPrefixNeeded(display) ? './'+display : display;
-          const out=a.pathSeparator!==undefined ? rawOut.replaceAll('/',a.pathSeparator) : rawOut;
           if (!a.quiet) {
             if (a.exec.length) {
               if (a.batch) {
-                matchMemory.reserve(64 + out.length * 2);
-                matches.push(out);
+                matchMemory.reserve(64 + rawOut.length * 2);
+                matches.push(rawOut);
                 if (a.batchSize && matches.length >= a.batchSize) {
                   await invoke(matches);
                   matches.length = 0;
                   matchMemory.clear();
                 }
-              } else await dispatch(out);
+              } else await dispatch(rawOut);
             }
-            else if (a.details && a.format===undefined) { matchMemory.reserve(64 + out.length * 2); matches.push(out); }
+            else if (a.details && a.format===undefined) {
+              matches.push(formatFdPath(pathTemplate,rawOut,a.pathSeparator,matchMemory));
+            }
             else {
-              const length = a.format === undefined ? out.length + 1 : fdTemplateLength(a.format, out.length);
+              const length = a.format === undefined ? (rawOut.length + 1) * Math.max(1, a.pathSeparator?.length ?? 1) : 0;
               // Formatting, decoration and UTF-16 buffering can exceed a flush chunk.
               outputMemory.reserve(256 + (length + path.length * 9 + (context.env.LS_COLORS?.length ?? 0) + 1) * 32);
               await emit(await output(path,rawOut,type,stat)+(a.print0 ? '\0' : '\n'));

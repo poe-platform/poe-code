@@ -43,7 +43,7 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
       } else if (values.has(flag)) {
         if (long && eq>=0) value=arg.slice(eq+1);
         else if (!long && j+1<flags.length) { value=arg.slice(j+2); j=flags.length; }
-        else { value=argv[++i] ?? ''; if (!value) throw new FdUsageError(`option --${flag} requires a value`); }
+        else { value=argv[++i] ?? ''; if (i >= argv.length || (!value && flag !== 'path-separator')) throw new FdUsageError(`option --${flag} requires a value`); }
       } else if (long && eq>=0) throw new FdUsageError(`option --${flag} does not take a value`);
       switch(flag) {
         case 'threads':

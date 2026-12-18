@@ -1,5 +1,5 @@
 import { parseFdArguments } from "./arguments.js";
-import { formatFdPath } from "./templates.js";
+import { fdTemplate, formatFdPath } from "./templates.js";
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 import { createFdCommandWithMatcher, type FdCommandOptions } from './command.js';
 import { createFdMatcher } from './matching.js';
@@ -116,6 +116,7 @@ export function evalSyncFd(
     if ((r !== "." && (r.endsWith("/.") || r.includes("/./"))) || /(?:^|\/)\.\.(?:\/|$)/u.test(r)) return undefined;
   }
   const results: string[] = [];
+  const template = a.format === undefined ? undefined : fdTemplate(a.format);
 
   for (const rootArg of roots) {
     const absRoot = resolveSyncFdPath(effectiveCwd, rootArg);
@@ -192,8 +193,8 @@ export function evalSyncFd(
             : !a.stripCwdPrefix && prefixCwd && !childRel.startsWith("/") && !childRel.startsWith("./") && !childRel.startsWith("../")
               ? `./${childRel}`
               : childRel;
-          const out = a.pathSeparator !== undefined ? rawOut.split("/").join(a.pathSeparator) : rawOut;
-          results.push(a.format !== undefined ? formatFdPath(a.format, out) : out + (entryType === "directory" ? (a.pathSeparator ?? "/") : ""));
+          results.push(template !== undefined ? formatFdPath(template, rawOut, a.pathSeparator)
+            : rawOut.split("/").join(a.pathSeparator ?? "/") + (entryType === "directory" ? (a.pathSeparator ?? "/") : ""));
           if (a.quiet || results.length >= a.maxResults) return true;
           if (a.prune && entryType === "directory") continue;
         }

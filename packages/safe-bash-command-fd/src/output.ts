@@ -3,10 +3,12 @@ import type { CommandContext } from 'safe-bash-contracts';
 import { FsError, type FuseStat } from '@poe-code/safe-fs/core';
 import { statFusePath } from '@poe-code/safe-fs/runtime-core';
 import type { FdArguments } from './arguments.js';
-import { formatFdPath } from './templates.js';
+import type { FdMemory } from './memory.js';
+import { fdTemplate, formatFdPath } from './templates.js';
 import { defaultLsColors } from './output-colors.js';
 
-export function createFdOutput(context: CommandContext, args: FdArguments) {
+export function createFdOutput(context: CommandContext, args: FdArguments, memory: FdMemory) {
+  const template = args.format === undefined ? undefined : fdTemplate(args.format);
   // Command byte sinks have no terminal capability. Auto therefore stays plain.
   const color = args.color === 'always';
   const hyperlink = args.hyperlink === 'always' || (args.hyperlink === 'auto' && color);
@@ -30,10 +32,10 @@ export function createFdOutput(context: CommandContext, args: FdArguments) {
   }
   const paint = (text: string, style: string | undefined) => text && style ? `\x1b[${style}m${text}\x1b[0m` : text;
   const separator = args.pathSeparator ?? '/';
-  const display = (path: string) => args.pathSeparator === undefined ? path : path.replaceAll('/', separator);
+  const display = (path: string) => args.pathSeparator === undefined ? path : path.replaceAll('/', () => separator);
   return async (path: string, raw: string, type: FuseStat['type'], stat?: FuseStat): Promise<string> => {
     let text: string;
-    if (args.format !== undefined) text = formatFdPath(args.format, display(raw));
+    if (template !== undefined) text = formatFdPath(template, raw, separator, memory);
     else if (!color) text = display(raw) + (type === 'directory' ? separator : '');
     else {
       let indicator = type === 'directory' ? 'di' : type === 'symlink' ? 'ln' : 'fi';

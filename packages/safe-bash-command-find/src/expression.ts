@@ -17,6 +17,7 @@ import { compilePattern } from "safe-bash-io-engine/shell/pattern";
 import { compileFindFormat, FindFormatBudget, type FindFormatEntry } from "./find-format.js";
 import type { FuseStat } from "safe-bash-contracts";
 import { createFindInvocation } from "./invocation.js";
+import { createFindListing } from "./listing.js";
 import { FindRegexBudget } from "./regex.js";
 import { findRegexTypes } from "./regex-syntax.js";
 export interface Entry extends FindFormatEntry { path: FusePath; name: string | Uint8Array; type: FuseStat["type"]; symlink: boolean; prune: boolean }
@@ -66,6 +67,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       if (failed && !failure) throw failed.reason;
     };
     let formatBudget: FindFormatBudget | undefined;
+    let listingRenderer: ((entry: Entry) => Promise<void>) | undefined;
     let regexBudget: FindRegexBudget | undefined;
     let release = context.memoryBudget?.reserve(bytes);
     const patternReleases: (() => void)[] = [];
@@ -502,9 +504,9 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           return true;
         };
       }
-      if (token === "-printf" || token === "-fprintf" || token === "-fprint" || token === "-fprint0") {
+      if (token === "-ls" || token === "-fls" || token === "-printf" || token === "-fprintf" || token === "-fprint" || token === "-fprint0") {
         let sink = context.stdout;
-        if (token !== "-printf") {
+        if (token !== "-printf" && token !== "-ls") {
           const target = values[offset++];
           if (target === undefined) throw new UsageError(`${token} requires a file`);
           const path = findPath(context, typeof target === "string" ? target : decodeFindName(shellValueBytes(target)));
@@ -514,11 +516,14 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           else { file = opened; files.set(file.descriptor.ino, file); }
           sink = file.sink;
         }
-        const operand = token === "-fprint" ? "%p\n" : token === "-fprint0" ? "%p\0" : values[offset++];
+        const listing = token === "-ls" || token === "-fls";
+        const operand = listing ? "" : token === "-fprint" ? "%p\n" : token === "-fprint0" ? "%p\0" : values[offset++];
         if (operand === undefined) throw new UsageError(`${token} requires a format`);
-        let render: ((entry: FindFormatEntry) => Promise<void>) | undefined;
+        let render: ((entry: Entry) => Promise<void>) | undefined;
         formats.push(async () => {
-          const format = await compileFindFormat(operand, formatBudget ??= new FindFormatBudget(formatContext));
+          const budget = formatBudget ??= new FindFormatBudget(formatContext);
+          if (listing) { needsStat = true; render = listingRenderer ??= createFindListing(budget, startedAt); return; }
+          const format = await compileFindFormat(operand, budget);
           needsStat ||= format.needsStat;
           render = format;
         });

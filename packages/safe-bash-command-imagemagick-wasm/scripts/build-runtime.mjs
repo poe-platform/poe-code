@@ -93,7 +93,7 @@ run(join(emscripten, 'em++'), ['-O2', '-fexceptions', join(directory, 'utilities
   join(directory, 'MagickWand/.libs/libMagickWand-7.Q16HDRI.a'), join(directory, 'MagickCore/.libs/libMagickCore-7.Q16HDRI.a'),
   ...['gs', 'xml2', 'OpenEXR-3_5', 'OpenEXRCore-3_5', 'Iex-3_5', 'IlmThread-3_5', 'Imath-3_2', 'deflate',
     'heif', 'de265', 'kvazaar', 'aom', 'tiff', 'lcms2', 'freetype', 'jpeg', 'png16', 'webpmux', 'webpdemux', 'webp', 'sharpyuv', 'z'].map(name => join(prefix, 'lib', 'lib' + name + '.a')),
-  '-lm', '--embed-file', assets + '@/', '-sMODULARIZE=1', '-sEXPORT_NAME=createMedia', '-sENVIRONMENT=node',
+  '-lm', '--embed-file', assets + '@/', '-sMODULARIZE=1', '-sEXPORT_NAME=createMedia', '-sENVIRONMENT=web,worker,node',
   '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1', '-sALLOW_MEMORY_GROWTH=1', '-sIMPORTED_MEMORY=1', '-sINITIAL_MEMORY=33554432',
   '-sMAXIMUM_MEMORY=536870912', '-sSTACK_SIZE=2097152', '-sEXPORTED_RUNTIME_METHODS=SYSCALLS,HEAPU8,mmapAlloc,FS,callMain,ENV', '-sEXPORTED_FUNCTIONS=_main,_free', '-sFORCE_FILESYSTEM=1',
   '-o', join(destination, 'magick.cjs')]);

@@ -33,3 +33,7 @@ loaded once per process; the engine compiles only on its first command. Requires
 The JavaScript integration is MIT licensed. The native runtime includes AGPLv3
 Ghostscript. Dependency and font licenses are included in
 `dist/runtime/THIRD_PARTY_LICENSES.txt`.
+
+Browser hosts must serve the runtime assets, enable cross-origin isolation
+(`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`),
+and permit `blob:` workers in their content security policy.

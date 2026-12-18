@@ -1,3 +1,4 @@
+import { effectFileArguments } from "./effects-file.js";
 import { audioAnnotations } from "./annotations.js";
 import { effects, formatNames, numeric } from "./parameters.js";
 import { playlistFiles, playlistType } from "./playlist.js";
@@ -301,6 +302,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         let noClobber = false;
         let pending: FormatOptions = {};
         let bufferSize: number | undefined;
+        let effectsFile: string | undefined;
         let inputBufferSize: number | undefined;
         const processing: ProcessingOptions = {};
         let index = 0;
@@ -372,6 +374,11 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           if (option === "--buffer" || option === "--input-buffer") {
             const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
             const size = Number(value);
+          if (option === "--effects-file") {
+            effectsFile = separator < 0 ? args[++index] : arg.slice(separator + 1);
+            if (!effectsFile) throw new Error("Missing --effects-file filename");
+            continue;
+          }
             if (!Number.isSafeInteger(size) || size <= 16)
               throw new Error(`Buffer size '${value}' must be an integer > 16`);
             if (option === "--buffer") bufferSize = size;
@@ -426,7 +433,27 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (!output.options.type && output.name !== "-" && output.name !== "-n")
           throw new Error("Unknown output format; specify -t TYPE");
         if (output.options.volume !== undefined) throw new Error("Volume is an input-only option");
-        const multiple = args.slice(index).includes("newfile");
+        let effectArgs = args.slice(index);
+        let total = 0;
+        let effectWork = 0;
+        if (effectsFile !== undefined) {
+          if (files.length + 1 > limits.maxFiles) throw new Error("Input file limit exceeded");
+          const path = effectsFile.startsWith("/") ? effectsFile : context.cwd + "/" + effectsFile;
+          const data = await readFuseFile(context.fs, path, {
+            signal: context.signal,
+            maxBytes: Math.min(64 * 1024, limits.maxInputBytes)
+          });
+          total = data.length;
+          context.inputBudget?.check(total);
+          // Admit text scanning before decoding/tokenizing, then charge all expanded
+          // tokens (including chain separators) before reading or processing audio.
+          if (total > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
+          effectArgs = effectFileArguments(new TextDecoder().decode(data));
+          effectWork = total + effectArgs.length;
+          if (effectWork > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
+          context.signal.throwIfAborted();
+        }
+        const multiple = effectArgs.includes("newfile");
         if (multiple && output.name === "-")
           throw new Error("Multiple output files require a filename");
         // Validate filename substitutions before rendering or writing any output.
@@ -450,7 +477,6 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           throw new Error("Output buffer byte limit exceeded");
         const inputs: Uint8Array[] = [];
         const inputOptions: FormatOptions[] = [];
-        let total = 0;
         for (const input of files) {
           if (input.name === "-n") {
             if (files.length !== 1) throw new Error("Null input must stand alone");
@@ -462,16 +488,16 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           inputs.push(data);
           inputOptions.push(input.options);
         }
-        for (let position = index; position < args.length; position++) {
-          if (args[position] !== "noisered") continue;
-          const next = args[position + 1];
+        for (let position = 0; position < effectArgs.length; position++) {
+          if (effectArgs[position] !== "noisered") continue;
+          const next = effectArgs[position + 1];
           const name = next && !effects.has(next) && ![":", "newfile", "restart"].includes(next)
-            ? args[++position]! : "-";
+            ? effectArgs[++position]! : "-";
           if (name === "-" && files.some((file) => file.name === "-"))
             throw new Error("stdin already in use by audio input");
           processing.noiseProfiles ??= new Map();
           if (processing.noiseProfiles.has(name)) continue;
-          if (files.length + processing.noiseProfiles.size >= limits.maxFiles)
+          if (files.length + Number(effectsFile !== undefined) + processing.noiseProfiles.size >= limits.maxFiles)
             throw new Error("Input file limit exceeded");
           const data = await readAudio(context, name, limits.maxInputBytes - total);
           total += data.length;
@@ -485,9 +511,9 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         context.signal.throwIfAborted();
         const result = processAudio(
           inputs,
-          args.slice(index),
+          effectArgs,
           { ...nullOptions, ...output.options },
-          limits,
+          { ...limits, maxWorkSamples: limits.maxWorkSamples - effectWork },
           inputOptions,
           { ...processing, signal: context.signal }
         );

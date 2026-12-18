@@ -210,7 +210,6 @@ test("restores a visible child of a hidden group through the pinned engine", asy
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/-drawing.svg"))).toBe(source);
 });
 
-<<<<<<< Updated upstream
 test("converts font-relative geometry with the pinned SVG engine", async () => {
   const source = '<svg width="4em" height="2em" font-size="8"><rect x="25%" y="25%" width="2em" height="1em" fill="red"/></svg>';
   const result = await run(source, ["-o", "relative.png"]);
@@ -220,11 +219,12 @@ test("converts font-relative geometry with the pinned SVG engine", async () => {
   expect([...image.data.slice(0, 4)]).toEqual([0, 0, 0, 0]);
   const offset = (6 * image.width + 12) * 4;
   expect([...image.data.slice(offset, offset + 4)]).toEqual([255, 0, 0, 255]);
-=======
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/-drawing.svg"))).toBe(source);
+});
+
 test("rejects oversized single elements without replacing the output file", async () => {
   const source = '<svg width="8" height="8"><text>' + 'x'.repeat(65_537) + '</text></svg>';
   const result = await run(source, ["-f", "pdf", "-o", "/-drawing.svg"]);
   expect(result).toMatchObject({ exitCode: 1, chunks: [], stderr: "rsvg-convert: SVG element byte limit exceeded\n" });
->>>>>>> Stashed changes
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/-drawing.svg"))).toBe(source);
 });

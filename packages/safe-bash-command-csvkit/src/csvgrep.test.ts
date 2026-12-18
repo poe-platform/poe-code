@@ -67,6 +67,16 @@ test("csvgrep regex Unicode digits and Python absolute-end anchor", async () => 
   assert.deepEqual(await invoke('a\n١\n"1\n"\n', ["-c", "1", "-r", "\\d\\Z"]), { stdout: "a\n١\n", stderr: "", status: 0 });
 });
 
+test("csvgrep filters literal incomplete repetitions and refuses descending ranges", async () => {
+  assert.deepEqual(await invoke("a\na{1\na\n", ["-c", "1", "-r", "a{1"]), {
+    stdout: "a\na{1\n", stderr: "", status: 0
+  });
+  const invalid = await invoke("a\naa\n", ["-c", "1", "-r", "a{2,1}"]);
+  assert.equal(invalid.status, 78);
+  assert.equal(invalid.stdout, "");
+  assert.match(invalid.stderr, /unsupported or unqualified/);
+});
+
 test("csvgrep SDK uses the same injected matchfile engine as argv", async () => {
   assert.deepEqual(await invoke("a\nx\ny\n", [], { columns: "a", matchfile: "matches" }, ["x\n"]), { stdout: "a\nx\n", stderr: "", status: 0 });
 });

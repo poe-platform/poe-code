@@ -272,8 +272,37 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
       if (chars[index++] !== "]") return unsupported();
       return { kind: "char", test: char => tests.some(test => { tick(); return test(char); }) !== negate };
     }
-    if ("*+?{} )".includes(value) && value !== " ") return unsupported();
+    if (value === "{") {
+      index--;
+      if (quantifier()) return unsupported(); // A complete repetition needs a preceding atom.
+      index++;
+    }
+    if ("*+?)".includes(value)) return unsupported();
     return literal(value, mode);
+  }
+  function quantifier(): { min: number; max: number } | undefined {
+    const start = index, value = chars[index];
+    if (!value || !"*+?{".includes(value)) return;
+    index++;
+    let min = value === "+" ? 1 : 0;
+    let max = value === "?" ? 1 : Infinity;
+    if (value === "{") {
+      let digits = "";
+      while (chars[index] && "0123456789".includes(chars[index]!)) { tick(); digits += chars[index++]; }
+      if (!digits && chars[index] !== ",") { index = start; return; }
+      min = digits ? Number(digits) : 0; max = min;
+      if (chars[index] === ",") {
+        index++; digits = "";
+        while (chars[index] && "0123456789".includes(chars[index]!)) { tick(); digits += chars[index++]; }
+        max = digits ? Number(digits) : Infinity;
+      }
+      // Rewind only this candidate; the next atom consumes the literal opening brace.
+      if (chars[index] !== "}") { index = start; return; }
+      index++;
+      if (min > max || !Number.isSafeInteger(min) || min >= 0xffffffff ||
+        (max !== Infinity && (!Number.isSafeInteger(max) || max >= 0xffffffff))) return unsupported();
+    }
+    return { min, max };
   }
   function expression(): Node {
     const alternatives: Node[] = [];
@@ -283,28 +312,12 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
       while (index < chars.length && chars[index] !== "|" && chars[index] !== ")") {
         let node = atom();
         skip();
-        const quantifier = chars[index];
-        if (quantifier && "*+?{".includes(quantifier)) {
+        const repetition = quantifier();
+        if (repetition) {
           if (node.kind === "anchor") return unsupported();
-          index++;
-          let min = quantifier === "+" ? 1 : 0;
-          let max = quantifier === "?" ? 1 : Infinity;
-          if (quantifier === "{") {
-            let digits = "";
-            while (chars[index] && "0123456789".includes(chars[index]!)) { tick(); digits += chars[index++]; }
-            if (!digits && chars[index] !== ",") return unsupported();
-            min = digits ? Number(digits) : 0; max = min;
-            if (chars[index] === ",") {
-              index++; digits = "";
-              while (chars[index] && "0123456789".includes(chars[index]!)) { tick(); digits += chars[index++]; }
-              max = digits ? Number(digits) : Infinity;
-            }
-            if (chars[index++] !== "}" || min > max || !Number.isSafeInteger(min) || min >= 0xffffffff ||
-              (max !== Infinity && (!Number.isSafeInteger(max) || max >= 0xffffffff))) return unsupported();
-          }
           const lazy = chars[index] === "?";
           if (lazy) index++;
-          node = { kind: "repeat", node, min, max, lazy };
+          node = { kind: "repeat", node, ...repetition, lazy };
           if (chars[index] === "+") return unsupported();
           skip();
         }

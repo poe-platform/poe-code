@@ -3,23 +3,90 @@ import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
+import { cell } from "./display.js";
 import { createColumnCommand, type ColumnCommandsOptions } from "./index.js";
 import { ColumnBudget } from "./internal.js";
 import { settings } from "./options.js";
 import { jsonOutput } from "./table.js";
 
-async function run(args: readonly string[], input: string, options: ColumnCommandsOptions = {}) {
+async function run(args: readonly string[], input: string | Uint8Array, options: ColumnCommandsOptions = {}) {
   let stdout = "", stderr = "";
   const fs = createMemoryFuseFileSystem();
   try {
     const result = await createColumnCommand(options).execute({
       command: "column", args, cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: toByteSource(input),
-      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stdout: { async write(bytes) { assert.ok(bytes.length <= 8192); stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
     return { ...result, stdout, stderr };
   } finally { await fs.destroy(); }
+}
+
+// Expected bytes follow util-linux 2.39.3's mbs_safe_encode_to_buffer/jsonwrt.
+const bellInput = Uint8Array.of(0x61, 0x07, 0x62, 0x20, 0x63, 0x0a);
+const bellJson = '{\n   "table": [\n      {\n         "a": "a\\u0007b",\n         "b": "c"\n      }\n   ]\n}\n';
+
+test("column escapes BEL for humans and preserves it in JSON", async () => {
+  assert.deepEqual(await run(["-t"], bellInput), {
+    exitCode: 0, stdout: "a\\x07b  c\n", stderr: "",
+  });
+  const json = await run(["-J", "-N", "A,B"], bellInput);
+  assert.deepEqual(json, { exitCode: 0, stdout: bellJson, stderr: "" });
+  assert.deepEqual(JSON.parse(json.stdout), { table: [{ a: "a\x07b", b: "c" }] });
+  assert.deepEqual(await run(["-t"], "axb c\n"), { exitCode: 0, stdout: "axb  c\n", stderr: "" });
+  assert.deepEqual(await run(["-J", "-N", "A,B"], "axb c\n"), {
+    exitCode: 0, stdout: bellJson.replace("\\u0007", "x"), stderr: "",
+  });
+});
+
+test("column aligns four printed escape characters with neighboring rows", async () => {
+  assert.deepEqual(await run(["-t"], "a\x07b c\nx dd\n"), {
+    exitCode: 0, stdout: "a\\x07b  c\nx       dd\n", stderr: "",
+  });
+});
+
+test("column safely escapes ASCII and multibyte nonprinting scalars per UTF-8 byte", async () => {
+  assert.deepEqual(await run(["-t"], "a\x00\x08\x1b\x7f\u0085\u2028\u202eb c\n"), {
+    exitCode: 0, stdout: "a\\x00\\x08\\x1b\\x7f\\xc2\\x85\\xe2\\x80\\xa8\\xe2\\x80\\xaeb  c\n", stderr: "",
+  });
+});
+
+for (const [args, expected] of [[["-t"], "a\\x07b  c\n"], [["-J", "-N", "A,B"], bellJson]] as const) {
+  test(`column admits escaped output and retention boundaries in ${args[0]}`, async () => {
+    const limits = { maxWidth: 6, maxRetainedBytes: 192, maxOutputBytes: Buffer.byteLength(expected) };
+    assert.deepEqual(await run(args, bellInput, { limits }), { exitCode: 0, stdout: expected, stderr: "" });
+    for (const [reduced, diagnostic] of [
+      [{ maxWidth: 5 }, "display width"],
+      [{ maxRetainedBytes: 191 }, "retention"],
+      [{ maxOutputBytes: limits.maxOutputBytes - 1 }, "output"],
+      [{ maxSteps: 1 }, "work"],
+    ] as const) {
+      const result = await run(args, bellInput, { limits: { ...limits, ...reduced } });
+      assert.equal(result.exitCode, 1);
+      assert.ok(result.stderr.includes(diagnostic), result.stderr);
+      assert.equal(result.stdout.includes("\x07"), false);
+    }
+  });
+
+  test(`column bounds expanded ${args[0]} output chunks`, async () => {
+    const input = "\x07".repeat(3000);
+    const result = await run(args, input + " c\n");
+    assert.equal(result.exitCode, 0, result.stderr);
+    if (args[0] === "-t") assert.equal(result.stdout, "\\x07".repeat(3000) + "  c\n");
+    else assert.deepEqual(JSON.parse(result.stdout), { table: [{ a: input, b: "c" }] });
+  });
+}
+
+for (const cancelled of [false, true]) {
+  test(`column bounds human escape scanning by ${cancelled ? "cancellation" : "work"}`, async () => {
+    const controller = new AbortController(), reason = new Error("cancel control scanning");
+    if (cancelled) registerYieldCheckpoint(controller.signal, () => controller.abort(reason));
+    const context = { args: [], signal: controller.signal } as unknown as CommandContext;
+    const budget = new ColumnBudget(context, settings({ limits: { maxSteps: cancelled ? Infinity : 64 } }));
+    await assert.rejects(Promise.resolve(cell("\x07".repeat(4096), budget)),
+      cancelled ? error => error === reason : { message: "EFBIG: column work limit exceeded" });
+  });
 }
 
 // util-linux 2.39.3 column.c uses only tab/space as default input delimiters;

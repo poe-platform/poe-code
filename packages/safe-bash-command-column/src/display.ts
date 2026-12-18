@@ -1,4 +1,5 @@
 import { FsError } from "safe-bash-contracts";
+import { bytesFrom, utf8ByteLength } from "safe-bash-byte-engine";
 import type { ColumnBudget } from "./internal.js";
 
 export interface Cell { readonly text: string; readonly width: number }
@@ -23,11 +24,13 @@ export function widthOf(point: number): number {
   return 1;
 }
 
+function nonprinting(point: number): boolean {
+  return point < 0x20 || (point >= 0x7f && point <= 0x9f) || (point >= 0x2028 && point <= 0x202e);
+}
+
 export function validateScalar(character: string, allowTab = false): void {
   const point = character.codePointAt(0)!;
-  if ((point < 0x20 && !(allowTab && point === 9)) || (point >= 0x7f && point <= 0x9f)
-    || (point >= 0xd800 && point <= 0xdfff)
-    || (point >= 0x2028 && point <= 0x202e)) {
+  if ((nonprinting(point) && !(allowTab && point === 9)) || (point >= 0xd800 && point <= 0xdfff)) {
     throw new FsError("EINVAL", { message: `unsupported control or non-scalar U+${point.toString(16).toUpperCase().padStart(4, "0")}` });
   }
 }
@@ -59,15 +62,18 @@ async function cellSlow(text: string, budget: ColumnBudget): Promise<Cell> {
   const parts: string[] = [];
   for (const character of text) {
     { const s = budget.step(); if (s) await s; }
-    const escaped = character === "\r" || character === "\v" || character === "\f";
+    const point = character.codePointAt(0)!;
+    const escaped = character !== "\t" && nonprinting(point);
     if (!escaped) validateScalar(character, true);
-    const size = escaped ? 4 : character === "\t" ? 8 - width % 8 : widthOf(character.codePointAt(0)!);
+    const size = escaped ? utf8ByteLength(character) * 4 : character === "\t" ? 8 - width % 8 : widthOf(point);
     budget.check(size, budget.columnLimits.maxWidth - width, "display width");
     width += size;
     if (escaped || character === "\t") {
-      parts.push(text.slice(start, offset), escaped
-        ? `\\x${character.charCodeAt(0).toString(16).padStart(2, "0")}` : " ".repeat(size));
-      start = offset + 1;
+      parts.push(text.slice(start, offset));
+      if (escaped) {
+        for (const byte of bytesFrom(character)) parts.push(`\\x${byte.toString(16).padStart(2, "0")}`);
+      } else parts.push(" ".repeat(size));
+      start = offset + character.length;
     }
     offset += character.length;
   }

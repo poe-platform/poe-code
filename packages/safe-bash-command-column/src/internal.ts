@@ -48,7 +48,7 @@ export class ColumnBudget extends Budget {
   }
   override step(): void | Promise<void> { return this.work(1); }
   retain(length: number): void {
-    // Charge strings, worst-case tab expansion, and field/cell bookkeeping
+    // Charge strings, tab/control escape expansion, and field/cell bookkeeping
     // before slicing input or constructing display cells. This is a logical
     // retention budget, not an engine-specific heap measurement.
     const size = 64 + length * 16;

@@ -33,7 +33,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Table mode measures displayed width, preserving UTF-8 format characters such as emoji joiners without counting them as columns. Invalid UTF-8 appears as `\xHH` escapes. Use `-t -s ''` or `-t --separator=` to keep each complete record as one field. In list mode, input and output separator options are accepted and ignored. Input, output, and formatting-work limits are configurable through the exported command options.
+Table mode measures displayed width, preserving UTF-8 format characters such as emoji joiners without counting them as columns. Invalid UTF-8 and nonprinting controls appear as per-byte `\xHH` escapes in human-readable output. JSON tables preserve valid control characters through JSON escaping. Use `-t -s ''` or `-t --separator=` to keep each complete record as one field. In list mode, input and output separator options are accepted and ignored. Input, output, and formatting-work limits are configurable through the exported command options.
 
 Use `--tree` (`-r`) to render a column as an ASCII tree. Supply the ID column with `--tree-id` (`-i`) and the parent column with `--tree-parent` (`-p`); selectors accept column names or numbers. Tree output enables table mode. Hide the relationship columns with `--table-hide 1,2`. Children can precede their parents; missing parents become roots, and links that would create cycles are ignored. Duplicate IDs use the first occurrence. Tree indices, traversal, and indentation obey the configured resource limits.
 

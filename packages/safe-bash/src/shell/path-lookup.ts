@@ -8,7 +8,7 @@ const maxCacheEntries = 256;
 const maxCacheBytes = 64 * 1024;
 
 export class PathLookup {
-  readonly #entries = new Map<string, { file: boolean; bytes: number }>();
+  readonly #entries = new Map<string, boolean>();
   #bytes = 0;
   #pending = 0;
   #generation = 0;
@@ -55,10 +55,25 @@ export class PathLookup {
     scope.registerFinalizer(resume);
   }
 
+  hasMiss(path: string): boolean {
+    return this.#entries.get(path) === false;
+  }
+
+  remember(path: string, file: boolean, generation: number | undefined): void {
+    const bytes = shellValueByteLength(path) + 64;
+    // Keep the admitted working set until mutation. Evicting on each overflow
+    // makes an ordered scan just beyond capacity miss every candidate forever.
+    if (!this.#pending && generation === this.#generation && !this.#entries.has(path)
+      && this.#entries.size < maxCacheEntries && this.#bytes + bytes <= maxCacheBytes) {
+      this.#entries.set(path, file);
+      this.#bytes += bytes;
+    }
+  }
+
   async isFile(fs: FuseFileSystem, path: string, signal: AbortSignal): Promise<boolean> {
     signal.throwIfAborted();
     const cached = this.#entries.get(path);
-    if (cached) return cached.file;
+    if (cached !== undefined) return cached;
     const generation = this.#generation;
     let file: boolean;
     try {
@@ -70,16 +85,7 @@ export class PathLookup {
       file = false;
     }
     signal.throwIfAborted();
-    const bytes = shellValueByteLength(path) + 64;
-    if (!this.#pending && generation === this.#generation && bytes <= maxCacheBytes && !this.#entries.has(path)) {
-      while (this.#entries.size >= maxCacheEntries || this.#bytes + bytes > maxCacheBytes) {
-        const oldest = this.#entries.entries().next().value!;
-        this.#bytes -= oldest[1].bytes;
-        this.#entries.delete(oldest[0]);
-      }
-      this.#entries.set(path, { file, bytes });
-      this.#bytes += bytes;
-    }
+    this.remember(path, file, generation);
     return file;
   }
 }
@@ -87,7 +93,7 @@ export class PathLookup {
 // Retain directories only during one discovery batch. Mutation generations and
 // opaque invocations disable reuse; symlink walks retain the full resolver path.
 export class PathLookupBatch {
-  pathStats?: { value: string; bytes: number; fields?: number };
+  pathStats?: { value: string; bytes: number; fields?: number } | undefined;
   readonly #directories = new Map<string, ResolvedFusePath>();
   #bytes = 0;
   #revision: number | undefined;
@@ -106,7 +112,7 @@ export class PathLookupBatch {
     if (failure?.status === "rejected") throw failure.reason;
   }
 
-  async resolve(path: string): Promise<ResolvedFusePath> {
+  async resolve(path: string): Promise<ResolvedFusePath | undefined> {
     const { fs, signal } = this;
     signal.throwIfAborted();
     const revision = this.lookup.revision;
@@ -114,39 +120,48 @@ export class PathLookupBatch {
       await this.close();
       this.#revision = revision;
     }
-    const options = { signal };
-    // Admit the complete operand before resolving a child relative to its parent.
-    // The full resolver reports invalid operands and preserves their diagnostics.
-    const bytes = shellValueByteLength(path);
-    if (revision === undefined || !path.startsWith("/") || path.endsWith("/")
-      || bytes > (fs.pathLimits?.maxPathBytes ?? Infinity)
-      || path.split("/").filter(Boolean).length > (fs.pathLimits?.maxPathComponents ?? Infinity)) {
-      return resolveFusePath(fs, path, options);
-    }
-    const separator = path.lastIndexOf("/");
-    const directory = path.slice(0, separator) || "/";
-    const name = path.slice(separator + 1);
-    const directoryBytes = shellValueByteLength(directory) + 64;
-    if (directoryBytes > maxCacheBytes || name === "." || name === "..") return resolveFusePath(fs, path, options);
-    let parent = this.#directories.get(directory);
-    if (!parent) {
-      parent = await resolveFusePath(fs, directory, options);
-      if (parent.attr.type !== "directory" || new TextDecoder().decode(parent.canonicalPath.bytes()) !== directory
-        || revision !== this.lookup.revision) {
-        await parent.forget();
-        return resolveFusePath(fs, path, options);
+    if (this.lookup.hasMiss(path)) return undefined;
+    try {
+      const options = { signal };
+      // Admit the complete operand before resolving a child relative to its parent.
+      // The full resolver reports invalid operands and preserves their diagnostics.
+      const bytes = shellValueByteLength(path);
+      if (revision === undefined || !path.startsWith("/") || path.endsWith("/")
+        || bytes > (fs.pathLimits?.maxPathBytes ?? Infinity)
+        || path.split("/").filter(Boolean).length > (fs.pathLimits?.maxPathComponents ?? Infinity)) {
+        return await resolveFusePath(fs, path, options);
       }
-      if (this.#directories.size >= maxCacheEntries || this.#bytes + directoryBytes > maxCacheBytes) {
-        try { await this.close(); }
-        catch (error) { await parent.forget(); throw error; }
+      const separator = path.lastIndexOf("/");
+      const directory = path.slice(0, separator) || "/";
+      const name = path.slice(separator + 1);
+      const directoryBytes = shellValueByteLength(directory) + 64;
+      if (directoryBytes > maxCacheBytes || name === "." || name === "..") return await resolveFusePath(fs, path, options);
+      let parent = this.#directories.get(directory);
+      if (!parent) {
+        parent = await resolveFusePath(fs, directory, options);
+        if (parent.attr.type !== "directory" || new TextDecoder().decode(parent.canonicalPath.bytes()) !== directory
+          || revision !== this.lookup.revision) {
+          await parent.forget();
+          return await resolveFusePath(fs, path, options);
+        }
+        if (this.#directories.size >= maxCacheEntries || this.#bytes + directoryBytes > maxCacheBytes) {
+          try { await this.close(); }
+          catch (error) { await parent.forget(); throw error; }
+        }
+        this.#directories.set(directory, parent);
+        this.#bytes += directoryBytes;
       }
-      this.#directories.set(directory, parent);
-      this.#bytes += directoryBytes;
+      const entry = await resolveFusePath(fs, name, { ...options, root: parent.ino, followFinal: false });
+      if (entry.attr.type !== "symlink") return entry;
+      await entry.forget();
+      return await resolveFusePath(fs, path, options);
+    } catch (error) {
+      signal.throwIfAborted();
+      const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+      if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+      this.lookup.remember(path, false, revision);
+      return undefined;
     }
-    const entry = await resolveFusePath(fs, name, { ...options, root: parent.ino, followFinal: false });
-    if (entry.attr.type !== "symlink") return entry;
-    await entry.forget();
-    return resolveFusePath(fs, path, options);
   }
 }
 

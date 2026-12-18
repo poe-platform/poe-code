@@ -43,6 +43,26 @@ for (const depth of [1, 10, 20]) {
   }
 }
 
+test("batch discovery reuses missing children through directories, symlinks and ENOTDIR", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/tools");
+  await symlinkFusePath(fs, "/tools", "/alias");
+  await writeFuseFile(fs, "/file", new Uint8Array());
+  const lookup = context.mock.method(fs, "lookup");
+  const shell = new Shell({ fs, env: { PATH: "/tools:/alias:/file" } });
+  context.after(() => shell.dispose());
+  const probe = "command -v missing other";
+  const first = await shell.exec(probe);
+  const cold = lookup.mock.callCount();
+  const repeated = await shell.exec(`${probe}; ${probe}`);
+  assert.equal(first.exitCode, 1);
+  assert.equal(repeated.exitCode, 1);
+  assert.equal(repeated.stdout, "");
+  assert.equal(repeated.stderr, "");
+  assert.ok(cold > 0);
+  assert.equal(lookup.mock.callCount() - cold, cold, "the second batch needs no backend lookups");
+});
+
 test("batch discovery preserves PATH order, permission checks and symlink resolution", async context => {
   const fs = createMemoryFuseFileSystem();
   for (const directory of ["/first", "/second"]) await mkdirFusePath(fs, directory);
@@ -77,6 +97,7 @@ for (const suspended of [false, true]) {
     const batch = new PathLookupBatch(lookup, fs, new AbortController().signal);
     try {
       const first = await batch.resolve("/tools/job");
+      assert.ok(first);
       await first.forget();
       const resume = suspended ? lookup.suspend() : undefined;
       await renameFusePath(fs, "/tools", "/old");
@@ -84,6 +105,7 @@ for (const suspended of [false, true]) {
       await writeFuseFile(fs, "/tools/job", new Uint8Array(), { mode: 0o755 });
       if (!suspended) lookup.invalidateSync();
       const second = await batch.resolve("/tools/job");
+      assert.ok(second);
       await second.forget();
       assert.notEqual(second.ino, first.ino);
       resume?.();

@@ -54,6 +54,33 @@ test("PATH lookup caches negative candidates within one exec", async context => 
   assert.equal(stat.mock.callCount(), 2);
 });
 
+for (const batched of [false, true]) test(`PATH misses retain reuse across a 272-candidate ${batched ? "batch" : "scan"}`, async context => {
+  const { fs, shell } = fixture(context, Array.from({ length: 17 }, (_, index) => `/d${index}`).join(":"));
+  const lookup = context.mock.method(fs, "lookup");
+  const names = Array.from({ length: 16 }, (_, index) => `missing${index}`);
+  const probe = batched ? `command -v ${names.join(" ")}` : names.map(name => `command -v ${name}`).join("; ");
+  const result = await shell.exec(`for ((i=0;i<40;i++)); do ${probe}; done`);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+  assert.ok(lookup.mock.callCount() <= 1000, `${lookup.mock.callCount()} backend lookups for 40 rounds`);
+  context.diagnostic(`${lookup.mock.callCount()} backend lookups for 40 rounds`);
+});
+
+test("a saturated batch miss cache observes filesystem mutation", async context => {
+  const { fs, commands, shell } = fixture(context, Array.from({ length: 17 }, (_, index) => `/d${index}`).join(":"));
+  commands.register({ name: "create", async execute() {
+    await mkdirFusePath(fs, "/d0");
+    await writeFuseFile(fs, "/d0/missing0", script, { mode: 0o755 });
+    return { exitCode: 0 };
+  } });
+  const names = Array.from({ length: 16 }, (_, index) => `missing${index}`).join(" ");
+  const result = await shell.exec(`command -v ${names}; create; command -v missing0 missing1`);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, "/d0/missing0\n");
+  assert.equal(result.stderr, "");
+});
+
 test("PATH lookup caches positive metadata but rechecks executable access", async context => {
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/bin");
@@ -311,7 +338,7 @@ test("PATH cancellation interrupts a pending probe and preserves errno-shaped re
 test("PATH cache bounds entries and bytes without resetting the filesystem ledger", async context => {
   const { fs, shell } = fixture(context, "/");
   const stat = context.mock.method(fs, "lookup");
-  const source = `${Array.from({ length: 257 }, (_, index) => `command -v missing${index}`).join("; ")}; command -v missing0`;
+  const source = `${Array.from({ length: 257 }, (_, index) => `command -v missing${index}`).join("; ")}; command -v missing0; command -v missing256`;
   assert.equal((await shell.exec(source)).exitCode, 1);
   assert.equal(stat.mock.callCount(), 258);
   const lookup = new PathLookup();
@@ -319,7 +346,9 @@ test("PATH cache bounds entries and bytes without resetting the filesystem ledge
   const paths = Array.from({ length: 20 }, (_, index) => `${`/${"a".repeat(199)}`.repeat(20)}/${index}`);
   for (const path of paths) assert.equal(await lookup.isFile(fs, path, signal), false);
   await lookup.isFile(fs, paths[0]!, signal);
-  assert.equal(stat.mock.callCount(), 279);
+  assert.equal(stat.mock.callCount(), 278, "the first result remains cached at the byte limit");
+  await lookup.isFile(fs, paths.at(-1)!, signal);
+  assert.equal(stat.mock.callCount(), 279, "overflow paths remain uncached");
 });
 
 test("which retains its own component limit and shares the shell filesystem ledger", async context => {

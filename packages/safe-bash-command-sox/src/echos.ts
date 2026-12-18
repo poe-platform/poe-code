@@ -1,6 +1,11 @@
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { numeric } from "./parameters.js";
 
+// Based on SoX 14.4.2 echos.c.
+// Copyright (C) 1998 Juergen Mueller And Sundry Contributors.
+// This source code is freely redistributable and may be used for any purpose.
+// This copyright notice must be maintained. Juergen Mueller And Sundry
+// Contributors are not responsible for the consequences of using this software.
 export function echosAudio(
   pcm: PcmAudio,
   args: string[],

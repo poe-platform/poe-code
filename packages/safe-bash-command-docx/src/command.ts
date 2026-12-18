@@ -299,6 +299,7 @@ export function createDocxCommandEngine<Request extends DocxCommandRequest, Resu
               request.signal.throwIfAborted();
               size += docxByteLength(chunk);
               budget.check("xmlPartBytes", size);
+              budget.check("compressedInput", size);
               budget.charge("retainedBytes", docxByteLength(chunk));
               chunks.push(copyDocxBytes(chunk));
             }

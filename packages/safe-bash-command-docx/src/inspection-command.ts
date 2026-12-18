@@ -92,7 +92,7 @@ export function createDocxInspectionCommandEngine(options: { readonly limits?: P
   }
   return createDocxCommandEngine<DocxInspectionCommandRequest, DocxInspectionCommandResult>({
     async readSource(source, request, budget) {
-      const io = new DocumentIo({ limits, signal: request.signal, budget, ...(request.registerCleanup ? { registerCleanup: request.registerCleanup } : {}) });
+      const io = new DocumentIo({ limits: { ...limits, maxArchiveBytes: Math.min(limits.maxArchiveBytes, budget.limits.xmlPartBytes) }, signal: request.signal, budget, ...(request.registerCleanup ? { registerCleanup: request.registerCleanup } : {}) });
       try {
         return await io.readBytes({ open(signal) {
           const path = resolvePath(request.cwd, source.path);

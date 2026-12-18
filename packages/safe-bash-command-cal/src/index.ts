@@ -703,10 +703,12 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
+      context.checkBudget?.();
       const output = calendarOutput(context, lim, options.clock);
       let step = output.next();
       while (!step.done) {
         await yieldTurn(context.signal);
+        context.checkBudget?.();
         step = output.next();
       }
       if ("stderr" in step.value) {

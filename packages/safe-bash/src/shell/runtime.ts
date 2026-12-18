@@ -6170,7 +6170,7 @@ export class Runtime {
           if (move && !redirect.move) throw new PublicDiagnostic(`${target}: ambiguous redirect`);
           const sourceDescriptor = Number(move ? target.slice(0, -1) : target);
           const descriptor = descriptors.get(sourceDescriptor);
-          if (!descriptor || descriptor.closed || (!move && (redirect.operator === "<&" ? !descriptor.input : !descriptor.output))) throw new PublicDiagnostic(`${move ? sourceDescriptor : target}: Bad file descriptor`);
+          if (!descriptor || descriptor.closed) throw new PublicDiagnostic(`${move ? sourceDescriptor : target}: Bad file descriptor`);
           const destination = descriptors.get(number);
           const pipe = descriptor.pipe && references.acquire(descriptor.pipe);
           await replaceDescriptor(number, { ...descriptor, coprocess: false, ...(pipe ? { pipe } : {}) });

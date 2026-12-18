@@ -1,7 +1,7 @@
 import { snapshotRemoteMcpCredentialOptions } from "./credential-options.js";
 import { snapshotRemoteMcpSchemaOptions } from "./schema-options.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
-import { commandRuntimeIdentity, collectBytes, readFuseFileStream, createOutputOperation, type CommandDefinition } from "safe-bash-contracts";
+import { commandRuntimeIdentity, collectBytes, readBytes, readFuseFileStream, createOutputOperation, type CommandDefinition } from "safe-bash-contracts";
 import { argumentText, callerLimit, commandLimit, emit, errorDetails, outputLimitFailure, positiveArgument, shellWord, textLine, validateCommandName } from "./commands.js";
 import { initRemoteMcpConfiguration, type ConfigurationOptions, type InitRemoteMcpServer } from "./configuration.js";
 import { generateRemoteMcpArtifact, type ArtifactGenerationOptions } from "./artifact.js";
@@ -336,7 +336,15 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
               source = readFuseFileStream(context.fs, path, { signal,
                 ...(maxImportBytes === Infinity ? {} : { maxBytes: maxImportBytes }) });
             }
-            const bytes = await collectBytes(source, { signal, maxBytes: maxImportBytes });
+            const admitted = (async function* () {
+              let totalBytes = 0;
+              for await (const chunk of readBytes(source, signal)) {
+                totalBytes += chunk.byteLength;
+                context.inputBudget?.check(totalBytes);
+                yield chunk;
+              }
+            })();
+            const bytes = await collectBytes(admitted, { signal, maxBytes: maxImportBytes });
             let json: string;
             try { json = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
             catch { throw new Error("OAuth credential input must be valid UTF-8"); }
@@ -352,6 +360,9 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             });
           } catch (error) {
             operation.signal.throwIfAborted();
+            if (typeof error === "object" && error !== null &&
+              (("code" in error && error.code === "ERR_BUDGET_EXCEEDED") ||
+                ("name" in error && error.name === "BudgetExceededError"))) throw error;
             await emit(errors, `${JSON.stringify({ error: errorDetails(error) })}\n`, maxOutputBytes);
             return { exitCode: 1 };
           }

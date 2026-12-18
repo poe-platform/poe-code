@@ -203,6 +203,7 @@ export interface ShellSessionState {
   readonly exportedFunctions?: readonly string[] | undefined;
   readonly readonlyFunctions?: readonly string[] | undefined;
   readonly directoryStack?: readonly string[] | undefined;
+  readonly dirstackDisabled?: boolean | undefined;
   readonly options?: ShellSessionOptionsSnapshot | undefined;
   readonly status?: number | undefined;
 }

@@ -996,6 +996,7 @@ export interface State extends DynamicVariableState {
   getopts?: GetoptsBinding | undefined;
   directoryStack?: { readonly entries: readonly string[]; readonly bytes: number } | undefined;
   directoryStackCwdPublication?: symbol;
+  dirstackDisabled?: boolean;
   cdable_vars?: boolean;
   checkhash?: boolean;
   shift_verbose?: boolean;
@@ -2963,6 +2964,7 @@ export class Runtime {
     delete state.variables[name];
     if (name === "PATH") state.hashedCommands?.clear();
     if (name === "GLOBIGNORE") state.dotglob = false;
+    if (name === "DIRSTACK") state.dirstackDisabled = true;
     if (name === "RANDOM") state.randomDisabled = true;
     if (name === "SECONDS") state.secondsDisabled = true;
     if (name === "EPOCHSECONDS") state.epochSecondsDisabled = true;
@@ -3190,7 +3192,7 @@ export class Runtime {
     if (dynamicVariableNames.has(name)) return readDynamicVariable(stateMonitor(state)?.raw ?? state, name) ?? state.variables[name];
     const binding = arrayStore(state)?.get(name);
     if (binding) return binding.get(binding.associative ? binding.keys.get("30")?.index ?? -1 : 0);
-    if (name === "DIRSTACK") return state.logicalCwd ?? state.cwd;
+    if (name === "DIRSTACK" && !state.dirstackDisabled) return state.logicalCwd ?? state.cwd;
     if (name === "BASH_SUBSHELL") return state.variables.BASH_SUBSHELL ?? "0";
     if (name === "FUNCNAME" && state.variables.FUNCNAME === undefined) return state.functionNames?.length ? state.callerFrames?.[0]?.routine : undefined;
     if (name === "BASH_SOURCE") return state.sourceNames?.[0];
@@ -3226,7 +3228,7 @@ export class Runtime {
     }
   }
   presenceArrayEntries(state: State, name: string): readonly string[] | undefined {
-    if (name === "DIRSTACK") return [state.logicalCwd ?? state.cwd, ...state.directoryStack?.entries ?? []];
+    if (name === "DIRSTACK" && !state.dirstackDisabled) return [state.logicalCwd ?? state.cwd, ...state.directoryStack?.entries ?? []];
     if (name === "FUNCNAME" && state.variables.FUNCNAME === undefined && !arrayStore(state)?.get(name)) {
       if (!state.functionNames?.length) return [];
       const names = state.callerFrames?.map(frame => frame.routine) ?? [];
@@ -3390,6 +3392,7 @@ export class Runtime {
         if (staged) released = store.publish(name, staged, tickets);
         else if (index === undefined) {
           released = store.remove(name, tickets);
+          if (name === "DIRSTACK") state.dirstackDisabled = true;
           delete state.variables[name];
           state.exported.delete(name);
         } else if (index === 0 || index === "members") delete state.variables[name];});
@@ -3528,7 +3531,7 @@ export class Runtime {
     const holding = store.owner.hold();
     let staged: IndexedBinding | undefined;
     try {
-      if (name === "DIRSTACK" && assignment.kind === "element") {
+      if (name === "DIRSTACK" && !state.dirstackDisabled && assignment.kind === "element") {
         const fields = await this.valueWord(assignment.value, state, io, false, false, false, false, undefined, false, false, 0);
         const index = (await this.arrayIndex(undefined, assignment.index, state, io, operation, true, state.directoryStack?.entries.length ?? 0))!;
         const tail = state.directoryStack;
@@ -10695,7 +10698,7 @@ export class Runtime {
         allocation.reserveBytes(name.length * 2 + 64);
         seen.add(name);
         names.push(name);};
-      await consider("DIRSTACK", true);
+      await consider("DIRSTACK", !state.dirstackDisabled);
       if (state.functionNames?.length) await consider("FUNCNAME", true);
       await consider("BASH_SOURCE", true);
       await consider("BASH_LINENO", true);
@@ -10761,7 +10764,7 @@ export class Runtime {
       }
       part = resolved;
     }
-    if (part.kind === "variable" && part.name === "DIRSTACK") {
+    if (part.kind === "variable" && part.name === "DIRSTACK" && !state.dirstackDisabled) {
       const entries = [state.logicalCwd ?? state.cwd, ...state.directoryStack?.entries ?? []];
       const binding = arrayStore(state)?.get(part.name);
       if (!binding || binding.values.size !== entries.length || entries.some((entry, index) => binding.get(index) !== entry)) {

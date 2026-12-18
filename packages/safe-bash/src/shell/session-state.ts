@@ -140,6 +140,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     positionalParams: state.positional.map((value, index) => captureValue(monitor?.positionals.get(String(index), value) ?? value)),
     arg0: state.arg0,
     bashArgv0Disabled: state.bashArgv0Disabled,
+    dirstackDisabled: state.dirstackDisabled,
     randomSeed: state.randomSeed,
     randomDisabled: state.randomDisabled,
     secondsOrigin: state.secondsOrigin,
@@ -183,6 +184,7 @@ export async function restoreShellSessionState(
     ? resolvePath("/", snapshot.physicalCwd) : resolvedCwd;
   state.logicalCwd = resolvedCwd;
   if (snapshot.arg0 !== undefined) state.arg0 = snapshot.arg0;
+  if (snapshot.dirstackDisabled !== undefined) state.dirstackDisabled = snapshot.dirstackDisabled;
   if (snapshot.bashArgv0Disabled !== undefined) state.bashArgv0Disabled = snapshot.bashArgv0Disabled;
   if (snapshot.epochSecondsDisabled !== undefined) state.epochSecondsDisabled = snapshot.epochSecondsDisabled;
   if (snapshot.epochRealtimeDisabled !== undefined) state.epochRealtimeDisabled = snapshot.epochRealtimeDisabled;

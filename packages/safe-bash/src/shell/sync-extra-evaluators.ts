@@ -3049,6 +3049,7 @@ const syncExtraRuntimeMethods = {
     initializeIdentityVariables(rawRoot.variables);
     delete rawRoot.arg0;
     delete rawRoot.bashArgv0Disabled;
+    delete rawRoot.dirstackDisabled;
     rawRoot.status = 0;
     rawRoot.substitutionStatus = 0;
     rawRoot.lastArgument = "";
@@ -3124,7 +3125,7 @@ const syncExtraRuntimeMethods = {
       seen.add(name);
       names.push(name);
     };
-    consider("DIRSTACK", true);
+    consider("DIRSTACK", !rawState.dirstackDisabled);
     if (rawState.functionNames?.length) consider("FUNCNAME", true);
     consider("BASH_SOURCE", true);
     consider("BASH_LINENO", true);

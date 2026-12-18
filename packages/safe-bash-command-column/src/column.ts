@@ -32,6 +32,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
   const limits = settings(options);
   return { name: "column", description: "Bounded UTF-8 table and list column layout", async execute(context) {
     context.signal.throwIfAborted();
+    context.checkBudget?.();
     const diagnostic = diagnostics(context, limits.maxDiagnosticBytes);
     let inputs: ColumnInputs | undefined, failed = false, reporting = false;
     let result: CommandResult = { exitCode: 0 };
@@ -86,6 +87,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
             let reader;
             try { reader = await inputs.open(file); }
             catch (error) {
+              if (budget.executionFailure) throw budget.executionFailure.reason;
               inputs.signal.throwIfAborted();
               reporting = true;
               await diagnostic(error);
@@ -161,6 +163,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
         await inputs?.budget.flushOutput();
       } catch (error) {
         failed = true;
+        if (inputs?.budget.executionFailure) throw inputs.budget.executionFailure.reason;
         context.signal.throwIfAborted();
         if (reporting) throw error;
         await diagnostic(error);
@@ -173,6 +176,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
       let cleanupFailure: { error: unknown } | undefined;
       try { await inputs.close(); }
       catch (error) { cleanupFailure = { error }; }
+      if (inputs.budget.executionFailure) throw inputs.budget.executionFailure.reason;
       context.signal.throwIfAborted();
       if (cleanupFailure && !failed) throw cleanupFailure.error;
     }

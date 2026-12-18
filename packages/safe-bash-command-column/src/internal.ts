@@ -59,8 +59,17 @@ export class ColumnBudget extends Budget {
     this.check(size, this.columnLimits.maxOutputBytes - this.projectedBytes, "output projection");
     this.projectedBytes += size;
   }
-  work(amount: number): void | Promise<void> {
+  private checkWorkBudget(): void {
+    if (this.executionFailure) throw this.executionFailure.reason;
     this.context.signal.throwIfAborted();
+    try { this.context.checkBudget?.(); }
+    catch (reason) {
+      this.executionFailure = { reason };
+      throw reason;
+    }
+  }
+  work(amount: number): void | Promise<void> {
+    this.checkWorkBudget();
     this.check(amount, this.columnLimits.maxSteps - this.workUsed, "work");
     this.workUsed += amount;
     this.untilYield -= amount;
@@ -68,7 +77,7 @@ export class ColumnBudget extends Budget {
     this.untilYield = 2048;
     // A work quantum must allow host cancellation even when the clock is frozen.
     return yieldTurn(this.context.signal).then(() => {
-      this.context.signal.throwIfAborted();
+      this.checkWorkBudget();
     });
   }
   async text(value: string): Promise<void> {
@@ -181,7 +190,7 @@ export class ColumnInputs {
     this.closed = true;
     this.completion = Promise.resolve().then(async () => {
       let flushError: { error: unknown } | undefined;
-      if (!this.signal.aborted && this.budget.hasPendingOutput()) {
+      if (!this.budget.executionFailure && !this.signal.aborted && this.budget.hasPendingOutput()) {
         try { await this.budget.flushOutput(); } catch (error) { flushError = { error }; }
       }
       this.controller.abort(new FsError("EPIPE", { message: "column input transfer ended" }));

@@ -17,6 +17,7 @@ flowchart LR
 | Select regular files  | `find /work -type f`      |
 | Stay on one filesystem | `find /work -xdev` |
 | Match link targets    | `find /work -lname '../assets/*'` |
+| Find recent changes   | `find /work -mtime -0.5` |
 
 ## Use it in Safe Bash
 
@@ -35,6 +36,8 @@ console.log(result.exitCode, result.stdout);
 `-xdev` (also `-mount`) visits directories on other filesystems but does not descend into them. Each starting path sets its own device boundary, using the target metadata when links are followed. Device numbers are qualified by their filesystem identity domain; unavailable directory identity reports an error and prevents descent.
 
 Name/type-only searches use directory listings for regular-file leaves without fetching their metadata. Size, timestamp, permission, and mutation operations retain real metadata checks.
+
+`-mtime`, `-atime`, and `-ctime` accept fractional days; `-mmin`, `-amin`, and `-cmin` accept fractional minutes. For example, `-mtime -0.5` selects changes within the last half day. Decimal comparisons retain nanosecond boundaries, and malformed or out-of-range operands fail before actions run.
 
 `-ignore_readdir_race` suppresses missing-entry errors while obtaining traversal metadata or deleting entries, including missing starting points. A vanished entry makes `-delete` succeed, so subsequent actions still run. Other errors remain failures. `-noignore_readdir_race` restores the default reporting; the last option applies to the whole search.
 

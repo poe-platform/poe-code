@@ -227,22 +227,49 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         }
         if (["-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {
           needsStat = true;
-          const match = /^([+-]?)([0-9]+)$/u.exec(operand);
-          if (!match) throw new UsageError(`invalid time '${operand}'`);
-          const amount = integer(match[2]!);
+          const comparison = operand[0] === "+" || operand[0] === "-" ? operand[0] : "";
           const days = token.endsWith("time");
           const field = timeFields[token[1]!]!;
-          const unit = days ? 86_400_000 : 60_000;
-          const origin = startedAt - (days ? match[1] === "-" ? 1000 : unit : 0);
-          const reference = origin - amount * unit;
-          if (!Number.isSafeInteger(amount * unit) || !Number.isSafeInteger(reference) || !Number.isSafeInteger(reference + unit)) {
+          const unit = days ? 86_400_000_000_000n : 60_000_000_000n;
+          const limit = BigInt(Number.MAX_SAFE_INTEGER) * 1_000_000n;
+          let index = comparison ? 1 : 0;
+          let digits = 0;
+          let amount = 0n;
+          for (; index < operand.length && operand[index] !== "."; index++) {
+            { const pending = step(); if (pending) await pending; }
+            const digit = operand.charCodeAt(index) - 48;
+            if (digit < 0 || digit > 9) throw new UsageError(`invalid time '${operand}'`);
+            amount = amount * 10n + BigInt(digit) * unit;
+            if (amount > limit) throw new UsageError(`invalid time '${operand}': comparison is out of range`);
+            digits++;
+          }
+          let fraction = 0n;
+          let subNanosecond = false;
+          // Fold the decimal backwards: intermediates stay below one unit even
+          // for long operands. A sticky remainder preserves strict boundaries
+          // between nanoseconds without floating point or growing big integers.
+          for (let end = operand.length - 1; end > index; end--) {
+            { const pending = step(); if (pending) await pending; }
+            const digit = operand.charCodeAt(end) - 48;
+            if (digit < 0 || digit > 9) throw new UsageError(`invalid time '${operand}'`);
+            fraction += BigInt(digit) * unit;
+            subNanosecond ||= fraction % 10n !== 0n;
+            fraction /= 10n;
+            digits++;
+          }
+          if (!digits) throw new UsageError(`invalid time '${operand}'`);
+          amount += fraction;
+          const origin = BigInt(startedAt) * 1_000_000n - (days ? comparison === "-" ? 1_000_000_000n : unit : 0n);
+          const reference = origin - amount;
+          const lower = reference + (subNanosecond ? 0n : 1n);
+          const upper = reference + unit - (subNanosecond ? 1n : 0n);
+          if (amount > limit || amount === limit && subNanosecond || lower - 1n < -limit || upper > limit) {
             throw new UsageError(`invalid time '${operand}': comparison is out of range`);
           }
           return entry => {
             const stamp = entry.stat![field] ?? entry.stat!.mtimeNs;
             if (stamp === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: "timestamp unavailable" });
-            const delta = stamp - BigInt(reference) * 1_000_000n;
-            return match[1] === "+" ? delta < 0 : match[1] === "-" ? delta > 0 : delta > 0 && delta <= BigInt(unit) * 1_000_000n;
+            return comparison === "+" ? stamp < reference : comparison === "-" ? stamp >= lower : stamp >= lower && stamp <= upper;
           };
         }
         if (token === "-type" || token === "-xtype") {

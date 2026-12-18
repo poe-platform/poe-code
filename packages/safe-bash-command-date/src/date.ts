@@ -148,7 +148,9 @@ export function createDateWithSettings(configuration: Settings) {
       for await (const line of lines(source(), 10,
         size => checkSize(size, configuration.limits.maxArgumentBytes, "date input line"))) {
         let instant: bigint;
-        try { instant = parseDate(new TextDecoder().decode(line.bytes), zone, now); }
+        // Admission above counts the entire record, including its ignored NUL suffix.
+        const nul = line.bytes.indexOf(0);
+        try { instant = parseDate(new TextDecoder().decode(nul < 0 ? line.bytes : line.bytes.subarray(0, nul)), zone, now); }
         catch (error) {
           context.signal.throwIfAborted();
           if (!(error instanceof CommandFailure)) throw error;

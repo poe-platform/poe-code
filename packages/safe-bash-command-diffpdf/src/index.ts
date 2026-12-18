@@ -5,6 +5,7 @@ import { InputByteBudget, writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
 import { yieldTurn } from "safe-bash-contracts/yield";
 
+import { canonicalizeText } from "./text.js";
 import { describeChanges } from "./details.js";
 import { sameLayout } from "./layout.js";
 import { extractLines } from "./page.js";
@@ -188,7 +189,7 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
                 file = files[side]!;
                 const page = documentPages[side]![index]!;
                 let lines = await extractLines(page, storage, context.signal, pageMemory);
-                // Covers filtered lines, token arrays, JSON escaping and output encoding.
+                // Covers filtered lines, canonicalized text, token arrays, JSON escaping and output encoding.
                 let comparisonBytes = 256;
                 for (const line of lines) {
                   comparisonBytes += 256 + line.text.length * 32;
@@ -198,11 +199,13 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
                 if (margins) lines = excludeMargins(lines, areas[side]![pair]!);
                 if (mode === "text") {
                   const text = lines.map(line => line.text);
+                  await canonicalizeText(text, context.signal);
                   if (details) tokens[side] = text;
                   return text;
                 }
                 if (mode === "words" || mode === "characters") {
                   const words = lines.flatMap(line => line.words.map(word => word.text));
+                  await canonicalizeText(words, context.signal);
                   if (details) tokens[side] = mode === "characters" ? [...words.join("")] : words;
                   return mode === "words" ? words : words.join("");
                 }

@@ -331,3 +331,36 @@ test("missing and incorrect passwords fail without leaking credentials or compar
   expect(await compare(a, a, ["a.pdf", "b.pdf", "--password2"]))
     .toEqual({ exitCode: 2, stdout: "", stderr: "diffpdf: expected password after --password2\n" });
 });
+
+// Keep Unicode literal in the parser; only the comparison policy canonicalizes it.
+// This uses a real ToUnicode CMap rather than a mocked extractor.
+function unicodeHyphenPdf(codepoint: string) {
+  return serializeCosDocument({ rootRef: cosRef(1), objects: [
+    { objectNumber: 1, generationNumber: 0, value: cosDict({ Type: cosName("Catalog"), Pages: cosRef(2) }) },
+    { objectNumber: 2, generationNumber: 0, value: cosDict({ Type: cosName("Pages"), Count: cosNumber(1), Kids: cosArray([cosRef(3)]) }) },
+    { objectNumber: 3, generationNumber: 0, value: cosDict({ Type: cosName("Page"), Parent: cosRef(2),
+      MediaBox: cosArray([0, 0, 100, 100].map(value => cosNumber(value))), Contents: cosRef(4),
+      Resources: cosDict({ Font: cosDict({ F1: cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"),
+        BaseFont: cosName("Helvetica"), ToUnicode: cosRef(5) }) }) }) }) },
+    { objectNumber: 4, generationNumber: 0, value: cosStream(new TextEncoder().encode("BT /F1 10 Tf 10 50 Td (a-b) Tj ET")) },
+    { objectNumber: 5, generationNumber: 0, value: cosStream(new TextEncoder().encode(
+      `/CIDInit /ProcSet findresource begin 12 dict begin begincmap
+/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def
+/CMapName /Hyphen def /CMapType 2 def
+1 begincodespacerange <00> <ff> endcodespacerange
+3 beginbfchar <61> <0061> <2d> <${codepoint}> <62> <0062> endbfchar
+endcmap CMapName currentdict /CMap defineresource pop end end`,
+    )) },
+  ] });
+}
+
+test("ToUnicode hyphens compare equal through the real command without changing extraction", async () => {
+  const unicode = unicodeHyphenPdf("2010"), ascii = unicodeHyphenPdf("002d");
+  const extracted = PdfDocument.load(unicode).getPage(0).extractPage().blocks.flatMap(block => block.lines.map(line => line.text));
+  expect(extracted).toEqual(["a\u2010b"]);
+  expect(await compare(unicode, ascii)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await compare(unicode, ascii, ["--text", "a.pdf", "b.pdf"], {}, undefined, "pdfdiff"))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await compare(unicode, ascii, ["--layout", "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 1, stdout: "Page 1 differs (layout)\n", stderr: "" });
+});

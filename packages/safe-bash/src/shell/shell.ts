@@ -777,15 +777,9 @@ export class Shell implements PluginHost {
         const extensions = !rawExtensions || rawExtensions.length === 0
           ? EMPTY_CAPTURED_EXTENSIONS
           : captureShellExtensions(rawExtensions);
-        const locale = options.env === undefined
-          ? this._initialLocale
-          : (!this.#hasInitialEnv ? byteLocale(options.env) : byteLocale({ ...this._options.env, ...options.env }));
         const canCacheParse = extensions === EMPTY_CAPTURED_EXTENSIONS && source.length <= 16384;
         const sourceCache = canCacheParse ? this._getSourceParseCache(source, budget.parsing.maxSyntaxDepth) : undefined;
         let parseState: ParseUnitState | undefined;
-        let currentCachedUnit: CachedParsedUnit | undefined = sourceCache !== undefined
-          ? (locale ? sourceCache.first1 : sourceCache.first0)
-          : undefined;
         let unit: ReturnType<typeof parseShellUnit>;
         let currentState: State;
         let restoredSnapshot: ShellSessionState | undefined;
@@ -876,13 +870,17 @@ export class Shell implements PluginHost {
         // Finalizers run after child scopes and cooperative cleanup, including cancellation.
         scope.registerFinalizer(runtime.releaseAnchorResources.bind(runtime));
         }
+        const locale = byteLocale(currentState.variables);
+        let currentCachedUnit: CachedParsedUnit | undefined = sourceCache !== undefined
+          ? (locale ? sourceCache.first1 : sourceCache.first0)
+          : undefined;
         const aliases = currentState.expand_aliases ? currentState.aliases : undefined;
         if (currentCachedUnit && currentCachedUnit.extglob === !!currentState.extglob && !aliases?.size) {
           budget.parsing.admit(currentCachedUnit.unitsCharged);
           unit = currentCachedUnit.unit;
         } else {
           parseState = { lineIndex: undefined, lineIndexUnits: 0, currentCachedUnit: undefined };
-          unit = getOrParseUnitFromCache(source, 0, byteLocale(currentState.variables), sourceCache, parseState, budget, extensions.syntax, aliases, !!currentState.extglob);
+          unit = getOrParseUnitFromCache(source, 0, locale, sourceCache, parseState, budget, extensions.syntax, aliases, !!currentState.extglob);
           currentCachedUnit = parseState.currentCachedUnit;
         }
         // Capture syntax before parsing, but defer host extension getters and factories.

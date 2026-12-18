@@ -73,11 +73,49 @@ export function createLlmConfiguration(context: Context, maxConfigurationBytes =
     } } finally {await source.dispose();}
     return text + decoder.decode();
   };
-  const write = async (name: string, text: string, observed?: FuseStat | null): Promise<void> => {
+  const write = async (name: string, value: string | Record<string, string> | Options, observed?: FuseStat | null, space = 2, newline = false): Promise<void> => {
     signal.throwIfAborted();
     if (!fs.publish) throw new FsError("ENOTSUP", { message: "LLM configuration requires atomic conditional publication" });
+    // Only strings and owned string records reach this writer. Count their exact
+    // wire size before allocating JSON text or UTF-8 bytes, stopping at the cap.
+    if (maxConfigurationBytes !== Infinity) {
+      let remaining = maxConfigurationBytes;
+      const admit = (size: number): void => {
+        if (size > remaining) throw new FsError("EFBIG", { message: "LLM configuration byte limit exceeded" });
+        remaining -= size;
+      };
+      const string = (text: string, quoted: boolean): void => {
+        if (quoted) admit(2);
+        for (let index = 0; index < text.length; index++) {
+          const code = text.charCodeAt(index);
+          if (quoted && (code === 34 || code === 92 || code === 8 || code === 9 || code === 10 || code === 12 || code === 13)) admit(2);
+          else if (quoted && code < 32) admit(6);
+          else if (code < 128) admit(1);
+          else if (code < 2048) admit(2);
+          else if (code >= 0xd800 && code <= 0xdbff && text.charCodeAt(index + 1) >= 0xdc00 && text.charCodeAt(index + 1) <= 0xdfff) { admit(4); index++; }
+          else admit(quoted && code >= 0xd800 && code <= 0xdfff ? 6 : 3);
+        }
+      };
+      const object = (values: Record<string, string> | Options, depth: number): void => {
+        admit(2); // Braces, including empty objects.
+        let populated = false;
+        for (const key in values) if (Object.hasOwn(values, key)) {
+          admit((populated ? 2 : 1) + depth * space); // Comma, newline and indentation.
+          populated = true;
+          string(key, true);
+          admit(2); // Colon and space.
+          const item = values[key]!;
+          if (typeof item === "string") string(item, true);
+          else object(item, depth + 1);
+        }
+        if (populated) admit(1 + (depth - 1) * space);
+      };
+      if (newline) admit(1);
+      if (typeof value === "string") string(value, false);
+      else object(value, 1);
+    }
+    const text = (typeof value === "string" ? value : JSON.stringify(value, null, space)) + (newline ? "\n" : "");
     const bytes = new TextEncoder().encode(text);
-    if (bytes.byteLength > maxConfigurationBytes) throw new FsError("EFBIG", { message: "LLM configuration byte limit exceeded" });
     await mkdirFusePath(fs, directory, { recursive: true, signal });
     const path = filename(name), expected = observed === undefined ? await stat(path) : observed;
     await publishConfiguration(fs, path, bytes, expected, signal);
@@ -135,7 +173,7 @@ export function createLlmConfiguration(context: Context, maxConfigurationBytes =
     const { exists, values } = await readKeysObject();
     const current: Record<string, string> = exists ? { ...values } : { ...keysDefault };
     current[name] = value;
-    await write("keys.json", JSON.stringify(current, null, 2) + "\n", expected);
+    await write("keys.json", current, expected, 2, true);
   });
   const resolveKey = async (keyOrAlias: string): Promise<string> => {
     const { exists, values } = await readKeysObject();
@@ -155,7 +193,7 @@ export function createLlmConfiguration(context: Context, maxConfigurationBytes =
     const values = await options();
     const previous = Object.hasOwn(values, model) ? values[model]! : {};
     const next = { ...values, [model]: { ...previous, [name]: value } };
-    await write("model_options.json", JSON.stringify(next, null, 2), expected);
+    await write("model_options.json", next, expected);
   });
   return {
     directory, aliases, resolveAlias, allModelOptions: options, keys, getKey, setKey, resolveKey,
@@ -163,7 +201,7 @@ export function createLlmConfiguration(context: Context, maxConfigurationBytes =
       const expected = await stat(filename("aliases.json"));
       const values = await aliases();
       const canonical = await resolveAlias(model);
-      await write("aliases.json", JSON.stringify({ ...values, [name]: canonical }, null, 4) + "\n", expected);
+      await write("aliases.json", { ...values, [name]: canonical }, expected, 4, true);
     }),
     removeAlias: name => serialized(async () => {
       const expected = await stat(filename("aliases.json"));
@@ -171,7 +209,7 @@ export function createLlmConfiguration(context: Context, maxConfigurationBytes =
       const values = await aliases();
       if (!Object.hasOwn(values, name)) throw new Error(`No such alias: ${name}`);
       delete values[name];
-      await write("aliases.json", JSON.stringify(values, null, 4) + "\n", expected);
+      await write("aliases.json", values, expected, 4, true);
     }),
     defaultModel: async name => (await read(defaultFilename(name)))?.trim(),
     setDefaultModel: (model, name) => serialized(async () => {
@@ -196,7 +234,7 @@ export function createLlmConfiguration(context: Context, maxConfigurationBytes =
         delete values[model]![name];
         if (!Object.keys(values[model]!).length) delete values[model];
       }
-      await write("model_options.json", JSON.stringify(values, null, 2), expected);
+      await write("model_options.json", values, expected);
     }),
   };
 }

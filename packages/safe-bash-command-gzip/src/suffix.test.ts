@@ -42,14 +42,14 @@ for (const [suffix, flags] of [[".gz", []], [".GZ", []], [".tgz", []], [".custom
   });
 }
 
-test("recursive gzip skips compressed files and continues through the directory", async () => {
+for (const flag of ["-r", "-rq"]) test(`gzip ${flag} silently skips compressed files and continues through the directory`, async () => {
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/dir");
   await writeFuseFile(fs, "/dir/a.gz", helloMember);
   await writeFuseFile(fs, "/dir/b", Buffer.from("yo\n"));
-  const result = await run("gzip", ["-r", "dir"], undefined, { fs: fs });
+  const result = await run("gzip", [flag, "dir"], undefined, { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.ok(result.stderr.endsWith("a.gz already has .gz suffix -- unchanged\n"), result.stderr);
+  assert.equal(result.stderr, "");
   assert.deepEqual(await readFuseFile(fs, "/dir/a.gz"), new Uint8Array(helloMember));
   assert.equal(gunzipSync(await readFuseFile(fs, "/dir/b.gz")).toString(), "yo\n");
   assert.deepEqual((await readFuseDirectory(fs, "/dir")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["a.gz", "b.gz"]);

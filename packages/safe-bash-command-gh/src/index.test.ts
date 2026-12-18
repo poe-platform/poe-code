@@ -94,6 +94,46 @@ function createTestHarness(options: Parameters<typeof createGhCommand>[0] = {}, 
   return { fs, backend, run };
 }
 
+for (const args of [
+  ["--version"],
+  ["repo", "view", "octocat/limits", "--json", "name"],
+  ["issue", "create", "-R", "octocat/limits", "-t", "Issue", "-b", "Body"],
+]) {
+  for (const maxOutputBytes of [4, 1024]) {
+    test(`sync fallback preserves the ${maxOutputBytes}-byte output cap for ${args.join(" ")}`, async (t) => {
+      const backend = createGitHubBackend();
+      const repo = backend.getOrCreateRepo("octocat", "limits");
+      const createIssue = t.mock.method(backend, "createIssue");
+      const command = createGhCommand({ backend, limits: { maxOutputBytes } });
+      const fallback = createTestHarness({ backend }, command);
+      const direct = createTestHarness({ limits: { maxOutputBytes } });
+      direct.backend.getOrCreateRepo("octocat", "limits");
+
+      assert.equal(evalSyncGh(command.execute, args, {}), undefined);
+      assert.equal(createIssue.mock.callCount(), 0);
+      assert.equal(repo.issues.size, 0);
+      const result = await fallback.run("gh", args, { allowFailure: true });
+      assert.deepEqual(result, await direct.run("gh", args, { allowFailure: true }));
+      assert.equal(result.exitCode, maxOutputBytes === 4 ? 1 : 0);
+      if (maxOutputBytes === 4) {
+        assert.equal(result.stdout, "");
+        assert.match(result.stderr, /output byte limit exceeded/u);
+      }
+      const mutations = args[0] === "issue" ? 1 : 0;
+      assert.equal(createIssue.mock.callCount(), mutations);
+      assert.equal(repo.issues.size, mutations);
+    });
+  }
+}
+
+test("sync output fallback preserves default-backend and custom-HTTP exclusions", () => {
+  assert.equal(evalSyncGh(createGhCommand().execute, ["--version"], {}), undefined);
+  const backend = createGitHubBackend();
+  const http = async () => assert.fail("sync evaluation must not call HTTP");
+  assert.equal(evalSyncGh(createGhCommand({ backend, http }).execute, ["--version"], {}), undefined);
+  assert.match(evalSyncGh(createGhCommand({ backend }).execute, ["--version"], {})!, /gh version/u);
+});
+
 test("plugin and command factories follow safe-bash command contract", async () => {
   assert.equal(createGhCommands()[0]?.name, "gh");
   assert.equal(ghCommands().name, "gh-commands");

@@ -700,8 +700,9 @@ export function evalSyncGh(
   readFileSync?: (path: string) => Uint8Array | undefined,
 ): string | undefined {
   const meta = ghBackendByExecutor.get(execFn);
-  // File reads need the invocation budget supplied by execute().
-  if (!meta || readFileSync || meta.hasCustomHttp) return undefined;
+  // File reads and finite output caps need the invocation budget supplied by
+  // execute(). Decline before formatting output or mutating backend state.
+  if (!meta || readFileSync || meta.hasCustomHttp || meta.limits.maxOutputBytes !== Infinity) return undefined;
   const { backend, hasCustomHttp, limits } = meta;
 
   let argsToRun: readonly string[] = rawArgs;
@@ -722,7 +723,7 @@ export function evalSyncGh(
         const output = helpPath ? helpForCommand(helpPath, false)
           : command === "completion" ? completionScript(subArgs)
           : completeGh(subArgs, backend.config.aliases, false, limits.maxAliasDepth, command === "__complete");
-        return encodeUtf8(output).length <= limits.maxOutputBytes ? output : undefined;
+        return output;
       } catch { return undefined; }
     }
 

@@ -225,6 +225,18 @@ export function processAudio(
       } else if (effect === "fir") {
         checkWavOutput(frames() * pcm.channels.length, 0);
         pcm = firAudio(pcm, effectArgs(), bound, charge, options.signal);
+      } else if (effect === "loudness") {
+        const values = effectArgs();
+        const gain = numeric(values[0] ?? "-10", "loudness gain");
+        const reference = numeric(values[1] ?? "65", "loudness reference");
+        const taps = numeric(values[2] ?? "1023", "loudness filter size");
+        if (values.length > 3 || gain < -50 || gain > 15 || reference < 50 || reference > 75 || taps < 127 || taps > 2047)
+          throw new Error("Invalid loudness parameters");
+        if (gain !== 0) throw new Error("loudness supports only gain 0");
+        // SoX 14.4.2 returns SOX_EFF_NULL before allocating any filter state.
+      } else if (effect === "splice") {
+        if (effectArgs().length) throw new Error("splice supports only the no-argument identity");
+        // SoX 14.4.2 splice.c returns SOX_EFF_NULL when there are no splice positions.
       } else if (effect === "earwax") {
         if (effectArgs().length) throw new Error("earwax takes no arguments");
         checkWavOutput(frames() * pcm.channels.length, 0);

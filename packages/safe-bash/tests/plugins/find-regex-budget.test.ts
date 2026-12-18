@@ -18,7 +18,7 @@ for (const denied of [false, true]) test(`bundled find bounds whole-path regex m
     return entry;
   });
   const execution = async () => createFindCommand().execute({
-    command: "find", args: ["/aaa", "-maxdepth", "0", "-regextype", "posix-extended", "-regex", "/(a+)+$", "-print"], cwd: "/", env: {}, fs,
+    command: "find", args: ["/aaa", "-maxdepth", "0", "-regex", "/(a+)+$", "-print"], cwd: "/", env: {}, fs,
     signal: new AbortController().signal, stdin: toByteSource(""),
     checkBudget() { if (matching && ++checks === 8 && denied) throw reason; },
     memoryBudget: { reserve(bytes) { held += bytes; return () => { held -= bytes; }; } },

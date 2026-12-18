@@ -2,6 +2,8 @@ import { BytePath, type ResolvedFusePath } from "@poe-code/safe-fs";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { readFuseDirectory, statFuseChildren, statFusePath, resolveFusePath, readFuseTree, type FuseTreeNode as FindTree } from "@poe-code/safe-fs/runtime-core";
 import { decodeFindName, findPath, joinFindPath } from "./find-path.js";
+import { readFindRoots } from "./roots.js";
+import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { compileFindExpression, type Entry } from "./expression.js";
 import { basename,FsError,type CommandDefinition,type CommandHandler,type FuseStat } from "safe-bash-contracts";
 import { builtInDirectContextExecutors, isSyncResolved } from "safe-bash-contracts/runtime-control";
@@ -57,7 +59,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
   return [command];
   async function executeFindSlow(context: Parameters<Parameters<typeof define>[1]>[0]) {
     using expression = await compileFindExpression(context, execute, readDirectory);
-    const { roots, follow, maxDepth, minDepth, depthFirst, oneFileSystem, ignoreReaddirRace, explicitAction, needsStat, canScan, evaluate, flushes, status } = expression;
+    const { roots, files0From, follow, maxDepth, minDepth, depthFirst, oneFileSystem, ignoreReaddirRace, explicitAction, needsStat, canScan, evaluate, flushes, status } = expression;
     const useSharedPrintBuf = !sharedFindPrintBufInUse;
     if (useSharedPrintBuf) sharedFindPrintBufInUse = true;
     const printBuf = useSharedPrintBuf ? sharedFindPrintBuf : new Uint8Array(8192);
@@ -260,7 +262,16 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
       }
     };
     try {
-      for (const root of roots) { if (status.quitRequested) break; await visit(root, 0, root, ""); }
+      for await (const root of files0From === undefined ? roots : readFindRoots(context, files0From)) {
+        if (files0From !== undefined && !root.length) {
+          await diagnostic(context, new PublicDiagnostic("-files0-from: invalid zero-length file name"));
+          status.exitCode = 1;
+          continue;
+        }
+        await visit(root, 0, root, "");
+        // Break before requesting another record or chunk from the input reader.
+        if (status.quitRequested) break;
+      }
       const fp = flushPrintBuffer();
       if (fp) await fp;
       for (const flush of flushes) await flush();

@@ -22,7 +22,7 @@ const compile = (ctx: CommandContext) => compileFindExpression(ctx,
 for (const failure of ["work", "memory", "abort"] as const) {
   test(`regex compilation admits ${failure} before reference lookup or actions`, async t => {
     const reason = new Error(failure);
-    const ctx = context(["/aaa", "-regextype", "posix-extended", "-regex", "/(a+)+$", "-newer", "/reference", "-print"],
+    const ctx = context(["/aaa", "-regex", "/(a+)+$", "-newer", "/reference", "-print"],
       failure === "work" ? { checkBudget() { throw reason; } }
         : failure === "memory" ? { memoryBudget: { reserve() { throw reason; } } }
         : { signal: AbortSignal.abort(reason) });
@@ -37,7 +37,7 @@ for (const failure of ["work", "abort"] as const) {
     const reason = new Error(failure);
     const abort = new AbortController();
     let matching = false, checks = 0;
-    const expression = await compile(context(["/aaa", "-regextype", "posix-extended", "-regex", "/(a+)+$", "-print"], {
+    const expression = await compile(context(["/aaa", "-regex", "/(a+)+$", "-print"], {
       signal: abort.signal,
       checkBudget() {
         if (matching && ++checks === 8) {
@@ -60,7 +60,7 @@ for (const failure of ["success", "syntax", "work", "memory", "abort", "action"]
     let matching = false;
     const abort = new AbortController();
     const reason = new Error(failure);
-    const ctx = context(["/aaa", "-maxdepth", "0", "-regextype", "posix-extended", "-regex", failure === "syntax" ? "[" : "/(a+)+$", "-print"], {
+    const ctx = context(["/aaa", "-maxdepth", "0", "-regex", failure === "syntax" ? "[" : "/(a+)+$", "-print"], {
       signal: abort.signal,
       checkBudget() { if (matching && failure === "work") throw reason; },
       memoryBudget: { reserve(bytes) {
@@ -93,7 +93,7 @@ for (const failure of ["success", "syntax", "work", "memory", "abort", "action"]
 test("regex budget failure stops later roots, traversal, print, and queued exec", async t => {
   const reason = new Error("matcher budget");
   let matching = false, checks = 0, actions = 0, failed = false;
-  const ctx = context(["/aaa", "/later", "-exec", "echo", "{}", "+", ",", "-regextype", "posix-extended", "-regex", "/(a+)+$", "-print"], {
+  const ctx = context(["/aaa", "/later", "-exec", "echo", "{}", "+", ",", "-regex", "/(a+)+$", "-print"], {
     checkBudget() {
       if (matching && ++checks === 8) { failed = true; throw reason; }
     },
@@ -132,7 +132,7 @@ test("matcher ledger charges compilation and each tiny match to the caller", asy
   using budget = new FindRegexBudget(context([], {
     checkBudget() { if (++checks === stopAt) throw reason; },
   }));
-  const matches = await budget.compile("/(a+)+$", "/(a+)+$", false, "posix-extended");
+  const matches = await budget.compile("/(a+)+$", "/(a+)+$", false);
   const compiledWork = budget.usage.work;
   assert.ok(compiledWork > 0);
   assert.equal(await matches("/aaa"), true);
@@ -156,32 +156,8 @@ for (const failure of ["work", "memory"] as const) test(`regex parser retires al
         return () => { held -= bytes; };
       } },
     }));
-    await assert.rejects(budget.compile("/(a+)+$", "/(a+)+$", false, "posix-extended"), error => error === reason);
+    await assert.rejects(budget.compile("/(a+)+$", "/(a+)+$", false), error => error === reason);
     assert.ok(held > 0, "source was admitted before parser failure");
   }
   assert.equal(held, 0);
 });
-
-for (const [type, pattern] of [["findutils-default", "/\\(a+\\)+$"], ["posix-basic", "/\\(a\\+\\)\\+$"]] as const) {
-  test(`${type} matching retains work, memory and cancellation admission`, async () => {
-    let held = 0, checks = 0, matching = false;
-    const abort = new AbortController(), reason = new Error("dialect matching cancelled");
-    {
-      using budget = new FindRegexBudget(context([], {
-        signal: abort.signal,
-        checkBudget() { if (matching && ++checks === 8) abort.abort(reason); },
-        memoryBudget: { reserve(bytes) { held += bytes; return () => { held -= bytes; }; } },
-      }));
-      const matches = await budget.compile(pattern, pattern, false, type);
-      const compiled = held;
-      assert.ok(compiled > 0);
-      assert.equal(await matches("/aaa"), true);
-      assert.equal(held, compiled);
-      matching = true;
-      await assert.rejects(matches("/aaa"), error => error === reason);
-      assert.equal(checks, 8);
-      assert.equal(held, compiled);
-    }
-    assert.equal(held, 0);
-  });
-}

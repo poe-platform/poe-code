@@ -17,7 +17,6 @@ import { compileFindFormat, FindFormatBudget, type FindFormatEntry } from "./fin
 import type { FuseStat } from "safe-bash-contracts";
 import { createFindInvocation } from "./invocation.js";
 import { FindRegexBudget } from "./regex.js";
-import { findRegexTypes } from "./regex-syntax.js";
 export interface Entry extends FindFormatEntry { path: FusePath; name: string | Uint8Array; type: FuseStat["type"]; symlink: boolean; prune: boolean }
 type Expression = (entry: Entry) => boolean | Promise<boolean>;
 type Operator = "NOT" | "AND" | "OR" | "LIST";
@@ -79,8 +78,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       const root = values[offset++]!;
       roots.push(typeof root === "string" ? root : decodeFindName(shellValueBytes(root)));
     }
-    if (!roots.length) roots.push(".");
-    let regexType = "findutils-default";
+    let files0From: string | Uint8Array | undefined;
     let maxDepth = Infinity;
     let minDepth = 0;
     let depthFirst = false;
@@ -129,6 +127,13 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         }
         return () => true;
       }
+      if (token === "-files0-from") {
+        const value = values[offset++];
+        if (value === undefined) throw new UsageError("-files0-from requires an argument");
+        if (roots.length) throw new UsageError("starting points cannot be combined with -files0-from");
+        files0From = typeof value === "string" ? value : decodeFindName(shellValueBytes(value));
+        return () => true;
+      }
       if (token === "-depth") {
         depthFirst = true;
         explicitDepth = true;
@@ -137,8 +142,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       if (token === "-regextype") {
         const operand = args[offset++];
         if (operand === undefined) throw new UsageError("-regextype requires an argument");
-        if (!findRegexTypes.includes(operand)) throw new UsageError(`unsupported -regextype '${operand}' (supported: ${findRegexTypes.join(", ")})`);
-        regexType = operand;
+        if (operand !== "posix-extended") throw new UsageError(`unsupported -regextype '${operand}' (supported: posix-extended)`);
         return () => true;
       }
       if (token === "-maxdepth" || token === "-mindepth") {
@@ -250,7 +254,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         if (operand === undefined) throw new UsageError(`${token} requires an argument`);
         if (token === "-regex" || token === "-iregex") {
           regexBudget ??= new FindRegexBudget(context);
-          const matches = await regexBudget.compile(operand, values[offset - 1]!, token === "-iregex", regexType);
+          const matches = await regexBudget.compile(operand, values[offset - 1]!, token === "-iregex");
           return entry => matches(entry.display);
         }
         if (["-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {
@@ -669,6 +673,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         }
         metadata.stat = stat;
       }
-      return { roots, follow, maxDepth, minDepth, depthFirst, oneFileSystem, ignoreReaddirRace, explicitAction, needsStat, canScan: !oneFileSystem && follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status, [Symbol.dispose]: dispose };
+      if (!roots.length && files0From === undefined) roots.push(".");
+      return { roots, files0From, follow, maxDepth, minDepth, depthFirst, oneFileSystem, ignoreReaddirRace, explicitAction, needsStat, canScan: !oneFileSystem && follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status, [Symbol.dispose]: dispose };
       } catch (error) { dispose(); throw error; }
 }

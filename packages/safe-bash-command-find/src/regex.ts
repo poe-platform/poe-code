@@ -6,7 +6,6 @@ import { EreSyntaxError, EreUnsupportedError } from "safe-bash-regex-engine/ere/
 import { EreLedger } from "safe-bash-regex-engine/ere/limits";
 import { matchEre } from "safe-bash-regex-engine/ere/matcher";
 import { compileEre } from "safe-bash-regex-engine/ere/syntax";
-import { translateFindRegex } from "./regex-syntax.js";
 import type { EreResource } from "safe-bash-regex-engine/ere/types";
 
 /** Charge the engine's compilation and matching ledger to this invocation. */
@@ -48,16 +47,16 @@ export class FindRegexBudget extends EreLedger {
 
   [Symbol.dispose](): void { this.releaseFrom(0); }
 
-  async compile(operand: string, value: ShellValue, insensitive: boolean, type = "findutils-default") {
+  async compile(operand: string, value: ShellValue, insensitive: boolean) {
     // Admit encoded/decoded sources and anchors before copying them. The
     // engine separately admits its parser, program and matcher allocations.
     this.reserve((operand.length + shellValueByteLength(value) + 8) * 8);
     const bytePattern = decodeBytes(shellValueBytes(value), "latin1");
     try {
-      const program = await compileEre(await translateFindRegex(operand, type, this, this.context.signal), this, this.context.signal,
+      const program = await compileEre(`^(?:${operand})$`, this, this.context.signal,
         insensitive, { ranges: true, classes: true, unicode: true }, true, true);
       const byteProgram = bytePattern === operand ? program
-        : await compileEre(await translateFindRegex(bytePattern, type, this, this.context.signal), this, this.context.signal,
+        : await compileEre(`^(?:${bytePattern})$`, this, this.context.signal,
           insensitive, { ranges: true, classes: true, unicode: true }, true, true);
       return async (display: string | Uint8Array): Promise<boolean> => {
         const mark = this.releases.length;

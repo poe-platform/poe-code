@@ -53,8 +53,10 @@ Predicates include name/type selection, link-target globs (`-lname` and case-ins
 
 Batched commands are attempted once, including when a command throws after side effects. A failed flush marks the search as failed and interrupts the entry that triggered it; traversal continues with later entries without retrying the failed batch. Cancellation stops traversal.
 
+`-files0-from FILE` streams NUL-separated starting paths from a virtual file; `-files0-from -` reads stdin. Empty input visits nothing. Paths can contain newlines or non-UTF-8 bytes, and the last path need not end in NUL. Explicit starting paths cannot be combined with this option. Empty records report an error; later paths are still visited. Input and memory budgets apply while reading, and readers close on completion, cancellation, errors, or `-quit`.
+
 `-quit` immediately stops expression evaluation and traversal. Actions after it do not run; queued `-exec … +` and `-execdir … +` batches still finish before exit.
 
-The regex predicates match the whole displayed path. The default is GNU find’s Emacs syntax (`findutils-default`), with escaped groups and alternation and a dot that also matches newline. `-regextype` selects the syntax for following `-regex` and `-iregex` predicates: `emacs`, `posix-basic`, `posix-extended`, `posix-minimal-basic`, `awk`, `gnu-awk`, `posix-awk`, `grep`, `egrep`, `posix-egrep`, `ed`, or `sed`. For example, `find /work -regextype posix-extended -regex '.*/[[:digit:]]+'` selects numeric filenames. Unsupported names and syntax fail before actions run. Compilation and matching check the caller’s work, memory, and cancellation budgets; a budget failure stops traversal and pending actions. `limits.maxDirectoryEntries` bounds directory admission and is unbounded when omitted.
+The regex predicates match the whole displayed path using POSIX extended syntax, including character classes and alternation. The explicit regex type is `posix-extended`; unsupported names fail. Compilation and matching check the caller’s work, memory, and cancellation budgets; a budget failure stops traversal and pending actions. `limits.maxDirectoryEntries` bounds directory admission and is unbounded when omitted.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

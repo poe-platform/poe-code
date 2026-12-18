@@ -102,8 +102,7 @@ function parseNonNegInt(raw: string | undefined): number | undefined {
   return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-async function loadVfsAccounts(context: CommandContext, maxBytes: number, includeGroups: boolean) {
-  const result: IdUserAccount[] = [];
+async function readAccountFiles(context: CommandContext, maxBytes: number, includeGroups: boolean) {
   let passwdText = "";
   let groupText = "";
   try {
@@ -127,8 +126,16 @@ async function loadVfsAccounts(context: CommandContext, maxBytes: number, includ
     }
   }
 
-  const groupByGid = new Map<number, { name: string; members: string[] }>();
+  return { passwdText, groupText };
+}
+
+function parseAccounts(context: CommandContext, passwdText: string, groupText: string, includeMemberships: boolean) {
+  const byName = new Map<string, IdUserAccount>();
+  const byUid = new Map<number, IdUserAccount>();
+  const groupNames = new Map<number, string | undefined>();
+  const groupByGid = new Map<number, { name: string; members: string }>();
   for (const line of groupText.split("\n")) {
+    context.checkBudget?.();
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) continue;
     const parts = trimmed.split(":");
@@ -136,11 +143,29 @@ async function loadVfsAccounts(context: CommandContext, maxBytes: number, includ
     const gname = parts[0]!;
     const gid = parseNonNegInt(parts[2]);
     if (gid === undefined) continue;
-    const members = (parts[3] ?? "").split(",").map(m => m.trim()).filter(Boolean);
+    const members = parts[3] ?? "";
     groupByGid.set(gid, { name: gname, members });
   }
 
+  const memberships = new Map<string, IdGroupEntry[]>();
+  if (includeMemberships) {
+    for (const [gid, info] of groupByGid) {
+      context.checkBudget?.();
+      const seen = new Set<string>();
+      for (const member of info.members.split(",")) {
+        context.checkBudget?.();
+        const user = member.trim();
+        if (!user || seen.has(user)) continue;
+        seen.add(user);
+        let groups = memberships.get(user);
+        if (!groups) memberships.set(user, groups = []);
+        groups.push({ gid, name: info.name });
+      }
+    }
+  }
+
   for (const line of passwdText.split("\n")) {
+    context.checkBudget?.();
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) continue;
     const parts = trimmed.split(":");
@@ -149,16 +174,16 @@ async function loadVfsAccounts(context: CommandContext, maxBytes: number, includ
     const uid = parseNonNegInt(parts[2]);
     const gid = parseNonNegInt(parts[3]);
     if (uid === undefined || gid === undefined) continue;
-    const primaryGroup = groupByGid.get(gid)?.name;
-    const groups: IdGroupEntry[] = [{ gid, name: primaryGroup }];
-    for (const [otherGid, info] of groupByGid.entries()) {
-      if (otherGid !== gid && info.members.includes(user)) {
-        groups.push({ gid: otherGid, name: info.name });
-      }
-    }
-    result.push({ uid, gid, user, group: primaryGroup, groups });
+    const account = { uid, gid, user, group: groupByGid.get(gid)?.name };
+    groupNames.set(gid, account.group);
+    if (!byName.has(user)) byName.set(user, account);
+    if (!byUid.has(uid)) byUid.set(uid, account);
   }
-  return { accounts: result, groups: groupByGid };
+  for (const [gid, group] of groupByGid) {
+    context.checkBudget?.();
+    groupNames.set(gid, group.name);
+  }
+  return { byName, byUid, groupNames, memberships };
 }
 
 function buildBuiltinAccounts(context: CommandContext, options: IdCommandsOptions): { current: IdUserAccount; directory: IdUserAccount[] } {
@@ -196,9 +221,12 @@ function buildBuiltinAccounts(context: CommandContext, options: IdCommandsOption
     context: secContext,
   };
 
-  const directory: IdUserAccount[] = [
-    current,
-    ...(options.accounts ?? []),
+  const directory: IdUserAccount[] = [current];
+  for (const account of options.accounts ?? []) {
+    context.checkBudget?.();
+    directory.push(account);
+  }
+  directory.push(
     {
       uid: 1000,
       euid: 1000,
@@ -247,12 +275,12 @@ function buildBuiltinAccounts(context: CommandContext, options: IdCommandsOption
       groups: [{ gid: 1, name: "daemon" }],
       context: secContext,
     },
-  ];
+  );
 
   return { current, directory };
 }
 
-function formatDefault(account: IdUserAccount): string {
+function formatDefault(account: IdUserAccount, context: CommandContext): string {
   const euid = account.euid ?? account.uid;
   const egid = account.egid ?? account.gid;
   const euser = account.euser ?? account.user;
@@ -270,7 +298,10 @@ function formatDefault(account: IdUserAccount): string {
   const groups = account.groups && account.groups.length > 0
     ? account.groups
     : [{ gid: egid, name: egroup }];
-  parts.push(`groups=${groups.map(g => `${g.gid}${g.name === undefined ? "" : `(${g.name})`}`).join(",")}`);
+  parts.push(`groups=${groups.map(g => {
+    context.checkBudget?.();
+    return `${g.gid}${g.name === undefined ? "" : `(${g.name})`}`;
+  }).join(",")}`);
   return parts.join(" ");
 }
 
@@ -282,8 +313,10 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
+      context.checkBudget?.();
       let argBytes = 0;
       for (const arg of context.args) {
+        context.checkBudget?.();
         argBytes += new TextEncoder().encode(arg).byteLength;
         if (argBytes > limits.maxArgumentBytes) {
           await writeText(context.stderr, "id: argument budget exceeded\n");
@@ -302,6 +335,7 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
       let endOfOptions = false;
 
       for (let i = 0; i < context.args.length; i++) {
+        context.checkBudget?.();
         const arg = context.args[i]!;
         if (endOfOptions) {
           operands.push(arg);
@@ -337,6 +371,7 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
         }
         if (arg.startsWith("-") && arg.length > 1) {
           for (const flag of flags) {
+            context.checkBudget?.();
             switch (flag) {
               case "a":
                 break;
@@ -396,26 +431,40 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
       if (operands.length === 0 && (optContext || (!optName && (optUser || optGroup)))) {
         targets.push(current);
       } else {
-        let vfs: Awaited<ReturnType<typeof loadVfsAccounts>>;
+        let files: Awaited<ReturnType<typeof readAccountFiles>>;
+        context.checkBudget?.();
         try {
-          vfs = await loadVfsAccounts(context, limits.maxPasswdBytes, optName || optGroups || modeCount === 0);
+          files = await readAccountFiles(context, limits.maxPasswdBytes, optName || optGroups || modeCount === 0);
         } catch (error) {
           context.signal.throwIfAborted();
           if (!(error instanceof RangeError)) throw error;
           await writeText(context.stderr, `id: ${error.message}\n`);
           return { exitCode: 1 };
         }
-        const allAccounts = [...vfs.accounts, ...directory];
+        context.checkBudget?.();
+        const includeMemberships = optGroups || modeCount === 0;
+        const vfs = parseAccounts(context, files.passwdText, files.groupText, includeMemberships);
+        const byName = new Map<string, IdUserAccount>();
+        const byUid = new Map<number, IdUserAccount>();
+        for (const account of directory) {
+          context.checkBudget?.();
+          if (!byName.has(account.user)) byName.set(account.user, account);
+          if (!byUid.has(account.uid)) byUid.set(account.uid, account);
+        }
 
         if (operands.length === 0) {
-          const vfsCurrent = vfs.accounts.find(a => a.uid === current.uid);
-          const vfsEffective = vfs.accounts.find(a => a.uid === current.euid);
-          const groupNames = new Map(vfs.accounts.map(a => [a.gid, a.group]));
-          for (const [gid, group] of vfs.groups) groupNames.set(gid, group.name);
-          const groups = new Map((current.groups ?? []).map(g => [g.gid, g]));
-          if (!options.groups) {
-            for (const group of vfsCurrent?.groups?.slice(1) ?? []) {
-              groups.set(group.gid, group);
+          const vfsCurrent = vfs.byUid.get(current.uid);
+          const vfsEffective = vfs.byUid.get(current.euid ?? current.uid);
+          const groupNames = vfs.groupNames;
+          const groups = new Map<number, IdGroupEntry>();
+          for (const group of current.groups ?? []) {
+            context.checkBudget?.();
+            groups.set(group.gid, group);
+          }
+          if (!options.groups && vfsCurrent) {
+            for (const group of vfs.memberships.get(vfsCurrent.user) ?? []) {
+              context.checkBudget?.();
+              if (group.gid !== vfsCurrent.gid) groups.set(group.gid, group);
             }
           }
           targets.push({
@@ -424,14 +473,30 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
             euser: vfsEffective?.user ?? current.euser,
             group: groupNames.has(current.gid) ? groupNames.get(current.gid) : current.group,
             egroup: groupNames.has(current.egid ?? current.gid) ? groupNames.get(current.egid ?? current.gid) : current.egroup,
-            groups: [...groups.values()].map(g => ({ gid: g.gid, name: groupNames.has(g.gid) ? groupNames.get(g.gid) : g.name })),
+            groups: Array.from(groups.values(), g => {
+              context.checkBudget?.();
+              return { gid: g.gid, name: groupNames.has(g.gid) ? groupNames.get(g.gid) : g.name };
+            }),
           });
         } else {
           for (const spec of operands) {
+            context.checkBudget?.();
             const numericOnly = spec.startsWith("+");
             const num = parseNonNegInt(numericOnly ? spec.slice(1) : spec);
-            const found = (numericOnly ? undefined : allAccounts.find(a => a.user === spec))
-              ?? allAccounts.find(a => num !== undefined && a.uid === num);
+            let vfsAccount = numericOnly ? undefined : vfs.byName.get(spec);
+            let found = vfsAccount ?? (numericOnly ? undefined : byName.get(spec));
+            if (!found && num !== undefined) {
+              vfsAccount = vfs.byUid.get(num);
+              found = vfsAccount ?? byUid.get(num);
+            }
+            if (vfsAccount && includeMemberships) {
+              const groups: IdGroupEntry[] = [{ gid: vfsAccount.gid, name: vfsAccount.group }];
+              for (const group of vfs.memberships.get(vfsAccount.user) ?? []) {
+                context.checkBudget?.();
+                if (group.gid !== vfsAccount.gid) groups.push(group);
+              }
+              found = { ...vfsAccount, groups };
+            }
             if (!found) {
               await writeText(context.stderr, `id: '${spec}': no such user\n`);
               exitCode = 1;
@@ -462,6 +527,7 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
       };
 
       for (const account of targets) {
+        context.checkBudget?.();
         if (optContext) {
           out += `${account.context ?? "sandbox_u:sandbox_r:sandbox_t:s0"}${recordTerm}`;
         } else if (optUser) {
@@ -478,15 +544,20 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
           const egid = account.egid ?? account.gid;
           if (egid !== account.gid) groups.set(egid, account.egroup);
           for (const group of account.groups ?? []) {
+            context.checkBudget?.();
             if (!groups.has(group.gid)) groups.set(group.gid, group.name);
           }
-          const items = [...groups].map(([gid, name]) => groupValue(gid, name));
+          const items = Array.from(groups, ([gid, name]) => {
+            context.checkBudget?.();
+            return groupValue(gid, name);
+          });
           out += items.join(groupSep) + recordTerm;
         } else {
-          out += `${formatDefault(account)}\n`;
+          out += `${formatDefault(account, context)}\n`;
         }
       }
 
+      context.checkBudget?.();
       if (errors.length > 0) {
         await writeText(context.stderr, errors);
       }

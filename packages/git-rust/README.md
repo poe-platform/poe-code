@@ -49,6 +49,16 @@ transactions, or authorization; an embedding server supplies those policies.
 
 Checking out another commit, including with `switch -c` or `checkout -b`, preserves unrelated staged additions and their working files, as well as unstaged deletions of unchanged paths. Use `git add -u` to stage those deletions after switching branches. Branch deletion refuses the checked-out branch. Use `branch -d` for merged branches or `branch -D` to delete an unmerged branch.
 
+The portable WebAssembly engine asks its host to admit every Rust heap allocation
+before it occurs, including JSON, virtual files, packed objects and response
+buffers. Retired buffers release their reservations. The `git_host` imports
+`reserve_memory`, `release_memory` and `grow_memory` share the invocation's budget;
+`git.memory` module metadata gives the initial linear-memory bytes to admit before
+instantiation. Linear pages and instance-owned codec caches remain reserved until
+the host discards the instance. A refused host allocation traps: discard that
+instance and release its reservations without calling back into it. The default
+remains uncapped; existing codec limits still apply.
+
 ## Using `git-rust` as Your Local `git` CLI
 
 Build and install the native `git-rust` binary to `~/.local/bin`:

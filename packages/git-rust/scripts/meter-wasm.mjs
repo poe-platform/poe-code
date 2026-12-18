@@ -44,5 +44,7 @@ try {
   // Retain function names for engine diagnostics, including checkpoint failures.
   binaryen.setDebugInfo(true);
   mkdirSync(new URL('../dist/', import.meta.url), { recursive: true });
+  // Admit the actual initial pages before the host instantiates this module.
+  module.addCustomSection('git.memory', new TextEncoder().encode(String(module.getMemoryInfo().initial * 65536)));
   writeFileSync(new URL('../dist/git_rust.wasm', import.meta.url), module.emitBinary());
 } finally { module.dispose(); }

@@ -271,13 +271,13 @@ export function flags(args: readonly string[], allowSingleFile = false, env: Rea
     }
     if (isOption) result.optionArgs.push(...args.slice(optionStart, index + 1));
   }
+  if (selectedFormat === undefined && result.functions.length) { result.format = "context"; result.context = Math.max(3, result.context); }
   if (legacyContext >= 0 && (result.format === "unified" || result.format === "context")) {
     result.context = explicitWidth !== undefined ? Math.max(result.context, legacyContext) : legacyContext;
   }
   if (result.fromFile !== undefined && result.toFile !== undefined) throw new ToolError("--from-file and --to-file may not both be specified");
   const multiple = result.fromFile !== undefined || result.toFile !== undefined;
   if (multiple ? result.files.length === 0 : result.files.length !== 2 && !(allowSingleFile && result.files.length === 1)) throw new ToolError(multiple ? "expected at least one file or directory" : "expected two files or directories");
-  if (selectedFormat === undefined && result.functions.length) { result.format = "context"; result.context = Math.max(3, result.context); }
   if (result.labels.length > 2) throw new ToolError("at most two labels are supported");
   for (const name of [...result.files, ...[result.fromFile, result.toFile].filter(name => name !== undefined)]) {
     if (!name || name.includes("\0")) throw new ToolError("empty filenames or NUL bytes in filenames/labels are unsupported");

@@ -194,6 +194,50 @@ test("canonical preparation enrolls before open, stats and reads one retained no
   } finally { await prepared.close(); await subject.close(); }
 });
 
+test("regular EOF allocates no payload buffers and later appends remain visible", async context => {
+  const subject = fixture();
+  await writeFuseFile(subject.fs, "/input", new Uint8Array());
+  const prepared = await prepareFileInput(subject.context, "/input", subject.budget);
+  const reader = prepared.source[Symbol.asyncIterator]();
+  const allocations: number[] = [];
+  const constructor = context.mock.method(globalThis, "Uint8Array", new Proxy(Uint8Array, {
+    construct(target, args, newTarget) {
+      const bytes = Reflect.construct(target, args, newTarget) as Uint8Array;
+      if (bytes.byteLength) allocations.push(bytes.byteLength);
+      return bytes;
+    },
+  }));
+  try {
+    for (let count = 0; count < 3; count++) assert.equal((await reader.next()).done, true);
+    assert.deepEqual(allocations, []);
+    assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 0, buffers: 0 });
+    constructor.mock.restore();
+    await writeFuseFile(subject.fs, "/input", Uint8Array.of(65, 10), { flag: "a" });
+    assert.deepEqual(await reader.next(), { done: false, value: Uint8Array.of(65, 10) });
+    assert.equal((await reader.next()).done, true);
+    await writeFuseFile(subject.fs, "/input", Uint8Array.of(66, 10), { flag: "a" });
+    assert.deepEqual(await reader.next(), { done: false, value: Uint8Array.of(66, 10) });
+  } finally { constructor.mock.restore(); await prepared.close(); await subject.close(); }
+});
+
+test("short file reads retain only the returned bytes in an owned buffer", async () => {
+  const subject = fixture();
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(65));
+  const storage = Uint8Array.of(0, 65, 10, 0);
+  const fs = intercept(subject.fs, { async read() { return storage.subarray(1, 3); } });
+  const prepared = await prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
+  try {
+    const result = await prepared.source[Symbol.asyncIterator]().next();
+    assert.equal(result.done, false);
+    assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 2, buffers: 1 });
+    assert.equal(result.value!.buffer.byteLength, 2);
+    storage.fill(0);
+    assert.deepEqual(result.value, Uint8Array.of(65, 10));
+    await prepared.close();
+    assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 0, buffers: 0 });
+  } finally { await prepared.close(); await subject.close(); }
+});
+
 test("cleanup during pending open waits for and closes the late descriptor exactly once", async () => {
   const subject = fixture();
   await writeFuseFile(subject.fs, "/input", Uint8Array.of(65));

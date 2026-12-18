@@ -241,17 +241,13 @@ export async function prepareFileInput(
           bufferStat = currentStat;
           bufferPosition = descriptorPosition;
           bufferLength = 0;
-          const capacity = Math.min(maximumChunk, Math.max(1, budget.limits.maxInputBytes - size));
-          buffer = new InputBufferLease(budget, capacity, () => new Uint8Array(capacity));
-          check();
           const bytes = await descriptor!.read(descriptorPosition, maximumChunk, { signal: readSignal });
           check();
           if (!(bytes instanceof Uint8Array)) throw new FsError("EIO", { syscall: "read", path });
           const length = bytes.byteLength;
           if (length > maximumChunk) throw new FsError("EIO", { syscall: "read", path });
           if (length > budget.limits.maxInputBytes - size) throw new FsError("EFBIG", { syscall: "read", path });
-          if (length) buffer.bytes!.set(bytes);
-          else { buffer.release(); buffer = undefined; }
+          if (length) buffer = new InputBufferLease(budget, length, () => new Uint8Array(bytes));
           bufferLength = length;
           size += length;
           descriptorPosition += BigInt(length);

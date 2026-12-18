@@ -70,7 +70,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   const functionSources: Record<string, { sourceName?: string | undefined; sourceFile?: string | undefined }> = {};
   const astMap = new Map<string, Command>();
   for (const [name, body] of state.functions.entries()) {
-    functions[name] = functionDisplay(name, body);
+    functions[name] = `function ${functionDisplay(name, body)}`;
     functionSources[name] = { sourceName: body.sourceName, sourceFile: body.sourceFile };
     astMap.set(name, body);
   }

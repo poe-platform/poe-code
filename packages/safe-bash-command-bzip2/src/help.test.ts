@@ -65,3 +65,23 @@ test("help propagates a failed stderr sink without reading operands", async () =
     fs, stderr: { async write() { throw reason; } },
   }), error => error === reason);
 });
+
+for (const [name, args] of [
+  ["bzip2", ["--help", "--bad", "input"]],
+  ["bunzip2", ["--bad", "-h", "input"]],
+  ["bzcat", ["-hQ", "input"]],
+] as const) {
+  test(`${name} stops at help without touching input or creating a codec`, async () => {
+    const result = await run(name, args, stdin, { fs });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout.length, 0);
+    assert.ok(result.stderr.startsWith(`Usage: ${name} `));
+  });
+}
+
+test("bzip2 retains a short-option error before long help", async () => {
+  const result = await run("bzip2", ["--help", "-Q"], stdin, { fs });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout.length, 0);
+  assert.ok(result.stderr.includes("invalid option -- 'Q'"));
+});

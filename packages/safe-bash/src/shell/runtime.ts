@@ -6082,13 +6082,25 @@ export class Runtime {
     const replaced = new Set<number>();
     const references = new PipeDescriptorFrame(io[invocationScope]);
     inputs.add(references);
+    let redirectsComplete = false;
     let variable: string | undefined;
     const replaceDescriptor = async (number: number, next?: Descriptor): Promise<void> => {
+      if (!variable && io.savedExecDescriptors && !io.savedExecDescriptors.has(number)) {
+        // Capture after earlier redirects, including persistent named allocations.
+        const descriptor = descriptors.get(number) ?? { closed: true };
+        const frame = execDescriptorFrames.get(stateMonitor(descriptorState)?.raw ?? descriptorState);
+        io.savedExecDescriptors.set(number, { descriptor, revision: frame?.revisions.get(number), release: descriptor.lifetime?.acquire() });
+      }
       if (variable && next) {
         if (number > 255) throw new PublicDiagnostic("Too many open file descriptors");
         await this.assignVariable(state, variable, String(number), currentIO());
         await this.persistDescriptor(descriptorState, number, next);
-        if (state.varredir_close && !persistNamed) inputs.add({ close: () => this.persistDescriptor(descriptorState, number) });
+        // This redirect already applied the revision; later temporary overrides win.
+        const frame = execDescriptorFrames.get(stateMonitor(descriptorState)?.raw ?? descriptorState)!;
+        io = { ...io, execFrame: frame, execVersion: frame.version };
+        if (state.varredir_close) inputs.add({ close: async () => {
+          if (!persistNamed || !redirectsComplete) await this.persistDescriptor(descriptorState, number);
+        } });
       }
       const previous = descriptors.get(number)?.pipe;
       if (previous && references.references.has(previous)) await previous.close();
@@ -6340,6 +6352,7 @@ export class Runtime {
       const diagnostic = errorTarget === undefined ? undefined : filesystemDiagnostic(error, errorTarget);
       throw new ExecutionFailure(error, currentIO(), diagnostic);
     }
+    redirectsComplete = true;
     return currentIO();
   }
   async fileOperation(path: string, operation: () => Promise<void>): Promise<void> {

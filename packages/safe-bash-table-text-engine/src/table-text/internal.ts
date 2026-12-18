@@ -5,7 +5,7 @@ import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { FsError, getCommandArguments, shellValueByteLength, readBytes, writeBytes, shellValueBytes, shellValueText, type ShellValue, type ByteSource, type CommandContext, type CommandDefinition, type CommandHandler } from "safe-bash-contracts";
 import { diagnostic, pathOf } from "safe-bash-io-engine/internal";
-import { gnuInformation } from "safe-bash-io-engine/gnu-information";
+import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 
 export interface TableTextLimits {
   readonly maxInputBytes: number;
@@ -49,12 +49,13 @@ export function command(name: string, limits: TableTextLimits, handler: (context
     context.signal.throwIfAborted();
     let budget: Budget | undefined;
     try {
-      const infoPromise = gnuInformation(name, context);
-      if (infoPromise) {
-        const info = await infoPromise;
-        if (info) return info;
-      }
       budget = new Budget(context, limits);
+      const info = gnuInformationSync(name, context.args, false, context.env.POSIXLY_CORRECT !== undefined);
+      if (info !== undefined) {
+        await budget.output([encode(info)]);
+        await budget.flushOutput();
+        return { exitCode: 0 };
+      }
       const result = await handler(context, budget);
       await budget.flushOutput();
       return result;

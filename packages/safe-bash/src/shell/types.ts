@@ -104,9 +104,12 @@ export interface ShellParseOptions {
   readonly maxParseUnits?: number;
 }
 
+/** Text stays a string; byte-backed values use JSON-safe byte arrays. */
+export type ShellSessionValue = string | readonly number[];
+
 export interface ShellSessionArraySnapshot {
   readonly kind: "indexed" | "associative";
-  readonly elements: Readonly<Record<string, string>>;
+  readonly elements: Readonly<Record<string, ShellSessionValue>>;
   /** Associative traversal order; older snapshots use elements property order. */
   readonly keyOrder?: readonly string[] | undefined;
   readonly assigned?: boolean | undefined;
@@ -167,7 +170,7 @@ export interface ShellSessionState {
   /** Argument index and intra-argument cursor for the next getopts call. */
   readonly getopts?: GetoptsState | undefined;
   readonly disabledBuiltins?: readonly string[] | undefined;
-  readonly positionalParams?: readonly string[] | undefined;
+  readonly positionalParams?: readonly ShellSessionValue[] | undefined;
   readonly arg0?: string | undefined;
   readonly bashArgv0Disabled?: boolean | undefined;
   /** Generator state for the next RANDOM expansion, without drawing a sample. */
@@ -186,7 +189,7 @@ export interface ShellSessionState {
   readonly umask?: number | undefined;
   /** Captured variables and exports replace defaults; omitted for partial input. */
   readonly variablesComplete?: boolean | undefined;
-  readonly variables?: Readonly<Record<string, string>> | undefined;
+  readonly variables?: Readonly<Record<string, ShellSessionValue>> | undefined;
   readonly exported?: readonly string[] | undefined;
   readonly readonlyVariables?: readonly string[] | undefined;
   readonly variableAttributes?: Readonly<Record<string, string>> | undefined;

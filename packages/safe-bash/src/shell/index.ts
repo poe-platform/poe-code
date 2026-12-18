@@ -19,5 +19,6 @@ export type {
   ShellSessionHooks,
   ShellSessionOptionsSnapshot,
   ShellSessionState,
+  ShellSessionValue,
 } from "./types.js";
 export { cloudflareWorkerLimits } from "./worker-limits.js";

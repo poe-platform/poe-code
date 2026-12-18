@@ -1,9 +1,9 @@
 import { numericIndex } from "./arrays/syntax.js";
-import { shellValueByteLength } from "../contracts/value.js";
+import { shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueText, type ShellValue } from "../contracts/value.js";
 import { resolvePath } from "../contracts/index.js";
 import { ArrayOwner } from "./arrays/ledger.js";
 import { IndexedBinding, valueToken } from "./arrays/bindings.js";
-import { arrayStore, requireArrays, trackState } from "./arrays/state.js";
+import { arrayStore, requireArrays, stateMonitor, trackState } from "./arrays/state.js";
 import type { InvocationScope } from "./cleanup.js";
 import { functionDisplay } from "./display.js";
 import { cloneGetoptsState } from "./getopts.js";
@@ -13,35 +13,48 @@ import type {
   ShellSessionArraySnapshot,
   ShellSessionOptionsSnapshot,
   ShellSessionState,
+  ShellSessionValue,
 } from "./types.js";
 
 const cachedFunctionAsts = new WeakMap<ShellSessionState, ReadonlyMap<string, Command>>();
 
+function captureValue(value: ShellValue): ShellSessionValue {
+  return typeof value === "string" ? value : Array.from(shellValueBytes(value));
+}
+
+function restoreValue(value: ShellSessionValue, budget: Budget): ShellValue {
+  if (typeof value === "string") return value;
+  budget.signal.throwIfAborted();
+  if (value.length > budget.limits.maxExpansionBytes) budget.fail("maxExpansionBytes");
+  return shellValueFromBytes(Uint8Array.from(value));
+}
+
 export function captureShellSessionState(state: State, exitCode: number): ShellSessionState {
+  const monitor = stateMonitor(state);
   const store = arrayStore(state);
   const arrayNames = new Set<string>(store ? store.bindings.keys() : []);
-  const variables: Record<string, string> = {};
+  const variables: Record<string, ShellSessionValue> = {};
   for (const [key, value] of Object.entries(state.variables)) {
     if (arrayNames.has(key)) continue;
-    variables[key] = value;
+    variables[key] = captureValue(monitor?.values.get(key, value) ?? value);
   }
 
   const arrays: Record<string, ShellSessionArraySnapshot> = {};
   if (store) {
     for (const [name, { binding }] of store.bindings.entries()) {
-      const elements: Record<string, string> = {};
+      const elements: Record<string, ShellSessionValue> = {};
       const keyOrder: string[] = [];
       if (binding.associative) {
         for (const entry of binding.keys.values()) {
           const val = binding.values.get(entry.index);
           if (val !== undefined) {
-            elements[entry.text.value] = val.text.value;
+            elements[entry.text.value] = captureValue(val.text.shellValue);
             keyOrder.push(entry.text.value);
           }
         }
       } else {
         for (const [idx, val] of binding.values.entries()) {
-          elements[String(idx)] = val.text.value;
+          elements[String(idx)] = captureValue(val.text.shellValue);
         }
       }
       arrays[name] = {
@@ -124,7 +137,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     ...(state.getopts ? { getopts: cloneGetoptsState(state.getopts.cursor) } : {}),
     disabledBuiltins: [...state.disabledBuiltins ?? []],
     aliases: Object.fromEntries(state.aliases ?? []),
-    positionalParams: [...state.positional],
+    positionalParams: state.positional.map((value, index) => captureValue(monitor?.positionals.get(String(index), value) ?? value)),
     arg0: state.arg0,
     bashArgv0Disabled: state.bashArgv0Disabled,
     randomSeed: state.randomSeed,
@@ -185,10 +198,19 @@ export async function restoreShellSessionState(
     let bytes = 0;
     for (const value of snapshot.positionalParams) {
       budget.signal.throwIfAborted();
-      bytes += shellValueByteLength(value);
+      bytes += typeof value === "string" ? shellValueByteLength(value) : value.length;
       if (bytes > budget.limits.maxExpansionBytes) budget.fail("maxExpansionBytes");
     }
-    state.positional = [...snapshot.positionalParams];
+    if (snapshot.positionalParams.every(value => typeof value === "string")) {
+      state.positional = [...snapshot.positionalParams];
+    } else {
+      state = trackState(state, budget, scope);
+      const values = snapshot.positionalParams.map(value => restoreValue(value, budget));
+      stateMonitor(state)!.positionals.replace(
+        values.map((value, index) => [String(index), value] as const),
+        () => { state.positional = values.map(shellValueText); },
+      );
+    }
   }
   if (snapshot.aliases) {
     let bytes = 0;
@@ -226,6 +248,14 @@ export async function restoreShellSessionState(
   if (snapshot.variables) {
     for (const [name, value] of Object.entries(snapshot.variables)) {
       if (typeof value === "string") state.variables[name] = value;
+      else {
+        state = trackState(state, budget, scope);
+        const restored = restoreValue(value, budget);
+        stateMonitor(state)!.values.publish(name, restored, () => {
+          state.variables[name] = shellValueText(restored);
+          return true;
+        });
+      }
     }
   }
   if (snapshot.exported) {
@@ -379,10 +409,10 @@ export async function restoreShellSessionState(
         if (isAssoc) {
           for (const key of arr.keyOrder ?? Object.keys(arr.elements)) {
             const val = arr.elements[key];
-            if (typeof val !== "string") continue;
+            if (val === undefined) continue;
             const index = await binding.keyIndex(key, operation, budget.signal, true);
             if (index !== undefined) {
-              const token = await valueToken(binding.owner, val, budget.signal);
+              const token = await valueToken(binding.owner, restoreValue(val, budget), budget.signal);
               try {
                 binding.insert(index, token);
               } catch (error) {
@@ -395,7 +425,7 @@ export async function restoreShellSessionState(
           for (const [idxStr, val] of Object.entries(arr.elements)) {
             const index = numericIndex({ source: idxStr, decimal: idxStr });
             if (index !== undefined && index >= 0) {
-              const token = await valueToken(binding.owner, val, budget.signal);
+              const token = await valueToken(binding.owner, restoreValue(val, budget), budget.signal);
               try {
                 binding.insert(index, token);
               } catch (error) {

@@ -51,7 +51,7 @@ Native `pdftotext` and text-based `pdftohtml` extraction support horizontal `Uni
 
 Native `pdftoppm` and `pdftocairo` render simple embedded `/Type1` fonts with `/FontFile3 /Type1C` from their actual CFF outlines, including encoding differences and local/global subroutines. Decoded glyphs are reused within the document and obey the caller’s PDF work and memory allowances. CID-CFF, vertical fonts, other Type1 programs, and unsupported Type2 operators fail before replacing output.
 
-Native `pdftoppm` and `pdftocairo` also render ordinary 8-bit JPEG 2000 (`JPXDecode`) images with explicit DeviceRGB or DeviceGray color spaces, bounded by the caller’s byte and memory allowances and decoder work limits. Embedded alpha, ICC profiles, palettes, signed or subsampled components, and native JPX extraction remain unsupported and fail before replacing output.
+Native `pdftoppm` and `pdftocairo` render JPEG 2000 (`JPXDecode`) images, including palette mappings, channel definitions, and higher component precision such as 16-bit grayscale. Explicit PDF DeviceRGB or DeviceGray takes precedence over the embedded color space; when omitted, the JP2 color space or RGB ICC profile supplies the color conversion. Decoder work limits and caller byte and memory allowances apply. Embedded alpha, JPX composition, and native JPX extraction remain unsupported and fail before replacing output.
 
 Native `pdftoppm` and `pdftocairo` render bounded Type3 CharProcs with explicit Differences encodings, FontMatrix transforms, declared widths, and nested font resources. Glyph graphics state stays local. Unsupported glyph operators and resource or execution limits fail before replacing output files.
 

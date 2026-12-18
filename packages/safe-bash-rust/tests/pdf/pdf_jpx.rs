@@ -176,28 +176,61 @@ fn jpx_malformed_and_unqualified_variants_preserve_output() {
             .unwrap()
     };
     let size = locate(b"\xff\x51");
-    let color = locate(b"colr");
     let end = locate(b"\xff\xd9");
     let coding = locate(b"\xff\x52");
     // Same-length edits preserve the PDF offsets and stream length, so these
     // exercise JPEG 2000 admission rather than PDF cross-reference recovery.
-    for (name, offset, replacement) in [
+    for (original, name, offset, replacement) in [
         (
             "oversized geometry",
             size + 6,
             u32::MAX.to_be_bytes().to_vec(),
         ),
         ("dimension mismatch", size + 6, 41u32.to_be_bytes().to_vec()),
-        ("signed samples", size + 40, vec![0x87]),
-        ("unqualified color", color + 10, vec![18]),
-        ("embedded profile", color + 4, vec![2]),
+        (
+            "header and codestream signedness mismatch",
+            size + 40,
+            vec![0x87],
+        ),
         ("missing end marker", end, vec![0, 0]),
         (
             "excessive layers",
             coding + 6,
             u16::MAX.to_be_bytes().to_vec(),
         ),
-    ] {
+    ]
+    .into_iter()
+    .map(|(name, offset, replacement)| (original.as_slice(), name, offset, replacement))
+    .chain(
+        [
+            (
+                include_bytes!("../fixtures/jpx/palette-small.pdf").as_slice(),
+                "invalid palette component",
+                b"cmap".as_slice(),
+                4,
+                vec![255, 255],
+            ),
+            (
+                include_bytes!("../fixtures/jpx/channels-small.pdf").as_slice(),
+                "invalid channel definition",
+                b"cdef".as_slice(),
+                6,
+                vec![255, 255],
+            ),
+            (
+                include_bytes!("../fixtures/jpx/icc-small.pdf").as_slice(),
+                "invalid embedded ICC",
+                b"acsp".as_slice(),
+                0,
+                vec![0, 0, 0, 0],
+            ),
+        ]
+        .into_iter()
+        .map(|(pdf, name, marker, offset, replacement)| {
+            let at = pdf.windows(marker.len()).position(|w| w == marker).unwrap();
+            (pdf, name, at + offset, replacement)
+        }),
+    ) {
         let mut pdf = original.to_vec();
         pdf[offset..offset + replacement.len()].copy_from_slice(&replacement);
         let fs = MemoryVfs::new();
@@ -423,6 +456,81 @@ fn supported_jpeg_and_jbig2_still_render_list_and_extract() {
                 .unwrap();
                 assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
             }
+        }
+    }
+}
+
+#[test]
+fn jpx_palette_channels_profiles_and_precision_render_pixels() {
+    let red = [255, 0, 0, 255];
+    let blue = [0, 0, 255, 255];
+    for (name, pdf, expected) in [
+        (
+            "rgb",
+            include_bytes!("../fixtures/jpx/rgb-small.pdf").as_slice(),
+            [red; 2],
+        ),
+        (
+            "palette",
+            include_bytes!("../fixtures/jpx/palette-small.pdf").as_slice(),
+            [red; 2],
+        ),
+        (
+            "channels",
+            include_bytes!("../fixtures/jpx/channels-small.pdf").as_slice(),
+            [blue; 2],
+        ),
+        (
+            "embedded ICC",
+            include_bytes!("../fixtures/jpx/icc-small.pdf").as_slice(),
+            [[188, 0, 0, 255]; 2],
+        ),
+        (
+            "PDF color overrides ICC",
+            include_bytes!("../fixtures/jpx/icc-pdf-color-small.pdf").as_slice(),
+            [[128, 0, 0, 255]; 2],
+        ),
+        (
+            "gray16",
+            include_bytes!("../fixtures/jpx/gray16-small.pdf").as_slice(),
+            [[128, 128, 128, 255]; 2],
+        ),
+    ] {
+        let fs = MemoryVfs::new();
+        let fuse = fs.fuse();
+        run_fuse_future(write_fuse_file(&fuse, b"/in.pdf", pdf, &Default::default())).unwrap();
+        for command in ["pdftoppm", "pdftocairo"] {
+            run_fuse_future(write_fuse_file(
+                &fuse,
+                b"/out.png",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
+            let budget = safe_bash_rust::ExecutionBudget::default();
+            let result = try_run_archive_command(
+                command,
+                &["-png", "-r", "72", "-singlefile", "/in.pdf", "/out"].map(str::to_owned),
+                "",
+                "/",
+                &Default::default(),
+                &fuse,
+                &budget,
+            )
+            .unwrap();
+            assert_eq!(result.exit_code, 0, "{name} {command}: {}", result.stderr);
+            assert!(result.stdout.is_empty());
+            assert!(result.stderr.is_empty(), "{name}: {}", result.stderr);
+            let png =
+                run_fuse_future(read_fuse_file(&fuse, b"/out.png", &Default::default())).unwrap();
+            let actual = terminal_png_rust::png::decode(&png, 1024).unwrap();
+            assert_eq!((actual.width, actual.height), (2, 1));
+            assert_eq!(actual.pixels, expected, "{name} {command}");
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fuse, b"/in.pdf", &Default::default())).unwrap(),
+                pdf
+            );
         }
     }
 }

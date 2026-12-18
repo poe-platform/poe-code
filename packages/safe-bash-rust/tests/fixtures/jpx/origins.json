@@ -3,5 +3,22 @@
   "inputSha256": "582da92f1cad4fa47639e5df5c29ebba6e4ae432ba5e9283297ee6e5e88d7efa",
   "poppler.png": "Recorded Poppler rendering, 400 x 270, scale-to 400",
   "pdfium.png": "Recorded PDFium rendering, 30 x 21, 72 DPI",
-  "comparison": "Exact decoded RGB pixels against Poppler at 400 x 270. At 72 DPI, full-image mean absolute channel error below 14 against PDFium permits differing downsampling and fractional page-edge coverage. Native reference tools are not run by tests."
+  "comparison": "Exact decoded RGB pixels against Poppler at 400 x 270. At 72 DPI, full-image mean absolute channel error below 14 against PDFium permits differing downsampling and fractional page-edge coverage. Native reference tools are not run by tests.",
+  "smallCases": {
+    "generation": "Synthetic 2x1 lossless JP2 images encoded by Pillow 13.0.0/OpenJPEG, wrapped in PDF by pypdf 7.3.1. Every pixel in each image has the same value to avoid resampling ambiguity.",
+    "rgb-small.pdf": "RGB (255,0,0); explicit DeviceRGB.",
+    "palette-small.pdf": "Gray index 0 mapped to RGB (255,0,0) by a two-entry, three-column pclr and three cmap records. Second entry is (0,0,255).",
+    "channels-small.pdf": "RGB (255,0,0) with cdef color associations [3,2,1], yielding blue.",
+    "gray16-small.pdf": "Unsigned grayscale 32896 (0x8080), yielding 128 in 8-bit output.",
+    "icc-small.pdf": "RGB (128,0,0) with embedded ICC sRGB primaries and gamma-1 TRCs, no PDF ColorSpace. Pillow/LittleCMS independently records sRGB (188,0,0).",
+    "icc-pdf-color-small.pdf": "Same linear ICC JP2, with explicit PDF DeviceRGB overriding the embedded profile; output (128,0,0).",
+    "sha256": {
+      "channels-small.pdf": "187ed2f182c601c1874b8d7a34814cf83ff345fe2e7ef5ab9b20238393b983ec",
+      "gray16-small.pdf": "cf9b5f6e909371587646acc0d3dc785f102099d2df8108c168c27e5a013fea96",
+      "icc-pdf-color-small.pdf": "19c781970e8047aea2fca0b412006034936a11fd30c74cd084991c6179f095b7",
+      "icc-small.pdf": "94fecc4fb8b658effe967f7a25da3412f08b5a005bffe0d986fbd40207412144",
+      "palette-small.pdf": "a1b5a5d36a9826bb844217f4559dd7f4525eb8c4b2fb5a06b0aff8adecab038b",
+      "rgb-small.pdf": "1f5fcc9bf3dacfb267dc6b78b17b8f2c9b37859596d066bd232c8987af57cb5b"
+    }
+  }
 }

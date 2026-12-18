@@ -182,7 +182,10 @@ impl Image {
         let (width, height) = (number(b"Width")?, number(b"Height")?);
         let stencil = dict.get(b"ImageMask").and_then(Value::word) == Some(b"true");
         let rendering = matches!(mode, ImageRead::Raster | ImageRead::Pixels);
-        let mut color = if !stencil {
+        let jpx_color = !jpx || dict.get(b"ColorSpace").is_some();
+        let mut color = if jpx && !jpx_color {
+            Some(Value::Word(b"/DeviceRGB".as_slice().into()))
+        } else if !stencil {
             Some(color_space(objects, dict.get(b"ColorSpace")?.clone(), colors)?)
         } else { dict.get(b"ColorSpace").cloned() };
         if jpx && !matches!(color.as_ref().and_then(Value::word), Some(b"/DeviceRGB" | b"/DeviceGray")) {
@@ -331,7 +334,7 @@ impl Image {
         let mut native = None;
         if jpx {
             let data = objects.decode(&dict, encoded)?;
-            pixels = jpx::decode(&data, width, height, components, limit, &memory)?;
+            pixels = jpx::decode(&data, width, height, jpx_color.then_some(components), limit, &memory)?;
         } else if jbig2 && mode != ImageRead::List {
             let data = objects.decode(&dict, encoded)?;
             let params = match dict.get(b"DecodeParms") {

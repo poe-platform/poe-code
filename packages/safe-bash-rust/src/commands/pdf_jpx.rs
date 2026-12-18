@@ -1,18 +1,17 @@
-// Strict JPEG 2000 raster admission. The PDF supplies the color space; embedded
-// profiles, palette/channel mappings, alpha and subsampled components are not
-// qualified by this path. Decode arrays are bounded before pixel allocation.
-use jpeg2000_decoder::{DecodeOptions, ResourceLimits, TypedSamples, codestream, jp2};
+// Bounded JPEG 2000 raster decoding. The PDF color space takes precedence over
+// the container; palette mappings and channel definitions belong to the samples.
+use jpeg2000_decoder::{ConvertedChannelType, DecodeOptions, ResourceLimits, jp2};
 
 pub(super) fn decode(
     data: &[u8],
     width: usize,
     height: usize,
-    components: usize,
+    components: Option<usize>,
     limit: usize,
     memory: &crate::commands::archive::pdf_reader::Memory,
 ) -> Option<Vec<[u8; 4]>> {
     let count = width.checked_mul(height)?;
-    if data.len() > limit || count > limit / 4 || !matches!(components, 1 | 3) {
+    if data.len() > limit || count > limit / 4 || !matches!(components, None | Some(1 | 3)) {
         return None;
     }
     if let Some(memory) = memory {
@@ -60,24 +59,10 @@ pub(super) fn decode(
         None
     } else {
         let file = jp2::parse(data, &limits).ok()?;
-        let header = file.header();
         if (
-            header.image.width as usize,
-            header.image.height as usize,
-            usize::from(header.image.components),
-        ) != (width, height, components)
-            || header.image.bit_depth
-                != (jp2::ComponentBitDepth::Uniform {
-                    bits: 8,
-                    signed: false,
-                })
-            || header.color.method
-                != (jp2::ColorMethod::Enumerated {
-                    color_space: if components == 1 { 17 } else { 16 },
-                })
-            || header.palette.is_some()
-            || !header.component_mappings.is_empty()
-            || !header.channel_definition_records.is_empty()
+            file.header().image.width as usize,
+            file.header().image.height as usize,
+        ) != (width, height)
             || file.has_composition()
             || file.compositing_layer_count() != 0
         {
@@ -85,60 +70,79 @@ pub(super) fn decode(
         }
         Some(file)
     };
-    let encoded = match &container {
-        Some(file) => file.codestream(0).ok()?.data(),
-        None => data,
+    let options = DecodeOptions::new(limits);
+    let image = if container.is_some() {
+        // This applies pclr/cmap and retains cdef, unlike decode_codestream.
+        jpeg2000_decoder::decode_jp2(data, &options).ok()?
+    } else {
+        jpeg2000_decoder::decode_codestream(data, &options).ok()?
     };
-    let info = codestream::parse(encoded, &limits).ok()?;
-    let size = &info.image_size;
-    if (
-        size.width as usize,
-        size.height as usize,
-        usize::from(size.components),
-    ) != (width, height, components)
-        || size.x_origin != 0
-        || size.y_origin != 0
-        || size.uniform_bit_depth != Some(8)
-        || size.uniform_signed != Some(false)
-    {
+    if image.width() as usize != width || image.height() as usize != height {
         return None;
     }
-    for c in 0..size.components {
-        let info = size.component(c).ok()?;
-        if info.x_subsampling != 1
-            || info.y_subsampling != 1
-            || info.x_registration != 0
-            || info.y_registration != 0
-        {
+    let embedded = container.as_ref().map(|file| &file.header().color);
+    let profile = if components.is_none() {
+        embedded.and_then(|color| color.icc_profile())
+    } else {
+        None
+    };
+    let icc = if let Some(bytes) = profile {
+        let bounds = moxcms::ParsingOptions::default();
+        let profile = moxcms::ColorProfile::new_from_slice_with_options(
+            bytes,
+            moxcms::ParsingOptions {
+                max_profile_size: (available / 64).min(bounds.max_profile_size),
+                max_allowed_clut_size: (available / 64).min(bounds.max_allowed_clut_size),
+                max_allowed_trc_size: (available / 256).min(bounds.max_allowed_trc_size),
+            },
+        )
+        .ok()?;
+        if profile.color_space != moxcms::DataColorSpace::Rgb {
             return None;
         }
-    }
-    let image = jpeg2000_decoder::decode_codestream(encoded, &DecodeOptions::new(limits)).ok()?;
-    if image.width() as usize != width
-        || image.height() as usize != height
-        || image.components().len() != components
+        Some(
+            profile
+                .create_in_place_transform_8bit(
+                    moxcms::Layout::Rgba,
+                    &moxcms::ColorProfile::new_srgb(),
+                    moxcms::TransformOptions::default(),
+                )
+                .ok()?,
+        )
+    } else {
+        None
+    };
+    let explicit =
+        components.map(|n| jp2::ColorSpecification::enumerated(if n == 1 { 17 } else { 16 }));
+    let rgb = jp2::ColorSpecification::enumerated(16);
+    let color = if icc.is_some() {
+        &rgb
+    } else {
+        explicit.as_ref().or(embedded)?
+    };
+    let converted = jpeg2000_decoder::convert_jp2_color(&image, color, options.limits()).ok()?;
+    let channels = converted.channels();
+    // Embedded alpha still requires the PDF SMaskInData composition contract.
+    if !matches!(channels.len(), 1 | 3)
+        || channels
+            .iter()
+            .any(|c| matches!(c.channel_type(), ConvertedChannelType::Alpha { .. }))
+        || channels.iter().any(|c| c.samples().len() != count)
     {
         return None;
-    }
-    let mut planes = Vec::with_capacity(components);
-    for component in image.components() {
-        let TypedSamples::Unsigned(samples) = component.samples() else {
-            return None;
-        };
-        if samples.len() != count {
-            return None;
-        }
-        planes.push(samples);
     }
     let mut pixels = Vec::with_capacity(count);
     for i in 0..count {
-        let sample = |c: usize| u8::try_from(planes[c][i]).ok();
-        pixels.push(if components == 1 {
-            let v = sample(0)?;
-            [v, v, v, 255]
+        let sample = |c: usize| (channels[c].samples()[i] >> 8) as u8;
+        pixels.push(if channels.len() == 1 {
+            let value = sample(0);
+            [value, value, value, 255]
         } else {
-            [sample(0)?, sample(1)?, sample(2)?, 255]
+            [sample(0), sample(1), sample(2), 255]
         });
+    }
+    if let Some(icc) = icc {
+        icc.transform(pixels.as_flattened_mut()).ok()?;
     }
     Some(pixels)
 }

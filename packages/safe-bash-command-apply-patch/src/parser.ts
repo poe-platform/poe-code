@@ -77,8 +77,12 @@ export async function parse(text: string, work: Work): Promise<PatchFile[]> {
   if (!work.cwd.startsWith("/") || work.cwd.includes("\0")) throw new PatchError("cwd must be an absolute virtual path", 2);
   await work.charge(text.length);
   const lines = await patchLines(text.trim(), work);
-  return parseRecords({ length: lines.length, async get(index) {
-    const line = lines[index]!;
+  return parseRecords({ length: lines.length, async get(index, trim) {
+    let line = lines[index]!;
+    if (trim) {
+      await work.charge(line.length);
+      line = trim === "both" ? line.trim() : line.trimEnd();
+    }
     return { prefix: line.slice(0, 32), size: line.length, slice: offset => line.slice(offset), async read(offset) { return work.slice(line, offset); }, async isBlank() { return line.trim().length === 0; } };
   } }, work) as Promise<PatchFile[]>;
 }
@@ -91,13 +95,26 @@ export interface PatchRecord<T> {
   isBlank(): Promise<boolean>;
 }
 
-export async function parseRecords<T>(lines: { readonly length: number; get(index: number): Promise<PatchRecord<T>> }, work: Work, collections?: PatchCollections<T>): Promise<ParsedFile<T>[]> {
-  if (!lines.length || (await lines.get(0)).prefix !== "*** Begin Patch" || (await lines.get(lines.length - 1)).prefix !== "*** End Patch") throw new PatchError("expected Begin Patch and End Patch envelope");
+export async function parseRecords<T>(lines: { readonly length: number; get(index: number, trim?: "both" | "end"): Promise<PatchRecord<T>> }, work: Work, collections?: PatchCollections<T>): Promise<ParsedFile<T>[]> {
+  let first = 0, last = lines.length - 1;
+  if (lines.length >= 4 && ["<<EOF", "<<'EOF'", '<<"EOF"'].includes((await lines.get(first)).prefix)) {
+    const closing = await lines.get(last);
+    if (closing.size >= 3 && await closing.read(closing.size - 3) === "EOF") { first++; last--; }
+  }
+  if (first >= last || (await lines.get(first, "both")).prefix !== "*** Begin Patch" || (await lines.get(last, "both")).prefix !== "*** End Patch") throw new PatchError("expected Begin Patch and End Patch envelope");
   const files: ParsedFile<T>[] = [];
-  let index = 1;
-  while (index < lines.length - 1) {
+  let index = first + 1;
+  if (index < last) {
+    const preamble = await lines.get(index, "both");
+    if (preamble.prefix.startsWith("*** Environment ID:")) {
+      if (preamble.size === 19) throw new PatchError("environment_id cannot be empty");
+      // Metadata is accepted; the caller's VFS remains the only environment.
+      index++;
+    }
+  }
+  while (index < last) {
     work.count("maxFiles", 1);
-    const header = await lines.get(index++);
+    const header = await lines.get(index++, "both");
     let kind: PatchFile["kind"];
     let label: string;
     if (header.prefix.startsWith("*** Add File: ")) { kind = "add"; label = await header.read(14); }
@@ -107,23 +124,28 @@ export async function parseRecords<T>(lines: { readonly length: number; get(inde
     const path = await targetPath(label, work);
     let destination: string | undefined;
     let destinationLabel: string | undefined;
-    if (kind === "update" && index < lines.length - 1 && (await lines.get(index)).prefix.startsWith("*** Move to: ")) {
-      destinationLabel = await (await lines.get(index++)).read(13);
+    if (kind === "update" && index < last && (await lines.get(index, "end")).prefix.startsWith("*** Move to: ")) {
+      destinationLabel = await (await lines.get(index++, "end")).read(13);
       destination = await targetPath(destinationLabel, work);
     }
     const added = collections?.texts() ?? [];
     const hunks = collections?.hunks() ?? [];
     let current: ParsedHunk<T> | undefined;
-    while (index < lines.length - 1) {
+    while (index < last) {
       const line = await lines.get(index);
       await work.charge(line.size + 1);
-      if (line.prefix.startsWith("*** Add File: ") || line.prefix.startsWith("*** Delete File: ") || line.prefix.startsWith("*** Update File: ")) break;
+      // Update body indentation is data. Only its directive endings are trimmed.
+      let directive = line;
+      if (kind === "update" ? line.prefix.startsWith("***") || line.prefix.startsWith("@@") : !line.prefix.startsWith("+")) {
+        directive = await lines.get(index, kind === "update" ? "end" : "both");
+      }
+      if (directive.prefix.startsWith("*** Add File: ") || directive.prefix.startsWith("*** Delete File: ") || directive.prefix.startsWith("*** Update File: ")) break;
       if (kind === "add") {
         if (!line.prefix.startsWith("+")) throw new PatchError(`invalid Add body at patch line ${index + 1}`);
         await added.push(line.slice(1));
       } else if (kind === "delete") throw new PatchError("Delete cannot have a body");
-      else if (line.prefix === "@@" || line.prefix.startsWith("@@ ")) {
-        const named = line.prefix.startsWith("@@ ");
+      else if (directive.prefix === "@@" || directive.prefix.startsWith("@@ ")) {
+        const named = directive.prefix.startsWith("@@ ");
         if (current && current.lines.length === 0) {
           if (!named || current.anchors.length === 0) throw new PatchError("empty update hunk");
         } else {
@@ -131,10 +153,10 @@ export async function parseRecords<T>(lines: { readonly length: number; get(inde
           if (current) await hunks.push(current);
           current = { anchors: collections?.texts() ?? [], lines: collections?.lines() ?? [], eof: false };
         }
-        if (named) await current.anchors.push(line.slice(3));
+        if (named) await current.anchors.push(directive.slice(3));
       } else if (current?.eof) {
         if (!await line.isBlank()) throw new PatchError("expected a new hunk after EOF");
-      } else if (line.prefix === "*** End of File") {
+      } else if (directive.prefix === "*** End of File") {
         if (!current?.lines.length) throw new PatchError("EOF requires a nonempty hunk");
         current.eof = true;
       } else {

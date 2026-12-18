@@ -14,12 +14,16 @@ export async function parseDocument(document: IndexedDocument, work: Work, metad
   while (first < last && (await document.line(first)).end <= trimmed.start) first++;
   while (last > first && (await document.line(last - 1)).start >= trimmed.end) last--;
   work.count("maxLines", last - first);
-  return parseRecords({ length: last - first, async get(index) {
+  return parseRecords({ length: last - first, async get(index, trim) {
     const bounds = await document.line(first + index);
-    const start = Math.max(bounds.start, trimmed.start);
+    let start = Math.max(bounds.start, trimmed.start);
     let end = Math.min(bounds.end, trimmed.end);
     const tail = await document.data.read(8 + Math.max(start, end - 2), Math.min(2, end - start));
     if (tail.at(-1) === 10) end -= tail.at(-2) === 13 ? 2 : 1;
+    if (trim) {
+      const value = await trimStored({ document, start, end }, trim === "both", work, character => character.trim().length === 0);
+      start = value.start; end = value.end;
+    }
     const prefix = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await document.data.read(8 + start, Math.min(32, end - start)));
     const slice = (offset: number): StoredText => ({ document, start: Math.min(end, start + offset), end });
     return { prefix, size: end - start, slice, async read(offset) {

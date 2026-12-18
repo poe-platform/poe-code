@@ -29,9 +29,12 @@ export function createMcpfsCommand(options: McpfsCommandsOptions = {}): CommandD
       };
       let inputSize = 0;
       let outputFailed = false;
+      let inputFailed = false;
       const admit = (size: number) => {
         checkBudget();
-        inputSize += size; context.inputBudget?.check(inputSize);
+        inputSize += size;
+        try { context.inputBudget?.check(inputSize); }
+        catch (error) { inputFailed = true; throw error; }
         if (inputSize > maxInput) throw new Error("MCP input byte limit exceeded");
       };
       const output = async (bytes: Uint8Array) => {
@@ -143,7 +146,7 @@ export function createMcpfsCommand(options: McpfsCommandsOptions = {}): CommandD
       } catch (error) {
         if (budgetFailure) throw budgetFailure.reason;
         context.signal.throwIfAborted();
-        if (outputFailed) throw error;
+        if (inputFailed || outputFailed) throw error;
         checkBudget();
         // Remote failures may contain credentials or arbitrary server diagnostics.
         const message = error instanceof Error && !(error.cause) ? error.message : "MCP operation failed";

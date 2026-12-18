@@ -110,7 +110,7 @@ function convertWriteAssignments(invocation: Invocation, resources: Resources): 
     const converted = Object.entries(conversions).find(([, label]) => label.toLowerCase() === value);
     if (converted) invocation.assignments[accepted++] = { ...assignment, value: converted[0] };
     else {
-      warnings.push("Warning: Can't convert IFD0:" + assignment.name + " (not in PrintConv)\n");
+      warnings.push(assignment.name);
     }
   }
   invocation.assignments.length = accepted;
@@ -255,9 +255,9 @@ Limits:
         }
         latinOutput = invocation.latin && !invocation.json && !invocation.xml;
         const warnings = convertWriteAssignments(invocation, resources);
-        for (const warning of warnings) await output(warning, true);
+        if (invocation.quiet < 2) for (const name of warnings) await output("Warning: Can't convert IFD0:" + name + " (not in PrintConv)\n", true);
         if (warnings.length && !invocation.assignments.length) {
-          await output("Nothing to do.\n", true);
+          if (!invocation.quiet) await output("Nothing to do.\n", true);
           return { exitCode: 1 };
         }
         const json: string[] = [];
@@ -265,7 +265,8 @@ Limits:
         const csv = invocation.csv ? new CsvTable(resources, invocation.missing, invocation.tags.filter(name => !invocation.excludedTags.has(name.toLowerCase())), invocation.csvDelimiter) : undefined;
         const assignment = invocation.assignments.length === 1 ? invocation.assignments[0] : undefined;
         if (assignment?.operation === "add" && Object.hasOwn(exiftoolRegistry.scalarShiftErrorGroups, assignment.name) && !isNumericShift(assignment.value)) {
-          await output("Warning: Shift value for " + exiftoolRegistry.scalarShiftErrorGroups[assignment.name] + ":" + assignment.name + " is not a number\nNothing to do.\n", true);
+          if (invocation.quiet < 2) await output("Warning: Shift value for " + exiftoolRegistry.scalarShiftErrorGroups[assignment.name] + ":" + assignment.name + " is not a number\n", true);
+          if (!invocation.quiet) await output("Nothing to do.\n", true);
           return { exitCode: 1 };
         }
         const acquire = async (file: string) => {
@@ -461,13 +462,13 @@ Limits:
         }
         if (csv) {
           await writeBytes(stdout!.output, (invocation.latin ? encodeLatin(csv.render(), resources) : new TextEncoder().encode(csv.render())), context.signal);
-          if (invocation.files.length > 1) await output(String(read).padStart(5) + " image files read\n", true);
+          if (!invocation.quiet && invocation.files.length > 1) await output(String(read).padStart(5) + " image files read\n", true);
         }
-        if (directories) await output(String(directories).padStart(5) + " directories created\n", binaryOutput);
-        if (updated || unchanged) await output(String(updated).padStart(5) + " image files updated\n", binaryOutput);
-        if (created) await output(String(created).padStart(5) + " image files created\n", binaryOutput);
-        if (copied) await output(String(copied).padStart(5) + " image files copied\n", binaryOutput);
-        if (unchanged) await output(String(unchanged).padStart(5) + " image files unchanged\n", binaryOutput);
+        if (!invocation.quiet && directories) await output(String(directories).padStart(5) + " directories created\n", binaryOutput);
+        if (!invocation.quiet && (updated || unchanged)) await output(String(updated).padStart(5) + " image files updated\n", binaryOutput);
+        if (!invocation.quiet && created) await output(String(created).padStart(5) + " image files created\n", binaryOutput);
+        if (!invocation.quiet && copied) await output(String(copied).padStart(5) + " image files copied\n", binaryOutput);
+        if (!invocation.quiet && unchanged) await output(String(unchanged).padStart(5) + " image files unchanged\n", binaryOutput);
         return { exitCode: errors ? 1 : 0 };
       } catch (error) { failed = true; failure = error; throw error; }
       finally { await cleanup(); const gc = (globalThis as { gc?: () => void }).gc; if (typeof gc === "function") { gc(); gc(); } }
@@ -654,9 +655,9 @@ export function evalSyncExiftool(
     if (invocation.json && !writing) emit("[" + json.join(",\n") + "]\n");
     if (invocation.xml) emit(xmlHeader + xml.join("") + "</rdf:RDF>\n");
     if (csv) emit(csv.render());
-    if (updated || unchanged) emit(String(updated).padStart(5) + " image files updated\n");
-    if (created) emit(String(created).padStart(5) + " image files created\n");
-    if (unchanged) emit(String(unchanged).padStart(5) + " image files unchanged\n");
+    if (!invocation.quiet && (updated || unchanged)) emit(String(updated).padStart(5) + " image files updated\n");
+    if (!invocation.quiet && created) emit(String(created).padStart(5) + " image files created\n");
+    if (!invocation.quiet && unchanged) emit(String(unchanged).padStart(5) + " image files unchanged\n");
     return out.includes("\0") ? undefined : out;
   } catch {
     return undefined;

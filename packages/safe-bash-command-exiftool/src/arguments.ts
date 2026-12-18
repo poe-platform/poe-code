@@ -3,6 +3,7 @@ import type { TagAssignment } from "./png.js";
 import type { ResourceLimits } from "./resources.js";
 export interface Invocation {
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
+  quiet: number;
   listItem?: number;
   composite: boolean;
   tagIds?: "decimal" | "hex";
@@ -19,7 +20,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
-  const result: Invocation = { files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
+  const result: Invocation = { quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
     binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, tagsFromFile: undefined, groupFamily: undefined, argFormat: false, html: false, xml: false, tab: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
@@ -30,6 +31,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     const value = (): string => { if (++index >= args.length) throw new Error("Missing argument for " + arg); return args[index]!; };
     if (literal || !arg.startsWith("-") || arg === "-") { result.files.push(arg); continue; }
     if (arg === "--") { literal = true; continue; }
+    if (option === "-q" || option === "-quiet") { result.quiet++; continue; }
     if (option === "-config") { if (value() !== "") throw new Error("User configuration modules are not supported"); continue; }
     if (arg === "-L" || option === "-latin") { result.latin = true; continue; }
     if (option === "-charset") {

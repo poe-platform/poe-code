@@ -47,6 +47,8 @@ Import and include directives accept constant object metadata, including `search
 
 `--run-tests [file]` reads jq test cases from the virtual filesystem or stdin: a filter line, one JSON input line, expected JSON values on separate lines, then a blank line. Comments start with `#`. It reports each case and a summary, exiting 0 when all pass or 1 for failed or malformed cases. Precede a filter with `%%FAIL` and follow it with the expected compiler diagnostic to test compilation failures; use `%%FAIL IGNORE MSG` to ignore implementation-specific diagnostic text. Earlier input/output flags and variable bindings do not affect test mode; `-L` module directories still apply. Use `--skip n` and `--take n` after `--run-tests` to select cases. Test parsing, evaluation and reports retain the invocation’s input, value, source, step, result and output limits.
 
+Force ANSI colors with `-C`; `JQ_COLORS` in the invocation environment customizes null, false, true, numbers, strings, arrays, objects, and keys using colon-separated SGR codes. For example, `JQ_COLORS=31:32:33:34:35:36:37:90 jq -cC .` selects a custom palette. Missing entries retain their defaults; `-M` disables colors. Escape bytes count toward `maxOutputBytes`.
+
 Use `--unbuffered` to write and await each output result before processing the next input. Buffered raw output uses bounded 64 KiB staging.
 
 Set `limits.maxSteps`, `maxOutputBytes`, and other structured-query limits for untrusted filters or large JSON. This implementation supports a defined jq language profile; unsupported functions or syntax fail explicitly.

@@ -46,6 +46,20 @@ interface Options {
   moduleDirectories: string[];
   variables: Map<string, Json>;
 }
+function colorsFor(value: string): string[] | undefined {
+  const colors: string[] = [];
+  // jq accepts eight SGR fields, each at most twelve ASCII digits/semicolons.
+  for (let offset = 0; offset < value.length && colors.length < 8; offset++) {
+    const start = offset;
+    while (offset < value.length && value[offset] !== ":") {
+      const code = value.charCodeAt(offset);
+      if (offset - start === 12 || (code !== 59 && (code < 48 || code > 57))) return undefined;
+      offset++;
+    }
+    colors.push("\x1b[" + value.slice(start, offset) + "m");
+  }
+  return colors;
+}
 function argumentsFor(context: CommandContext, budget: Budget): Options | Promise<Options> {
   const args = context.args;
   for (let i = 0; i < args.length; i++) {
@@ -763,6 +777,16 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
       return { exitCode: 0 };
     }
     if (options.runTests) return await runTests(context, options, budget, writeOutput);
+    if (options.format.color) {
+      const colors = colorsFor(context.env.JQ_COLORS ?? "");
+      if (colors) options.format.color = colors;
+      else {
+        const message = "Failed to set $JQ_COLORS\n";
+        budget.outputBytes += message.length;
+        if (budget.outputBytes > limits.maxOutputBytes) throw new JqLimitError("maxOutputBytes");
+        await budget.writeDiagnostic(message);
+      }
+    }
     if (!options.variables.has("JQ_BUILD_CONFIGURATION")) options.variables.set("JQ_BUILD_CONFIGURATION", JQ_BUILD_CONFIGURATION);
     const source = options.programFile === undefined ? options.source! : await readProgram(context, options.programFile, limits);
     const ast = await compileProgram(context, options, source, budget);

@@ -1,3 +1,4 @@
+import { unicodeClasses } from "safe-bash-regex-engine/text/regex";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { ValueReservation } from "safe-bash-contracts/value";
 import { nextCodePointOffset, previousCodePointOffset, stringCheckpoint } from "./string-operations.js";
@@ -7,7 +8,7 @@ type PatternToken =
   | { kind: "star" }
   | { kind: "any" }
   | { kind: "literal"; value: string }
-  | { kind: "class"; expression: RegExp }
+  | { kind: "class"; expression: { test(character: string): boolean } }
   | { kind: "extglob"; operator: ExtglobOperator; branches: PatternToken[][] };
 
 const characterClasses: Readonly<Record<string, string>> = {
@@ -29,9 +30,10 @@ function findExtglobClose(characters: readonly string[], openParenIndex: number)
       continue;
     }
     if (inBracket) {
-      if (ch === "[" && characters[cursor + 1] === ":") {
+      if (ch === "[" && [":", ".", "="].includes(characters[cursor + 1] ?? "")) {
+        const marker = characters[cursor + 1];
         let end = cursor + 2;
-        while (end + 1 < characters.length && !(characters[end] === ":" && characters[end + 1] === "]")) end++;
+        while (end + 1 < characters.length && !(characters[end] === marker && characters[end + 1] === "]")) end++;
         if (end + 1 < characters.length) cursor = end + 1;
       } else if (ch === "]" && cursor > bracketStart + 1) {
         inBracket = false;
@@ -57,7 +59,7 @@ function hasExtglobTokens(patternTokens: readonly PatternToken[]): boolean {
   return patternTokens.some(t => t.kind === "extglob");
 }
 
-async function tokens(pattern: string, work: StringWork, ignoreCase = false, extglob = false, reserveTop = true): Promise<{ patternTokens: PatternToken[]; reservation: ValueReservation | undefined }> {
+async function tokens(pattern: string, work: StringWork, ignoreCase = false, extglob = false, reserveTop = true, locale?: { unicode: boolean; equivalent?: (a: string, b: string) => number }): Promise<{ patternTokens: PatternToken[]; reservation: ValueReservation | undefined }> {
   const admission = stringCheckpoint(work, pattern.length);
   if (admission) await admission;
   const reservation = reserveTop ? work.allocation?.reserve(128 + pattern.length * 64, 0) : undefined;
@@ -82,7 +84,7 @@ async function tokens(pattern: string, work: StringWork, ignoreCase = false, ext
         let start = index + 2;
         for (const splitIndex of [...closed.splits, closed.closeIndex]) {
           const subPattern = characters.slice(start, splitIndex).join("");
-          const sub = await tokens(subPattern, work, ignoreCase, true, false);
+          const sub = await tokens(subPattern, work, ignoreCase, true, false, locale);
           branches.push(sub.patternTokens);
           start = splitIndex + 1;
         }
@@ -103,6 +105,7 @@ async function tokens(pattern: string, work: StringWork, ignoreCase = false, ext
       const negated = ["!", "^"].includes(characters[cursor] ?? "");
       if (negated) cursor++;
       let contents = "";
+      const predicates: ((character: string) => boolean)[] = [];
       let valid = true;
       const startIndex = cursor;
       for (; cursor < characters.length && (cursor === startIndex || characters[cursor] !== "]"); cursor++) {
@@ -119,12 +122,25 @@ async function tokens(pattern: string, work: StringWork, ignoreCase = false, ext
           if (characters[end] === ":" && characters[end + 1] === "]") {
             const name = characters.slice(cursor + 2, end).join("");
             valid &&= characterClasses[name] !== undefined;
-            contents += characterClasses[name] ?? "";
+            if (locale?.unicode && unicodeClasses[name]) predicates.push(unicodeClasses[name]!);
+            else contents += characterClasses[name] ?? "";
             cursor = end + 1;
             continue;
           }
         }
-        const firstChar = member === "\\" && cursor + 1 < characters.length ? characters[++cursor]! : member;
+        let firstChar = member === "\\" && cursor + 1 < characters.length ? characters[++cursor]! : member;
+        if (member === "[" && [".", "="].includes(characters[cursor + 1] ?? "")) {
+          const marker = characters[cursor + 1]!;
+          const element = characters[cursor + 2];
+          if (element !== undefined && characters[cursor + 3] === marker && characters[cursor + 4] === "]") {
+            firstChar = element;
+            cursor += 4;
+            if (marker === "=" && locale?.equivalent) {
+              predicates.push(character => locale.equivalent!(character, element) === 0);
+              continue;
+            }
+          } else valid = false;
+        }
         if (
           characters[cursor + 1] === "-" &&
           cursor + 2 < characters.length &&
@@ -132,7 +148,11 @@ async function tokens(pattern: string, work: StringWork, ignoreCase = false, ext
           !(characters[cursor + 2] === "[" && characters[cursor + 3] === ":")
         ) {
           cursor += 2;
-          const secondChar = characters[cursor] === "\\" && cursor + 1 < characters.length ? characters[++cursor]! : characters[cursor]!;
+          let secondChar = characters[cursor] === "\\" && cursor + 1 < characters.length ? characters[++cursor]! : characters[cursor]!;
+          if (secondChar === "[" && characters[cursor + 1] === "." && characters[cursor + 3] === "." && characters[cursor + 4] === "]") {
+            secondChar = characters[cursor + 2]!;
+            cursor += 4;
+          }
           const startCp = firstChar.codePointAt(0)!;
           const endCp = secondChar.codePointAt(0)!;
           if (startCp <= endCp) {
@@ -152,7 +172,15 @@ async function tokens(pattern: string, work: StringWork, ignoreCase = false, ext
           try { expression = new RegExp(`^[${negated ? "^" : ""}${contents}](?![\\s\\S])`, ignoreCase ? "iu" : "u"); }
           catch { expression = /(?!)/u; }
         }
-        result.push({ kind: "class", expression });
+        if (valid && predicates.length) {
+          const literals = contents ? new RegExp(`^[${contents}]$`, ignoreCase ? "iu" : "u") : undefined;
+          result.push({ kind: "class", expression: { test(character) {
+            work.signal.throwIfAborted();
+            work.remaining -= predicates.length;
+            if (work.remaining < 0) work.exhausted();
+            return (Boolean(literals?.test(character)) || predicates.some(test => test(character))) !== negated;
+          } } });
+        } else result.push({ kind: "class", expression });
         index = cursor;
       } else result.push({ kind: "literal", value: character });
     } else result.push({ kind: "literal", value: character });
@@ -399,10 +427,21 @@ export function tryMatchesPatternSync(pattern: string, value: string, work: Stri
   return value.includes(pattern.slice(1, -1));
 }
 
-export async function matchesPattern(pattern: string, value: string, work: StringWork, ignoreCase = false, extglob = false): Promise<boolean> {
+export async function matchesPattern(pattern: string, value: string, work: StringWork, ignoreCase = false, extglob = false, locale?: { collate: string; ctype: string }): Promise<boolean> {
   const fast = tryMatchesPatternSync(pattern, value, work, ignoreCase, extglob);
   if (fast !== undefined) return fast;
-  const { patternTokens, reservation } = await tokens(pattern, work, ignoreCase, extglob);
+  const unicode = locale !== undefined && !["C", "POSIX"].includes(locale.ctype);
+  let equivalent: ((a: string, b: string) => number) | undefined;
+  if (locale && !["C", "POSIX", "C.UTF-8", "C.utf8"].includes(locale.collate)) {
+    if (locale.collate.length > 128) throw new RangeError("collation locale name too long");
+    const pending = stringCheckpoint(work, 64 + locale.collate.length);
+    if (pending) await pending;
+    const language = locale.collate.split(".")[0]!.split("@")[0]!.split("_").join("-");
+    if (!Intl.Collator.supportedLocalesOf(language).length) throw new RangeError(`unsupported collation locale ${locale.collate}`);
+    equivalent = new Intl.Collator(language, { sensitivity: "base" }).compare;
+  }
+  const { patternTokens, reservation } = await tokens(pattern, work, ignoreCase, extglob, true,
+    { unicode, ...(equivalent ? { equivalent } : {}) });
   try {
     if (hasExtglobTokens(patternTokens)) {
       const chars = Array.from(value);

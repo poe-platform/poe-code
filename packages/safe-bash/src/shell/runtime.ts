@@ -1135,7 +1135,7 @@ export interface IO {
   readonly diagnosticCommandLines?: ReadonlyMap<Command, number> | undefined;
   readonly substitutionDiagnosticLine?: number;
   readonly processSubstitutions?: ProcessSubstitutionFinalizer[] | undefined;
-  readonly substitutionDiagnosticLines?: ReadonlyMap<Command, number> | undefined;
+  readonly substitutionDiagnosticLineForCommand?: ((command: Command) => number | undefined) | undefined;
   readonly scriptName?: string;
   readonly pipelineCommand?: { readonly command: Command; readonly skip: boolean };
   readonly terminal?: {
@@ -5470,7 +5470,7 @@ export class Runtime {
     const savedExecDescriptors = new Map<number, SavedExecDescriptor>();
     // Terminal commands never return to their original descriptors.
     originalIO = {
-      ...originalIO, savedExecDescriptors: terminal ? undefined : savedExecDescriptors, terminal: undefined, diagnosticLine, substitutionDiagnosticLine: originalIO.substitutionDiagnosticLines?.get(command) ?? diagnosticLine, [valueScope]: allocation, processSubstitutions, };
+      ...originalIO, savedExecDescriptors: terminal ? undefined : savedExecDescriptors, terminal: undefined, diagnosticLine, substitutionDiagnosticLine: originalIO.substitutionDiagnosticLineForCommand?.(command) ?? diagnosticLine, [valueScope]: allocation, processSubstitutions, };
     let io = originalIO;
     let diagnosticFailure: NounsetDiagnosticFailure | undefined;
     let outputTracker: OutputFailureTracker | undefined;
@@ -6211,7 +6211,7 @@ export class Runtime {
         ...(io.execVersion === undefined ? {} : { execVersion: io.execVersion }),
         ...(io.execFrame === undefined ? {} : { execFrame: io.execFrame }),
         functionErrexitIO: io.functionErrexitIO,
-        capabilities: io.capabilities, ...(io.argv0 === undefined ? {} : { argv0: io.argv0 }), [invocationScope]: io[invocationScope], ...(io.admittedHandles === undefined ? {} : { admittedHandles: io.admittedHandles }), ...(io.processSignals === undefined ? {} : { processSignals: io.processSignals }), ...(io[valueScope] === undefined ? {} : { [valueScope]: io[valueScope] }), ...(io.execution === undefined ? {} : { execution: io.execution }), ...(io.diagnosticLine === undefined ? {} : { diagnosticLine: io.diagnosticLine }), ...(io.diagnosticOffset === undefined ? {} : { diagnosticOffset: io.diagnosticOffset }), ...(io.assignmentDiagnosticContext === undefined ? {} : { assignmentDiagnosticContext: io.assignmentDiagnosticContext }), ...(io.functionCommandLines === undefined ? {} : { functionCommandLines: io.functionCommandLines }), ...(io.diagnosticCommandLines === undefined ? {} : { diagnosticCommandLines: io.diagnosticCommandLines }), ...(io.scriptName === undefined ? {} : { scriptName: io.scriptName }), ...(io.substitutionDiagnosticLine === undefined ? {} : { substitutionDiagnosticLine: io.substitutionDiagnosticLine }), ...(io.substitutionDiagnosticLines === undefined ? {} : { substitutionDiagnosticLines: io.substitutionDiagnosticLines }), ...(io.processSubstitutions === undefined ? {} : { processSubstitutions: io.processSubstitutions }), stdin: descriptor?.input ?? closedSource, ...(stdinIsDefault === undefined ? {} : { stdinIsDefault }), stdout: descriptors.get(1)?.closed ? closedSink : descriptors.get(1)?.output ?? closedSink, stderr: descriptors.get(2)?.closed ? closedSink : descriptors.get(2)?.output ?? closedSink, descriptors, };};
+        capabilities: io.capabilities, ...(io.argv0 === undefined ? {} : { argv0: io.argv0 }), [invocationScope]: io[invocationScope], ...(io.admittedHandles === undefined ? {} : { admittedHandles: io.admittedHandles }), ...(io.processSignals === undefined ? {} : { processSignals: io.processSignals }), ...(io[valueScope] === undefined ? {} : { [valueScope]: io[valueScope] }), ...(io.execution === undefined ? {} : { execution: io.execution }), ...(io.diagnosticLine === undefined ? {} : { diagnosticLine: io.diagnosticLine }), ...(io.diagnosticOffset === undefined ? {} : { diagnosticOffset: io.diagnosticOffset }), ...(io.assignmentDiagnosticContext === undefined ? {} : { assignmentDiagnosticContext: io.assignmentDiagnosticContext }), ...(io.functionCommandLines === undefined ? {} : { functionCommandLines: io.functionCommandLines }), ...(io.diagnosticCommandLines === undefined ? {} : { diagnosticCommandLines: io.diagnosticCommandLines }), ...(io.scriptName === undefined ? {} : { scriptName: io.scriptName }), ...(io.substitutionDiagnosticLine === undefined ? {} : { substitutionDiagnosticLine: io.substitutionDiagnosticLine }), ...(io.substitutionDiagnosticLineForCommand === undefined ? {} : { substitutionDiagnosticLineForCommand: io.substitutionDiagnosticLineForCommand }), ...(io.processSubstitutions === undefined ? {} : { processSubstitutions: io.processSubstitutions }), stdin: descriptor?.input ?? closedSource, ...(stdinIsDefault === undefined ? {} : { stdinIsDefault }), stdout: descriptors.get(1)?.closed ? closedSink : descriptors.get(1)?.output ?? closedSink, stderr: descriptors.get(2)?.closed ? closedSink : descriptors.get(2)?.output ?? closedSink, descriptors, };};
     try { for (const redirect of redirects) {
       variable = typeof redirect.descriptor === "string" ? redirect.descriptor : undefined;
       let number = typeof redirect.descriptor === "number" ? redirect.descriptor : 10;
@@ -11740,19 +11740,20 @@ export class Runtime {
       if (state.profile !== "sh" && !state.inherit_errexit) child.errexit = false;
       child.depth++;
       child.xtraceDepth = (state.xtraceDepth ?? 0) + 1;
-      let substitutionDiagnosticLines: Map<Command, number> | undefined;
-      if (part.script.printedLines?.size) {
-        substitutionDiagnosticLines = new Map<Command, number>();
-        for (const [command, line] of part.script.printedLines) {
-          substitutionDiagnosticLines.set( command, part.sourceLine === undefined ? warningLine + (command.line ?? part.line) - part.line : warningLine + line - 1, );
-        }
-      }
+      const printedLines = part.script.printedLines;
+      // Resolve only commands that execute; skipped branches share the parsed map.
+      const substitutionDiagnosticLineForCommand = printedLines?.size ? (command: Command): number | undefined => {
+        const line = printedLines.get(command);
+        return line === undefined ? undefined : part.sourceLine === undefined
+          ? warningLine + (command.line ?? part.line) - part.line
+          : warningLine + line - 1;
+      } : undefined;
       const reprintedLines = part.sourceLine === undefined ? undefined : functionReprintedLines(part.script);
       const functionCommandLines = reprintedLines && new Map([...reprintedLines].map(([command, line]) => [command, warningLine + line - 1]));
       const references = new PipeDescriptorFrame(io[invocationScope]);
       const lifetime = new DescriptorLifetime();
       const captureIO = isolateIO({
-        ...io, ...(substitutionDiagnosticLines === undefined ? { substitutionDiagnosticLines: undefined } : { substitutionDiagnosticLines }), diagnosticOffset: (io.diagnosticLine ?? part.line) - (part.sourceLine ?? part.line), functionCommandLines, diagnosticCommandLines: undefined, stdout: this.budget.sink(capture, this.signal), }, references);
+        ...io, substitutionDiagnosticLineForCommand, diagnosticOffset: (io.diagnosticLine ?? part.line) - (part.sourceLine ?? part.line), functionCommandLines, diagnosticCommandLines: undefined, stdout: this.budget.sink(capture, this.signal), }, references);
       (captureIO.descriptors as Map<number, Descriptor>).set(1, { output: captureIO.stdout, lifetime });
       try {
         state.substitutionStatus = fileShortcut

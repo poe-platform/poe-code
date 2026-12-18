@@ -289,7 +289,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (args[0] === "--help" || args[0] === "-h") {
           await writeBytes(
             context.stdout,
-            new TextEncoder().encode("Usage: sox [GLOBAL] [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nGLOBAL: --combine concatenate|sequence|mix|mix-power|merge|multiply\n        -m mix, -M merge, -T multiply, --norm[=DB], -G, -D\nINPUT:  -v FACTOR adjusts the next input volume\nFORMAT: -t|--type TYPE -r|--rate RATE -c|--channels CHANNELS\n        -b|--bits BITS -e|--encoding ENCODING -L|-B\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  trim pad delay echo echos norm gain vol rate speed channels remix oops fade reverse swap repeat\n  allpass band bandreject bandpass bass biquad deemph equalizer fir highpass lowpass riaa treble tempo pitch silence vad reverb compand\n  mcompand contrast dcshift flanger earwax overdrive phaser stat stats synth\n  stretch (factor 1 only)\n  bend (no arguments only)\n  loudness (gain 0 only)\nChains: EFFECT ... : EFFECT ... ; : newfile : restart splits output\n"),
+            new TextEncoder().encode("Usage: sox [GLOBAL] [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nGLOBAL: --combine concatenate|sequence|mix|mix-power|merge|multiply\n        -m mix, -M merge, -T multiply, --norm[=DB], -G, -D\nINPUT:  -v FACTOR adjusts the next input volume\nFORMAT: -t|--type TYPE -r|--rate RATE -c|--channels CHANNELS\n        -b|--bits BITS -e|--encoding ENCODING -L|-B\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  trim pad delay echo echos norm gain vol rate speed channels remix oops fade reverse swap repeat\n  allpass band bandreject bandpass bass biquad deemph equalizer fir highpass lowpass riaa treble tempo pitch silence vad reverb compand\n  mcompand contrast dcshift flanger earwax overdrive phaser stat stats synth\n  noiseprof [FILE] (silent audio only)\n  stretch (factor 1 only)\n  bend (no arguments only)\n  loudness (gain 0 only)\nChains: EFFECT ... : EFFECT ... ; : newfile : restart splits output\n"),
             context.signal
           );
           return { exitCode: 0 };
@@ -426,6 +426,18 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           inputOptions,
           { ...processing, signal: context.signal }
         );
+        if (output.name === "-" && result.profiles.some((profile) => profile.name === "-"))
+          throw new Error("stdout already in use by audio output");
+        for (const profile of result.profiles) {
+          context.signal.throwIfAborted();
+          if (profile.name === "-") await writeBytes(context.stdout, profile.bytes, context.signal);
+          else {
+            const path = profile.name.startsWith("/") ? profile.name : context.cwd + "/" + profile.name;
+            await writeFileOutput(context, profile.bytes, (data) =>
+              writeFuseFile(context.fs, path, data, { signal: context.signal })
+            );
+          }
+        }
         for (const [index, bytes] of result.outputs.entries()) {
           context.signal.throwIfAborted();
           if (output.name === "-") await writeBytes(context.stdout, bytes, context.signal);

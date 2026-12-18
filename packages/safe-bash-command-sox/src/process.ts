@@ -1,3 +1,4 @@
+import { noiseProfile } from "./noiseprof.js";
 import { flangerAudio } from "./flanger.js";
 import { echosAudio } from "./echos.js";
 import { readFormat, writeFormat } from "./formats.js";
@@ -52,7 +53,7 @@ export function processAudio(
   },
   inputOptions: FormatOptions[] = [],
   options: ProcessingOptions = {}
-): { outputs: Uint8Array[]; stderr: string } {
+): { outputs: Uint8Array[]; profiles: { name: string; bytes: Uint8Array }[]; stderr: string } {
   const bound = (frames: number, channels: number) => {
     if (
       !Number.isSafeInteger(frames) ||
@@ -81,6 +82,8 @@ export function processAudio(
         ? 1 / Math.sqrt(inputs.length)
         : 1;
   let stderr = "";
+  const profiles: { name: string; bytes: Uint8Array }[] = [];
+  let outputBytes = 0;
   const clip = (pcm: PcmAudio, effect: string) => {
     charge(pcm.channels[0]!.length * pcm.channels.length);
     let clipped = 0;
@@ -238,6 +241,14 @@ export function processAudio(
       } else if (effect === "fir") {
         checkWavOutput(frames() * pcm.channels.length, 0);
         pcm = firAudio(pcm, effectArgs(), bound, charge, options.signal);
+      } else if (effect === "noiseprof") {
+        const values = effectArgs();
+        if (values.length > 1) throw new Error("noiseprof accepts at most one profile filename");
+        if (profiles.length >= (limits.maxFiles ?? 64)) throw new Error("Output file limit exceeded");
+        const bytes = noiseProfile(pcm, bound, charge,
+          (limits.maxOutputBytes ?? 32 * 1024 * 1024) - outputBytes, options.signal);
+        outputBytes += bytes.length;
+        profiles.push({ name: values[0] ?? "-", bytes });
       } else if (effect === "loudness") {
         const values = effectArgs();
         const gain = numeric(values[0] ?? "-10", "loudness gain");
@@ -639,7 +650,7 @@ export function processAudio(
     let parts: PcmAudio[] = [];
     const finish = () => {
       if (!parts.length) return;
-      if (rendered.length >= (limits.maxFiles ?? 64)) throw new Error("Output file limit exceeded");
+      if (rendered.length + profiles.length >= (limits.maxFiles ?? 64)) throw new Error("Output file limit exceeded");
       const frames = parts.reduce((sum, part) => sum + part.channels[0]!.length, 0);
       bound(frames, parts[0]!.channels.length);
       charge(frames * parts[0]!.channels.length);
@@ -674,7 +685,7 @@ export function processAudio(
     }
     finish();
   }
-  if (output.type === "null") return { outputs: [], stderr };
+  if (output.type === "null") return { outputs: [], profiles, stderr };
   if (
     ![8, 16, 24, 32, 64].includes(bits) ||
     (floating && bits !== 32 && bits !== 64) ||
@@ -700,7 +711,6 @@ export function processAudio(
       (output.encoding === "signed-integer" && bits === 8))
   )
     throw new Error("WAV uses unsigned 8-bit and signed 16/24/32-bit PCM");
-  let outputBytes = 0;
   const outputs = rendered.map((pcm) => {
     checkWavOutput(pcm.channels[0]!.length * pcm.channels.length, outputBytes);
     if (options.guard || options.norm !== undefined) {
@@ -732,5 +742,5 @@ export function processAudio(
       throw new Error("Output byte limit exceeded");
     return bytes;
   });
-  return { outputs, stderr };
+  return { outputs, profiles, stderr };
 }

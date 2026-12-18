@@ -65,8 +65,9 @@ describe("declared GFM reader", () => {
     }
     for (const text of ["a | b\nx | y", "a | b\n---", "a | b\n-- | x", "a\n---"]) expect((await read(text))[0]!.t).not.toBe("Table");
     const blocks = await read("a | b\n- | -\nx | y\ncontinued\n\nnext");
-    expect(table(blocks[0]!)[4][0]![3]).toHaveLength(1);
-    expect(blocks.slice(1)).toEqual([para([str("continued")]), para([str("next")])]);
+    expect(table(blocks[0]!)[4][0]![3]).toHaveLength(2);
+    expect(table(blocks[0]!)[4][0]![3][1]![1].map(cell => cell[4])).toEqual([[{t: "Plain", c: [str("continued")]}], []]);
+    expect(blocks.slice(1)).toEqual([para([str("next")])]);
   });
   it("recognizes tables inside containers without admitting lazy multiline cells", async () => {
     const blocks = await read("> a | b\n> - | -\n> x | y\n\n- a | b\n  - | -\n  x | y");

@@ -20,3 +20,18 @@ test("envsubst's bundled plugin emits substitutions before stdin closes", async 
   assert.equal(result.stderr, "");
   assert.equal(Buffer.concat(output).toString(), "hello world! world");
 });
+
+test("envsubst's bundled plugin enforces variable-list output limits without reading stdin", async context => {
+  for (const maxOutputBytes of [1, 2]) {
+    const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(envsubstCommands({ maxOutputBytes }));
+    context.after(() => shell.dispose());
+    let reads = 0;
+    const result = await shell.exec("envsubst --variables '$A'", {
+      stdin: { async *[Symbol.asyncIterator]() { reads++; yield Buffer.from("unread"); } },
+    });
+    assert.equal(reads, 0);
+    assert.equal(result.exitCode, maxOutputBytes === 2 ? 0 : 1);
+    assert.equal(result.stdout, maxOutputBytes === 2 ? "A\n" : "");
+    assert.equal(result.stderr, maxOutputBytes === 2 ? "" : "envsubst: output byte budget exceeded\n");
+  }
+});

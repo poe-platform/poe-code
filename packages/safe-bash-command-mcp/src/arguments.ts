@@ -1,3 +1,4 @@
+import { inputBytes } from "./input-size.js";
 import type { Tool } from "tiny-mcp-client";
 import {
   compileJsonSchema,
@@ -124,7 +125,7 @@ export function compileToolArguments(tool: Tool, options: CompileJsonSchemaOptio
       if (maxBytes !== Infinity && (!Number.isSafeInteger(maxBytes) || maxBytes < 1)) throw new Error("maxInputBytes must be a positive safe integer");
       let bytes = 0;
       for (const arg of args) {
-        bytes += new TextEncoder().encode(arg).byteLength;
+        bytes += inputBytes(arg, maxBytes - bytes);
         if (bytes > maxBytes) throw new Error("MCP argument byte limit exceeded");
       }
       const values = new Map<string, ValueToken[]>();

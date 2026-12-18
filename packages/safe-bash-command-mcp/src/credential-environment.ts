@@ -1,3 +1,4 @@
+import { inputBytes } from "./input-size.js";
 import type { EnvironmentReference } from "./configuration.js";
 import type { ConfigurationBindingOptions } from "./runtime-configuration.js";
 
@@ -14,7 +15,7 @@ export function credentialEnvironmentReader(options: Pick<ConfigurationBindingOp
       if (descriptor !== undefined && (!("value" in descriptor) || (descriptor.value !== undefined && typeof descriptor.value !== "string")))
         throw new Error(`Invalid MCP credential environment value for ${reference.env}`);
       const value = descriptor?.value as string | undefined;
-      credentialBytes += value === undefined ? 0 : new TextEncoder().encode(value).byteLength;
+      credentialBytes += value === undefined ? 0 : inputBytes(value, limit - credentialBytes);
       if (credentialBytes > limit) throw new Error("MCP credential environment byte limit exceeded");
       values.set(reference.env, value === "" ? undefined : value);
     }

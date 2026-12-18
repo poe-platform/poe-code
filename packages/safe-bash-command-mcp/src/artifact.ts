@@ -1,3 +1,4 @@
+import { inputBytes } from "./input-size.js";
 import type { CommandContext } from "safe-bash-contracts";
 import { outputBytes, CommandOutputLimitError } from "./output.js";
 import { snapshotRemoteMcpSchemaOptions } from "./schema-options.js";
@@ -69,7 +70,7 @@ function snapshotRegistry(value: unknown, limit: number): Record<string, unknown
   if (value === undefined) return undefined;
   if (value === null || typeof value !== "object" || Array.isArray(value) || !isJsonValue(value, { maxNodes: limit, maxDepth: Infinity }))
     throw new Error("MCP schema registry must contain only bounded JSON documents");
-  if (new TextEncoder().encode(JSON.stringify(value)).byteLength > limit) throw new Error("MCP artifact byte limit exceeded");
+  if (inputBytes(JSON.stringify(value), limit) > limit) throw new Error("MCP artifact byte limit exceeded");
   const registry = JSON.parse(canonicalJson(value)) as Record<string, unknown>;
   compileJsonSchema(true, { registry });
   return registry;
@@ -177,10 +178,10 @@ export async function parseRemoteMcpArtifact(value: unknown, options: ArtifactOp
   options = { maxArtifactBytes: options.maxArtifactBytes, maxConfigurationBytes: options.maxConfigurationBytes, maxTools: options.maxTools };
   const limit = artifactLimit(options);
   if (typeof value === "string") {
-    if (new TextEncoder().encode(value).byteLength > limit) throw new Error("MCP artifact byte limit exceeded");
+    if (inputBytes(value, limit) > limit) throw new Error("MCP artifact byte limit exceeded");
     value = parseArgumentJson(value);
   }
-  if (!isJsonValue(value, { maxNodes: limit, maxDepth: Infinity }) || new TextEncoder().encode(JSON.stringify(value)).byteLength > limit)
+  if (!isJsonValue(value, { maxNodes: limit, maxDepth: Infinity }) || inputBytes(JSON.stringify(value), limit) > limit)
     throw new Error("MCP artifact byte limit or JSON data limit exceeded");
   const validation = artifactValidator.validate(value);
   if (!validation.ok) throw new Error(`Invalid MCP artifact: ${formatIssues(validation.issues)}`);

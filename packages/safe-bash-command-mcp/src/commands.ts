@@ -1,3 +1,4 @@
+import { inputBytes } from "./input-size.js";
 import { emit, CommandOutputLimitError, type CommandOutput } from "./output.js";
 export { emit } from "./output.js";
 import { snapshotRemoteMcpSchemaOptions } from "./schema-options.js";
@@ -189,6 +190,9 @@ export function argumentText(context: CommandContext, maxBytes: number): string[
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let bytes = 0;
   return carrier.args.map((_arg, index) => {
+    const source = carrier.values[index]!;
+    if (typeof source === "string" && inputBytes(source, maxBytes - bytes) > maxBytes - bytes)
+      throw new Error("MCP argument byte limit exceeded");
     const value = carrier.bytes(index)!;
     bytes += value.byteLength;
     if (bytes > maxBytes) throw new Error("MCP argument byte limit exceeded");
@@ -332,8 +336,11 @@ export async function createRemoteMcpCommands(
             policy = execution.policy;
             inputLimit = Math.min(maxInputBytes, policy.maxInputBytes ?? maxInputBytes);
             outputLimit = Math.min(maxOutputBytes, policy.maxOutputBytes ?? maxOutputBytes);
-            if (args.reduce((bytes, arg) => bytes + new TextEncoder().encode(arg).byteLength, 0) > inputLimit)
-              throw new Error("MCP argument byte limit exceeded");
+            let argumentBytes = 0;
+            for (const arg of args) {
+              argumentBytes += inputBytes(arg, inputLimit - argumentBytes);
+              if (argumentBytes > inputLimit) throw new Error("MCP argument byte limit exceeded");
+            }
             if (execution.index === args.length || args[execution.index] === "--help") {
               help = summary;
             } else {

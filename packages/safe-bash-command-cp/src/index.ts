@@ -145,7 +145,21 @@ async function copy(
   }
   if (flags.has("n") && sourceStat.type !== "directory" && await maybeStat(context, target, false)) return 0;
   if (targetEntry && comparison === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy requires authoritative distinctness" });
-  if (settings.update === "older" && sourceStat.type !== "directory" && targetStat && targetStat.type !== "directory"
+  const links = preserve.has("links") && sourceStat.type !== "directory" ? copiedLinks : undefined;
+  const identity = sourceEntry.ino;
+  let previous = links?.get(identity);
+  if (links && !previous && sourceStat.nlink !== 1n) {
+    // Different names in an overlay can have distinct view tokens for the same backing inode.
+    for (const candidate of links.values()) {
+      context.checkBudget?.();
+      if (candidate.source.attr.nlink !== 1n && await compareCopyIdentity(context.fs, candidate.source, sourceEntry, { signal: context.signal }) === "same") {
+        previous = candidate;
+        break;
+      }
+    }
+  }
+  // Preserving a previously copied hard link takes precedence over timestamps.
+  if (!previous && settings.update === "older" && sourceStat.type !== "directory" && targetStat && targetStat.type !== "directory"
     && sourceStat.mtimeNs !== undefined && targetStat.mtimeNs !== undefined && sourceStat.mtimeNs <= targetStat.mtimeNs) return 0;
   if (!preflight && !sameFileBackup && !preserveLink && targetStat && await compareObservedEntries(context.fs, source, context.fs, target, { followFinal: !backup && !removeDestination && !linkMode, signal: context.signal }) === "same") {
     throw sameFile();
@@ -173,19 +187,6 @@ async function copy(
   const previousSource = settings.copiedTargets.get(physicalTarget);
   if (previousSource && backup?.mode !== "numbered" && await compareCopyIdentity(context.fs, previousSource, sourceEntry, { signal: context.signal }) !== "same") {
     throw new PublicDiagnostic(`will not overwrite just-created '${displayTarget}' with '${displaySource}'`);
-  }
-  const links = preserve.has("links") && sourceStat.type !== "directory" ? copiedLinks : undefined;
-  const identity = sourceEntry.ino;
-  let previous = links?.get(identity);
-  if (links && !previous && sourceStat.nlink !== 1n) {
-    // Different names in an overlay can have distinct view tokens for the same backing inode.
-    for (const candidate of links.values()) {
-      context.checkBudget?.();
-      if (candidate.source.attr.nlink !== 1n && await compareCopyIdentity(context.fs, candidate.source, sourceEntry, { signal: context.signal }) === "same") {
-        previous = candidate;
-        break;
-      }
-    }
   }
   let displacement: Awaited<ReturnType<typeof prepareCopyBackup>> | undefined;
   const prepareBackup = async (operation: "backup" | "backup-link" | "backup-symlink") => {

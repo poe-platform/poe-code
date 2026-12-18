@@ -33,12 +33,12 @@
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18"
   },
   "devDependencies": {
-    "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.66",
+    "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.67",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.75",
     "safe-bash-command-neato": "npm:@poe-platform/safe-bash-command-neato@0.0.31",
-    "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.55",
+    "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.56",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.21",
     "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.12"
   },

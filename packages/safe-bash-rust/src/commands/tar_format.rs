@@ -1,5 +1,7 @@
 use super::TarEntry;
 use std::fmt::Write;
+#[path = "tar_sparse.rs"]
+mod sparse;
 
 const MAX_TIMESTAMP_NS: i128 = 8_640_000_000_000_000_000_000;
 
@@ -231,7 +233,11 @@ fn text(bytes: &[u8]) -> Result<&str, &'static str> {
 fn read_pax<'a>(
     mut data: &'a [u8],
     fields: &mut std::collections::BTreeMap<&'a str, &'a str>,
+    sparse_map: &mut Vec<&'a str>,
 ) -> Result<(), String> {
+    if data.len() > 65536 {
+        return Err("PAX header byte limit exceeded".into());
+    }
     while !data.is_empty() {
         let space = data
             .iter()
@@ -268,7 +274,7 @@ fn read_pax<'a>(
                 | "SCHILY.nlink"
                 | "SUN.holesdata"
                 | "LIBARCHIVE.symlinktype"
-        ) || key.starts_with("GNU.sparse.")
+        ) || key.starts_with("GNU.sparse.") && !sparse::KEYS.contains(&key)
             || key.starts_with("GNU.volume.")
         {
             return Err(format!("unsupported PAX keyword: {key}"));
@@ -288,7 +294,8 @@ fn read_pax<'a>(
                 | "comment"
                 | "charset"
                 | "hdrcharset"
-        ) {
+        ) && !sparse::KEYS.contains(&key)
+        {
             continue;
         }
         let value = text(&record[eq + 1..])?;
@@ -297,6 +304,17 @@ fn read_pax<'a>(
         }
         if key == "hdrcharset" && !matches!(value, "" | "ISO-IR 10646 2000 UTF-8") {
             return Err("unsupported PAX header charset".into());
+        }
+        if matches!(key, "GNU.sparse.offset" | "GNU.sparse.numbytes") {
+            let expected = if sparse_map.len().is_multiple_of(2) {
+                "GNU.sparse.offset"
+            } else {
+                "GNU.sparse.numbytes"
+            };
+            if key != expected || sparse_map.len() >= 16384 {
+                return Err("invalid GNU sparse map order or size".into());
+            }
+            sparse_map.push(value);
         }
         fields.insert(key, value);
     }
@@ -334,6 +352,7 @@ pub(super) struct Member<'a> {
     pub atime_ns: Option<i128>,
     pub size: u64,
     pub content: &'a [u8],
+    pub sparse: Option<sparse::Sparse>,
 }
 
 pub(super) fn read_members(
@@ -345,6 +364,7 @@ pub(super) fn read_members(
     let (mut start, mut pos) = (0, 0);
     let mut fields = std::collections::BTreeMap::new();
     let mut global = std::collections::BTreeMap::new();
+    let mut sparse_map = Vec::new();
     let (mut long_name, mut long_link) = (None, None);
     loop {
         if ignore_zeros && pos == data.len() && pos != 0 {
@@ -416,12 +436,15 @@ pub(super) fn read_members(
             }
             pos += padding;
             if kind == b'g' {
-                read_pax(body, &mut global)?;
+                read_pax(body, &mut global, &mut Vec::new())?;
+                if global.keys().any(|key| key.starts_with("GNU.sparse.")) {
+                    return Err("global GNU sparse metadata is unsupported".into());
+                }
                 if start == pos - size - padding - 512 {
                     start = pos;
                 }
             } else if kind == b'x' {
-                read_pax(body, &mut fields)?;
+                read_pax(body, &mut fields, &mut sparse_map)?;
             } else {
                 let name = text(
                     body.strip_suffix(&[0])
@@ -458,7 +481,12 @@ pub(super) fn read_members(
         let string =
             |range: std::ops::Range<usize>| text(block[range].split(|&b| b == 0).next().unwrap());
         let prefixed;
-        let name = if let Some(s) = fields.get("path").copied().or(long_name.take()) {
+        let name = if let Some(s) = fields
+            .get("GNU.sparse.name")
+            .or(fields.get("path"))
+            .copied()
+            .or(long_name.take())
+        {
             s
         } else {
             let raw = string(0..100)?;
@@ -487,7 +515,7 @@ pub(super) fn read_members(
                 None => Ok(Some(number(&block[range], signed)? as f64)),
             }
         };
-        let size = numeric("size", 124..136, false)?.ok_or("missing effective size")? as u64;
+        let mut size = numeric("size", 124..136, false)?.ok_or("missing effective size")? as u64;
         let uid = numeric("uid", 108..116, false)?.map(|n| n as u64);
         let gid = numeric("gid", 116..124, false)?.map(|n| n as u64);
         let mtime_ns = match fields.get("mtime") {
@@ -499,6 +527,10 @@ pub(super) fn read_members(
             return Err("archive timestamp is outside the supported range".into());
         }
         if kind == 0 {
+            kind = b'0';
+        }
+        let sparse = sparse::read(block, &fields, &sparse_map, data, &mut pos, &mut size)?;
+        if sparse.is_some() {
             kind = b'0';
         }
         if kind == b'0' && name.ends_with('/') {
@@ -526,8 +558,9 @@ pub(super) fn read_members(
                 gid,
                 mtime_ns,
                 atime_ns: fields.get("atime").map_or(mtime_ns, |s| parse_time(s)),
-                size,
+                size: sparse.as_ref().map_or(size, |s| s.size),
                 content: &data[pos..pos + size.min(available) as usize],
+                sparse,
             },
             (padded <= available).then(|| &data[start..end]),
         )?;
@@ -537,6 +570,7 @@ pub(super) fn read_members(
         pos = end;
         start = pos;
         fields.clear();
+        sparse_map.clear();
     }
     if start != pos {
         return Err("orphan extended header at end of archive".into());
@@ -547,6 +581,173 @@ pub(super) fn read_members(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn pax_archive(fields: &[(&str, &str)]) -> Vec<u8> {
+        let mut records = String::new();
+        for &(key, value) in fields {
+            record(&mut records, key, value);
+        }
+        let mut archive =
+            header(("PaxHeader", ""), "", b'x', 0o644, [0, 0], 0, records.len()).to_vec();
+        archive.extend_from_slice(records.as_bytes());
+        archive.resize(archive.len().next_multiple_of(512), 0);
+        archive.extend_from_slice(&header(("stored", ""), "", b'0', 0o644, [0, 0], 0, 3));
+        archive.extend_from_slice(b"ABC");
+        archive.resize(archive.len().next_multiple_of(512), 0);
+        archive.resize(archive.len() + 1024, 0);
+        archive
+    }
+
+    #[test]
+    fn sparse_pax_member_is_read_and_copied_without_rewriting() {
+        let archive = pax_archive(&[
+            ("GNU.sparse.size", "12"),
+            ("GNU.sparse.numblocks", "2"),
+            ("GNU.sparse.map", "2,2,8,1"),
+            ("GNU.sparse.name", "sparse"),
+        ]);
+        let mut names = Vec::new();
+        read_members(&archive, false, false, |entry, _| {
+            names.push(entry.name.to_owned());
+            assert_eq!(entry.size, 12);
+            assert_eq!(entry.content, b"ABC");
+            assert_eq!(entry.sparse.unwrap().blocks, [(2, 2), (8, 1)]);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(names, ["sparse"]);
+        let mut copied = Vec::new();
+        copy_members(&archive, false, &mut copied, |_, _| true).unwrap();
+        assert_eq!(copied, archive[..archive.len() - 1024]);
+    }
+
+    #[test]
+    fn invalid_sparse_maps_fail_before_visiting_the_member() {
+        for (key, value, error) in [
+            ("GNU.sparse.map", "2,2,3,1", "invalid GNU sparse extent"),
+            ("GNU.sparse.map", "2,2,12,1", "invalid GNU sparse extent"),
+            (
+                "GNU.sparse.map",
+                "2,1,8,1",
+                "GNU sparse payload size mismatch",
+            ),
+            ("GNU.sparse.map", "-1,2,8,1", "invalid GNU sparse number"),
+            ("GNU.sparse.map", "2,2,8", "invalid GNU sparse map"),
+            (
+                "GNU.sparse.numblocks",
+                "3",
+                "GNU sparse block count mismatch",
+            ),
+            (
+                "GNU.sparse.size",
+                "9007199254740992",
+                "invalid GNU sparse number",
+            ),
+            ("GNU.sparse.major", "2", "unsupported GNU sparse version"),
+        ] {
+            let archive = pax_archive(&[
+                ("GNU.sparse.size", "12"),
+                ("GNU.sparse.numblocks", "2"),
+                ("GNU.sparse.map", "2,2,8,1"),
+                (key, value),
+            ]);
+            assert_eq!(
+                read_members(&archive, false, false, |_, _| panic!(
+                    "invalid member visited"
+                ))
+                .unwrap_err(),
+                error
+            );
+        }
+        let archive = pax_archive(&[("GNU.sparse.size", "12")]);
+        assert_eq!(
+            read_members(&archive, false, false, |_, _| panic!(
+                "incomplete map visited"
+            ))
+            .unwrap_err(),
+            "missing GNU sparse block count"
+        );
+    }
+
+    #[test]
+    fn repeated_sparse_offsets_keep_their_order_and_truncation_is_atomic() {
+        let mut archive = pax_archive(&[
+            ("GNU.sparse.size", "12"),
+            ("GNU.sparse.numblocks", "2"),
+            ("GNU.sparse.offset", "2"),
+            ("GNU.sparse.numbytes", "2"),
+            ("GNU.sparse.offset", "8"),
+            ("GNU.sparse.numbytes", "1"),
+        ]);
+        read_members(&archive, false, false, |entry, _| {
+            assert_eq!(entry.sparse.unwrap().blocks, [(2, 2), (8, 1)]);
+            Ok(())
+        })
+        .unwrap();
+        archive.truncate(1538);
+        assert_eq!(
+            read_members(&archive, false, false, |_, _| panic!(
+                "truncated member visited"
+            ))
+            .unwrap_err(),
+            "truncated GNU sparse payload"
+        );
+        let archive = pax_archive(&[
+            ("GNU.sparse.size", "12"),
+            ("GNU.sparse.numblocks", "1"),
+            ("GNU.sparse.numbytes", "3"),
+            ("GNU.sparse.offset", "2"),
+        ]);
+        assert!(
+            read_members(&archive, false, false, |_, _| panic!("invalid map visited"))
+                .unwrap_err()
+                .contains("map order")
+        );
+    }
+
+    #[test]
+    fn unsupported_metadata_and_ambiguous_mutations_remain_rejected() {
+        for key in [
+            "GNU.volume.size",
+            "GNU.sparse.future",
+            "SCHILY.realsize",
+            "SCHILY.filetype",
+            "SCHILY.offset",
+            "SCHILY.dev",
+            "SCHILY.ino",
+            "SCHILY.nlink",
+            "SUN.holesdata",
+            "LIBARCHIVE.symlinktype",
+        ] {
+            let archive = pax_archive(&[(key, "1")]);
+            assert_eq!(
+                read_members(&archive, false, false, |_, _| panic!(
+                    "unsupported member visited"
+                ))
+                .unwrap_err(),
+                format!("unsupported PAX keyword: {key}")
+            );
+        }
+        let mut archive = pax_archive(&[("alien", "ignored")]);
+        let original = archive.clone();
+        archive.extend_from_slice(&original);
+        let mut copied = Vec::new();
+        assert!(
+            copy_members(&archive, false, &mut copied, |_, _| true)
+                .unwrap_err()
+                .contains("nonzero trailing")
+        );
+        copied.clear();
+        copy_members(&archive, true, &mut copied, |_, _| true).unwrap();
+        assert_eq!(copied.len(), (original.len() - 1024) * 2);
+        let mut tail = original;
+        tail.push(1);
+        assert!(
+            copy_members(&tail, false, &mut Vec::new(), |_, _| true)
+                .unwrap_err()
+                .contains("nonzero trailing")
+        );
+    }
 
     #[test]
     fn decimal_timestamps_keep_nanoseconds_and_supported_bounds() {

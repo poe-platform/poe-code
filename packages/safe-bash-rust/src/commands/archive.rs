@@ -5096,6 +5096,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
         .as_deref()
         .and_then(|p| operand_stat(fs, budget, p, true).map(|st| st.metadata).ok())
         .and_then(|s| s.identity);
+    let mut sparse_bytes = 0usize;
     let read = tar_format::read_members(data, ignore_zeros, false, |entry, raw| {
         let (sel, entry_root) = match_tar_operands(
             entry.name,
@@ -5122,6 +5123,29 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
         if !sel || tar_matches_exclude(entry.name, &excludes) {
             return Ok(());
         }
+        let sparse_memory = budget.alloc_guard.scope();
+        let mut expanded = Vec::new();
+        if !list && let Some(sparse) = &entry.sparse {
+            let size = usize::try_from(sparse.size).map_err(|_| "GNU sparse expansion byte limit exceeded")?;
+            sparse_bytes = sparse_bytes.checked_add(size).ok_or("GNU sparse expansion byte limit exceeded")?;
+            if sparse_bytes > budget.limits.max_expansion_bytes {
+                return Err("GNU sparse expansion byte limit exceeded".into());
+            }
+            sparse_memory.reserve(size)?;
+            expanded.try_reserve_exact(size).map_err(|_| "insufficient memory for GNU sparse file")?;
+            expanded.resize(size, 0);
+            let mut offset = 0;
+            for &(start, length) in &sparse.blocks {
+                budget.check_cancelled()?;
+                let (start, length) = (start as usize, length as usize);
+                expanded[start..start + length].copy_from_slice(&entry.content[offset..offset + length]);
+                offset += length;
+            }
+        }
+        let entry = tar_format::Member {
+            content: if !list && entry.sparse.is_some() { &expanded } else { entry.content },
+            ..entry
+        };
         if diff_mode {
             use crate::vfs::VfsEntryKind::{Directory, File, Symlink};
             if entry.name.split('/').any(|part| part == "..") {

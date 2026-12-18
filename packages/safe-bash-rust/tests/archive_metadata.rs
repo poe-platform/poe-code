@@ -222,7 +222,7 @@ fn tar_ignores_unknown_pax_metadata_but_rejects_unsupported_member_semantics() {
     let seed = run_fuse_future(read_fuse_file(&fs.fuse(), b"/seed", &Default::default())).unwrap();
     for (value, error) in [
         ("alien=x\n", None),
-        ("GNU.sparse.size=1\n", Some("GNU.sparse.size")),
+        ("GNU.sparse.future=1\n", Some("GNU.sparse.future")),
         ("SCHILY.realsize=1\n", Some("SCHILY.realsize")),
     ] {
         // Derive PAX framing from the key/value rather than assuming digit count.

@@ -11012,8 +11012,19 @@ export class Runtime {
   private fastValueWords(_words: readonly Word[], _state: State, _io: IO, _declaration = false, _indexedDeclaration = false, _overrideDiagnosticLine?: number): ShellValue[] | undefined { return undefined; }
   private async valueWords(words: readonly Word[], state: State, io: IO, declaration = false, indexedDeclaration = false, compounds?: Map<number, ArrayAssignment>, argumentOffset = 1): Promise<ShellValue[]> {
     const fields: ShellValue[] = [];
+    let directories: GlobDirectoryCache | undefined;
+    const discardDirectories = (): void => {
+      if (!directories) return;
+      for (const entries of directories.entries.values()) entries[Symbol.dispose]();
+      directories.scope.close();
+      directories = undefined;
+    };
+    try {
     for (const word of words) {
       const assignment = indexedDeclaration ? getArrayAssignment(word) : undefined;
+      const literal = !assignment && word.parts.every(part => part.kind === "text");
+      // Substitutions and assignments can change the filesystem before the next glob.
+      if (!literal) discardDirectories();
       if (assignment) {
         if (compounds) compounds.set(fields.length - argumentOffset, assignment);
         else {
@@ -11053,13 +11064,17 @@ export class Runtime {
             continue;
           }
         }
-        const values = await this.valueWord(word, state, io, split, false, false, false, undefined, false, true, assignmentStart, true);
+        if (literal && split && !state.noglob) directories ??= {
+          entries: new Map(), remainingBytes: Math.min(64 * 1024, this.budget.limits.maxExpansionBytes), scope: this.budget.values.scope(),
+        };
+        const values = await this.valueWord(word, state, io, split, false, false, false, undefined, false, true, assignmentStart, true, directories);
         if (values.length > this.budget.limits.maxExpansionFields - fields.length) this.budget.fail("maxExpansionFields");
         for (const value of values) fields.push(value);
       }
       if (fields.length > this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
     }
     return fields;
+    } finally { discardDirectories(); }
   }
   async part(part: Exclude<WordPart, { kind: "text" }>, state: State, io: IO, hereString = false): Promise<string> {
     return shellValueText(await this.valuePart(part, state, io, hereString));
@@ -12289,11 +12304,11 @@ export class Runtime {
       const fields: ShellValue[] = [];
       let bytes = 0;
       // Only literal alternatives can share listings: substitutions may mutate the filesystem.
-      const directories: GlobDirectoryCache | undefined = split && word.parts.every(part => part.kind === "text")
+      const ownDirectories: GlobDirectoryCache | undefined = !directories && split && word.parts.every(part => part.kind === "text")
         ? { entries: new Map(), remainingBytes: Math.min(64 * 1024, this.budget.limits.maxExpansionBytes), scope: this.budget.values.scope() } : undefined;
       try {
       for await (const expanded of expandBraces(word, this.budget, this.signal)) {
-        const values = await this.valueWord(expanded, state, io, split, pattern, hereString, conditionalPattern, regexAppend, hereDocument, false, assignmentStart, false, directories);
+        const values = await this.valueWord(expanded, state, io, split, pattern, hereString, conditionalPattern, regexAppend, hereDocument, false, assignmentStart, false, directories ?? ownDirectories);
         if (values.length > this.budget.limits.maxExpansionFields - fields.length) this.budget.fail("maxExpansionFields");
         for (const value of values) {
           const size = shellValueByteLength(value);
@@ -12305,9 +12320,9 @@ export class Runtime {
       }
       return fields;
       } finally {
-        if (directories) {
-          for (const entries of directories.entries.values()) entries[Symbol.dispose]();
-          directories.scope.close();
+        if (ownDirectories) {
+          for (const entries of ownDirectories.entries.values()) entries[Symbol.dispose]();
+          ownDirectories.scope.close();
         }
       }
     }

@@ -340,6 +340,7 @@ export class ValueScope implements ValueAllocation {
 
 export class ValueStore {
   declare readonly arena: ValueArena;
+  declare lengths: Map<string, { bytes: number; count: number; release(): void }> | undefined;
   declare private _values: Map<string, HeldValue> | undefined;
   declare _strings: Map<string, string> | undefined;
   declare _k0: string | undefined;
@@ -354,6 +355,7 @@ export class ValueStore {
 
   constructor(arena: ValueArena) {
     this.arena = arena;
+    this.lengths = undefined;
     this._values = undefined;
     this._strings = undefined;
     this._k0 = undefined;
@@ -432,6 +434,8 @@ export class ValueStore {
       }
       throw error;
     }
+    this.lengths?.get(name)?.release();
+    this.lengths?.delete(name);
     if (held) {
       held.release();
       this._values!.delete(name);
@@ -506,6 +510,10 @@ export class ValueStore {
 
   invalidate(name?: string): void {
     if (name === undefined) {
+      if (this.lengths) {
+        for (const length of this.lengths.values()) length.release();
+        this.lengths.clear();
+      }
       this._k0 = undefined;
       this._v0 = undefined;
       this._k1 = undefined;
@@ -533,6 +541,8 @@ export class ValueStore {
         }
       }
     } else {
+      this.lengths?.get(name)?.release();
+      this.lengths?.delete(name);
       if (this._values) {
         this._values.get(name)?.release();
         this._values.delete(name);
@@ -682,6 +692,7 @@ export class ValueStore {
     if (this._closed) return;
     this._closed = true;
     if (this.arena["_closed"]) {
+      this.lengths = undefined;
       if (this._values && this._values.size > 0) {
         for (const value of this._values.values()) value.release();
       }

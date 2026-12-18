@@ -4681,9 +4681,10 @@ const syncExtraRuntimeMethods = {
           if (part.operator !== undefined || this.budget.limits.maxExpansionBytes !== Infinity || ValueScope.prototype.reserve !== defaultValueScopeReserve || String.prototype.codePointAt !== defaultStringCodePointAt) return undefined;
           const raw = rawVars[part.name];
           this.requireParameter(raw, part.name, state, io, part.line ?? overrideDiagnosticLine);
-          const val = raw === undefined ? "" : (this._syncArithRawWriteOnly && this._syncArithTouched?.has(part.name) ? raw : (monitor?.values.get(part.name, raw) ?? raw));
-          if (typeof val !== "string") return undefined;
-          out += String(this.syncStringLength(val, byteLocale(rawVars)));
+          if (this._syncArithRawWriteOnly && this._syncArithTouched?.has(part.name)) return undefined;
+          const measured = monitor?.values.lengths?.get(part.name);
+          if (!measured) return undefined;
+          out += String(byteLocale(rawVars) ? measured.bytes : measured.count);
           continue;
         }
         if (part.operator !== undefined) {

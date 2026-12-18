@@ -11719,12 +11719,14 @@ export class Runtime {
       : /^\d+$/u.test(part.name) ? state.positional[(state.positionalOffset ?? 0) + Number(part.name) - 1]
       : part.name === "LINENO" ? (state.extensions ? String(io.diagnosticLine ?? part.line ?? 1) : state.variables.LINENO ?? String(io.diagnosticLine ?? part.line ?? 1)) : this.variable(state, part.name);
     let retained: ShellValue | undefined = part.specialParameter ? specialValue : value;
+    let lengthName: string | undefined;
     if (value !== undefined && !namerefName) {
       if (/^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(part.name)) {
         const name = this.referenceName(state, part.name);
         const binding = arrayStore(state)?.get(name);
         const index = binding?.associative ? binding.keys.get("30")?.index ?? -1 : 0;
         retained = dynamicVariableNames.has(name) || name === "LINENO" ? value : binding?.getValue(index) ?? stateMonitor(state)?.values.get(name, value) ?? value;
+        if (part.length && !part.operator && !part.specialParameter && !binding && !dynamicVariableNames.has(name) && name !== "LINENO") lengthName = name;
       } else if (/^0+$/u.test(part.name)) retained = stateMonitor(state)?.positionals.get(zeroPositionKey, value) ?? value;
       else if (/^[0-9]+$/u.test(part.name)) retained = stateMonitor(state)?.positionals.get(String((state.positionalOffset ?? 0) + Number(part.name) - 1), value) ?? value;
       else if (part.name === "@" || part.name === "*") {
@@ -11768,26 +11770,39 @@ export class Runtime {
         value = alternate;
       } else if (operator === "+") { value = ""; retained = ""; }
     } else this.requireParameter(value, part.nounsetName ?? part.name, state, io, part.line);
-    return part.length ? this.valueLength(retained ?? "", state, io) : retained ?? "";
+    return part.length ? this.valueLength(retained ?? "", state, io, lengthName) : retained ?? "";
   }
-  private async valueLength(value: ShellValue, state: State, io: IO): Promise<string> {
+  private async valueLength(value: ShellValue, state: State, io: IO, name?: string): Promise<string> {
+    this.signal.throwIfAborted();
     const limit = this.budget.limits.maxExpansionBytes;
+    const store = name === undefined ? undefined : stateMonitor(state)?.values;
+    const cached = store?.lengths?.get(name!);
+    if (cached) {
+      if (cached.bytes > limit) this.budget.fail("maxExpansionBytes");
+      return String(byteLocale(state.variables) ? cached.bytes : cached.count);
+    }
     const work = { remaining: Math.min(Number.MAX_SAFE_INTEGER, limit * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
+    let measured: { bytes: number; count: number };
     if (typeof value === "string") {
-      const scanned = await scanString(value, work);
-      if (scanned.bytes > limit) this.budget.fail("maxExpansionBytes");
-      return String(byteLocale(state.variables) ? scanned.bytes : scanned.count);
+      measured = await scanString(value, work);
+      if (measured.bytes > limit) this.budget.fail("maxExpansionBytes");
+    } else {
+      if (shellValueByteLength(value) > limit) this.budget.fail("maxExpansionBytes");
+      const bytes = shellValueBytes(value, io[valueScope]);
+      if (byteLocale(state.variables)) return String(bytes.length);
+      let count = 0;
+      for (let offset = 0; offset < bytes.length; offset += shellCharacterWidth(bytes, offset, false)) {
+        count++;
+        const pending = stringCheckpoint(work);
+        if (pending) await pending;
+      }
+      measured = { bytes: bytes.length, count };
     }
-    if (shellValueByteLength(value) > limit) this.budget.fail("maxExpansionBytes");
-    const bytes = shellValueBytes(value, io[valueScope]);
-    if (byteLocale(state.variables)) return String(bytes.length);
-    let length = 0;
-    for (let offset = 0; offset < bytes.length; offset += shellCharacterWidth(bytes, offset, false)) {
-      length++;
-      const pending = stringCheckpoint(work);
-      if (pending) await pending;
+    if (store) {
+      const reservation = store.scope.reserve(64, 1);
+      (store.lengths ??= new Map()).set(name!, { bytes: measured.bytes, count: measured.count, release: reservation.release });
     }
-    return String(length);
+    return String(byteLocale(state.variables) ? measured.bytes : measured.count);
   }
   ifs(state: State): string | undefined {
     // Bash retains array elements but uses no separators while IFS is an array.

@@ -18,6 +18,19 @@ async function run(source: string, libraries: readonly NodeLibrary[]) {
   } finally {await fs.destroy();}
 }
 
+test('ReactDOM Node streams render Unicode and escaped content through standard output', async () => {
+  const result=await run(`
+    import React from 'react';import {renderToPipeableStream} from 'react-dom/server';
+    const stream=renderToPipeableStream(React.createElement('h1',null,'café & <tag> 😀'),{
+      onShellReady(){stream.pipe(process.stdout);},
+      onError(error){throw error;},
+    });
+  `,[reactDom]);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stderr,'');
+  assert.equal(result.stdout.toString(),'<h1>café &amp; &lt;tag&gt; 😀</h1>');
+});
+
 test('ReactDOM Web Streams render Unicode and escaped content through standard output', async () => {
   const result=await run(`
     import React from 'react';import {renderToReadableStream} from 'react-dom/server';
@@ -118,4 +131,80 @@ test('JSZip propagates a streamed member failure to its output pipeline', async 
   `,[jszip]);
   assert.equal(result.exitCode,1);
   assert.match(result.stderr,/member source failed/);
+});
+
+test('React Node streaming respects a slow writable and sends Suspense fallback first', async () => {
+  const result=await run(`
+    import React from 'react';import {renderToPipeableStream} from 'react-dom/server';
+    import {Writable} from 'node:stream';import {finished} from 'node:stream/promises';
+    let resolve;const deferred=new Promise(done=>{resolve=done;});let first=true,allReady=false;
+    function Content(){return React.createElement('strong',null,React.use(deferred));}
+    const destination=new Writable({highWaterMark:1,write(chunk,encoding,callback){
+      if(first){
+        first=false;
+        if(!chunk.toString().includes('<i>loading</i>')||allReady)throw new Error('fallback not streamed first');
+        resolve('resolved café 😀');
+      }
+      process.stdout.write(chunk);setImmediate(callback);
+    }});
+    const rendering=renderToPipeableStream(React.createElement('div',null,React.createElement(React.Suspense,
+      {fallback:React.createElement('i',null,'loading')},React.createElement(Content))),{
+      onAllReady(){allReady=true;},onError(error){throw error;},
+    });
+    if(rendering.pipe(destination)!==destination)throw new Error('pipe return value');
+    await finished(destination);
+    if(!allReady)throw new Error('completion callback missing');
+    try{rendering.pipe(destination);throw new Error('second pipe accepted');}
+    catch(error){if(!error.message.includes('one writable stream'))throw error;}
+  `,[reactDom]);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stderr,'');
+  const html=result.stdout.toString();
+  assert.match(html,/<i>loading<\/i>/);
+  assert.match(html,/<strong>resolved café 😀<\/strong>/);
+  assert.ok(html.indexOf('loading')<html.indexOf('resolved'));
+});
+
+test('React Node shell failures preserve the reason and destroy an early pipe destination', async () => {
+  const result=await run(`
+    import React from 'react';import {renderToPipeableStream} from 'react-dom/server';
+    import {PassThrough} from 'node:stream';import {finished} from 'node:stream/promises';
+    const reason=new Error('component failed'),events=[];
+    function Broken(){throw reason;}
+    const destination=new PassThrough();
+    const rendering=renderToPipeableStream(React.createElement(Broken),{
+      onError(error){if(error!==reason)throw error;events.push('error');},
+      onShellError(error){if(error!==reason)throw error;events.push('shell-error');},
+      onShellReady(){throw new Error('shell unexpectedly ready');},
+    });
+    rendering.pipe(destination);
+    try{await finished(destination);throw new Error('render succeeded');}
+    catch(error){if(error!==reason)throw error;}
+    if(!destination.destroyed)throw new Error('destination still open');
+    console.log(events.join(','));
+  `,[reactDom]);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stderr,'');
+  assert.equal(result.stdout.toString(),'error,shell-error\n');
+});
+
+test('React Node abort finishes the Suspense fallback with the original reason', async () => {
+  const result=await run(`
+    import React from 'react';import {renderToPipeableStream} from 'react-dom/server';
+    import {PassThrough} from 'node:stream';
+    const pending=new Promise(()=>{}),reason=new Error('stop suspended render');let observed,allReady=false;
+    function Pending(){return React.use(pending);}
+    const destination=new PassThrough();
+    const rendering=renderToPipeableStream(React.createElement('div',null,React.createElement(React.Suspense,
+      {fallback:React.createElement('i',null,'fallback')},React.createElement(Pending))),{
+      onShellReady(){rendering.pipe(destination);rendering.abort(reason);},
+      onAllReady(){allReady=true;},onError(error){observed=error;return 'cancelled-render';},
+    });
+    for await(const bytes of destination)process.stdout.write(bytes);
+    if(observed!==reason||!allReady)throw new Error('lost abort reason or completion');
+  `,[reactDom]);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stderr,'');
+  assert.match(result.stdout.toString(),/<i>fallback<\/i>/);
+  assert.match(result.stdout.toString(),/cancelled-render/);
 });

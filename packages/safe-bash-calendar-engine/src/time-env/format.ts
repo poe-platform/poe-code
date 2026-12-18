@@ -76,7 +76,7 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
       case "b": case "h": value = locale?.abmon[fields.month - 1] ?? monthNames[fields.month - 1]!.slice(0, 3); break;
       case "B": value = locale?.mon[fields.month - 1] ?? monthNames[fields.month - 1]!; break;
       case "c": value = locale ? expand(modifier === "E" && locale.era_d_t_fmt || locale.d_t_fmt) : `${weekdayNames[weekday]!.slice(0, 3)} ${monthNames[fields.month - 1]!.slice(0, 3)} ${number(fields.day, 2, " ")} ${time} ${number(fields.year, 4)}`; break;
-      case "C": value = String(Math.floor(fields.year / 100)); defaultWidth = 2; break;
+      case "C": value = `${fields.year < 0 ? "-" : ""}${Math.floor(Math.abs(fields.year) / 100)}`; defaultWidth = 2; break;
       case "d": case "e": value = String(fields.day); defaultWidth = 2; if (code === "e") defaultPadding = " "; break;
       case "D": value = `${number(fields.month)}/${number(fields.day)}/${number(Math.abs(fields.year % 100), 2, padding ?? "0")}`; break;
       case "x": value = locale ? expand(modifier === "E" && locale.era_d_fmt || locale.d_fmt) : `${number(fields.month)}/${number(fields.day)}/${number(Math.abs(fields.year % 100))}`; break;
@@ -142,7 +142,7 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
     }
     if (code === "P" || (swap && "pZ".includes(code))) value = value.toLowerCase();
     else if (upper || (swap && "aAbBh".includes(code))) value = value.toUpperCase();
-    if (plus && defaultWidth && "CGY".includes(code) && Number(value) >= 0
+    if (plus && defaultWidth && "CGY".includes(code) && !value.startsWith("-")
       && ((width ?? defaultWidth) > defaultWidth || value.length > defaultWidth)) value = "+" + value;
     const fill = padding ?? (defaultWidth || code === "z" ? defaultPadding : " ");
     // GNU preserves modified percent directives and pads before the final %.

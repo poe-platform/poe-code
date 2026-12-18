@@ -24,7 +24,7 @@ for (const [format, expected] of [
 
 for (const [year, format, expected] of [
   [12019, "%+Y|%+C|%+13F", "+12019|+120|+012019-01-01"],
-  [-1, "%+5Y|%+3C|%+12F", "-0001|-01|-00001-01-01"],
+  [-1, "%+5Y|%+3C|%+12F", "-0001|-00|-00001-01-01"],
 ] as const) {
   test(`plus padding preserves the sign of year ${year}`, () => {
     const instant = BigInt(utcMilliseconds({ year, month: 1, day: 1, hour: 0, minute: 0, second: 0 })) * 1_000_000n;

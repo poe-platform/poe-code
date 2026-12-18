@@ -1,4 +1,3 @@
-import { spectrogram } from "./spectrogram.js";
 import { chorusAudio } from "./chorus.js";
 import { sincAudio } from "./sinc.js";
 import { reduceSilentNoise } from "./noisered.js";
@@ -261,12 +260,6 @@ export function processAudio(
         if (!profile) throw new Error("Missing noisered profile");
         checkWavOutput(Math.max(0, frames() - 1024) * pcm.channels.length, outputBytes);
         pcm = reduceSilentNoise(pcm, profile, bound, charge, options.signal);
-      } else if (effect === "spectrogram") {
-        if (profiles.length >= (limits.maxFiles ?? 64)) throw new Error("Output file limit exceeded");
-        const image = spectrogram(pcm, effectArgs(), bound, charge,
-          (limits.maxOutputBytes ?? 32 * 1024 * 1024) - outputBytes, options.signal);
-        outputBytes += image.bytes.length;
-        profiles.push(image);
       } else if (effect === "noiseprof") {
         const values = effectArgs();
         if (values.length > 1) throw new Error("noiseprof accepts at most one profile filename");

@@ -9,6 +9,7 @@ import { createXmllintCommand, evalSyncXmllint } from "./index.js";
 for (const [input, value, matches] of [
   ["<a><b>x</b></a>", "x", false],
   ["<a>x</a>", "x", true],
+  ["<a>x<![CDATA[y]]>z</a>", "xyz", true],
   ["<a>x<b>y</b></a>", "x", true],
   ["<a>y<b/>x</a>", "x", true],
   ["<a>x<b/>y</a>", "xy", false],
@@ -46,4 +47,12 @@ test("sync string and child equality retain descendant string values", () => {
   const input = new TextEncoder().encode("<r><a><b>x</b></a></r>");
   assert.equal(evalSyncXmllint(input, ["--xpath", "string(/r/a)"]), "x\n");
   assert.equal(evalSyncXmllint(input, ["--xpath", '/r[a="x"]']), "<r><a><b>x</b></a></r>\n");
+});
+
+for (const [query, expected] of [
+  ["count(/r/text())", "1\n"],
+  ["string(/r/text())", "abc\n"],
+  ["/r/text()", "abc\n"],
+] as const) test(`sync XPath merges CDATA: ${query}`, () => {
+  assert.equal(evalSyncXmllint(new TextEncoder().encode("<r>a<![CDATA[b]]>c</r>"), ["--xpath", query]), expected);
 });

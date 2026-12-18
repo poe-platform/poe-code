@@ -663,7 +663,17 @@ export function evalSyncXmllint(
         stack.push({ parent: elNode, content: content.content[i]! });
       }
     } else {
-      const cNode: SyncXmlNode = { kind: content.kind, value: content };
+      let value = content;
+      if (content.kind === "text" || content.kind === "cdata") {
+        if (!content.text) continue;
+        const previous = parent.children.at(-1);
+        if (previous?.kind === "text" && previous.value.kind === "text") {
+          previous.value = { kind: "text", text: previous.value.text + content.text };
+          continue;
+        }
+        value = { kind: "text", text: content.text };
+      }
+      const cNode: SyncXmlNode = { kind: value.kind, value };
       parent.children.push(cNode);
       parentOf.set(cNode, parent);
       order.push(cNode);

@@ -53,8 +53,10 @@ test("196 KiB file uses the bounded XPath tree", async t => {
 for (const large of [false, true]) {
   const padding = large ? "<!--" + "x".repeat(256 * 1024) + "-->" : "";
   for (const [body, query, output, status] of [
+    ["<r>a<![CDATA[b]]>c</r>", "count(/r/text())", "1\n", 0],
+    ["<r>a<![CDATA[b]]>c</r>", "string(/r/text())", "abc\n", 0],
     ["<r>a&amp;<a>é</a><![CDATA[<b>]]>z</r>", "string(/r)", "a&é<b>z\n", 0],
-    ["<r>a&amp;<a>é</a><![CDATA[<b>]]>z</r>", "/r/text()", "a&amp;\n<![CDATA[<b>]]>\nz\n", 0],
+    ["<r>a&amp;<a>é</a><![CDATA[<b>]]>z</r>", "/r/text()", "a&amp;\n&lt;b&gt;z\n", 0],
     ['<r xml:lang="en"/>', "/r/@xml:lang", ' xml:lang="en"\n', 0],
     ["<r><a></r>", "string(/r)", "", 4],
     ["<r/>", "/r/missing", "", 11]

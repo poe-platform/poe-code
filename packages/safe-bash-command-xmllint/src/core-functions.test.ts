@@ -271,7 +271,7 @@ test("nocdata supports encoded file output and output limits", async () => {
 
 for (const [input, expected] of [
   ['<root>a<![CDATA[b]]>c<![CDATA[d]]></root>', '1\n'],
-  ['<root><![CDATA[]]></root>', '1\n'],
+  ['<root><![CDATA[]]></root>', '0\n'],
 ]) {
   test(`nocdata coalesces text nodes: ${input}`, async () => {
     const result = await run(["--nocdata", "--xpath", "count(/root/text())"], input!);

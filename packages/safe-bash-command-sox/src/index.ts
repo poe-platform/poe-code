@@ -304,6 +304,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         for (; index < args.length; index++) {
           const arg = args[index]!;
           if (effects.has(arg) || [":", "newfile", "restart"].includes(arg)) break;
+          if (arg === "-V1") continue; // Successful processing is already silent; retain errors.
           if (
             ["-m", "-M", "-T"].includes(arg) ||
             arg === "--combine" ||

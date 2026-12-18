@@ -282,6 +282,8 @@ export function decodedContext(context: CommandContext, options: CompressionComm
   let closing: Promise<void> | undefined;
   fs.destroy = () => closing ??= (async () => {
     const failures: unknown[] = [];
+    // Close admissions and drain the scope before retiring its borrowed inputs.
+    // Aborting here would replace source, decode-limit and caller failures.
     try { await close(); } catch (error) { failures.push(error); }
     const outcomes = await Promise.allSettled([...nodes.values()].flatMap(entry => entry.storage ? [entry.storage.destroy()] : []));
     for (const outcome of outcomes) if (outcome.status === "rejected") failures.push(outcome.reason);

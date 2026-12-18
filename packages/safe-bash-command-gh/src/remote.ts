@@ -274,6 +274,14 @@ export async function handleRemoteCommand(
   };
   const lines = (items: Data[], render: (item: Data) => string) => items.length ? items.map(render).join("\n") + "\n" : "";
   const bodyText = async () => flag("body-file") === "-" ? env.readStdinText() : flag("body-file") !== undefined ? decodeUtf8(await readFuseFile(context.fs, resolvePath(context.cwd, flag("body-file")!), { signal: context.signal })) : flag("body");
+  let reviewBody: string | undefined;
+  if (command === "pr" && sub === "review") {
+    const modes = ["approve", "request-changes", "comment"].filter(bool);
+    if (!modes.length) throw new Error("one of --approve, --request-changes, or --comment is required");
+    if (modes.length > 1) throw new Error("--approve, --request-changes, and --comment cannot be combined");
+    reviewBody = await bodyText();
+    if (!bool("approve") && !reviewBody?.trim()) throw new Error("body cannot be blank for --request-changes or --comment review");
+  }
   const mutate = async (path: string, method: string, body?: unknown) => {
     const response = await request(path, method, body);
     if (response.body.length) {
@@ -439,7 +447,12 @@ export async function handleRemoteCommand(
       if (bool("watch") && (interval < 1 || interval > 2147483)) throw new Error("interval must be between 1 and 2147483 seconds");
       for (;;) {
         const result = await loadGraphqlFields(request, host === "github.com" ? "https://api.github.com/graphql" : `https://${host}/api/graphql`, repoName, "pr", Number(raw.number), ["checks"], limits.maxItems, String(raw.node_id));
-        const checks = records(result.checks).filter(check => !bool("required") || check.isRequired);
+        let checks = records(result.checks);
+        if (checks.length === 0) throw new Error(`no checks reported on the '${optionalObject(raw.head).ref}' branch`);
+        if (bool("required")) {
+          checks = checks.filter(check => check.isRequired);
+          if (checks.length === 0) throw new Error(`no required checks reported on the '${optionalObject(raw.head).ref}' branch`);
+        }
         const rows = checks.map(check => {
           const state = String(check.conclusion || check.status || check.state);
           const workflowRun = optionalObject(optionalObject(check.checkSuite).workflowRun);
@@ -493,7 +506,7 @@ export async function handleRemoteCommand(
       return 0;
     }
     if (sub === "lock" || sub === "unlock") return mutate(`${issuePath}/lock`, sub === "lock" ? "PUT" : "DELETE", sub === "lock" && flag("reason") ? { lock_reason: flag("reason") } : undefined);
-    if (sub === "review") return mutate(`${itemPath}/reviews`, "POST", { event: bool("approve") ? "APPROVE" : bool("request-changes") ? "REQUEST_CHANGES" : "COMMENT", body: await bodyText() });
+    if (sub === "review") return mutate(`${itemPath}/reviews`, "POST", { event: bool("approve") ? "APPROVE" : bool("request-changes") ? "REQUEST_CHANGES" : "COMMENT", body: reviewBody });
     if (sub === "merge") {
       if (["squash", "rebase", "merge"].filter(bool).length > 1 || bool("auto") && bool("disable-auto")) throw new Error("conflicting merge options");
       const method = bool("squash") ? "squash" : bool("rebase") ? "rebase" : "merge";

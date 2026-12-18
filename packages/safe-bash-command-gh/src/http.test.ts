@@ -122,6 +122,33 @@ test("HTTP read families use real response fields and endpoints", async () => {
   }
 });
 
+for (const fixture of [
+  { name: "empty connection", nodes: [], required: false, error: "no checks reported" },
+  { name: "empty required connection", nodes: [], required: true, error: "no checks reported" },
+  { name: "nonrequired checks", nodes: [{ __typename: "CheckRun", name: "CI", status: "IN_PROGRESS", conclusion: null, isRequired: false }], required: true, error: "no required checks reported" },
+  { name: "successful required check", nodes: [{ __typename: "CheckRun", name: "CI", status: "COMPLETED", conclusion: "SUCCESS", isRequired: true }], required: true, error: null },
+]) {
+  for (const watch of [false, true]) {
+    test(`HTTP PR checks handle ${fixture.name}, watch=${watch}`, async t => {
+      const sleep = t.mock.method(globalThis, "setTimeout", () => { throw new Error("unexpected watch timer"); });
+      const h = harness(request => {
+        if (request.url === "https://api.github.com/repos/owner/repo/pulls/123") return json(pull);
+        assert.equal(request.url, "https://api.github.com/graphql");
+        return json({ data: { repository: { pullRequest: { checks: { nodes: [{ commit: { statusCheckRollup: { contexts: {
+          nodes: fixture.nodes, pageInfo: { hasNextPage: false, endCursor: null },
+        } } } }] } } } } });
+      }, { limits: { maxItems: 1, maxHttpRequests: 2 } });
+      const result = await h.run(["pr", "checks", "123", "-R", "owner/repo", ...(fixture.required ? ["--required"] : []), ...(watch ? ["--watch"] : ["--json", "name,bucket"])]);
+      assert.equal(sleep.mock.callCount(), 0);
+      assert.equal(h.requests.length, 2);
+      assert.equal(result.exitCode, fixture.error ? 1 : 0, result.stderr);
+      assert.equal(result.stderr, fixture.error ? `gh: ${fixture.error} on the 'feature' branch\n` : "");
+      if (!fixture.error && !watch) assert.deepEqual(JSON.parse(result.stdout), [{ name: "CI", bucket: "pass" }]);
+      else assert.equal(result.stdout, fixture.error ? "" : "CI\tpass\t\n");
+    });
+  }
+}
+
 test("HTTP PR diff and checks use diff media type, check runs and commit statuses", async () => {
   const h = harness(request => {
     const path = new URL(request.url).pathname;

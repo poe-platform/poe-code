@@ -12,7 +12,6 @@ export interface Arguments {
   readonly nullOutput: boolean;
   readonly depth: number;
   readonly format: Format;
-  readonly help: false;
   readonly inodes: boolean;
   readonly exclusions: readonly string[];
   readonly excludeFiles: readonly string[];
@@ -25,7 +24,7 @@ export interface Arguments {
   readonly timeFormat: string;
 }
 
-export function parse(budget: Budget): Arguments | { readonly help: true } {
+export function parse(budget: Budget): Arguments | { readonly information: string } {
   const { args, env } = budget.context;
   budget.check(args.length, budget.limits.maxArguments, "argument count");
   let bytes = 0;
@@ -56,7 +55,7 @@ export function parse(budget: Budget): Arguments | { readonly help: true } {
   let time: Arguments["time"];
   let timeStyle: string | undefined;
   const valueOptions = ["block-size", "max-depth", "exclude", "exclude-from", "threshold", "files0-from", "time-style"];
-  const longOptions = [...valueOptions, "all", "summarize", "total", "human-readable", "si", "bytes", "apparent-size", "count-links", "null", "help", "inodes", "dereference-args", "dereference", "no-dereference", "separate-dirs", "one-file-system", "time"];
+  const longOptions = [...valueOptions, "all", "summarize", "total", "human-readable", "si", "bytes", "apparent-size", "count-links", "null", "help", "version", "inodes", "dereference-args", "dereference", "no-dereference", "separate-dirs", "one-file-system", "time"];
   const valueOption = (flag: string, value: string): void => {
     if (flag === "files0-from") { files0From = value; return; }
     if (flag === "time-style") { timeStyle = value; return; }
@@ -102,6 +101,7 @@ export function parse(budget: Budget): Arguments | { readonly help: true } {
     }
   };
   for (let index = 0; index < args.length; index++) {
+    budget.active();
     const argument = args[index]!;
     if (options && argument === "--") { options = false; continue; }
     if (!options || argument === "-" || !argument.startsWith("-")) { operands.push(argument); continue; }
@@ -121,11 +121,13 @@ export function parse(budget: Budget): Arguments | { readonly help: true } {
         valueOption(flag, value);
       } else {
         if (equals >= 0) throw new UsageError(`option '--${flag}' does not accept an argument`);
-        if (flag === "help") return { help: true };
+        if (flag === "help") return { information: helpText };
+        if (flag === "version") return { information: "du (safe-bash virtual implementation)\n" };
         flagOption(flag);
       }
     } else {
       for (let offset = 1; offset < argument.length; offset++) {
+        budget.active();
         const flag = argument[offset]!;
         if (["B", "d", "X", "t"].includes(flag)) {
           const value = argument.slice(offset + 1) || args[++index];
@@ -172,7 +174,7 @@ export function parse(budget: Budget): Arguments | { readonly help: true } {
   }
   if (operands.length === 0 && files0From === undefined) operands.push(".");
   for (const operand of operands) budget.text(operand);
-  return { operands, all, summarize, total, apparent, countLinks, nullOutput, depth: summarize ? 0 : depth ?? Number.MAX_SAFE_INTEGER, format, help: false, inodes, exclusions, excludeFiles, dereference, separate, oneFileSystem, threshold, files0From, time, timeFormat };
+  return { operands, all, summarize, total, apparent, countLinks, nullOutput, depth: summarize ? 0 : depth ?? Number.MAX_SAFE_INTEGER, format, inodes, exclusions, excludeFiles, dereference, separate, oneFileSystem, threshold, files0From, time, timeFormat };
 }
 
 export const helpText = `Usage: du [OPTION]... [--] [FILE]...

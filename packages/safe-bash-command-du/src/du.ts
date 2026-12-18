@@ -5,12 +5,11 @@ import { pathOf } from "safe-bash-io-engine/internal";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { formatDate } from "safe-bash-calendar-engine/time-env/format";
-import { parse, helpText, type Arguments } from "./arguments.js";
+import { parse, type Arguments } from "./arguments.js";
 import { Budget, DuLimitError } from "./budget.js";
 import { formatSize, numericFormat } from "./format.js";
 import { settings, type DuCommandsOptions } from "./options.js";
 import { excluded } from "./exclude.js";
-import { gnuInformation } from "safe-bash-io-engine/gnu-information";
 import { readFuseTree, resolveFusePath, type FuseTreeNode } from "@poe-code/safe-fs/runtime-core";
 
 interface Amount { readonly bytes: bigint; readonly complete: boolean; readonly directory?: boolean; readonly time?: bigint | undefined }
@@ -269,14 +268,9 @@ export function createDuCommand(options: DuCommandsOptions = {}): CommandDefinit
     const close = (): Promise<void> => closing ??= budget.close().then(() => fs.destroy());
     context.registerCleanup?.(close);
     try {
-      const infoPromise = gnuInformation("du", context);
-      if (infoPromise) {
-        const info = await infoPromise;
-        if (info) return info;
-      }
       const args = parse(budget);
       if (context.stdout.ownedOutput) operation = createOutputOperation(context, context.stdout);
-      if (args.help) { await budget.emit(work.stdout, helpText); return { exitCode: 0 }; }
+      if ("information" in args) { await budget.emit(work.stdout, args.information); return { exitCode: 0 }; }
       const walker = new Walker(budget, args);
       await walker.run();
       return { exitCode: walker.failed ? 1 : 0 };

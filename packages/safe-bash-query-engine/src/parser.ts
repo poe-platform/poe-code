@@ -1,5 +1,5 @@
 import { utf8ByteLength } from "./bytes.js";
-import { JqError, JqLimitError, wellFormed, type Budget, type Json } from "./limits.js";
+import { JqError, JqLimitError, isObject, put, wellFormed, type Budget, type Json } from "./limits.js";
 import { decimalNumber } from "./numbers.js";
 import { unaryMath, binaryMath } from "./math.js";
 
@@ -158,22 +158,63 @@ function isPath(ast: Ast): boolean {
   }
   return true;
 }
-export function moduleProgram(source: string, budget: Budget): { source: string; imports: { name: string; alias?: string }[] } {
+interface ModuleImport { name: string; alias?: string; metadata?: Record<string, Json> }
+
+function moduleConstant(ast: Ast, budget: Budget): Json {
+  budget.step();
+  if (ast.kind === "literal") return ast.value;
+  if (ast.kind === "array") {
+    const values: Json[] = [];
+    const pending = ast.body === undefined ? [] : [ast.body];
+    while (pending.length) {
+      budget.step();
+      const item = pending.pop()!;
+      if (item.kind === "binary" && item.operator === ",") pending.push(item.right, item.left);
+      else {
+        budget.collection(values.length + 1);
+        values.push(moduleConstant(item, budget));
+      }
+    }
+    budget.value(values);
+    return values;
+  }
+  if (ast.kind === "object") {
+    const value: Record<string, Json> = {};
+    budget.collection(ast.fields.length);
+    for (const field of ast.fields) {
+      const key = moduleConstant(field.key, budget);
+      if (typeof key !== "string" || field.value === undefined) throw new JqError("Module metadata must be constant", 3);
+      put(value, key, moduleConstant(field.value, budget));
+    }
+    budget.value(value);
+    return value;
+  }
+  throw new JqError("Module metadata must be constant", 3);
+}
+
+export function moduleProgram(source: string, budget: Budget): { source: string; imports: ModuleImport[] } {
   if (utf8ByteLength(source) > budget.limits.maxSourceBytes) throw new JqLimitError("maxSourceBytes");
   const tokens = tokenize(source, budget);
-  const imports: { name: string; alias?: string }[] = [];
+  const imports: ModuleImport[] = [];
   let position = 0;
   while (tokens[position]!.text === "include" || tokens[position]!.text === "import") {
     budget.step();
     const directive = tokens[position++]!.text;
     const name = tokens[position++];
     if (name?.kind !== "string") throw new JqError("module directive requires a string path", 3);
-    const entry: { name: string; alias?: string } = { name: JSON.parse(name.text) as string };
+    const entry: ModuleImport = { name: JSON.parse(name.text) as string };
     if (directive === "import") {
       if (tokens[position++]?.text !== "as") throw new JqError("import requires a namespace", 3);
       const alias = tokens[position++];
       if (alias?.kind !== "name") throw new JqError("import requires a namespace", 3);
       entry.alias = alias.text;
+    }
+    if (tokens[position]?.text !== ";") {
+      const start = tokens[position]!.offset;
+      while (tokens[position]!.kind !== "end" && tokens[position]!.text !== ";") position++;
+      const metadata = moduleConstant(parse(source.slice(start, tokens[position]!.offset), new Map(), budget), budget);
+      if (!isObject(metadata)) throw new JqError("Module metadata must be an object", 3);
+      entry.metadata = metadata;
     }
     if (tokens[position++]?.text !== ";") throw new JqError("module directive requires ';'", 3);
     imports.push(entry);

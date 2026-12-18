@@ -98,11 +98,14 @@ For a template with `{{heading}}` on slide 1, `bindings.json` contains:
 ]
 ```
 
-Bindings are literal text, fixed-grid table values or admitted image bytes.
+Bindings are literal text, rectangular table values or admitted image bytes.
 There is no expression evaluation, script execution, URL lookup or recursive
 expansion of inserted braces. Every recognized slot on a selected slide needs a
-binding. Table bindings require matching unmerged dimensions. Notes/master binding
-and table resizing are unsupported. The repeat form
+binding. Table bindings retain existing cells and merged spans, appending rows or
+columns when the data grid is larger. New rows and columns inherit adjacent cell
+formatting and dimensions; the table box grows accordingly. Put text in each
+merge origin and empty strings in its covered cells. Shrinking the template grid
+and notes/master binding are unsupported. The repeat form
 uses explicit prototype slide positions, ordered records and required
 `shared-media` or `isolated-instance` policy. Layouts/masters/themes remain shared.
 

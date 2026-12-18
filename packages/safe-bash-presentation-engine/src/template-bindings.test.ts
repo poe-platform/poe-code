@@ -5,7 +5,7 @@ import { createPresentation } from "./creation.js";
 import { readPresentationText } from "./text-reading.js";
 import { applyTemplateBindings, type TemplateBinding } from "./template-bindings.js";
 import { inspectZip } from "../tests/zip-reader.js";
-import { addTable } from "./table-operations.js";
+import { addTable, readTables } from "./table-operations.js";
 import { addImage } from "./image-insertion.js";
 import { writePackageArchive } from "./package-writer.js";
 const context = {
@@ -398,3 +398,101 @@ it("rejects multi-paragraph table cells before changing their literal value", as
     )
   ).rejects.toMatchObject({ code: "unsupported-edit" });
 });
+
+it.each(["transitional", "strict"] as const)(
+  "grows a %s table binding while retaining merged headings and formatting",
+  async (dialect) => {
+    const deck = await createPresentation({ dialect, slides: [{}] }, context);
+    const added = await addTable(
+      deck,
+      {
+        slide: 1,
+        update: {
+          rows: 1,
+          columns: 2,
+          left: { value: 0, unit: "emu" },
+          top: { value: 0, unit: "emu" },
+          width: { value: 500, unit: "emu" },
+          height: { value: 300, unit: "emu" },
+          data: [["heading", ""]],
+          fill: "135790"
+        }
+      },
+      context
+    );
+    let source = await rename(added.bytes, 'name="Table 2"', 'name="{{grid}}"');
+    source = await rename(source, "<a:tc>", '<a:tc gridSpan="2">');
+    source = await rename(source, "<a:tc>", '<a:tc hMerge="1">');
+    const before = source.slice();
+    const values: TemplateBinding[] = [
+      {
+        kind: "table",
+        name: "grid",
+        scope: "slides",
+        slide: 1,
+        cardinality: "one",
+        table: [
+          ["{{literal}} 海", "", "new heading"],
+          ["a", "b", "c"]
+        ]
+      }
+    ];
+    const sameSize = await applyTemplateBindings(
+      source,
+      [{ ...values[0]!, table: [["same size", ""]] }] as TemplateBinding[],
+      context
+    );
+    expect((await readTables(sameSize.bytes, { slide: 1 }, context))[0]!.cells[0]).toMatchObject({
+      text: "same size",
+      isMergeOrigin: true,
+      spanWidth: 2
+    });
+    await expect(
+      applyTemplateBindings(
+        source,
+        [
+          { ...values[0]!, table: Array.from({ length: 1001 }, () => ["", ""]) }
+        ] as TemplateBinding[],
+        context
+      )
+    ).rejects.toMatchObject({ code: "resource-limit", phase: "validate-intent" });
+    const result = await applyTemplateBindings(source, values, context);
+    expect(result.affected).toBe(1);
+    expect(result.locations).toHaveLength(1);
+    const [table] = await readTables(result.bytes, { slide: 1 }, context);
+    expect(table).toMatchObject({
+      rows: 2,
+      columns: 3,
+      columnWidths: [250, 250, 250],
+      rowHeights: [300, 300]
+    });
+    expect(table!.cells.map((cell) => cell.text)).toEqual([
+      "{{literal}} 海",
+      "",
+      "new heading",
+      "a",
+      "b",
+      "c"
+    ]);
+    expect(table!.cells[0]).toMatchObject({ isMergeOrigin: true, spanWidth: 2 });
+    expect(table!.cells[1]).toMatchObject({ isSpanned: true });
+    expect(table!.cells.slice(2).every((cell) => !cell.isSpanned)).toBe(true);
+    const output = inspectZip(result.bytes);
+    expect(
+      new TextDecoder().decode(
+        output.find((part) => part.name === "ppt/slides/slide1.xml")!.payload
+      )
+    ).toContain('val="135790"');
+    for (const part of inspectZip(source).filter((part) => part.name !== "ppt/slides/slide1.xml"))
+      expect(output.find((next) => next.name === part.name)!.payload).toEqual(part.payload);
+    expect(source).toEqual(before);
+    await expect(
+      applyTemplateBindings(
+        source,
+        [{ ...values[0]!, table: [["heading", "hidden"]] }] as TemplateBinding[],
+        context
+      )
+    ).rejects.toMatchObject({ code: "unsupported-edit" });
+    expect(source).toEqual(before);
+  }
+);

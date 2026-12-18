@@ -5,7 +5,8 @@ import { child, escape, loadShared, nextRel, relPart } from "./masters.js";
 import { relativePartReference } from "./package-uri.js";
 import { nodeFor } from "./shape-operations.js";
 import type { SelectionContext } from "./selectors.js";
-import { readTable } from "./tables.js";
+import { applyTableUpdate, readTable } from "./tables.js";
+import { applyTableStructure } from "./table-spans.js";
 import { readTextBodies } from "./text-reading.js";
 import { protectedEquationNodes } from "./equations-compatibility.js";
 import type { XmlElement, XmlPart } from "./xml.js";
@@ -267,6 +268,13 @@ export async function applyTemplateBindings(
       locations.push(location);
     return binding;
   };
+  const growingTables: {
+    part: string;
+    id: string;
+    rows: number;
+    columns: number;
+    data: readonly (readonly string[])[];
+  }[] = [];
   const ownedTables = new Set<string>();
   for (const record of s.index.objects) {
     context.signal?.throwIfAborted();
@@ -284,21 +292,38 @@ export async function applyTemplateBindings(
       const binding = resolve(slide, "table", named[0]!.name, record.location);
       if (binding.kind !== "table") invalid();
       const info = readTable(node, doc);
-      if (
-        binding.table.length !== info.rows ||
-        binding.table.some((row) => row.length !== info.columns)
-      )
+      if (binding.table.length < info.rows || binding.table[0]!.length < info.columns)
         throw new OfficeError(
           "invalid-value",
-          "Table bindings must match the template grid dimensions.",
+          "Table bindings cannot shrink the template grid.",
           "validate-intent"
         );
-      if (info.cells.some((cell) => cell.isMergeOrigin || cell.isSpanned))
+      const cells = binding.table.length * binding.table[0]!.length;
+      if (cells > Math.min(250000, Math.floor(context.xmlLimits.maxNodes / 5)))
+        throw new OfficeError(
+          "resource-limit",
+          "Table grid exceeds XML node budget.",
+          "validate-intent"
+        );
+      if (
+        info.cells.some(
+          (cell) =>
+            cell.isSpanned && (cell.text !== "" || binding.table[cell.row]![cell.column] !== "")
+        )
+      )
         throw new OfficeError(
           "unsupported-edit",
-          "Merged table slots are not supported.",
+          "Continuation cells must not own text.",
           "validate-intent"
         );
+      if (binding.table.length > info.rows || binding.table[0]!.length > info.columns)
+        growingTables.push({
+          part: record.part,
+          id: record.id,
+          rows: info.rows,
+          columns: info.columns,
+          data: binding.table
+        });
       const values = edits.get(record.part)?.values ?? new Map<XmlElement, string>();
       const rows = table.children.filter(
         (row) => row.name.namespace === s.a && row.name.localName === "tr"
@@ -307,6 +332,7 @@ export async function applyTemplateBindings(
         row.children
           .filter((cell) => cell.name.namespace === s.a && cell.name.localName === "tc")
           .forEach((cell, c) => {
+            if (info.cells[r * info.columns + c]!.isSpanned) return;
             const body = child(cell, "txBody", s.a);
             if (
               body?.children.filter(
@@ -516,6 +542,26 @@ export async function applyTemplateBindings(
       doc = doc.setText(node, value);
     }
     if (paths.length) s.save(part, doc);
+  }
+  for (const table of growingTables) {
+    let doc = s.doc(table.part);
+    for (let row = table.rows; row < table.data.length; row++) {
+      context.signal?.throwIfAborted();
+      doc = applyTableStructure(doc, nodeFor(doc.root, table.id), {
+        kind: "rows-add",
+        position: row,
+        spanPolicy: "reject"
+      });
+    }
+    for (let column = table.columns; column < table.data[0]!.length; column++) {
+      context.signal?.throwIfAborted();
+      doc = applyTableStructure(doc, nodeFor(doc.root, table.id), {
+        kind: "columns-add",
+        position: column,
+        spanPolicy: "reject"
+      });
+    }
+    s.save(table.part, applyTableUpdate(doc, nodeFor(doc.root, table.id), { data: table.data }));
   }
   for (const image of images) {
     context.signal?.throwIfAborted();

@@ -22,7 +22,6 @@ function hasValidEoiAfterSos(bytes: Uint8Array, sosEnd: number): boolean {
   return false;
 }
 function segments(bytes: Uint8Array, resources: Resources): Segment[] {
-  resources.admit("input", bytes.length);
   resources.admit("work", bytes.length * 8);
   resources.admit("retained", bytes.length * 4);
   if (bytes[0] !== 255 || bytes[1] !== 216) throw new Error("Invalid JPEG signature");
@@ -63,6 +62,8 @@ function isAdobe(segment: Segment): boolean {
 }
 export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resources): { readonly tags: readonly MetadataTag[] } {
   const resources = options instanceof Resources ? options : new Resources(options);
+  // Command acquisition already admits input into shared resources.
+  if (!(options instanceof Resources)) resources.admit("input", input.length);
   const parts = segments(input, resources);
   const tags: MetadataTag[] = [];
   const instances = new Map<string, number>();
@@ -100,6 +101,8 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
 }
 export function editJpeg(input: Uint8Array, assignments: readonly TagAssignment[], options: EngineOptions | Resources): Uint8Array {
   const resources = options instanceof Resources ? options : new Resources(options);
+  // Command acquisition already admits input into shared resources.
+  if (!(options instanceof Resources)) resources.admit("input", input.length);
   const parts = segments(input, resources);
   const all = assignments.length === 1 && assignments[0]!.name.toLowerCase() === "all" && assignments[0]!.operation === "set" && assignments[0]!.value === "";
   const exif = parts.filter(isExif);

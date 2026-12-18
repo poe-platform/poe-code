@@ -109,7 +109,6 @@ function inflateMetadata(input: Uint8Array, resources: Resources): Uint8Array {
 }
 
 function parse(input: Uint8Array, resources: Resources, stripMetadata = false): { chunks: Chunk[]; tags: MetadataTag[] } {
-  resources.admit("input", input.length);
   resources.admit("retained", input.length);
   resources.admit("work", input.length * 10);
   const bytes = new Uint8Array(input);
@@ -253,12 +252,16 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false): 
 
 export function inspectPng(input: Uint8Array, options: EngineOptions | Resources): { readonly tags: readonly MetadataTag[] } {
   const resources = options instanceof Resources ? options : new Resources(options);
+  // Command acquisition already admits input into shared resources.
+  if (!(options instanceof Resources)) resources.admit("input", input.length);
   return Object.freeze({ tags: Object.freeze(parse(input, resources).tags) });
 }
 
 /** Selected scalar writes only. Unknown metadata and every other chunk stay exact. */
 export function editPng(input: Uint8Array, assignments: readonly TagAssignment[], options: EngineOptions | Resources): Uint8Array {
   const resources = options instanceof Resources ? options : new Resources(options);
+  // Command acquisition already admits input into shared resources.
+  if (!(options instanceof Resources)) resources.admit("input", input.length);
   const all = assignments.length === 1 && assignments[0]!.name.toLowerCase() === "all" && assignments[0]!.operation === "set" && assignments[0]!.value === "";
   const { chunks } = parse(input, resources, all);
   resources.admit("retained", assignments.length * 128);

@@ -199,6 +199,7 @@ export function evalSyncSplit(
   readFileSync?: (filePath: string) => Uint8Array | undefined,
   writeFileSync?: (filePath: string, bytes: Uint8Array) => boolean,
 ): string | undefined {
+  let writing = false;
   try {
     const limits = settings({});
     const args = parseArguments(opArgs, limits);
@@ -340,12 +341,15 @@ export function evalSyncSplit(
       planned.push({ fileName, chunk });
     }
     const created: string[] = [];
+    // A write callback can mutate even when it fails; fallback is no longer safe.
+    writing = true;
     for (const { fileName, chunk } of planned) {
-      if (!writeFileSync(fileName, chunk)) return undefined;
+      if (!writeFileSync(fileName, chunk)) throw new PublicDiagnostic(`split: failed to write ${quoteShellOperand(fileName)}`);
       created.push(fileName);
     }
     return args.verbose ? created.map(n => `creating file ${quoteShellOperand(n)}\n`).join("") : "";
-  } catch {
+  } catch (error) {
+    if (writing) throw error;
     return undefined;
   }
 }

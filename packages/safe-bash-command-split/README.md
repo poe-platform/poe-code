@@ -37,4 +37,6 @@ Named FIFOs and character devices can be used as inputs or existing destinations
 
 Limits default to unlimited; configure file count, input/output bytes and buffering for bounded jobs. A destination that aliases the input or an earlier piece is rejected before overwriting it; already completed pieces remain.
 
+`evalSyncSplit` returns `undefined` only before writing any output. Once writing starts, a callback returning `false` throws a write error, and a thrown callback error propagates unchanged. Earlier pieces remain; callers must not retry these failures as asynchronous fallback. Selected-chunk output does not write files.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

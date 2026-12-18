@@ -62,7 +62,7 @@
   },
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist && node scripts/build.mjs",
-    "lint": "eslint scripts",
+    "lint": "eslint scripts src",
     "test:unit": "node --test scripts/*.test.mjs"
   },
   "devDependencies": {

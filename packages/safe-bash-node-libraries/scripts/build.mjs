@@ -12,7 +12,7 @@ process.env.NODE_ENV = 'production';
 const require = createRequire(import.meta.url);
 const icons = JSON.parse(await readFile(resolve(require.resolve('react-icons'), '..', 'package.json'), 'utf8'));
 const pdfWorker = 'pdfjs-dist/legacy/build/pdf.worker.mjs';
-const entries = { 'react-dom/server': 'react-dom/server.edge', 'pdfjs-dist': 'pdfjs-dist/legacy/build/pdf.mjs' };
+const entries = { 'react-dom/server': fileURLToPath(new URL('../src/react-dom-server.cjs', import.meta.url)), 'pdfjs-dist': 'pdfjs-dist/legacy/build/pdf.mjs' };
 const jsx = ['react/jsx-runtime', 'react/jsx-dev-runtime'];
 const libraries = ['pdf-lib', 'jszip', 'docx', 'pptxgenjs', 'react', ...jsx, 'react-dom/server', 'pdfjs-dist', pdfWorker,
   ...Object.keys(icons.exports).filter(name => name !== './package.json').map(name => name === '.' ? 'react-icons' : `react-icons/${name.slice(2)}`)];

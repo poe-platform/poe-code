@@ -65,6 +65,6 @@ In the virtual script, pass `standardFontDataUrl: "/pdfjs/standard_fonts/"`, `cM
 
 ## Behavior and limits
 
-Scripts do not install packages or load host modules. Unselected names fail with `MODULE_NOT_FOUND`, and every invocation gets fresh library instances. The Node command’s memory, source, file, output, operation, and time limits still apply. PDF.js canvas/guest-Wasm rendering, React DOM rendering, Node `renderToPipeableStream`, and native Sharp are unsupported. Select the optional PDF.js assets above when fonts or CMaps are needed. React uses production builds; compile JSX for production.
+Scripts do not install packages or load host modules. Unselected names fail with `MODULE_NOT_FOUND`, and every invocation gets fresh library instances. The Node command’s memory, source, file, output, operation, and time limits still apply. React server rendering supports `renderToPipeableStream` for Node writable streams and `renderToReadableStream` for Web Streams. PDF.js canvas/guest-Wasm rendering, browser React DOM rendering, and native Sharp are unsupported. Select the optional PDF.js assets above when fonts or CMaps are needed. React uses production builds; compile JSX for production.
 
 See [the Node command](../safe-bash-command-node/README.md) for runtime setup.

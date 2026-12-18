@@ -60,6 +60,39 @@ test("year and month count selections still work independently", async () => {
   }
 });
 
+for (const count of [2, 3]) {
+  test(`--span centers ${count} months in both calendar commands and preserves Monday`, async () => {
+    const expected = ["August 2026", "September 2026", "October 2026"].slice(0, count);
+    let output: string | undefined;
+    for (const name of ["cal", "ncal"] as const) {
+      for (const flags of [["-M", "--span", "-N"], ["-N", "-M", "--span"], ["--span", "-M", "-N"],
+        ...(name === "ncal" ? [["-M", "--span"], ["--span", "-M"]] : [])]) {
+        const args = [...flags, "-n", String(count), "9", "2026"];
+        const result = await run(createCalCommand({ limits: { maxMonths: count } }), { ...context(args), command: name });
+        assert.equal(result.exitCode, 0);
+        assert.equal(result.stderr, "");
+        assert.deepEqual(result.stdout.match(/[A-Z][a-z]+ [0-9]+/g), expected);
+        assert.ok(result.stdout.split("\n")[1]!.startsWith("Mo "));
+        assert.equal(evalSyncCal(name, args) + "\n", result.stdout);
+        output ??= result.stdout;
+        assert.equal(result.stdout, output);
+      }
+    }
+  });
+}
+
+test("ncal keeps the standalone and grouped BSD -S Sunday selection", async () => {
+  for (const flags of [["-M", "-S"], ["-MS"]]) {
+    const args = [...flags, "-n", "3", "9", "2026"];
+    const result = await run(createCalCommand(), { ...context(args), command: "ncal" });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(result.stdout.match(/[A-Z][a-z]+ [0-9]+/g), ["September 2026", "October 2026", "November 2026"]);
+    assert.ok(result.stdout.split("\n")[1]!.startsWith("Su "));
+    assert.equal(evalSyncCal("ncal", args) + "\n", result.stdout);
+  }
+});
+
 // util-linux 2.40 cal.c centers spans by subtracting floor(count / 2).
 for (const layout of [[], ["-N"]]) {
   for (const [count, month, year, expected] of [

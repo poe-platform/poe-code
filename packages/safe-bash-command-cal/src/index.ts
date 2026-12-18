@@ -369,7 +369,7 @@ function* calendarOutput(
     } else if (arg === "--year" || arg === "-y") {
       wholeYear = true;
     } else if (arg === "--span" || arg === "-S") {
-      if (isNcalDefault && verticalLayout) {
+      if (arg === "-S" && isNcalDefault && verticalLayout) {
         firstWeekday = 0;
       } else {
         spanAround = true;

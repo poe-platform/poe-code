@@ -177,6 +177,7 @@ export async function handleRemoteCommand(
   if (jsonFields && !(command === "workflow" && sub === "run")) for (const field of flag("json")?.split(",").map(value => value.trim()).filter(Boolean) ?? []) {
     if (!jsonFields.includes(field)) throw new Error(`Unknown JSON field: ${field}`);
   }
+  if (command === "ssh-key" && flag("type") !== undefined && !["authentication", "signing"].includes(flag("type")!)) throw new Error("key type must be authentication or signing");
   if (command !== "search" && parsed.positionals.length > 1) throw new Error("too many positional arguments");
   if (parsed.passthrough.length && command !== "search") unsupported(`${command} ${sub} --`);
   let selector = ["codespace", "cs"].includes(command) ? flag("codespace") ?? parsed.positionals[0] : parsed.positionals[0];

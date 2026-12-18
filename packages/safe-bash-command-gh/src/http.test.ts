@@ -911,3 +911,27 @@ test("HTTP workflow name lookup excludes disabled workflows from view and dispat
     assert.equal(h.requests.length, 1);
   }
 });
+
+for (const sub of ["list", "delete", "add"]) {
+  test(`HTTP ssh-key ${sub} rejects invalid key types before requesting`, async () => {
+    const h = harness(() => json(sub === "list" ? [] : {}));
+    const result = await h.run(["ssh-key", sub, ...(sub === "delete" ? ["8"] : sub === "add" ? ["-"] : []), "--type", "invalid"]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stderr, "gh: key type must be authentication or signing\n");
+    assert.equal(result.stdout, "");
+    assert.equal(h.requests.length, 0);
+  });
+}
+
+for (const sub of ["list", "delete"]) {
+  for (const type of [undefined, "authentication", "signing"]) {
+    test(`HTTP ssh-key ${sub} routes ${type ?? "default"} keys to the selected collection`, async () => {
+      const h = harness(() => json(sub === "list" ? [] : {}));
+      const result = await h.run(["ssh-key", sub, ...(sub === "delete" ? ["8"] : []), ...(type === undefined ? [] : ["--type", type])]);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(h.requests.length, 1);
+      assert.equal(h.requests[0]!.method, sub === "list" ? "GET" : "DELETE");
+      assert.equal(new URL(h.requests[0]!.url).pathname, `/user/${type === "signing" ? "ssh_signing_keys" : "keys"}${sub === "delete" ? "/8" : ""}`);
+    });
+  }
+}

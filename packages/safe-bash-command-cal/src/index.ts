@@ -298,6 +298,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
       let julian = false;
       let wholeYear = false;
       let spanMonths = 1;
+      let explicitMonthCount = false;
       let columns: number | undefined;
       let spanAround = false;
       let showWeeks = false;
@@ -378,6 +379,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
             return { exitCode: 1 };
           }
           spanMonths = n;
+          explicitMonthCount = true;
         } else if (arg === "-d" || arg === "--date" || arg.startsWith("--date=")) {
           const val = arg.startsWith("--date=") ? arg.slice(7) : rawArgs[++i];
           const ds = val ? parseDateSpec(val) : undefined;
@@ -443,6 +445,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
                 return { exitCode: 1 };
               }
               spanMonths = n;
+              explicitMonthCount = true;
               break;
             } else if (ch === "A" || ch === "B") {
               const rest = arg.slice(j + 1) || rawArgs[++i];
@@ -471,6 +474,11 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
         } else {
           operands.push(arg);
         }
+      }
+
+      if (wholeYear && explicitMonthCount) {
+        await writeText(context.stderr, "cal: options --year and --months are mutually exclusive\n");
+        return { exitCode: 1 };
       }
 
       if (afterMonths > 0 || beforeMonths > 0) {
@@ -694,6 +702,7 @@ export function evalSyncCal(
   let julian = false;
   let wholeYear = false;
   let spanMonths = 1;
+  let explicitMonthCount = false;
   let columns: number | undefined;
   let spanAround = false;
   let showWeeks = false;
@@ -740,6 +749,7 @@ export function evalSyncCal(
       const n = Number(val);
       if (!val || !Number.isSafeInteger(n) || n < 1 || n > 24) return undefined;
       spanMonths = n;
+      explicitMonthCount = true;
     } else if (arg === "-d" || arg === "--date" || arg.startsWith("--date=")) {
       const val = arg.startsWith("--date=") ? arg.slice(7) : rawArgs[++i];
       const ds = val ? parseDateSpec(val) : undefined;
@@ -786,6 +796,7 @@ export function evalSyncCal(
           const n = Number(rest);
           if (!rest || !Number.isSafeInteger(n) || n < 1 || n > 24) return undefined;
           spanMonths = n;
+          explicitMonthCount = true;
           break;
         } else if (ch === "A" || ch === "B") {
           const rest = arg.slice(j + 1) || rawArgs[++i];
@@ -807,6 +818,7 @@ export function evalSyncCal(
     }
   }
 
+  if (wholeYear && explicitMonthCount) return undefined;
   if (afterMonths > 0 || beforeMonths > 0) spanMonths = beforeMonths + 1 + afterMonths;
   const epoch = sourceDateEpoch ?? env.SOURCE_DATE_EPOCH;
   const now = epoch !== undefined ? new Date(Number(epoch) * 1000) : new Date();

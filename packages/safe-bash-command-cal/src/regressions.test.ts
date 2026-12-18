@@ -16,6 +16,50 @@ async function run(command: CommandDefinition, ctx: CommandContext) {
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   return { ...result, stdout, stderr };
 }
+
+// util-linux 2.40 cal declares --year and --months mutually exclusive.
+for (const flags of [
+  ["-y", "-n", "2"], ["-n", "2", "-y"],
+  ["--year", "--months=2"], ["--months=2", "--year"],
+  ["-yn2"], ["-n2", "-hy"], ["--months=1", "-3", "--year"],
+]) {
+  test(`cal rejects conflicting selections ${flags.join(" ")} in both execution paths`, async () => {
+    const args = [...flags, "9", "2026"];
+    const result = await run(createCalCommand(), context(args));
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes("--year"));
+    assert.ok(result.stderr.includes("--months"));
+    assert.ok(result.stderr.includes("mutually exclusive"));
+    assert.equal(evalSyncCal("cal", args), undefined);
+  });
+}
+
+test("conflicting selections fail before consulting the clock or rendering ncal", async () => {
+  const args = ["--year", "--months=2", "9", "2026"];
+  const result = await run(createCalCommand({ clock() { assert.fail("must validate options before reading the clock"); } }), {
+    ...context(args), command: "ncal",
+  });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.ok(result.stderr.includes("mutually exclusive"));
+  assert.equal(evalSyncCal("ncal", args), undefined);
+});
+
+test("year and month count selections still work independently", async () => {
+  for (const [flag, expected, absent] of [
+    ["--year", "January", "2027"], ["--months=2", "October 2026", "November"],
+  ] as const) {
+    const args = [flag, "9", "2026"];
+    const result = await run(createCalCommand(), context(args));
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.ok(result.stdout.includes(expected));
+    assert.ok(!result.stdout.includes(absent));
+    assert.equal(evalSyncCal("cal", args) + "\n", result.stdout);
+  }
+});
+
 test("all calendar spans enforce maxMonths", async () => {
   for (const args of [["-A", "3"], ["-B", "3"], ["-3"], ["-y"], ["2026"], ["-A", "Infinity"], ["-B", "1.5"]]) {
     const result = await run(createCalCommand({ limits: { maxMonths: 2 } }), context(args));

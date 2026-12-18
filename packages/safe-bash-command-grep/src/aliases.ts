@@ -4,6 +4,7 @@ import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-contr
 export function alias(name: "egrep" | "fgrep" | "rgrep", grep: CommandDefinition): CommandDefinition {
   const def: CommandDefinition = {
     name,
+    ...(grep.filesystemRequirements === undefined ? {} : { filesystemRequirements: grep.filesystemRequirements }),
     execute: context => {
       const stdinIsDefault = context.stdinIsDefault;
       const invoke = context.invoke;

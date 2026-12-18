@@ -16,6 +16,56 @@ function context(args: string[], env: Record<string, string> = {}) {
  return { command, output };
 }
 
+// GNU env 9.7 clears environ instead of applying or validating unset requests.
+for (const name of ["A=B", ""]) for (const args of [
+ ["-i", "-u", name], ["-u", name, "-i"],
+ ["--ignore-environment", "--unset", name], ["--unset", name, "--ignore-environment"],
+ ["-u", name, "-"], ["-vi", "-u", name],
+]) {
+ test(`env ignores unset requests when clearing: ${JSON.stringify(args)}`, async t => {
+  const parent = Object.freeze({ KEEP: "parent" });
+  const env = new Proxy(parent, {
+   ownKeys() { assert.fail("must not enumerate ignored environment"); },
+   get() { assert.fail("must not read ignored environment"); },
+  });
+  const debug = args.includes("-vi");
+  const execute = t.mock.fn(async (child: CommandContext) => {
+   assert.equal(child.command, "child");
+   assert.deepEqual(child.args, ["argument"]);
+   assert.deepEqual({ ...child.env }, { ADDED: "yes" });
+   return { exitCode: 7 };
+  });
+  const definition = createEnvCommand({ execute });
+  const listing = context(args, env);
+  assert.equal((await definition.execute(listing.command)).exitCode, 0);
+  assert.deepEqual(listing.output, { stdout: "", stderr: debug ? "cleaning environ\n" : "" });
+  assert.equal(execute.mock.callCount(), 0);
+  const child = context([...args, "ADDED=yes", "child", "argument"], env);
+  assert.equal((await definition.execute(child.command)).exitCode, 7);
+  assert.deepEqual(child.output, { stdout: "", stderr: debug
+   ? "cleaning environ\nsetenv:   ADDED=yes\nexecuting: child\n   arg[0]= 'child'\n   arg[1]= 'argument'\n" : "" });
+  assert.equal(execute.mock.callCount(), 1);
+  assert.deepEqual(parent, { KEEP: "parent" });
+ });
+}
+
+test("env debug skips valid unset diagnostics when clearing before invoking a child", async t => {
+ const { command, output } = context(["-vi", "-u", "A", "A=child", "child"], { A: "parent" });
+ const execute = t.mock.fn(async () => ({ exitCode: 1 }));
+ const invoke = t.mock.fn<NonNullable<CommandContext["invoke"]>>(async (name, args, options) => {
+  assert.equal(name, "child");
+  assert.deepEqual(args, []);
+  assert.deepEqual({ ...options!.env }, { A: "child" });
+  assert.equal(options!.replaceEnv, true);
+  return { exitCode: 3 };
+ });
+ assert.equal((await createEnvCommand({ execute }).execute({ ...command, invoke })).exitCode, 3);
+ assert.equal(invoke.mock.callCount(), 1);
+ assert.equal(execute.mock.callCount(), 0);
+ assert.deepEqual(output, { stdout: "", stderr: "cleaning environ\nsetenv:   A=child\nexecuting: child\n   arg[0]= 'child'\n" });
+ assert.deepEqual(command.env, { A: "parent" });
+});
+
 // GNU env.c 9.7: chdir/argv0 use shell quoting, split/arguments use quote().
 test("env debug reports argv0 mutation and GNU quotes while preserving child arguments", async () => {
  const parent = { VALUE: "a'b\n", KEEP: "parent" };

@@ -33,11 +33,13 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
         debug = parsed.flags.has("v");
         if (debug && parsed.flags.has("i")) await writeDiagnostic(context.stderr, "cleaning environ\n", context.signal);
         env = Object.create(null) as Record<string, string>;
-        if (!parsed.flags.has("i")) for (const name of Object.keys(context.env)) setEnvironmentValue(env, name, getEnvironmentValue(context.env, name)!);
-        for (const name of parsed.values.get("u") ?? []) {
-          if (!name || name.includes("=") || name.includes("\0")) throw new UsageError(`cannot unset '${name}': Invalid argument`);
-          if (debug) await writeDiagnostic(context.stderr, `unset:    ${name}\n`, context.signal);
-          delete env[name];
+        if (!parsed.flags.has("i")) {
+          for (const name of Object.keys(context.env)) setEnvironmentValue(env, name, getEnvironmentValue(context.env, name)!);
+          for (const name of parsed.values.get("u") ?? []) {
+            if (!name || name.includes("=") || name.includes("\0")) throw new UsageError(`cannot unset '${name}': Invalid argument`);
+            if (debug) await writeDiagnostic(context.stderr, `unset:    ${name}\n`, context.signal);
+            delete env[name];
+          }
         }
         names = Object.keys(env);
         while (parsed.operands[offset]?.includes("=")) {

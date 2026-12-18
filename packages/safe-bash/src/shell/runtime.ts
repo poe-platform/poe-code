@@ -6285,17 +6285,6 @@ export class Runtime {
         } else {
           const append = redirect.operator === ">>" || redirect.operator === "&>>";
           let flag: "a" | "wx" | "w" = append ? "a" : state.noclobber && redirect.operator !== ">|" ? "wx" : "w";
-          if (flag === "wx") {
-            try {
-              const entry = await statFusePath(resourceFs, path, { ...options, followFinal: false });
-              const stat = entry.type === "symlink" ? await statFusePath(resourceFs, path, options) : entry;
-              if (stat.type !== "file" && stat.type !== "directory") flag = "w";
-            } catch (error) {
-              this.signal.throwIfAborted();
-              // Exclusive acquisition must diagnose an existing final symlink itself.
-              if (!(error instanceof FsError) || (error.code !== "ENOENT" && error.code !== "ELOOP")) throw error;
-            }
-          }
           this.budget.beginPathLookupSuspension();
           let closed = false;
           const release = (): void => {
@@ -6313,7 +6302,24 @@ export class Runtime {
             bindFileOutputBudget(context, sink => this.budget.sink(sink, this.commandSignal),
               (chunk, write, preserveReceipt) => this.budget.writeCounted(chunk, write, this.commandSignal, preserveReceipt),
               () => this.budget.limits.maxOutputBytes - this.budget.bytes);
-            target = await openFileOutput(context, path, { flag });
+            try {
+              target = await openFileOutput(context, path, { flag });
+            } catch (error) {
+              this.signal.throwIfAborted();
+              if (flag !== "wx" || !(error instanceof FsError) || error.code !== "EEXIST") throw error;
+              // New files need only exclusive acquisition; inspect existing entries for devices.
+              let stat;
+              try {
+                stat = await statFusePath(resourceFs, path, options);
+              } catch (statError) {
+                this.signal.throwIfAborted();
+                // Dangling and looping final symlinks still count as existing files.
+                if (!(statError instanceof FsError) || (statError.code !== "ENOENT" && statError.code !== "ELOOP")) throw statError;
+              }
+              if (!stat || stat.type === "file" || stat.type === "directory") throw error;
+              flag = "w";
+              target = await openFileOutput(context, path, { flag });
+            }
             descriptorFileSystems.set(target.descriptor, resourceFs);
           } catch (error) {
             release();

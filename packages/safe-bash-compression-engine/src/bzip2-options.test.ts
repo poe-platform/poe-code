@@ -53,7 +53,7 @@ test("bzip2 information and compatibility flags are scoped to its aliases", () =
       "--repetitive-best is redundant in versions 0.9.5 and above",
     ]);
   }
-  for (const flag of ["--version", "-V", "--license", "-L", "--repetitive-fast", "--repetitive-best"]) {
+  for (const flag of ["--version", "-V", "--repetitive-fast", "--repetitive-best"]) {
     assert.throws(() => parseOptions("gzip", [flag]));
   }
 });

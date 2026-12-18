@@ -15,6 +15,7 @@ export interface CompressionOptions {
   xzMessage?: "version" | "long-help" | "filters-help" | "info-memory";
   xzFiles?: { name: string | undefined; delimiter: "\n" | "\0" };
   gzipList?: boolean;
+  gzipLicense?: boolean;
   gzipVerbose?: boolean;
   gzipName?: boolean;
   gzipHeader?: import("./gunzip.js").GzipHeader;
@@ -365,6 +366,10 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       result.suffix = suffix;
       continue;
     }
+    if (profile.format === "gzip" && argument === "--license") {
+      result.gzipLicense = true;
+      return result;
+    }
     if (profile.format === "bzip2") {
       if (argument === "--version" || argument === "--license") {
         result.bzip2License = true;
@@ -417,6 +422,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
           if (profile.format === "xz") { result.xzMessage = "version"; return result; }
           // Fall through to the bzip2 license output.
         case "L":
+          if (flag === "L" && profile.format === "gzip") { result.gzipLicense = true; return result; }
           if (profile.format !== "bzip2") throw new UsageError(`invalid option -- '${flag}'`);
           result.bzip2License = true;
           return result;

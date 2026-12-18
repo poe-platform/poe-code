@@ -4,6 +4,7 @@ import { OfficeError } from "./errors.js";
 import type { SelectionContext } from "./selectors.js";
 import { writePackageArchive, type ArchiveMember } from "./package-writer.js";
 import { parseXmlPart } from "./xml.js";
+import { dialects } from "./validation-schema.js";
 
 export interface PresentationTextShape {
   readonly name?: string;
@@ -45,9 +46,6 @@ export interface CreatePresentationOptions {
   readonly author?: string;
   readonly timestamp?: Date;
 }
-const p = "http://schemas.openxmlformats.org/presentationml/2006/main";
-const a = "http://schemas.openxmlformats.org/drawingml/2006/main";
-const r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const ct = "application/vnd.openxmlformats-officedocument.presentationml.";
 function invalid(message: string): never {
   throw new OfficeError("invalid-value", message, "usage");
@@ -132,9 +130,6 @@ function date(value: Date): string {
     invalid("Expected a valid UTC date.");
   return value.toISOString().slice(0, 19) + "Z";
 }
-function xml(root: string, body: string, attributes = ""): string {
-  return `<p:${root} xmlns:p="${p}" xmlns:a="${a}" xmlns:r="${r}"${attributes}>${body}</p:${root}>`;
-}
 function relationships(entries: readonly (readonly [string, string, string])[]): string {
   return `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${entries.map(([id, type, target]) => `<Relationship Id="${id}" Type="${type}" Target="${target}"/>`).join("")}</Relationships>`;
 }
@@ -189,10 +184,16 @@ export async function createPresentation(
     !context.relationshipLimits
   )
     invalid("Explicit creation limits are required.");
-  if (options.dialect === "strict")
-    throw new OfficeError("unsupported-profile", "Strict creation is not supported.", "usage");
-  if (options.dialect !== undefined && options.dialect !== "transitional")
+  if (options.dialect !== undefined && !["transitional", "strict"].includes(options.dialect))
     invalid("Invalid dialect.");
+  const strict = options.dialect === "strict";
+  const { p, a, r } = dialects[strict ? 1 : 0]!;
+  const extendedProperties = strict
+    ? "http://purl.oclc.org/ooxml/officeDocument/extendedProperties"
+    : "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
+  function xml(root: string, body: string, attributes = ""): string {
+    return `<p:${root} xmlns:p="${p}" xmlns:a="${a}" xmlns:r="${r}"${attributes}>${body}</p:${root}>`;
+  }
   const kind = options.kind === undefined ? "pptx" : options.kind;
   if (!["pptx", "potx", "ppsx"].includes(kind)) invalid("Invalid presentation kind.");
   const width = dimension(options.width === undefined ? 12192000 : options.width, true);
@@ -392,7 +393,7 @@ export async function createPresentation(
   );
   add(
     "docProps/app.xml",
-    `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Slides>${slides.length}</Slides></Properties>`,
+    `<Properties xmlns="${extendedProperties}"><Slides>${slides.length}</Slides></Properties>`,
     "application/vnd.openxmlformats-officedocument.extended-properties+xml"
   );
   add(

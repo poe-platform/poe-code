@@ -42,43 +42,118 @@ function elements(xml: string, local: string) {
 }
 
 describe("authored presentation creation", () => {
-  it("creates from a template while retaining its content and applying explicit overrides", async () => {
-    const template = await createPresentation(
-      {
-        kind: "potx",
-        width: 9144000,
-        properties: { title: "Template title", subject: "Keep subject" },
-        slides: [{ name: "Cover" }]
-      },
-      context
-    );
-    const original = reopen(template);
-    const result = reopen(
-      await createPresentation(
-        { template, properties: { title: "New title" }, slides: [{ name: "Appendix" }] },
+  it.each(["transitional", "strict"] as const)(
+    "creates from a %s template while retaining its content and applying explicit overrides",
+    async (dialect) => {
+      const template = await createPresentation(
+        {
+          kind: "potx",
+          dialect,
+          width: 9144000,
+          properties: { title: "Template title", subject: "Keep subject" },
+          slides: [{ name: "Cover" }]
+        },
         context
-      )
-    );
-    expect(elements(result.get("ppt/presentation.xml")!, "sldSz")[0]!.attributes.cx).toBe(
-      "9144000"
-    );
-    expect(elements(result.get("ppt/presentation.xml")!, "sldId")).toHaveLength(2);
-    expect(result.get("ppt/slides/slide1.xml")).toBe(original.get("ppt/slides/slide1.xml"));
-    expect(result.get("ppt/theme/theme1.xml")).toBe(original.get("ppt/theme/theme1.xml"));
-    expect([...result.keys()].filter((name) => name.startsWith("ppt/theme/"))).toHaveLength(1);
-    expect(
-      [...result.keys()].filter(
-        (name) => name.startsWith("ppt/slideMasters/") && name.endsWith(".xml")
-      )
-    ).toHaveLength(1);
-    expect(result.get("ppt/slides/_rels/slide2.xml.rels")).toContain(
-      "../slideLayouts/slideLayout1.xml"
-    );
-    expect(result.get("docProps/core.xml")).toContain("New title");
-    expect(result.get("docProps/core.xml")).toContain("Keep subject");
-    expect(result.get("[Content_Types].xml")).toContain("presentationml.presentation.main+xml");
-    expect(reopen(template)).toEqual(original);
-  });
+      );
+      const original = reopen(template);
+      const result = reopen(
+        await createPresentation(
+          { template, dialect, properties: { title: "New title" }, slides: [{ name: "Appendix" }] },
+          context
+        )
+      );
+      expect(elements(result.get("ppt/presentation.xml")!, "sldSz")[0]!.attributes.cx).toBe(
+        "9144000"
+      );
+      expect(elements(result.get("ppt/presentation.xml")!, "sldId")).toHaveLength(2);
+      expect(result.get("ppt/slides/slide1.xml")).toBe(original.get("ppt/slides/slide1.xml"));
+      expect(result.get("ppt/theme/theme1.xml")).toBe(original.get("ppt/theme/theme1.xml"));
+      expect([...result.keys()].filter((name) => name.startsWith("ppt/theme/"))).toHaveLength(1);
+      expect(
+        [...result.keys()].filter(
+          (name) => name.startsWith("ppt/slideMasters/") && name.endsWith(".xml")
+        )
+      ).toHaveLength(1);
+      expect(result.get("ppt/slides/_rels/slide2.xml.rels")).toContain(
+        "../slideLayouts/slideLayout1.xml"
+      );
+      expect(result.get("docProps/core.xml")).toContain("New title");
+      expect(result.get("docProps/core.xml")).toContain("Keep subject");
+      expect(result.get("[Content_Types].xml")).toContain("presentationml.presentation.main+xml");
+      expect(reopen(template)).toEqual(original);
+    }
+  );
+  it.each(["pptx", "potx", "ppsx"] as const)(
+    "creates Strict %s namespaces and relationships without changing user text",
+    async (kind) => {
+      const text = "http://schemas.openxmlformats.org/presentationml/2006/main & 🌿";
+      const options = {
+        kind,
+        dialect: "strict" as const,
+        properties: { title: text },
+        slides: [{ shapes: [{ x: 0, y: 0, width: 914400, height: 914400, text }] }]
+      };
+      const bytes = await createPresentation(options, context);
+      expect(await createPresentation(options, context)).toEqual(bytes);
+      const parts = reopen(bytes);
+      const namespaces = {
+        p: "http://purl.oclc.org/ooxml/presentationml/main",
+        a: "http://purl.oclc.org/ooxml/drawingml/main",
+        r: "http://purl.oclc.org/ooxml/officeDocument/relationships"
+      };
+      for (const [name, content] of parts) {
+        const parser = new SaxesParser({ xmlns: true });
+        parser.on("opentag", (tag) => {
+          if (tag.prefix === "p" || tag.prefix === "a")
+            expect(tag.uri).toBe(namespaces[tag.prefix]);
+          for (const attribute of Object.values(tag.attributes)) {
+            if (attribute.prefix === "r") expect(attribute.uri).toBe(namespaces.r);
+          }
+          if (tag.local === "Relationship") {
+            expect(tag.uri).toBe("http://schemas.openxmlformats.org/package/2006/relationships");
+            const type = Object.values(tag.attributes).find(
+              (attribute) => attribute.local === "Type"
+            )!.value;
+            expect(
+              type ===
+                "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" ||
+                type.startsWith(namespaces.r + "/")
+            ).toBe(true);
+          }
+          if (name === "docProps/app.xml")
+            expect(tag.uri).toBe("http://purl.oclc.org/ooxml/officeDocument/extendedProperties");
+        });
+        parser.write(content).close();
+      }
+      expect(parts.get("ppt/slides/slide1.xml")).toContain(text.replace("&", "&amp;"));
+      expect(parts.get("docProps/core.xml")).toContain(text.replace("&", "&amp;"));
+      expect(
+        validatePresentation(await readPackage(bytes, context), {
+          ...context.xmlLimits,
+          ...context.relationshipLimits,
+          maxEntries: 100
+        }).issues
+      ).toEqual([]);
+    }
+  );
+  it.each(["transitional", "strict"] as const)(
+    "rejects a %s template when the requested dialect differs",
+    async (dialect) => {
+      const template = await createPresentation({ dialect }, context);
+      const original = template.slice();
+      await expect(
+        createPresentation(
+          {
+            template,
+            dialect: dialect === "strict" ? "transitional" : "strict",
+            slides: [{}]
+          },
+          context
+        )
+      ).rejects.toMatchObject({ code: "unsupported-profile" });
+      expect(template).toEqual(original);
+    }
+  );
   it("retains a template without slides and enforces admission limits", async () => {
     const template = await createPresentation({ kind: "potx" }, context);
     const result = reopen(
@@ -278,7 +353,7 @@ describe("authored presentation creation", () => {
     { height: 1.1 },
     { width: NaN },
     { kind: "pptm" },
-    { dialect: "strict" },
+    { dialect: "unknown" },
     { slides: null },
     { slides: [{ shapes: [{ text: "x" }] }] },
     { properties: { created: new Date(NaN) } },
@@ -333,38 +408,45 @@ describe("authored presentation creation", () => {
       encode.mockRestore();
     }
   });
-  it("accepts the exact UTF-8 part budget for escaped and supplementary text", async () => {
-    const options = {
-      slides: [
-        { name: "測定", shapes: [{ x: 0, y: 0, width: 1, height: 1, text: "&🌿".repeat(1000) }] }
-      ]
-    };
-    const bytes = await createPresentation(options, context);
-    const maximum = Math.max(...inspectZip(bytes).map((entry) => entry.payload.length));
-    expect(
-      await createPresentation(options, {
-        ...context,
-        xmlLimits: { ...context.xmlLimits, maxBytes: maximum }
-      })
-    ).toEqual(bytes);
-    await expect(
-      createPresentation(options, {
-        ...context,
-        xmlLimits: { ...context.xmlLimits, maxBytes: maximum - 1 }
-      })
-    ).rejects.toMatchObject({ code: "resource-limit" });
-  });
-  it("honors cancellation and bounded authored output", async () => {
-    const controller = new AbortController();
-    controller.abort();
-    await expect(
-      createPresentation({}, { ...context, signal: controller.signal })
-    ).rejects.toMatchObject({ code: "cancelled" });
-    await expect(
-      createPresentation(
-        {},
-        { ...context, archiveLimits: { ...context.archiveLimits, maxMembers: 2 } }
-      )
-    ).rejects.toMatchObject({ code: "resource-limit" });
-  });
+  it.each(["transitional", "strict"] as const)(
+    "accepts the exact UTF-8 part budget for %s escaped and supplementary text",
+    async (dialect) => {
+      const options = {
+        dialect,
+        slides: [
+          { name: "測定", shapes: [{ x: 0, y: 0, width: 1, height: 1, text: "&🌿".repeat(1000) }] }
+        ]
+      };
+      const bytes = await createPresentation(options, context);
+      const maximum = Math.max(...inspectZip(bytes).map((entry) => entry.payload.length));
+      expect(
+        await createPresentation(options, {
+          ...context,
+          xmlLimits: { ...context.xmlLimits, maxBytes: maximum }
+        })
+      ).toEqual(bytes);
+      await expect(
+        createPresentation(options, {
+          ...context,
+          xmlLimits: { ...context.xmlLimits, maxBytes: maximum - 1 }
+        })
+      ).rejects.toMatchObject({ code: "resource-limit" });
+    }
+  );
+  it.each(["transitional", "strict"] as const)(
+    "honors cancellation and bounded %s output",
+    async (dialect) => {
+      const controller = new AbortController();
+      controller.abort();
+      await expect(
+        createPresentation({ dialect }, { ...context, signal: controller.signal })
+      ).rejects.toMatchObject({ code: "cancelled" });
+      await expect(
+        createPresentation(
+          { dialect },
+          { ...context, archiveLimits: { ...context.archiveLimits, maxMembers: 2 } }
+        )
+      ).rejects.toMatchObject({ code: "resource-limit" });
+    }
+  );
 });

@@ -12,7 +12,7 @@ flowchart LR
     A --> B --> C
 ```
 
-- Slide creation from scratch or an existing template, copying, ordering, and removal.
+- Transitional (default) and Strict slide creation from scratch or a template of the same dialect, copying, ordering, and removal.
 - Slide import and merge with source or destination theme colors and fonts.
 - Text, tables, shapes, images, charts, and notes.
 - Themes, layouts, masters, transitions, and supported animation edits.

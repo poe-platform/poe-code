@@ -13,14 +13,14 @@ export async function createFromTemplate(
 ): Promise<Uint8Array> {
   const state = await loadShared(options.template!, context);
   const { p, r, main } = state;
-  if (p !== "http://schemas.openxmlformats.org/presentationml/2006/main")
-    throw new OfficeError(
-      "unsupported-profile",
-      "Strict template creation is not supported.",
-      "validate-intent"
-    );
   const generated = new Map(authored.map((member) => ["/" + member.name, member.bytes]));
   const document = (part: string) => parseXmlPart(generated.get(part)!, context.xmlLimits);
+  if (p !== document("/ppt/presentation.xml").root.name.namespace)
+    throw new OfficeError(
+      "unsupported-profile",
+      "Template and creation dialects must match.",
+      "validate-intent"
+    );
   let presentation = state.doc(main);
   let manifest = state.doc("/[Content_Types].xml");
   const contentNamespace = manifest.root.name.namespace;

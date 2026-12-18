@@ -503,7 +503,12 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
           if (profile.format === "zstd") { result.zstdList = true; result.test = false; break; }
           if (profile.format !== "xz") throw new UsageError(`invalid option -- '${flag}'`);
           result.xzList = true; result.test = false; break;
-        case "d": result.decompress = true; delete result.xzList; delete result.zstdList; break;
+        case "d":
+          result.decompress = true;
+          if (profile.format === "bzip2" || profile.format === "xz") result.test = false;
+          delete result.xzList;
+          delete result.zstdList;
+          break;
         case "z":
           if (profile.format !== "bzip2" && profile.format !== "xz" && profile.format !== "zstd") {
             throw new UsageError(`invalid option -- '${flag}'`);

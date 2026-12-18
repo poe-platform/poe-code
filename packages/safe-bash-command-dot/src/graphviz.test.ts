@@ -4,7 +4,6 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createDotCommand } from "./index.js";
 import { createNeatoCommand } from "safe-bash-command-neato";
-import { createSvgoCommand } from "safe-bash-command-svgo";
 async function run(command: CommandDefinition, args: string[], input = "digraph { a -> b }") {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/in.dot", new TextEncoder().encode(input));
@@ -93,32 +92,6 @@ test("help, version, invalid input, options and resource limits", async () => {
     (await run(createDotCommand({ limits: { maxOutputBytes: 4 } }), ["-Tsvg"])).bytes.length
   ).toBe(0);
 });
-test("svgo supports strings, streaming, precision, multipass, pretty and file output", async () => {
-  const svg = '<svg width="10" height="20"><!-- drop --><path d="M0 0 L1.23456 0"/></svg>';
-  const a = await run(createSvgoCommand(), [
-    "-s",
-    svg,
-    "--multipass",
-    "-p",
-    "2",
-    "--pretty",
-    "--indent",
-    "4",
-    "-q"
-  ]);
-  expect(a.exitCode, a.stderr).toBe(0);
-  expect(a.text).not.toContain("drop");
-  expect(a.text).toContain("1.23");
-  expect(a.text).toContain("\n    <path");
-  const b = await run(createSvgoCommand(), ["-", "-o", "-"], svg);
-  expect(b.exitCode, b.stderr).toBe(0);
-  const c = await run(createSvgoCommand(), ["-i", "in.dot", "-o", "out.svg"], svg);
-  expect(c.exitCode, c.stderr).toBe(0);
-  expect(new TextDecoder().decode(await readFuseFile(c.fs, "/out.svg"))).toBe(b.text);
-  for (const args of [["-p", "-1"], ["--indent", "999"], ["-s"], ["--unknown"]])
-    expect((await run(createSvgoCommand(), args, svg)).exitCode).not.toBe(0);
-});
-
 test("dot applies size and dpi to virtual output and preserves files on pixel rejection", async () => {
   const source =
     'digraph { compound=true; size="1,1!"; subgraph cluster_a { a } a -> b [ltail=cluster_a]; }';

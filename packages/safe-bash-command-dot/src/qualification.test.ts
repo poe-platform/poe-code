@@ -6,7 +6,6 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createDotCommand } from "./index.js";
 import { createNeatoCommand } from "safe-bash-command-neato";
-import { createSvgoCommand } from "safe-bash-command-svgo";
 
 const nested =
   Array.from({ length: 24 }, (_, i) => `subgraph cluster_${i} { n${i};`).join(" ") + "}".repeat(24);
@@ -246,14 +245,6 @@ describe("Graphviz qualification corpus", () => {
       if (clusters) expect(svg.hierarchy).toHaveLength((clusters * (clusters - 1)) / 2);
     }
   });
-  test.each(corpus)("$name: SVGO preserves graph structure", async ({ source }) => {
-    const svg = renderSvg(layoutGraph(parseDot(source)));
-    const optimized = await run(createSvgoCommand(), ["-", "--multipass", "-p", "3"], svg);
-    expect(optimized.exitCode, optimized.stderr).toBe(0);
-    const expected = inspectSvg(svg),
-      actual = inspectSvg(optimized.text);
-    expect(actual).toEqual(expected);
-  });
   test.each(["png", "jpg"])(
     "%s contains independently rendered labels and strokes",
     async (format) => {
@@ -299,14 +290,4 @@ describe("Graphviz qualification corpus", () => {
       }
     }
   );
-});
-
-test("optimizer retains rendered content and dimensions", async () => {
-  const source = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80"><!--remove--><metadata>remove</metadata><rect width="120" height="80" fill="white"/><path d="M10 10 L110 10 L110 70 L10 70 Z" fill="none" stroke="black"/><text x="30" y="40">Hello</text></svg>';
-  const result = await run(createSvgoCommand(), ["-", "--multipass", "-p", "3"], source);
-  expect(result.exitCode, result.stderr).toBe(0);
-  expect(result.text).not.toContain("remove");
-  expect(result.bytes.length).toBeLessThan(Buffer.byteLength(source));
-  expect(await sharp(result.bytes).metadata()).toMatchObject({ width: 120, height: 80 });
-  expect(await sharp(result.bytes).raw().toBuffer()).toEqual(await sharp(Buffer.from(source)).raw().toBuffer());
 });

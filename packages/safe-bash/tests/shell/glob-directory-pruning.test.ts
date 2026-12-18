@@ -53,7 +53,7 @@ for (const unknownType of [false, true]) {
       };
     }
     try {
-      for (const pattern of ["f*/*", "f*/leaf"]) {
+      for (const pattern of ["f*/*", "f*/leaf", "f*/"]) {
         const result = await shell.exec(`args ${pattern}`);
         if (unknownType) {
           // SafeFS currently rejects missing types before glob receives the entries.
@@ -63,7 +63,7 @@ for (const unknownType of [false, true]) {
           continue;
         }
         assert.equal(result.stderr, "");
-        assert.equal(result.stdout, '["fdir/leaf","flink/leaf"]');
+        assert.equal(result.stdout, pattern === "f*/" ? '["fdir/","flink/"]' : '["fdir/leaf","flink/leaf"]');
         assert.equal(result.exitCode, 0);
       }
       if (unknownType) return;

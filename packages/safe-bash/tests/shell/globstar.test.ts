@@ -61,7 +61,7 @@ test("unquoted URL glob retains its original argument when colon pathname probes
 const invalidProbeCases = [
   { name: "ordinary directory read", pattern: "bad:/*", method: "opendir" },
   { name: "ordinary literal suffix lstat", pattern: "bad?/leaf1", method: "lookup" },
-  { name: "ordinary final directory stat", pattern: "bad?/", method: "lookup" },
+  { name: "ordinary literal directory stat", pattern: "bad?/./", method: "lookup" },
   { name: "recursive root stat", pattern: "bad:/**", method: "lookup" },
   { name: "recursive directory walk", pattern: "**/leaf?", method: "opendir" },
   { name: "recursive wildcard segment", pattern: "**/bad:/*", method: "opendir" },
@@ -148,7 +148,7 @@ test("unmatched expansion does not relax actual file access restrictions", async
 const siblingProbeCases = [
   { name: "ordinary directory read", pattern: "*/leaf?", method: "opendir", sibling: "good/leaf1" },
   { name: "ordinary literal suffix lstat", pattern: "bad?/leaf1", method: "lookup", sibling: "bad1/leaf1" },
-  { name: "ordinary final directory stat", pattern: "bad?/", method: "lookup", sibling: "bad1/" },
+  { name: "ordinary literal directory stat", pattern: "bad?/./", method: "lookup", sibling: "bad1/./" },
   { name: "recursive root stat", pattern: "*/**/leaf?", method: "lookup", sibling: "good/leaf1" },
   { name: "recursive directory walk", pattern: "**/leaf?", method: "opendir", sibling: "good/leaf1" },
   { name: "recursive wildcard segment", pattern: "**/bad:/*", method: "opendir", sibling: "good/bad:/leaf1" },

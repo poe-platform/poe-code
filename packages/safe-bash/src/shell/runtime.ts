@@ -13119,6 +13119,8 @@ export class Runtime {
       }
     }
     const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
+    const wantDir = value.endsWith("/");
+    const knownDirectories = new Set<string>();
     let candidates = [""];
     let separator = "";
     let wildcardPrefix = false;
@@ -13130,6 +13132,7 @@ export class Runtime {
         if (!wildcardPrefix) separator += "/";
         continue;
       }
+      knownDirectories.clear();
       const wildcard = state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(segment) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(segment);
       const next: string[] = [];
       let candidateBytes = 0;
@@ -13189,7 +13192,9 @@ export class Runtime {
               for (const entry of entries) {
                 if (entry.name !== "." && entry.name !== ".." && await (state.dotglob || !entry.name.startsWith(".") ? matches : matchesDot!)(await patternText(entry.name, byteLocale(state.variables), work))) {
                   if (index < segments.length - 1 && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
-                  addCandidate(`${candidate}${separator}${entry.name}`);
+                  const path = `${candidate}${separator}${entry.name}`;
+                  addCandidate(path);
+                  if (wantDir && entry.type === "directory") knownDirectories.add(path);
                 }
               }
             } finally { if (!cached) entries?.[Symbol.dispose](); }
@@ -13202,12 +13207,11 @@ export class Runtime {
       separator = "/";
     }
     const found: string[] = [];
-    const wantDir = value.endsWith("/");
     for (let ci = 0; ci < candidates.length; ci++) {
       const candidate = candidates[ci]!;
       this.signal.throwIfAborted();
-      if (terminalWildcard && !wantDir) {
-        found.push(candidate);
+      if (terminalWildcard && (!wantDir || knownDirectories.has(candidate))) {
+        found.push(candidate + (wantDir ? "/" : ""));
         continue;
       }
       try {

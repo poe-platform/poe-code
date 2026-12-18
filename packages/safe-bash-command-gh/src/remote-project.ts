@@ -230,23 +230,32 @@ export async function handleRemoteProjectCommand(
   }
   if (sub === "field-list" || sub === "item-list") {
     const key = sub === "field-list" ? "fields" : "items";
-    const selection = sub === "field-list" ? fieldFields : `${itemFields} fieldValues(first: 100) { nodes { ${valueFields} } pageInfo { hasNextPage endCursor } }`;
+    const selection = sub === "field-list" ? fieldFields : `${itemFields} fieldValues(first: ${Math.min(100, limits.maxItems)}) { nodes { ${valueFields} } pageInfo { hasNextPage endCursor } }`;
     const page = await paginate(`query ProjectConnection($id: ID!, $first: Int!, $after: String) { node(id: $id) { ... on ProjectV2 { ${key}(first: $first, after: $after) { totalCount pageInfo { hasNextPage endCursor } nodes { ${selection} } } } } }`, { id: projectId }, data => object(object(data.node)[key]));
     if (sub === "item-list") {
       for (const entry of page.entries) {
-        const values = object(entry.fieldValues);
-        let info = values.pageInfo == null ? {} : object(values.pageInfo);
+        let values = object(entry.fieldValues);
+        const collected: Data[] = [];
         const seen = new Set<string>();
-        while (info.hasNextPage) {
+        for (;;) {
+          if (!Array.isArray(values.nodes)) throw new Error("invalid GitHub project connection");
+          let size = collected.length;
+          for (const value of values.nodes) {
+            if (value !== null && ++size > limits.maxItems) throw new Error("gh item limit exceeded");
+          }
+          for (const value of values.nodes) {
+            if (value !== null) collected.push(object(value));
+          }
+          const info = values.pageInfo == null ? {} : object(values.pageInfo);
+          if (!info.hasNextPage) break;
+          if (collected.length >= limits.maxItems) throw new Error("gh item limit exceeded");
           const after = String(info.endCursor ?? "");
           if (!after || seen.has(after)) throw new Error("GitHub project field pagination did not advance");
           seen.add(after);
-          const data = await graphql(`query ProjectItemValues($id: ID!, $after: String!) { node(id: $id) { ... on ProjectV2Item { fieldValues(first: 100, after: $after) { nodes { ${valueFields} } pageInfo { hasNextPage endCursor } } } } }`, { id: id(entry), after });
-          const next = object(object(data.node).fieldValues);
-          values.nodes = [...nodes(values.nodes), ...nodes(next.nodes)];
-          if (nodes(values.nodes).length > limits.maxItems) throw new Error("gh item limit exceeded");
-          info = object(next.pageInfo);
+          const data = await graphql(`query ProjectItemValues($id: ID!, $first: Int!, $after: String!) { node(id: $id) { ... on ProjectV2Item { fieldValues(first: $first, after: $after) { nodes { ${valueFields} } pageInfo { hasNextPage endCursor } } } } }`, { id: id(entry), first: Math.min(100, limits.maxItems - collected.length), after });
+          values = object(object(data.node).fieldValues);
         }
+        entry.fieldValues = { nodes: collected };
       }
     }
     const entries = page.entries.map(sub === "field-list" ? fieldOutput : detailedItem);

@@ -222,7 +222,54 @@ test("project item field values page and retain native scalar, list and iteratio
   const result = await h.run(["item-list", "7", "--format", "json"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).items[0], { id: item.id, content: { type: "Issue", title: "Bug", body: "Fix", number: 4, url: item.content.url, repository: "team/repo" }, title: "Bug", estimate: 0, due: "2026-12-11", sprint: { title: "One", startDate: "2026-12-11", duration: 14, iterationId: "ITER" }, milestone: { title: "v1", description: "First", dueOn: null }, repository: "https://github.com/team/repo", labels: ["bug"], assignees: ["human"], "linked pull requests": ["pull-url"], reviewers: ["Maintainers", "reviewer"] });
-  assert.deepEqual(h.requests.at(-1)!.variables, { id: item.id, after: "values-next" });
+  assert.deepEqual(h.requests.at(-1)!.variables, { id: item.id, first: 100, after: "values-next" });
+});
+
+test("project item field values reject overflow on initial and continuation pages without partial output", async () => {
+  const text = (name: string) => ({ __typename: "ProjectV2ItemFieldTextValue", field: { id: name, name }, text: name });
+  for (const [maxItems, initial, next, cursor] of [
+    [1, [text("First"), text("Second")], [], null],
+    [1, [text("First")], [text("Second")], "next"],
+    [2, [text("First")], [text("Second"), text("Third")], "next"],
+  ] as const) {
+    const h = harness(query => {
+      if (query.includes("ProjectConnection")) return json({ data: { node: { items: connection([{ ...item, fieldValues: connection([...initial], 3, cursor) }]) } } });
+      if (query.includes("ProjectItemValues")) return json({ data: { node: { fieldValues: connection([...next]) } } });
+      return fixture(query);
+    }, { limits: { maxItems } });
+    const result = await h.run(["item-list", "7", "--owner", "team", "--format", "json"]);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /gh item limit exceeded/u);
+    assert.equal(result.stdout, "");
+    assert.equal(h.requests.length, maxItems === 1 ? 3 : 4);
+  }
+});
+
+test("project item field value requests fit remaining capacity independently of item limit", async () => {
+  for (const maxItems of [1, 3, Infinity]) {
+    const text = (name: string) => ({ __typename: "ProjectV2ItemFieldTextValue", field: { id: name, name }, text: name });
+    const h = harness((query, variables) => {
+      if (query.includes("ProjectConnection")) {
+        assert.ok(query.includes(`fieldValues(first: ${Math.min(100, maxItems)})`));
+        return json({ data: { node: { items: connection([{ ...item, fieldValues: connection([text("First")], maxItems === 1 ? 1 : 3, maxItems === 1 ? null : "next") }]) } } });
+      }
+      if (query.includes("ProjectItemValues")) {
+        assert.ok(query.includes("fieldValues(first: $first, after: $after)"));
+        assert.equal(variables.first, Math.min(100, maxItems - (variables.after === "next" ? 1 : 2)));
+        return json({ data: { node: { fieldValues: connection([text(variables.after === "next" ? "Second" : "Third")], 3, variables.after === "next" ? "last" : null) } } });
+      }
+      return fixture(query);
+    }, { limits: { maxItems } });
+    const result = await h.run(["item-list", "7", "--limit", "1", "--format", "json"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const [entry] = JSON.parse(result.stdout).items;
+    assert.equal(entry.first, "First");
+    if (maxItems !== 1) {
+      assert.equal(entry.second, "Second");
+      assert.equal(entry.third, "Third");
+    }
+    assert.equal(h.requests.length, maxItems === 1 ? 3 : 5);
+  }
 });
 
 test("project creation applies its accepted metadata flags to the created project", async () => {

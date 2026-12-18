@@ -41,7 +41,9 @@ test("explicit operands reject before inspection or output when memory is unavai
 });
 
 for (const args of [["-C", "/d/a", "/d/b", "/d/z"], ["-laR", "/d"]]) {
-  test(`every memory denial unwinds retained storage: ${args.join(" ")}`, async () => {
+  test(`every memory denial unwinds retained storage: ${args.join(" ")}`, async t => {
+    // Timestamp padding must make the same reservations throughout the sweep.
+    t.mock.method(Date, "now", () => Date.UTC(2026, 11, 18, 22, 9, 59));
     const successful = await fixture(args);
     assert.equal((await createLsCommand().execute(successful.context)).exitCode, 0);
     assert.ok(successful.calls > 0);

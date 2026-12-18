@@ -30,6 +30,8 @@ Enable `rerere.enabled` to remember textual conflict resolutions across merges a
 
 `git diff --check` validates added lines for trailing whitespace, spaces before tabs in indentation, leftover conflict markers, and new blank lines at EOF. Use `--cached` for staged changes and `-- <paths>` to limit validation; check errors exit with status 2.
 
+`git hash-object -t blob|tree|commit|tag` hashes the requested object type from a file or `--stdin`; the default is `blob`. `-w` stores that same type. Structured payloads are validated before hashing or writing, with a 64 MiB object limit.
+
 Rust servers can use `models::encode_pack` to encode a fallible iterator of
 objects from their own storage, and `GitPktLine::decode` to parse a complete packet without
 copying the trailing binary pack. It reports malformed or truncated framing as
@@ -42,6 +44,8 @@ the encoded pack and aggregate decoded bytes, one million entries, and 64
 nested delta reads. Invalid UTF-8 or duplicate tree names are rejected instead
 of being silently changed. These codecs do not provide HTTP routing, storage
 transactions, or authorization; an embedding server supplies those policies.
+
+`git update-ref <ref> <new-oid> <old-oid>` and `git update-ref -d <ref> <old-oid>` compare the expected old value before changing loose or packed refs. A stale value leaves refs and logs unchanged. Use an all-zero old OID to create a ref only when it is missing. Symbolic refs update their targets, and competing updates are serialized by the filesystem storage lock.
 
 `git rm --cached` refuses to discard staged content that differs from both HEAD and the working file, leaving all selected index entries unchanged. Use `--force` to override this protection; cached removal always preserves working files.
 

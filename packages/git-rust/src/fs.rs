@@ -102,7 +102,7 @@ enum VfsEntry {
 }
 
 #[derive(Debug, Clone)]
-struct VfsState {
+pub(crate) struct VfsState {
     entries: BTreeMap<String, VfsEntry>,
     next_ino: u64,
     clock_tick: u32,
@@ -128,7 +128,7 @@ impl Default for VfsState {
 
 #[derive(Debug, Clone, Default)]
 pub struct MemoryFs {
-    state: Arc<RwLock<VfsState>>,
+    pub(crate) state: Arc<RwLock<VfsState>>,
     pub(crate) pack_cache: crate::storage::pack_cache::PackCache,
 }
 
@@ -326,16 +326,7 @@ impl MemoryFs {
     }
 
     pub fn read_file(&self, filepath: &str) -> Result<Vec<u8>, FsError> {
-        let state = self.state.read().unwrap();
-        let resolved = Self::resolve_path_internal(&state, filepath, true, 0)?;
-        match state.entries.get(&resolved) {
-            Some(VfsEntry::File { data, .. }) => Ok(data.clone()),
-            Some(VfsEntry::HostFile { host_path, .. }) => {
-                std::fs::read(host_path).map_err(|_| FsError::enoent(filepath))
-            }
-            Some(VfsEntry::Dir { .. }) => Err(FsError::eisdir(filepath)),
-            _ => Err(FsError::enoent(filepath)),
-        }
+        self.state.read().unwrap().read_file(filepath)
     }
 
     pub fn read_file_auto_crlf(&self, filepath: &str, autocrlf: bool) -> Option<Vec<u8>> {
@@ -362,43 +353,7 @@ impl MemoryFs {
         contents: &[u8],
         mode: u32,
     ) -> Result<(), FsError> {
-        let mut state = self.state.write().unwrap();
-        let resolved = Self::resolve_path_internal(&state, filepath, true, 0)?;
-        let parent = dirname(&resolved);
-        match state.entries.get(&parent) {
-            Some(VfsEntry::Dir { .. }) => {}
-            Some(_) => return Err(FsError::enotdir(&parent)),
-            None => return Err(FsError::enoent(&parent)),
-        }
-        if matches!(state.entries.get(&resolved), Some(VfsEntry::Dir { .. })) {
-            return Err(FsError::eisdir(&resolved));
-        }
-        let ino = match state.entries.get(&resolved) {
-            Some(VfsEntry::File { ino, .. } | VfsEntry::HostFile { ino, .. }) => *ino,
-            _ => {
-                let i = state.next_ino;
-                state.next_ino += 1;
-                i
-            }
-        };
-        state.clock_tick += 1;
-        let mtime = state.clock_tick;
-        let norm_mode = if (mode & 0o111) != 0 {
-            0o100755
-        } else {
-            0o100644
-        };
-        state.entries.insert(
-            resolved,
-            VfsEntry::File {
-                data: contents.to_vec(),
-                mode: norm_mode,
-                ino,
-                mtime_seconds: mtime,
-                mtime_nanoseconds: 0,
-            },
-        );
-        Ok(())
+        self.state.write().unwrap().write_file_with_mode(filepath, contents, mode)
     }
 
     pub fn write_file(&self, filepath: &str, contents: &[u8]) -> Result<(), FsError> {
@@ -465,27 +420,7 @@ impl MemoryFs {
     }
 
     pub fn mkdir_single(&self, filepath: &str) -> Result<(), FsError> {
-        let mut state = self.state.write().unwrap();
-        let resolved = Self::resolve_path_internal(&state, filepath, false, 0)?;
-        if state.entries.contains_key(&resolved) {
-            return Err(FsError::eexist(&resolved));
-        }
-        let parent = dirname(&resolved);
-        match state.entries.get(&parent) {
-            Some(VfsEntry::Dir { .. }) => {}
-            Some(_) => return Err(FsError::enotdir(&parent)),
-            None => return Err(FsError::enoent(&parent)),
-        }
-        let ino = state.next_ino;
-        state.next_ino += 1;
-        state.entries.insert(
-            resolved,
-            VfsEntry::Dir {
-                mode: 0o040755,
-                ino,
-            },
-        );
-        Ok(())
+        self.state.write().unwrap().mkdir_single(filepath)
     }
 
     pub fn mkdir(&self, filepath: &str) -> Result<(), FsError> {
@@ -533,16 +468,7 @@ impl MemoryFs {
     }
 
     pub fn unlink(&self, filepath: &str) -> Result<(), FsError> {
-        let mut state = self.state.write().unwrap();
-        let resolved = Self::resolve_path_internal(&state, filepath, false, 0)?;
-        match state.entries.get(&resolved) {
-            Some(VfsEntry::Dir { .. }) => Err(FsError::eisdir(&resolved)),
-            Some(_) => {
-                state.entries.remove(&resolved);
-                Ok(())
-            }
-            None => Err(FsError::enoent(&resolved)),
-        }
+        self.state.write().unwrap().unlink(filepath)
     }
 
     pub fn readdir(&self, filepath: &str) -> Result<Vec<String>, FsError> {
@@ -781,4 +707,97 @@ pub fn assert_no_symlink_in_leading_path(
             }
     }
     Ok(())
+}
+
+impl VfsState {
+    pub(crate) fn read_file(&self, filepath: &str) -> Result<Vec<u8>, FsError> {
+        let resolved = MemoryFs::resolve_path_internal(self, filepath, true, 0)?;
+        match self.entries.get(&resolved) {
+            Some(VfsEntry::File { data, .. }) => Ok(data.clone()),
+            Some(VfsEntry::HostFile { host_path, .. }) => {
+                std::fs::read(host_path).map_err(|_| FsError::enoent(filepath))
+            }
+            Some(VfsEntry::Dir { .. }) => Err(FsError::eisdir(filepath)),
+            _ => Err(FsError::enoent(filepath)),
+        }
+    }
+
+    pub(crate) fn write_file_with_mode(
+        &mut self,
+        filepath: &str,
+        contents: &[u8],
+        mode: u32,
+    ) -> Result<(), FsError> {
+        let resolved = MemoryFs::resolve_path_internal(self, filepath, true, 0)?;
+        let parent = dirname(&resolved);
+        match self.entries.get(&parent) {
+            Some(VfsEntry::Dir { .. }) => {}
+            Some(_) => return Err(FsError::enotdir(&parent)),
+            None => return Err(FsError::enoent(&parent)),
+        }
+        if matches!(self.entries.get(&resolved), Some(VfsEntry::Dir { .. })) {
+            return Err(FsError::eisdir(&resolved));
+        }
+        let ino = match self.entries.get(&resolved) {
+            Some(VfsEntry::File { ino, .. } | VfsEntry::HostFile { ino, .. }) => *ino,
+            _ => {
+                let i = self.next_ino;
+                self.next_ino += 1;
+                i
+            }
+        };
+        self.clock_tick += 1;
+        let mtime = self.clock_tick;
+        let norm_mode = if (mode & 0o111) != 0 {
+            0o100755
+        } else {
+            0o100644
+        };
+        self.entries.insert(
+            resolved,
+            VfsEntry::File {
+                data: contents.to_vec(),
+                mode: norm_mode,
+                ino,
+                mtime_seconds: mtime,
+                mtime_nanoseconds: 0,
+            },
+        );
+        Ok(())
+    }
+
+    pub(crate) fn mkdir_single(&mut self, filepath: &str) -> Result<(), FsError> {
+        let resolved = MemoryFs::resolve_path_internal(self, filepath, false, 0)?;
+        if self.entries.contains_key(&resolved) {
+            return Err(FsError::eexist(&resolved));
+        }
+        let parent = dirname(&resolved);
+        match self.entries.get(&parent) {
+            Some(VfsEntry::Dir { .. }) => {}
+            Some(_) => return Err(FsError::enotdir(&parent)),
+            None => return Err(FsError::enoent(&parent)),
+        }
+        let ino = self.next_ino;
+        self.next_ino += 1;
+        self.entries.insert(
+            resolved,
+            VfsEntry::Dir {
+                mode: 0o040755,
+                ino,
+            },
+        );
+        Ok(())
+    }
+
+    pub(crate) fn unlink(&mut self, filepath: &str) -> Result<(), FsError> {
+        let resolved = MemoryFs::resolve_path_internal(self, filepath, false, 0)?;
+        match self.entries.get(&resolved) {
+            Some(VfsEntry::Dir { .. }) => Err(FsError::eisdir(&resolved)),
+            Some(_) => {
+                self.entries.remove(&resolved);
+                Ok(())
+            }
+            None => Err(FsError::enoent(&resolved)),
+        }
+    }
 }

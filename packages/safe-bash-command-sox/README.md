@@ -59,6 +59,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`--single-threaded` and `--multi-threaded` are accepted as compatibility hints. Both preserve the same audio output and resource limits; they do not start host threads or promise parallel processing.
+
 `sox in.wav -x out.wav` writes samples in the opposite of the platform’s native byte order: RIFX PCM on little-endian platforms, RIFF PCM on big-endian platforms. `-x` applies to the next file and also selects byte order for raw PCM input.
 
 `sox in.wav --comment-file comment.txt out.wav` reads comments from a virtual file; `--comment-file=FILE` is also accepted. WAV output preserves the audio samples and omits comments, matching SoX. Missing files fail before output is written. Comment files share the input byte, file-count, and work limits with audio and effects files.

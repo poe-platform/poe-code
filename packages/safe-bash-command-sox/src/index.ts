@@ -316,6 +316,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             continue;
           }
           if (arg === "-V1") continue; // Successful processing is already silent; retain errors.
+          // Thread hints preserve the same bounded processing without starting workers.
+          if (arg === "--single-threaded" || arg === "--multi-threaded") continue;
           if (
             ["-m", "-M", "-T"].includes(arg) ||
             arg === "--combine" ||

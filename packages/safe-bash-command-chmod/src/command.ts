@@ -1,6 +1,7 @@
 import { modeChange } from "safe-bash-io-engine/commands/mode-change";
 export { modeChange } from "safe-bash-io-engine/commands/mode-change";
-import { resolveFusePath, scopeFuseFileSystem, statFusePath, type FuseEntry } from "@poe-code/safe-fs/runtime-core";
+import { BytePath } from "@poe-code/safe-fs/core";
+import { resolveFusePath, scopeFuseFileSystem, statFusePath, type FuseEntry, type FusePath } from "@poe-code/safe-fs/runtime-core";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { FsError } from "safe-bash-contracts";
 import { codeOf, diagnostic, options, pathOf, requireOperands, syncCommandEvaluators, UsageError, value } from "safe-bash-io-engine/internal";
@@ -62,7 +63,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
     const referenceMode = referenceStat?.mode === undefined ? undefined : referenceStat.mode & 0o7777;
     let exitCode = 0;
     const ancestors = new Set<FuseEntry["ino"]>();
-    const visit = async (path: string, display: string, depth: number, top: boolean, retained?: FuseEntry): Promise<void> => {
+    const visit = async (path: FusePath, display: string, depth: number, top: boolean, retained?: FuseEntry): Promise<void> => {
       await budget.step(depth);
       const resolved = retained ? undefined : await resolveFusePath(fs, path, { followFinal: false, signal: context.signal });
       const link = retained ?? resolved!;
@@ -81,14 +82,14 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
         if (follow) entry = followed!;
         if (traverse && followed?.attr.type === "directory") directory = followed;
       } else if (parsed.flags.has("R") && link.attr.type === "directory") directory = link;
-      if (preserveRoot && parsed.flags.has("R") && [entry, directory].some(item => item && (item.ino === fs.root || item.boundary === item.ino))) throw new FsError("EBUSY", { syscall: "chmod", path, message: "refusing recursive mode changes at virtual root" });
+      if (preserveRoot && parsed.flags.has("R") && [entry, directory].some(item => item && (item.ino === fs.root || item.boundary === item.ino))) throw new FsError("EBUSY", { syscall: "chmod", path: display, message: "refusing recursive mode changes at virtual root" });
       if (directory && ancestors.has(directory.ino)) {
         directory = undefined;
-        throw new FsError("ELOOP", { syscall: "chmod", path, message: "circular directory structure" });
+        throw new FsError("ELOOP", { syscall: "chmod", path: display, message: "circular directory structure" });
       }
       if (directory) ancestors.add(directory.ino);
       const stat = entry.attr;
-      if (stat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", path, message: "file mode unavailable" });
+      if (stat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", path: display, message: "file mode unavailable" });
       const oldMode = stat.mode;
       const mode = referenceMode ?? change!(stat);
       const apply = async () => {
@@ -116,6 +117,8 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
       const deferred = stat.type === "directory" && directory !== undefined && (oldMode & 0o777 & ~mode) !== 0;
       if (!deferred) await apply();
       if (directory) {
+        const prefix = typeof path === "string" ? new TextEncoder().encode(path) : path.bytes();
+        const separator = prefix.at(-1) === 47 ? prefix.length - 1 : prefix.length;
         const handle = await fs.opendir(directory.ino, { signal: context.signal });
         try {
           let offset = 0n;
@@ -123,11 +126,17 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
             const page = await fs.readdir(directory.ino, handle, offset, Math.min(128, budget.remainingEntries + 1), { signal: context.signal });
             if (page.entries.length > budget.remainingEntries) throw new FsError("EFBIG", { message: "metadata traversal limit exceeded" });
             for (const child of page.entries) {
-              const name = new TextDecoder("utf-8", { fatal: true }).decode(child.name);
+              let name: string;
+              try { name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(child.name); }
+              catch { name = Array.from(child.name, byte => `\\${byte.toString(8).padStart(3, "0")}`).join(""); }
+              const childPath = new Uint8Array(separator + 1 + child.name.length);
+              childPath.set(prefix.subarray(0, separator));
+              childPath[separator] = 47;
+              childPath.set(child.name, separator + 1);
               try {
                 const retained = await fs.lookup(directory.ino, child.name, { signal: context.signal });
                 let failed = false;
-                try { await visit(`${path.endsWith("/") ? path.slice(0, -1) : path}/${name}`, `${display.endsWith("/") ? display.slice(0, -1) : display}/${name}`, depth + 1, false, retained); }
+                try { await visit(new BytePath(childPath), `${display.endsWith("/") ? display.slice(0, -1) : display}/${name}`, depth + 1, false, retained); }
                 catch (error) { failed = true; throw error; }
                 finally { await fs.forget(retained.ino, 1).catch(error => { if (!failed) throw error; }); }
               } catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "EFBIG" || codeOf(error) === "EPIPE") throw error; exitCode = 1; if (!parsed.flags.has("f")) await diagnostic(context, error); }

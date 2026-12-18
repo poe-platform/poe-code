@@ -165,6 +165,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
           if (retained) await retained.forget().catch(error => { if (!failed) throw error; });
         }
       } catch (error) {
+        if (codeOf(error) === "EPIPE") throw error;
         const fp = flushPrintBuffer();
         if (fp) await fp;
         await diagnostic(context, error, parent && typeof path === "string" ? path : undefined);

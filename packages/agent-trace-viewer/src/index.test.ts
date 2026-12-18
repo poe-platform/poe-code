@@ -418,6 +418,41 @@ describe("loadTraceFromFile", () => {
     expect(view.source).toBe("codex");
   });
 
+  it("stops source detection after the first chunk containing a newline", async () => {
+    const memFs = await createFs({
+      "/trace.jsonl": '{"type":"session_meta"}\n' + "x".repeat(1024 * 1024)
+    });
+    const readFile = vi.spyOn(memFs, "read");
+    const release = vi.spyOn(memFs, "release");
+    const read = vi.fn(async () => {
+      expect(readFile).toHaveBeenCalledTimes(1);
+      const chunk = await readFile.mock.results[0]!.value;
+      expect(chunk.byteLength).toBeLessThan(1024 * 1024);
+      expect(release).toHaveBeenCalled();
+      return createTrace();
+    });
+    mocks.traceReaders.push(createReader({ id: "codex", read }));
+
+    await loadTraceFromFile("/trace.jsonl", { fs: memFs });
+
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it.each(["\n", "\r\n", ""])(
+    "detects a first record spanning chunks with %j ending",
+    async (ending) => {
+      const memFs = await createFs({
+        "/trace.jsonl":
+          JSON.stringify({ padding: "trace ".repeat(20_000), type: "session_meta" }) + ending
+      });
+      mocks.traceReaders.push(createReader({ id: "codex" }));
+
+      const view = await loadTraceFromFile("/trace.jsonl", { fs: memFs });
+
+      expect(view.source).toBe("codex");
+    }
+  );
+
   it("reports a missing trace file as a user error instead of ENOENT", async () => {
     const memFs = await createFs({});
 

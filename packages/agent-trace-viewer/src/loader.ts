@@ -1,4 +1,4 @@
-import { statFusePath, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import { statFusePath, readFuseFileStream } from "@poe-platform/safe-fs/runtime-core";
 import path from "node:path";
 import {
   openTraceIndex,
@@ -434,11 +434,16 @@ export async function loadTraceFromFile(
     );
   }
 
-  const contents = await readFuseFile(options.fs, path).then((bytes) =>
-    new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
-  );
-  const firstLineEnd = contents.indexOf("\n");
-  const firstLine = firstLineEnd === -1 ? contents : contents.slice(0, firstLineEnd);
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  let firstLine = "";
+  for await (const bytes of readFuseFileStream(options.fs, path)) {
+    const newline = bytes.indexOf(10);
+    firstLine += decoder.decode(newline === -1 ? bytes : bytes.subarray(0, newline), {
+      stream: true
+    });
+    if (newline !== -1) break;
+  }
+  firstLine += decoder.decode();
   const source = detectTraceFile(firstLine);
 
   if (source === undefined) {

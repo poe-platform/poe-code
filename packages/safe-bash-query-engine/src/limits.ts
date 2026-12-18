@@ -270,9 +270,11 @@ export class Budget {
   }
 }
 const keyOrders = new WeakMap<Record<string, Json>, string[]>();
-const cachedValueMetrics = new WeakMap<object, { bytes: number; maxRelDepth: number; maxCol: number; steps: number }>();
+let cachedValueMetrics = new WeakMap<object, { bytes: number; maxRelDepth: number; maxCol: number; steps: number }>();
 export function invalidateCachedValueMetrics(target: object): void {
-  cachedValueMetrics.delete(target);
+  // Cached ancestors include this subtree. Reset all metrics so shared parents
+  // cannot retain stale sizes, depths, or work counts after a nested mutation.
+  if (cachedValueMetrics.has(target)) cachedValueMetrics = new WeakMap();
 }
 export function hasCustomKeyOrder(value: Record<string, Json>): boolean {
   return keyOrders.has(value);

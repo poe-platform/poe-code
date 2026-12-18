@@ -171,7 +171,7 @@ export class RetainedCommonMarkBlocks {
     if (first) {const line = await this.line(first); await this.set(position, "startLine", line.line); await this.set(position, "startColumn", line.column);}
     else {await this.set(position, "lastLine", 0); await this.remove(position);}
   }
-  private async pipeRow(range: SourceRange): Promise<number | undefined> {
+  private async pipeRow(range: SourceRange, allowBare = false): Promise<number | undefined> {
     const source = this.source, row = await this.create("row"); let start = range.start, pipes = 0;
     const cell = async (end: number) => {
       const begin = start;
@@ -187,7 +187,7 @@ export class RetainedCommonMarkBlocks {
       if (char === "\\" && i + 1 < range.end && await source.unit(i + 1) === "|") i++;
       else if (char === "|") {await cell(i); start = i + 1; pipes++;}
     }
-    if (!pipes) return;
+    if (!pipes && !allowBare) return;
     await cell(range.end);
     const trimmed = await source.trim(range); let record = await this.node(row);
     if (await source.unit(trimmed.start) === "|") {const first = await this.line(record.firstLine); await this.set(row, "firstLine", first.next); await this.set(row, "lineCount", record.lineCount - 1);}
@@ -295,7 +295,9 @@ export class RetainedCommonMarkBlocks {
         }
         await finish(); await truncate(matchedStack, matched);
       }
-      for await (const container of containers(this)) await end(container.fields[2]!, line);
+      for await (const container of containers(this)) {
+        if (kinds[container.fields[3]!] !== "list" || container.position !== lastStack) await end(container.fields[2]!, line);
+      }
       if (leaf?.kind === "fence") {
         const indent = await line.spaces(offset), at = offset + indent; let stop = at;
         while (await line.at(stop) === leaf.char) stop++;
@@ -387,7 +389,7 @@ export class RetainedCommonMarkBlocks {
         }
       }
       if (leaf?.kind === "table") {
-        const row = !await line.interrupts(offset, extensions.raw_html !== false, extensions.fancy_lists) ? await this.pipeRow(await line.rawFrom(offset)) : undefined;
+        const row = !await line.interrupts(offset, extensions.raw_html !== false, extensions.fancy_lists) ? await this.pipeRow(await line.rawFrom(offset), !extensions.pandoc_pipe_tables) : undefined;
         if (row) {
           const columns = (await this.node((await this.node(leaf.node)).first)).lineCount, count = (await this.node(row)).lineCount;
           context.charge("tableCells", extensions.preserve_table_columns ? count : columns);
@@ -484,6 +486,7 @@ export class RetainedCommonMarkBlocks {
           const listNode = await this.node(list[2]!); if (listNode.last && (await this.node(listNode.last)).blank) await this.set(list[2]!, "tight", 0);
           context.charge("nodes", 1); context.charge("retainedBytes", 128);
           const node = await this.create("item", {task, startLine: line.number, startColumn: await line.column(at), endLine: line.number, endColumn: line.endColumn});
+          await end(list[2]!, line);
           await this.append(list[2]!, node); await push(node, "item", indent + item.indent, list[2]!, item.empty);
           offset = item.content; if (item.empty) break; continue;
         }

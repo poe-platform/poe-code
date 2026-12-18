@@ -4,6 +4,7 @@ import { shellValueByteLength } from 'safe-bash-contracts/value';
 import { FsError } from 'safe-bash-contracts/errors';
 import { readBytes, writeBytes, type ByteSource } from 'safe-bash-contracts/io';
 import { createOutputOperation, type OutputOperation } from 'safe-bash-contracts/output';
+import { inheritYieldCheckpoint } from 'safe-bash-contracts/yield';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { CsvBudget, CsvError, type CsvDialect, type CsvLimits } from 'safe-bash-csv-engine';
 import { cutCsv, type CsvcutOptions } from './behavior.js';
@@ -110,6 +111,7 @@ async function retireInput(retire: () => Promise<unknown>, failed: boolean): Pro
 /** CLI and typed SDK entry share bounded byte projection and invocation ownership. */
 export async function csvcut(context: CommandContext, invocation?: CsvcutInvocation, configuration: CsvcutCommandOptions = {}): Promise<CsvcutResult> {
   const controller = new AbortController(), signal = controller.signal;
+  inheritYieldCheckpoint(context.signal, signal);
   let accepting = true, closing: Promise<void> | undefined;
   let stdout: OutputOperation | undefined, stderr: OutputOperation | undefined;
   let stream: AsyncGenerator<Uint8Array> | undefined;

@@ -4,6 +4,7 @@ import type { ResourceLimits } from "./resources.js";
 export interface Invocation {
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
   quiet: number;
+  listFormats?: boolean;
   listItem?: number;
   composite: boolean;
   tagIds?: "decimal" | "hex";
@@ -32,6 +33,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     const value = (): string => { if (++index >= args.length) throw new Error("Missing argument for " + arg); return args[index]!; };
     if (literal || !arg.startsWith("-") || arg === "-") { result.files.push(arg); continue; }
     if (arg === "--") { literal = true; continue; }
+    if (option === "-listf") { result.listFormats = true; continue; }
     if (option === "-q" || option === "-quiet") { result.quiet++; continue; }
     if (option === "-config") { if (value() !== "") throw new Error("User configuration modules are not supported"); continue; }
     if (arg === "-L" || option === "-latin") { result.latin = true; continue; }
@@ -114,10 +116,11 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
   }
   if (result.tagsFromFile !== undefined && result.assignments.length) throw new Error("Combining tagsFromFile with assignments is not yet supported");
   const writing = result.assignments.length > 0 || result.tagsFromFile !== undefined || result.destination !== undefined;
-  if (!result.files.length) throw new Error("No file specified");
+  if (result.listFormats && writing) throw new Error("Listing formats cannot be combined with metadata writes");
+  if (!result.files.length && !result.listFormats) throw new Error("No file specified");
   if (result.files.filter(file => file === "-").length > 1) throw new Error("Repeated stdin operands are not supported");
   if (result.files.length > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
-  if (result.long && (!result.json || writing)) throw new Error("Long output currently requires JSON extraction");
+  if (result.long && !result.listFormats && (!result.json || writing)) throw new Error("Long output currently requires JSON extraction");
   if (result.json && result.binary) throw new Error("JSON binary policy not yet supported");
   if (result.csv && (result.json || result.binary || writing)) throw new Error("CSV combined output/import policy not yet supported");
   if (result.csv && valueConvSelector) throw new Error("CSV ValueConv-qualified headers not yet supported");

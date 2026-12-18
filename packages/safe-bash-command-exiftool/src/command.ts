@@ -1,3 +1,4 @@
+import { listFormats } from "./formats.js";
 import { encodeLatin } from "./latin.js";
 import {statFusePath, resolveFusePath, readFuseFileStream, accessFusePath, type ResolvedFusePath} from "@poe-code/safe-fs/core";
 import { inspectContainerOrWebp } from "./containers.js";
@@ -218,6 +219,7 @@ Options:
   -              Read stdin once; edits write binary stdout unless -o is set
   -o PATH        Write to a VFS file, directory or %d%f%-c.%e format; - for stdout
   -@ FILE        Read arguments from a virtual UTF-8 file
+  -listf         List supported extensions without files; -l adds descriptions
   -ver, --version  Report the reference ExifTool version
 
 Limits:
@@ -253,6 +255,10 @@ Limits:
           if (error instanceof ResourceLimitError || (error instanceof Error && error.name === "BudgetExceededError") || (error instanceof FsError && error.code === "EFBIG")) throw error;
           await output("Error: " + (error instanceof Error ? error.message : String(error)) + "\n", true);
           return { exitCode: 1 };
+        }
+        if (invocation.listFormats) {
+          for (const line of listFormats(invocation.long, resources)) await output(line);
+          return { exitCode: 0 };
         }
         latinOutput = invocation.latin && !invocation.json && !invocation.xml;
         const warnings = convertWriteAssignments(invocation, resources);
@@ -503,6 +509,14 @@ export function evalSyncExiftool(
     const syncSignal = new AbortController().signal;
     const resources = new Resources({ signal: syncSignal });
     const invocation = parseArguments([...opArgs], resources.limits);
+    if (invocation.listFormats) {
+      let output = "";
+      for (const line of listFormats(invocation.long, resources)) {
+        resources.admit("output", line.length * 3);
+        output += line;
+      }
+      return output;
+    }
     if (convertWriteAssignments(invocation, resources).length) return undefined;
     const writing = invocation.assignments.length > 0 || invocation.tagsFromFile !== undefined;
     // This shortcut returns Unicode strings; Latin1 requires the byte-capable path.

@@ -1,6 +1,6 @@
 import { parseXmlSteps } from "@poe-code/safe-fs/xml";
 import { xmlMetadataTags } from "./registry.js";
-import { transformBytes } from "@poe-code/compression";
+import { ByteCodecError, createByteCodec } from "@poe-code/compression";
 import type { MetadataTag } from "./png.js";
 import type { Resources } from "./resources.js";
 
@@ -18,11 +18,48 @@ function makeTag(name: string, value: string, group: string, index: number): Met
   };
 }
 
-function readZipEntries(bytes: Uint8Array, resources: Resources): Map<string, Uint8Array> {
-  const entries = new Map<string, Uint8Array>();
+function inflateZipMetadata(input: Uint8Array, resources: Resources): Uint8Array {
+  let decoding = false;
+  const codec = createByteCodec({
+    direction: "decode", format: "raw",
+    chunkSize: Math.max(1, Math.min(4096, resources.limits.maxDecodedBytes - resources.usage.decoded)),
+    memoryBudget: {
+      reserve(bytes) {
+        // The constructor reserves decoder storage; subsequent reservations precede
+        // each output allocation and bounded decoder step (at most 64 KiB input).
+        if (decoding) resources.admit("decoded", bytes);
+        resources.admit("work", bytes + (decoding ? Math.min(input.length, 65536) : 0));
+        resources.admit("retained", bytes);
+        return () => {}; // Resources measures cumulative admission, not live storage.
+      },
+    },
+  });
+  decoding = true;
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    for (const chunk of codec.push(input, true)) {
+      resources.admit("retained", 64);
+      chunks.push(chunk);
+      length += chunk.length;
+    }
+    resources.admit("retained", length);
+    resources.admit("work", length);
+    const result = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+    return result;
+  } finally {
+    codec.close();
+  }
+}
+
+function readZipEntries(bytes: Uint8Array, resources: Resources): Map<string, Uint8Array | undefined> {
+  const entries = new Map<string, Uint8Array | undefined>();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let eocd = -1;
   for (let i = bytes.byteLength - 22; i >= Math.max(0, bytes.byteLength - 65557); i--) {
+    resources.admit("work", 1);
     if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
   }
   if (eocd >= 0) {
@@ -36,18 +73,33 @@ function readZipEntries(bytes: Uint8Array, resources: Resources): Map<string, Ui
       const extraLen = view.getUint16(cdOffset + 30, true);
       const commentLen = view.getUint16(cdOffset + 32, true);
       const localOffset = view.getUint32(cdOffset + 42, true);
+      resources.admit("work", 64 + nameLen);
+      resources.admit("retained", nameLen * 2);
       const name = new TextDecoder().decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
       cdOffset += 46 + nameLen + extraLen + commentLen;
+      const metadata = name === "docProps/core.xml" || name === "docProps/app.xml" || name === "meta.xml" || name.endsWith(".opf") || name === "mimetype";
+      const identifier = ["word/document.xml", "ppt/presentation.xml", "xl/workbook.xml", "content.xml", "META-INF/container.xml"].includes(name);
+      if (!metadata && !identifier) continue;
       if (localOffset + 30 <= bytes.byteLength && view.getUint32(localOffset, true) === 0x04034b50) {
         const lNameLen = view.getUint16(localOffset + 26, true);
         const lExtraLen = view.getUint16(localOffset + 28, true);
         const dataStart = localOffset + 30 + lNameLen + lExtraLen;
         if (dataStart + compSize <= bytes.byteLength) {
+          resources.admit("retained", 64);
+          if (!metadata) { entries.set(name, undefined); continue; }
           const slice = bytes.subarray(dataStart, dataStart + compSize);
-          resources.admit("work", compSize + 64);
-          if (method === 0) entries.set(name, slice);
-          else if (method === 8 && (name.endsWith(".xml") || name.endsWith(".opf") || name === "mimetype")) {
-            try { entries.set(name, transformBytes(slice, {direction: "decode", format: "raw"})); } catch { /* Unreadable optional metadata entries are omitted. */ }
+          if (method === 0) {
+            resources.admit("decoded", compSize);
+            resources.admit("retained", compSize);
+            resources.admit("work", compSize);
+            entries.set(name, slice);
+          } else if (method === 8) {
+            try { entries.set(name, inflateZipMetadata(slice, resources)); }
+            catch (error) {
+              resources.signal.throwIfAborted();
+              if (!(error instanceof ByteCodecError)) throw error;
+              // Only malformed compressed metadata is optional.
+            }
           }
         }
       }
@@ -96,7 +148,13 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
   if (isZip || ["DOCX", "PPTX", "XLSX", "ODT", "EPUB"].includes(extension)) {
     if (!isZip) throw new Error(`Invalid or corrupted ${extension} archive`);
     const entries = readZipEntries(bytes, resources);
-    const mimeEntry = entries.get("mimetype") ? new TextDecoder().decode(entries.get("mimetype")!).trim() : "";
+    const mimeData = entries.get("mimetype");
+    if (mimeData) {
+      resources.admit("decoded", mimeData.length * 2);
+      resources.admit("retained", mimeData.length * 4);
+      resources.admit("work", mimeData.length);
+    }
+    const mimeEntry = mimeData ? new TextDecoder().decode(mimeData).trim() : "";
     let fileType = extension;
     let mimeType = "application/zip";
     if (entries.has("word/document.xml") || extension === "DOCX") {
@@ -119,7 +177,7 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
     tags.push(makeTag("MIMEType", mimeType, "File", idx++));
 
     for (const [name, data] of entries) {
-      if (name !== "docProps/core.xml" && name !== "docProps/app.xml" && name !== "meta.xml" && !name.endsWith(".opf")) continue;
+      if (!data || name === "mimetype") continue;
       resources.admit("decoded", data.length * 2);
       resources.admit("retained", data.length * 8);
       const parser = parseXmlSteps(new TextDecoder().decode(data), {

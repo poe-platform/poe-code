@@ -41,3 +41,37 @@ test("bundled cal preserves option semantics through direct execution and substi
     await shell.dispose();
   }
 });
+
+test("bundled cal exposes Easter, highlighting and BSD conflicts through shell execution", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(createCalCommands()) });
+  try {
+    const easter = await shell.exec("ncal -e 2026");
+    assert.equal(easter.exitCode, 0);
+    assert.equal(easter.stderr, "");
+    assert.equal(easter.stdout, "April  5 2026\n");
+    const orthodox = await shell.exec('date=$(ncal -o 2026)', { onState() {} });
+    assert.equal(orthodox.exitCode, 0);
+    assert.equal(orthodox.stderr, "");
+    assert.equal(orthodox.state?.variables.date, "April 12 2026");
+
+    const colored = await shell.exec("cal --color=always 2 9 2026");
+    assert.equal(colored.exitCode, 0);
+    assert.equal(colored.stderr, "");
+    assert.ok(colored.stdout.includes("\u001b[7m 2\u001b[0m"));
+    const substitution = await shell.exec('calendar=$(cal --color=always 2 9 2026)', { onState() {} });
+    assert.equal(substitution.exitCode, 0);
+    assert.equal(substitution.stderr, "");
+    assert.equal(substitution.state?.variables.calendar, colored.stdout.slice(0, -1));
+
+    const conflict = await shell.exec("ncal -3 -A 2 -y 2026");
+    assert.equal(conflict.exitCode, 1);
+    assert.equal(conflict.stdout, "");
+    assert.ok(conflict.stderr.includes("conflict"));
+    const failedSubstitution = await shell.exec('calendar=$(ncal -3 -A 2 -y 2026)', { onState() {} });
+    assert.equal(failedSubstitution.exitCode, 1);
+    assert.equal(failedSubstitution.stderr, conflict.stderr);
+    assert.equal(failedSubstitution.state?.variables.calendar, "");
+  } finally {
+    await shell.dispose();
+  }
+});

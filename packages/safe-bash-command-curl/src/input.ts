@@ -38,9 +38,7 @@ function configArguments(text: string): string[] {
         if (!flags[short]) throw new CurlError(2, "Unsupported curl option");
       }
     }
-    while (offset < line.length && whitespace(line[offset]!)) offset++;
-    if (!dashed && "=:".includes(line[offset] ?? "\0")) offset++;
-    while (offset < line.length && whitespace(line[offset]!)) offset++;
+    while (offset < line.length && (whitespace(line[offset]!) || !dashed && "=:".includes(line[offset]!))) offset++;
     const hasValue = offset < line.length;
     if (needsValue && !hasValue) throw new CurlError(2, "Config option requires an argument on the same line");
     if (!needsValue && hasValue) throw new CurlError(2, "Unexpected config option argument");

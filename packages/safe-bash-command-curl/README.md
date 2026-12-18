@@ -45,6 +45,8 @@ console.log(result.stdout);
 
 Default config discovery checks `$CURL_HOME/.curlrc`, `$XDG_CONFIG_HOME/curlrc`, then `$HOME/.curlrc`, using the first existing file in the virtual filesystem. Put `-q` or `--disable` first to disable discovery. Explicit `--config` files still work.
 
+Use `--variable base=hello --expand-variable 'message={{base}}' --expand-data '{{message}}'` to build request data from variables. `--expand-config '{{file}}'` resolves a variable in a virtual config filename. Definitions and config files take effect in argument order; expansions retain the host's byte and config-depth limits.
+
 `-b` and `-c` enable response-cookie learning across redirects and URLs in one invocation. Cookies respect domain, path, expiry and HTTPS restrictions; jars use the Netscape format in the virtual filesystem (`-c -` writes to stdout). Cookie state counts toward the host buffer limit.
 
 Curl is bundled in Safe Bash and also published independently as `@poe-platform/safe-bash-command-curl` on GitHub Packages.

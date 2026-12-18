@@ -202,7 +202,7 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
         const expanded = name.startsWith("expand-");
         const base = expanded ? name.slice(7) : name;
         const takesValue = longValues.has(base) || base === "config" || base === "variable";
-        if (expanded && (!longValues.has(base))) throw new CurlError(2, "Unsupported expand option");
+        if (expanded && !takesValue) throw new CurlError(2, "Unsupported expand option");
         if (!takesValue) { if (attached !== undefined) throw new CurlError(2, "Unexpected option argument"); append(`--${name}`); return; }
         const value = attached ?? args[++index];
         if (value === undefined) throw new CurlError(2, "Option requires an argument");

@@ -1290,6 +1290,20 @@ interface OutputFinalizer {
   (completion: OutputCompletion): void | Promise<void>;
   readonly descriptor?: CommandFileDescriptor;
 }
+const acknowledgedOutputFailures = new WeakSet<AbortSignal>();
+function acknowledgeOutputFailure(io: IO, reason: unknown): void {
+  for (const descriptor of io.descriptors?.values() ?? []) {
+    const signal = descriptor.output?.ownedOutput?.consumerClosed;
+    if (signal?.aborted && Object.is(signal.reason, reason)) acknowledgedOutputFailures.add(signal);
+  }
+}
+function acknowledgeOutputStatus(io: IO, status: number): void {
+  if (status === 0) return;
+  for (const output of [io.stdout, io.stderr]) {
+    const signal = output.ownedOutput?.consumerClosed;
+    if (signal?.aborted) acknowledgedOutputFailures.add(signal);
+  }
+}
 interface OutputFailureTracker {
   list?: { descriptor: CommandFileDescriptor; reason: unknown }[];
   outputStatus?: number;
@@ -5856,6 +5870,7 @@ export class Runtime {
         return { status: 1, diagnosticFailure };
       }
       if (errorCode(error) === "EPIPE") {
+        acknowledgeOutputFailure(io, error);
         if (outputTracker.list) for (const failure of outputTracker.list) failure.descriptor.acknowledgeReleaseFailure(failure.reason);
         if (command.kind !== "simple" && command.kind !== "subshell" && command.kind !== "arithmetic" && command.kind !== "conditional") await this.errexit(141, state, io);
         return { status: 141, diagnosticFailure };
@@ -5887,6 +5902,7 @@ export class Runtime {
           const namedDeclaration = error instanceof DiscardCommandFailure && error.origin === "declaration" && origin?.name !== undefined;
           const detail = diagnostic ?? `${namedDeclaration ? `${origin.name}: ` : ""}${publicMessage}`;
           await writeDiagnostic(io.stderr, `${io.scriptName ?? "shell"}: line ${line}: ${detail}\n`);
+          acknowledgeOutputFailure(io, error);
           if (outputTracker.list) for (const failure of outputTracker.list) failure.descriptor.acknowledgeReleaseFailure(failure.reason);
         }
         catch (failure) { this.signal.throwIfAborted(); publicDiagnosticMessage(failure, this.budget.onInternalError); }
@@ -6241,7 +6257,11 @@ export class Runtime {
                 }
                 catch (error) {
                   this.signal.throwIfAborted();
-                  if (completion.status === 0 || target.descriptor && !target.signal.aborted) throw error;
+                  if (acknowledgedOutputFailures.has(target.signal) && Object.is(error, target.signal.reason)) {
+                    // finish() can replay the write error instead of a new release failure.
+                    await target.descriptor.release({ discard: true });
+                    for (const retire of retireOutputCleanups) retire();
+                  } else if (completion.status === 0 || target.descriptor && !target.signal.aborted) throw error;
                 }
               }
             } finally {
@@ -6407,7 +6427,9 @@ export class Runtime {
           const args = words.slice(1);
           const argValues = allStrings ? args : wordValues.slice(1);
           try {
-            return await this.dispatch(wordValues[0]!, args, state, originalIO, emptySavedVariables, false, argValues, emptySavedVariables);
+            const status = await this.dispatch(wordValues[0]!, args, state, originalIO, emptySavedVariables, false, argValues, emptySavedVariables);
+            acknowledgeOutputStatus(originalIO, status);
+            return status;
           } catch (error) {
             if (error instanceof Flow) {
               if ((error.kind === "break" || error.kind === "continue" || error.kind === "return") && originalIO.assignmentDiagnosticContext) originalIO.assignmentDiagnosticContext.name = undefined;
@@ -6668,7 +6690,9 @@ export class Runtime {
       const args = words.slice(1);
       const argValues = allStrings ? args : wordValues.slice(1);
       const dispatchIO = compounds ? { ...io, [declarationArrays]: compounds } : io;
-      return await this.dispatch(wordValues[0]!, args, state, dispatchIO, previous!, false, argValues, previous!);
+      const status = await this.dispatch(wordValues[0]!, args, state, dispatchIO, previous!, false, argValues, previous!);
+      acknowledgeOutputStatus(dispatchIO, status);
+      return status;
     } catch (error) {
       if (error instanceof Flow) {
         if ((error.kind === "break" || error.kind === "continue" || error.kind === "return") && io.assignmentDiagnosticContext) io.assignmentDiagnosticContext.name = undefined;

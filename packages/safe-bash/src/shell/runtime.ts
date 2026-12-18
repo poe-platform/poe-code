@@ -13228,6 +13228,10 @@ export class Runtime {
       } else {
         const scratch = this.budget.values.scope();
         work.allocation = scratch;
+        let parent: ResolvedFusePath | undefined;
+        let parentPath: string | undefined;
+        let reusable = false;
+        let failed = true;
         try {
           const matchSegment = await patternText(segment, byteLocale(state.variables), work);
           const matches = await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob);
@@ -13235,6 +13239,8 @@ export class Runtime {
           for (const candidate of candidates) {
             let entries;
             let cached = false;
+            let directory: ResolvedFusePath | undefined;
+            let readFailed = true;
             try {
               try {
                 this.signal.throwIfAborted();
@@ -13242,7 +13248,43 @@ export class Runtime {
                 entries = directories?.entries.get(path);
                 cached = entries !== undefined;
                 if (!entries) {
-                  const pending = readDirectory(this.fs, path, { signal: this.signal, memoryBudget: this.budget.memoryBudget });
+                  const split = path.lastIndexOf("/");
+                  const name = path.slice(split + 1);
+                  if (candidates.length > 1 && name && name !== "." && name !== ".."
+                    && shellValueByteLength(path) <= (this.fs.pathLimits?.maxPathBytes ?? Infinity)
+                    && path.split("/").filter(Boolean).length <= (this.fs.pathLimits?.maxPathComponents ?? Infinity)) {
+                    try {
+                      const prefix = path.slice(0, split) || "/";
+                      if (prefix !== parentPath) {
+                        if (!parentPath) scratch.reserveBytes(384);
+                        const previous = parent;
+                        parent = undefined;
+                        parentPath = undefined;
+                        await previous?.forget();
+                        parent = await resolveFusePath(this.fs, new BytePath(new TextEncoder().encode(prefix)), { signal: this.signal });
+                        parentPath = prefix;
+                        reusable = new TextDecoder().decode(parent.canonicalPath.bytes()) === prefix;
+                      }
+                      if (reusable) directory = await resolveFusePath(this.fs, new BytePath(new TextEncoder().encode(name)), {
+                        signal: this.signal, root: parent!.ino, followFinal: false,
+                      });
+                    } catch (error) {
+                      this.signal.throwIfAborted();
+                      if (error instanceof FsError && error.path === undefined) {
+                        const annotated = toFsError(error, { path });
+                        annotated.message = `${error.message} '${path}'`;
+                        throw annotated;
+                      }
+                      throw error;
+                    }
+                  }
+                  // Symlinks keep full-path resolution: their absolute and '..'
+                  // targets must not be interpreted under the borrowed parent.
+                  const relative = directory?.attr.type === "directory";
+                  const pending = readDirectory(this.fs, relative ? "." : path, {
+                    signal: this.signal, memoryBudget: this.budget.memoryBudget,
+                    ...(relative ? { root: directory!.ino } : {}),
+                  });
                   try { entries = stateMonitor(state)?.store ? await interruptible(pending, this.signal) : await pending; }
                   catch (error) { void pending.then(entries => entries[Symbol.dispose](), () => {}); throw error; }
                   if (directories) {
@@ -13277,9 +13319,17 @@ export class Runtime {
                   if (wantDir && entry.type === "directory") knownDirectories.add(path);
                 }
               }
-            } finally { if (!cached) entries?.[Symbol.dispose](); }
+              readFailed = false;
+            } finally {
+              try { if (!cached) entries?.[Symbol.dispose](); }
+              finally { await directory?.forget().catch(error => { if (!readFailed) throw error; }); }
+            }
           }
-        } finally { scratch.close(); }
+          failed = false;
+        } finally {
+          try { await parent?.forget().catch(error => { if (!failed) throw error; }); }
+          finally { scratch.close(); }
+        }
       }
       candidates = next;
       terminalWildcard = wildcard;

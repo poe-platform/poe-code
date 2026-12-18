@@ -3054,7 +3054,7 @@ export class Runtime {
         const name = target.name;
         subscript ??= target.subscript;
         const binding = arrayStore(state)?.get(name);
-        if (subscript === undefined && !binding) return name;
+        if (subscript === undefined && !binding) return variable;
         return (async () => {
           let index: ArrayIndex | undefined;
           let key: string | undefined;
@@ -3103,7 +3103,8 @@ export class Runtime {
       }, write: async (reference, value) => {
         if (!reference.startsWith("[")) {
           resolvedVariables[reference] = value;
-          const saved = assignments?.get(reference);
+          const name = this.referenceName(state, reference);
+          const saved = assignments?.get(name);
           // let writes through its temporary scalar, but retains the caller's
           // attributes and array elements. A shadowed nameref stays temporary.
           if (saved && !saved.attributes?.includes("n")) {
@@ -3123,7 +3124,7 @@ export class Runtime {
               saved.heldValue?.release();
               delete saved.heldValue;
               saved.value = value;
-              if (reference === "OPTIND") saved.getopts = cloneGetoptsBinding(state);
+              if (name === "OPTIND") saved.getopts = cloneGetoptsBinding(state);
             }
           }
           return;
@@ -3205,7 +3206,8 @@ export class Runtime {
         if (shellValueByteLength(value) > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
         publishVariable(state, name, value);
         if (state.allexport) state.exported.add(name);
-        if (name === "OPTIND") this.syncGetopts(state);
+        // Bash resets the scanner only when arithmetic names OPTIND directly.
+        if (key === "OPTIND") this.syncGetopts(state);
         return true;
       }, });
   }

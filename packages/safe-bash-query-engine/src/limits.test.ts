@@ -4,6 +4,18 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { Budget, JqLimitError, resolveJqLimits } from "./limits.js";
+import { stringify } from "./input.js";
+
+for (const [value, text] of [[1e-7, "1e-07"], [1e-6, "1e-06"], [1e-4, "0.0001"], [-0, "-0"], [123, "123"]] as const) {
+  test(`numeric value admission matches serialized ${text}`, async () => {
+    const budget = new Budget(resolveJqLimits({ maxValueBytes: text.length }), new AbortController().signal);
+    assert.equal(budget.value(value), text.length);
+    assert.equal(await stringify(value, budget), text);
+    const smaller = new Budget(resolveJqLimits({ maxValueBytes: text.length - 1 }), new AbortController().signal);
+    assert.throws(() => smaller.value(value), new JqLimitError("maxValueBytes"));
+    await assert.rejects(stringify(value, smaller), new JqLimitError("maxValueBytes"));
+  });
+}
 
 test("a reset window includes real elapsed time before its first check", async () => {
   const signal = new AbortController().signal;

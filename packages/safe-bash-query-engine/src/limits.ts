@@ -344,7 +344,7 @@ function scalarJsonByteLength(value: null | boolean | number | Decimal | string,
   if (value === null || value === true) return 4;
   if (value === false) return 5;
   if (typeof value === "number") {
-    return Number.isFinite(value) ? (Object.is(value, -0) ? 2 : String(value).length) : utf8ByteLength(scalarJson(value, budget));
+    return numberText(value).length;
   }
   if (value instanceof Decimal) {
     budget.step(Math.ceil(value.text.length / 32));

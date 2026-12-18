@@ -147,7 +147,7 @@ test('grammar rejects unknown and later-source flags before input acquisition', 
   for (const args of [['--ignore-unknown-columns'], ['--unknown'], ['-c'], ['--names=yes'], ['one', 'two']]) {
     const run = fixture(args, 'a\n');
     assert.equal((await csvcutCommand.execute(run.context)).exitCode, 2);
-    assert.equal(run.acquired(), 0); assert.equal(run.output(), ''); assert.match(run.errors(), /^csvcut: /);
+    assert.equal(run.acquired(), 0); assert.equal(run.output(), ''); assert.match(run.errors(), /^usage: csvcut/);
   }
 });
 // csvkit 2.2.0 uses argparse help/version actions, which exit at the first action.
@@ -219,7 +219,7 @@ test('runtime CSV failures use status one with deterministic stderr', async () =
   for (const args of [['-n'], ['-nH'], ['-cunknown']]) {
     const run = fixture(args, args.includes('-n') ? '' : 'a\nx\n');
     assert.equal((await csvcutCommand.execute(run.context)).exitCode, 1);
-    assert.equal(run.output(), ''); assert.match(run.errors(), /^csvcut: /);
+    assert.equal(run.output(), ''); assert.match(run.errors(), /^(StopIteration|RequiredHeaderError|ColumnIdentifierError): /);
   }
 });
 test('literal VFS stream receives invocation cancellation; SDK uses the same capability', async () => {
@@ -346,7 +346,7 @@ test('native field-size capability validates its integer grammar', async () => {
     const run = fixture(args, 'unused');
     assert.equal((await csvcutCommand.execute(run.context)).exitCode, 2);
     assert.equal(run.acquired(), 0); assert.equal(run.output(), '');
-    assert.equal(run.errors(), 'csvcut: Expected a decimal integer\n');
+    assert.match(run.errors(), /csvcut: error: argument -[zu]\/--(maxfieldsize|quoting): invalid int value: /);
   }
   const run = fixture(['-z10'], 'unused');
   assert.equal((await csvcutCommand.execute(run.context)).exitCode, 0);
@@ -374,7 +374,7 @@ test('repeated quoting options qualify the final value and match SDK projection'
     const run = fixture(args, 'unused');
     assert.equal((await csvcutCommand.execute(run.context)).exitCode, 2);
     assert.equal(run.acquired(), 0);
-    assert.equal(run.errors(), 'csvcut: Expected a decimal integer\n');
+    assert.match(run.errors(), /csvcut: error: argument -[zu]\/--(maxfieldsize|quoting): invalid int value: /);
   }
 });
 
@@ -508,12 +508,12 @@ test('empty delimiter options use comma at the CLI and SDK invocation boundary',
     for (const sdk of [false, true]) {
       const run = fixture(['-d', delimiter, ...(tabs ? ['-t'] : [])], input);
       const invocation = { dialect: { delimiter, tabs } };
-      assert.equal((await csvcut(run.context, sdk ? invocation : undefined)).exitCode, delimiter === 'ab' ? 2 : 0);
+      assert.equal((await csvcut(run.context, sdk ? invocation : undefined)).exitCode, delimiter === 'ab' ? 1 : 0);
       assert.equal(run.output(), expected);
       assert.equal(invocation.dialect.delimiter, delimiter);
       if (delimiter === 'ab') {
         assert.equal(run.acquired(), 0);
-        assert.match(run.errors(), /single non-newline Unicode scalars/);
+        assert.equal(run.errors(), 'TypeError: "delimiter" must be a 1-character string\n');
       } else {
         assert.equal(run.errors(), '');
         assert.equal(run.retired(), 1);

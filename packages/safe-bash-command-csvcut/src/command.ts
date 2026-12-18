@@ -6,20 +6,37 @@ import { readBytes, writeBytes, type ByteSource } from 'safe-bash-contracts/io';
 import { createOutputOperation, type OutputOperation } from 'safe-bash-contracts/output';
 import { inheritYieldCheckpoint } from 'safe-bash-contracts/yield';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
-import { CsvBudget, CsvError, type CsvDialect, type CsvLimits } from 'safe-bash-csv-engine';
+import { CsvBudget, CsvError, quoteCsvDiagnostic, type CsvDialect, type CsvLimits } from 'safe-bash-csv-engine';
 import { cutCsv, type CsvcutOptions } from './behavior.js';
 import { openCsvInput } from './compressed-input.js';
+import { help, usage } from './help.js';
 
-export interface CsvcutInvocation extends CsvcutOptions { readonly filePath?: string; readonly encoding?: string; readonly help?: boolean; readonly version?: boolean; }
+export interface CsvcutInvocation extends CsvcutOptions { readonly filePath?: string; readonly encoding?: string; readonly help?: boolean; readonly version?: boolean; readonly verbose?: boolean; }
 export interface CsvcutCommandOptions { readonly limits?: Partial<CsvLimits>; readonly replace?: boolean; }
 export interface CsvcutResult { readonly exitCode: number; }
-const booleanOptions: Record<string, keyof CsvcutInvocation> = {
-  '-x': 'deleteEmptyRows', '--delete-empty-rows': 'deleteEmptyRows', '-H': 'headerless', '--no-header-row': 'headerless',
-  '-n': 'names', '--names': 'names', '--zero': 'zero', '-l': 'lineNumbers', '--linenumbers': 'lineNumbers',
-  '--add-bom': 'addBom', '-h': 'help', '--help': 'help', '-V': 'version', '--version': 'version'
+// csvkit action order also determines ambiguous-option diagnostics.
+const aliases: Record<string, string> = {
+  '-h': '--help', '-d': '--delimiter', '-t': '--tabs', '-q': '--quotechar',
+  '-u': '--quoting', '-b': '--no-doublequote', '-p': '--escapechar',
+  '-z': '--maxfieldsize', '-e': '--encoding', '-S': '--skipinitialspace',
+  '-H': '--no-header-row', '-K': '--skip-lines', '-v': '--verbose',
+  '-l': '--linenumbers', '--add-bom': '--add-bom', '--zero': '--zero',
+  '-V': '--version', '-n': '--names', '-c': '--columns', '-C': '--not-columns',
+  '-x': '--delete-empty-rows'
 };
-const valueOptions = new Set(['-c', '--columns', '-C', '--not-columns', '-d', '--delimiter', '-q', '--quotechar', '-p', '--escapechar', '-e', '--encoding', '-K', '--skip-lines', '-u', '--quoting', '-z', '--maxfieldsize']);
-const dialectFlags: Record<string, keyof CsvDialect> = { '-t': 'tabs', '--tabs': 'tabs', '-b': 'doubleQuote', '--no-doublequote': 'doubleQuote', '-S': 'skipInitialSpace', '--skipinitialspace': 'skipInitialSpace' };
+const booleanOptions: Record<string, keyof CsvcutInvocation> = {
+  '-x': 'deleteEmptyRows', '-H': 'headerless', '-n': 'names', '--zero': 'zero',
+  '-l': 'lineNumbers', '--add-bom': 'addBom', '-v': 'verbose', '-h': 'help', '-V': 'version'
+};
+const valueOptions = new Set(['-c', '-C', '-d', '-q', '-p', '-e', '-K', '-u', '-z']);
+const dialectFlags: Record<string, keyof CsvDialect> = { '-t': 'tabs', '-b': 'doubleQuote', '-S': 'skipInitialSpace' };
+const longOptions = Object.values(aliases);
+class CsvcutArgumentError extends CsvError {
+  constructor(message: string) { super('ARGUMENT', message); }
+}
+function optionLabel(flag: string): string {
+  return flag === aliases[flag] ? flag : `${flag}/${aliases[flag]}`;
+}
 // Unicode 16.0 Nd block starts, matching Python 3.14; each block contains ten digits.
 const decimalZeroes = [
   48, 1632, 1776, 1984, 2406, 2534, 2662, 2790, 2918, 3046, 3174, 3302, 3430, 3558,
@@ -68,6 +85,7 @@ export function parseCsvcutArguments(args: readonly string[], budget: CsvBudget)
   budget.charge("retainedBytes", 256 + args.length * 64);
   const options: { -readonly [K in keyof CsvcutInvocation]: CsvcutInvocation[K] } = {}, dialect: CsvDialect = {};
   let ended = false, operand = false;
+  const extras: string[] = [];
   let quoting: number | undefined;
   for (let i = 0; i < args.length; i++) {
     const raw = args[i]!;
@@ -75,24 +93,34 @@ export function parseCsvcutArguments(args: readonly string[], budget: CsvBudget)
     budget.charge('retainedBytes', raw.length * 8);
     if (!ended && raw === '--') { ended = true; continue; }
     if (ended || !raw.startsWith('-') || raw === '-') {
-      if (operand) throw new CsvError('ARGUMENT', 'Only one CSV operand is accepted');
+      if (operand) { extras.push(raw); continue; }
       options.filePath = raw; operand = true; continue;
     }
     const long = raw.startsWith('--'), equals = long ? raw.indexOf('=') : -1;
     let offset = 1;
     do {
-      const flag = long ? (equals < 0 ? raw : raw.slice(0, equals)) : `-${raw[offset]}`;
+      let flag = long ? (equals < 0 ? raw : raw.slice(0, equals)) : `-${raw[offset]}`;
+      if (long && !longOptions.includes(flag)) {
+        budget.charge('work', longOptions.length * (flag.length + 1));
+        const matches = longOptions.filter(candidate => candidate.startsWith(flag));
+        if (matches.length > 1) throw new CsvcutArgumentError(`ambiguous option: ${raw} could match ${matches.join(', ')}`);
+        if (matches.length === 1) flag = matches[0]!;
+      }
+      if (long) flag = Object.keys(aliases).find(short => aliases[short] === flag) ?? flag;
       budget.charge('work', 1);
       const boolean = Object.hasOwn(booleanOptions, flag), dialectFlag = Object.hasOwn(dialectFlags, flag);
       if (boolean || dialectFlag) {
-        if (equals >= 0) throw new CsvError('ARGUMENT', `${flag} does not accept a value`);
+        if (equals >= 0 || !long && raw[offset + 1] === '=') {
+          const value = raw.slice(long ? equals + 1 : offset + 2);
+          throw new CsvcutArgumentError(`argument ${optionLabel(flag)}: ignored explicit argument ${quoteCsvDiagnostic(value, budget)}`);
+        }
         if (boolean) Object.assign(options, { [booleanOptions[flag]!]: true });
         else Object.assign(dialect, { [dialectFlags[flag]!]: dialectFlags[flag] !== 'doubleQuote' });
         if (options.help || options.version) return options;
         offset++; continue;
       }
-      if (!valueOptions.has(flag)) throw new CsvError('ARGUMENT', `Unknown option ${flag}`);
-      const inline = long ? (equals < 0 ? undefined : raw.slice(equals + 1)) : (offset + 1 < raw.length ? raw.slice(offset + 1) : undefined);
+      if (!valueOptions.has(flag)) { extras.push(long ? raw : '-' + raw.slice(offset)); break; }
+      const inline = long ? (equals < 0 ? undefined : raw.slice(equals + 1)) : (offset + 1 < raw.length ? raw.slice(offset + (raw[offset + 1] === '=' ? 2 : 1)) : undefined);
       const value = inline ?? args[++i];
       if (inline === undefined && value !== undefined) {
         budget.charge('work', value.length + 1);
@@ -100,32 +128,37 @@ export function parseCsvcutArguments(args: readonly string[], budget: CsvBudget)
       }
       const negativeInteger = value !== undefined && value.length > 1 && value[0] === '-' && decimalDigit(value.codePointAt(1)!, budget) >= 0;
       if (value === undefined || (inline === undefined && value.startsWith('-') && value !== '-' && !negativeInteger))
-        throw new CsvError('ARGUMENT', `Expected a value for ${flag}`);
-      if (flag === '-c' || flag === '--columns') options.include = value;
-      else if (flag === '-C' || flag === '--not-columns') options.exclude = value;
-      else if (flag === '-d' || flag === '--delimiter') dialect.delimiter = value;
-      else if (flag === '-q' || flag === '--quotechar') dialect.quote = value;
-      else if (flag === '-p' || flag === '--escapechar') dialect.escape = value;
-      else if (flag === '-e' || flag === '--encoding') {
+        throw new CsvcutArgumentError(`argument ${optionLabel(flag)}: expected one argument`);
+      if (flag === '-c') options.include = value;
+      else if (flag === '-C') options.exclude = value;
+      else if (flag === '-d') dialect.delimiter = value;
+      else if (flag === '-q') dialect.quote = value;
+      else if (flag === '-p') dialect.escape = value;
+      else if (flag === '-e') {
         options.encoding = value;
-      } else if (flag === '-K' || flag === '--skip-lines') dialect.skipLines = integer(value, budget);
-      else if (flag === '-u' || flag === '--quoting') {
-        const mode = integer(value, budget);
-        if (mode < 0 || mode > 5) throw new CsvError('ARGUMENT', 'Invalid quoting value');
-        quoting = mode;
       } else {
-        dialect.fieldCharacters = integer(value, budget);
+        let number: number;
+        try { number = integer(value, budget); }
+        catch (error) {
+          if (!(error instanceof CsvError) || error.message !== 'Expected a decimal integer') throw error;
+          throw new CsvcutArgumentError(`argument ${optionLabel(flag)}: invalid int value: ${quoteCsvDiagnostic(value, budget)}`);
+        }
+        if (flag === '-K') dialect.skipLines = number;
+        else if (flag === '-u') {
+          if (number < 0 || number > 5) throw new CsvcutArgumentError(`argument ${optionLabel(flag)}: invalid choice: ${number} (choose from 0, 1, 2, 3, 4, 5)`);
+          quoting = number;
+        } else dialect.fieldCharacters = number;
       }
       break;
     } while (!long && offset < raw.length);
   }
+  if (extras.length) throw new CsvcutArgumentError(`unrecognized arguments: ${extras.join(' ')}`);
   if (quoting !== undefined) {
     dialect.quoting = quoting as NonNullable<CsvDialect["quoting"]>;
   }
   options.dialect = dialect;
   return options;
 }
-const help = 'usage: csvcut [-c COLUMNS] [-C NOT_COLUMNS] [-n] [-x] [--zero] [FILE]\nProject CSV columns from stdin or a literal VFS path.\nReader profile: utf8-sig-permissive-v1; quoting 0/1/2/3/4/5.\n';
 const extent = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength')!.get!;
 
 async function retireInput(retire: () => Promise<unknown>, failed: boolean): Promise<void> {
@@ -165,6 +198,7 @@ export async function csvcut(context: CommandContext, invocation?: CsvcutInvocat
     const budget = new CsvBudget(limits, signal);
     stdout = createOutputOperation({ signal }, context.stdout);
     stderr = createOutputOperation({ signal }, context.stderr);
+    let verbose = false;
     try {
       const chargeText = (value: string): void => {
         budget.charge('argumentBytes', value.length * 3);
@@ -187,6 +221,7 @@ export async function csvcut(context: CommandContext, invocation?: CsvcutInvocat
         }
         options = parseCsvcutArguments(context.args, budget);
       }
+      verbose = options.verbose ?? false;
       let encoding = options.encoding ?? options.dialect?.encoding;
       if (encoding === undefined && context.env.PYTHONIOENCODING !== undefined) {
         encoding = context.env.PYTHONIOENCODING;
@@ -196,7 +231,7 @@ export async function csvcut(context: CommandContext, invocation?: CsvcutInvocat
       options = { ...options, dialect: { ...options.dialect, ...(encoding === undefined ? {} : { encoding }), textFile: path !== '-' } };
       if (options.dialect?.delimiter === '') delete options.dialect.delimiter;
       if (options.help || options.version) {
-        const text = options.help ? help : 'csvcut 2.2.0 (utf8-sig-permissive-v1 candidate)\n';
+        const text = options.help ? help : 'csvcut 2.2.0\n';
         budget.charge('work', text.length); budget.charge('retainedBytes', text.length * 3);
         const bytes = new TextEncoder().encode(text); budget.charge('outputBytes', bytes.length);
         await writeBytes(stdout.output, bytes, signal); return { exitCode: 0 };
@@ -223,8 +258,12 @@ export async function csvcut(context: CommandContext, invocation?: CsvcutInvocat
               received += extent.call(bytes) as number; context.inputBudget?.check(received);
               yield bytes;
             }
-          } catch (error) { failed = true; throw error; }
-          finally { await retireInput(retire, failed); }
+          } catch (error) {
+            failed = true;
+            if (error instanceof FsError && error.code === 'ENOENT')
+              throw new CsvError('INPUT', `FileNotFoundError: [Errno 2] No such file or directory: ${quoteCsvDiagnostic(path, budget)}`);
+            throw error;
+          } finally { await retireInput(retire, failed); }
         })(), path, budget, readSignal);
       }, options, { signal, budget });
       for await (const bytes of stream) { await writeBytes(stdout.output, bytes, signal); }
@@ -232,7 +271,10 @@ export async function csvcut(context: CommandContext, invocation?: CsvcutInvocat
     } catch (error) {
       signal.throwIfAborted();
       if (!(error instanceof CsvError) && !(error instanceof FsError)) throw error;
-      const text = `csvcut: ${error.message}\n`;
+      const diagnostic = ['ColumnIdentifierError:', 'RequiredHeaderError:', 'StopIteration:', 'TypeError:', 'ValueError:', 'FieldSizeLimitError:', 'FileNotFoundError:'].some(prefix => error.message.startsWith(prefix));
+      const text = error instanceof CsvcutArgumentError ? `${usage}csvcut: error: ${error.message}\n`
+        : verbose ? `${error.stack ?? error.message}\n`
+        : `${diagnostic ? '' : 'csvcut: '}${error.message}\n`;
       if (text.length * 3 <= budget.limits.retainedBytes - budget.accounting.retainedBytes && text.length <= budget.limits.work - budget.accounting.work) {
         budget.charge('retainedBytes', text.length * 3); budget.charge('work', text.length);
         const bytes = new TextEncoder().encode(text);

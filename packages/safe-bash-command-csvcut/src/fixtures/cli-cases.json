@@ -1,0 +1,261 @@
+[
+  {
+    "args": [
+      "-v",
+      "-c2"
+    ],
+    "input": "a,b\nx,y\n",
+    "exitCode": 0,
+    "stdout": "b\ny\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--verb",
+      "--col=2"
+    ],
+    "input": "a,b\nx,y\n",
+    "exitCode": 0,
+    "stdout": "b\ny\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--ver"
+    ],
+    "input": "",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "ambiguous option: --ver could match --verbose, --version\n"
+  },
+  {
+    "args": [
+      "--no"
+    ],
+    "input": "",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "ambiguous option: --no could match --no-doublequote, --no-header-row, --not-columns\n"
+  },
+  {
+    "args": [
+      "--skip"
+    ],
+    "input": "",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "ambiguous option: --skip could match --skipinitialspace, --skip-lines\n"
+  },
+  {
+    "args": [
+      "-c"
+    ],
+    "input": "",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "argument -c/--columns: expected one argument\n"
+  },
+  {
+    "args": [
+      "--columns",
+      "--names"
+    ],
+    "input": "",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "argument -c/--columns: expected one argument\n"
+  },
+  {
+    "args": [
+      "--unknown"
+    ],
+    "input": "",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "unrecognized arguments: --unknown\n"
+  },
+  {
+    "args": [
+      "--names=yes"
+    ],
+    "input": "",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "argument -n/--names: ignored explicit argument 'yes'\n"
+  },
+  {
+    "args": [
+      "-u9"
+    ],
+    "input": "",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "argument -u/--quoting: invalid choice: 9 (choose from 0, 1, 2, 3, 4, 5)\n"
+  },
+  {
+    "args": [
+      "-zbad"
+    ],
+    "input": "",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "argument -z/--maxfieldsize: invalid int value: 'bad'\n"
+  },
+  {
+    "args": [
+      "one",
+      "two"
+    ],
+    "input": "",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "unrecognized arguments: two\n"
+  },
+  {
+    "args": [
+      "-n"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "StopIteration: \n"
+  },
+  {
+    "args": [
+      "-nH"
+    ],
+    "input": "a\nx\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "RequiredHeaderError: You cannot use --no-header-row with the -n or --names options.\n"
+  },
+  {
+    "args": [
+      "-cunknown"
+    ],
+    "input": "a\nx\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "ColumnIdentifierError: Column 'unknown' is invalid. It is neither an integer nor a column name. Column names are: 'a'\n"
+  },
+  {
+    "args": [
+      "-c2"
+    ],
+    "input": "a\nx\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "ColumnIdentifierError: Column 2 is invalid. The last column is 'a' at index 1.\n"
+  },
+  {
+    "args": [
+      "--version"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "csvcut 2.2.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-dxx"
+    ],
+    "input": "a\nx\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "TypeError: \"delimiter\" must be a 1-character string\n"
+  },
+  {
+    "args": [
+      "-qxx"
+    ],
+    "input": "a\nx\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "TypeError: \"quotechar\" must be a 1-character string\n"
+  },
+  {
+    "args": [
+      "-pxx"
+    ],
+    "input": "a\nx\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "TypeError: \"escapechar\" must be a 1-character string\n"
+  },
+  {
+    "args": [
+      "-q",
+      ""
+    ],
+    "input": "a\nx\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "TypeError: \"quotechar\" must be a 1-character string\n"
+  },
+  {
+    "args": [
+      "-z2"
+    ],
+    "input": "abc\nx\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "FieldSizeLimitError: CSV contains a field longer than the maximum length of 2 characters on line 1. Try raising the maximum with the field_size_limit parameter, or try setting quoting=csv.QUOTE_NONE.\n"
+  },
+  {
+    "args": [
+      "-u2"
+    ],
+    "input": "a\nx\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "ValueError: could not convert string to float: 'a'\n"
+  },
+  {
+    "args": [
+      "-u2"
+    ],
+    "input": "\"a\"\n1e\n",
+    "exitCode": 1,
+    "stdout": "a\n",
+    "stderr": "ValueError: could not convert string to float: '1e'\n"
+  },
+  {
+    "args": [
+      "--d"
+    ],
+    "input": "a;b\nx;y\n",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "ambiguous option: --d could match --delimiter, --delete-empty-rows\n"
+  },
+  {
+    "args": [
+      "--q"
+    ],
+    "input": "a;b\nx;y\n",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "ambiguous option: --q could match --quotechar, --quoting\n"
+  },
+  {
+    "args": [
+      "--skipinitial"
+    ],
+    "input": "a;b\nx;y\n",
+    "exitCode": 0,
+    "stdout": "a;b\nx;y\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--del",
+      ";",
+      "-c=2"
+    ],
+    "input": "a;b\nx;y\n",
+    "exitCode": 2,
+    "stdout": "",
+    "stderr": "ambiguous option: --del could match --delimiter, --delete-empty-rows\n"
+  }
+]

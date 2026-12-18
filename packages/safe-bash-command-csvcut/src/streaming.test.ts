@@ -67,7 +67,7 @@ test('CLI and SDK write valid rows before reporting a late field error and retir
     const result = await csvcut(context, sdk ? { include: '2,1', dialect: { fieldCharacters: 4 } } : undefined);
     assert.equal(result.exitCode, 1);
     assert.equal(output, 'b,a\ny,x\n');
-    assert.equal(errors, 'csvcut: Field character limit exceeded\n');
+    assert.equal(errors, 'FieldSizeLimitError: CSV contains a field longer than the maximum length of 4 characters on line 3. Try raising the maximum with the field_size_limit parameter, or try setting quoting=csv.QUOTE_NONE.\n');
     assert.equal(retired, 1);
   }
 });

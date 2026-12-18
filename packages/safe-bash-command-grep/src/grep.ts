@@ -77,19 +77,28 @@ export const GREP_LONG_OPTIONS: Readonly<Record<string, string | false>> = Objec
 });
 
 // Preserve argument positions so compressed wrappers can select original operands.
-export function normalizeGrepArguments(args: readonly string[]): readonly string[] {
+export function normalizeGrepArguments(args: readonly string[], stopAtOperand = false): readonly string[] {
   let rewrittenArgs: string[] | undefined;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--") break;
-    if (!arg.startsWith("-") || arg === "-") continue;
+    if (!arg.startsWith("-") || arg === "-") {
+      if (stopAtOperand) break;
+      continue;
+    }
     if (arg.startsWith("--")) {
       if (arg.includes("=")) continue;
-      if (arg === "--color" || arg === "--colour") {
+      let name = arg.slice(2);
+      if (!Object.hasOwn(GREP_LONG_OPTIONS, name)) {
+        const matches = Object.keys(GREP_LONG_OPTIONS).filter(option => option.startsWith(name));
+        if (matches.length !== 1) continue;
+        name = matches[0]!;
+      }
+      if (name === "color" || name === "colour") {
         (rewrittenArgs ??= args.slice())[i] = `${arg}=auto`;
         continue;
       }
-      const key = GREP_LONG_OPTIONS[arg.slice(2)];
+      const key = GREP_LONG_OPTIONS[name];
       if (typeof key === "string" && (key.endsWith(":") || GREP_SHORT_OPTIONS.includes(`${key}:`))) i++;
       continue;
     }
@@ -413,8 +422,9 @@ async function executeGrepWithSession(
       const binaryFiles: { mode: "text" | "without-match" | "binary" } = { mode: "binary" };
       let directoriesAction: string | undefined;
       const filters: { key: string; pattern: string }[] = [];
-      const normalizedArgs = normalizeGrepArguments(context.args);
-      const parsed = parseOptions(normalizedArgs, GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, false, undefined, (key, index, offset) => {
+      const stopAtOperand = context.env.POSIXLY_CORRECT !== undefined;
+      const normalizedArgs = normalizeGrepArguments(context.args, stopAtOperand);
+      const parsed = parseOptions(normalizedArgs, GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, stopAtOperand, undefined, (key, index, offset) => {
         const text = normalizedArgs[index]!.slice(offset);
         if (["include", "exclude", "exclude-from"].includes(key)) filters.push({ key, pattern: text });
         if (key === "d") directoriesAction = text;

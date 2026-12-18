@@ -62,6 +62,7 @@ export function processAudio(
   };
   let work = 0;
   const charge = (samples: number) => {
+    options.signal?.throwIfAborted();
     work += samples;
     if (!Number.isSafeInteger(work) || work > (limits.maxWorkSamples ?? 128 * 1024 * 1024))
       throw new Error("Audio work limit exceeded");
@@ -241,6 +242,49 @@ export function processAudio(
           stderr += `sox WARN trim: Last ${result.unreached} position(s) not reached (audio shorter than expected).\n`;
       } else if (effect === "pad") {
         pcm = padAudio(pcm, effectArgs(), check, charge);
+      } else if (effect === "echo") {
+        const values = effectArgs();
+        if (values.length < 4 || values.length > 16 || values.length % 2)
+          throw new Error("echo requires gain-in gain-out and 1 to 7 delay/decay pairs");
+        const gainIn = Math.fround(numeric(values[0], "echo gain-in"));
+        const gainOut = Math.fround(numeric(values[1], "echo gain-out"));
+        if (gainIn < 0 || gainIn > 1 || gainOut < 0 || !Number.isFinite(gainOut))
+          throw new Error("Invalid echo gain");
+        const taps: { delay: number; decay: number }[] = [];
+        for (let tap = 2; tap < values.length; tap += 2) {
+          const delay = Math.trunc(Math.fround(numeric(values[tap], "echo delay")) * pcm.sampleRate / 1000);
+          const decay = Math.fround(numeric(values[tap + 1], "echo decay"));
+          if (!Number.isSafeInteger(delay) || delay < 1 || delay > 50 * 50 * 1024 || decay < 0 || decay > 1)
+            throw new Error("Invalid echo delay or decay");
+          taps.push({ delay, decay });
+        }
+        const length = frames() + Math.max(...taps.map((tap) => tap.delay));
+        check(length);
+        bound(outputSamples + length * pcm.channels.length, 1);
+        checkWavOutput(length * pcm.channels.length, 0);
+        // Input channels already hold the delay history; no separate delay buffer.
+        // Admit tap setup and every dry/tap sample, including the drained tail.
+        charge(taps.length + length * pcm.channels.length * (taps.length + 1));
+        let clipped = 0;
+        pcm = {
+          ...pcm,
+          channels: pcm.channels.map((channel) => {
+            const echoed = new Float64Array(length);
+            for (let block = 0; block < length; block += 1024) {
+              options.signal?.throwIfAborted();
+              for (let frame = block; frame < Math.min(length, block + 1024); frame++) {
+                let sample = (channel[frame] ?? 0) * gainIn;
+                for (const tap of taps) sample += (channel[frame - tap.delay] ?? 0) * tap.decay;
+                // SoX 14.4.2 echo flow/drain truncates and clips to signed 24-bit.
+                const value = Math.trunc(sample * gainOut * 8388608);
+                if (value < -8388608 || value > 8388607) clipped++;
+                echoed[frame] = Math.max(-8388608, Math.min(8388607, value)) / 8388608;
+              }
+            }
+            return echoed;
+          })
+        };
+        if (clipped) stderr += `sox WARN echo: echo clipped ${clipped} samples; decrease volume?\n`;
       } else if (effect === "repeat") {
         const text = optional() ? next()! : "1";
         const count = numeric(text, "repeat count");

@@ -76,6 +76,8 @@ Effect syntax follows SoX 14.4.2. `repeat [COUNT]` appends COUNT copies of the i
 
 `vol GAIN` multiplies every sample by a finite amplitude gain; negative gains invert phase. It preserves the sample rate, channels, and frame count, and clips samples outside the PCM range with a warning. The exact four-sample 8000 Hz case with gain `-.5` is verified against SoX 14.4.2. Gain type and limiter arguments are unsupported; this does not establish full effect parity.
 
+`echo GAIN-IN GAIN-OUT DELAY DECAY [DELAY DECAY ...]` adds up to seven parallel echoes, with delays in milliseconds and a tail through the longest delay. Input gain and decays range from 0 to 1; output gain is nonnegative. Echo output uses SoX’s 24-bit truncation. The exact one-sample 1000 Hz case `echo 1 1 1 .5` produces `[.25, .125]` from `[.25]`; this does not establish full effect parity. Output samples, tap work, and WAV bytes are bounded before expansion.
+
 `swap` exchanges adjacent channel pairs, leaves an unpaired last channel unchanged, and preserves the sample count. `delay` takes one position per channel; omitted channels stay undelayed. Use `s` for samples (`1s` is one sample), plain numbers for seconds, `+` relative to the previous channel’s position, or `-` relative to the current input’s end. All channels extend to the input length plus the largest delay, including when a delay exceeds the input length. With no positions or only zero positions, audio is unchanged.
 
 `oops` takes no arguments and sends the left-minus-right difference to both output channels, equivalent to `remix 1,2i 1,2i` without averaging. It requires at least two input channels and preserves the sample rate and frame count. The exact two-frame stereo case at 8000 Hz is verified against the SoX 14.4.2 alias.

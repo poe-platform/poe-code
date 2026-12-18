@@ -11,7 +11,7 @@ import { HttpTransportError, McpError, OAuthMetadataError, type Tool, type CallT
 import { compileJsonSchema, formatIssues, type CompiledJsonSchema, type CompileJsonSchemaOptions } from "toolcraft-schema";
 import { compileToolArguments, type ToolArgumentParseOptions, type ToolArgumentParser } from "./arguments.js";
 import { callCommandTool, type RemoteMcpToolLifecycleOptions } from "./command-lifecycle.js";
-import { resolveRemoteMcpSchemas, snapshotRemoteMcpServer, type RemoteMcpServer, type SchemaFetchOptions } from "./schema.js";
+import { preflightRemoteMcpServers, resolveRemoteMcpSchemas, snapshotRemoteMcpServer, type RemoteMcpServer, type SchemaFetchOptions } from "./schema.js";
 
 export interface RemoteMcpCommandOptions extends SchemaFetchOptions, ToolArgumentParseOptions, RemoteMcpToolLifecycleOptions {
   readonly maxOutputBytes?: number | undefined;
@@ -277,6 +277,7 @@ export async function createRemoteMcpCommands(
   const maxInputBytes = commandLimit(options.maxInputBytes ?? Infinity, "maxInputBytes");
   const maxOutputBytes = commandLimit(options.maxOutputBytes ?? Infinity, "maxOutputBytes");
   for (const server of servers) validateCommandName(server.name);
+  preflightRemoteMcpServers(servers, options);
   const settings = {
     ...snapshotRemoteMcpSchemaOptions(options),
     onToolStart: options.onToolStart,

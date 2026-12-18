@@ -59,9 +59,9 @@ function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function appendTools(target: Tool[], incoming: readonly Tool[], names: Set<string>, maxTools: number): void {
+function validateTools(incoming: readonly Tool[], names: Set<string>, maxTools: number): void {
   if (!Array.isArray(incoming)) throw new Error("Tool schemas must be an array");
-  if (target.length + incoming.length > maxTools) throw new Error("MCP schema tool limit exceeded");
+  if (incoming.length > maxTools) throw new Error("MCP schema tool limit exceeded");
   for (const tool of incoming) {
     const candidate: unknown = tool;
     if (!object(candidate) || typeof candidate.name !== "string" || candidate.name.length === 0 || !object(candidate.inputSchema))
@@ -70,8 +70,12 @@ function appendTools(target: Tool[], incoming: readonly Tool[], names: Set<strin
       throw new Error(`Invalid outputSchema for tool '${tool.name}'`);
     if (names.has(tool.name)) throw new Error(`Duplicate tool '${tool.name}'`);
     names.add(tool.name);
-    target.push(structuredClone(tool));
   }
+}
+
+function appendTools(target: Tool[], incoming: readonly Tool[], names: Set<string>, maxTools: number): void {
+  validateTools(incoming, names, maxTools - target.length);
+  for (const tool of incoming) target.push(structuredClone(tool));
 }
 
 function validateServer(server: RemoteMcpServer, maxTools: number): void {
@@ -89,7 +93,7 @@ function validateServer(server: RemoteMcpServer, maxTools: number): void {
     throw new Error(`Unsupported protocolVersion; use ${MCP_PROTOCOL_VERSIONS.join(", ")}`);
   if (server.instructions !== undefined && typeof server.instructions !== "string")
     throw new Error("MCP instructions must be a string");
-  if (server.tools !== undefined) appendTools([], server.tools, new Set(), maxTools);
+  if (server.tools !== undefined) validateTools(server.tools, new Set(), maxTools);
 }
 
 export function snapshotRemoteMcpServer(server: RemoteMcpServer): RemoteMcpServer {

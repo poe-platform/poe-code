@@ -48,6 +48,8 @@ Searches skip hidden files and directories and honor virtual `.ignore`, reposito
 
 `--json` emits pretty JSON and leaves following arguments as paths, including directories named `pretty`, `compact`, or `stream`. Select another format with `--json=compact` or `--json=stream`. For `run`, `-A`, `-B`, and `-C` include context in each JSON record’s `lines` without changing its match range. Context is clipped to the source and counts toward the output byte limit. Records include native language names, Unicode `charCount`, and replacement byte offsets; records without captures omit `metaVariables`.
 
+Scan honors `ast-grep-ignore` comments before reporting diagnostics or building fixes. A comment such as `// ast-grep-ignore: log` suppresses only rule `log` on the following line; a trailing directive suppresses the preceding statement’s start line. Comma-separated IDs, block comments, bare directives for all rules, and first-line directives followed by a blank line for the whole file are supported. Mentions inside prose or strings do not suppress matches. `run` searches and rewrites remain unaffected.
+
 Scan rules accept `off`, `hint` (the default), `info`, `warning`, and `error` severity. File scans skip `off` rules, including their fixes. As in upstream 0.45.3, stdin scans still report `off` matches; stdin cannot be updated. Diagnostic messages expand captured metavariables, with missing captures expanding to empty text; notes remain literal. JSON includes the note or `null` when absent. Text diagnostics show source locations and carets, with `hint` and `info` displayed as `help` and `note`. Diff comparisons have a one-second time limit.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

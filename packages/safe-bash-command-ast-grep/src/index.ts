@@ -27,6 +27,7 @@ import { createOutputOperation } from "safe-bash-contracts/output";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { walkPaths } from "./walk.js";
+import { collectSuppressions } from "./suppressions.js";
 import { parseOptions, help, type Options } from "./options.js";
 import { parseRules, type SearchRule } from "./rules.js";
 import { diagnosticOutput, diagnosticTitle, diffOutput } from "./output.js";
@@ -249,16 +250,22 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
           const allMatches: Match[] = [];
           let tree: ReturnType<typeof parseCode> | undefined;
           let treeLanguage: Language | undefined;
+          let suppressions: ReturnType<typeof collectSuppressions> | undefined;
           for (const rule of relevant) {
             await yieldTurn(context.signal);
             const currentLanguage = rule.language ?? language!;
             if (!tree || currentLanguage !== treeLanguage) {
               tree = parseCode(source, currentLanguage);
               treeLanguage = currentLanguage;
+              if (opts.scan) suppressions = collectSuppressions(tree, context.signal);
             }
+            const fileSuppression = suppressions?.get(-1);
+            if (fileSuppression === null || (rule.id !== undefined && fileSuppression?.has(rule.id))) continue;
             const matches = findMatches(tree, rule.rule, rule.utils);
             let end = -1;
             for (const match of matches) {
+              const suppression = suppressions?.get(match.node.start.line);
+              if (suppression === null || (rule.id !== undefined && suppression?.has(rule.id))) continue;
               if (!satisfiesConstraints(match, rule)) continue;
               if (++count > limits.maxMatches) throw new Error("match limit exceeded");
               const transformed = transformations(match, rule, limits.maxOutputBytes - outputBytes, lines);

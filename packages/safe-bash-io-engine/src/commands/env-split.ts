@@ -1,4 +1,3 @@
-import { utf8ByteLength } from "safe-bash-byte-engine";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { createCommandArguments, getCommandArguments, type CommandArguments } from "safe-bash-contracts/command";
 import { type ShellValue } from "safe-bash-contracts/value";
@@ -44,16 +43,14 @@ class SplitWork {
     if (text.length > (this.limits.bytes ?? Infinity) - this.bytes) throw new EnvSplitError(`split-string byte limit exceeded (${this.limits.bytes})`);
     for (let offset = 0; offset < text.length;) {
       if (offset) await this.pause();
-      let end = Math.min(offset + 4096, text.length);
-      if (typeof text === "string") {
-        const last = text.charCodeAt(end - 1);
-        if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--;
+      const end = Math.min(offset + 4096, text.length);
+      while (offset < end) {
+        const character = typeof text === "string" ? text.codePointAt(offset)! : text[offset]!;
+        this.bytes += typeof text !== "string" || character < 0x80 ? 1 : character < 0x800 ? 2 : character < 0x10000 ? 3 : 4;
+        if (this.bytes > (this.limits.bytes ?? Infinity)) throw new EnvSplitError(`split-string byte limit exceeded (${this.limits.bytes})`);
+        if (character === 0) throw new EnvSplitError("NUL is not supported in -S strings");
+        offset += typeof text === "string" && character > 0xffff ? 2 : 1;
       }
-      const chunk = text.slice(offset, end);
-      this.bytes += typeof chunk === "string" ? utf8ByteLength(chunk) : chunk.byteLength;
-      if (this.bytes > (this.limits.bytes ?? Infinity)) throw new EnvSplitError(`split-string byte limit exceeded (${this.limits.bytes})`);
-      if (typeof chunk === "string" ? chunk.includes("\0") : chunk.includes(0)) throw new EnvSplitError("NUL is not supported in -S strings");
-      offset = end;
     }
   }
 
@@ -163,8 +160,8 @@ async function splitString(source: string, environment: Readonly<Record<string, 
       const name = source.slice(index + 2, end);
       if (Object.hasOwn(environment, name)) {
         const text = environment[name]!;
-        if (debug) await debug(`expanding ${"${"}${name}} into ${await work.quote(text)}\n`);
         await append(text);
+        if (debug) await debug(`expanding ${"${"}${name}} into ${await work.quote(text)}\n`);
         if (work.tick(text.length)) await work.pause();
       } else if (debug) await debug(`replacing ${"${"}${name}} with null string\n`);
       index = end + 1;
@@ -186,9 +183,10 @@ async function splitBytes(source: Uint8Array, environment: Readonly<Record<strin
   let active = false;
   let quote = 0;
   const start = () => { if (!active) { work.argument(); active = true; } };
-  const append = async (bytes: Uint8Array) => {
-    await work.account(bytes);
+  const append = async (text: string | Uint8Array) => {
+    await work.account(text);
     start();
+    const bytes = typeof text === "string" ? encoder.encode(text) : text;
     for (let index = 0; index < bytes.length; index++) {
       if (index && index % 4096 === 0) await work.pause();
       pending.push(bytes[index]!);
@@ -232,8 +230,8 @@ async function splitBytes(source: Uint8Array, environment: Readonly<Record<strin
       const name = decoder.decode(source.subarray(index + 2, end));
       if (Object.hasOwn(environment, name)) {
         const text = environment[name]!;
+        await append(text);
         if (debug) await debug(`expanding ${"${"}${name}} into ${await work.quote(text)}\n`);
-        await append(encoder.encode(text));
         if (work.tick(text.length)) await work.pause();
       } else if (debug) await debug(`replacing ${"${"}${name}} with null string\n`);
       index = end + 1;

@@ -16,7 +16,7 @@ import { latin1Bytes, latin1Text } from "../byte-encoding.js";
 import type { InternalErrorHandler } from "../contracts/command.js";
 import { PublicDiagnostic, publicDiagnosticMessage } from "../diagnostics.js";
 import { workerRuntimeContexts, shellDescriptorAdmissions } from "../worker/runtime-context.js";
-import { captureErrorExtensions, captureIgnoredTrapSignals, trapReturnStatuses } from "./trap.js";
+import { captureErrorExtensions, captureIgnoredTrapSignals, isIdlePortableTrapInstance, trapReturnStatuses } from "./trap.js";
 import { writeDiagnostic } from "../escaping.js";
 import { cancelTurn, hasYieldCheckpoint, inheritYieldCheckpoint, monotonicNow, registerInternalYieldCheckpoint, runInternalYieldCheckpoint, runYieldCheckpoint, scheduleTurn, yieldTurn, type TurnHandle } from "../contracts/yield.js";
 import {
@@ -4535,6 +4535,7 @@ export class Runtime {
     try {
       for (const entry of state.extensions.entries) {
         this.signal.throwIfAborted();
+        if (event === "command" && isIdlePortableTrapInstance(entry.instance, event)) continue;
         if (event === "error" && io.errorExtensions && !io.errorExtensions.includes(entry)) continue;
         const result = await entry.instance.event?.(event, this.extensionContext(state, io, command));
         if (result !== undefined) {

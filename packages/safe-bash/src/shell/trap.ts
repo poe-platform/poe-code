@@ -1,4 +1,4 @@
-import type { ShellExtension, ShellExtensionContext, ShellExtensionInstance, ShellExtensionOption, ShellExtensionScope, ShellExtensionSession, ShellExtensionState } from "./extensions.js";
+import type { ShellExtension, ShellExtensionContext, ShellExtensionEvent, ShellExtensionInstance, ShellExtensionOption, ShellExtensionScope, ShellExtensionSession, ShellExtensionState } from "./extensions.js";
 import { shellValueByteLength, shellValueBytes, shellValueText, type ShellValue } from "../contracts/value.js";
 import { commandRuntimeIdentity } from "../contracts/command.js";
 
@@ -17,7 +17,7 @@ export interface TrapExtensionOptions {
 
 interface Action { readonly source: ShellValue; readonly active: boolean }
 
-const idlePortableTrapInstances = new WeakMap<ShellExtensionInstance, () => boolean>();
+const idlePortableTrapInstances = new WeakMap<ShellExtensionInstance, (event?: ShellExtensionEvent) => boolean>();
 const portableErrorTrapActions = new WeakMap<ShellExtensionInstance, () => boolean>();
 const noErrorExtensions: ShellExtensionState["entries"] = [];
 
@@ -35,8 +35,8 @@ export function captureIgnoredTrapSignals(state: import("./extensions.js").Shell
   return Object.freeze([...ignored]);
 }
 
-export function isIdlePortableTrapInstance(instance: ShellExtensionInstance): boolean {
-  return idlePortableTrapInstances.get(instance)?.() ?? false;
+export function isIdlePortableTrapInstance(instance: ShellExtensionInstance, event?: ShellExtensionEvent): boolean {
+  return idlePortableTrapInstances.get(instance)?.(event) ?? false;
 }
 
 function quote(source: ShellValue): Uint8Array {
@@ -242,7 +242,15 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
       .filter(([number, action]) => number > 0 && number < pseudoBase && action.active && !shellValueByteLength(action.source))
       .map(([number]) => number));
     if (!configuration.signalHost) {
-      idlePortableTrapInstances.set(created, () => (actions?.size ?? 0) === 0 && (pending?.size ?? 0) === 0 && (functions?.length ?? 0) === 0 && (sources?.length ?? 0) === 0);
+      idlePortableTrapInstances.set(created, event => {
+        if (pending?.size) return false;
+        // EXIT and other traps do not need a context at every command boundary.
+        if (event === "command") {
+          const action = actions?.get(aliases.get("DEBUG")!);
+          return !action?.active || !shellValueByteLength(action.source);
+        }
+        return (actions?.size ?? 0) === 0 && (functions?.length ?? 0) === 0 && (sources?.length ?? 0) === 0;
+      });
     }
     return created;
   }

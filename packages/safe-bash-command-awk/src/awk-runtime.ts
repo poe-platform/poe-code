@@ -337,9 +337,7 @@ export class AwkRuntime {
     if (name === "NF" && this.store(name) === this.variables) {
       const length = Math.trunc(number(value));
       if (!Number.isSafeInteger(length) || length < 0 || length > (this.budget.options.maxFields ?? Infinity)) throw new ProgramError("invalid or excessive NF");
-      const fields = this.ensureFields().slice(0, length);
-      while (fields.length < length) fields.push(string(""));
-      this.rebuild(fields); return;
+      this.rebuild(length, -1, unset); return;
     }
     this.storeScalar(this.store(name), name, value);
   }
@@ -785,9 +783,43 @@ export class AwkRuntime {
     this.budget.step(used);
     return parts.join(separator) + suffix;
   }
-  private rebuild(fields: Scalar[]): void {
-    const record = this.join(fields.map(value => this.asText(value)), this.varText("OFS"));
-    this.replaceRecord(record, fields);
+  private rebuild(length: number, index: number, value: Scalar): void {
+    // Charge the projected field traversal before creating any new field slots.
+    this.budget.step(length + 1);
+    const current = this.ensureFields();
+    const kept = Math.min(current.length, length);
+    const separator = this.varText("OFS");
+    let recordBytes = Math.max(0, length - 1) * separator.length;
+    if (recordBytes > this.budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
+    let fieldBytes = 0;
+    const parts: string[] = [];
+    for (let i = 0; i < kept; i++) {
+      if (i % 256 === 0) this.context.signal.throwIfAborted();
+      const field = i === index ? value : current[i]!;
+      const part = this.asText(field);
+      if (part.length > this.budget.maxBufferBytes - recordBytes) throw new ProgramError("text buffer limit exceeded");
+      recordBytes += part.length;
+      fieldBytes += textSize(field);
+      parts.push(part);
+    }
+    const extension = index >= kept ? this.asText(value) : "";
+    if (extension.length > this.budget.maxBufferBytes - recordBytes) throw new ProgramError("text buffer limit exceeded");
+    recordBytes += extension.length;
+    if (index >= kept) fieldBytes += textSize(value);
+    this.budget.step(recordBytes);
+    const retained = this.retention.retainedBytes - this.recordLength - this.fieldBytes + recordBytes + fieldBytes;
+    if (retained > this.retention.capacity) throw new ProgramError("awk retained text limit exceeded");
+    if (!Number.isSafeInteger(retained)) throw new ProgramError("invalid retained text accounting");
+
+    const fields = current.slice(0, kept);
+    while (fields.length < length) {
+      if (fields.length % 256 === 0) this.context.signal.throwIfAborted();
+      parts.push(fields.length === index ? extension : "");
+      fields.push(string(""));
+    }
+    if (index >= 0) fields[index] = value;
+    this.context.signal.throwIfAborted();
+    this.replaceRecord(parts.join(separator), fields);
   }
   private key(items: readonly Expression[]): string | Promise<string> {
     if (items.length === 1) {
@@ -817,9 +849,7 @@ export class AwkRuntime {
         get: () => this.getField(index),
         set: value => {
           if (index === 0) return this.setRecord(this.asText(value), value);
-          const fields = this.ensureFields().slice();
-          while (fields.length < index) fields.push(string(""));
-          fields[index - 1] = value; this.rebuild(fields);
+          this.rebuild(Math.max(this.ensureFields().length, index), index - 1, value);
         },
       };
     }

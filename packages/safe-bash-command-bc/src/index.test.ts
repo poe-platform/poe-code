@@ -92,6 +92,43 @@ for (const name of ["x_", "x_1", "longname"]) {
   });
 }
 
+// GNU bc manual, Expressions / Precedence: arithmetic > assignment > comparison > ! > && > ||.
+for (const [program, stdout] of [
+  ["x=3<5; x\n", "1\n3\n"],
+  ["x=(3<5); x\n", "1\n"],
+  ["x=2+3*4; x\n", "14\n"],
+  ["x=y=3<5; x; y\n", "1\n3\n3\n"],
+  ["x=2; x+=3<9; x\n", "1\n5\n"],
+  ["3<x=5; x\n", "1\n5\n"],
+  ["a[1]=3<5; a[1]\n", "1\n3\n"],
+  ["x=3&&0; x\n", "0\n3\n"],
+  ["x=0||2; x\n", "1\n0\n"],
+  ["!2<3\n", "0\n"],
+  ["(!2)<3\n", "1\n"],
+  ["!2+3\n", "0\n"],
+  ["!3<2<1\n", "0\n"],
+  ["!0&&0; !1||1\n", "0\n1\n"],
+  ["x=!2<3; x\n", "0\n"],
+  ["1+!2<3\n", "1\n"],
+  ["!x=3<5; x\n", "0\n3\n"],
+  ["!!2<3; -2^2; 2^3^2\n", "1\n4\n512\n"],
+] as const) {
+  test(`bc respects assignment and logical-not precedence: ${program.trim()}`, async () => {
+    assert.deepEqual(await evaluate(program), { exitCode: 0, stdout, stderr: "" });
+  });
+}
+
+for (const program of ["x=3<5\n", "!2<3\n"]) {
+  test(`bc preserves precedence expression step limits: ${program.trim()}`, async () => {
+    assert.deepEqual(await evaluate(program, { maxSteps: 5 }), {
+      exitCode: 0, stdout: program.startsWith("!") ? "0\n" : "1\n", stderr: "",
+    });
+    assert.deepEqual(await evaluate(program, { maxSteps: 4 }), {
+      exitCode: 1, stdout: "", stderr: "bc: bc execution exceeded maximum step limit (4)\n",
+    });
+  });
+}
+
 // GNU bc relational operators share one precedence and associate left to right.
 for (const [program, stdout] of [
   ["3<2<1\n", "1\n"],

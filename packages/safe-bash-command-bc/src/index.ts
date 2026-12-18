@@ -741,7 +741,7 @@ class BcParser {
     const outer = this.expressionDepth++ === 0;
     if (outer) this.comparisons = 0;
     try {
-      const expr = this.parseAssign();
+      const expr = this.parseOr();
       if (outer && this.comparisons > 0 && !condition) this.extension("comparison in expression");
       return expr;
     } finally {
@@ -750,7 +750,7 @@ class BcParser {
   }
 
   private parseAssign(): Expr {
-    const left = this.parseOr();
+    const left = this.parseAdd();
     const t = this.peek();
     if (t?.type === "op" && ["=", "+=", "-=", "*=", "/=", "%=", "^="].includes((t.value ?? ""))) {
       if (left.kind !== "var") throw new SyntaxError("invalid assignment target");
@@ -780,11 +780,11 @@ class BcParser {
   }
 
   private parseRel(): Expr {
-    let left = this.parseAdd();
+    let left = this.parseAssign();
     while (this.peek()?.type === "op" && ["==", "!=", "<=", ">=", "<", ">"].includes(this.peek()?.value ?? "")) {
       const op = this.next()!.value as string;
       this.comparisons++;
-      left = { kind: "binary", op, left, right: this.parseAdd() };
+      left = { kind: "binary", op, left, right: this.parseAssign() };
     }
     return left;
   }
@@ -820,7 +820,7 @@ class BcParser {
     const t = this.peek();
     if (t?.type === "op" && ["-", "+", "!", "++", "--"].includes((t.value ?? ""))) {
       this.next();
-      return { kind: "unary", op: (t.value ?? ""), arg: this.parseUnary(), prefix: true };
+      return { kind: "unary", op: (t.value ?? ""), arg: t.value === "!" ? this.parseRel() : this.parseUnary(), prefix: true };
     }
     return this.parsePostfix();
   }

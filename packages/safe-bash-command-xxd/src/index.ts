@@ -633,7 +633,8 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
       },
       littleEndian ? 4 : binary ? 1 : 2,
     );
-    if (littleEndian && group && !Number.isInteger(Math.log2(group))) {
+    const octets = Math.min(group || columns, columns);
+    if (littleEndian && !Number.isInteger(Math.log2(octets))) {
       throw new UsageError("number of octets per group must be a power of 2 with -e");
     }
     let skip = validatedOption(parsed, "s", text => {
@@ -742,7 +743,6 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     const characters = parsed.flags.has("E") ? Array.from(EBCDIC_CHAR) : ASCII_CHAR;
     const charTable = color ? characters.map(colorize) : characters;
     const decimalAddress = parsed.flags.has("d");
-    const octets = Math.min(group || columns, columns);
     const width = littleEndian
       ? Math.ceil(columns / octets) * (octets * 2 + 1) - 1
       : columns * (binary ? 8 : 2) + (group ? Math.floor((columns - 1) / group) : 0);

@@ -73,3 +73,19 @@ test("signed displacement retains strict numeric validation and safe address bou
   const overflow = await run(["-s1", "-o9007199254740991"]);
   assert.deepEqual(overflow, { exitCode: 1, stdout: "", stderr: "xxd: input address exceeds safe integer range\n" });
 });
+
+test("little-endian groups clamp to the row width before power-of-two validation", async () => {
+  for (const input of ["ab", "abcde"]) {
+    const expected = await run(["-e", "-c", "2", "-g", "2"], input);
+    assert.equal(expected.exitCode, 0);
+    assert.equal(expected.stderr, "");
+    if (input === "ab") assert.equal(expected.stdout, "00000000: 6261  ab\n");
+    for (const group of ["3", "9007199254740991"]) {
+      assert.deepEqual(await run(["-e", "-c", "2", "-g", group], input), expected);
+    }
+  }
+  const invalid = await run(["-e", "-c", "8", "-g", "3"], "ab");
+  assert.equal(invalid.exitCode, 1);
+  assert.equal(invalid.stdout, "");
+  assert.ok(invalid.stderr.includes("number of octets per group must be a power of 2 with -e"));
+});

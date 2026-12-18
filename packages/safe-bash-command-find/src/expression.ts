@@ -9,6 +9,8 @@ import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import type { ByteDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
 import { modeChange } from "safe-bash-io-engine/commands/mode-change";
 import { touchTimes } from "safe-bash-io-engine/commands/touch-times";
+import { millisecondsInstant, TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
+import { CommandFailure } from "safe-bash-calendar-engine/time-env/shared";
 import { codeOf, diagnostic, integer, output, UsageError } from "safe-bash-io-engine/internal";
 import { compilePattern } from "safe-bash-io-engine/shell/pattern";
 import { compileFindFormat, FindFormatBudget, type FindFormatEntry } from "./find-format.js";
@@ -84,6 +86,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     let explicitDepth = false;
     let ignoreReaddirRace = false;
     let explicitAction = false;
+    let dayStartOrigin: number | undefined;
     // Traversal supplies real metadata whenever any predicate or action needs it.
     let needsStat = false;
     const status = { quitRequested: false, exitCode: 0, metadataVersion: 0 };
@@ -102,6 +105,21 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       }
       if (token === "-xdev" || token === "-mount") {
         oneFileSystem = true;
+        return () => true;
+      }
+      if (token === "-daystart") {
+        if (dayStartOrigin === undefined) {
+          try {
+            const fields = new TimeZone(context.env.TZ ?? "UTC").fields(millisecondsInstant(startedAt));
+            // GNU find subtracts the current local time, even across a DST
+            // transition. Age predicates retain fixed 24-hour intervals.
+            dayStartOrigin = Math.floor(startedAt / 1000) * 1000
+              - (fields.hour * 3600 + fields.minute * 60 + fields.second) * 1000 + 86_400_000;
+          } catch (error) {
+            if (error instanceof CommandFailure) throw new PublicDiagnostic(error.message);
+            throw error;
+          }
+        }
         return () => true;
       }
       if (token === "-depth") {
@@ -259,7 +277,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           }
           if (!digits) throw new UsageError(`invalid time '${operand}'`);
           amount += fraction;
-          const origin = BigInt(startedAt) * 1_000_000n - (days ? comparison === "-" ? 1_000_000_000n : unit : 0n);
+          const origin = BigInt(dayStartOrigin ?? startedAt) * 1_000_000n - (days ? comparison === "-" ? 1_000_000_000n : unit : 0n);
           const reference = origin - amount;
           const lower = reference + (subNanosecond ? 0n : 1n);
           const upper = reference + unit - (subNanosecond ? 1n : 0n);

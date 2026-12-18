@@ -348,6 +348,49 @@ test("globstar lists symlinks without recursively following them", async () => {
   } finally { await shell.dispose(); }
 });
 
+test("terminal globstar lookup cost is independent of the number of listed files", async context => {
+  const depth = 8;
+  const directory = "/work" + "/d".repeat(depth);
+  const { fs, shell } = setup({ cwd: "/work" });
+  await mkdirFusePath(fs, directory, { recursive: true });
+  await symlinkFusePath(fs, "missing", `${directory}/dangling`);
+  const lookup = context.mock.method(fs, "lookup");
+  const forget = context.mock.method(fs, "forget");
+  const opendir = context.mock.method(fs, "opendir");
+  const releasedir = context.mock.method(fs, "releasedir");
+  let baseline: number | undefined;
+  try {
+    for (let width = 0; width <= 32; width += 16) {
+      for (let index = Math.max(0, width - 16); index < width; index++) {
+        await writeFuseFile(fs, `${directory}/${index}.csv`, new Uint8Array());
+      }
+      for (const probe of [lookup, forget, opendir, releasedir]) probe.mock.resetCalls();
+      const result = await shell.exec("shopt -s globstar nullglob; args **");
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stderr, "");
+      const names: string[] = JSON.parse(result.stdout);
+      assert.equal(names.length, depth + width + 1);
+      assert.ok(names.includes(`${directory.slice("/work/".length)}/dangling`));
+      baseline ??= lookup.mock.callCount();
+      assert.equal(lookup.mock.callCount(), baseline, `lookup count at width ${width}`);
+      assert.equal(forget.mock.callCount(), lookup.mock.callCount());
+      assert.equal(opendir.mock.callCount(), depth + 1);
+      assert.equal(releasedir.mock.callCount(), opendir.mock.callCount());
+    }
+  } finally { await shell.dispose(); }
+});
+
+test("globstar literal suffixes still require existing paths", async () => {
+  const { fs, shell } = await fixture();
+  await symlinkFusePath(fs, "missing", "/tree/a/leaf");
+  try {
+    const result = await shell.exec("shopt -s globstar nullglob; args **/leaf **/missing **/leaf/");
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, '["a/leaf"]');
+  } finally { await shell.dispose(); }
+});
+
 test("globstar option is cloned for subshells and reset between invocations", async () => {
   const { shell } = await fixture();
   try {
@@ -468,7 +511,7 @@ test("files at the admitted recursive directory depth do not add another directo
 
 for (const limit of ["maxExpansionFields", "maxExpansionBytes", "maxFileSystemOperations"] as const) test(`recursive globs preserve ${limit}`, async () => {
   const fs = createMemoryFuseFileSystem();
-  for (let index = 0; index < 40; index++) await writeFuseFile(fs, `/file${index}`, new Uint8Array());
+  for (let index = 0; index < 40; index++) await mkdirFusePath(fs, `/dir${index}`);
   const { shell } = setup({ fs: fs, limits: { [limit]: limit === "maxExpansionBytes" ? 512 : 10 } });
   try { await assert.rejects(shell.exec("shopt -s globstar; args **"), error => error instanceof ShellLimitError && error.limit === limit); }
   finally { await shell.dispose(); }

@@ -12649,14 +12649,19 @@ export class Runtime {
         candidates = [...next.values()];
       }
       const found: string[] = [];
+      const wantDir = value.endsWith("/");
+      const terminalGlobstar = segments.at(-1) === "**";
       let outputBytes = 0;
       for (const candidate of candidates) {
         this.signal.throwIfAborted();
         try {
-          const path = pathOf(state, candidate.path);
-          const stat = await interruptible(value.endsWith("/") ? statFusePath(this.fs, path, { signal: this.signal }) : statFusePath(this.fs, path, { signal: this.signal, followFinal: false }), this.signal);
-          if (value.endsWith("/") && stat.type !== "directory") continue;
-          const slash = value.endsWith("/") && !candidate.path.endsWith("/") ? "/" : "";
+          // Terminal globstar candidates are verified roots or enumerated entries.
+          if (!terminalGlobstar || wantDir) {
+            const path = pathOf(state, candidate.path);
+            const stat = await interruptible(wantDir ? statFusePath(this.fs, path, { signal: this.signal }) : statFusePath(this.fs, path, { signal: this.signal, followFinal: false }), this.signal);
+            if (wantDir && stat.type !== "directory") continue;
+          }
+          const slash = wantDir && !candidate.path.endsWith("/") ? "/" : "";
           if (found.length >= this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
           outputBytes += candidate.bytes + slash.length;
           if (outputBytes > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");

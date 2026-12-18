@@ -241,7 +241,10 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
             if (++entries > limits.maxDirectoryEntries)
               throw new Error("directory entry limit exceeded");
             const stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
+            const relative = relativePath(context.cwd, path);
+            const match = globs.find((glob) => glob.matches(relative));
             if (stat.type === "directory") {
+              if (match?.include === false) continue;
               const children = (await readFuseDirectory(context.fs, path, {
                 signal: context.signal,
                 maxEntries: limits.maxDirectoryEntries - entries
@@ -251,8 +254,6 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
               for (const child of children.sort((a, b) => b.localeCompare(a)))
                 pending.push(normalizePath(path + "/" + child));
             } else if (stat.type === "file") {
-              const relative = relativePath(context.cwd, path);
-              const match = globs.find((glob) => glob.matches(relative));
               if (match?.include ?? includeByDefault) yield path;
             }
           }

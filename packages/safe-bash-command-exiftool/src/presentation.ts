@@ -7,6 +7,30 @@ import { exiftoolRegistry } from "./registry.js";
 export const xmlHeader = "<?xml version='1.0' encoding='UTF-8'?>\n<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>\n";
 
 export function renderPresentation(file: string, tags: readonly MetadataTag[], invocation: Invocation, resources: Resources): string {
+  if (invocation.argFormat) {
+    resources.admit("work", tags.length + invocation.tags.length);
+    const extent = tags.reduce((sum, tag) => sum + tag.name.length + tag.group.length + tag.value.length + 5, 0)
+      + (invocation.missing ? invocation.tags.reduce((sum, name) => sum + name.length + 5, 0) : 0);
+    // Reserve scalar scans, qualification, all lines, their join and UTF-8
+    // encoding before constructing output. Punctuation needs no escaping.
+    resources.admit("work", extent * (8 + invocation.valueConvTags.length) + invocation.tags.length * tags.length);
+    resources.admit("decoded", extent * 2);
+    resources.admit("retained", extent * 16 + (tags.length + invocation.tags.length) * 64);
+    resources.admit("output", extent * 3);
+    const lines = tags.map(tag => {
+      const group = invocation.groupFamily === 1 ? tag.group + ":" : "";
+      const qualifier = invocation.valueConvTags.includes(tag.name.toLowerCase()) ? "#" : "";
+      return "-" + group + tag.name + qualifier + "=" + printable(tag.value, { ...resources.limits, signal: resources.signal }) + "\n";
+    });
+    if (invocation.missing) {
+      for (const name of invocation.tags) {
+        if (invocation.excludedTags.has(name.toLowerCase()) || tags.some(tag => tag.name === name)) continue;
+        const qualifier = invocation.valueConvTags.includes(name.toLowerCase()) ? "#" : "";
+        lines.push("-" + name + qualifier + "=-\n");
+      }
+    }
+    return lines.join("");
+  }
   const extent = file.length + tags.reduce((sum, tag) => sum + tag.name.length + tag.value.length + 128, 0) + (invocation.template?.length ?? 0) + 512;
   resources.admit("work", extent * 16);
   resources.admit("retained", extent * 96);

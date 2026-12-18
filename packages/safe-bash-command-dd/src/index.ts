@@ -286,6 +286,7 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
             const chunk = await read(wanted - consumed);
             if (!chunk.length) break;
             consumed += chunk.length;
+            if (fullInputBlock && consumed < wanted) await yieldTurn(context.signal);
           } while (fullInputBlock && consumed < wanted);
           if (consumed === 0) break;
           skipped += BigInt(consumed);
@@ -328,6 +329,7 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
             if (count === 0) throw new FsError("ENOSPC");
             written += count;
             if (appendFile) appendPositionKnown = false;
+            if (written < bytes.length) await yieldTurn(context.signal);
           }
           complete = true;
         } finally {
@@ -375,6 +377,7 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
             block.set(fragment, length);
             length += fragment.length;
             if (!fullInputBlock && (!positionedDevice || fragment.length < size)) break;
+            if (length < wanted) await yieldTurn(context.signal);
           } while (length < wanted);
         } catch (error) {
           context.signal.throwIfAborted();

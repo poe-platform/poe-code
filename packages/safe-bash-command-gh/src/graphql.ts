@@ -133,6 +133,7 @@ export async function loadGraphqlFields(
     if (first) {
       const key = field === "languages" ? "edges" : "nodes";
       const collected = ((first[key] ?? []) as unknown[]).slice(0, maxItems);
+      let truncated = ((first[key] ?? []) as unknown[]).length > maxItems;
       const seen = new Set<string>();
       let current = first;
       while (object(current.pageInfo ?? {}).hasNextPage && collected.length < maxItems) {
@@ -141,8 +142,10 @@ export async function loadGraphqlFields(
         seen.add(cursor);
         const page = await query([field], cursor);
         current = connection(field, page[field])!;
+        truncated = ((current[key] ?? []) as unknown[]).length > maxItems - collected.length;
         collected.push(...((current[key] ?? []) as unknown[]).slice(0, maxItems - collected.length));
       }
+      if (field === "checks" && (truncated || object(current.pageInfo ?? {}).hasNextPage)) throw new Error("PR checks incomplete: maxItems limit exceeded");
       first[key] = collected;
     }
     data[field] = exportField(field, data[field]);

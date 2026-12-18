@@ -298,7 +298,15 @@ object activation, macro execution, arbitrary scripts/XPath or host font lookup
 is supported. Missing explicit fitting metrics fails. General expression-based
 templates, Strict template creation and general arbitrary-model batch
 execution are unsupported. Full SmartArt/Morph semantics and universal extension
-editing are not promised; preservation does not imply semantic editing. Strict,
-signed, encrypted, macro-enabled and cross-dialect operations must be checked
-against command-specific capabilities, not inferred from the file extension.
+editing are not promised; preservation does not imply semantic editing. Strict
+and cross-dialect operations must be checked against command-specific capabilities,
+not inferred from the file extension. Mutation admission rejects signed,
+macro-bearing, sensitivity-labeled and modify-protected packages, including
+ordinary text and property edits; encrypted ZIP input is rejected on read.
+Read-only inspection of unencrypted packages does not activate macros or embedded
+objects. These are intentional admission boundaries: the
+[format contract](../specs/pptx.md#9-editing-invariants) requires signed
+and macro-bearing packages to reject mutation and prohibits bypassing protection.
+The current editor does not strip signatures, remove rights labels or unlock
+protected content to permit an edit.
 See schema/capabilities for actual edit/read/preserve/reject subsets.

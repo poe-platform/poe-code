@@ -94,6 +94,7 @@ export function decodedContext(context: CommandContext, options: CompressionComm
   const nodes = new Map<FuseInode, Node>();
   const loaded = new Map<string, Promise<FuseInode>>();
   const handles = new Map<FuseFileHandle, Handle>();
+  const scratch = new Set<FuseInode>();
   const directories = new Map<import("@poe-code/safe-fs").FuseDirectoryHandle, { ino: FuseInode; source: FuseInode }>();
   const node = (ino: FuseInode): Node => {
     const entry = nodes.get(ino);
@@ -165,25 +166,60 @@ export function decodedContext(context: CommandContext, options: CompressionComm
       const ino = await load(joinPath(base, new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(name)));
       return { ino, attr: node(ino).attr };
     },
-    async forget() {}, // Cached entries live until this decoded namespace is destroyed.
-    async access(ino, mask) {
+    async forget(ino, count) {
+      // Decoded entries stay cached; consumer-owned scratch follows ordinary Fuse ownership.
+      if (scratch.has(ino)) await sourceFs.forget(ino, count);
+    },
+    async createAnonymous(parent, mode, settings) {
+      const ino = parent === root ? sourceFs.root : node(parent).source?.ino;
+      if (!ino) throw new FsError("ENOTDIR");
+      if (!sourceFs.createAnonymous) throw new FsError("ENOTSUP");
+      const file = await sourceFs.createAnonymous(ino, mode, settings);
+      scratch.add(file.ino);
+      return file;
+    },
+    async write(ino, fh, offset, bytes, settings) {
+      if (!scratch.has(ino) || !sourceFs.write) throw new FsError("EROFS");
+      return sourceFs.write(ino, fh, offset, bytes, settings);
+    },
+    async setattr(ino, changes, fh, settings) {
+      if (!scratch.has(ino) || !sourceFs.setattr) throw new FsError("EROFS");
+      return sourceFs.setattr(ino, changes, fh, settings);
+    },
+    async access(ino, mask, settings) {
+      if (scratch.has(ino)) return sourceFs.access(ino, mask, settings);
       if (mask & 2) throw new FsError("EROFS");
       if (ino !== root) node(ino);
     },
-    async getattr(ino, fh) {
+    async getattr(ino, fh, settings) {
+      if (scratch.has(ino)) return sourceFs.getattr(ino, fh, settings);
       if (fh !== undefined) handle(ino, fh);
       return ino === root ? sourceFs.getattr(sourceFs.root) : node(ino).attr;
     },
     async open(ino, settings) {
+      if (scratch.has(ino)) return sourceFs.open(ino, settings);
       if (settings?.access && settings.access !== "read") throw new FsError("EROFS");
       if (node(ino).attr.type !== "file") throw new FsError("EISDIR");
       const fh = {} as FuseFileHandle;
       handles.set(fh, { ino, position: 0n, queue: Promise.resolve() });
       return fh;
     },
-    async fileInfo(ino, fh) { handle(ino, fh); return { seekable: true, wholeFile: true }; },
-    async seekEnd(ino, fh) { handle(ino, fh); return node(ino).attr.size; },
+    async fileInfo(ino, fh, settings) {
+      if (scratch.has(ino)) {
+        if (!sourceFs.fileInfo) throw new FsError("ENOTSUP");
+        return sourceFs.fileInfo(ino, fh, settings);
+      }
+      handle(ino, fh); return { seekable: true, wholeFile: true };
+    },
+    async seekEnd(ino, fh, settings) {
+      if (scratch.has(ino)) {
+        if (!sourceFs.seekEnd) throw new FsError("ENOTSUP");
+        return sourceFs.seekEnd(ino, fh, settings);
+      }
+      handle(ino, fh); return node(ino).attr.size;
+    },
     read(ino, fh, offset, size, settings) {
+      if (scratch.has(ino)) return sourceFs.read(ino, fh, offset, size, settings);
       const readSignal = settings?.signal ?? signal;
       const held = handle(ino, fh);
       const result = held.queue.then(async () => {
@@ -244,7 +280,8 @@ export function decodedContext(context: CommandContext, options: CompressionComm
       held.queue = result.then(() => {}, () => {});
       return result;
     },
-    async release(ino, fh) {
+    async release(ino, fh, settings) {
+      if (scratch.has(ino)) return sourceFs.release(ino, fh, settings);
       const held = handle(ino, fh);
       handles.delete(fh);
       await held.queue;
@@ -288,7 +325,7 @@ export function decodedContext(context: CommandContext, options: CompressionComm
     const outcomes = await Promise.allSettled([...nodes.values()].flatMap(entry => entry.storage ? [entry.storage.destroy()] : []));
     for (const outcome of outcomes) if (outcome.status === "rejected") failures.push(outcome.reason);
     try { await sourceFs.destroy(); } catch (error) { failures.push(error); }
-    nodes.clear(); loaded.clear(); handles.clear(); directories.clear();
+    nodes.clear(); loaded.clear(); handles.clear(); directories.clear(); scratch.clear();
     if (failures.length) throw failures[0];
   })();
   context.registerCleanup?.(fs.destroy);

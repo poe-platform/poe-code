@@ -238,3 +238,27 @@ test("decoded resident windows do not scale with cached payload length or file c
   assert.equal(budget.peak, 2 * chunkBytes);
   assert.equal((await readFuseFile(core, "/a")).length, chunkBytes * 5 + 7);
 });
+
+test("decoded consumers retain independent writable scratch for comparison indexes", async t => {
+  const { decoded, budget } = await fixture(t);
+  const directory = await resolveFusePath(decoded.fs, "/scratch");
+  try {
+    assert.equal(typeof decoded.fs.createAnonymous, "function");
+    const scratch = await decoded.fs.createAnonymous!(directory.ino, 0o600);
+    const source = await openCommandFile({ fs: decoded.fs, signal: new AbortController().signal }, "/a", { flag: "r" });
+    try {
+      const bytes = new TextEncoder().encode("comparison index");
+      const release = budget.reserve(bytes.length);
+      try {
+        assert.equal(await decoded.fs.write!(scratch.ino, scratch.fh, 0n, bytes), bytes.length);
+        assert.deepEqual(await decoded.fs.read(scratch.ino, scratch.fh, 0n, bytes.length), bytes);
+      } finally { release(); }
+      assert.deepEqual(await source.read(0n, 9), new TextEncoder().encode("admission"));
+      assert.equal(budget.live, 9);
+    } finally {
+      await source.release();
+      await decoded.fs.release(scratch.ino, scratch.fh);
+      await decoded.fs.forget(scratch.ino, 1);
+    }
+  } finally { await directory.forget(); }
+});

@@ -138,9 +138,7 @@ function argumentsFor(context: CommandContext, budget: Budget): Options | Promis
   options.format.color &&= !options.monochrome;
   if (positional.length) budget.value(positional);
   options.source ??= options.programFile === undefined ? "." : undefined;
-  if (positional.length > 0 || named !== undefined || options.programFile !== undefined || options.source?.includes("ARGS")) {
-    options.variables.set("ARGS", copyObject({ positional, named: named ?? object() }));
-  }
+  options.variables.set("ARGS", copyObject({ positional, named: named ?? object() }));
   return options;
 }
 async function argumentsForAsync(context: CommandContext, budget: Budget): Promise<Options> {

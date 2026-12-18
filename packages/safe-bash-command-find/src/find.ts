@@ -21,7 +21,11 @@ function writeUtf8(buf: Uint8Array, pos: number, s: string): number {
   return len;
 }
 let sharedFindPrintBufInUse = false;
-export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntries?: number): CommandDefinition[] {
+// The page-size seam keeps traversal boundary tests small; providers accept at most 1000 names.
+export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntries?: number, metadataPageSize = 1000): CommandDefinition[] {
+  if (!Number.isSafeInteger(metadataPageSize) || metadataPageSize < 1 || metadataPageSize > 1000) {
+    throw new RangeError("metadataPageSize must be an integer from 1 to 1000");
+  }
   const readDirectory = createByteDirectoryReader(maxDirectoryEntries);
   const definition = define("find", executeFindSlow);
   const command: CommandDefinition = { ...definition, async execute(context) {
@@ -171,19 +175,42 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
               });
             }
             const metadataVersion = status.metadataVersion;
-            const names = children.map(child => decodeFindName(child.name));
-            const stats = !scanned && needsStat && typeof path === "string" && names.every(name => typeof name === "string")
-              ? await statFuseChildren(context.fs, path, names, { signal: context.signal })
-              : [];
-            for (const [index, child] of children.entries()) {
+            for (let start = 0; start < children.length; start += metadataPageSize) {
               if (status.quitRequested) return;
-              const name = names[index]!;
-              const childDisplay = joinFindPath(display, name);
-              const childRel = relative.length ? joinFindPath(relative, name) : name;
-              const childTree = scanned ? child as FindTree : undefined;
-              // An executed action can replace or remove any unvisited sibling.
-              const current = metadataVersion === status.metadataVersion;
-              await visit(childDisplay, depth + 1, root, childRel, name, !current || childTree?.fallback ? undefined : childTree?.attr ?? stats[index], current ? child.type : undefined, retained, childTree?.fallback ? undefined : childTree);
+              context.signal.throwIfAborted();
+              context.checkBudget?.();
+              const end = Math.min(start + metadataPageSize, children.length);
+              const batchStats = !scanned && needsStat && typeof path === "string"
+                && metadataVersion === status.metadataVersion && !!context.fs.statChildren;
+              // Array capacity, decoded names, encoded request names and overlapping
+              // provider/copied stat records. Admit before any page allocation.
+              let bytes = 128 + (end - start) * (batchStats ? 1024 : 96);
+              for (let index = start; index < end; index++) bytes += children[index]!.name.length * 4;
+              const release = context.memoryBudget?.reserve(bytes);
+              let names: (string | Uint8Array)[] | undefined;
+              let stats: (FuseStat | undefined)[] | undefined;
+              try {
+                names = [];
+                for (let index = start; index < end; index++) names.push(decodeFindName(children[index]!.name));
+                if (batchStats && typeof path === "string" && names.every(name => typeof name === "string")) {
+                  stats = await statFuseChildren(context.fs, path, names, { signal: context.signal });
+                }
+                for (let index = start; index < end; index++) {
+                  if (status.quitRequested) return;
+                  const child = children[index]!;
+                  const name = names[index - start]!;
+                  const childDisplay = joinFindPath(display, name);
+                  const childRel = relative.length ? joinFindPath(relative, name) : name;
+                  const childTree = scanned ? child as FindTree : undefined;
+                  // An executed action can replace or remove any unvisited sibling.
+                  const current = metadataVersion === status.metadataVersion;
+                  await visit(childDisplay, depth + 1, root, childRel, name, !current || childTree?.fallback ? undefined : childTree?.attr ?? stats?.[index - start], current ? child.type : undefined, retained, childTree?.fallback ? undefined : childTree);
+                }
+              } finally {
+                if (names) names.length = 0;
+                if (stats) stats.length = 0;
+                release?.();
+              }
             }
           }
           if (status.quitRequested) return;

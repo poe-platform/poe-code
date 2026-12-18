@@ -65,9 +65,10 @@ for (const format of ["yuv444p", "yuv420p", "yuv422p"]) {
 }
 
 it("preserves the destination when planar gradfun exceeds its memory budget", async () => {
-  const control = await run("yuv444p", 32, 32, "null", 7000);
+  const maxMemoryBytes = 32 * 32 * 3 + 7000; // Retained input plus the filter budget.
+  const control = await run("yuv444p", 32, 32, "null", maxMemoryBytes);
   assert.equal(control.exitCode, 0, control.stderr);
-  const result = await run("yuv444p", 32, 32, "gradfun=5:4", 7000);
+  const result = await run("yuv444p", 32, 32, "gradfun=5:4", maxMemoryBytes);
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /memory/i);
   assert.equal(result.output.toString(), "KEEP");

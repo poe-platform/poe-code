@@ -59,7 +59,7 @@ for (const blur of [0, 1]) {
 }
 
 it("preserves the destination when color debanding exceeds the memory budget", async () => {
-  const limits = { maxMemoryBytes: 1791 };
+  const limits = { maxMemoryBytes: input.length + 1791 };
   const control = await run("null", limits);
   assert.equal(control.exitCode, 0, control.stderr);
   const result = await run("deband=r=-3:d=-1:1thr=0.1:2thr=0.1:3thr=0.1", limits);

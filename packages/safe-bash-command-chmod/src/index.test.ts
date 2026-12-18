@@ -275,3 +275,19 @@ test("chmod admits compound-mode arguments before parsing or changing files", as
     assert.equal((await statFusePath(fs, "/file")).mode! & 0o7777, 0o644);
   }
 });
+
+test("chmod applies mixed numeric clauses through the published mode compiler", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Uint8Array.of(7), { mode: 0o644 });
+  await mkdirFusePath(fs, "/directory", { mode: 0o644 });
+  assert.deepEqual(await run(["--", "+100,-010", "/file", "/directory"], fs, 0o022), {
+    exitCode: 0, stdout: "", stderr: "",
+  });
+  for (const path of ["/file", "/directory"]) assert.equal((await statFusePath(fs, path)).mode! & 0o7777, 0o744);
+  let mode = 0o644;
+  assert.equal(evalSyncChmod(["=600,u+x", "/file"], 0o022, (_path, change) => {
+    mode = change({ type: "file", mode });
+    return true;
+  }), "");
+  assert.equal(mode, 0o700);
+});

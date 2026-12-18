@@ -1101,7 +1101,7 @@ export interface IO {
   readonly [invocationScope]: InvocationScope;
   readonly [valueScope]?: ValueScope;
   readonly parameterDepth?: number;
-  readonly execution?: { readonly ignoreErrexit: boolean; arithmeticDiagnostic?: boolean };
+  readonly execution?: { readonly ignoreErrexit: boolean | "pipeline"; arithmeticDiagnostic?: boolean };
   readonly stdin: ByteSource;
   readonly stdinIsDefault?: boolean;
   readonly asyncDefaultInput?: ByteSource | undefined;
@@ -4581,6 +4581,9 @@ export class Runtime {
   }
   isPureSyncValueWord(..._args: any[]): boolean { return false; }
   async script(script: Script, state: State, io: IO, startListIndex = 0, startPipelineIndex = 0, skipFirstSync = false): Promise<number> {
+    // With errexit off, negation suppresses the pipeline failure, not failures
+    // in nested function or compound-command bodies. Conditions suppress both.
+    if (io.execution?.ignoreErrexit === "pipeline") io = { ...io, execution: { ignoreErrexit: false } };
     if (state.extensions?.syntax.indexedDeclarations?.includes("readonly")) io.assignmentDiagnosticContext ??= { name: undefined };
     for (let listIndex = startListIndex; listIndex < script.lists.length; listIndex++) {
       const list = script.lists[listIndex]!;
@@ -4618,7 +4621,7 @@ export class Runtime {
         // The sync executor already selected this RHS before nested commands changed status.
         if (!resumingEnteredPipeline && ((operator === "&&" && state.status !== 0) || (operator === "||" && state.status === 0))) continue;
         const pipeline = list.pipelines[index]!;
-        const ignored = io.execution?.ignoreErrexit || index < list.pipelines.length - 1 || pipeline.negate;
+        const ignored = io.execution?.ignoreErrexit || index < list.pipelines.length - 1 || (pipeline.negate && (state.errexit ? true : "pipeline"));
         let completion: Restoration | undefined;
         try { completion = stateMonitor(state)?.restoration(); }
         catch (error) {
@@ -4627,7 +4630,7 @@ export class Runtime {
           throw completedExit(1);
         }
         try {
-          const status = await this.pipeline(pipeline, state, ignored ? (io.execution?.ignoreErrexit ? io : { ...io, execution: { ignoreErrexit: true } }) : io);
+          const status = await this.pipeline(pipeline, state, ignored ? (io.execution?.ignoreErrexit ? io : { ...io, execution: { ignoreErrexit: ignored } }) : io);
           if (completion) completion.completeStatus(status);
           else state.status = status;
         } finally { completion?.close(); }

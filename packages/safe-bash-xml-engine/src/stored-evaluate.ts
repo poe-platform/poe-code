@@ -129,6 +129,7 @@ export class StoredXPath {
       if ((await document.metadata(current)).kind === "attribute") {
         if (axis.endsWith("-sibling")) return;
         current = await document.parent(current);
+        if (axis === "following") yield* this.candidates(current, "descendant");
       }
       while (current !== document.document) {
         const owner = await document.parent(current);

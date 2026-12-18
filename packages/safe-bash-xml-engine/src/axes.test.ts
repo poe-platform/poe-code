@@ -36,7 +36,7 @@ for (const [query, expected] of [
   ['name(//n/ancestor::*[last()])', 'r'],
   ['count(//item/@id/parent::item)', '3'],
   ['count(//item/@id/following-sibling::*)', '0'],
-  ['count(//item[1]/@id/following::n)', '2'],
+  ['count(//item[1]/@id/following::n)', '3'],
   ['count(//item[3]/@id/preceding::*)', '4'],
   ['count(/r/child::node())', '3'],
   ['count(//n/child::text())', '3'],

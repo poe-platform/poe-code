@@ -241,6 +241,8 @@ async function evaluatePaths(query: Query, tree: Awaited<ReturnType<typeof index
             let current: Node = parent;
             if (current.kind === "attribute" || current.kind === "namespace") {
               current = parentOf.get(current)!;
+              if (axis === "following")
+                for await (const node of descendants(current)) if (node !== current) yield node;
             }
             while (parentOf.has(current)) {
               const owner: Container = parentOf.get(current)!;

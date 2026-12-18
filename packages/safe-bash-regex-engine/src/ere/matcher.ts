@@ -1,3 +1,4 @@
+import { EreUnsupportedError } from "./errors.js";
 import { unicodeClasses } from "../text/regex.js";
 import { simpleCaseFold } from "../text/rust-syntax.js";
 import { validateUtf8 } from "../utf8.js";
@@ -1061,6 +1062,7 @@ const linearContinuations = /* @__PURE__ */ new WeakMap<EreLedger, LinearContinu
 export function tryMatchEreSync(program: EreProgram, subject: string, ledger: EreLedger, signal?: AbortSignal): EreResult | undefined {
   ledger.check(signal);
   const root = resolveEreProgram(program, ledger);
+  if (!program.ascii) return undefined;
   const pending = linearContinuations.get(ledger);
   if (pending?.program === program && pending.subject === subject && pending.signal === signal) return undefined;
   linearContinuations.delete(ledger);
@@ -1078,6 +1080,20 @@ export function tryMatchEreSync(program: EreProgram, subject: string, ledger: Er
 export async function matchEre(program: EreProgram, subject: string, ledger: EreLedger, signal?: AbortSignal): Promise<EreResult> {
   ledger.check(signal);
   const root = resolveEreProgram(program, ledger);
+  if (program.unicodeLocale) {
+    let bytes = 0;
+    for (let offset = 0; offset < subject.length;) {
+      const code = subject.codePointAt(offset)!;
+      if (code === 0 || code >= 0xd800 && code <= 0xdfff) throw new EreUnsupportedError("expected non-NUL Unicode scalars", offset);
+      bytes += code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
+      ledger.admitInput("subjectBytes", bytes, signal);
+      ledger.charge("work", 1, signal);
+      const pending = ledger.checkpoint(signal);
+      if (pending) await pending;
+      offset += code > 65535 ? 2 : 1;
+    }
+    return runMatcher(program, subject, ledger, signal, 0, true);
+  }
   const pending = linearContinuations.get(ledger);
   linearContinuations.delete(ledger);
   let iterator: Generator<void, EreResult | undefined>;
@@ -1192,7 +1208,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
 async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: false, leftmostFirst?: boolean, word?: boolean): Promise<EreSpan | undefined>;
 async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: boolean, leftmostFirst = false, word = false): Promise<EreResult | EreSpan | undefined> {
   const root = resolveEreProgram(program, ledger);
-  const initial = program.unicodeLocale ? undefined : await prepareInitialCharacters(root, ledger, signal);
+  const initial = !program.ascii ? undefined : await prepareInitialCharacters(root, ledger, signal);
   const isWord = (position: number): boolean => {
     const code = subject.codePointAt(position);
     return code !== undefined && (program.unicodeLocale ? code === 95 || unicodeClasses.alnum!(String.fromCodePoint(code)) : isAsciiWord(code));
@@ -1352,14 +1368,27 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
         return Object.freeze({ start, end: best.position });
       }
       ledger.charge("captureSlots", width, signal);
-      let bytes = best.position - start;
-      for (let group = 1; group < width; group++) {
+      let bytes = 0;
+      for (let group = 0; group < width; group++) {
         ledger.charge("work", 1, signal);
-        { const c = ledger.checkpoint(signal); if (c) await c; }
-        const span = best.captures[group];
-        if (span) bytes += span.end - span.start;
+        const span = group === 0 ? { start, end: best.position } : best.captures[group];
+        if (span) {
+          if (!program.unicodeLocale) bytes += span.end - span.start;
+          else for (let offset = span.start; offset < span.end;) {
+            const code = subject.codePointAt(offset)!;
+            const size = code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
+            ledger.charge("captureBytes", size, signal);
+            bytes += size;
+            offset += code > 65535 ? 2 : 1;
+            ledger.charge("work", 1, signal);
+            const pending = ledger.checkpoint(signal);
+            if (pending) await pending;
+          }
+        }
+        const pending = ledger.checkpoint(signal);
+        if (pending) await pending;
       }
-      ledger.charge("captureBytes", bytes, signal);
+      if (!program.unicodeLocale) ledger.charge("captureBytes", bytes, signal);
       ledger.charge("work", width * 2 + bytes, signal);
       ledger.charge("allocationUnits", width * 2 + bytes + 4, signal);
       { const c = ledger.checkpoint(signal); if (c) await c; }
@@ -1383,13 +1412,21 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
 }
 
 function matchesUnicodeSet(set: NonNullable<Extract<EreNode, { kind: "set" }>["unicode"]>, code: number, ledger: EreLedger, signal?: AbortSignal): boolean {
-  ledger.charge("work", set.ranges.length + set.classes.length + 1, signal);
+  ledger.charge("work", set.ranges.length + set.classes.length + (set.equivalents?.length ?? 0) + 1, signal);
   ledger.charge("allocationUnits", 8, signal);
   const character = String.fromCodePoint(code);
   const folded = set.insensitive ? simpleCaseFold(character) : character;
   const upper = folded.toUpperCase();
   const candidates = set.insensitive ? [character, folded, ...(Array.from(upper).length === 1 && simpleCaseFold(upper) === folded ? [upper] : [])] : [character];
-  let matched = set.ranges.some(([lower, upper]) => set.insensitive && lower === upper && simpleCaseFold(String.fromCodePoint(lower)) === folded || candidates.some(value => value.codePointAt(0)! >= lower && value.codePointAt(0)! <= upper));
-  if (!matched) matched = set.classes.some(name => candidates.some(value => unicodeClasses[name]!(value)));
+  let matched = set.ranges.some(([lower, upper]) => set.insensitive && lower === upper && simpleCaseFold(String.fromCodePoint(lower)) === folded || candidates.some(value => {
+    if (!set.collation || lower === upper) return value.codePointAt(0)! >= lower && value.codePointAt(0)! <= upper;
+    const compare = (a: string, b: string): number => {
+      const upperA = a !== a.toLowerCase(), upperB = b !== b.toLowerCase();
+      return upperA === upperB ? set.collation!.compare(a, b) : upperA ? 1 : -1;
+    };
+    return compare(String.fromCodePoint(lower), value) <= 0 && compare(value, String.fromCodePoint(upper)) <= 0;
+  }));
+  if (!matched) matched = set.classes.some(name => candidates.some(value => (!set.asciiClasses || value.codePointAt(0)! < 128) && unicodeClasses[name]!(value)));
+  if (!matched) matched = set.equivalents?.some(value => set.equivalence!.compare(character, value) === 0) ?? false;
   return matched !== set.negate;
 }

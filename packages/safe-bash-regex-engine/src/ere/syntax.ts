@@ -111,11 +111,26 @@ async function flatten(input: string | readonly EreFragment[], ledger: EreLedger
 
 class Parser {
   ascii = true;
+  collation?: Intl.Collator;
+  equivalence?: Intl.Collator;
   offset = 0;
   groups = 0;
   backreferences = false;
   readonly closed = new Set<number>();
-  constructor(readonly pattern: string, readonly quoted: readonly boolean[] | null, readonly ledger: EreLedger, readonly signal: AbortSignal | undefined, readonly insensitive: boolean, readonly localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean }, readonly noncapturingGroups: boolean) {}
+  constructor(readonly pattern: string, readonly quoted: readonly boolean[] | null, readonly ledger: EreLedger, readonly signal: AbortSignal | undefined, readonly insensitive: boolean, readonly localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean; collate?: string }, readonly noncapturingGroups: boolean) {
+    const locale = localeProfile.collate;
+    if (locale && !["C", "POSIX", "C.UTF-8", "C.utf8"].includes(locale)) {
+      if (locale.length > 128) throw new EreUnsupportedError("collation locale name too long", 0);
+      ledger.charge("allocationUnits", 64 + locale.length, signal);
+      const language = locale.split(".")[0]!.split("@")[0]!.split("_").join("-");
+      try {
+        if (!Intl.Collator.supportedLocalesOf(language).length) throw new RangeError();
+        this.collation = new Intl.Collator(language, { caseFirst: "upper" });
+        this.equivalence = new Intl.Collator(language, { sensitivity: "base" });
+      } catch { throw new EreUnsupportedError(`collation locale ${locale}`, 0); }
+      this.ascii = false;
+    }
+  }
 
   at(character: string, offset = this.offset): boolean { return !this.quoted?.[offset] && this.pattern[offset] === character; }
 
@@ -268,6 +283,7 @@ class Parser {
     const members: boolean[] = new Array<boolean>(128).fill(false);
     const ranges: [number, number][] = [];
     const names: string[] = [];
+    const equivalents: string[] = [];
     const negate = this.at("^");
     if (negate) this.offset++;
     let first = true;
@@ -286,7 +302,7 @@ class Parser {
           { const c = this.ledger.checkpoint(this.signal); if (c) await c; }
           members[code] = !members[code];
         }
-        return this.node(() => ({ kind: "set", members: Object.freeze(members), nonAscii: negate, ...(this.localeProfile.unicode ? { unicode: { ranges, classes: names, negate, insensitive: this.insensitive } } : {}), nullable: false, captured: false }));
+        return this.node(() => ({ kind: "set", members: Object.freeze(members), nonAscii: negate, ...((this.localeProfile.unicode || this.collation) ? { unicode: { ranges, classes: names, equivalents, collation: this.collation, equivalence: this.equivalence, asciiClasses: !this.localeProfile.unicode, negate, insensitive: this.insensitive } } : {}), nullable: false, captured: false }));
       }
       first = false;
       if (this.at("[") && this.at(":", this.offset + 1)) {
@@ -302,7 +318,7 @@ class Parser {
         }
         if (!this.at(":") || !this.at("]", this.offset + 1) || !classes.has(name)) throw new EreSyntaxError("unknown character class", classBegin);
         this.offset += 2;
-        if (this.localeProfile.unicode) { this.ledger.charge("allocationUnits", 1, this.signal); names.push(name); }
+        if (this.localeProfile.unicode || this.collation) { this.ledger.charge("allocationUnits", 1, this.signal); names.push(name); }
         for (let code = 1; code < 128; code++) {
           this.ledger.charge("work", 1, this.signal);
           { const c = this.ledger.checkpoint(this.signal); if (c) await c; }
@@ -310,20 +326,26 @@ class Parser {
         }
         if (this.at("-") && !this.at("]", this.offset + 1)) throw new EreSyntaxError("class cannot be a range endpoint", this.offset);
       } else {
+        const equivalent = this.at("[") && this.at("=", this.offset + 1);
         const lower = this.bracketMember();
+        if (equivalent && this.equivalence) {
+          this.ledger.charge("allocationUnits", 1, this.signal);
+          equivalents.push(String.fromCodePoint(lower));
+          continue;
+        }
         if (this.at("-") && !this.at("]", this.offset + 1) && this.pattern[this.offset + 1] !== undefined) {
           if (!this.localeProfile.ranges) throw new EreUnsupportedError("collation locale range", this.offset);
           this.offset++;
           const upper = this.bracketMember();
-          if (lower > upper) throw new EreSyntaxError("descending range", this.offset - 3);
-          if (this.localeProfile.unicode) { this.ledger.charge("allocationUnits", 3, this.signal); ranges.push([lower, upper]); }
+          if (this.collation ? this.collation.compare(String.fromCodePoint(lower), String.fromCodePoint(upper)) > 0 : lower > upper) throw new EreSyntaxError("descending range", this.offset - 3);
+          if (this.localeProfile.unicode || this.collation) { this.ledger.charge("allocationUnits", 3, this.signal); ranges.push([lower, upper]); }
           for (let code = lower; code <= Math.min(upper, 127); code++) {
             this.ledger.charge("work", 1, this.signal);
             { const c = this.ledger.checkpoint(this.signal); if (c) await c; }
             members[code] = true;
           }
         } else {
-          if (this.localeProfile.unicode) { this.ledger.charge("allocationUnits", 3, this.signal); ranges.push([lower, lower]); }
+          if (this.localeProfile.unicode || this.collation) { this.ledger.charge("allocationUnits", 3, this.signal); ranges.push([lower, lower]); }
           if (lower < 128) members[lower] = true;
         }
       }
@@ -332,8 +354,8 @@ class Parser {
   }
 }
 
-function compilationCacheKey(input: string | readonly EreFragment[], asciiInsensitive: boolean, localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean }): string | undefined {
-  const mode = `${asciiInsensitive ? 1 : 0}:${localeProfile.ranges ? 1 : 0}:${localeProfile.classes ? 1 : 0}`;
+function compilationCacheKey(input: string | readonly EreFragment[], asciiInsensitive: boolean, localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean; collate?: string }): string | undefined {
+  const mode = JSON.stringify([asciiInsensitive, localeProfile.ranges, localeProfile.classes, localeProfile.collate ?? "C"]);
   if (typeof input === "string") return input.length <= 128 ? `S:${mode}:${input}` : undefined;
   if (!Array.isArray(input) || input.length === 0 || input.length > 128) return undefined;
   let length = 0;
@@ -350,7 +372,7 @@ function compilationCacheKey(input: string | readonly EreFragment[], asciiInsens
   return `M:${mode}:${JSON.stringify(fragments)}`;
 }
 
-export async function compileEre(input: string | readonly EreFragment[], ledger: EreLedger, signal?: AbortSignal, asciiInsensitive = false, localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean } = { ranges: true, classes: true }, unicode = false, noncapturingGroups = false): Promise<EreProgram> {
+export async function compileEre(input: string | readonly EreFragment[], ledger: EreLedger, signal?: AbortSignal, asciiInsensitive = false, localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean; collate?: string } = { ranges: true, classes: true }, unicode = false, noncapturingGroups = false): Promise<EreProgram> {
   ledger.check(signal);
   if (typeof asciiInsensitive !== "boolean") throw new TypeError("ASCII case mode must be boolean");
   const baseKey = compilationCacheKey(input, asciiInsensitive, localeProfile);
@@ -406,7 +428,7 @@ export function tryCompileEreSync(
   ledger: EreLedger,
   signal?: AbortSignal,
   asciiInsensitive = false,
-  localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean } = { ranges: true, classes: true },
+  localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean; collate?: string } = { ranges: true, classes: true },
 ): EreProgram | undefined {
   const baseKey = compilationCacheKey(input, asciiInsensitive, localeProfile);
   const cacheKey = baseKey === undefined ? undefined : `0:0:${localeProfile.unicode ? 1 : 0}:${baseKey}`;

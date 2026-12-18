@@ -1,6 +1,6 @@
 import type { FusePath } from "@poe-code/safe-fs";
 import { decodeFindName } from "./find-path.js";
-import { statFusePath, accessFusePath, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, accessFusePath, resolveFuseParent, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { basename, FsError, getCommandArguments, type CommandContext, type CommandHandler } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { shellValueByteLength, shellValueBytes } from "safe-bash-contracts/value";
@@ -53,7 +53,8 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     let formatBudget: FindFormatBudget | undefined;
     let regexBudget: FindRegexBudget | undefined;
     let release = context.memoryBudget?.reserve(bytes);
-    const dispose = () => { regexBudget?.[Symbol.dispose](); formatBudget?.[Symbol.dispose](); const owned = release; release = undefined; owned?.(); };
+    const patternReleases: (() => void)[] = [];
+    const dispose = () => { while (patternReleases.length) patternReleases.pop()!(); regexBudget?.[Symbol.dispose](); formatBudget?.[Symbol.dispose](); const owned = release; release = undefined; owned?.(); };
     try {
     { const pending = step(); if (pending) await pending; }
     let offset = 0;
@@ -111,6 +112,27 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         if (token === "-maxdepth") maxDepth = number; else minDepth = number;
         return () => true;
       }
+      if (token === "-uid" || token === "-gid") {
+        needsStat = true;
+        const operand = args[offset++];
+        if (operand === undefined) throw new UsageError(`${token} requires an argument`);
+        const comparison = operand[0] === "+" || operand[0] === "-" ? operand[0] : "";
+        const start = comparison ? 1 : 0;
+        let id = 0;
+        if (start === operand.length) throw new UsageError(`invalid ${token} '${operand}'`);
+        for (let index = start; index < operand.length; index++) {
+          { const pending = step(); if (pending) await pending; }
+          const digit = operand.charCodeAt(index) - 48;
+          id = id * 10 + digit;
+          if (digit < 0 || digit > 9 || !Number.isSafeInteger(id)) throw new UsageError(`invalid ${token} '${operand}'`);
+        }
+        const field = token === "-uid" ? "uid" : "gid";
+        return entry => {
+          const actual = entry.stat![field];
+          if (actual === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: `${field} unavailable` });
+          return comparison === "+" ? actual > id : comparison === "-" ? actual < id : actual === id;
+        };
+      }
       if (token === "-newer" || token === "-anewer" || token === "-cnewer" || token.length === 8 && token.startsWith("-newer")
         && timeFields[token[6]!] && (timeFields[token[7]!] || token[7] === "t")) {
         needsStat = true;
@@ -128,7 +150,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         references.set(operand, reference);
         return entry => entry.stat![field] !== undefined && entry.stat![field]! > reference.stat![referenceField]!;
       }
-      if (["-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex", "-type", "-xtype", "-perm", "-links", "-size", "-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {
+      if (["-name", "-iname", "-lname", "-ilname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex", "-type", "-xtype", "-perm", "-links", "-size", "-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {
         const operand = args[offset++];
         if (operand === undefined) throw new UsageError(`${token} requires an argument`);
         if (token === "-regex" || token === "-iregex") {
@@ -216,13 +238,21 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           const size = BigInt(digits);
           return async entry => comparison === "+" ? ((entry.stat!.size + BigInt(unit) - 1n) / BigInt(unit)) > size : comparison === "-" ? ((entry.stat!.size + BigInt(unit) - 1n) / BigInt(unit)) < size : ((entry.stat!.size + BigInt(unit) - 1n) / BigInt(unit)) === size;
         }
-        const ignoreCase = token === "-iname" || token === "-ipath" || token === "-iwholename";
+        const linkName = token === "-lname" || token === "-ilname";
+        const ignoreCase = token === "-ilname" || token === "-iname" || token === "-ipath" || token === "-iwholename";
+        let remaining = Infinity;
         const work = {
-          remaining: Infinity,
+          get remaining() { return remaining; },
+          set remaining(value: number) { context.checkBudget?.(); remaining = value; },
           signal: context.signal,
           exhausted(): never { throw new UsageError(`pattern work limit exceeded for '${operand}'`); },
         };
         const rawOperand = values[offset - 1]!;
+        if (linkName) {
+          // Both Unicode and byte glob programs stay live for the traversal.
+          const release = context.memoryBudget?.reserve(256 + shellValueByteLength(rawOperand) * 144);
+          if (release) patternReleases.push(release);
+        }
         const bytes = shellValueBytes(rawOperand);
         const decoded = decodeFindName(bytes);
         let compiledMatcher: Awaited<ReturnType<typeof compilePattern>>;
@@ -232,12 +262,35 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           byteMatcher = await compilePattern(decodeBytes(bytes, "latin1"), work, ignoreCase);
         });
         const useName = token === "-name" || token === "-iname";
-        return entry => {
-          const value = useName ? entry.name : entry.display;
+        const matches = (value: string | Uint8Array) => {
           if (typeof value === "string" && typeof decoded === "string") return compiledMatcher(value);
           const octets = typeof value === "string" ? new TextEncoder().encode(value) : value;
           return byteMatcher(decodeBytes(octets, "latin1"));
         };
+        if (linkName) return async entry => {
+          if (entry.type !== "symlink") return false;
+          context.signal.throwIfAborted();
+          context.checkBudget?.();
+          const link = await resolveFusePath(context.fs, entry.path, { signal: context.signal, followFinal: false });
+          let release: (() => void) | undefined;
+          try {
+            context.signal.throwIfAborted();
+            context.checkBudget?.();
+            // Admit the target bytes and decoded matching strings before readlink.
+            const bytes = 128 + Number(link.attr.size) * 8;
+            if (!Number.isSafeInteger(bytes) || link.attr.size < 0n) throw new RangeError("find link target allocation is too large");
+            release = context.memoryBudget?.reserve(bytes);
+            const target = await context.fs.readlink(link.ino, { signal: context.signal });
+            context.signal.throwIfAborted();
+            context.checkBudget?.();
+            if (BigInt(target.length) > link.attr.size) throw new FsError("EIO", { syscall: "readlink", message: "link target exceeds reported size" });
+            return await matches(decodeFindName(target));
+          } finally {
+            release?.();
+            await link.forget();
+          }
+        };
+        return entry => matches(useName ? entry.name : entry.display);
       }
       if (token === "-readable" || token === "-writable" || token === "-executable") {
         needsStat = true;

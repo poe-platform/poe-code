@@ -76,6 +76,25 @@ test('H.264 and MP3 outputs decode and probe through virtual files', async () =>
   } finally { await fs.destroy(); }
 });
 
+test('PNG frames encode and decode through virtual files', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const stderr: Uint8Array[] = [], stdout: Uint8Array[] = [];
+  const context = { command: 'ffmpeg', fs, cwd: '/', env: {}, stdin: toByteSource(''),
+    stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
+    stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } }, signal: AbortSignal.timeout(10000) };
+  try {
+    const encoded = await createFfmpegCommand().execute({ ...context,
+      args: ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=2x2:d=0.04', '-frames:v', '1', '/frame.png'] });
+    assert.equal(encoded.exitCode, 0, Buffer.concat(stderr).toString());
+    const decoded = await createFfmpegCommand().execute({ ...context,
+      args: ['-v', 'error', '-i', '/frame.png', '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'] });
+    assert.equal(decoded.exitCode, 0, Buffer.concat(stderr).toString());
+    const pixels = Buffer.concat(stdout);
+    assert.equal(pixels.length, 12);
+    assert.ok(pixels[0]! >= 250 && pixels[1]! <= 3 && pixels[2]! <= 3);
+  } finally { await fs.destroy(); }
+});
+
 test('output limits terminate an otherwise unbounded source and release memory', async () => {
   const fs = createMemoryFuseFileSystem();
   const stderr: Uint8Array[] = [];

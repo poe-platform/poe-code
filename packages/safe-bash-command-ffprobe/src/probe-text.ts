@@ -43,7 +43,7 @@ export function* probeJsonSteps(value: unknown, compact: boolean, depth: number)
 }
 
 /** Own iterator retirement, including rejecting next() calls and early CSV preflight. */
-async function* textChunks(text: MediaProbeText, signal?: AbortSignal): AsyncGenerator<string> {
+export async function* textChunks(text: MediaProbeText, signal?: AbortSignal): AsyncGenerator<string> {
   signal?.throwIfAborted();
   const source = text.chunks(), iterator = Symbol.asyncIterator in source ? source[Symbol.asyncIterator]() : source[Symbol.iterator]();
   let ended = false, failed = false, pending = '', steps = 0;

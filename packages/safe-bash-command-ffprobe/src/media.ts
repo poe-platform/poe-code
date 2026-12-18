@@ -19,7 +19,7 @@ import { packetHashAlgorithm, packetHash, packetSourceHash } from "./packet-hash
 import { packetHexRows, packetSourceData } from "./packet-data.js";
 import { interleaveProbeRecords } from "./interleave-records.js";
 import { parseReadIntervals, readPacketIntervals } from "./read-intervals.js";
-import { formatProbeText, xmlSection, iniSection, sexagesimalRow, prefixRow, isProbeText, probeJsonSteps, type ProbeOutputPart } from './probe-text.js';
+import { formatProbeText, textChunks, xmlSection, iniSection, sexagesimalRow, prefixRow, isProbeText, probeJsonSteps, type ProbeOutputPart } from './probe-text.js';
 import { PagedStorage, IntegerTable } from "@poe-code/safe-fs/storage";
 import { probeStoredOgg } from "./ogg-probe.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -310,9 +310,10 @@ type SyncProbeRows = Omit<MediaProbeRecords, "streams" | "chapters" | "format"> 
   readonly streams: Iterable<MediaProbeStream>;
   readonly chapters: Iterable<MediaProbeResult["chapters"][number]>;
 };
-type FormatStep = ProbeOutputPart | {
+type FormatPart = ProbeOutputPart | { tags: Record<string, string | MediaProbeText> };
+type FormatStep = FormatPart | {
   rows: Iterable<unknown> | AsyncIterable<unknown>;
-  render: (row: unknown, index: number) => Iterable<ProbeOutputPart>;
+  render: (row: unknown, index: number) => Iterable<FormatPart>;
 };
 
 function parseStreamId(value: string): number | undefined {
@@ -414,9 +415,11 @@ export function* formatFfprobeResultChunks(probe: SyncProbeRows, opts: FfprobeFo
   }
   for (const step of formatProbeSteps(probe, opts)) {
     if (typeof step === "string") { yield step; continue; }
+    if ("tags" in step) continue;
     if ("text" in step) throw new TypeError("Source text requires asynchronous formatting");
     let index = 0;
     for (const row of step.rows as Iterable<unknown>) for (const part of step.render(row, index++)) {
+      if (typeof part !== "string" && "tags" in part) continue;
       if (typeof part !== "string") throw new TypeError("Source text requires asynchronous formatting");
       yield part;
     }
@@ -434,30 +437,22 @@ export async function* formatFfprobeSourceChunks(probe: ProbeSourceRows, opts: F
       probe = { ...probe, format: { ...probe.format, tags: flacFormatTags(parseAudio(audioInput.bytes).nodes) } };
     } catch { /* Preserve the general-media fallback for extended options or malformed audio. */ }
   }
-  if (probe.format?.tags) {
-    const entries = parseEntryFilter(opts.showEntries), fields = entries.get("format_tags");
-    const parent = entries.get("format");
-    const included = fields !== undefined || opts.showFormat || entries.has("format");
-    if (included) {
-      const tags: Record<string, string | MediaProbeText> = {};
-      for (const [key, value] of Object.entries(probe.format.tags)) {
-        const selected = fields === null || fields?.has(key) || fields === undefined &&
-          (entries.size === 0 || parent === null || parent?.has("tags") || opts.showFormat && parent === undefined);
-        let name = key, field = value;
-        if (selected) {
-          const text = isProbeText(value) ? value.chunks : value;
-          if (!await validation.accepts(key, text)) continue;
-          name = validation.replace(key);
-          field = { kind: "text", chunks: () => validation.text(text) };
-        }
-        Object.defineProperty(tags, name, { value: field, enumerable: true, configurable: true, writable: true });
-      }
-      probe = { ...probe, format: { ...probe.format, tags } };
+  const validateTags = async (tags: Record<string, string | MediaProbeText>) => {
+    const entries = Object.entries(tags);
+    for (const key of Object.keys(tags)) delete tags[key];
+    for (const [key, value] of entries) {
+      const text = () => textChunks(isProbeText(value) ? value : { kind: "text", *chunks() { yield value; } }, signal);
+      const name = () => textChunks({ kind: "text", *chunks() { yield key; } }, signal);
+      if (!await validation.accepts(name, text)) continue;
+      Object.defineProperty(tags, validation.replace(key), {
+        value: { kind: "text", chunks: () => validation.text(text) }, enumerable: true, configurable: true, writable: true
+      });
     }
-  }
+  };
   for (const step of formatProbeSteps(probe, opts)) {
     signal?.throwIfAborted();
     if (typeof step === "string") { yield step; continue; }
+    if ("tags" in step) { await validateTags(step.tags); continue; }
     if ("text" in step) { yield* formatProbeText(step, signal); continue; }
     const iterator = Symbol.asyncIterator in step.rows ? step.rows[Symbol.asyncIterator]() : step.rows[Symbol.iterator]();
     let index = 0, ended = false, failed = false;
@@ -468,7 +463,9 @@ export async function* formatFfprobeSourceChunks(probe: ProbeSourceRows, opts: F
         signal?.throwIfAborted();
         if (next.done) { ended = true; break; }
         for (const part of step.render(next.value, index++)) {
-          if (typeof part === "string") yield part; else yield* formatProbeText(part, signal);
+          if (typeof part === "string") yield part;
+          else if ("tags" in part) await validateTags(part.tags);
+          else yield* formatProbeText(part, signal);
         }
         if (index % 256 === 0) await yieldTurn(signal);
       }
@@ -579,7 +576,13 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   }) : [];
 
   const matchesStream = createStreamSelector(opts.selectStreams, probe.programs);
-  const prepareStream = (row: unknown): Record<string, unknown> | undefined => {
+  function* prepareTags(row: Record<string, unknown>): Generator<FormatPart, Record<string, unknown>> {
+    if (!row.tags) return row;
+    const tags = { ...row.tags as Record<string, string | MediaProbeText> };
+    yield { tags };
+    return { ...row, tags };
+  }
+  function* prepareStream(row: unknown): Generator<FormatPart, Record<string, unknown> | undefined> {
     const stream = row as MediaProbeStream;
     if (!matchesStream(stream)) return;
     const recordCount = probe.format?.format_name === "wav" && stream.duration_ts !== undefined
@@ -604,24 +607,24 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       }
     }
     if (stdinAudio) { delete metadata.duration; delete metadata.duration_ts; }
-    return filterObject({ ...metadata,
+    const prepared = filterObject({ ...metadata,
       ...((opts.countFrames || includeFrames) && (nb_read_frames ?? recordCount) !== "0" ? { nb_read_frames: nb_read_frames ?? recordCount } : {}),
       ...((opts.countPackets || includePackets) && (nb_read_packets ?? recordCount) !== "0" ? { nb_read_packets: nb_read_packets ?? recordCount } : {})
     }, "stream", "stream_tags", "stream_disposition");
-  };
+    return includeStreams || includePrograms ? yield* prepareTags(prepared) : prepared;
+  }
   // Resolve stream ordinals once, including for one-shot asynchronous metadata.
   // Only retain selected metadata when it will also be printed.
   const selectedIndices = (opts.selectStreams && (includePackets || includeFrames) || includePrograms && probe.programs?.length) ? new Set<number>() : undefined;
   const selectedStreams: Record<string, unknown>[] = [];
   const programStreams = new Map<number, Record<string, unknown>>();
   if (selectedIndices) {
-    yield { rows: probe.streams, render(row) {
-      const stream = prepareStream(row);
-      if (stream === undefined) return [];
+    yield { rows: probe.streams, *render(row) {
+      const stream = yield* prepareStream(row);
+      if (stream === undefined) return;
       selectedIndices.add((row as MediaProbeStream).index);
       if (includePrograms) programStreams.set((row as MediaProbeStream).index, stream);
       if (includeStreams || includePrograms) selectedStreams.push(stream);
-      return [];
     } };
   }
   const streams = selectedIndices ? selectedStreams : probe.streams;
@@ -684,7 +687,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   if (!stdinAudio && probe.format?.format_name === "mp3" && Number(format.duration) > 0)
     format.bit_rate = String(Math.floor(Number(format.size) * 8 / Number(format.duration)));
   const finalFormat = includeFormat && probe.format
-    ? filterObject(format, "format", "format_tags")
+    ? yield* prepareTags(filterObject(format, "format", "format_tags"))
     : undefined;
 
   if (fmt === "json") {
@@ -715,7 +718,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
         yield "[";
         let firstRow = true;
         yield { rows: section.rows, *render(row) {
-          if (section.name === "streams") { row = selectedIndices ? row : prepareStream(row); if (row === undefined) return; }
+          if (section.name === "streams") { row = selectedIndices ? row : yield* prepareStream(row); if (row === undefined) return; }
           else if (section.name === "packets_and_frames") {
             const { type, record } = row as { type: string; record: unknown };
             row = prepareRecord(record, type);
@@ -912,7 +915,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   }
   if (fmt === "xml" && includeStreams) yield "    <streams>\n";
   if (includeStreams) yield { rows: streams, *render(row) {
-    const stream = selectedIndices ? row as Record<string, unknown> : prepareStream(row);
+    const stream = selectedIndices ? row as Record<string, unknown> : yield* prepareStream(row);
     if (stream !== undefined) yield* render(stream, "stream", streamIndex++);
   } };
   if (fmt === "xml" && includeStreams) yield "    </streams>\n";

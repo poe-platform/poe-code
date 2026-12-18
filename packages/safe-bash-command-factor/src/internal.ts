@@ -100,6 +100,7 @@ export class Budget {
   private work = 0;
   private checkpoint = 0;
   private retained = 0;
+  private readonly reservations = new Set<() => void>();
   private input = 0;
   private numbers = 0;
   private output = 0;
@@ -135,9 +136,22 @@ export class Budget {
     this.checkpoint = this.work;
     return yieldTurn(this.signal);
   }
-  retain(amount: number): void {
+  retain(amount: number): () => void {
     this.check(this.retained + amount, this.limits.maxBufferedBytes, "buffered bytes");
+    let release: (() => void) | undefined;
+    try { release = amount ? this.context.memoryBudget?.reserve(amount) : undefined; }
+    catch (reason) { this.failure = { reason }; throw reason; }
     this.retained += amount;
+    const dispose = () => {
+      if (!this.reservations.delete(dispose)) return;
+      this.retained -= amount;
+      release?.();
+    };
+    this.reservations.add(dispose);
+    return dispose;
+  }
+  close(): void {
+    for (const release of this.reservations) release();
   }
   number(): void { this.check(++this.numbers, this.limits.maxNumbers, "numbers"); this.charge(); }
   inputBytes(amount: number): void {

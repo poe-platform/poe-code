@@ -118,7 +118,7 @@ async function collectFactors(value: bigint, factors: bigint[], budget: Budget):
   if (value === 1n) return;
   // Bound each recursive frame's BigInts, factor arrays and primality proof.
   const retained = 512 + value.toString(2).length * 16;
-  budget.retain(retained);
+  const release = budget.retain(retained);
   try {
     budget.charge();
     const checkpoint = budget.checkpointWork();
@@ -131,7 +131,7 @@ async function collectFactors(value: bigint, factors: bigint[], budget: Budget):
     await collectFactors(divisor, factors, budget);
     await collectFactors(value / divisor, factors, budget);
   } finally {
-    budget.retain(-retained);
+    release();
   }
 }
 
@@ -165,12 +165,12 @@ function prime32Sync(n: number): boolean {
   return true;
 }
 
-export async function factorRecord(value: bigint, budget: Budget, exponents: boolean): Promise<string> {
+export async function factorRecord(value: bigint, budget: Budget, exponents: boolean): Promise<{ record: string; release: () => void }> {
   let remaining = value;
   const factors: bigint[] = [];
-  let retained = 512, checkPrime = true;
+  let checkPrime = true;
   const unlimitedWork = budget.limits.maxWork === Infinity;
-  budget.retain(retained);
+  const releases = [budget.retain(512)];
   try {
     for (let divisor = 2n; divisor * divisor <= remaining; divisor = divisor === 2n ? 3n : divisor + 2n) {
       if (checkPrime && unlimitedWork && remaining > 256n && remaining <= 4_294_967_295n && prime32Sync(Number(remaining))) {
@@ -180,7 +180,7 @@ export async function factorRecord(value: bigint, budget: Budget, exponents: boo
       }
       if (checkPrime && remaining > 4_294_967_295n) {
         const factorBytes = remaining.toString(2).length * 16;
-        budget.retain(factorBytes); retained += factorBytes;
+        releases.push(budget.retain(factorBytes));
         const tail: bigint[] = [];
         await collectFactors(remaining, tail, budget);
         tail.sort((left, right) => left < right ? -1 : left > right ? 1 : 0);
@@ -194,7 +194,7 @@ export async function factorRecord(value: bigint, budget: Budget, exponents: boo
         { const cp = budget.checkpointWork(); if (cp) await cp; }
         if (remaining % divisor !== 0n) break;
         budget.charge(2);
-        budget.retain(16); retained += 16;
+        releases.push(budget.retain(16));
         factors.push(divisor);
         remaining /= divisor;
         checkPrime = true;
@@ -211,9 +211,10 @@ export async function factorRecord(value: bigint, budget: Budget, exponents: boo
       }
       const part = ` ${factor}${exponent > 1 ? `^${exponent}` : ""}`;
       budget.outputRoom(record.length + part.length + 1);
-      budget.retain(part.length * 2); retained += part.length * 2;
+      releases.push(budget.retain(part.length * 2));
       record += part;
     }
-    return `${record}\n`;
-  } finally { budget.retain(-retained); }
+    const release = budget.retain((record.length + 1) * 2);
+    return { record: `${record}\n`, release };
+  } finally { for (const release of releases) release(); }
 }

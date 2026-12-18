@@ -42,7 +42,9 @@ export class Lifecycle {
   }
   async diagnostic(value: string): Promise<void> {
     this.budget.diagnosticRoom(value.length);
-    await this.write(bytes(value), true);
+    const release = this.budget.retain(value.length);
+    try { await this.write(bytes(value), true); }
+    finally { release(); }
   }
 }
 
@@ -50,6 +52,9 @@ export class TokenReader {
   private iterator: AsyncIterator<Uint8Array> | undefined;
   private chunk: Uint8Array = new Uint8Array();
   private token: Uint8Array = new Uint8Array();
+  private releaseChunk: (() => void) | undefined;
+  private releaseToken: (() => void) | undefined;
+  private releaseValue: (() => void) | undefined;
   private offset = 0;
   private ended = false;
   private empties = 0;
@@ -58,7 +63,9 @@ export class TokenReader {
       try { if (!this.ended) await this.iterator?.return?.(); }
       finally {
         this.iterator = undefined;
-        lifecycle.budget.retain(-this.chunk.length - this.token.length);
+        this.releaseChunk?.();
+        this.releaseToken?.();
+        this.releaseValue?.();
         this.chunk = new Uint8Array();
         this.token = new Uint8Array();
       }
@@ -96,14 +103,15 @@ export class TokenReader {
         if (error instanceof FsError) throw new FactorError(`standard input: ${error.code === "EIO" ? "Input/output error" : error.message}`);
         throw error;
       }
-      budget.retain(-this.chunk.length);
+      this.releaseChunk?.();
+      this.releaseChunk = undefined;
       this.chunk = new Uint8Array();
       this.offset = 0;
       if (next.done) { this.ended = true; this.iterator = undefined; return -1; }
       if (!(next.value instanceof Uint8Array)) throw new TypeError("factor input requires bytes");
       budget.inputBytes(next.value.length);
       budget.charge(next.value.length);
-      budget.retain(next.value.length);
+      this.releaseChunk = budget.retain(next.value.length);
       this.chunk = Uint8Array.from(next.value);
       if (!this.chunk.length) budget.check(++this.empties, budget.limits.maxEmptyChunks, "empty input chunks");
     }
@@ -111,12 +119,14 @@ export class TokenReader {
   }
   async next(): Promise<string | undefined> {
     const { budget } = this.lifecycle;
+    this.releaseValue?.();
+    this.releaseValue = undefined;
     let length = 0, kept = 0;
     let nul = false;
     for (;;) {
       const r = this.get(); const value = typeof r === "number" ? r : await r;
       if (value < 0 || value === 32 || value === 9 || value === 10) {
-        if (length) { budget.charge(kept); budget.retain(kept * 4); return raw(this.token.subarray(0, kept)); }
+        if (length) { budget.charge(kept); this.releaseValue = budget.retain(kept * 4); return raw(this.token.subarray(0, kept)); }
         if (value < 0) return undefined;
       } else {
         budget.check(++length, budget.limits.maxTokenBytes, "token bytes");
@@ -124,11 +134,12 @@ export class TokenReader {
         if (!nul) {
           if (kept === this.token.length) {
             const capacity = Math.min(budget.limits.maxTokenBytes, Math.max(64, this.token.length * 2));
-            budget.retain(capacity);
+            const release = budget.retain(capacity);
             budget.charge(this.token.length);
             const grown = new Uint8Array(capacity);
             grown.set(this.token);
-            budget.retain(-this.token.length);
+            this.releaseToken?.();
+            this.releaseToken = release;
             this.token = grown;
           }
           this.token[kept++] = value;
@@ -141,13 +152,11 @@ export class TokenReader {
 export class RecordWriter {
   private buffer: Uint8Array;
   private used = 0;
-  private retained = false;
   constructor(readonly lifecycle: Lifecycle) {
-    lifecycle.budget.retain(1024);
-    this.retained = true;
+    const release = lifecycle.budget.retain(1024);
     this.buffer = new Uint8Array(1024);
     lifecycle.cleanup(async () => {
-      if (this.retained) { lifecycle.budget.retain(-1024); this.retained = false; }
+      release();
       this.buffer = new Uint8Array();
     });
   }
@@ -159,18 +168,18 @@ export class RecordWriter {
     if (record.length > 512) {
       await this.finish();
       this.used = 0;
-      budget.retain(record.length);
+      const release = budget.retain(record.length);
       try { await this.lifecycle.write(bytes(record)); }
-      finally { budget.retain(-record.length); }
+      finally { release(); }
       return;
     }
     for (let offset = 0; offset < record.length; offset++) this.buffer[this.used++] = record.charCodeAt(offset);
     if (this.used >= 512) {
       let end = 512;
       while (this.buffer[end - 1] !== 10) end--;
-      budget.retain(end);
+      const release = budget.retain(end);
       try { await this.lifecycle.write(this.buffer.slice(0, end)); }
-      finally { budget.retain(-end); }
+      finally { release(); }
       this.buffer.copyWithin(0, end, this.used);
       this.used -= end;
     }
@@ -178,9 +187,9 @@ export class RecordWriter {
   async finish(): Promise<void> {
     if (this.used) {
       const size = this.used;
-      this.lifecycle.budget.retain(size);
+      const release = this.lifecycle.budget.retain(size);
       try { await this.lifecycle.write(this.buffer.slice(0, size)); this.used = 0; }
-      finally { this.lifecycle.budget.retain(-size); }
+      finally { release(); }
     }
   }
 }

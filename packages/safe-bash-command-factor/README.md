@@ -32,7 +32,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Arbitrary-precision integers, including large primes and semiprimes, are factored exactly using primality proofs and Pollard rho splitting. Difficult inputs can still need substantial work. `-h` prints repeated factors as powers. Set `limits.maxWork`, `limits.maxBufferedBytes`, and BigInt `limits.maxValue` to bound accepted work; cancellation interrupts ongoing factorization.
+Arbitrary-precision integers, including large primes and semiprimes, are factored exactly using primality proofs and Pollard rho splitting. Difficult inputs can still need substantial work. `-h` prints repeated factors as powers. Set `limits.maxWork`, `limits.maxBufferedBytes`, and BigInt `limits.maxValue` to bound accepted work; cancellation interrupts ongoing factorization. A supplied shared memory budget admits working buffers before allocation and releases them after use, including on failure or cancellation. It remains active when local limits are omitted or `Infinity`.
 
 The command-line reference is GNU coreutils 9.7 on a 64-bit host. `--help` lists the supported options and links to GNU's factor documentation; `--version` identifies the Safe Bash implementation and its MIT license. `---debug` reports GNU's input precision class: single precision below 2¹²⁷ and arbitrary precision from 2¹²⁷. Algorithm-specific GMP traces are not emitted; factorization uses JavaScript BigInt.
 

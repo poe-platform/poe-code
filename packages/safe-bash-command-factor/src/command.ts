@@ -65,7 +65,9 @@ or available locally via: info '(coreutils) factor invocation'
 Safe Bash implementation: English messages; C/POSIX and UTF-8 quoting.
 ${limits.maxValue === Infinity ? "" : `Maximum supported value: ${limits.maxValue}\n`}`;
         budget.outputRoom(message.length);
-        await lifecycle.write(bytes(message));
+        const release = budget.retain(message.length);
+        try { await lifecycle.write(bytes(message)); }
+        finally { release(); }
       } else {
         const writer = new RecordWriter(lifecycle);
         const process = async (input: string): Promise<void> => {
@@ -80,7 +82,9 @@ ${limits.maxValue === Infinity ? "" : `Maximum supported value: ${limits.maxValu
             // Match GNU's 64-bit, two-word input classification (top bit clear).
             if (debug) await lifecycle!.diagnostic(value < 1n << 127n
               ? "[using single-precision arithmetic] " : "[using arbitrary-precision arithmetic] ");
-            await writer.append(await factorRecord(value, budget, exponents));
+            const { record, release } = await factorRecord(value, budget, exponents);
+            try { await writer.append(record); }
+            finally { release(); }
           }
         };
         if (operands.length) { for (const operand of operands) await process(operand); }
@@ -96,7 +100,7 @@ ${limits.maxValue === Infinity ? "" : `Maximum supported value: ${limits.maxValu
               throw error;
             }
             if (token === undefined) break;
-            try { await process(token); } finally { budget.retain(-token.length * 4); }
+            await process(token);
           }
         }
         await writer.finish();
@@ -114,6 +118,7 @@ ${limits.maxValue === Infinity ? "" : `Maximum supported value: ${limits.maxValu
       const previous = failure ?? primary;
       failure = { reason: previous ? new AggregateError([previous.reason, cleanup], "factor execution and cleanup failed") : cleanup };
     }
+    finally { budget.close(); }
     context.signal.throwIfAborted();
     output.signal.throwIfAborted();
     if (budget.failure) throw budget.failure.reason;

@@ -187,7 +187,11 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
               buffer.set(bytes.subarray(start, end), used);
               used += end - start; start = end;
               if (boundary || used === capacity) {
-                await writeBytes(stdout, buffer.subarray(0, used), signal);
+                // Sinks may retain writes after settling; only hand off owned bytes
+                // before reusing the staging buffer, charging the copy while in flight.
+                const releaseChunk = context.memoryBudget?.reserve(used);
+                try { await writeBytes(stdout, buffer.slice(0, used), signal); }
+                finally { releaseChunk?.(); }
                 used = 0;
               }
             }

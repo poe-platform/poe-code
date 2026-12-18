@@ -12538,7 +12538,9 @@ export class Runtime {
     const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
     const scratch = this.budget.values.scope();
     work.allocation = scratch;
-    type Candidate = { path: string; bytes: number; descend: boolean; depth: number };
+    type Candidate = { path: string; bytes: number; descend: boolean; depth: number; parent?: Candidate; name?: string };
+    const directories = new Map<Candidate, { entry: ResolvedFusePath; reusable: boolean }>();
+    let failed = true;
     try {
       const segments: string[] = [];
       let start = 0;
@@ -12563,16 +12565,44 @@ export class Runtime {
         // Includes the candidate, queue/map/set slots and later segment-array
         // references. Reservations remain cumulative until this glob settles.
         scratch.reserveBytes(size * 2 + 128);
-        return { path: parent.path + separator + suffix, bytes: size, descend, depth };};
+        return { path: parent.path + separator + suffix, bytes: size, descend, depth, parent, name: suffix };};
       const empty: Candidate = { path: "", bytes: 0, descend: true, depth: 0 };
       let candidates = [make(empty, pattern.startsWith("/") ? "/" : "", pattern.startsWith("/") ? 1 : 0, true, 0)];
       const ignored = (error: unknown): boolean => {
         this.signal.throwIfAborted();
         return ["ENOENT", "ENOTDIR", "EACCES", "EINVAL", "ELOOP"].includes(errorCode(error) ?? "");};
+      const directoryOf = async (candidate: Candidate) => {
+        this.signal.throwIfAborted();
+        const cached = directories.get(candidate);
+        if (cached) return cached;
+        const path = candidate.path ? pathOf(state, candidate.path) : state.cwd;
+        const parent = candidate.parent && directories.get(candidate.parent);
+        // Only ordinary child names can borrow the parent. Symlink spellings
+        // keep the full resolver's follow confirmation and namespace boundary.
+        let relative = !!parent?.reusable && !!candidate.name && candidate.name !== "." && candidate.name !== ".."
+          && shellValueByteLength(path) <= (this.fs.pathLimits?.maxPathBytes ?? Infinity)
+          && path.split("/").filter(Boolean).length <= (this.fs.pathLimits?.maxPathComponents ?? Infinity);
+        scratch.reserveBytes(192);
+        let entry = await resolveFusePath(this.fs, relative ? candidate.name! : path,
+          { signal: this.signal, ...(relative ? { root: parent!.entry.ino, followFinal: false } : {}) });
+        if (relative && entry.attr.type === "symlink") {
+          await entry.forget();
+          relative = false;
+          entry = await resolveFusePath(this.fs, path, { signal: this.signal });
+        }
+        const directory = { entry, reusable: relative || new TextDecoder().decode(entry.canonicalPath.bytes()) === path };
+        directories.set(candidate, directory);
+        return directory;
+      };
       const read = async (candidate: Candidate) => {
+        const directory = await directoryOf(candidate);
         const maxEntries = this.budget.limits.maxGlobstarEntries - this.budget.globstarEntries;
         let entries;
-        const pending = readDirectory(this.fs, pathOf(state, candidate.path || "."), { signal: this.signal, memoryBudget: this.budget.memoryBudget, ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) });
+        const pending = readDirectory(this.fs, directory.reusable ? "." : pathOf(state, candidate.path || "."), {
+          signal: this.signal, memoryBudget: this.budget.memoryBudget,
+          ...(directory.reusable ? { root: directory.entry.ino } : {}),
+          ...(Number.isFinite(maxEntries) ? { maxEntries } : {}),
+        });
         try { entries = await interruptible(pending, this.signal); }
         catch (error) {
           void pending.then(entries => entries[Symbol.dispose](), () => {});
@@ -12601,7 +12631,7 @@ export class Runtime {
           for (const root of candidates) {
             this.signal.throwIfAborted();
             try {
-              if ((await interruptible(statFusePath(this.fs, pathOf(state, root.path || "."), { signal: this.signal }), this.signal)).type !== "directory") continue;
+              if ((await directoryOf(root)).entry.attr.type !== "directory") continue;
             } catch (error) { if (ignored(error)) continue; throw error; }
             if (!terminal || root.path) {
               add(terminal && !wildcardPrefix && root.path !== "/" ? make(root, "", 0, root.descend, root.depth) : root);
@@ -12678,8 +12708,15 @@ export class Runtime {
       await this.filterGlobIgnore(found, state, work);
       await this.sortGlob(found, state, work);
       if (!found.length && state.failglob) throw new FailglobFailure(`no match: ${value}`);
+      failed = false;
       return found.length ? found : state.nullglob ? [] : [value];
-    } finally { scratch.close(); }
+    } finally {
+      try {
+        const results = await Promise.allSettled([...directories.values()].map(directory => directory.entry.forget()));
+        const failure = results.find(result => result.status === "rejected");
+        if (!failed && failure?.status === "rejected") throwCleanupFailures([failure.reason]);
+      } finally { scratch.close(); }
+    }
   }
   async glob(value: string, pattern: string, state: State, directories?: GlobDirectoryCache): Promise<string[]> {
     if (state.noglob) return [value];

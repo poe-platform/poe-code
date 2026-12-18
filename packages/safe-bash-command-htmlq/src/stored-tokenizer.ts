@@ -209,6 +209,8 @@ async function decode(root: number, raw: string | undefined, foreign: boolean, b
     if (look.startsWith("=")) cursor.advance(1);
     await cursor.skip(c => !htmlSpace(c) && c !== "=" && c !== ">" && c !== "/");
     const attr = await transformed(start, cursor.position, "\ufffd", true);
+    const admitted = attr && !closing && await names.add(attr);
+    if (admitted) budget.charge("attributes", 1);
     await cursor.skip(htmlSpace);
     let value = 0;
     if (await cursor.peek() === "=") {
@@ -217,16 +219,14 @@ async function decode(root: number, raw: string | undefined, foreign: boolean, b
       if (quote === '"' || quote === "'") {
         cursor.advance(1); const start = cursor.position;
         await cursor.skip(c => c !== quote);
-        value = await transformed(start, cursor.position, "\ufffd", false, true, true);
+        if (admitted) value = await transformed(start, cursor.position, "\ufffd", false, true, true);
         if (await cursor.peek()) cursor.advance(1);
       } else {
         const start = cursor.position; await cursor.skip(c => !htmlSpace(c) && c !== ">");
-        value = await transformed(start, cursor.position, "\ufffd", false, true, true);
+        if (admitted) value = await transformed(start, cursor.position, "\ufffd", false, true, true);
       }
     }
-    if (attr && !closing && await names.add(attr)) {
-      budget.charge("attributes", 1); await tree.attribute(attributes, attr, value, "none");
-    }
+    if (admitted) await tree.attribute(attributes, attr, value, "none");
     if (cursor.position === start && await cursor.peek()) cursor.advance(1);
   }
   if (!terminated) return undefined;

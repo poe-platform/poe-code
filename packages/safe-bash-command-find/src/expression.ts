@@ -358,10 +358,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         if (operand === undefined) throw new UsageError(`${token} requires an argument`);
         if (token === "-regex" || token === "-iregex") {
           regexBudget ??= new FindRegexBudget(context);
-          if (warnings && useName && operand !== "/" && operand.includes("/")) {
-          await writeDiagnostic(context.stderr, `find: warning: ${token} matches basenames only, but the pattern contains '/'; use -path to match a pathname.\n`, context.signal);
-        }
-        const matches = await regexBudget.compile(operand, values[offset - 1]!, token === "-iregex", regexType);
+          const matches = await regexBudget.compile(operand, values[offset - 1]!, token === "-iregex", regexType);
           return entry => matches(entry.display);
         }
         if (["-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {
@@ -495,6 +492,9 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           byteMatcher = await compilePattern(decodeBytes(bytes, "latin1"), work, ignoreCase);
         });
         const useName = token === "-name" || token === "-iname";
+        if (warnings && useName && operand !== "/" && operand.includes("/")) {
+          await writeDiagnostic(context.stderr, `find: warning: ${token} matches basenames only, but the pattern contains '/'; use -path to match a pathname.\n`, context.signal);
+        }
         const matches = (value: string | Uint8Array) => {
           if (typeof value === "string" && typeof decoded === "string") return compiledMatcher(value);
           const octets = typeof value === "string" ? new TextEncoder().encode(value) : value;

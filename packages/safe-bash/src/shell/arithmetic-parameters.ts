@@ -6,6 +6,7 @@ import type { Admission, ArrayOwner } from "./arrays/ledger.js";
 interface PositionalArithmeticOptions {
   readonly parseBudget?: ParseBudget;
   readonly positional: readonly string[];
+  readonly positionalOffset: number;
   readonly arg0: string;
   readonly maximumBytes: number;
   readonly owner: ArrayOwner | undefined;
@@ -48,10 +49,10 @@ function positionalValue(name: string, options: PositionalArithmeticOptions): st
   for (let position = 0; position < name.length; position++) {
     if (position % 128 === 0) options.checkpoint();
     const next = name.charCodeAt(position) - 48;
-    if (index > Math.floor((options.positional.length - next) / 10)) outside = true;
+    if (index > Math.floor((options.positional.length - options.positionalOffset - next) / 10)) outside = true;
     if (!outside) index = index * 10 + next;
   }
-  return outside ? undefined : index === 0 ? options.arg0 : options.positional[index - 1];
+  return outside ? undefined : index === 0 ? options.arg0 : options.positional[options.positionalOffset + index - 1];
 }
 
 export function evaluatePositionalArithmetic<T>(

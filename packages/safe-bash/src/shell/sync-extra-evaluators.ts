@@ -632,8 +632,8 @@ export function resolveSimpleArithOperand(tok: string, rawState: State, monitor:
   if (c0 === 36) {
     const c1 = tok.charCodeAt(1);
     if (tok.length === 2 && c1 >= 49 && c1 <= 57) {
-      if (rawState.nounset && c1 - 49 >= rawState.positional.length) return undefined;
-      const pVal = rawState.positional[c1 - 49];
+      if (rawState.nounset && c1 - 49 >= (rawState.positional.length - (rawState.positionalOffset ?? 0))) return undefined;
+      const pVal = rawState.positional[(rawState.positionalOffset ?? 0) + c1 - 49];
       if (pVal === undefined || pVal === "") return 0;
       if (typeof pVal !== "string" || !/^-?(?:0|[1-9][0-9]{0,12})$/.test(pVal)) return undefined;
       return Number(pVal);
@@ -4021,6 +4021,7 @@ const syncExtraRuntimeMethods = {
       body: Extract<Command, { kind: "group" }>;
       locals: Map<string, SavedVariable>;
       positional: string[];
+      positionalOffset: number;
       positionalSetVersion: number;
       savedPositionals: ReturnType<NonNullable<ReturnType<typeof stateMonitor>>["positionals"]["clone"]>;
       callerLoopDepth: number;
@@ -4035,6 +4036,7 @@ const syncExtraRuntimeMethods = {
     try {
       const monitor = stateMonitor(state);
       const positional = pendingResume ? pendingResume.positional : state.positional;
+      const positionalOffset = pendingResume ? pendingResume.positionalOffset : state.positionalOffset ?? 0;
       const savedPositionals = pendingResume ? pendingResume.savedPositionals : monitor!.positionals.clone();
       const positionalSetVersion = pendingResume ? pendingResume.positionalSetVersion : (state.positionalSetVersion ?? 0);
       const getoptsEntry = cloneGetoptsBinding(state);
@@ -4129,7 +4131,7 @@ const syncExtraRuntimeMethods = {
             }});
         }
         const restoreControls = () => {
-          monitor!.positionals.restore(savedPositionals, () => { state.positional = positional; });
+          monitor!.positionals.restore(savedPositionals, () => { state.positional = positional; state.positionalOffset = positionalOffset; });
           savedPositionals.close();
           state.positionalSetVersion = positionalSetVersion;
           state.functionDepth--;
@@ -4229,8 +4231,8 @@ const syncExtraRuntimeMethods = {
         if (split && !part.quoted && (this.ifs(rawState) !== undefined && this.ifs(rawState) !== " \t\n")) return undefined;
         if ( !part.indirect && !part.prefixNames && !part.length && !part.substring && !part.transform && part.operator === undefined && getArraySelector(part) === undefined && (part.name === "?" || part.name === "#" || (part.name.length === 1 && part.name >= "1" && part.name <= "9"))) {
           let val: ShellValue | undefined;
-          if (part.name === "?") val = String(rawState.status); else if (part.name === "#") val = String((this._fastSubPositional ?? rawState.positional).length); else {
-            const idx = part.name.charCodeAt(0) - 49;
+          if (part.name === "?") val = String(rawState.status); else if (part.name === "#") val = String(this._fastSubPositional?.length ?? (rawState.positional.length - (rawState.positionalOffset ?? 0))); else {
+            const idx = part.name.charCodeAt(0) - 49 + (this._fastSubPositional ? 0 : rawState.positionalOffset ?? 0);
             const activePos = this._fastSubPositional ?? rawState.positional;
             const rawPos = activePos[idx];
             this.requireParameter(rawPos, part.nounsetName ?? part.name, state, io, part.line ?? overrideDiagnosticLine);
@@ -4258,7 +4260,7 @@ const syncExtraRuntimeMethods = {
           } else if (refName === "0") {
             targetVal = rawState.arg0 ?? "virtual-bash";
           } else if (/^[1-9][0-9]*$/.test(refName)) {
-            const posIdx = Number(refName) - 1;
+            const posIdx = Number(refName) - 1 + (this._fastSubPositional ? 0 : rawState.positionalOffset ?? 0);
             const activePos = this._fastSubPositional ?? rawState.positional;
             targetVal = posIdx >= 0 && posIdx < activePos.length ? activePos[posIdx]! : "";
           } else {
@@ -4924,7 +4926,7 @@ const syncExtraRuntimeMethods = {
         if (p.name === "BASH_SUBSHELL" || p.name === "BASHPID" || dynamicVariableNames.has(p.name)) return false;
         if ( !p.indirect && !p.prefixNames && !p.length && !p.substring && !p.transform && p.operator === undefined && getArraySelector(p) === undefined && (p.name === "?" || p.name === "#" || (p.name.length === 1 && p.name >= "1" && p.name <= "9"))) {
           const activePos = this._fastSubPositional ?? rawState.positional;
-          if (rawState.nounset && p.name >= "1" && p.name <= "9" && activePos[p.name.charCodeAt(0) - 49] === undefined) return false;
+          if (rawState.nounset && p.name >= "1" && p.name <= "9" && activePos[p.name.charCodeAt(0) - 49 + (this._fastSubPositional ? 0 : rawState.positionalOffset ?? 0)] === undefined) return false;
           continue;
         }
         if ( p.prefixNames || p.specialParameter || p.transform || p.name === "@" || p.name === "*" || p.name === "PIPESTATUS" || p.name === "LINENO" || p.name === "_" || p.name === "FUNCNAME" || p.name === "BASH_SOURCE" || p.name === "BASH_LINENO" || p.name === "DIRSTACK" || !isShellIdentifier(p.name)) {

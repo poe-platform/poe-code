@@ -308,7 +308,8 @@ export class StateMonitor {
   changedValue(target: object, field: string, key: PropertyKey): void {
     if (field === "state") {
       if (key === "variables") { this._variablesProxy = undefined; this.values.invalidate(); }
-      if (key === "positional") { this._positionalProxy = undefined; this._positionals?.invalidate(); this.invalidateGetoptsInput(); }
+      if (key === "positional") { this.raw.positionalOffset = 0; this._positionalProxy = undefined; this._positionals?.invalidate(); this.invalidateGetoptsInput(); }
+      if (key === "positionalOffset") this.invalidateGetoptsInput();
       if (key === "functions") this._functionsProxy = undefined;
       if (key === "exported") this._exportedProxy = undefined;
       if (key === "locals") this._localsProxy = undefined;

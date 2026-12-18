@@ -976,6 +976,8 @@ export interface State extends DynamicVariableState {
   functions: Map<string, Command>;
   exportedFunctions?: Set<string>;
   positional: string[];
+  /** Consumed prefix; compacted after at least half the backing array is shifted. */
+  positionalOffset?: number;
   positionalSetVersion?: number;
   sourceDepth?: number;
   evalDepth?: number;
@@ -3005,7 +3007,7 @@ export class Runtime {
   private arithmeticValue(program: ArithmeticProgram, state: State, io: IO): Promise<bigint> {
     if (!program.source.includes("$")) return this.shellArithmetic(program, state, io);
     return evaluatePositionalArithmetic(program, {
-      parseBudget: this.budget.parsing, positional: state.positional, arg0: state.arg0 ?? "virtual-bash", owner: arrayStore(state)?.owner, maximumBytes: this.budget.limits.maxExpansionBytes, checkpoint: () => this.signal.throwIfAborted(), requireParameter: (name, value) => this.requireParameter(value, name, state, io), limit: () => this.budget.fail("maxExpansionBytes"), }, prepared => this.shellArithmetic(prepared, state, io));
+      parseBudget: this.budget.parsing, positional: state.positional, positionalOffset: state.positionalOffset ?? 0, arg0: state.arg0 ?? "virtual-bash", owner: arrayStore(state)?.owner, maximumBytes: this.budget.limits.maxExpansionBytes, checkpoint: () => this.signal.throwIfAborted(), requireParameter: (name, value) => this.requireParameter(value, name, state, io), limit: () => this.budget.fail("maxExpansionBytes"), }, prepared => this.shellArithmetic(prepared, state, io));
   }
   private get syncArithRefs(): ArithmeticReferences {
     return this._syncArithRefs ??= this.createSyncArithRefs();
@@ -7030,6 +7032,7 @@ export class Runtime {
           if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
           if (state.functionDepth >= this.budget.limits.maxFunctionDepth) this.budget.fail("maxFunctionDepth");
           const positional = state.positional;
+          const positionalOffset = state.positionalOffset ?? 0;
           const savedPositionals = stateMonitor(state)!.positionals.clone();
           const positionalSetVersion = state.positionalSetVersion ?? 0;
           const frameOwner = guestArrays(state)?.owner;
@@ -7149,7 +7152,7 @@ export class Runtime {
                 }});
             }
             const restoreControls = () => {
-              stateMonitor(state)!.positionals.restore(savedPositionals, () => { state.positional = positional; });
+              stateMonitor(state)!.positionals.restore(savedPositionals, () => { state.positional = positional; state.positionalOffset = positionalOffset; });
               savedPositionals.close();
               state.positionalSetVersion = positionalSetVersion;
               state.functionDepth--;
@@ -8373,6 +8376,7 @@ export class Runtime {
       throw new CommandFailure(diagnostic, error instanceof CommandFailure ? error.status : 1);
     }
     const positional = state.positional;
+    const positionalOffset = state.positionalOffset ?? 0;
     const sourceDepth = state.sourceDepth ?? 0;
     const monitor = stateMonitor(state);
     const restoration = monitor?.restoration(true);
@@ -8427,7 +8431,7 @@ export class Runtime {
         (stateMonitor(state)?.raw ?? state).sourceNames?.shift();
         if (savedPositionals && (state.functionDepth > 0 || (state.positionalSetVersion ?? 0) === 0)) {
           monitor!.positionals.restore(savedPositionals, () => {
-            state.positional = positional;});
+            state.positional = positional; state.positionalOffset = positionalOffset;});
         }
         // A source with arguments consumes its set -- marker, even when retaining the new values.
         if (savedPositionals) state.positionalSetVersion = 0;};
@@ -8692,19 +8696,21 @@ export class Runtime {
     const explicit = context.args.length > offset + 2;
     const monitor = explicit ? undefined : stateMonitor(state);
     const revision = monitor?.positionalRevision;
+    const positionalOffset = explicit ? 0 : state.positionalOffset ?? 0;
     const supplied = explicit ? context.args.slice(offset + 2) : state.positional;
-    if (supplied.length > fields) this.budget.fail("maxExpansionFields");
-    const maxBytes = saturatedProduct(bytes, saturatedSum(supplied.length, 1));
-    const maxSteps = saturatedSum(saturatedProduct(maxBytes, 2), saturatedSum(supplied.length, 2));
-    const work = { maxArguments: supplied.length, maxBytes, maxSteps, yieldEvery: 128, signal: this.signal, checkpoint };
+    const length = supplied.length - positionalOffset;
+    if (length > fields) this.budget.fail("maxExpansionFields");
+    const maxBytes = saturatedProduct(bytes, saturatedSum(length, 1));
+    const maxSteps = saturatedSum(saturatedProduct(maxBytes, 2), saturatedSum(length, 2));
+    const work = { maxArguments: length, maxBytes, maxSteps, yieldEvery: 128, signal: this.signal, checkpoint };
     let input = monitor?.getoptsInput;
     let allocation: ValueScope | undefined;
     let result;
     try {
       const values = input?.args ?? (explicit ? getCommandArguments(context).values.slice(offset + 2)
-        : monitor?.positionals.hasObjectValues() ? supplied.map((value, index) => monitor.positionals.get(String(index), value)) : supplied);
+        : monitor?.positionals.hasObjectValues() ? this.positionalValues(state) : positionalOffset ? supplied.slice(positionalOffset) : supplied);
       if (!input && monitor) {
-        const size = getoptsInputAllocationSize(supplied.length);
+        const size = getoptsInputAllocationSize(length);
         const arena = this.budget.values;
         const usage = arena.usage;
         if (size.bytes + 64 <= arena.maximumBytes - usage.bytes && size.slots + 1 <= arena.maximumSlots - usage.slots) {
@@ -8738,7 +8744,7 @@ export class Runtime {
       if (result.argumentSource) {
         const { index, offset: start } = result.argumentSource;
         const original = explicit ? getCommandArguments(context).values[offset + 2 + index]!
-          : stateMonitor(state)?.positionals.get(String(index), supplied[index]!) ?? supplied[index]!;
+          : stateMonitor(state)?.positionals.get(String(index + positionalOffset), supplied[index + positionalOffset]!) ?? supplied[index + positionalOffset]!;
         argument = start === 0 ? original
           : shellValueFromBytes(shellValueBytes(original, context[valueScope]).subarray(start), context[valueScope]);
       } else if (argument.charCodeAt(0) > 127) {
@@ -9811,11 +9817,16 @@ export class Runtime {
         await writeDiagnostic(stderr, `${context.scriptName ?? "shell"}: line ${context.diagnosticLine ?? 1}: shift: ${operand}: shift count out of range\n`);
         return 1;
       }
-      if (count > state.positional.length) {
+      if (count > state.positional.length - (state.positionalOffset ?? 0)) {
         if (state.shift_verbose) await writeDiagnostic(stderr, `${context.scriptName ?? "shell"}: line ${context.diagnosticLine ?? 1}: shift: ${operand === undefined ? "" : `${operand}: `}shift count out of range\n`);
         return 1;
       }
-      this.replacePositionals(state, this.positionalValues(state).slice(count));
+      if (count === 0) return 0;
+      const consumed = (state.positionalOffset ?? 0) + count;
+      // Geometric compaction bounds total copying across repeated shifts by O(n).
+      // Retain the old vector and its accounting until replacement succeeds.
+      if (consumed * 2 >= state.positional.length) this.replacePositionals(state, this.positionalValues(state, count));
+      else state.positionalOffset = consumed;
       return 0;
     }
     if (command === "export" || command === "local" || command === "readonly" || command === "declare") {
@@ -10889,7 +10900,7 @@ export class Runtime {
   }
   private async valuePart(part: Exclude<WordPart, { kind: "text" }>, state: State, io: IO, hereString = false, split = false, hereDocument = false): Promise<ShellValue> {
     part = await this.resolveParameter(part, state, io);
-    if (part.kind === "variable" && part.length && (part.name === "@" || part.name === "*")) return String(state.positional.length);
+    if (part.kind === "variable" && part.length && (part.name === "@" || part.name === "*")) return String(state.positional.length - (state.positionalOffset ?? 0));
     const memberSelector = getArraySelector(part);
     if (part.kind === "variable" && memberSelector?.kind === "members" && part.operator && defaultParameterOperators.includes(part.operator)) {
       const members = await this.arrayMembers(part.name, state, io);
@@ -11023,7 +11034,7 @@ export class Runtime {
       const existing = part.indirect && state.variableAttributes?.get(part.name)?.includes("n") ? state.variables[part.name]
         : selector?.kind === "element" ? arrayStore(state)?.get(part.name)?.get(numericIndex(selector.index) ?? -1) ?? (numericIndex(selector.index) === 0 ? this.variable(state, part.name) : undefined)
         : /^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(part.name) ? this.variable(state, part.name)
-        : /^[1-9][0-9]*$/u.test(part.name) ? state.positional[Number(part.name) - 1] : "";
+        : /^[1-9][0-9]*$/u.test(part.name) ? state.positional[(state.positionalOffset ?? 0) + Number(part.name) - 1] : "";
       const value = await this.valuePart(base, state, io, hereString, split, hereDocument);
       return existing === undefined ? "" : part.transform ? this.transformValue(value, part.transform, state, io) : this.parameterPattern(part, value, state, io, hereString);
     }
@@ -11475,10 +11486,10 @@ export class Runtime {
       : part.specialParameter ? specialValue === undefined ? undefined : shellValueText(specialValue)
       : part.name === "?" ? String(state.status)
       : part.name === "-" ? Object.entries(setOptionFlags).filter(([, name]) => name === "braceexpand" || name === "hashall" ? state[name] !== false : state[name]).map(([flag]) => flag).join("")
-      : part.name === "#" ? String(state.positional.length)
-      : part.name === "@" || part.name === "*" ? state.positional.join(io.nameExpansionContext === "document" || part.name === "@" && (!split || hereString) ? " " : Array.from(this.ifs(state) ?? " ")[0] ?? "")
+      : part.name === "#" ? String(state.positional.length - (state.positionalOffset ?? 0))
+      : part.name === "@" || part.name === "*" ? state.positional.slice(state.positionalOffset ?? 0).join(io.nameExpansionContext === "document" || part.name === "@" && (!split || hereString) ? " " : Array.from(this.ifs(state) ?? " ")[0] ?? "")
       : /^0+$/u.test(part.name) ? state.arg0 ?? "virtual-bash"
-      : /^\d+$/u.test(part.name) ? state.positional[Number(part.name) - 1]
+      : /^\d+$/u.test(part.name) ? state.positional[(state.positionalOffset ?? 0) + Number(part.name) - 1]
       : part.name === "LINENO" ? (state.extensions ? String(io.diagnosticLine ?? part.line ?? 1) : state.variables.LINENO ?? String(io.diagnosticLine ?? part.line ?? 1)) : this.variable(state, part.name);
     let retained: ShellValue | undefined = part.specialParameter ? specialValue : value;
     if (value !== undefined && !namerefName) {
@@ -11488,7 +11499,7 @@ export class Runtime {
         const index = binding?.associative ? binding.keys.get("30")?.index ?? -1 : 0;
         retained = dynamicVariableNames.has(name) || name === "LINENO" ? value : binding?.getValue(index) ?? stateMonitor(state)?.values.get(name, value) ?? value;
       } else if (/^0+$/u.test(part.name)) retained = stateMonitor(state)?.positionals.get(zeroPositionKey, value) ?? value;
-      else if (/^[0-9]+$/u.test(part.name)) retained = stateMonitor(state)?.positionals.get(String(Number(part.name) - 1), value) ?? value;
+      else if (/^[0-9]+$/u.test(part.name)) retained = stateMonitor(state)?.positionals.get(String((state.positionalOffset ?? 0) + Number(part.name) - 1), value) ?? value;
       else if (part.name === "@" || part.name === "*") {
         const separator = io.nameExpansionContext === "document" || part.name === "@" && (!split || hereString) ? " " : this.ifsSeparator(state, io);
         const values = this.positionalValues(state);
@@ -11504,7 +11515,7 @@ export class Runtime {
         this.requireParameter(value, part.name, state, io, part.line);
         return this.parameterPattern(part, retained ?? "", state, io, hereString);
       }
-      const missing = value === undefined || ((part.name === "@" || part.name === "*") && state.positional.length === 0) || (part.operator.startsWith(":") && value === "");
+      const missing = value === undefined || ((part.name === "@" || part.name === "*") && (state.positional.length - (state.positionalOffset ?? 0)) === 0) || (part.operator.startsWith(":") && value === "");
       const operator = part.operator.at(-1)!;
       if ((operator === "+" && !missing) || (operator !== "+" && missing)) {
         const operandIO = this.parameterOperandIO(part.alternate!, state, io);
@@ -11968,7 +11979,7 @@ export class Runtime {
       const expandMembers = !(scalarNamerefTransform in part) && (!defaultMembers || defaultMembers.length > 0 && !(part.kind === "variable" && (part.operator!.endsWith("+") || selector?.kind === "members" && part.operator === ":=" && defaultMembers.length === 1 && shellValueByteLength(defaultMembers[0]!) === 0)));
       if (part.kind === "variable" && ["-", "+", ":-", ":+"].includes(part.operator ?? "") && (part.name === "@" || /^\d+$/u.test(part.name) || /^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(part.name))) {
         let value: ShellValue | undefined = /^\d+$/u.test(part.name)
-          ? Number(part.name) === 0 ? state.arg0 ?? "virtual-bash" : state.positional[Number(part.name) - 1]
+          ? Number(part.name) === 0 ? state.arg0 ?? "virtual-bash" : state.positional[(state.positionalOffset ?? 0) + Number(part.name) - 1]
           : part.indirect && state.variableAttributes?.get(part.name)?.includes("n")
           ? state.variables[part.name] === undefined ? undefined : this.referenceName(state, part.name)
           : this.variable(state, part.name);
@@ -12219,10 +12230,13 @@ export class Runtime {
     }
     if (start < bytes.length) yield { value: start === 0 ? value : shellValueFromBytes(bytes.subarray(start), io[valueScope]), separator: false, whitespace: false };
   }
-  positionalValues(state: State): ShellValue[] {
+  positionalValues(state: State, start = 0): ShellValue[] {
+    const offset = (state.positionalOffset ?? 0) + start;
     const store = stateMonitor(state)?.positionals;
-    if (!store || !store.hasObjectValues()) return state.positional.slice();
-    return state.positional.map((text, index) => store.get(String(index), text));
+    if (!store?.hasObjectValues()) return state.positional.slice(offset);
+    const values: ShellValue[] = [];
+    for (let index = offset; index < state.positional.length; index++) values.push(store.get(String(index), state.positional[index]!));
+    return values;
   }
   replacePositionals(state: State, values: readonly ShellValue[], action?: () => void, initialArg0?: ShellValue): void {
     const publish = action ?? (() => { state.positional = values.map(shellValueText); });
@@ -12237,12 +12251,13 @@ export class Runtime {
       }
       if (allStrings) {
         store.replaceStrings(values as readonly string[], action ?? (() => { state.positional = values as string[]; }));
-        return;
+      } else {
+        const entries: (readonly [string, ShellValue])[] = values.map((value, index) => [String(index), value] as const);
+        if (typeof zero !== "string") entries.push([zeroPositionKey, zero]);
+        store.replace(entries, publish);
       }
-      const entries: (readonly [string, ShellValue])[] = values.map((value, index) => [String(index), value] as const);
-      if (typeof zero !== "string") entries.push([zeroPositionKey, zero]);
-      store.replace(entries, publish);
     } else publish();
+    state.positionalOffset = 0;
   }
   private admitArguments(values: readonly ShellValue[], allocation: ValueScope): CommandArguments {
     if (!values.some(value => typeof value !== "string")) return createCommandArguments(values);
@@ -12262,18 +12277,19 @@ export class Runtime {
       }
     };
     let offset = await evaluate(part.substring!.offset);
-    if (offset < 0n) offset += BigInt(state.positional.length + 1);
-    if (offset < 0n || offset > BigInt(state.positional.length)) return [];
+    if (offset < 0n) offset += BigInt(state.positional.length - (state.positionalOffset ?? 0) + 1);
+    if (offset < 0n || offset > BigInt(state.positional.length - (state.positionalOffset ?? 0))) return [];
     const count = part.substring!.length ? await evaluate(part.substring!.length) : undefined;
     if (count !== undefined && count < 0n) throw new ExpansionFailure("substring expression < 0", io.diagnosticLine ?? part.line);
     if (count === 0n) return [];
-    const end = count === undefined ? state.positional.length + 1 : Number(offset + count > BigInt(state.positional.length + 1) ? BigInt(state.positional.length + 1) : offset + count);
+    const length = state.positional.length - (state.positionalOffset ?? 0) + 1;
+    const end = count === undefined ? length : Number(offset + count > BigInt(length) ? BigInt(length) : offset + count);
     const values: ShellValue[] = [];
     for (let index = Number(offset); index < end; index++) {
       if (values.length >= this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
       io[valueScope]?.reserve(32, 0);
-      const text = index === 0 ? state.arg0 ?? "virtual-bash" : state.positional[index - 1]!;
-      values.push(stateMonitor(state)?.positionals.get(index === 0 ? zeroPositionKey : String(index - 1), text) ?? text);
+      const text = index === 0 ? state.arg0 ?? "virtual-bash" : state.positional[(state.positionalOffset ?? 0) + index - 1]!;
+      values.push(stateMonitor(state)?.positionals.get(index === 0 ? zeroPositionKey : String((state.positionalOffset ?? 0) + index - 1), text) ?? text);
       if (index % 4096 === 0) await yieldTurn(this.signal);
     }
     return values;

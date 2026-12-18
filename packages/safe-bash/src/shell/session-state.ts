@@ -137,7 +137,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     ...(state.getopts ? { getopts: cloneGetoptsState(state.getopts.cursor) } : {}),
     disabledBuiltins: [...state.disabledBuiltins ?? []],
     aliases: Object.fromEntries(state.aliases ?? []),
-    positionalParams: state.positional.map((value, index) => captureValue(monitor?.positionals.get(String(index), value) ?? value)),
+    positionalParams: state.positional.slice(state.positionalOffset ?? 0).map((value, index) => captureValue(monitor?.positionals.get(String(index + (state.positionalOffset ?? 0)), value) ?? value)),
     arg0: state.arg0,
     bashArgv0Disabled: state.bashArgv0Disabled,
     dirstackDisabled: state.dirstackDisabled,

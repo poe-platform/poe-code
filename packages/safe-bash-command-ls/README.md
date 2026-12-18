@@ -36,7 +36,11 @@ Long options accept unambiguous prefixes, such as `--wid=40`, `--form=commas`, a
 
 `-F` or `--classify[=always]` marks executable files with `*`, directories with `/`, and symlinks with `@`. `--classify=none` and `--classify=auto` leave the current indicator style unchanged for the nonterminal output sink; use `--indicator-style=none` to clear earlier indicators. GNU mode aliases and unambiguous abbreviations are accepted.
 
-`--show-control-chars` preserves literal control characters in filenames (the default). It does not change quoting: `-b` still escapes tabs and newlines, and `--quoting-style=literal` prints them literally.
+`--zero` terminates records with NUL and selects one entry per record (or preserves long format). It resets quoting and control hiding; later quoting options still apply. Names, recursive paths, and symlink targets preserve non-UTF-8 bytes. `-b` escapes invalid bytes, and `-q`/`--hide-control-chars` replaces unprintable characters with `?` after quoting. `--show-control-chars` clears hiding without changing the quoting style.
+
+Columns and comma layouts measure Unicode display cells in UTF-8 locales, including wide and combining characters. `-T`/`--tabsize` sets tab stops (default 8); `-T0` uses spaces for padding. Literal tabs are measured at their actual column.
+
+`-D`/`--dired` adds byte offsets for names and recursive directory headers in long listings; it cannot be combined with `--zero` in long format. `--hyperlink[=always|auto|never]` wraps names in OSC 8 links to absolute paths within the supplied filesystem, without a host-machine name. `auto` emits links only when the caller reports a terminal. Active hyperlinks disable dired offsets.
 
 Long listings align link counts, identities, sizes, and device numbers across each directory or group of file operands. Owner/group names come only from `/etc/passwd` and `/etc/group` in the supplied filesystem; unavailable names remain numeric. `-n`/`--numeric-uid-gid` skips account lookups.
 

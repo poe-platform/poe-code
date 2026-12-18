@@ -40,7 +40,7 @@ for (const [abbreviated, exact] of [
   [["--full-t"], ["--full-time"]],
   [["--group-d"], ["--group-directories-first"]],
   [["--ignore-b"], ["--ignore-backups"]],
-  [["--hid", "bb"], ["--hide", "bb"]],
+  [["--hide", "bb"], ["--hide", "bb"]],
 ] as const) test(`ls accepts ${abbreviated.join(" ")}`, async () => {
   const fs = await fixture();
   const expected = await list(fs, [...exact, "a", "bb"]);

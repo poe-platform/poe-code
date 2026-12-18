@@ -2,7 +2,7 @@ import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { BackedJson, parseBackedJson } from "@poe-code/json-ast";
+import { BackedJson, indexJsonObjects, parseBackedJson } from "@poe-code/json-ast";
 import { cosArray, cosDict, cosName, cosNumber, cosRef, cosString, cosHexString } from "../ast.js";
 import { serializeCosNodeBytes } from "./writer.js";
 import { QpdfJsonValues } from "./qpdf-json-values.js";
@@ -13,7 +13,7 @@ async function fixture(input: string | AsyncIterable<string>, run: (values: Qpdf
   const tree = new BackedJson(tape, async () => {}); let values: QpdfJsonValues | undefined;
   try {
     await parseBackedJson(typeof input === "string" ? (async function* () { for (let at = 0; at < input.length; at += 7) yield input.slice(at, at + 7); })() : input, tree, scratch, async () => {}, (_at, message) => { throw new Error(message); }, undefined, true);
-    values = await QpdfJsonValues.open(tree, { fs: fs, directory: "/" }, { signal });
+    values = new QpdfJsonValues(tree, await indexJsonObjects(tree, scratch, async () => {}), { fs, directory: "/" }, signal);
     await run(values, tree.rootPosition, tree);
   } finally { await values?.close(); await tape.close(); await scratch.close(); }
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
@@ -158,4 +158,31 @@ it("recognizes escaped stream keys and filter names", async () => {
   await fixture('{"n:/#4cength":99,"n:/#46ilter":"n:/Flate#44ecode","n:/Decode#50arms":{}}', async (values, root) => {
     expect(new TextDecoder().decode(await collect(values.streamDictionary(root, 3)))).toBe("<<\n/Length 3\n/Filter /FlateDecode\n/DecodeParms <<\n>>\n>>");
   });
+});
+
+it("does not index unrelated inspection dictionaries when converting a selected PDF value", async () => {
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const tape = new PagedStorage({ fs, cwd: "/", env: {}, signal });
+  const scratch = new PagedStorage({ fs, cwd: "/", env: {}, signal });
+  const tree = new BackedJson(tape, async () => {});
+  let values: QpdfJsonValues | undefined;
+  try {
+    await tree.value({ inspection: { unrelated: 1 }, selected: { "/N": 42 } });
+    const inspection = (await tree.property(tree.rootPosition, "inspection"))!;
+    const ignored = inspection + 32;
+    const selected = (await tree.property(tree.rootPosition, "selected"))!;
+    const order = await indexJsonObjects(tree, scratch, async () => {});
+    let ignoredReads = 0;
+    const scalarChunks = tree.scalarChunks.bind(tree);
+    tree.scalarChunks = async function* (position: number) {
+      if (position === ignored) ignoredReads++;
+      yield* scalarChunks(position);
+    };
+    values = new QpdfJsonValues(tree, order, { fs, directory: "/" }, signal);
+    expect(await collect(values.chunks(selected))).toEqual(serializeCosNodeBytes(cosDict({ N: cosNumber(42) })));
+    expect(ignoredReads).toBe(0);
+  } finally {
+    await values?.close(); await tape.close(); await scratch.close();
+  }
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

@@ -190,7 +190,7 @@ export class QpdfJsonDocument {
       }
       if (section === undefined || (await isNull(section)))
         throw new Error("Missing QPDF JSON objects section");
-      values = await QpdfJsonValues.open(tree, this.storage, { signal: this.signal });
+      values = new QpdfJsonValues(tree, order, this.storage, this.signal);
       let rootRef: PdfCosRef | undefined, infoRef: PdfCosRef | undefined;
       if ((await tree.describe(section)).kind === "object")
         for await (const { key, value: entry } of order.entries(section)) {

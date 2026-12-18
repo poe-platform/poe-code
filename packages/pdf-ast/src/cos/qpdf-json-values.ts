@@ -11,10 +11,9 @@ export class QpdfJsonValues {
   private readonly scratch: PagedStorage;
   private readonly first: IntegerTable;
   private readonly next: IntegerTable;
-  private sourceOrder!: Awaited<ReturnType<typeof indexJsonObjects>>;
   private closed = false;
   private work = 0;
-  private constructor(private readonly tree: BackedJson, storage: PdfIndexStorage, private readonly signal: AbortSignal) {
+  constructor(private readonly tree: BackedJson, private readonly sourceOrder: Awaited<ReturnType<typeof indexJsonObjects>>, storage: PdfIndexStorage, private readonly signal: AbortSignal) {
     this.scratch = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
     this.first = new IntegerTable(this.scratch); this.next = new IntegerTable(this.scratch);
   }
@@ -79,43 +78,35 @@ export class QpdfJsonValues {
       }
     } finally { await a.return(undefined); await b.return(undefined); }
   }
-  static async open(tree: BackedJson, storage: PdfIndexStorage, options: { signal?: AbortSignal } = {}): Promise<QpdfJsonValues> {
-    const view = new QpdfJsonValues(tree, storage, options.signal ?? new AbortController().signal);
-    try { await view.index(); return view; } catch (error) { try { await view.close(); } catch { /* Preserve the original error. */ } throw error; }
-  }
-  private async index(): Promise<void> {
-    const order = this.sourceOrder = await indexJsonObjects(this.tree, this.scratch, units => this.cooperate(units));
+  private async index(position: number): Promise<void> {
+    if (await this.first.get(BigInt(position)) !== undefined) return;
+    const order = this.sourceOrder;
     const pointer = async (at: number) => { const bytes = await this.scratch.read(at, 8); return new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getFloat64(0, true); };
     const put = async (at: number, value: number) => { const bytes = new Uint8Array(8); new DataView(bytes.buffer).setFloat64(0, value, true); await this.scratch.write(at, bytes); };
-    const end = (await this.tree.describe(this.tree.rootPosition)).end;
-    for (let position = this.tree.rootPosition; position < end;) {
-      await this.cooperate(); const header = await this.tree.describe(position);
-      if (header.kind === "object") {
-        const hashes = new IntegerTable(this.scratch); let head = 0, tail = 0;
-        for await (const { key } of order.entries(position)) {
-          let hash = 0;
-          for await (const text of this.name(key)) for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619) >>> 0;
-          const collision = Number(await hashes.get(BigInt(hash)) ?? 0n); let existing = 0;
-          for (let record = collision; record; record = await pointer(record + 16)) {
-            await this.cooperate(); if (await this.sameName(await pointer(record), key)) { existing = record; break; }
-          }
-          if (existing) await put(existing, key);
-          else {
-            const record = this.scratch.allocate(24); await put(record, key); await put(record + 16, collision);
-            if (tail) await put(tail + 8, record); else head = record;
-            tail = record; await hashes.set(BigInt(hash), BigInt(record));
-          }
-        }
-        let previous = 0;
-        for (let record = head; record; record = await pointer(record + 8)) {
-          await this.cooperate(); const key = await pointer(record);
-          if (previous) await this.next.set(BigInt(previous), BigInt(key)); else await this.first.set(BigInt(position), BigInt(key));
-          previous = (await this.tree.describe(key)).end;
-        }
-        if (previous) await this.next.set(BigInt(previous), 0n);
+    await this.cooperate();
+    const hashes = new IntegerTable(this.scratch); let head = 0, tail = 0;
+    for await (const { key } of order.entries(position)) {
+      let hash = 0;
+      for await (const text of this.name(key)) for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619) >>> 0;
+      const collision = Number(await hashes.get(BigInt(hash)) ?? 0n); let existing = 0;
+      for (let record = collision; record; record = await pointer(record + 16)) {
+        await this.cooperate(); if (await this.sameName(await pointer(record), key)) { existing = record; break; }
       }
-      position = header.kind === "array" || header.kind === "object" ? position + 32 : header.end;
+      if (existing) await put(existing, key);
+      else {
+        const record = this.scratch.allocate(24); await put(record, key); await put(record + 16, collision);
+        if (tail) await put(tail + 8, record); else head = record;
+        tail = record; await hashes.set(BigInt(hash), BigInt(record));
+      }
     }
+    let previous = 0;
+    for (let record = head; record; record = await pointer(record + 8)) {
+      await this.cooperate(); const key = await pointer(record);
+      if (previous) await this.next.set(BigInt(previous), BigInt(key)); else await this.first.set(BigInt(position), BigInt(key));
+      previous = (await this.tree.describe(key)).end;
+    }
+    if (previous) await this.next.set(BigInt(previous), 0n);
+    else await this.first.set(BigInt(position), 0n);
   }
   /** Match the legacy reference grammar without collecting long zero padding. */
   async reference(position: number): Promise<PdfCosRef | undefined> {
@@ -214,6 +205,7 @@ export class QpdfJsonValues {
   /** Look up a converted PDF dictionary name, after prefix decoding/collisions. */
   async property(root: number, name: string): Promise<number | undefined> {
     if ((await this.tree.describe(root)).kind !== "object") return undefined;
+    await this.index(root);
     for (let key = Number(await this.first.get(BigInt(root)) ?? 0n); key;) {
       await this.cooperate(); const value = (await this.tree.describe(key)).end;
       if (await this.nameEquals(key, name, true)) return value;
@@ -237,6 +229,7 @@ export class QpdfJsonValues {
     if (root !== undefined) await this.validate(root);
     const encoder = new TextEncoder();
     const object = root !== undefined && (await this.tree.describe(root)).kind === "object";
+    if (object) await this.index(root!);
     yield encoder.encode("<<\n"); let hasLength = false;
     for (let key = object ? Number(await this.first.get(BigInt(root!)) ?? 0n) : 0; key;) {
       await this.cooperate(); const value = (await this.tree.describe(key)).end;
@@ -256,6 +249,7 @@ export class QpdfJsonValues {
       await this.cooperate(); const header = await this.tree.describe(position);
       if (!closing) {
         if (header.kind === "array" || header.kind === "object") {
+          if (header.kind === "object") await this.index(position);
           yield encoder.encode(header.kind === "array" ? "[ " : "<<\n");
           const child = header.kind === "object" ? Number(await this.first.get(BigInt(position)) ?? 0n) : header.children ? position + 32 : 0;
           if (child) { position = child; continue; }

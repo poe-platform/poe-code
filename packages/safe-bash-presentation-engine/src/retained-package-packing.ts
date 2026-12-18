@@ -51,7 +51,7 @@ export async function stageRetainedPackage(members: AsyncIterable<RetainedPackMe
   try {
     check(); let count = 0;
     for await (const member of members) {
-      check(); bounds(++count, Math.min(context.archiveLimits.maxMembers, 65534)); record(member, ['part', 'sha256']);
+      check(); bounds(++count, context.archiveLimits.maxMembers); record(member, ['part', 'sha256']);
       const part = partName(member.part, false), expectedDigest = member.sha256;
       if (part !== member.part || part.includes(':')) throw new OfficeError('unsafe-path', 'A canonical package part is required.', 'usage');
       if (typeof expectedDigest !== 'string' || expectedDigest.length !== 64 || [...expectedDigest].some(character => !'0123456789abcdef'.includes(character))) throw new OfficeError('invalid-value', 'A lowercase SHA-256 digest is required.', 'usage');

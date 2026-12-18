@@ -76,10 +76,10 @@ export async function writePackageArchive(
     }
   };
   const inputLimits = { ...limits };
-  limits.maxArchiveBytes = Math.min(limits.maxArchiveBytes, byteLimits.maxBytes, 0xfffffffe);
+  limits.maxArchiveBytes = Math.min(limits.maxArchiveBytes, byteLimits.maxBytes);
   try {
     signal.throwIfAborted();
-    bound(members.length, Math.min(limits.maxMembers, 65534));
+    bound(members.length, limits.maxMembers);
     const names = new Set<string>();
     const encoder = new TextEncoder();
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -107,7 +107,7 @@ export async function writePackageArchive(
       if (names.has(name))
         throw new OfficeError("invalid-archive", "Duplicate archive member name.", "serialize");
       names.add(name);
-      bound(member.bytes.length, Math.min(limits.maxEntryBytes, 0xfffffffe));
+      bound(member.bytes.length, limits.maxEntryBytes);
       total += member.bytes.length;
       bound(total, limits.maxTotalBytes);
       minimumOutput += 76 + encoded.length * 2;

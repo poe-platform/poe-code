@@ -5,6 +5,7 @@ import { inspectZip } from "../tests/zip-reader.js";
 import { storedArchive } from "../tests/fixtures/archive.js";
 import { writeBinary } from "./bytes.js";
 import { writePackageArchive } from "./package-writer.js";
+import { readPackage } from "./package-reader.js";
 
 const context = {
   limits: { maxBytes: 65536, maxReads: 1000, chunkBytes: 512 },
@@ -352,19 +353,26 @@ describe("package ZIP serialization", () => {
     ).rejects.toMatchObject({ code: "resource-limit" });
   });
 
-  it("rejects the classic member-count sentinel before inspecting entries", async () => {
-    const items = new Array(65535);
-    await expect(
-      writePackageArchive(
-        items,
-        { ...context, archiveLimits: { ...context.archiveLimits, maxMembers: 70000 } },
-        { compression: "store" }
-      )
-    ).rejects.toMatchObject({ code: "resource-limit" });
+  it("round-trips the ZIP64 member-count boundary within caller limits", async () => {
+    const items = Array.from({ length: 65535 }, (_, index) => ({
+      name: `part-${String(index).padStart(5, "0")}`, bytes: new Uint8Array()
+    }));
+    const wide = {
+      ...context,
+      limits: { ...context.limits, maxBytes: 16 * 1024 * 1024 },
+      archiveLimits: { ...context.archiveLimits, maxArchiveBytes: 16 * 1024 * 1024, maxMembers: items.length }
+    };
+    const output = await writePackageArchive(items, wide, { compression: "store" });
+    const parsed = await readPackage(output, wide);
+    expect(parsed.entryCount).toBe(items.length);
+    expect(parsed.get("/part-65534")).toEqual(new Uint8Array());
+    await expect(writePackageArchive(items, {
+      ...wide, archiveLimits: { ...wide.archiveLimits, maxMembers: items.length - 1 }
+    }, { compression: "store" })).rejects.toMatchObject({ code: "resource-limit" });
   });
 
   it.each([0xffffffff, 0x100000000])(
-    "rejects reserved 32-bit member size metadata before copying: %s",
+    "enforces explicit member size limits before copying wide metadata: %s",
     async (length) => {
       const bytes = new Uint8Array();
       Object.defineProperty(bytes, "length", { value: length });
@@ -375,7 +383,7 @@ describe("package ZIP serialization", () => {
             ...context,
             archiveLimits: {
               ...context.archiveLimits,
-              maxEntryBytes: length,
+              maxEntryBytes: length - 1,
               maxTotalBytes: length
             }
           },

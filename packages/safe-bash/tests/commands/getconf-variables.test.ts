@@ -18,3 +18,20 @@ test("bundled getconf rejects inherited names and retains system variables", asy
   assert.equal(valid.stdout, "4096\n");
   assert.equal(valid.stderr, "");
 });
+
+test("bundled getconf resolves path-feature aliases with canonical overrides", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(getconfCommands({
+    variables: { _POSIX_CHOWN_RESTRICTED: 7 },
+  }));
+  t.after(() => shell.dispose());
+
+  const valid = await shell.exec("getconf CHOWN_RESTRICTED /");
+  assert.equal(valid.exitCode, 0);
+  assert.equal(valid.stdout, "7\n");
+  assert.equal(valid.stderr, "");
+
+  const missing = await shell.exec("getconf CHOWN_RESTRICTED /missing");
+  assert.equal(missing.exitCode, 3);
+  assert.equal(missing.stdout, "");
+  assert.equal(missing.stderr, "getconf: pathconf: /missing: No such file or directory\n");
+});

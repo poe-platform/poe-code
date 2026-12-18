@@ -6711,6 +6711,16 @@ export class Runtime {
           }
           } finally { try { await copyOwner?.close(); } finally { holding?.release(); stateMonitor(redirectState)?.closeValues(); } }
         }
+      } else if (!words.length && command.redirects.some(redirect => typeof redirect.descriptor === "string")) {
+        // Redirect-only named bindings live in a temporary environment; explicit assignments remain in the caller.
+        const redirectState = tryCloneStateSync(state) ?? await cloneState(state, this.signal);
+        try {
+          io = await this.redirect(command.redirects, redirectState, io, inputs, outputs, false, false, fileShortcut, command.line ?? 1);
+          state.substitutionStatus = redirectState.substitutionStatus;
+        } finally {
+          try { await closeExecDescriptors(redirectState); }
+          finally { stateMonitor(redirectState)?.closeValues(); }
+        }
       } else io = await this.redirect(command.redirects, state, io, inputs, outputs, isolatedInlineInput, !words.length || shellBuiltinNames.has(words[0]!) || !!state.extensions?.builtins.has(words[0]!) || functionCommand, fileShortcut, command.line ?? 1, persistentRedirects);
       if (terminal) {
         terminal.io = io;

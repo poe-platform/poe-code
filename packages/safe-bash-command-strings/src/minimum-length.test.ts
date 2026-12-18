@@ -1,8 +1,35 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createStringsCommand } from "./index.js";
+
+test("strings retains GNU legacy operand ordering and the explicit-length alternative", async () => {
+  // GNU strings 2.42, LC_ALL=C, POSIXLY_CORRECT unset: the trailing legacy
+  // option fails with "invalid integer argument nput"; both alternatives
+  // exit 0 with "four\neight888\n". No native executable is needed here.
+  const fs = createMemoryFuseFileSystem();
+  const input = new TextEncoder().encode("abc\0four\0eight888\0");
+  await writeFuseFile(fs, "/input", input);
+  for (const [args, expected] of [
+    [["input", "-4"], { exitCode: 1, stdout: "", stderr: "strings: invalid number 'nput'\n" }],
+    [["-4", "input"], { exitCode: 0, stdout: "four\neight888\n", stderr: "" }],
+    [["input", "-n", "4"], { exitCode: 0, stdout: "four\neight888\n", stderr: "" }],
+  ] as const) {
+    let stdout = "", stderr = "";
+    const values = createCommandArguments(args);
+    const result = await createStringsCommand().execute({
+      command: "strings", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+      signal: new AbortController().signal,
+      stdin: (async function* () { assert.fail("file operands must not read stdin"); yield input; })(),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.deepEqual({ ...result, stdout, stderr }, expected);
+    assert.deepEqual(await readFuseFile(fs, "/input"), input);
+  }
+});
 
 async function run(args: string[]) {
   let stdout = "", stderr = "", reads = 0;

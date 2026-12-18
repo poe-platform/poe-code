@@ -22,10 +22,10 @@ test("unique long-option prefixes work and exact group wins over groups", async 
   for (const [args, stdout] of [
     [["--us"], "1000\n"], [["--u", "--n"], "sandbox\n"],
     [["--user", "--rea"], "1000\n"], [["--group"], "1000\n"],
-    [["--groups", "--ze"], "1000\0"], [["--con"], "sandbox_u:sandbox_r:sandbox_t:s0\n"],
+    [["--groups", "--ze"], "1000\0"], [["--con"], "virtual_context\n"],
     [["root", "--us"], "0\n"], [["-au"], "1000\n"],
   ] as const) {
-    assert.deepEqual(await run([...args]), { exitCode: 0, stdout, stderr: "" });
+    assert.deepEqual(await run([...args], { SELINUX_CONTEXT: "virtual_context" }), { exitCode: 0, stdout, stderr: "" });
   }
 });
 

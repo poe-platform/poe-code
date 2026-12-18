@@ -227,7 +227,7 @@ test("identity file quotas bound reads before allocation and allow the exact byt
 
 test("current numeric IDs and context never access account files", async () => {
   const identities = [
-    { options: {}, env: {}, uid: 1000, euid: 1000, gid: 1000, egid: 1000, context: "sandbox_u:sandbox_r:sandbox_t:s0" },
+    { options: { context: "virtual_context" }, env: {}, uid: 1000, euid: 1000, gid: 1000, egid: 1000, context: "virtual_context" },
     { options: {}, env: { UID: "1234", EUID: "2345", GID: "3456", EGID: "4567", SELINUX_CONTEXT: "env_context" },
       uid: 1234, euid: 2345, gid: 3456, egid: 4567, context: "env_context" },
     { options: { uid: 10, euid: 20, gid: 30, egid: 40, context: "test_context" }, env: { UID: "9999" },

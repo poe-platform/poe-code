@@ -202,7 +202,6 @@ function buildBuiltinAccounts(context: CommandContext, options: IdCommandsOption
   const defaultGroup = gid === 0 ? "root" : (options.group ?? context.env.GROUP ?? (defaultUser === "root" ? "root" : "sandbox"));
   const defaultEgroup = egid === 0 ? "root" : (egid === gid ? defaultGroup : "sandbox");
 
-  const secContext = options.context ?? context.env.SELINUX_CONTEXT ?? "sandbox_u:sandbox_r:sandbox_t:s0";
   const groups: readonly IdGroupEntry[] = options.groups ?? [
     { gid: egid, name: defaultEgroup },
     ...(egid !== gid && !options.groups ? [{ gid, name: defaultGroup }] : []),
@@ -218,7 +217,7 @@ function buildBuiltinAccounts(context: CommandContext, options: IdCommandsOption
     group: defaultGroup,
     egroup: defaultEgroup,
     groups,
-    context: secContext,
+    context: options.context ?? context.env.SELINUX_CONTEXT,
   };
 
   const directory: IdUserAccount[] = [current];
@@ -237,7 +236,6 @@ function buildBuiltinAccounts(context: CommandContext, options: IdCommandsOption
       group: "sandbox",
       egroup: "sandbox",
       groups: [{ gid: 1000, name: "sandbox" }],
-      context: secContext,
     },
     {
       uid: 0,
@@ -249,7 +247,6 @@ function buildBuiltinAccounts(context: CommandContext, options: IdCommandsOption
       group: "root",
       egroup: "root",
       groups: [{ gid: 0, name: "root" }],
-      context: "system_u:system_r:kernel_t:s0",
     },
     {
       uid: 65534,
@@ -261,7 +258,6 @@ function buildBuiltinAccounts(context: CommandContext, options: IdCommandsOption
       group: "nogroup",
       egroup: "nogroup",
       groups: [{ gid: 65534, name: "nogroup" }],
-      context: secContext,
     },
     {
       uid: 1,
@@ -273,7 +269,6 @@ function buildBuiltinAccounts(context: CommandContext, options: IdCommandsOption
       group: "daemon",
       egroup: "daemon",
       groups: [{ gid: 1, name: "daemon" }],
-      context: secContext,
     },
   );
 
@@ -529,7 +524,12 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
       for (const account of targets) {
         context.checkBudget?.();
         if (optContext) {
-          out += `${account.context ?? "sandbox_u:sandbox_r:sandbox_t:s0"}${recordTerm}`;
+          if (account.context === undefined) {
+            errors += "id: can't get process context\n";
+            exitCode = 1;
+          } else {
+            out += `${account.context}${recordTerm}`;
+          }
         } else if (optUser) {
           const val = optReal
             ? (optName ? account.user : String(account.uid))
@@ -553,7 +553,11 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
           });
           out += items.join(groupSep) + recordTerm;
         } else {
-          out += `${formatDefault(account, context)}\n`;
+          out += formatDefault(account, context);
+          if (operands.length === 0 && context.env.POSIXLY_CORRECT === undefined && account.context !== undefined) {
+            out += ` context=${account.context}`;
+          }
+          out += "\n";
         }
       }
 

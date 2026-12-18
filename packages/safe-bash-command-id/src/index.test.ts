@@ -52,7 +52,7 @@ test("id default output and flags", async () => {
   assert.equal((await runId(["-G"])).stdout, "1000\n");
   assert.equal((await runId(["-Gn"])).stdout, "sandbox\n");
   assert.equal((await runId(["-Gnz"])).stdout, "sandbox\0");
-  assert.match((await runId(["-Z"])).stdout, /sandbox_t/);
+  assert.equal((await runId(["-Z"], { SELINUX_CONTEXT: "virtual_context" })).stdout, "virtual_context\n");
   assert.equal((await runId(["root"])).stdout, "uid=0(root) gid=0(root) groups=0(root)\n");
   assert.equal((await runId(["nonexistent"])).exitCode, 1);
   assert.equal((await runId(["-u", "-g"])).exitCode, 1);

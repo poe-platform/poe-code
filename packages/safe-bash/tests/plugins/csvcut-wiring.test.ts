@@ -25,7 +25,8 @@ test('csvcut pipelines, redirects and byte argv use canonical contracts with no 
   for (const pipefail of [false, true]) {
     const result = await shell.exec(`${pipefail ? 'set -o pipefail' : 'set +o pipefail'}; csvcut --unknown /-input | cat`);
     assert.equal(result.exitCode, pipefail ? 2 : 0); assert.equal(result.stdout, '');
-    assert.equal(result.stderr, 'csvcut: Unknown option --unknown\n');
+    assert.ok(result.stderr.startsWith('usage: csvcut '));
+    assert.ok(result.stderr.endsWith('csvcut: error: unrecognized arguments: --unknown\n'));
   }
   const result = await shell.exec('csvcut -c2 -- /-input > /output && cat /output');
   assert.equal(result.exitCode, 0); assert.equal(result.stdout, 'b\ny\n');

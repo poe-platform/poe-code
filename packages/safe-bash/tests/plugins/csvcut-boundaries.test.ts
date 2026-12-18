@@ -66,7 +66,7 @@ test('bundled csvcut keeps completed redirected rows when a later field fails', 
   const result = await shell.exec('csvcut -c2,1 -z4 /input > /partial');
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, '');
-  assert.equal(result.stderr, 'csvcut: Field character limit exceeded\n');
+  assert.equal(result.stderr, 'FieldSizeLimitError: CSV contains a field longer than the maximum length of 4 characters on line 3. Try raising the maximum with the field_size_limit parameter, or try setting quoting=csv.QUOTE_NONE.\n');
   assert.deepEqual(await readFuseFile(fs, '/partial'), enc.encode('b,a\ny,x\n'));
   assert.deepEqual(await readFuseFile(fs, '/input'), enc.encode('a,b\nx,y\ntoolong,z\n'));
 });

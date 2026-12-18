@@ -18,8 +18,20 @@ import {
   validResult
 } from "./utils.js";
 
-export function evaluateSchema(graph: CompiledGraph, value: unknown): EvaluationResult {
+export function createEvaluationBudget(graph: CompiledGraph): () => void {
+  let remaining = graph.maxEvaluations;
+  return () => {
+    if (remaining-- <= 0) throw new RangeError("JSON Schema evaluation limit exceeded");
+  };
+}
+
+export function evaluateSchema(
+  graph: CompiledGraph,
+  value: unknown,
+  consumeEvaluation: () => void
+): EvaluationResult {
   return evaluateNode(graph, graph.root, value, {
+    consumeEvaluation,
     instancePath: [],
     dynamicScope: [],
     activePairs: new Map()
@@ -32,6 +44,7 @@ function evaluateNode(
   value: unknown,
   context: EvaluationContext
 ): EvaluationResult {
+  context.consumeEvaluation();
   if (node.schema === true) {
     return validResult();
   }

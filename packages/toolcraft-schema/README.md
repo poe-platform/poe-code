@@ -97,6 +97,13 @@ are tried separately: only a uniquely successful alternative (or identical
 `anyOf` results) supplies defaults. Ambiguous alternatives remain unchanged;
 complete validation still rejects invalid or ambiguous `oneOf` input.
 
+Set `maxEvaluations` to a positive safe integer to bound schema visits per
+validation (default: 1,000,000). References, default application and candidate
+checks share this budget; each validation starts fresh. Exceeding it throws
+`RangeError: JSON Schema evaluation limit exceeded`, including for repeated
+`allOf` references. Custom format callbacks retain their call order and are
+never cached. This bounds schema traversal, not time spent inside a callback.
+
 `isJsonValue(value, options)` checks JSON data without invoking getters or
 serialization hooks. It rejects cycles, sparse arrays, non-finite numbers and
 non-JSON prototypes. Defaults bound the tree to 10,000 nodes and depth 64.

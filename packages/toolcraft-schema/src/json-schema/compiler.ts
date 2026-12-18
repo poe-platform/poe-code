@@ -73,6 +73,7 @@ const builtInRegistry: Record<string, unknown> = {
 };
 
 export interface CompiledGraph {
+  maxEvaluations: number;
   formats: ReadonlyMap<string, (value: string) => boolean>;
   root: SchemaNode;
   locations: Map<string, SchemaNode>;
@@ -208,6 +209,10 @@ export function compileGraph(
   schema: unknown,
   options: CompileJsonSchemaOptions = {}
 ): CompiledGraph {
+  const maxEvaluations = options.maxEvaluations ?? 1_000_000;
+  if (!Number.isSafeInteger(maxEvaluations) || maxEvaluations < 1) {
+    throw new RangeError("maxEvaluations must be a positive safe integer");
+  }
   const formats = new Map(Object.entries(options.formats ?? {}));
   for (const [name, validator] of formats) {
     if (typeof validator !== "function") throw new Error(`Format validator must be a function: ${name}`);
@@ -509,6 +514,7 @@ export function compileGraph(
   }
 
   return {
+    maxEvaluations,
     formats,
     root,
     locations,

@@ -4,8 +4,9 @@ import type { SchemaNode } from "./types.js";
 import { deepEqual, isObject } from "./utils.js";
 
 /** Defaults are annotations: only an unambiguous successful alternative may add them. */
-export function applySchemaDefaults(graph: CompiledGraph, input: unknown): unknown {
+export function applySchemaDefaults(graph: CompiledGraph, input: unknown, consumeEvaluation: () => void): unknown {
   function visit(node: SchemaNode, value: unknown, scope: readonly SchemaNode[], ancestors: readonly SchemaNode[], active: ReadonlyMap<SchemaNode, ReadonlySet<unknown>>): unknown {
+    consumeEvaluation();
     if (!isObject(node.schema)) return value;
     // A recursive default must not manufacture an unbounded object tree.
     if (ancestors.length >= 256) throw new Error("JSON Schema default nesting limit exceeded");
@@ -50,14 +51,14 @@ export function applySchemaDefaults(graph: CompiledGraph, input: unknown): unkno
       branches.forEach((_, index) => {
         const target = node.children.get(`${keyword}/${index}`)!;
         const candidate = visit(target, structuredClone(value), dynamicScope, next, pairs);
-        if (evaluateSchema({ ...graph, root: target }, candidate).valid) successful.push(candidate);
+        if (evaluateSchema({ ...graph, root: target }, candidate, consumeEvaluation).valid) successful.push(candidate);
       });
       if (successful.length === 1 || (keyword === "anyOf" && successful.length > 0 && successful.every(candidate => deepEqual(candidate, successful[0])))) {
         value = successful[0];
       }
     }
     const condition = node.children.get("if");
-    if (condition) value = child(evaluateSchema({ ...graph, root: condition }, value).valid ? "then" : "else", value);
+    if (condition) value = child(evaluateSchema({ ...graph, root: condition }, value, consumeEvaluation).valid ? "then" : "else", value);
     if (isObject(value)) {
       for (const keyword of ["dependentSchemas", "dependencies"]) {
         const dependencies = schema[keyword];

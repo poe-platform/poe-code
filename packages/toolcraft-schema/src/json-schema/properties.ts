@@ -1,7 +1,7 @@
 import type { ValidationResult } from "../validate.js";
 import { compileGraph, type CompiledGraph } from "./compiler.js";
 import { applySchemaDefaults } from "./defaults.js";
-import { evaluateSchema } from "./evaluate.js";
+import { createEvaluationBudget, evaluateSchema } from "./evaluate.js";
 import type { CompileJsonSchemaOptions, SchemaNode } from "./types.js";
 import { isObject } from "./utils.js";
 
@@ -122,10 +122,11 @@ export function projectJsonSchemaProperties(
       required: requiredFor(graph, graph.root, name),
       schemas: sources.flatMap(node => annotationSchemas(graph, node)),
       validate(value) {
+        const consumeEvaluation = createEvaluationBudget(graph);
         const results = sources.map(node => {
           const selected = { ...graph, root: node };
-          const candidate = defaults ? applySchemaDefaults(selected, value) : value;
-          return { ...evaluateSchema(selected, candidate), value: candidate };
+          const candidate = defaults ? applySchemaDefaults(selected, value, consumeEvaluation) : value;
+          return { ...evaluateSchema(selected, candidate, consumeEvaluation), value: candidate };
         });
         const successful = results.find(result => result.valid);
         if (successful) return { ok: true, value: successful.value };

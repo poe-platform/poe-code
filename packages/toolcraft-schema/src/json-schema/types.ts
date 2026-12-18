@@ -5,6 +5,8 @@ export type JsonSchemaRegistry = Record<string, unknown>;
 export interface CompileJsonSchemaOptions {
   /** Fill missing defaults on a copy before validation; ambiguous alternatives stay unchanged. */
   applyDefaults?: boolean;
+  /** Maximum schema visits per validation, including defaults; defaults to 1,000,000. */
+  maxEvaluations?: number;
   registry?: JsonSchemaRegistry;
   formats?: Readonly<Record<string, (value: string) => boolean>>;
 }
@@ -38,6 +40,7 @@ export interface EvaluationResult {
 }
 
 export interface EvaluationContext {
+  consumeEvaluation: () => void;
   instancePath: readonly string[];
   dynamicScope: readonly SchemaNode[];
   activePairs: Map<SchemaNode, Set<unknown>>;

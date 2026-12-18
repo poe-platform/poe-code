@@ -1,6 +1,18 @@
 import { parseFilterExpression } from "./filter-expression.js";
 import { validateWeaveGenericOption } from "./weave-generic-option.js";
 
+export const tempoHelp = [
+  "Filter atempo",
+  "  Adjust audio tempo.",
+  "    Inputs:",
+  "       #0: default (audio)",
+  "    Outputs:",
+  "       #0: default (audio)",
+  "atempo AVOptions:",
+  "   tempo             <double>     set tempo scale factor (from 0.5 to 100) (default 1)",
+  ""
+].join("\n");
+
 export function parseTempo(argument: string): number {
   let tempo = 1;
   const options = argument ? argument.split(":") : [];

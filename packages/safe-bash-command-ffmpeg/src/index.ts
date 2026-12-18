@@ -153,7 +153,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { convertAudioSampleFormat, resampleAudio } from "./audio-resample.js";
 import { resampleStreamselectInput } from "./audio-astreamselect-resample.js";
 import { resampleSoxr } from "./audio-soxr.js";
-import { parseTempo } from "./audio-tempo.js";
+import { parseTempo, tempoHelp } from "./audio-tempo.js";
 import { filterScheduledTempo } from "./audio-tempo-commands.js";
 import { datascopeFrame } from "./datascope.js";
 import { scaleFrame } from "./scale.js";
@@ -8927,6 +8927,8 @@ export function evalSyncFfmpeg(
       arg === "-protocols" ||
       arg === "-filters"
     ) {
+      if ((arg === "-h" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo")
+        return tempoHelp;
       return formatIntrospectionOutput(arg, astPlugins);
     }
   }
@@ -10180,7 +10182,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         return { exitCode: 1 };
       }
 
-      for (const arg of args) {
+      for (const [i, arg] of args.entries()) {
         if (
           arg === "-version" ||
           arg === "--version" ||
@@ -10198,7 +10200,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         ) {
           await writeBytes(
             context.stdout,
-            encodeUtf8(formatIntrospectionOutput(arg, astPlugins)),
+            encodeUtf8((arg === "-h" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo"
+              ? tempoHelp : formatIntrospectionOutput(arg, astPlugins)),
             context.signal
           );
           return { exitCode: 0 };

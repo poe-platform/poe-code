@@ -18,7 +18,7 @@ flowchart LR
 | `parseDotGraphs(source)`          | Iterate consecutive DOT graphs from a file or input stream                         |
 | `serializeDot(graph)`              | Write an editable DOT AST back to DOT                                              |
 | `layoutGraph(graph, options?)`     | Resolve graph semantics and calculate nodes, clusters, edge paths and bounds       |
-| `renderSvg(layout)`                | Render graph geometry and labels as SVG                                            |
+| `renderSvg(layout, maxOutputBytes?)`                | Render graph geometry and labels as SVG                                            |
 | `optimizeSvg(svg, { precision? })` | Apply SVGO 4 default optimizations to styles, IDs, colors, shapes and paths    |
 
 ## Get started
@@ -45,15 +45,22 @@ package supplies the graph engine for safe-bash Graphviz commands. Nodes default
 to unfilled ellipses with black outlines and 14-point Times text. Set DOT
 attributes or `layoutGraph` options to customize their appearance. Reopening a named
 subgraph retains its defaults, attributes and combined node membership; anonymous
-subgraphs keep independent scopes. Pass
+subgraphs keep independent scopes. Comma-separated node lists retain ports and
+shared attributes: `a,b -> c,d` creates all four edges. Semicolons separate
+statements. Pass
 `positions` in resolved node order to route edges around supplied point coordinates;
 compass and record ports, shape clipping, spline modes, parallel edges and labels
-use the same routing as the layered layout. Edge `headlabel` and `taillabel` sit
+use the same routing as the layered layout. Set `headclip=false` or `tailclip=false`
+to extend that end to the node or record-port center; explicit compass ports keep
+their selected attachment point. Edge `headlabel` and `taillabel` sit
 at the routed endpoints; `labeldistance` and `labelangle` control their placement,
 and `labelfontname`, `labelfontsize`, and `labelfontcolor` override the edge font.
 Endpoint labels expand the canvas to keep their text visible. Node and edge `xlabel` attributes add
 external labels after routing without replacing normal labels or changing node
-spacing. Their bounds extend the canvas; crowded labels may overlap.
+spacing. Their bounds extend the canvas; crowded labels may overlap. Set
+`decorate=true` on a labeled edge to underline its label and connect it to the
+edge. SVG output is checked before appending each fragment, with a default
+16 MiB byte limit.
 
 Compound edges (`compound=true` with `lhead`/`ltail`) stop at the named cluster
 frames. Numeric `ratio`, `ratio=fill`, and `ratio=expand` adjust layout spacing;

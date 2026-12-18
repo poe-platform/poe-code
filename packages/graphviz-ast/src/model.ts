@@ -90,9 +90,11 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
       else if (statement.kind === "subgraph") subgraph(statement);
       else {
         const endpoints = statement.endpoints
-          .map((endpoint) => ("kind" in endpoint ? subgraph(endpoint) : node(endpoint)))
+          .map((endpoint) => Array.isArray(endpoint)
+            ? endpoint.map(ref => node(ref))
+            : "kind" in endpoint ? subgraph(endpoint) : [node(endpoint)])
           .map<NodeRef[]>((endpoint) =>
-            "ids" in endpoint ? [...endpoint.ids].map((id) => ({ id })) : [endpoint]
+            "ids" in endpoint ? [...endpoint.ids].map((id) => ({ id })) : endpoint
           );
         for (let i = 1; i < endpoints.length; i++)
           for (const tail of endpoints[i - 1]!)

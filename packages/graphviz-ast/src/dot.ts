@@ -41,7 +41,7 @@ export interface NodeStatement {
 }
 export interface EdgeStatement {
   kind: "edge";
-  endpoints: (NodeRef | Subgraph)[];
+  endpoints: (NodeRef | NodeRef[] | Subgraph)[];
   attributes: Attributes;
 }
 export interface AttributeStatement {
@@ -267,6 +267,14 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
     }
     return result;
   };
+  const nodelist = (name: Token): NodeRef | NodeRef[] => {
+    const first = ref(name);
+    if (!accept(",")) return first;
+    const nodes = [first];
+    do nodes.push(ref(id()));
+    while (accept(","));
+    return nodes;
+  };
   let directed = false;
   function subgraph(): Subgraph {
     const result: Subgraph = { kind: "subgraph", statements: [] };
@@ -293,7 +301,7 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
         result.push({ kind: "attributes", target, attributes: attrs() });
         continue;
       }
-      let endpoint: NodeRef | Subgraph;
+      let endpoint: NodeRef | NodeRef[] | Subgraph;
       if (keyword("subgraph") || (peek().kind === "symbol" && peek().value === "{"))
         endpoint = subgraph();
       else {
@@ -304,7 +312,7 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
           result.push({ kind: "attributes", target: "graph", attributes: { ...attributes } });
           continue;
         }
-        endpoint = ref(name);
+        endpoint = nodelist(name);
       }
       const endpoints = [endpoint];
       while (peek().kind === "symbol" && (peek().value === "->" || peek().value === "--")) {
@@ -313,13 +321,17 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
         endpoints.push(
           keyword("subgraph") || (peek().kind === "symbol" && peek().value === "{")
             ? subgraph()
-            : ref(id())
+            : nodelist(id())
         );
       }
       if (endpoints.length > 1) {
         result.push({ kind: "edge", endpoints, attributes: attrs() });
       } else if ("kind" in endpoint) result.push(endpoint);
-      else result.push({ kind: "node", node: endpoint, attributes: attrs() });
+      else {
+        const attributes = attrs();
+        for (const node of Array.isArray(endpoint) ? endpoint : [endpoint])
+          result.push({ kind: "node", node, attributes: { ...attributes } });
+      }
       accept(";");
     }
     nesting--;
@@ -402,7 +414,11 @@ export function serializeDot(graph: DotGraph, maxOutputBytes = 16 * 1024 * 1024)
       } else if (statement.kind === "edge") {
         statement.endpoints.forEach((endpoint, i) => {
           if (i) write(graph.directed ? " -> " : " -- ");
-          if ("kind" in endpoint) sub(endpoint);
+          if (Array.isArray(endpoint)) endpoint.forEach((node, j) => {
+            if (j) write(", ");
+            reference(node);
+          });
+          else if ("kind" in endpoint) sub(endpoint);
           else reference(endpoint);
         });
         attributes(statement.attributes);

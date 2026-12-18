@@ -32,3 +32,21 @@ test("published xxd exposes information commands and lazy option spellings", asy
     await shell.dispose();
   }
 });
+
+test("published xxd validates the effective little-endian group width", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("ab"));
+  const shell = new Shell({ fs, cwd: "/" }).use(xxdCommands());
+  try {
+    const result = await shell.exec("xxd -e -c 2 -g 3 < input");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "00000000: 6261  ab\n");
+    assert.equal(result.stderr, "");
+    const invalid = await shell.exec("xxd -e -c 8 -g 3 < input");
+    assert.equal(invalid.exitCode, 1);
+    assert.equal(invalid.stdout, "");
+    assert.equal(invalid.stderr, "xxd: number of octets per group must be a power of 2 with -e\n");
+  } finally {
+    await shell.dispose();
+  }
+});

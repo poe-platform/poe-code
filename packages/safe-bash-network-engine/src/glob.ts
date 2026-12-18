@@ -1,3 +1,4 @@
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { byteLength } from "safe-bash-io-engine/byte-encoding";
 import { CurlError,type NetworkLimits } from "./types.js";
 
@@ -90,16 +91,59 @@ export function expandUrls(urls: readonly string[], globoff: boolean, limits: Ne
   return result;
 }
 
-export function globFilename(template: string, captures: readonly string[]): string {
+export async function globFilename(template: string, captures: readonly string[], maxBytes = Infinity, signal?: AbortSignal): Promise<string> {
+  signal?.throwIfAborted();
   let output = "";
+  let bytes = 0;
+  let work = 0;
+  const sizes = new Map<number, number>();
+  const admit = (size: number): void => {
+    if (size > maxBytes - bytes) throw new CurlError(2, "Output filename exceeds host buffer limit");
+  };
   for (let index = 0; index < template.length;) {
-    if (template[index] !== "#") { output += template[index++]; continue; }
-    let end = index + 1;
-    while (end < template.length && template[end]! >= "0" && template[end]! <= "9") end++;
-    const number = Number(template.slice(index + 1, end));
+    const start = index;
+    if (template[index] !== "#") {
+      while (index < template.length && template[index] !== "#") {
+        const point = template.codePointAt(index)!;
+        const size = point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+        admit(size);
+        bytes += size;
+        index += point > 0xffff ? 2 : 1;
+        if (++work === 4096) { work = 0; await yieldTurn(signal); }
+      }
+      output += template.slice(start, index);
+      continue;
+    }
+    let number = 0;
+    index++;
+    while (index < template.length && template[index]! >= "0" && template[index]! <= "9") {
+      number = number * 10 + template.charCodeAt(index++) - 48;
+      if (++work === 4096) { work = 0; await yieldTurn(signal); }
+    }
     const capture = captures[number - 1];
-    output += capture === undefined ? template.slice(index, end) : capture;
-    index = end;
+    if (capture === undefined) {
+      admit(index - start);
+      bytes += index - start;
+      output += template.slice(start, index);
+    } else {
+      let size = sizes.get(number);
+      if (size === undefined) {
+        size = 0;
+        // Count each referenced capture once, without encoding or copying it.
+        for (let offset = 0; offset < capture.length;) {
+          const point = capture.codePointAt(offset)!;
+          size += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+          admit(size);
+          offset += point > 0xffff ? 2 : 1;
+          if (++work === 4096) { work = 0; await yieldTurn(signal); }
+        }
+        sizes.set(number, size);
+      }
+      admit(size);
+      bytes += size;
+      output += capture;
+    }
+    if (++work === 4096) { work = 0; await yieldTurn(signal); }
   }
   return output;
 }

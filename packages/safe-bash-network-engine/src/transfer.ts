@@ -258,6 +258,14 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
               nextStart = performance.now() + args.rateIntervalMs;
             }
             context.signal.throwIfAborted();
+            const transferArgs = { ...item.args };
+            if (item.upload !== undefined) transferArgs.upload = item.upload;
+            if (item.destination) {
+              delete transferArgs.output;
+              transferArgs.remoteName = item.destination.remoteName;
+              if (item.destination.output !== undefined) transferArgs.output = item.destination.output;
+            }
+            if (transferArgs.output !== undefined) transferArgs.output = await globFilename(transferArgs.output, item.captures, limits.maxBufferBytes, signal);
             state.ready ??= (async () => {
               state.cookie.cookies ??= await readCookies(context, item.args, limits, signal);
               const { download, output } = item.args;
@@ -270,14 +278,6 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
               return true;
             })();
             if (!await state.ready) continue;
-            const transferArgs = { ...item.args };
-            if (item.upload !== undefined) transferArgs.upload = item.upload;
-            if (item.destination) {
-              delete transferArgs.output;
-              transferArgs.remoteName = item.destination.remoteName;
-              if (item.destination.output !== undefined) transferArgs.output = item.destination.output;
-            }
-            if (transferArgs.output !== undefined) transferArgs.output = globFilename(transferArgs.output, item.captures);
             const code = await transfer({ ...context, signal }, transferArgs, item.url, limits, transport, authorize, started, profile.status, state.header, state.cookie);
             recordStatus(code);
             if (code && args.failEarly) {

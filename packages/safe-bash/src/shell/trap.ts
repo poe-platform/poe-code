@@ -19,6 +19,7 @@ interface Action { readonly source: ShellValue; readonly active: boolean }
 
 const idlePortableTrapInstances = new WeakMap<ShellExtensionInstance, () => boolean>();
 const ignoredPortableTrapSignals = new WeakMap<ShellExtensionInstance, () => readonly number[]>();
+export const trapReturnStatuses = new WeakMap<object, number>();
 
 export function captureIgnoredTrapSignals(state: import("./extensions.js").ShellExtensionState | undefined): readonly number[] {
   const ignored = new Set<number>();
@@ -84,8 +85,16 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
       if (!action?.active || !shellValueByteLength(action.source) || running?.has(number)) return;
       running ??= new Set<number>();
       running.add(number);
+      const previousStatus = trapReturnStatuses.get(context.scope);
+      // DEBUG and RETURN handlers use the latest command status for bare return.
+      if (number === aliases.get("DEBUG") || number === aliases.get("RETURN")) trapReturnStatuses.delete(context.scope);
+      else trapReturnStatuses.set(context.scope, context.status);
       try { return await context.evaluate(action.source, { name: number === 0 ? "exit trap" : "trap" }); }
-      finally { running.delete(number); }
+      finally {
+        if (previousStatus === undefined) trapReturnStatuses.delete(context.scope);
+        else trapReturnStatuses.set(context.scope, previousStatus);
+        running.delete(number);
+      }
     };
     const created: ShellExtensionInstance = {
       options,

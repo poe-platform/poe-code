@@ -217,7 +217,7 @@ import { ArrayFailure } from "./arrays/ledger.js";
 import { controlNames, IndexedBinding } from "./arrays/bindings.js";
 import { requireArrays, type Restoration } from "./arrays/state.js";
 import { workerRuntimeContexts } from "../worker/runtime-context.js";
-import { captureIgnoredTrapSignals } from "./trap.js";
+import { captureIgnoredTrapSignals, trapReturnStatuses } from "./trap.js";
 import { bindFileOutputBudget } from "../contracts/filesystem-output.js";
 import { OwnedText } from "./arrays/bindings.js";
 import { tryCompileEreSync } from "../commands/regex-execution/ere/syntax.js";
@@ -3840,7 +3840,7 @@ const syncExtraRuntimeMethods = {
           rawState.lastArgument = "return";
           state.lastArgument = "return";
           if (originalIO.assignmentDiagnosticContext) originalIO.assignmentDiagnosticContext.name = undefined;
-          throw completedExit(state.status, "return", 1, state.status);
+          throw completedExit(state.extensions ? trapReturnStatuses.get(state.extensions) ?? state.status : state.status, "return", 1, state.status);
         }
         if ( (w0Plain === "break" || w0Plain === "continue") && state.loopDepth > 0 && !hasShellFunction(state, w0Plain) && !state.extensions?.builtins.has(w0Plain) && !state.externalInvocation) {
           state.substitutionStatus = 0;

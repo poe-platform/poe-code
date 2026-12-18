@@ -14,7 +14,7 @@ import { latin1Bytes, latin1Text } from "../byte-encoding.js";
 import type { InternalErrorHandler } from "../contracts/command.js";
 import { PublicDiagnostic, publicDiagnosticMessage } from "../diagnostics.js";
 import { workerRuntimeContexts, shellDescriptorAdmissions } from "../worker/runtime-context.js";
-import { captureIgnoredTrapSignals } from "./trap.js";
+import { captureIgnoredTrapSignals, trapReturnStatuses } from "./trap.js";
 import { writeDiagnostic } from "../escaping.js";
 import { cancelTurn, hasYieldCheckpoint, inheritYieldCheckpoint, monotonicNow, registerInternalYieldCheckpoint, runInternalYieldCheckpoint, runYieldCheckpoint, scheduleTurn, yieldTurn, type TurnHandle } from "../contracts/yield.js";
 import {
@@ -10694,7 +10694,10 @@ export class Runtime {
       } else if (args.length - offset > 1) { await writeDiagnostic(stderr, `${command}: too many arguments\n`); throw completedExit(1); }
       if (command === "return" && state.functionDepth === 0 && !state.sourceDepth) { await writeDiagnostic(stderr, "return: can only `return' from a function or sourced script\n"); return 2; }
       if (value === undefined || value === "overflow") throw completedExit(2, command);
-      const status = operand === undefined ? (command === "exit" && state.extensions?.exiting ? state.extensions.exitStatus ?? state.status : state.status) : Number((value % 256n + 256n) % 256n);
+      const implicitStatus = command === "return" && state.extensions
+        ? trapReturnStatuses.get(state.extensions) ?? state.status
+        : command === "exit" && state.extensions?.exiting ? state.extensions.exitStatus ?? state.status : state.status;
+      const status = operand === undefined ? implicitStatus : Number((value % 256n + 256n) % 256n);
       throw completedExit(status, command, 1, state.status);
     }
     if (command === "break" || command === "continue") {

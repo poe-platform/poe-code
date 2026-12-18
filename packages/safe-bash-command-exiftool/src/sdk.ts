@@ -14,7 +14,7 @@ export interface ExiftoolInvocationOptions {
   readonly excludedTags?: readonly string[];
   /** Append # to a tag name to write its numeric value without print conversion. */
   readonly assignments?: readonly TagAssignment[];
-  readonly format?: "text" | "json" | "csv" | "binary" | "xml" | "tabular" | "args" | "html";
+  readonly format?: "text" | "json" | "csv" | "binary" | "xml" | "tab" | "tabular" | "args" | "html";
   /** CSV separator; accepts the same backslash escapes as -csvDelim. */
   readonly csvDelimiter?: string;
   /** Zero-based list item; negative indices count from the end. */
@@ -76,7 +76,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   };
   if (options.filenameCharset !== undefined) { append("-charset"); append("filename=", options.filenameCharset); }
   if (options.format !== undefined && options.format !== "text") {
-    const flag = { html: "-h", args: "-args", json: "-j", csv: "-csv", binary: "-b", xml: "-X", tabular: "-T" }[options.format];
+    const flag = { html: "-h", args: "-args", json: "-j", csv: "-csv", binary: "-b", xml: "-X", tab: "-t", tabular: "-T" }[options.format];
     if (!flag) throw new TypeError("Unsupported ExifTool output format");
     append(flag);
   }

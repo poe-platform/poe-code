@@ -377,7 +377,7 @@ Limits:
           read++;
           const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources, invocation.listItem);
           const chosen = printConverted(rawChosen, invocation, resources);
-          if (invocation.html || invocation.argFormat || invocation.xml || invocation.tabular || invocation.template !== undefined) {
+          if (invocation.html || invocation.argFormat || invocation.xml || invocation.tab || invocation.tabular || invocation.template !== undefined) {
             const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources, invocation.listItem), invocation, resources) : chosen;
             const rendered = renderPresentation(file, values, invocation, resources);
             if (invocation.xml) xml.push(rendered);
@@ -579,7 +579,7 @@ export function evalSyncExiftool(
       const tags = [...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata];
       const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources, invocation.listItem);
       const chosen = printConverted(rawChosen, invocation, resources);
-      if (invocation.html || invocation.argFormat || invocation.xml || invocation.tabular || invocation.template !== undefined) {
+      if (invocation.html || invocation.argFormat || invocation.xml || invocation.tab || invocation.tabular || invocation.template !== undefined) {
         const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources, invocation.listItem), invocation, resources) : chosen;
         const rendered = renderPresentation(file, values, invocation, resources);
         if (invocation.xml) xml.push(rendered);

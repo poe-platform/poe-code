@@ -8,6 +8,36 @@ import { exiftoolRegistry, stringMetadataTags } from "./registry.js";
 export const xmlHeader = "<?xml version='1.0' encoding='UTF-8'?>\n<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>\n";
 
 export function renderPresentation(file: string, tags: readonly MetadataTag[], invocation: Invocation, resources: Resources): string {
+  if (invocation.tab && !invocation.tabular) {
+    resources.admit("work", tags.length + invocation.tags.length);
+    const extent = tags.reduce((sum, tag) => sum + tag.name.length * 2 + tag.group.length + tag.value.length + 64, 0)
+      + invocation.tags.reduce((sum, name) => sum + name.length * 2 + 64, 0);
+    // Reserve descriptions, scalar scans, rows, their join and UTF-8 encoding
+    // before allocation. Explicit escapes additionally reserve their expansion.
+    resources.admit("work", extent * 16 + invocation.tags.length * tags.length);
+    resources.admit("decoded", extent * 2);
+    resources.admit("retained", extent * 32);
+    resources.admit("output", extent * 3);
+    const valuesOnly = invocation.style === "compact" || invocation.style === "values";
+    const rows: string[] = [];
+    const row = (name: string, value: string, group?: string, id?: number): void => {
+      const text = invocation.escapeC ? escapeValue(value, "c", resources) : printable(value, { ...resources.limits, signal: resources.signal });
+      if (valuesOnly) { rows.push(text); return; }
+      const label = invocation.style === "description" ? tagDescription(name, resources, group) : name;
+      rows.push((invocation.groupFamily === 1 ? (group ?? "Unknown") + "\t" : "")
+        + (invocation.tagIds === undefined ? "" : (id === undefined ? "-" : invocation.tagIds === "hex" ? "0x" + id.toString(16).padStart(4, "0") : String(id)) + "\t")
+        + label + "\t" + text);
+    };
+    if (invocation.missing && invocation.tags.length) {
+      for (const name of invocation.tags) {
+        if (invocation.excludedTags.has(name.toLowerCase())) continue;
+        let present = false;
+        for (const tag of tags) if (tag.name === name) { row(tag.name, tag.value, tag.group, tag.id); present = true; }
+        if (!present) row(name, "-");
+      }
+    } else for (const tag of tags) row(tag.name, tag.value, tag.group, tag.id);
+    return rows.length ? rows.join(valuesOnly ? "\t" : "\n") + "\n" : "";
+  }
   if (invocation.html) {
     resources.admit("work", tags.length + invocation.tags.length);
     const extent = tags.reduce((sum, tag) => sum + tag.name.length * 2 + tag.group.length + tag.value.length + 64, 0)

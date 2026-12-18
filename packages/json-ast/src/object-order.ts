@@ -5,7 +5,8 @@ import {readJsonNumber} from "./json-number.js";
 /** JSON.parse-compatible object enumeration over a completed tree. Duplicate
  * names use the final value at the first name's insertion position; canonical
  * array indexes precede other names in numeric order. The source tape is never
- * changed. Indexes, collision chains and insertion order use caller storage. */
+ * changed. Indexes, collision chains and insertion order use caller storage.
+ * Each dictionary is indexed on first use, so unrelated subtrees stay unread. */
 export async function indexJsonObjects(tree: BackedJson, scratch: PagedStorage, cooperate: (units?: number) => Promise<void>) {
   const first = new IntegerTable(scratch), next = new IntegerTable(scratch);
   const pointer = async (position: number): Promise<number> => {
@@ -23,8 +24,9 @@ export async function indexJsonObjects(tree: BackedJson, scratch: PagedStorage, 
     const value = Number(text);
     return Number.isInteger(value) && value >= 0 && value < 0xffffffff && String(value) === text ? value : undefined;
   };
-  const end = (await tree.describe(tree.rootPosition)).end;
-  for (let position = tree.rootPosition; position < end;) {
+  await cooperate();
+  const index = async (position: number): Promise<void> => {
+    if (await first.get(BigInt(position)) !== undefined) return;
     await cooperate();
     const header = await tree.describe(position);
     if (header.kind === "object") {
@@ -56,12 +58,12 @@ export async function indexJsonObjects(tree: BackedJson, scratch: PagedStorage, 
         }
         key = (await tree.describe((await tree.describe(key)).end)).end;
       }
-      let previous = 0;
+      let previous = 0, firstKey = 0;
       const link = async (record: number) => {
         await cooperate();
         const key = await pointer(record);
         if (previous) await next.set(BigInt(previous), BigInt(key));
-        else await first.set(BigInt(position), BigInt(key));
+        else firstKey = key;
         previous = (await tree.describe(key)).end;
       };
       for await (const [, record] of numeric.entries()) await link(Number(record));
@@ -70,12 +72,12 @@ export async function indexJsonObjects(tree: BackedJson, scratch: PagedStorage, 
         if (await numericIndex(await pointer(record)) === undefined) await link(record);
       }
       if (previous) await next.set(BigInt(previous), 0n);
-      else await first.set(BigInt(position), 0n);
+      await first.set(BigInt(position), BigInt(firstKey));
     }
-    position = header.kind === "object" || header.kind === "array" ? position + 32 : header.end;
-  }
+  };
   const entries = async function* (position: number): AsyncGenerator<{key: number; value: number}> {
     if ((await tree.describe(position)).kind !== "object") throw new Error("Object required");
+    await index(position);
     for (let key = Number(await first.get(BigInt(position)) ?? 0n); key;) {
       await cooperate();
       const value = (await tree.describe(key)).end;
@@ -89,8 +91,8 @@ export async function indexJsonObjects(tree: BackedJson, scratch: PagedStorage, 
       for await (const entry of entries(position)) if (await tree.smallText(entry.key, name.length) === name) return entry.value;
       return undefined;
     },
-    async first(position: number): Promise<number> {return Number(await first.get(BigInt(position)) ?? 0n);},
-    async next(position: number, _parent: number): Promise<number> {return Number(await next.get(BigInt(position)) ?? 0n);},
+    async first(position: number): Promise<number> {await index(position); return Number(await first.get(BigInt(position)) ?? 0n);},
+    async next(position: number, parent: number): Promise<number> {await index(parent); return Number(await next.get(BigInt(position)) ?? 0n);},
     async literal(position: number): Promise<string> {
       const token = await tree.smallText(position, 5);
       if (token === "null" || token === "true" || token === "false") return token;

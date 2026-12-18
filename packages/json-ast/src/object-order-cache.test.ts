@@ -31,9 +31,10 @@ it.each([2, 7])("inherits a changed shared table default of %i entries while spi
   try {
     await parseBackedJson((async function* () {yield input;})(), tree, scratch, cooperate, (_at, message) => {throw new Error(message);}, undefined, true);
     const order = await indexJsonObjects(tree, scratch, cooperate);
-    // Two persistent tables plus two temporary tables for each object.
-    expect(defaults.capacities).toEqual(Array(2 + 2 * 25).fill(entries));
+    expect(defaults.capacities).toEqual([entries, entries]);
     const chunks = []; for await (const bytes of tree.chunks(tree.rootPosition, order)) chunks.push(bytes);
+    // Two persistent tables plus two temporary tables for each visited object.
+    expect(defaults.capacities).toEqual(Array(2 + 2 * 25).fill(entries));
     expect(Buffer.concat(chunks).toString()).toBe(JSON.stringify(JSON.parse(input)));
     expect(opened).toHaveBeenCalled();
   } finally {await storage.close(); await scratch.close();}
@@ -57,10 +58,11 @@ it("releases spilled backing after cancellation during indexing", async () => {
   try {
     await parseBackedJson((async function* () {yield input;})(), tree, scratch, cooperate, (_at, message) => {throw new Error(message);}, undefined, true);
     expect(opened).not.toHaveBeenCalled();
-    await expect(indexJsonObjects(tree, scratch, async () => {
+    const order = await indexJsonObjects(tree, scratch, async () => {
       if (opened.mock.calls.length) controller.abort(reason);
       await cooperate();
-    })).rejects.toBe(reason);
+    });
+    await expect(order.first(tree.rootPosition)).rejects.toBe(reason);
     expect(opened).toHaveBeenCalled();
   } finally {await storage.close(); await scratch.close();}
   expect(released).toHaveBeenCalledTimes(opened.mock.calls.length);

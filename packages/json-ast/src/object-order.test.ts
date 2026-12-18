@@ -1,4 +1,4 @@
-import {expect, it} from "vitest";
+import {expect, it, vi} from "vitest";
 import {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-platform/safe-fs/core";
 import {PagedStorage} from "@poe-platform/safe-fs/storage";
 import {BackedJson, parseBackedJson} from "./index.js";
@@ -55,7 +55,8 @@ it("keeps empty containers and primitive roots intact", async () => {
 it("cooperates during indexing and propagates cancellation without owning storage", async () => {
   await fixture('{"a":1,"b":2}', async (tree, scratch) => {
     const reason = new Error("cancel index"); let calls = 0;
-    await expect(indexJsonObjects(tree, scratch, async () => {if (++calls === 4) throw reason;})).rejects.toBe(reason);
+    const order = await indexJsonObjects(tree, scratch, async () => {if (++calls === 4) throw reason;});
+    await expect(order.first(tree.rootPosition)).rejects.toBe(reason);
     expect(await tree.smallText((await tree.property(tree.rootPosition, "a"))!, 10)).toBe("1");
   });
 });
@@ -67,7 +68,8 @@ it("propagates caller backing failure and can rebuild from the unchanged tape", 
       if (property === "write") return async (at: number, bytes: Uint8Array) => {if (++writes === 4) throw reason; await target.write(at, bytes);};
       const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
     }});
-    await expect(indexJsonObjects(tree, broken, cooperate)).rejects.toBe(reason);
+    const brokenOrder = await indexJsonObjects(tree, broken, cooperate);
+    await expect(brokenOrder.first(tree.rootPosition)).rejects.toBe(reason);
     const order = await indexJsonObjects(tree, scratch, cooperate);
     expect(await tree.smallText((await order.property(tree.rootPosition, "a"))!, 10)).toBe("3");
   });
@@ -82,5 +84,17 @@ it("checks cancellation while reading the completed index", async () => {
     stopped = true;
     await expect(reader.next()).rejects.toBe(reason);
     await expect(order.property(tree.rootPosition, "b")).rejects.toBe(reason);
+  });
+});
+
+it("indexes only object dictionaries that are actually inspected", async () => {
+  await fixture('{"ignored":{"unused":1},"selected":{"value":42}}', async (tree, scratch, cooperate) => {
+    const ignored = (await tree.property(tree.rootPosition, "ignored"))!;
+    const key = ignored + 32, read = vi.spyOn(tree, "scalarChunks");
+    const order = await indexJsonObjects(tree, scratch, cooperate);
+    const selected = (await order.property(tree.rootPosition, "selected"))!;
+    const value = (await order.property(selected, "value"))!;
+    expect(await tree.smallText(value, 2)).toBe("42");
+    expect(read.mock.calls.some(([position]) => position === key)).toBe(false);
   });
 });

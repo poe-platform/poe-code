@@ -2471,7 +2471,7 @@ export function isDefaultShellSyntax(syntax: NonNullable<State["extensions"]>["s
   return ( !syntax.listTerminators?.length && !syntax.specialParameters?.length && !syntax.arrayKeys && !syntax.indexedDeclarations?.length && !syntax.indexedElementOperators);
 }
 export function getOrParseSingleEvalUnit(source: string, unitLocale: boolean, parseBudget: ParseBudget, extglob = false): CachedSingleEvalUnit | undefined {
-  const key = (extglob ? "1:" : "0:") + (unitLocale ? "1:" : "0:") + source;
+  const key = (extglob ? "1:" : "0:") + (unitLocale ? "1:" : "0:") + parseBudget.maxSyntaxDepth + ":" + source;
   const existing = evalSingleUnitCache.get(key);
   if (existing !== undefined) {
     parseBudget.admit(existing.unitsCharged);

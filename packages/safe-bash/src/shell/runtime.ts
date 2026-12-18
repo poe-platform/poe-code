@@ -38,6 +38,7 @@ import { resolveCommandLimits } from "../commands/limits.js";
 import { forkExtensions } from "./extensions.js";
 import type { PreparedShellChild, ShellBindingReference, ShellBindingResult, ShellChildPreparation, ShellExecutionCheckpoint, ShellExtensionBindings, ShellExtensionContext, ShellExtensionEvent, ShellExtensionInput, ShellExtensionSession, ShellExtensionState, ShellIndexedWriter } from "./extensions.js";
 import { prepareBytesInput, prepareFileInput, ShellInput } from "./input.js";
+import { DescriptorTable } from "./descriptor-table.js";
 import { observeDescriptor, ownPipeDescriptor, PipeDescriptorFrame, pipeObservation, type PipeDescriptorReference } from "./descriptors.js";
 import { SourceLineIndex } from "./source-line-index.js";
 import { scopeFuseFileSystem, resolveFusePath, statFusePath, realpathFusePath, accessFusePath, mkdirFusePath, type FsOptions, type ResolvedFusePath, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
@@ -1032,7 +1033,7 @@ export interface State extends DynamicVariableState {
   locals: Map<string, SavedVariable>[];
   localSetOptions?: ReadonlyMap<string, boolean> | undefined;
   getopts?: GetoptsBinding | undefined;
-  directoryStack?: { readonly entries: readonly string[]; readonly bytes: number } | undefined;
+  directoryStack?: { readonly entries: string[]; readonly bytes: number } | undefined;
   directoryStackCwdPublication?: symbol;
   dirstackDisabled?: boolean;
   cdable_vars?: boolean;
@@ -1106,9 +1107,7 @@ interface SavedExecDescriptor {
   release: (() => Promise<void>) | undefined;
 }
 interface ExecDescriptorFrame {
-  version: number;
-  descriptors: Map<number, Descriptor>;
-  revisions: Map<number, number>;
+  descriptors: DescriptorTable;
   releases: Map<number, () => Promise<void>>;
 }
 const execDescriptorFrames = new WeakMap<State, ExecDescriptorFrame>();
@@ -2620,11 +2619,11 @@ export class Runtime {
   [key: string]: any;
   persistentIO(state: State, io: IO): IO {
     const frame = execDescriptorFrames.get(stateMonitor(state)?.raw ?? state);
-    if (!frame || io.execFrame === frame && io.execVersion === frame.version) return io;
-    const changed = new Map([...frame.descriptors].filter(([number]) => io.execFrame !== frame || (frame.revisions.get(number) ?? 0) > (io.execVersion ?? 0)));
-    const descriptors = new Map(io.descriptors ?? [[0, { input: io.stdin }], [1, { output: io.stdout }], [2, { output: io.stderr }]]);
+    if (!frame || io.execFrame === frame && io.execVersion === frame.descriptors.version) return io;
+    const changed = new Map(frame.descriptors.updatedSince(io.execFrame === frame ? io.execVersion ?? 0 : 0));
+    const descriptors = new DescriptorTable(io.descriptors ?? new Map([[0, { input: io.stdin }], [1, { output: io.stdout }], [2, { output: io.stderr }]]));
     for (const [number, descriptor] of changed) descriptors.set(number, descriptor);
-    return { ...io, descriptors, execFrame: frame, execVersion: frame.version,
+    return { ...io, descriptors, execFrame: frame, execVersion: frame.descriptors.version,
       ...(changed.has(0) ? { stdin: descriptors.get(0)?.closed ? closedSource : descriptors.get(0)?.input ?? closedSource, stdinIsDefault: false } : {}),
       ...(changed.has(1) ? { stdout: descriptors.get(1)?.closed ? closedSink : descriptors.get(1)?.output ?? closedSink } : {}),
       ...(changed.has(2) ? { stderr: descriptors.get(2)?.closed ? closedSink : descriptors.get(2)?.output ?? closedSink } : {}) };
@@ -3709,12 +3708,15 @@ export class Runtime {
           const addedBytes = await work.scan(path, "path");
           const bytes = tail.bytes - removedBytes + addedBytes;
           if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > this.budget.limits.maxDirectoryStackBytes) work.fail("directory stack byte limit exceeded");
-          await work.charge(tail.entries.length);
+          await work.charge(1);
           await work.flushWork();
           this.assertArrayWritable(state, name, origin);
-          const entries = [...tail.entries];
-          entries[index - 1] = path;
+          // Restore and clone boundaries copy the entries, so this state owns them.
+          const entries = stateMonitor(state)!.raw.directoryStack!.entries;
+          // Publish first: a rejected state mutation must leave the slot intact.
+          // The new record also invalidates the cached DIRSTACK binding.
           state.directoryStack = { entries, bytes };
+          entries[index - 1] = path;
           if (declaration) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
         } finally { await work.flushWork(); }
         return;
@@ -5366,8 +5368,8 @@ export class Runtime {
     return false;
   }
   async command(command: Command, state: State, io: IO, fileShortcut = false, publicationNegate = false): Promise<number> {
-    io.descriptors ??= new Map<number, Descriptor>([
-      [0, { input: io.stdin, ...(io.stdinIsDefault === undefined ? {} : { stdinIsDefault: io.stdinIsDefault }) }], [1, { output: io.stdout }], [2, { output: io.stderr }], ]);
+    if (!(io.descriptors instanceof DescriptorTable)) io.descriptors = new DescriptorTable(io.descriptors ?? new Map<number, Descriptor>([
+      [0, { input: io.stdin, ...(io.stdinIsDefault === undefined ? {} : { stdinIsDefault: io.stdinIsDefault }) }], [1, { output: io.stdout }], [2, { output: io.stderr }], ]));
     io[invocationScope].assertOpen();
     if (command.kind === "subshell" && state.extensions && !state.extensions.eventDepth) {
       publishCommandSpelling(state, commandText(command, ""));
@@ -5537,12 +5539,11 @@ export class Runtime {
         const frame = execDescriptorFrames.get(execState);
         const retirements: { descriptor: Descriptor; result: Promise<void> }[] = [];
         for (const [number, saved] of savedExecDescriptors) {
-          if (frame && !snapshotHolder.persistentRedirects && frame.revisions.get(number) !== saved.revision) {
+          if (frame && !snapshotHolder.persistentRedirects && frame.descriptors.revision(number) !== saved.revision) {
             const release = frame.releases.get(number);
             const descriptor = frame.descriptors.get(number)!;
             if (saved.release) frame.releases.set(number, saved.release); else frame.releases.delete(number);
             frame.descriptors.set(number, saved.descriptor);
-            frame.revisions.set(number, ++frame.version);
             if (release) retirements.push({ descriptor, result: release() });
           } else if (saved.release) retirements.push({ descriptor: saved.descriptor, result: saved.release() });
         }
@@ -6165,7 +6166,7 @@ export class Runtime {
     const raw = stateMonitor(state)?.raw ?? state;
     let frame = execDescriptorFrames.get(raw);
     if (!frame) {
-      frame = { version: 0, descriptors: new Map(), revisions: new Map(), releases: new Map() };
+      frame = { descriptors: new DescriptorTable(), releases: new Map() };
       execDescriptorFrames.set(raw, frame);
       this.budget.executionCleanup.register(() => closeExecDescriptors(raw));
     }
@@ -6179,7 +6180,6 @@ export class Runtime {
     const previousDescriptor = frame.descriptors.get(number);
     if (release) frame.releases.set(number, release); else frame.releases.delete(number);
     frame.descriptors.set(number, descriptor);
-    frame.revisions.set(number, ++frame.version);
     try { await previousRelease?.(); }
     catch (reason) {
       // This command owns the retirement failure; cleanup must not replay it.
@@ -6204,8 +6204,10 @@ export class Runtime {
     const inputDescriptor = io.descriptors.get(0);
     const outputDescriptor = io.descriptors.get(1);
     const errorDescriptor = io.descriptors.get(2);
-    const descriptors = new Map<number, Descriptor>([
-      ...io.descriptors ?? [], [0, inputDescriptor?.input === io.stdin ? inputDescriptor : { input: io.stdin, ...(io.stdinIsDefault === undefined ? {} : { stdinIsDefault: io.stdinIsDefault }) }], [1, outputDescriptor?.output === io.stdout ? outputDescriptor : { output: io.stdout }], [2, errorDescriptor?.output === io.stderr ? errorDescriptor : { output: io.stderr }], ]);
+    const descriptors = new DescriptorTable(io.descriptors);
+    if (inputDescriptor?.input !== io.stdin) descriptors.set(0, { input: io.stdin, ...(io.stdinIsDefault === undefined ? {} : { stdinIsDefault: io.stdinIsDefault }) });
+    if (outputDescriptor?.output !== io.stdout) descriptors.set(1, { output: io.stdout });
+    if (errorDescriptor?.output !== io.stderr) descriptors.set(2, { output: io.stderr });
     const replaced = new Set<number>();
     const references = new PipeDescriptorFrame(io[invocationScope]);
     inputs.add(references);
@@ -6216,7 +6218,7 @@ export class Runtime {
         // Capture after earlier redirects, including persistent named allocations.
         const descriptor = descriptors.get(number) ?? { closed: true };
         const frame = execDescriptorFrames.get(stateMonitor(descriptorState)?.raw ?? descriptorState);
-        io.savedExecDescriptors.set(number, { descriptor, revision: frame?.revisions.get(number), release: descriptor.lifetime?.acquire() });
+        io.savedExecDescriptors.set(number, { descriptor, revision: frame?.descriptors.revision(number), release: descriptor.lifetime?.acquire() });
       }
       if (variable && next) {
         if (number > 255) throw new PublicDiagnostic("Too many open file descriptors");
@@ -6224,7 +6226,7 @@ export class Runtime {
         await this.persistDescriptor(descriptorState, number, next);
         // This redirect already applied the revision; later temporary overrides win.
         const frame = execDescriptorFrames.get(stateMonitor(descriptorState)?.raw ?? descriptorState)!;
-        io = { ...io, execFrame: frame, execVersion: frame.version };
+        io = { ...io, execFrame: frame, execVersion: frame.descriptors.version };
         if (state.varredir_close) inputs.add({ close: async () => {
           if (!persistNamed || !redirectsComplete) await this.persistDescriptor(descriptorState, number);
         } });

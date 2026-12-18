@@ -12220,7 +12220,20 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             useStreamIdsAsTrackIds = value === "1";
           } else if (arg === "-map") {
             const m = args[++i];
-            if (m) maps.push(m);
+            if (m) {
+              const clean = m.endsWith("?") ? m.slice(0, -1) : m;
+              if (!clean.startsWith("[")) {
+                const specifier = clean.slice(clean.indexOf(":") + 1);
+                const parts = specifier.split(":");
+                let ordinal = parts[0] === "p" ? 2 : 0;
+                if (["v", "V", "a", "s", "d", "t"].includes(parts[ordinal]!)) ordinal++;
+                if (parts.length > ordinal + 1 && Number.isInteger(Number(parts[ordinal]))) {
+                  await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid stream specifier: ${specifier}\n`), context.signal);
+                  return { exitCode: 234 };
+                }
+              }
+              maps.push(m);
+            }
           } else if (arg === "-vf" || arg === "-filter:v") {
             const f = args[++i];
             if (f) vfFilters.push(f);

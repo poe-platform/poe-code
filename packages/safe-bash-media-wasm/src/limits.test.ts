@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mediaWasmLimits } from '../dist/index.js';
+import { mediaWasmLimits } from '../dist/options.js';
 
 test('memory admission uses whole Wasm pages within the compiled memory range', () => {
   assert.equal(mediaWasmLimits({ memoryBytes: 32 * 1024 * 1024 }).memoryBytes, 32 * 1024 * 1024);

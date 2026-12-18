@@ -8,34 +8,13 @@ import { writeBytes } from 'safe-bash-contracts/io';
 import { workerSource } from './worker-source.js';
 
 export { commandRuntimeIdentity };
-
-export interface MediaWasmLimits {
-  readonly memoryBytes: number;
-  readonly maxInputBytes: number;
-  readonly maxOutputBytes: number;
-  readonly maxFileBytes: number;
-  readonly maxOpenFiles: number;
-  readonly maxOperations: number;
-  readonly timeoutMs: number;
-}
+import type { MediaWasmLimits } from './options.js';
+export { mediaWasmLimits, type MediaWasmLimits } from './options.js';
 
 export interface MediaWasmRuntime {
   readonly source: string;
   readonly module: WebAssembly.Module;
   readonly threaded: boolean;
-}
-
-export function mediaWasmLimits(values: Partial<MediaWasmLimits> = {}): MediaWasmLimits {
-  const limits = { memoryBytes: 256 * 1024 * 1024, maxInputBytes: 512 * 1024 * 1024,
-    maxOutputBytes: 512 * 1024 * 1024, maxFileBytes: 512 * 1024 * 1024,
-    maxOpenFiles: 64, maxOperations: 1000000, timeoutMs: 300000, ...values };
-  for (const [name, value] of Object.entries(limits)) {
-    if (!Number.isSafeInteger(value) || value < 1) throw new RangeError(`Invalid media limit: ${name}`);
-  }
-  if (limits.memoryBytes < 32 * 1024 * 1024 || limits.memoryBytes > 256 * 1024 * 1024 || limits.memoryBytes % 65536) {
-    throw new RangeError('Media memoryBytes must be a multiple of 65536 between 32 and 256 MiB');
-  }
-  return limits;
 }
 
 export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRuntime,

@@ -1,9 +1,9 @@
 import { statFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
-import { concatShellValues, getEnvironmentValue, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueFromBytes } from "safe-bash-contracts/value";
+import { getEnvironmentValue, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueFromBytes } from "safe-bash-contracts/value";
 import type { CommandDefinition, CommandHandler } from "safe-bash-contracts";
 import { FsError, getCommandArguments } from "safe-bash-contracts";
 import { quoteShellOperand, writeDiagnostic } from "safe-bash-contracts/escaping";
-import { define, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
+import { define, encoder, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
 import { EnvProcessSignals, EnvSignalError, EnvSplitError, parseEnvOptions, quoteEnvArgument, type EnvSplitLimits } from "safe-bash-io-engine/commands/env-split";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import type { VirtualShellPlugin } from "safe-bash-contracts";
@@ -111,7 +111,24 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
           return { exitCode: error.code === "ENOENT" ? 127 : 126 };
         }
       }
-      for (const name of names) await output(context, shellValueBytes(concatShellValues([`${name}=`, getEnvironmentValue(env, name)!, parsed.flags.has("0") ? "\0" : "\n"])));
+      for (const name of names) {
+        context.signal.throwIfAborted();
+        context.checkBudget?.();
+        const content = getEnvironmentValue(env, name)!;
+        const nameBytes = shellValueByteLength(name);
+        const valueBytes = shellValueByteLength(content);
+        const length = nameBytes + valueBytes + 2;
+        const release = context.memoryBudget?.reserve(length + valueBytes);
+        try {
+          context.signal.throwIfAborted();
+          const bytes = new Uint8Array(length);
+          encoder.encodeInto(name, bytes);
+          bytes[nameBytes] = 61;
+          bytes.set(shellValueBytes(content), nameBytes + 1);
+          bytes[length - 1] = parsed.flags.has("0") ? 0 : 10;
+          await output(context, bytes);
+        } finally { release?.(); }
+      }
       return { exitCode: 0 };
     });
  return definition;

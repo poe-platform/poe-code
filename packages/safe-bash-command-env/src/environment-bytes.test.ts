@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
+import { createCommandArguments, FsError, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes } from "safe-bash-contracts/value";
 import { createEnvCommand } from "./index.js";
 
@@ -100,3 +100,107 @@ test("env rejects NUL in raw assignments and enforces the raw argument byte limi
  assert.equal((await createEnvCommand({ limits: { maxArgumentBytes: 3 } }).execute(context)).exitCode, 0);
  assert.deepEqual(output, { stdout: [88, 61, 0xff, 10], stderr: "" });
 });
+
+const inheritedCases = [
+ ["RAW", Uint8Array.of(0xff)],
+ ["UTF8", new TextEncoder().encode("café")],
+ ["EMPTY", new Uint8Array()],
+ ["REPLACEMENT", "�"],
+] as const;
+
+for (const args of [[], ["-0"], ["child"]]) {
+ test(`env retains distinct inherited values without assignments: ${JSON.stringify(args)}`, async () => {
+  const parent = {};
+  for (const [name, value] of inheritedCases) setEnvironmentValue(parent, name,
+   typeof value === "string" ? value : shellValueFromBytes(value));
+  const originals = inheritedCases.map(([name]) => getEnvironmentValue(parent, name));
+  const { context, output } = invocation(args, parent);
+  let calls = 0;
+  const result = await createEnvCommand().execute({ ...context, invoke: async (name, childArgs, options) => {
+   calls++;
+   assert.equal(name, "child");
+   assert.deepEqual(childArgs, []);
+   assert.equal(options!.replaceEnv, true);
+   assert.notEqual(options!.env, parent);
+   for (const [index, [key]] of inheritedCases.entries()) {
+    assert.equal(getEnvironmentValue(options!.env!, key), originals[index]);
+   }
+   return { exitCode: 0 };
+  } });
+  assert.equal(result.exitCode, 0);
+  assert.equal(calls, args[0] === "child" ? 1 : 0);
+  assert.deepEqual(output, { stdout: calls ? [] : inheritedCases.flatMap(([name, value]) => [
+   ...new TextEncoder().encode(`${name}=`),
+   ...(typeof value === "string" ? new TextEncoder().encode(value) : value), args[0] === "-0" ? 0 : 10,
+  ]), stderr: "" });
+  for (const [index, [name]] of inheritedCases.entries()) assert.equal(getEnvironmentValue(parent, name), originals[index]);
+ });
+}
+
+for (const args of [["-u", "RAW"], ["-i"], ["RAW=�"]]) {
+ test(`env removes inherited byte identity only in the child: ${JSON.stringify(args)}`, async () => {
+  const parent = {};
+  const raw = shellValueFromBytes(Uint8Array.of(0xff));
+  setEnvironmentValue(parent, "RAW", raw);
+  const { context, output } = invocation([...args, "child"], parent);
+  let calls = 0;
+  assert.equal((await createEnvCommand().execute({ ...context, invoke: async (_name, _args, options) => {
+   calls++;
+   assert.equal(getEnvironmentValue(options!.env!, "RAW"), args[0] === "RAW=�" ? "�" : undefined);
+   return { exitCode: 0 };
+  } })).exitCode, 0);
+  assert.equal(calls, 1);
+  assert.equal(getEnvironmentValue(parent, "RAW"), raw);
+  assert.deepEqual([...shellValueBytes(raw)], [0xff]);
+  assert.deepEqual(output, { stdout: [], stderr: "" });
+ });
+}
+
+test("env admits inherited output copies before writing", async () => {
+ const parent = {};
+ const raw = shellValueFromBytes(Uint8Array.of(0xff));
+ setEnvironmentValue(parent, "RAW", raw);
+ const { context, output } = invocation([], parent);
+ const reason = new FsError("EFBIG", { message: "memory budget exceeded" });
+ let reservations = 0;
+ assert.equal((await createEnvCommand().execute({ ...context,
+  memoryBudget: { reserve() { reservations++; throw reason; } },
+ })).exitCode, 1);
+ assert.equal(reservations, 1);
+ assert.deepEqual(output, { stdout: [], stderr: `env: ${reason.message}\n` });
+ assert.equal(getEnvironmentValue(parent, "RAW"), raw);
+});
+
+for (const outcome of ["success", "failure", "cancellation"] as const) {
+ test(`env releases inherited output storage after ${outcome}`, async () => {
+  const parent = {};
+  const raw = shellValueFromBytes(Uint8Array.of(0xff));
+  setEnvironmentValue(parent, "é", raw);
+  const { context, output } = invocation([], parent);
+  const controller = new AbortController();
+  const reason = { outcome };
+  let live = 0, writes = 0;
+  const execute = async () => createEnvCommand().execute({ ...context, signal: controller.signal,
+   memoryBudget: { reserve(bytes) {
+    live += bytes;
+    let released = false;
+    return () => { assert.equal(released, false); released = true; live -= bytes; };
+   } },
+   stdout: { async write(bytes) {
+    writes++;
+    assert.deepEqual([...bytes], [0xc3, 0xa9, 61, 0xff, 10]);
+    assert.ok(live >= bytes.byteLength);
+    await Promise.resolve();
+    assert.ok(live >= bytes.byteLength);
+    if (outcome === "failure") throw new FsError("EPIPE");
+    if (outcome === "cancellation") controller.abort(reason);
+   } },
+  });
+  if (outcome === "cancellation") await assert.rejects(execute, error => error === reason);
+  else assert.equal((await execute()).exitCode, outcome === "failure" ? 141 : 0);
+  assert.equal(writes, 1);
+  assert.equal(live, 0);
+  assert.equal(getEnvironmentValue(parent, "é"), raw);
+  assert.deepEqual(output, { stdout: [], stderr: "" });
+ });
+}

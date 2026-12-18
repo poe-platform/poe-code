@@ -1485,6 +1485,7 @@ class Parser {
     this.budget.admit();
     const lists: AndOr[] = [];
     const separators: boolean[] = [];
+    if (inputUnit && this.is("\n")) return { lists, line: this.lexer.lineAt(this.current.offset) };
     this.newlines();
     const line = this.lexer.lineAt(this.current.offset);
     if (captureInputUnits) this.completedInput = { lists, count: 0, line };

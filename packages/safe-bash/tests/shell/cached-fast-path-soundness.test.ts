@@ -71,6 +71,9 @@ test("parsed scripts are reused only within their owning shell", async context =
 
 for (const source of [
   "echo cached-warm",
+  "set -v\necho verbose\nset +v",
+  "set -t; echo once; false\necho skipped",
+  "set -v\necho 'unterminated",
   "LC_ALL=C\necho $'\\u00e9'\nunset LC_ALL\necho $'\\u00e9'",
   "LC_ALL=C.UTF-8\necho $'\\u00e9'\nLC_ALL=POSIX\necho $'\\u00e9'",
   "echo before\necho 'unterminated",

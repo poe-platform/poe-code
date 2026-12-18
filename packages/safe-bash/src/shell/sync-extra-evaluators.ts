@@ -7307,6 +7307,7 @@ async function continueWarmAsync(
     captured = await owner.capture((async () => {
       let failed = false;
       let exitCode = initialExitCode;
+      let position = currentUnit?.next ?? 0;
       try {
         if (currentUnit !== undefined) {
           let unit = currentUnit;
@@ -7320,7 +7321,8 @@ async function continueWarmAsync(
               exitCode = result.exitCode;
               if (result.terminated) break;
             }
-            if (unit.next >= source.length) break;
+            if (currentState.onecmd || unit.next >= source.length) break;
+            position = unit.next;
             budget.signal.throwIfAborted();
             const vars = currentState.variables;
             const nextLocale = (vars.LC_ALL || vars.LC_CTYPE || vars.LANG) ? byteLocale(vars) : false;
@@ -7334,6 +7336,7 @@ async function continueWarmAsync(
               unit = getOrParseUnitFromCache(source, unit.next, nextLocale, sourceCache, parseState, budget, undefined, currentState.expand_aliases ? currentState.aliases : undefined, !!currentState.extglob);
               currentCachedUnit = parseState.currentCachedUnit;
             }
+            if (currentState.verbose) await runtime.echoInput(source, position, unit.next, io);
             if (unit.script.warnings) {
               for (const warning of unit.script.warnings) await writeDiagnostic(io.stderr, `shell: warning: ${warning}\n`);
             }
@@ -7354,6 +7357,7 @@ async function continueWarmAsync(
         }
       } catch (error) {
         if (error instanceof ShellSyntaxError) {
+          if (currentState.verbose) await runtime.echoInput(source, position, error.offset + 1, io);
           await writeDiagnostic(io.stderr, syntaxDiagnostic(source, error));
           exitCode = error.exitCode;
         } else {
@@ -7422,7 +7426,8 @@ function execWarmSyncOrFallback(shell: any, source: string, options: any, source
         exitCode = unitResult.exitCode;
         if (unitResult.terminated) break;
       }
-      if (unit.next >= source.length) break;
+      if (currentState.onecmd || unit.next >= source.length) break;
+      if (currentState.verbose) return continueWarmAsync(shell, source, warm, sourceCache, undefined, unit, currentCachedUnit, exitCode);
       budget.signal.throwIfAborted();
       const vars = currentState.variables;
       const nextLocale = (vars.LC_ALL || vars.LC_CTYPE || vars.LANG) ? byteLocale(vars) : false;

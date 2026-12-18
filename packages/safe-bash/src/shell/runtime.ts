@@ -9,7 +9,7 @@ export { isShellIdentifier } from "./variable-target.js";
 import { defaultPredicateExecutors } from "../commands/predicates.js";
 import { syncCommandEvaluators } from "../commands/internal.js";
 const executionCommands = (...args: any[]) => syncCommandEvaluators.executionCommands!(...args);
-import { latin1Text } from "../byte-encoding.js";
+import { latin1Bytes, latin1Text } from "../byte-encoding.js";
 
 import type { InternalErrorHandler } from "../contracts/command.js";
 import { PublicDiagnostic, publicDiagnosticMessage } from "../diagnostics.js";
@@ -7306,8 +7306,8 @@ export class Runtime {
     const shoptArguments: string[][] = [];
     let commandString = false;
     let standardInput = false;
-    const options = { allexport: false, braceexpand: true, errexit: false, hashall: true, noclobber: false, noexec: false, noglob: false, nounset: false, physical: false, pipefail: false, xtrace: false };
-    const flagsByName = { a: "allexport", B: "braceexpand", e: "errexit", h: "hashall", C: "noclobber", n: "noexec", f: "noglob", u: "nounset", P: "physical", x: "xtrace" } as const;
+    const options = { allexport: false, braceexpand: true, errexit: false, hashall: true, noclobber: false, noexec: false, noglob: false, nounset: false, onecmd: false, physical: false, pipefail: false, verbose: false, xtrace: false };
+    const flagsByName = { a: "allexport", B: "braceexpand", e: "errexit", h: "hashall", C: "noclobber", n: "noexec", f: "noglob", u: "nounset", P: "physical", t: "onecmd", v: "verbose", x: "xtrace" } as const;
     while (args.length && (args[0]!.startsWith("-") || args[0]!.startsWith("+"))) {
       const option = args.shift()!;
       if (option === "--" || option === "-") break;
@@ -7325,7 +7325,7 @@ export class Runtime {
       }
       const flags = option.slice(1);
       if (!flags.length || [...flags].some((flag, index) => flag !== "O" && !(flag === "o" && index === flags.length - 1) && !Object.hasOwn(flagsByName, flag) && !(enabled && (flag === "c" || flag === "s" || flag === "l" || flag === "i")))) {
-        await writeDiagnostic(context.stderr, `${context.command}: ${option}: unsupported option; supported flags are -c, -s, +/-a, +/-e, +/-h, +/-u, +/-n, +/-B, +/-f, +/-C, +/-P, +/-O shopt-option and +/-o ${Object.keys(options).join(", ")}\n`);
+        await writeDiagnostic(context.stderr, `${context.command}: ${option}: unsupported option; supported flags are -c, -s, +/-a, +/-e, +/-h, +/-u, +/-n, +/-B, +/-f, +/-C, +/-P, +/-t, +/-v, +/-O shopt-option and +/-o ${Object.keys(options).join(", ")}\n`);
         return 2;
       }
       for (const flag of flags) {
@@ -7394,6 +7394,23 @@ export class Runtime {
     }
     return error.exitCode;
   }
+  async echoInput(source: string, start: number, end: number, io: IO, sourceValues?: OwnedShellSource["values"], byteSource = false): Promise<void> {
+    // A parser may stop within a line on error; Bash has already read that line.
+    const newline = source.indexOf("\n", Math.max(start, end - 1));
+    const stop = newline < 0 ? source.length : newline + 1;
+    if (start >= stop) return;
+    for (const [offset, value] of sourceValues ?? []) {
+      if (offset < start) continue;
+      if (offset >= stop) break;
+      await writeText(io.stderr, source.slice(start, offset), this.signal);
+      await writeBytes(io.stderr, shellValueBytes(value), this.signal);
+      start = offset + 1;
+    }
+    const input = source.slice(start, stop);
+    if (byteSource) await writeBytes(io.stderr, latin1Bytes(input), this.signal);
+    else await writeText(io.stderr, input, this.signal);
+    if (source[stop - 1] !== "\n") await writeText(io.stderr, "\n", this.signal);
+  }
   async runCommandString(source: string, state: State, io: IO): Promise<number> {
     const lineIndex = new SourceLineIndex(source, this.budget.parsing);
     let position = 0;
@@ -7402,6 +7419,7 @@ export class Runtime {
       do {
         this.signal.throwIfAborted();
         const unit = parseShellUnit(source, position, byteLocale(state.variables), this.budget.parsing, lineIndex, undefined, false, state.extensions?.syntax, state.expand_aliases ? state.aliases : undefined, !!state.extglob);
+        if (state.verbose) await this.echoInput(source, position, unit.next, io);
         for (const warning of unit.script.warnings ?? []) await writeDiagnostic(io.stderr, `${io.scriptName}: warning: ${warning}\n`);
         if (unit.script.lists.length) {
           const result = await this.runUnit(unit.script, state, io);
@@ -7413,6 +7431,7 @@ export class Runtime {
       return status;
     } catch (error) {
       if (!(error instanceof ShellSyntaxError)) throw error;
+      if (state.verbose) await this.echoInput(source, position, error.offset + 1, io);
       return this.syntaxFailure(error, source, io, true);
     }
   }
@@ -7433,7 +7452,9 @@ export class Runtime {
       const bytes = await input.sourceLine();
       const eof = bytes === undefined;
       if (bytes) {
-        lineIndex.append(this.sourceText(bytes, io.scriptName ?? "shell"));
+        const line = this.sourceText(bytes, io.scriptName ?? "shell");
+        if (state.verbose) await this.echoInput(line, 0, line.length, io);
+        lineIndex.append(line);
         source = lineIndex.source;
       }
       const unitIO = { ...io, diagnosticOffset: offset };
@@ -7446,6 +7467,7 @@ export class Runtime {
             status = result.exitCode;
             if (result.terminated) return status;
           }
+          if (state.onecmd) return status;
           offset += source.slice(0, unit.next).split("\n").length - 1;
           source = source.slice(unit.next);
           lineIndex = new SourceLineIndex(source, this.budget.parsing);
@@ -7723,23 +7745,26 @@ export class Runtime {
         unit = parseShellUnit(source, position, byteLocale(child.variables), this.budget.parsing, lineIndex, undefined, false, child.extensions?.syntax, child.expand_aliases ? child.aliases : undefined, !!child.extglob);
       } catch (error) {
         if (!(error instanceof ShellSyntaxError)) throw error;
+        if (child.verbose) await this.echoInput(source, position, error.offset + 1, childIO);
         await writeDiagnostic(context.stderr, `${target}: line ${lineIndex.lineAt(error.offset)}: syntax error: ${error.reason}\n`);
         status = error.exitCode;
         break;
       }
+      if (child.verbose) await this.echoInput(source, position, unit.next, childIO);
       for (const warning of unit.script.warnings ?? []) await writeDiagnostic(context.stderr, `${target}: warning: ${warning}\n`);
       if (unit.script.lists.length) {
         const result = await this.runUnit(unit.script, child, childIO);
         status = result.exitCode;
         if (result.terminated) break;
       }
+      if (child.onecmd) break;
       position = unit.next;
     } while (position < source.length);
     return await this.finishShell(child, childIO, status);
     } finally { await references.close(); }
   }
   async runCurrentText(source: string, state: State, io: IO, fatalSyntax: boolean, syntaxName?: string, byteSource = false, includeSyntaxContext = true, sourceValues?: OwnedShellSource["values"]): Promise<number> {
-    if (!state.expand_aliases && !sourceValues && !byteSource && isDefaultShellSyntax(state.extensions?.syntax) && source.length <= 4096) {
+    if (!state.verbose && !state.expand_aliases && !sourceValues && !byteSource && isDefaultShellSyntax(state.extensions?.syntax) && source.length <= 4096) {
       try {
         const cachedUnit = getOrParseSingleEvalUnit(source, byteLocale(state.variables), this.budget.parsing, !!state.extglob);
         if (cachedUnit) {
@@ -7767,6 +7792,7 @@ export class Runtime {
       do {
         this.signal.throwIfAborted();
         const unit = parseShellUnit(source, position, byteLocale(state.variables), this.budget.parsing, lineIndex, sourceValues, byteSource, state.extensions?.syntax, state.expand_aliases ? state.aliases : undefined, !!state.extglob);
+        if (state.verbose) await this.echoInput(source, position, unit.next, io, sourceValues, byteSource);
         for (const warning of unit.script.warnings ?? []) await writeDiagnostic(io.stderr, `${io.scriptName ?? "shell"}: warning: ${warning}\n`);
         if (unit.script.lists.length) {
           status = await this.inputUnit(unit.script, state, io);
@@ -7777,6 +7803,7 @@ export class Runtime {
       return status;
     } catch (error) {
       if (!(error instanceof ShellSyntaxError)) throw error;
+      if (state.verbose) await this.echoInput(source, position, error.offset + 1, io, sourceValues, byteSource);
       const status = await this.syntaxFailure(error, source, syntaxName === undefined ? io : { ...io, scriptName: syntaxName }, false, includeSyntaxContext);
       if (fatalSyntax && !executed) throw new Flow("exit", status);
       return status;

@@ -49,12 +49,12 @@ for (const [name, flag] of [
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   for (const option of [`o ${name}`, ...(flag ? [flag] : [])]) {
-    const result = await shell.exec(`set -e; set -${option}; [[ -o ${name} ]]; test -o ${name}; shopt -oq ${name};
+    const result = await shell.exec(`{ set -e; set -${option}; [[ -o ${name} ]]; test -o ${name}; shopt -oq ${name};
       case :$SHELLOPTS: in *:${name}:*) echo enabled;; esac
       f() { local -; set +${option}; }; f; [[ -o ${name} ]];
       (set +${option}); [[ -o ${name} ]]; set +o; set +${option};
       if [[ -o ${name} ]] || test -o ${name} || shopt -oq ${name}; then exit 7; fi
-      echo disabled`);
+      echo disabled; }`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
     assert.ok(result.stdout.startsWith("enabled\n"));
@@ -83,7 +83,7 @@ test("compatibility options survive session snapshots", async context => {
   context.after(() => shell.dispose());
   const enabled = await shell.exec("set -mv -o posix", { onState() {} });
   const restored = await shell.exec("[[ -o monitor ]] && [[ -o verbose ]] && [[ -o posix ]]", { state: enabled.state });
-  assert.deepEqual([restored.stdout, restored.stderr, restored.exitCode], ["", "", 0]);
+  assert.deepEqual([restored.stdout, restored.stderr, restored.exitCode], ["", "[[ -o monitor ]] && [[ -o verbose ]] && [[ -o posix ]]\n", 0]);
 });
 
 for (const option of ["-C", "-o noclobber", "-uC"]) {

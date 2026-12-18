@@ -768,6 +768,7 @@ export class Shell implements PluginHost {
     let exitCode: number;
     let runtime: Runtime | undefined = warm?.runtime;
     let state: State | undefined = warm?.currentState;
+    let position = 0;
     let failed = false;
     try {
       try {
@@ -902,6 +903,7 @@ export class Shell implements PluginHost {
         }
         exitCode = 0;
         while (true) {
+          if (currentState.verbose) await runtime.echoInput(source, position, unit.next, io);
           if (unit.script.warnings) {
             for (const warning of unit.script.warnings) await writeDiagnostic(io.stderr, `shell: warning: ${warning}\n`);
           }
@@ -914,7 +916,8 @@ export class Shell implements PluginHost {
             exitCode = result.exitCode;
             if (result.terminated) break;
           }
-          if (unit.next >= source.length) break;
+          if (currentState.onecmd || unit.next >= source.length) break;
+          position = unit.next;
           budget.signal.throwIfAborted();
           const vars = currentState.variables;
           const nextLocale = (vars.LC_ALL || vars.LC_CTYPE || vars.LANG) ? byteLocale(vars) : false;
@@ -931,6 +934,7 @@ export class Shell implements PluginHost {
         }
       } catch (error) {
         if (!(error instanceof ShellSyntaxError)) throw error;
+        if (state?.verbose) await runtime!.echoInput(source, position, error.offset + 1, io);
         await writeDiagnostic(io.stderr, syntaxDiagnostic(source, error));
         exitCode = error.exitCode;
       }

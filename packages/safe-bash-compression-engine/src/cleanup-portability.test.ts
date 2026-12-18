@@ -32,8 +32,8 @@ for (const format of ["bzip2", "xz", "zstd"] as const) {
       codec.close();
       assert.equal(destroyed, 1);
       await yieldTurn();
-      // Wasm memories cannot be detached; their owning invocation is discarded.
-      if (!(module.memory instanceof WebAssembly.Memory)) assert.equal(module.memory.buffer.byteLength, 0);
+      // Closing retires the instance without keeping its backing storage in a queued callback.
+      assert.equal(module.bridge_used(), 0);
     });
 
     for (const file of [false, true]) {

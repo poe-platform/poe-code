@@ -1,6 +1,7 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { scheduleTurn } from "safe-bash-contracts/yield";
 import type { BoundedCodec, BoundedCodecOptions } from "./bounded-codec.js";
+import { CodecMemory } from "./native/memory.js";
 import type { RawCodecFactory } from "./native/types.js";
 import { formats, zstdDictionaryLimit } from "./options.js";
 import { CompressedDataError, UnrecognizedCompressionFormatError } from "./errors.js";
@@ -95,32 +96,29 @@ export async function createCodec(
   // Factories contain immutable generated code; module memory belongs to one
   // invocation even after bridge_destroy has released its live allocations.
   { const gc = (globalThis as { gc?: () => void }).gc; if (typeof gc === "function") { try { gc(); } catch { /* Optional host GC is best-effort. */ } } }
-  let module: ReturnType<RawCodecFactory> | undefined = options.format === "zstd" && options.zstd?.dictionary?.length ? factory(wasi, true) : factory(wasi);
+  const storage = new CodecMemory(options.memoryBudget);
+  let module: ReturnType<RawCodecFactory> | undefined;
   const close = (): void => {
     const closing = module;
     module = undefined;
     if (closing) {
-      closing.bridge_destroy();
-      const buf = closing.memory.buffer as ArrayBuffer & { transfer?: (newByteLength?: number) => ArrayBuffer };
+      try { closing.bridge_destroy(); } finally { storage.close(); }
       scheduleTurn(() => {
-          try {
-            buf.transfer?.(0);
-          } catch {
-            // ignore if buffer is already detached
-          }
-          const gc = (globalThis as { gc?: () => void }).gc;
-          if (typeof gc === "function") {
-            try { gc(); gc(); } catch { /* Optional host GC is best-effort. */ }
-          }
-        });
-    }
+        const gc = (globalThis as { gc?: () => void }).gc;
+        if (typeof gc === "function") {
+          try { gc(); gc(); } catch { /* Optional host GC is best-effort. */ }
+        }
+      });
+    } else storage.close();
   };
   try {
+    module = factory(wasi, options.format === "zstd" && !!options.zstd?.dictionary?.length, storage);
     module._initialize?.();
     const writeFilters = (spec: string): void => {
-      const bytes = new TextEncoder().encode(spec + "\0");
-      if (bytes.length > 65536) throw new RangeError("XZ filter options exceed codec buffer");
-      new Uint8Array(module!.memory.buffer, module!.bridge_input(), bytes.length).set(bytes);
+      const buffer = new Uint8Array(module!.memory.buffer, module!.bridge_input(), 65536);
+      const { read, written } = new TextEncoder().encodeInto(spec, buffer.subarray(0, -1));
+      if (read !== spec.length) throw new RangeError("XZ filter options exceed codec buffer");
+      buffer[written] = 0;
     };
     const chains: Record<number, string> = { 0: filterSpec, ...options.xzFilterChains };
     const blockMode = options.format === "xz" && !options.decompress && options.xzFormat !== "raw" && options.xzFormat !== "lzma";
@@ -196,7 +194,7 @@ export async function createCodec(
     const inputPointer = module.bridge_input();
     const outputPointer = module.bridge_output();
     return {
-      ...(module.diagnostics ? { diagnostics: module.diagnostics } : {}),
+      ...(module.diagnostics ? { diagnostics: () => module?.diagnostics?.() ?? "" } : {}),
       ...(selected ? { selectXzFilters(chain: number) {
         signal.throwIfAborted();
         if (!module) throw new Error("codec is closed");

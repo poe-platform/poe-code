@@ -1,12 +1,22 @@
+import { initialMemoryBytes } from "../../dist/wasm-memory.js";
+import { CodecMemory } from "./memory.js";
 import { loadWasm } from "#compression-wasm";
 import type { RawCodecFactory, RawCodecModule } from "./types.js";
 
-const create: RawCodecFactory = () => {
+const create: RawCodecFactory = (_wasi, _usePages, storage = new CodecMemory()) => {
+  storage.admit(initialMemoryBytes);
   let diagnostics = "";
   const decoder = new TextDecoder();
   const unavailable = (): never => { throw new Error("bzip2 attempted an unavailable host operation"); };
   const wasm = loadWasm();
   const module = new WebAssembly.Instance(wasm, {
+    compression_memory: {
+      grow(pages: number): number {
+        const release = storage.admit(pages * 65536);
+        try { return (module.exports.memory as WebAssembly.Memory).grow(pages); }
+        catch { release(); return -1; }
+      },
+    },
     wasi_snapshot_preview1: {
       // Rust versions may retain different unused WASI imports. None grants host access.
       ...Object.fromEntries(WebAssembly.Module.imports(wasm).map(({ name }) => [name, unavailable])),

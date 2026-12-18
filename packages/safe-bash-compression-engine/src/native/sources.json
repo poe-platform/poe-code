@@ -202,13 +202,13 @@
   "artifacts": [
     {
       "path": "generated/xz.mjs",
-      "bytes": 235749,
-      "sha256": "a8f8467fad5f664305457f1ce02e787d933667cc39a73f83cd3796d5f498ef69"
+      "bytes": 235631,
+      "sha256": "bc799cdc914a92b4604831beb2e3aa68b4ece0717122af58ed4f23d2d304d0a9"
     },
     {
       "path": "generated/zstd.mjs",
-      "bytes": 1267854,
-      "sha256": "c5cf9121fb6e131ee5b2bf3d6e68379373ef64d8e027f7d29075d414602d2483"
+      "bytes": 1267726,
+      "sha256": "50b2ecdd35125fe8127a8869169de267f5292e5af7197146afa5a571f52a91c2"
     }
   ],
   "profile": {
@@ -220,6 +220,6 @@
       "xz": 3,
       "zstd": 3
     },
-    "transform": "Binaryen wasm2js132; AST instance-factory isolation, memory.grow failure repair and XZ / opt-in Zstandard page-backed memory with ArrayBuffer fallback; esbuild minify with legal comments"
+    "transform": "Binaryen wasm2js132; AST instance-factory isolation, memory.grow failure repair and XZ / opt-in Zstandard page-backed memory with ArrayBuffer fallback; esbuild minify with legal comments; caller admission before backing storage creation and growth"
   }
 }

@@ -1,3 +1,5 @@
+import type { CodecMemory } from "./memory.js";
+
 export interface RawCodecModule {
   readonly memory: { readonly buffer: ArrayBuffer };
   _initialize?(): void;
@@ -28,4 +30,4 @@ export interface RawCodecModule {
   bridge_peak(): number;
 }
 
-export type RawCodecFactory = (wasi: Readonly<Record<string, (...arguments_: number[]) => number>>, usePages?: boolean) => RawCodecModule;
+export type RawCodecFactory = (wasi: Readonly<Record<string, (...arguments_: number[]) => number>>, usePages?: boolean, storage?: CodecMemory) => RawCodecModule;

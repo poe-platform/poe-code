@@ -110,24 +110,10 @@ try {
           if (exports.length !== 1 || !ts.isObjectLiteralExpression(exports[0].expression)) fail();
           const memory = exports[0].expression.properties.filter(property => ts.isPropertyAssignment(property) && property.name.text === 'memory');
           if (memory.length !== 1 || !ts.isCallExpression(memory[0].initializer) || memory[0].initializer.expression.getText(tree) !== 'Object.create') fail();
-          // The constructor can be missing or denied by the host. No codec logic is
-          // compiled to Wasm: Memory supplies only per-invocation backing storage.
-          edits.push([buffer.parent.parent.getStart(tree), buffer.parent.parent.getStart(tree), `var linearMemory;
- try {
-  if (${name === 'zstd' ? 'usePages && ' : ''}typeof WebAssembly === 'object' && typeof WebAssembly.Memory === 'function') linearMemory = new WebAssembly.Memory({ initial: ${Number(length.text) / 65536} });
- } catch { linearMemory = undefined; }
- `]);
-          edits.push([buffer.initializer.getStart(tree), buffer.initializer.end, 'linearMemory ? linearMemory.buffer : ' + buffer.initializer.getText(tree)]);
-          edits.push([allocate.getStart(tree), copy.end, `var ${grown.name.text};
- try {
-  if (linearMemory) {
-   linearMemory.grow(${node.parameters[0].name.text});
-   ${grown.name.text} = linearMemory.buffer;
-  } else {
-   ${grown.name.text} = ${grown.initializer.getText(tree)};
-   ${source.slice(copyView.getStart(tree), copy.end)}
-  }
- } catch { return -1; }`]);
+          edits.push([buffer.parent.parent.getStart(tree), buffer.parent.parent.getStart(tree), `var linearMemory = storage.create(${Number(length.text)}, ${name === 'zstd' ? 'usePages' : 'true'});\n`]);
+          edits.push([buffer.initializer.getStart(tree), buffer.initializer.end, 'linearMemory.buffer']);
+          edits.push([allocate.getStart(tree), copy.end, `if (linearMemory.grow(${node.parameters[0].name.text}) === -1) return -1;
+ var ${grown.name.text} = linearMemory.buffer;`]);
           edits.push([memory[0].initializer.getStart(tree), memory[0].initializer.getStart(tree), 'linearMemory || ']);
         }
         growthFunctions++;
@@ -138,7 +124,7 @@ try {
     if (growthFunctions !== 1) throw new Error('Missing unique memory growth function');
     let wrapped = source;
     for (const [start, end, replacement] of edits.sort((a, b) => b[0] - a[0])) wrapped = wrapped.slice(0, start) + replacement + wrapped.slice(end);
-    wrapped = 'export default function createCodec(wasi_snapshot_preview1' + (name === 'zstd' ? ', usePages = false' : '') + ') {\n' + wrapped + '\nreturn retasmFunc;\n}\n';
+    wrapped = 'import { CodecMemory } from "../memory.js";\nexport default function createCodec(wasi_snapshot_preview1, usePages = false, storage = new CodecMemory()) {\n' + wrapped + '\nreturn retasmFunc;\n}\n';
     const result = await transform(wrapped, { loader: 'js', format: 'esm', target: 'es2022', minify: true, legalComments: 'inline', banner: '/*! Native codec: ' + name + ' ' + codec.tag + '. See ../LICENSES.txt and ../sources.json. */' });
     const bytes = Buffer.from(result.code);
     const path = 'generated/' + name + '.mjs';
@@ -146,7 +132,7 @@ try {
     artifacts.push({ path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
   }
   manifest.artifacts = artifacts;
-  manifest.profile.transform = "Binaryen wasm2js132; AST instance-factory isolation, memory.grow failure repair and XZ / opt-in Zstandard page-backed memory with ArrayBuffer fallback; esbuild minify with legal comments";
+  manifest.profile.transform = "Binaryen wasm2js132; AST instance-factory isolation, memory.grow failure repair and XZ / opt-in Zstandard page-backed memory with ArrayBuffer fallback; esbuild minify with legal comments; caller admission before backing storage creation and growth";
   await writeFile(join(directory, 'sources.json'), JSON.stringify(manifest, null, 2) + '\n');
 } finally {
   await rm(temporary, { recursive: true, force: true });

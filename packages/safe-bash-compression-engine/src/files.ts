@@ -219,7 +219,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
           const seconds = (sourceStat.mtimeNs ?? 0n) / 1000000000n;
           gzipHeader = { name: realSource.slice(realSource.lastIndexOf("/") + 1), mtime: seconds > 0n && seconds <= 0xffffffffn ? Number(seconds) : 0 };
         } else if (options.format === "gzip" && options.decompress && options.gzipName && !options.stdout && !options.test) {
-          gzipHeader = await readGzipHeader(sourceBytes(context, { ...base, source, sourceEntry }, context.signal), context.signal);
+          gzipHeader = await readGzipHeader(sourceBytes(context, { ...base, source, sourceEntry }, context.signal), context.signal, context.memoryBudget);
         }
         if (options.stdout || options.test) { plans.push({ ...base, source, sourceStat, sourceEntry, realSource, followSourceSymlink, ...(sourceLink ? { sourceLink } : {}), ...(gzipHeader ? { gzipHeader } : {}), name: source === pathOf(context, name) ? name : name + (options.suffix ?? ".gz") }); continue; }
       }
@@ -303,7 +303,8 @@ export async function* sourceBytes(context: CommandContext, plan: Operand, signa
       if (!chunk.length) break;
       if (BigInt(chunk.length) > source.attr.size - offset) throw new FsError("EBUSY", { path: plan.source, message: "input size changed; input retained" });
       offset += BigInt(chunk.length);
-      yield new Uint8Array(chunk);
+      const release = context.memoryBudget?.reserve(chunk.length);
+      try { yield new Uint8Array(chunk); } finally { release?.(); }
     }
     const current = await operation.run(() => operation.fs.getattr(source.ino, handle, { signal: operation.signal }));
     if (offset !== source.attr.size || !sameSnapshot(source.attr, current)) throw new FsError("EBUSY", { path: plan.source, message: "input size changed; input retained" });
@@ -342,7 +343,7 @@ export async function writeFileOperand(context: CommandContext, plan: Operand, o
           }
         }
       } finally { await plan.fs.forget(entry.ino, 1); }
-    }, { ...options, ...(plan.gzipHeader ? { gzipHeader: plan.gzipHeader } : {}), force: options.format === "bzip2" && options.force }, operation.signal, stagingLimit, decodedBudget));
+    }, { ...options, ...(plan.gzipHeader ? { gzipHeader: plan.gzipHeader } : {}), force: options.format === "bzip2" && options.force }, operation.signal, stagingLimit, decodedBudget, context.memoryBudget));
     if (!options.keep && plan.sourceParent) {
       await operation.run(() => plan.fs.unlink!(plan.sourceParent!.ino, plan.sourceParent!.name, { expected: (plan.sourceLink ?? plan.sourceEntry)!.attr.revision!, ancestors: plan.sourceParent!.ancestors, signal: operation.signal }));
     }

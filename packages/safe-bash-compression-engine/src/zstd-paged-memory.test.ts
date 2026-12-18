@@ -39,11 +39,11 @@ for (const patch of [false, true]) test(`dictionary pages refresh views and isol
   for (const module of modules) assert.equal(module.bridge_used(), 0);
 });
 
-test("ordinary and empty-dictionary factories keep their one-argument call", async () => {
+test("ordinary and empty-dictionary factories retain ArrayBuffer storage", async () => {
   const factory = await loadRawCodecFactory("zstd");
   for (const dictionary of [undefined, new Uint8Array()]) {
     const codec = await createCodec({ ...options, zstd: { check: true, literals: 0, row: 0, window: 0, sizeHint: 0, ...(dictionary ? { dictionary } : {}) } }, signal, (...args) => {
-      assert.equal(args.length, 1);
+      assert.equal(args[1], false);
       const module = factory(...args);
       assert.ok(!(module.memory instanceof WebAssembly.Memory));
       return module;

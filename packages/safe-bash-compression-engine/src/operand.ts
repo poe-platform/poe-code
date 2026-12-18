@@ -27,7 +27,7 @@ export async function runOperand(context: CommandContext, plan: Operand, options
       for await (const chunk of readBytes(bytes, signal)) {
         if (!options.test) await writeBytes(context.stdout, chunk, signal);
       }
-    }, { ...options, ...(plan.gzipHeader ? { gzipHeader: plan.gzipHeader } : {}), force: options.force && (options.stdout || options.test || plan.source === "-") }, operation.signal, Infinity, budget));
+    }, { ...options, ...(plan.gzipHeader ? { gzipHeader: plan.gzipHeader } : {}), force: options.force && (options.stdout || options.test || plan.source === "-") }, operation.signal, Infinity, budget, context.memoryBudget));
   } finally {
     await operation.close();
     await yieldTurn();

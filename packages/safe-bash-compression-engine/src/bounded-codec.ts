@@ -1,3 +1,4 @@
+import type { CommandContext } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { CodecInput } from "./codec.js";
@@ -19,6 +20,7 @@ export interface BoundedCodec {
 }
 
 export interface BoundedCodecOptions {
+  readonly memoryBudget?: CommandContext["memoryBudget"];
   readonly format: "bzip2" | "xz" | "zstd";
   /** Explicit raw LZMA1 configuration for the liblzma asset; no XZ framing. */
   readonly lzma?: Readonly<{ dictionary: number; properties: number; eos: boolean; size: number }>;
@@ -85,9 +87,12 @@ export async function* boundedCodec(
   const zstdReads = options.format === "zstd" && options.decompress;
   // bzip2's CLI publishes full 5000-byte reads, or the final successful read.
   const bufferReads = zstdReads || options.format === "bzip2" && options.decompress;
-  let output = new Uint8Array(zstdReads ? 128 * 1024 : bufferReads ? 5000 : 64 * 1024);
+  const outputSize = zstdReads ? 128 * 1024 : bufferReads ? 5000 : 64 * 1024;
+  let releaseOutput: (() => void) | undefined;
   let buffered = 0;
   try {
+    releaseOutput = options.memoryBudget?.reserve(outputSize);
+    let output = new Uint8Array(outputSize);
     stream = await create(options, signal);
     for (;;) {
       signal.throwIfAborted();
@@ -191,7 +196,10 @@ export async function* boundedCodec(
       if (buffered && (!bufferReads || buffered === output.length || result.status === "end" || zstdReads && offset === current.length)) {
         yield output.subarray(0, buffered);
         signal.throwIfAborted();
-        output = new Uint8Array(output.length);
+        releaseOutput?.();
+        releaseOutput = undefined;
+        releaseOutput = options.memoryBudget?.reserve(outputSize);
+        output = new Uint8Array(outputSize);
         buffered = 0;
       }
       signal.throwIfAborted();
@@ -232,6 +240,7 @@ export async function* boundedCodec(
     throw error;
   } finally {
     clearTimeout(timer);
+    releaseOutput?.();
     if (failed) {
       try { stream?.close(); } catch { /* Preserve the original failure. */ }
     } else {

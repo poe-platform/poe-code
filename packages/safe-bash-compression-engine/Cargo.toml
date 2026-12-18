@@ -13,6 +13,9 @@ wasm = []
 [dependencies]
 libbz2-rs-sys = { version = "=0.2.7", default-features = false, features = ["rust-allocator", "std"] }
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+dlmalloc = "=0.2.12"
+
 [profile.release]
 lto = true
 opt-level = 3

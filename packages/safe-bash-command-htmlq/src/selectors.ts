@@ -40,10 +40,29 @@ export class SelectorParser {
     this.budget.charge("work", 1);
     return this.source[this.at++] ?? "";
   }
-  spaces(): boolean {
+  comments(): boolean {
     const start = this.at;
-    while (this.peek() && cssSpace(this.peek())) this.take();
+    while (this.peek() === "/" && this.source[this.at + 1] === "*") {
+      this.take();
+      this.take();
+      while (this.peek()) {
+        if (this.take() === "*" && this.peek() === "/") {
+          this.take();
+          break;
+        }
+      }
+    }
     return this.at !== start;
+  }
+  spaces(): boolean {
+    let space = false;
+    this.comments();
+    while (this.peek() && cssSpace(this.peek())) {
+      this.take();
+      space = true;
+      this.comments();
+    }
+    return space;
   }
   escapeWhitespace(): void {
     const c = this.take();
@@ -143,15 +162,20 @@ export class SelectorParser {
         if (c === "*" || c === "|" || (c && !".#[:>,+~)".includes(c))) {
           let value = c === "*" ? this.take() : c === "|" ? "*" : this.identifier();
           let namespace: "any" | "none" | undefined;
+          this.comments();
           if (this.peek() === "|") {
             this.take();
+            this.comments();
             namespace = value === "*" && c === "|" ? "none" : value === "*" ? "any" : this.fail();
             value = this.peek() === "*" ? this.take() : this.identifier();
           }
           tests.push(namespace ? { kind: "type", value, namespace } : { kind: "type", value });
         }
+        this.comments();
         while ((c = this.peek()) && ".#[:".includes(c)) {
           this.take();
+          // A hash and its name form one token; other delimiters stand alone.
+          if (c !== "#") this.comments();
           if (c === "." || c === "#")
             tests.push({ kind: c === "." ? "class" : "id", value: this.identifier() });
           else if (c === "[") {
@@ -159,9 +183,11 @@ export class SelectorParser {
             let namespace: "any" | "none" = "none";
             if (this.peek() === "*") {
               this.take();
+              this.comments();
               if (this.take() !== "|") this.fail();
               namespace = "any";
             } else if (this.peek() === "|") this.take();
+            this.comments();
             const value = this.identifier();
             this.spaces();
             let operator = "",
@@ -203,12 +229,9 @@ export class SelectorParser {
               ["nth-child", "nth-last-child", "nth-of-type", "nth-last-of-type"].includes(value)
             ) {
               if (this.take() !== "(") this.fail();
-              let formula = "";
-              while (this.peek() && this.peek() !== ")") formula += this.take();
+              const [a, b] = this.nth();
+              this.spaces();
               if (this.take() !== ")") this.fail();
-              this.budget.charge("retainedBytes", formula.length * 4);
-              this.budget.charge("work", formula.length);
-              const [a, b] = this.nth(formula);
               tests.push({ kind: "pseudo", value, a, b });
             } else {
               if (
@@ -239,6 +262,7 @@ export class SelectorParser {
             }
           }
           this.budget.charge("retainedBytes", 96);
+          this.comments();
         }
         if (!tests.length) this.fail();
         parts.push({ tests, relation });
@@ -259,46 +283,65 @@ export class SelectorParser {
     if (!inNot && this.peek()) this.fail();
     return result;
   }
-  nth(source: string): [number, number] {
-    let at = 0;
-    const spaces = (): void => {
-      while (source[at] && cssSpace(source[at]!)) at++;
-    };
-    const digits = (): string => {
-      let out = "";
-      while (source[at] && source[at]! >= "0" && source[at]! <= "9") out += source[at++];
+  nth(): [number, number] {
+    const digit = (c: string): boolean => c >= "0" && c <= "9";
+    const digits = (): number => {
+      if (!digit(this.peek())) this.fail();
+      let out = 0;
+      while (digit(this.peek())) out = out * 10 + Number(this.take());
       return out;
     };
-    const integer = (v: string): number => {
-      const n = Number(v);
+    const integer = (n: number): number => {
       if (!Number.isSafeInteger(n) || n < -2147483648 || n > 2147483647) this.fail();
       return n;
     };
-    spaces();
-    let end = source.length;
-    while (end > at && cssSpace(source[end - 1]!)) end--;
-    const word = asciiLower(source.slice(at, end));
-    if (word === "odd") return [2, 1];
-    if (word === "even") return [2, 0];
-    let sign = "";
-    if (source[at] === "+" || source[at] === "-") sign = source[at++]!;
-    const number = digits();
-    if (asciiLower(source[at] ?? "") !== "n") {
-      spaces();
-      if (!number || at !== source.length) this.fail();
-      return [0, integer(sign + number)];
+    this.spaces();
+    const numeric = digit(this.peek()) ||
+      ((this.peek() === "+" || this.peek() === "-") && digit(this.source[this.at + 1] ?? ""));
+    let a = 1;
+    let plus = false;
+    if (numeric) {
+      let sign = 1;
+      if (this.peek() === "+" || this.peek() === "-") sign = this.take() === "-" ? -1 : 1;
+      a = integer(sign * digits());
+      if (!this.peek() || cssSpace(this.peek()) || this.peek() === ")" || this.comments()) return [0, a];
+    } else if (this.peek() === "+") {
+      this.take();
+      this.comments();
+      plus = true;
     }
-    at++;
-    const a = number ? integer(sign + number) : sign === "-" ? -1 : 1;
-    spaces();
-    if (at === source.length) return [a, 0];
-    const offsetSign = source[at++];
-    if (offsetSign !== "+" && offsetSign !== "-") this.fail();
-    spaces();
-    const offset = digits();
-    spaces();
-    if (!offset || at !== source.length) this.fail();
-    return [a, integer(offsetSign + offset)];
+    // Decode only CSS identifiers and dimension units. Escaped numbers and
+    // punctuation must not turn into numeric tokens or formula delimiters.
+    const identifier = this.identifier();
+    this.budget.charge("work", identifier.length * 2);
+    this.budget.charge("retainedBytes", identifier.length * 2);
+    const word = asciiLower(identifier);
+    let start = 0;
+    if (!numeric && !plus) {
+      if (word === "odd") return [2, 1];
+      if (word === "even") return [2, 0];
+      if (word[0] === "-") { a = -1; start = 1; }
+    }
+    if (word[start] !== "n") this.fail();
+    if (word.length > start + 1) {
+      if (word[start + 1] !== "-") this.fail();
+      if (word.length > start + 2) {
+        let b = 0;
+        for (let i = start + 2; i < word.length; i++) {
+          if (!digit(word[i]!)) this.fail();
+          b = b * 10 + Number(word[i]);
+        }
+        return [a, integer(-b)];
+      }
+      this.spaces();
+      return [a, integer(-digits())];
+    }
+    this.spaces();
+    if (this.peek() === ")") return [a, 0];
+    const sign = this.take();
+    if (sign !== "+" && sign !== "-") this.fail();
+    this.spaces();
+    return [a, integer((sign === "-" ? -1 : 1) * digits())];
   }
 }
 function attribute(node: HtmlNode, name: string, budget: HtmlBudget): string | undefined {

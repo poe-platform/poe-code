@@ -3570,17 +3570,13 @@ const syncExtraRuntimeMethods = {
           }
           if (!/^(?:0|[1-9][0-9]{0,8})$/.test(sub)) throw new ArrayFailure("complex subscript on scalar in sync arithmetic");
           const idx = Number(sub);
-          if (idx === 0) {
-            const val = this._syncArithRawVars![name];
-            if (st.nounset && val === undefined) {
-              throw new NounsetFailure(`${name}[0]: unbound variable`, this._syncArithLine);
-            }
-            return val;
-          }
-          if (st.nounset) {
+          const val = this.presenceArrayLength(st, name) !== undefined
+            ? this.presenceArrayElement(st, name, idx)
+            : idx === 0 ? this._syncArithRawVars![name] : undefined;
+          if (st.nounset && val === undefined) {
             throw new NounsetFailure(`${name}[${idx}]: unbound variable`, this._syncArithLine);
           }
-          return undefined;
+          return val;
         }
         const stMon = stateMonitor(this._syncArithState!);
         if (dynamicVariableNames.has(reference)) throw new ArrayFailure("dynamic variable in sync arithmetic");
@@ -3797,10 +3793,10 @@ const syncExtraRuntimeMethods = {
     if (!isShellIdentifier(base) || bracket >= 0 && !name.endsWith("]")) return false;
     const resolved = this.referenceName(state, base);
     const binding = arrayStore(state)?.get(resolved);
-    const entries = this.presenceArrayEntries(state, resolved);
-    if (bracket < 0) return entries ? entries[0] !== undefined : this.variable(state, base) !== undefined;
+    const length = this.presenceArrayLength(state, resolved);
+    if (bracket < 0) return length !== undefined ? this.presenceArrayElement(state, resolved, 0) !== undefined : this.variable(state, base) !== undefined;
     const selector = name.slice(bracket + 1, -1);
-    if (!binding?.associative && (selector === "@" || selector === "*")) return entries ? entries.length > 0 : binding ? binding.values.size > 0 : this.variable(state, base) !== undefined;
+    if (!binding?.associative && (selector === "@" || selector === "*")) return length !== undefined ? length > 0 : binding ? binding.values.size > 0 : this.variable(state, base) !== undefined;
     if (binding?.associative) {
       if (!suppliedSubscript || selector.length > 4096) return undefined;
       if (selector.length === 0) return false;
@@ -3808,11 +3804,11 @@ const syncExtraRuntimeMethods = {
       return key !== undefined && binding.getValue(key.index) !== undefined;
     }
     if (selector.length === 0) return undefined;
-    if (selector === "@" || selector === "*") return entries ? entries.length > 0 : binding ? binding.values.size > 0 : this.variable(state, base) !== undefined;
+    if (selector === "@" || selector === "*") return length !== undefined ? length > 0 : binding ? binding.values.size > 0 : this.variable(state, base) !== undefined;
     let index: number | undefined;
     if (/^(?:0|[1-9][0-9]{0,8})$/.test(selector)) {
       index = Number(selector);
-    } else if (!entries && binding) {
+    } else if (length === undefined && binding) {
       const mon = stateMonitor(state);
       const rawSt = mon ? mon.raw : state;
       const st = mon?.store ?? arrayStore(state);
@@ -3824,7 +3820,7 @@ const syncExtraRuntimeMethods = {
       }
     }
     if (index === undefined || index < 0 || index > 2147483647) return undefined;
-    return entries ? entries[index] !== undefined : binding ? binding.getValue(index) !== undefined : index === 0 && this.variable(state, base) !== undefined;
+    return length !== undefined ? this.presenceArrayElement(state, resolved, index) !== undefined : binding ? binding.getValue(index) !== undefined : index === 0 && this.variable(state, base) !== undefined;
   },
   tryFastExecuteCommandSync(this: any, command: Command, state: State, originalIO: IO, fileShortcut: boolean, terminal: any, diagnosticLine: number): number | Promise<number> | CasePatternResume | undefined {
     if (state.disabledBuiltins?.size) return undefined;

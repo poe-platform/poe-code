@@ -3208,7 +3208,7 @@ export class Runtime {
               this.rethrowArithmeticControl(error);
               throw new ExpansionFailure(message(error, this.budget.onInternalError), io.diagnosticLine);
             } finally { depth--; resolving.delete(identity); }
-            if (number < 0n) number += (BigInt(binding?.maximum ?? ((this.presenceArrayEntries(state, name)?.length ?? (state.variables[name] === undefined ? 0 : 1)) - 1)) + 1n);
+            if (number < 0n) number += (BigInt(binding?.maximum ?? ((this.presenceArrayLength(state, name) ?? (state.variables[name] === undefined ? 0 : 1)) - 1)) + 1n);
             if (number < 0n || number > maximumArrayIndex) throw new ArrayFailure("index outside 0..9223372036854775807");
             index = arrayIndexValue(number);
           }
@@ -3220,8 +3220,8 @@ export class Runtime {
         const [name, decimal, key] = JSON.parse(reference) as [string, string | null, string?];
         const index = decimal === null ? undefined : arrayIndexValue(BigInt(decimal));
         const binding = arrayStore(state)?.get(name);
-        const entries = this.presenceArrayEntries(state, name);
-        const value = binding ? binding.get(index ?? -1) : entries ? entries[Number(index ?? -1)] : index === 0 ? state.variables[name] : undefined;
+        const length = this.presenceArrayLength(state, name);
+        const value = binding ? binding.get(index ?? -1) : length !== undefined ? this.presenceArrayElement(state, name, index ?? -1) : index === 0 ? state.variables[name] : undefined;
         if (state.nounset && value === undefined) throw new NounsetFailure(`${name}[${key ?? index}]: unbound variable`, io.diagnosticLine);
         if (value !== undefined && shellValueByteLength(value) > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
         return value;
@@ -3363,7 +3363,7 @@ export class Runtime {
     if (name === "BASH_SUBSHELL") return state.variables.BASH_SUBSHELL ?? "0";
     if (name === "FUNCNAME" && state.variables.FUNCNAME === undefined) return state.functionNames?.length ? state.callerFrames?.[0]?.routine : undefined;
     if (name === "BASH_SOURCE") return state.sourceNames?.[0];
-    if (name === "BASH_LINENO") return this.presenceArrayEntries(state, name)?.[0];
+    if (name === "BASH_LINENO") return this.presenceArrayElement(state, name, 0);
     if (name === "_" && state.variables._ === undefined) return state.lastArgument ?? "";
     return state.variables[name];
   }
@@ -3377,22 +3377,43 @@ export class Runtime {
     const resolved = this.referenceName(state, base);
     const binding = arrayStore(state)?.get(resolved);
     const selector = name.slice(bracket + 1, -1);
-    const entries = this.presenceArrayEntries(state, resolved);
-    if (!binding?.associative && (selector === "@" || selector === "*")) return entries ? entries.length > 0 : binding ? binding.values.size > 0 : this.variable(state, base) !== undefined;
+    const length = this.presenceArrayLength(state, resolved);
+    if (!binding?.associative && (selector === "@" || selector === "*")) return length !== undefined ? length > 0 : binding ? binding.values.size > 0 : this.variable(state, base) !== undefined;
     const store = requireArrays(state);
     try {
       // A literal conditional operand or nameref still needs subscript expansion.
       // Preserve keys already produced by operand expansion as literal values.
       const index = binding?.associative && suppliedSubscript
         ? await binding.keyIndex(selector, store.owner, this.signal)
-        : await this.arrayIndex(binding, { decimal: selector, source: selector }, state, io, store.owner, false, entries ? entries.length - 1 : binding?.maximum ?? (this.variable(state, base) === undefined ? -1 : 0));
-      if (entries) return index !== undefined && entries[Number(index)] !== undefined;
+        : await this.arrayIndex(binding, { decimal: selector, source: selector }, state, io, store.owner, false, length !== undefined ? length - 1 : binding?.maximum ?? (this.variable(state, base) === undefined ? -1 : 0));
+      if (length !== undefined) return index !== undefined && this.presenceArrayElement(state, resolved, index) !== undefined;
       return index !== undefined && (binding ? binding.getValue(index) !== undefined
         : index === 0 && this.variable(state, base) !== undefined);
     } catch (error) {
       if (error instanceof ArrayFailure) throw new PublicDiagnostic(error.message);
       throw error;
     }
+  }
+  presenceArrayLength(state: State, name: string): number | undefined {
+    if (name === "FUNCNAME" && state.variables.FUNCNAME === undefined && !arrayStore(state)?.get(name)) {
+      if (!state.functionNames?.length) return 0;
+      return (state.callerFrames?.length ?? 0) + (state.callerTopLevel === false ? 0 : 1);
+    }
+    if (name === "BASH_LINENO") return (state.callerFrames?.length ?? 0) + (state.callerTopLevel === false ? 0 : 1);
+    return this.presenceArrayEntries(state, name)?.length;
+  }
+  presenceArrayElement(state: State, name: string, index: ArrayIndex): string | undefined {
+    if (name === "FUNCNAME" && state.variables.FUNCNAME === undefined && !arrayStore(state)?.get(name)) {
+      if (!state.functionNames?.length) return undefined;
+      if (Number(index) === (state.callerFrames?.length ?? 0) && state.callerTopLevel !== false) return "main";
+      return state.callerFrames?.[Number(index)]?.routine;
+    }
+    if (name === "BASH_LINENO") {
+      if (Number(index) === (state.callerFrames?.length ?? 0) && state.callerTopLevel !== false) return "0";
+      const frame = state.callerFrames?.[Number(index)];
+      return frame === undefined ? undefined : String(frame.line);
+    }
+    return this.presenceArrayEntries(state, name)?.[Number(index)];
   }
   presenceArrayEntries(state: State, name: string): readonly string[] | undefined {
     if (name === "DIRSTACK" && !state.dirstackDisabled) return [state.logicalCwd ?? state.cwd, ...state.directoryStack?.entries ?? []];
@@ -11404,8 +11425,8 @@ export class Runtime {
       setArraySelector(resolved, { kind: "element", index: { decimal: shellValueText(value), word: { offset: word.offset, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }] } } });
       return resolved;
     }
-    const entries = binding ? undefined : this.presenceArrayEntries(state, part.name);
-    const maximum = binding?.maximum ?? (entries?.length ?? 0) - 1;
+    const length = binding ? undefined : this.presenceArrayLength(state, part.name);
+    const maximum = binding?.maximum ?? (length ?? 0) - 1;
     const resolved = { ...part, [writtenArrayParameter]: parameterName };
     let index: ArrayIndex | undefined;
     try { index = await this.arrayIndex(binding, selector.index, state, io, store.owner, false, maximum); }
@@ -11414,7 +11435,7 @@ export class Runtime {
       if (part.length || state.errexit) throw new ExpansionFailure(`${part.name}: bad array subscript`, io.diagnosticLine ?? part.line);
       await this.diagnostic(io, `${part.name}: bad array subscript`);
       // Scalar reads have no relative indices; assignment can convert the scalar to an array.
-      if (!binding && !entries) scalarAssignmentIndices.set(resolved, selector.index);
+      if (!binding && length === undefined) scalarAssignmentIndices.set(resolved, selector.index);
       // Retain a resolved missing index so later reads cannot evaluate it again.
       index = -1;
     }
@@ -11454,10 +11475,10 @@ export class Runtime {
       let index = binding?.associative
         ? await this.arrayIndex(binding, element.index, state, io, store.owner)
         : numericIndex(element.index);
-      const entries = binding ? undefined : this.presenceArrayEntries(state, part.name);
-      const scalar = !binding && !entries && index === 0 ? this.variable(state, part.name) : undefined;
+      const length = binding ? undefined : this.presenceArrayLength(state, part.name);
+      const scalar = !binding && length === undefined && index === 0 ? this.variable(state, part.name) : undefined;
       const value = binding ? index === undefined ? undefined : binding.getValue(index)
-        : entries ? (index === undefined ? undefined : entries[Number(index)])
+        : length !== undefined ? (index === undefined ? undefined : this.presenceArrayElement(state, part.name, index))
         : scalar === undefined ? undefined : stateMonitor(state)?.values.get(part.name, scalar) ?? scalar;
       if (part.operator && defaultParameterOperators.includes(part.operator)) {
         const missing = value === undefined || part.operator.startsWith(":") && shellValueByteLength(value) === 0;
@@ -11492,7 +11513,7 @@ export class Runtime {
         }
         return operator === "+" ? "" : value ?? "";
       }
-      if (part.length && !binding && !entries) this.requireParameter(undefined, `${part.name}[${element.index.decimal}]`, state, io, part.line);
+      if (part.length && !binding && length === undefined) this.requireParameter(undefined, `${part.name}[${element.index.decimal}]`, state, io, part.line);
       const parameterName = part.length ? part.name : writtenArrayParameter in part ? String(part[writtenArrayParameter]) : `${part.name}[${element.index.decimal}]`;
       if (!(part.length && binding?.assigned)) this.requireParameter(value === undefined ? undefined : shellValueText(value), parameterName, state, io, part.line);
       if (part.length) return this.valueLength(value ?? "", state, io);
@@ -12007,9 +12028,9 @@ export class Runtime {
       if (selector.kind === "element") {
         const index = numericIndex(selector.index);
         if (index === undefined) throw new ArrayFailure("index outside 0..9223372036854775807");
-        const entries = this.presenceArrayEntries(state, part.name);
+        const length = this.presenceArrayLength(state, part.name);
         const value = binding ? binding.getValue(index)
-          : entries ? entries[Number(index)]
+          : length !== undefined ? this.presenceArrayElement(state, part.name, index)
           : index === 0 && state.variables[part.name] !== undefined ? stateMonitor(state)?.values.get(part.name, state.variables[part.name]!) ?? state.variables[part.name] : undefined;
         if (["-", "+", ":-", ":+"].includes(part.operator ?? "")) {
           const missing = value === undefined || part.operator!.startsWith(":") && shellValueByteLength(value) === 0;
@@ -12021,9 +12042,9 @@ export class Runtime {
         return part.length ? this.valueLength(value ?? "", state, io) : value ?? "";
       }
       if (part.length) {
-        const entries = this.presenceArrayEntries(state, part.name);
-        if (state.nounset && (binding ? !binding.assigned : entries === undefined)) throw new NounsetFailure(`${part.name}: unbound variable`, io.diagnosticLine ?? part.line);
-        return String(binding?.values.size ?? entries?.length ?? (state.variables[part.name] === undefined ? 0 : 1));
+        const length = this.presenceArrayLength(state, part.name);
+        if (state.nounset && (binding ? !binding.assigned : length === undefined)) throw new NounsetFailure(`${part.name}: unbound variable`, io.diagnosticLine ?? part.line);
+        return String(binding?.values.size ?? length ?? (state.variables[part.name] === undefined ? 0 : 1));
       }
       const values = await this.arrayMembers(part.name, state, io, selector.kind === "keys" || part.keys === true, part.substring);
       if (values.length === 0 && selector.kind === "members" && selector.separator === "*" && part.quoted && !part.operator && !part.substring && indirectArrayTarget in part) {
@@ -12702,9 +12723,9 @@ export class Runtime {
             ? await this.arrayIndex(binding, selector.index, state, partIO, requireArrays(state).owner)
             : numericIndex(selector.index);
           if (index === undefined && !binding?.associative) throw new ArrayFailure("index outside 0..9223372036854775807");
-          const entries = binding ? undefined : this.presenceArrayEntries(state, part.name);
+          const length = binding ? undefined : this.presenceArrayLength(state, part.name);
           value = binding ? index === undefined ? undefined : binding.getValue(index)
-            : entries ? (index === undefined ? undefined : entries[Number(index)])
+            : length !== undefined ? (index === undefined ? undefined : this.presenceArrayElement(state, part.name, index))
             : index === 0 ? value : undefined;
         }
         const missing = value === undefined || (part.operator!.startsWith(":") && shellValueByteLength(value) === 0);
@@ -13054,7 +13075,7 @@ export class Runtime {
         }
       };
       offset = await evaluate(substring.offset);
-      const maximum = binding?.maximum ?? ((this.presenceArrayEntries(state, name)?.length ?? (state.variables[name] === undefined ? 0 : 1)) - 1);
+      const maximum = binding?.maximum ?? ((this.presenceArrayLength(state, name) ?? (state.variables[name] === undefined ? 0 : 1)) - 1);
       if (offset < 0n) offset += (BigInt(maximum) + 1n);
       if (offset < 0n || offset > BigInt(maximum)) return [];
       if (substring.length) {

@@ -83,7 +83,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
         context.inputBudget?.check(inputBytes);
         if (inputBytes > maxBytes) throw new PublicDiagnostic(`input exceeds maximum size of ${maxBytes} bytes`);
       };
-      const maxBytes = Math.min(limits.maxInputBytes, (context as { limits?: { maxInputBytes?: number } }).limits?.maxInputBytes ?? limits.maxInputBytes);
+      const maxBytes = Math.min(limits.maxInputBytes, (context as { limits?: { maxInputBytes?: number } }).limits?.maxInputBytes ?? limits.maxInputBytes, context.inputBudget?.maxBytes ?? Infinity);
       context.signal.throwIfAborted();
       let lineNumbers = false;
       let squeezeBlank = false;
@@ -222,6 +222,8 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
           try {
             yield* readInput ? readInput(file) : readFuseFileStream(context.fs, pathPosix.resolve(context.cwd, file), {
               signal: context.signal, chunkSize: Math.min(65536, maxBytes - inputBytes + 1),
+              // Read one byte past the allowance so admission keeps the original budget failure.
+              endExclusive: Math.min(Number.MAX_SAFE_INTEGER, maxBytes - inputBytes + 1),
             });
           } catch (err) {
             context.signal.throwIfAborted();

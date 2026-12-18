@@ -89,10 +89,10 @@ for (const budget of ["command", "context"] as const) {
       assert.equal((await execution()).exitCode, 1);
       assert.match(Buffer.concat(f.stderr).toString(), /input exceeds maximum size of 65537 bytes/u);
     }
-    assert.deepEqual(totals, [1, 65537, 131073]);
+    assert.deepEqual(totals, [1, 65537, 65538]);
     assert.equal(Buffer.concat(f.stdout).length, 65537);
     assert.equal(f.counts.releases, 1);
-    assert.equal(f.counts.bytes, 131072);
+    assert.equal(f.counts.bytes, 65537);
   });
 }
 

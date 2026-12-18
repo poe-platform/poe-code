@@ -434,3 +434,26 @@ test("boot accepts a populated file and does not hide read or output failures", 
   await assert.rejects(run(command, limited), error => error === reason);
   assert.equal((await run(command, { ...ctx, args: [] })).stdout, "from-file\n");
 });
+
+for (const [flags, stdout] of [
+  [["-a", "--alias", "--aliases", "--ali"], "node other \n"],
+  [["-i", "--ip-address", "--ip-addresses", "--ip"], "192.0.2.17\n"],
+] as const) {
+  test(`GNU hostname spellings share the virtual output: ${flags.join(" ")}`, async () => {
+    const ctx = context();
+    await mkdirFusePath(ctx.fs, "/etc");
+    await writeFuseFile(ctx.fs, "/etc/hosts", new TextEncoder().encode("192.0.2.17 node.example node other\n"));
+    const command = createHostnameCommand({ hostname: "node", ipAddress: "192.0.2.17" });
+    for (const flag of flags) {
+      assert.deepEqual(await run(command, { ...ctx, args: [flag] }), {
+        exitCode: 0, stdout, stderr: "",
+      }, flag);
+    }
+  });
+}
+
+test("hostname rejects an unknown plural long option", async () => {
+  assert.deepEqual(await run(createHostnameCommand(), context(["--aliases-unknown"])), {
+    exitCode: 1, stdout: "", stderr: "hostname: unrecognized option '--aliases-unknown'\n",
+  });
+});

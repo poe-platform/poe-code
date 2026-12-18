@@ -42,13 +42,14 @@ export function settings(options: HostnameCommandsOptions = {}): HostnameLimits 
 const HELP_TEXT = `Usage: hostname [OPTION...] [NAME]
 Show or set the system's host name in the Sandbox VFS-ish/GNU environment.
 
-  -a, --alias             alias names
+  -a, --alias, --aliases  alias names
   -A, --all-fqdns         all long host names (FQDNs)
   -b, --boot              keep an existing name or initialize localhost
   -d, --domain            DNS domain name
   -f, --fqdn, --long      long host name (FQDN)
   -F, --file=FILE         read host name or NIS domain name from FILE
-  -i, --ip-address        addresses for the host name
+  -i, --ip-address, --ip-addresses
+                          addresses for the host name
   -I, --all-ip-addresses  all addresses for the host
   -s, --short             short host name
   -y, --yp, --nis         NIS/YP domain name
@@ -61,8 +62,8 @@ Packaged by Safe-Bash (Sandbox VFS-ish/GNU runtime)
 `;
 
 const LONG_OPTIONS = {
-  alias: "a", "all-fqdns": "A", boot: "b", domain: "d", fqdn: "f", long: "f",
-  file: "F", "ip-address": "i", "all-ip-addresses": "I", short: "s",
+  alias: "a", aliases: "a", "all-fqdns": "A", boot: "b", domain: "d", fqdn: "f", long: "f",
+  file: "F", "ip-address": "i", "ip-addresses": "i", "all-ip-addresses": "I", short: "s",
   yp: "y", nis: "y", help: "h", version: "V",
 };
 
@@ -137,7 +138,7 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
           const equals = arg.indexOf("=");
           const name = arg.slice(2, equals < 0 ? undefined : equals);
           const matches = Object.entries(LONG_OPTIONS).filter(([option]) => option.startsWith(name));
-          const option = matches.find(([option]) => option === name) ?? (matches.length === 1 ? matches[0] : undefined);
+          const option = matches.find(([option]) => option === name) ?? (matches.every(([, mode]) => mode === matches[0]?.[1]) ? matches[0] : undefined);
           if (!option) {
             await writeText(context.stderr, `hostname: ${matches.length ? "ambiguous" : "unrecognized"} option '${arg}'\n`);
             return { exitCode: 1 };

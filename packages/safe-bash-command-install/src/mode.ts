@@ -25,11 +25,22 @@ export function parseMode(text: string | undefined, rawBytes?: Uint8Array): Inst
     while (offset < clause.length) {
       const operator = clause[offset++]!;
       if (!"+-=".includes(operator)) throw invalid();
+      let numericBits: number | undefined;
+      if (clause[offset]! >= "0" && clause[offset]! <= "7") {
+        if (who) throw invalid();
+        numericBits = 0;
+        while (offset < clause.length && clause[offset]! >= "0" && clause[offset]! <= "7") {
+          numericBits = numericBits * 8 + clause.charCodeAt(offset++) - 48;
+          if (numericBits > 0o7777) throw invalid();
+        }
+        if (offset !== clause.length) throw invalid();
+      }
       let permissions = "";
       while (offset < clause.length && !"+-=".includes(clause[offset]!)) permissions += clause[offset++]!;
       const copy = permissions.length === 1 && "ugo".includes(permissions);
       if (!copy && !Array.from(permissions).every(character => "rwxXst".includes(character))) throw invalid();
       const bitsFor = (current: number, isDirectory: boolean) => {
+        if (numericBits !== undefined) return numericBits;
         let bits = 0;
         if (copy) { const shift = permissions === "u" ? 6 : permissions === "g" ? 3 : 0; const value = current >> shift & 7; bits = value << 6 | value << 3 | value; }
         else {
@@ -43,7 +54,7 @@ export function parseMode(text: string | undefined, rawBytes?: Uint8Array): Inst
       };
       const fileBits = bitsFor(file, false), directoryBits = bitsFor(directory, true);
       // Symbolic assignments clear file set-ID bits, but preserve unmentioned directory bits.
-      const directoryUsers = users & (~0o6000 | directoryBits);
+      const directoryUsers = numericBits === undefined ? users & (~0o6000 | directoryBits) : users;
       if (operator === "+") { file |= fileBits; directory |= directoryBits; }
       else if (operator === "-") { file &= ~fileBits; directory &= ~directoryBits; }
       else { file = file & ~users | fileBits; directory = directory & ~directoryUsers | directoryBits; }

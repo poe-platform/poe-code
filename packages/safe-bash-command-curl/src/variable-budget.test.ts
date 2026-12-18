@@ -20,7 +20,15 @@ for (const [transform, value, expected] of [
   ["json", '\u0000\b\t\n\f\r\u001f"\\/é中😀', '\\u0000\\b\\t\\n\\f\\r\\u001f\\"\\\\/é中😀'],
   ["url", "AZaz09-._~ /é中😀", "AZaz09-._~%20%2F%C3%A9%E4%B8%AD%F0%9F%98%80"],
   ["json:url", '"é"', "%5C%22%C3%A9%5C%22"],
-] as const) test(`curl ${transform} uses actual transformed bytes within a 128-byte cap (${value.length} characters)`, async () => {
+  ["", "\uFEFFx", "\uFEFFx"],
+  ["", "x\uFEFFy", "x\uFEFFy"],
+  ["json", "\uFEFFx", "\uFEFFx"],
+  ["json", "x\uFEFFy", "x\uFEFFy"],
+  ["b64", "\uFEFFx", "77u/eA=="],
+  ["b64", "x\uFEFFy", "eO+7v3k="],
+  ["json:b64", "\uFEFFx", "77u/eA=="],
+  ["json:b64", "x\uFEFFy", "eO+7v3k="],
+] as const) test(`curl ${transform || "plain expansion"} uses actual transformed bytes within a 128-byte cap (${value.length} characters)`, async () => {
   const bodies: Uint8Array[] = [];
   let stderr = "";
   const command = createCurlCommand({ limits: { maxBufferBytes: 128 }, authorize: () => true,
@@ -29,12 +37,22 @@ for (const [transform, value, expected] of [
       return { status: 200, statusText: "OK", headers: [], body: toByteSource(""), async dispose() {} };
     },
   });
-  const result = await command.execute({ ...context(value, `{{v:${transform}}}`),
+  const result = await command.execute({ ...context(value, transform ? `{{v:${transform}}}` : "{{v}}"),
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stderr, "");
   assert.deepEqual(bodies, [new TextEncoder().encode(expected)]);
+});
+
+test("curl counts the leading BOM in expansion and aggregate argument byte limits", async () => {
+  const input = context("\uFEFFx", "{{v}}{{v}}");
+  await assert.rejects(parseCurlInput(input, { ...defaultNetworkLimits, maxBufferBytes: 7 }),
+    { exitCode: 2, message: "Variable expansion exceeds host buffer limit" });
+  const total = Buffer.byteLength("--data\uFEFFx\uFEFFxhttps://example.test/a");
+  await assert.rejects(parseCurlInput(input, { ...defaultNetworkLimits, maxBufferBytes: total - 1 }),
+    { exitCode: 2, message: "Expanded arguments exceed host buffer limit" });
+  await parseCurlInput(input, { ...defaultNetworkLimits, maxBufferBytes: total });
 });
 
 for (const [transform, value, length] of [

@@ -188,7 +188,7 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
         }
       }
       let replacement: string;
-      try { replacement = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+      try { replacement = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
       catch { throw new CurlError(2, "Binary variable requires url or b64 expansion"); }
       if (replacement.includes("\0")) throw new CurlError(2, "Variable expansion contains NUL");
       appendPiece(replacement);

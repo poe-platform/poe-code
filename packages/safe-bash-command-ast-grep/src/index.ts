@@ -93,19 +93,28 @@ function record(match: Match, file: string, lines: readonly string[], rule: Sear
         n.range[0] >= c.range[0] && n.range[1] <= c.range[1]).map(capture);
     }
   }
+  const start = position(node.start), finish = position(node.end);
+  let leading = start.column, trailing = Array.from(lines[node.end.line] ?? "").length - finish.column;
+  for (let line = first; line < node.start.line; line++) leading += Array.from(lines[line]!).length + 1;
+  for (let line = node.end.line + 1; line <= last; line++) trailing += Array.from(lines[line]!).length + 1;
+  const languageNames: Partial<Record<Language, string>> = {
+    typescript: "TypeScript", javascript: "JavaScript", jsx: "JavaScript", csharp: "CSharp"
+  };
   const result = {
     text: node.text,
     range: {
       byteOffset: { start: node.range[0], end: node.range[1] },
-      start: position(node.start),
-      end: position(node.end)
+      start,
+      end: finish
     },
     file,
     lines: lines.slice(first, last + 1).join("\n"),
-    language: node.language,
-    metaVariables: { single, multi, transformed },
+    charCount: { leading, trailing },
+    language: languageNames[node.language] ?? node.language[0]!.toUpperCase() + node.language.slice(1),
+    ...(Object.keys(match.captures).length || Object.keys(transformed).length
+      ? { metaVariables: { single, multi, transformed } } : {}),
     ...(rule.id !== undefined
-      ? { ruleId: rule.id, message: replacement(rule.message ?? "", match, transformed, false, maxBytes), severity: rule.severity ?? "hint", note: rule.note ?? null }
+      ? { ruleId: rule.id, message: replacement(rule.message ?? "", match, transformed, false, maxBytes), severity: rule.severity ?? "hint", note: rule.note ?? null, labels: [{ ...capture(node), style: "primary" }] }
       : {}),
     ...(rule.note !== undefined ? {note: rule.note} : {}),
     ...(edit ? { replacement: edit.replacement, replacementOffsets: {start: edit.range[0], end: edit.range[1]} } : {})
@@ -284,8 +293,8 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
             for (const match of matches) {
               if (!satisfiesConstraints(match, rule)) continue;
               if (++count > limits.maxMatches) throw new Error("match limit exceeded");
-              const transformed = transformations(match, rule, limits.maxOutputBytes - outputBytes);
-              const edit = fixEdit(match, rule, transformed, limits.maxOutputBytes - outputBytes - editBytes);
+              const transformed = transformations(match, rule, limits.maxOutputBytes - outputBytes, lines);
+              const edit = fixEdit(match, rule, transformed, opts.scan, limits.maxOutputBytes - outputBytes - editBytes, lines);
               const row = record(match, file, lines, rule, transformed, opts, limits.maxOutputBytes - outputBytes, edit);
               if (rule.severity === "error" && !(opts.update && path && edit)) errors++;
               if (opts.json)

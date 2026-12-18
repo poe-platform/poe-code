@@ -1,0 +1,45 @@
+{
+  "version": "ast-grep 0.45.3",
+  "cases": [
+    {
+      "name": "literal",
+      "source": "if (ok) {\n  foo();\n}\n",
+      "pattern": "foo()",
+      "rewrite": "bar(\n  1\n)",
+      "replacement": "bar(\n    1\n  )",
+      "updated": "if (ok) {\n  bar(\n    1\n  );\n}\n"
+    },
+    {
+      "name": "capture",
+      "source": "// é remains\nif (ok) {\n  foo(\n    first\n      + second\n  ); // keep\n}\n",
+      "pattern": "foo($A)",
+      "rewrite": "bar(\n      $A\n)",
+      "replacement": "bar(\n        first\n          + second\n  )",
+      "updated": "// é remains\nif (ok) {\n  bar(\n        first\n          + second\n  ); // keep\n}\n"
+    },
+    {
+      "name": "deindented variadic capture",
+      "source": "if (ok) {\n  foo(\n    first,\n    /* keep */ second\n  );\n}\n",
+      "pattern": "foo($$$A)",
+      "rewrite": "bar($$$A)",
+      "replacement": "bar(first,\n  /* keep */ second)",
+      "updated": "if (ok) {\n  bar(first,\n  /* keep */ second);\n}\n"
+    },
+    {
+      "name": "CRLF and blank lines",
+      "source": "  const é = foo(); // keep\r\n",
+      "pattern": "foo()",
+      "rewrite": "bar(\r\n\r\n  1\r\n)",
+      "replacement": "bar(\r\n  \r\n    1\r\n  )",
+      "updated": "  const é = bar(\r\n  \r\n    1\r\n  ); // keep\r\n"
+    },
+    {
+      "name": "less indented capture line",
+      "source": "if (ok) {\n  foo(\n    first\n+ second\n  );\n}\n",
+      "pattern": "foo($A)",
+      "rewrite": "bar(\n  $A\n)",
+      "replacement": "bar(\n    first\n  + second\n  )",
+      "updated": "if (ok) {\n  bar(\n    first\n  + second\n  );\n}\n"
+    }
+  ]
+}

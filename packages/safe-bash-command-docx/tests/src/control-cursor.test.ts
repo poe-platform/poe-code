@@ -20,6 +20,8 @@ async function fill(input: Uint8Array, route: string, ordinal: number, failure?:
   const context = { signal, filesystem, encoding: { order: "input", compression: "store" } as const, budget: new DocumentBudget(failure === "work" ? { work: 1 } : failure === "output" ? { serializedOutput: 1 } : {}, signal) };
   const args = { control: ordinal, text: "Ready" }, options = { output: "/output.docx", force: true };
   let error: unknown;
+  let exitCode: number | undefined;
+  let stdout = "";
   try {
     if (route === "cli") {
       let out = "", err = "";
@@ -30,6 +32,8 @@ async function fill(input: Uint8Array, route: string, ordinal: number, failure?:
         stdout: { async write(bytes) { out += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { err += new TextDecoder().decode(bytes); } }
       });
+      exitCode = result.exitCode;
+      stdout = out;
       if (result.exitCode) error = out ? JSON.parse(out).errors[0] : { code: failure, message: err };
     } else if (route === "sdk") await editDocumentControls(input, { ...args, ...options }, context);
     else await executeDocumentBatch(input, { version: 1, operations: [
@@ -38,7 +42,7 @@ async function fill(input: Uint8Array, route: string, ordinal: number, failure?:
     ] }, options, context);
   } catch (caught) { error = caught; }
   expect(await readFuseFile(filesystem, "/input.docx")).toEqual(input);
-  return { error, bytes: await readFuseFile(filesystem, "/output.docx") };
+  return { error, exitCode, stdout, bytes: await readFuseFile(filesystem, "/output.docx") };
 }
 
 it.each(["cli", "sdk", "batch"])("fills the real table-cell cursor control through %s, preserving all other XML and parts", async route => {
@@ -112,6 +116,9 @@ it("checks references in other parts", async () => {
 
 for (const route of ["cli", "sdk", "batch"]) it.each(["cancelled", "work", "output", ...(route === "batch" ? ["late"] : [])])(`preserves source and existing output on ${route} %s failure`, async failure => {
   const result = await fill(original, route, 8, failure);
-  expect(result.error).toMatchObject({ code: failure === "late" ? "missing-selection" : failure === "cancelled" ? "cancelled" : "limit-exceeded" });
+  if (route === "cli" && (failure === "work" || failure === "output")) {
+    expect(result.exitCode).toBe(4);
+    expect(result.stdout).toBe("");
+  } else expect(result.error).toMatchObject({ code: failure === "late" ? "missing-selection" : failure === "cancelled" ? "cancelled" : "limit-exceeded" });
   expect(result.bytes).toEqual(encode("Existing output"));
 });

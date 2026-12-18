@@ -83,7 +83,8 @@ it("preserves existing output on malformed XML, exhausted budgets and cancellati
   expect(malformed.result.exitCode).not.toBe(0);
   const input = await fixture(styles("table", "table"));
   const limited = await command(input, [...edit, "--limit", "serializedOutput=1"]);
-  expect(JSON.parse(limited.stdout).errors[0].code).toBe("limit-exceeded");
+  expect(limited.result.exitCode).toBe(4);
+  expect(limited.stdout).toBe("");
   const controller = new AbortController(); controller.abort();
   const cancelled = await command(input, edit, controller.signal);
   expect(cancelled.result.exitCode).not.toBe(0);

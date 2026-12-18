@@ -1,3 +1,4 @@
+import { VariableAttributes } from "./variable-attributes.js";
 import { numericIndex } from "./arrays/syntax.js";
 import { shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueText, type ShellValue } from "../contracts/value.js";
 import { resolvePath } from "../contracts/index.js";
@@ -293,7 +294,7 @@ export async function restoreShellSessionState(
     }
   }
   if (snapshot.variableAttributes) {
-    state.variableAttributes ??= new Map();
+    state.variableAttributes ??= new VariableAttributes();
     state.variableAttributes.delete("OPTIND");
     for (const [name, attrs] of Object.entries(snapshot.variableAttributes)) {
       if (attrs) state.variableAttributes.set(name, attrs);

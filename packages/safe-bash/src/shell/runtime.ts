@@ -1,3 +1,4 @@
+import { VariableAttributes } from "./variable-attributes.js";
 import { creationUmask } from "../fs/creation-mask.js";
 import { BytePath, toFsError } from "@poe-code/safe-fs";
 import { budgetedFileOutput } from "../contracts/filesystem-output-budget.js";
@@ -998,7 +999,7 @@ const synchronizedDirectoryStacks = new WeakMap<IndexedBinding, {
 export interface State extends DynamicVariableState {
   disabledBuiltins?: Set<string>;
   subshellEnvironment?: boolean;
-  variableAttributes?: Map<string, string>;
+  variableAttributes?: VariableAttributes;
   namerefVariables?: Set<string> | undefined;
   umask?: number;
   extensions?: ShellExtensionState | undefined;
@@ -1730,7 +1731,7 @@ function cloneRawState(raw: State, hasLocals: boolean): State {
   if (raw.exportedFunctions) cloned.exportedFunctions = new Set(raw.exportedFunctions);
   if (raw.readonlyVariables) cloned.readonlyVariables = new Set(raw.readonlyVariables);
   if (raw.readonlyFunctions) cloned.readonlyFunctions = new Set(raw.readonlyFunctions);
-  if (raw.variableAttributes) cloned.variableAttributes = new Map(raw.variableAttributes);
+  if (raw.variableAttributes) cloned.variableAttributes = new VariableAttributes(raw.variableAttributes);
   if (raw.getopts) cloned.getopts = cloneGetoptsBinding(raw);
   if (raw.functionNames) cloned.functionNames = [...raw.functionNames];
   if (raw.sourceNames) cloned.sourceNames = [...raw.sourceNames];
@@ -1835,14 +1836,14 @@ export function saveVariable(state: State, name: string): SavedVariable {
 
 export function hasActiveVariableAttributes(state: State): boolean {
   const attrs = state.variableAttributes;
-  if (!attrs || attrs.size === 0) return false;
-  for (const [name, val] of attrs) {
-    // OPTIND already has dedicated assignment and scanner guards in fast paths.
-    if (name === "OPTIND" && val === "i") continue;
-    if ((name === "UID" || name === "EUID" || name === "PPID") && val === "i" && state.readonlyVariables?.has(name)) continue;
-    if (val.length > 0) return true;
+  if (!attrs || attrs.activeCount === 0) return false;
+  let active = attrs.activeCount;
+  // These integers already have dedicated guards in fast paths.
+  if (attrs.get("OPTIND") === "i") active--;
+  for (const name of ["UID", "EUID", "PPID"]) {
+    if (attrs.get(name) === "i" && state.readonlyVariables?.has(name)) active--;
   }
-  return false;
+  return active > 0;
 }
 export function publishVariable(state: State, name: string, value: ShellValue): void {
   if (name === "PATH") state.hashedCommands?.clear();
@@ -1878,7 +1879,7 @@ export function tryRestoreVariableSync(state: State, name: string, saved: SavedV
       }
     }
     if (saved.attributes !== undefined) {
-      state.variableAttributes ??= new Map();
+      state.variableAttributes ??= new VariableAttributes();
       state.variableAttributes.set(name, saved.attributes);
     } else state.variableAttributes?.delete(name);
     const store = monitor?.values;
@@ -1905,7 +1906,7 @@ export function tryRestoreVariableSync(state: State, name: string, saved: SavedV
 export async function restoreVariable(state: State, name: string, saved: SavedVariable): Promise<void> {
   if (tryRestoreVariableSync(state, name, saved)) return;
   try {
-  if (saved.attributes !== undefined) { state.variableAttributes ??= new Map(); state.variableAttributes.set(name, saved.attributes); } else state.variableAttributes?.delete(name);
+  if (saved.attributes !== undefined) { state.variableAttributes ??= new VariableAttributes(); state.variableAttributes.set(name, saved.attributes); } else state.variableAttributes?.delete(name);
   const restoreScalar = (): void => {
     const store = stateMonitor(state)?.values;
     if (saved.value === undefined) delete state.variables[name];
@@ -3035,7 +3036,7 @@ export class Runtime {
     for (const flag of enabled) if ("ilun".includes(flag) && !attributes.includes(flag)) attributes += flag;
     if (enabled.has("l")) attributes = attributes.split("u").join("");
     if (enabled.has("u")) attributes = attributes.split("l").join("");
-    state.variableAttributes ??= new Map();
+    state.variableAttributes ??= new VariableAttributes();
     state.variableAttributes.set(name, attributes);
   }
   private async attributeValue(state: State, name: string, value: ShellValue, io: IO, origin = "assignment", previous?: ShellValue): Promise<ShellValue> {
@@ -9232,7 +9233,7 @@ export class Runtime {
         if (variable === "PWD") await this.writeVariable(state, variable, path, context);
         else if (previousPwd === undefined) {
           if (state.readonlyVariables?.has(variable)) throw new PublicDiagnostic(`${variable}: readonly variable`);
-          state.variableAttributes ??= new Map();
+          state.variableAttributes ??= new VariableAttributes();
           if (!state.variableAttributes.has(variable)) state.variableAttributes.set(variable, "");
           delete state.variables[variable];
         }
@@ -13425,7 +13426,7 @@ export class RootShellState implements State {
   declare logicalCwd: string | undefined;
   declare variables: Record<string, string>;
   declare readonlyVariables?: Set<string>;
-  declare variableAttributes: Map<string, string>;
+  declare variableAttributes: VariableAttributes;
   declare _functions: Map<string, Command> | undefined;
   declare getopts: GetoptsBinding | undefined;
   declare directoryStack: { entries: string[]; bytes: number } | undefined;
@@ -13447,7 +13448,7 @@ export class RootShellState implements State {
     this.cwd = cwd;
     this.logicalCwd = cwd;
     this.variables = createScalarVariables(variables);
-    this.variableAttributes = new Map([["OPTIND", "i"]]);
+    this.variableAttributes = new VariableAttributes([["OPTIND", "i"]]);
     this._exported = exported;
     // A state clone inherits bindings; only a new interpreter initializes them.
     if (parentPid !== undefined) {

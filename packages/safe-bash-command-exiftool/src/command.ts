@@ -349,7 +349,7 @@ Limits:
           if (invocation.xml || invocation.tabular || invocation.template !== undefined) {
             const values = invocation.template !== undefined ? selected(tags, [], false, resources) : chosen;
             const rendered = renderPresentation(file, values, invocation, resources);
-            if (invocation.xml) { resources.admit("retained", rendered.length * 2); xml.push(rendered); }
+            if (invocation.xml) xml.push(rendered);
             else await output(rendered);
             continue;
           }
@@ -423,7 +423,14 @@ Limits:
           }
         }
         if (invocation.json && !writing) await output("[" + json.join(",\n") + "]\n");
-        if (invocation.xml) await output(xmlHeader + xml.join("") + "</rdf:RDF>\n");
+        if (invocation.xml) {
+          const footer = "</rdf:RDF>\n";
+          const length = xmlHeader.length + footer.length;
+          resources.admit("output", length * 3);
+          resources.admit("retained", length * 9);
+          resources.admit("work", length * 2);
+          await writeBytes(stdout!.output, new TextEncoder().encode(xmlHeader + xml.join("") + footer), context.signal);
+        }
         if (csv) {
           await output(csv.render());
           if (invocation.files.length > 1) await output(String(read).padStart(5) + " image files read\n", true);

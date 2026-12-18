@@ -54,6 +54,6 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.26",
-    "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.36"
+    "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.47"
   }
 }

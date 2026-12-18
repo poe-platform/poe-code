@@ -34,7 +34,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Reads STORE, DEFLATE, shrink, implode, Deflate64, BZIP2, and LZMA members, including archives that mix compression methods. Gaps and unused local records are accepted, including Python wheel layouts; referenced entries still undergo overlap, integrity and resource checks. Duplicate optional extra fields and stale Unicode checksums fall back to the original metadata.
+Reads STORE, DEFLATE, shrink, implode, Deflate64, BZIP2, and LZMA members, including archives that mix compression methods and WinZip AES wrappers. Listing, ZipInfo, and archive-comment inspection do not require a supported decoder or password. Zstandard (methods 20 and 93), PPMd, and other unlisted codecs can be inspected but cannot be extracted or tested. Gaps and unused local records are accepted, including Python wheel layouts; referenced entries still undergo overlap, integrity and resource checks. Duplicate optional extra fields and stale Unicode checksums fall back to the original metadata.
 
 Quote archive filename patterns such as `unzip -q "deliveries/*.zip"` to process matching archives; directory components are literal. `UNZIP` (or `UNZIPOPT`) supplies default options. Override a default with a minus operator, for example `UNZIP=-qq unzip ---qt archive.zip` to restore test output.
 

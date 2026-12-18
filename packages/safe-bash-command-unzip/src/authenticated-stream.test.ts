@@ -7,7 +7,7 @@ import { settings } from "safe-bash-io-engine/commands/archive/internal";
 import { makeZipEntry, streamZipArchive } from "safe-bash-zip-engine/zip-format";
 import { createUnzipCommand } from "./unzip.js";
 
-for (const method of [0, 8]) for (const corrupt of [false, true]) for (const destination of ["stdout", "file"] as const) {
+for (const method of [0, 8, 14]) for (const corrupt of [false, true]) for (const destination of ["stdout", "file"] as const) {
   test(`AES streamed ${method} ${corrupt ? "corrupt" : "valid"} member authenticates before ${destination}`, async () => {
     const fs = createMemoryFuseFileSystem();
     const signal = new AbortController().signal;

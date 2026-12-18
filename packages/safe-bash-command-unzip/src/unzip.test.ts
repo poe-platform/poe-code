@@ -8,9 +8,10 @@ import type { CommandContext, FuseFileSystem } from "safe-bash-contracts";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output";
 import type { ArchiveCommandsOptions } from "safe-bash-io-engine/commands/archive/internal";
 import { createUnzipCommand } from "./index.js";
+import { aesExtra } from "safe-bash-zip-engine/zip/aes";
 
 
-interface Member { name: string; body?: string | Uint8Array; compressed?: Uint8Array; mode?: number; method?: number; extra?: Uint8Array; centralExtra?: Uint8Array; crc?: number; flags?: number; host?: number; internalAttributes?: number }
+interface Member { name: string; body?: string | Uint8Array; compressed?: Uint8Array; mode?: number; method?: number; extra?: Uint8Array; centralExtra?: Uint8Array; crc?: number; flags?: number; host?: number; internalAttributes?: number; version?: number }
 
 test("unzip reads deflated members across bounded buffers and refuses checksum mismatches", async () => {
   for (const body of ["", "archive member\n".repeat(5000)]) {
@@ -42,7 +43,7 @@ function zip(members: readonly Member[], comment = ""): Uint8Array {
     const data = member.compressed ?? (method === 8 ? deflateRawSync(body) : body);
     const extra = Buffer.from(member.extra ?? []);
     const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50); local.writeUInt16LE(method === 9 ? 21 : 20, 4); local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(0x04034b50); local.writeUInt16LE(member.version ?? (method === 9 ? 21 : 20), 4); local.writeUInt16LE(method, 8);
     local.writeUInt16LE(member.flags ?? 0, 6);
     local.writeUInt16LE((3 << 11) | (4 << 5) | 3, 10); local.writeUInt16LE((44 << 9) | (1 << 5) | 2, 12);
     local.writeUInt32LE(member.crc ?? crc32(body), 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(body.length, 22);
@@ -1250,4 +1251,27 @@ for (const kind of ["duplicate", "stale-path", "stale-comment"]) test(`unzip fal
   assert.deepEqual(await run(fs, ["-qq", "sample.zip"]), { exitCode: 0, stdout: "", stderr: "" });
   assert.equal(Buffer.from(await readFuseFile(fs, "/work/file")).toString(), "payload");
   await assert.rejects(statFusePath(fs, "/work/evil"));
+});
+
+// APPNOTE method IDs: deprecated/current Zstandard and PPMd. Metadata needs no decoder.
+for (const method of [20, 93, 98, 99]) test(`unzip inspects opaque method ${method} without extraction`, async () => {
+  const fs = await fixture([{ name: "opaque", body: "payload", method, version: 63,
+    ...(method === 99 ? { flags: 1, crc: 0, compressed: new Uint8Array(32), extra: aesExtra({ strength: 128, version: 2 }, 93) } : {}),
+  }, { name: "stored", body: "ok" }]);
+  for (const option of ["-l", "-v", "-Z1", "-Zv"]) {
+    const result = await run(fs, [option, "sample.zip"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.ok(result.stdout.includes("opaque"));
+    assert.ok(result.stdout.includes("stored"));
+    if (option === "-Z1") assert.equal(result.stdout, "opaque\nstored\n");
+    if (option === "-v") assert.ok(result.stdout.includes(`m${method}`));
+  }
+  assert.equal((await run(fs, ["-z", "sample.zip"])).exitCode, 0);
+  const unsupported = await run(fs, ["-qq", "sample.zip"]);
+  assert.equal(unsupported.exitCode, 81, unsupported.stderr);
+  assert.match(unsupported.stderr, /unsupported compression method/);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()), ["sample.zip"]);
+  const limited = await run(fs, ["-l", "sample.zip"], "", { limits: { maxMembers: 1 } });
+  assert.equal(limited.exitCode, 2, limited.stderr);
 });

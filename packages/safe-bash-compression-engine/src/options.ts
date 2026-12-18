@@ -162,14 +162,17 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
   const groups = profile.format === "xz"
     ? [environmentArgs(env.XZ_DEFAULTS), environmentArgs(env.XZ_OPT), commandArgs] : [commandArgs];
   for (const args of groups) {
+  // bzip2 applies all short options before any long options.
+  for (let pass = 0; pass < (profile.format === "bzip2" ? 2 : 1); pass++) {
   let ended = false;
   for (let index = 0; index < args.length; index++) {
     const argument = args[index]!;
     if (ended || argument === "-" || !argument.startsWith("-")) {
-      if (args === commandArgs) result.operands.push(argument);
+      if (pass === 0 && args === commandArgs) result.operands.push(argument);
       continue;
     }
     if (argument === "--") { ended = true; continue; }
+    if (profile.format === "bzip2" && argument.startsWith("--") !== (pass === 1)) continue;
     if (result.zstd && argument.startsWith("--")) {
       const equal = argument.indexOf("=");
       const name = equal < 0 ? argument.slice(2) : argument.slice(2, equal);
@@ -549,6 +552,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
           else throw new UsageError(`invalid option -- '${flag}'`);
       }
     }
+  }
   }
   }
   if (profile.format === "zstd" && zstdThreads !== 0 && zstdThreads !== 1) throw new UsageError("only --threads=0 or --threads=1 is supported by the single-threaded Zstandard codec");

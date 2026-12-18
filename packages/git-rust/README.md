@@ -33,7 +33,9 @@ objects from their own storage, and `GitPktLine::decode` to parse a complete pac
 copying the trailing binary pack. It reports malformed or truncated framing as
 an error. `GitPackIndex::from_pack` verifies pack and zlib checksums, object
 counts, sizes and delta bases before returning an index; truncated packs never
-produce partial success. Decoding is bounded to 64 MiB per object, 256 MiB for
+produce partial success. `git verify-pack <pack>.idx` checks the matching pack
+and every version-2 index field before reporting success; missing or corrupt
+files fail. `--stat-only` is not supported. Decoding is bounded to 64 MiB per object, 256 MiB for
 the encoded pack and aggregate decoded bytes, one million entries, and 64
 nested delta reads. Invalid UTF-8 or duplicate tree names are rejected instead
 of being silently changed. These codecs do not provide HTTP routing, storage

@@ -4791,30 +4791,60 @@ pub fn execute_git_cli_with_input(
             CliResult::ok(out)
         }
         "verify-pack" => {
+            use crate::models::git_pack_index::{GitPackIndex, MAX_OBJECTS, MAX_PACK_BYTES};
+            use crate::models::git_object::UnwrappedObject;
+            use crate::GitError;
+            if sub_args.contains(&"-s") || sub_args.contains(&"--stat-only") {
+                return CliResult::err(129, "error: verify-pack --stat-only is not supported\n");
+            }
+            if positionals.is_empty() {
+                return CliResult::err(129, "usage: git verify-pack [-v] <pack>.idx ...\n");
+            }
             let verbose = sub_args.contains(&"-v") || sub_args.contains(&"--verbose");
             let mut out = String::new();
             for p in positionals {
                 let full_p = absolute_path(&effective_cwd, p);
-                let idx_path = if full_p.ends_with(".pack") {
-                    format!("{}.idx", full_p.trim_end_matches(".pack"))
-                } else {
-                    full_p
-                };
-                if let Some(bytes) = fs.read(&idx_path)
-                    && let Ok(Some(idx)) = crate::models::GitPackIndex::from_idx(&bytes)
-                {
-                    if verbose {
-                        for sha in &idx.hashes {
-                            let off = idx.offsets.get(sha).copied().unwrap_or(0);
-                            out.push_str(&format!("{sha} commit 0 0 {off}\n"));
+                let stem = full_p.strip_suffix(".pack").or_else(|| full_p.strip_suffix(".idx")).unwrap_or(&full_p);
+                let idx_path = format!("{stem}.idx");
+                let pack_path = format!("{stem}.pack");
+                let verified = (|| -> Result<GitPackIndex, GitError> {
+                    // Check file lengths before MemoryFs copies their contents.
+                    for (path, limit) in [(&idx_path, 8 + 256 * 4 + MAX_OBJECTS * 28 + 40), (&pack_path, MAX_PACK_BYTES)] {
+                        let stat = fs.stat(path).map_err(|e| GitError::internal(&e.message))?;
+                        if !stat.is_file() || stat.size > limit as u64 {
+                            return Err(GitError::internal("Invalid or oversized pack/index file"));
                         }
                     }
-                    out.push_str(&format!("{p}: ok\n"));
-                } else if fs.exists(&idx_path) {
-                    out.push_str(&format!("{p}: ok\n"));
-                } else {
-                    return CliResult::err(1, format!("error: packfile {p} not found\n"));
+                    let bytes = fs.read_file(&idx_path).map_err(|e| GitError::internal(&e.message))?;
+                    if GitPackIndex::from_idx(&bytes)?.is_none() {
+                        return Err(GitError::internal("Invalid packfile IDX"));
+                    }
+                    let pack = fs.read_file(&pack_path).map_err(|e| GitError::internal(&e.message))?;
+                    let index = GitPackIndex::from_pack::<fn(&str) -> Result<UnwrappedObject, GitError>>(&pack, None)?;
+                    // Rebuilding verifies every index field, including fanout, CRCs,
+                    // offsets, both checksums, and the absence of trailing bytes.
+                    if index.to_buffer()? != bytes {
+                        return Err(GitError::internal("Packfile IDX does not match verified pack"));
+                    }
+                    Ok(index)
+                })();
+                let index = match verified {
+                    Ok(index) => index,
+                    Err(error) => return CliResult::err(1, format!("error: {p}: {}\n", error.message)),
+                };
+                if verbose {
+                    let mut entries: Vec<_> = index.offsets.iter().map(|(oid, &offset)| (offset, oid)).collect();
+                    entries.sort_unstable();
+                    for (i, &(offset, oid)) in entries.iter().enumerate() {
+                        let end = entries.get(i + 1).map_or(index.pack.as_ref().unwrap().len() - 20, |entry| entry.0);
+                        let object = match index.read(oid) {
+                            Ok(object) => object,
+                            Err(error) => return CliResult::err(1, format!("error: {p}: {}\n", error.message)),
+                        };
+                        out.push_str(&format!("{oid} {} {} {} {offset}\n", object.object_type, object.object.len(), end - offset));
+                    }
                 }
+                out.push_str(&format!("{p}: ok\n"));
             }
             CliResult::ok(out)
         }

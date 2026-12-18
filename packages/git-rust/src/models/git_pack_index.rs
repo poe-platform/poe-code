@@ -8,8 +8,8 @@ use crate::utils::{apply_delta, crc32, from_hex, shasum, shasum_bytes, to_hex};
 use crate::utils::zlib::zlib_inflate_bounded;
 
 const MAX_OBJECT_BYTES: usize = 64 * 1024 * 1024;
-const MAX_PACK_BYTES: usize = 256 * 1024 * 1024;
-const MAX_OBJECTS: usize = 1_000_000;
+pub(crate) const MAX_PACK_BYTES: usize = 256 * 1024 * 1024;
+pub(crate) const MAX_OBJECTS: usize = 1_000_000;
 const MAX_DELTA_DEPTH: usize = 64;
 
 #[derive(Debug, Default)]
@@ -196,12 +196,13 @@ impl GitPackIndex {
         out.extend_from_slice(&[0xff, 0x74, 0x4f, 0x63]);
         out.extend_from_slice(&2u32.to_be_bytes());
 
-        for i in 0u32..256 {
-            let count = self
-                .hashes
-                .iter()
-                .filter(|h| u8::from_str_radix(&h[0..2], 16).unwrap_or(0) as u32 <= i)
-                .count() as u32;
+        let mut fanout = [0u32; 256];
+        for hash in &self.hashes {
+            fanout[u8::from_str_radix(&hash[0..2], 16).unwrap_or(0) as usize] += 1;
+        }
+        let mut count = 0u32;
+        for entries in fanout {
+            count += entries;
             out.extend_from_slice(&count.to_be_bytes());
         }
         for hash in &self.hashes {

@@ -23,6 +23,7 @@ export function createColrmCommand(options: ColrmCommandsOptions = {}): CommandD
   const limits = settings(options);
   return command("colrm", limits, async session => {
     const encoder = new TextEncoder();
+    const space = Uint8Array.of(32);
     let parsed;
     try {
       parsed = parseOptions(session.context.args, "hV", { help: "h", version: "V" },
@@ -46,9 +47,11 @@ export function createColrmCommand(options: ColrmCommandsOptions = {}): CommandD
           continue;
         }
         if (finished) {
-          if (column > end) {
-            await session.output(encoder.encode(" ".repeat(Number(column - end))));
-            column = end;
+          // Reuse one byte so output admission and cooperative checkpoints
+          // precede each space, regardless of the reversed range length.
+          while (column > end) {
+            await session.output(space);
+            column--;
           }
           await session.output(encoder.encode(character));
           continue;

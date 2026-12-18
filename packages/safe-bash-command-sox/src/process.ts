@@ -219,6 +219,11 @@ export function processAudio(
         check(frames(), matrix.length);
         pcm = remix(pcm, matrix.length, matrix);
         defaultChannels = matrix.length;
+      } else if (effect === "swap") {
+        pcm = {
+          ...pcm,
+          channels: pcm.channels.map((channel, index, channels) => channels[index ^ 1] ?? channel)
+        };
       } else if (effect === "reverse")
         pcm = { ...pcm, channels: pcm.channels.map((ch) => ch.slice().reverse()) };
       else if (effect === "fade") {

@@ -45,6 +45,7 @@ export interface JobStateOptions {
 export interface JobState {
   start(prepare: (context: JobTaskContext) => PreparedJob | Promise<PreparedJob>, listed?: boolean): Promise<JobHandle>;
   snapshot(): readonly JobSnapshot[];
+  listedJob(jobId: number): JobHandle | undefined;
   retireNotified(): void;
   savedStatus(handle: JobHandle): number | undefined;
   disown(handle: JobHandle, nohupOnly?: boolean): boolean;
@@ -214,6 +215,10 @@ class JobRegistry implements JobState {
       residency: record.saved ? "saved" as const : record.notified ? "active-notified" as const : "active-unnotified" as const,
       ...(record.outcome === undefined ? {} : { outcome: record.outcome }),
     })));
+  }
+
+  listedJob(jobId: number): JobHandle | undefined {
+    return this.#jobs.get(jobId)?.handle;
   }
 
   #canRetire(record: JobRecord): boolean {

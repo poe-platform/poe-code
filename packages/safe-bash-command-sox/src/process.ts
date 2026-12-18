@@ -294,6 +294,20 @@ export function processAudio(
             })
           };
         }
+      } else if (effect === "contrast") {
+        const values = effectArgs();
+        const enhancement = values.length ? numeric(values[0], "contrast enhancement") : 75;
+        if (values.length > 1 || enhancement < 0 || enhancement > 100)
+          throw new Error("Invalid contrast enhancement: expected 0 to 100");
+        // The effect traversal is charged above before allocating these channels.
+        // SoX 14.4.2 contrast.c truncates the scaled sine to its signed int32 sample.
+        pcm = {
+          ...pcm,
+          channels: pcm.channels.map((channel) => channel.map((sample) => {
+            const angle = sample * (Math.PI / 2);
+            return Math.trunc(Math.sin(angle + enhancement / 750 * Math.sin(4 * angle)) * 2147483647) / 2147483648;
+          }))
+        };
       } else if (effect === "norm" || effect === "gain") {
         const normalized = effect === "norm" || args[i + 1] === "-n";
         if (effect === "gain" && normalized) next();

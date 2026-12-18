@@ -54,7 +54,8 @@ export async function* grepFiles(context: CommandContext, parsed: ParsedOptions,
         if (stat.type === "directory") {
           if (directories === "skip") return;
           if (directories === "read") { yield { name, nested: depth > 0 }; return; }
-          for (const pattern of excludedDirectories) if (await matchesFile(pattern, name, explicit)) return;
+          const directory = trimTrailingSlashes(name);
+          for (const pattern of excludedDirectories) if (await matchesFile(pattern, directory, explicit)) return;
           assertCommandRequirements(context, grepRequirements, ["directory"]);
           const canonical = await realpathFusePath(context.fs, path, { signal: context.signal });
           if (ancestors.has(canonical)) throw new UsageError(`${name}: recursive directory loop`);

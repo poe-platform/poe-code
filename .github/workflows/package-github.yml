@@ -63,6 +63,7 @@ jobs:
       - name: Select package and published dependencies
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
       - name: Install published dependencies and build tools
+        timeout-minutes: 10
         run: |-
           if [ "$PACKAGE" = safe-bash-command-zstd ] || [ "$PACKAGE" = safe-bash-command-zgrep ] || [ "$PACKAGE" = safe-bash-command-zegrep ] || [ "$PACKAGE" = safe-bash-command-zcmp ] || [ "$PACKAGE" = safe-bash-command-xz ] || [ "$PACKAGE" = safe-bash-command-xan ] || [ "$PACKAGE" = safe-bash-command-xq ] || [ "$PACKAGE" = safe-bash-command-which ] || [ "$PACKAGE" = safe-bash-command-tac ] || [ "$PACKAGE" = safe-bash-command-touch ] || [ "$PACKAGE" = safe-bash-command-svgo ] || [ "$PACKAGE" = safe-bash-io-engine ] || [ "$PACKAGE" = safe-bash-command-tar ] || [ "$PACKAGE" = safe-bash-command-find ] || [ "$PACKAGE" = safe-bash-command-ls ] || [ "$PACKAGE" = safe-bash-command-du ] || [ "$PACKAGE" = safe-bash-command-tree ] || [ "$PACKAGE" = safe-bash-command-truncate ] || [ "$PACKAGE" = safe-bash-command-xmllint ] || [ "$PACKAGE" = safe-bash-command-sort ] || [ "$PACKAGE" = safe-bash-command-pdfinfo ] || [ "$PACKAGE" = safe-bash-command-rg ] || [ "$PACKAGE" = safe-bash-command-nl ] || [ "$PACKAGE" = safe-bash-command-sed ] || [ "$PACKAGE" = safe-bash-command-awk ] || [ "$PACKAGE" = safe-bash-command-grep ]; then
             # shellcheck disable=SC2016 # npm expands the literal auth placeholder.

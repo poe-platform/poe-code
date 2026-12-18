@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { setup } from "./helpers.js";
 import { basicCommands } from "../../src/commands/basic.js";
 
@@ -74,14 +75,37 @@ for (const option of ["errexit", "nounset", "noglob", "noclobber", "allexport", 
   }
 }
 
-test("local - snapshots once per function and nested calls restore independently", async () => {
+test("repeated local - snapshots in nested calls restore independently", async () => {
   const { shell, commands } = setup();
   for (const command of basicCommands()) commands.register(command);
-  const result = await shell.exec('set +uf; inner() { local -; set +u -f; }; outer() { local -; set -u; local -; inner; [[ -o nounset ]] && say outer; [[ -o noglob ]] || say glob; }; outer; printf "after=<%s>\\n" "$missing"');
-  assert.equal(result.stdout, "outer\nglob\nafter=<>\n");
+  const result = await shell.exec('set +uf; inner() { local -; set +u -f; local -; set -u +f; }; outer() { local -; set -u; local -; inner; [[ -o nounset ]] || say inner-unset; [[ -o noglob ]] && say inner-noglob; }; outer; [[ -o nounset ]] && say outer-nounset; [[ -o noglob ]] || say outer-glob');
+  assert.equal(result.stdout, "inner-unset\ninner-noglob\nouter-nounset\nouter-glob\n");
   assert.equal(result.stderr, "");
   assert.equal(result.exitCode, 0);
 });
+
+test("repeated local - restores noclobber and protects the existing file", async context => {
+  const { shell, commands, fs } = setup();
+  context.after(() => shell.dispose());
+  for (const command of basicCommands()) commands.register(command);
+  // Recorded GNU Bash 5.2.21 result: stdout "1 old\n", exit status 0.
+  const result = await shell.exec('echo old >out; f(){ local -; set -C; local -; set +C; }; f; echo new >out; echo "$? $(<out)"');
+  assert.equal(result.stdout, "1 old\n");
+  assert.match(result.stderr, /out: cannot overwrite existing file/u);
+  assert.equal(result.exitCode, 0);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "old\n");
+});
+
+for (const ending of [":", "return 7"]) {
+  test(`repeated local - restores errexit and pipefail after ${ending}`, async context => {
+    const { shell } = setup();
+    context.after(() => shell.dispose());
+    const result = await shell.exec(`f(){ local -; set -e -o pipefail; local -; set +e +o pipefail; ${ending}; }; f; false | true; say unreachable`);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, ending === ":" ? 1 : 7);
+  });
+}
 
 test("local - accepts variable operands and does not restore shopt options", async () => {
   const { shell, commands } = setup();

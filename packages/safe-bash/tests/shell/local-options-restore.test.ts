@@ -22,9 +22,9 @@ const cases = [
     "exitCode": 0
   },
   {
-    "name": "first-snapshot",
+    "name": "latest-snapshot",
     "source": "f() { local -; set -f; local -; set +B; }; f; [[ -o noglob ]]; printf \"%s\" \"$?\"; [[ -o braceexpand ]]; printf \"%s\" \"$?\"",
-    "stdout": "10",
+    "stdout": "00",
     "stderr": "",
     "exitCode": 0
   },

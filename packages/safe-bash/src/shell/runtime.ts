@@ -888,7 +888,9 @@ export class Capture implements ByteSink {
     while (offset < chunk.byteLength) {
       if (!this._tail || this._tailLength === this._tail.byteLength) {
         const remaining = chunk.byteLength - offset;
-        const nextCap = remaining >= 16384 ? Math.max(128 * 1024, Math.min(256 * 1024, remaining * 4)) : Math.max(4096, Math.min(64 * 1024, remaining));
+        const nextCap = chunks.length === 0
+          ? Math.max(4096, Math.min(256 * 1024, remaining))
+          : remaining >= 16384 ? Math.max(128 * 1024, Math.min(256 * 1024, remaining * 4)) : Math.max(4096, Math.min(64 * 1024, remaining));
         this._tail = new Uint8Array(nextCap);
         this._tailLength = 0;
         chunks.push(this._tail.subarray(0, 0));

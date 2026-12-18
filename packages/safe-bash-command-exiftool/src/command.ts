@@ -113,7 +113,7 @@ function printConverted(tags: readonly MetadataTag[], invocation: Invocation, re
         if (conversions) tag = { ...tag, value: conversions[tag.value] ?? "Unknown (" + tag.value + ")" };
       }
     }
-    if (!invocation.escape || invocation.csv || invocation.xml) return tag;
+    if (!invocation.escape || invocation.csv || invocation.xml || invocation.html) return tag;
     return { ...tag, value: escapeValue(tag.value, invocation.escape, resources),
       ...(tag.listValues ? { listValues: tag.listValues.map(value => escapeValue(value, invocation.escape!, resources)) } : {}) };
   });
@@ -358,7 +358,7 @@ Limits:
           read++;
           const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources);
           const chosen = printConverted(rawChosen, invocation, resources);
-          if (invocation.argFormat || invocation.xml || invocation.tabular || invocation.template !== undefined) {
+          if (invocation.html || invocation.argFormat || invocation.xml || invocation.tabular || invocation.template !== undefined) {
             const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources), invocation, resources) : chosen;
             const rendered = renderPresentation(file, values, invocation, resources);
             if (invocation.xml) xml.push(rendered);
@@ -559,7 +559,7 @@ export function evalSyncExiftool(
       const tags = [...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata];
       const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources);
       const chosen = printConverted(rawChosen, invocation, resources);
-      if (invocation.argFormat || invocation.xml || invocation.tabular || invocation.template !== undefined) {
+      if (invocation.html || invocation.argFormat || invocation.xml || invocation.tabular || invocation.template !== undefined) {
         const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources), invocation, resources) : chosen;
         const rendered = renderPresentation(file, values, invocation, resources);
         if (invocation.xml) xml.push(rendered);

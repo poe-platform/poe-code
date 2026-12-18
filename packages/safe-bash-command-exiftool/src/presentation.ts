@@ -8,6 +8,38 @@ import { exiftoolRegistry, stringMetadataTags } from "./registry.js";
 export const xmlHeader = "<?xml version='1.0' encoding='UTF-8'?>\n<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>\n";
 
 export function renderPresentation(file: string, tags: readonly MetadataTag[], invocation: Invocation, resources: Resources): string {
+  if (invocation.html) {
+    resources.admit("work", tags.length + invocation.tags.length);
+    const extent = tags.reduce((sum, tag) => sum + tag.name.length * 2 + tag.group.length + tag.value.length + 64, 0)
+      + invocation.tags.reduce((sum, name) => sum + name.length * 2 + 64, 0) + 17;
+    // Admit worst-case entities, row storage, the final join and encoding before
+    // scanning/allocating escaped text. Limits are cumulative across all files.
+    resources.admit("work", extent * 32);
+    resources.admit("decoded", extent * 20);
+    resources.admit("retained", extent * 96);
+    resources.admit("output", extent * 10);
+    const html = (value: string): string => {
+      const escaped = escapeValue(value, "html", resources);
+      return invocation.escapeC ? escapeValue(escaped, "c", resources) : printable(escaped, { ...resources.limits, signal: resources.signal });
+    };
+    const rows = ["<table>\n"];
+    const row = (name: string, value: string, group?: string, id?: number): void => {
+      const label = invocation.style === "description" ? tagDescription(name, resources, group) : name;
+      rows.push("<tr>" + (invocation.groupFamily === 1 ? "<td>" + html(group ?? "") + "</td>" : "")
+        + (invocation.tagIds === undefined ? "" : "<td>" + (id === undefined ? "-" : invocation.tagIds === "hex" ? "0x" + id.toString(16).padStart(4, "0") : String(id)) + "</td>")
+        + (invocation.style === "description" || invocation.style === "short" ? "<td>" + html(label) + "</td>" : "")
+        + "<td>" + html(value) + "</td></tr>\n");
+    };
+    for (const tag of tags) row(tag.name, tag.value, tag.group, tag.id);
+    if (invocation.missing) {
+      const present = new Set(tags.map(tag => tag.name));
+      for (const name of invocation.tags) {
+        if (!invocation.excludedTags.has(name.toLowerCase()) && !present.has(name)) row(name, "-");
+      }
+    }
+    rows.push("</table>\n");
+    return rows.join("");
+  }
   if (invocation.argFormat) {
     resources.admit("work", tags.length + invocation.tags.length);
     const extent = tags.reduce((sum, tag) => sum + tag.name.length + tag.group.length + tag.value.length + 5, 0)

@@ -130,10 +130,10 @@ test("hash -t does not reuse checks while middleware can mutate the filesystem",
   shell.use(async (command, next) => {
     if (command.command === "hash" && command.args[0] === "-t") {
       const stdout = command.stdout;
-      command.stdout = { async write(chunk) {
+      Object.assign(command, { stdout: { async write(chunk: Uint8Array) {
         await stdout.write(chunk);
         await removeFusePath(command.fs, "/job");
-      } };
+      } } });
     }
     return next();
   });
@@ -155,7 +155,9 @@ test("hash -t discards successful checks after filesystem invalidation within th
     stdout: { async write(chunk) {
       output += new TextDecoder().decode(chunk);
       await removeFusePath(fs, "/job");
-      isFile.mock.calls.at(-1)!.this.invalidateSync();
+      const lookup = isFile.mock.calls.at(-1)!.this;
+      assert.ok(lookup instanceof PathLookup);
+      lookup.invalidateSync();
     } },
   });
   assert.equal(output, "a\t./job\n");

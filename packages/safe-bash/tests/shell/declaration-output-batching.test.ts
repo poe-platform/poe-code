@@ -16,7 +16,7 @@ for (const listing of ["declare -p rows", "set", "export -p"]) {
       const source = `${declarations}; ${listing}`;
       const expected = await shell.exec(source);
       assert.equal(expected.exitCode, 0, expected.stderr);
-      const writes = t.mock.method(fs, "write");
+      const writes = t.mock.method(fs as Required<Pick<typeof fs, "write">>, "write");
       const result = await shell.exec(`${declarations}; { ${listing}; } >out`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");

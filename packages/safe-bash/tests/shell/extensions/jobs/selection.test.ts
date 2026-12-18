@@ -163,6 +163,7 @@ for (const completed of [false, true]) test(`jobs traverses children once per li
       if (children) visited++;
       yield entry;
     }
+    return undefined;
   };
   let result;
   try { result = await session.exec("jobs -p; ".repeat(repetitions)); }

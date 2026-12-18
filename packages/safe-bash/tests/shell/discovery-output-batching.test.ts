@@ -13,7 +13,7 @@ for (const listing of [`command -v ${names}`, `type ${names}`, "hash -l", "hash"
     t.after(() => shell.dispose());
     const expected = await shell.exec(`${seed}; ${listing}`);
     assert.equal(expected.exitCode, 0, expected.stderr);
-    const writes = t.mock.method(fs, "write");
+    const writes = t.mock.method(fs as Required<Pick<typeof fs, "write">>, "write");
     const result = await shell.exec(`${seed}; ${listing} >out`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -133,7 +133,7 @@ for (const listing of ["command -v one two", "hash -l"]) {
     t.after(() => shell.dispose());
     const chunks: Uint8Array[] = [];
     shell.use((context, next) => {
-      context.stdout = { write: async bytes => { chunks.push(bytes.slice()); } };
+      Object.assign(context, { stdout: { write: async (bytes: Uint8Array) => { chunks.push(bytes.slice()); } } });
       return next();
     });
     const result = await shell.exec(`hash -p /job one two; ${listing} >out`);

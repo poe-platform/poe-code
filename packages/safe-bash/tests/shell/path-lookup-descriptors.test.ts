@@ -77,7 +77,7 @@ test("a PATH probe overlapping a background output open cannot cache an old miss
   const probeMissed = new Promise<void>(resolve => { missed = resolve; });
   const fileCreated = new Promise<void>(resolve => { created = resolve; });
   const create = fs.create!.bind(fs);
-  t.mock.method(fs, "create", async (...args: Parameters<typeof create>) => {
+  t.mock.method(fs as Required<Pick<typeof fs, "create">>, "create", async (...args: Parameters<typeof create>) => {
     if (new TextDecoder().decode(args[1]) !== "log") return create(...args);
     opening();
     await probeMissed;

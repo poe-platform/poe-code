@@ -77,9 +77,9 @@ test("descriptor updates retain duplicates until their final close and retire fi
   const { shell, fs, commands } = setup();
   t.after(() => shell.dispose());
   const events: string[] = [];
-  const paths = new Map<bigint, string>();
+  const paths = new Map<Parameters<typeof fs.release>[0], string>();
   const create = fs.create!.bind(fs);
-  t.mock.method(fs, "create", async (...args: Parameters<typeof create>) => {
+  t.mock.method(fs as Required<Pick<typeof fs, "create">>, "create", async (...args: Parameters<typeof create>) => {
     const entry = await create(...args);
     paths.set(entry.ino, new TextDecoder().decode(args[1]));
     return entry;

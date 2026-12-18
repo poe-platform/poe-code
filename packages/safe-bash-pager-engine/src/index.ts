@@ -20,6 +20,8 @@ import {
   type CommandResult,
 } from "safe-bash-contracts";
 
+const textEncoder = new TextEncoder();
+
 export interface LessLimits {
   readonly maxInputBytes: number;
 }
@@ -238,17 +240,17 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             let chunksRead = 0;
             for await (const chunk of readBytes(source, context.signal)) {
               admit(chunk.byteLength);
-              if (banner) { await writeText(context.stdout, banner); banner = ""; }
+              if (banner) { await writeBytes(context.stdout, textEncoder.encode(banner), context.signal); banner = ""; }
               await writeBytes(context.stdout, chunk, context.signal);
               quantum += Math.max(1, chunk.byteLength);
               if (quantum >= 16384 || ++chunksRead >= 128) { quantum = 0; chunksRead = 0; await yieldTurn(context.signal); }
             }
-            if (banner && !fileError) await writeText(context.stdout, banner);
+            if (banner && !fileError) await writeBytes(context.stdout, textEncoder.encode(banner), context.signal);
             continue;
           }
           const bytes = await readSourceBytes(source, context.signal, admit);
           if (fileError && !bytes.length) continue;
-          if (banner) await writeText(context.stdout, banner);
+          if (banner) await writeBytes(context.stdout, textEncoder.encode(banner), context.signal);
           const select = name === "more" || everyFile || fileIndex === 0;
           let lines = bytes.length ? 1 : 0;
           let start = 0;
@@ -298,7 +300,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             const isBlank = line.length === 1 && line[0] === 10;
             if (squeezeBlank && isBlank && prevBlank) continue;
             prevBlank = isBlank;
-            if (lineNumbers) await writeText(context.stdout, `${String(idx + 1).padStart(6, " ")}  `);
+            if (lineNumbers) await writeBytes(context.stdout, textEncoder.encode(`${String(idx + 1).padStart(6, " ")}  `), context.signal);
             await writeBytes(context.stdout, line, context.signal);
           }
         }

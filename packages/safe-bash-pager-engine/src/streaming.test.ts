@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createBytePipe, FsError, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createPagerCommand } from "./index.js";
@@ -182,4 +183,47 @@ for (const name of ["less", "more"] as const) {
     assert.equal(result.exitCode, 0);
     assert.equal(Buffer.concat(f.stdout).toString(), `${banner("/input")}one\n\n${banner("/second")}\ntwo`);
   });
+}
+
+// Output cancellation must propagate its original reason, including while the
+// sink is blocked. Formatting must obey the same contract as raw streaming.
+for (const { name, args, input, write, output } of [
+  { name: "less", args: ["-N", "/input"], input: "one\n", write: 1, output: "     1  " },
+  { name: "less", args: ["-N", "/input"], input: "one\n", write: 2, output: "     1  one\n" },
+  { name: "less", args: ["/input"], input: "one\n", write: 1, output: "one\n" },
+  { name: "more", args: ["-s", "/input", "/input"], input: "one\n", write: 1, output: "::::::::::::::\n/input\n::::::::::::::\n" },
+  { name: "more", args: ["/input", "/input"], input: "", write: 1, output: "::::::::::::::\n/input\n::::::::::::::\n" },
+] as const) {
+  for (const blocked of [false, true]) {
+    test(`${name} ${args.join(" ")} propagates cancellation at write ${write} (blocked: ${blocked})`, async t => {
+      const f = await fixture(t, Buffer.from(input));
+      const reason = new Error("cancelled during output");
+      let release!: () => void;
+      const pending = new Promise<void>(resolve => { release = resolve; });
+      t.after(release);
+      let entered!: () => void;
+      const writing = new Promise<void>(resolve => { entered = resolve; });
+      const execution = createPagerCommand(name).execute({
+        ...f.context, command: name, args: [...args],
+        stdout: { write(bytes) {
+          f.stdout.push(bytes.slice());
+          if (f.stdout.length !== write) return Promise.resolve();
+          entered();
+          if (blocked) {
+            queueMicrotask(() => f.controller.abort(reason));
+            return pending;
+          }
+          f.controller.abort(reason);
+          return Promise.resolve();
+        } },
+      });
+      const result = execution.then(value => value, error => error);
+      await writing;
+      assert.equal(await Promise.race([result, setImmediate("still waiting for the sink")]), reason);
+      assert.equal(Buffer.concat(f.stdout).toString(), output);
+      assert.equal(f.stderr.length, 0);
+      assert.equal(f.counts.releases, 1);
+      assert.deepEqual(await readFuseFile(f.memory, "/input"), new TextEncoder().encode(input));
+    });
+  }
 }

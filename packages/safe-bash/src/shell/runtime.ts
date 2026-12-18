@@ -11594,6 +11594,11 @@ export class Runtime {
           (childIO.descriptors as Map<number, Descriptor>).set(1, { output: childIO.stdout, lifetime });
           inheritedDescriptors.acquire(childIO.descriptors!);
           const runtime = new Runtime(this.sourceFs, this.commands, this.middleware, this.budget, signal, this.fileWrites, this.outputFiles, signal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth);
+          const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
+          if (directory) {
+            runtime.directoryReferences.set(stateMonitor(child)?.raw ?? child, { ...directory, release: directory.lifetime.acquire() });
+            scope.register(() => runtime.releaseCwd(child!));
+          }
           job = await this.processSubstitutionJob(state, io);
           retainSubstitution({ input, stdinIsDefault: false, lifetime: inputLifetime });
           execution = (async () => {
@@ -11756,6 +11761,8 @@ export class Runtime {
       const captureIO = isolateIO({
         ...io, substitutionDiagnosticLineForCommand, diagnosticOffset: (io.diagnosticLine ?? part.line) - (part.sourceLine ?? part.line), functionCommandLines, diagnosticCommandLines: undefined, stdout: this.budget.sink(capture, this.signal), }, references);
       (captureIO.descriptors as Map<number, Descriptor>).set(1, { output: captureIO.stdout, lifetime });
+      const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
+      if (directory) this.directoryReferences.set(stateMonitor(child)?.raw ?? child, { ...directory, release: directory.lifetime.acquire() });
       try {
         state.substitutionStatus = fileShortcut
           ? await this.finishShell(child, captureIO, await this.runCommandIsolated(fileShortcut, child, captureIO, true))
@@ -11769,7 +11776,10 @@ export class Runtime {
             if (!references.closeSyncIfEmpty()) await references.close();
             if (!lifetime.releaseSyncIfIdle()) await lifetime.release();
           }
-          finally { stateMonitor(child)?.closeValues(); }
+          finally {
+            try { await io[invocationScope].cleanup(() => this.releaseCwd(child)); }
+            finally { stateMonitor(child)?.closeValues(); }
+          }
         }
       }
       const pendingCapture = lifetime.settled();

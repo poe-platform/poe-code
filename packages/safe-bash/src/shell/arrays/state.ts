@@ -502,10 +502,12 @@ export class StateMonitor {
   async prepareTypedPublication(name: string, owner: ArrayOwner, signal: AbortSignal): Promise<() => void> {
     owner.reserve({ metadata: 128, work: 7 });
     const saved: { superseded?: boolean }[] = [];
+    const localIndex = this.raw.locals.findLastIndex(frame => frame.has(name));
     for (let frame = this._overlays; frame; frame = frame[overlayNext]) {
       owner.chargeWork(2);
       const entry = frame.get(name);
-      if (entry && !entry.functionPrefix) {
+      // A newer local owns this publication and shields the caller's overlays.
+      if (entry && !entry.functionPrefix && localIndex < frame[overlayLocalDepth]!) {
         owner.reserve({ metadata: 32, allocatedSlots: 1, work: 3 });
         saved.push(entry);
       }

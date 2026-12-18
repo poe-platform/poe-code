@@ -18,6 +18,8 @@ flowchart LR
 | Show twelve months    | `cal -Y 9 2026` |
 | Use weekday rows     | `cal -v 9 2026` |
 | Choose months per row | `cal -Y -c 2 9 2026` |
+| Find Western / Orthodox Easter | `ncal -e 2026` / `ncal -o 2026` |
+| Highlight a selected day | `cal --color=always 2 9 2026` |
 
 ## Use it in Safe Bash
 
@@ -36,5 +38,9 @@ console.log(result.exitCode, result.stdout);
 A single month name (`cal August`), timestamp (`cal "2026-08-31 12:00:00"`), or relative date (`cal tomorrow`, `cal +2days`, `cal "1 week ago"`) selects that month. A single numeric operand still selects a whole year. `ncal -m 8f` selects the next August and `ncal -m 8p` the previous August, using the virtual current date and time zone.
 
 `cal -m` (or `--monday`) starts weeks on Monday. `ncal` uses vertical weekday rows and keeps BSD `-m <month>` selection; `-M` selects Monday-first weeks in either command. `-v`/`--vertical`, `-Y`/`--twelve`, and `-c`/`--columns` select weekday rows, twelve months from the selected month, and months per row. `--columns=auto` uses three columns because command output is a stream without a terminal width. `-j` shows day-of-year numbers and `SOURCE_DATE_EPOCH` makes default dates reproducible. Years must remain within 1–9999. By default the calendar omits September 3–13, 1752. `--iso` (or `--reform=gregorian`) uses Gregorian dates throughout; `-J` (or `--reform=julian`) uses Julian dates throughout, including February 29, 1900. `--reform=1752` restores the default. `ncal -s IT` selects Italy’s October 1582 reform; `ncal -p` lists the supported country codes and their last Julian dates, marking the selected country (US by default). Use `ncal -S` or `--sunday` for Sunday-first rows. `limits.maxMonths` bounds the complete rendered span and defaults to unlimited.
+
+`ncal -e` prints Western Easter and `ncal -o` prints Orthodox Easter. Add `-J` to display Orthodox Easter in the Julian calendar. Before 1583, both modes use Orthodox Easter. Incompatible BSD selections such as `ncal -3 -A 2` or `ncal -y -m 9` report an error.
+
+Today is highlighted when stdout is a virtual terminal. `--color=always` also highlights streamed output, `--color=never` keeps output plain, and `--color=auto` is the default. `-H yyyy-mm-dd` selects a date to highlight without changing the displayed month; a three-part day/month/year operand selects and highlights that day. `-h`/`--no-highlight` disables highlighting in every color mode.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

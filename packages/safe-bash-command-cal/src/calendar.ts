@@ -81,7 +81,7 @@ export function historicalOptions(name: "cal" | "ncal", input: readonly string[]
         } else {
           remaining += flag;
           // Leave values belonging to other short options with their parser.
-          if ("cnABd".includes(flag) || (flag === "m" && name === "ncal")) {
+          if ("cnABdH".includes(flag) || (flag === "m" && name === "ncal")) {
             remaining += arg.slice(j + 1);
             if (j === arg.length - 1 && input[i + 1] !== undefined) {
               args.push(remaining, input[++i]!);
@@ -102,4 +102,31 @@ export function historicalOptions(name: "cal" | "ncal", input: readonly string[]
     `${code === country ? "*" : " "} ${code} ${label.padEnd(14)} ${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`
   ).join("\n");
   return { args, reform, table };
+}
+
+export function easterDate(year: number, orthodox: boolean, julian: boolean): Date {
+  // Meeus/Jones/Butcher computus; ncal uses Orthodox Easter before 1583.
+  orthodox ||= year < 1583;
+  const golden = year % 19;
+  let paschal, weekday;
+  if (orthodox) {
+    paschal = (19 * golden + 15) % 30;
+    weekday = (2 * (year % 4) + 4 * (year % 7) - paschal + 34) % 7;
+  } else {
+    const century = Math.floor(year / 100);
+    const remainder = year % 100;
+    const correction = Math.floor((century + 8) / 25);
+    paschal = (19 * golden + century - Math.floor(century / 4)
+      - Math.floor((century - correction + 1) / 3) + 15) % 30;
+    weekday = (32 + 2 * (century % 4) + 2 * Math.floor(remainder / 4)
+      - paschal - remainder % 4) % 7;
+    weekday -= 7 * Math.floor((golden + 11 * paschal + 22 * weekday) / 451);
+  }
+  const value = paschal + weekday + 114;
+  const month = Math.floor(value / 31);
+  const day = value % 31 + 1;
+  const offset = orthodox && !julian ? Math.floor(year / 100) - Math.floor(year / 400) - 2 : 0;
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day + offset);
+  return date;
 }

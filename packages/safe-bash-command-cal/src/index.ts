@@ -1,4 +1,4 @@
-import { calendarDay, calendarDays, historicalOptions } from "./calendar.js";
+import { calendarDay, calendarDays, easterDate, historicalOptions } from "./calendar.js";
 import { parseDate, TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { calendarLocale } from "./locale.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -65,7 +65,11 @@ Options:
  -Y, --twelve          show twelve months starting with the selected month
      --month <month>   show specified month (-m in ncal)
  -w, --week[=<num>]    show US or ISO-8601 week numbers
- -h, --no-highlight    turn off highlighting of today
+ -e                    show Western Easter (ncal)
+ -o                    show Orthodox Easter (ncal; -J for Julian dates)
+ -H <yyyy-mm-dd>       select the date to highlight
+     --color[=<when>]  auto (virtual terminal), always, or never
+ -h, --no-highlight    turn off date highlighting
      --help            display this help
      --version         display version
 `;
@@ -126,6 +130,17 @@ function isValidDay(spec: string, year: number, month: number, reform: number): 
     && calendarDay(year, month, Number(spec), reform) !== undefined;
 }
 
+function parseHighlightDate(spec: string, reform: number): number | undefined {
+  const parts = spec.split("-");
+  if (parts.length !== 3 || parts[0]!.length !== 4 || parts[1]!.length !== 2 || parts[2]!.length !== 2
+    || parts.some(part => [...part].some(char => char < "0" || char > "9"))) return undefined;
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (year < 1 || month < 1 || month > 12) return undefined;
+  return calendarDay(year, month, day, reform);
+}
+
 function firstCalendarMonth(
   year: number, month: number, count: number, wholeYear: boolean,
   beforeMonths: number, spanAround: boolean,
@@ -162,7 +177,7 @@ function centerText(text: string, width: number): string {
 function renderMonthGrid(
   year: number,
   month: number,
-  options: { reform: number; firstWeekday: number; locale: ReturnType<typeof calendarLocale>; julian: boolean; includeYearInHeader: boolean }
+  options: { highlight: number | undefined; reform: number; firstWeekday: number; locale: ReturnType<typeof calendarLocale>; julian: boolean; includeYearInHeader: boolean }
 ): { header: string; dayHeader: string; weeks: string[] } {
   const cellWidth = options.julian ? 3 : 2;
   const gridWidth = cellWidth * 7 + 6;
@@ -180,15 +195,16 @@ function renderMonthGrid(
 
   for (const d of days) {
     const val = options.julian ? dayOfYear(year, month, d, options.reform) : d;
-    row.push(String(val).padStart(cellWidth, " "));
+    const cell = String(val).padStart(cellWidth, " ");
+    row.push(calendarDay(year, month, d, options.reform) === options.highlight ? `\u001b[7m${cell}\u001b[0m` : cell);
     if (row.length === 7) {
-      weeks.push(row.join(" ").padEnd(gridWidth, " "));
+      weeks.push(row.join(" "));
       row = [];
     }
   }
   if (row.length > 0) {
     while (row.length < 7) row.push(" ".repeat(cellWidth));
-    weeks.push(row.join(" ").padEnd(gridWidth, " "));
+    weeks.push(row.join(" "));
   }
   while (weeks.length < 6) {
     weeks.push(" ".repeat(gridWidth));
@@ -200,7 +216,7 @@ function renderMonthGrid(
 function renderVerticalNcalMonth(
   year: number,
   month: number,
-  options: { reform: number; firstWeekday: number; locale: ReturnType<typeof calendarLocale>; julian: boolean; includeYearInHeader: boolean; showWeeks: boolean }
+  options: { highlight: number | undefined; reform: number; firstWeekday: number; locale: ReturnType<typeof calendarLocale>; julian: boolean; includeYearInHeader: boolean; showWeeks: boolean }
 ): string[] {
   const cellWidth = options.julian ? 3 : 2;
   const title = options.includeYearInHeader ? `${options.locale.months[month - 1]} ${year}` : options.locale.months[month - 1]!;
@@ -239,7 +255,8 @@ function renderVerticalNcalMonth(
         line += " ".repeat(cellWidth + 1);
       } else {
         const val = options.julian ? dayOfYear(year, month, d, options.reform) : d;
-        line += " " + String(val).padStart(cellWidth, " ");
+        const cell = String(val).padStart(cellWidth, " ");
+        line += " " + (calendarDay(year, month, d, options.reform) === options.highlight ? `\u001b[7m${cell}\u001b[0m` : cell);
       }
     }
     lines.push(line);
@@ -263,6 +280,417 @@ function renderVerticalNcalMonth(
   return lines;
 }
 
+function* calendarOutput(
+  context: Pick<CommandContext, "command" | "shellPredicates"> & { args: readonly string[]; env: Readonly<Record<string, string | undefined>> },
+  lim: CalLimits,
+  clock?: () => Date,
+): Generator<void, { stdout: string } | { stderr: string }> {
+  let rawArgs = context.args;
+  let totalArgBytes = 0;
+  for (const a of rawArgs) {
+    totalArgBytes += a.length;
+    if (totalArgBytes > lim.maxArgumentBytes) {
+      return { stderr: "cal: argument list too long\n" };
+    }
+  }
+
+  const history = historicalOptions(context.command === "ncal" ? "ncal" : "cal", rawArgs);
+  if (history.error) {
+    return { stderr: `cal: ${history.error}\n` };
+  }
+  if (history.table !== undefined) {
+    return { stdout: history.table + "\n" };
+  }
+  rawArgs = history.args;
+  const reform = history.reform;
+  const isNcalDefault = context.command === "ncal";
+  let verticalLayout = isNcalDefault;
+  let ncalMode = isNcalDefault;
+  let easter = false;
+  let orthodox = false;
+  let threeMonths = false;
+  let noHighlight = false;
+  let color = "auto";
+  let highlight: number | undefined;
+  const locale = calendarLocale(context.env);
+  let firstWeekday = locale.firstWeekday;
+  let julian = false;
+  let wholeYear = false;
+  let spanMonths = 1;
+  let explicitMonthCount = false;
+  let columns: number | undefined;
+  let spanAround = false;
+  let showWeeks = false;
+  let explicitMonth: ReturnType<typeof parseMonthOption>;
+  let explicitDate: ReturnType<typeof parseDateSpec>;
+  let afterMonths: number | undefined;
+  let beforeMonths: number | undefined;
+  const operands: string[] = [];
+
+  for (let i = 0; i < rawArgs.length; i++) {
+    const arg = rawArgs[i]!;
+    if (arg === "--") {
+      operands.push(...rawArgs.slice(i + 1));
+      break;
+    }
+    if (arg === "--help") {
+      return { stdout: HELP_TEXT };
+    }
+    if (arg === "--version") {
+      return { stdout: VERSION_TEXT };
+    }
+    if (arg === "--one" || arg === "-1") {
+      spanMonths = 1;
+      spanAround = false;
+    } else if (arg === "--three" || arg === "-3") {
+      spanMonths = 3;
+      spanAround = true;
+      threeMonths = true;
+    } else if (arg === "-Y" || arg === "--twelve") {
+      spanMonths = 12;
+    } else if (arg === "-c" || arg === "--columns" || arg.startsWith("--columns=")) {
+      const value = arg.startsWith("--columns=") ? arg.slice(10) : rawArgs[++i];
+      columns = parseColumnCount(value);
+      if (columns === undefined) {
+        return { stderr: `cal: invalid column count '${value ?? ""}'\n` };
+      }
+    } else if (arg === "--sunday" || arg === "-s") {
+      firstWeekday = 0;
+    } else if (arg === "--monday" || arg === "-M" || (arg === "-m" && !isNcalDefault)) {
+      firstWeekday = 1;
+    } else if (arg === "-b" || arg === "-C") {
+      verticalLayout = false;
+      if (arg === "-C") ncalMode = false;
+    } else if (arg === "-N" || arg === "-v" || arg === "--vertical") {
+      verticalLayout = true;
+      if (arg === "-N") ncalMode = true;
+    } else if (arg === "--julian" || arg === "-j") {
+      julian = true;
+    } else if (arg === "--year" || arg === "-y") {
+      wholeYear = true;
+    } else if (arg === "--span" || arg === "-S") {
+      if (isNcalDefault && verticalLayout) {
+        firstWeekday = 0;
+      } else {
+        spanAround = true;
+      }
+    } else if (arg === "--no-highlight" || arg === "-h") {
+      noHighlight = true;
+    } else if (arg === "--color" || arg.startsWith("--color=")) {
+      color = arg === "--color" ? "auto" : arg.slice(8);
+      if (!["auto", "always", "never"].includes(color)) return { stderr: `cal: invalid color mode '${color}'\n` };
+    } else if (arg === "--week" || arg.startsWith("--week=") || arg === "-w") {
+      showWeeks = true;
+    } else if ((arg === "-m" && isNcalDefault) || arg === "--month" || arg.startsWith("--month=")) {
+      const val = arg.startsWith("--month=") ? arg.slice(8) : rawArgs[++i];
+      if (!val) {
+        return { stderr: "cal: option requires an argument -- 'm'\n" };
+      }
+      const m = parseMonthOption(val, locale, isNcalDefault);
+      if (m === undefined) {
+        return { stderr: `cal: '${val}' is neither a month number (1..12) nor a name\n` };
+      }
+      if (ncalMode && explicitMonth !== undefined) return { stderr: "cal: duplicate month selection\n" };
+      explicitMonth = m;
+    } else if (arg === "-n" || arg === "--months" || arg.startsWith("--months=")) {
+      const val = arg.startsWith("--months=") ? arg.slice(9) : rawArgs[++i];
+      const n = Number(val);
+      if (!val || !Number.isSafeInteger(n) || n < 1 || n > lim.maxMonths) {
+        return { stderr: `cal: invalid month count '${val ?? ""}'\n` };
+      }
+      spanMonths = n;
+      explicitMonthCount = true;
+    } else if (arg === "-d" || arg === "--date" || arg.startsWith("--date=")) {
+      const val = arg.startsWith("--date=") ? arg.slice(7) : rawArgs[++i];
+      const ds = val ? parseDateSpec(val) : undefined;
+      if (!ds) {
+        return { stderr: `cal: invalid date '${val ?? ""}'\n` };
+      }
+      explicitDate = ds;
+    } else if (arg === "-A" || arg === "-B") {
+      const val = rawArgs[++i];
+      const count = Number(val);
+      if (!val || !Number.isSafeInteger(count) || count < 0) {
+        return { stderr: `cal: invalid month count '${val ?? ""}'\n` };
+      }
+      if (ncalMode && (arg === "-A" ? afterMonths : beforeMonths) !== undefined) return { stderr: `cal: duplicate ${arg}\n` };
+      if (arg === "-A") afterMonths = count;
+      else beforeMonths = count;
+    } else if (arg.startsWith("-") && arg.length > 1) {
+      for (let j = 1; j < arg.length; j++) {
+        const ch = arg[j]!;
+        if (ch === "1") { spanMonths = 1; spanAround = false; }
+        else if (ch === "3") { spanMonths = 3; spanAround = true; threeMonths = true; }
+        else if (ch === "Y") spanMonths = 12;
+        else if (ch === "c") {
+          const value = arg.slice(j + 1) || rawArgs[++i];
+          columns = parseColumnCount(value);
+          if (columns === undefined) {
+            return { stderr: `cal: invalid column count '${value ?? ""}'\n` };
+          }
+          break;
+        }
+        else if (ch === "s") firstWeekday = 0;
+        else if (ch === "M" || (ch === "m" && !isNcalDefault)) firstWeekday = 1;
+        else if (ch === "b" || ch === "C") { verticalLayout = false; if (ch === "C") ncalMode = false; }
+        else if (ch === "N" || ch === "v") { verticalLayout = true; if (ch === "N") ncalMode = true; }
+        else if (ch === "j") julian = true;
+        else if (ch === "y") wholeYear = true;
+        else if (ch === "S") {
+          if (isNcalDefault && verticalLayout) firstWeekday = 0;
+          else spanAround = true;
+        }
+        else if (ch === "h") noHighlight = true;
+        else if (ch === "e" || ch === "o") {
+          if (!ncalMode) return { stderr: `cal: -${ch} requires ncal mode\n` };
+          easter = true;
+          orthodox ||= ch === "o";
+        }
+        else if (ch === "H") {
+          const value = arg.slice(j + 1) || rawArgs[++i];
+          highlight = value ? parseHighlightDate(value, reform) : undefined;
+          if (highlight === undefined) return { stderr: `cal: invalid highlight date '${value ?? ""}'\n` };
+          break;
+        }
+        else if (ch === "w") { showWeeks = true; }
+        else if (ch === "m" && isNcalDefault) {
+          const rest = arg.slice(j + 1) || rawArgs[++i];
+          if (!rest) {
+            return { stderr: "cal: option requires an argument -- 'm'\n" };
+          }
+          const m = parseMonthOption(rest, locale, isNcalDefault);
+          if (m === undefined) {
+            return { stderr: `cal: '${rest}' is neither a month number (1..12) nor a name\n` };
+          }
+          if (ncalMode && explicitMonth !== undefined) return { stderr: "cal: duplicate month selection\n" };
+          explicitMonth = m;
+          break;
+        } else if (ch === "n") {
+          const rest = arg.slice(j + 1) || rawArgs[++i];
+          const n = Number(rest);
+          if (!rest || !Number.isSafeInteger(n) || n < 1 || n > lim.maxMonths) {
+            return { stderr: `cal: invalid month count '${rest ?? ""}'\n` };
+          }
+          spanMonths = n;
+          explicitMonthCount = true;
+          break;
+        } else if (ch === "A" || ch === "B") {
+          const rest = arg.slice(j + 1) || rawArgs[++i];
+          const count = Number(rest);
+          if (!rest || !Number.isSafeInteger(count) || count < 0) {
+            return { stderr: `cal: invalid month count '${rest ?? ""}'\n` };
+          }
+          if (ncalMode && (ch === "A" ? afterMonths : beforeMonths) !== undefined) return { stderr: `cal: duplicate -${ch}\n` };
+          if (ch === "A") afterMonths = count;
+          else beforeMonths = count;
+          break;
+        } else if (ch === "d") {
+          const rest = arg.slice(j + 1) || rawArgs[++i];
+          const ds = rest ? parseDateSpec(rest) : undefined;
+          if (!ds) {
+            return { stderr: `cal: invalid date '${rest ?? ""}'\n` };
+          }
+          explicitDate = ds;
+          break;
+        } else {
+          return { stderr: `cal: invalid option -- '${ch}'\n` };
+        }
+      }
+    } else {
+      operands.push(arg);
+    }
+  }
+
+  if (wholeYear && explicitMonthCount) {
+    return { stderr: "cal: options --year and --months are mutually exclusive\n" };
+  }
+
+  if (ncalMode) {
+    const offsets = afterMonths !== undefined || beforeMonths !== undefined;
+    const givenMonth = operands.length >= 2;
+    if (threeMonths && (offsets || wholeYear || (operands.length === 1 && explicitMonth === undefined
+      && [...operands[0]!].every(char => char >= "0" && char <= "9")))) {
+      return { stderr: "cal: -3 conflicts with month offsets or a whole year without a selected month\n" };
+    }
+    if ((explicitMonth !== undefined && givenMonth) || (wholeYear && (explicitMonth !== undefined || givenMonth || offsets))) {
+      return { stderr: "cal: conflicting year, month or offset selections\n" };
+    }
+  }
+  if (easter && (operands.length > 1 || (operands.length === 1 && (operands[0]!.length === 0 || [...operands[0]!].some(char => char < "0" || char > "9"))))) {
+    return { stderr: "cal: Easter accepts only a year in 1..9999\n" };
+  }
+
+  if (afterMonths !== undefined || beforeMonths !== undefined) {
+    spanMonths = (beforeMonths ?? 0) + 1 + (afterMonths ?? 0);
+  }
+
+  const epoch = context.env.SOURCE_DATE_EPOCH;
+  const now = clock ? clock() : epoch !== undefined ? new Date(Number(epoch) * 1000) : new Date();
+  let current;
+  let zone: TimeZone;
+  try {
+    zone = new TimeZone(context.env.TZ ?? "UTC");
+    current = zone.fields(BigInt(now.getTime()) * 1000000n);
+  } catch (error) {
+    return { stderr: `cal: ${error instanceof Error ? error.message : String(error)}\n` };
+  }
+  let year = explicitDate?.year ?? current.year;
+  let month = explicitDate?.month ?? current.month;
+  if (explicitMonth) {
+    if (explicitMonth.direction === "f" && explicitMonth.month <= month) year++;
+    if (explicitMonth.direction === "p" && explicitMonth.month >= month) year--;
+    month = explicitMonth.month;
+  }
+
+  if (operands.length === 1 && !/^\d+$/.test(operands[0]!)) {
+    try {
+      ({ year, month } = parseCalendarOperand(operands[0]!, locale, zone, now));
+    } catch {
+      return { stderr: `cal: invalid date '${operands[0]}'\n` };
+    }
+  } else if (operands.length === 1) {
+    const y = Number(operands[0]);
+    if (!/^\d+$/.test(operands[0]!) || y < 1 || y > 9999) {
+      return { stderr: `cal: not a valid year ${operands[0]}\n` };
+    }
+    year = y;
+    if (explicitMonth === undefined && explicitDate === undefined) {
+      wholeYear = true;
+    }
+  } else if (operands.length === 2) {
+    const m = parseMonthSpec(operands[0]!, locale);
+    if (m === undefined) {
+      return { stderr: `cal: '${operands[0]}' is neither a month number (1..12) nor a name\n` };
+    }
+    const y = Number(operands[1]);
+    if (!/^\d+$/.test(operands[1]!) || y < 1 || y > 9999) {
+      return { stderr: `cal: not a valid year ${operands[1]}\n` };
+    }
+    month = m;
+    year = y;
+  } else if (operands.length === 3) {
+    const m = parseMonthSpec(operands[1]!, locale);
+    const y = Number(operands[2]);
+    if (m === undefined || !/^\d+$/.test(operands[2]!) || y < 1 || y > 9999 || !isValidDay(operands[0]!, y, m, reform)) {
+      return { stderr: "cal: invalid date arguments\n" };
+    }
+    month = m;
+    year = y;
+    highlight = calendarDay(year, month, Number(operands[0]), reform);
+  } else if (operands.length > 3) {
+    return { stderr: "cal: too many arguments\n" };
+  }
+
+  if (easter) {
+    if (year < 1 || year > 9999) return { stderr: "cal: Easter year must be in 1..9999\n" };
+    const date = easterDate(year, orthodox, reform === Infinity);
+    const parts = new Intl.DateTimeFormat(locale.name, { day: "numeric", month: "long", year: "numeric", calendar: "gregory", timeZone: "UTC" }).formatToParts(date);
+    const dayFirst = parts.findIndex(part => part.type === "day") < parts.findIndex(part => part.type === "month");
+    const day = String(date.getUTCDate()).padStart(2, " ");
+    const monthName = locale.months[date.getUTCMonth()]!;
+    return { stdout: `${dayFirst ? `${day} ${monthName}` : `${monthName} ${day}`} ${year}\n` };
+  }
+
+  highlight ??= calendarDay(current.year, current.month, current.day, reform);
+  if (noHighlight || color === "never" || (color === "auto" && context.shellPredicates?.terminal(1) !== true)) highlight = undefined;
+
+  const count = wholeYear ? 12 : spanMonths;
+  if (!Number.isSafeInteger(count) || count > lim.maxMonths) {
+    return { stderr: "cal: month count exceeds size limit\n" };
+  }
+
+  const first = firstCalendarMonth(year, month, count, wholeYear, beforeMonths ?? 0, spanAround);
+  if (first === undefined) {
+    return { stderr: "cal: calendar span exceeds year range 1..9999\n" };
+  }
+
+  const gridWidth = julian ? 27 : 20;
+  const perRow = Math.min(count, columns ?? (julian ? 2 : 3));
+
+  if (verticalLayout) {
+    const grids = [];
+    for (let index = 0; index < count; index++) {
+      yield;
+      const total = first + index;
+      grids.push(renderVerticalNcalMonth(Math.floor(total / 12), ((total % 12) + 12) % 12 + 1, {
+        highlight, reform, firstWeekday, locale, julian, includeYearInHeader: !wholeYear, showWeeks,
+      }));
+    }
+    const verticalPerRow = Math.min(count, columns ?? (wholeYear ? (julian ? 3 : 4) : perRow));
+    const lines: string[] = wholeYear ? [centerText(String(year), (julian ? 24 : 18) * verticalPerRow)] : [];
+    for (let start = 0; start < grids.length; start += verticalPerRow) {
+      yield;
+      const group = grids.slice(start, start + verticalPerRow);
+      for (let line = 0; line < group[0]!.length; line++) {
+        lines.push(group.map((grid, index) => {
+          return index === 0 ? grid[line]! : grid[line]!.slice(line === 0 ? 4 : 2);
+        }).join(""));
+      }
+      if (start + verticalPerRow < grids.length) lines.push("");
+    }
+    // Preserve the established single-month spacing.
+    return { stdout: `${(count === 1 && !wholeYear ? grids[0]! : lines).join("\n")}\n` };
+  }
+
+  if (wholeYear) {
+    const lines: string[] = [columns === undefined ? `${" ".repeat(28)}${year}` : centerText(String(year), (gridWidth + 2) * perRow - 2)];
+    for (let startM = 1; startM <= 12; startM += perRow) {
+      yield;
+      const rowMonths = [];
+      for (let k = 0; k < perRow && startM + k <= 12; k++) {
+        rowMonths.push(renderMonthGrid(year, startM + k, { highlight, reform, firstWeekday, locale, julian, includeYearInHeader: false }));
+      }
+      lines.push(rowMonths.map(g => g.header.padEnd(gridWidth, " ")).join("  ") + "  ");
+      lines.push(rowMonths.map(g => g.dayHeader.padEnd(gridWidth, " ")).join("  ") + "  ");
+      for (let w = 0; w < 6; w++) {
+        lines.push(rowMonths.map(g => g.weeks[w]!).join("  ") + "  ");
+      }
+      if (startM + perRow <= 12) lines.push("");
+    }
+    return { stdout: `${lines.join("\n")}\n` };
+  }
+
+  const startYear = Math.floor(first / 12);
+  const startMonth = first % 12 + 1;
+
+  if (spanMonths === 1) {
+    const g = renderMonthGrid(startYear, startMonth, { highlight, reform, firstWeekday, locale, julian, includeYearInHeader: true });
+    const lines = [
+      g.header.padEnd(gridWidth, " ") + "  ",
+      g.dayHeader.padEnd(gridWidth, " ") + "  ",
+      ...g.weeks.map(w => w.padEnd(gridWidth, " ") + "  "),
+    ];
+    return { stdout: `${lines.join("\n")}\n` };
+  }
+
+  const grids = [];
+  let curY = startYear;
+  let curM = startMonth;
+  for (let idx = 0; idx < spanMonths; idx++) {
+    yield;
+    grids.push(renderMonthGrid(curY, curM, { highlight, reform, firstWeekday, locale, julian, includeYearInHeader: true }));
+    curM++;
+    if (curM > 12) {
+      curM = 1;
+      curY++;
+    }
+  }
+
+  const lines: string[] = [];
+  for (let r = 0; r < grids.length; r += perRow) {
+    yield;
+    const slice = grids.slice(r, r + perRow);
+    lines.push(slice.map(g => g.header.padEnd(gridWidth, " ")).join("  ") + "  ");
+    lines.push(slice.map(g => g.dayHeader.padEnd(gridWidth, " ")).join("  ") + "  ");
+    for (let w = 0; w < 6; w++) {
+      lines.push(slice.map(g => g.weeks[w]!).join("  ") + "  ");
+    }
+    if (r + perRow < grids.length) lines.push("");
+  }
+
+  return { stdout: `${lines.join("\n")}\n` };
+}
+
 export function createCalCommand(options: CalCommandsOptions = {}): CommandDefinition {
   const lim = settings(options);
   return {
@@ -270,384 +698,17 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
-      let rawArgs = context.args;
-      let totalArgBytes = 0;
-      for (const a of rawArgs) {
-        totalArgBytes += a.length;
-        if (totalArgBytes > lim.maxArgumentBytes) {
-          await writeText(context.stderr, "cal: argument list too long\n");
-          return { exitCode: 1 };
-        }
-      }
-
-      const history = historicalOptions(context.command === "ncal" ? "ncal" : "cal", rawArgs);
-      if (history.error) {
-        await writeText(context.stderr, `cal: ${history.error}\n`);
-        return { exitCode: 1 };
-      }
-      if (history.table !== undefined) {
-        await writeText(context.stdout, history.table + "\n");
-        return { exitCode: 0 };
-      }
-      rawArgs = history.args;
-      const reform = history.reform;
-      const isNcalDefault = context.command === "ncal";
-      let verticalLayout = isNcalDefault;
-      const locale = calendarLocale(context.env);
-      let firstWeekday = locale.firstWeekday;
-      let julian = false;
-      let wholeYear = false;
-      let spanMonths = 1;
-      let explicitMonthCount = false;
-      let columns: number | undefined;
-      let spanAround = false;
-      let showWeeks = false;
-      let explicitMonth: ReturnType<typeof parseMonthOption>;
-      let explicitDate: ReturnType<typeof parseDateSpec>;
-      let afterMonths = 0;
-      let beforeMonths = 0;
-      const operands: string[] = [];
-
-      for (let i = 0; i < rawArgs.length; i++) {
-        const arg = rawArgs[i]!;
-        if (arg === "--") {
-          operands.push(...rawArgs.slice(i + 1));
-          break;
-        }
-        if (arg === "--help") {
-          await writeText(context.stdout, HELP_TEXT);
-          return { exitCode: 0 };
-        }
-        if (arg === "--version") {
-          await writeText(context.stdout, VERSION_TEXT);
-          return { exitCode: 0 };
-        }
-        if (arg === "--one" || arg === "-1") {
-          spanMonths = 1;
-          spanAround = false;
-        } else if (arg === "--three" || arg === "-3") {
-          spanMonths = 3;
-          spanAround = true;
-        } else if (arg === "-Y" || arg === "--twelve") {
-          spanMonths = 12;
-        } else if (arg === "-c" || arg === "--columns" || arg.startsWith("--columns=")) {
-          const value = arg.startsWith("--columns=") ? arg.slice(10) : rawArgs[++i];
-          columns = parseColumnCount(value);
-          if (columns === undefined) {
-            await writeText(context.stderr, `cal: invalid column count '${value ?? ""}'\n`);
-            return { exitCode: 1 };
-          }
-        } else if (arg === "--sunday" || arg === "-s") {
-          firstWeekday = 0;
-        } else if (arg === "--monday" || arg === "-M" || (arg === "-m" && !isNcalDefault)) {
-          firstWeekday = 1;
-        } else if (arg === "-b" || arg === "-C") {
-          verticalLayout = false;
-        } else if (arg === "-N" || arg === "-v" || arg === "--vertical") {
-          verticalLayout = true;
-        } else if (arg === "--julian" || arg === "-j") {
-          julian = true;
-        } else if (arg === "--year" || arg === "-y") {
-          wholeYear = true;
-        } else if (arg === "--span" || arg === "-S") {
-          if (isNcalDefault && verticalLayout) {
-            firstWeekday = 0;
-          } else {
-            spanAround = true;
-          }
-        } else if (arg === "--no-highlight" || arg === "-h") {
-          // Accepted
-        } else if (arg === "--week" || arg.startsWith("--week=") || arg === "-w") {
-          showWeeks = true;
-        } else if ((arg === "-m" && isNcalDefault) || arg === "--month" || arg.startsWith("--month=")) {
-          const val = arg.startsWith("--month=") ? arg.slice(8) : rawArgs[++i];
-          if (!val) {
-            await writeText(context.stderr, "cal: option requires an argument -- 'm'\n");
-            return { exitCode: 1 };
-          }
-          const m = parseMonthOption(val, locale, isNcalDefault);
-          if (m === undefined) {
-            await writeText(context.stderr, `cal: '${val}' is neither a month number (1..12) nor a name\n`);
-            return { exitCode: 1 };
-          }
-          explicitMonth = m;
-        } else if (arg === "-n" || arg === "--months" || arg.startsWith("--months=")) {
-          const val = arg.startsWith("--months=") ? arg.slice(9) : rawArgs[++i];
-          const n = Number(val);
-          if (!val || !Number.isSafeInteger(n) || n < 1 || n > lim.maxMonths) {
-            await writeText(context.stderr, `cal: invalid month count '${val ?? ""}'\n`);
-            return { exitCode: 1 };
-          }
-          spanMonths = n;
-          explicitMonthCount = true;
-        } else if (arg === "-d" || arg === "--date" || arg.startsWith("--date=")) {
-          const val = arg.startsWith("--date=") ? arg.slice(7) : rawArgs[++i];
-          const ds = val ? parseDateSpec(val) : undefined;
-          if (!ds) {
-            await writeText(context.stderr, `cal: invalid date '${val ?? ""}'\n`);
-            return { exitCode: 1 };
-          }
-          explicitDate = ds;
-        } else if (arg === "-A" || arg === "-B") {
-          const val = rawArgs[++i];
-          const count = Number(val);
-          if (!val || !Number.isSafeInteger(count) || count < 0) {
-            await writeText(context.stderr, `cal: invalid month count '${val ?? ""}'\n`);
-            return { exitCode: 1 };
-          }
-          if (arg === "-A") afterMonths = count;
-          else beforeMonths = count;
-        } else if (arg.startsWith("-") && arg.length > 1) {
-          for (let j = 1; j < arg.length; j++) {
-            const ch = arg[j]!;
-            if (ch === "1") { spanMonths = 1; spanAround = false; }
-            else if (ch === "3") { spanMonths = 3; spanAround = true; }
-            else if (ch === "Y") spanMonths = 12;
-            else if (ch === "c") {
-              const value = arg.slice(j + 1) || rawArgs[++i];
-              columns = parseColumnCount(value);
-              if (columns === undefined) {
-                await writeText(context.stderr, `cal: invalid column count '${value ?? ""}'\n`);
-                return { exitCode: 1 };
-              }
-              break;
-            }
-            else if (ch === "s") firstWeekday = 0;
-            else if (ch === "M" || (ch === "m" && !isNcalDefault)) firstWeekday = 1;
-            else if (ch === "b" || ch === "C") { verticalLayout = false; }
-            else if (ch === "N" || ch === "v") { verticalLayout = true; }
-            else if (ch === "j") julian = true;
-            else if (ch === "y") wholeYear = true;
-            else if (ch === "S") {
-              if (isNcalDefault && verticalLayout) firstWeekday = 0;
-              else spanAround = true;
-            }
-            else if (ch === "h") { /* ignore */ }
-            else if (ch === "w") { showWeeks = true; }
-            else if (ch === "m" && isNcalDefault) {
-              const rest = arg.slice(j + 1) || rawArgs[++i];
-              if (!rest) {
-                await writeText(context.stderr, "cal: option requires an argument -- 'm'\n");
-                return { exitCode: 1 };
-              }
-              const m = parseMonthOption(rest, locale, isNcalDefault);
-              if (m === undefined) {
-                await writeText(context.stderr, `cal: '${rest}' is neither a month number (1..12) nor a name\n`);
-                return { exitCode: 1 };
-              }
-              explicitMonth = m;
-              break;
-            } else if (ch === "n") {
-              const rest = arg.slice(j + 1) || rawArgs[++i];
-              const n = Number(rest);
-              if (!rest || !Number.isSafeInteger(n) || n < 1 || n > lim.maxMonths) {
-                await writeText(context.stderr, `cal: invalid month count '${rest ?? ""}'\n`);
-                return { exitCode: 1 };
-              }
-              spanMonths = n;
-              explicitMonthCount = true;
-              break;
-            } else if (ch === "A" || ch === "B") {
-              const rest = arg.slice(j + 1) || rawArgs[++i];
-              const count = Number(rest);
-              if (!rest || !Number.isSafeInteger(count) || count < 0) {
-                await writeText(context.stderr, `cal: invalid month count '${rest ?? ""}'\n`);
-                return { exitCode: 1 };
-              }
-              if (ch === "A") afterMonths = count;
-              else beforeMonths = count;
-              break;
-            } else if (ch === "d") {
-              const rest = arg.slice(j + 1) || rawArgs[++i];
-              const ds = rest ? parseDateSpec(rest) : undefined;
-              if (!ds) {
-                await writeText(context.stderr, `cal: invalid date '${rest ?? ""}'\n`);
-                return { exitCode: 1 };
-              }
-              explicitDate = ds;
-              break;
-            } else {
-              await writeText(context.stderr, `cal: invalid option -- '${ch}'\n`);
-              return { exitCode: 1 };
-            }
-          }
-        } else {
-          operands.push(arg);
-        }
-      }
-
-      if (wholeYear && explicitMonthCount) {
-        await writeText(context.stderr, "cal: options --year and --months are mutually exclusive\n");
-        return { exitCode: 1 };
-      }
-
-      if (afterMonths > 0 || beforeMonths > 0) {
-        spanMonths = beforeMonths + 1 + afterMonths;
-      }
-
-      const epoch = context.env.SOURCE_DATE_EPOCH;
-      const now = options.clock ? options.clock() : epoch !== undefined ? new Date(Number(epoch) * 1000) : new Date();
-      let current;
-      let zone: TimeZone;
-      try {
-        zone = new TimeZone(context.env.TZ ?? "UTC");
-        current = zone.fields(BigInt(now.getTime()) * 1000000n);
-      } catch (error) {
-        await writeText(context.stderr, `cal: ${error instanceof Error ? error.message : String(error)}\n`);
-        return { exitCode: 1 };
-      }
-      let year = explicitDate?.year ?? current.year;
-      let month = explicitDate?.month ?? current.month;
-      if (explicitMonth) {
-        if (explicitMonth.direction === "f" && explicitMonth.month <= month) year++;
-        if (explicitMonth.direction === "p" && explicitMonth.month >= month) year--;
-        month = explicitMonth.month;
-      }
-
-      if (operands.length === 1 && !/^\d+$/.test(operands[0]!)) {
-        try {
-          ({ year, month } = parseCalendarOperand(operands[0]!, locale, zone, now));
-        } catch {
-          await writeText(context.stderr, `cal: invalid date '${operands[0]}'\n`);
-          return { exitCode: 1 };
-        }
-      } else if (operands.length === 1) {
-        const y = Number(operands[0]);
-        if (!/^\d+$/.test(operands[0]!) || y < 1 || y > 9999) {
-          await writeText(context.stderr, `cal: not a valid year ${operands[0]}\n`);
-          return { exitCode: 1 };
-        }
-        year = y;
-        if (explicitMonth === undefined && explicitDate === undefined) {
-          wholeYear = true;
-        }
-      } else if (operands.length === 2) {
-        const m = parseMonthSpec(operands[0]!, locale);
-        if (m === undefined) {
-          await writeText(context.stderr, `cal: '${operands[0]}' is neither a month number (1..12) nor a name\n`);
-          return { exitCode: 1 };
-        }
-        const y = Number(operands[1]);
-        if (!/^\d+$/.test(operands[1]!) || y < 1 || y > 9999) {
-          await writeText(context.stderr, `cal: not a valid year ${operands[1]}\n`);
-          return { exitCode: 1 };
-        }
-        month = m;
-        year = y;
-      } else if (operands.length === 3) {
-        const m = parseMonthSpec(operands[1]!, locale);
-        const y = Number(operands[2]);
-        if (m === undefined || !/^\d+$/.test(operands[2]!) || y < 1 || y > 9999 || !isValidDay(operands[0]!, y, m, reform)) {
-          await writeText(context.stderr, "cal: invalid date arguments\n");
-          return { exitCode: 1 };
-        }
-        month = m;
-        year = y;
-      } else if (operands.length > 3) {
-        await writeText(context.stderr, "cal: too many arguments\n");
-        return { exitCode: 1 };
-      }
-
-      const count = wholeYear ? 12 : spanMonths;
-      if (!Number.isSafeInteger(count) || count > lim.maxMonths) {
-        await writeText(context.stderr, "cal: month count exceeds size limit\n");
-        return { exitCode: 1 };
-      }
-
-      const first = firstCalendarMonth(year, month, count, wholeYear, beforeMonths, spanAround);
-      if (first === undefined) {
-        await writeText(context.stderr, "cal: calendar span exceeds year range 1..9999\n");
-        return { exitCode: 1 };
-      }
-
-      const gridWidth = julian ? 27 : 20;
-      const perRow = Math.min(count, columns ?? (julian ? 2 : 3));
-
-      if (verticalLayout) {
-        const grids = [];
-        for (let index = 0; index < count; index++) {
-          await yieldTurn(context.signal);
-          const total = first + index;
-          grids.push(renderVerticalNcalMonth(Math.floor(total / 12), ((total % 12) + 12) % 12 + 1, {
-            reform, firstWeekday, locale, julian, includeYearInHeader: !wholeYear, showWeeks,
-          }));
-        }
-        const verticalPerRow = Math.min(count, columns ?? (wholeYear ? (julian ? 3 : 4) : perRow));
-        const lines: string[] = wholeYear ? [centerText(String(year), (julian ? 24 : 18) * verticalPerRow)] : [];
-        for (let start = 0; start < grids.length; start += verticalPerRow) {
-          await yieldTurn(context.signal);
-          const group = grids.slice(start, start + verticalPerRow);
-          for (let line = 0; line < group[0]!.length; line++) {
-            lines.push(group.map((grid, index) => {
-              return index === 0 ? grid[line]! : grid[line]!.slice(line === 0 ? 4 : 2);
-            }).join(""));
-          }
-          if (start + verticalPerRow < grids.length) lines.push("");
-        }
-        // Preserve the established single-month spacing.
-        await writeText(context.stdout, `${(count === 1 && !wholeYear ? grids[0]! : lines).join("\n")}\n`);
-        return { exitCode: 0 };
-      }
-
-      if (wholeYear) {
-        const lines: string[] = [columns === undefined ? `${" ".repeat(28)}${year}` : centerText(String(year), (gridWidth + 2) * perRow - 2)];
-        for (let startM = 1; startM <= 12; startM += perRow) {
-          await yieldTurn(context.signal);
-          const rowMonths = [];
-          for (let k = 0; k < perRow && startM + k <= 12; k++) {
-            rowMonths.push(renderMonthGrid(year, startM + k, { reform, firstWeekday, locale, julian, includeYearInHeader: false }));
-          }
-          lines.push(rowMonths.map(g => g.header.padEnd(gridWidth, " ")).join("  ") + "  ");
-          lines.push(rowMonths.map(g => g.dayHeader.padEnd(gridWidth, " ")).join("  ") + "  ");
-          for (let w = 0; w < 6; w++) {
-            lines.push(rowMonths.map(g => g.weeks[w]!).join("  ") + "  ");
-          }
-          if (startM + perRow <= 12) lines.push("");
-        }
-        await writeText(context.stdout, `${lines.join("\n")}\n`);
-        return { exitCode: 0 };
-      }
-
-      const startYear = Math.floor(first / 12);
-      const startMonth = first % 12 + 1;
-
-      if (spanMonths === 1) {
-        const g = renderMonthGrid(startYear, startMonth, { reform, firstWeekday, locale, julian, includeYearInHeader: true });
-        const lines = [
-          g.header.padEnd(gridWidth, " ") + "  ",
-          g.dayHeader.padEnd(gridWidth, " ") + "  ",
-          ...g.weeks.map(w => w.padEnd(gridWidth, " ") + "  "),
-        ];
-        await writeText(context.stdout, `${lines.join("\n")}\n`);
-        return { exitCode: 0 };
-      }
-
-      const grids = [];
-      let curY = startYear;
-      let curM = startMonth;
-      for (let idx = 0; idx < spanMonths; idx++) {
+      const output = calendarOutput(context, lim, options.clock);
+      let step = output.next();
+      while (!step.done) {
         await yieldTurn(context.signal);
-        grids.push(renderMonthGrid(curY, curM, { reform, firstWeekday, locale, julian, includeYearInHeader: true }));
-        curM++;
-        if (curM > 12) {
-          curM = 1;
-          curY++;
-        }
+        step = output.next();
       }
-
-      const lines: string[] = [];
-      for (let r = 0; r < grids.length; r += perRow) {
-        await yieldTurn(context.signal);
-        const slice = grids.slice(r, r + perRow);
-        lines.push(slice.map(g => g.header.padEnd(gridWidth, " ")).join("  ") + "  ");
-        lines.push(slice.map(g => g.dayHeader.padEnd(gridWidth, " ")).join("  ") + "  ");
-        for (let w = 0; w < 6; w++) {
-          lines.push(slice.map(g => g.weeks[w]!).join("  ") + "  ");
-        }
-        if (r + perRow < grids.length) lines.push("");
+      if ("stderr" in step.value) {
+        await writeText(context.stderr, step.value.stderr);
+        return { exitCode: 1 };
       }
-
-      await writeText(context.stdout, `${lines.join("\n")}\n`);
+      await writeText(context.stdout, step.value.stdout);
       return { exitCode: 0 };
     },
   };
@@ -690,252 +751,11 @@ export function evalSyncCal(
   sourceDateEpoch?: string,
   env: Readonly<Record<string, string | undefined>> = {}
 ): string | undefined {
-  const history = historicalOptions(cmdName, rawArgs);
-  if (history.error) return undefined;
-  if (history.table !== undefined) return history.table;
-  rawArgs = history.args;
-  const reform = history.reform;
-  const isNcalDefault = cmdName === "ncal";
-  let verticalLayout = isNcalDefault;
-  const locale = calendarLocale(env);
-  let firstWeekday = locale.firstWeekday;
-  let julian = false;
-  let wholeYear = false;
-  let spanMonths = 1;
-  let explicitMonthCount = false;
-  let columns: number | undefined;
-  let spanAround = false;
-  let showWeeks = false;
-  let explicitMonth: ReturnType<typeof parseMonthOption>;
-  let explicitDate: ReturnType<typeof parseDateSpec>;
-  let afterMonths = 0;
-  let beforeMonths = 0;
-  const operands: string[] = [];
-
-  for (let i = 0; i < rawArgs.length; i++) {
-    const arg = rawArgs[i]!;
-    if (arg === "--") {
-      operands.push(...rawArgs.slice(i + 1));
-      break;
-    }
-    if (arg === "--help" || arg === "--version") return undefined;
-    if (arg === "--one" || arg === "-1") { spanMonths = 1; spanAround = false; }
-    else if (arg === "--three" || arg === "-3") { spanMonths = 3; spanAround = true; }
-    else if (arg === "-Y" || arg === "--twelve") { spanMonths = 12; }
-    else if (arg === "-c" || arg === "--columns" || arg.startsWith("--columns=")) {
-      columns = parseColumnCount(arg.startsWith("--columns=") ? arg.slice(10) : rawArgs[++i]);
-      if (columns === undefined) return undefined;
-    }
-    else if (arg === "--sunday" || arg === "-s") { firstWeekday = 0; }
-    else if (arg === "--monday" || arg === "-M" || (arg === "-m" && !isNcalDefault)) { firstWeekday = 1; }
-    else if (arg === "-b" || arg === "-C") { verticalLayout = false; }
-    else if (arg === "-N" || arg === "-v" || arg === "--vertical") { verticalLayout = true; }
-    else if (arg === "--julian" || arg === "-j") { julian = true; }
-    else if (arg === "--year" || arg === "-y") { wholeYear = true; }
-    else if (arg === "--span" || arg === "-S") {
-      if (isNcalDefault && verticalLayout) firstWeekday = 0;
-      else spanAround = true;
-    }
-    else if (arg === "--no-highlight" || arg === "-h") { /* ignore */ }
-    else if (arg === "--week" || arg.startsWith("--week=") || arg === "-w") { showWeeks = true; }
-    else if ((arg === "-m" && isNcalDefault) || arg === "--month" || arg.startsWith("--month=")) {
-      const val = arg.startsWith("--month=") ? arg.slice(8) : rawArgs[++i];
-      if (!val) return undefined;
-      const m = parseMonthOption(val, locale, isNcalDefault);
-      if (m === undefined) return undefined;
-      explicitMonth = m;
-    } else if (arg === "-n" || arg === "--months" || arg.startsWith("--months=")) {
-      const val = arg.startsWith("--months=") ? arg.slice(9) : rawArgs[++i];
-      const n = Number(val);
-      if (!val || !Number.isSafeInteger(n) || n < 1 || n > 24) return undefined;
-      spanMonths = n;
-      explicitMonthCount = true;
-    } else if (arg === "-d" || arg === "--date" || arg.startsWith("--date=")) {
-      const val = arg.startsWith("--date=") ? arg.slice(7) : rawArgs[++i];
-      const ds = val ? parseDateSpec(val) : undefined;
-      if (!ds) return undefined;
-      explicitDate = ds;
-    } else if (arg === "-A" || arg === "-B") {
-      const val = rawArgs[++i];
-      const count = Number(val);
-      if (!val || !Number.isSafeInteger(count) || count < 0 || count > 24) return undefined;
-      if (arg === "-A") afterMonths = count;
-      else beforeMonths = count;
-    } else if (arg.startsWith("-") && arg.length > 1) {
-      for (let j = 1; j < arg.length; j++) {
-        const ch = arg[j]!;
-        if (ch === "1") { spanMonths = 1; spanAround = false; }
-        else if (ch === "3") { spanMonths = 3; spanAround = true; }
-        else if (ch === "Y") spanMonths = 12;
-        else if (ch === "c") {
-          columns = parseColumnCount(arg.slice(j + 1) || rawArgs[++i]);
-          if (columns === undefined) return undefined;
-          break;
-        }
-        else if (ch === "s") firstWeekday = 0;
-        else if (ch === "M" || (ch === "m" && !isNcalDefault)) firstWeekday = 1;
-        else if (ch === "b" || ch === "C") { verticalLayout = false; }
-        else if (ch === "N" || ch === "v") { verticalLayout = true; }
-        else if (ch === "j") julian = true;
-        else if (ch === "y") wholeYear = true;
-        else if (ch === "S") {
-          if (isNcalDefault && verticalLayout) firstWeekday = 0;
-          else spanAround = true;
-        }
-        else if (ch === "h") { /* ignore */ }
-        else if (ch === "w") { showWeeks = true; }
-        else if (ch === "m" && isNcalDefault) {
-          const rest = arg.slice(j + 1) || rawArgs[++i];
-          if (!rest) return undefined;
-          const m = parseMonthOption(rest, locale, isNcalDefault);
-          if (m === undefined) return undefined;
-          explicitMonth = m;
-          break;
-        } else if (ch === "n") {
-          const rest = arg.slice(j + 1) || rawArgs[++i];
-          const n = Number(rest);
-          if (!rest || !Number.isSafeInteger(n) || n < 1 || n > 24) return undefined;
-          spanMonths = n;
-          explicitMonthCount = true;
-          break;
-        } else if (ch === "A" || ch === "B") {
-          const rest = arg.slice(j + 1) || rawArgs[++i];
-          const count = Number(rest);
-          if (!rest || !Number.isSafeInteger(count) || count < 0 || count > 24) return undefined;
-          if (ch === "A") afterMonths = count;
-          else beforeMonths = count;
-          break;
-        } else if (ch === "d") {
-          const rest = arg.slice(j + 1) || rawArgs[++i];
-          const ds = rest ? parseDateSpec(rest) : undefined;
-          if (!ds) return undefined;
-          explicitDate = ds;
-          break;
-        } else return undefined;
-      }
-    } else {
-      operands.push(arg);
-    }
-  }
-
-  if (wholeYear && explicitMonthCount) return undefined;
-  if (afterMonths > 0 || beforeMonths > 0) spanMonths = beforeMonths + 1 + afterMonths;
-  const epoch = sourceDateEpoch ?? env.SOURCE_DATE_EPOCH;
-  const now = epoch !== undefined ? new Date(Number(epoch) * 1000) : new Date();
-  let current;
-  let zone: TimeZone;
-  try {
-    zone = new TimeZone(env.TZ ?? "UTC");
-    current = zone.fields(BigInt(now.getTime()) * 1000000n);
-  } catch { return undefined; }
-  let year = explicitDate?.year ?? current.year;
-  let month = explicitDate?.month ?? current.month;
-  if (explicitMonth) {
-    if (explicitMonth.direction === "f" && explicitMonth.month <= month) year++;
-    if (explicitMonth.direction === "p" && explicitMonth.month >= month) year--;
-    month = explicitMonth.month;
-  }
-
-  if (operands.length === 1 && !/^\d+$/.test(operands[0]!)) {
-    try {
-      ({ year, month } = parseCalendarOperand(operands[0]!, locale, zone, now));
-    } catch { return undefined; }
-  } else if (operands.length === 1) {
-    const y = Number(operands[0]);
-    if (!/^\d+$/.test(operands[0]!) || y < 1 || y > 9999) return undefined;
-    year = y;
-    if (explicitMonth === undefined && explicitDate === undefined) wholeYear = true;
-  } else if (operands.length === 2) {
-    const m = parseMonthSpec(operands[0]!, locale);
-    const y = Number(operands[1]);
-    if (m === undefined || !/^\d+$/.test(operands[1]!) || y < 1 || y > 9999) return undefined;
-    month = m;
-    year = y;
-  } else if (operands.length === 3) {
-    const m = parseMonthSpec(operands[1]!, locale);
-    const y = Number(operands[2]);
-    if (m === undefined || !/^\d+$/.test(operands[2]!) || y < 1 || y > 9999 || !isValidDay(operands[0]!, y, m, reform)) return undefined;
-    month = m;
-    year = y;
-  } else if (operands.length > 3) {
-    return undefined;
-  }
-
-  const count = wholeYear ? 12 : spanMonths;
-  if (!Number.isSafeInteger(count) || count > 24) return undefined;
-  const first = firstCalendarMonth(year, month, count, wholeYear, beforeMonths, spanAround);
-  if (first === undefined) return undefined;
-  const gridWidth = julian ? 27 : 20;
-  const perRow = Math.min(count, columns ?? (julian ? 2 : 3));
-
-  if (verticalLayout) {
-    const grids: string[][] = [];
-    for (let idx = 0; idx < count; idx++) {
-      const total = first + idx;
-      grids.push(renderVerticalNcalMonth(Math.floor(total / 12), ((total % 12) + 12) % 12 + 1, {
-        reform, firstWeekday, locale, julian, includeYearInHeader: !wholeYear, showWeeks,
-      }));
-    }
-    const verticalPerRow = Math.min(count, columns ?? (wholeYear ? (julian ? 3 : 4) : perRow));
-    const lines: string[] = wholeYear ? [centerText(String(year), (julian ? 24 : 18) * verticalPerRow)] : [];
-    for (let start = 0; start < grids.length; start += verticalPerRow) {
-      const group = grids.slice(start, start + verticalPerRow);
-      for (let line = 0; line < group[0]!.length; line++) {
-        lines.push(group.map((grid, index) => {
-          return index === 0 ? grid[line]! : grid[line]!.slice(line === 0 ? 4 : 2);
-        }).join(""));
-      }
-      if (start + verticalPerRow < grids.length) lines.push("");
-    }
-    return (count === 1 && !wholeYear ? grids[0]! : lines).join("\n");
-  }
-
-  if (wholeYear) {
-    const lines: string[] = [columns === undefined ? `${" ".repeat(28)}${year}` : centerText(String(year), (gridWidth + 2) * perRow - 2)];
-    for (let startM = 1; startM <= 12; startM += perRow) {
-      const rowMonths = [];
-      for (let k = 0; k < perRow && startM + k <= 12; k++) {
-        rowMonths.push(renderMonthGrid(year, startM + k, { reform, firstWeekday, locale, julian, includeYearInHeader: false }));
-      }
-      lines.push(rowMonths.map(g => g.header.padEnd(gridWidth, " ")).join("  ") + "  ");
-      lines.push(rowMonths.map(g => g.dayHeader.padEnd(gridWidth, " ")).join("  ") + "  ");
-      for (let w = 0; w < 6; w++) {
-        lines.push(rowMonths.map(g => g.weeks[w]!).join("  ") + "  ");
-      }
-      if (startM + perRow <= 12) lines.push("");
-    }
-    return lines.join("\n");
-  }
-
-  const startYear = Math.floor(first / 12);
-  const startMonth = first % 12 + 1;
-
-  if (spanMonths === 1) {
-    const g = renderMonthGrid(startYear, startMonth, { reform, firstWeekday, locale, julian, includeYearInHeader: true });
-    return [
-      g.header.padEnd(gridWidth, " ") + "  ",
-      g.dayHeader.padEnd(gridWidth, " ") + "  ",
-      ...g.weeks.map(w => w.padEnd(gridWidth, " ") + "  "),
-    ].join("\n");
-  }
-
-  const grids = [];
-  let curY = startYear;
-  let curM = startMonth;
-  for (let idx = 0; idx < spanMonths; idx++) {
-    grids.push(renderMonthGrid(curY, curM, { reform, firstWeekday, locale, julian, includeYearInHeader: true }));
-    curM++;
-    if (curM > 12) { curM = 1; curY++; }
-  }
-  const lines: string[] = [];
-  for (let r = 0; r < grids.length; r += perRow) {
-    const slice = grids.slice(r, r + perRow);
-    lines.push(slice.map(g => g.header.padEnd(gridWidth, " ")).join("  ") + "  ");
-    lines.push(slice.map(g => g.dayHeader.padEnd(gridWidth, " ")).join("  ") + "  ");
-    for (let w = 0; w < 6; w++) {
-      lines.push(slice.map(g => g.weeks[w]!).join("  ") + "  ");
-    }
-    if (r + perRow < grids.length) lines.push("");
-  }
-  return lines.join("\n");
+  if (rawArgs.includes("--help") || rawArgs.includes("--version")) return undefined;
+  const output = calendarOutput({ command: cmdName, args: rawArgs, env: { ...env, SOURCE_DATE_EPOCH: sourceDateEpoch ?? env.SOURCE_DATE_EPOCH } }, {
+    maxArgumentBytes: Infinity, maxMonths: 24,
+  });
+  let step = output.next();
+  while (!step.done) step = output.next();
+  return "stdout" in step.value ? step.value.stdout.slice(0, -1) : undefined;
 }

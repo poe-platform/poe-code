@@ -74,8 +74,10 @@ export class PagedStorage {
   private readonly maxPages: number;
   private readonly controller = new AbortController();
   private readonly signal: AbortSignal;
-  private descriptor: FuseCreatedEntry | undefined;
-  private diskLength = 0;
+  private descriptor: (Pick<FuseCreatedEntry, "ino" | "fh"> & { segment: number }) | undefined;
+  private readonly segments = new Map<number, { ino: FuseCreatedEntry["ino"]; length: number }>();
+  private directory: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
+  private readonly segmentPages: number;
   private end = 8; // Zero is the absent-pointer sentinel.
   private active: Promise<unknown> = Promise.resolve();
   private closing: Promise<void> | undefined;
@@ -83,6 +85,7 @@ export class PagedStorage {
   constructor(private readonly context: PagedStorageContext, maxPages?: number, private readonly cache?: PagedStorageCache) {
     this.memoryBudget = context.memoryBudget;
     this.pageBytes = cache?.pageBytes ?? defaultPageBytes;
+    this.segmentPages = Math.floor(defaultStorageCacheBytes / this.pageBytes);
     this.maxPages = maxPages ?? (context.memoryBudget ? 1 : Math.floor(defaultStorageCacheBytes / this.pageBytes));
     if (!Number.isSafeInteger(this.maxPages) || this.maxPages < 1) throw new RangeError("Invalid storage page cache size");
     this.signal = AbortSignal.any([context.signal, this.controller.signal]);
@@ -106,7 +109,7 @@ export class PagedStorage {
 
   /** Acquire and unlink backing storage before observing a directory snapshot. */
   async prepare(): Promise<void> {
-    await this.operation(async () => { if (!this.descriptor) await this.createBackingStorage(); });
+    await this.operation(async () => { if (!this.descriptor) await this.openSegment(0); });
   }
 
   private operation<T>(action: () => Promise<T>): Promise<T> {
@@ -120,31 +123,55 @@ export class PagedStorage {
     return work;
   }
 
-  private async createBackingStorage(): Promise<void> {
+  private async openSegment(segment: number): Promise<NonNullable<PagedStorage["descriptor"]>> {
+    if (this.descriptor?.segment === segment) return this.descriptor;
     const { fs, cwd, env } = this.context;
     if (!fs.createAnonymous || !fs.write) throw new FsError("ENOTSUP", { message: "spill storage requires anonymous retained files" });
-    const selected = env.TMPDIR || cwd;
-    const directory = selected.startsWith("/") ? selected : `${cwd}/${selected}`;
-    const parent = await resolveFusePath(fs, directory, { signal: this.signal });
-    try {
+    // Retained inode references keep closed anonymous segments alive. Only one
+    // handle stays open, regardless of the number of intermediate pixel planes.
+    if (this.descriptor) {
+      await fs.release(this.descriptor.ino, this.descriptor.fh);
+      this.descriptor = undefined;
+    }
+    const stored = this.segments.get(segment);
+    if (stored) {
+      const fh = await fs.open(stored.ino, { access: "readwrite", signal: this.signal });
+      this.descriptor = { ino: stored.ino, fh, segment };
+    } else {
+      if (!this.directory) {
+        const selected = env.TMPDIR || cwd;
+        const directory = selected.startsWith("/") ? selected : `${cwd}/${selected}`;
+        this.directory = await resolveFusePath(fs, directory, { signal: this.signal });
+        if (this.directory.attr.type !== "directory") throw new FsError("ENOTDIR", { path: directory });
+      }
       this.signal.throwIfAborted();
-      if (parent.attr.type !== "directory") throw new FsError("ENOTDIR", { path: directory });
-      this.descriptor = await fs.createAnonymous(parent.ino, 0o600, { signal: this.signal });
-      this.signal.throwIfAborted();
-    } finally { await parent.forget(); }
+      const release = this.memoryBudget?.reserve(128);
+      try {
+        const entry = await fs.createAnonymous(this.directory.ino, 0o600, { signal: this.signal });
+        this.segments.set(segment, { ino: entry.ino, length: 0 });
+        this.descriptor = { ino: entry.ino, fh: entry.fh, segment };
+        if (release) this.memoryReleases.push(release);
+      } catch (error) { release?.(); throw error; }
+    }
+    this.signal.throwIfAborted();
+    return this.descriptor;
   }
 
   private async flush(number: number, page: Page): Promise<void> {
     if (!page.dirty) return;
+    const segment = Math.floor(number / this.segmentPages);
+    const descriptor = await this.openSegment(segment);
+    const position = number % this.segmentPages * this.pageBytes;
     let offset = 0;
     while (offset < this.pageBytes) {
       this.signal.throwIfAborted();
-      const count = await this.context.fs.write!(this.descriptor!.ino, this.descriptor!.fh, BigInt(number * this.pageBytes + offset), page.bytes.subarray(offset), { signal: this.signal });
+      const count = await this.context.fs.write!(descriptor.ino, descriptor.fh, BigInt(position + offset), page.bytes.subarray(offset), { signal: this.signal });
       this.signal.throwIfAborted();
       if (!Number.isSafeInteger(count) || count <= 0 || count > this.pageBytes - offset) throw new FsError("EIO");
       offset += count;
     }
-    this.diskLength = Math.max(this.diskLength, (number + 1) * this.pageBytes);
+    const stored = this.segments.get(segment)!;
+    stored.length = Math.max(stored.length, position + this.pageBytes);
     page.dirty = false;
   }
 
@@ -167,7 +194,6 @@ export class PagedStorage {
     }
     let reusable: Page | undefined;
     if (this.pages.size === this.maxPages) {
-      if (!this.descriptor) await this.createBackingStorage();
       const [oldNumber, oldPage] = this.pages.entries().next().value!;
       await this.flush(oldNumber, oldPage);
       this.pages.delete(oldNumber);
@@ -180,13 +206,16 @@ export class PagedStorage {
     // Shared eviction may await IO owned by a different, still-live signal.
     this.signal.throwIfAborted();
     if (reusable) page.bytes.fill(0);
-    if (number * this.pageBytes < this.diskLength) {
+    const segment = Math.floor(number / this.segmentPages);
+    const position = number % this.segmentPages * this.pageBytes;
+    if (position < (this.segments.get(segment)?.length ?? 0)) {
+      const descriptor = await this.openSegment(segment);
       let offset = 0;
       while (offset < this.pageBytes) {
         const release = this.memoryBudget?.reserve(this.pageBytes - offset);
         try {
-        const bytes = await this.context.fs.read(this.descriptor!.ino, this.descriptor!.fh,
-          BigInt(number * this.pageBytes + offset), this.pageBytes - offset, { signal: this.signal });
+        const bytes = await this.context.fs.read(descriptor.ino, descriptor.fh,
+          BigInt(position + offset), this.pageBytes - offset, { signal: this.signal });
         this.signal.throwIfAborted();
         if (!(bytes instanceof Uint8Array) || bytes.length <= 0 || bytes.length > this.pageBytes - offset) throw new FsError("EIO");
         page.bytes.set(bytes, offset);
@@ -198,7 +227,6 @@ export class PagedStorage {
     this.cache?.retain(page, async () => {
       try {
         this.signal.throwIfAborted();
-        if (!this.descriptor) await this.createBackingStorage();
         await this.flush(number, page);
       } catch (error) {
         // close() retires this owner's data, but must not cancel the requester.
@@ -267,10 +295,15 @@ export class PagedStorage {
         for (const release of this.memoryReleases) release();
         this.memoryReleases.length = 0;
         const descriptor = this.descriptor;
-        if (!descriptor) return;
         this.descriptor = undefined;
-        try { await this.context.fs.release(descriptor.ino, descriptor.fh); }
-        finally { await this.context.fs.forget(descriptor.ino, 1); }
+        const released = await Promise.allSettled(descriptor ? [this.context.fs.release(descriptor.ino, descriptor.fh)] : []);
+        const retired = await Promise.allSettled([...this.segments.values()].map(entry => this.context.fs.forget(entry.ino, 1)));
+        this.segments.clear();
+        const directory = this.directory;
+        this.directory = undefined;
+        const forgotten = await Promise.allSettled(directory ? [directory.forget()] : []);
+        const failed = [...released, ...retired, ...forgotten].find(result => result.status === "rejected");
+        if (failed?.status === "rejected") throw failed.reason;
       };
       await (this.cache ? this.cache.run(retire) : retire());
     })();

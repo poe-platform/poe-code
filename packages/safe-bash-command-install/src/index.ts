@@ -180,8 +180,11 @@ async function backup(operation: Operation, display: Uint8Array, source: Resolve
   let numbered = args.backup === "numbered", highest = 0n;
   if (args.backup === "numbered" || args.backup === "existing") {
     const prefix = concatenate([basename(display), Uint8Array.of(46, 126)]);
+    let untilYield = 65536;
     for await (const entry of iterateFuseDirectory(context.fs, pathOf(context, dirname(display)), { signal: context.signal })) {
       const name = entry.name;
+      untilYield -= Math.max(64, name.byteLength);
+      if (untilYield <= 0) { await yieldTurn(context.signal); untilYield = 65536; }
       if (name.length <= prefix.length || !prefix.every((byte, index) => name[index] === byte) || name.at(-1) !== 126) continue;
       const digits = name.slice(prefix.length, -1);
       if (!digits.length || digits[0] === 48 || !digits.every(byte => byte >= 48 && byte <= 57)) continue;

@@ -1732,8 +1732,25 @@ export class AwkRuntime {
     if (this.stdoutBuffer.length === 0) return undefined;
     const chunk = this.stdoutBuffer;
     this.stdoutBuffer = "";
-    const p = write(this.context, chunk);
-    return isSyncResolved(p) ? undefined : p;
+    try {
+      const pending = write(this.context, chunk);
+      if (!isSyncResolved(pending)) return pending.finally(() => this.retention.release(chunk.length));
+    } catch (error) {
+      this.retention.release(chunk.length);
+      throw error;
+    }
+    this.retention.release(chunk.length);
+  }
+
+  private appendStdout(output: string): void | Promise<void> {
+    const threshold = Math.min(16384, this.budget.maxBufferBytes);
+    if (this.stdoutBuffer.length > 0 && (output.length > threshold - this.stdoutBuffer.length
+      || output.length > this.retention.capacity - this.retention.retainedBytes)) {
+      const pending = this.flushStdout();
+      if (pending) return pending.then(() => this.appendStdout(output));
+    }
+    this.stdoutBuffer = this.retention.replace(0, output.length, () => this.stdoutBuffer + output);
+    if (this.stdoutBuffer.length >= threshold) return this.flushStdout();
   }
 
   private executeSync(statement: Statement): void | Promise<void> {
@@ -1847,9 +1864,7 @@ export class AwkRuntime {
       const ors = args.length === 0 ? this.varText("ORS") : "";
       if (args.length === 0) {
         const output = this.budget.check(this.record + ors);
-        this.stdoutBuffer += output;
-        if (this.stdoutBuffer.length >= 16384) return this.flushStdout();
-        return undefined;
+        return this.appendStdout(output);
       }
       const parts: string[] = [];
       for (let i = 0; i < args.length; i++) {
@@ -1858,9 +1873,7 @@ export class AwkRuntime {
         parts.push(text(v, this.varText("OFMT"), this.budget));
       }
       const output = this.join(parts, this.varText("OFS"), this.varText("ORS"));
-      this.stdoutBuffer += output;
-      if (this.stdoutBuffer.length >= 16384) return this.flushStdout();
-      return undefined;
+      return this.appendStdout(output);
     }
     return this.execute(statement);
   }
@@ -1870,8 +1883,7 @@ export class AwkRuntime {
     for (let i = index + 1; i < args.length; i++) {
       parts.push(text(await this.scalarExpression(args[i]!), this.varText("OFMT"), this.budget));
     }
-    this.stdoutBuffer += this.join(parts, this.varText("OFS"), this.varText("ORS"));
-    if (this.stdoutBuffer.length >= 16384) await this.flushStdout();
+    await this.appendStdout(this.join(parts, this.varText("OFS"), this.varText("ORS")));
   }
 
   private async ignorePromiseValue(promise: Promise<unknown>): Promise<void> {
@@ -1921,8 +1933,7 @@ export class AwkRuntime {
           ? this.budget.check(formatted(this.asText(values[0]!), values.slice(1), value => this.asText(value), this.budget))
           : this.join(parts.length ? parts : [this.record], parts.length ? this.varText("OFS") : "", this.varText("ORS"));
         if (!statement.redirect) {
-          this.stdoutBuffer += output;
-          if (this.stdoutBuffer.length >= 16384) await this.flushStdout();
+          await this.appendStdout(output);
           return;
         }
         const destination = textDecoder.decode(latin1Bytes(this.asText(await this.scalarExpression(statement.redirect.destination))));
@@ -1932,8 +1943,7 @@ export class AwkRuntime {
           return;
         }
         if (destination === "/dev/stdout") {
-          this.stdoutBuffer += output;
-          if (this.stdoutBuffer.length >= 16384) await this.flushStdout();
+          await this.appendStdout(output);
           return;
         }
         if (this.stdoutBuffer.length > 0) await this.flushStdout();

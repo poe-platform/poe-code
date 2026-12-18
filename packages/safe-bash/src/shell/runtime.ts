@@ -13272,6 +13272,25 @@ export class Runtime {
         const add = (candidate: Candidate): void => {
           const prior = next.get(candidate.path);
           if (!prior || candidate.descend && !prior.descend) next.set(candidate.path, candidate);};
+        const matchIndex = segment === "**" ? index + 1 : index;
+        const match = segments[matchIndex];
+        let matchDirectory: ((candidate: Candidate, listing: Awaited<ReturnType<typeof read>>) => Promise<void>) | undefined;
+        if (match !== undefined && match !== "." && match !== ".." && (state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(match) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(match))) {
+          const matchSegment = await patternText(match, byteLocale(state.variables), work);
+          const matches = await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob);
+          const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
+          matchDirectory = async (candidate, listing) => {
+            if (matchesDot && state.globskipdots === false && !state.globIgnoreActive) {
+              for (const name of [".", ".."]) if (await matchesDot(name)) add(make(candidate, name, name.length, true, candidate.depth));
+            }
+            for (const entry of listing) {
+              const pending = stringCheckpoint(work);
+              if (pending) await pending;
+              if ((matchIndex !== segments.length - 1 || pattern.endsWith("/")) && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
+              if (entry.name !== "." && entry.name !== ".." && await (state.dotglob || !entry.name.startsWith(".") ? matches : matchesDot!)(await patternText(entry.name, byteLocale(state.variables), work))) add(make(candidate, entry.name, (await scanString(entry.name, work)).bytes, true, candidate.depth));
+            }
+          };
+        }
         if (segment === "**") {
           const visited = new Set<string>();
           for (const root of candidates) {
@@ -13279,10 +13298,10 @@ export class Runtime {
             try {
               if ((await directoryOf(root)).entry.attr.type !== "directory") continue;
             } catch (error) { if (ignored(error)) continue; throw error; }
-            if (!terminal || root.path) {
+            if (!matchDirectory && (!terminal || root.path)) {
               add(terminal && !wildcardPrefix && root.path !== "/" ? make(root, "", 0, root.descend, root.depth) : root);
             }
-            const queue = root.descend ? [root] : [];
+            const queue = root.descend || matchDirectory ? [root] : [];
             while (queue.length) {
               const directory = queue.pop()!;
               if (visited.has(directory.path)) continue;
@@ -13291,6 +13310,10 @@ export class Runtime {
               try { entries = await read(directory); }
               catch (error) { if (ignored(error)) continue; throw error; }
               using listing = entries;
+              // Consume a wildcard suffix while the descent's listing is live.
+              // Symlink candidates may match one level but never recurse.
+              if (matchDirectory) await matchDirectory(directory, listing);
+              if (!directory.descend) continue;
               for (const entry of listing) {
                 const pending = stringCheckpoint(work);
                 if (pending) await pending;
@@ -13298,34 +13321,24 @@ export class Runtime {
                 if (!terminal && entry.type !== "directory" && !(entry.type === "symlink" && root.path !== "")) continue;
                 const bytes = (await scanString(entry.name, work)).bytes;
                 const child = make(directory, entry.name, bytes, entry.type === "directory", directory.depth + (entry.type === "directory" ? 1 : 0));
-                if (terminal || entry.type === "directory" || entry.type === "symlink" && root.path !== "") add(child);
-                if (entry.type === "directory") queue.push(child);
+                if (!matchDirectory && (terminal || entry.type === "directory" || entry.type === "symlink" && root.path !== "")) add(child);
+                if (entry.type === "directory" || matchDirectory && entry.type === "symlink" && root.path !== "") queue.push(child);
               }
             }
           }
+          if (matchDirectory) index++;
           wildcardPrefix = true;
-        } else if (segment === "." || segment === ".." || !(state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(segment) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(segment))) {
+        } else if (!matchDirectory) {
           const literal = segment.replace(/\\(.)/gu, "$1");
           const bytes = (await scanString(literal, work)).bytes;
           for (const candidate of candidates) add(make(candidate, literal, bytes, true, candidate.depth));
         } else {
-          const matchSegment = await patternText(segment, byteLocale(state.variables), work);
-          const matches = await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob);
-          const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
           for (const candidate of candidates) {
             let entries;
             try { entries = await read(candidate); }
             catch (error) { if (ignored(error)) continue; throw error; }
             using listing = entries;
-            if (matchesDot && state.globskipdots === false && !state.globIgnoreActive) {
-              for (const name of [".", ".."]) if (await matchesDot(name)) add(make(candidate, name, name.length, true, candidate.depth));
-            }
-            for (const entry of listing) {
-              const pending = stringCheckpoint(work);
-              if (pending) await pending;
-              if ((!terminal || pattern.endsWith("/")) && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
-              if (entry.name !== "." && entry.name !== ".." && await (state.dotglob || !entry.name.startsWith(".") ? matches : matchesDot!)(await patternText(entry.name, byteLocale(state.variables), work))) add(make(candidate, entry.name, (await scanString(entry.name, work)).bytes, true, candidate.depth));
-            }
+            await matchDirectory(candidate, listing);
           }
           wildcardPrefix = true;
         }

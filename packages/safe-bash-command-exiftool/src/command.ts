@@ -307,7 +307,7 @@ Limits:
               resources.admit("retained", edited.length * 3);
               resources.admit("work", bytes.length);
               if (original && invocation.destination === undefined && !assignments.some(op => op.operation === "set" && op.value !== "") && edited.length === bytes.length && edited.every((byte, index) => byte === bytes[index])) { unchanged++; continue; }
-              resources.admit("output", edited.length);
+              if (!isPdf || edited === bytes) resources.admit("output", edited.length);
               const inPlace = invocation.overwrite === "in-place";
               if (invocation.destination === "-" || !original && invocation.destination === undefined) {
                 await writeBytes(stdout!.output, edited, context.signal);

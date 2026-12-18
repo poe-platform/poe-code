@@ -1,9 +1,9 @@
-import { appendIncrementalRevisionChunks, cosName, cosStream, prepareEncryptedCosDocumentSteps, serializeCosDocument, type PdfIndirectObject, cosDict, cosString, decodePdfString, dictDelete, dictGet, dictSet, parseCosDocument, PdfError, type PdfCosDict, type PdfCosString } from "@poe-code/pdf-ast";
+import { appendIncrementalRevisionChunks, cosName, cosStream, prepareEncryptedCosDocumentSteps, serializeCosDocument, type PdfIndirectObject, cosDict, cosString, decodePdfString, dictDelete, dictGet, dictSet, parseCosDocument, PdfError, PdfMemoryBudget, type PdfCosDict, type PdfCosString } from "@poe-code/pdf-ast";
 import { editXmp, inspectXmp } from "./xmp.js";
 import { RustInflater } from "safe-bash-byte-codec-engine";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { exiftoolRegistry } from "./registry.js";
-import type { Resources } from "./resources.js";
+import { ResourceLimitError, type Resources } from "./resources.js";
 import { editPdfKeywords } from "./pdf-keywords.js";
 
 const encoder = new TextEncoder();
@@ -131,8 +131,14 @@ function decodePdfHexString(hex: string): string {
   return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
 }
 
-function encodePdfString(value: string): PdfCosString {
-  if ([...value].every(char => char >= " " && char <= "~")) return cosString(value);
+function encodePdfString(value: string, resources: Resources): PdfCosString {
+  resources.admit("work", value.length);
+  let ascii = true;
+  for (let i = 0; i < value.length; i++) {
+    if (value.charCodeAt(i) < 32 || value.charCodeAt(i) > 126) { ascii = false; break; }
+  }
+  resources.admit("retained", (ascii ? value.length : 2 + value.length * 2) + 128);
+  if (ascii) return cosString(value);
   const bytes = new Uint8Array(2 + value.length * 2);
   bytes.set([0xfe, 0xff]);
   for (let i = 0; i < value.length; i++) {
@@ -493,118 +499,134 @@ export function editPdf(
     const canonical = exiftoolRegistry.tags.find(t => t.toLowerCase() === a.name.toLowerCase()) ?? a.name;
     if (!all && !pdfWriteTags.has(canonical)) throw new Error("Tag write not yet supported: " + a.name);
   }
-  resources.admit("retained", bytes.length * 4);
-  const document = parseCosDocument(bytes, { recovery: "repair", maxDecompressedBytes: resources.limits.maxDecodedBytes - resources.usage.decoded, maxRecursionDepth: 128 });
-  const catalog = document.resolveDict(document.rootRef);
-  if (!catalog) throw new Error("PDF catalog is missing");
-  const infoReference = document.revisions.length ? document.infoRef : document.trailer && dictGet(document.trailer, "Info");
-  const infoDictionary = document.resolveDict(infoReference);
-  document.infoRef = infoReference?.kind === "ref" ? infoReference : undefined;
-  const info = new Map<string, string>();
-  for (const entry of infoDictionary?.entries ?? []) {
-    if (entry.value.kind !== "string") continue;
-    resources.admit("decoded", entry.value.bytes.length * 2);
-    const name = entry.key.decoded;
-    info.set(name === "CreationDate" ? "CreateDate" : name === "ModDate" ? "ModifyDate" : name, decodePdfString(entry.value));
-  }
-  const changes = new Map<string, string>();
-  const keywords = assignments.filter(a => a.name.toLowerCase() === "keywords");
-  if (keywords.length) {
-    const current = info.get("Keywords") ?? "";
-    const nextValue = editPdfKeywords(current, keywords, resources);
-    if (nextValue !== current) changes.set("Keywords", nextValue);
-  }
-  for (const a of assignments) {
-    const canonical = exiftoolRegistry.tags.find((t) => t.toLowerCase() === a.name.toLowerCase()) ?? a.name;
-    if (canonical === "Keywords") continue;
-    const stored = info.get(canonical) ?? "";
-    const current = canonical === "CreateDate" || canonical === "ModifyDate" ? normalizePdfDate(stored) : stored;
-    let nextValue: string | undefined;
+  const memoryBudget = new PdfMemoryBudget(Infinity, {
+    reserve(size) {
+      resources.admit("retained", size);
+      // ExifTool counts cumulative allocation, even after the PDF arena retires.
+      return () => {};
+    },
+  });
+  try {
+    resources.admit("retained", assignments.length * 256);
+    const document = parseCosDocument(bytes, { memoryBudget, recovery: "repair", maxDecompressedBytes: resources.limits.maxDecodedBytes - resources.usage.decoded, maxRecursionDepth: 128 });
+    const catalog = document.resolveDict(document.rootRef);
+    if (!catalog) throw new Error("PDF catalog is missing");
+    const infoReference = document.revisions.length ? document.infoRef : document.trailer && dictGet(document.trailer, "Info");
+    const infoDictionary = document.resolveDict(infoReference);
+    document.infoRef = infoReference?.kind === "ref" ? infoReference : undefined;
+    const info = new Map<string, string>();
+    for (const entry of infoDictionary?.entries ?? []) {
+      if (entry.value.kind !== "string") continue;
+      resources.admit("decoded", entry.value.bytes.length * 2);
+      resources.admit("retained", entry.value.bytes.length * 2 + 64);
+      const name = entry.key.decoded;
+      info.set(name === "CreationDate" ? "CreateDate" : name === "ModDate" ? "ModifyDate" : name, decodePdfString(entry.value));
+    }
+    const changes = new Map<string, string>();
+    const keywords = assignments.filter(a => a.name.toLowerCase() === "keywords");
+    if (keywords.length) {
+      const current = info.get("Keywords") ?? "";
+      const nextValue = editPdfKeywords(current, keywords, resources);
+      if (nextValue !== current) changes.set("Keywords", nextValue);
+    }
+    for (const a of assignments) {
+      const canonical = exiftoolRegistry.tags.find((t) => t.toLowerCase() === a.name.toLowerCase()) ?? a.name;
+      if (canonical === "Keywords") continue;
+      const stored = info.get(canonical) ?? "";
+      const current = canonical === "CreateDate" || canonical === "ModifyDate" ? normalizePdfDate(stored) : stored;
+      let nextValue: string | undefined;
 
-    if (a.operation === "set") {
-      nextValue = a.value;
-    } else if (a.operation === "add") {
-      nextValue = current ? `${current}, ${a.value}` : a.value;
-    } else if (a.operation === "remove") {
-      if (a.value === "" || current === a.value) {
-        nextValue = "";
-      } else {
-        continue;
+      if (a.operation === "set") {
+        nextValue = a.value;
+      } else if (a.operation === "add") {
+        if (current) resources.admit("retained", (current.length + a.value.length + 2) * 2);
+        nextValue = current ? `${current}, ${a.value}` : a.value;
+      } else if (a.operation === "remove") {
+        if (a.value === "" || current === a.value) {
+          nextValue = "";
+        } else {
+          continue;
+        }
+      }
+
+      if (nextValue !== undefined && nextValue !== current) {
+        changes.set(canonical, nextValue);
+        if (nextValue === "") info.delete(canonical);
+        else info.set(canonical, nextValue);
       }
     }
 
-    if (nextValue !== undefined && nextValue !== current) {
-      changes.set(canonical, nextValue);
-      if (nextValue === "") info.delete(canonical);
-      else info.set(canonical, nextValue);
-    }
-  }
-
-  const updated: PdfIndirectObject[] = [];
-  const metadataRef = dictGet(catalog, "Metadata");
-  if (all) {
-    if (infoDictionary?.entries.length) {
-      const value = cosDict({});
-      document.infoRef = document.allocateObject(value);
-      updated.push(document.objects.get(document.infoRef.objectNumber)!);
-    }
-    if (metadataRef) {
-      dictDelete(catalog, "Metadata");
-      updated.push(document.objects.get(document.rootRef.objectNumber)!);
-    }
-  } else {
-    const metadata = document.resolve(metadataRef);
-    // Synchronize even when Info already matches: XMP may still contain stale values.
-    const xmpAssignments = assignments.flatMap(assignment => {
-      const canonical = exiftoolRegistry.tags.find(t => t.toLowerCase() === assignment.name.toLowerCase()) ?? assignment.name;
-      return ["Title", "Author", "Producer"].includes(canonical) ? [{ name: canonical, operation: "set" as const, value: changes.get(canonical) ?? info.get(canonical) ?? "" }] : [];
-    });
-    if (metadataRef && xmpAssignments.length) {
-      if (metadata?.kind !== "stream") throw new Error("PDF Metadata reference is not a stream");
-      const xml = document.decodeStream(metadata);
-      resources.admit("decoded", xml.length);
-      resources.admit("retained", xml.length * 2);
-      const edited = editXmp(xml, xmpAssignments, resources);
-      const value = cosStream(edited, { dict: cosDict({ Type: cosName("Metadata"), Subtype: cosName("XML") }), compress: false });
-      const reference = document.allocateObject(value);
-      dictSet(catalog, "Metadata", reference);
-      updated.push(document.objects.get(reference.objectNumber)!, document.objects.get(document.rootRef.objectNumber)!);
-    }
-    if (changes.size) {
-      const value = infoDictionary ?? cosDict({});
-      for (const [key, nextValue] of changes) {
-        const name = key === "CreateDate" ? "CreationDate" : key === "ModifyDate" ? "ModDate" : key;
-        if (nextValue === "") dictDelete(value, name);
-        else dictSet(value, name, encodePdfString(key === "CreateDate" || key === "ModifyDate" ? encodePdfDate(nextValue) : nextValue));
+    const updated: PdfIndirectObject[] = [];
+    const metadataRef = dictGet(catalog, "Metadata");
+    if (all) {
+      if (infoDictionary?.entries.length) {
+        const value = cosDict({});
+        document.infoRef = document.allocateObject(value);
+        updated.push(document.objects.get(document.infoRef.objectNumber)!);
       }
-      document.infoRef = document.allocateObject(value);
-      updated.push(document.objects.get(document.infoRef.objectNumber)!);
+      if (metadataRef) {
+        dictDelete(catalog, "Metadata");
+        updated.push(document.objects.get(document.rootRef.objectNumber)!);
+      }
+    } else {
+      const metadata = document.resolve(metadataRef);
+      // Synchronize even when Info already matches: XMP may still contain stale values.
+      const xmpAssignments = assignments.flatMap(assignment => {
+        const canonical = exiftoolRegistry.tags.find(t => t.toLowerCase() === assignment.name.toLowerCase()) ?? assignment.name;
+        return ["Title", "Author", "Producer"].includes(canonical) ? [{ name: canonical, operation: "set" as const, value: changes.get(canonical) ?? info.get(canonical) ?? "" }] : [];
+      });
+      if (metadataRef && xmpAssignments.length) {
+        if (metadata?.kind !== "stream") throw new Error("PDF Metadata reference is not a stream");
+        const xml = document.decodeStream(metadata);
+        resources.admit("decoded", xml.length);
+        resources.admit("retained", xml.length * 2);
+        const output = resources.usage.output;
+        const edited = editXmp(xml, xmpAssignments, resources);
+        // Embedded XMP is staged memory; the PDF writer charges its emitted bytes.
+        resources.usage.output = output;
+        const value = cosStream(edited, { dict: cosDict({ Type: cosName("Metadata"), Subtype: cosName("XML") }), compress: false });
+        const reference = document.allocateObject(value);
+        dictSet(catalog, "Metadata", reference);
+        updated.push(document.objects.get(reference.objectNumber)!, document.objects.get(document.rootRef.objectNumber)!);
+      }
+      if (changes.size) {
+        const value = infoDictionary ?? cosDict({});
+        for (const [key, nextValue] of changes) {
+          const name = key === "CreateDate" ? "CreationDate" : key === "ModifyDate" ? "ModDate" : key;
+          if (nextValue === "") dictDelete(value, name);
+          else dictSet(value, name, encodePdfString(key === "CreateDate" || key === "ModifyDate" ? encodePdfDate(nextValue) : nextValue, resources));
+        }
+        document.infoRef = document.allocateObject(value);
+        updated.push(document.objects.get(document.infoRef.objectNumber)!);
+      }
     }
-  }
-  if (!updated.length) return bytes;
-  if (document.encryption) {
-    // Reuse the authenticated key, permissions and encryption dictionary. A full
-    // serialization is required because the incremental writer emits plaintext.
-    const preparation = prepareEncryptedCosDocumentSteps(document, { encryption: document.encryption });
-    let step = preparation.next();
-    while (!step.done) { resources.admit("work", 64); step = preparation.next(); }
-    const result = serializeCosDocument({ ...step.value, maxOutputBytes: resources.limits.maxOutputBytes - resources.usage.output, maxRecursionDepth: 128 });
-    resources.admit("output", result.length);
-    resources.admit("retained", result.length);
+    if (!updated.length) return bytes;
+    if (document.encryption) {
+      // Reuse the authenticated key, permissions and encryption dictionary. A full
+      // serialization is required because the incremental writer emits plaintext.
+      const preparation = prepareEncryptedCosDocumentSteps(document, { encryption: document.encryption });
+      let step = preparation.next();
+      while (!step.done) { resources.admit("work", 64); step = preparation.next(); }
+      const result = serializeCosDocument({ ...step.value, maxOutputBytes: resources.limits.maxOutputBytes - resources.usage.output, maxRecursionDepth: 128 });
+      resources.admit("output", result.length);
+      return result;
+    }
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (const chunk of appendIncrementalRevisionChunks(bytes, document, updated, { signal: resources.signal, maxOutputBytes: resources.limits.maxOutputBytes - resources.usage.output, maxRecursionDepth: 128 })) {
+      resources.admit("output", chunk.length);
+      resources.admit("retained", 64);
+      resources.admit("work", chunk.length);
+      chunks.push(chunk);
+      size += chunk.length;
+    }
+    resources.admit("retained", size);
+    const result = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
     return result;
-  }
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (const chunk of appendIncrementalRevisionChunks(bytes, document, updated, { signal: resources.signal, maxOutputBytes: resources.limits.maxOutputBytes - resources.usage.output, maxRecursionDepth: 128 })) {
-    resources.admit("output", chunk.length);
-    resources.admit("retained", chunk.length + 64);
-    resources.admit("work", chunk.length);
-    chunks.push(chunk);
-    size += chunk.length;
-  }
-  resources.admit("retained", size);
-  const result = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
-  return result;
+  } catch (error) {
+    if (error instanceof PdfError && error.code === "E_LIMIT") throw new ResourceLimitError(error.message);
+    throw error;
+  } finally { memoryBudget.close(); }
 }

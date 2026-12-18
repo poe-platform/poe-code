@@ -135,8 +135,10 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
         return handle ? entries.get(handle) : handle;
       });
     }
+    const output = format === "p" ? context.bufferedFileOutput?.() : undefined;
     for (const [index, entry] of selected.entries()) {
       const operand = context.args[offset + index];
+      if (!entry) await output?.flush();
       if (entry === null) await context.diagnostic(`jobs: ${operand!.startsWith("%") ? operand!.slice(1) : operand}: ambiguous job spec`);
       if (!entry) { await context.diagnostic(`jobs: ${operand}: no such job`); result = 1; continue; }
       if (filter === "s" || filter === "r" && entry.state === "done") continue;
@@ -144,7 +146,7 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
       const state = entry.state === "done" ? "Done" : "Running";
       if (format === "n" && (reported.get(handle) ?? inheritedReports?.get(handle)) === state) continue;
       const pid = processIds.get(handle);
-      if (format === "p") await writeText(context.stdout, `${pid}\n`);
+      if (format === "p") await writeText(output ?? context.stdout, `${pid}\n`);
       else {
         const marker = handle === listed.at(-1)?.handle ? "+" : handle === listed.at(-2)?.handle ? "-" : " ";
         const command = activeCommands.get(handle) ?? "";
@@ -153,6 +155,7 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
         reported.set(handle, state);
       }
     }
+    await output?.flush();
     return result;
   };
   const kill = async (context: ShellExtensionContext): Promise<number> => {

@@ -4064,6 +4064,7 @@ export class Runtime {
     const createInput = this.extensionInput.bind(this, state, io);
     const signal = AbortSignal.any([this.signal, this.budget.executionCleanup.controller.signal]);
     return {
+      bufferedFileOutput: this.bufferedFileOutput.bind(this, io),
       command, args, argumentValues, status: state.status, functionDepth: state.functionDepth, sourceDepth: state.sourceDepth ?? 0, stdin: io.stdin, stdout: io.stdout, stderr: io.stderr, signal, scope: frame, get bindings() { return bindings ??= createBindings(); }, get input() { return input ??= createInput(); }, variable: name => state.variables[name], accountSource: source => this.budget.source(shellValueByteLength(source)), diagnostic: message => this.diagnostic(io, message), evaluate: async (source, options) => {
         this.signal.throwIfAborted();
         if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");

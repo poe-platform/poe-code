@@ -91,6 +91,8 @@ export interface ShellExtensionContext {
   readonly scope: object;
   readonly bindings: ShellExtensionBindings;
   readonly input: ShellExtensionInput;
+  /** Bounded, budgeted stdout for regular files. Flush before diagnostics and return. */
+  bufferedFileOutput?(): (ByteSink & { flush(): Promise<void> }) | undefined;
   evaluate(source: ShellValue, options?: { readonly name?: string }): Promise<number>;
   variable(name: string): string | undefined;
   accountSource(source: ShellValue): void;

@@ -16,11 +16,13 @@ function fixture(args: (string | Uint8Array)[], input: string) {
   const stdout: number[] = [], stderr: number[] = [];
   const cleanups: (() => Promise<void>)[] = [];
   let returned = 0;
+  let acquired = 0;
   const context = {
     command: 'fmt', args: carrier.args, argumentValues: carrier, cwd: '/', env: {},
     signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() {
       assert.ok(cleanups.length, 'cleanup precedes input acquisition');
+      acquired++;
       let done = false;
       return { async next() { if (done) return { done: true, value: undefined }; done = true; return { done: false, value: encoder.encode(input) }; }, async return() { returned++; return { done: true, value: undefined }; } };
     } },
@@ -29,7 +31,7 @@ function fixture(args: (string | Uint8Array)[], input: string) {
     registerCleanup(cleanup: () => Promise<void>) { cleanups.push(cleanup); },
     fs: createMemoryFuseFileSystem(),
   } as unknown as CommandContext;
-  return { context, stdout, stderr, cleanups, returned: () => returned };
+  return { context, stdout, stderr, cleanups, acquired: () => acquired, returned: () => returned };
 }
 test('CLI and SDK share the parser, exact 9.10 bytes and awaited writes', async () => {
   assert.equal(fmtCommand().runtimeIdentity, commandRuntimeIdentity);
@@ -291,6 +293,49 @@ test('SDK captures literal argument bytes before asynchronous acquisition', asyn
   argument.fill(120);
   assert.equal((await pending).exitCode, 0);
   assert.deepEqual(run.stdout, [...encoder.encode('aa bb cc\ndd ee\n')]);
+});
+test('empty SDK arguments replace context arguments before count admission', async () => {
+  for (const args of [[], ['unused']]) {
+    const run = fixture(args, 'a');
+    assert.equal((await fmt(run.context, { arguments: [], limits: { maxArguments: 0 } })).exitCode, 0);
+    assert.deepEqual(run.stdout, [...encoder.encode('a\n')]);
+    assert.deepEqual(run.stderr, []);
+    assert.equal(run.acquired(), 1);
+  }
+});
+test('typed SDK arguments fit their count limit independently of discarded context arguments', async () => {
+  const run = fixture(['--unknown', 'unused', 'unused', 'unused'], 'aa bb cc dd ee');
+  // width produces exactly three arguments: -w, 8, --.
+  assert.equal((await fmt(run.context, { width: 8, limits: { maxArguments: 3 } })).exitCode, 0);
+  assert.deepEqual(run.stdout, [...encoder.encode('aa bb cc\ndd ee\n')]);
+  assert.deepEqual(run.stderr, []);
+  assert.equal(run.acquired(), 1);
+});
+test('selected CLI and SDK argument limits reject before stdin or filesystem acquisition', async () => {
+  for (const sdk of [false, true]) {
+    for (const limits of [{ maxArguments: 0 }, { argumentBytes: 0 }]) {
+      for (const argument of ['-', 'file']) {
+        const run = fixture(sdk ? [] : [argument], 'unused');
+        let opened = 0;
+        run.context.fs.open = async () => { opened++; throw new Error('invalid arguments opened a file'); };
+        const result = sdk
+          ? await fmt(run.context, { arguments: [encoder.encode(argument)], limits })
+          : await fmtCommand({ limits }).execute(run.context);
+        assert.equal(result.exitCode, 1);
+        assert.equal(run.acquired(), 0);
+        assert.equal(opened, 0);
+        assert.deepEqual(run.stdout, []);
+        assert.match(new TextDecoder().decode(Uint8Array.from(run.stderr)), /argument.*limit exceeded/i);
+      }
+    }
+  }
+});
+test('selected context arguments retain carrier identity validation', async () => {
+  const run = fixture([], 'unused');
+  assert.equal((await fmt({ ...run.context, args: ['-w8'] })).exitCode, 1);
+  assert.equal(run.acquired(), 0);
+  assert.deepEqual(run.stdout, []);
+  assert.match(new TextDecoder().decode(Uint8Array.from(run.stderr)), /argument identity/i);
 });
 test('native reads bound allocations by the input limit', async () => {
   const run = fixture(['file'], '');

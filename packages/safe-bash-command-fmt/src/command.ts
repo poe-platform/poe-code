@@ -183,16 +183,19 @@ export async function fmt(context: CommandContext, configuration: FmtRunOptions 
     const run = async () => {
       try {
         if (argumentFailure) throw argumentFailure.error;
-        const argumentsWithBytes = getCommandArguments(context);
-        let extent = 0;
-        if (argumentsWithBytes.values.length > (limits.maxArguments ?? Infinity)) throw new FmtError('LIMIT', 'argument count limit exceeded');
-        const bytes = sdkArguments ?? argumentsWithBytes.values.map((value, index) => {
-          if (typeof value === 'string' && value.length > limits.argumentBytes - extent) throw new FmtError('LIMIT', 'argument limit exceeded');
-          const size = shellValueByteLength(value);
-          if (size > limits.argumentBytes - extent) throw new FmtError('LIMIT', 'argument limit exceeded');
-          extent += size;
-          return argumentsWithBytes.bytes(index)!;
-        });
+        let bytes = sdkArguments;
+        if (bytes === undefined) {
+          const argumentsWithBytes = getCommandArguments(context);
+          let extent = 0;
+          if (argumentsWithBytes.values.length > (limits.maxArguments ?? Infinity)) throw new FmtError('LIMIT', 'argument count limit exceeded');
+          bytes = argumentsWithBytes.values.map((value, index) => {
+            if (typeof value === 'string' && value.length > limits.argumentBytes - extent) throw new FmtError('LIMIT', 'argument limit exceeded');
+            const size = shellValueByteLength(value);
+            if (size > limits.argumentBytes - extent) throw new FmtError('LIMIT', 'argument limit exceeded');
+            extent += size;
+            return argumentsWithBytes.bytes(index)!;
+          });
+        }
         const settings = parseFmtArguments(bytes, { limits, ...(configuration.profile !== undefined ? { profile: configuration.profile } : {}), posixlyCorrect: context.env.POSIXLY_CORRECT !== undefined, unicodeQuotes: unicodeLocale(context) });
         if (settings.information) {
           await output(context, settings.information === "version" ? "fmt (virtual-bash)\n" : "Usage: fmt [-WIDTH] [OPTION]... [FILE]...\nReformat paragraphs; omitted FILE or '-' reads standard input.\n  -c, --crown-margin       preserve indentation of first two lines\n  -t, --tagged-paragraph   use distinct first and following margins\n  -p, --prefix=STRING      format only lines with this prefix\n  -s, --split-only         split lines without joining\n  -u, --uniform-spacing    one space between words, two after sentences\n  -w, --width=WIDTH        maximum width (default 75)\n  -g, --goal=WIDTH         preferred width (default 93% of width)\n      --help              display this help\n      --version           display virtual command identity\n");

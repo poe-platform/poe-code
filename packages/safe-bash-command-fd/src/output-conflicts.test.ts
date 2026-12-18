@@ -54,5 +54,5 @@ test('ordinary detailed listing still invokes ls', async t => {
     async invoke(command, args) { calls.push([command, ...args]); return { exitCode: 0 }; },
   });
   assert.equal(result.exitCode, 0, stderr);
-  assert.deepEqual(calls, [['ls', '-ld', './a']]);
+  assert.deepEqual(calls, [['ls', '-lhd', './a']]);
 });

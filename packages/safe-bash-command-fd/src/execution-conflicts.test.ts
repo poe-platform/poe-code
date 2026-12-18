@@ -55,7 +55,7 @@ for (const args of [...executions, ...limits]) {
     assert.equal(stderr, '');
     if (args[0] === '-x') assert.deepEqual(calls, [['echo', './a'], ['echo', './b']]);
     else if (args[0] === '-X') assert.deepEqual(calls, [['echo', './a', './b']]);
-    else if (args[0] === '-l') assert.deepEqual(calls, [['ls', '-ld', './a', './b']]);
+    else if (args[0] === '-l') assert.deepEqual(calls, [['ls', '-lhd', './a', './b']]);
     else {
       assert.deepEqual(calls, []);
       assert.equal(stdout, args[0] === '-q' ? '' : args[0] === '--max-results=0' ? 'a\nb\n' : 'a\n');

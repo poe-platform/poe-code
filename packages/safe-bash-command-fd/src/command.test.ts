@@ -253,7 +253,7 @@ for (const mode of ['-l', '-x', '-X']) test(`base directory ${base} applies to $
       calls++;
       assert.equal(options?.cwd, '/work/sub');
       assert.equal(command, mode === '-l' ? 'ls' : 'cat');
-      assert.deepEqual(args, mode === '-l' ? ['-ld', './hello.txt'] : ['./hello.txt']);
+      assert.deepEqual(args, mode === '-l' ? ['-lhd', './hello.txt'] : ['./hello.txt']);
       await statFusePath(fs, options.cwd + '/' + args[args.length - 1]);
       return { exitCode: 0 };
     },

@@ -138,3 +138,25 @@ for (const failure of ["cancel", "quota", "output"] as const) {
     assert.equal(forget.mock.calls.reduce((total, call) => total + call.arguments[1], 0), acquired);
   });
 }
+
+for (const suffix of [0, 200]) {
+  test(`batch discovery scans ${suffix} unused PATH components only once`, async context => {
+    const path = "/bin" + Array.from({ length: suffix }, (_, index) => `:/unused${index}`).join("");
+    const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: { PATH: path } });
+    context.after(() => shell.dispose());
+    const original = String.prototype.indexOf;
+    let searches = 0;
+    const indexOf = context.mock.method(String.prototype, "indexOf", function (this: string, search: string, position?: number) {
+      if (this === path && search === ":") searches++;
+      return original.call(this, search, position);
+    });
+    const operands = 100;
+    let result;
+    try {
+      result = await shell.exec("type -P" + " bash".repeat(operands), { limits: { maxPathComponents: 1 } });
+    } finally { indexOf.mock.restore(); }
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "/bin/bash\n".repeat(operands));
+    assert.ok(searches <= suffix + 1 + operands, `${searches} colon searches for ${suffix + 1} fields and ${operands} operands`);
+  });
+}

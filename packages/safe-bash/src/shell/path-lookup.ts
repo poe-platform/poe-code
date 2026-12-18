@@ -87,6 +87,7 @@ export class PathLookup {
 // Retain directories only during one discovery batch. Mutation generations and
 // opaque invocations disable reuse; symlink walks retain the full resolver path.
 export class PathLookupBatch {
+  pathStats?: { value: string; bytes: number; fields?: number };
   readonly #directories = new Map<string, ResolvedFusePath>();
   #bytes = 0;
   #revision: number | undefined;
@@ -96,6 +97,7 @@ export class PathLookupBatch {
   }
 
   async close(): Promise<void> {
+    this.pathStats = undefined;
     const directories = [...this.#directories.values()];
     this.#directories.clear();
     this.#bytes = 0;
@@ -148,18 +150,28 @@ export class PathLookupBatch {
   }
 }
 
-export function* pathTargets(name: string, path: string | undefined, limits: Required<Pick<ShellLimits, "maxExpansionBytes" | "maxExpansionFields" | "maxPathComponents">>, signal: AbortSignal, fail: (limit: keyof ShellLimits) => never): Generator<string> {
+export function* pathTargets(name: string, path: string | undefined, limits: Required<Pick<ShellLimits, "maxExpansionBytes" | "maxExpansionFields" | "maxPathComponents">>, signal: AbortSignal, fail: (limit: keyof ShellLimits) => never, batch?: PathLookupBatch): Generator<string> {
   signal.throwIfAborted();
-  if (path !== undefined && shellValueByteLength(path) > limits.maxExpansionBytes) fail("maxExpansionBytes");
+  let stats = batch?.pathStats;
+  if (stats?.value !== path) stats = undefined;
+  if (path !== undefined) {
+    stats ??= { value: path, bytes: shellValueByteLength(path) };
+    if (stats.bytes > limits.maxExpansionBytes) fail("maxExpansionBytes");
+    if (batch) batch.pathStats = stats;
+  }
   if (name.includes("/") || path === undefined) {
     if (limits.maxExpansionFields < 1) fail("maxExpansionFields");
     yield name;
     return;
   }
-  let fields = 1;
-  for (let separator = path.indexOf(":"); separator >= 0; separator = path.indexOf(":", separator + 1)) {
-    signal.throwIfAborted();
-    if (++fields > limits.maxExpansionFields) fail("maxExpansionFields");
+  let fields = stats!.fields;
+  if (fields === undefined) {
+    fields = 1;
+    for (let separator = path.indexOf(":"); separator >= 0; separator = path.indexOf(":", separator + 1)) {
+      signal.throwIfAborted();
+      if (++fields > limits.maxExpansionFields) fail("maxExpansionFields");
+    }
+    stats!.fields = fields;
   }
   if (fields > limits.maxExpansionFields) fail("maxExpansionFields");
   let start = 0;

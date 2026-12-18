@@ -1977,15 +1977,15 @@ class CdLookup {
     const cwdBytes = absolute ? 0 : (await this.scan(cwd)).bytes;
     const eligible = !absolute && target !== "." && target !== ".." && !target.startsWith("./") && !target.startsWith("../");
     const search = eligible && cdpath ? await this.scan(cdpath, true) : undefined;
-    const probe = async (component: string, componentBytes: number): Promise<{ path: string; physicalPath: string; print?: string }> => {
+    const probe = async (component: string, componentBytes: number, resolvePhysical = physical): Promise<{ path: string; physicalPath: string; print?: string }> => {
       const rawBytes = absolute ? targetBytes : component.startsWith("/") ? componentBytes + 1 + targetBytes
         : cwdBytes + 1 + (component ? componentBytes + 1 : 0) + targetBytes;
       if (rawBytes > this.limits.maxCdPathBytes) throw new PublicDiagnostic("cd: path byte limit exceeded");
       await this.charge(2 * rawBytes);
       const raw = absolute ? target : pathOf({ cwd }, component ? `${component}/${target}` : target || ".");
       let path = normalizePath(raw, cwd);
-      const operand = physical ? raw : path;
-      if (!physical) {
+      const operand = resolvePhysical ? raw : path;
+      if (!resolvePhysical) {
         const components: string[] = [];
         let inherited = absolute || component.startsWith("/") ? 0 : cwd.split("/").filter(Boolean).length;
         for (const component of raw.split("/")) {
@@ -2009,7 +2009,14 @@ class CdLookup {
       if (++this.probes > this.limits.maxCdProbes) throw new PublicDiagnostic("cd: probe limit exceeded");
       await this.charge(1);
       this.signal.throwIfAborted();
-      const entry = await resolveFusePath(fs, operand, { signal: this.signal });
+      let entry;
+      try {
+        entry = await resolveFusePath(fs, operand, { signal: this.signal });
+      } catch (error) {
+        this.signal.throwIfAborted();
+        if (resolvePhysical || raw === path || !(error instanceof FsError) || error.code !== "ENOENT") throw error;
+        return probe(component, componentBytes, true);
+      }
       let failed = false;
       let physicalPath: string;
       try {
@@ -2028,7 +2035,7 @@ class CdLookup {
       }
       this.signal.throwIfAborted();
       await this.scan(physicalPath);
-      if (physical) path = physicalPath;
+      if (resolvePhysical) path = physicalPath;
       return {
         path, physicalPath, ...(component ? { print: physical ? `${component}${component.endsWith("/") ? "" : "/"}${target}` : path } : {}), };};
     for (const component of search?.components ?? []) {

@@ -65,3 +65,39 @@ for (const mode of ["-L", "-P"]) {
     assert.equal(forgotten, lookups);
   });
 }
+
+for (const [logicalExists, cdpath] of [[false, false], [true, false], [false, true]]) {
+  test(`logical cd retries the physical operand only when its target is missing (logicalExists=${logicalExists}, CDPATH=${cdpath})`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work/dir/sub", { recursive: true });
+    await mkdirFusePath(fs, "/work/other");
+    await symlinkFusePath(fs, "dir/sub", "/work/deep");
+    if (logicalExists) await mkdirFusePath(fs, "/other");
+    const shell = new Shell({ fs, cwd: "/work" });
+    t.after(() => shell.dispose());
+
+    const result = await shell.createSession().exec(`${cdpath ? "CDPATH=/work; " : ""}cd deep/../../other`);
+    const destination = logicalExists ? "/other" : "/work/other";
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, cdpath ? `${destination}\n` : "");
+    assert.equal(result.state?.variables?.PWD, destination);
+    assert.equal(result.state?.variables?.OLDPWD, "/work");
+    assert.equal(result.state?.cwd, destination);
+  });
+}
+
+test("physical cd fallback shares the logical lookup probe budget", async t => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work/dir/sub", { recursive: true });
+  await mkdirFusePath(fs, "/work/other");
+  await symlinkFusePath(fs, "dir/sub", "/work/deep");
+  const shell = new Shell({ fs, cwd: "/work" });
+  t.after(() => shell.dispose());
+
+  const result = await shell.createSession().exec("cd deep/../../other", { limits: { maxCdProbes: 1 } });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stderr, "shell: line 1: cd: probe limit exceeded\n");
+  assert.equal(result.stdout, "");
+  assert.equal(result.state?.cwd, "/work");
+});

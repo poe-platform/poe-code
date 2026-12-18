@@ -66,8 +66,25 @@ Get locale-specific information for the Sandbox VFS-ish/GNU environment.
   -k, --keyword-name         Write names of selected keywords
   -v, --verbose              Print more information
   -?, --help                 Give this help list
+      --usage                Give a short usage message
   -V, --version              Print program version
 `;
+
+const USAGE_TEXT = `Usage: locale [-ckv?V] [--category-name] [--keyword-name] [--verbose] [--help]
+            [--usage] [--version] NAME
+  or:  locale [OPTION...] [-a|-m]
+`;
+
+const LONG_OPTIONS = [
+  ["--all-locales", "a"],
+  ["--charmaps", "m"],
+  ["--category-name", "c"],
+  ["--keyword-name", "k"],
+  ["--verbose", "v"],
+  ["--help", "?"],
+  ["--usage", "usage"],
+  ["--version", "V"],
+] as const;
 
 const VERSION_TEXT = `locale (Sandbox VFS-ish/GNU libc) 2.39
 `;
@@ -165,42 +182,52 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
             endOfOptions = true;
             continue;
           }
-          if (!endOfOptions && (arg === "--help" || arg === "-?")) {
-            await writeOutput(context, context.stdout, [HELP_TEXT]);
-            return { exitCode: 0 };
-          }
-          if (!endOfOptions && (arg === "--version" || arg === "-V")) {
-            await writeOutput(context, context.stdout, [VERSION_TEXT]);
-            return { exitCode: 0 };
-          }
-          if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
-            switch (arg) {
-              case "--all-locales":
-                allLocales = true;
-                break;
-              case "--charmaps":
-                allCharmaps = true;
-                break;
-              case "--category-name":
-                showCategoryName = true;
-                break;
-              case "--keyword-name":
-                showKeywordName = true;
-                break;
-              case "--verbose":
-                verbose = true;
-                break;
-              default:
+          if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
+            let flags = arg;
+            let start = 1;
+            if (arg.startsWith("--")) {
+              let match: string | undefined;
+              let ambiguous = false;
+              // Compare against fixed option names without copying arbitrarily long arguments.
+              for (const [name, flag] of LONG_OPTIONS) {
+                if (name.startsWith(arg)) {
+                  ambiguous ||= match !== undefined;
+                  match = flag;
+                }
+              }
+              if (ambiguous) {
+                await writeOutput(context, context.stderr, (function* () {
+                  yield "locale: option '";
+                  yield arg;
+                  yield "' is ambiguous; possibilities:";
+                  for (const [name] of LONG_OPTIONS) {
+                    if (name.startsWith(arg)) { yield " '"; yield name; yield "'"; }
+                  }
+                  yield "\n";
+                })());
+                return { exitCode: 64 };
+              }
+              if (match === undefined) {
                 await writeOutput(context, context.stderr, ["locale: unrecognized option '", arg, "'\n"]);
                 return { exitCode: 64 };
+              }
+              if (match === "usage") {
+                await writeOutput(context, context.stdout, [USAGE_TEXT]);
+                return { exitCode: 0 };
+              }
+              flags = match;
+              start = 0;
             }
-            continue;
-          }
-          if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
-            for (let j = 1; j < arg.length; j++) {
-              if ((j - 1) % 1024 === 0) checkBudget(context);
-              const ch = arg[j]!;
+            for (let j = start; j < flags.length; j++) {
+              if ((j - start) % 1024 === 0) checkBudget(context);
+              const ch = flags[j]!;
               switch (ch) {
+                case "?":
+                  await writeOutput(context, context.stdout, [HELP_TEXT]);
+                  return { exitCode: 0 };
+                case "V":
+                  await writeOutput(context, context.stdout, [VERSION_TEXT]);
+                  return { exitCode: 0 };
                 case "a":
                   allLocales = true;
                   break;
@@ -242,10 +269,20 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
                 yield "locale: ";
                 yield name;
                 if (name.length < 15) yield " ".repeat(15 - name.length);
-                yield " archive: /usr/lib/locale/locale-archive\n-------------------------------------------------------------------------------\n    title | ";
-                yield name;
-                yield " locale for Sandbox VFS-ish/GNU\n  codeset | ";
-                yield isUtf8Locale(name, context) ? "UTF-8" : "ANSI_X3.4-1968";
+                yield " profile: virtual\n-------------------------------------------------------------------------------\n";
+                const utf8 = isUtf8Locale(name, context);
+                for (const key in C_CATEGORIES.LC_IDENTIFICATION) {
+                  if (key === "category" || key === "identification-codeset") continue;
+                  const value = (utf8 ? UTF8_CATEGORIES.LC_IDENTIFICATION?.[key] : undefined)
+                    ?? C_CATEGORIES.LC_IDENTIFICATION[key];
+                  if (typeof value !== "string" || value === "") continue;
+                  yield (key === "tel" ? "telephone" : key).padStart(9);
+                  yield " | ";
+                  yield value;
+                  yield "\n";
+                }
+                yield "  codeset | ";
+                yield utf8 ? "UTF-8" : "ANSI_X3.4-1968";
                 yield "\n";
               }
             } else {

@@ -141,3 +141,76 @@ test("locale argument limits remain separate from option syntax errors", async (
     exitCode: 1, stdout: "", stderr: "locale: argument budget exceeded\n",
   });
 });
+
+// Recorded GNU glibc 2.39 usage text and option behavior. Profile lists remain virtual.
+test("locale accepts usage and unambiguous long-option abbreviations", async () => {
+  const usage = "Usage: locale [-ckv?V] [--category-name] [--keyword-name] [--verbose] [--help]\n"
+    + "            [--usage] [--version] NAME\n  or:  locale [OPTION...] [-a|-m]\n";
+  for (const option of ["--usage", "--u", "--usag"]) {
+    assert.deepEqual(await runLocale([option], { LC_ALL: "C" }), {
+      exitCode: 0, stdout: usage, stderr: "",
+    });
+  }
+  for (const [abbreviated, complete] of [
+    [["--a"], ["--all-locales"]],
+    [["--ch"], ["--charmaps"]],
+    [["--cat", "--k", "charmap"], ["--category-name", "--keyword-name", "charmap"]],
+    [["--a", "--verb"], ["--all-locales", "--verbose"]],
+    [["--h"], ["--help"]],
+    [["--vers"], ["--version"]],
+  ]) {
+    const result = await runLocale(abbreviated!, { LC_ALL: "C" });
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(result, await runLocale(complete!, { LC_ALL: "C" }));
+  }
+});
+
+test("locale rejects ambiguous long options without producing a report", async () => {
+  for (const [option, possibilities] of [
+    ["--c", "'--charmaps' '--category-name'"],
+    ["--ver", "'--verbose' '--version'"],
+  ]) {
+    assert.deepEqual(await runLocale([option!], { LC_ALL: "C" }), {
+      exitCode: 64, stdout: "",
+      stderr: `locale: option '${option}' is ambiguous; possibilities: ${possibilities}\n`,
+    });
+  }
+});
+
+test("locale handles grouped information flags in option order", async () => {
+  for (const [group, complete] of [["-ak?V", "--help"], ["-cvV?", "--version"], ["-?z", "--help"]]) {
+    const result = await runLocale([group!], { LC_ALL: "C" });
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(result, await runLocale([complete!], { LC_ALL: "C" }));
+  }
+  assert.deepEqual(await runLocale(["-z?"], { LC_ALL: "C" }), {
+    exitCode: 64, stdout: "", stderr: "locale: invalid option -- 'z'\n",
+  });
+  assert.deepEqual(await runLocale(["--", "--u"], { LC_ALL: "C" }), {
+    exitCode: 1, stdout: "", stderr: 'locale: unknown name "--u"\n',
+  });
+});
+
+test("locale verbose enumeration describes the implemented virtual profile", async () => {
+  for (const name of ["C.UTF-8", "custom.UTF-8"]) {
+    assert.deepEqual(await runLocale(["-av"], {}, { locales: [name], defaultLocale: name }), {
+      exitCode: 0, stderr: "",
+      stdout: `locale: ${name}${" ".repeat(15 - name.length)} profile: virtual\n`
+        + "-------------------------------------------------------------------------------\n"
+        + "    title | C locale\n"
+        + "    email | bug-glibc-locales@gnu.org\n"
+        + " revision | 2.1\n"
+        + "     date | 2022-01-30\n"
+        + "  codeset | UTF-8\n",
+    });
+  }
+  const c = await runLocale(["-av"], { LC_ALL: "C" }, { locales: ["C", "POSIX"] });
+  assert.equal(c.exitCode, 0);
+  assert.equal(c.stderr, "");
+  assert.equal(c.stdout.split("    title | ISO/IEC 14652 i18n FDCC-set\n").length, 3);
+  assert.equal(c.stdout.split("  codeset | ANSI_X3.4-1968\n").length, 3);
+  assert.ok(c.stdout.includes("\n\nlocale: POSIX"));
+  assert.ok(c.stdout.includes("telephone | +45 3122-6543\n"));
+  assert.ok(!c.stdout.includes("archive:"));
+  assert.ok(!c.stdout.includes("directory:"));
+});

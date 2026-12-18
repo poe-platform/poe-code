@@ -68,7 +68,8 @@
   },
   "devDependencies": {
     "fflate": "0.8.2",
-    "esbuild": "0.28.1"
+    "esbuild": "0.28.1",
+    "pyodide": "https://registry.npmjs.org/pyodide/-/pyodide-314.0.6.tgz"
   },
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"

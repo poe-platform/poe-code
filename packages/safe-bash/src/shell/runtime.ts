@@ -9595,6 +9595,7 @@ export class Runtime {
       pinned = entry.binding.retain();
       const input = source instanceof ShellInput ? source : new ShellInput(source, this.budget, this.signal);
       let pendingFlow: Flow | undefined;
+      let observersPrepared = false;
       let inputIO: IO = context;
       await collectMapfile(options, () => {
         if (options.callback === undefined) return input;
@@ -9628,7 +9629,10 @@ export class Runtime {
             throw error;
           }
         }, write: async (index, value) => {
-          if (state.variableAttributes?.get(options.name)) value = await this.attributeValue(state, options.name, value, context);
+          if (state.variableAttributes?.get(options.name)) {
+            observersPrepared = false;
+            value = await this.attributeValue(state, options.name, value, context);
+          }
           if (pinned !== entry.binding) { const previous = pinned!; pinned = entry.binding.retain(); await previous.release(); }
           const operation = ArrayOwner.create(store.owner.ledger, store.owner);
           let staged: IndexedBinding | undefined;
@@ -9637,7 +9641,10 @@ export class Runtime {
             const attached = store.bindings.get(options.name) === entry;
             const watch = attached ? await store.watch(options.name, operation, this.signal) : undefined;
             const supersede = attached ? await stateMonitor(state)!.prepareTypedPublication(options.name, operation, this.signal) : undefined;
-            if (attached) await this.prepareArrayObservers(state, operation);
+            if (attached && !observersPrepared) {
+              await this.prepareArrayObservers(state, operation);
+              observersPrepared = true;
+            }
             const tickets = operation.reserve({ generation: true, version: true, epoch: true, work: 8 });
             staged = current.references > (attached ? 2 : 1) ? await current.copy(this.signal) : current.retain();
             const token = await valueToken(staged.owner, value, this.signal);
@@ -9663,6 +9670,8 @@ export class Runtime {
           } finally { try { await staged?.release(); } finally { await operation.close(); } }
         }, callback: async (source, index, value) => {
           if (pendingFlow) return;
+          // Shell evaluation can add saved locals or restore shadowed bindings.
+          observersPrepared = false;
           const callbackAllocation = this.budget.values.scope();
           const nested = mapfileCallbackStates.has(state);
           try {

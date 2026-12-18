@@ -153,3 +153,57 @@ test("host admission without cancellation delivers the original chunk", async ()
   assert.equal((await reader.next()).done, true);
   assert.equal(cleanups, 1);
 });
+
+for (const otherRead of ["failure", "success", "none"] as const) {
+  test(`pending EOF observes shared budget after ${otherRead}`, async () => {
+    const signal = new AbortController().signal;
+    const budget = new ByteInputBudget(otherRead === "success" ? 1 : 0);
+    let finish!: (result: IteratorResult<Uint8Array>) => void;
+    const eof = new Promise<IteratorResult<Uint8Array>>(resolve => { finish = resolve; });
+    let started!: () => void;
+    const reading = new Promise<void>(resolve => { started = resolve; });
+    let pulls = 0;
+    const source = {
+      [Symbol.asyncIterator]() {
+        return {
+          next() {
+            pulls++;
+            started();
+            return eof;
+          },
+        };
+      },
+    };
+    const reader = budget.read(source, signal)[Symbol.asyncIterator]();
+    const pending = reader.next();
+    await reading;
+    let failure: unknown;
+    const delivered: number[] = [];
+    if (otherRead !== "none") {
+      const consume = async () => {
+        for await (const chunk of budget.read(toByteSource("a"), signal)) delivered.push(...chunk);
+      };
+      if (otherRead === "failure") {
+        await assert.rejects(consume, error => {
+          assert.equal((error as { code: string }).code, "EFBIG");
+          failure = error;
+          return true;
+        });
+        assert.throws(() => budget.assertOpen(signal), error => error === failure);
+      } else {
+        await consume();
+      }
+    }
+    finish({ done: true, value: undefined });
+    if (otherRead === "failure") {
+      await assert.rejects(pending, error => error === failure);
+    } else {
+      assert.deepEqual(await pending, { done: true, value: undefined });
+      budget.assertOpen(signal);
+    }
+    assert.deepEqual(delivered, otherRead === "success" ? [97] : []);
+    assert.equal(pulls, 1);
+    assert.deepEqual(await reader.next(), { done: true, value: undefined });
+    assert.equal(pulls, 1);
+  });
+}

@@ -54,5 +54,6 @@ export class ByteInputBudget {
       yield chunk;
       this.assertOpen(signal);
     }
+    this.assertOpen(signal);
   }
 }

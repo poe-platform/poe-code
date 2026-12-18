@@ -2,6 +2,7 @@ import { FsError, BytePath, type FuseFileSystem, type FuseInode, type FuseFileHa
 import { accessRemoteMcpResources, callRemoteMcpTool, compileToolArguments, preflightRemoteMcpServers, snapshotRemoteMcpServer } from "safe-bash-command-mcp";
 import { parseDocument } from "yaml";
 import { discover, catalogBytes, type CatalogKind, type FileData, type McpFileSystemOptions, type McpFsServer, type McpfsLimits, type ResourceReadResult } from "./catalog.js";
+import { jsonBytes } from "./json-bytes.js";
 import { resourceBytes } from "./resource-bytes.js";
 import { templatePaths, templateMatches, templateUri, type TemplatePath } from "./templates.js";
 import { bounded, component, decoder, digest, encoder } from "./paths.js";
@@ -36,7 +37,10 @@ function limit(value: number | undefined, fallback: number): number {
   return number;
 }
 function fail(code: ConstructorParameters<typeof FsError>[0], message?: string): never { throw new FsError(code, { message }); }
-function json(value: unknown): Uint8Array { return encoder.encode(JSON.stringify(value)); }
+function stringify(value: unknown, maxBytes: number): string {
+  if (maxBytes !== Infinity) jsonBytes(value, size => { if (size > maxBytes) fail("EFBIG"); });
+  return JSON.stringify(value);
+}
 function object(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === "object" && !Array.isArray(value); }
 function sameFrontmatter(actual: unknown, expected: unknown): boolean {
   const pairs: Array<[unknown, unknown]> = [[actual, expected]];
@@ -355,7 +359,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
     if (result.contents.length === 1) {
       const content = result.contents[0];
       bytes = "text" in content ? encoder.encode(content.text) : Uint8Array.from(atob(content.blob), char => char.charCodeAt(0));
-    } else bytes = json(result.contents);
+    } else bytes = encoder.encode(JSON.stringify(result.contents));
     if (data.digest && (bytes.length !== data.size || `sha256:${digest(bytes)}` !== data.digest)) fail("EIO", "MCP skill content does not match its manifest");
     if (data.frontmatter) {
       try {
@@ -385,14 +389,14 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
     }
     return snapshot;
   };
-  const attrs = (node: Node): Record<string, string> => {
+  const attrs = (node: Node, maxBytes = Infinity): Record<string, string> => {
     const data = node.data;
-    if (node.server) return { "user.mcp.server": node.server.name, "user.mcp.discovery": JSON.stringify(metadata.get(node.server) ?? { instructions: node.server.instructions }) };
+    if (node.server) return { "user.mcp.server": node.server.name, "user.mcp.discovery": stringify(metadata.get(node.server) ?? { instructions: node.server.instructions }, maxBytes) };
     if (!data) return {};
     return Object.fromEntries(Object.entries({ "user.mcp.server": data.server.name, "user.mcp.name": data.name,
       "user.mcp.uri": data.uri, "user.mcp.description": data.description, "user.mcp.mime_type": data.mimeType,
-      "user.mcp.input_schema": data.tool && JSON.stringify(data.tool.inputSchema), "user.mcp.output_schema": data.tool?.outputSchema && JSON.stringify(data.tool.outputSchema),
-      "user.mcp.frontmatter": data.frontmatter && JSON.stringify(data.frontmatter), "user.mcp.digest": data.digest
+      "user.mcp.input_schema": data.tool && stringify(data.tool.inputSchema, maxBytes), "user.mcp.output_schema": data.tool?.outputSchema && stringify(data.tool.outputSchema, maxBytes),
+      "user.mcp.frontmatter": data.frontmatter && stringify(data.frontmatter, maxBytes), "user.mcp.digest": data.digest
     }).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
   };
   const fs: FuseFileSystem = {
@@ -491,7 +495,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
       const held = handle(ino, fh), node = held.node;
       if (input.length > limits.maxInputBytes) fail("EFBIG");
       const execute = async (): Promise<Uint8Array> => {
-        if (operation === "mcpfs/inspect") return json({ ...attrs(node), ...(node.data?.tool ? { tool: node.data.tool } : {}), ...(node.search ? { search: true } : {}) });
+        if (operation === "mcpfs/inspect") return encoder.encode(stringify({ ...attrs(node, limits.maxOutputBytes), ...(node.data?.tool ? { tool: node.data.tool } : {}), ...(node.search ? { search: true } : {}) }, limits.maxOutputBytes));
         let source: string, params: unknown;
         try { source = decoder.decode(input); params = JSON.parse(source); }
         catch { fail("EINVAL"); }
@@ -502,7 +506,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
           // Input bytes were checked above; the synthetic flag is not tool input.
           try { parser.parse(["--raw", source]); }
           catch { fail("EINVAL"); }
-          try { return json(await remote(() => callRemoteMcpTool(data.server, { name: data.tool!.name, arguments: params }, { ...network(signal), maxInputBytes: limits.maxInputBytes }))); }
+          try { return encoder.encode(stringify(await remote(() => callRemoteMcpTool(data.server, { name: data.tool!.name, arguments: params }, { ...network(signal), maxInputBytes: limits.maxInputBytes })), limits.maxOutputBytes)); }
           catch (cause) { signal.throwIfAborted(); if (cause instanceof FsError) throw cause; throw new FsError("EIO", { message: "MCP tool call failed", cause }); }
           finally { clearCache(data.server); }
         }

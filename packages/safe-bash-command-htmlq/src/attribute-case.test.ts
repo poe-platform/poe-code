@@ -14,7 +14,18 @@ import { selectStoredHtml } from "./stored-selectors.js";
 import { parseHtmlSync } from "./tree.js";
 
 const options = (): HtmlOptions => ({ signal: new AbortController().signal });
-const input = '<p lang="EN"></p><svg lang="EN"></svg><math lang="EN"></math>';
+// Attribute names from selectors 0.22.0 build.rs (the htmlq 0.5.0 dependency).
+const insensitiveNames = [
+  "accept", "accept-charset", "align", "alink", "axis", "bgcolor", "charset", "checked",
+  "clear", "codetype", "color", "compact", "declare", "defer", "dir", "direction",
+  "disabled", "enctype", "face", "frame", "hreflang", "http-equiv", "language", "link",
+  "media", "method", "multiple", "nohref", "noresize", "noshade", "nowrap", "readonly",
+  "rel", "rev", "rules", "scope", "scrolling", "selected", "shape", "target", "text",
+  "type", "valign", "valuetype", "vlink"
+];
+const input = '<p lang="EN"></p><svg lang="EN" type="TEXT"></svg><math lang="EN" type="TEXT"></math>'
+  + '<input type="TEXT" data-kind="TEXT" class="TEXT">'
+  + `<div ${insensitiveNames.map(name => `${name}="UPPER"`).join(" ")}></div>`;
 async function* source() { yield new TextEncoder().encode(input); }
 // selectors 0.22.0 defaults apply only to HTML elements; explicit flags override them.
 const cases = [
@@ -25,12 +36,19 @@ const cases = [
   ["[lang^=e]", 1], ["[lang$=n]", 1], ["[lang*=e]", 1],
   ["[lang^=e i]", 3], ["[lang$=n i]", 3], ["[lang*=e i]", 3],
   ["[lang|=en i]", 3], ["[lang~=en i]", 3], ["[lang]", 3],
-  ["[LANG=en]", 1], ["[*|lang=en]", 1], ["[*|lang=en i]", 3]
+  ["input[type=text]", 1], ["input[TYPE=text]", 1], ["input[|type=text]", 1],
+  ["input[type=text s]", 0], ["input[type=text i]", 1], ["input[*|type=text]", 0],
+  ["input[*|type=text i]", 1], ["input[data-kind=text]", 0], ["input[class=text]", 0],
+  ["input[type~=text]", 1], ["input[type|=text]", 1], ["input[type^=te]", 1],
+  ["input[type$=xt]", 1], ["input[type*=ex]", 1], ["input[type=teXt]", 1],
+  ["svg[type=text]", 0], ["svg[type=text i]", 1], ["math[type=text]", 0],
+  ["math[type=text i]", 1], ["[LANG=en]", 1], ["[*|lang=en]", 0], ["[*|lang=en i]", 3]
 ] as const;
+const enumeratedCases = insensitiveNames.map(name => [`div[${name}=upper]`, 1] as const);
 
 test("in-memory attribute case defaults depend on the element namespace", () => {
   const root = parseHtmlSync(input, options());
-  for (const [selector, count] of cases)
+  for (const [selector, count] of [...cases, ...enumeratedCases])
     assert.equal([...selectHtml(root, selector, options())].length, count, selector);
 });
 
@@ -40,7 +58,7 @@ test("stored attribute case defaults depend on the element namespace", async () 
   const tree = new DocumentStore(storage), text = new TextStore(storage);
   try {
     const root = await parseStoredHtml(source(), tree, text, storage, settings);
-    for (const [selector, expected] of cases) {
+    for (const [selector, expected] of [...cases, ...enumeratedCases]) {
       let count = 0;
       for await (const ignored of selectStoredHtml(root, selector, tree, text, storage, options())) count++;
       assert.equal(count, expected, selector);
@@ -51,8 +69,10 @@ test("stored attribute case defaults depend on the element namespace", async () 
 test("public htmlq entry points retain HTML defaults and explicit foreign case flags", async () => {
   for (const [selector, expected] of [
     ["svg[lang=en]", ""], ["math[lang=en]", ""],
-    ["svg[lang=en i]", '<svg lang="EN"></svg>\n'],
-    ["[lang=en]", '<p lang="EN"></p>\n']
+    ["svg[lang=en i]", '<svg lang="EN" type="TEXT"></svg>\n'],
+    ["[lang=en]", '<p lang="EN"></p>\n'],
+    ["input[type=text]", '<input type="TEXT" data-kind="TEXT" class="TEXT">\n'],
+    ["input[type=text s]", ""]
   ] as const) {
     const args = [selector];
     assert.equal(evalSyncHtmlq(new TextEncoder().encode(input), args), expected);
@@ -84,13 +104,13 @@ for (const implementation of ["memory", "stored"] as const) {
       const select = (selector: string, opts: HtmlOptions) => implementation === "memory"
         ? selectHtml(root, selector, opts)
         : selectStoredHtml(stored, selector, tree, text, storage, opts);
-      const selector = "[lang=en i]", measuredOptions = options(), budget = new HtmlBudget(measuredOptions);
+      const selector = "input[type=text]", measuredOptions = options(), budget = new HtmlBudget(measuredOptions);
       for await (const ignored of select(selector, measuredOptions)) { /* measure the full traversal */ }
       const measured = budget.snapshot();
       for (const resource of ["work", "tokenBytes", "retainedBytes", "depth"] as const) {
         let count = 0;
         for await (const ignored of select(selector, { ...options(), limits: { [resource]: measured[resource] } })) count++;
-        assert.equal(count, 3, resource);
+        assert.equal(count, 1, resource);
         await assert.rejects(async () => {
           for await (const ignored of select(selector, { ...options(), limits: { [resource]: measured[resource] - 1 } })) { /* exhaust traversal */ }
         }, { code: "E_LIMIT", resource });
@@ -99,7 +119,7 @@ for (const implementation of ["memory", "stored"] as const) {
       assert.equal((await iterator.next()).done, false);
       controller.abort();
       await assert.rejects(async () => iterator.next(), { code: "E_CANCELLED" });
-      const partial = "p, svg[lang=en i]", compiled = new HtmlBudget(options());
+      const partial = "p, input[type=text]", compiled = new HtmlBudget(options());
       new SelectorParser(partial, compiled).list();
       assert.throws(() => select(partial, { ...options(), limits: { work: compiled.snapshot().work - 1 } }), { code: "E_LIMIT", resource: "work" });
       assert.throws(() => select(selector, { signal: AbortSignal.abort() }), { code: "E_CANCELLED" });

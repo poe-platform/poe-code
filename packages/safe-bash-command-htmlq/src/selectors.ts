@@ -15,6 +15,15 @@ function asciiLower(s: string): string {
   }
   return changed ? out : s;
 }
+// selectors 0.22.0 build.rs: HTML's default ASCII-insensitive attribute values.
+const insensitiveHtmlAttributes = new Set([
+  "accept", "accept-charset", "align", "alink", "axis", "bgcolor", "charset", "checked",
+  "clear", "codetype", "color", "compact", "declare", "defer", "dir", "direction",
+  "disabled", "enctype", "face", "frame", "hreflang", "http-equiv", "lang", "language",
+  "link", "media", "method", "multiple", "nohref", "noresize", "noshade", "nowrap",
+  "readonly", "rel", "rev", "rules", "scope", "scrolling", "selected", "shape", "target",
+  "text", "type", "valign", "valuetype", "vlink"
+]);
 export type Test =
   | { kind: "type" | "id" | "class"; value: string; namespace?: "any" | "none" }
   | { kind: "attribute"; namespace: "any" | "none"; value: string; operator: string; expected: string; insensitive: boolean | "html" }
@@ -192,7 +201,7 @@ export class SelectorParser {
             this.spaces();
             let operator = "",
               expected = "",
-              insensitive: boolean | "html" = asciiLower(value) === "lang" ? "html" : false;
+              insensitive: boolean | "html" = namespace === "none" && insensitiveHtmlAttributes.has(asciiLower(value)) ? "html" : false;
             if (this.peek() !== "]") {
               operator = this.take();
               if (operator !== "=") {

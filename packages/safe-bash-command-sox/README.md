@@ -60,6 +60,8 @@ Effect syntax follows SoX 14.4.2. `repeat [COUNT]` appends COUNT copies of the i
 
 `riaa` applies vinyl playback equalization at 44.1, 48, 88.2, or 96 kHz, with no arguments or added tail. Each channel has independent fixed filter state. The four-frame 44.1 kHz impulse is verified against SoX 14.4.2; broader spectral parity remains unverified.
 
+`deemph` removes CD/DAT pre-emphasis at 44100 or 48000 Hz, takes no arguments, and preserves the frame count without adding a tail. The four-frame 44.1 kHz impulse is verified against SoX 14.4.2; broader spectral parity remains unverified.
+
 `treble GAIN [FREQUENCY [WIDTH]]` applies a high-shelf filter independently to each channel without adding a tail. Frequency defaults to 3000 Hz and width to `0.5s`; widths accept slope (`s`, or no suffix), Q (`q`), Hz (`h`/`k`), and octaves (`o`). The four-frame 8 kHz impulse for `treble 6 2000 1q` is verified against SoX 14.4.2; broader spectral parity remains unverified.
 
 `biquad b0 b1 b2 a0 a1 a2` applies custom second-order filter coefficients independently to each channel, normalized by nonzero `a0`. Coefficients must be finite. It preserves the frame count without adding a tail; exact gain and short recursive impulse cases are verified, not full spectral parity.

@@ -3,6 +3,14 @@ import { frequency, numeric } from "./parameters.js";
 
 // RBJ audio-EQ cookbook biquads, with SoX's one-pole alternatives and widths.
 export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string[]): PcmAudio {
+  if (effect === "deemph") {
+    if (args.length) throw new Error("deemph takes no arguments");
+    if (pcm.sampleRate !== 44100 && pcm.sampleRate !== 48000)
+      throw new Error("deemph sample rate must be 44100 or 48000");
+    // SoX 14.4.2 biquads.c uses these high-shelf settings for CD/DAT deemphasis.
+    args = pcm.sampleRate === 44100 ? ["-9.477", "5283", "0.4845s"] : ["-9.62", "5356", "0.479s"];
+    effect = "treble";
+  }
   let b0: number,
     b1: number,
     b2 = 0,

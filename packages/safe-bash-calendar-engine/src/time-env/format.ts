@@ -3,8 +3,8 @@ import { utf8ByteLength } from "safe-bash-byte-engine";
 import { checkSize, CommandFailure, type TimeEnvLimits } from "./shared.js";
 import { floorDivide, monthNames, nanosecondsPerSecond, TimeZone, utcMilliseconds, weekdayNames } from "./calendar.js";
 
-function offsetText(offset: number, colons: number): { value: string; width: number } {
-  const sign = offset < 0 ? "-" : "+";
+function offsetText(offset: number, colons: number, unknownZone: boolean): { value: string; width: number } {
+  const sign = offset < 0 || unknownZone ? "-" : "+";
   const total = Math.abs(offset);
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor(total % 3600 / 60).toString().padStart(2, "0");
@@ -17,6 +17,7 @@ function offsetText(offset: number, colons: number): { value: string; width: num
 
 export function formatDate(format: string | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName = "C", clockResolutionNanoseconds = 1_000_000): string {
   const fields = zone.fields(instant);
+  const unknownZone = fields.offset === 0 && fields.zone.startsWith("-");
   const locale = dateLocale(localeName);
   format ??= locale?.date_fmt ?? "%a %b %e %T %Z %Y";
   const era = dateEra(locale, fields.year, fields.month, fields.day);
@@ -127,8 +128,8 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
       case "W": value = String(Math.floor((ordinal - 1 + 7 - (weekday + 6) % 7) / 7)); defaultWidth = 2; break;
       case "y": value = String(Math.abs(fields.year % 100)); defaultWidth = 2; break;
       case "Y": value = String(fields.year); defaultWidth = 4; break;
-      case "z": { const offset = offsetText(fields.offset, colons); value = offset.value; defaultWidth = offset.width; break; }
-      case "Z": value = fields.zone; break;
+      case "z": { const offset = offsetText(fields.offset, colons, unknownZone); value = offset.value; defaultWidth = offset.width; break; }
+      case "Z": value = unknownZone ? "" : fields.zone; break;
       default: append(format.slice(next, offset)); continue;
     }
     if (modifier === "E" && era) {

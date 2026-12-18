@@ -49,6 +49,37 @@ it("keeps two orphan/widow lines and a heading with its following paragraph", as
   const split = await inspect([p("a\nb\nc\nd\ne"), p("one\ntwo\nthree\nfour")]);
   expect(split.boxes.find(b => b.text === "one")!.page).toBe(2);
 });
+it.each([2, 3, 4])("keeps consecutive headings with a %i-line successor", async count => {
+  const {boxes, pdf} = await inspect([
+    p("a\nb\nc\nd"), {...p("A"), keepWithNext: true},
+    {...p("B"), keepWithNext: true}, p(Array.from({length: count}, (_, i) => `C${i}`).join("\n"))
+  ]);
+  expect(pdf.getPageCount()).toBe(2);
+  expect(boxes.map(b => [b.text, b.page])).toEqual([
+    ["a", 1], ["b", 1], ["c", 1], ["d", 1], ["A", 2], ["B", 2],
+    ...Array.from({length: count}, (_, i) => [`C${i}`, 2])
+  ]);
+  expect(boxes.find(b => b.text === "A")!.y).toBe(10);
+});
+it("keeps a fitting chain on the current page and charges its glyphs once", async () => {
+  const boxes: Placement[] = [];
+  const bytes = await renderPdf({fonts: [{id: "body", standard: "Helvetica"}], page, blocks: [
+    p("a"), {...p("A"), keepWithNext: true, spaceAfter: 3},
+    {...p("B"), keepWithNext: true, spaceBefore: 4}, p("C\nD")
+  ]}, {limits: {glyphs: 5, pages: 1}, onPlacement: box => boxes.push(box)});
+  expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
+  expect(boxes.map(b => b.text)).toEqual(["a", "A", "B", "C", "D"]);
+  expect(boxes[2]!.y - boxes[1]!.y).toBeCloseTo(14.4 + 7);
+});
+it("rejects an oversized keep chain and a page break inside it before drawing it", async () => {
+  for (const tail of [{...p("C\nD\nE\nF\nG\nH"), keepTogether: true}, {...p("C"), breakBefore: true}]) {
+    const boxes: Placement[] = [];
+    await expect(renderPdf({fonts: [font], page, blocks: [
+      {...p("A"), keepWithNext: true}, {...p("B"), keepWithNext: true}, tail
+    ]}, {onPlacement: box => boxes.push(box)})).rejects.toMatchObject({code: "E_CAPABILITY"});
+    expect(boxes).toEqual([]);
+  }
+});
 it("repeats table headers and splits oversized rows without dropping cell lines", async () => {
   const {boxes, pdf} = await inspect([{kind: "table", widths: [0.5, 0.5], headerRows: 1, rowSplit: "lines", rows: [[p("HEAD"), p("H2")], [p(Array.from({length: 18}, (_, i) => `r${i}`).join("\n")), p("other")]]}]);
   expect(pdf.getPageCount()).toBeGreaterThan(2);

@@ -228,6 +228,8 @@ export async function renderPdf(document: LayoutDocument, context: PdfContext = 
       x += width;
     }
   };
+  const pendingLines = new Map<number, Line[]>();
+  let keptThrough = -1;
   newPage();
   for (let blockIndex = 0; blockIndex < document.blocks.length; blockIndex++) {
     const block = document.blocks[blockIndex]!;
@@ -237,30 +239,42 @@ export async function renderPdf(document: LayoutDocument, context: PdfContext = 
       if (!Number.isFinite(before) || before < 0) unsupported("Invalid paragraph spacing");
       if (top > box.margin) top += before;
       const indent = block.indent ?? 0; if (!Number.isFinite(indent) || indent < 0) unsupported("Invalid indent");
-      const prepared = await lines(block, box.width - 2 * box.margin - indent);
+      const prepared = pendingLines.get(blockIndex) ?? await lines(block, box.width - 2 * box.margin - indent);
+      pendingLines.delete(blockIndex);
       const height = prepared.reduce((sum, line) => sum + line.height, 0);
       const widows = block.widows ?? 2; const orphans = block.orphans ?? 2;
       if (![widows, orphans].every(n => Number.isSafeInteger(n) && n >= 1)) unsupported("Invalid widow/orphan rules");
-      const next = document.blocks[blockIndex + 1];
-      if (block.keepWithNext && next) {
-        if (next.breakBefore) unsupported("keepWithNext conflicts with breakBefore");
-        let nextHeight = 0;
-        if (next.kind === "paragraph") {
-          const nextLines = await lines(next, box.width - 2 * box.margin - (next.indent ?? 0));
-          nextHeight = (next.keepTogether ? nextLines : nextLines.slice(0, next.orphans ?? 2)).reduce((s, l) => s + l.height, 0);
-        } else if (next.kind === "image") nextHeight = imageBox(next, box, unsupported, () => charge("layoutWork", 1)).height;
-        else if (next.kind === "rule") nextHeight = 16;
-        else {
-          for (const row of next.rows.slice(0, (next.headerRows ?? 0) + 1)) {
-            let rowHeight = 0;
-            for (let i = 0; i < row.length; i++) {
-              const cellLines = await lines(row[i]!, (box.width - 2 * box.margin) * next.widths[i]! - 8);
-              rowHeight = Math.max(rowHeight, cellLines.reduce((s, l) => s + l.height, 8));
+      if (block.keepWithNext && document.blocks[blockIndex + 1] && blockIndex > keptThrough) {
+        let needed = height + (block.spaceAfter ?? 8);
+        for (let nextIndex = blockIndex + 1; nextIndex < document.blocks.length; nextIndex++) {
+          const next = document.blocks[nextIndex]!;
+          charge("layoutWork", 1);
+          if (next.breakBefore) unsupported("keepWithNext conflicts with breakBefore");
+          let nextHeight = 0;
+          if (next.kind === "paragraph") {
+            const nextLines = await lines(next, box.width - 2 * box.margin - (next.indent ?? 0));
+            pendingLines.set(nextIndex, nextLines);
+            const minimum = next.orphans ?? 2;
+            const whole = next.keepWithNext || next.keepTogether || nextLines.length < minimum + (next.widows ?? 2);
+            nextHeight = (whole ? nextLines : nextLines.slice(0, minimum)).reduce((s, l) => s + l.height, 0);
+          } else if (next.kind === "image") nextHeight = imageBox(next, box, unsupported, () => charge("layoutWork", 1)).height;
+          else if (next.kind === "rule") nextHeight = 16;
+          else {
+            for (const row of next.rows.slice(0, (next.headerRows ?? 0) + 1)) {
+              let rowHeight = 0;
+              for (let i = 0; i < row.length; i++) {
+                const cellLines = await lines(row[i]!, (box.width - 2 * box.margin) * next.widths[i]! - 8);
+                rowHeight = Math.max(rowHeight, cellLines.reduce((s, l) => s + l.height, 8));
+              }
+              nextHeight += rowHeight;
             }
-            nextHeight += rowHeight;
           }
+          needed += (next.kind === "paragraph" ? next.spaceBefore ?? 0 : 0) + nextHeight;
+          if (needed > usableHeight) unsupported("Indivisible layout exceeds page");
+          keptThrough = nextIndex;
+          if (next.kind !== "paragraph" || !next.keepWithNext || !document.blocks[nextIndex + 1]) break;
+          needed += next.spaceAfter ?? 8;
         }
-        const needed = height + (block.spaceAfter ?? 8) + (next.kind === "paragraph" ? next.spaceBefore ?? 0 : 0) + nextHeight;
         room(needed);
       } else if (block.keepTogether) room(height);
       let cursor = 0;
@@ -289,7 +303,18 @@ export async function renderPdf(document: LayoutDocument, context: PdfContext = 
       for (const row of block.rows) {
         if (row.length !== block.widths.length) unsupported("Nonrectangular table");
         const cells: Line[][] = [];
-        for (let i = 0; i < row.length; i++) cells.push(await lines(row[i]!, (box.width - 2 * box.margin) * block.widths[i]! - 8));
+        for (let i = 0; i < row.length; i++) {
+          const cell = row[i]!;
+          if ((cell.indent !== undefined && cell.indent !== 0) ||
+              (cell.spaceBefore !== undefined && cell.spaceBefore !== 0) ||
+              (cell.spaceAfter !== undefined && cell.spaceAfter !== 0) ||
+              cell.id !== undefined || cell.outline !== undefined ||
+              cell.breakBefore || cell.keepTogether || cell.keepWithNext ||
+              cell.widows !== undefined || cell.orphans !== undefined) {
+            unsupported("Table cell paragraph spacing, indentation, navigation and pagination options are unsupported");
+          }
+          cells.push(await lines(cell, (box.width - 2 * box.margin) * block.widths[i]! - 8));
+        }
         const height = Math.max(8, ...cells.map(cell => cell.reduce((sum, line) => sum + line.height, 8))); preparedRows.push({cells, height, alignments: row.map(cell => cell.align)});
       }
       if (block.keepTogether) room(preparedRows.reduce((sum, row) => sum + row.height, 0));

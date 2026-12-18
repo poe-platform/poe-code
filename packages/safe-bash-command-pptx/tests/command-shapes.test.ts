@@ -116,6 +116,45 @@ describe("shape resource commands", () => {
       (await readShapes(sdk.bytes, { slide: 1, shape: "Panel" }, context))[0]!.geometry
     ).toEqual(after.value.data.records[0].geometry);
   });
+  it("ungroups a transformed text shape through the command entry point", async () => {
+    const archive = await readPackage(await createPresentation({ slides: [{}] }, context), context);
+    const part = "/ppt/slides/slide1.xml";
+    let xml = parseXmlPart(archive.get(part), context.xmlLimits);
+    const tree = xml.root.children[0]!.children.find((x) => x.name.localName === "spTree")!;
+    xml = xml.spliceChildren(tree, tree.children.length, 0, [
+      '<p:grpSp xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:nvGrpSpPr><p:cNvPr id="2" name="Assembly"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="100" y="200"/><a:ext cx="200" cy="100"/><a:chOff x="0" y="0"/><a:chExt cx="100" cy="100"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id="3" name="Label"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="10" y="20"/><a:ext cx="30" cy="40"/></a:xfrm><a:prstGeom prst="rect"/></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Keep me</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp>'
+    ]);
+    const run = await fixture(
+      storedArchive(
+        archive.names.map((name) => ({
+          name: name.slice(1),
+          bytes: name === part ? xml.bytes() : archive.get(name)
+        }))
+      )
+    );
+    const changed = await run([
+      "shapes",
+      "ungroup",
+      "/deck.pptx",
+      "--slide",
+      "1",
+      "--shape",
+      "Assembly",
+      "--tolerance",
+      "0emu",
+      "--in-place"
+    ]);
+    expect(changed.code, JSON.stringify(changed.value)).toBe(0);
+    const after = await run(["shapes", "get", "/deck.pptx", "--slide", "1", "--shape", "Label"]);
+    expect(after.code, JSON.stringify(after.value)).toBe(0);
+    expect(after.value.data.records[0]).toMatchObject({
+      left: 120,
+      top: 220,
+      width: 60,
+      height: 40,
+      geometry: { groupPath: [] }
+    });
+  });
   it("applies signed placement, center rotation and explicit flips through CLI and byte SDK", async () => {
     const run = await fixture();
     const added = await run([

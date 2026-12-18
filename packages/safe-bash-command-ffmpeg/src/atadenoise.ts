@@ -49,7 +49,7 @@ export async function atadenoise(
     if (queue.some(item => item.width !== frame.width || item.height !== frame.height)) {
       throw new Error("atadenoise: frames must have matching dimensions");
     }
-    if (queue.some(item => item.native?.rgba === item.data ? item.native.format !== 8 : pixelFormat !== "gray" && pixelFormat !== "gray8")) {
+    if (options.p !== 0 && queue.some(item => item.native?.rgba === item.data ? item.native.format !== 8 : pixelFormat !== "gray" && pixelFormat !== "gray8")) {
       throw new Error("atadenoise: only 8-bit grayscale input is supported");
     }
     if (!(options.p & 1)) {

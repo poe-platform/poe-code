@@ -4831,6 +4831,7 @@ export class Runtime {
       } } : io, false, pipeline.negate);
     } else {
       const pipefail = state.pipefail;
+      const lastpipe = !!state.lastpipe && !state.monitor;
       const release = this.budget.reservePipelineStages(pipeline.commands.length);
       const retained = new Set<Promise<unknown>>();
       let setupClosed = false;
@@ -4870,7 +4871,7 @@ export class Runtime {
         let acceptPreparation: (() => void) | undefined;
         let rejectPreparation: ((reason: unknown) => void) | undefined;
         // lastpipe may mutate the caller only after every other stage has copied it.
-        const installation = state.lastpipe || state.extensions?.checkpoints.length ? new Promise<void>((resolve, reject) => {
+        const installation = lastpipe || state.extensions?.checkpoints.length ? new Promise<void>((resolve, reject) => {
           acceptPreparation = () => { if (++preparedStages === pipeline.commands.length) resolve(); };
           rejectPreparation = reject;
         }).then(async () => {
@@ -4891,7 +4892,7 @@ export class Runtime {
             preparation = new Promise<void>((resolve, reject) => { finishPreparation = resolve; failPreparation = reject; });
             void preparation.catch(() => undefined);
           }
-          const inCurrentShell = !!state.lastpipe && index === pipeline.commands.length - 1;
+          const inCurrentShell = lastpipe && index === pipeline.commands.length - 1;
           let admitted = false;
           const admit = (): void => {
             if (admitted) return;

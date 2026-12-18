@@ -34,3 +34,14 @@ test('csvcut pipelines, redirects and byte argv use canonical contracts with no 
   const missing = await shell.exec('csvcut /etc/absent-csvcut-control');
   assert.equal(missing.exitCode, 1); assert.equal(fetch.mock.callCount(), 0);
 });
+
+test('bundled csvcut exits at version before a later invalid option', async (t) => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(csvcutCommands());
+  t.after(() => shell.dispose());
+  const version = await shell.exec('csvcut -V');
+  const result = await shell.exec('csvcut -V -u9 /missing.csv');
+  assert.equal(version.exitCode, 0);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, version.stdout);
+  assert.equal(result.stderr, '');
+});

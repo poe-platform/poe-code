@@ -24,6 +24,8 @@ export interface ExiftoolInvocationOptions {
   /** Zero-based list item; negative indices count from the end. */
   readonly listItem?: number;
   readonly escape?: "html" | "xml" | "c";
+  /** Sort tags alphabetically; false disables sorting and automatic grouping. */
+  readonly sort?: boolean;
   readonly style?: "short" | "compact" | "values";
   readonly duplicates?: boolean;
   readonly missing?: boolean;
@@ -45,7 +47,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -97,6 +99,10 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     const flag = { short: "-s", compact: "-S", values: "-s3" }[options.style];
     if (!flag) throw new TypeError("Unsupported ExifTool output style");
     append(flag);
+  }
+  if (options.sort !== undefined) {
+    if (typeof options.sort !== "boolean") throw new TypeError("Invalid ExifTool sort option");
+    append(options.sort ? "-sort" : "--sort");
   }
   if (options.listItem !== undefined) {
     if (!Number.isSafeInteger(options.listItem)) throw new TypeError("Invalid list item index");

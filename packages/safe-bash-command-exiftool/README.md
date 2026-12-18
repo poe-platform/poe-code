@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                | Use                                      |
 | ------------------- | ---------------------------------------- |
+| Sort selected tags | `exiftool -s -sort -Title -Author /image.png` |
 | Read one list item | `exiftool -listItem -1 -s3 -TitlesOfParts /report.docx` |
 | Choose a CSV separator | `exiftool -csv -csvDelim ";" -Title /image.png` |
 | Read descriptions and raw values | `exiftool -j -l -Orientation /image.jpg` |
@@ -39,6 +40,8 @@ Use `-q` (or `-quiet`; SDK: `quiet: 1`) to suppress informational summaries whil
 `-L` (or `-latin`, `-charset latin`; SDK: `latin: true`) emits Windows Latin1 (cp1252) text bytes, including the Euro sign. Default output and `-charset UTF8` use UTF-8; JSON and XML always remain UTF-8. Arguments retain the existing UTF-8 input requirement.
 
 `-e` (or `--composite`; SDK: `composite: false`) skips generated tags such as `ImageSize`, preserving stored `ImageWidth` and `ImageHeight`. Explicitly requesting `ImageSize` produces no value; add `-f` for the missing marker.
+
+`-sort` (SDK: `sort: true`) sorts descriptions, or tag names with `-s`, JSON and XML output. Equal keys retain duplicate extraction order. With `-G1` and no selectors, groups retain file order and tags sort within each group; explicit selectors sort across groups. `--sort` (`sort: false`) preserves request/extraction order and disables automatic grouping.
 
 CSV defaults to commas. `-csvDelim STR` (SDK: `csvDelimiter`) selects another separator and accepts `\t`, `\n`, `\r` and `\\` escapes. Values containing the separator, quotes or line breaks are quoted; double quotes are forbidden in the separator.
 

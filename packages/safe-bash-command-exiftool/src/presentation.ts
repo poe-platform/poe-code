@@ -7,6 +7,32 @@ import { exiftoolRegistry, stringMetadataTags } from "./registry.js";
 
 export const xmlHeader = "<?xml version='1.0' encoding='UTF-8'?>\n<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>\n";
 
+/** Sort selected references before print conversion so raw JSON values stay aligned. */
+export function sortTags(tags: MetadataTag[], invocation: Invocation, resources: Resources): void {
+  const grouped = invocation.groupFamily === 1 && invocation.tags.length === 0;
+  if (invocation.sort === false || (!invocation.sort && !grouped)) return;
+  resources.admit("work", tags.length);
+  // Decorated keys, group map, sort scratch space and references are admitted
+  // before allocation. Comparisons charge the lengths of the selected keys.
+  resources.admit("retained", tags.length * 192);
+  const groups = new Map<string, number>();
+  const byName = invocation.style !== "description" || invocation.json || invocation.xml || invocation.csv;
+  const entries = tags.map(tag => {
+    resources.admit("work", tag.group.length + tag.name.length + 1);
+    if (grouped && !groups.has(tag.group)) groups.set(tag.group, groups.size);
+    const key = !invocation.sort ? "" : byName ? tag.name : tagDescription(tag.name, resources, tag.group);
+    return { tag, key, group: grouped ? groups.get(tag.group)! : 0 };
+  });
+  entries.sort((a, b) => {
+    resources.admit("work", a.key.length + b.key.length + a.tag.name.length + b.tag.name.length + 1);
+    if (a.group !== b.group) return a.group - b.group;
+    if (a.key !== b.key) return a.key < b.key ? -1 : 1;
+    if (invocation.sort && !grouped && a.tag.name !== b.tag.name) return a.tag.name < b.tag.name ? -1 : 1;
+    return 0;
+  });
+  for (let index = 0; index < tags.length; index++) tags[index] = entries[index]!.tag;
+}
+
 export function renderPresentation(file: string, tags: readonly MetadataTag[], invocation: Invocation, resources: Resources): string {
   if (invocation.tab && !invocation.tabular) {
     resources.admit("work", tags.length + invocation.tags.length);

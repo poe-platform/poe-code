@@ -7,6 +7,7 @@ export interface Invocation {
   listItem?: number;
   composite: boolean;
   tagIds?: "decimal" | "hex";
+  sort?: boolean;
   numeric: boolean; readonly valueConvTags: string[]; readonly excludedTags: Set<string>;
   latin: boolean; long: boolean; json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
   style: "description" | "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
@@ -48,6 +49,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     if (option === "-ec" || option === "-escapec") { result.escapeC = true; continue; }
     if (option === "-l" || option === "-long") { result.long = true; continue; }
     if (option === "-j" || option === "-json") { result.json = true; continue; }
+    if (option === "-sort" || option === "--sort") { result.sort = option === "-sort"; continue; }
     if (option === "-args" || option === "-argformat") { result.argFormat = true; continue; }
     if (option === "-listitem") {
       const input = value();

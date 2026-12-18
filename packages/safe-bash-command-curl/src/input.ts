@@ -47,17 +47,16 @@ function configArguments(text: string): string[] {
     let value = "";
     if (line[offset] === '"') {
       offset++;
-      let closed = false;
       while (offset < line.length) {
         let character = line[offset++]!;
-        if (character === '"') { closed = true; break; }
-        if (character === "\\" && offset < line.length) {
+        if (character === '"') break;
+        if (character === "\\") {
+          if (offset === line.length) break;
           character = line[offset++]!;
           character = ({ n: "\n", r: "\r", t: "\t", v: "\v" } as Record<string, string>)[character] ?? character;
         }
         value += character;
       }
-      if (!closed) throw new CurlError(2, "Unterminated config string");
     } else {
       const start = offset;
       while (offset < line.length && !whitespace(line[offset]!)) offset++;

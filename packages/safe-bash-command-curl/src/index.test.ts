@@ -187,6 +187,42 @@ for (const [value, agent] of [
   assert.deepEqual(requests, [agent ? [agent] : []]);
 });
 
+// curl 8.10.1 unslashquote stops at a quote or physical line end and drops a final backslash.
+for (const [value, agent] of [
+  ['"agent', "agent"],
+  ['"agent"', "agent"],
+  ['"agent\\', "agent"],
+  [String.raw`"agent\\"`, "agent\\"],
+  ['"', ""],
+] as const) {
+  for (const ending of ["", "\n", '\nheader "X-Next: separate"\n']) {
+    test(`curl ends config quote ${JSON.stringify(value)} at ${JSON.stringify(ending)}`, async t => {
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/config", new TextEncoder().encode(`user-agent ${value}${ending}`));
+      const read = t.mock.method(fs, "read");
+      const release = t.mock.method(fs, "release");
+      const authorized: string[] = [], requested: string[] = [];
+      const command = createCurlCommand({ limits: { maxConfigDepth: 1 },
+        authorize: request => { authorized.push(request.url); return true; },
+        transport: async request => {
+          requested.push(request.url);
+          assert.deepEqual(request.headers.filter(([name]) => name.toLowerCase() === "user-agent"),
+            agent ? [["User-Agent", agent]] : []);
+          assert.deepEqual(request.headers.filter(([name]) => name === "X-Next"),
+            ending.includes("header") ? [["X-Next", "separate"]] : []);
+          return { status: 200, statusText: "OK", headers: [], body: toByteSource("ok"), async dispose() {} };
+        },
+      });
+      const result = await run(command, ["-K", "/config", "https://example.test/a"], "", fs);
+      assert.deepEqual(result, { exitCode: 0, stdout: "ok", stderr: "" });
+      assert.deepEqual(requested, ["https://example.test/a"]);
+      assert.deepEqual(authorized, requested);
+      assert.equal(new Set(read.mock.calls.map(call => call.arguments[0])).size, 1);
+      assert.equal(release.mock.callCount(), 1);
+    });
+  }
+}
+
 test("curl counts ignored config comments toward the input buffer cap", async () => {
   const fs = createMemoryFuseFileSystem();
   const config = new TextEncoder().encode(`/ ${"x".repeat(64)}\n \t* ${"x".repeat(64)}\nuser-agent agent # comment\n`);

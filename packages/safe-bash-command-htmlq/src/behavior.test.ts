@@ -250,14 +250,12 @@ test("decoded bytes and repeated projection output use invocation ceilings", asy
     (e: unknown) => e instanceof HtmlError && e.code === "E_CANCELLED"
   );
 });
-test("selectors 0.22 negation accepts exactly one simple selector and nth coefficients are i32", async () => {
+test("selectors 0.22 negation accepts exactly one simple selector", async () => {
   const doc = await parseHtml(input('<p class="x y">A</p><p>B</p>'), options);
   for (const selector of [
     ":not(p,div)",
     ":not(.x.y)",
-    ":not(div > p)",
-    "p:nth-child(2147483648)",
-    "p:nth-child(-2147483649n)"
+    ":not(div > p)"
   ])
     assert.throws(
       () => [...selectHtml(doc, selector, options)],

@@ -291,10 +291,8 @@ export class SelectorParser {
       while (digit(this.peek())) out = out * 10 + Number(this.take());
       return out;
     };
-    const integer = (n: number): number => {
-      if (!Number.isSafeInteger(n) || n < -2147483648 || n > 2147483647) this.fail();
-      return n;
-    };
+    // cssparser saturates each integer token before applying a separate sign.
+    const integer = (n: number): number => Math.max(-2147483648, Math.min(2147483647, n));
     this.spaces();
     const numeric = digit(this.peek()) ||
       ((this.peek() === "+" || this.peek() === "-") && digit(this.source[this.at + 1] ?? ""));
@@ -334,14 +332,16 @@ export class SelectorParser {
         return [a, integer(-b)];
       }
       this.spaces();
-      return [a, integer(-digits())];
+      return [a, -integer(digits())];
     }
     this.spaces();
     if (this.peek() === ")") return [a, 0];
     const sign = this.take();
     if (sign !== "+" && sign !== "-") this.fail();
+    const signedToken = digit(this.peek());
     this.spaces();
-    return [a, integer((sign === "-" ? -1 : 1) * digits())];
+    const b = digits(), multiplier = sign === "-" ? -1 : 1;
+    return [a, signedToken ? integer(multiplier * b) : multiplier * integer(b)];
   }
 }
 function attribute(node: HtmlNode, name: string, budget: HtmlBudget): string | undefined {

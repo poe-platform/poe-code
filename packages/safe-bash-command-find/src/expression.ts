@@ -168,6 +168,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     const references = new Map<string | Uint8Array, { stat?: FuseStat; needsBirthTime: boolean; needsIdentity?: boolean }>();
     const followedReferences: typeof references = new Map();
     const flushes: (() => Promise<void>)[] = [];
+    const ownershipChecks: (() => Promise<void>)[] = [];
     const formats: (() => Promise<void>)[] = [];
     const parsePrimary = async (): Promise<Expression> => {
       const token = args[offset++];
@@ -253,18 +254,21 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         const operand = args[offset++];
         if (operand === undefined) throw new UsageError(`${token} requires an argument`);
         accounts ??= new FindAccounts(context);
-        const { names } = await accounts.load(token === "-user" ? "/etc/passwd" : "/etc/group");
-        let id = names.get(operand);
-        if (id === undefined) {
-          id = 0;
-          if (!operand) throw new UsageError(`unknown ${token} '${operand}'`);
-          for (const character of operand) {
-            { const pending = step(); if (pending) await pending; }
-            const digit = character.charCodeAt(0) - 48;
-            id = id * 10 + digit;
-            if (digit < 0 || digit > 9 || !Number.isSafeInteger(id)) throw new UsageError(`unknown ${token} '${operand}'`);
+        let id: number | undefined;
+        ownershipChecks.push(async () => {
+          const { names } = await accounts!.load(token === "-user" ? "/etc/passwd" : "/etc/group");
+          id = names.get(operand);
+          if (id === undefined) {
+            id = 0;
+            if (!operand) throw new UsageError(`unknown ${token} '${operand}'`);
+            for (const character of operand) {
+              { const pending = step(); if (pending) await pending; }
+              const digit = character.charCodeAt(0) - 48;
+              id = id * 10 + digit;
+              if (digit < 0 || digit > 9 || !Number.isSafeInteger(id)) throw new UsageError(`unknown ${token} '${operand}'`);
+            }
           }
-        }
+        });
         const field = token === "-user" ? "uid" : "gid";
         return entry => {
           const actual = entry.stat![field];
@@ -276,7 +280,10 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         needsStat = true;
         const field = token === "-nouser" ? "uid" : "gid";
         accounts ??= new FindAccounts(context);
-        const { ids } = await accounts.load(field === "uid" ? "/etc/passwd" : "/etc/group");
+        let ids: Map<number, string>;
+        ownershipChecks.push(async () => {
+          ({ ids } = await accounts!.load(field === "uid" ? "/etc/passwd" : "/etc/group"));
+        });
         return entry => {
           const id = entry.stat![field];
           if (id === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: `${field} unavailable` });
@@ -699,6 +706,32 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     while (offset < args.length) {
       { const pending = step(); if (pending) await pending; }
       const token = args[offset]!;
+      // Only inspect primary positions: parsePrimary consumes predicate operands
+      // and complete child commands, where these spellings remain literal.
+      if (token === "-help" || token === "--help" || token === "-version" || token === "--version") {
+        await output(context, token === "-help" || token === "--help"
+          ? "Usage: find [-H|-L|-P] [-O0] [-D MODE] [--] [PATH...] [EXPRESSION]\n"
+            + "Search the virtual filesystem; PATH defaults to '.'.\n"
+            + "Expressions use implicit -and; matching paths print unless an action is given.\n\n"
+            + "Information (exit without filesystem access):\n"
+            + "  -help, --help        Show this usage.\n"
+            + "  -version, --version  Show the safe-bash virtual implementation identity.\n\n"
+            + "Common tests:   -name PATTERN, -path PATTERN, -type TYPE, -size N,\n"
+            + "                -mtime N, -newer FILE, -user NAME, -group NAME\n"
+            + "Traversal:      -maxdepth N, -mindepth N, -depth, -xdev, -follow,\n"
+            + "                -files0-from FILE, -ignore_readdir_race\n"
+            + "Actions:        -print, -print0, -printf FORMAT, -ls, -fprint FILE,\n"
+            + "                -delete, -prune, -quit, -exec COMMAND ... ;\n"
+            + "                -exec COMMAND ... {} +, -execdir, -ok, -okdir\n"
+            + "Operators:      ( EXPR ), ! EXPR, -not, -a, -and, -o, -or, ,\n"
+            + "Diagnostics:    -D help,tree,stat,rates (before paths)\n"
+          : "find (safe-bash virtual implementation)\n");
+        context.signal.throwIfAborted();
+        context.checkBudget?.();
+        await closeFiles();
+        dispose();
+        return;
+      }
       if (expectingPrimary) {
         if (token === "!" || token === "-not" || token === "(") {
           firstNonOption ??= token;
@@ -782,6 +815,10 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       } finally { frames.length = 0; }
     };
       if (confirmation && files0From === "-") throw new UsageError("cannot combine -files0-from - with -ok or -okdir");
+      for (const check of ownershipChecks) {
+        { const pending = step(); if (pending) await pending; }
+        await check();
+      }
       for (const prepare of formats) {
         { const pending = step(); if (pending) await pending; }
         await prepare();

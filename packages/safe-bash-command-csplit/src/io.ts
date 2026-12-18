@@ -1,6 +1,6 @@
 import { BytePath } from "@poe-code/safe-fs/contracts";
 import { resolveFusePath, resolveFusePublicationTarget, type ResolvedFusePath, type FusePublicationTarget, type FuseCreatedEntry, type FuseEntry, type FuseTreeCleanup } from "@poe-code/safe-fs/runtime-core";
-import { FsError, dirname, resolvePath, type ByteSource } from "safe-bash-contracts";
+import { FsError, dirname, resolvePath, subscribeAbort, type ByteSource } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { Budget, CsplitError, fsDetail, missing, bytes, raw } from "./internal.js";
 import type { Options } from "./options.js";
@@ -10,6 +10,18 @@ const byteLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Ar
 const retainedLineUnits = 128;
 const retainedOutputUnits = 256;
 const outputBufferBytes = 65_536;
+
+// Stdin is producer-owned: cancellation can stop waiting for next(), while
+// filesystem operations must settle before their acquired resources are released.
+async function readStdin(iterator: AsyncIterator<Uint8Array>, signal: AbortSignal): Promise<IteratorResult<Uint8Array>> {
+  let unsubscribe: (() => void) | undefined;
+  try {
+    return await new Promise<IteratorResult<Uint8Array>>((resolve, reject) => {
+      unsubscribe = subscribeAbort(signal, () => reject(signal.reason));
+      Promise.resolve(iterator.next()).then(resolve, reject);
+    });
+  } finally { unsubscribe?.(); }
+}
 
 export class Lifecycle {
   private readonly pending = new Set<Promise<unknown>>();
@@ -141,7 +153,9 @@ export class Lines {
       if (!this.iterator) await this.lifecycle.operation(async () => {
         this.iterator = (await this.source())[Symbol.asyncIterator]();
       });
-      const result = await this.lifecycle.operation(() => this.iterator!.next());
+      const result = await this.lifecycle.operation(() => this.path === undefined
+        ? readStdin(this.iterator!, budget.context.signal)
+        : this.iterator!.next());
       if (result.done) {
         this.ended = true;
         if (this.partialBytes) this.appendLine();

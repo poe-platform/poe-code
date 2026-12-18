@@ -259,6 +259,9 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
         ? varName.slice(4)
         : varName;
       if (PATH_VARIABLES.has(`_POSIX_${normalized}`)) normalized = `_POSIX_${normalized}`;
+      if (["_POSIX_V7_LP64_OFF64", "_POSIX_V6_LP64_OFF64", "_XBS5_LP64_OFF64"].includes(normalized)) {
+        normalized = normalized.slice(1);
+      }
       if (["POSIX2_BC_BASE_MAX", "POSIX2_BC_DIM_MAX", "POSIX2_BC_SCALE_MAX",
         "POSIX2_BC_STRING_MAX", "POSIX2_EXPR_NEST_MAX", "POSIX2_LINE_MAX"].includes(normalized)) {
         normalized = `_${normalized}`;

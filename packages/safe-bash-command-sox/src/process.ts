@@ -341,11 +341,19 @@ export function processAudio(
         const count = numeric(next(), "channels");
         channels(count);
         defaultChannels = count;
-      } else if (effect === "remix") {
-        const matrix = remixMatrix(pcm.channels.length, effectArgs(), (count) => {
-          check(frames(), count);
-          charge(frames() * count * pcm.channels.length);
-        });
+      } else if (effect === "remix" || effect === "oops") {
+        const values = effectArgs();
+        if (effect === "oops" && values.length) throw new Error("oops takes no arguments");
+        // SoX defines oops as this remix alias: unity left minus right, twice.
+        const matrix = remixMatrix(
+          pcm.channels.length,
+          effect === "oops" ? ["1,2i", "1,2i"] : values,
+          (count) => {
+            check(frames(), count);
+            charge(frames() * count * pcm.channels.length);
+            if (effect === "oops") checkWavOutput(frames() * count, 0);
+          }
+        );
         pcm = remix(pcm, matrix.length, matrix);
         defaultChannels = matrix.length;
       } else if (effect === "swap") {

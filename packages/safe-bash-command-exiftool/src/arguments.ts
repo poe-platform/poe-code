@@ -3,6 +3,7 @@ import type { TagAssignment } from "./png.js";
 import type { ResourceLimits } from "./resources.js";
 export interface Invocation {
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
+  listItem?: number;
   tagIds?: "decimal" | "hex";
   numeric: boolean; readonly valueConvTags: string[]; readonly excludedTags: Set<string>;
   latin: boolean; long: boolean; json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
@@ -44,6 +45,15 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     if (option === "-l" || option === "-long") { result.long = true; continue; }
     if (option === "-j" || option === "-json") { result.json = true; continue; }
     if (option === "-args" || option === "-argformat") { result.argFormat = true; continue; }
+    if (option === "-listitem") {
+      const input = value();
+      let digit = input[0] === "-" || input[0] === "+" ? 1 : 0;
+      if (digit === input.length) throw new Error("Invalid list item index: " + input);
+      for (; digit < input.length; digit++) if (input[digit]! < "0" || input[digit]! > "9") throw new Error("Invalid list item index: " + input);
+      result.listItem = Number(input);
+      if (!Number.isSafeInteger(result.listItem)) throw new Error("Invalid list item index: " + input);
+      continue;
+    }
     if (option === "-csv") { result.csv = true; continue; }
     if (option === "-csvdelim") {
       result.csvDelimiter = value();

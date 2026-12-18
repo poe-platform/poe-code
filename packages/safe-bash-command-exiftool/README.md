@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                | Use                                      |
 | ------------------- | ---------------------------------------- |
+| Read one list item | `exiftool -listItem -1 -s3 -TitlesOfParts /report.docx` |
 | Choose a CSV separator | `exiftool -csv -csvDelim ";" -Title /image.png` |
 | Read descriptions and raw values | `exiftool -j -l -Orientation /image.jpg` |
 | Read JSON metadata  | `exiftool -j /image.png`                 |

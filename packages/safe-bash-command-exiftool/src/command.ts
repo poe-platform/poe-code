@@ -27,7 +27,7 @@ import { virtualPath } from "./paths.js";
 import { encodeJsonTagValue, renderPresentation, tagDescription, textTagId, xmlHeader } from "./presentation.js";
 
 export interface ExiftoolCommandOptions { readonly replace?: boolean; readonly limits?: Partial<ResourceLimits> }
-function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources): MetadataTag[] {
+function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources, listItem?: number): MetadataTag[] {
   resources.admit("work", tags.length + names.length);
   resources.admit("retained", tags.length * 32);
   const requested = names.length ? names : [...new Set(tags.map(tag => tag.name))];
@@ -58,6 +58,22 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
       if (chosen.group.startsWith("IFD") && chosen.group !== "IFD0") chosen = matching.find(tag => tag.group === "IFD0") ?? chosen;
       values.push(chosen);
     }
+  }
+  if (listItem !== undefined) {
+    resources.admit("work", values.length);
+    let kept = 0;
+    for (const tag of values) {
+      if (!tag.listValues) { values[kept++] = tag; continue; }
+      const value = tag.listValues.at(listItem);
+      if (value === undefined) continue;
+      resources.admit("work", value.length * 3 + 1);
+      resources.admit("retained", value.length * 3 + 512);
+      const item = { ...tag, value, raw: new TextEncoder().encode(value) };
+      delete item.listValues;
+      delete item.printValue;
+      values[kept++] = item;
+    }
+    values.length = kept;
   }
   return values;
 }
@@ -315,7 +331,7 @@ Limits:
               if (invocation.tagsFromFile !== undefined) {
                 const source = await acquire(invocation.tagsFromFile);
                 const srcTags = inspectMetadata(source.bytes, invocation.tagsFromFile, resources);
-                const values = selected(srcTags, invocation.tags, invocation.excludedTags, false, resources);
+                const values = selected(srcTags, invocation.tags, invocation.excludedTags, false, resources, invocation.listItem);
                 resources.admit("work", values.length * exiftoolRegistry.tags.length * 16);
                 resources.admit("retained", values.length * 128);
                 assignments = values.filter(tag => xmp ? Object.hasOwn(xmpWriteTags, tag.name) : tiff ? Object.hasOwn(tiffWriteTags, tag.name) : isPdf ? getPdf().pdfWriteTags.has(tag.name) : jpeg ? Object.hasOwn(jpegWriteTags, tag.name) : Object.hasOwn(exiftoolRegistry.writeChunks, tag.name)).map(tag => ({ name: tag.name, operation: "set" as const, value: jpeg && tag.group === "JFIF" && tag.name === "ResolutionUnit" ? String(Number(tag.value) + 1) : tag.value }));
@@ -359,10 +375,10 @@ Limits:
             continue;
           }
           read++;
-          const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources);
+          const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources, invocation.listItem);
           const chosen = printConverted(rawChosen, invocation, resources);
           if (invocation.html || invocation.argFormat || invocation.xml || invocation.tabular || invocation.template !== undefined) {
-            const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources), invocation, resources) : chosen;
+            const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources, invocation.listItem), invocation, resources) : chosen;
             const rendered = renderPresentation(file, values, invocation, resources);
             if (invocation.xml) xml.push(rendered);
             else await output(rendered);
@@ -535,7 +551,7 @@ export function evalSyncExiftool(
           const srcPng = srcBytes.length >= 8 && srcBytes[0] === 137 && srcBytes[1] === 80 && srcBytes[2] === 78 && srcBytes[3] === 71;
           if (!srcIsPdf && !srcJpeg && !srcPng) return undefined;
           const srcTags = srcJpeg ? inspectJpeg(srcBytes, resources).tags : srcIsPdf ? getPdf().inspectPdf(srcBytes, resources).tags : inspectPng(srcBytes, resources).tags;
-          const values = selected(srcTags, invocation.tags, invocation.excludedTags, false, resources);
+          const values = selected(srcTags, invocation.tags, invocation.excludedTags, false, resources, invocation.listItem);
           assignments = values.filter(tag => isPdf ? getPdf().pdfWriteTags.has(tag.name) : jpeg ? Object.hasOwn(jpegWriteTags, tag.name) : Object.hasOwn(exiftoolRegistry.writeChunks, tag.name)).map(tag => ({ name: tag.name, operation: "set" as const, value: jpeg && tag.group === "JFIF" && tag.name === "ResolutionUnit" ? String(Number(tag.value) + 1) : tag.value }));
         }
         const edited = jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? getPdf().editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources);
@@ -561,10 +577,10 @@ export function evalSyncExiftool(
       }
       const metadata = jpeg ? inspectJpeg(bytes, resources).tags : png ? inspectPng(bytes, resources).tags : getPdf().inspectPdf(bytes, resources).tags;
       const tags = [...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata];
-      const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources);
+      const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources, invocation.listItem);
       const chosen = printConverted(rawChosen, invocation, resources);
       if (invocation.html || invocation.argFormat || invocation.xml || invocation.tabular || invocation.template !== undefined) {
-        const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources), invocation, resources) : chosen;
+        const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources, invocation.listItem), invocation, resources) : chosen;
         const rendered = renderPresentation(file, values, invocation, resources);
         if (invocation.xml) xml.push(rendered);
         else emit(rendered);

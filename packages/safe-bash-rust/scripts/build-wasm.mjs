@@ -77,6 +77,7 @@ copyFileSync(path.join(pkgDir, "../terminal-png-rust/LICENSE.FONT"), path.join(d
 copyFileSync(path.join(pkgDir, "LICENSE.WAVPACK"), path.join(distDir, "LICENSE.WAVPACK"));
 copyFileSync(path.join(pkgDir, "LICENSE.EXR"), path.join(distDir, "LICENSE.EXR"));
 copyFileSync(path.join(pkgDir, "LICENSE.AAC"), path.join(distDir, "LICENSE.AAC"));
+copyFileSync(path.join(pkgDir, "LICENSE.AUDIO-CODECS"), path.join(distDir, "LICENSE.AUDIO-CODECS"));
 copyFileSync(path.join(pkgDir, "LICENSE.AMR"), path.join(distDir, "LICENSE.AMR"));
 copyFileSync(path.join(pkgDir, "LICENSE.GNUMERIC"), path.join(distDir, "LICENSE.GNUMERIC"));
 copyFileSync(path.join(pkgDir, "LICENSE.GLIB"), path.join(distDir, "LICENSE.GLIB"));

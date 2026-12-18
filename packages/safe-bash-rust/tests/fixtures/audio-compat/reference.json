@@ -1,0 +1,4 @@
+{
+  "reference": "FFmpeg 7.0.2-static, John Van Sickle build; generated sine AAC-LC/Main, stereo FLAC 24-bit and constant WAV; first four copied ADTS packets from https://samples.ffmpeg.org/A-codecs/AAC/ct_nero-heaac.mp4",
+  "aac_tolerance": 3e-05
+}

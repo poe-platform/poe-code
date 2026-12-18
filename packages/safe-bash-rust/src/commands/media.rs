@@ -2995,6 +2995,7 @@ mod exr;
 #[path = "exr_piz.rs"]
 mod exr_piz;
 mod ffmpeg_audio_graph;
+mod flac;
 #[path = "ffmpeg_input.rs"]
 mod ffmpeg_input;
 mod ffmpeg_pcm;
@@ -4882,7 +4883,7 @@ impl MediaInput {
             | Self::Bytes(
                 "latm" | "amr" | "ac3" | "wv" | "nut" | "apng" | "ico" | "caf" | "aiff" | "au"
                 | "voc" | "ircam" | "nistsphere" | "mpegts" | "avi" | "mkv" | "webm" | "flv"
-                | "aac" | "wav" | "w64" | "y4m" | "srt" | "webvtt" | "lrc" | "vplayer" | "stl"
+                | "flac" | "aac" | "wav" | "w64" | "y4m" | "srt" | "webvtt" | "lrc" | "vplayer" | "stl"
                 | "aqtitle" | "microdvd" | "jacosub" | "sami" | "realtext" | "subviewer"
                 | "subviewer1" | "pjs" | "mpl2" | "ass",
                 _,
@@ -5529,7 +5530,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         let hls = (muxer == Some("hls")).then_some(Hls { fs, budget, cwd, dir: &out_dir, time: hls_time, pattern: hls_pattern, fmp4: hls_fmp4 });
         let subtitle_decode = std::cell::RefCell::new((false, String::new()));
         if muxer==Some("aiff") {for (key,_) in &mut meta_tags {key.make_ascii_lowercase();}}
-        let mut remux=mp4::mux::Remux{dispositions:&dispositions,video_sync,video_sync_options:&video_sync_options, block_size,trellis,mkv_crc,id3_version,write_id3,apng_plays,hls,composition,concat:concat.then_some(&mut decoded),audio_codec,video_codec,audio_bitrate,strip_metadata,chapter_input,disable_chpl,subtitle_codec,subtitle_language,bitexact,rate:ar_opt.filter(|_|!audio_copy),channels:ac_opt.filter(|_|!audio_copy),audio_filters:&audio_filters,video_filters:&vf_flags,maps:&maps,strip_audio,strip_video,strip_subtitles,shortest,start:ss_opt,input_seek:false,end,source_end:end,loop_duration:None,input_times:&input_times,input_paths:&inputs,audio_inputs:&audio_inputs,subtitle_rates:&subtitle_rates,subtitle_decode:Some(&subtitle_decode),frames:vframes_opt,format:output_container,fragmented,faststart,stdout,metadata:&meta_tags,stream_metadata:&stream_metadata,rotation,limit:budget.limits.max_input_bytes};
+        let mut remux=mp4::mux::Remux{dispositions:&dispositions,video_sync,video_sync_options:&video_sync_options, block_size,trellis,mkv_crc,id3_version,write_id3,apng_plays,hls,composition,concat:concat.then_some(&mut decoded),audio_codec,video_codec,audio_bitrate,strip_metadata,chapter_input,disable_chpl,subtitle_codec,subtitle_language,bitexact,rate:ar_opt.filter(|_|!audio_copy),channels:ac_opt.filter(|_|!audio_copy),audio_filters:&audio_filters,video_filters:&vf_flags,maps:&maps,strip_audio,strip_video,strip_subtitles,shortest,start:ss_opt,input_seek:false,end,source_end:end,loop_duration:None,input_times:&input_times,input_paths:&inputs,audio_inputs:&audio_inputs,subtitle_rates:&subtitle_rates,subtitle_decode:Some(&subtitle_decode),frames:vframes_opt,format:output_container,fragmented,faststart,stdout,metadata:&meta_tags,stream_metadata:&stream_metadata,rotation,limit:budget.limits.max_memory_bytes.saturating_sub(sources.iter().map(MediaInput::byte_size).sum()).min(budget.limits.max_input_bytes)};
         // Cutting a graph first materializes its decoded frames as AVC. Let the
         // packet slicer handle keyframes, partial samples, and edit lists.
         let graph_movie;

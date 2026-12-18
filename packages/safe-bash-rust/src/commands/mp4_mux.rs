@@ -2429,7 +2429,7 @@ fn materialize<'a>(
             && !(matches!(opts.format, "srt" | "webvtt" | "lrc" | "ass" | "ttml") && matches!(format, "mp4" | "mov"))
             && !(matches!(opts.format, "lrc" | "ttml") && matches!(format, "srt" | "webvtt"))
             && !(opts.format == "ttml" && matches!(format, "mkv" | "webm"))
-            && !matches!(format, "latm" | "amr" | "ac3" | "wv" | "nut" | "apng" | "ico" | "caf" | "aiff" | "au" | "voc" | "ircam" | "nistsphere" | "wav" | "w64" | "y4m" | "gif" | "lrc" | "vplayer" | "stl" | "aqtitle" | "microdvd" | "jacosub" | "sami" | "realtext" | "subviewer" | "subviewer1" | "pjs" | "mpl2" | "ass")
+            && !matches!(format, "flac" | "latm" | "amr" | "ac3" | "wv" | "nut" | "apng" | "ico" | "caf" | "aiff" | "au" | "voc" | "ircam" | "nistsphere" | "wav" | "w64" | "y4m" | "gif" | "lrc" | "vplayer" | "stl" | "aqtitle" | "microdvd" | "jacosub" | "sami" | "realtext" | "subviewer" | "subviewer1" | "pjs" | "mpl2" | "ass")
             && (!matches!(source, MediaInput::Bytes("image2", _)) || seek.loops > 0)
         {
             bytes = Cow::Owned(input_slice(
@@ -2457,6 +2457,9 @@ fn materialize<'a>(
             let doc = super::mkv_input::parse(input, limit)?;
             bytes = Cow::Owned(mkv::as_mp4(&doc, limit)?);
             matroska = Some(doc);
+        } else if format == "flac" {
+            if opts.audio_codec == Some("copy") { return Err("FLAC stream copy is not supported".into()); }
+            bytes = Cow::Owned(super::super::flac::decode(input, Remux::passthrough(opts.limit.saturating_sub(admitted)))?);
         } else if format == "aiff" && opts.concat.is_some() {
             let limit=opts.limit.saturating_sub(admitted);
             let doc=super::super::aiff::Document::read(input,false,limit)?;
@@ -2524,7 +2527,7 @@ fn read_sources<'a>(
     let mut remaining=opts.limit;
     for (j, (source, data)) in inputs.iter().zip(materialized).enumerate() {
         let format = if matches!(data.bytes, Cow::Owned(_)) {
-            if matches!(source,MediaInput::Bytes("aiff",_)) && opts.concat.is_some() {"wav"}else{"mp4"}
+            if matches!(source, MediaInput::Bytes("flac", _)) || matches!(source,MediaInput::Bytes("aiff",_)) && opts.concat.is_some() {"wav"}else{"mp4"}
         } else {
             match source {
                 MediaInput::Bytes(f, _) => *f,

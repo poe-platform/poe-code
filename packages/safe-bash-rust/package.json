@@ -20,7 +20,8 @@
     "LICENSE.JPEG2000",
     "LICENSE.UNICODE",
     "LICENSE.WAVPACK",
-    "LICENSE.POPPLER"
+    "LICENSE.POPPLER",
+    "LICENSE.AUDIO-CODECS"
   ],
   "exports": {
     ".": {

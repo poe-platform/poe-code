@@ -241,12 +241,18 @@ export function createEnvsubstCommand(options: EnvsubstCommandsOptions = {}): Co
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
-      let argBytes = 0;
-      for (const arg of context.args) {
-        argBytes += sharedEncoder.encode(arg).byteLength;
-        if (argBytes > limits.maxArgumentBytes) {
-          await writeText(context.stderr, "envsubst: argument budget exceeded\n");
-          return { exitCode: 1 };
+      if (limits.maxArgumentBytes !== Infinity) {
+        let remaining = limits.maxArgumentBytes;
+        for (const arg of context.args) {
+          for (const character of arg) {
+            const code = character.codePointAt(0)!;
+            // String iteration joins surrogate pairs; lone surrogates encode as U+FFFD.
+            remaining -= code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+            if (remaining < 0) {
+              await writeText(context.stderr, "envsubst: argument budget exceeded\n");
+              return { exitCode: 1 };
+            }
+          }
         }
       }
 

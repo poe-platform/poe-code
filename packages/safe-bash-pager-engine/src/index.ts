@@ -48,7 +48,7 @@ export function settings(options: LessCommandsOptions = {}): LessLimits {
 }
 
 async function* readSourceBytes(
-  source: ByteSource, context: CommandContext, admit: (bytes: number) => void, maxBytes: number,
+  source: ByteSource, context: CommandContext, admit: (bytes: number) => void, maxBytes: number, checkpoint: () => void,
 ): AsyncGenerator<Uint8Array> {
   let bytes = new Uint8Array(0);
   let release: (() => void) | undefined;
@@ -56,9 +56,10 @@ async function* readSourceBytes(
   let quantum = 0;
   let chunksRead = 0;
   try {
+    checkpoint();
     for await (const chunk of readBytes(source, context.signal)) {
       admit(chunk.byteLength);
-      context.signal.throwIfAborted();
+      checkpoint();
       const needed = total + chunk.byteLength;
       if (needed > bytes.length) {
         const capacity = Math.min(maxBytes, Math.max(needed, bytes.length * 2));
@@ -66,7 +67,12 @@ async function* readSourceBytes(
         let next: Uint8Array<ArrayBuffer>;
         try {
           next = new Uint8Array(capacity);
-          next.set(bytes.subarray(0, total));
+          for (let offset = 0; offset < total; offset += 16384) {
+            checkpoint();
+            next.set(bytes.subarray(offset, Math.min(total, offset + 16384)), offset);
+            await yieldTurn(context.signal);
+          }
+          checkpoint();
         } catch (error) {
           releaseNext?.();
           throw error;
@@ -75,14 +81,31 @@ async function* readSourceBytes(
         release?.();
         release = releaseNext;
       }
-      bytes.set(chunk, total);
+      for (let offset = 0; offset < chunk.length; offset += 16384) {
+        checkpoint();
+        bytes.set(chunk.subarray(offset, offset + 16384), total + offset);
+        if (offset + 16384 < chunk.length) await yieldTurn(context.signal);
+      }
       total = needed;
       quantum += Math.max(1, chunk.byteLength);
       if (quantum >= 16384 || ++chunksRead >= 128) { quantum = 0; chunksRead = 0; await yieldTurn(context.signal); }
+      checkpoint();
     }
+    checkpoint();
     // Keep the buffer admitted until formatting and the downstream writes finish.
     yield bytes.subarray(0, total);
   } finally { release?.(); }
+}
+
+async function lineEnd(bytes: Uint8Array, start: number, signal: AbortSignal, checkpoint: () => void): Promise<number> {
+  for (let offset = start; offset < bytes.length; offset += 16384) {
+    checkpoint();
+    const newline = bytes.subarray(offset, offset + 16384).indexOf(10);
+    if (newline >= 0) return offset + newline + 1;
+    await yieldTurn(signal);
+  }
+  checkpoint();
+  return bytes.length;
 }
 
 export function createPagerCommand(name: "less" | "more", options: LessCommandsOptions = {}, readInput?: (file: string) => ByteSource): CommandDefinition {
@@ -92,9 +115,17 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
     description: `Non-interactive ${name} pager pass-through`,
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
+      // Budget failures belong to the caller, even when they are diagnostics.
+      let budgetFailed = false;
+      const checkpoint = (): void => {
+        context.signal.throwIfAborted();
+        try { context.checkBudget?.(); }
+        catch (error) { budgetFailed = true; throw error; }
+      };
+      checkpoint();
       let inputBytes = 0;
       const admit = (bytes: number): void => {
-        context.signal.throwIfAborted();
+        checkpoint();
         inputBytes += bytes;
         context.inputBudget?.check(inputBytes);
         if (inputBytes > maxBytes) throw new PublicDiagnostic(`input exceeds maximum size of ${maxBytes} bytes`);
@@ -258,14 +289,17 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
           }
         };
         const writeBanner = async (file: string): Promise<void> => {
+          checkpoint();
           // UTF-16 text plus the worst-case UTF-8 encoding, including the frame.
           const release = context.memoryBudget?.reserve(5 * (file.length + 31));
           try {
             await writeBytes(context.stdout, textEncoder.encode(`::::::::::::::\n${file}\n::::::::::::::\n`), context.signal);
+            checkpoint();
           } finally { release?.(); }
         };
         let stdin = context.stdin;
         for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
+          checkpoint();
           const file = files[fileIndex]!;
           fileError = false;
           let banner = name === "more" && files.length > 1;
@@ -277,21 +311,24 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             for await (const chunk of readBytes(source, context.signal)) {
               admit(chunk.byteLength);
               if (banner) { await writeBanner(file); banner = false; }
+              checkpoint();
               await writeBytes(context.stdout, chunk, context.signal);
               quantum += Math.max(1, chunk.byteLength);
               if (quantum >= 16384 || ++chunksRead >= 128) { quantum = 0; chunksRead = 0; await yieldTurn(context.signal); }
+              checkpoint();
             }
+            checkpoint();
             if (banner && !fileError) await writeBanner(file);
             continue;
           }
-          for await (const bytes of readSourceBytes(source, context, admit, maxBytes)) {
+          for await (const bytes of readSourceBytes(source, context, admit, maxBytes, checkpoint)) {
             if (fileError && !bytes.length) continue;
             if (banner) await writeBanner(file);
             const select = name === "more" || everyFile || fileIndex === 0;
             let lines = bytes.length ? 1 : 0;
             let start = 0;
             for (let index = 0; index < bytes.length - 1; index++) {
-              if ((index & 16383) === 0) await yieldTurn(context.signal);
+              if ((index & 16383) === 0) { await yieldTurn(context.signal); checkpoint(); }
               if (bytes[index] === 10) {
                 lines++;
                 if (select && (startLine === Infinity || lines === startLine)) start = index + 1;
@@ -300,25 +337,33 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
 
             let startIdx = select ? startLine === Infinity ? Math.max(0, lines - 1) : Math.max(0, startLine - 1) : 0;
             if (select && startSearch) {
+              checkpoint();
               const pattern = new Pattern(startSearch, name === "less",
                 ignoreCase === "always" || (ignoreCase === "smart" && startSearch === startSearch.toLowerCase()));
               const budget = new Budget(context, { maxSteps: Infinity, maxBufferBytes: Infinity });
               let found = -1;
               let offset = 0;
               for (let index = 0; index < lines; index++) {
-                context.signal.throwIfAborted();
                 if ((index & 127) === 0) await yieldTurn(context.signal);
-                const end = index + 1 < lines ? bytes.indexOf(10, offset) + 1 : bytes.length;
+                checkpoint();
+                const end = index + 1 < lines ? await lineEnd(bytes, offset, context.signal, checkpoint) : bytes.length;
                 const line = bytes.subarray(offset, bytes[end - 1] === 10 ? end - 1 : end);
                 const releaseText = line.length ? context.memoryBudget?.reserve(2 * line.length) : undefined;
                 try {
                   let text = "";
-                  if (decoder) text = decoder.decode(line);
-                  else for (let i = 0; i < line.length; i++) {
-                    if ((i & 16383) === 0) await yieldTurn(context.signal);
-                    text += String.fromCharCode(line[i]!);
+                  for (let offset = 0; offset < line.length; offset += 16384) {
+                    await yieldTurn(context.signal);
+                    checkpoint();
+                    const part = line.subarray(offset, offset + 16384);
+                    if (decoder) text += decoder.decode(part, { stream: true });
+                    else for (const byte of part) text += String.fromCharCode(byte);
                   }
-                  if (await pattern.find(text, budget) !== undefined) { found = index; start = offset; break; }
+                  checkpoint();
+                  if (decoder) text += decoder.decode();
+                  checkpoint();
+                  const match = await pattern.find(text, budget);
+                  checkpoint();
+                  if (match !== undefined) { found = index; start = offset; break; }
                 } finally { releaseText?.(); }
                 offset = end;
               }
@@ -331,14 +376,15 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
 
             let prevBlank = false;
             for (let idx = startIdx; idx < lines; idx++) {
-              context.signal.throwIfAborted();
               if ((idx & 127) === 0) await yieldTurn(context.signal);
-              const end = idx + 1 < lines ? bytes.indexOf(10, start) + 1 : bytes.length;
+              checkpoint();
+              const end = idx + 1 < lines ? await lineEnd(bytes, start, context.signal, checkpoint) : bytes.length;
               const line = bytes.subarray(start, end);
               start = end;
               const isBlank = line.length === 1 && line[0] === 10;
               if (squeezeBlank && isBlank && prevBlank) continue;
               prevBlank = isBlank;
+              checkpoint();
               if (lineNumbers) {
                 // Admit the decimal string, padding, prefix and encoded bytes.
                 const releasePrefix = context.memoryBudget?.reserve(5 * (Math.max(6, Math.floor(Math.log10(idx + 1)) + 1) + 2));
@@ -346,12 +392,16 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
                   await writeBytes(context.stdout, textEncoder.encode(`${String(idx + 1).padStart(6, " ")}  `), context.signal);
                 } finally { releasePrefix?.(); }
               }
+              checkpoint();
               await writeBytes(context.stdout, line, context.signal);
+              checkpoint();
             }
           }
         }
+        checkpoint();
         return { exitCode };
       } catch (error) {
+        if (budgetFailed) throw error;
         context.signal.throwIfAborted();
         if (!(error instanceof PublicDiagnostic)) throw error;
         await writeText(context.stderr, `${name}: ${error.message}\n`);

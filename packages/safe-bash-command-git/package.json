@@ -28,7 +28,7 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "@poe-code/git-rust": "npm:@poe-platform/git-rust@0.1.24",
     "safe-bash-command-ssh": "npm:@poe-platform/safe-bash-command-ssh@0.0.16",

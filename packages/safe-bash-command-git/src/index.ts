@@ -1,6 +1,7 @@
 import { encode } from './hex.js';
+import { GitMemory, jsonBytes, utf8Bytes } from './memory.js';
 import { rmdirFusePath, symlinkFusePath, setattrFusePath } from "safe-bash-contracts/filesystem";
-import { statFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, mkdirFusePath, writeFuseFile } from "safe-bash-contracts/filesystem";
+import { statFusePath, iterateFuseDirectory, readlinkFusePath, removeFusePath, mkdirFusePath, writeFuseFile } from "safe-bash-contracts/filesystem";
 import { commandRuntimeIdentity, readBytes, writeBytes, type CommandDefinition, type VirtualShellPlugin } from 'safe-bash-contracts';
 import type { FuseFileSystem } from 'safe-bash-contracts';
 import { gitModule } from '#git-wasm';
@@ -21,9 +22,11 @@ function hexNibble(code: number): number {
   if (code >= 65 && code <= 70) return code - 55;
   return 0;
 }
-function decode(hex: string): Uint8Array {
+function decode(hex: string, check?: () => void): Uint8Array {
+  check?.();
   const out = new Uint8Array(hex.length >>> 1);
   for (let i = 0; i < out.byteLength; i++) {
+    if (i % 8192 === 0) check?.();
     out[i] = (hexNibble(hex.charCodeAt(i * 2)) << 4) | hexNibble(hex.charCodeAt(i * 2 + 1));
   }
   return out;
@@ -216,16 +219,16 @@ function tagSigningOptions(args: readonly string[]): { prefix: string[]; enabled
   return enabled === false ? undefined : { prefix, enabled, key };
 }
 
-async function includeSigningKey(fs: FuseFileSystem, entries: Entry[], root: string, key: string, signal: AbortSignal): Promise<void> {
+async function includeSigningKey(fs: FuseFileSystem, entries: Entry[], root: string, key: string, signal: AbortSignal, check: () => void, memory: GitMemory): Promise<void> {
   key = key.trim();
   if (key.includes("-----BEGIN ")) return; // Inline key material is already in the invocation/config.
   const paths = key.startsWith("/") ? [key]
     : key.startsWith("~/") ? [`/home/user/${key.slice(2)}`, `/root/${key.slice(2)}`, `${root}/${key.slice(2)}`]
     : key ? [`${root}/${key}`, `/${key}`] : [];
   paths.push(`${root}/.ssh/id_ed25519`, "/home/user/.ssh/id_ed25519", "/root/.ssh/id_ed25519");
-  const seen = new Set(entries.map(entry => entry.path));
+  const seen = new Set(entries.map(entry => { check(); return entry.path; }));
   for (const candidate of paths) {
-    signal.throwIfAborted();
+    check();
     const parts: string[] = [];
     for (const part of candidate.split("/")) {
       if (part === "..") parts.pop();
@@ -233,26 +236,30 @@ async function includeSigningKey(fs: FuseFileSystem, entries: Entry[], root: str
     }
     const path = `/${parts.join("/")}`;
     if (seen.has(path)) continue;
-    let bytes: Uint8Array;
+    let data: string;
     let mode: number;
     try {
+      check();
       const stat = await statFusePath(fs, path, { signal });
       if (stat.type !== "file") continue;
       mode = stat.mode ?? 0o600;
-      bytes = await readFuseFile(fs, path, { signal });
+      check();
+      data = await memory.readHex(fs, path, signal);
     } catch (error) {
-      signal.throwIfAborted();
+      check();
       if ((error as { code?: string }).code === "ENOENT") continue;
       throw error;
     }
     for (const dir of ancestorDirs(path.slice(0, path.lastIndexOf("/")) || "/")) {
       if (!seen.has(dir)) {
+        memory.reserve(128 + dir.length * 2);
         seen.add(dir);
         entries.push({ path: dir, kind: "directory", mode: 0o755, data: "" });
       }
     }
+    memory.reserve(128 + path.length * 2);
     seen.add(path);
-    entries.push({ path, kind: "file", mode, data: encode(bytes) });
+    entries.push({ path, kind: "file", mode, data });
   }
 }
 
@@ -289,13 +296,16 @@ async function resolveAsyncScopedRepoRoot(
   args: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
   signal: AbortSignal,
+  check: () => void,
 ): Promise<string | undefined> {
   const initTarget = resolveGitInitTarget(cwd, args, env);
   if (initTarget) {
     try {
+      check();
       const st = await statFusePath(fs, initTarget, {...({ signal }), followFinal: false});
       if (st.type === "directory") return initTarget;
     } catch {
+      check();
       return undefined;
     }
     return undefined;
@@ -304,17 +314,21 @@ async function resolveAsyncScopedRepoRoot(
   let cur = cwd;
   while (cur && cur !== "/") {
     try {
+      check();
       const gitStat = await statFusePath(fs, `${cur}/.git`, {...({ signal }), followFinal: false});
       if (gitStat.type === "directory") {
         let hasExternal = false;
-        try { await statFusePath(fs, `${cur}/.git/commondir`, {...({ signal }), followFinal: false}); hasExternal = true; } catch { /* Unavailable optional markers do not enable external storage. */ }
+        check();
+        try { await statFusePath(fs, `${cur}/.git/commondir`, {...({ signal }), followFinal: false}); hasExternal = true; } catch { check(); /* Unavailable optional markers do not enable external storage. */ }
         if (!hasExternal) {
-          try { await statFusePath(fs, `${cur}/.git/objects/info/alternates`, {...({ signal }), followFinal: false}); hasExternal = true; } catch { /* Unavailable optional markers do not enable external storage. */ }
+          check();
+          try { await statFusePath(fs, `${cur}/.git/objects/info/alternates`, {...({ signal }), followFinal: false}); hasExternal = true; } catch { check(); /* Unavailable optional markers do not enable external storage. */ }
         }
         return hasExternal ? undefined : cur;
       }
       return undefined;
     } catch {
+      check();
       const idx = cur.lastIndexOf("/");
       cur = idx > 0 ? cur.slice(0, idx) : "/";
     }
@@ -352,36 +366,46 @@ async function snapshot(
   fs: FuseFileSystem,
   limits: GitLimits,
   signal: AbortSignal,
+  memory: GitMemory,
+  check: () => void,
   cwd = "/",
   args: readonly string[] = [],
   env: Readonly<Record<string, string | undefined>> = {},
 ): Promise<Entry[]> {
+  memory.reserve(128);
   const entries: Entry[] = [];
   let total = 0;
   const unbounded = limits.maxEntries === Infinity && limits.maxBytes === Infinity && limits.maxDepth === Infinity;
-  const scopedRoot = unbounded ? await resolveAsyncScopedRepoRoot(fs, cwd, args, env, signal) : undefined;
+  check();
+  const scopedRoot = unbounded ? await resolveAsyncScopedRepoRoot(fs, cwd, args, env, signal, check) : undefined;
   const gitDirOnly = scopedRoot !== undefined && canScopeGitToGitDirOnly(args, env);
   const seenPaths = new Set<string>();
   if (scopedRoot) {
     for (const dir of ancestorDirs(scopedRoot)) {
+      memory.reserve(128 + dir.length * 2);
       seenPaths.add(dir);
       entries.push({ path: dir, kind: "directory", mode: 0o755, data: "" });
     }
     const globalConfigs = ["/.gitconfig", ...(env.HOME && env.HOME.startsWith("/") && env.HOME !== "/" ? [`${env.HOME}/.gitconfig`] : [])];
     for (const cfg of globalConfigs) {
       try {
-        const bytes = await readFuseFile(fs, cfg, { signal });
+        check();
+        const data = await memory.readHex(fs, cfg, signal);
         for (const dir of ancestorDirs(cfg.slice(0, cfg.lastIndexOf("/")) || "/")) {
           if (!seenPaths.has(dir)) {
+            memory.reserve(128 + dir.length * 2);
             seenPaths.add(dir);
             entries.push({ path: dir, kind: "directory", mode: 0o755, data: "" });
           }
         }
         if (!seenPaths.has(cfg)) {
+          memory.reserve(128 + cfg.length * 2);
           seenPaths.add(cfg);
-          entries.push({ path: cfg, kind: "file", mode: 0o644, data: encode(bytes) });
+          entries.push({ path: cfg, kind: "file", mode: 0o644, data });
         }
       } catch {
+        check();
+        memory.throwIfRefused();
         // Global configuration is best-effort in the scoped snapshot.
       }
     }
@@ -391,11 +415,12 @@ async function snapshot(
   const pending = [{ path: startRoot, depth: startDepth }];
   while(pending.length) {
     const {path,depth}=pending.pop()!;
-    signal.throwIfAborted();
+    check();
     if(depth>limits.maxDepth) throw new Error('Git filesystem depth limit exceeded');
-    for(const childEntry of await readFuseDirectory(fs, path,{signal,...(limits.maxEntries===Infinity ? {} : {maxEntries:limits.maxEntries-entries.length})})) {
+    for await(const childEntry of iterateFuseDirectory(fs, path,{signal,...(limits.maxEntries===Infinity ? {} : {maxEntries:limits.maxEntries-entries.length})})) {
+      memory.reserve(192 + (path.length + childEntry.name.length + 1) * 2);
       const child = {...childEntry, name: decoder.decode(childEntry.name)};
-      signal.throwIfAborted();
+      check();
       if(entries.length>=limits.maxEntries) throw new Error('Git filesystem entry limit exceeded');
       const full=path==='/' ? `/${child.name}` : `${path}/${child.name}`;
       if (gitDirOnly && path === scopedRoot && child.name !== ".git") continue;
@@ -410,19 +435,26 @@ async function snapshot(
         !cwd.startsWith(`${full}/`)
       ) {
         try {
+          check();
           const nestedGit = await statFusePath(fs, `${full}/.git`, {...({ signal }), followFinal: false});
           if (nestedGit.type === "directory") {
+            memory.reserve(256 + full.length * 4 + 20);
             entries.push({ path: full, kind: "directory", mode: 0o755, data: "" });
             entries.push({ path: `${full}/.git`, kind: "directory", mode: 0o755, data: "" });
             try {
-              const headBytes = await readFuseFile(fs, `${full}/.git/HEAD`, { signal });
-              entries.push({ path: `${full}/.git/HEAD`, kind: "file", mode: 0o644, data: encode(headBytes) });
+              check();
+              const data = await memory.readHex(fs, `${full}/.git/HEAD`, signal);
+              entries.push({ path: `${full}/.git/HEAD`, kind: "file", mode: 0o644, data });
             } catch {
+              check();
+              memory.throwIfRefused();
               // Optional HEAD marker in nested repo.
             }
             continue;
           }
         } catch {
+          check();
+          memory.throwIfRefused();
           // Not a nested git repository.
         }
       }
@@ -432,110 +464,159 @@ async function snapshot(
         continue;
       }
       if (unbounded && child.type === "file" && full.includes("/.git/") && !full.includes("/.git/hooks/")) {
-        const bytes = await readFuseFile(fs, full, { signal });
-        entries.push({ path: full, kind: "file", mode: 0o644, data: encode(bytes) });
+        check();
+        const data = await memory.readHex(fs, full, signal);
+        entries.push({ path: full, kind: "file", mode: 0o644, data });
         continue;
       }
+      check();
       const stat=await statFusePath(fs, full,{...({signal}), followFinal: false});
       if(stat.type==='character') continue;
-      total+=encoder.encode(full).length;
+      total+=utf8Bytes(full, check);
       if(stat.type==='file' && Number.isFinite(limits.maxBytes) && stat.size>BigInt(limits.maxBytes-total)) throw new Error('Git filesystem byte limit exceeded');
-      let bytes:Uint8Array=new Uint8Array();
+      let data = '';
       if(stat.type==='directory') pending.push({path:full,depth:depth+1});
-      else if(stat.type==='symlink') { if(!fs.readlink) throw new Error('Git requires readlink for symlinks'); bytes=encoder.encode(await readlinkFusePath(fs, full,{signal})); }
-      else if(stat.type==='file') bytes=await readFuseFile(fs, full,{signal,...(limits.maxBytes===Infinity ? {} : {maxBytes:limits.maxBytes-total})});
+      else if(stat.type==='symlink') {
+        if(!fs.readlink) throw new Error('Git requires readlink for symlinks');
+        check();
+        const target = await readlinkFusePath(fs, full,{signal});
+        const release = memory.reserve(target.length * 5);
+        try { data = memory.hex(encoder.encode(target)); } finally { release(); }
+      }
+      else if(stat.type==='file') { check(); data=await memory.readHex(fs,full,signal,limits.maxBytes-total); }
       else throw new Error('Git does not support device entries');
-      total+=bytes.length;
+      total+=data.length / 2;
       if(total>limits.maxBytes) throw new Error('Git filesystem byte limit exceeded');
-      entries.push({path:full,kind:stat.type,mode:stat.mode ?? (stat.type === 'directory' ? 0o755 : 0o644),data:encode(bytes)});
+      entries.push({path:full,kind:stat.type,mode:stat.mode ?? (stat.type === 'directory' ? 0o755 : 0o644),data});
     }
   }
   return entries;
 }
 
-async function publish(fs:FuseFileSystem, before:Entry[], after:Entry[], signal:AbortSignal):Promise<void> {
-  const prior=new Map(before.map(e=>[e.path,e]));
-  const next=new Map(after.map(e=>[e.path,e]));
-  const removed=before.filter(e=>!next.has(e.path) || next.get(e.path)!.kind!==e.kind).sort((a,b)=>b.path.length-a.path.length);
+async function publish(fs:FuseFileSystem, before:Entry[], after:Entry[], signal:AbortSignal, memory:GitMemory, check: () => void):Promise<void> {
+  memory.reserve((before.length + after.length) * 128);
+  const prior=new Map(before.map(e=>{ check(); return [e.path,e] as const; }));
+  const next=new Map(after.map(e=>{ check(); return [e.path,e] as const; }));
+  const removed=before.filter(e=>{ check(); return !next.has(e.path) || next.get(e.path)!.kind!==e.kind; }).sort((a,b)=>{ check(); return b.path.length-a.path.length; });
   for(const e of removed) {
-    signal.throwIfAborted();
+    check();
     if(e.kind==='directory') { if(!fs.rmdir) throw new Error('Git requires rmdir'); await rmdirFusePath(fs,e.path,{signal}); }
-    else await removeFusePath(fs, e.path,{signal});
+    else { check(); await removeFusePath(fs, e.path,{signal}); }
   }
-  for(const e of after.filter(e=>e.kind==='directory').sort((a,b)=>a.path.length-b.path.length)) {
+  for(const e of after.filter(e=>{ check(); return e.kind==='directory'; }).sort((a,b)=>{ check(); return a.path.length-b.path.length; })) {
+    check();
     if(prior.get(e.path)?.kind!=='directory') await mkdirFusePath(fs, e.path,{recursive:true,signal});
   }
-  for(const e of after.filter(e=>e.kind!=='directory')) {
-    signal.throwIfAborted();
+  for(const e of after.filter(e=>{ check(); return e.kind!=='directory'; })) {
+    check();
     const old=prior.get(e.path);
     if(old?.data===e.data && old.kind===e.kind && (old.mode & 0o777)===(e.mode & 0o777)) continue;
+    const release = memory.reserve(e.data.length * (e.kind === 'symlink' ? 2 : 0.5));
+    try {
     if(e.kind==='symlink') {
       if(!fs.symlink) throw new Error('Git requires symlink support');
+      check();
       if(old?.kind===e.kind) await removeFusePath(fs, e.path,{signal});
-      await symlinkFusePath(fs,decoder.decode(decode(e.data)),e.path,{signal});
+      check();
+      await symlinkFusePath(fs,decoder.decode(decode(e.data, check)),e.path,{signal});
     } else {
-      await writeFuseFile(fs, e.path,decode(e.data),{signal,mode:e.mode & 0o777});
+      check();
+      await writeFuseFile(fs, e.path,decode(e.data, check),{signal,mode:e.mode & 0o777});
+      check();
       if(((old?.mode ?? 0) & 0o777)!==(e.mode & 0o777)) await setattrFusePath(fs,e.path,{mode:e.mode & 0o777},{signal});
     }
+    } finally { release(); }
   }
 }
+
 
 export function createGitCommand(options:GitCommandsOptions={}):CommandDefinition {
   const limits:GitLimits={maxEntries:Infinity,maxBytes:Infinity,maxDepth:Infinity,maxHttpRequests:Infinity,maxHttpBytes:Infinity,...options.limits};
   for(const [name,value] of Object.entries(limits)) if(value!==Infinity && (!Number.isSafeInteger(value) || value<1)) throw new Error(`${name} must be a positive safe integer or Infinity`);
   const def: CommandDefinition = {name:'git',runtimeIdentity:commandRuntimeIdentity,description:'Git repositories in the virtual filesystem',async execute(context) {
     let discardedOversizedInstance = false;
+    let budgetFailed = false;
+    let budgetReason: unknown;
+    const check = () => {
+      if (budgetFailed) throw budgetReason;
+      context.signal.throwIfAborted();
+      try { context.checkBudget?.(); }
+      catch (error) { budgetFailed = true; budgetReason = error; throw error; }
+    };
+    const memory = new GitMemory(context.memoryBudget, check);
+    const resultMemory = new GitMemory(memory, check);
     try {
+      check();
       let stdin: string | undefined;
       const env = {...context.env, POE_GIT_TIMESTAMP: String(Math.floor(Date.now()/1000))};
       const isVersionOnly = context.args.length === 1 && (context.args[0] === "--version" || context.args[0] === "-v" || context.args[0] === "version");
       if (context.args[0] === 'diff' && !options.wasmModule &&
           limits.maxEntries === Infinity && limits.maxBytes === Infinity && limits.maxDepth === Infinity) {
-        const root = await resolveAsyncScopedRepoRoot(context.fs, context.cwd, context.args, env, context.signal);
-        if (root && await isCleanDiff(context.fs, root, context.args, context.signal)) return { exitCode: 0 };
+        const root = await resolveAsyncScopedRepoRoot(context.fs, context.cwd, context.args, env, context.signal, check);
+        if (root && await isCleanDiff(context.fs, root, context.args, context.signal, memory, check)) return { exitCode: 0 };
       }
-      const before = isVersionOnly ? [] : await snapshot(context.fs,limits,context.signal,context.cwd,context.args,env);
+      const before = isVersionOnly ? [] : await snapshot(context.fs,limits,context.signal,memory,check,context.cwd,context.args,env);
       // Finite budgets already take the complete, admitted snapshot. Only the
       // unbounded scoped path needs these individually selected dependencies.
       const signing = limits.maxEntries === Infinity && limits.maxBytes === Infinity && limits.maxDepth === Infinity
         ? tagSigningOptions(context.args) : undefined;
-      const signingRoot = signing ? await resolveAsyncScopedRepoRoot(context.fs, context.cwd, context.args, env, context.signal) : undefined;
+      const signingRoot = signing ? await resolveAsyncScopedRepoRoot(context.fs, context.cwd, context.args, env, context.signal, check) : undefined;
       let signingPending = signingRoot !== undefined;
       let configQuery: string | undefined = signingPending && signing?.enabled === undefined ? "tag.gpgSign"
         : signingPending && signing?.key === undefined ? "user.signingkey" : undefined;
+      check();
       const customExports = options.wasmModule ? new ((globalThis as unknown as {WebAssembly:{Instance:new(mod:object)=>{exports:GitExports}}}).WebAssembly.Instance)(options.wasmModule).exports : undefined;
       const responses: {status:number;headers:Readonly<Record<string,string>>;body:string}[]=[];
       let httpBytes=0;
-      let result:Result;
+      let result:Result | undefined;
       for(;;) {
-        context.signal.throwIfAborted();
+        check();
         if (signingPending && !configQuery) {
-          await includeSigningKey(context.fs, before, signingRoot!, signing!.key ?? "", context.signal);
+          await includeSigningKey(context.fs, before, signingRoot!, signing!.key ?? "", context.signal, check, memory);
           signingPending = false;
         }
         const args = configQuery ? [...signing!.prefix, "config", "--get", configQuery] : context.args;
-        const input=encoder.encode(JSON.stringify({cwd:context.cwd,args,env,entries:before,responses,stdin}));
-        const handle = customExports ? { exports: customExports, release() {} } : acquireDefaultGitExports();
-        const { exports } = handle;
-        const ptr=exports.git_alloc(input.length);
-        let wasmFailed=false;
+        result = undefined;
+        resultMemory.close();
+        const requestMemory = new GitMemory(memory, check);
         try {
-          new Uint8Array(exports.memory.buffer,ptr,input.length).set(input);
-          const output=exports.git_execute(ptr,input.length);
-          const length=exports.git_output_len();
-          if(length>limits.maxBytes*3+limits.maxEntries*1024+limits.maxHttpBytes*2) throw new Error('Git output byte limit exceeded');
-          result=JSON.parse(decoder.decode(new Uint8Array(exports.memory.buffer,output,length))) as Result;
-        } catch (err) {
-          wasmFailed=true;
-          throw err;
-        } finally {
+          const request = {cwd:context.cwd,args,env,entries:before,responses,stdin};
+          // JSON UTF-16 text, encoded bytes, and the WASM input copy coexist.
+          requestMemory.reserve(jsonBytes(request, check) * 4);
+          check();
+          const input=encoder.encode(JSON.stringify(request));
+          check();
+          const handle = customExports ? { exports: customExports, release(_failed = false) {} } : acquireDefaultGitExports();
+          const { exports } = handle;
+          let ptr: number | undefined;
+          let wasmFailed=false;
+          let executed=false;
           try {
-            if (!wasmFailed) { exports.git_free(ptr,input.length); exports.git_clear_output?.(); }
+            check();
+            ptr=exports.git_alloc(input.length);
+            new Uint8Array(exports.memory.buffer,ptr,input.length).set(input);
+            check();
+            const output=exports.git_execute(ptr,input.length);
+            executed=true;
+            check();
+            const length=exports.git_output_len();
+            if(length>limits.maxBytes*3+limits.maxEntries*1024+limits.maxHttpBytes*2) throw new Error('Git output byte limit exceeded');
+            // Decoded UTF-16, parsed strings/entries, and the engine output view.
+            resultMemory.reserve(length * 16 + 128);
+            result=JSON.parse(decoder.decode(new Uint8Array(exports.memory.buffer,output,length))) as Result;
+          } catch (err) {
+            wasmFailed=true;
+            throw err;
           } finally {
-            discardedOversizedInstance ||= !customExports && exports.memory.buffer.byteLength > MAX_REUSABLE_GIT_WASM_MEMORY_BYTES;
-            handle.release(wasmFailed);
+            try {
+              if (ptr !== undefined && (executed || budgetFailed)) { exports.git_free(ptr,input.length); exports.git_clear_output?.(); }
+            } finally {
+              discardedOversizedInstance ||= !customExports && exports.memory.buffer.byteLength > MAX_REUSABLE_GIT_WASM_MEMORY_BYTES;
+              handle.release(wasmFailed);
+            }
           }
-        }
+        } finally { requestMemory.close(); }
+        check();
         if (configQuery) {
           if (result.exitCode !== 0 && result.exitCode !== 1) break;
           const value = result.exitCode === 0 ? result.stdout.trim() : "";
@@ -544,6 +625,7 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
             signingPending = signing!.enabled;
             configQuery = signingPending && signing!.key === undefined ? "user.signingkey" : undefined;
           } else {
+            memory.reserve(value.length * 2);
             signing!.key = value;
             configQuery = undefined;
           }
@@ -551,53 +633,77 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
         }
         if(result.needsStdin) {
           if(stdin!==undefined) throw new Error('Git requested stdin more than once');
+          const scratch = new GitMemory(memory, check);
+          try {
           const chunks:Uint8Array[]=[];
           let size=0;
           for await(const chunk of readBytes(context.stdin,context.signal)) {
+            check();
             size+=chunk.length;
             if(size>limits.maxBytes) throw new Error('Git stdin byte limit exceeded');
+            scratch.reserve(chunk.byteLength + 32);
             chunks.push(chunk);
           }
+          scratch.reserve(size);
           const bytes=new Uint8Array(size);
           let offset=0;
-          for(const chunk of chunks) { bytes.set(chunk,offset); offset+=chunk.length; }
-          stdin=encode(bytes);
+          for(const chunk of chunks) { check(); bytes.set(chunk,offset); offset+=chunk.length; }
+          stdin=memory.hex(bytes);
+          } finally { scratch.close(); }
           continue;
         }
         if(!result.request) break;
         if(!options.http) throw new Error('Git network transport is not configured');
         if(responses.length>=limits.maxHttpRequests) throw new Error('Git HTTP request limit exceeded');
         const request=result.request;
-        const body=decode(request.body);
+        const httpMemory = new GitMemory(memory, check);
+        try {
+        httpMemory.reserve(request.body.length / 2);
+        const body=decode(request.body, check);
         httpBytes+=body.length;
         if(httpBytes>limits.maxHttpBytes) throw new Error('Git HTTP byte limit exceeded');
+        check();
         const response=await options.http({...request,body,signal:context.signal});
-        context.signal.throwIfAborted();
+        check();
         httpBytes+=response.body.length;
         if(httpBytes>limits.maxHttpBytes) throw new Error('Git HTTP byte limit exceeded');
-        responses.push({...response,body:encode(response.body)});
+        httpMemory.reserve(response.body.byteLength);
+        memory.reserve(128 + jsonBytes(response.headers, check) * 2);
+        responses.push({...response,body:memory.hex(response.body)});
+        } finally { httpMemory.close(); }
       }
       if(result.entries!==null) {
         let size=0;
         if(result.entries.length>limits.maxEntries) throw new Error('Git output entry limit exceeded');
         for(const e of result.entries) {
+          check();
           if(e.kind==='directory' && limits.maxDepth!==Infinity && e.path.split('/').filter(Boolean).length>limits.maxDepth) {
             throw new Error('Git output filesystem depth limit exceeded');
           }
-          size+=encoder.encode(e.path).length+e.data.length/2;
+          size+=utf8Bytes(e.path, check)+e.data.length/2;
         }
         if(size>limits.maxBytes) throw new Error('Git output filesystem byte limit exceeded');
-        await publish(context.fs,before,result.entries,context.signal);
+        await publish(context.fs,before,result.entries,context.signal,resultMemory,check);
       }
+      check();
       const quietInit = result.exitCode === 0 && isQuietGitInit(context.args);
-      if (!quietInit) await writeBytes(context.stdout,typeof result.stdoutBytes==='string' ? decode(result.stdoutBytes) : encoder.encode(result.stdout),context.signal);
+      resultMemory.reserve((result.stdoutBytes?.length ?? result.stdout.length * 3) + result.stderr.length * 3);
+      if (!quietInit) await writeBytes(context.stdout,typeof result.stdoutBytes==='string' ? decode(result.stdoutBytes, check) : encoder.encode(result.stdout),context.signal);
+      check();
       await writeBytes(context.stderr,encoder.encode(result.stderr),context.signal);
+      check();
       return {exitCode:result.exitCode};
     } catch(error) {
-      context.signal.throwIfAborted();
-      await writeBytes(context.stderr,encoder.encode(`fatal: ${error instanceof Error ? error.message : 'Git execution failed'}\n`),context.signal);
+      memory.throwIfRefused();
+      check();
+      const message = error instanceof Error ? error.message : 'Git execution failed';
+      const release = memory.reserve((message.length + 8) * 5);
+      try { await writeBytes(context.stderr,encoder.encode(`fatal: ${message}\n`),context.signal); }
+      finally { release(); }
       return {exitCode:128};
     } finally {
+      resultMemory.close();
+      memory.close();
       if (!defaultGitExportsBusy) {
         cachedDefaultGitExports = undefined;
       }

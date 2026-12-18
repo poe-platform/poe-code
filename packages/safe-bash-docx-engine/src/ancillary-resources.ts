@@ -71,9 +71,9 @@ function glossaryBuildingBlocks(root: XmlElement, budget: DocumentBudget): Gloss
   return blocks;
 }
 
-/** Measures internally constructed inventory JSON without allocating the serialized payload. */
-export function measurePackageResourceSerialization(value: unknown, budget: DocumentBudget): number {
-  let bytes = 0;
+/** Measures internally constructed JSON, including reserved bytes, without allocating the payload. */
+export function measurePackageResourceSerialization(value: unknown, budget: DocumentBudget, bytes = 0): number {
+  budget.check("serializedOutput", bytes);
   const add = (amount: number) => { bytes += amount; budget.check("serializedOutput", bytes); };
   const string = (value: string) => {
     budget.charge("work", value.length + 1);
@@ -98,7 +98,7 @@ export function measurePackageResourceSerialization(value: unknown, budget: Docu
     if (typeof value === "string") string(value);
     else if (value === null) add(4);
     else if (typeof value === "boolean") add(value ? 4 : 5);
-    else if (typeof value === "number") add(String(value).length);
+    else if (typeof value === "number") add(Number.isFinite(value) ? String(value).length : 4);
     else if (Array.isArray(value)) {
       add(2);
       for (let index = 0; index < value.length;) {
@@ -109,7 +109,7 @@ export function measurePackageResourceSerialization(value: unknown, budget: Docu
           while (index < end && typeof value[index] === "number") index++;
           budget.charge("work", index - start);
           let amount = index - start - (start === 0 ? 1 : 0);
-          for (let item = start; item < index; item++) amount += String(value[item]).length;
+          for (let item = start; item < index; item++) amount += Number.isFinite(value[item]) ? String(value[item]).length : 4;
           add(amount);
         } else {
           if (index) add(1);

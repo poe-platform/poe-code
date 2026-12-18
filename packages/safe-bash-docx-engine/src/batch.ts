@@ -1,3 +1,4 @@
+import { measurePackageResourceSerialization } from "./ancillary-resources.js";
 import { executeUtilityBatchItem } from "./utility-batch-item.js";
 import { archiveSettings, InputTypeError, type DocumentArchive } from "./archive.js";
 import { docxBatchMutates, validateDocxBatch, validateDocxInvocation, type DocxBatch } from "./invocation.js";
@@ -52,8 +53,8 @@ export async function executeDocumentBatch(input: Uint8Array, value: unknown, op
     const mutates = docxBatchMutates(batch);
     const publication: DocumentBatchData["publication"] = mutates ? {changed: model.affected > 0, changes: model.changes, dryRun: options.dryRun ?? false, output: null} : null;
     const prospective = publication ? {...publication, output: options.dryRun ? null : {path: options.inPlace ? identity?.path ?? null : options.output === "-" ? null : options.output ?? null, bytes: settings.limits.maxArchiveBytes, sha256: "0".repeat(64)}} : null;
-    budget.check("serializedOutput", new TextEncoder().encode(JSON.stringify({version: 1, operation: "batch", ok: true,
-      data: {results: model.operationResults, publication: prospective}, warnings: [], errors: [], affected: model.affected, locations: []}) + "\n").length);
+    measurePackageResourceSerialization({version: 1, operation: "batch", ok: true,
+      data: {results: model.operationResults, publication: prospective}, warnings: [], errors: [], affected: model.affected, locations: []}, budget, 1);
     if (publication) {
       const {limit: ignoredLimit, author: ignoredAuthor, timestamp: ignoredTimestamp, ...intent} = options;
       const published = await model.publish(intent, {...context, ...settings, budget});
@@ -68,6 +69,7 @@ export async function executeDocumentBatch(input: Uint8Array, value: unknown, op
   const results: DocumentBatchItemResult[] = [];
   const changes: NonNullable<DocumentBatchData["publication"]>["changes"][number][] = [];
   let changed = false;
+  let resultsBytes = 2; // Array brackets; each result is measured only once.
   for (const [index, item] of batch.operations.entries()) {
     const id = item.id ?? `step${index + 1}`;
     try {
@@ -77,9 +79,9 @@ export async function executeDocumentBatch(input: Uint8Array, value: unknown, op
       changes.push(...step.changes);
       changed ||= step.changed;
       if (item.operation === "signatures.remove" && step.changed) publicationSource = await session.snapshot();
-      const size = new TextEncoder().encode(JSON.stringify(results)).length;
-      budget.check("serializedOutput", size);
-      budget.charge("retainedBytes", new TextEncoder().encode(JSON.stringify(results.at(-1))).length);
+      const prefixBytes = resultsBytes + (index ? 1 : 0);
+      resultsBytes = measurePackageResourceSerialization(step.result, budget, prefixBytes);
+      budget.charge("retainedBytes", resultsBytes - prefixBytes);
     } catch (cause) {
       const error = cause instanceof Error ? cause : new Error("Document batch operation failed.", { cause });
       Object.assign(error, { operationIndex: index, operationId: id });
@@ -89,7 +91,7 @@ export async function executeDocumentBatch(input: Uint8Array, value: unknown, op
   const mutates = docxBatchMutates(batch);
   const publication: DocumentBatchData["publication"] = mutates ? { changed, changes, dryRun: options.dryRun ?? false, output: null } : null;
   const prospective = { results, publication: publication ? { ...publication, output: options.dryRun ? null : { path: options.inPlace ? identity?.path ?? null : options.output === "-" ? null : options.output ?? null, bytes: Math.min(settings.limits.maxArchiveBytes, Number.MAX_SAFE_INTEGER), sha256: "0".repeat(64) } } : null };
-  budget.check("serializedOutput", new TextEncoder().encode(JSON.stringify({ version: 1, operation: "batch", ok: true, data: prospective, warnings: [], errors: [], affected: results.reduce((sum, result) => sum + result.affected, 0), locations: [] }) + "\n").length);
+  measurePackageResourceSerialization({ version: 1, operation: "batch", ok: true, data: prospective, warnings: [], errors: [], affected: results.reduce((sum, result) => sum + result.affected, 0), locations: [] }, budget, 1);
   if (mutates) {
     const archive: DocumentArchive = await session.snapshot();
     const { limit: ignoredLimit, author: ignoredAuthor, timestamp: ignoredTimestamp, ...intent } = options;

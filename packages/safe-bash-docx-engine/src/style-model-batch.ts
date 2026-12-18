@@ -1,3 +1,4 @@
+import { measurePackageResourceSerialization } from "./ancillary-resources.js";
 import { ModelSaveStage, modelSaveOperations } from "./model-save-stage.js";
 import { PackageView, PartView, XmlPartView, StoryPart, HeaderPart, FooterPart, CommentsPart, SettingsPart, StylesPart, DocumentPartView, NumberingPart, _NumberingDefinitions, Relationships, RelationshipView, CoreProperties, CorePropertiesPartView, ImageParts, ImagePartView } from "./package-view.js";
 import { packageViewBatchActions } from "./package-view-batch-operations.js";
@@ -75,6 +76,7 @@ export async function applyStyleModelBatch(input: Uint8Array, operations: unknow
   const effects = new ModelBatchEffects(document.store.snapshot(), sourceSha256, settings.budget);
   const batchChanges: NonNullable<DocumentBatchData["publication"]>["changes"][number][] = [];
   let affected = 0;
+  let resultsBytes = 2; // Array brackets; each result is measured only once.
   const currentRevision = () => document.store.revision + model.package.revision;
   let revision = currentRevision();
 
@@ -213,9 +215,9 @@ export async function applyStyleModelBatch(input: Uint8Array, operations: unknow
       const result: ModelBatchItemResult | DocumentBatchItemResult = utility?.result ?? {version: 1, operation: item.operation, ok: true, data: encoded, affected: count,
         warnings: [], errors: [], locations: changes.flatMap(change => change.after ? [change.after] : [])};
       operationResults.push(result);
-      const serialized = new TextEncoder().encode(JSON.stringify(result)).length;
-      settings.budget.charge("retainedBytes", serialized);
-      settings.budget.check("serializedOutput", new TextEncoder().encode(JSON.stringify(operationResults)).length);
+      const prefixBytes = resultsBytes + (index ? 1 : 0);
+      resultsBytes = measurePackageResourceSerialization(result, settings.budget, prefixBytes);
+      settings.budget.charge("retainedBytes", resultsBytes - prefixBytes);
       revision = nextRevision;
     } catch (cause) {
       const error = cause instanceof Error ? cause : new Error("Document model batch operation failed.", {cause});

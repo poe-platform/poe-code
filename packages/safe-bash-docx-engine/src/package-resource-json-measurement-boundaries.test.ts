@@ -4,6 +4,7 @@ import { DocumentBudget } from "./budget.js";
 
 const cases = [
   ["null", null], ["true", true], ["false", false], ["zero", { value: 0 }],
+  ["nonfinite", [NaN, Infinity, -Infinity, { unlimited: Infinity }]],
   ["negative-fraction", { value: -2.25 }], ["empty-string", ""], ["ascii", "Coast"],
   ["quotes-backslash", '"\\"'], ["short-escapes", "\b\t\n\f\r"], ["long-escapes", "\u0000\u0001\u001f"],
   ["bmp", "海ë"], ["astral", "🌊"], ["lone-high", "\ud800"], ["lone-low", "\udfff"],
@@ -48,4 +49,12 @@ it("inventory JSON measurement retains exact numeric and mixed-value work reserv
   expect(budget.usage.work).toBe(530);
   const insufficient = new DocumentBudget({ work: 529 });
   expect(() => measurePackageResourceSerialization(value, insufficient)).toThrowError(expect.objectContaining({ code: "limit-exceeded" }));
+});
+
+it("stops at the remaining batch capacity before visiting later result data", () => {
+  let visited = false;
+  const value = { first: "a".repeat(20), get later() { visited = true; return "unused"; } };
+  expect(() => measurePackageResourceSerialization(value, new DocumentBudget({ serializedOutput: 1024 }), 1000))
+    .toThrowError(expect.objectContaining({ code: "limit-exceeded" }));
+  expect(visited).toBe(false);
 });

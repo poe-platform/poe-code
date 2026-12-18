@@ -40,6 +40,8 @@ Video transitions support the 58 built-in `xfade` effects and `transition=custom
 
 MP3 output accepts `-q:a` (or `-qscale:a`) for libmp3lame variable bitrate quality: 0 is highest quality and 9 is lowest, with fractional values supported. The option works with the default MP3 encoder or explicit `-c:a libmp3lame`.
 
+Before `-i`, `-c` and `-codec` select the next input decoder without changing output encoding. Use `copy` only after the input to preserve encoded streams.
+
 Audio codec tags (`-tag:a`) accept FourCC names and decimal, hexadecimal or octal values. Tagged containers validate the tag against the output codec; incompatible tags fail before writing media. For example, PCM16 WAV accepts `-tag:a 1`, while MOV accepts `-tag:a sowt`.
 
 Packet dropping accepts deterministic expressions such as `-bsf:v "noise=drop='gte(n,2)'"` and negative probabilistic intervals such as `-bsf:v noise=drop=-2`. Negative values use FFmpeg’s repeatable packet-byte state; retained payloads and timestamps stay unchanged. Negative intervals must truncate to a nonzero signed 32-bit integer.

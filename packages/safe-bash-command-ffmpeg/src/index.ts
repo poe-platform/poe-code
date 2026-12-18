@@ -8929,6 +8929,7 @@ export function evalSyncFfmpeg(
     const budget = new MediaBudgetTracker();
     const inputs: InputSpec[] = [];
     let pendingFormat: string | undefined;
+    let pendingDecoder: string | undefined;
     let pendingAudioDecoder: string | undefined;
     let pendingVideoDecoder: string | undefined;
     let pendingTimestampOffset = 0;
@@ -9292,6 +9293,10 @@ export function evalSyncFfmpeg(
         if (!Number.isSafeInteger(value) || value < 0 || !args.slice(i + 1).includes("-i")) return undefined;
         pendingSkipInitialBytes = value;
       } else if (arg === "-i") {
+        if (pendingDecoder !== undefined && !astPlugins.some(plugin => plugin.canDemux &&
+          (plugin.supportedAudioCodecs.includes(pendingDecoder!) || plugin.supportedVideoCodecs.includes(pendingDecoder!) ||
+            plugin.supportedSubtitleCodecs?.includes(pendingDecoder!)))) return undefined;
+        pendingDecoder = undefined;
         if (pendingAudioDecoder !== undefined && !astPlugins.some(plugin => plugin.canDemux && plugin.supportedAudioCodecs.includes(pendingAudioDecoder!))) return undefined;
         pendingAudioDecoder = undefined;
         if (pendingVideoDecoder !== undefined && !astPlugins.some(plugin => plugin.canDemux && plugin.supportedVideoCodecs.includes(pendingVideoDecoder!))) return undefined;
@@ -9343,7 +9348,14 @@ export function evalSyncFfmpeg(
         pendingMaxSize = undefined;
         pendingFormat = undefined; pendingSs = undefined; pendingSseof = undefined; pendingTo = undefined; pendingDuration = undefined; pendingLoop = undefined; pendingAccurateSeek = true; pendingFps = undefined; pendingStartNumber = undefined;
       } else if (arg === "-c" || arg === "-codec") {
-        const val = args[++i]; videoCodec = val; audioCodec = val; subtitleCodec = val;
+        const value = args[++i];
+        if (args.slice(i + 1).includes("-i")) {
+          pendingDecoder = value;
+          pendingAudioDecoder = undefined;
+          pendingVideoDecoder = undefined;
+        } else {
+          videoCodec = value; audioCodec = value; subtitleCodec = value;
+        }
       } else if (arg === "-force_key_frames") return undefined;
       else if (arg === "-c:v" || arg === "-vcodec" || arg === "-codec:v") {
         const value = args[++i];
@@ -10219,6 +10231,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let pendingSafe: boolean | undefined;
       let pendingAutoConvert: boolean | undefined;
       let pendingSegmentTimeMetadata: boolean | undefined;
+      let pendingDecoder: string | undefined;
       let pendingAudioDecoder: string | undefined;
       let pendingVideoDecoder: string | undefined;
       let pendingTimestampOffset = 0;
@@ -11588,6 +11601,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
             pendingDumpAttachments.push([specifier, filename]);
           } else if (arg === "-i") {
+            if (pendingDecoder !== undefined && !astPlugins.some(plugin => plugin.canDemux &&
+              (plugin.supportedAudioCodecs.includes(pendingDecoder!) || plugin.supportedVideoCodecs.includes(pendingDecoder!) ||
+                plugin.supportedSubtitleCodecs?.includes(pendingDecoder!)))) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Unknown decoder '${pendingDecoder}'\n`), context.signal);
+              return { exitCode: 1 };
+            }
             if (pendingAudioDecoder !== undefined && !astPlugins.some(plugin => plugin.canDemux && plugin.supportedAudioCodecs.includes(pendingAudioDecoder!))) {
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Unknown decoder '${pendingAudioDecoder}'\n`), context.signal);
               return { exitCode: 1 };
@@ -11640,7 +11659,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               imageLoop: pendingImageLoop,
               fps: pendingFps,
               videoSize: pendingVideoSize,
-              videoDecoder: pendingVideoDecoder,
+              videoDecoder: pendingVideoDecoder ?? pendingDecoder,
               pixelFormat: pendingPixelFormat,
               stripAudio, stripVideo, stripSubtitles, stripData,
               startNumber: pendingStartNumber,
@@ -11684,6 +11703,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             pendingImageLoop = undefined;
             pendingFps = undefined;
             pendingVideoSize = undefined;
+            pendingDecoder = undefined;
             pendingVideoDecoder = undefined;
             pendingPixelFormat = undefined;
             stripAudio = false; stripVideo = false; stripSubtitles = false; stripData = false;
@@ -11693,11 +11713,17 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             pendingTsFromFile = undefined;
             pendingExportPathMetadata = undefined;
           } else if (arg === "-c" || arg === "-codec") {
-            const val = args[++i];
-            videoCodec = val;
-            audioCodec = val;
-            indexedAudioCodecs.clear();
-            subtitleCodec = val;
+            const value = args[++i];
+            if (args.slice(i + 1).includes("-i")) {
+              pendingDecoder = value;
+              pendingAudioDecoder = undefined;
+              pendingVideoDecoder = undefined;
+            } else {
+              videoCodec = value;
+              audioCodec = value;
+              indexedAudioCodecs.clear();
+              subtitleCodec = value;
+            }
           } else if (arg === "-force_key_frames") {
             forceKeyFrames = (args[++i] ?? "").split(",").map(parseHlsDuration);
             if (forceKeyFrames.some(value => !Number.isFinite(value))) {

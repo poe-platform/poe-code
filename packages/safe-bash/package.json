@@ -134,7 +134,7 @@
           "portable": true
         },
         "safe-bash-text-stream-engine": {
-          "version": "0.0.29",
+          "version": "0.0.35",
           "dependencies": {
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
@@ -5127,7 +5127,7 @@
     "safe-bash-command-printenv": "npm:@poe-platform/safe-bash-command-printenv@0.0.19",
     "safe-bash-media-engine": "npm:@poe-platform/safe-bash-media-engine@0.0.36",
     "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.26",
-    "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.29",
+    "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.35",
     "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.29",
     "safe-bash-command-pdftk": "npm:@poe-platform/safe-bash-command-pdftk@0.0.66",
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.364",

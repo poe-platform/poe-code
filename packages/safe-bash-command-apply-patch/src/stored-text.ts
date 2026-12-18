@@ -1,5 +1,5 @@
 import type { IndexedDocument } from "safe-bash-diff-engine/document";
-import { normalized, normalizedCharacter } from "./matcher.js";
+import { isWhitespace, normalized, normalizedCharacter } from "./matcher.js";
 import type { Work } from "./shared.js";
 
 export interface StoredText { readonly document: IndexedDocument; readonly start: number; readonly end: number }
@@ -15,12 +15,12 @@ export async function* textChunks(value: StoredText): AsyncGenerator<string> {
 }
 
 /** Find trim boundaries without retaining a run of whitespace, however long. */
-export async function trimStored(value: StoredText, leading: boolean, work: Work): Promise<StoredText> {
+export async function trimStored(value: StoredText, leading: boolean, work: Work, whitespace: (character: string) => boolean): Promise<StoredText> {
   let first = -1, last = value.start, offset = value.start;
   for await (const chunk of textChunks(value)) for (const character of chunk) {
     const code = character.codePointAt(0)!;
     const width = code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
-    if (character.trim()) { if (first < 0) first = offset; last = offset + width; }
+    if (!whitespace(character)) { if (first < 0) first = offset; last = offset + width; }
     offset += width;
     work.step(); if (work.due) await work.checkpoint();
   }
@@ -29,7 +29,7 @@ export async function trimStored(value: StoredText, leading: boolean, work: Work
 
 async function* comparison(value: PatchText, pass: number, work: Work): AsyncGenerator<string> {
   if (typeof value === "string") { yield pass ? await normalized(value, pass, work) : value; return; }
-  if (pass) value = await trimStored(value, pass > 1, work);
+  if (pass) value = await trimStored(value, pass > 1, work, isWhitespace);
   for await (const chunk of textChunks(value)) {
     if (pass !== 3) yield chunk;
     else {

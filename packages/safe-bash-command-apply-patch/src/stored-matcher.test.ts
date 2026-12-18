@@ -39,7 +39,7 @@ test("normalized matching scans long Unicode whitespace without collecting targe
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal };
   const work = new Work(context, settings({}));
   const original = new IndexedDocument(work);
-  const whitespace = new TextEncoder().encode("\u2000".repeat(4096));
+  const whitespace = new TextEncoder().encode("\u0085".repeat(4096));
   await original.load({ async *[Symbol.asyncIterator]() {
     for (let index = 0; index < 32; index++) yield whitespace;
     yield new TextEncoder().encode("‘old’—\u2000\r\n");

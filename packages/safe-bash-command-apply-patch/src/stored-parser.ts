@@ -10,7 +10,7 @@ export async function parseDocument(document: IndexedDocument, work: Work, metad
   if (!work.cwd.startsWith("/") || work.cwd.includes("\0")) throw new PatchError("cwd must be an absolute virtual path", 2);
   if (document.binary) throw new PatchError("NUL bytes are unsupported", 2);
   if (!document.validUtf8) throw new PatchError("invalid UTF-8", 2);
-  const trimmed = await trimStored({ document, start: 0, end: document.size }, true, work);
+  const trimmed = await trimStored({ document, start: 0, end: document.size }, true, work, character => character.trim().length === 0);
   let first = 0, last = document.length;
   while (first < last && (await document.line(first)).end <= trimmed.start) first++;
   while (last > first && (await document.line(last - 1)).start >= trimmed.end) last--;
@@ -30,7 +30,7 @@ export async function parseDocument(document: IndexedDocument, work: Work, metad
       for await (const chunk of textChunks(value)) result += chunk;
       return result;
     }, async isBlank() {
-      const trimmed = await trimStored(slice(0), true, work);
+      const trimmed = await trimStored(slice(0), true, work, character => character.trim().length === 0);
       return trimmed.start === trimmed.end;
     } };
   } }, work, metadata);

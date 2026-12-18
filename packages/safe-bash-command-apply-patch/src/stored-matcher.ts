@@ -1,7 +1,7 @@
 import type { ByteSource } from "safe-bash-contracts";
 import { IndexedDocument } from "safe-bash-diff-engine/document";
 import type { ParsedFile as PatchFile } from "./parser.js";
-import { normalized } from "./matcher.js";
+import { normalized, trimWhitespace } from "./matcher.js";
 import { equalText, textChunks, type PatchText } from "./stored-text.js";
 import { PatchError, type Work } from "./shared.js";
 
@@ -93,7 +93,7 @@ async function relaxedLines(document: IndexedDocument, start: number, parts: str
       if (!carriageReturn && code !== 10) continue;
       if (pending.length + i - offset > 4096) return;
       const value = pending + chunk.slice(offset, i);
-      advance(pass === 1 ? value.trimEnd() : pass === 2 || ascii ? value.trim() : await normalized(value, pass, work));
+      advance(pass < 3 || ascii ? trimWhitespace(value, pass > 1) : await normalized(value, pass, work));
       line++;
       if (matched === lines.length) return line - lines.length;
       pending = "";
@@ -114,11 +114,12 @@ async function relaxedLines(document: IndexedDocument, start: number, parts: str
 // while decoding each bounded candidate once; long records use streaming comparisons.
 async function relaxedLine(document: IndexedDocument, start: number, expected: Uint8Array, work: Work): Promise<number | undefined> {
   const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(expected);
-  const right = text.trimEnd(), both = text.trim(), folded = await normalized(text, 3, work);
+  await work.charge(text.length * 2);
+  const right = trimWhitespace(text, false), both = trimWhitespace(text, true), folded = await normalized(text, 3, work);
   let line = start, trimmed = -1, normalizedMatch = -1, pending = "", carriageReturn = false;
   const range = { document, start: (await document.line(start)).start, end: document.size };
   for await (const chunk of textChunks(range)) {
-    work.check();
+    await work.charge(chunk.length * 2 + 1);
     let offset = 0;
     for (let i = 0; i < chunk.length; i++) {
       const code = chunk.charCodeAt(i);
@@ -127,9 +128,9 @@ async function relaxedLine(document: IndexedDocument, start: number, expected: U
       if (!carriageReturn && code !== 10) continue;
       if (pending.length + i - offset > 4096) return;
       const value = pending + chunk.slice(offset, i);
-      if (value.trimEnd() === right) return line;
+      if (trimWhitespace(value, false) === right) return line;
       if (trimmed < 0) {
-        if (value.trim() === both) trimmed = line;
+        if (trimWhitespace(value, true) === both) trimmed = line;
         else if (normalizedMatch < 0 && (await normalized(value, 3, work)) === folded) normalizedMatch = line;
       }
       line++;
@@ -140,8 +141,8 @@ async function relaxedLine(document: IndexedDocument, start: number, expected: U
     pending += chunk.slice(offset);
   }
   if (pending) {
-    if (pending.trimEnd() === right) return line;
-    if (trimmed < 0 && pending.trim() === both) trimmed = line;
+    if (trimWhitespace(pending, false) === right) return line;
+    if (trimmed < 0 && trimWhitespace(pending, true) === both) trimmed = line;
     if (normalizedMatch < 0 && (await normalized(pending, 3, work)) === folded) normalizedMatch = line;
   }
   return trimmed >= 0 ? trimmed : normalizedMatch;

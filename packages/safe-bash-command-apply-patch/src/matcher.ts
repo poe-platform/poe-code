@@ -32,9 +32,25 @@ export function normalizedCharacter(character: string): string {
   return character;
 }
 
+/** Rust char::is_whitespace uses Unicode White_Space, including NEL but not BOM. */
+export function isWhitespace(character: string): boolean {
+  const code = character.charCodeAt(0);
+  return code >= 0x09 && code <= 0x0d || code === 0x20 || code === 0x85 || code === 0xa0
+    || code === 0x1680 || code >= 0x2000 && code <= 0x200a || code === 0x2028 || code === 0x2029
+    || code === 0x202f || code === 0x205f || code === 0x3000;
+}
+
+/** Callers charge character work before trimming buffered text. */
+export function trimWhitespace(text: string, leading: boolean): string {
+  let start = 0, end = text.length;
+  if (leading) while (start < end && isWhitespace(text[start]!)) start++;
+  while (end > start && isWhitespace(text[end - 1]!)) end--;
+  return text.slice(start, end);
+}
+
 export async function normalized(text: string, pass: number, work: Work): Promise<string> {
   await work.charge(text.length);
-  const trimmed = pass === 1 ? text.trimEnd() : text.trim();
+  const trimmed = trimWhitespace(text, pass > 1);
   if (pass < 3) return trimmed;
   let result = "";
   for (const character of trimmed) {

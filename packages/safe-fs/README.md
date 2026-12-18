@@ -44,6 +44,9 @@ try {
 ```
 
 Output: `hello`, then `hello world`. The memory backend does not touch host files.
+Its optional `metadataRevision` token lets callers reuse pathname metadata while
+the token remains unchanged; writes, renames and metadata changes invalidate it.
+Providers without a token require fresh metadata reads.
 Raw operations exchange `Uint8Array` values and bigint offsets. The Node bridge
 adds strings, encodings, `Buffer` results, and stat predicates. Its `cwd` is both
 the relative-path base and default confinement boundary; `{ cwd: "/work", root: "/" }`

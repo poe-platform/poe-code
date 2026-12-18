@@ -733,5 +733,6 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     } };
   });
   inheritFuseRuntimeIdentity(scoped, fuse);
+  Object.defineProperty(scoped, "metadataRevision", { get: () => closed ? undefined : fuse.metadataRevision });
   return scoped;
 }

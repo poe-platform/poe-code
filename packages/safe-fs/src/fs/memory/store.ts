@@ -526,6 +526,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
       return name;
     };
     const checkMutation = (options: FuseMutationOptions, syscall: string): void => {
+      this._metadataRevision = undefined;
       const signal = options.signal;
       signal?.throwIfAborted();
       (options as FuseMutationOptions & { [fuseCommitGuard]?: () => void })[fuseCommitGuard]?.();
@@ -759,6 +760,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
               }
               if (node.mode !== originalMode) fail("EAGAIN", "restoreMode");
               memoryCaches.get(this.ledger)!.clearWrites();
+              this._metadataRevision = undefined;
               node.mode = (node.mode & ~0o7777) | restoreMode;
               node.ctimeNs = BigInt(Date.now()) * 1000000n;
               node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
@@ -1376,7 +1378,10 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         fileOffset(offset);
         if (!Number.isSafeInteger(size) || size < 0) return fail("EINVAL", "read");
         if (size === 0) return new Uint8Array();
-        if (!handles.get(fh)!.noAtime) node.atimeNs = BigInt(Date.now()) * 1000000n;
+        if (!handles.get(fh)!.noAtime) {
+          this._metadataRevision = undefined;
+          node.atimeNs = BigInt(Date.now()) * 1000000n;
+        }
         const data = handles.get(fh)!.snapshot?.data ?? node.data;
         if (offset >= BigInt(data.byteLength)) return new Uint8Array();
         const start = Number(offset);
@@ -1528,6 +1533,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         return target;
       },
     };
+    Object.defineProperty(core, "metadataRevision", { get: () => closed ? undefined : (this._metadataRevision ??= {}) });
     registerFuseIdentity(core, ino => ({ domain: this.ledger, node: inode(ino, "sameInode").node, isolated: true }));
     registerFuseCensus(core, (queried, limits, options, admission) => {
       options.signal?.throwIfAborted();
@@ -1662,6 +1668,7 @@ constructor(options: MemoryFileSystemOptions = {}) {
  this.ledger.reserve(0,1,"mkdir","/"); this.root = this.directory(0o755);
 }
 private readonly root: DirectoryNode;
+private _metadataRevision: object | undefined;
 private releaseNode(node: MemoryNode): void {
     if (node.nlink !== 0 || node.references !== 0) return;
     const cache = memoryCaches.get(this.ledger)!;
@@ -1814,6 +1821,7 @@ private addDirectoryNode(parent: DirectoryNode, name: string, mode: number, sysc
     }
   }
 private changed(node: MemoryNode, now = BigInt(Date.now()) * 1000000n): void {
+    this._metadataRevision = undefined;
     this.mutationTick = (this.mutationTick + 1) | 0;
     node.revision = node.revision < 1073741823 ? (node.revision + 1) | 0 : Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
     node.mtimeNs = node.ctimeNs = now;

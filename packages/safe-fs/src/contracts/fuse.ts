@@ -310,6 +310,11 @@ export interface FuseFollowConfirmation {
 }
 
 export interface FuseFileSystem {
+  /** Equal non-undefined tokens certify unchanged pathname resolution, search
+   * authority and stat metadata across the entire filesystem, including external
+   * mutations. Tokens must never be reused after a change. Absence disables
+   * metadata reuse; providers may invalidate conservatively. */
+  readonly metadataRevision?: object | undefined;
   /** Compare live retained inodes, including aliases through different routes.
    * Undefined means the owning backend cannot establish identity or distinctness. */
   sameInode?(ino: FuseInode, other: FuseInode, options?: FsOptions): Promise<boolean | undefined>;

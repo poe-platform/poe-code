@@ -200,17 +200,19 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
 export async function evaluateConditional(expression: ConditionalExpression, context: ConditionalContext): Promise<number> {
   const stack: { node: ConditionalExpression; stage: number }[] = [{ node: expression, stage: 0 }];
   let result = 1;
+  let negated = false;
   while (stack.length) {
     await charge(context);
     const frame = stack.at(-1)!, node = frame.node;
     if (node.kind === "not") {
+      negated = !negated;
       if (frame.stage++ === 0) stack.push({ node: node.operand, stage: 0 });
       else { result = result === 0 ? 1 : 0; stack.pop(); }
     } else if (node.kind === "and" || node.kind === "or") {
       if (frame.stage === 0) { frame.stage = 1; stack.push({ node: node.left, stage: 0 }); }
       else if (frame.stage === 1 && (node.kind === "and" ? result === 0 : result !== 0)) { frame.stage = 2; stack.push({ node: node.right, stage: 0 }); }
       else stack.pop();
-    } else { const value = await leaf(node, context, !!context.trace && stack.filter(frame => frame.node.kind === "not").length % 2 === 1); result = typeof value === "number" ? value : Number(!value); stack.pop(); }
+    } else { const value = await leaf(node, context, !!context.trace && negated); result = typeof value === "number" ? value : Number(!value); stack.pop(); }
   }
   context.signal.throwIfAborted();
   return result;

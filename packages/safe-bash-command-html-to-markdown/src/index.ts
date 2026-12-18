@@ -172,7 +172,6 @@ function convertSimpleInlineHtmlSync(html: string): string | undefined {
   out = out.replace(/<(strong|b)>([a-zA-Z0-9 ,:;/?"]+)<\/\1>/g, "**$2**");
   out = out.replace(/<(em|i)>([a-zA-Z0-9 ,:;/?"]+)<\/\1>/g, "*$2*");
   out = out.replace(/<(del|s)>([a-zA-Z0-9 ,:;/?"]+)<\/\1>/g, "~~$2~~");
-  out = out.replace(/<code>([a-zA-Z0-9 ,:;/?"]+)<\/code>/g, "`$1`");
   out = out.replace(/<a\s+href="(https?:\/\/[a-zA-Z0-9._~:/?#@!$&*+,;=%-]+)">([a-zA-Z0-9 ,:;/?"]+)<\/a>/g, "[$2](<$1>)");
   if (out.includes("<") || out.includes(">")) return undefined;
   const plainCheck = out

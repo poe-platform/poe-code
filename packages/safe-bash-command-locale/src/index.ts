@@ -1,13 +1,13 @@
 import {
   commandRuntimeIdentity,
-  writeText,
   type CommandContext,
   type CommandDefinition,
   type CommandResult,
   type VirtualShellPlugin,
 } from "safe-bash-contracts";
 
-import { C_CATEGORIES, UTF8_CATEGORIES, US_CATEGORIES, type LocaleValue } from "./categories.js";
+import { C_CATEGORIES, UTF8_CATEGORIES, US_CATEGORIES } from "./categories.js";
+import { checkBudget, formatAssignment, formatValue, writeOutput } from "./output.js";
 
 export interface LocaleLimits {
   readonly maxArgumentBytes: number;
@@ -72,42 +72,17 @@ Get locale-specific information for the Sandbox VFS-ish/GNU environment.
 const VERSION_TEXT = `locale (Sandbox VFS-ish/GNU libc) 2.39
 `;
 
-function formatAssignment(name: string, value: string, quoted: boolean): string {
-  const special = quoted ? "$`\"\\" : "~|&;<>()$`\\\"' \t\n";
-  let escaped = "";
-  for (const char of value) {
-    if (special.includes(char)) escaped += "\\";
-    escaped += char;
+function isUtf8Locale(locale: string, context: CommandContext): boolean {
+  checkBudget(context);
+  // Compare in place: configured names can be arbitrarily long.
+  for (let i = 0; i + 3 < locale.length; i++) {
+    if (i % 1024 === 0) checkBudget(context);
+    if ((locale.charCodeAt(i) | 32) === 117
+      && (locale.charCodeAt(i + 1) | 32) === 116
+      && (locale.charCodeAt(i + 2) | 32) === 102
+      && (locale[i + 3] === "8" || locale[i + 3] === "-" && locale[i + 4] === "8")) return true;
   }
-  return `${name}=${quoted ? `"${escaped}"` : escaped}`;
-}
-
-function isUtf8Locale(locale: string): boolean {
-  const upper = locale.toUpperCase();
-  return upper.includes("UTF-8") || upper.includes("UTF8");
-}
-
-function getKeywordDatabase(
-  locales: Readonly<Record<string, string | undefined>>
-): Map<string, { category: string; value: LocaleValue }> {
-  const keywords = new Map<string, { category: string; value: LocaleValue }>();
-  for (const category of LC_CATEGORIES) {
-    const locale = locales[category] ?? "C";
-    const values = {
-      ...C_CATEGORIES[category],
-      ...(isUtf8Locale(locale) ? UTF8_CATEGORIES[category] : {}),
-      ...(locale === "en_US.UTF-8" || locale === "en_US.utf8" ? US_CATEGORIES[category] : {}),
-    };
-    for (const [name, value] of Object.entries(values)) keywords.set(name, { category, value });
-  }
-  return keywords;
-}
-
-function formatValue(value: LocaleValue, quoted: boolean): string {
-  if (Array.isArray(value)) {
-    return value.map(item => quoted && typeof item === "string" ? `"${item}"` : item).join(";");
-  }
-  return quoted && typeof value === "string" ? `"${value}"` : String(value);
+  return false;
 }
 
 export function createLocaleCommand(options: LocaleCommandsOptions = {}): CommandDefinition {
@@ -121,181 +96,239 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
     description: "Get locale-specific information and supported locale set",
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
-      context.signal.throwIfAborted();
-      if (limits.maxArgumentBytes !== Infinity) {
-        let remaining = limits.maxArgumentBytes;
-        for (const arg of context.args) {
-          for (let i = 0; i < arg.length; i++) {
-            const point = arg.codePointAt(i)!;
-            // Lone surrogates encode as the three-byte replacement character.
-            remaining -= point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
-            if (remaining < 0) {
-              await writeText(context.stderr, "locale: argument budget exceeded\n");
-              return { exitCode: 1 };
+      checkBudget(context);
+      // Fixed category references and small output-fragment arrays; no operand copies.
+      const releaseState = context.memoryBudget?.reserve(768);
+      try {
+        if (limits.maxArgumentBytes !== Infinity) {
+          let remaining = limits.maxArgumentBytes;
+          for (let a = 0; a < context.args.length; a++) {
+            checkBudget(context);
+            const arg = context.args[a]!;
+            let nextCheck = 0;
+            for (let i = 0; i < arg.length; i++) {
+              if (i >= nextCheck) {
+                checkBudget(context);
+                nextCheck = i + 1024;
+              }
+              const point = arg.codePointAt(i)!;
+              // Lone surrogates encode as the three-byte replacement character.
+              remaining -= point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+              if (remaining < 0) {
+                await writeOutput(context, context.stderr, ["locale: argument budget exceeded\n"]);
+                return { exitCode: 1 };
+              }
+              if (point > 0xffff) i++;
             }
-            if (point > 0xffff) i++;
           }
         }
-      }
 
-      const locales: Record<string, string | undefined> = {};
-      for (const category of LC_CATEGORIES) {
-        const locale = context.env.LC_ALL || context.env[category] || context.env.LANG || defaultLocale;
-        locales[category] = supportedLocales.includes(locale) ? locale : undefined;
-      }
-      for (const category of ["LC_CTYPE", "LC_MESSAGES"]) {
-        if (locales[category] === undefined) {
-          await writeText(context.stderr, `locale: Cannot set ${category} to default locale: No such file or directory\n`);
-        }
-      }
-
-      let allLocales = false;
-      let allCharmaps = false;
-      let showCategoryName = false;
-      let showKeywordName = false;
-      let verbose = false;
-      const operands: string[] = [];
-      let endOfOptions = false;
-
-      for (let i = 0; i < context.args.length; i++) {
-        const arg = context.args[i]!;
-        if (!endOfOptions && arg === "--") {
-          endOfOptions = true;
-          continue;
-        }
-        if (!endOfOptions && (arg === "--help" || arg === "-?")) {
-          await writeText(context.stdout, HELP_TEXT);
-          return { exitCode: 0 };
-        }
-        if (!endOfOptions && (arg === "--version" || arg === "-V")) {
-          await writeText(context.stdout, VERSION_TEXT);
-          return { exitCode: 0 };
-        }
-        if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
-          switch (arg) {
-            case "--all-locales":
-              allLocales = true;
+        const locales: Record<string, string | undefined> = {};
+        for (const category of LC_CATEGORIES) {
+          const locale = context.env.LC_ALL || context.env[category] || context.env.LANG || defaultLocale;
+          for (let i = 0; i < supportedLocales.length; i++) {
+            checkBudget(context);
+            const supported = supportedLocales[i]!;
+            if (supported.length !== locale.length) continue;
+            let matches = true;
+            for (let offset = 0; offset < locale.length; offset++) {
+              if (offset % 1024 === 0) checkBudget(context);
+              if (supported.charCodeAt(offset) !== locale.charCodeAt(offset)) {
+                matches = false;
+                break;
+              }
+            }
+            if (matches) {
+              locales[category] = locale;
               break;
-            case "--charmaps":
-              allCharmaps = true;
-              break;
-            case "--category-name":
-              showCategoryName = true;
-              break;
-            case "--keyword-name":
-              showKeywordName = true;
-              break;
-            case "--verbose":
-              verbose = true;
-              break;
-            default:
-              await writeText(context.stderr, `locale: unrecognized option '${arg}'\n`);
-              return { exitCode: 1 };
+            }
           }
-          continue;
         }
-        if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
-          for (let j = 1; j < arg.length; j++) {
-            const ch = arg[j]!;
-            switch (ch) {
-              case "a":
+        for (const category of ["LC_CTYPE", "LC_MESSAGES"]) {
+          if (locales[category] === undefined) {
+            await writeOutput(context, context.stderr, ["locale: Cannot set ", category, " to default locale: No such file or directory\n"]);
+          }
+        }
+
+        let allLocales = false;
+        let allCharmaps = false;
+        let showCategoryName = false;
+        let showKeywordName = false;
+        let verbose = false;
+        let operandCount = 0;
+        let endOfOptions = false;
+
+        for (let i = 0; i < context.args.length; i++) {
+          checkBudget(context);
+          const arg = context.args[i]!;
+          if (!endOfOptions && arg === "--") {
+            endOfOptions = true;
+            continue;
+          }
+          if (!endOfOptions && (arg === "--help" || arg === "-?")) {
+            await writeOutput(context, context.stdout, [HELP_TEXT]);
+            return { exitCode: 0 };
+          }
+          if (!endOfOptions && (arg === "--version" || arg === "-V")) {
+            await writeOutput(context, context.stdout, [VERSION_TEXT]);
+            return { exitCode: 0 };
+          }
+          if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
+            switch (arg) {
+              case "--all-locales":
                 allLocales = true;
                 break;
-              case "m":
+              case "--charmaps":
                 allCharmaps = true;
                 break;
-              case "c":
+              case "--category-name":
                 showCategoryName = true;
                 break;
-              case "k":
+              case "--keyword-name":
                 showKeywordName = true;
                 break;
-              case "v":
+              case "--verbose":
                 verbose = true;
                 break;
               default:
-                await writeText(context.stderr, `locale: invalid option -- '${ch}'\n`);
+                await writeOutput(context, context.stderr, ["locale: unrecognized option '", arg, "'\n"]);
                 return { exitCode: 1 };
             }
+            continue;
           }
-          continue;
-        }
-        operands.push(arg);
-      }
-
-      if (allLocales) {
-        if (locales.LC_COLLATE === undefined) {
-          await writeText(context.stderr, "locale: Cannot set LC_COLLATE to default locale: No such file or directory\n");
-        }
-        if (verbose) {
-          const blocks = supportedLocales.map(loc => {
-            const cs = isUtf8Locale(loc) ? "UTF-8" : "ANSI_X3.4-1968";
-            return `locale: ${loc.padEnd(15, " ")} archive: /usr/lib/locale/locale-archive\n-------------------------------------------------------------------------------\n    title | ${loc} locale for Sandbox VFS-ish/GNU\n  codeset | ${cs}\n`;
-          });
-          await writeText(context.stdout, blocks.join("\n"));
-        } else {
-          await writeText(context.stdout, `${supportedLocales.join("\n")}\n`);
-        }
-        return { exitCode: 0 };
-      }
-
-      if (allCharmaps) {
-        await writeText(context.stdout, `${supportedCharmaps.join("\n")}\n`);
-        return { exitCode: 0 };
-      }
-
-      if (Object.values(locales).some(locale => locale === undefined)) {
-        await writeText(context.stderr, "locale: Cannot set LC_ALL to default locale: No such file or directory\n");
-        // glibc sets CTYPE and MESSAGES first; a failed LC_ALL leaves the rest at C.
-        for (const category of LC_CATEGORIES) {
-          if (category !== "LC_CTYPE" && category !== "LC_MESSAGES") locales[category] = "C";
-        }
-      }
-
-      if (operands.length === 0 && !showCategoryName && !showKeywordName) {
-        const lang = context.env.LANG ?? "";
-        const lcAll = context.env.LC_ALL ?? "";
-        const lines = [formatAssignment("LANG", lang, false)];
-        for (const category of LC_CATEGORIES) {
-          const explicit = context.env[category];
-          const implied = lcAll !== "" || explicit === undefined;
-          lines.push(formatAssignment(category, implied ? lcAll || lang || "POSIX" : explicit, implied));
-        }
-        lines.push(formatAssignment("LC_ALL", lcAll, false));
-        await writeText(context.stdout, `${lines.join("\n")}\n`);
-        return { exitCode: 0 };
-      }
-
-      const keywords = getKeywordDatabase(locales);
-      const outLines: string[] = [];
-      let exitCode = 0;
-
-      for (const name of operands) {
-        if (LC_CATEGORIES.includes(name)) {
-          if (showCategoryName) outLines.push(name);
-          for (const [kw, info] of keywords) {
-            if (info.category !== name) continue;
-            const value = formatValue(info.value, showKeywordName);
-            outLines.push(showKeywordName ? `${kw}=${value}` : value);
+          if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
+            for (let j = 1; j < arg.length; j++) {
+              if ((j - 1) % 1024 === 0) checkBudget(context);
+              const ch = arg[j]!;
+              switch (ch) {
+                case "a":
+                  allLocales = true;
+                  break;
+                case "m":
+                  allCharmaps = true;
+                  break;
+                case "c":
+                  showCategoryName = true;
+                  break;
+                case "k":
+                  showKeywordName = true;
+                  break;
+                case "v":
+                  verbose = true;
+                  break;
+                default:
+                  await writeOutput(context, context.stderr, ["locale: invalid option -- '", ch, "'\n"]);
+                  return { exitCode: 1 };
+              }
+            }
+            continue;
           }
-          continue;
+          operandCount++;
         }
-        const keyword = name === "codeset" ? "charmap" : name === "mb_cur_max" ? "ctype-mb-cur-max" : name;
-        const kwInfo = keywords.get(keyword);
-        if (!kwInfo) {
-          await writeText(context.stderr, `locale: unknown name "${name}"\n`);
-          exitCode = 1;
-          break;
-        }
-        if (showCategoryName) outLines.push(kwInfo.category);
-        const value = formatValue(kwInfo.value, showKeywordName);
-        outLines.push(showKeywordName ? `${name}=${value}` : value);
-      }
 
-      if (outLines.length > 0) {
-        await writeText(context.stdout, `${outLines.join("\n")}\n`);
+        if (allLocales || allCharmaps) {
+          if (allLocales && locales.LC_COLLATE === undefined) {
+            await writeOutput(context, context.stderr, ["locale: Cannot set LC_COLLATE to default locale: No such file or directory\n"]);
+          }
+          await writeOutput(context, context.stdout, (function* () {
+            const names = allLocales ? supportedLocales : supportedCharmaps;
+            if (allLocales && verbose) {
+              let first = true;
+              for (let i = 0; i < names.length; i++) {
+                checkBudget(context);
+                const name = names[i]!;
+                if (!first) yield "\n";
+                first = false;
+                yield "locale: ";
+                yield name;
+                if (name.length < 15) yield " ".repeat(15 - name.length);
+                yield " archive: /usr/lib/locale/locale-archive\n-------------------------------------------------------------------------------\n    title | ";
+                yield name;
+                yield " locale for Sandbox VFS-ish/GNU\n  codeset | ";
+                yield isUtf8Locale(name, context) ? "UTF-8" : "ANSI_X3.4-1968";
+                yield "\n";
+              }
+            } else {
+              for (let i = 0; i < names.length; i++) {
+                checkBudget(context);
+                const name = names[i]!;
+                yield name;
+                yield "\n";
+              }
+              if (names.length === 0) yield "\n";
+            }
+          })());
+          return { exitCode: 0 };
+        }
+
+        if (LC_CATEGORIES.some(category => locales[category] === undefined)) {
+          await writeOutput(context, context.stderr, ["locale: Cannot set LC_ALL to default locale: No such file or directory\n"]);
+          // glibc sets CTYPE and MESSAGES first; a failed LC_ALL leaves the rest at C.
+          for (const category of LC_CATEGORIES) {
+            if (category !== "LC_CTYPE" && category !== "LC_MESSAGES") locales[category] = "C";
+          }
+        }
+
+        if (operandCount === 0 && !showCategoryName && !showKeywordName) {
+          await writeOutput(context, context.stdout, (function* () {
+            const lang = context.env.LANG ?? "";
+            const lcAll = context.env.LC_ALL ?? "";
+            yield* formatAssignment("LANG", lang, false);
+            for (const category of LC_CATEGORIES) {
+              const explicit = context.env[category];
+              const implied = lcAll !== "" || explicit === undefined;
+              yield* formatAssignment(category, implied ? lcAll || lang || "POSIX" : explicit, implied);
+            }
+            yield* formatAssignment("LC_ALL", lcAll, false);
+          })());
+          return { exitCode: 0 };
+        }
+
+        const utf8Categories: Record<string, boolean> = {};
+        let unknownName: string | undefined;
+        await writeOutput(context, context.stdout, (function* () {
+          // Scan borrowed arguments again now that all formatting switches are known.
+          let endOfOptions = false;
+          for (let i = 0; i < context.args.length; i++) {
+            checkBudget(context);
+            const name = context.args[i]!;
+            if (!endOfOptions && name === "--") {
+              endOfOptions = true;
+              continue;
+            }
+            if (!endOfOptions && name.startsWith("-") && name.length > 1) continue;
+            const wholeCategory = LC_CATEGORIES.includes(name);
+            const keyword = name === "codeset" ? "charmap" : name === "mb_cur_max" ? "ctype-mb-cur-max" : name;
+            const category = wholeCategory ? name : LC_CATEGORIES.find(category => {
+              for (const key in C_CATEGORIES[category]) if (key === keyword) return true;
+              return false;
+            });
+            if (!category) {
+              unknownName = name;
+              break;
+            }
+            if (showCategoryName) { yield category; yield "\n"; }
+            const locale = locales[category] ?? "C";
+            const utf8 = utf8Categories[category] ??= isUtf8Locale(locale, context);
+            const us = locale === "en_US.UTF-8" || locale === "en_US.utf8";
+            for (const key in C_CATEGORIES[category]) {
+              if (!wholeCategory && key !== keyword) continue;
+              if (showKeywordName) { yield wholeCategory ? key : name; yield "="; }
+              const value = (us ? US_CATEGORIES[category]?.[key] : undefined)
+                ?? (utf8 ? UTF8_CATEGORIES[category]?.[key] : undefined)
+                ?? C_CATEGORIES[category]![key]!;
+              yield* formatValue(value, showKeywordName);
+              yield "\n";
+            }
+          }
+        })());
+        if (unknownName !== undefined) {
+          await writeOutput(context, context.stderr, ['locale: unknown name "', unknownName, '"\n']);
+        }
+        return { exitCode: unknownName === undefined ? 0 : 1 };
+      } finally {
+        releaseState?.();
       }
-      return { exitCode };
     },
   };
 }

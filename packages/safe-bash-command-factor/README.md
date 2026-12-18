@@ -2,7 +2,7 @@
 
 Explain an integer by its prime components without implementing factorization in the surrounding script. `factor` is useful for inspecting numeric data, preparing number-theory examples, or checking how a count can be decomposed into factors.
 
-Read values from arguments or a stream and receive a factor listing for each accepted input.
+Read values from arguments or a stream and receive a factor listing for each accepted input. Terminal stdout receives each completed listing immediately; other output stays batched.
 
 ```mermaid
 flowchart LR

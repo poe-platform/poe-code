@@ -69,6 +69,7 @@ ${limits.maxValue === Infinity ? "" : `Maximum supported value: ${limits.maxValu
         try { await lifecycle.write(bytes(message)); }
         finally { release(); }
       } else {
+        const terminal = context.shellPredicates?.terminal(1) ?? false;
         const writer = new RecordWriter(lifecycle);
         const process = async (input: string): Promise<void> => {
           budget.number();
@@ -85,6 +86,7 @@ ${limits.maxValue === Infinity ? "" : `Maximum supported value: ${limits.maxValu
             const { record, release } = await factorRecord(value, budget, exponents);
             try { await writer.append(record); }
             finally { release(); }
+            if (terminal) await writer.finish();
           }
         };
         if (operands.length) { for (const operand of operands) await process(operand); }

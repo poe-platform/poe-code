@@ -14239,8 +14239,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   matches = matches.filter(track => "id" in track && (srcDoc.containerFormat === "wav" ? 0 : track.id) === id);
                 } else if (index === "m") {
                   const value = valueParts.length ? valueParts.join(":") : undefined;
-                  matches = matches.filter(track => "samples" in track && key === "language" &&
-                    (value === undefined || track.language === value));
+                  const metadataKey = key?.toLowerCase();
+                  matches = matches.filter(track => {
+                    if (!("samples" in track)) return false;
+                    const tag = metadataKey === "language" ? track.language
+                      : Object.entries(track.metadata ?? {}).find(([name]) => name.toLowerCase() === metadataKey)?.[1];
+                    return tag !== undefined && (value === undefined || tag === value);
+                  });
                 } else if (index === "u") {
                   matches = matches.filter(track => {
                     if (!("codecDescriptions" in track)) return false;

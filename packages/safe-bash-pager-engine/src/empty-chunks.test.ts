@@ -82,8 +82,8 @@ for (const name of ["less", "more"] as const) {
         for (let index = 0; index < 256; index++) { reads++; yield new Uint8Array(); }
       } finally { closed = true; }
     })();
-    const timer = setTimeout(() => f.controller.abort(reason), 0);
-    t.after(() => clearTimeout(timer));
+    const turn = setImmediate(() => f.controller.abort(reason));
+    t.after(() => clearImmediate(turn));
     await assert.rejects(async () => createPagerCommand(name, { maxInputBytes: 1 }).execute({ ...f.context, stdin }), error => error === reason);
     assert.ok(reads > 0 && reads < 256, `cancelled after ${reads} reads`);
     assert.equal(f.totals.length, reads);

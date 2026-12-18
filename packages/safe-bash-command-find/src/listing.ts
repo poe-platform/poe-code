@@ -1,46 +1,11 @@
-import { resolveFusePath, readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "safe-bash-contracts";
 import { symbolicMode } from "./find-mode.js";
 import { floorDivide, monthNames, TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { CommandFailure } from "safe-bash-calendar-engine/time-env/shared";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { codeOf } from "safe-bash-io-engine/internal";
 import type { Entry } from "./expression.js";
 import type { FindFormatBudget } from "./find-format.js";
-
-// Virtual account databases only; never consult the host's user/group database.
-async function identityNames(path: string, budget: FindFormatBudget): Promise<Map<number, string>> {
-  const names = new Map<number, string>([[0, "root"]]);
-  const decoder = new TextDecoder();
-  let line = "";
-  const record = () => {
-    const fields = line.split(":", 4);
-    const id = fields[2];
-    if (fields[0] && id && [...id].every(c => c >= "0" && c <= "9")) {
-      const number = Number(id);
-      if (Number.isSafeInteger(number) && number <= 0xffff_ffff && (number === 0 || !names.has(number))) names.set(number, fields[0]);
-    }
-    line = "";
-  };
-  try {
-    for await (const bytes of readFuseFileStream(budget.context.fs, path, { signal: budget.context.signal, chunkSize: 1024, maxBytes: 1_048_576 })) {
-      // Admit decoded records, map entries and split scratch before decoding.
-      budget.reserve(256 + bytes.length * 32);
-      const text = decoder.decode(bytes, { stream: true });
-      for (const character of text) {
-        { const wait = budget.step(); if (wait) await wait; }
-        if (character === "\n") record();
-        else line += character;
-      }
-    }
-    line += decoder.decode();
-    if (line) record();
-  } catch (error) {
-    budget.context.signal.throwIfAborted();
-    if (codeOf(error) !== "ENOENT" && codeOf(error) !== "ENOTDIR") throw error;
-  }
-  return names;
-}
 
 async function escapedName(value: string | Uint8Array, budget: FindFormatBudget): Promise<void> {
   // Encode strings in small slices; opaque native filename bytes stay unchanged.
@@ -71,7 +36,6 @@ export function createFindListing(budget: FindFormatBudget, startedAt: number): 
     if (error instanceof CommandFailure) throw new PublicDiagnostic(error.message);
     throw error;
   }
-  let users: Map<number, string> | undefined, groups: Map<number, string> | undefined;
   return async entry => {
     const stat = entry.stat!;
     for (const field of ["ino", "allocatedBytes", "mode", "nlink", "uid", "gid", "mtimeNs"] as const) {
@@ -81,8 +45,8 @@ export function createFindListing(budget: FindFormatBudget, startedAt: number): 
     const age = BigInt(Math.floor(startedAt / 1000)) - floorDivide(stat.mtimeNs!, 1_000_000_000n);
     const recent = age >= -3600n && age <= 180n * 86_400n;
     const time = recent ? `${String(date.hour).padStart(2, "0")}:${String(date.minute).padStart(2, "0")}` : String(date.year).padStart(5, " ");
-    users ??= await identityNames("/etc/passwd", budget);
-    groups ??= await identityNames("/etc/group", budget);
+    const { ids: users } = await budget.accounts.load("/etc/passwd");
+    const { ids: groups } = await budget.accounts.load("/etc/group");
     let link: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
     let release: (() => void) | undefined;
     try {
@@ -99,9 +63,9 @@ export function createFindListing(budget: FindFormatBudget, startedAt: number): 
       }
       const mode = symbolicMode(stat);
       await budget.text(`${String(stat.ino).padStart(9)} ${((stat.allocatedBytes! + unit - 1n) / unit).toString().padStart(6)} ${mode} ${String(stat.nlink).padStart(3)} `);
-      await budget.text((users.get(stat.uid!) ?? String(stat.uid)).padEnd(8));
+      await budget.text((users.get(stat.uid!) ?? (stat.uid === 0 ? "root" : String(stat.uid))).padEnd(8));
       await budget.text(" ");
-      await budget.text((groups.get(stat.gid!) ?? String(stat.gid)).padEnd(8));
+      await budget.text((groups.get(stat.gid!) ?? (stat.gid === 0 ? "root" : String(stat.gid))).padEnd(8));
       await budget.text(` ${String(stat.size).padStart(8)} ${monthNames[date.month - 1]!.slice(0, 3)} ${String(date.day).padStart(2)} ${time} `);
       await escapedName(entry.display, budget);
       if (target) {

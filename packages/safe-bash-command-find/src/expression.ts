@@ -18,6 +18,7 @@ import { compileFindFormat, FindFormatBudget, type FindFormatEntry } from "./fin
 import type { FuseStat } from "safe-bash-contracts";
 import { createFindInvocation } from "./invocation.js";
 import { FindConfirmation } from "./confirmation.js";
+import { FindAccounts } from "./accounts.js";
 import { createFindListing } from "./listing.js";
 import { FindRegexBudget } from "./regex.js";
 import { findRegexTypes } from "./regex-syntax.js";
@@ -72,12 +73,13 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       files.clear();
       if (failed && !failure) throw failed.reason;
     };
+    let accounts: FindAccounts | undefined;
     let formatBudget: FindFormatBudget | undefined;
     let listingRenderer: ((entry: Entry) => Promise<void>) | undefined;
     let regexBudget: FindRegexBudget | undefined;
     let release = context.memoryBudget?.reserve(bytes);
     const patternReleases: (() => void)[] = [];
-    const dispose = () => { while (patternReleases.length) patternReleases.pop()!(); regexBudget?.[Symbol.dispose](); formatBudget?.[Symbol.dispose](); const owned = release; release = undefined; owned?.(); };
+    const dispose = () => { if (!formatBudget) accounts?.[Symbol.dispose](); while (patternReleases.length) patternReleases.pop()!(); regexBudget?.[Symbol.dispose](); formatBudget?.[Symbol.dispose](); const owned = release; release = undefined; owned?.(); };
     try {
     { const pending = step(); if (pending) await pending; }
     let offset = 0;
@@ -537,7 +539,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         if (operand === undefined) throw new UsageError(`${token} requires a format`);
         let render: ((entry: Entry) => Promise<void>) | undefined;
         formats.push(async () => {
-          const budget = formatBudget ??= new FindFormatBudget(formatContext);
+          const budget = formatBudget ??= new FindFormatBudget(formatContext, accounts ??= new FindAccounts(context));
           if (listing) { needsStat = true; render = listingRenderer ??= createFindListing(budget, startedAt); return; }
           const format = await compileFindFormat(operand, budget);
           needsStat ||= format.needsStat;

@@ -8,6 +8,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { output,UsageError } from "safe-bash-io-engine/internal";
 
+import { FindAccounts } from "./accounts.js";
 import { symbolicMode } from "./find-mode.js";
 
 export interface FindFormatEntry {
@@ -39,7 +40,7 @@ export class FindFormatBudget {
   private readonly releases: (() => void)[] = [];
   private used = 0;
 
-  constructor(readonly context: CommandContext) {
+  constructor(readonly context: CommandContext, readonly accounts = new FindAccounts(context)) {
     // Pending output, the sink copy, one UTF-16/UTF-8 encoding chunk and views.
     this.reserve(4096 * 2 + 1024 * 5 + 128);
     try { this.pending = new Uint8Array(4096); }
@@ -54,6 +55,7 @@ export class FindFormatBudget {
   }
 
   [Symbol.dispose](): void {
+    this.accounts[Symbol.dispose]();
     while (this.releases.length) this.releases.pop()!();
   }
 
@@ -183,11 +185,11 @@ async function field(entry: FindFormatEntry, part: Directive, budget: FindFormat
     if (type === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.display === "string" ? { path: entry.display } : {}), message: "filesystem type unavailable" });
     value = type;
   }
-  if (code === "U" || code === "G") {
-    const field = code === "U" ? "uid" : "gid";
+  if (code === "U" || code === "G" || code === "u" || code === "g") {
+    const field = code === "U" || code === "u" ? "uid" : "gid";
     const id = entry.stat?.[field];
     if (id === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.display === "string" ? { path: entry.display } : {}), message: `${field} unavailable` });
-    value = String(id);
+    value = (code === "u" || code === "g" ? (await budget.accounts.load(field === "uid" ? "/etc/passwd" : "/etc/group")).ids.get(id) : undefined) ?? String(id);
   }
   if (code === "i" || code === "D" || code === "n") {
     const field = code === "i" ? "ino" : code === "D" ? "dev" : "nlink";
@@ -300,7 +302,7 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
           }
           directive += String.fromCharCode(selector);
           needsStat = true;
-        } else if (!"pfhsdPHylYUGmMiDnbkSF".includes(directive)) {
+        } else if (!"pfhsdPHylYUGugmMiDnbkSF".includes(directive)) {
           if (source[index] === undefined || "({[".includes(directive)) {
             throw new UsageError("unsupported printf format directive or modifier");
           }
@@ -315,7 +317,7 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
           hasSparseness = true;
         }
         parts.push({ directive, width, precision, left, zero, alternate, sign });
-        if ("sUGmMiDnbkSF".includes(directive)) needsStat = true;
+        if ("sUGugmMiDnbkSF".includes(directive)) needsStat = true;
       }
       index++;
     } else {

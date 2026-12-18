@@ -22,3 +22,18 @@ test("published HTML converter preserves structure through shell redirection and
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["page.md"]);
   } finally { await shell.dispose(); }
 });
+
+test("published HTML converter keeps paragraph links valid and limits repeated wrappers", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(htmlToMarkdownCommands());
+  const stdin = '<a href="/a"><p>one</p><p>two</p></a>';
+  try {
+    const result = await shell.exec("html-to-markdown", { stdin });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, '[one](</a>)\n\n[two](</a>)\n');
+    shell.use(htmlToMarkdownCommands({ replace: true, limits: { maxOutputBytes: 23 } }));
+    const limited = await shell.exec("html-to-markdown", { stdin });
+    assert.equal(limited.exitCode, 1);
+    assert.equal(limited.stdout, "");
+    assert.match(limited.stderr, /rendered bytes limit/);
+  } finally { await shell.dispose(); }
+});

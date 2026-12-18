@@ -16,6 +16,12 @@ const switches = new Set(["json", "inPlace", "force", "dryRun", "allowEmpty", "a
 const sourceFields = new Set(["file", "fallback", "template", "contentFile", "dataFile", "opsFile"]);
 const errorContexts = new WeakMap<Error, { operation: string; json: boolean; budget: DocumentBudget }>();
 function direct(id: string): boolean { return Object.hasOwn(docxOperationSchemas, id) && schemaFor(id).transport !== "typed-batch"; }
+const commandPrefixes = new Set<string>();
+for (const id of Object.keys(docxOperationSchemas)) {
+  if (!direct(id)) continue;
+  const words = id.split(".");
+  for (let count = 1; count <= words.length; count++) commandPrefixes.add(words.slice(0, count).join("."));
+}
 function kebab(key: string): string {
   return [...key].map(c => c >= "A" && c <= "Z" ? "-" + c.toLowerCase() : c).join("");
 }
@@ -106,9 +112,15 @@ export function parseDocxArguments(args: readonly Uint8Array[], budget = new Doc
   let operation = "";
   let json = false;
   try {
-  if (!Array.isArray(args) || Object.getPrototypeOf(args) !== Array.prototype || !validateDocxValue("ReadonlyArray<Uint8Array>", args)) usage("Expected literal byte arguments.");
+  budget.check("work", 0);
+  if (!Array.isArray(args) || Object.getPrototypeOf(args) !== Array.prototype) usage("Expected literal byte arguments.");
+  // Reserve the linear argument passes before validation allocates descriptors.
+  budget.charge("work", args.length);
+  if (!validateDocxValue("ReadonlyArray<Uint8Array>", args)) usage("Expected literal byte arguments.");
   const words = args.map(bytes => {
-    budget.charge("retainedBytes", docxByteLength(bytes));
+    const length = docxByteLength(bytes);
+    budget.charge("work", length);
+    budget.charge("retainedBytes", length);
     const word = decodeDocxText(bytes);
     if (word.includes("\0")) usage("NUL is not permitted in arguments.");
     return word;
@@ -117,18 +129,21 @@ export function parseDocxArguments(args: readonly Uint8Array[], budget = new Doc
   if (words[0] === "--help" || words[0] === "-h") words[0] = "help";
   if (words[0] === "--version") words[0] = "version";
   let consumed = 0;
-  for (let count = 1; count <= words.length; count++) {
-    if (words[count - 1]!.includes(".")) break;
-    const candidate = words.slice(0, count).join(".");
-    if (direct(candidate)) { operation = candidate; consumed = count; }
-    if (words[count]?.startsWith("-")) break;
+  let target = "";
+  let pathLength = 0;
+  for (const word of words) {
+    if (word.includes(".")) break;
+    const candidate = pathLength === 0 ? word : target + "." + word;
+    if (!commandPrefixes.has(candidate)) break;
+    target = candidate;
+    pathLength++;
+    if (direct(candidate)) { operation = candidate; consumed = pathLength; }
   }
   if (words[0] === "text" && consumed === 0) { operation = "text.get"; consumed = 1; }
-  if (!operation) {
-    const flag = words.findIndex(word => word.startsWith("-"));
-    const target = words.slice(0, flag).join(".");
-    const options = words.slice(flag, words.indexOf("--") < 0 ? undefined : words.indexOf("--"));
-    if (flag > 0 && getDocxCommandGroup(target).length && options.some(word => word === "--help" || word === "-h")) operation = "help";
+  if (!operation && pathLength > 0 && words[pathLength]?.startsWith("-")) {
+    const terminator = words.indexOf("--", pathLength);
+    const options = words.slice(pathLength, terminator < 0 ? undefined : terminator);
+    if (getDocxCommandGroup(target).length && options.some(word => word === "--help" || word === "-h")) operation = "help";
   }
   if (!operation) {
     const valueFlags = new Set(Object.keys(docxOperationSchemas).filter(id => !id.startsWith("model.")).map(id => docxOperationSchemas[id]!).flatMap(declaration =>

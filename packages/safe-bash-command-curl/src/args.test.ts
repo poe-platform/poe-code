@@ -15,3 +15,27 @@ test("curl accepts Host, Connection, and empty Expect header overrides", () => {
   const parsed = parseArguments(["-H", "Host: example.test", "-H", "Connection: close", "-H", "Expect:", "https://example.test"], limitsFor());
   assert.deepEqual(parsed.headers, [["Host", "example.test"], ["Connection", "close"], ["Expect", null]]);
 });
+
+for (const [suffix, multiplier] of [["", 1], ["B", 1], ["b", 1], ["K", 1024], ["k", 1024],
+  ["M", 1024 ** 2], ["m", 1024 ** 2], ["G", 1024 ** 3], ["g", 1024 ** 3]] as const) {
+  test(`max-filesize accepts ${JSON.stringify(suffix)} and checks its safe integer boundary`, () => {
+    for (const amount of [0, 2, Math.floor(Number.MAX_SAFE_INTEGER / multiplier)]) {
+      const parsed = parseArguments(["--max-filesize", `${amount}${suffix}`, "https://example.test"], limitsFor());
+      assert.equal(parsed.maxFileSize, amount === 0 ? Infinity : amount * multiplier);
+    }
+    const overflow = `${Math.floor(Number.MAX_SAFE_INTEGER / multiplier) + 1}${suffix}`;
+    assert.throws(() => parseArguments(["--max-filesize", overflow, "https://example.test"], limitsFor({ maxDownloadBytes: 2 })),
+      { exitCode: 2 });
+  });
+}
+
+test("max-filesize rejects malformed sizes", () => {
+  for (const value of ["", "K", "B", "1KB", "1KiB", "1T", "1.5K", "-1K", "1e3", "1 K", "1K ", "9007199254740992", "999999999999999999999999G"]) {
+    assert.throws(() => parseArguments(["--max-filesize", value, "https://example.test"], limitsFor()), { exitCode: 2 }, value);
+  }
+});
+
+test("max-filesize suffixes cannot increase the host download cap", () => {
+  const parsed = parseArguments(["--max-filesize", "1G", "https://example.test"], limitsFor({ maxDownloadBytes: 2 }));
+  assert.equal(parsed.maxFileSize, 2);
+});

@@ -42,3 +42,17 @@ test("curl rejects unavailable raw bytes without truncating an output file", asy
   assert.match(result.stderr, /cannot preserve encoded response bytes/);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/response")), "original");
 });
+
+for (const maxDownloadBytes of [2, 1]) test(`curl max-filesize suffix respects a ${maxDownloadBytes}-byte host cap`, async () => {
+  let requests = 0;
+  const command = createCurlCommand({ authorize: () => true, limits: { maxDownloadBytes },
+    transport: createFetchTransport({ fetch: async () => {
+      requests++;
+      return new Response("ok", { headers: { "content-length": "2" } });
+    } }),
+  });
+  const result = await run(command, ["--max-filesize", "1K", "https://example.test/a"]);
+  assert.equal(result.exitCode, maxDownloadBytes === 2 ? 0 : 63, result.stderr);
+  assert.equal(result.stdout, maxDownloadBytes === 2 ? "ok" : "");
+  assert.equal(requests, 1);
+});

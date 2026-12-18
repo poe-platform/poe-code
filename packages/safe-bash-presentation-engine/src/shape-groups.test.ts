@@ -81,19 +81,78 @@ it("rejects a rotated child under anisotropic scaling that requires shear", () =
     /shear/
   );
 });
-it("rejects discontiguous grouping and referenced removed identities", () => {
-  expect(() => applyShapeGroup(doc(shape(7) + shape(8) + shape(9)), ["7", "9"], 0)).toThrow();
+it("rejects referenced removed identities", () => {
   const source = doc(
     group(shape(7)) +
       '<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="50"/><p:cNvCxnSpPr><a:stCxn id="40" idx="0"/></p:cNvCxnSpPr></p:nvCxnSpPr></p:cxnSp>'
   );
   expect(() => applyShapeUngroup(source, "40", 0)).toThrow(/referenc/);
 });
-it("rejects unsupported vertex geometry and group effects without changing input", () => {
-  const source = doc(group(shape(7).replace('prst="rect"', 'prst="star5"')));
-  const bytes = source.bytes();
-  expect(() => applyShapeUngroup(source, "40", 100)).toThrow();
-  expect(source.bytes()).toEqual(bytes);
+it("retains arbitrary presets and child formatting while composing transforms", () => {
+  const body = shape(7, 5, 10)
+    .replace('prst="rect"', 'prst="star5"')
+    .replace(
+      "<a:noFill/><a:ln><a:noFill/></a:ln>",
+      '<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:ln w="12700"/><a:effectLst><a:glow rad="100"><a:srgbClr val="FFFFFF"/></a:glow></a:effectLst>'
+    )
+    .replace(
+      "</p:sp>",
+      '<p:style><a:lnRef idx="1"><a:schemeClr val="accent1"/></a:lnRef></p:style><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz="1200"/><a:t>Original</a:t></a:r></a:p></p:txBody></p:sp>'
+    );
+  const source = doc(group(body));
+  const before = source.bytes();
+  const changed = applyShapeUngroup(source, "40", 0);
+  const markup = changed.markup(nodeFor(changed.root, "7"));
+  for (const retained of [
+    'prst="star5"',
+    '<a:ln w="12700"/>',
+    '<a:glow rad="100">',
+    "<p:style>",
+    "<a:t>Original</a:t>",
+    'sz="1200"'
+  ])
+    expect(markup).toContain(retained);
+  expect(readShapeGeometry(changed.root, nodeFor(changed.root, "7"))?.corners).toEqual([
+    { x: 10, y: 20 },
+    { x: 50, y: 20 },
+    { x: 50, y: 30 },
+    { x: 10, y: 30 }
+  ]);
+  expect(source.bytes()).toEqual(before);
+});
+it("ungroups pictures without changing their relationship or crop", () => {
+  const picture =
+    '<p:pic><p:nvPicPr><p:cNvPr id="7" name="Photo"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId3"/><a:srcRect l="1000"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="5" y="10"/><a:ext cx="20" cy="10"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>';
+  const source = doc(group(picture, 200, 100, 100, 100, 5400000, true));
+  const changed = applyShapeUngroup(source, "40", 0);
+  const markup = changed.markup(nodeFor(changed.root, "7"));
+  expect(markup).toContain('r:embed="rId3"');
+  expect(markup).toContain('<a:srcRect l="1000"/>');
+  expect(readShapeGeometry(changed.root, nodeFor(changed.root, "7"))?.corners).toEqual([
+    { x: 160, y: 170 },
+    { x: 160, y: 130 },
+    { x: 150, y: 130 },
+    { x: 150, y: 170 }
+  ]);
+});
+it("groups noncontiguous siblings at the frontmost selected position", () => {
+  const source = doc(shape(7) + shape(8) + shape(9) + shape(10));
+  const changed = applyShapeGroup(source, ["9", "7"], 0);
+  const restored = applyShapeUngroup(changed, "11", 0);
+  expect(
+    restored.root.children[0]!.children[0]!.children.map(
+      (n) => n.children[0]!.children[0]!.attributes.find((a) => a.name.localName === "id")!.value
+    )
+  ).toEqual(["8", "7", "9", "10"]);
+  expect(changed.markup(nodeFor(changed.root, "8"), true)).toBe(
+    source.markup(nodeFor(source.root, "8"), true)
+  );
+});
+it("rejects effects on the removed group without changing input", () => {
+  const source = doc(group(shape(7)).replace("</p:grpSpPr>", "<a:effectLst/></p:grpSpPr>"));
+  const before = source.bytes();
+  expect(() => applyShapeUngroup(source, "40", 0)).toThrow(/effects/);
+  expect(source.bytes()).toEqual(before);
 });
 it("rejects sub-EMU loss hidden behind a large world offset", () => {
   const source = doc(

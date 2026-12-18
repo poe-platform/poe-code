@@ -253,7 +253,7 @@ function certify(before: XmlPart, after: XmlPart, nodes: readonly XmlElement[], 
       }
   }
 }
-function bounded(node: XmlElement) {
+function bounded(node: XmlElement, removing = false) {
   const transform = geometry(node);
   const xfrm = transform.xfrm;
   if (
@@ -278,7 +278,7 @@ function bounded(node: XmlElement) {
     )
   )
     unsupported("Unknown transform metadata cannot be bounded.");
-  if (node.name.localName === "grpSp") {
+  if (removing) {
     const nv = required(node, "nvGrpSpPr");
     if (
       node.attributes.length ||
@@ -304,49 +304,7 @@ function bounded(node: XmlElement) {
       props.children.some((n) => n.name.localName !== "xfrm" || n.name.namespace !== transform.a)
     )
       unsupported("Group effects or inherited formatting cannot be removed.");
-    return;
   }
-  if (node.name.localName !== "sp")
-    unsupported("Ungroup currently requires plain rectangular shapes or nested groups.");
-  const props = required(node, "spPr"),
-    preset = child(props, "prstGeom", geometry(node).a);
-  if (
-    !preset ||
-    attr(preset, "prst") !== "rect" ||
-    preset.children.some(
-      (n) =>
-        n.name.namespace !== transform.a ||
-        n.name.localName !== "avLst" ||
-        n.children.length ||
-        n.attributes.length
-    )
-  )
-    unsupported("Unsupported vertex geometry for ungroup.");
-  if (
-    node.attributes.length ||
-    props.attributes.length ||
-    node.children.some(
-      (n) =>
-        n.name.namespace !== node.name.namespace || !["nvSpPr", "spPr"].includes(n.name.localName)
-    ) ||
-    props.children.some(
-      (n) =>
-        n.name.namespace !== transform.a ||
-        !["xfrm", "prstGeom", "solidFill", "noFill", "ln"].includes(n.name.localName)
-    )
-  )
-    unsupported("Text, styles, or effects cannot be bounded for ungroup.");
-  const line = child(props, "ln", geometry(node).a);
-  if (
-    !line ||
-    line.children.length !== 1 ||
-    line.children[0]!.name.localName !== "noFill" ||
-    line.children[0]!.name.namespace !== transform.a ||
-    line.children[0]!.attributes.length ||
-    line.children[0]!.children.length ||
-    line.attributes.length
-  )
-    unsupported("Ungroup requires an explicit absent stroke.");
 }
 export function applyShapeGroup(doc: XmlPart, ids: readonly string[], tolerance: number): XmlPart {
   validateTolerance(tolerance);
@@ -360,9 +318,7 @@ export function applyShapeGroup(doc: XmlPart, ids: readonly string[], tolerance:
   )
     throw new SelectionError("invalid-selection");
   const positions = nodes.map((n) => parent.children.indexOf(n)).sort((a, b) => a - b);
-  if (positions.at(-1)! - positions[0]! + 1 !== nodes.length)
-    unsupported("Grouping requires contiguous siblings to preserve z-order.");
-  const ordered = parent.children.slice(positions[0]!, positions.at(-1)! + 1);
+  const ordered = positions.map((position) => parent.children[position]!);
   const affected = ordered.flatMap(drawingShapes);
   for (const node of affected) corners(doc.root, node);
   const transforms = ordered.map(geometry);
@@ -388,7 +344,15 @@ export function applyShapeGroup(doc: XmlPart, ids: readonly string[], tolerance:
   const p = doc.root.name.namespace,
     a = transforms[0]!.a;
   const xml = `<p:grpSp xmlns:p="${p}" xmlns:a="${a}"><p:nvGrpSpPr><p:cNvPr id="${id}" name="Group ${id}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/><a:chOff x="${x}" y="${y}"/><a:chExt cx="${w}" cy="${h}"/></a:xfrm></p:grpSpPr>${ordered.map((n) => doc.markup(n, true)).join("")}</p:grpSp>`;
-  const result = doc.spliceChildren(parent, positions[0]!, nodes.length, [xml]);
+  // A group occupies the frontmost selected slot; intervening siblings stay behind it.
+  const last = positions.at(-1)!;
+  const selectedPositions = new Set(positions);
+  const replacement = parent.children
+    .slice(positions[0]!, last)
+    .filter((_, index) => !selectedPositions.has(positions[0]! + index))
+    .map((node) => doc.markup(node, true));
+  replacement.push(xml);
+  const result = doc.spliceChildren(parent, positions[0]!, last - positions[0]! + 1, replacement);
   return result;
 }
 export function applyShapeUngroup(doc: XmlPart, id: string, tolerance: number): XmlPart {
@@ -401,7 +365,7 @@ export function applyShapeUngroup(doc: XmlPart, id: string, tolerance: number): 
   );
   if (!nodes.length) unsupported("Ungroup requires explicit child geometry.");
   const outer = geometry(group);
-  bounded(group);
+  bounded(group, true);
   for (const node of affected) {
     if (outer.identityMapping) corners(doc.root, node);
     else bounded(node);

@@ -57,6 +57,10 @@ function isExif(segment: Segment): boolean {
   const p = segment.payload;
   return segment.marker === 225 && p[0] === 69 && p[1] === 120 && p[2] === 105 && p[3] === 102 && p[4] === 0 && p[5] === 0;
 }
+function isAdobe(segment: Segment): boolean {
+  const p = segment.payload;
+  return segment.marker === 238 && p[0] === 65 && p[1] === 100 && p[2] === 111 && p[3] === 98 && p[4] === 101;
+}
 export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resources): { readonly tags: readonly MetadataTag[] } {
   const resources = options instanceof Resources ? options : new Resources(options);
   const parts = segments(input, resources);
@@ -132,7 +136,10 @@ export function editJpeg(input: Uint8Array, assignments: readonly TagAssignment[
     const combined = new Uint8Array(replacement.length + comment.length);
     combined.set(replacement); combined.set(comment, replacement.length); replacement = combined;
   }
-  const removed = parts.filter(part => all ? (part.marker >= 225 && part.marker <= 239) || part.marker === 254 : (rewriteExif && isExif(part)) || (comment !== undefined && part.marker === 254));
+  // Adobe APP14 controls color interpretation and survives ExifTool's -all=.
+  const removed = parts.filter(part => all
+    ? (part.marker >= 225 && part.marker <= 239 && !isAdobe(part)) || part.marker === 254
+    : (rewriteExif && isExif(part)) || (comment !== undefined && part.marker === 254));
   const size = input.length - removed.reduce((sum, p) => sum + p.end - p.start, 0) + replacement.length;
   resources.admit("output", size); resources.admit("retained", size); resources.admit("work", size);
   const result = new Uint8Array(size);

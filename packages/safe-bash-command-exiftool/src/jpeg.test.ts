@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { editJpeg, inspectJpeg } from "./jpeg.js";
+import { Resources } from "./resources.js";
+import { adobeApp14, jpegFrameScan, jpegRemovableMetadata } from "../tests/fixtures.js";
 
 const options = { signal: new AbortController().signal };
 // Independent big-endian TIFF: inline Artist, orientation, next-directory pointer.
@@ -147,5 +149,40 @@ test("compaction preserves MakerNote and thumbnail offsets while replacing both 
     assert.ok(jpeg.length<1300,String(jpeg.length));
     assert.deepEqual(jpeg.subarray(12+100,12+116),bytes.subarray(100,116));
     assert.equal(inspectJpeg(jpeg,options).tags.find(tag=>tag.name==="DateTimeOriginal")?.value,"2020:01:02 03:04:05");
+  }
+});
+
+// ExifTool 13.59 documents Adobe APP14 as an -all= exception because its
+// color transform affects image appearance.
+test("JPEG -all= preserves Adobe APP14 and image bytes while removing metadata", () => {
+  for (const app14 of [adobeApp14, []]) {
+    const input = new Uint8Array([255,216,...app14,...jpegRemovableMetadata,...jpegFrameScan]);
+    const expected = new Uint8Array([255,216,...app14,...jpegFrameScan]);
+    const resources = new Resources({ ...options, maxOutputBytes: expected.length });
+    assert.deepEqual(editJpeg(input, [{ name: "all", operation: "set", value: "" }], resources), expected);
+    assert.equal(resources.usage.output, expected.length);
+  }
+});
+
+test("JPEG -all= rejects an output extent one byte short before result allocation", t => {
+  const input = new Uint8Array([255,216,...adobeApp14,...jpegRemovableMetadata,...jpegFrameScan]);
+  const size = 2 + adobeApp14.length + jpegFrameScan.length;
+  const allocations: number[] = [];
+  t.mock.method(globalThis, "Uint8Array", new Proxy(Uint8Array, {
+    construct(target, args) {
+      if (typeof args[0] === "number") allocations.push(args[0]);
+      return Reflect.construct(target, args);
+    },
+  }));
+  assert.throws(() => editJpeg(input, [{ name: "all", operation: "set", value: "" }],
+    { ...options, maxOutputBytes: size - 1 }), /output budget exceeded/);
+  assert.deepEqual(allocations.filter(size => size > 0), []);
+});
+
+test("JPEG -all= still removes APP14 payloads without the Adobe signature", () => {
+  for (const app14 of [[255,238,0,7,65,100,111,98,88], [255,238,0,6,65,100,111,98]]) {
+    const input = new Uint8Array([255,216,...app14,...jpegFrameScan]);
+    assert.deepEqual(editJpeg(input, [{ name: "all", operation: "set", value: "" }], options),
+      new Uint8Array([255,216,...jpegFrameScan]));
   }
 });

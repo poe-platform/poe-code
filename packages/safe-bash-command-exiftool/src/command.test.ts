@@ -8,7 +8,7 @@ import { createCommandArguments, type CommandContext } from "safe-bash-contracts
 import type { ByteSink } from "safe-bash-contracts/io";
 import { shellValueFromBytes, type ShellValue } from "safe-bash-contracts/value";
 import { createExiftoolCommand, evalSyncExiftool, type ExiftoolCommandOptions } from "./command.js";
-import { fixture } from "../tests/fixtures.js";
+import { fixture, adobeApp14, jpegFrameScan, jpegRemovableMetadata } from "../tests/fixtures.js";
 import { pngChunk } from "./png.js";
 
 test("short, grouped, XML, literal template and tabular extraction", async () => {
@@ -1184,4 +1184,20 @@ test("JPEG enum writes convert labels and skip invalid PrintConv assignments", a
   assert.equal(mixed.exitCode, 0, mixed.stderr);
   assert.equal(mixed.stderr, "Warning: Can't convert IFD0:Orientation (not in PrintConv)\n");
   assert.equal((await invoke(["-n", "-s3", "-ResolutionUnit", "image.jpg"], fs)).stdout, "3\n");
+});
+
+test("JPEG -all= CLI preserves Adobe APP14 without leaving backups", async () => {
+  for (const app14 of [adobeApp14, []]) {
+    const fs = createMemoryFuseFileSystem();
+    const input = new Uint8Array([255,216,...app14,...jpegRemovableMetadata,...jpegFrameScan]);
+    const expected = new Uint8Array([255,216,...app14,...jpegFrameScan]);
+    await writeFuseFile(fs, "/image.jpg", input);
+    const args = ["-all=", "-overwrite_original", "image.jpg"];
+    assert.deepEqual(await invoke(args, fs), { exitCode: 0, stdout: "    1 image files updated\n", stderr: "" });
+    assert.deepEqual(await readFuseFile(fs, "/image.jpg"), expected);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["image.jpg"]);
+    let written: Uint8Array | undefined;
+    assert.equal(evalSyncExiftool(undefined, args, () => input, (_path, bytes) => { written = bytes; return true; }), "    1 image files updated\n");
+    assert.deepEqual(written, expected);
+  }
 });

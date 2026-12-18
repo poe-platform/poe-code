@@ -20,7 +20,7 @@ export function integer(value: string, signed = false): bigint | undefined {
   if (negative || value[offset] === "+") offset++;
   const start = offset;
   let result = 0n;
-  const maximum = signed ? negative ? 9_223_372_036_854_775_808n : 9_223_372_036_854_775_807n : 18_446_744_073_709_551_615n;
+  const maximum = negative ? 9_223_372_036_854_775_808n : 9_223_372_036_854_775_807n;
   for (; offset < value.length; offset++) {
     const digit = value.charCodeAt(offset) - 48;
     if (digit < 0 || digit > 9) return undefined;

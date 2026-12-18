@@ -1,6 +1,9 @@
+import { yieldTurn } from "safe-bash-contracts/yield";
+
 /** Serialize JSON data without retaining a complete encoded control payload. */
 export function jsonValue(value: unknown, signal: AbortSignal): AsyncIterable<Uint8Array> {
  const ancestors=new Set<object>();
+ const validated=new WeakSet<object>();
  const normalize=(input:unknown,key:string):unknown=>{
   if(input&&(typeof input==='object'||typeof input==='function')){
    const hook=(input as {toJSON?:unknown}).toJSON;
@@ -16,10 +19,12 @@ export function jsonValue(value: unknown, signal: AbortSignal): AsyncIterable<Ui
   if(typeof input==='bigint')throw new TypeError('Do not know how to serialize a BigInt');
   if(!input||typeof input!=='object')return;
   if(ancestors.has(input))throw new TypeError('Converting circular structure to JSON');
+  if(validated.has(input))return;
   ancestors.add(input);
   try {
    if(Array.isArray(input)){for(let i=0;i<input.length;i++)validate(input[i],String(i));}
    else for(const key in input)if(Object.hasOwn(input,key))validate((input as Record<string,unknown>)[key],key);
+   validated.add(input);
   }finally{ancestors.delete(input);}
  }
  validate(value);
@@ -36,8 +41,10 @@ export function jsonValue(value: unknown, signal: AbortSignal): AsyncIterable<Ui
   }
   yield encoder.encode('"');
  }
+ let visited=0;
  async function* encode(input:unknown):AsyncIterable<Uint8Array>{
   signal.throwIfAborted();
+  if(++visited%256===0)await yieldTurn(signal);
   if(typeof input==='string'){yield* string(input);return;}
   if(!input||typeof input!=='object'){yield encoder.encode(JSON.stringify(input)??'null');return;}
   if(Array.isArray(input)){

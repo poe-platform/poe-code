@@ -1,6 +1,7 @@
 /** Validate caller control data without invoking getters or serialization hooks. */
 export function validateJsonData(value: unknown, message: string): void {
   const ancestors = new Set<object>();
+  const validated = new WeakSet<object>();
   function visit(value: unknown): void {
     const fail = (): never => {
       throw new TypeError(message);
@@ -13,6 +14,7 @@ export function validateJsonData(value: unknown, message: string): void {
     )
       return;
     if (!value || typeof value !== "object" || ancestors.has(value)) return fail();
+    if (validated.has(value)) return;
     if (
       !Array.isArray(value) &&
       Object.getPrototypeOf(value) !== Object.prototype &&
@@ -34,6 +36,7 @@ export function validateJsonData(value: unknown, message: string): void {
             if (!("value" in property)) return fail();
             visit(property.value);
           }
+      validated.add(value);
     } finally {
       ancestors.delete(value);
     }

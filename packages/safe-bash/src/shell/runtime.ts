@@ -12020,7 +12020,7 @@ export class Runtime {
       const selector = getArraySelector(part);
       const defaultMembers = part.kind === "variable" && defaultParameterOperators.includes(part.operator ?? "")
         ? selector?.kind === "members" ? await this.arrayMembers(part.name, state, partIO) : part.name === "@" ? this.positionalValues(state) : undefined : undefined;
-      const expandMembers = !(scalarNamerefTransform in part) && (!defaultMembers || defaultMembers.length > 0 && !(part.kind === "variable" && (part.operator!.endsWith("+") || selector?.kind === "members" && part.operator === ":=" && defaultMembers.length === 1 && shellValueByteLength(defaultMembers[0]!) === 0)));
+      const expandMembers = !(scalarNamerefTransform in part) && (!defaultMembers || defaultMembers.length > 0 && !(part.kind === "variable" && (part.operator!.endsWith("+") || (part.operator === ":?" || selector?.kind === "members" && part.operator === ":=") && defaultMembers.length === 1 && shellValueByteLength(defaultMembers[0]!) === 0)));
       if (part.kind === "variable" && ["-", "+", ":-", ":+"].includes(part.operator ?? "") && (part.name === "@" || /^\d+$/u.test(part.name) || /^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(part.name))) {
         let value: ShellValue | undefined = /^\d+$/u.test(part.name)
           ? Number(part.name) === 0 ? state.arg0 ?? "virtual-bash" : state.positional[(state.positionalOffset ?? 0) + Number(part.name) - 1]

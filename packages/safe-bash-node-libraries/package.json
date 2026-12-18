@@ -74,11 +74,20 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-icons": "5.7.0",
-    "esbuild": "0.28.1"
+    "esbuild": "0.28.1",
+    "pureimage": "https://registry.npmjs.org/pureimage/-/pureimage-0.5.0.tgz",
+    "@napi-rs/canvas": "https://registry.npmjs.org/@napi-rs/canvas/-/canvas-1.2.1.tgz",
+    "@poe-platform/safe-bash-command-node": "0.0.43",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/poe-platform/poe-code.git",
     "directory": "packages/safe-bash-node-libraries"
+  },
+  "overrides": {
+    "@poe-code/safe-js": {
+      "@poe-platform/safe-fs@1.0.71": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz"
+    }
   }
 }

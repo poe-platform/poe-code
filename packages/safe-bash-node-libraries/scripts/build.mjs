@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
+import { builtinModules, createRequire } from 'node:module';
 
 const directory = new URL('../dist/', import.meta.url);
 await mkdir(new URL('sources/', directory), { recursive: true });
@@ -12,9 +12,10 @@ process.env.NODE_ENV = 'production';
 const require = createRequire(import.meta.url);
 const icons = JSON.parse(await readFile(resolve(require.resolve('react-icons'), '..', 'package.json'), 'utf8'));
 const pdfWorker = 'pdfjs-dist/legacy/build/pdf.worker.mjs';
-const entries = { 'react-dom/server': fileURLToPath(new URL('../src/react-dom-server.cjs', import.meta.url)), 'pdfjs-dist': 'pdfjs-dist/legacy/build/pdf.mjs' };
+const pdfCanvas = 'pdfjs-dist/canvas';
+const entries = { [pdfCanvas]: fileURLToPath(new URL('./pdfjs-canvas.mjs', import.meta.url)), 'react-dom/server': fileURLToPath(new URL('../src/react-dom-server.cjs', import.meta.url)), 'pdfjs-dist': 'pdfjs-dist/legacy/build/pdf.mjs' };
 const jsx = ['react/jsx-runtime', 'react/jsx-dev-runtime'];
-const libraries = ['pdf-lib', 'jszip', 'docx', 'pptxgenjs', 'react', ...jsx, 'react-dom/server', 'pdfjs-dist', pdfWorker,
+const libraries = ['pdf-lib', 'jszip', 'docx', 'pptxgenjs', 'react', ...jsx, 'react-dom/server', 'pdfjs-dist', pdfWorker, pdfCanvas,
   ...Object.keys(icons.exports).filter(name => name !== './package.json').map(name => name === '.' ? 'react-icons' : `react-icons/${name.slice(2)}`)];
 const type = 'Readonly<Record<string, () => Promise<{ source: string; names: readonly string[] }>>>';
 for (const name of libraries) {
@@ -26,7 +27,7 @@ for (const name of libraries) {
     bundle: true, write: false, format: 'cjs', platform: 'browser',
     target: 'es2022', minify: true, legalComments: 'external', metafile: true,
     conditions: ['edge-light'], define: { 'process.env.NODE_ENV': '"production"', 'import.meta.url': JSON.stringify('file:///virtual/node_modules/' + entry) },
-    external: ['node:*', ...(name === pdfWorker ? [] : [pdfWorker])],
+    external: ['node:*', ...builtinModules, pdfCanvas, ...(name === pdfWorker ? [] : [pdfWorker])],
     supported: { 'dynamic-import': false },
     plugins: [{
       name: 'portable-library-links',
@@ -39,7 +40,7 @@ for (const name of libraries) {
           const source = await readFile(args.path, 'utf8');
           const probe = 'if (typeof Response.prototype.bytes !== "function") {';
           if (!source.includes(probe)) throw new Error('PDF.js Response compatibility probe changed');
-          return { contents: source.replace(probe, 'if (typeof Response !== "undefined" && typeof Response.prototype.bytes !== "function") {'), loader: 'js' };
+          return { contents: source.replaceAll('require("@napi-rs/canvas")', 'require("pdfjs-dist/canvas")').replace(probe, 'if (typeof Response !== "undefined" && typeof Response.prototype.bytes !== "function") {'), loader: 'js' };
         });
       },
     }],
@@ -52,7 +53,7 @@ for (const name of libraries) {
     : Object.keys(require(entry));
   await writeFile(new URL(`sources/${filename}.js`, directory), `export const names = ${JSON.stringify(names)};\nexport const source = ${JSON.stringify(source.text)};\n`);
   const dependencies = name === 'react' ? jsx : name.startsWith('react-icons') ? ['react', ...(name === 'react-icons/lib' ? [] : ['react-icons/lib'])]
-    : name === 'react-dom/server' ? ['react'] : name === 'pdfjs-dist' ? [pdfWorker] : [];
+    : name === 'react-dom/server' ? ['react'] : name === 'pdfjs-dist' ? [pdfWorker, pdfCanvas] : [];
   const imports = dependencies.map((dependency, index) => `import dependency${index} from './${dependency.split('/').join('-')}.js';`).join('\n');
   await writeFile(new URL(filename + '.js', directory), `${imports}\nexport default {${dependencies.map((_, index) => `...dependency${index},`).join('')} ${JSON.stringify(name)}: () => import('./sources/${filename}.js')};\n`);
   await writeFile(new URL(filename + '.d.ts', directory), `declare const library: ${type};\nexport default library;\n`);

@@ -15,7 +15,7 @@ flowchart LR
 | Host selection      | Script import                      | Use                         |
 | ------------------- | ---------------------------------- | --------------------------- |
 | `pdfLib`            | `pdf-lib`                          | Create and edit PDFs        |
-| `pdfjs`             | `pdfjs-dist`                       | Read pages and extract text |
+| `pdfjs`             | `pdfjs-dist`                       | Read, extract text, and render pages |
 | `docx`              | `docx`                             | Generate Word documents     |
 | `pptxgenjs`         | `pptxgenjs`                        | Create presentations        |
 | `jszip`             | `jszip`                            | Read and write ZIP files    |
@@ -63,8 +63,36 @@ for (const [path, bytes] of Object.entries(assets)) {
 
 In the virtual script, pass `standardFontDataUrl: "/pdfjs/standard_fonts/"`, `cMapUrl: "/pdfjs/cmaps/"`, and `cMapPacked: true` to `getDocument`. The asset export contains only font and CMap bytes and stays out of ordinary library imports. PDF.js reads these files through the same virtual filesystem and file limits as other script input.
 
+Render a page to a PNG in the virtual filesystem using the selected `pdfjs` bundle:
+
+```js
+import { getDocument } from "pdfjs-dist";
+import { encodePNGToStream } from "pdfjs-dist/canvas";
+import fs from "node:fs";
+
+const task = getDocument({
+  url: "/report.pdf",
+  standardFontDataUrl: "/pdfjs/standard_fonts/",
+  useWasm: false,
+});
+try {
+  const document = await task.promise;
+  const page = await document.getPage(1);
+  const viewport = page.getViewport({ scale: 1 });
+  const { canvas, context } = document.canvasFactory.create(
+    Math.ceil(viewport.width), Math.ceil(viewport.height),
+  );
+  await page.render({ canvasContext: context, viewport }).promise;
+  await encodePNGToStream(canvas, fs.createWriteStream("/page.png"));
+} finally {
+  await task.destroy();
+}
+```
+
+The JavaScript canvas renders text outlines, paths, and decoded images without a native addon. It uses PureImage's rasterizer; dashed strokes are rejected, and browser canvas filters are unavailable. Supply the fonts and CMaps needed by the document as shown above. Guest WebAssembly remains unavailable; use `useWasm: false` for this rendering path.
+
 ## Behavior and limits
 
-Scripts do not install packages or load host modules. Unselected names fail with `MODULE_NOT_FOUND`, and every invocation gets fresh library instances. The Node command’s memory, source, file, output, operation, and time limits still apply. React server rendering supports `renderToPipeableStream` for Node writable streams and `renderToReadableStream` for Web Streams. PDF.js canvas/guest-Wasm rendering, browser React DOM rendering, and native Sharp are unsupported. Select the optional PDF.js assets above when fonts or CMaps are needed. React uses production builds; compile JSX for production.
+Scripts do not install packages or load host modules. Unselected names fail with `MODULE_NOT_FOUND`, and every invocation gets fresh library instances. The Node command’s memory, source, file, output, operation, and time limits still apply. React server rendering supports `renderToPipeableStream` for Node writable streams and `renderToReadableStream` for Web Streams. browser React DOM rendering, and native Sharp are unsupported. Select the optional PDF.js assets above when fonts or CMaps are needed. React uses production builds; compile JSX for production.
 
 See [the Node command](../safe-bash-command-node/README.md) for runtime setup.

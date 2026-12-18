@@ -1,5 +1,5 @@
 import { writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
-import { createFs } from "../../../tests/helpers/config-filesystem.js";
+import { createFs, readTree } from "../../../tests/helpers/config-filesystem.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isUserError } from "@poe-code/user-error";
 import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
@@ -219,7 +219,7 @@ describe("loadTrace", () => {
     expect(view.context.source).toBe("estimated");
   });
 
-  it("caches token breakdowns per file and reuses them while the file is unchanged", async () => {
+  it("reuses unchanged token breakdowns but recomputes those from before request blob filtering", async () => {
     const volumeFs = await createFs({ "/traces/one.jsonl": "contents" });
     mocks.traceReaders.push(
       createReader({
@@ -243,6 +243,18 @@ describe("loadTrace", () => {
 
     expect(first.breakdown).toEqual(second.breakdown);
     expect(mocks.countTokens.mock.calls.length).toBe(callsAfterFirst);
+
+    const entries = Object.entries(await readTree(volumeFs, "/cache"));
+    expect(entries).toHaveLength(1);
+    const [cachePath, contents] = entries[0]!;
+    const oldEntry = JSON.parse(contents);
+    oldEntry.version = 2;
+    oldEntry.breakdown.measuredTokens = 999;
+    await writeFuseFile(volumeFs, cachePath, new TextEncoder().encode(JSON.stringify(oldEntry)));
+
+    const refreshed = await loadTrace(reference, options);
+    expect(refreshed.breakdown).toEqual(first.breakdown);
+    expect(mocks.countTokens.mock.calls.length).toBeGreaterThan(callsAfterFirst);
   });
 
   it("recomputes the breakdown when the trace file changes", async () => {

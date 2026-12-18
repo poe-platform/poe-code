@@ -26,6 +26,8 @@ const records = await collectHumanPrompts({
 ## Sources
 
 - `claude`: reads Claude Code JSONL sessions from `~/.claude/projects/<encoded-cwd>/*.jsonl`.
+  Saved API request blobs are excluded from turns, human prompts, and fallback titles so archived
+  request context does not duplicate conversation activity.
   Top-level discovery does not recurse into per-session subdirectories. When reading a Claude
   trace, matching Task/Agent subagent transcripts from
   `~/.claude/projects/<encoded-cwd>/<session-id>/subagents/agent-<agent-id>.jsonl` are exposed as

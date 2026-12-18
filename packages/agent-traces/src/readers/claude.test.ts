@@ -5,6 +5,59 @@ import { collectHumanPrompts } from "../collect.js";
 import { claudeTraceReader } from "./claude.js";
 
 describe("claudeTraceReader", () => {
+  it("ignores API request blobs when reading turns, prompts, and discovery titles", async () => {
+    const prompt = { role: "user", content: "Please inspect the parser." };
+    const call = {
+      role: "assistant",
+      content: [
+        { type: "tool_use", id: "read-one", name: "Read", input: { file_path: "/repo/parser.ts" } }
+      ]
+    };
+    const result = {
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: "read-one", content: "parser source" }]
+    };
+    const content = [
+      {
+        type: "api-request-blob",
+        sessionId: "one",
+        hash: "old-prompt",
+        message: { role: "user", content: "Earlier request context" }
+      },
+      { type: "user", sessionId: "one", cwd: "/repo", message: prompt },
+      { type: "assistant", message: call },
+      { type: "user", message: result },
+      ...[prompt, call, result].map((message, index) => ({
+        type: "api-request-blob",
+        sessionId: "one",
+        hash: String(index),
+        message
+      }))
+    ]
+      .map((record) => JSON.stringify(record))
+      .join("\n");
+    const filePath = "/home/me/.claude/projects/-repo/one.jsonl";
+    const fs = await createFs({ [filePath]: content });
+    const options = { cwd: "/repo", homeDir: "/home/me", fs };
+
+    const [reference] = await claudeTraceReader.discover(options);
+    const trace = await claudeTraceReader.read(reference!, { fs });
+    expect(trace.turns).toEqual([
+      { role: "human", text: prompt.content, sourceKind: "user" },
+      {
+        role: "tool",
+        text: JSON.stringify(call.content[0]!.input),
+        sourceKind: "tool_use",
+        toolName: "Read"
+      },
+      { role: "tool", text: "parser source", sourceKind: "tool_result", toolName: "Read" }
+    ]);
+    expect(reference?.title).toBe(prompt.content);
+    expect(claudeTraceReader.readHeadMetadata!(content, filePath).title).toBe(prompt.content);
+    const prompts = await collectHumanPrompts({ ...options, sources: ["claude"] });
+    expect(prompts.map((record) => record.text)).toEqual([prompt.content]);
+  });
+
   it("discovers workspace JSONL sessions and extracts human text turns", async () => {
     const fs = await createFs({
       "/home/me/.claude/projects/-repo/trace-one.jsonl": [

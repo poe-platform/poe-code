@@ -377,6 +377,10 @@ function turnsFromRecord(
   record: Record<string, unknown>,
   state: ClaudeReadState
 ): NormalizedTraceTurn[] {
+  // Request blobs archive API context; their messages are not new conversation turns.
+  if (record.type === "api-request-blob") {
+    return [];
+  }
   const message = asRecord(record.message);
   if (!message) {
     return [];

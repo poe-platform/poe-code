@@ -11,7 +11,7 @@ import { resolveCacheDir } from "@poe-code/cached-resource";
 
 import type { ContextBreakdown } from "./types.js";
 
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 
 export interface TraceFileIdentity {
   mtimeMs: number;

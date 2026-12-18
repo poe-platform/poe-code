@@ -54,15 +54,17 @@ export async function evaluateFilePredicate(context: FilePredicateContext, opera
     const a = await resolve(left);
     try {
       context.signal.throwIfAborted();
+      if (a === undefined) return false;
       const b = await resolve(right);
       try {
         context.signal.throwIfAborted();
-        return a !== undefined && b !== undefined && a.ino === b.ino;
+        return b !== undefined && a.ino === b.ino;
       } finally { await b?.forget(); }
     } finally { await a?.forget(); }
   }
   const first = await filePredicateMetadata(context, left);
   if (right !== undefined) {
+    if (first === undefined && (operator === "-nt" || operator === "-ef")) return false;
     const second = await filePredicateMetadata(context, right);
     if (operator === "-nt") return first !== undefined && (!second || first.mtimeNs! > second.mtimeNs!);
     if (operator === "-ot") return second !== undefined && (!first || first.mtimeNs! < second.mtimeNs!);

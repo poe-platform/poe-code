@@ -428,8 +428,9 @@ export function* formatFfprobeResultChunks(probe: SyncProbeRows, opts: FfprobeFo
 }
 
 /** Consume one-shot caller-backed records with backpressure and iterator cleanup. */
-export async function* formatFfprobeSourceChunks(probe: ProbeSourceRows, opts: FfprobeFormatOptions, audioInput?: AudioProbeInput, signal?: AbortSignal, validation = new StringValidation(opts.printFormat)): AsyncGenerator<string> {
+export async function* formatFfprobeSourceChunks(probe: ProbeSourceRows, opts: FfprobeFormatOptions, audioInput?: AudioProbeInput, signal?: AbortSignal, validation = new StringValidation(opts.printFormat), budget?: MediaBudgetTracker): AsyncGenerator<string> {
   signal?.throwIfAborted();
+  budget?.checkCpu();
   probe = mp3ReplayGain(probe, audioInput);
   const audio = formatQualifiedAudio(probe, opts, audioInput);
   if (audio !== undefined) { yield audio; return; }
@@ -442,6 +443,7 @@ export async function* formatFfprobeSourceChunks(probe: ProbeSourceRows, opts: F
     const entries = Object.entries(tags);
     for (const key of Object.keys(tags)) delete tags[key];
     for (const [key, value] of entries) {
+      budget?.checkCpu();
       const text = () => textChunks(isProbeText(value) ? value : { kind: "text", *chunks() { yield value; } }, signal);
       const name = () => textChunks({ kind: "text", *chunks() { yield key; } }, signal);
       if (!await validation.accepts(name, text)) continue;
@@ -452,6 +454,7 @@ export async function* formatFfprobeSourceChunks(probe: ProbeSourceRows, opts: F
   };
   for (const step of formatProbeSteps(probe, opts)) {
     signal?.throwIfAborted();
+    budget?.checkCpu();
     if (typeof step === "string") { yield step; continue; }
     if ("tags" in step) { await validateTags(step.tags); continue; }
     if ("text" in step) { yield* formatProbeText(step, signal); continue; }
@@ -460,10 +463,13 @@ export async function* formatFfprobeSourceChunks(probe: ProbeSourceRows, opts: F
     try {
       for (;;) {
         signal?.throwIfAborted();
+        budget?.checkCpu();
         const next = await iterator.next();
         signal?.throwIfAborted();
+        budget?.checkCpu();
         if (next.done) { ended = true; break; }
         for (const part of step.render(next.value, index++)) {
+          budget?.checkCpu();
           if (typeof part === "string") yield part;
           else if ("tags" in part) await validateTags(part.tags);
           else yield* formatProbeText(part, signal);
@@ -1320,6 +1326,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
     async execute(context: CommandContext) {
       { const gc = (globalThis as { gc?: () => void }).gc; if (typeof gc === "function") { gc(); gc(); } }
       const budget = new MediaBudgetTracker(limits);
+      const checkOutput = (total: number) => { budget.checkCpu(); budget.checkOutputBytes(total); };
       const readInput = createInputReader(context, budget);
       const argsObj = getCommandArguments(context);
       const args = argsObj.args;
@@ -1374,16 +1381,16 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
 
         parsed = parseProbeArguments(args);
         if (parsed.showSections) {
-          await writeProbeOutput(context, formatProbeSections(), total => budget.checkOutputBytes(total), async () => { publishing = true; }, parsed.outputTarget);
+          await writeProbeOutput(context, formatProbeSections(), checkOutput, async () => { publishing = true; }, parsed.outputTarget);
           options.onMetrics?.(budget.getStats());
           return { exitCode: 0 };
         }
         const { printFormat, showFormat, showStreams, showPackets: requestedPackets, showData, showDataHash, showFrames: requestedFrames, showChapters, showPrograms,
           selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe } = parsed;
-        const validation = new StringValidation(printFormat);
+        const validation = new StringValidation(printFormat, budget);
         if (!inputTarget) {
-          await writeProbeOutput(context, formatFfprobeSourceChunks({ streams: [], chapters: [] }, parsed, undefined, context.signal, validation),
-            total => budget.checkOutputBytes(total), async () => { publishing = true; }, parsed.outputTarget);
+          await writeProbeOutput(context, formatFfprobeSourceChunks({ streams: [], chapters: [] }, parsed, undefined, context.signal, validation, budget),
+            checkOutput, async () => { publishing = true; }, parsed.outputTarget);
           options.onMetrics?.(budget.getStats());
           return { exitCode: 0 };
         }
@@ -1536,12 +1543,12 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         }
 
         const formatted = "oggRows" in probeResult
-          ? formatTaggedRows(probeResult.oggRows(args), args, validation)
+          ? formatTaggedRows(probeResult.oggRows(args), args, validation, budget)
           : storedTags && audioInput && "audio" in audioInput
-          ? formatTaggedAudio(audioInput.audio, audioInput.size, audioInput.args, storedTags, validation)
-          : formatFfprobeSourceChunks(probeResult, parsed, audioInput, context.signal, validation);
+          ? formatTaggedAudio(audioInput.audio, audioInput.size, audioInput.args, storedTags, validation, budget)
+          : formatFfprobeSourceChunks(probeResult, parsed, audioInput, context.signal, validation, budget);
 
-        await writeProbeOutput(context, formatted, total => budget.checkOutputBytes(total), async () => {
+        await writeProbeOutput(context, formatted, checkOutput, async () => {
           await closeInputs();
           publishing = true;
         }, parsed.outputTarget);
@@ -1560,7 +1567,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
                 : { code: -1094995529, string: "Invalid data found when processing input" }
             }, { ...parsed, showFormat: false, showStreams: false, showPackets: false, showFrames: false,
               showChapters: false, showPrograms: false, showEntries: undefined }, undefined, context.signal),
-            total => budget.checkOutputBytes(total), undefined, parsed.outputTarget);
+            checkOutput, undefined, parsed.outputTarget);
           } catch (outputError) {
             rethrowRuntimeError(context, outputError);
             failure = outputError;

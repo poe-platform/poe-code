@@ -35,6 +35,7 @@ export async function writeProbeOutput(context: CommandContext, parts: Iterable<
     context.signal.throwIfAborted();
     await beforePublish?.();
     context.signal.throwIfAborted();
+    check(size);
     if (outputTarget !== undefined)
       output = await openFileOutput(context, resolvePath(context.cwd, outputTarget), { flag: "w" });
     const sink = output?.sink ?? context.stdout;

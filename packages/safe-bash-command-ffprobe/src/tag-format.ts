@@ -1,3 +1,4 @@
+import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { StringValidation, probeJsonString } from "./string-validation.js";
 import { parseWriterBoolean } from "./writer-boolean.js";
 import { escapeIni } from "./probe-text.js";
@@ -53,23 +54,25 @@ async function needsQuotes(input: AsyncIterable<string>, separator: string) {
 export type TaggedAudioRow = ReturnType<typeof audioProbeRows>[number] & { tags?: StoredAudioTags | undefined };
 
 /** Replay scalar rows and tag spans without collecting tag maps or formatted output. */
-export async function* formatTaggedAudio(audio: Omit<AudioAst, "data" | "nodes" | "pictures"> & { nodes?: AudioAst["nodes"] }, size: number, args: readonly string[], tags: StoredAudioTags, validation?: StringValidation): AsyncGenerator<string> {
+export async function* formatTaggedAudio(audio: Omit<AudioAst, "data" | "nodes" | "pictures"> & { nodes?: AudioAst["nodes"] }, size: number, args: readonly string[], tags: StoredAudioTags, validation?: StringValidation, budget?: MediaBudgetTracker): AsyncGenerator<string> {
   const parsed = parseArguments(args), rows = audioProbeRows({ ...audio, nodes: audio.nodes ?? [] }, size, parsed, tags.count > 0);
-  yield* formatTaggedRows((async function* () { for (const row of rows) yield { ...row, tags }; })(), args, validation);
+  yield* formatTaggedRows((async function* () { for (const row of rows) yield { ...row, tags }; })(), args, validation, budget);
 }
 
 /** Rows may acquire per-stream indexes; iteration never collects the stream list. */
-export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, args: readonly string[], validation?: StringValidation): AsyncGenerator<string> {
+export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, args: readonly string[], validation?: StringValidation, budget?: MediaBudgetTracker): AsyncGenerator<string> {
   const { sections, format, writer, settings, streamEntries } = parseArguments(args);
-  const strings = validation ?? new StringValidation(writer);
+  const strings = validation ?? new StringValidation(writer, budget);
   let tags: StoredAudioTags | undefined;
   async function* tagFields(section: string) {
     const selected = sections.get(section + "_tags");
     for await (const entry of tags?.entries() ?? []) {
+      budget?.checkCpu();
       let included = selected === undefined;
       for (const wanted of selected ?? []) {
         let at = 0, matches = true;
         for await (const part of parts(entry.key)) {
+          budget?.checkCpu();
           if (wanted.slice(at, at + part.length).toLowerCase() !== part.toLowerCase()) { matches = false; break; }
           at += part.length;
         }
@@ -102,6 +105,7 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
       yield '\n    "streams": ['; first = false;
     }
     for await (const entry of rows) {
+      budget?.checkCpu();
       const { section, row } = entry; tags = entry.tags;
       if (section === "stream") {
         yield (firstStream ? "\n" : ",\n") + "        "; firstStream = false;
@@ -122,6 +126,7 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
   }
   let streamIndex = 0;
   for await (const entry of rows) {
+    budget?.checkCpu();
     const { section, row } = entry; tags = entry.tags;
     async function* fields(): AsyncGenerator<{ key: Text; value: Value; tag?: boolean }> {
       for (const [key, value] of Object.entries(row)) {

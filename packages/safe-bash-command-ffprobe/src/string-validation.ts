@@ -1,3 +1,4 @@
+import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { parseWriterOptions } from "./writer-options.js";
 
 /** Keep malformed bytes as unpaired low surrogates until the writer chooses a policy. */
@@ -76,7 +77,7 @@ export class StringValidation {
   readonly requested: boolean;
   readonly replacement: string;
   failed = false;
-  constructor(writer: string) {
+  constructor(writer: string, private readonly budget?: MediaBudgetTracker) {
     const { settings } = parseWriterOptions(writer);
     for (const [key, value] of settings) stringValidationOption(key, value);
     this.requested = settings.has("string_validation") || settings.has("string_validation_replacement");
@@ -108,7 +109,9 @@ export class StringValidation {
     let ended = false, failed = false;
     try {
       for (;;) {
+        this.budget?.checkCpu();
         const next = await iterator.next();
+        this.budget?.checkCpu();
         if (next.done) { ended = true; break; }
         yield this.replace(next.value);
       }

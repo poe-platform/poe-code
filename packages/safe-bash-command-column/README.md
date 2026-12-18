@@ -32,7 +32,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Table mode measures displayed width, preserving UTF-8 format characters such as emoji joiners without counting them as columns. Invalid UTF-8 appears as `\xHH` escapes. Input, output, and formatting-work limits are configurable through the exported command options.
+Table mode measures displayed width, preserving UTF-8 format characters such as emoji joiners without counting them as columns. Invalid UTF-8 appears as `\xHH` escapes. Use `-t -s ''` or `-t --separator=` to keep each complete record as one field. Input, output, and formatting-work limits are configurable through the exported command options.
 
 Use `-c` / `--output-width` to set the layout width and `-L` / `--keep-empty-lines` to retain blank input rows. The deprecated aliases `--columns` and `--table-empty-lines` are also supported. `-V` / `--version` identifies the Safe Bash implementation without reading input.
 

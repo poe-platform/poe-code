@@ -20,3 +20,22 @@ for (const first of ["a", "ä"]) {
     }
   }
 }
+
+test("empty separators scan once and retain one field", async () => {
+  const text = "a b:".repeat(1024);
+  const context = { signal: new AbortController().signal, args: [] } as unknown as CommandContext;
+  const budget = new ColumnBudget(context, settings({ limits: { maxSteps: text.length, maxFields: 1, maxCells: 1 } }));
+  assert.deepEqual(await fields(text, new Set(), budget, 1), [text]);
+  const bounded = new ColumnBudget(context, settings({ limits: { maxSteps: text.length - 1 } }));
+  await assert.rejects(fields(text, new Set(), bounded, 1), { message: "EFBIG: column work limit exceeded" });
+});
+
+test("empty-separator scans yield to host cancellation", async () => {
+  const controller = new AbortController();
+  const reason = new Error("stop empty-separator scan");
+  const budget = new ColumnBudget({ signal: controller.signal, args: [] } as unknown as CommandContext, settings({}));
+  const abort = setImmediate(() => controller.abort(reason));
+  try {
+    await assert.rejects(fields("a".repeat(8192), new Set(), budget, 1), error => error === reason);
+  } finally { clearImmediate(abort); }
+});

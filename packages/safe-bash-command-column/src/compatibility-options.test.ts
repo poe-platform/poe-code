@@ -106,3 +106,35 @@ test("column still rejects missing individual columns", async () => {
     });
   }
 });
+
+// util-linux 2.39.3 treats an empty delimiter set as one field per record.
+for (const args of [["-s", ""], ["--separator="], ["--input-separator="], ["-s", "", "-l", "1"]]) {
+  test(`column accepts an empty input separator: ${JSON.stringify(args)}`, async () => {
+    assert.deepEqual(await run(["-t", ...args], "a b\n", { limits: { maxFields: 1, maxCells: 1, maxSteps: 100 } }), {
+      exitCode: 0, stdout: "a b\n", stderr: "",
+    });
+  });
+}
+
+test("column explicit separators preserve spaces and adjacent empty fields", async () => {
+  assert.deepEqual(await run(["-t", "-s", ""], "  a b  \n"), {
+    exitCode: 0, stdout: "  a b  \n", stderr: "",
+  });
+  assert.deepEqual(await run(["-t", "-s", ":", "-o", "|"], "a::b\n"), {
+    exitCode: 0, stdout: "a||b\n", stderr: "",
+  });
+});
+
+test("column empty separators preserve input, retention, cell, output and work limits", async () => {
+  for (const [input, limits, diagnostic] of [
+    ["a b\n", { maxRecordBytes: 2 }, "record"],
+    ["a b\nc d\n", { maxCells: 1 }, "cells limit"],
+    ["a b\n", { maxRetainedBytes: 1 }, "retention limit"],
+    ["a b\n", { maxOutputBytes: 2 }, "output"],
+    ["a".repeat(4096) + "\n", { maxSteps: 100 }, "work limit"],
+  ] as const) {
+    const result = await run(["-t", "--separator="], input, { limits });
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes(diagnostic), result.stderr);
+  }
+});

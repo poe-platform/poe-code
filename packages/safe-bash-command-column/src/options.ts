@@ -104,7 +104,6 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
   const files: string[] = [];
   const setValue = (option: string, value: string): void => {
     if (option === "s") {
-      if (!value) usage("input separator must not be empty");
       separator = new Set(value);
     } else if (option === "o") { outputSeparator = value; outputSet = true; }
     else if (option === "N") {

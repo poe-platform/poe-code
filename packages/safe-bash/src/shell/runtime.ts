@@ -12585,6 +12585,12 @@ export class Runtime {
       let wildcardPrefix = false;
       for (let index = 0; index < segments.length; index++) {
         const segment = segments[index]!;
+        if (segment === "**" && segments[index + 1] === "**") {
+          // Adjacent globstars share one walk, but still form a wildcard prefix:
+          // literal/**/** includes "literal", whereas literal/** includes "literal/".
+          wildcardPrefix = true;
+          continue;
+        }
         const terminal = index === segments.length - 1;
         const next = new Map<string, Candidate>();
         const add = (candidate: Candidate): void => {

@@ -307,12 +307,25 @@ test("globstar includes zero, one and multiple directories only when enabled", a
   } finally { await shell.dispose(); }
 });
 
-test("adjacent globstars deduplicate and trailing separators select directories", async () => {
-  const { shell } = await fixture();
+for (const maxGlobstarEntries of [Infinity, 6]) test(`adjacent globstars share directory scans with entry limit ${maxGlobstarEntries}`, async () => {
+  const { shell, fs } = await fixture();
+  const counts = { opendir: 0, readdir: 0, releasedir: 0 };
+  const { opendir, readdir, releasedir } = fs;
+  fs.opendir = async (...args) => { counts.opendir++; return opendir(...args); };
+  fs.readdir = async (...args) => { counts.readdir++; return readdir(...args); };
+  fs.releasedir = async (...args) => { counts.releasedir++; return releasedir(...args); };
   try {
-    assert.equal((await shell.exec("shopt -s globstar; args **/**/two.txt")).stdout, '["a/b/two.txt"]');
+    for (const pattern of ["**/two.txt", "**/**/two.txt", "**/**/**/two.txt"]) {
+      counts.opendir = counts.readdir = counts.releasedir = 0;
+      const result = await shell.exec(`shopt -s globstar; args ${pattern}`, { limits: { maxGlobstarEntries } });
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stderr, "");
+      assert.equal(result.stdout, '["a/b/two.txt"]');
+      assert.deepEqual(counts, { opendir: 3, readdir: 3, releasedir: 3 });
+    }
     assert.equal((await shell.exec("shopt -s globstar; args **/")).stdout, '["a/","a/b/"]');
     assert.equal((await shell.exec("shopt -s globstar; args a/**")).stdout, '["a/","a/b","a/b/two.txt","a/one.txt"]');
+    await assert.rejects(shell.exec("shopt -s globstar; args **/**/two.txt", { limits: { maxGlobstarEntries: 5 } }), error => error instanceof FsError && error.code === "EFBIG");
   } finally { await shell.dispose(); }
 });
 
@@ -411,6 +424,10 @@ const oracleCases: readonly [string, string[]][] = [
   ["./**/**/three.txt", ["./a/b/deep/three.txt"]],
   ["./**/**/two.txt", ["./a/b/two.txt", "./a/link/two.txt"]],
   ["**/link/**/*.txt", ["a/link/deep/three.txt", "a/link/two.txt"]],
+  ["**/**", ["a", "a/b", "a/b/deep", "a/b/deep/three.txt", "a/b/two.txt", "a/link", "a/one.txt", "alias", "dangling", "empty", "root.txt"]],
+  ["**/**/", ["a/", "a/b/", "a/b/deep/", "a/link/", "alias/", "empty/"]],
+  ["a/**/**", ["a", "a/b", "a/b/deep", "a/b/deep/three.txt", "a/b/two.txt", "a/link", "a/one.txt"]],
+  ["a/**/**/", ["a/", "a/b/", "a/b/deep/", "a/link/"]],
   ["empty/**", ["empty/"]],
   ["empty/**/**", ["empty"]],
   ["empty/**/", ["empty/"]],

@@ -32,7 +32,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`-b` and `--apparent-size` sum provider `size` metadata for files, links, and directories, including each directory’s own size. Providers reporting zero directory bytes retain content-only totals. Character devices contribute zero apparent bytes; inode and allocation reports still count their metadata. Allocation reports require provider `allocatedBytes` metadata. Unknown allocation produces a diagnostic and suppresses incomplete totals. `-L` follows symlinks. Known filesystem identities deduplicate repeated entries, including mount aliases; `-l` counts each traversal.
+`-b` and `--apparent-size` sum provider `size` metadata for files, links, and directories, including each directory’s own size. Providers reporting zero directory bytes retain content-only totals. Character devices contribute zero apparent bytes; inode and allocation reports still count their metadata. Character devices, FIFOs, and sockets contribute zero apparent bytes and one inode under `--inodes`, without opening or reading their contents. Allocation reports require provider `allocatedBytes` metadata, including for FIFOs and sockets. Unknown allocation produces a diagnostic and suppresses incomplete totals. `-L` follows symlinks. Known filesystem identities deduplicate repeated entries, including mount aliases; `-l` counts each traversal.
 
 Byte totals, block sizes, and thresholds remain exact beyond JavaScript's safe integer range. Block sizes accept up to 18446744073709551615 bytes, including `E`, `EB`, and `EiB` units. `--threshold` filters every output row, including the `--total` row, using the unrounded byte or inode count.
 

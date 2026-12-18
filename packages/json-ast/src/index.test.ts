@@ -1,4 +1,4 @@
-import {expect, it} from "vitest";
+import {expect, it, vi} from "vitest";
 import {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-platform/safe-fs/core";
 import {PagedStorage} from "@poe-platform/safe-fs/storage";
 import {BackedJson, parseBackedJson} from "./index.js";
@@ -42,4 +42,24 @@ it("converts long numeric fragments with a caller-selected rounding policy", asy
   expect(await readJsonNumber(["9007199254", "740993"], cooperate, false)).toBe(9007199254740992);
   await expect(readJsonNumber(["9007199254740993"], cooperate)).rejects.toBeInstanceOf(JsonNumberError);
   expect(await readJsonNumber(["1.", "0".repeat(10000), "1"], cooperate, false)).toBe(1);
+});
+
+it("reuses a bounded header window for completed trees without exposing mutable cached records", async () => {
+  const fs = createMemoryFuseFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal});
+  const tree = new BackedJson(storage, async () => {});
+  try {
+    await tree.value(Array(130).fill(null));
+    const read = vi.spyOn(storage, "read"), retain = vi.spyOn(storage, "retainMemory");
+    const first = await tree.describe(tree.rootPosition), expected = {...first};
+    first.children = 999;
+    expect(await tree.describe(tree.rootPosition)).toEqual(expected);
+    expect(read).toHaveBeenCalledTimes(1);
+    for await (const child of tree.children(tree.rootPosition)) await tree.describe(child);
+    read.mockClear();
+    expect(await tree.describe(tree.rootPosition)).toEqual(expected);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(retain).toHaveBeenCalledTimes(1);
+    expect(retain).toHaveBeenCalledWith(8192);
+  } finally {await storage.close();}
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

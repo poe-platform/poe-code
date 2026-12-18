@@ -15,14 +15,30 @@ export class BackedJson {
   private current = 0;
   private complete = false;
   private scalar = false;
+  private readonly headers = new Map<number, Header>();
+  private headersAdmitted = false;
   constructor(private readonly storage: PagedStorage, private readonly cooperate: (units?: number) => Promise<void>) {}
 
   get rootPosition(): number {return this.root;}
 
   async describe(position: number): Promise<Header> {
+    if (this.complete) {
+      await this.cooperate();
+      const cached = this.headers.get(position);
+      if (cached) {
+        this.headers.delete(position); this.headers.set(position, cached);
+        return {...cached};
+      }
+    }
     const bytes = await this.storage.read(position, headerBytes);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-    return {kind: kinds[view.getFloat64(0, true)]!, end: view.getFloat64(8, true), parent: view.getFloat64(16, true), children: view.getFloat64(24, true)};
+    const header = {kind: kinds[view.getFloat64(0, true)]!, end: view.getFloat64(8, true), parent: view.getFloat64(16, true), children: view.getFloat64(24, true)};
+    if (this.complete) {
+      if (!this.headersAdmitted) {this.storage.retainMemory(8192); this.headersAdmitted = true;}
+      if (this.headers.size === 64) this.headers.delete(this.headers.keys().next().value!);
+      this.headers.set(position, {...header});
+    }
+    return header;
   }
   private async put(position: number, header: Header): Promise<void> {
     const bytes = new Uint8Array(headerBytes);

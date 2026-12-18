@@ -3,9 +3,32 @@ import { before, test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { readFuseFile, writeFuseFile, statFusePath, symlinkFusePath, mkdirFusePath } from '@poe-code/safe-fs/runtime-core';
 import { toByteSource } from 'safe-bash-contracts';
-import { createMagickCommand, createIdentifyCommand, preloadImageMagickWasm } from './index.js';
+import { createMagickCommand, createIdentifyCommand, createImagemagickCommands, preloadImageMagickWasm } from './index.js';
 
 before(() => preloadImageMagickWasm(new URL('../dist/runtime/', import.meta.url)));
+
+test('command aliases dispatch their upstream CLI and preserve comparison status', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const stderr: Uint8Array[] = [];
+  const context = { fs, cwd: '/', env: {}, stdin: toByteSource(''),
+    stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } },
+    signal: AbortSignal.timeout(10000) };
+  const commands = new Map(createImagemagickCommands().map(command => [command.name, command]));
+  try {
+    for (const [name, args, expected] of [
+      ['convert', ['-size', '2x2', 'xc:red', '/red.png'], 0],
+      ['mogrify', ['-resize', '1x1', '/red.png'], 0],
+      ['montage', ['/red.png', '/red.png', '-geometry', '+0+0', '/tiles.png'], 0],
+      ['composite', ['/red.png', '/tiles.png', '/composite.png'], 0],
+      ['compare', ['/tiles.png', '/composite.png', 'null:'], 0],
+      ['convert', ['-size', '1x1', 'xc:blue', '/blue.png'], 0],
+      ['compare', ['/red.png', '/blue.png', 'null:'], 1],
+    ] as const) {
+      const result = await commands.get(name)!.execute({ ...context, command: name, args });
+      assert.equal(result.exitCode, expected, name + ': ' + Buffer.concat(stderr).toString());
+    }
+  } finally { await fs.destroy(); }
+});
 
 test('native ImageMagick creates, transforms and inspects virtual images', async () => {
   const fs = createMemoryFuseFileSystem();

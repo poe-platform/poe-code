@@ -80,10 +80,11 @@ function timeoutSeconds(value: string): number {
     exponent = Number(value.slice(start, index)) * (exponentNegative ? -1 : 1);
   }
   if (index !== value.length) invalid();
+  if (mantissa === 0) return 0;
   const parsed = hexadecimal
     ? (negative ? -1 : 1) * mantissa * 2 ** (exponent - fractionDigits * 4)
     : Number(value);
-  if (!Number.isFinite(parsed) || parsed < 0 || parsed > Number.MAX_SAFE_INTEGER) invalid();
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > Number.MAX_SAFE_INTEGER) invalid();
   return parsed;
 }
 

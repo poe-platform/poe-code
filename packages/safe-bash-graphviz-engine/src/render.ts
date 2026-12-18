@@ -63,16 +63,17 @@ function admit(graph: DotGraph, limits: GraphvizLimits): number {
             ? new TextEncoder().encode(s.attributes[name]).length
             : scope.labels[name]), 0);
         const endpoints = s.endpoints.map((end) =>
-          "kind" in end ? subgraph(end) : new Set([end.id])
+          Array.isArray(end) ? end.map(node => node.id) : "kind" in end ? subgraph(end) : [end.id]
         );
         for (const ids of endpoints) {
-          labelBytes += previous * ids.size * bytes;
+          const size = Array.isArray(ids) ? ids.length : ids.size;
+          labelBytes += previous * size * bytes;
           if (!Number.isSafeInteger(labelBytes) || labelBytes > limits.maxOutputBytes)
             throw new UsageError("endpoint label byte limit exceeded");
           if (labelBytes > limits.maxLayoutCost)
             throw new UsageError("graph layout cost limit exceeded");
-          edges += previous * ids.size;
-          previous = ids.size;
+          edges += previous * size;
+          previous = size;
           for (const id of ids) {
             nodes.add(id);
             local.add(id);

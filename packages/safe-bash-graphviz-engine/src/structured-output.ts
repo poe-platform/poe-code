@@ -228,6 +228,10 @@ function scopes(
       else {
         const ends = (statement.kind === "subgraph" ? [statement] : statement.endpoints)
           .map((endpoint) => {
+            if (Array.isArray(endpoint)) {
+              for (const node of endpoint) scope.nodes.add(node.id);
+              return endpoint.map(node => node.id);
+            }
             if (!("kind" in endpoint)) {
               scope.nodes.add(endpoint.id);
               return [endpoint.id];

@@ -152,7 +152,8 @@ export function processAudio(
     };
     check();
     for (let i = 0; i < args.length; i++) {
-      if (args[i] !== "trim") charge(Math.max(1, frames() * pcm.channels.length));
+      if (args[i] !== "trim" && args[i] !== "fade")
+        charge(Math.max(1, frames() * pcm.channels.length));
       const firstEffect = i === 0;
       const effect = args[i]!;
       const next = () => args[++i];
@@ -227,20 +228,24 @@ export function processAudio(
         const hasStop = optional();
         const stop = hasStop ? time(next()) : frames() / pcm.sampleRate;
         const fadeOut = optional() ? time(next()) : hasStop ? fadeIn : 0;
-        if (firstEffect && hasStop && stop > 0 && frames() > 0 && stop <= frames() / pcm.sampleRate)
-          stopped = true;
-        if (stop > frames() / pcm.sampleRate)
+        const duration = frames() / pcm.sampleRate;
+        const length =
+          stop > duration
+            ? frames() + Math.round((stop - duration) * pcm.sampleRate)
+            : stop > 0
+              ? Math.round(stop * pcm.sampleRate)
+              : frames();
+        check(length);
+        // Admit both the resize copy and the fade traversal before either allocates.
+        charge(Math.max(1, length * pcm.channels.length * (stop > 0 ? 2 : 1)));
+        if (firstEffect && hasStop && stop > 0 && frames() > 0 && stop <= duration) stopped = true;
+        if (stop > duration)
           stderr += "sox WARN fade: End time past end of audio. Padding with silence\n";
         if (stop > 0) {
-          check(Math.round(stop * pcm.sampleRate));
-          pcm =
-            stop < frames() / pcm.sampleRate
-              ? trim(pcm, 0, stop)
-              : pad(pcm, 0, stop - frames() / pcm.sampleRate);
+          pcm = stop < duration ? trim(pcm, 0, stop) : pad(pcm, 0, stop - duration);
         }
         const lead = Math.round(fadeIn * pcm.sampleRate),
-          trail = Math.round(fadeOut * pcm.sampleRate),
-          length = frames();
+          trail = Math.round(fadeOut * pcm.sampleRate);
         const curve = (v: number) =>
           shape === "q"
             ? Math.sin((v * Math.PI) / 2)

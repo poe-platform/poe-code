@@ -94,13 +94,30 @@ function* parseArguments(args: readonly string[], b: CsvBudget): Generator<strin
     "--file": "file"
   };
   let extra: string | undefined;
+  const dialectBoolean = ["--tabs", "--no-doublequote", "--skipinitialspace"];
+  const dialectString = [
+    "-d", "--delimiter", "-q", "--quotechar", "-p", "--escapechar",
+    "-e", "--encoding", "-K", "--skip-lines", "-u", "--quoting", "-z", "--maxfieldsize"
+  ];
+  const longOptions = [...Object.keys(boolean), ...Object.keys(string), ...dialectBoolean, ...dialectString]
+    .filter(option => option.startsWith("--"));
   let shortOffset = 1;
   for (let i = 0; i < args.length; i++) {
     b.charge("work", 1);
     const raw = args[i]!;
     const equals: number = !ended && raw.startsWith("--") ? raw.indexOf("=") : -1;
     const short: boolean = !ended && raw.startsWith("-") && !raw.startsWith("--") && raw.length > 1;
-    const arg = short ? `-${raw[shortOffset]}` : equals < 0 ? raw : raw.slice(0, equals);
+    let arg = short ? `-${raw[shortOffset]}` : equals < 0 ? raw : raw.slice(0, equals);
+    if (!ended && arg.startsWith("--") && arg !== "--" && !longOptions.includes(arg)) {
+      let match: string | undefined;
+      for (const option of longOptions) {
+        b.charge("work", Math.min(option.length, arg.length));
+        if (!option.startsWith(arg)) continue;
+        if (match !== undefined) throw new CsvError("ARGUMENT", `Ambiguous option ${arg}`);
+        match = option;
+      }
+      if (match !== undefined) arg = match;
+    }
     const groupedBoolean = short &&
       (Object.hasOwn(boolean, arg) || ["-t", "-b", "-S"].includes(arg));
     const valueStart = shortOffset + 1;
@@ -119,7 +136,7 @@ function* parseArguments(args: readonly string[], b: CsvBudget): Generator<strin
       isString = Object.hasOwn(string, arg);
     if (
       inline !== undefined &&
-      (isBoolean || ["--tabs", "--no-doublequote", "--skipinitialspace"].includes(arg))
+      (isBoolean || dialectBoolean.includes(arg))
     )
       throw new CsvError("ARGUMENT", `${arg} does not accept a value`);
     if (arg === "--" && !ended) {
@@ -134,22 +151,7 @@ function* parseArguments(args: readonly string[], b: CsvBudget): Generator<strin
     if (
       !ended &&
       (isString ||
-        [
-          "-d",
-          "--delimiter",
-          "-q",
-          "--quotechar",
-          "-p",
-          "--escapechar",
-          "-e",
-          "--encoding",
-          "-K",
-          "--skip-lines",
-          "-u",
-          "--quoting",
-          "-z",
-          "--maxfieldsize"
-        ].includes(arg))
+        dialectString.includes(arg))
     ) {
       const value = inline ?? args[++i];
       const negativeNumber =

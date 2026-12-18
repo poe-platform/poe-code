@@ -171,9 +171,10 @@ function* parseArguments(args: readonly string[], b: CsvBudget): Generator<strin
       } else if (arg === "-K" || arg === "--skip-lines") {
         dialect.skipLines = Math.max(0, parsePythonInteger(value, b, "Invalid skip-lines value"));
       } else if (arg === "-u" || arg === "--quoting") {
-        if (!["0", "1", "2", "3", "4", "5"].includes(value))
+        const quoting = parsePythonInteger(value, b, "Invalid quoting value");
+        if (quoting < 0 || quoting > 5)
           throw new CsvError("ARGUMENT", "Invalid quoting value");
-        dialect.quoting = Number(value) as NonNullable<CsvDialect["quoting"]>;
+        dialect.quoting = quoting as NonNullable<CsvDialect["quoting"]>;
       } else {
         dialect.fieldCharacters = parsePythonInteger(value, b, "Invalid field size");
       }

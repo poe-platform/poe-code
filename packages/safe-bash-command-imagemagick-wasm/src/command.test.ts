@@ -58,15 +58,19 @@ test('SVG linear gradients use their default horizontal extent', async () => {
   const fs = createMemoryFuseFileSystem();
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   try {
-    await writeFuseFile(fs, '/gradient.svg', new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><defs><linearGradient id="paint"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs><rect width="40" height="30" fill="url(#paint)"/></svg>'));
-    const result = await createMagickCommand().execute({ command: 'magick', args: ['/gradient.svg', '-depth', '8', 'rgb:-'],
-      fs, cwd: '/', env: {}, stdin: toByteSource(''), stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-      stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal: AbortSignal.timeout(10000) });
-    assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
-    const pixels = Buffer.concat(stdout);
-    assert.equal(pixels.length, 40 * 30 * 3);
-    assert.ok(pixels[0]! >= 250 && pixels[2]! <= 5);
-    assert.ok(pixels[117]! <= 7 && pixels[119]! >= 248, 'right edge must be blue');
+    for (const prefix of ['', 's:']) {
+      stdout.length = 0;
+      const source = `<${prefix}svg xmlns="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg" width="40" height="30"><${prefix}defs><${prefix}linearGradient id="paint"><${prefix}stop offset="0" stop-color="red"/><${prefix}stop offset="1" stop-color="blue"/></${prefix}linearGradient></${prefix}defs><${prefix}rect width="40" height="30" fill="url(#paint)"/></${prefix}svg>`;
+      await writeFuseFile(fs, '/gradient.svg', new TextEncoder().encode(source));
+      const result = await createMagickCommand().execute({ command: 'magick', args: ['/gradient.svg', '-depth', '8', 'rgb:-'],
+        fs, cwd: '/', env: {}, stdin: toByteSource(''), stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
+        stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal: AbortSignal.timeout(10000) });
+      assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
+      const pixels = Buffer.concat(stdout);
+      assert.equal(pixels.length, 40 * 30 * 3);
+      assert.ok(pixels[0]! >= 250 && pixels[2]! <= 5);
+      assert.ok(pixels[117]! <= 7 && pixels[119]! >= 248, 'right edge must be blue: ' + prefix);
+    }
   } finally { await fs.destroy(); }
 });
 

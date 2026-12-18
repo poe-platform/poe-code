@@ -94,9 +94,11 @@ test("coprocesses obey pipe backpressure and release job slots", async context =
 for value in first second; do
   coproc { read line; say "reply:$line"; }
   pid=$COPROC_PID
+  exec 5<&\${COPROC[0]}
   say "$value" >&\${COPROC[1]}
-  read -r -u \${COPROC[0]} answer
+  read -r -u5 answer
   say "$answer"
+  exec 5<&-
   wait "$pid"
 done
 `);
@@ -156,14 +158,14 @@ test("subshells inherit duplicated descriptors but not the original coprocess de
   const result = await shell.exec(`
 coproc { read line; say "$line"; }
 pid=$COPROC_PID
-exec 4>&\${COPROC[1]}
+exec 4>&\${COPROC[1]} 5<&\${COPROC[0]}
 (say bad >&\${COPROC[1]}) 2>/dev/null
 say "inherited:$?"
 (say good >&4)
-read -u "$COPROC" answer
+read -u5 answer
 say "$answer"
 wait "$pid"
-exec 4>&-
+exec 4>&- 5<&-
 `);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "inherited:1\ngood\n");

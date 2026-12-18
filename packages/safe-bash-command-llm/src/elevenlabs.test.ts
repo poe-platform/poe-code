@@ -69,6 +69,44 @@ test("ElevenLabs exposes only consumer models and streams exact TTS bytes throug
   assert.equal(fake.disposed, 1);
 });
 
+for (const model of models) {
+  test(`ElevenLabs ${model.endpoint} uses request keys without changing the configured default`, async () => {
+    const requests: HttpRequest[] = [];
+    let disposed = 0;
+    const provider = createElevenLabsProvider({
+      apiKey: "SYNTHETIC_DEFAULT",
+      models,
+      transport: async outgoing => {
+        requests.push(outgoing);
+        return {
+          status: 200, statusText: "OK", headers: [["content-type", "audio/mpeg"]],
+          body: (async function* () { yield audio[0]!; })(),
+          async dispose() { disposed++; },
+        };
+      },
+    });
+    for (const input of [
+      request({ model: model.id, key: "SYNTHETIC_OVERRIDE" }),
+      request({ model: model.id }),
+    ]) assert.deepEqual(await collect(provider.complete(input)), [audio[0]]);
+    assert.deepEqual(requests.map(outgoing => new Map(outgoing.headers).get("xi-api-key")), ["SYNTHETIC_OVERRIDE", "SYNTHETIC_DEFAULT"]);
+    assert.equal(disposed, 2);
+  });
+
+  test(`ElevenLabs ${model.endpoint} rejects invalid request keys before acquiring transport`, async () => {
+    const fake = fixture();
+    const provider = createElevenLabsProvider({ transport: fake.transport, apiKey: "SYNTHETIC_DEFAULT", models });
+    for (const key of ["", ...Array.from({ length: 32 }, (_, code) => `SYNTHETIC${String.fromCharCode(code)}KEY`), "SYNTHETIC\x7fKEY"]) {
+      await assert.rejects(collect(provider.complete(request({ model: model.id, key }))), {
+        name: "TypeError", message: "Invalid provider apiKey",
+      });
+    }
+    assert.equal(fake.requests.length, 0);
+    assert.equal(fake.reads, 0);
+    assert.equal(fake.disposed, 0);
+  });
+}
+
 test("ElevenLabs uses per-model default voice and preserves a custom base path", async () => {
   const fake = fixture();
   const provider = createElevenLabsProvider({ transport: fake.transport, apiKey: "key", baseUrl: "https://proxy.invalid/eleven/", models });

@@ -87,6 +87,7 @@ export function createElevenLabsProvider(options: ElevenLabsProviderOptions): Ll
     models: Object.freeze(models),
     async *complete(request) {
       request.signal.throwIfAborted();
+      const requestKey = request.key === undefined ? apiKey : credential(request.key);
       const entry = byId.get(request.model);
       if (!entry) throw new Error(`Unknown model: ${request.model}`);
       const { model, format } = entry;
@@ -114,7 +115,7 @@ export function createElevenLabsProvider(options: ElevenLabsProviderOptions): Ll
       yield* streamElevenLabs(transport, {
         url: url.href,
         method: "POST",
-        headers: [["xi-api-key", apiKey], ...payload.headers, ["accept", model.outputType!]],
+        headers: [["xi-api-key", requestKey], ...payload.headers, ["accept", model.outputType!]],
         body: payload.body,
         signal: request.signal,
       }, limits.maxResponseBytes);

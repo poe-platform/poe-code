@@ -1,0 +1,10 @@
+--- a/poppler/Object.h
++++ b/poppler/Object.h
+@@ -151 +151 @@
+-    explicit Object(std::unique_ptr<Array> arrayA) : type { objArray }, data { std::shared_ptr<Array>(std::move(arrayA)) } { }
++    explicit Object(std::unique_ptr<Array> arrayA);
+--- a/poppler/Object.cc
++++ b/poppler/Object.cc
+@@ -39,0 +40,2 @@
++
++Object::Object(std::unique_ptr<Array> arrayA) : type { objArray }, data { std::shared_ptr<Array>(std::move(arrayA)) } { }

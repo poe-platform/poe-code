@@ -1,0 +1,47 @@
+[
+  {
+    "directory": "poppler-26.12.0",
+    "url": "https://poppler.freedesktop.org/poppler-26.12.0.tar.xz",
+    "sha256": "1c15f3b4ce790e30bc3c4d32d98efb068a4d48701820ea377d257ced083be024"
+  },
+  {
+    "directory": "zlib-1.3.1",
+    "url": "https://zlib.net/fossils/zlib-1.3.1.tar.gz",
+    "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
+  },
+  {
+    "directory": "libpng-1.6.53",
+    "url": "https://download.sourceforge.net/libpng/libpng-1.6.53.tar.xz",
+    "sha256": "1d3fb8ccc2932d04aa3663e22ef5ef490244370f4e568d7850165068778d98d4"
+  },
+  {
+    "directory": "jpeg-9f",
+    "url": "https://ijg.org/files/jpegsrc.v9f.tar.gz",
+    "sha256": "04705c110cb2469caa79fb71fba3d7bf834914706e9641a4589485c1f832565b"
+  },
+  {
+    "directory": "freetype-2.14.1",
+    "url": "https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.xz",
+    "sha256": "32427e8c471ac095853212a37aef816c60b42052d4d9e48230bab3bdf2936ccc"
+  },
+  {
+    "directory": "lcms2-2.17",
+    "url": "https://github.com/mm2/Little-CMS/releases/download/lcms2.17/lcms2-2.17.tar.gz",
+    "sha256": "d11af569e42a1baa1650d20ad61d12e41af4fead4aa7964a01f93b08b53ab074"
+  },
+  {
+    "directory": "urw-base35-fonts-20200910",
+    "url": "https://codeload.github.com/ArtifexSoftware/urw-base35-fonts/tar.gz/refs/tags/20200910",
+    "sha256": "e0d9b7f11885fdfdc4987f06b2aa0565ad2a4af52b22e5ebf79e1a98abd0ae2f"
+  },
+  {
+    "directory": "openjpeg-2.5.4",
+    "url": "https://github.com/uclouvain/openjpeg/archive/refs/tags/v2.5.4.tar.gz",
+    "sha256": "a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a"
+  },
+  {
+    "directory": "poppler-data-0.4.12",
+    "url": "https://poppler.freedesktop.org/poppler-data-0.4.12.tar.gz",
+    "sha256": "c835b640a40ce357e1b83666aabd95edffa24ddddd49b8daff63adb851cdab74"
+  }
+]

@@ -103,7 +103,7 @@ function splinePath(points: Point[], horizontal: boolean): string {
   }
   return result;
 }
-function boundary(node: LayoutNode, toward: Point, ref: NodeRef): Point {
+function boundary(node: LayoutNode, toward: Point, ref: NodeRef, clip: string | undefined): Point {
   const center = ref.port !== undefined && node.ports[ref.port] ? node.ports[ref.port]! : node;
   let dx = toward.x - center.x;
   let dy = toward.y - center.y;
@@ -117,7 +117,8 @@ function boundary(node: LayoutNode, toward: Point, ref: NodeRef): Point {
     w: [-1, 0],
     nw: [-1, -1]
   };
-  if (ref.compass === "c") return { x: center.x, y: center.y };
+  if (ref.compass === "c" || (clip === "false" && (!ref.compass || ref.compass === "_")))
+    return { x: center.x, y: center.y };
   if (ref.compass && directions[ref.compass]) [dx, dy] = directions[ref.compass]!;
   if (!dx && !dy) dy = 1;
   const rx = center.width / 2;
@@ -432,8 +433,8 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
         { x: end.x + (horizontal ? 0 : offset), y: end.y - (horizontal ? offset : 0) },
         end
       ];
-      points[0] = boundary(tail, points[1]!, e.tail);
-      points[points.length - 1] = boundary(tail, points.at(-2)!, e.head);
+      points[0] = boundary(tail, points[1]!, e.tail, e.attributes.tailclip);
+      points[points.length - 1] = boundary(tail, points.at(-2)!, e.head, e.attributes.headclip);
       if (splines === "ortho") {
         const axis = horizontal ? "x" : "y";
         points[1]![axis] = points[0]![axis];
@@ -466,8 +467,8 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
           x: (tail.x + head.x) / 2 + (horizontal ? 0 : parallel * 16),
           y: (tail.y + head.y) / 2 + (horizontal ? parallel * 16 : 0)
         });
-      points[0] = boundary(tail, points[1]!, e.tail);
-      points[points.length - 1] = boundary(head, points.at(-2)!, e.head);
+      points[0] = boundary(tail, points[1]!, e.tail, e.attributes.tailclip);
+      points[points.length - 1] = boundary(head, points.at(-2)!, e.head, e.attributes.headclip);
     }
     if (tail !== head && (splines === "line" || splines === "false"))
       points = [points[0]!, points.at(-1)!];
@@ -671,11 +672,12 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     e.points = e.points.map((p) => ({ x: finite((p.x + dx) * sx), y: finite((p.y + dy) * sy) }));
     e.label = { x: finite((e.label.x + dx) * sx), y: finite((e.label.y + dy) * sy) };
     if (sx !== 1 || sy !== 1) {
-      e.points[0] = boundary(nodes[index.get(e.tail.id)!]!, e.points[1]!, e.tail);
+      e.points[0] = boundary(nodes[index.get(e.tail.id)!]!, e.points[1]!, e.tail, e.attributes.tailclip);
       e.points[e.points.length - 1] = boundary(
         nodes[index.get(e.head.id)!]!,
         e.points.at(-2)!,
-        e.head
+        e.head,
+        e.attributes.headclip
       );
     }
     if (attributes.compound === "true" || attributes.compound === "1") {

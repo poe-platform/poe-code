@@ -5236,7 +5236,8 @@ export class Runtime {
     }
     if (io.pipelineCommand?.command === command) {
       if (io.pipelineCommand.skip) return state.status;
-    } else {
+    } else if (!fileShortcut) {
+      // $(<file) reads data without executing a command for DEBUG to trace.
       const event = this.beforeCommand(command, state, io);
       if (event && await event) return state.status;
     }

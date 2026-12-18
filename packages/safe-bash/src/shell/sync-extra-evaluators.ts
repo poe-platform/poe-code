@@ -3772,8 +3772,8 @@ const syncExtraRuntimeMethods = {
     }
     return out;
   },
-  tryVariablePresentSync(this: any, state: State, name: string): boolean | undefined {
-    const suppliedSubscript = name.includes("[");
+  tryVariablePresentSync(this: any, state: State, name: string, operand?: Word): boolean | undefined {
+    const suppliedSubscript = name.includes("[") && !operand?.parts.every(part => part.kind === "text");
     name = this.referenceName(state, name);
     const bracket = name.indexOf("[");
     const base = bracket < 0 ? name : name.slice(0, bracket);
@@ -6111,7 +6111,7 @@ const syncExtraRuntimeMethods = {
       if (expr.operator === "-n") return val.length > 0 ? 0 : 1;
       if (expr.operator === "-z") return val.length === 0 ? 0 : 1;
       if (expr.operator === "-v") {
-        const present = this.tryVariablePresentSync(rawState, val);
+        const present = this.tryVariablePresentSync(rawState, val, expr.operand);
         return present === undefined ? undefined : present ? 0 : 1;
       }
       return undefined;

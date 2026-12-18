@@ -58,7 +58,7 @@ interface ConditionalContext {
   expand(word: Word, pattern?: boolean): Promise<string>;
   arithmetic(value: string): bigint | Promise<bigint>;
   regex?(subject: string, pattern: Word, negated: boolean): Promise<number>;
-  present(name: string): Promise<boolean>;
+  present(name: string, operand: Word): Promise<boolean>;
   option(name: string): boolean;
   reference(name: string): boolean;
   trace?(expression: string): Promise<void>;
@@ -77,10 +77,10 @@ async function charge(context: ConditionalContext, amount = 1): Promise<void> {
   }
 }
 
-async function unary(operator: string, value: string, context: ConditionalContext): Promise<boolean> {
+async function unary(operator: string, value: string, operand: Word, context: ConditionalContext): Promise<boolean> {
   if (operator === "-n") return value.length > 0;
   if (operator === "-z") return value.length === 0;
-  if (operator === "-v") return context.present(value);
+  if (operator === "-v") return context.present(value, operand);
   if (operator === "-o") return context.option(value);
   if (operator === "-R") return context.reference(value);
   // Virtual shell descriptors do not expose terminal capabilities.
@@ -127,7 +127,7 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
     const value = await context.expand(node.operand);
     const operator = node.kind === "unary" ? node.operator : "-n";
     await context.trace?.(`${prefix}${operator} ${value || "''"}`);
-    return node.kind === "nonempty" ? value.length > 0 : unary(operator, value, context);
+    return node.kind === "nonempty" ? value.length > 0 : unary(operator, value, node.operand, context);
   }
   const left = await context.expand(node.left);
   if (node.operator === "=~" && context.regex) return context.regex(left, node.right, negated);

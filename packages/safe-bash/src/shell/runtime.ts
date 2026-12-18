@@ -3157,10 +3157,10 @@ export class Runtime {
     if (name === "_" && state.variables._ === undefined) return state.lastArgument ?? "";
     return state.variables[name];
   }
-  async variablePresent(state: State, name: string, io: IO): Promise<boolean> {
-    const simple = this.tryVariablePresentSync(state, name);
+  async variablePresent(state: State, name: string, io: IO, operand?: Word): Promise<boolean> {
+    const simple = this.tryVariablePresentSync(state, name, operand);
     if (simple !== undefined) return simple;
-    const suppliedSubscript = name.includes("[");
+    const suppliedSubscript = name.includes("[") && !operand?.parts.every(part => part.kind === "text");
     name = this.referenceName(state, name);
     const bracket = name.indexOf("[");
     const base = bracket < 0 ? name : name.slice(0, bracket);
@@ -3171,8 +3171,8 @@ export class Runtime {
     if (!binding?.associative && (selector === "@" || selector === "*")) return entries ? entries.length > 0 : binding ? binding.values.size > 0 : this.variable(state, base) !== undefined;
     const store = requireArrays(state);
     try {
-      // Supplied associative selectors have already undergone word expansion.
-      // Only a subscript introduced by a nameref still needs expansion.
+      // A literal conditional operand or nameref still needs subscript expansion.
+      // Preserve keys already produced by operand expansion as literal values.
       const index = binding?.associative && suppliedSubscript
         ? await binding.keyIndex(selector, store.owner, this.signal)
         : await this.arrayIndex(binding, { decimal: selector, source: selector }, state, io, store.owner, false, entries ? entries.length - 1 : binding?.maximum ?? (this.variable(state, base) === undefined ? -1 : 0));
@@ -3198,7 +3198,7 @@ export class Runtime {
     if (name === "BASH_SOURCE") return state.sourceNames ?? [];
     return undefined;
   }
-  tryVariablePresentSync(_state: State, _name: string): boolean | undefined { return undefined; }
+  tryVariablePresentSync(_state: State, _name: string, _operand?: Word): boolean | undefined { return undefined; }
   private requireParameter(value: string | undefined, name: string, state: State, io: IO, line?: number): void {
     if (value === undefined && state.nounset) throw new NounsetFailure(`${name}: unbound variable`, io.diagnosticLine ?? line);
   }
@@ -5375,7 +5375,7 @@ export class Runtime {
               const fast = !pattern ? this.fastValueWord(word, state, { ...io, nameExpansionContext: "conditional" }, false, false, false, false) : undefined;
               if (typeof fast === "string") return fast;
               return (await this.word(word, state, { ...io, nameExpansionContext: "conditional" }, false, pattern, false, pattern)).join("");
-            }, arithmetic: value => this.arithmeticValue(prepareArithmetic(value || "0", this.budget.parsing), state, io), regex: (subject, pattern, negated) => this.ere(subject, pattern, state, { ...io, nameExpansionContext: "conditional" }, negated), option: name => shellOptions(state, true).get(name)?.enabled ?? false, present: name => this.variablePresent(state, name, io), });
+            }, arithmetic: value => this.arithmeticValue(prepareArithmetic(value || "0", this.budget.parsing), state, io), regex: (subject, pattern, negated) => this.ere(subject, pattern, state, { ...io, nameExpansionContext: "conditional" }, negated), option: name => shellOptions(state, true).get(name)?.enabled ?? false, present: (name, operand) => this.variablePresent(state, name, io, operand), });
         } catch (error) {
           this.signal.throwIfAborted();
           if (error instanceof NounsetDiagnosticFailure) { diagnosticFailure = error; throw error; }

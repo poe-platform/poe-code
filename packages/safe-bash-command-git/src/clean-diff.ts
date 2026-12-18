@@ -6,7 +6,8 @@ const cleanDiffOptions = new Set([
   '--quiet', '--exit-code', '--no-ext-diff', '--no-color',
 ]);
 const encoder = new TextEncoder();
-const decoder = new TextDecoder('utf-8', { fatal: true });
+// A leading U+FEFF belongs to the filename, not an encoding header.
+const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 /** Prove an index/worktree diff is empty without loading repository history. */
 export async function isCleanDiff(

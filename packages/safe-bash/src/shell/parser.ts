@@ -395,7 +395,8 @@ class Lexer {
     if (depth > this.budget.maxSyntaxDepth) throw new ShellSyntaxError(`Syntax nesting exceeds ${this.budget.maxSyntaxDepth}`, 0);
     // Partial input can acquire braces and newlines on the next read. Keep
     // spelling provenance from the start and avoid rescanning its whole prefix.
-    this.hasBrace = partial || source.includes("{");
+    // Nested slices share line positions, but have their own brace presence.
+    this.hasBrace = partial || (lineIndex?.source === source ? lineIndex.hasBrace : source.includes("{"));
     this.singleLine = !partial && !source.includes("\n");
   }
 
@@ -2110,8 +2111,8 @@ export function parseShellUnit(source: string, position = 0, byteLocale = false,
   const parser = new Parser(budget, source, 0, warnings, 0, position, byteLocale, false, lineIndex, 0, false, sourceValues, raw, captured, aliases, extglob);
   const script = parser.script(EMPTY_STOPS_SET, true);
   const next = parser.current.end;
-  const nul = source.indexOf("\0", position);
-  if (nul >= 0 && nul < next) throw new ShellSyntaxError("NUL bytes are not valid shell source", nul);
+  const nul = source.slice(position, next).indexOf("\0");
+  if (nul >= 0) throw new ShellSyntaxError("NUL bytes are not valid shell source", position + nul);
   budget.admit(2);
   return { script: warnings.length ? { ...script, warnings } : script, next };
 }

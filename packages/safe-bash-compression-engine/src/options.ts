@@ -413,6 +413,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       }
       switch (flag) {
         case "H":
+          if (profile.format === "gzip") { result.help = true; break; }
           if (profile.format === "zstd") { result.help = true; return result; }
           if (profile.format !== "xz") throw new UsageError(`invalid option -- '${flag}'`);
           result.xzMessage = "long-help";

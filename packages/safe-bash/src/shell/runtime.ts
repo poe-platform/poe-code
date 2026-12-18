@@ -6454,7 +6454,7 @@ export class Runtime {
             await this.errexit(1, state, io);
             throw completedExit(1, "discard");
           }
-          if (state.profile === "sh" || !words.length) throw new Flow("exit", state.profile === "sh" && (special || !words.length) ? 127 : 1);
+          if (state.profile === "sh" || state.posix || !words.length) throw new Flow("exit", state.profile === "sh" && (special || !words.length) ? 127 : 1);
           continue;
         }
         if (previous && !previous.has(assignment.name)) {
@@ -6493,7 +6493,7 @@ export class Runtime {
         stateMonitor(state)?.openOverlay(previous!);
         overlayOpen = true;
       }
-      if (inlineInput || (state.profile === "sh" || !words.length) && assignments.some(assignment => state.readonlyVariables?.has(assignment.name))) await assign();
+      if (inlineInput || (state.profile === "sh" || state.posix || !words.length) && assignments.some(assignment => state.readonlyVariables?.has(assignment.name))) await assign();
       if (inlineInput && previous?.size) {
         if (stateMonitor(state)?.lazyPipeStatus !== undefined) stateMonitor(state)!.activate(true);
         const redirectState = tryCloneStateSync(state) ?? await cloneState(state, this.signal);

@@ -23,6 +23,10 @@ test("GFM body rows need no pipe and stop at blank lines or block starts", async
     assert.deepEqual(doc.blocks.map(block => block.kind), ["table", kind]);
   }
 });
+test("Pandoc pipe tables keep bare lines outside the table", async () => {
+  const doc = await parseCommonMarkBlocks("a|b\n-|-\nx\n", context, "input", {pipe_tables: true, pandoc_pipe_tables: true});
+  assert.deepEqual(doc.blocks.map(block => block.kind), ["table", "paragraph"]);
+});
 test("shared parser keeps fenced headings inert and recognizes setext inside containers", async () => {
   const doc = await parseCommonMarkBlocks("```\n# inert\n```\n\n> Title\n> =====\n\n- ## Nested\n", context);
   assert.deepEqual(doc.blocks.map(b => b.kind), ["code", "quote", "list"]);

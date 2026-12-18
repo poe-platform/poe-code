@@ -5976,7 +5976,11 @@ export class Runtime {
           let showMenu = true;
           while (true) {
             this.budget.loop();
-            if (showMenu) await selectMenu(values, state.variables.COLUMNS, byteLocale(state.variables), io.stderr, work, allocation);
+            if (showMenu) {
+              const output = this.bufferedFileOutput(io, 2);
+              try { await selectMenu(values, state.variables.COLUMNS, byteLocale(state.variables), output ?? io.stderr, work, allocation); }
+              finally { await output?.flush(); }
+            }
             const prompt = stateMonitor(state)?.values.get("PS3", state.variables.PS3 ?? "#? ") ?? state.variables.PS3 ?? "#? ";
             await io.stderr.write(shellValueBytes(prompt, allocation));
             const line = await input.selectLine(allocation);
@@ -9532,12 +9536,13 @@ export class Runtime {
     }
     return status;
   }
-  private bufferedFileOutput(io: IO): (ByteSink & { flush(): Promise<void> }) | undefined {
-    const ownership = budgetedSinks.get(io.stdout);
-    if (ownership?.budget !== this.budget || ownership.write !== io.stdout.write
-      || !ownership.file || io.descriptors?.get(1)?.file?.attr.type !== "file") return undefined;
+  private bufferedFileOutput(io: IO, descriptor: 1 | 2 = 1): (ByteSink & { flush(): Promise<void> }) | undefined {
+    const sink = descriptor === 1 ? io.stdout : io.stderr;
+    const ownership = budgetedSinks.get(sink);
+    if (ownership?.budget !== this.budget || ownership.write !== sink.write
+      || !ownership.file || io.descriptors?.get(descriptor)?.file?.attr.type !== "file") return undefined;
     const capacity = 16384;
-    const buffered = createBufferedOutput(io.stdout, this.signal, capacity);
+    const buffered = createBufferedOutput(sink, this.signal, capacity);
     let pending = 0;
     const flush = async (): Promise<void> => {
       await buffered.flush();
@@ -9549,7 +9554,7 @@ export class Runtime {
         // when the next fragment exceeds the shared output budget.
         if (bytes.length > this.budget.limits.maxOutputBytes - this.budget.bytes - pending) {
           await flush();
-          await io.stdout.write(bytes);
+          await sink.write(bytes);
           return;
         }
         await buffered.write(bytes);

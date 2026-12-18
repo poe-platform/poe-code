@@ -105,11 +105,11 @@ export class IndexedDocument {
     if (left.end - left.start !== right.end - right.start || left.hash !== right.hash) return false;
     for (let offset = 0; offset < left.end - left.start; offset += 16384) {
       const count = Math.min(16384, left.end - left.start - offset);
+      this.budget.step(count);
       const a = cachedLeft?.bytes ?? await this.data.read(8 + left.start + offset, count);
       const b = cachedRight?.bytes ?? await other.data.read(8 + right.start + offset, count);
       if (!cachedLeft && left.end - left.start <= 128) this.retainComparison(position, left, a);
       if (!cachedRight && right.end - right.start <= 128) other.retainComparison(otherPosition, right, b);
-      this.budget.step(count);
       for (let i = 0; i < count; i++) if (a[i] !== b[i]) return false;
       const checkpoint = this.budget.checkpoint();
       if (checkpoint) await checkpoint;

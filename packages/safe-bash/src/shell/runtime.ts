@@ -1100,6 +1100,7 @@ export interface IO {
   readonly stdin: ByteSource;
   readonly stdinIsDefault?: boolean;
   readonly asyncDefaultInput?: ByteSource | undefined;
+  readonly compoundInputRedirected?: boolean;
   readonly stdout: ByteSink;
   readonly stderr: ByteSink;
   readonly diagnosticLine?: number;
@@ -4737,7 +4738,7 @@ export class Runtime {
       const childIO = isolateIO({ ...io, [invocationScope]: scope, [valueScope]: allocation }, references);
       descriptors.acquire(childIO.descriptors!);
       Object.assign(childIO, { terminal: list.pipelines.length === 1 ? { target: list.pipelines[0]!, frame: descriptors } : undefined });
-      if (options.stdin === "async-default") {
+      if (options.stdin === "async-default" && !io.compoundInputRedirected) {
         const input = new ShellInput((async function* () {})(), this.budget, signal);
         scope.register(async () => {
           try { await input.close(); }
@@ -5424,6 +5425,10 @@ export class Runtime {
       }
       return { status, io, diagnosticFailure };
     }
+    // Compound redirections keep background readers on the inherited cursor.
+    // A redirection on a simple function call does not establish this scope.
+    if (command.redirects.length) io = { ...io, compoundInputRedirected: command.redirects.some(redirect =>
+      ["<", "<>", "<&", "<<", "<<-", "<<<"].includes(redirect.operator)) };
     if (command.kind === "subshell") {
       const child = tryCloneStateSync(state) ?? await cloneState(state, this.signal);
       const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
@@ -6007,6 +6012,7 @@ export class Runtime {
       const descriptor = descriptors.get(0)?.closed ? undefined : descriptors.get(0);
       const stdinIsDefault = descriptor?.input ? descriptor.stdinIsDefault : false;
       return {
+        ...(io.compoundInputRedirected === undefined ? {} : { compoundInputRedirected: io.compoundInputRedirected }),
         ...(io.execVersion === undefined ? {} : { execVersion: io.execVersion }),
         ...(io.execFrame === undefined ? {} : { execFrame: io.execFrame }),
         capabilities: io.capabilities, ...(io.argv0 === undefined ? {} : { argv0: io.argv0 }), [invocationScope]: io[invocationScope], ...(io.admittedHandles === undefined ? {} : { admittedHandles: io.admittedHandles }), ...(io.processSignals === undefined ? {} : { processSignals: io.processSignals }), ...(io[valueScope] === undefined ? {} : { [valueScope]: io[valueScope] }), ...(io.execution === undefined ? {} : { execution: io.execution }), ...(io.diagnosticLine === undefined ? {} : { diagnosticLine: io.diagnosticLine }), ...(io.diagnosticOffset === undefined ? {} : { diagnosticOffset: io.diagnosticOffset }), ...(io.assignmentDiagnosticContext === undefined ? {} : { assignmentDiagnosticContext: io.assignmentDiagnosticContext }), ...(io.functionCommandLines === undefined ? {} : { functionCommandLines: io.functionCommandLines }), ...(io.diagnosticCommandLines === undefined ? {} : { diagnosticCommandLines: io.diagnosticCommandLines }), ...(io.scriptName === undefined ? {} : { scriptName: io.scriptName }), ...(io.substitutionDiagnosticLine === undefined ? {} : { substitutionDiagnosticLine: io.substitutionDiagnosticLine }), ...(io.substitutionDiagnosticLines === undefined ? {} : { substitutionDiagnosticLines: io.substitutionDiagnosticLines }), ...(io.processSubstitutions === undefined ? {} : { processSubstitutions: io.processSubstitutions }), stdin: descriptor?.input ?? closedSource, ...(stdinIsDefault === undefined ? {} : { stdinIsDefault }), stdout: descriptors.get(1)?.closed ? closedSink : descriptors.get(1)?.output ?? closedSink, stderr: descriptors.get(2)?.closed ? closedSink : descriptors.get(2)?.output ?? closedSink, descriptors, };};

@@ -1,5 +1,6 @@
 import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import {
   FsError,
   builtInDirectContextExecutors,
@@ -130,6 +131,7 @@ function createNamedBzip2Command(
             if (decodedBudget.exceeded) break;
             if (parsed.decompress && !parsed.test && error instanceof CompressedDataError &&
                 !(error instanceof UnrecognizedCompressionFormatError)) break;
+            await yieldTurn(context.signal);
           }
         }
         return { exitCode };

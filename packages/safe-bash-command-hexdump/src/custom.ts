@@ -168,8 +168,7 @@ export async function formatCustom(format: CustomFormat, block: Uint8Array, used
   try {
   for (const [index, unit] of format.units.entries()) {
     if (final && unit !== format.finalUnit) continue;
-    const isFinal = unit.parts.some(part => typeof part !== 'string' && part.code.startsWith('_A'));
-    if (isFinal !== final) { if (!final) offset += unit.bytes * unit.repeat; continue; }
+    if (!final && unit.parts.some(part => typeof part !== 'string' && part.code.startsWith('_A'))) break;
     const repeat = !final && index === format.units.length - 1 && !unit.explicitRepeat && unit.bytes && format.size < block.length ? unit.repeat + Math.floor((block.length - format.size) / unit.bytes) : unit.repeat;
     for (let count = 0; count < repeat; count++) {
       budget.charge(unit.bytes + 1);

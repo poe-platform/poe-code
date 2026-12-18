@@ -6,7 +6,7 @@ import { csvgrepCommands, evalSyncCsvgrep } from "../../src/commands/csvgrep/ind
 
 test("csvgrep common controls use the command implementation instead of the sync shortcut", () => {
   const input = new TextEncoder().encode("x\na\n");
-  for (const args of [["--add-bom", "-cx", "-ma"], ["-nV"], ["-n", "--help"]]) {
+  for (const args of [["--add-bom", "-cx", "-ma"], ["-nV"], ["-n", "--help"], ["-n"], ["-nl", "--zero"]]) {
     assert.equal(evalSyncCsvgrep(input, args), undefined);
   }
   assert.equal(evalSyncCsvgrep(input, ["-cx", "-ma"]), "x\na\n");
@@ -33,4 +33,13 @@ test("published csvgrep preserves BOM bytes through redirects and handles versio
   assert.ok(help.stdout.includes("--delimiter"));
   assert.ok(help.stdout.includes("--add-bom"));
   assert.equal(help.stderr, "");
+});
+
+test("published csvgrep names ignore line numbers through the shell", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(csvgrepCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec("csvgrep -nl --zero", { stdin: "x,y\na,b\n" });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "  0: x\n  1: y\n");
+  assert.equal(result.stderr, "");
 });

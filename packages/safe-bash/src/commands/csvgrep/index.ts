@@ -61,14 +61,11 @@ export function evalSyncCsvgrep(
   try {
     const options = parseCsvgrepArguments(opArgs, budget);
     // Match files must be opened in argument order, even when their contents lose.
-    if (options.file !== undefined || options.help || options.version || options.addBom) return undefined;
+    if (options.file !== undefined || options.help || options.version || options.addBom || options.names) return undefined;
     if ([".gz", ".bz2", ".xz", ".zst"].some(suffix => options.filePath?.endsWith(suffix))) return undefined;
-    if (!options.names) {
-      if (!options.columns) return undefined;
-      const modes = [options.match !== undefined, options.regex !== undefined].filter(Boolean).length;
-      if (modes !== 1) return undefined;
-    }
-    if (options.names && options.headerless) return undefined;
+    if (!options.columns) return undefined;
+    const modes = [options.match !== undefined, options.regex !== undefined].filter(Boolean).length;
+    if (modes !== 1) return undefined;
     let sourceBytes = inBytes;
     if (options.filePath !== undefined && options.filePath !== "-") {
       if (!readFileSync) return undefined;
@@ -80,8 +77,8 @@ export function evalSyncCsvgrep(
     new TextDecoder("utf-8", { fatal: true }).decode(sourceBytes);
     const parser = new CsvParser(options.dialect ?? {}, budget);
     const pushed = parser.push(sourceBytes);
-    const rows = options.names && pushed.length > 0 ? pushed : [...pushed, ...parser.end()];
-    const matcher = options.names ? undefined : createMatcher(options, new Set(), budget);
+    const rows = [...pushed, ...parser.end()];
+    const matcher = createMatcher(options, new Set(), budget);
     let headers: readonly string[] | undefined;
     let columns: readonly number[] = [];
     let out = "";
@@ -92,12 +89,6 @@ export function evalSyncCsvgrep(
           : row.cells.map(cell => formatCsvCell(cell, budget));
         if (options.lineNumbers && !options.headerless) {
           headers = ["line_numbers", ...headers];
-        }
-        if (options.names) {
-          for (let i = 0; i < headers.length; i++) {
-            out += `${String(i + (options.zero ? 0 : 1)).padStart(3)}: ${headers[i]}\n`;
-          }
-          return out;
         }
         columns = selectColumns(options.columns!, headers, options.zero ?? false, budget,
           { profile: "csvkit-2.2.0-ascii-v1" }, options.lineNumbers ? 1 : 0);
@@ -112,7 +103,6 @@ export function evalSyncCsvgrep(
       }
     }
     if (headers === undefined) {
-      if (options.names) return undefined;
       out += serializeRow([], budget);
     }
     return out.includes("\0") ? undefined : out;

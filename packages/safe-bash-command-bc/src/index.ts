@@ -264,45 +264,56 @@ function parseLiteralInBase(raw: string, ibase: number): DecimalValue {
   return { coeff: intVal * pow10(scale) + scaledFrac, scale };
 }
 
-function formatDecimalInBase(val: DecimalValue, obase: bigint): string {
-  const neg = val.coeff < 0n;
-  const absCoeff = neg ? -val.coeff : val.coeff;
-  if (absCoeff === 0n) return "0";
-  if (obase === 10n) {
-    if (val.scale <= 0) {
-      return (neg && absCoeff !== 0n ? "-" : "") + absCoeff.toString(10);
-    }
-    const str = absCoeff.toString(10).padStart(val.scale + 1, "0");
-    const intStr = str.slice(0, str.length - val.scale);
-    const fracStr = str.slice(str.length - val.scale);
-    const prefix = intStr === "0" ? "" : intStr;
-    return (neg && absCoeff !== 0n ? "-" : "") + (prefix || (fracStr.length > 0 ? "" : "0")) + "." + fracStr;
+// Find the leading radix place without first converting the value to a string.
+function leadingPlace(value: bigint, base: bigint): bigint {
+  const powers: bigint[] = [];
+  for (let power = base; power <= value; power *= power) powers.push(power);
+  let place = 1n;
+  for (let i = powers.length - 1; i >= 0; i--) {
+    const next = place * powers[i]!;
+    if (next <= value) place = next;
   }
+  return place;
+}
+
+function* integerDigits(value: bigint, base: bigint, place = leadingPlace(value, base)): Generator<bigint> {
+  for (; place > 0n; place /= base) {
+    yield value / place;
+    value %= place;
+  }
+}
+
+function* formatDecimalInBase(val: DecimalValue, obase: bigint): Generator<string> {
+  const absCoeff = val.coeff < 0n ? -val.coeff : val.coeff;
+  if (absCoeff === 0n) { yield "0"; return; }
+  if (val.coeff < 0n) yield "-";
   const scaleFactor = pow10(val.scale);
-  let intPart = absCoeff / scaleFactor;
+  const intPart = absCoeff / scaleFactor;
   let rem = absCoeff % scaleFactor;
   const digits = "0123456789ABCDEF";
-  const digitWidth = (obase - 1n).toString(10).length;
-  let intOut = "";
-  if (intPart === 0n) intOut = "0";
-  else {
-    while (intPart > 0n) {
-      const d = intPart % obase;
-      intOut = (obase <= 16n ? digits[Number(d)]! : ` ${d.toString(10).padStart(digitWidth, "0")}`) + intOut;
-      intPart /= obase;
+  const groupPlace = obase > 16n ? leadingPlace(obase - 1n, 10n) : 1n;
+  if (intPart > 0n) {
+    for (const digit of integerDigits(intPart, obase)) {
+      if (obase <= 16n) yield digits[Number(digit)]!;
+      else {
+        yield " ";
+        for (const decimal of integerDigits(digit, 10n, groupPlace)) yield digits[Number(decimal)]!;
+      }
+    }
+  } else if (val.scale === 0) yield "0";
+  if (val.scale > 0) {
+    yield ".";
+    for (let place = 1n; place < scaleFactor; place *= obase) {
+      rem *= obase;
+      const digit = rem / scaleFactor;
+      rem %= scaleFactor;
+      if (obase <= 16n) yield digits[Number(digit)]!;
+      else {
+        if (place > 1n) yield " ";
+        for (const decimal of integerDigits(digit, 10n, groupPlace)) yield digits[Number(decimal)]!;
+      }
     }
   }
-  if (val.scale <= 0) {
-    return (neg && absCoeff !== 0n ? "-" : "") + intOut;
-  }
-  let fracOut = "";
-  for (let place = 1n; place < scaleFactor; place *= obase) {
-    rem *= obase;
-    const d = rem / scaleFactor;
-    rem %= scaleFactor;
-    fracOut += obase <= 16n ? digits[Number(d)]! : `${fracOut ? " " : ""}${d.toString(10).padStart(digitWidth, "0")}`;
-  }
-  return (neg && absCoeff !== 0n ? "-" : "") + (intOut === "0" ? "" : intOut) + "." + fracOut;
 }
 
 interface Token {
@@ -887,12 +898,22 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
     const lineLength = Number.isSafeInteger(configuredWidth) && (configuredWidth === 0 || configuredWidth > 2) ? configuredWidth : 70;
     let outputColumn = 0;
 
-    const appendOutput = (text: string | Uint8Array): void => {
-      const bytes = typeof text === "string" ? encoder.encode(text) : text;
-      const end = outputBytes + bytes.length;
-      if (end > limits.maxOutputBytes) {
+    const checkOutput = (length: number): void => {
+      if (outputBytes + length > limits.maxOutputBytes) {
         throw new Error(`output exceeds maximum size (${limits.maxOutputBytes} bytes)`);
       }
+    };
+    const appendOutput = (text: string | Uint8Array): void => {
+      if (typeof text === "string") {
+        let length = 0;
+        for (const char of text) {
+          const point = char.codePointAt(0)!;
+          length += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+          checkOutput(length);
+        }
+      } else checkOutput(text.length);
+      const bytes = typeof text === "string" ? encoder.encode(text) : text;
+      const end = outputBytes + bytes.length;
       if (end > outBuffer.length) {
         const grown = new Uint8Array(Math.min(limits.maxOutputBytes, Math.max(64, end, 2 * outBuffer.length)));
         grown.set(outBuffer);
@@ -1030,13 +1051,16 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
     const callStack: { name: string; ibase: number; scalars: Map<string, DecimalValue>; arrays: Map<string, Map<string, DecimalValue>> }[] = [];
     let steps = 0;
     const appendNumber = (value: DecimalValue): void => {
-      let text = formatDecimalInBase(value, obase);
-      if (lineLength !== 0) {
-        while (outputColumn + text.length > lineLength - 2) {
-          const count = Math.max(0, lineLength - outputColumn - 2);
-          appendOutput(text.slice(0, count) + "\\\n");
-          text = text.slice(count);
+      let text = "";
+      for (const digit of formatDecimalInBase(value, obase)) {
+        // Keep each existing output segment atomic, including its continuation.
+        if (lineLength !== 0 && outputColumn + text.length >= lineLength - 2) {
+          checkOutput(text.length + 2);
+          appendOutput(text + "\\\n");
+          text = "";
         }
+        checkOutput(text.length + digit.length);
+        text += digit;
       }
       appendOutput(text);
     };

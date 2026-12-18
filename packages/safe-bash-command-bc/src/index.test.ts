@@ -295,6 +295,58 @@ for (const [program, stdout, prefix] of [
   });
 }
 
+test("bc stops formatting oversized numbers before materializing their digits", async (t) => {
+  const original = BigInt.prototype.toString;
+  let largest = 0;
+  t.mock.method(BigInt.prototype, "toString", function (this: bigint, radix?: number) {
+    const text = original.call(this, radix);
+    largest = Math.max(largest, text.length);
+    return text;
+  });
+  const encode = TextEncoder.prototype.encode;
+  let largestEncoding = 0;
+  t.mock.method(TextEncoder.prototype, "encode", function (this: TextEncoder, text = "") {
+    largestEncoding = Math.max(largestEncoding, text.length);
+    return encode.call(this, text);
+  });
+  for (const program of ["10^1000", "obase=2; 10^1000", "obase=10^1000; 1", "scale=1000; 1/3"]) {
+    assert.deepEqual(await evaluate(program, { maxOutputBytes: 1 }, [], { env: { BC_LINE_LENGTH: "0" } }), {
+      exitCode: 1, stdout: "", stderr: "bc: output exceeds maximum size (1 bytes)\n",
+    });
+  }
+  assert.ok(largest <= 1, `formatted ${largest} digits before rejecting output`);
+  assert.ok(largestEncoding < 100, `encoded ${largestEncoding} characters before rejecting output`);
+});
+
+for (const [program, width, stdout, prefix] of [
+  ["print -123.45", "0", "-123.45", ""],
+  ["obase=2; print -10.25", "0", "-1010.0100000", ""],
+  ["obase=1001; print -1002.25", "0", "- 0001 0001.0250", ""],
+  ["print 123456789", "10", "12345678\\\n9", "12345678\\\n"],
+  ['print "é🙂",123456789', "10", "é🙂12345\\\n6789", "é🙂12345\\\n"],
+  ["print 123", "3", "1\\\n2\\\n3", "1\\\n2\\\n"],
+] as const) {
+  test(`bc admits numeric bytes at exact boundaries: ${program}, width ${width}`, async () => {
+    const bytes = new TextEncoder().encode(stdout).length;
+    const context = { env: { BC_LINE_LENGTH: width } };
+    assert.deepEqual(await evaluate(program, { maxOutputBytes: bytes }, [], context), {
+      exitCode: 0, stdout, stderr: "",
+    });
+    assert.deepEqual(await evaluate(program, { maxOutputBytes: bytes - 1 }, [], context), {
+      exitCode: 1, stdout: prefix, stderr: `bc: output exceeds maximum size (${bytes - 1} bytes)\n`,
+    });
+  });
+}
+
+for (const [maxOutputBytes, stdout] of [[7, ""], [8, ""], [9, ""], [10, "10000000\\\n"], [11, "10000000\\\n"]] as const) {
+  test(`bc preserves only completed wrapped segments with quota ${maxOutputBytes}`, async () => {
+    assert.deepEqual(await evaluate("10^1000", { maxOutputBytes }, [], { env: { BC_LINE_LENGTH: "10" } }), {
+      exitCode: 1, stdout,
+      stderr: `bc: output exceeds maximum size (${maxOutputBytes} bytes)\n`,
+    });
+  });
+}
+
 test("bc charges the remaining byte of a UTF-8 print escape against the output quota", async () => {
   const program = 'print "a", "\\é", "b"';
   assert.deepEqual(await evaluate(program, { maxOutputBytes: 2 }), {

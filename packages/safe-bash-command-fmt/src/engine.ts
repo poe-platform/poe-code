@@ -27,13 +27,18 @@ class WorkBudget {
   peakRetained = 0;
   private sinceCheckpoint = 0;
   private signalAborted: boolean;
+  private readonly onAbort = (): void => { this.signalAborted = true; };
   private readonly pollSignal: boolean;
   constructor(readonly limits: FmtLimits, readonly signal: AbortSignal) {
     this.signalAborted = signal.aborted;
     this.pollSignal = Object.prototype.hasOwnProperty.call(signal, "aborted");
     if (!this.signalAborted && !this.pollSignal) {
-      signal.addEventListener("abort", () => { this.signalAborted = true; }, { once: true });
+      signal.addEventListener("abort", this.onAbort, { once: true });
     }
+  }
+  dispose(): void {
+    this.closed = true;
+    this.signal.removeEventListener("abort", this.onAbort);
   }
   check(): void {
     if (this.closed) throw new FmtError('CLOSED', 'fmt engine is closed');
@@ -463,7 +468,7 @@ export function createFmtEngine(options: FmtOptions, configuration: Partial<FmtL
   budget.retained = budget.peakRetained = retained;
   const formatter = new Formatter({ ...options, prefix, files: [] }, budget);
   let started = false;
-  const dispose = (): void => { budget.closed = true; formatter.dispose(); prefix.fill(0); prefix = new Uint8Array(); };
+  const dispose = (): void => { budget.dispose(); formatter.dispose(); prefix.fill(0); prefix = new Uint8Array(); };
   return {
     *run() {
       if (started) throw new FmtError('CLOSED', 'fmt engine has already started');

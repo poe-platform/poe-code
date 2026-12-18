@@ -23,7 +23,7 @@ import {
   ACCESS_MODES, FsError, composeMiddleware, createBytePipe, dirname, normalizePath, pipeBytes, resolvePath, toByteSource, validateExitCode, writeBytes, writeText, } from "../contracts/index.js";
 import type {
   ByteSink, ByteSource, CommandContext, CommandInvoker, CommandRegistry, CommandResult, FuseFileSystem, Middleware, } from "../contracts/index.js";
-import { concatShellValues, getEnvironmentValue, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueText } from "../contracts/value.js";
+import { concatShellValues, getEnvironmentValue, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueRetainedBytes, shellValueText } from "../contracts/value.js";
 import type { ShellValue, ValueReservation } from "../contracts/value.js";
 import { createCommandArguments, getCommandArguments } from "../contracts/command.js";
 import type { CommandArguments } from "../contracts/command.js";
@@ -13031,9 +13031,14 @@ export class Runtime {
         if (count !== undefined && BigInt(values.length) >= count) break;
         const index = indices[position]!;
         store.owner.reserve({ metadata: 32, allocatedSlots: 1, work: 4 });
-        const value = keys ? binding.associative ? binding.keys.get(binding.keyByIndex.get(index)!)!.text.shellValue : String(index) : binding.getValue(index);
+        const text = keys ? binding.associative ? binding.keys.get(binding.keyByIndex.get(index)!)!.text : undefined : binding.values.get(index)?.text;
+        const value = keys && !binding.associative ? String(index) : text?.shellValue;
         if (value === undefined) continue;
-        await textToken(store.owner, value, this.signal);
+        if (text) {
+          // Retain expansion accounting without rescanning an already owned cell.
+          const metadata = typeof value === "string" ? 32 : exactSum(32, shellValueRetainedBytes(value) - text.bytes);
+          store.owner.reserve({ payload: text.bytes, metadata, work: 4 });
+        } else await textToken(store.owner, value, this.signal);
         values.push(value);
         await store.owner.ledger.checkpoint(this.signal);
       }

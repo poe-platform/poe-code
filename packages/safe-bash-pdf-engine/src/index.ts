@@ -1,3 +1,4 @@
+import {validateJpeg} from "./jpeg.js";
 import { PDFDocument, StandardFonts, rgb, PDFName, PDFDict, PDFHexString, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, beginText, endText, setFontAndSize, setTextMatrix, showText, setFillingRgbColor, type PDFFont, type PDFPage, type PDFRef } from "pdf-lib";
 import type {Font} from "@pdf-lib/fontkit";
 import { setTextRenderingMode, TextRenderingMode, setLineWidth, setStrokingRgbColor } from "pdf-lib";
@@ -128,13 +129,15 @@ export async function renderPdf(document: LayoutDocument, context: PdfContext = 
       const bytes = block.bytes;
       const {pixels} = imageBox(block, box, unsupported, () => charge("layoutWork", 1));
       charge("imagePixels", pixels);
-      charge("decodedImageBytes", pixels * 16 + 65536);
+      const decodedBytes = pixels * (block.media === "jpeg" ? 64 : 16) + 65536;
+      charge("decodedImageBytes", decodedBytes);
       let imageRef;
       if (block.media === "png") {
         const decoded = decodePng(bytes, amount => charge("layoutWork", amount));
         const mask = decoded.alpha === undefined ? undefined : pdf.context.register(pdf.context.flateStream(decoded.alpha, {Type: "XObject", Subtype: "Image", Width: decoded.width, Height: decoded.height, BitsPerComponent: 8, ColorSpace: "DeviceGray"}));
         imageRef = pdf.context.register(pdf.context.flateStream(decoded.rgb, {Type: "XObject", Subtype: "Image", Width: decoded.width, Height: decoded.height, BitsPerComponent: 8, ColorSpace: "DeviceRGB", SMask: mask}));
       } else {
+        validateJpeg(bytes, pixels, decodedBytes, unsupported, amount => charge("layoutWork", amount));
         try {imageRef = (await pdf.embedJpg(new Uint8Array(bytes))).ref;}
         catch {unsupported("Invalid image bytes");}
       }

@@ -3,7 +3,7 @@ import { expandTabs } from "./diff-output.js";
 
 export type { DiffPatchOptions } from "safe-bash-diff-engine/shared";
 
-const syncDiffDecoder = new TextDecoder("utf-8", { fatal: true });
+const syncDiffDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 function normalizeSyncDiffLines(text: string, opts: ReturnType<typeof flags>): string[] {
   const rawLines: string[] = [];

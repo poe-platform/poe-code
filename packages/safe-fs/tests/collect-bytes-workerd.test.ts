@@ -12,7 +12,7 @@ it.each(["workerd", "browser"])("selects the portable collector with opt-in limi
   });
   expect(Object.keys(output.metafile!.inputs).some(input => input.endsWith("platform/browser.ts"))).toBe(true);
   expect(Object.keys(output.metafile!.inputs).some(input => input.endsWith("platform/node.ts"))).toBe(false);
-  const context = createContext({ Uint8Array });
+  const context = createContext({ Uint8Array, setTimeout });
   runInContext(output.outputFiles[0]!.text, context);
   for (const size of [15, 18]) {
     const result = await runInContext(`collector.collectBytes((async function* () {

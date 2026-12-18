@@ -93,6 +93,7 @@ export async function collectBytes(source: ByteSource, options: CollectOptions):
   let inputBytes = 0;
   let buffer = new Uint8Array(0);
   let size = 0;
+  let pulls = 0, pendingBytes = 0;
   function reserve(bytes: number): void {
     if (bytes > memoryLimit - reserved) {
       throw new FsError("EFBIG", { syscall: "collectBytes", message: "collection exceeds memory budget" });
@@ -123,6 +124,13 @@ export async function collectBytes(source: ByteSource, options: CollectOptions):
     }
     buffer.set(chunk, size);
     size = nextSize;
+    // Empty chunks consume work too; ready promises do not dispatch queued aborts.
+    pendingBytes += chunk.byteLength;
+    if (++pulls >= 64 || pendingBytes >= 65536) {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      options.signal?.throwIfAborted();
+      pulls = pendingBytes = 0;
+    }
   }
   options.signal?.throwIfAborted();
   return buffer.subarray(0, size);

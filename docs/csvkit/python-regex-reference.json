@@ -1181,7 +1181,7 @@
         "́",
         "😀"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true,
@@ -1201,7 +1201,7 @@
         "é",
         "éx"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true,
@@ -1219,7 +1219,7 @@
         "ſ",
         "K"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true,
@@ -1236,7 +1236,7 @@
       "texts": [
         "a"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true
@@ -1251,7 +1251,7 @@
         "aa",
         "ab"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true,
@@ -1267,7 +1267,7 @@
         "aa",
         "ab"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true,
@@ -1282,7 +1282,7 @@
       "texts": [
         "abc"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true
@@ -1296,7 +1296,7 @@
       "texts": [
         "a"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true
@@ -1329,7 +1329,7 @@
         "Ab",
         "AB"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true,
@@ -1345,7 +1345,7 @@
         "Ab",
         "AB"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true,
@@ -1375,7 +1375,7 @@
         "ab",
         "a b"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true,
@@ -1390,7 +1390,7 @@
       "texts": [
         "ab"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true
@@ -1434,7 +1434,7 @@
       "texts": [
         "a"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true
@@ -1448,7 +1448,7 @@
       "texts": [
         "\u0001"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true
@@ -1570,7 +1570,7 @@
       "texts": [
         "a"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true

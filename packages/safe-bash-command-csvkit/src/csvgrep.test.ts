@@ -82,7 +82,7 @@ test("csvgrep Python search handles grouping, alternatives, boundaries and flags
 });
 
 test("csvgrep unsupported regex constructs and work exhaustion remain blockers", async () => {
-  for (const regex of ["(?<=x*)y", "(a)\\1", "(?P<name>a)", "a++"]) {
+  for (const regex of ["(?<=x*)y", "(a)\\2", "(?P=name)", "a++"]) {
     const result = await invoke("a\nxy\naaa\n", ["-c", "1", "-r", regex]);
     assert.equal(result.status, 78);
     assert.equal(result.stdout, "");
@@ -174,3 +174,20 @@ for (const [quoting, cell, kind] of [[2, "2", "float"], [4, "2", "float"], [4, "
     });
   });
 }
+
+
+test("csvgrep argv and SDK accept Python captures, Unicode and scoped flags", async () => {
+  for (const [regex, input, output] of [
+    ["^(?P<word>é+)-(?P=word)$", "éé-éé\néé-é\n", "éé-éé\n"],
+    ["(?i)é", "É\ne\n", "É\n"],
+    ["(?i)^[a-z]+$", "abc\nİıſK\n123\n", "abc\nİıſK\n"],
+    ["^\\w+$", "é²_\n!\n", "é²_\n"],
+    ["(?i:a)b", "Ab\nAB\n", "Ab\n"],
+    ["(?x) a # comment\n b", "ab\na b\n", "ab\n"],
+    ["^(a+)\\1$", "aaaa\naaa\n", "aaaa\n"]
+  ]) {
+    const expected = { stdout: "value\n" + output, stderr: "", status: 0 };
+    assert.deepEqual(await invoke("value\n" + input, ["-c", "value", "-r", regex!]), expected);
+    assert.deepEqual(await invoke("value\n" + input, [], { columns: "value", regex }), expected);
+  }
+});

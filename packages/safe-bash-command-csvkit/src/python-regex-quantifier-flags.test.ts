@@ -21,7 +21,7 @@ test("omitted minimum quantifiers preserve anchors, lazy membership and empty pr
 test("consecutive flags accumulate while conflicting flags and misplaced flags remain blockers", () => {
   const search = compilePythonSearch("(?a)(?i)(?m)^a$", () => {}, 100_000, () => {});
   assert.equal(search("b\nA\nc"), true);
-  for (const pattern of ["(?a)(?u)a", "(?u)(?a)a", "a(?i)", "(?i:a)", "a{,4294967295}", "a{,2}+"]) {
+  for (const pattern of ["(?a)(?u)a", "(?u)(?a)a", "a(?i)", "a{,4294967295}", "a{,2}+"]) {
     assert.throws(() => compilePythonSearch(pattern, () => {}, 100_000, () => {}), CsvkitBlocked);
   }
 });

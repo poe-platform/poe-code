@@ -1,3 +1,4 @@
+import { checkRequestSize } from "./request-size.js";
 import type { CallToolParams, CallToolResult } from "tiny-mcp-client";
 import { isJsonValue } from "toolcraft-schema";
 import { commandLimit } from "./commands.js";
@@ -25,9 +26,8 @@ export async function callRemoteMcpTool(
       Array.isArray(params) || typeof params !== "object" || typeof params.name !== "string" || params.name.length === 0 ||
       (params.arguments !== undefined && (params.arguments === null || Array.isArray(params.arguments) || typeof params.arguments !== "object")))
     throw new Error("Invalid remote MCP tool call");
+  checkRequestSize(params, maxInputBytes, "MCP tool input byte limit exceeded");
   const request = structuredClone(params);
-  if (new TextEncoder().encode(JSON.stringify(request)).byteLength > maxInputBytes)
-    throw new Error("MCP tool input byte limit exceeded");
   preflightRemoteMcpServers([server], options);
   const owned = snapshotRemoteMcpServer(server);
   const signal = limits.requestTimeoutMs === Infinity ? options.signal

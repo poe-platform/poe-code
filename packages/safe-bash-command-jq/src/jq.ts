@@ -9,6 +9,7 @@ import { jsonValues, parseJson, rawValues, stringify, type JsonFormat } from "sa
 import { Interpreter } from "safe-bash-query-engine/interpreter";
 import { moduleProgram, parse, type Ast } from "safe-bash-query-engine/parser";
 import { sortObjectKeys } from "safe-bash-query-engine/values";
+import { encodeOutput } from "./output.js";
 
 const DEFAULT_INTERPRETER_RUN = Interpreter.prototype.run;
 const JQ_LONG_FLAGS: Readonly<Record<string, string>> = {
@@ -577,11 +578,8 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
       const rawString = options.raw && typeof output === "string";
       const format = rawString ? { ...options.format, color: false } : options.format;
       const text = rawString && !format.ascii ? output : await stringify(output, budget, format, Math.max(0, remaining - suffix.length - prefix.length), "maxOutputBytes");
-      const chunkText = `${prefix}${text}${suffix}`;
-      const chunkBuf = bytesFrom(chunkText);
-      const byteLen = chunkBuf.byteLength;
-      if (byteLen > remaining) throw new JqLimitError("maxOutputBytes");
-      budget.outputBytes += byteLen;
+      const chunkBuf = encodeOutput(text, prefix, suffix, remaining);
+      budget.outputBytes += chunkBuf.byteLength;
       try { await writeBytes(context.stdout, chunkBuf, context.signal); }
       catch (error) { stdoutWriteFailed = true; throw error; }
     };

@@ -1,4 +1,4 @@
-import type { Attributes, DotGraph, NodeRef } from "./dot.js";
+import { isHtmlId, type Attributes, type DotGraph, type NodeRef } from "./dot.js";
 import { resolveGraph } from "./model.js";
 import { htmlLabel } from "./html-label.js";
 import { polygonVertices } from "./polygons.js";
@@ -197,7 +197,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   const groupOf = nodes.map((_, i) => groupIndex.get(find(i))!);
   const edgeAttributes = model.edges.map((e) => e.attributes);
   const labelSizes = edgeAttributes.map((a) => {
-    if (a.label?.startsWith("<") && a.label.endsWith(">")) return htmlLabel(a.label, a);
+    if (a.label !== undefined && isHtmlId(a, "label", a.label)) return htmlLabel(a.label, a);
     const size = numeric(a.fontsize, 14, 1);
     const lines = labelLines(a.label ?? "");
     return {
@@ -332,7 +332,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     const margin = numeric(c.attributes.margin, 8);
     const label = c.attributes.label;
     const html =
-      label?.startsWith("<") && label.endsWith(">") ? htmlLabel(label, c.attributes) : undefined;
+      label !== undefined && isHtmlId(c.attributes, "label", label) ? htmlLabel(label, c.attributes) : undefined;
     const x = (members.length ? Math.min(...members.map((n) => n.x - n.width / 2)) : 0) - margin;
     const y =
       (members.length ? Math.min(...members.map((n) => n.y - n.height / 2)) : 0) -
@@ -606,7 +606,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     c.y += dy;
   }
   const graphLabel =
-    attributes.label?.startsWith("<") && attributes.label.endsWith(">")
+    attributes.label !== undefined && isHtmlId(attributes, "label", attributes.label)
       ? htmlLabel(attributes.label, attributes)
       : undefined;
   const labelHeight = graphLabel

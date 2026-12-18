@@ -1,5 +1,5 @@
 import { graphOutputSize } from "./output-size.js";
-import type { Attributes } from "./dot.js";
+import { isHtmlId, type Attributes } from "./dot.js";
 import { arrow } from "./arrows.js";
 import { htmlLabel } from "./html-label.js";
 import { polygonVertices } from "./polygons.js";
@@ -18,7 +18,7 @@ function style(a: Attributes, filled = false): string {
   return parts.join(" ");
 }
 function text(label: string, x: number, y: number, a: Attributes, id = ""): string {
-  if (label.startsWith("<") && label.endsWith(">")) {
+  if (isHtmlId(a, "label", label)) {
     const box = htmlLabel(label, a);
     return box.render(x - box.width / 2, y - box.height / 2);
   }
@@ -153,7 +153,7 @@ export function renderSvg(layout: GraphLayout): string {
     );
   for (const c of [...layout.clusters].reverse()) {
     content.push(
-      `<g class="cluster"><title>${escape(c.id)}</title>${hyperlink(`<rect ${style(c.attributes)} x="${f(c.x)}" y="${f(c.y)}" width="${f(c.width)}" height="${f(c.height)}"/>${c.attributes.label ? text(c.attributes.label, c.x + c.width / 2, c.y + (c.attributes.label.startsWith("<") ? htmlLabel(c.attributes.label, c.attributes).height / 2 + 6 : 12), c.attributes) : ""}`, c.attributes)}</g>`
+      `<g class="cluster"><title>${escape(c.id)}</title>${hyperlink(`<rect ${style(c.attributes)} x="${f(c.x)}" y="${f(c.y)}" width="${f(c.width)}" height="${f(c.height)}"/>${c.attributes.label ? text(c.attributes.label, c.x + c.width / 2, c.y + (isHtmlId(c.attributes, "label", c.attributes.label) ? htmlLabel(c.attributes.label, c.attributes).height / 2 + 6 : 12), c.attributes) : ""}`, c.attributes)}</g>`
     );
   }
   for (const e of layout.edges) {
@@ -204,7 +204,7 @@ export function renderSvg(layout: GraphLayout): string {
           layout.attributes.label,
           layout.width / 2,
           layout.height -
-            (layout.attributes.label.startsWith("<")
+            (isHtmlId(layout.attributes, "label", layout.attributes.label)
               ? htmlLabel(layout.attributes.label, layout.attributes).height / 2 + 6
               : 12),
           layout.attributes

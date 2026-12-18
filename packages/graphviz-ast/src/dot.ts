@@ -1,5 +1,34 @@
-export type Attributes = Record<string, string>;
-export interface NodeRef {
+/** HTML token values, keyed by their field; ordinary strings remain literal. */
+export const htmlIds: unique symbol = Symbol("DOT HTML IDs");
+const htmlKeys: unique symbol = Symbol("DOT HTML attribute names");
+interface IdKinds {
+  [htmlIds]?: Record<string, string>;
+}
+export type Attributes = Record<string, string> &
+  IdKinds & {
+    [htmlKeys]?: Record<string, string>;
+  };
+export function isHtmlId(owner: IdKinds, key: string, value: string | undefined): boolean {
+  return value !== undefined && owner[htmlIds]?.[key] === value;
+}
+/** Merge attribute values and their lexical kinds together, including plain overrides. */
+export function assignAttributes(target: Attributes, source: Attributes): Attributes {
+  const kinds: Record<string, string> = Object.assign(Object.create(null), target[htmlIds]);
+  const keys: Record<string, string> = Object.assign(Object.create(null), target[htmlKeys]);
+  for (const key of Object.keys(source)) {
+    delete kinds[key];
+    delete keys[key];
+    if (isHtmlId(source, key, source[key])) kinds[key] = source[key]!;
+    if (source[htmlKeys]?.[key] === key) keys[key] = key;
+  }
+  Object.assign(target, source);
+  if (Object.keys(kinds).length) target[htmlIds] = kinds;
+  else delete target[htmlIds];
+  if (Object.keys(keys).length) target[htmlKeys] = keys;
+  else delete target[htmlKeys];
+  return target;
+}
+export interface NodeRef extends IdKinds {
   id: string;
   port?: string;
   compass?: string;
@@ -19,13 +48,13 @@ export interface AttributeStatement {
   target: "graph" | "node" | "edge";
   attributes: Attributes;
 }
-export interface Subgraph {
+export interface Subgraph extends IdKinds {
   kind: "subgraph";
   id?: string;
   statements: Statement[];
 }
 export type Statement = NodeStatement | EdgeStatement | AttributeStatement | Subgraph;
-export interface DotGraph {
+export interface DotGraph extends IdKinds {
   kind: "graph";
   directed: boolean;
   strict: boolean;
@@ -174,12 +203,13 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
   const expect = (value: string) => {
     if (!accept(value)) fail(`Expected ${value}`);
   };
-  const id = (): string => {
+  const id = (): Token => {
     const token = peek();
     if (
       !["id", "html", "quoted"].includes(token.kind) ||
       (token.kind === "id" && reserved.has(token.value.toLowerCase()))
-    ) fail("Expected ID");
+    )
+      fail("Expected ID");
     position++;
     let value = token.value;
     if (token.kind === "quoted")
@@ -188,31 +218,47 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
         value += peek().value;
         position++;
       }
-    return value;
+    return { ...token, value };
+  };
+  const retain = (owner: IdKinds, key: string, token: Token): string => {
+    if (token.kind === "html") (owner[htmlIds] ??= Object.create(null))[key] = token.value;
+    else if (owner[htmlIds]) {
+      delete owner[htmlIds][key];
+      if (!Object.keys(owner[htmlIds]).length) delete owner[htmlIds];
+    }
+    return token.value;
+  };
+  const attribute = (result: Attributes, key: Token) => {
+    expect("=");
+    result[key.value] = retain(result, key.value, id());
+    if (key.kind === "html") (result[htmlKeys] ??= Object.create(null))[key.value] = key.value;
+    else if (result[htmlKeys]) {
+      delete result[htmlKeys][key.value];
+      if (!Object.keys(result[htmlKeys]).length) delete result[htmlKeys];
+    }
   };
   const attrs = (): Attributes => {
     const result: Attributes = Object.create(null) as Attributes;
     while (accept("[")) {
       while (!accept("]")) {
-        const key = id();
-        expect("=");
-        result[key] = id();
+        attribute(result, id());
         accept(",");
         accept(";");
       }
     }
     return { ...result };
   };
-  const ref = (name: string): NodeRef => {
-    const result: NodeRef = { id: name };
+  const ref = (name: Token): NodeRef => {
+    const result: NodeRef = { id: name.value };
+    retain(result, "id", name);
     if (accept(":")) {
       const port = id();
       if (accept(":")) {
-        result.port = port;
-        result.compass = id();
+        result.port = retain(result, "port", port);
+        result.compass = id().value;
         if (!compass.has(result.compass)) fail("Invalid compass point");
-      } else if (compass.has(port)) result.compass = port;
-      else result.port = port;
+      } else if (compass.has(port.value)) result.compass = port.value;
+      else result.port = retain(result, "port", port);
     }
     return result;
   };
@@ -221,7 +267,7 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
     const result: Subgraph = { kind: "subgraph", statements: [] };
     if (keyword("subgraph")) {
       position++;
-      if (peek().value !== "{") result.id = id();
+      if (peek().kind !== "symbol") result.id = retain(result, "id", id());
     }
     result.statements = statements();
     return result;
@@ -242,8 +288,10 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
       if (keyword("subgraph") || peek().value === "{") endpoint = subgraph();
       else {
         const name = id();
-        if (accept("=")) {
-          result.push({ kind: "attributes", target: "graph", attributes: { [name]: id() } });
+        if (peek().kind === "symbol" && peek().value === "=") {
+          const attributes: Attributes = Object.create(null) as Attributes;
+          attribute(attributes, name);
+          result.push({ kind: "attributes", target: "graph", attributes: { ...attributes } });
           continue;
         }
         endpoint = ref(name);
@@ -273,60 +321,89 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
     directed = keyword("digraph");
     position++;
     const graph: DotGraph = { kind: "graph", directed, strict, statements: [] };
-    if (peek().kind !== "symbol") graph.id = id();
+    if (peek().kind !== "symbol") graph.id = retain(graph, "id", id());
     graph.statements = statements();
     yield graph;
   }
 }
 
-function quote(value: string): string {
-  if (value.startsWith("<") && value.endsWith(">")) return value;
-  return '"' + value.split("\\").join("\\\\").split('"').join('\\"') + '"';
-}
-export function serializeDot(graph: DotGraph): string {
-  const attributes = (values: Attributes) =>
-    Object.keys(values).length
-      ? " [" +
-        Object.entries(values)
-          .map(([key, value]) => `${quote(key)}=${quote(value)}`)
-          .join(", ") +
-        "]"
-      : "";
-  const reference = (node: NodeRef) =>
-    quote(node.id) +
-    (node.port !== undefined ? ":" + quote(node.port) : "") +
-    (node.compass !== undefined ? ":" + node.compass : "");
-  const sub = (value: Subgraph): string =>
-    "subgraph" +
-    (value.id !== undefined ? " " + quote(value.id) : "") +
-    " {\n" +
-    body(value.statements) +
-    "}";
-  const body = (statements: Statement[]): string =>
-    statements
-      .map((statement) => {
-        if (statement.kind === "subgraph") return sub(statement) + ";\n";
-        if (statement.kind === "node")
-          return reference(statement.node) + attributes(statement.attributes) + ";\n";
-        if (statement.kind === "edge")
-          return (
-            statement.endpoints
-              .map((endpoint) => ("kind" in endpoint ? sub(endpoint) : reference(endpoint)))
-              .join(graph.directed ? " -> " : " -- ") +
-            attributes(statement.attributes) +
-            ";\n"
-          );
-        return Object.keys(statement.attributes).length
-          ? statement.target + attributes(statement.attributes) + ";\n"
-          : "";
-      })
-      .join("");
-  return (
-    (graph.strict ? "strict " : "") +
-    (graph.directed ? "digraph" : "graph") +
-    (graph.id !== undefined ? " " + quote(graph.id) : "") +
-    " {\n" +
-    body(graph.statements) +
-    "}\n"
-  );
+/** Serialize within a UTF-8 byte budget, charging before escaping or appending text. */
+export function serializeDot(graph: DotGraph, maxOutputBytes = 16 * 1024 * 1024): string {
+  const chunks: string[] = [];
+  let bytes = 0;
+  const write = (value: string, quoted = false) => {
+    let size = quoted ? 2 : 0;
+    for (const c of value) {
+      const code = c.codePointAt(0)!;
+      size += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+      if (quoted && (c === '"' || c === "\\")) size++;
+      if (bytes + size > maxOutputBytes) throw new RangeError("output byte limit exceeded");
+    }
+    if (bytes + size > maxOutputBytes) throw new RangeError("output byte limit exceeded");
+    bytes += size;
+    chunks.push(quoted ? '"' + value.split("\\").join("\\\\").split('"').join('\\"') + '"' : value);
+  };
+  const identifier = (owner: IdKinds, key: string, value: string) =>
+    write(value, !isHtmlId(owner, key, value));
+  const attributes = (values: Attributes) => {
+    const entries = Object.entries(values);
+    if (!entries.length) return;
+    write(" [");
+    entries.forEach(([key, value], i) => {
+      if (i) write(", ");
+      write(key, values[htmlKeys]?.[key] !== key);
+      write("=");
+      identifier(values, key, value);
+    });
+    write("]");
+  };
+  const reference = (node: NodeRef) => {
+    identifier(node, "id", node.id);
+    if (node.port !== undefined) {
+      write(":");
+      identifier(node, "port", node.port);
+    }
+    if (node.compass !== undefined) write(":" + node.compass);
+  };
+  const sub = (value: Subgraph) => {
+    write("subgraph");
+    if (value.id !== undefined) {
+      write(" ");
+      identifier(value, "id", value.id);
+    }
+    write(" {\n");
+    body(value.statements);
+    write("}");
+  };
+  const body = (statements: Statement[]): void => {
+    for (const statement of statements) {
+      if (statement.kind === "subgraph") sub(statement);
+      else if (statement.kind === "node") {
+        reference(statement.node);
+        attributes(statement.attributes);
+      } else if (statement.kind === "edge") {
+        statement.endpoints.forEach((endpoint, i) => {
+          if (i) write(graph.directed ? " -> " : " -- ");
+          if ("kind" in endpoint) sub(endpoint);
+          else reference(endpoint);
+        });
+        attributes(statement.attributes);
+      } else {
+        if (!Object.keys(statement.attributes).length) continue;
+        write(statement.target);
+        attributes(statement.attributes);
+      }
+      write(";\n");
+    }
+  };
+  if (graph.strict) write("strict ");
+  write(graph.directed ? "digraph" : "graph");
+  if (graph.id !== undefined) {
+    write(" ");
+    identifier(graph, "id", graph.id);
+  }
+  write(" {\n");
+  body(graph.statements);
+  write("}\n");
+  return chunks.join("");
 }

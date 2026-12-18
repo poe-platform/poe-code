@@ -9,7 +9,9 @@ test("parses consecutive graphs without sharing graph type or defaults", () => {
   ];
   const graphs = [...parseDotGraphs(sources.join("\n/* } graph fake {} */\n"))];
   expect(graphs).toEqual(sources.map(parseDot));
-  expect(graphs.map(serializeDot)).toEqual(sources.map((source) => serializeDot(parseDot(source))));
+  expect(graphs.map((graph) => serializeDot(graph))).toEqual(
+    sources.map((source) => serializeDot(parseDot(source)))
+  );
 });
 
 test("keeps the single-graph parser strict and accepts empty graph streams", () => {

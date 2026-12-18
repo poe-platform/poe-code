@@ -1,4 +1,4 @@
-export { parseDot, parseDotGraphs, serializeDot } from "./dot.js";
+export { parseDot, parseDotGraphs, serializeDot, htmlIds } from "./dot.js";
 export type { Attributes, DotGraph, Statement, Subgraph, NodeRef } from "./dot.js";
 export { layoutGraph } from "./layout.js";
 export type {

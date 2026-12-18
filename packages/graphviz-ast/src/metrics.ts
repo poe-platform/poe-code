@@ -1,4 +1,4 @@
-import type { Attributes } from "./dot.js";
+import { isHtmlId, type Attributes } from "./dot.js";
 import { htmlLabel } from "./html-label.js";
 /** Relative advance widths for the default Times-like font; CJK and emoji use an em. */
 export function textWidth(text: string, size: number, font = "Times-Roman"): number {
@@ -32,8 +32,8 @@ export function pair(value: string | undefined, fallback: number): [number, numb
   const x = numeric(parts?.[0], fallback);
   return [x, numeric(parts?.[1], x)];
 }
-export function labelLines(label: string, id = ""): string[] {
-  if (label.startsWith("<") && label.endsWith(">")) {
+export function labelLines(label: string, id = "", html = false): string[] {
+  if (html) {
     let text = "";
     let i = 1;
     while (i < label.length - 1) {
@@ -152,7 +152,7 @@ export function recordFields(label: string): RecordField[] {
 export function nodeSize(id: string, attributes: Attributes): [number, number] {
   const size = numeric(attributes.fontsize, 14, 1);
   const shape = attributes.shape ?? "ellipse";
-  let lines = labelLines(attributes.label ?? id, id);
+  let lines = labelLines(attributes.label ?? id, id, isHtmlId(attributes, "label", attributes.label));
   if (shape === "record" || shape === "Mrecord") {
     const flatten = (fields: RecordField[]): string[] =>
       fields.flatMap((field) => (field.children ? flatten(field.children) : [field.label]));
@@ -163,7 +163,7 @@ export function nodeSize(id: string, attributes: Attributes): [number, number] {
     Math.max(...lines.map((line) => textWidth(line, size, attributes.fontname)), 0) + mx * 144;
   let height = lines.length * size * 1.2 + my * 144;
   const label = attributes.label ?? id;
-  if (label.startsWith("<") && label.endsWith(">") && shape !== "record" && shape !== "Mrecord") {
+  if (isHtmlId(attributes, "label", attributes.label) && shape !== "record" && shape !== "Mrecord") {
     const box = htmlLabel(label, attributes);
     width = box.width + mx * 144;
     height = box.height + my * 144;

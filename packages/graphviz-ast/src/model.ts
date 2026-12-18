@@ -1,3 +1,4 @@
+import { assignAttributes, htmlIds, isHtmlId } from "./dot.js";
 import type { LayoutOptions } from "./layout.js";
 import type { Attributes, DotGraph, NodeRef, Statement, Subgraph } from "./dot.js";
 export interface ModelNode {
@@ -49,9 +50,13 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
       let existing = nodes.get(ref.id);
       if (!existing) {
         existing = { id: ref.id, attributes: { ...scope.node } };
+        if (existing.attributes.label === undefined && isHtmlId(ref, "id", ref.id)) {
+          existing.attributes.label = ref.id;
+          existing.attributes[htmlIds] = { ...existing.attributes[htmlIds], label: ref.id };
+        }
         nodes.set(ref.id, existing);
       }
-      Object.assign(existing.attributes, attributes);
+      assignAttributes(existing.attributes, attributes);
       ids.add(ref.id);
       return ref;
     };
@@ -80,7 +85,7 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
     };
     for (const statement of statements) {
       if (statement.kind === "attributes")
-        Object.assign(scope[statement.target], statement.attributes);
+        assignAttributes(scope[statement.target], statement.attributes);
       else if (statement.kind === "node") node(statement.node, statement.attributes);
       else if (statement.kind === "subgraph") subgraph(statement);
       else {
@@ -97,13 +102,13 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
               const key = JSON.stringify(pair);
               const existing = strictEdges.get(key);
               if (graph.strict && existing) {
-                Object.assign(existing.attributes, statement.attributes);
+                assignAttributes(existing.attributes, statement.attributes);
                 continue;
               }
               const edge = {
                 tail: { ...tail },
                 head: { ...head },
-                attributes: { ...scope.edge, ...statement.attributes }
+                attributes: assignAttributes({ ...scope.edge }, statement.attributes)
               };
               edges.push(edge);
               if (graph.strict) strictEdges.set(key, edge);

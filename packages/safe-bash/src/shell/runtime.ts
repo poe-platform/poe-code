@@ -9836,10 +9836,11 @@ export class Runtime {
               const associative = indexedLocal ? associativeDeclaration : (!saved || inheritLocal) && current?.associative === true;
               if ((!saved || inheritLocal) && current && current.associative !== associative) throw new ArrayFailure("cannot convert array kind");
               shadow = (!saved || inheritLocal) && current ? await current.copy(this.signal) : IndexedBinding.create(store.owner, associative);
-              if (indexed && assignedText !== undefined && (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, name)) {
+              if ((indexed || append) && assignedText !== undefined && (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, name)) {
                 const initial = stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name]!;
+                const index = associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
                 const token = await textToken(shadow.owner, initial, this.signal);
-                try { shadow.insert(0, token); } catch (error) { token.release(); throw error; }
+                try { shadow.insert(index, token); } catch (error) { token.release(); throw error; }
               }
               let assigned = assignedText !== undefined ? assignedValue() : (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, name) ? stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name] : undefined;
               if (assigned !== undefined) {

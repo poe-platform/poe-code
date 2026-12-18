@@ -41,6 +41,7 @@ export const effects = new Set([
   "equalizer",
   "highpass",
   "lowpass",
+  "stretch",
   "tempo",
   "speed",
   "pitch",

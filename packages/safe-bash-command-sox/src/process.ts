@@ -228,6 +228,12 @@ export function processAudio(
         if (effectArgs().length) throw new Error("earwax takes no arguments");
         checkWavOutput(frames() * pcm.channels.length, 0);
         pcm = earwaxAudio(pcm, bound, charge, options.signal);
+      } else if (effect === "stretch") {
+        const values = effectArgs();
+        const factor = numeric(values[0] ?? "1", "stretch factor");
+        if (values.length > 1 || factor !== 1)
+          throw new Error("stretch supports only factor 1 without window options");
+        // SoX 14.4.2 returns SOX_EFF_NULL before allocating any stretch windows.
       } else if (effect === "tempo" || effect === "pitch") {
         const originalRate = pcm.sampleRate;
         pcm = tempoAudio(pcm, effect, effectArgs(), check, charge, (samples) => {

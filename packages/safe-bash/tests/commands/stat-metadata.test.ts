@@ -6,6 +6,20 @@ import { statCommands } from "../../src/commands/stat/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
+test("stat plugin enforces its argument count without changing the accepted boundary", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(statCommands({ limits: { maxArguments: 3 } }));
+  try {
+    const rejected = await shell.exec("stat -c %n / /missing");
+    assert.equal(rejected.exitCode, 1);
+    assert.equal(rejected.stdout, "");
+    assert.match(rejected.stderr, /metadata argument limit exceeded/);
+    const accepted = await shell.exec("stat -c %n /");
+    assert.equal(accepted.exitCode, 0, accepted.stderr);
+    assert.equal(accepted.stdout, "/\n");
+    assert.equal(accepted.stderr, "");
+  } finally { await shell.dispose(); }
+});
+
 test("published stat preserves unknown birth times and special types through shell substitution", async () => {
   const memory = createMemoryFuseFileSystem();
   await writeFuseFile(memory, "/file", new Uint8Array());

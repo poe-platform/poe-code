@@ -8,7 +8,7 @@
       },
       "privateWorkspaces": {
         "safe-bash-metadata-engine": {
-          "version": "0.0.34",
+          "version": "0.0.39",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.44"
@@ -37,20 +37,20 @@
           "portable": true
         },
         "safe-bash-command-stat": {
-          "version": "0.0.24",
+          "version": "0.0.28",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
             "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.37",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.44",
-            "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.33"
+            "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.38"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
             "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.37",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.44",
-            "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.33"
+            "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.38"
           },
           "portable": true
         },
@@ -5118,9 +5118,9 @@
   },
   "devDependencies": {
     "@poe-code/safe-js": "https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-1.0.132.tgz",
-    "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.34",
+    "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.39",
     "safe-bash-command-chmod": "npm:@poe-platform/safe-bash-command-chmod@0.0.18",
-    "safe-bash-command-stat": "npm:@poe-platform/safe-bash-command-stat@0.0.24",
+    "safe-bash-command-stat": "npm:@poe-platform/safe-bash-command-stat@0.0.28",
     "safe-bash-command-mktemp": "npm:@poe-platform/safe-bash-command-mktemp@0.0.26",
     "safe-bash-command-imagemagick": "npm:@poe-platform/safe-bash-command-imagemagick@0.0.70",
     "safe-bash-command-printenv": "npm:@poe-platform/safe-bash-command-printenv@0.0.19",

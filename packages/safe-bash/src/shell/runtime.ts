@@ -6301,6 +6301,7 @@ export class Runtime {
         const refName = this.referenceName(state, original.name);
         const assignment = refName === original.name ? original : { ...original, name: refName };
         const target = !assignment.kind && !assignment.name.includes("[") ? { name: assignment.name } : variableTarget(assignment.name)!;
+        if (assignment.kind && target.subscript !== undefined) throw new ExpansionFailure(`\`${assignment.name}': not a valid identifier`);
         if (!assignment.kind && target.subscript !== undefined) {
           await this.arrayAssignment({ kind: "element", name: target.name, append: assignment.append, index: stringIndex(target.subscript, this.budget.parsing, parseArraySubscript(target.subscript, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)), value: assignment.value }, state, io);
           continue;

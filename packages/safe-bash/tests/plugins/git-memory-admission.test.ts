@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
-import { createGitCommand } from '../../src/commands/git/index.js';
+import { Shell } from '../../src/shell/shell.js';
+import { createGitCommand, gitCommands } from '../../src/commands/git/index.js';
 
 for (const args of [['--version'], ['status']]) {
   test(`bundled Git admits memory before ${args[0]} work`, async t => {
@@ -13,7 +14,7 @@ for (const args of [['--version'], ['status']]) {
       command: 'git', args, cwd: '/', env: {}, fs,
       signal: new AbortController().signal,
       memoryBudget: { reserve() { reservations++; throw reason; } },
-      stdin: { async *[Symbol.asyncIterator]() { assert.fail('unexpected stdin read'); } },
+      stdin: { [Symbol.asyncIterator]() { assert.fail('unexpected stdin read'); } },
       stdout: { async write() { assert.fail('unexpected output'); } },
       stderr: { async write() { assert.fail('unexpected diagnostic'); } },
     }), error => error === reason);
@@ -44,4 +45,15 @@ test('bundled Git releases admitted request and output storage', async t => {
   assert.ok(stdout.startsWith('git version '));
   assert.ok(peak > 0);
   assert.equal(live, 0);
+});
+
+test('bundled Git admits the engine heap against the shell memory limit', async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: '/' }).use(gitCommands());
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  // Plenty for a tiny version request, less than the engine's initial pages.
+  await assert.rejects(shell.exec('git --version', { limits: { maxMemoryBytes: 65536 } }), { limit: 'maxMemoryBytes' });
+  const result = await shell.exec('git --version');
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(result.stdout.startsWith('git version '));
 });

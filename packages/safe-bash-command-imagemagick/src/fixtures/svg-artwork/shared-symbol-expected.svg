@@ -1,0 +1,14 @@
+<ns0:svg xmlns:ns0="http://www.w3.org/2000/svg" xmlns:ns1="http://www.w3.org/1999/xlink" width="360" height="180" viewBox="0 0 360 180">
+<ns0:title>Shared counter test KEEP</ns0:title><ns0:desc>The literal 007 in this description must stay.</ns0:desc>
+<ns0:style>#counter { fill: white; font-weight: bold; } text { font-family: DejaVu Sans; font-size: 18px; }</ns0:style>
+<ns0:defs><ns0:linearGradient id="paint" x1="0" y1="0" x2="1" y2="1"><ns0:stop offset="0" stop-color="#305090" /><ns0:stop offset="1" stop-color="#803080" /></ns0:linearGradient>
+<ns0:symbol id="badge" viewBox="0 0 140 100"><ns0:defs><ns0:clipPath id="badge-clip"><ns0:rect x="0" y="0" width="140" height="100" rx="18" /></ns0:clipPath></ns0:defs>
+<ns0:g clip-path="url(#badge-clip)"><ns0:rect width="140" height="100" fill="url(#paint)" /><ns0:path d="M0,75 L140,15 L140,0 L0,60Z" fill="#d0b040" opacity="0.4" />
+<ns0:text id="counter" x="70" y="58" text-anchor="middle">007</ns0:text></ns0:g></ns0:symbol><ns0:symbol id="badge-right" viewBox="0 0 140 100"><ns0:defs><ns0:clipPath id="badge-clip-right"><ns0:rect x="0" y="0" width="140" height="100" rx="18" /></ns0:clipPath></ns0:defs>
+<ns0:g clip-path="url(#badge-clip-right)"><ns0:rect width="140" height="100" fill="url(#paint)" /><ns0:path d="M0,75 L140,15 L140,0 L0,60Z" fill="#d0b040" opacity="0.4" />
+<ns0:text id="counter-right" x="70" y="58" text-anchor="middle" style="fill: white; font-weight: bold">108</ns0:text></ns0:g></ns0:symbol></ns0:defs>
+<ns0:rect width="360" height="180" fill="#e0e5ec" />
+<ns0:use id="left-instance" ns1:href="#badge" x="20" y="30" width="140" height="100" />
+<ns0:g id="right-transform" transform="translate(190 30)" opacity="0.8"><ns0:use id="right-instance" ns1:href="#badge-right" x="0" y="0" width="140" height="100" /></ns0:g>
+<ns0:text x="25" y="158" font-size="12">Literal 007 KEEP</ns0:text>
+</ns0:svg>

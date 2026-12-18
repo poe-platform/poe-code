@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="360" height="180" viewBox="0 0 360 180">
+<title>Shared counter test KEEP</title><desc>The literal 007 in this description must stay.</desc>
+<style>#counter { fill: white; font-weight: bold; } text { font-family: DejaVu Sans; font-size: 18px; }</style>
+<defs><linearGradient id="paint" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#305090"/><stop offset="1" stop-color="#803080"/></linearGradient>
+<symbol id="badge" viewBox="0 0 140 100"><defs><clipPath id="badge-clip"><rect x="0" y="0" width="140" height="100" rx="18"/></clipPath></defs>
+<g clip-path="url(#badge-clip)"><rect width="140" height="100" fill="url(#paint)"/><path d="M0,75 L140,15 L140,0 L0,60Z" fill="#d0b040" opacity="0.4"/>
+<text id="counter" x="70" y="58" text-anchor="middle">007</text></g></symbol></defs>
+<rect width="360" height="180" fill="#e0e5ec"/>
+<use id="left-instance" xlink:href="#badge" x="20" y="30" width="140" height="100"/>
+<g id="right-transform" transform="translate(190 30)" opacity="0.8"><use id="right-instance" xlink:href="#badge" x="0" y="0" width="140" height="100"/></g>
+<text x="25" y="158" font-size="12">Literal 007 KEEP</text>
+</svg>

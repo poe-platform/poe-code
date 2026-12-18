@@ -57,7 +57,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     using operandMemory = new ListingMemory(context.memoryBudget);
     // Normalized short flags, parsed operands/options, and their array/map slots.
     let argumentBytes = 0;
-    for (const argument of context.args) {
+    for (const argument of [...context.args, context.env.TIME_STYLE ?? "", context.env.QUOTING_STYLE ?? "", context.env.COLUMNS ?? ""]) {
       context.checkBudget?.();
       argumentBytes += 128 + argument.length * 128;
     }
@@ -81,11 +81,19 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     let hidden: "none" | "all" | "almost-all" = "none";
     let dereference: "default" | "all" | "operands" | "operand-directories" = "default";
     let sort: "name" | "time" | "size" | "none" | "extension" | "version" | "width" | undefined;
-    let timeKey: "mtimeNs" | "atimeNs" | "ctimeNs" = "mtimeNs";
+    let timeKey: "mtimeNs" | "atimeNs" | "ctimeNs" | "birthtimeNs" = "mtimeNs";
     let explicitTime = false;
-    let timeStyle = "locale";
+    let timeStyle = context.env.TIME_STYLE ?? "locale";
+    const timeLocale = context.env.LC_ALL || context.env.LC_TIME || context.env.LANG || "C";
     let indicator: "none" | "slash" | "file-type" | "classify" = "none";
     let quotingStyle: typeof quotingStyles[number] = "literal";
+    if (context.env.QUOTING_STYLE !== undefined) {
+      const selection = context.env.QUOTING_STYLE;
+      const matches = quotingStyles.filter(style => style === selection);
+      const candidates = matches.length ? matches : quotingStyles.filter(style => selection && style.startsWith(selection));
+      if (candidates.length === 1) quotingStyle = candidates[0]!;
+      else await diagnostic(context, new PublicDiagnostic(`ignoring invalid value of environment variable QUOTING_STYLE: '${selection}'`));
+    }
     let groupDirectoriesFirst = false;
     let layout = "single-column" as "single-column" | "long" | "commas" | "vertical" | "horizontal";
     let showOwner = true;
@@ -93,6 +101,9 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     let fileSize: SizeFormat = { block: 1n, base: 0n, suffix: "" };
     let blockSize: SizeFormat = { block: 1024n, base: 0n, suffix: "" };
     let width = 80;
+    const columns = context.env.COLUMNS;
+    if (columns && Array.from(columns).every(char => { context.checkBudget?.(); return char >= "0" && char <= "9"; })
+      && Number.isSafeInteger(Number(columns)) && Number(columns) > 0) width = Number(columns);
     const selectWidth = (selection: string | undefined): void => {
       if (selection === undefined) throw new UsageError("option requires an argument -- 'w'");
       if (!selection || !Array.from(selection).every(char => { context.checkBudget?.(); return char >= "0" && char <= "9"; }) || !Number.isSafeInteger(Number(selection))) {
@@ -131,7 +142,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         }
         // Listings use plain text even when callers request terminal colors.
       } else if (key === "time") {
-        const aliases = { mtime: "mtimeNs", modification: "mtimeNs", atime: "atimeNs", access: "atimeNs", use: "atimeNs", ctime: "ctimeNs", status: "ctimeNs" } as const;
+        const aliases = { mtime: "mtimeNs", modification: "mtimeNs", atime: "atimeNs", access: "atimeNs", use: "atimeNs", ctime: "ctimeNs", status: "ctimeNs", birth: "birthtimeNs", creation: "birthtimeNs" } as const;
         const matches = Object.keys(aliases).filter(alias => alias.startsWith(selection!));
         const alias = Object.hasOwn(aliases, selection!) ? selection : matches.length === 1 ? matches[0] : undefined;
         if (alias === undefined) throw new UsageError(`invalid argument '${selection}' for '--time'`);
@@ -203,6 +214,10 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     else parsed.flags.delete("l");
     let timeFormats = ["%b %e %_5Y", "%b %e %H:%M"];
     if (parsed.flags.has("l")) {
+      while (timeStyle.startsWith("posix-")) {
+        context.checkBudget?.();
+        timeStyle = timeLocale === "C" || timeLocale === "POSIX" ? "locale" : timeStyle.slice(6);
+      }
       if (timeStyle.startsWith("+")) {
         timeFormats = timeStyle.slice(1).split("\n");
         if (timeFormats.length > 2) throw new UsageError("invalid time style format: expected at most one newline");
@@ -321,8 +336,9 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           if (difference !== 0) return difference;
         } else if (sort === "time" || sort === "size") {
           const key = sort === "time" ? timeKey : "size";
-          const leftValue = "size" in left.stat ? left.stat[key] : 0n;
-          const rightValue = "size" in right.stat ? right.stat[key] : 0n;
+          // GNU compares absent birth times as timespec {-1, -1}.
+          const leftValue = "size" in left.stat ? left.stat[key] ?? (key === "birthtimeNs" ? -1000000001n : undefined) : 0n;
+          const rightValue = "size" in right.stat ? right.stat[key] ?? (key === "birthtimeNs" ? -1000000001n : undefined) : 0n;
           if (leftValue === undefined || rightValue === undefined) throw new FsError("ENOTSUP", { message: "file sorting metadata unavailable" });
           if (leftValue > rightValue) return -1;
           if (leftValue < rightValue) return 1;
@@ -398,11 +414,12 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       } else if (parsed.flags.has("l") && "size" in stat) {
         let size = fields.size;
         // GNU ls uses half an average Gregorian year to classify recent times.
-        if (stat[timeKey] === undefined) throw new FsError("ENOTSUP", { path, message: "timestamp unavailable" });
-        const recent = stat[timeKey]! > BigInt(now - 15_778_476_000) * 1_000_000n && stat[timeKey]! <= BigInt(now) * 1_000_000n;
+        const instant = stat[timeKey];
+        if (instant === undefined && timeKey !== "birthtimeNs") throw new FsError("ENOTSUP", { path, message: "timestamp unavailable" });
+        const recent = instant !== undefined && instant > BigInt(now - 15_778_476_000) * 1_000_000n && instant <= BigInt(now) * 1_000_000n;
         using memory = new DateFormatMemory(context.memoryBudget);
-        const date = formatDate(timeFormats[recent && timeFormats.length === 2 ? 1 : 0]!,
-          stat[timeKey]!, timeZone!, timeLimits, "C", undefined, context.checkBudget, memory).slice(0, -1);
+        const date = instant === undefined ? "?" : formatDate(timeFormats[recent && timeFormats.length === 2 ? 1 : 0]!,
+          instant, timeZone!, timeLimits, timeLocale, undefined, context.checkBudget, memory).slice(0, -1);
         rendering.reserve(date.length * 2);
         let target = "";
         if (stat.type === "symlink") {

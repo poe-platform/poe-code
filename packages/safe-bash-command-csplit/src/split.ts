@@ -73,9 +73,9 @@ export class Splitter {
       }
       { const cp = this.matcher.budget.checkpointWork(); if (cp) await cp; }
     }
-    const target = BigInt.asUintN(64, BigInt(this.current) + pattern.offset);
-    await this.first();
+    const target = BigInt(this.current) + pattern.offset;
     if (BigInt(this.next) > target) throw new CsplitError(`${this.matcher.budget.quote(pattern.argument)}: line number out of range`);
+    await this.first();
     while (BigInt(this.next) < target) {
       const r = this.remove();
       const line = r instanceof Promise ? await r : r;

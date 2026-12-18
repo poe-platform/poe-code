@@ -4,9 +4,10 @@ import {
   commandRuntimeIdentity,
   getEnvironmentValue,
   shellValueByteLength,
-  shellValueBytes,
+  shellValueByteSlice,
   writeBytes,
   writeText,
+  type ShellValue,
   type CommandContext,
   type CommandDefinition,
   type CommandResult,
@@ -174,16 +175,19 @@ class Substitution {
     private readonly maxOutputBytes: number,
   ) {}
 
-  private *append(bytes: Uint8Array): Generator<Uint8Array> {
+  private *append(bytes: Uint8Array): Generator<Uint8Array | undefined> {
     if (bytes.byteLength > this.maxOutputBytes - this.totalOut) {
       throw new Error("envsubst: output byte budget exceeded");
     }
     this.totalOut += bytes.byteLength;
     for (let offset = 0; offset < bytes.byteLength;) {
-      const size = Math.min(bytes.byteLength - offset, this.output.byteLength - this.used);
+      if (this.work >= 4096) { yield; this.work = 0; }
+      const size = Math.min(bytes.byteLength - offset, this.output.byteLength - this.used, 4096 - this.work);
       this.output.set(bytes.subarray(offset, offset + size), this.used);
       this.used += size;
       offset += size;
+      this.work += size;
+      if (this.work >= 4096) { yield; this.work = 0; }
       if (this.used === this.output.byteLength) {
         yield this.output;
         this.output = new Uint8Array(4096);
@@ -192,15 +196,46 @@ class Substitution {
     }
   }
 
-  private replacement(reference: string): Uint8Array {
+  private *appendValue(value: ShellValue): Generator<Uint8Array | undefined> {
+    const remaining = this.maxOutputBytes - this.totalOut;
+    if (typeof value === "string" && remaining !== Infinity) {
+      // Admit the whole replacement before encoding or writing any part of it.
+      let length = 0;
+      for (const character of value) {
+        const code = character.codePointAt(0)!;
+        const size = code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+        length += size;
+        if (length > remaining) throw new Error("envsubst: output byte budget exceeded");
+        this.work += size;
+        if (this.work >= 4096) { yield; this.work = 0; }
+      }
+    } else if (typeof value !== "string" && shellValueByteLength(value) > remaining) {
+      throw new Error("envsubst: output byte budget exceeded");
+    }
+    const length = typeof value === "string" ? value.length : shellValueByteLength(value);
+    for (let offset = 0; offset < length;) {
+      // UTF-16 uses at most three UTF-8 bytes per code unit. Leave room for a pair.
+      if (this.work > 4090) { yield; this.work = 0; }
+      let end = Math.min(length, offset + (typeof value === "string" ? Math.floor((4096 - this.work) / 3) : 4096 - this.work));
+      if (typeof value === "string" && end < length) {
+        const high = value.charCodeAt(end - 1), low = value.charCodeAt(end);
+        if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) end--;
+      }
+      const bytes = typeof value === "string"
+        ? sharedEncoder.encode(value.slice(offset, end))
+        : shellValueByteSlice(value, offset, end);
+      this.work += bytes.byteLength;
+      yield* this.append(bytes);
+      offset = end;
+    }
+  }
+
+  private *replacement(reference: string): Generator<Uint8Array | undefined> {
     const name = reference.startsWith("${") ? reference.slice(2, -1) : reference.slice(1);
     const value = this.allowedVars !== undefined && !this.allowedVars.has(name)
       ? reference
       : getEnvironmentValue(this.env, name) ?? "";
-    if (shellValueByteLength(value) > this.maxOutputBytes - this.totalOut) {
-      throw new Error("envsubst: output byte budget exceeded");
-    }
-    return shellValueBytes(value);
+    yield* this.appendValue(value);
   }
 
   *write(input: Uint8Array, final = false): Generator<Uint8Array | undefined> {
@@ -219,7 +254,7 @@ class Substitution {
           i++;
           this.work++;
         } else {
-          yield* this.append(sharedEncoder.encode(this.pending));
+          yield* this.appendValue(this.pending);
           this.pending = "";
         }
       } else {
@@ -229,19 +264,19 @@ class Substitution {
         if (i === input.byteLength || this.work >= 4096) continue;
         const braced = this.pending.startsWith("${");
         if (braced && input[i] === 125) { this.pending += "}"; i++; this.work++; }
-        yield* this.append(!braced || this.pending.endsWith("}")
-          ? this.replacement(this.pending)
-          : sharedEncoder.encode(this.pending));
+        if (!braced || this.pending.endsWith("}")) yield* this.replacement(this.pending);
+        else yield* this.appendValue(this.pending);
         this.pending = "";
       }
     }
     if (final && this.pending !== "") {
-      yield* this.append(this.pending.length > 1 && !this.pending.startsWith("${")
-        ? this.replacement(this.pending)
-        : sharedEncoder.encode(this.pending));
+      if (this.pending.length > 1 && !this.pending.startsWith("${")) yield* this.replacement(this.pending);
+      else yield* this.appendValue(this.pending);
       this.pending = "";
     }
     if (this.used > 0) {
+      if (this.work + this.used > 4096) { yield; this.work = 0; }
+      this.work += this.used;
       yield this.output.slice(0, this.used);
       this.used = 0;
     }
@@ -374,6 +409,8 @@ export function createEnvsubstCommand(options: EnvsubstCommandsOptions = {}): Co
         }
         for (const output of substitution.write(new Uint8Array(), true)) {
           if (output) await writeBytes(context.stdout, output, context.signal);
+          else await yieldTurn(context.signal);
+          context.signal.throwIfAborted();
         }
         return { exitCode: 0 };
       } catch (err) {

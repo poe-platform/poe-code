@@ -34,7 +34,7 @@ Tables align Unicode names by terminal display width and replace control charact
 
 Capacity and inode values come from configured virtual mount data. Mounts accept `availableBytes` and `availableInodes` independently of total and used values; omitted availability is total minus used. Use `null` for an unknown counter, displayed as `-`. Percentages use `used / (used + available)`, so reserved space affects the percentage and negative availability can exceed 100%. Totals sum known counters.
 
-Without configured mounts, usage sums allocated bytes and unique inodes within each mount; unavailable allocation or identity metadata produces unknown counters instead of estimates. Usage is never capped at the configured capacity. File counts and usage do not describe the host machine's disks.
+Without configured mounts, usage sums allocated bytes and unique inodes within each mount; unavailable allocation or identity metadata produces unknown counters instead of estimates. Backend quota and operational failures stop traversal and propagate without incomplete output. Missing or unreadable synthetic mount roots report unknown usage. Usage is never capped at the configured capacity. File counts and usage do not describe the host machine's disks.
 
 Default listings omit pseudo mounts, zero-byte capacity, and duplicate filesystems before computing totals. Mounts share an identity when their `filesystemId` values match; this defaults to `source`. Set distinct IDs for independent filesystems with the same source name, or the same ID for differently named bind mounts. Duplicate selection follows GNU device-name and shorter-target preferences. `--all` includes every configured entry, and explicit operands can select otherwise omitted mounts.
 

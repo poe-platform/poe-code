@@ -279,7 +279,9 @@ async function computeVfsUsage(
       }
     } catch (error) {
       context.signal.throwIfAborted();
-      if (!isFsError(error)) throw error;
+      // Synthetic mounts can exist before their backing directory is accessible.
+      if (current !== rootPath || rootPath === "/" || !isFsError(error)
+        || (error.code !== "ENOENT" && error.code !== "EACCES")) throw error;
       usedBytes = null;
       usedInodes = null;
     }

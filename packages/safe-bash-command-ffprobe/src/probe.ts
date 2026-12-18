@@ -38,6 +38,7 @@ export function parseArguments(args: readonly string[]) {
     prefix = false,
     byteBinaryPrefix = false,
     streamEntries = false;
+  let printFilename: string | undefined;
   let showOptionalFields: "auto" | "always" | "never" = "auto";
   const sections = new Map<string, string[] | undefined>();
   for (let i = 0; i < args.length; i++) {
@@ -49,6 +50,7 @@ export function parseArguments(args: readonly string[]) {
     };
     if (arg === "-v" || arg === "-loglevel" || arg === "-o") value();
     else if (arg === "-output_format" || arg === "-of" || arg === "-print_format") writer = value();
+    else if (arg === "-print_filename") printFilename = value();
     else if (arg === "-f") {
       if (value() !== "ogg") throw new Error("Only explicit Ogg audio probing is supported");
     }
@@ -102,7 +104,7 @@ export function parseArguments(args: readonly string[]) {
     if ((format === "compact" || format === "csv") && key === "item_sep" && new TextEncoder().encode(value).length !== 1)
       throw new Error("Item separator must be a single byte");
   }
-  return { filename, writer, format: format!, sections, settings, selector, streamEntries, sexagesimal, prefix, byteBinaryPrefix, showOptionalFields };
+  return { filename, printFilename, writer, format: format!, sections, settings, selector, streamEntries, sexagesimal, prefix, byteBinaryPrefix, showOptionalFields };
 }
 
 type Row = Record<string, string | number | Record<string, string>>;
@@ -247,7 +249,7 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
     }
   if ((sections.has("format") && sections.get("format")?.length !== 0) || (sections.has("format_tags") && sections.get("format_tags")?.length !== 0)) {
     const row = filter("format", {
-      filename: parsed.filename,
+      filename: parsed.printFilename ?? parsed.filename,
       nb_streams: audio.streams.length,
       nb_programs: 0,
       nb_stream_groups: 0,

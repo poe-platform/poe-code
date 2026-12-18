@@ -272,6 +272,7 @@ type AudioProbeInput = { bytes: Uint8Array; args: readonly string[] } | { audio:
 
 export type FfprobeFormatOptions = {
     printFormat: string;
+    printFilename?: string | undefined;
     sexagesimal?: boolean;
     prefix?: boolean;
     byteBinaryPrefix?: boolean;
@@ -672,6 +673,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     return prepared;
   };
   const format: Record<string, unknown> = { ...probe.format };
+  if (opts.printFilename !== undefined) format.filename = opts.printFilename;
   if (format.format_name === "webvtt") {
     // Cue timestamps do not declare container timing or an overall bit rate.
     delete format.start_time;
@@ -947,6 +949,7 @@ function parseProbeArguments(args: readonly string[]) {
     countFrames = false, countPackets = false, showData = false, unit = false, sexagesimal = false, prefix = false, byteBinaryPrefix = false;
   let showProgramVersion = false, showLibraryVersions = false, showPixelFormats = false, showStreamGroups = false;
   let showSections = false;
+  let printFilename: string | undefined;
   let showLog = 0;
   let showPrivateData = true;
   let webvttKind: string | undefined;
@@ -1002,6 +1005,7 @@ function parseProbeArguments(args: readonly string[]) {
       if (outputTarget !== undefined) throw new Error("Output file already specified");
       outputTarget = target;
     }
+    else if (arg === "-print_filename") printFilename = value();
     else if (arg === "-show_optional_fields") showOptionalFields = parseOptionalFields(value());
     else if (arg === "-prefix") prefix = true;
     else if (arg === "-byte_binary_prefix") byteBinaryPrefix = true;
@@ -1122,7 +1126,7 @@ You need to disable such option with '-no${option}'`);
   showLibraryVersions ||= includesEntries(entryFilter, "library_versions");
   showPixelFormats ||= includesEntries(entryFilter, "pixel_formats");
   if (!inputTarget && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats) throw new Error("must specify an input file");
-  return { showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
+  return { showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
     selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe };
 }
 

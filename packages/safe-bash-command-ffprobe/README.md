@@ -37,6 +37,8 @@ Reports include format, streams, chapters, programs, packets, and frames for sup
 
 Use `-o /report.json` to write the report to a virtual file instead of stdout. Relative destinations resolve from the shell's working directory; existing files are replaced. Specify the destination only once. The complete report is checked against output limits before the file is opened.
 
+`-print_filename NAME` replaces only the reported `format.filename`; input reads and media detection still use the original path. An empty name is accepted, and the last replacement wins.
+
 Select a writer with `-output_format`, `-of`, or `-print_format`; the last selection wins. Writer option values support FFmpeg single quotes and backslash escapes. For example, `-of "compact=s=\:"` selects a colon separator and `-of "csv=s='|'"` selects a pipe. Compact and CSV separators must decode to one byte. Quoted or escaped colons also work in `string_validation_replacement` values.
 
 FLAC, MP3, and WAV probes use retained reads or caller-backed staging for supported metadata and packet/frame requests. Replay Gain tags appear as stream side data for supported FLAC and MP3 inputs; Broadcast WAV exposes its recording metadata. Independent storage caches inherit SafeFS defaults and add their resident pages. Use external backing for large inputs; other formats and readFile-only backends still have buffering paths.

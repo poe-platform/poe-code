@@ -503,6 +503,25 @@ export function processAudio(
             }
           }
         }
+      } else if (effect === "tremolo") {
+        const values = effectArgs();
+        const speed = numeric(values[0], "tremolo speed");
+        const depth = numeric(values[1] ?? "40", "tremolo depth");
+        if (values.length > 2 || speed < 0 || speed > pcm.sampleRate / 2 || depth <= 0 || depth > 100)
+          throw new Error("Invalid tremolo speed or depth");
+        checkWavOutput(frames() * pcm.channels.length, outputBytes);
+        // One oscillator evaluation per frame, then in-place channel multiplication.
+        // No modulation table or additional sample buffers are needed.
+        charge(frames() * (pcm.channels.length + 1));
+        const amplitude = depth / 200;
+        for (let frame = 0; frame < frames(); frame++) {
+          if (frame % 4096 === 0) options.signal?.throwIfAborted();
+          // SoX 14.4.2 tremolo is a sine with 25% phase and 100-depth/2 offset.
+          const phase = (frame * (speed / pcm.sampleRate) + .25) % 1;
+          const factor = 1 - amplitude + amplitude * Math.sin(2 * Math.PI * phase);
+          for (const channel of pcm.channels)
+            channel[frame] = Math.round(channel[frame]! * factor * 2 ** 31) / 2 ** 31;
+        }
       } else if (effect === "contrast") {
         const values = effectArgs();
         const enhancement = values.length ? numeric(values[0], "contrast enhancement") : 75;

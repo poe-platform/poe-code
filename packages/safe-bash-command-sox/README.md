@@ -85,6 +85,8 @@ Effect syntax follows SoX 14.4.2. `bend` with no arguments preserves samples, sa
 
 `earwax` adds headphone spatial cues to stereo audio at 44100 Hz using a fixed 64-tap interleaved FIR. It takes no arguments and preserves the frame count without a tail. Exact short PCM fixtures are verified against SoX 14.4.2; broader spectral parity remains unverified.
 
+`tremolo SPEED [DEPTH]` varies amplitude with a sine wave, starting at full volume. Speed is in Hz, from zero to Nyquist; depth is greater than zero and at most 100 percent (default 40). It preserves the rate, channels, and frame count, processes samples in place without a modulation table, and obeys the audio budgets. The exact four-sample 8 Hz case `tremolo 2 100` maps `[.25, .25, .25, .25]` to `[.25, .125, 0, .125]`; broader spectral parity remains unverified.
+
 `contrast [ENHANCEMENT]` applies nonlinear contrast enhancement from 0 to 100 (default 75), preserving the sample rate and frame count. Enhancement 0 still reshapes the waveform. The four-sample 8000 Hz case with zero enhancement is verified against SoX 14.4.2; broader nonlinear and spectral parity remains unverified.
 
 `dcshift SHIFT` adds a finite DC offset to every sample, preserving the sample rate, channels, and frame count. Samples outside the PCM range clip with a warning. The exact four-sample 8000 Hz case with shift `.125` is verified against SoX 14.4.2; optional limiter gain is unsupported.

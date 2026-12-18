@@ -6,6 +6,7 @@ import type { CommandContext } from "safe-bash-contracts";
 import { createSoxCommand } from "./index.js";
 
 it.each([
+  { name: "tremolo audio", args: ["in.wav", "-t", "wav", "-", "tremolo", "2", "100"], stream: "stdout" },
   { name: "chorus audio", args: ["in.wav", "-t", "wav", "-", "chorus", ".5", ".5", "20", "0", "1", "0", "-s"], stream: "stdout" },
   { name: "sinc audio", args: ["in.wav", "-t", "wav", "-", "sinc", "-2000"], stream: "stdout" },
   { name: "reverb audio", args: ["in.wav", "-t", "wav", "-", "reverb", "-w", "50", "50", "100", "0", "1"], stream: "stdout" },

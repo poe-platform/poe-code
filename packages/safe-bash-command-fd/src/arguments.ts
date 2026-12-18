@@ -16,7 +16,7 @@ const values = new Set(['owner','threads','batch-size','search-path','ignore-fil
 export function parseFdArguments(argv: readonly string[]): FdArguments {
   const a: FdArguments = { owner:undefined, oneFileSystem:false, patterns:[], roots:[], showErrors:false, prune:false, ignoreFiles:[], mode:'regex', caseMode:'smart', hidden:false, ignore:true, ignoreVcs:true, ignoreGlobal:true, requireGit:true, ignoreParent:true, follow:false, fullPath:false, absolute:false, print0:false, quiet:false, details:false, minDepth:1, maxDepth:Infinity, maxResults:Infinity, extensions:[], types:[], excludes:[], sizes:[], within:undefined, before:undefined, format:undefined, baseDirectory:undefined, pathSeparator:undefined, stripCwdPrefix:false, color:'auto', hyperlink:'never', exec:[], batch:false, batchSize:0, threads:globalThis.navigator?.hardwareConcurrency ?? 2, help:false, version:false };
   let stripCwd: 'always' | 'auto' | 'never' = 'auto';
-  const operands: string[] = []; let ended = false; let unrestricted = 0; let batchSizeSet = false;
+  const operands: string[] = []; let ended = false; let unrestricted = 0; let batchSizeSet = false; let resultLimitSet = false;
   const number = (value: string): number => { if (!value || [...value].some(c => c < '0' || c > '9') || !Number.isSafeInteger(Number(value))) throw new FdUsageError(`invalid count '${value}'`); return Number(value); };
   for (let i=0;i<argv.length;i++) {
     const arg=argv[i]!;
@@ -89,12 +89,13 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
         case 'print0': a.print0=true; break;
         case 'quiet': case 'has-results': a.quiet=true; break;
         case 'list-details': a.details=true; break;
-        case 'one': a.maxResults=1; break;
+        case 'one': a.maxResults=1; resultLimitSet=true; break;
         case 'max-depth': a.maxDepth=number(value); break;
         case 'min-depth': a.minDepth=number(value); break;
         case 'exact-depth': a.minDepth=a.maxDepth=number(value); break;
         case 'max-results':
           a.maxResults=number(value) || Infinity;
+          resultLimitSet=true;
           break;
         case 'and': a.patterns.push(value); break;
         case 'extension': {
@@ -128,6 +129,7 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
   if (a.roots.length && operands.length) throw new FdUsageError('search-path cannot be combined with positional roots');
   if (!a.roots.length) a.roots=operands.length ? operands : ['.'];
   if (a.caseMode==='smart') a.caseMode=a.patterns.some(pattern=>[...pattern].some(c=>c.toUpperCase()===c && c.toLowerCase()!==c)) ? 'sensitive' : 'insensitive';
+  if ((a.exec.length || a.details) && (a.quiet || resultLimitSet)) throw new FdUsageError('execution cannot be combined with quiet or result limits');
   if (a.exec.length && (a.format!==undefined || a.details)) throw new FdUsageError('execution cannot be combined with formatting');
   if (batchSizeSet && !a.batch) throw new FdUsageError('--batch-size requires --exec-batch');
   if (a.batch) for (const command of a.exec) {

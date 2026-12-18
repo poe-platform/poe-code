@@ -1195,7 +1195,7 @@ export class RustWasmBash extends WasmShell {
         } finally { shell._freeBytes(scriptBytes); if (input) shell._freeBytes(input); }
       } else {
         if (asyncInput) {
-          stdinData = await collectAsyncStdin(stdinData, options.signal);
+          stdinData = await collectAsyncStdin(stdinData, options.signal, shell.exports.safe_bash_max_input_bytes(shell.sessionId) >>> 0);
           options.signal?.throwIfAborted();
         }
         res = shell.execSync(script, options.stdin === undefined ? undefined : stdinData);

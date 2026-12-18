@@ -715,6 +715,17 @@ pub unsafe extern "C" fn safe_bash_set_env(
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn safe_bash_max_input_bytes(id: u32) -> usize {
+    let Ok(map) = sessions().lock() else {
+        return 0;
+    };
+    let Some(sess) = map.get(&id) else {
+        return 0;
+    };
+    sess.shell.limits().max_input_bytes
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn safe_bash_set_limit(
     id: u32,
     key_ptr: *const u8,

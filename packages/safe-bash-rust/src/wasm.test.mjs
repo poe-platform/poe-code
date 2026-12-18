@@ -1,3 +1,4 @@
+import "./async-stdin-fallback.wasm.test.mjs";
 import "./date-local-time.wasm.test.mjs";
 import "./audio-compat.wasm.test.mjs";
 import "./background-execution.wasm.test.mjs";

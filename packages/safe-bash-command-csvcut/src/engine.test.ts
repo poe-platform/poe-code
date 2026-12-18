@@ -173,3 +173,67 @@ test("record iteration captures the producer next method and preserves its recei
   assert.equal(reads, 2);
   assert.equal(retired, 1);
 });
+
+for (const work of [0, 4, 32, 33]) {
+  test(`record source charges every pull including EOF against work:${work}`, async () => {
+    let reads = 0;
+    let retired = 0;
+    const source = (): AsyncIterable<Uint8Array> => ({
+      [Symbol.asyncIterator]() {
+        return {
+          async next(): Promise<IteratorResult<Uint8Array>> {
+            return ++reads <= 32
+              ? { done: false, value: new Uint8Array() }
+              : { done: true, value: undefined };
+          },
+          async return(): Promise<IteratorResult<Uint8Array>> {
+            retired++;
+            return { done: true, value: undefined };
+          }
+        };
+      }
+    });
+    const options = { signal: new AbortController().signal, limits: { work } };
+    const stream = parseCsvRecords(source, options);
+    if (work < 33) await assert.rejects(stream.next(), { code: "LIMIT" });
+    else assert.deepEqual(await stream.next(), { done: true, value: undefined });
+    assert.equal(reads, work);
+    assert.equal(retired, 1);
+    await stream.return();
+    assert.equal(retired, 1);
+
+    reads = 0;
+    retired = 0;
+    assert.deepEqual(await parseCsvRecords(source, {
+      ...options, limits: { work: 33 }
+    }).next(), { done: true, value: undefined });
+    assert.equal(reads, 33);
+    assert.equal(retired, 1);
+  });
+}
+
+test("empty record-source cancellation preserves its reason at the work boundary", async () => {
+  const ac = new AbortController();
+  let reads = 0;
+  let retired = 0;
+  const source = (): AsyncIterable<Uint8Array> => ({
+    [Symbol.asyncIterator]() {
+      return {
+        async next(): Promise<IteratorResult<Uint8Array>> {
+          reads++;
+          ac.abort(false);
+          return { done: false, value: new Uint8Array() };
+        },
+        async return(): Promise<IteratorResult<Uint8Array>> {
+          retired++;
+          return { done: true, value: undefined };
+        }
+      };
+    }
+  });
+  await assert.rejects(parseCsvRecords(source, {
+    signal: ac.signal, limits: { work: 1 }
+  }).next(), reason => reason === false);
+  assert.equal(reads, 1);
+  assert.equal(retired, 1);
+});

@@ -4008,6 +4008,18 @@ const syncExtraRuntimeMethods = {
             if (clause.terminator !== ";;" && clause.terminator !== "esac") { allFast = false; break; }
             for (let pIdx = 0; pIdx < clause.patterns.length; pIdx++) {
               const pw = clause.patterns[pIdx]!;
+              if (!state.nocasematch && pw.parts.length > 0 && pw.parts.every(part => part.quoted)) {
+                let literal: ShellValue | undefined;
+                try {
+                  literal = this.fastValueWord(pw, state, originalIO, false, false, false, false, undefined, diagnosticLine);
+                } catch {
+                  this.signal.throwIfAborted();
+                }
+                if (typeof literal === "string") {
+                  if (literal === fastSubject) return clause.body.lists.length ? this.script(clause.body, state, originalIO) : 0;
+                  continue;
+                }
+              }
               const pStr = this.tryBuildSyncPatternWord(pw, state, originalIO, diagnosticLine);
               if (pStr === undefined) { allFast = false; break; }
               const m = tryMatchesPatternSync(pStr, fastSubject, work, false, false);

@@ -5843,6 +5843,12 @@ export class Runtime {
               let matched = fallthrough;
               if (!matched) for (const word of clause.patterns) {
                 if (++patterns % 128 === 0) await yieldTurn(this.signal);
+                const literal = !state.nocasematch && word.parts.length > 0 && word.parts.every(part => part.quoted)
+                  ? this.fastValueWord(word, state, { ...io, nameExpansionContext: "case" }, false, false, false, false) : undefined;
+                if (typeof literal === "string") {
+                  if (literal === subject) { matched = true; break; }
+                  continue;
+                }
                 const pattern = (await this.word(word, state, { ...io, nameExpansionContext: "case" }, false, true))[0] ?? "";
                 if (await matchesPattern(await patternText(pattern, byteLocale(state.variables), work), matchSubject, work, !!state.nocasematch, !!state.extglob)) { matched = true; break; }
               }
@@ -5862,6 +5868,12 @@ export class Runtime {
             let matched = fallthrough;
             if (!matched) for (const word of clause.patterns) {
               if (++patterns % 128 === 0) await yieldTurn(this.signal);
+              const literal = !state.nocasematch && word.parts.length > 0 && word.parts.every(part => part.quoted)
+                ? this.fastValueWord(word, state, { ...io, nameExpansionContext: "case" }, false, false, false, false) : undefined;
+              if (typeof literal === "string") {
+                if (literal === subject) { matched = true; break; }
+                continue;
+              }
               const pattern = (await this.word(word, state, { ...io, nameExpansionContext: "case" }, false, true))[0] ?? "";
               if (await matchesPattern(await patternText(pattern, byteLocale(state.variables), work), matchSubject, work, !!state.nocasematch, !!state.extglob)) { matched = true; break; }
             }
@@ -12547,7 +12559,7 @@ export class Runtime {
       expansionBytes += size;
       const field = fields.at(-1)!;
       let escapes = 0;
-      if (!glob) {
+      if (!glob && (split || pattern)) {
         const special = (conditionalPattern || state.extglob) ? "\\*?[]-^()|+!@:" : "\\*?[]-^!:";
         for (const character of text) if (conditionalPattern && state.xtrace || special.includes(character)) escapes++;
       }

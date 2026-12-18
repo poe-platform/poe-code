@@ -7785,13 +7785,24 @@ export class Runtime {
       finally { await batch?.close(); }
     }
   }
-  async cachedCommandPath(name: string, state: State): Promise<string | undefined> {
+  async cachedCommandPath(name: string, state: State, checkedTargets?: Map<string, number>): Promise<string | undefined> {
+    this.signal.throwIfAborted();
     const entry = state.hashall !== false ? state.hashedCommands?.get(name) : undefined;
     if (!entry) return undefined;
     if (entry.checkDot || !entry.path.startsWith("/")) {
       const relative = entry.path.startsWith("/") ? name : entry.path;
       const dotted = relative.startsWith("./") ? relative : `./${relative}`;
-      if ((await this.searchPaths(dotted, state, false, true)).length) return dotted;
+      const candidate = pathOf(state, dotted);
+      const revision = checkedTargets ? this.budget.pathLookup.revision : undefined;
+      if (revision !== undefined && checkedTargets?.get(candidate) === revision) return dotted;
+      if ((await this.searchPaths(dotted, state, false, true)).length) {
+        if (checkedTargets && revision !== undefined && revision === this.budget.pathLookup.revision) {
+          // Retain only successful checks while this hash query's filesystem is stable.
+          if (checkedTargets.size >= 256) checkedTargets.clear();
+          checkedTargets.set(candidate, revision);
+        }
+        return dotted;
+      }
       if (entry.path.startsWith(".")) {
         try {
           const options = { signal: this.signal };
@@ -9884,6 +9895,7 @@ export class Runtime {
         }
         let status = 0;
         const table = (state.hashedCommands ??= new Map());
+        const checkedTargets = printTarget && hashArgs.length > 1 ? new Map<string, number>() : undefined;
         for (const name of hashArgs) {
           this.signal.throwIfAborted();
           if (deleteMode) {
@@ -9899,7 +9911,7 @@ export class Runtime {
             continue;
           }
           if (printTarget) {
-            const existing = await this.cachedCommandPath(name, state);
+            const existing = await this.cachedCommandPath(name, state, checkedTargets);
             if (existing === undefined) {
               await output?.flush();
               await this.diagnostic(context, `hash: ${name}: not found`);

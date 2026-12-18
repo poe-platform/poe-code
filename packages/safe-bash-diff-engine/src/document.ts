@@ -54,6 +54,11 @@ export class IndexedDocument {
       if (used === records.length) { used = 0; return this.index.append(records); }
     };
     for await (const bytes of readBytes(source, this.budget.context.signal)) {
+      if (bytes.length === 0) {
+        this.budget.step();
+        const checkpoint = this.budget.checkpoint();
+        if (checkpoint) await checkpoint;
+      }
       for (let offset = 0; offset < bytes.length; offset += 16384) {
         const block = bytes.subarray(offset, offset + 16384);
         this.budget.step(block.length);

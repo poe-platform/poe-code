@@ -138,7 +138,14 @@ export function createDateWithSettings(configuration: Settings) {
     if (parsed.file !== undefined) {
       let exitCode = 0, outputBytes = 0;
       const source = async function* () {
-        try { yield* fileInput(context, parsed.file!); }
+        let inputBytes = 0;
+        try {
+          for await (const chunk of fileInput(context, parsed.file!)) {
+            inputBytes += chunk.length;
+            context.inputBudget?.check(inputBytes);
+            yield chunk;
+          }
+        }
         catch (error) {
           context.signal.throwIfAborted();
           if (error instanceof FsError && error.code !== "EFBIG") throw new CommandFailure(error.message);

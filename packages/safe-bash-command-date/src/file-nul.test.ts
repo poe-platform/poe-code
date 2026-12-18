@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
-import { createCommandArguments, toByteSource, type ByteSource, type ByteSink } from "safe-bash-contracts";
+import { createCommandArguments, toByteSource, type ByteSource, type ByteSink, type CommandContext } from "safe-bash-contracts";
 import { createDateCommand, type DateCommandsOptions } from "./index.js";
 import { evalSyncDate } from "./date.js";
 
-async function run(stdin: ByteSource, options: DateCommandsOptions = {}, sink?: ByteSink, file?: Uint8Array) {
+async function run(stdin: ByteSource, options: DateCommandsOptions = {}, sink?: ByteSink, file?: Uint8Array, inputBudget?: CommandContext["inputBudget"]) {
   const fs = createMemoryFuseFileSystem();
   if (file) await writeFuseFile(fs, "/dates", file);
   const values = createCommandArguments(["-f", file ? "/dates" : "-", "+%s"]);
   let stdout = "", stderr = "";
   const result = await createDateCommand({ clock: () => Date.UTC(2024, 0, 2, 12), ...options }).execute({
     command: "date", args: values.args, argumentValues: values, cwd: "/", env: {}, fs, stdin,
-    signal: new AbortController().signal,
+    signal: new AbortController().signal, ...(inputBudget ? { inputBudget } : {}),
     stdout: sink ?? { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -85,5 +85,24 @@ test("date closes NUL input when the output sink fails", async () => {
     } finally { closed = true; }
   };
   await assert.rejects(run(source(), {}, { async write() { throw failure; } }), error => error === failure);
+  assert.ok(closed);
+});
+
+test("date accounts whole chunks against the input budget before parsing NUL prefixes", async () => {
+  const checked: number[] = [];
+  const failure = new Error("input budget exceeded");
+  let closed = false;
+  const source = async function* () {
+    try {
+      yield new TextEncoder().encode("@0\0");
+      yield new TextEncoder().encode("ignored\n");
+      assert.fail("read after input budget failure");
+    } finally { closed = true; }
+  };
+  await assert.rejects(run(source(), {}, undefined, undefined, { maxBytes: 10, check(total) {
+    checked.push(total);
+    if (total > 10) throw failure;
+  } }), error => error === failure);
+  assert.deepEqual(checked, [3, 11]);
   assert.ok(closed);
 });

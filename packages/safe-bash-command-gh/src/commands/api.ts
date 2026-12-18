@@ -307,6 +307,8 @@ export async function handleApiCommand(
     fullUrl = url.href;
   }
   let nextUrl: string | undefined = fullUrl;
+  let arrayStarted = false;
+  let arrayHasItems = false;
   const writePage = async (data: unknown, raw: string, status: number, responseHeaders: Readonly<Record<string, string>>) => {
     if (silent || verbose) return;
     const prefix = includeHeaders ? [`HTTP/2.0 ${status}`, ...Object.entries(responseHeaders).map(([name, value]) => `${name}: ${value}`), "", ""].join("\r\n") : "";
@@ -314,6 +316,12 @@ export async function handleApiCommand(
     else if (templateFlag) {
       const output = evaluateGoTemplate(data, templateFlag);
       await writeOut(prefix + (output.endsWith("\n") ? output : `${output}\n`));
+    } else if (paginate && !isGraphQl && !slurp && !includeHeaders && Array.isArray(data)) {
+      // Preserve raw JSON tokens while joining only the outer page boundaries.
+      const separator = !arrayStarted ? "[" : arrayHasItems && data.length > 0 ? "," : "";
+      await writeOut(separator + raw.trim().slice(1, -1));
+      arrayStarted = true;
+      arrayHasItems ||= data.length > 0;
     } else await writeOut(prefix + raw);
   };
   const visitedPages = new Set<string>();
@@ -413,6 +421,7 @@ export async function handleApiCommand(
     }
   }
 
+  if (arrayStarted) await writeOut("]");
   if (slurp) await writePage(collectedPages, `${JSON.stringify(collectedPages, null, 2)}\n`, 200, {});
   return 0;
 }

@@ -1,3 +1,4 @@
+import { parseLogLevel } from "./loglevel.js";
 import { validateAudioTag } from "./audio-tags.js";
 import { createXfadeTransition } from "./xfade.js";
 import { FsError } from "@poe-code/safe-fs/contracts";
@@ -9129,7 +9130,10 @@ export function evalSyncFfmpeg(
       }
       else if (arg === "-vsync" || arg === "-fps_mode" || arg.startsWith("-fps_mode:")) return undefined;
       else if (arg === "-crf" || arg === "-pix_fmt" || arg === "-pixel_format") return undefined;
-      else if (arg === "-v" || arg === "-loglevel" || arg === "-safe" || arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads") i++;
+      else if (arg === "-v" || arg === "-loglevel") {
+        parseLogLevel(args[++i], 32, false);
+      }
+      else if (arg === "-safe" || arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads") i++;
       else if (arg === "-bf") {
         const value = args[++i];
         maxBFrames = value?.trim() ? Number(value) : NaN;
@@ -10601,23 +10605,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
             pendingSafe = value === "1";
           } else if (arg === "-v" || arg === "-loglevel") {
-            let value = args[++i] ?? "";
-            // Flags may be set without replacing the current severity threshold.
-            let firstFlag = true;
-            while (value) {
-              const sign = value[0];
-              const start = sign === "+" || sign === "-" ? 1 : 0;
-              const flag = ["repeat", "level", "time", "datetime"].find(flag =>
-                value.startsWith(flag, start) && [undefined, "+", "-"].includes(value[start + flag.length]));
-              if (!flag) break;
-              if (firstFlag && start === 0) logSeverity = false;
-              if (flag === "level") logSeverity = sign !== "-";
-              firstFlag = false;
-              value = value.slice(start + flag.length);
+            try {
+              const value = args[++i];
+              if (i < args.length) ({ level: logLevel, severity: logSeverity } = parseLogLevel(value, logLevel, logSeverity));
+            } catch (error) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
+              return { exitCode: 1 };
             }
-            if (value.startsWith("+")) value = value.slice(1);
-            const levels: Record<string, number> = { quiet: -8, panic: 0, fatal: 8, error: 16, warning: 24, info: 32, verbose: 40, debug: 48, trace: 56 };
-            if (value) logLevel = levels[value] ?? Number(value);
           } else if (arg === "-pix_fmt" || arg === "-pixel_format") {
             const value = args[++i];
             if (args.slice(i + 1).includes("-i")) pendingPixelFormat = value;

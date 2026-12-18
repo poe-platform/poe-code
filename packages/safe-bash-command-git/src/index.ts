@@ -107,8 +107,11 @@ function isQuietGitInit(args: readonly string[]): boolean {
   return sub === "init" && quiet;
 }
 
-const CROSS_REPO_COMMANDS = new Set([
-  "clone", "init", "submodule", "worktree", "remote", "fetch", "pull", "push", "bundle", "archive", "daemon", "verify-commit", "verify-tag"
+// Hooks and virtual editor scripts can read outside the repository, including
+// through nested Git commands. These operations need the complete admitted VFS.
+const UNSCOPED_COMMANDS = new Set([
+  "clone", "init", "submodule", "worktree", "remote", "fetch", "pull", "push", "bundle", "archive", "daemon", "verify-commit", "verify-tag",
+  "commit", "checkout", "switch", "merge", "rebase", "cherry-pick", "revert", "am", "stash"
 ]);
 
 function normalizeScopedPath(baseCwd: string, rawPath: string): string | undefined {
@@ -271,7 +274,7 @@ function canScopeGitToRepoRoot(args: readonly string[], env?: Readonly<Record<st
   if (tagSigningOptions(args)) return true;
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
-    if (CROSS_REPO_COMMANDS.has(a)) return false;
+    if (UNSCOPED_COMMANDS.has(a)) return false;
     if (a === "--global" || a === "--system" || a === "--bare" || a === "-C" || a === "--git-dir" || a === "--work-tree" || a === "-S" || a === "--gpg-sign" || a.startsWith("-S") || a.startsWith("--gpg-sign=")) return false;
     if (a.startsWith("--git-dir=") || a.startsWith("--work-tree=") || a.startsWith("-C")) return false;
     if (a.includes("..") || a.startsWith("/")) return false;
@@ -463,7 +466,7 @@ async function snapshot(
         entries.push({ path: full, kind: "directory", mode: 0o755, data: "" });
         continue;
       }
-      if (unbounded && child.type === "file" && full.includes("/.git/") && !full.includes("/.git/hooks/")) {
+      if (unbounded && scopedRoot !== undefined && child.type === "file" && full.includes("/.git/") && !full.includes("/.git/hooks/")) {
         check();
         const data = await memory.readHex(fs, full, signal);
         entries.push({ path: full, kind: "file", mode: 0o644, data });

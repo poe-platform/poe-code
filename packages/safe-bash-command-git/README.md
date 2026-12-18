@@ -40,6 +40,6 @@ Use `git -c sequence.editor=: rebase -i --autosquash main` to fold fixup commits
 
 Set `git config rerere.enabled true` to record textual conflict resolutions and reuse them on later merges or rebases. Reused resolutions leave the index unmerged for review unless `rerere.autoupdate` is enabled. Use `git rerere forget <path>` to replace a recorded resolution; `clear` discards pending records while retaining completed ones.
 
-Hooks must be executable files in the virtual filesystem; non-executable hooks are ignored. Hook scripts run in the engine's limited shell evaluator. Their shebang does not launch another interpreter, so hooks requiring Python, Node, or a full shell are not supported.
+Hooks must be executable files in the virtual filesystem; non-executable hooks are ignored. Absolute and repository-relative `core.hooksPath` directories use that same supplied filesystem. Operations that can run hooks snapshot the complete virtual filesystem under the configured limits, so external hooks and their file dependencies remain available. Hook scripts run in the engine's limited shell evaluator. Their shebang does not launch another interpreter, so hooks requiring Python, Node, or a full shell are not supported.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

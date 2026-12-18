@@ -2649,6 +2649,16 @@ export class Runtime {
   declare readonly sourceFs: FuseFileSystem;
   declare private readonly _rawFs: FuseFileSystem;
   private readonly conditionalCollation: ConditionalCollationCache = {};
+  private tracePrefix: {
+    source: string;
+    byteLocale: boolean;
+    depth: number;
+    line: number;
+    syntax: NonNullable<State["extensions"]>["syntax"] | undefined;
+    extglob: boolean;
+    word: Word;
+    unitsCharged: number;
+  } | undefined;
   private directoryReferences = new WeakMap<State, { path: string; entry: ResolvedFusePath; fs: ReturnType<typeof scopeFuseFileSystem>; lifetime: DescriptorLifetime; release(): Promise<void> }>();
   private missingCwds = new WeakMap<State, string>();
   private directoryFileSystem: ReturnType<typeof scopeFuseFileSystem> | undefined;
@@ -6573,7 +6583,23 @@ export class Runtime {
     state.xtrace = false;
     let prefix: string;
     try {
-      const word = parseArithmeticExpansion(state.variables.PS4 ?? "", this.budget.parsing, byteLocale(state.variables), state.depth, io.diagnosticLine ?? 1, state.extensions?.syntax, !!state.extglob);
+      const source = state.variables.PS4 ?? "";
+      const locale = byteLocale(state.variables);
+      const depth = state.depth;
+      const line = io.diagnosticLine ?? 1;
+      const syntax = state.extensions?.syntax;
+      const extglob = !!state.extglob;
+      let cached = this.tracePrefix;
+      if (cached && cached.source === source && cached.byteLocale === locale && cached.depth === depth
+        && cached.line === line && cached.syntax === syntax && cached.extglob === extglob) {
+        this.budget.parsing.admit(cached.unitsCharged);
+      } else {
+        const before = this.budget.parsing.admittedUnits;
+        const word = parseArithmeticExpansion(source, this.budget.parsing, locale, depth, line, syntax, extglob);
+        cached = this.tracePrefix = { source, byteLocale: locale, depth, line, syntax, extglob, word,
+          unitsCharged: this.budget.parsing.admittedUnits - before };
+      }
+      const word = cached.word;
       prefix = shellValueText(concatShellValues(await this.valueWord(word, state, io, false, false, true), io[valueScope]));
     } catch (error) {
       this.signal.throwIfAborted();

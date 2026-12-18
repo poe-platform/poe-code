@@ -15,13 +15,15 @@ export interface Parsed {
 const aliases: Record<string, Encoding> = {
   ASCII: "ascii", "US-ASCII": "ascii", "ANSI_X3.4-1968": "ascii",
   LATIN1: "latin1", "LATIN-1": "latin1", "ISO-8859-1": "latin1", "ISO8859-1": "latin1",
+  CP819: "latin1", "ISO_8859-1": "latin1", L1: "latin1", CSISOLATIN1: "latin1",
   UTF8: "utf8", "UTF-8": "utf8", UTF16: "utf16", "UTF-16": "utf16",
   UTF16LE: "utf16le", "UTF-16LE": "utf16le", UTF16BE: "utf16be", "UTF-16BE": "utf16be",
   "WINDOWS-1252": "windows1252", CP1252: "windows1252",
   LATIN2: "latin2", "LATIN-2": "latin2", "ISO-8859-2": "latin2", "ISO8859-2": "latin2",
   LATIN9: "latin9", "LATIN-9": "latin9", "ISO-8859-15": "latin9", "ISO8859-15": "latin9",
   UTF32: "utf32", "UTF-32": "utf32", UTF32LE: "utf32le", "UTF-32LE": "utf32le", UTF32BE: "utf32be", "UTF-32BE": "utf32be",
-  SHIFT_JIS: "sjis", "SHIFT-JIS": "sjis", SJIS: "sjis", "EUC-JP": "eucjp", EUCJP: "eucjp",
+  SHIFT_JIS: "sjis", "SHIFT-JIS": "sjis", SJIS: "sjis", MS_KANJI: "sjis",
+  "EUC-JP": "eucjp", EUCJP: "eucjp", UJIS: "eucjp",
 };
 
 export function encoding(value: string): Encoding {

@@ -37,6 +37,9 @@ for (const limits of [undefined, { maxExpansionBytes: 1048576, maxExpansionField
 
 for (const [label, source, status, diagnostic] of [
   ["missing explicit path", `${handler}; ./unavailable_demo`, 127, "No such file or directory"],
+  ["temporary empty PATH", "command_not_found_handle() { echo fallback; }; PATH= unavailable_demo && echo published", 127, "No such file or directory"],
+  ["persistent empty PATH", "command_not_found_handle() { echo fallback; }; PATH=; unavailable_demo && echo published", 127, "No such file or directory"],
+  ["unset PATH", "command_not_found_handle() { echo fallback; }; unset PATH; unavailable_demo && echo published", 127, "No such file or directory"],
   ["non-executable file", `${handler}; PATH=/bin unavailable_demo`, 126, "Permission denied"],
   ["absent handler", "missing_without_handler", 127, "command not found"],
 ] as const) test(`command_not_found_handle bypass: ${label}`, async context => {
@@ -59,3 +62,26 @@ test("command_not_found_handle preserves command and argument bytes", async cont
   assert.equal(result.stderr, "");
   assert.deepEqual(result.stdoutBytes, Uint8Array.of(255, 254));
 });
+
+for (const path of ["", ":"]) test(`command_not_found_handle executes local scripts with PATH=${path}`, async context => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/job", new TextEncoder().encode("echo local-script"), { mode: 0o755 });
+  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+  context.after(() => shell.dispose());
+  const result = await shell.exec(`command_not_found_handle() { echo fallback; }; PATH=${path} job && echo published`);
+  assert.equal(result.stdout, "local-script\npublished\n");
+  assert.equal(result.stderr, "");
+  assert.equal(result.exitCode, 0);
+});
+
+for (const source of ["PATH=: unavailable_demo", "PATH= command -p unavailable_demo"]) {
+  test(`command_not_found_handle retains PATH search: ${source}`, async context => {
+    const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(standardCommands());
+    context.after(() => shell.dispose());
+    const result = await shell.exec(`command_not_found_handle() { echo fallback; }; ${source} && echo published`);
+    assert.equal(result.stdout, "fallback\npublished\n");
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 0);
+  });
+}

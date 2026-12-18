@@ -272,3 +272,18 @@ describe("range cross-reference revisions", () => {
   });
 
 });
+
+it("does not timer-delay a short cached cross-reference table", async () => {
+  const file = input(text("xref\n0 65\n0000000000 65535 f \n" + "0000000001 00000 n \n".repeat(64) + "trailer\n<< /Size 65 /Root 1 0 R >>"), 4096);
+  const source = await file.open(), clock = vi.spyOn(performance, "now").mockReturnValue(0), timer = vi.spyOn(globalThis, "setTimeout");
+  try { expect((await collect(source, 0)).entries).toHaveLength(65); expect(timer).not.toHaveBeenCalled(); }
+  finally { timer.mockRestore(); clock.mockRestore(); await source.close(); }
+});
+
+it("yields long cached cross-reference tables to cancellation even with a frozen clock", async () => {
+  const file = input(text("xref\n0 1025\n0000000000 65535 f \n" + "0000000001 00000 n \n".repeat(1024) + "trailer\n<< /Size 1025 /Root 1 0 R >>"), 4096);
+  const source = await file.open(), controller = new AbortController(), reason = new Error("cancel cached xref");
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0), timer = setTimeout(() => controller.abort(reason), 0);
+  try { await expect(collect(source, 0, {signal: controller.signal})).rejects.toBe(reason); }
+  finally { clearTimeout(timer); clock.mockRestore(); await source.close(); }
+});

@@ -98,7 +98,7 @@ export async function* readCosXrefRevision(source: PdfFileSource, offset: number
       if (count > Math.min(maximum, Number.MAX_SAFE_INTEGER) - admitted) throw new PdfError("E_LIMIT", "PDF xref entry limit exceeded");
       admitted += count;
     };
-    let turns = 0;
+    let turns = 0, yieldedAt = performance.now();
     if (first?.kind === "keyword" && first.value === "xref") {
       await lexer.readXrefLineEnd();
       while (true) {
@@ -126,7 +126,7 @@ export async function* readCosXrefRevision(source: PdfFileSource, offset: number
           yield flag.value === "n"
             ? { type: "uncompressed", objectNumber: start.value + i, offset: position.value, generationNumber: generation.value }
             : { type: "free", objectNumber: start.value + i, nextFreeObjectNumber: position.value, generationNumber: generation.value };
-          if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          if (++turns % 64 === 0 && (turns % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
         }
       }
       const { value } = await parseCosRangeValue(source, lexer.offset, options);
@@ -188,7 +188,7 @@ export async function* readCosXrefRevision(source: PdfFileSource, offset: number
           else if (type === 2) yield { type: "compressed", objectNumber: start + i, objectStreamNumber: field1, indexInStream: field2 };
           else if (options.xrefMode === "qpdf") yield { type: "free", objectNumber: start + i, generationNumber: 0 };
           else throw new PdfError("E_PARSE", `Invalid XRef entry type: ${type}`);
-          if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          if (++turns % 64 === 0 && (turns % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
         }
       }
       await reader.finish();

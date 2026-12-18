@@ -13,9 +13,9 @@ import type { PdfRetainedDocument } from "../retained-document.js";
 export async function* retainedObjectOrder(document: PdfRetainedDocument, source: PdfFileSource, storage: PdfIndexStorage, signal: AbortSignal): AsyncGenerator<number> {
   const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const seen = new IntegerTable(backing), streams = new IntegerTable(backing);
-  let failed = false, work = 0;
+  let failed = false, work = 0, yieldedAt = performance.now();
   async function candidate(number: number) {
-    signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted();
+    signal.throwIfAborted(); if (++work % 64 === 0 && (work % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); } signal.throwIfAborted();
     if (await seen.get(BigInt(number)) !== undefined) return false;
     await seen.set(BigInt(number), 1n);
     const entry = await document.crossReference.index.get(number, signal);

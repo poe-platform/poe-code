@@ -15,3 +15,10 @@ test("does not load external files and keeps renders independent", () => {
   expect(image.data.every(value => value === 0)).toBe(true);
   expect(rasterizeSvg(source).data[3]).toBe(255);
 });
+
+test("honors DejaVu Sans bold counter styling without host fonts", () => {
+  const text = (weight: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="50" height="24"><text x="2" y="20" font-family="DejaVu Sans" font-size="18" font-weight="${weight}">007</text></svg>`;
+  const regular = rasterizeSvg(text("normal")), bold = rasterizeSvg(text("bold"));
+  const ink = (image: typeof regular) => image.data.reduce((sum, value, index) => sum + (index % 4 === 3 ? value : 0), 0);
+  expect(ink(bold)).toBeGreaterThan(ink(regular) * 1.3);
+});

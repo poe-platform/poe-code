@@ -70,7 +70,7 @@ function serialize(node: XmlElement, width?: number, height?: number, dpiX = 96,
 
 export async function renderArtwork(root: XmlElement, width: number, height: number, layout: ReturnType<typeof svgLayout>, maxPixels: number, signal: AbortSignal, bounds?: { x: number; y: number; width: number; height: number }): Promise<Uint8Array> {
   await yieldTurn(signal);
-  const [{ loadWasm }, { createRenderer }, { font }] = await Promise.all([import("#svg-wasm"), import("../dist/renderer.js"), import("../dist/font.js")]);
+  const [{ loadWasm }, { createRenderer }, { fonts }] = await Promise.all([import("#svg-wasm"), import("../dist/renderer.js"), import("../dist/font.js")]);
   const renderer = await createRenderer(await loadWasm());
   await yieldTurn(signal);
   // The WASM build meters every function and loop and caps memory at 256 MiB.
@@ -81,7 +81,7 @@ export async function renderArtwork(root: XmlElement, width: number, height: num
     const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(layout.pageWidth)}" height="${Math.ceil(layout.pageHeight)}">${background}<g transform="translate(${layout.left} ${layout.top}) scale(${layout.scaleX} ${layout.scaleY})">${serialize(root, width, height, layout.dpiX, layout.dpiY, bounds)}</g></svg>`;
     const svg = new renderer.Resvg(source, {
       dpi: 96,
-      font: { fontBuffers: [font], defaultFontSize: 16, defaultFontFamily: "Liberation Sans", sansSerifFamily: "Liberation Sans" }
+      font: { fontBuffers: fonts, defaultFontSize: 16, defaultFontFamily: "Liberation Sans", sansSerifFamily: "Liberation Sans" }
     });
     await yieldTurn(signal);
     if (Math.ceil(svg.width) * Math.ceil(svg.height) > maxPixels) throw new RangeError("SVG pixel limit exceeded");
@@ -102,12 +102,12 @@ export async function renderArtwork(root: XmlElement, width: number, height: num
 /** Measure painted geometry without allocating a bitmap or using a fixed viewport. */
 export async function measureArtwork(root: XmlElement, dpiX: number, dpiY: number, signal: AbortSignal) {
   await yieldTurn(signal);
-  const [{ loadWasm }, { createRenderer }, { font }] = await Promise.all([import("#svg-wasm"), import("../dist/renderer.js"), import("../dist/font.js")]);
+  const [{ loadWasm }, { createRenderer }, { fonts }] = await Promise.all([import("#svg-wasm"), import("../dist/renderer.js"), import("../dist/font.js")]);
   const renderer = await createRenderer(await loadWasm());
   renderer.budget(100_000_000);
   try {
     const svg = new renderer.Resvg(serialize(root, undefined, undefined, dpiX, dpiY), {
-      dpi: 96, font: { fontBuffers: [font], defaultFontSize: 16, defaultFontFamily: "Liberation Sans", sansSerifFamily: "Liberation Sans" }
+      dpi: 96, font: { fontBuffers: fonts, defaultFontSize: 16, defaultFontFamily: "Liberation Sans", sansSerifFamily: "Liberation Sans" }
     });
     await yieldTurn(signal);
     const bounds = svg.getBBox();

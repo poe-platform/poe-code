@@ -73,6 +73,8 @@ await writeFile(new URL("dist/renderer.d.ts", root), `export declare function cr
 };\n`);
 await writeFile(new URL("dist/module.d.ts", root), "export declare function loadWasm(): Promise<WebAssembly.Module>;\nexport declare function loadWasmSync(): WebAssembly.Module;\n");
 const font = await readFile(new URL("assets/LiberationSans-Regular.ttf", root));
-await writeFile(new URL("dist/font.js", root), `${decoder}export const font = decodeAsset(${JSON.stringify(font.toString("base64"))});\n`);
-await writeFile(new URL("dist/font.d.ts", root), "export declare const font: Uint8Array;\n");
-for (const name of ["LICENSE.Liberation", "LICENSE.resvg", "NOTICE.resvg"]) await copyFile(new URL("assets/" + name, root), new URL("dist/" + name, root));
+const dejavu = await readFile(new URL("assets/DejaVuSans.ttf", root));
+const dejavuBold = await readFile(new URL("assets/DejaVuSans-Bold.ttf", root));
+await writeFile(new URL("dist/font.js", root), `${decoder}export const font = decodeAsset(${JSON.stringify(font.toString("base64"))});\nexport const fonts = [font, decodeAsset(${JSON.stringify(dejavu.toString("base64"))}), decodeAsset(${JSON.stringify(dejavuBold.toString("base64"))})];\n`);
+await writeFile(new URL("dist/font.d.ts", root), "export declare const font: Uint8Array;\nexport declare const fonts: Uint8Array[];\n");
+for (const name of ["LICENSE.DejaVu", "LICENSE.Liberation", "LICENSE.resvg", "NOTICE.resvg"]) await copyFile(new URL("assets/" + name, root), new URL("dist/" + name, root));

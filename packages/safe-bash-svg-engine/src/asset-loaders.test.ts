@@ -20,10 +20,13 @@ for (const native of [true, false]) {
       const globals = context();
       const source = await readFile(new URL("../dist/font.js", import.meta.url), "utf8");
       runInNewContext(transformSync(source, { format: "cjs" }).code, globals);
-      const { font } = globals.module.exports as { font: Uint8Array };
+      const { font, fonts } = globals.module.exports as { font: Uint8Array; fonts: Uint8Array[] };
+      expect(fonts).toHaveLength(3);
+      expect(hash(fonts[1]!)).toBe(hash(await readFile(new URL("../assets/DejaVuSans.ttf", import.meta.url))));
+      expect(hash(fonts[2]!)).toBe(hash(await readFile(new URL("../assets/DejaVuSans-Bold.ttf", import.meta.url))));
       expect(hash(font)).toBe(hash(await readFile(new URL("../assets/LiberationSans-Regular.ttf", import.meta.url))));
-      expect(globals.decode).toHaveBeenCalledTimes(native ? 1 : 0);
-      expect(globals.atob).toHaveBeenCalledTimes(native ? 0 : 1);
+      expect(globals.decode).toHaveBeenCalledTimes(native ? 3 : 0);
+      expect(globals.atob).toHaveBeenCalledTimes(native ? 0 : 3);
     });
 
     it("decodes Wasm lazily and shares pending and completed compilation", async () => {

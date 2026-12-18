@@ -1,6 +1,6 @@
 import { loadWasmSync } from "#svg-wasm";
 import { createRenderer } from "../dist/renderer.js";
-import { font } from "../dist/font.js";
+import { fonts } from "../dist/font.js";
 
 /** The same metered, isolated renderer used by SVG artwork, without image/PDF imports. */
 export function rasterizeSvg(source: string, scale = 1): { width: number; height: number; data: Uint8Array } {
@@ -9,7 +9,7 @@ export function rasterizeSvg(source: string, scale = 1): { width: number; height
   try {
     const svg = new renderer.Resvg(source, {
       dpi: 96, fitTo: { mode: "zoom", value: scale },
-      font: { fontBuffers: [font], defaultFontSize: 16, defaultFontFamily: "Liberation Sans", sansSerifFamily: "Liberation Sans" }
+      font: { fontBuffers: fonts, defaultFontSize: 16, defaultFontFamily: "Liberation Sans", sansSerifFamily: "Liberation Sans" }
     });
     try {
       if (svg.imagesToResolve().length) throw new SyntaxError("External SVG resources are not supported");

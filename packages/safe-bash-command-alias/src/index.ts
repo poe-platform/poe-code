@@ -60,6 +60,7 @@ export function createAliasCommand(options: AliasCommandsOptions = {}): CommandD
       await emit(name);
     }
     let exitCode = 0;
+    let aliasBytes: number | undefined;
     for (const arg of context.args.slice(index)) {
       context.signal.throwIfAborted();
       const equal = arg.indexOf("=");
@@ -75,13 +76,19 @@ export function createAliasCommand(options: AliasCommandsOptions = {}): CommandD
         continue;
       }
       const value = arg.slice(equal + 1);
-      let bytes = encoder.encode(name).length + encoder.encode(value).length;
-      for (const [key, existing] of aliases) if (key !== name) {
-        context.signal.throwIfAborted();
-        bytes += encoder.encode(key).length + encoder.encode(existing).length;
+      if (aliasBytes === undefined) {
+        aliasBytes = 0;
+        for (const [key, existing] of aliases) {
+          context.signal.throwIfAborted();
+          aliasBytes += encoder.encode(key).length + encoder.encode(existing).length;
+        }
       }
+      const existing = aliases.get(name);
+      const bytes = aliasBytes + encoder.encode(value).length
+        + (existing === undefined ? encoder.encode(name).length : -encoder.encode(existing).length);
       if (bytes > limits.maxAliasBytes) throw new RangeError("alias storage limit exceeded");
       aliases.set(name, value);
+      aliasBytes = bytes;
     }
     return { exitCode };
   } };

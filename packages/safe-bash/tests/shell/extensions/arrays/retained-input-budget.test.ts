@@ -44,8 +44,8 @@ test("input retention budget: simultaneous finite inputs have independent allowa
   const other = budgetFixture();
   let first: PreparedShellInput | undefined, second: PreparedShellInput | undefined;
   try {
-    first = prepareBytesInput("first", subject.budget);
-    second = prepareBytesInput("other", subject.budget);
+    first = prepareBytesInput(new TextEncoder().encode("first"), subject.budget);
+    second = prepareBytesInput(new TextEncoder().encode("other"), subject.budget);
     assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 10, buffers: 2 });
     assert.deepEqual(inputBufferUsage(other.budget), { bytes: 0, buffers: 0 });
     assert.throws(() => prepareBytesInput("excess", subject.budget), error => error instanceof FsError && error.code === "EFBIG");
@@ -106,6 +106,7 @@ test("input retention budget: ownership admission precedes the single finite cop
 test("input retention budget: failed allocation rolls back only its own reservation", async context => {
   const subject = budgetFixture();
   const held = prepareBytesInput("first", subject.budget);
+  await held.source[Symbol.asyncIterator]().next();
   const NativeBytes = Uint8Array;
   const original = NativeBytes.of(1, 2, 3);
   const failure = new Error("allocation");
@@ -126,6 +127,7 @@ for (const reason of [false, null, 0, ""]) test(`input retention budget: live fi
   const subject = budgetFixture();
   const prepared = prepareBytesInput("first", subject.budget);
   try {
+    await prepared.source[Symbol.asyncIterator]().next();
     assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 5, buffers: 1 });
     subject.controller.abort(reason);
     assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 0, buffers: 0 });

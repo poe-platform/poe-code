@@ -82,6 +82,7 @@ export function prepareBytesInput(value: string | Uint8Array, budget: Budget): P
   let closing: Promise<void> | undefined;
   const close = (): Promise<void> => {
     closed = true;
+    value = "";
     buffer?.release();
     buffer = undefined;
     removeAbortSignalWaiter(budget.signal, aborted);
@@ -89,8 +90,11 @@ export function prepareBytesInput(value: string | Uint8Array, budget: Budget): P
   };
   const aborted = (): void => { void close(); };
   try {
-    if (length) {
-      buffer = new InputBufferLease(budget, length, () => typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array(value));
+    // Mutable byte inputs need a snapshot now; immutable strings can wait for a read.
+    if (length && typeof value !== "string") {
+      const bytes = value;
+      buffer = new InputBufferLease(budget, length, () => new Uint8Array(bytes));
+      value = "";
     }
     addAbortSignalWaiter(budget.signal, aborted);
     const source: AsyncIterableIterator<Uint8Array> & {
@@ -102,10 +106,16 @@ export function prepareBytesInput(value: string | Uint8Array, budget: Budget): P
       [Symbol.asyncIterator]() { return this; },
       tryNextSync() {
         budget.signal.throwIfAborted();
-        const bytes = buffer?.bytes;
-        if (closed || sent || !bytes?.byteLength) return { done: true, value: undefined };
-        sent = true;
-        return { done: false, value: bytes };
+        if (closed || sent || !length) return { done: true, value: undefined };
+        try {
+          if (!buffer && typeof value === "string") {
+            const text = value;
+            buffer = new InputBufferLease(budget, length, () => new TextEncoder().encode(text));
+            value = "";
+          }
+          sent = true;
+          return { done: false, value: buffer!.bytes! };
+        } catch (error) { void close(); throw error; }
       },
       syncReturn() {
         void close();

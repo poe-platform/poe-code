@@ -41,9 +41,12 @@ test("string input admission uses portable UTF-8 accounting and releases its buf
   context.after(() => budget.close());
   context.mock.method(Buffer, "byteLength", () => { throw new Error("Node byte counting unavailable"); });
   const input = prepareBytesInput("é\ud800", budget);
-  assert.deepEqual(inputBufferUsage(budget), { bytes: 5, buffers: 1 });
+  assert.deepEqual(inputBufferUsage(budget), { bytes: 0, buffers: 0 });
   const chunks: Uint8Array[] = [];
-  for await (const chunk of input.source) chunks.push(chunk);
+  for await (const chunk of input.source) {
+    assert.deepEqual(inputBufferUsage(budget), { bytes: 5, buffers: 1 });
+    chunks.push(chunk);
+  }
   assert.deepEqual(chunks, [new TextEncoder().encode("é\ud800")]);
   await input.close();
   assert.deepEqual(inputBufferUsage(budget), { bytes: 0, buffers: 0 });

@@ -63,7 +63,7 @@ test("ls distinguishes explicit name sorting from default timestamp sorting", as
   });
   await context.test("explicit name sorting retains directory limits", async () => {
     const result = await run(fs, ["-u", "--sort=name"], { limits: { maxDirectoryEntries: 1 } });
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, "");
     assert.ok(result.stderr.includes("EFBIG"), result.stderr);
   });

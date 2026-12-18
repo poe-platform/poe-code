@@ -370,6 +370,32 @@ export function processAudio(
           ...pcm,
           channels: pcm.channels.map((channel) => channel.map((sample) => sample + shift))
         };
+      } else if (effect === "overdrive") {
+        const values = effectArgs();
+        const gainDb = numeric(values[0] ?? "20", "overdrive gain");
+        const colour = numeric(values[1] ?? "20", "overdrive colour");
+        if (values.length > 2 || gainDb < 0 || gainDb > 100 || colour < 0 || colour > 100)
+          throw new Error("overdrive requires gain and colour from 0 to 100");
+        checkWavOutput(frames() * pcm.channels.length, 0);
+        if (gainDb !== 0) {
+          // Admit input/output work before processing in place; only two history values per channel.
+          charge(frames() * pcm.channels.length * 5);
+          const gain = 10 ** (gainDb / 20);
+          for (const channel of pcm.channels) {
+            let previousShape = 0, previousHighpass = 0;
+            for (let frame = 0; frame < channel.length; frame++) {
+              if (frame % 4096 === 0) options.signal?.throwIfAborted();
+              const dry = channel[frame]!;
+              const driven = Math.max(-1, Math.min(1, dry * gain + colour / 200));
+              // SoX 14.4.2 overdrive: cubic saturation, DC rejection, then dry/wet mix.
+              const shaped = driven - driven * driven * driven / 3;
+              const highpass = shaped - previousShape + .995 * previousHighpass;
+              previousShape = shaped;
+              previousHighpass = highpass;
+              channel[frame] = Math.round((dry * .5 + highpass * .75) * 2 ** 31) / 2 ** 31;
+            }
+          }
+        }
       } else if (effect === "contrast") {
         const values = effectArgs();
         const enhancement = values.length ? numeric(values[0], "contrast enhancement") : 75;

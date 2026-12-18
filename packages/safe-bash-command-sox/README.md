@@ -14,6 +14,7 @@ flowchart LR
 | -------------------------- | --------------------------------------------------------------------------- |
 | Trim and normalize         | `sox input.wav output.wav trim 1 2 norm -3`                                 |
 | Reduce gain                | `sox input.wav output.wav gain -6`                                          |
+| Add overdrive              | `sox input.wav output.wav overdrive 20 0`                                  |
 | Shape the spectrum         | `sox input.wav output.wav highpass 80 equalizer 1k 1q 3 lowpass 6k`         |
 | Change tempo or pitch      | `sox input.wav output.wav tempo 1.25 pitch -100`                            |
 | Remove silence             | `sox input.wav output.wav silence 1 0.1 1% -1 0.1 1%`                       |
@@ -99,3 +100,5 @@ Inspection reports each successful file immediately and counts failed file opera
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.
 
 `echos GAIN-IN GAIN-OUT DELAY DECAY [DELAY DECAY ...]` adds up to seven delays in milliseconds and appends their combined drain length. Input gain and decay are between zero and one; output gain is nonnegative. Processing uses independent channel state and SoX’s 24-bit output quantization. The exact 1000 Hz one-frame fixture with `echos 1 1 1 .5` produces `[0.25, 0.125]`; this establishes the single-delay fixture, not full effect parity. Delay state, tap work, and output share the audio budgets.
+
+`overdrive [gain [colour]]` adds cubic distortion with per-channel DC rejection. Both parameters range from 0 to 100 and default to 20; gain is in dB. Zero gain leaves samples unchanged. It preserves the sample rate and frame count, uses fixed filter state, and obeys the sample, work, and output-byte limits. The exact one-frame 8000 Hz case `overdrive 20 0` maps `.25` to `.625`; broader nonlinear and spectral parity remain unverified.

@@ -268,12 +268,12 @@ async function installFile(operation: Operation, sourceDisplay: Uint8Array, dest
   try {
     target = await maybeStat(context, destination);
     if (target?.type === "directory") throw new InstallError(`cannot overwrite directory ${quote(destinationDisplay)} with non-directory ${quote(sourceDisplay)}`);
+    if (args.compare && target && await sameContent(operation, source, sourceStat, destination, target)) return;
     if (target?.type === "file") {
       const entry = await resolveFusePath(context.fs, destination, fsOptions);
       const left = entry.canonicalPath.bytes(), right = sourceEntry.canonicalPath.bytes();
       if (entry.ino === sourceEntry.ino && left.length === right.length && left.every((byte, index) => byte === right[index])) throw new InstallError(`${quote(sourceDisplay)} and ${quote(destinationDisplay)} are the same file`);
     }
-    if (args.compare && target && await sameContent(operation, source, sourceStat, destination, target)) return;
     if (!context.fs.create || !context.fs.write || !context.fs.setattr || target && !context.fs.unlink) throw new FsError("ENOTSUP");
     if (args.strip && (await statFusePath(context.fs, pathOf(context, dirname(destinationDisplay)), fsOptions)).treeCleanup !== true) throw new FsError("ENOTSUP");
   } catch (error) {

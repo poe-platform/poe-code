@@ -961,6 +961,11 @@ export const valueScope = Symbol("shell value allocation scope");
 export const invokedValues = new WeakMap<WordPart, ShellValue>();
 export const functionDiagnostics = new WeakMap<Command, Readonly<{ offset: number; lines?: ReadonlyMap<Command, number> }>>();
 const childIdentities = new WeakMap<object, number>();
+const synchronizedDirectoryStacks = new WeakMap<IndexedBinding, {
+  cwd: string;
+  stack: State["directoryStack"];
+  version: number;
+}>();
 export interface State extends DynamicVariableState {
   disabledBuiltins?: Set<string>;
   subshellEnvironment?: boolean;
@@ -10992,10 +10997,18 @@ export class Runtime {
       part = resolved;
     }
     if (part.kind === "variable" && part.name === "DIRSTACK" && !state.dirstackDisabled) {
-      const entries = [state.logicalCwd ?? state.cwd, ...state.directoryStack?.entries ?? []];
-      const binding = arrayStore(state)?.get(part.name);
-      if (!binding || binding.values.size !== entries.length || entries.some((entry, index) => binding.get(index) !== entry)) {
-        await this.arrayAssignment({ kind: "compound", name: part.name, append: false, entries: entries.map(value => ({ value: { offset: 0, parts: [{ kind: "text", value, quoted: true }] } })) }, state, io);
+      const cwd = state.logicalCwd ?? state.cwd;
+      const stack = state.directoryStack;
+      let binding = arrayStore(state)?.get(part.name);
+      const synchronized = binding && synchronizedDirectoryStacks.get(binding);
+      // Stack mutations replace the tail; binding versions cover in-place array writes.
+      if (!synchronized || synchronized.cwd !== cwd || synchronized.stack !== stack || synchronized.version !== binding!.version) {
+        const entries = [cwd, ...stack?.entries ?? []];
+        if (!binding || binding.values.size !== entries.length || entries.some((entry, index) => binding!.get(index) !== entry)) {
+          await this.arrayAssignment({ kind: "compound", name: part.name, append: false, entries: entries.map(value => ({ value: { offset: 0, parts: [{ kind: "text", value, quoted: true }] } })) }, state, io);
+          binding = arrayStore(state)!.get(part.name)!;
+        }
+        synchronizedDirectoryStacks.set(binding, { cwd, stack, version: binding.version });
       }
     }
     const selector = getArraySelector(part);
@@ -11012,7 +11025,7 @@ export class Runtime {
       setArraySelector(resolved, { kind: "element", index: { decimal: shellValueText(value), word: { offset: word.offset, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }] } } });
       return resolved;
     }
-    const entries = this.presenceArrayEntries(state, part.name);
+    const entries = binding ? undefined : this.presenceArrayEntries(state, part.name);
     const maximum = binding?.maximum ?? (entries?.length ?? 0) - 1;
     const resolved = { ...part, [writtenArrayParameter]: parameterName };
     let index: ArrayIndex | undefined;
@@ -11062,7 +11075,7 @@ export class Runtime {
       let index = binding?.associative
         ? await this.arrayIndex(binding, element.index, state, io, store.owner)
         : numericIndex(element.index);
-      const entries = this.presenceArrayEntries(state, part.name);
+      const entries = binding ? undefined : this.presenceArrayEntries(state, part.name);
       const scalar = !binding && !entries && index === 0 ? this.variable(state, part.name) : undefined;
       const value = binding ? index === undefined ? undefined : binding.getValue(index)
         : entries ? (index === undefined ? undefined : entries[Number(index)])
@@ -12208,7 +12221,7 @@ export class Runtime {
             ? await this.arrayIndex(binding, selector.index, state, partIO, requireArrays(state).owner)
             : numericIndex(selector.index);
           if (index === undefined && !binding?.associative) throw new ArrayFailure("index outside 0..9223372036854775807");
-          const entries = this.presenceArrayEntries(state, part.name);
+          const entries = binding ? undefined : this.presenceArrayEntries(state, part.name);
           value = binding ? index === undefined ? undefined : binding.getValue(index)
             : entries ? (index === undefined ? undefined : entries[Number(index)])
             : index === 0 ? value : undefined;

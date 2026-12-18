@@ -35,6 +35,12 @@ test("rejects malformed DOT without output", async () => {
   expect(await run("digraph { a -> }")).toMatchObject({ exitCode: 1, stdout: "" });
 });
 
+test("rejects overflowing geometry without SVG output", async () => {
+  expect(await run('digraph { a [width="1e308"] }', ["-Tsvg"])).toMatchObject({
+    exitCode: 1, stdout: "", stderr: "dot: DOT geometry must be finite\n"
+  });
+});
+
 test("enforces input/node limits and cancellation", async () => {
   await expect(run("digraph { a }", [], { limits: { maxInputBytes: 1 } })).rejects.toThrow("input byte limit");
   expect(await run("digraph { a }", [], { limits: { maxNodes: 0 } })).toMatchObject({ exitCode: 1, stdout: "" });

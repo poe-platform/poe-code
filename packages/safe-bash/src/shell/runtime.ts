@@ -12230,13 +12230,14 @@ export class Runtime {
       offset = await evaluate(substring.offset);
       const maximum = binding?.maximum ?? ((this.presenceArrayEntries(state, name)?.length ?? (state.variables[name] === undefined ? 0 : 1)) - 1);
       if (offset < 0n) offset += (BigInt(maximum) + 1n);
+      if (offset < 0n || offset > BigInt(maximum)) return [];
       if (substring.length) {
         count = await evaluate(substring.length);
         if (count < 0n) throw new ExpansionFailure("substring expression < 0", io.diagnosticLine);
       }
     }
     store.owner.reserve({ metadata: 64, work: 3 });
-    if (offset < 0n || count === 0n) return [];
+    if (count === 0n) return [];
     if (!binding) {
       const stack = this.presenceArrayEntries(state, name);
       if (stack) {

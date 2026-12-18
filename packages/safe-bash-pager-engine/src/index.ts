@@ -12,6 +12,7 @@ import {
   commandRuntimeIdentity,
   getCommandArguments,
   readBytes,
+  toByteSource,
   writeBytes,
   writeText,
   type ByteSource,
@@ -230,11 +231,13 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             fileError = true;
           }
         };
+        let stdin = context.stdin;
         for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
           const file = files[fileIndex]!;
           fileError = false;
           let banner = name === "more" && files.length > 1 ? `::::::::::::::\n${file}\n::::::::::::::\n` : "";
-          const source = file === "-" && !readInput ? context.stdin : fileChunks(file);
+          const source = file === "-" && !readInput ? stdin : fileChunks(file);
+          if (file === "-" && !readInput) stdin = toByteSource("");
           if (passThrough) {
             let quantum = 0;
             let chunksRead = 0;

@@ -230,9 +230,10 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
       }
 
       const varName = operands[0] ?? "";
-      const normalized = ["_CS_", "_PC_", "_SC_"].some(prefix => varName.startsWith(prefix))
+      let normalized = ["_CS_", "_PC_", "_SC_"].some(prefix => varName.startsWith(prefix))
         ? varName.slice(4)
         : varName;
+      if (PATH_VARIABLES.has(`_POSIX_${normalized}`)) normalized = `_POSIX_${normalized}`;
       const isPathVariable = PATH_VARIABLES.has(normalized);
       const pathArg = operands[allMode ? 0 : 1];
 

@@ -85,6 +85,28 @@ for (const name of ["OPEN_MAX", "ARG_MAX", "CLK_TCK", "NPROCESSORS_ONLN", "NPROC
   });
 }
 
+// GNU libc 2.39 posix/getconf.c accepts these path features without _POSIX_.
+for (const [name, value] of [["CHOWN_RESTRICTED", "1"], ["NO_TRUNC", "1"], ["VDISABLE", "0"]] as const) {
+  test(`getconf resolves ${name} to its configured POSIX path feature`, async () => {
+    const canonical = `_POSIX_${name}`;
+    for (const options of [{}, { variables: { [canonical]: 7 } }]) {
+      const expected = await runGetconf([canonical, "/"], options);
+      assert.deepEqual(expected, { exitCode: 0, stdout: `${options.variables ? 7 : value}\n`, stderr: "" });
+      assert.deepEqual(await runGetconf([name, "/"], options), expected);
+    }
+    const missing = await runGetconf([canonical, "/missing"]);
+    assert.deepEqual(missing, {
+      exitCode: 3, stdout: "", stderr: "getconf: pathconf: /missing: No such file or directory\n",
+    });
+    assert.deepEqual(await runGetconf([name, "/missing"]), missing);
+    for (const variable of [name, canonical]) {
+      assert.deepEqual(await runGetconf([variable]), {
+        exitCode: 1, stdout: "", stderr: `getconf: ${variable} requires a pathname\n`,
+      });
+    }
+  });
+}
+
 test("getconf preserves explicit aliases and existing string/path prefixes", async () => {
   assert.equal((await runGetconf(["_SC_OPEN_MAX"], { variables: { _SC_OPEN_MAX: 42 } })).stdout, "42\n");
   assert.deepEqual(await runGetconf(["_CS_PATH"]), await runGetconf(["PATH"]));

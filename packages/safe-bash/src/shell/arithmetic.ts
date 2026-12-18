@@ -196,7 +196,7 @@ export function parseArithmetic(source: string, offset = 0, budget = new ParseBu
   let expectsOperand = true;
   while (position < source.length) {
     const ws = source.charCodeAt(position);
-    if (ws <= 32 && (ws === 32 || ws === 9 || ws === 10 || ws === 13 || ws === 11 || ws === 12)) { position++; continue; }
+    if (ws === 32 || ws === 9 || ws === 10) { position++; continue; }
     if (source[position] === "[") {
       const start = position++;
       let depth = 1;
@@ -239,7 +239,7 @@ export function parseArithmetic(source: string, offset = 0, budget = new ParseBu
       value = matchArithOperator(source, position);
       if (expectsOperand && (value === "++" || value === "--")) {
         let next = position + 2;
-        while (next < source.length && " \t\n\r\v\f".includes(source[next]!)) next++;
+        while (next < source.length && " \t\n".includes(source[next]!)) next++;
         const code = source.charCodeAt(next);
         // Prefix increment/decrement requires a bare name; otherwise read one sign.
         if (!((code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95)) value = value[0]!;

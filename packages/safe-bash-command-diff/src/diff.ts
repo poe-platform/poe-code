@@ -3,7 +3,7 @@ import { childPath, splitDiffPath, diffMessage } from "./diff-path.js";
 import { readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { customFormat } from "./custom-format.js";
 import { StoredExclusions } from "./stored-exclusions.js";
-import { directoryMatches } from "./stored-directory.js";
+import { directoryFile, directoryMatches } from "./stored-directory.js";
 import { StoredPairs } from "./stored-pairs.js";
 import { closeDocumentResources } from "safe-bash-diff-engine/document";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -192,8 +192,17 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
     }
     if (!pair.nested && leftStat && rightStat && (leftStat.type === "directory") !== (rightStat.type === "directory")) {
       if (isStdin(left) || isStdin(right)) throw new ToolError("cannot compare stdin with a directory");
-      if (leftStat.type === "directory") { left = childPath(left, splitDiffPath(right)[1]); leftStat = await inspectOperand(left); }
-      else { right = childPath(right, splitDiffPath(left)[1]); rightStat = await inspectOperand(right); }
+      const directoryOnLeft = leftStat.type === "directory";
+      const directory = directoryOnLeft ? left : right;
+      const name = splitDiffPath(directoryOnLeft ? right : left)[1];
+      let path = childPath(directory, name);
+      let stat = await inspectOperand(path);
+      if (!stat && !inspectionFailed && options.ignoreFileNameCase) {
+        const actual = await directoryFile(directory, name, budget, budget.remainingFiles - pending.length);
+        if (actual !== undefined) { path = childPath(directory, actual); stat = await inspectOperand(path); }
+      }
+      if (directoryOnLeft) { left = path; leftStat = stat; }
+      else { right = path; rightStat = stat; }
       if (inspectionFailed) continue;
     }
     const treatMissingAsEmpty = (!leftStat && (options.newFile || options.unidirectionalNewFile)) || (!rightStat && options.newFile);

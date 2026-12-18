@@ -67,6 +67,32 @@ interface StoredMatch { readonly left?: string; readonly right?: string }
 export interface DirectoryMatch { readonly left?: string | BytePath; readonly right?: string | BytePath }
 const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
+/** Find one folded basename without retaining a directory listing. */
+export async function directoryFile(directory: string | BytePath, name: string | BytePath, budget: Budget,
+  maxEntries: number): Promise<string | BytePath | undefined> {
+  const context = budget.context, absolute = absoluteDiffPath(context, directory);
+  const wanted = typeof name === "string" ? encodeBytes(name) : name.bytes();
+  const source = iterateFuseDirectory(context.fs, absolute, { signal: context.signal,
+    ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) });
+  const iterator = source[Symbol.asyncIterator]();
+  try {
+    for (;;) {
+      const item = await host(context, async () => iterator.next());
+      if (item.done) return undefined;
+      const bytes = item.value.name;
+      budget.step(1 + bytes.length);
+      const pause = budget.checkpoint(); if (pause) await pause;
+      if (bytes.length !== wanted.length) continue;
+      let matches = true;
+      for (let index = 0; index < bytes.length; index++) {
+        const a = bytes[index]!, b = wanted[index]!;
+        if ((a >= 65 && a <= 90 ? a + 32 : a) !== (b >= 65 && b <= 90 ? b + 32 : b)) { matches = false; break; }
+      }
+      if (matches) return diffName(bytes);
+    }
+  } finally { await iterator.return?.(undefined); }
+}
+
 /** Replay matches backwards so the caller's depth-first stack retains GNU order. */
 export async function* directoryMatches(left: string | BytePath | undefined, right: string | BytePath | undefined, budget: Budget,
   ignoreCase: boolean, maxEntries: number, excluded: (name: Uint8Array) => Promise<boolean>, startingFile?: string): AsyncGenerator<DirectoryMatch> {

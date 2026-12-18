@@ -9,7 +9,32 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
     a0 = 1,
     a1: number,
     a2 = 0;
-  if (effect === "biquad") {
+  if (effect === "riaa") {
+    if (args.length) throw new Error("riaa takes no arguments");
+    // SoX 14.4.2 biquads.c: RIAA zeros/poles, normalized to 0 dB at 1 kHz.
+    const roots = new Map<number, [number, number, number, number]>([
+      [44100, [-0.2014898, 0.9233820, 0.7083149, 0.9924091]],
+      [48000, [-0.1766069, 0.9321590, 0.7396325, 0.9931330]],
+      [88200, [-0.1168735, 0.9648312, 0.8590646, 0.9964002]],
+      [96000, [-0.1141486, 0.9676817, 0.8699137, 0.9966946]]
+    ]).get(pcm.sampleRate);
+    if (!roots) throw new Error("riaa sample rate must be 44.1k, 48k, 88.2k, or 96k");
+    const [z1, z2, p1, p2] = roots;
+    b0 = 1;
+    b1 = -(z1 + z2);
+    b2 = z1 * z2;
+    a1 = -(p1 + p2);
+    a2 = p1 * p2;
+    const omega = -2 * Math.PI * 1000 / pcm.sampleRate;
+    const numerator = Math.hypot(1 + b1 * Math.cos(omega) + b2 * Math.cos(2 * omega),
+      b1 * Math.sin(omega) + b2 * Math.sin(2 * omega));
+    const denominator = Math.hypot(1 + a1 * Math.cos(omega) + a2 * Math.cos(2 * omega),
+      a1 * Math.sin(omega) + a2 * Math.sin(2 * omega));
+    const gain = denominator / numerator;
+    b0 *= gain;
+    b1 *= gain;
+    b2 *= gain;
+  } else if (effect === "biquad") {
     if (args.length !== 6) throw new Error("biquad requires b0 b1 b2 a0 a1 a2");
     b0 = numeric(args[0], "biquad coefficient");
     b1 = numeric(args[1], "biquad coefficient");

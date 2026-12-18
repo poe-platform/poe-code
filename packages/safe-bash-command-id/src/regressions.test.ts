@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
+import { FsError } from "safe-bash-contracts/errors";
 import { createIdCommand } from "./index.js";
 
 function context(args: string[] = []): CommandContext {
@@ -220,5 +221,77 @@ test("identity file quotas bound reads before allocation and allow the exact byt
       }
     }
     assert.deepEqual(await readFuseFile(ctx.fs, path), bytes);
+  }
+});
+
+
+test("current numeric IDs and context never access account files", async () => {
+  const identities = [
+    { options: {}, env: {}, uid: 1000, euid: 1000, gid: 1000, egid: 1000, context: "sandbox_u:sandbox_r:sandbox_t:s0" },
+    { options: {}, env: { UID: "1234", EUID: "2345", GID: "3456", EGID: "4567", SELINUX_CONTEXT: "env_context" },
+      uid: 1234, euid: 2345, gid: 3456, egid: 4567, context: "env_context" },
+    { options: { uid: 10, euid: 20, gid: 30, egid: 40, context: "test_context" }, env: { UID: "9999" },
+      uid: 10, euid: 20, gid: 30, egid: 40, context: "test_context" },
+  ];
+  for (const identity of identities) {
+    for (const [flag, value] of [
+      ["-u", identity.euid], ["-ur", identity.uid], ["-g", identity.egid], ["-gr", identity.gid],
+      ["-Z", identity.context],
+    ] as const) {
+      for (const zero of [false, true]) {
+        const ctx = context([flag, ...(zero ? ["-z"] : [])]);
+        let lookups = 0, reads = 0;
+        const fs = { ...ctx.fs,
+          async lookup() { lookups++; throw new FsError("EACCES"); },
+          async read() { reads++; throw new FsError("EACCES"); },
+        };
+        assert.deepEqual(await run(createIdCommand(identity.options), { ...ctx, env: identity.env, fs }),
+          { exitCode: 0, stdout: `${value}${zero ? "\0" : "\n"}`, stderr: "" }, flag);
+        assert.equal(lookups, 0);
+        assert.equal(reads, 0);
+      }
+    }
+  }
+});
+
+test("current numeric IDs and context ignore irrelevant file size limits", async () => {
+  const ctx = context();
+  await mkdirFusePath(ctx.fs, "/etc", { recursive: true });
+  for (const path of ["/etc/passwd", "/etc/group"]) {
+    await writeFuseFile(ctx.fs, path, new TextEncoder().encode("12345"));
+  }
+  const command = createIdCommand({ context: "test_context", limits: { maxPasswdBytes: 4 } });
+  for (const flag of ["-u", "-ur", "-g", "-gr", "-Z"]) {
+    assert.deepEqual(await run(command, { ...ctx, args: createCommandArguments([flag]).args }),
+      { exitCode: 0, stdout: flag === "-Z" ? "test_context\n" : "1000\n", stderr: "" });
+  }
+});
+
+test("named numeric IDs read passwd without accessing group memberships", async () => {
+  const ctx = context();
+  const passwd = "alice:x:2000:20::/:/bin/sh\n";
+  await mkdirFusePath(ctx.fs, "/etc", { recursive: true });
+  await writeFuseFile(ctx.fs, "/etc/passwd", new TextEncoder().encode(passwd));
+  await writeFuseFile(ctx.fs, "/etc/group", new TextEncoder().encode("extra:x:30:alice\n".repeat(100)));
+  for (const [flag, stdout] of [["-u", "2000\n"], ["-ur", "2000\n"], ["-g", "20\n"], ["-gr", "20\n"]]) {
+    let passwdLookups = 0, groupLookups = 0, readBytes = 0;
+    const fs = { ...ctx.fs,
+      async lookup(...args: Parameters<typeof ctx.fs.lookup>) {
+        const name = new TextDecoder().decode(args[1]);
+        if (name === "passwd") passwdLookups++;
+        if (name === "group") { groupLookups++; throw new FsError("EACCES"); }
+        return ctx.fs.lookup(...args);
+      },
+      async read(...args: Parameters<typeof ctx.fs.read>) {
+        const bytes = await ctx.fs.read(...args);
+        readBytes += bytes.byteLength;
+        return bytes;
+      },
+    };
+    assert.deepEqual(await run(createIdCommand({ limits: { maxPasswdBytes: passwd.length } }),
+      { ...ctx, fs, args: createCommandArguments([flag!, "alice"]).args }), { exitCode: 0, stdout, stderr: "" });
+    assert.ok(passwdLookups > 0);
+    assert.equal(groupLookups, 0);
+    assert.equal(readBytes, passwd.length);
   }
 });

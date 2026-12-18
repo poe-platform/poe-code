@@ -102,7 +102,7 @@ function parseNonNegInt(raw: string | undefined): number | undefined {
   return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-async function loadVfsAccounts(context: CommandContext, maxBytes: number) {
+async function loadVfsAccounts(context: CommandContext, maxBytes: number, includeGroups: boolean) {
   const result: IdUserAccount[] = [];
   let passwdText = "";
   let groupText = "";
@@ -115,14 +115,16 @@ async function loadVfsAccounts(context: CommandContext, maxBytes: number) {
     if (isFsError(error, "EFBIG")) throw new RangeError("/etc/passwd exceeds size limit");
     if (!isFsError(error, "ENOENT")) throw error;
   }
-  try {
-    const bytes = await readFuseFile(context.fs, "/etc/group", { signal: context.signal, maxBytes });
-    context.signal.throwIfAborted();
-    groupText = new TextDecoder().decode(bytes);
-  } catch (error) {
-    context.signal.throwIfAborted();
-    if (isFsError(error, "EFBIG")) throw new RangeError("/etc/group exceeds size limit");
-    if (!isFsError(error, "ENOENT")) throw error;
+  if (includeGroups) {
+    try {
+      const bytes = await readFuseFile(context.fs, "/etc/group", { signal: context.signal, maxBytes });
+      context.signal.throwIfAborted();
+      groupText = new TextDecoder().decode(bytes);
+    } catch (error) {
+      context.signal.throwIfAborted();
+      if (isFsError(error, "EFBIG")) throw new RangeError("/etc/group exceeds size limit");
+      if (!isFsError(error, "ENOENT")) throw error;
+    }
   }
 
   const groupByGid = new Map<number, { name: string; members: string[] }>();
@@ -392,56 +394,60 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
         return { exitCode: 1 };
       }
 
-      let vfs: Awaited<ReturnType<typeof loadVfsAccounts>>;
-      try {
-        vfs = await loadVfsAccounts(context, limits.maxPasswdBytes);
-      } catch (error) {
-        context.signal.throwIfAborted();
-        if (!(error instanceof RangeError)) throw error;
-        await writeText(context.stderr, `id: ${error.message}\n`);
-        return { exitCode: 1 };
-      }
       const { current, directory } = buildBuiltinAccounts(context, options);
-      const allAccounts = [...vfs.accounts, ...directory];
-
       const targets: IdUserAccount[] = [];
       let exitCode = 0;
-      if (operands.length === 0) {
-        const vfsCurrent = vfs.accounts.find(a => a.uid === current.uid);
-        const vfsEffective = vfs.accounts.find(a => a.uid === current.euid);
-        const groupNames = new Map(vfs.accounts.map(a => [a.gid, a.group]));
-        for (const [gid, group] of vfs.groups) groupNames.set(gid, group.name);
-        const groups = new Map((current.groups ?? []).map(g => [g.gid, g]));
-        if (!options.groups) {
-          for (const group of vfsCurrent?.groups?.slice(1) ?? []) {
-            groups.set(group.gid, group);
-          }
-        }
-        targets.push({
-          ...current,
-          user: vfsCurrent?.user ?? current.user,
-          euser: vfsEffective?.user ?? current.euser,
-          group: groupNames.has(current.gid) ? groupNames.get(current.gid) : current.group,
-          egroup: groupNames.has(current.egid ?? current.gid) ? groupNames.get(current.egid ?? current.gid) : current.egroup,
-          groups: [...groups.values()].map(g => ({ gid: g.gid, name: groupNames.has(g.gid) ? groupNames.get(g.gid) : g.name })),
-        });
+      if (operands.length === 0 && (optContext || (!optName && (optUser || optGroup)))) {
+        targets.push(current);
       } else {
-        for (const spec of operands) {
-          const numericOnly = spec.startsWith("+");
-          const num = parseNonNegInt(numericOnly ? spec.slice(1) : spec);
-          const found = (numericOnly ? undefined : allAccounts.find(a => a.user === spec))
-            ?? allAccounts.find(a => num !== undefined && a.uid === num);
-          if (!found) {
-            await writeText(context.stderr, `id: '${spec}': no such user\n`);
-            exitCode = 1;
-          } else {
-            targets.push({
-              ...found,
-              euid: found.uid,
-              egid: found.gid,
-              euser: found.user,
-              egroup: found.group,
-            });
+        let vfs: Awaited<ReturnType<typeof loadVfsAccounts>>;
+        try {
+          vfs = await loadVfsAccounts(context, limits.maxPasswdBytes, optName || optGroups || modeCount === 0);
+        } catch (error) {
+          context.signal.throwIfAborted();
+          if (!(error instanceof RangeError)) throw error;
+          await writeText(context.stderr, `id: ${error.message}\n`);
+          return { exitCode: 1 };
+        }
+        const allAccounts = [...vfs.accounts, ...directory];
+
+        if (operands.length === 0) {
+          const vfsCurrent = vfs.accounts.find(a => a.uid === current.uid);
+          const vfsEffective = vfs.accounts.find(a => a.uid === current.euid);
+          const groupNames = new Map(vfs.accounts.map(a => [a.gid, a.group]));
+          for (const [gid, group] of vfs.groups) groupNames.set(gid, group.name);
+          const groups = new Map((current.groups ?? []).map(g => [g.gid, g]));
+          if (!options.groups) {
+            for (const group of vfsCurrent?.groups?.slice(1) ?? []) {
+              groups.set(group.gid, group);
+            }
+          }
+          targets.push({
+            ...current,
+            user: vfsCurrent?.user ?? current.user,
+            euser: vfsEffective?.user ?? current.euser,
+            group: groupNames.has(current.gid) ? groupNames.get(current.gid) : current.group,
+            egroup: groupNames.has(current.egid ?? current.gid) ? groupNames.get(current.egid ?? current.gid) : current.egroup,
+            groups: [...groups.values()].map(g => ({ gid: g.gid, name: groupNames.has(g.gid) ? groupNames.get(g.gid) : g.name })),
+          });
+        } else {
+          for (const spec of operands) {
+            const numericOnly = spec.startsWith("+");
+            const num = parseNonNegInt(numericOnly ? spec.slice(1) : spec);
+            const found = (numericOnly ? undefined : allAccounts.find(a => a.user === spec))
+              ?? allAccounts.find(a => num !== undefined && a.uid === num);
+            if (!found) {
+              await writeText(context.stderr, `id: '${spec}': no such user\n`);
+              exitCode = 1;
+            } else {
+              targets.push({
+                ...found,
+                euid: found.uid,
+                egid: found.gid,
+                euser: found.user,
+                egroup: found.group,
+              });
+            }
           }
         }
       }

@@ -1,5 +1,6 @@
 pub(crate) mod cat;
 pub(super) mod fmt_quote;
+mod date_output;
 mod fold_widths;
 mod sort_keys;
 mod sort_locale;
@@ -13,6 +14,7 @@ use crate::vfs::path::absolute_operand;
 use crate::vfs::fuse::FuseFileSystem;
 use crate::ExecutionBudget;
 use crate::vfs::{dirname_posix_path, resolve_posix_path, stream_string_to_bytes};
+use date_output::DateOutput;
 use sort_record::Record as SortRecord;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9641,6 +9643,26 @@ pub(super) fn render_date_format(
     tz_offset: i64,
     tz_label: &str,
 ) -> Result<String, String> {
+    let budget = ExecutionBudget::default();
+    let mut output = DateOutput::new(&budget);
+    append_date_format(fmt, epoch_sec, ns, tz_offset, tz_label, &mut output)?;
+    Ok(output.value)
+}
+
+fn append_date_format(
+    fmt: &str,
+    epoch_sec: i64,
+    ns: u32,
+    tz_offset: i64,
+    tz_label: &str,
+    out: &mut DateOutput<'_>,
+) -> Result<(), String> {
+    out.budget.check_cancelled()?;
+    let memory = out.memory.clone();
+    // Directive values are bounded numeric/calendar strings; only the zone
+    // label has caller-sized scratch. Padding is written straight to output.
+    let _scratch = memory.reserve_temporary(128usize.saturating_add(tz_label.len()))
+        .map_err(|error| out.budget.record_exceeded(error))?;
     let local = epoch_sec + tz_offset;
     let days = local.div_euclid(86400);
     let rem = local.rem_euclid(86400);
@@ -9694,13 +9716,13 @@ pub(super) fn render_date_format(
     let meridian = if hour < 12 { "AM" } else { "PM" };
     let nano_str = format!("{ns:09}");
 
-    let mut out = String::with_capacity(fmt.len() + 32);
     let bytes = fmt.as_bytes();
     let mut i = 0usize;
     while i < bytes.len() {
+        out.budget.check_cancelled()?;
         if bytes[i] != b'%' {
             let ch = fmt[i..].chars().next().unwrap();
-            out.push(ch);
+            out.field(&fmt[i..i + ch.len_utf8()], 0, "", false)?;
             i += ch.len_utf8();
             continue;
         }
@@ -9719,10 +9741,16 @@ pub(super) fn render_date_format(
                 _ => break,
             }
             i += 1;
+            if i.is_multiple_of(1024) {
+                out.budget.check_cancelled()?;
+            }
         }
         let w_start = i;
         while i < bytes.len() && bytes[i].is_ascii_digit() {
             i += 1;
+            if i.is_multiple_of(1024) {
+                out.budget.check_cancelled()?;
+            }
         }
         let width: Option<usize> = if i > w_start {
             Some(fmt[w_start..i].parse::<usize>().unwrap_or(usize::MAX))
@@ -9733,6 +9761,9 @@ pub(super) fn render_date_format(
         while i < bytes.len() && bytes[i] == b':' {
             colons += 1;
             i += 1;
+            if i.is_multiple_of(1024) {
+                out.budget.check_cancelled()?;
+            }
         }
         let modifier = bytes.get(i).copied().filter(|c| matches!(c, b'E' | b'O'));
         if modifier.is_some() {
@@ -9762,53 +9793,34 @@ pub(super) fn render_date_format(
         // Check the size of generated padding before allocating it. An unpadded
         // conversion can accept a large width without generating a large string.
         if pad_override != Some("")
-            && width.is_some_and(|w| w > (1usize << 29).saturating_sub(24 + out.len()))
+            && width.is_some_and(|w| w > (1usize << 29).saturating_sub(24 + out.value.len()))
         {
             return Err("date: format width limit exceeded\n".into());
         }
         if code == '%' {
-            out.push('%');
+            out.field("%", 0, "", false)?;
             continue;
         }
         if code == 'N' {
             if &fmt[token_start..i] == "%-N" {
-                out.push_str(&nano_str[..6]);
+                out.field(&nano_str[..6], 0, "", false)?;
                 continue;
             }
             let prec = width.unwrap_or(9);
             let sliced = &nano_str[..prec.min(9)];
             let trimmed = sliced.trim_end_matches('0');
             let digits = if trimmed.is_empty() { "0" } else { trimmed };
-            if pad_override == Some("") {
-                out.push_str(digits);
-            } else {
-                let pad_ch = pad_override.unwrap_or("0").chars().next().unwrap_or('0');
-                out.push_str(digits);
-                if prec > digits.len() {
-                    for _ in 0..(prec - digits.len()) {
-                        out.push(pad_ch);
-                    }
-                }
-            }
+            out.field(digits, prec, pad_override.unwrap_or("0"), true)?;
             continue;
         }
         if code == 'F' {
-            let y_str = if pad_override == Some("") {
-                year.to_string()
+            let value = format!("{year}-{month:02}-{day:02}");
+            let min_width = if width.is_none() && pad_override.is_none() {
+                10
             } else {
-                let yw = if width.is_none() && pad_override.is_none() {
-                    4
-                } else {
-                    width.unwrap_or(0).saturating_sub(6)
-                };
-                let pch = pad_override.unwrap_or("0");
-                if pch == " " {
-                    format!("{year:>yw$}")
-                } else {
-                    format!("{year:0yw$}")
-                }
+                width.unwrap_or(0)
             };
-            out.push_str(&format!("{y_str}-{month:02}-{day:02}"));
+            out.field(&value, min_width, pad_override.unwrap_or("0"), false)?;
             continue;
         }
 
@@ -9943,9 +9955,9 @@ pub(super) fn render_date_format(
         };
 
         if code == 'P' || (swap && (code == 'p' || code == 'Z')) {
-            val = val.to_ascii_lowercase();
+            val.make_ascii_lowercase();
         } else if upper || (swap && matches!(code, 'a' | 'A' | 'b' | 'B' | 'h')) {
-            val = val.to_ascii_uppercase();
+            val.make_ascii_uppercase();
         }
         let fill = pad_override.unwrap_or(if def_width > 0 || code == 'z' {
             def_pad
@@ -9953,25 +9965,11 @@ pub(super) fn render_date_format(
             " "
         });
         let min_w = width.unwrap_or(def_width);
-        if !fill.is_empty() && min_w > val.len() {
-            let pad_ch = fill.chars().next().unwrap_or(' ');
-            let pad_count = min_w - val.len();
-
-            if (val.starts_with('+') || val.starts_with('-')) && pad_ch == '0' {
-                let sign_ch = val.chars().next().unwrap();
-                out.push(sign_ch);
-                out.extend(std::iter::repeat_n(pad_ch, pad_count));
-                out.push_str(&val[1..]);
-            } else {
-                out.extend(std::iter::repeat_n(pad_ch, pad_count));
-                out.push_str(&val);
-            }
-            continue;
-        }
-        out.push_str(&val);
+        out.field(&val, min_w, fill, false)?;
     }
-    out.push('\n');
-    Ok(out)
+    out.reserve(1)?;
+    out.value.push('\n');
+    Ok(())
 }
 
 pub(crate) fn format_strftime_for_printf(
@@ -10225,6 +10223,7 @@ fn cmd_date(
     };
     let (tz_offset, _) = parse_tz_spec(tz_env, utc, now.0);
 
+    let mut formatted = DateOutput::new(budget);
     if let Some(fpath) = batch_file {
         let mut output = ok_out("");
         let mut format_failed = false;
@@ -10240,22 +10239,23 @@ fn cmd_date(
                     return Ok(());
                 }
             };
+            let row_start = formatted.value.len();
+            formatted.limit = budget.remaining_output_bytes().saturating_sub(output.stderr.len());
             let rendered = apply_bsd_adjustments(sec, &adjustments, tz_offset)
                 .and_then(|sec| {
                     let (tz_offset, tz_label) = parse_tz_spec(tz_env, utc, sec);
-                    render_date_format(&fmt, sec, ns, tz_offset, &tz_label)
+                    append_date_format(&fmt, sec, ns, tz_offset, &tz_label, &mut formatted)
                 });
             match rendered {
-                Ok(line) => {
-                    output.stdout.push_str(&line);
-                    Ok(())
-                }
+                Ok(()) => Ok(()),
                 Err(msg) => {
+                    formatted.value.truncate(row_start);
                     format_failed = true;
                     Err(msg)
                 }
             }
         });
+        output.stdout = formatted.value;
         if let Err(message) = result {
             if !format_failed && fpath == "-" && message.starts_with("EFBIG:") {
                 return Err(CommandFailure { output, message });
@@ -10321,8 +10321,12 @@ fn cmd_date(
 
     let (tz_offset, tz_label) = parse_tz_spec(tz_env, utc, epoch_sec);
     Ok(
-        match render_date_format(&fmt, epoch_sec, ns, tz_offset, &tz_label) {
-            Ok(rendered) => ok_out(&rendered),
+        match append_date_format(&fmt, epoch_sec, ns, tz_offset, &tz_label, &mut formatted) {
+            Ok(()) => BuiltinOutcome {
+                stdout: formatted.value,
+                stderr: String::new(),
+                exit_code: 0,
+            },
             Err(msg) => err_out(&msg, 1),
         },
     )

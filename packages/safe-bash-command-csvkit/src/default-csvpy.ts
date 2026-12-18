@@ -18,15 +18,16 @@ export function createDefaultCsvpyInterpreter(options: CsvpyWasiOptions = {}): I
       signal.throwIfAborted();
       if (input.mode === 'dict' && input.settings.no_header_row) throw new CsvkitDiagnostic("TypeError: 'header' is an invalid keyword argument for this function");
       const table = input.mode === 'agate' ? await input.table() : undefined;
+      signal.throwIfAborted();
       const payload = JSON.stringify({mode: input.mode, settings: input.settings, ...(table ? {table: {headers: table.headers, columns: table.columns, rows: table.rows}} : {})}, (_, value: unknown) => typeof value === 'bigint' ? value.toString() : value);
-      input.retainOutput(payload.length * 4);
+      if (typeof SharedArrayBuffer !== 'function') throw new CsvkitBlocked('csvpy requires shared memory');
+      input.retainOutput(payload.length * 4 + 65544);
       let endpoint: Endpoint | undefined;
       let iterator: AsyncIterator<Uint8Array> | undefined;
       let closing: Promise<void> | undefined;
       let rejectInteraction: ((error: unknown) => void) | undefined;
       const retirement = new AbortController();
       const activeSignal = AbortSignal.any([signal, retirement.signal]);
-      if (typeof SharedArrayBuffer !== 'function') throw new CsvkitBlocked('csvpy requires shared memory');
       const shared = new SharedArrayBuffer(65544);
       const state = new Int32Array(shared, 0, 2);
       const transfer = new Uint8Array(shared, 8);

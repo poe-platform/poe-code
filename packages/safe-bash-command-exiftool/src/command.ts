@@ -209,7 +209,7 @@ Formats:
   TIFF: selected EXIF metadata reads/writes; image offsets are preserved.
   XMP: selected RDF properties; UTF-8 sidecar reads/writes.
   PDF: selected Info/XMP edits and -all= metadata deletion (not redaction).
-  WebP, DOCX, PPTX, XLSX, ODT, EPUB: limited metadata inspection only.
+  WebP, DOCX, PPTX, XLSX, ODT, ODS, ODP, EPUB: limited metadata inspection only.
   Other formats fail explicitly; this is not full upstream compatibility.
 
 Options:

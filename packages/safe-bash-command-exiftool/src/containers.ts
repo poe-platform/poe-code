@@ -4,6 +4,12 @@ import { ByteCodecError, createByteCodec } from "@poe-code/compression";
 import type { MetadataTag } from "./png.js";
 import type { Resources } from "./resources.js";
 
+const openDocumentTypes: Readonly<Record<string, string>> = {
+  "application/vnd.oasis.opendocument.text": "ODT",
+  "application/vnd.oasis.opendocument.spreadsheet": "ODS",
+  "application/vnd.oasis.opendocument.presentation": "ODP",
+};
+
 function makeTag(name: string, value: string, group: string, index: number): MetadataTag {
   return {
     name,
@@ -161,9 +167,9 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
     return { tags };
   }
 
-  // 2. ZIP-based Document Containers (DOCX, PPTX, XLSX, ODT, EPUB)
+  // 2. ZIP-based Document Containers (DOCX, PPTX, XLSX, ODT, ODS, ODP, EPUB)
   const isZip = bytes.byteLength >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
-  if (isZip || ["DOCX", "PPTX", "XLSX", "ODT", "EPUB"].includes(extension)) {
+  if (isZip || ["DOCX", "PPTX", "XLSX", "ODT", "ODS", "ODP", "EPUB"].includes(extension)) {
     if (!isZip) throw new Error(`Invalid or corrupted ${extension} archive`);
     const entries = readZipEntries(bytes, resources);
     const mimeData = entries.get("mimetype");
@@ -175,7 +181,10 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
     const mimeEntry = mimeData ? new TextDecoder().decode(mimeData).trim() : "";
     let fileType = extension;
     let mimeType = "application/zip";
-    if (entries.has("word/document.xml") || extension === "DOCX") {
+    if (Object.hasOwn(openDocumentTypes, mimeEntry)) {
+      fileType = openDocumentTypes[mimeEntry]!;
+      mimeType = mimeEntry;
+    } else if (entries.has("word/document.xml") || extension === "DOCX") {
       fileType = "DOCX";
       mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     } else if (entries.has("ppt/presentation.xml") || extension === "PPTX") {
@@ -184,7 +193,7 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
     } else if (entries.has("xl/workbook.xml") || extension === "XLSX") {
       fileType = "XLSX";
       mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-    } else if (mimeEntry === "application/vnd.oasis.opendocument.text" || entries.has("content.xml") || extension === "ODT") {
+    } else if (extension === "ODT") {
       fileType = "ODT";
       mimeType = "application/vnd.oasis.opendocument.text";
     } else if (mimeEntry === "application/epub+zip" || entries.has("META-INF/container.xml") || extension === "EPUB") {

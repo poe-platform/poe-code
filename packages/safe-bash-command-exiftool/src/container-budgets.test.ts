@@ -40,6 +40,22 @@ function zip(entries: { name: string; text: string; stored?: boolean; advertised
 const signal = new AbortController().signal;
 const xml = '<properties><title>Budgeted title</title></properties>';
 
+test("OpenDocument MIME identification skips compressed content.xml", () => {
+  const mimeType = "application/vnd.oasis.opendocument.spreadsheet";
+  const resources = new Resources({ signal, maxDecodedBytes: mimeType.length * 3 });
+  const result = inspectContainerOrWebp(zip([
+    { name: "mimetype", text: mimeType, stored: true },
+    { name: "content.xml", text: "<r>" + "a".repeat(8192) + "</r>", advertisedSize: 1 },
+  ]), "ODT", resources);
+  assert.equal(result?.tags.find(tag => tag.name === "FileType")?.value, "ODS");
+  assert.equal(resources.usage.decoded, mimeType.length * 3);
+});
+
+test("content.xml alone does not identify an OpenDocument text file", () => {
+  const result = inspectContainerOrWebp(zip([{ name: "content.xml", text: "<r/>", stored: true }]), "ZIP", new Resources({ signal }));
+  assert.deepEqual(result?.tags.map(tag => [tag.name, tag.value]), [["FileType", "ZIP"], ["MIMEType", "application/zip"]]);
+});
+
 test("ZIP identification skips compressed document bodies and unrelated XML", () => {
   const resources = new Resources({ signal, maxDecodedBytes: 0, maxRetainedBytes: 1024, maxWork: 1024 });
   const result = inspectContainerOrWebp(zip([

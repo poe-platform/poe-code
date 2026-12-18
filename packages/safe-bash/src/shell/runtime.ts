@@ -37,7 +37,7 @@ import type { PreparedShellChild, ShellBindingReference, ShellBindingResult, She
 import { prepareBytesInput, prepareFileInput, ShellInput } from "./input.js";
 import { observeDescriptor, ownPipeDescriptor, PipeDescriptorFrame, pipeObservation, type PipeDescriptorReference } from "./descriptors.js";
 import { SourceLineIndex } from "./source-line-index.js";
-import { scopeFuseFileSystem, resolveFusePath, statFusePath, realpathFusePath, accessFusePath, readFuseFile, mkdirFusePath, type FsOptions, type ResolvedFusePath, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
+import { scopeFuseFileSystem, resolveFusePath, statFusePath, realpathFusePath, accessFusePath, mkdirFusePath, type FsOptions, type ResolvedFusePath, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import { evaluateArithmeticReferences, prepareArithmetic, type ArithmeticProgram, type ArithmeticReferences } from "./arithmetic.js";
 import { ParseBudget } from "./parse-budget.js";
 import { BraceExpansionFailure, expandBraces, tryFastExpandBraceRange } from "./brace-expansion.js";
@@ -8141,6 +8141,40 @@ export class Runtime {
     }, (runtime, forwarded, child, childIO) => (command, arguments_, options = {}) =>
       runtime.shebangTarget(forwarded, child, childIO, command, arguments_, options, target, loadedSource));
   }
+  private async readSourceFile(entry: ResolvedFusePath, maxBytes: number): Promise<Uint8Array> {
+    const fs = this.fs, ino = entry.ino, signal = this.signal;
+    const options = { signal };
+    let handle;
+    let failed = false;
+    try {
+      if (entry.attr.type === "file" && fs.openSnapshot) {
+        try { handle = await fs.openSnapshot(ino, options); }
+        catch (error) {
+          signal.throwIfAborted();
+          if (errorCode(error) !== "ENOTSUP") throw error;
+        }
+      }
+      signal.throwIfAborted();
+      handle ??= await fs.open(ino, { ...options, access: "read", ...(entry.attr.type === "character" ? { special: "character" as const } : {}) });
+      const opened = handle;
+      return await collectBytes({ async *[Symbol.asyncIterator]() {
+        let offset = 0n;
+        while (true) {
+          signal.throwIfAborted();
+          const length = Math.min(65536, maxBytes === Infinity ? Infinity : maxBytes - Number(offset) + 1);
+          const chunk = await fs.read(ino, opened, offset, length, options);
+          signal.throwIfAborted();
+          if (!(chunk instanceof Uint8Array) || chunk.byteLength > length) throw new FsError("EIO");
+          if (!chunk.byteLength) return;
+          offset += BigInt(chunk.byteLength);
+          yield chunk;
+        }
+      } }, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) });
+    } catch (error) { failed = true; throw error; }
+    finally {
+      if (handle !== undefined) await fs.release(ino, handle).catch(error => { if (!failed) throw error; });
+    }
+  }
   async scriptFile(context: CommandContext, state: State, io: IO, target: string, args: readonly string[], direct: boolean, loadedSource?: { path: string; source: string }, child?: State): Promise<number> {
     let errexit = false;
     if (target === "") {
@@ -8150,6 +8184,7 @@ export class Runtime {
     if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
     let path = pathOf(state, target);
     let source: string;
+    let selected: ResolvedFusePath | undefined;
     let environmentInterpreter: RegExpExecArray | null = null;
     let interpreterCommand: { name: string; argument?: string } | undefined;
     let sourceBytes: Uint8Array | undefined;
@@ -8167,34 +8202,43 @@ export class Runtime {
           if (!input || input === closedSource) throw new FsError("ENOENT", { path: target });
           bytes = await collectBytes(input, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) });
         } else {
-          let stat;
+          let readable = false;
           try {
-            stat = await interruptible(statFusePath(this.fs, path, options), this.signal);
+            selected = await resolveFusePath(this.fs, path, options);
           } catch (error) {
             this.signal.throwIfAborted();
             if (direct || target.includes("/") || errorCode(error) !== "ENOENT") throw error;
             for (const candidate of pathTargets(target, child?.variables.PATH ?? defaultCommandPath, this.budget.limits, this.signal, limit => this.budget.fail(limit))) {
               const candidatePath = pathOf(state, candidate);
               try {
-                const candidateStat = await interruptible(statFusePath(this.fs, candidatePath, options), this.signal);
-                if (candidateStat.type !== "file") continue;
-                await interruptible(accessFusePath(this.fs, candidatePath, ACCESS_MODES.R_OK, options), this.signal);
-                stat = candidateStat;
+                selected = await resolveFusePath(this.fs, candidatePath, options);
+                if (selected.attr.type !== "file") {
+                  await selected.forget();
+                  selected = undefined;
+                  continue;
+                }
+                await interruptible(this.fs.access(selected.ino, ACCESS_MODES.R_OK, options), this.signal);
+                readable = true;
                 path = candidatePath;
                 target = candidate;
                 break;
               } catch (error) {
+                try { await selected?.forget(); } catch { /* Preserve the load failure. */ }
+                selected = undefined;
                 this.signal.throwIfAborted();
                 if (!["ENOENT", "ENOTDIR", "EACCES", "EPERM"].includes(errorCode(error) ?? "")) throw error;
               }
             }
-            if (!stat) throw error;
+            if (!selected) throw error;
           }
+          const stat = selected.attr;
           if (stat.type === "directory") throw new CommandLaunchFailure(target, "Is a directory", 126, "Permission denied");
           if (stat.type !== "file" && (direct || (stat.type !== "character" && (stat.type as string) !== "fifo"))) throw new CommandLaunchFailure(target, "not a regular file", 126, "Permission denied");
-          await interruptible(accessFusePath(this.fs, path, ACCESS_MODES.R_OK | (direct ? ACCESS_MODES.X_OK : 0), options), this.signal);
-          if (stat.size > maxBytes) this.budget.fail("maxSourceBytes");
-          bytes = await interruptible(readFuseFile(this.fs, path, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) }), this.signal);
+          if (!readable) await interruptible(this.fs.access(selected.ino, ACCESS_MODES.R_OK | (direct ? ACCESS_MODES.X_OK : 0), options), this.signal);
+          if (maxBytes !== Infinity && stat.size > BigInt(maxBytes)) this.budget.fail("maxSourceBytes");
+          bytes = await this.readSourceFile(selected, maxBytes);
+          await selected.forget();
+          selected = undefined;
         }
         this.budget.source(bytes.byteLength);
         sourceBytes = bytes;
@@ -8225,6 +8269,7 @@ export class Runtime {
         }
       }
     } catch (error) {
+      try { await selected?.forget(); } catch { /* Preserve the load failure. */ }
       this.signal.throwIfAborted();
       if (error instanceof ShellLimitError) throw error;
       if (errorCode(error) === "EFBIG") this.budget.fail("maxSourceBytes");
@@ -8436,38 +8481,7 @@ export class Runtime {
         if (stat.type !== "file" && stat.type !== "character" && (stat.type as string) !== "fifo") throw new CommandFailure(`${target}: not a regular file`, 1);
         if (!validated) await this.fs.access(selected.ino, ACCESS_MODES.R_OK, options);
         if (maxBytes !== Infinity && stat.size > BigInt(maxBytes)) this.budget.fail("maxSourceBytes");
-        let snapshot;
-        if (stat.type === "file" && this.fs.openSnapshot) {
-          try { snapshot = await this.fs.openSnapshot(selected.ino, options); }
-          catch (error) {
-            this.signal.throwIfAborted();
-            if (errorCode(error) !== "ENOTSUP") throw error;
-          }
-        }
-        if (snapshot === undefined) {
-          bytes = await interruptible(readFuseFile(this.fs, path, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) }), this.signal);
-        } else {
-          const fs = this.fs, ino = selected.ino, handle = snapshot, signal = this.signal;
-          let failed = false;
-          try {
-            bytes = await collectBytes({ async *[Symbol.asyncIterator]() {
-              let offset = 0n;
-              while (true) {
-                signal.throwIfAborted();
-                const length = Math.min(65536, maxBytes === Infinity ? Infinity : maxBytes - Number(offset) + 1);
-                const chunk = await fs.read(ino, handle, offset, length, options);
-                signal.throwIfAborted();
-                if (!(chunk instanceof Uint8Array) || chunk.byteLength > length) throw new FsError("EIO");
-                if (!chunk.byteLength) return;
-                offset += BigInt(chunk.byteLength);
-                yield chunk;
-              }
-            } }, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) });
-          } catch (error) { failed = true; throw error; }
-          finally {
-            await fs.release(ino, handle).catch(error => { if (!failed) throw error; });
-          }
-        }
+        bytes = await this.readSourceFile(selected, maxBytes);
       }
       this.budget.source(bytes.byteLength);
       source = this.sourceText(bytes, target);

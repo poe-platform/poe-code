@@ -28,7 +28,7 @@ export interface Rule { readonly pattern?: Expression; readonly end?: Expression
 export interface AwkFunction { readonly parameters: string[]; readonly arrays: Set<string>; readonly body: Statement }
 export class AwkInclude extends Error { constructor(readonly path: string) { super(`missing include ${path}`); } }
 
-export interface AwkProgram { readonly ordchr?: boolean; readonly begin: Statement[]; readonly beginFile: Statement[]; readonly endFile: Statement[]; readonly end: Statement[]; readonly rules: Rule[]; readonly functions: Map<string, AwkFunction> }
+export interface AwkProgram { readonly globals?: ReadonlySet<string>; readonly ordchr?: boolean; readonly begin: Statement[]; readonly beginFile: Statement[]; readonly endFile: Statement[]; readonly end: Statement[]; readonly rules: Rule[]; readonly functions: Map<string, AwkFunction> }
 
 interface Token { readonly kind: "name" | "number" | "string" | "operator" | "end"; readonly text: string; readonly offset: number }
 
@@ -155,6 +155,7 @@ export class AwkParser {
   private namespace = "awk";
   private parameters = new Set<string>();
   private arrays = new Set<string>();
+  private readonly globals = new Set<string>();
   private readonly calls: { expression: Extract<Expression, { kind: "call" }>; owner: string | undefined }[] = [];
   private instructions = 0;
   private readonly maxProgramInstructions: number;
@@ -268,6 +269,7 @@ export class AwkParser {
           this.budget?.step();
       }
     }
+    if (this.globals.has("SYMTAB")) Object.assign(program, { globals: this.globals });
     return program;
   }
 
@@ -477,6 +479,7 @@ export class AwkParser {
         return expression;
       }
       if (name !== "length" && Object.hasOwn(this.arities, name)) throw new ProgramError(`reserved variable '${name}'`);
+      if (name !== "length" && !this.parameters.has(name)) this.globals.add(name);
       if (this.accept("[")) {
         const indexes: Expression[] = [];
         do { this.newlines(); indexes.push(this.expression()); } while (this.accept(","));

@@ -28,12 +28,12 @@ for (const flags of [['-q'], ['--quiet'], ['-qq'], ['--quiet', '--quiet']]) {
     await writeFuseFile(fs, '/bad.bz2', corrupt);
     const checked = await run('bzip2', ['-t', ...flags, 'bad.bz2'], chunks(), { fs: fs });
     assert.equal(checked.exitCode, 2);
-    assert.equal(checked.stderr, 'bzip2: bad.bz2: data integrity (CRC) error\n');
+    assert.equal(checked.stderr, 'bzip2: bad.bz2: data integrity (CRC) error in data\n');
     assert.equal(checked.stdout.length, 0);
     assert.deepEqual(Buffer.from(await readFuseFile(fs, '/bad.bz2')), corrupt);
     const missing = await run('bzip2', ['-dc', ...flags, 'absent'], chunks(), { fs: fs });
     assert.equal(missing.exitCode, 1);
-    assert.equal(missing.stderr, 'bzip2: absent: ENOENT: no such file or directory\n');
+    assert.equal(missing.stderr, "bzip2: Can't open input file absent: No such file or directory.\n");
     assert.equal(missing.stdout.length, 0);
   });
 }
@@ -43,5 +43,5 @@ test('bzip2 quiet defaults from both environment variables retain errors', async
     env: { BZIP2: '--quiet', BZIP: '-q' },
   });
   assert.equal(result.exitCode, 1);
-  assert.equal(result.stderr, 'bzip2: absent: ENOENT: no such file or directory\n');
+  assert.equal(result.stderr, "bzip2: Can't open input file absent: No such file or directory.\n");
 });

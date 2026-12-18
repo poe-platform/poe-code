@@ -85,3 +85,14 @@ test("bzip2 retains a short-option error before long help", async () => {
   assert.equal(result.stdout.length, 0);
   assert.ok(result.stderr.includes("invalid option -- 'Q'"));
 });
+
+
+test("help explains memory, quiet, verbosity, alias defaults and environment ordering", async () => {
+  const result = await run("bzip2", ["--help"], stdin, { fs });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout.length, 0);
+  for (const text of [
+    "-s, --small", "-q, --quiet", "-v, --verbose", "BZIP2", "BZIP",
+    "before command-line arguments", "bunzip2", "bzcat",
+  ]) assert.ok(result.stderr.includes(text), text);
+});

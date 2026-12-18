@@ -50,7 +50,7 @@ test("bzip2 reports both missing operands when not cancelled", async () => {
     stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 1);
-  assert.equal(stderr, "bzip2: first: ENOENT: no such file or directory\nbzip2: second: ENOENT: no such file or directory\n");
+  assert.equal(stderr, "bzip2: Can't open input file first: No such file or directory.\nbzip2: Can't open input file second: No such file or directory.\n");
 });
 
 test("bzip2 observes timer cancellation with frozen clocks and empty input chunks", async t => {

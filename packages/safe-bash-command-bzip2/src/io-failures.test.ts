@@ -53,7 +53,10 @@ for (const failure of ["stdout", "read", "file"] as const) {
       stdout: { async write() { if (++writes === 1 && failure === "stdout") throw new FsError("EIO"); } },
     });
     assert.equal(result.exitCode, 1, result.stderr);
-    assert.equal(result.stderr, "bzip2: /a: EIO: input/output error\n");
+    assert.equal(result.stderr,
+      "\nbzip2: I/O or other error, bailing out.  Possible reason follows.\n" +
+      "bzip2: Input/output error\n" +
+      `\tInput file = /a, output file = ${failure === "file" ? "/a.bz2" : "(stdout)"}\n`);
     assert.ok(!names.includes("b") && !names.includes("b.bz2"), names.join(", "));
     assert.equal(opens, 1);
     assert.equal(releases, opens);
@@ -80,7 +83,7 @@ test("bzip2 still processes a later operand after a missing input", async () => 
   await writeFuseFile(fs, "/b", Buffer.from("later input\n"));
   const result = await run("bzip2", ["/missing", "/b"], chunks(), { fs });
   assert.equal(result.exitCode, 1);
-  assert.equal(result.stderr, "bzip2: /missing: ENOENT: no such file or directory\n");
+  assert.equal(result.stderr, "bzip2: Can't open input file /missing: No such file or directory.\n");
   await assert.rejects(statFusePath(fs, "/b"), { code: "ENOENT" });
   const decoded = await run("bzip2", ["-dc", "/b.bz2"], chunks(), { fs });
   assert.equal(decoded.exitCode, 0, decoded.stderr);

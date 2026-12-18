@@ -64,7 +64,7 @@ for (const damage of ['crc', 'truncated', 'plaintext'] as const) {
       if (mode === '-t' && damage !== 'plaintext') {
         await writeFuseFile(fs, '/good.bz2', bad);
         const checked = await run('bzip2', [mode, '/bad.bz2', '/good.bz2'], chunks(), { fs: fs });
-        assert.equal(checked.stderr.trim().split('\n').length, 2, checked.stderr);
+        assert.equal(checked.stderr.split('\n\n')[0]!.split('\n').length, 2, checked.stderr);
       }
     });
   }
@@ -83,16 +83,18 @@ for (const command of ['bzip2', 'bunzip2']) {
     await writeFuseFile(fs, '/good.bz2', encoded.stdout);
     const tested = await run(command, ['-t', './bad.bz2', 'plain', 'good.bz2'], chunks(), { fs: fs });
     assert.equal(tested.exitCode, 2, tested.stderr);
-    const lines = tested.stderr.trim().split('\n');
+    const lines = tested.stderr.split('\n\n')[0]!.split('\n');
+    assert.equal(tested.stderr.split("You can use the `bzip2recover'").length, 2);
     assert.equal(lines.length, 2, tested.stderr);
     assert.ok(lines[0]!.includes('./bad.bz2:') && lines[0]!.includes('CRC'), tested.stderr);
     assert.ok(lines[1]!.includes('plain:') && lines[1]!.includes('bad magic'), tested.stderr);
     const truncated = await run(command, ['-dc', './short.bz2'], chunks(), { fs: fs });
     assert.equal(truncated.exitCode, 2, truncated.stderr);
-    assert.ok(truncated.stderr.includes('./short.bz2: unexpected end of file'), truncated.stderr);
+    assert.ok(truncated.stderr.includes('Compressed file ends unexpectedly;'), truncated.stderr);
+    assert.ok(truncated.stderr.includes('Input file = ./short.bz2, output file = (stdout)'), truncated.stderr);
     const missing = await run(command, ['-dc', './absent', 'good.bz2'], chunks(), { fs: fs });
     assert.equal(missing.exitCode, 1, missing.stderr);
-    assert.ok(missing.stderr.includes('./absent: ENOENT: no such file or directory'), missing.stderr);
+    assert.ok(missing.stderr.includes("Can't open input file ./absent: No such file or directory."), missing.stderr);
     assert.ok(!missing.stderr.includes("'/absent'"), missing.stderr);
     assert.equal(missing.stdout.toString(), 'archive contents\n');
   });
@@ -112,7 +114,9 @@ test('bzcat names CRC failures without exposing internal error details', async (
   await writeFuseFile(fs, '/bad.bz2', corrupt);
   const result = await run('bzcat', ['./bad.bz2'], chunks(), { fs: fs });
   assert.equal(result.exitCode, 2);
-  assert.equal(result.stderr, 'bzcat: ./bad.bz2: data integrity (CRC) error\n');
+  assert.ok(result.stderr.startsWith('\nbzcat: Data integrity error when decompressing.\n'));
+  assert.ok(result.stderr.includes('Input file = ./bad.bz2, output file = (stdout)'));
+  assert.ok(result.stderr.includes('You can use the -tvv option'));
   const failure = new Error('private sink details');
   const seen: unknown[] = [];
   const failed = await run('bzcat', [], chunks(encoded.stdout), {

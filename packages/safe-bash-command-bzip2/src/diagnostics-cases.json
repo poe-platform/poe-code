@@ -1,0 +1,154 @@
+[
+  {
+    "kind": "crc",
+    "args": [
+      "-dc"
+    ],
+    "input": "425a6839314159265359a7a4055e0000015180001040002a619d002000229a6264f53f508068014f1405f8b75268c177245385090a6a4055e0",
+    "status": 2,
+    "stdout": "",
+    "stderr": "\nbzip2: Data integrity error when decompressing.\n\tInput file = (stdin), output file = (stdout)\n\nIt is possible that the compressed file(s) have become corrupted.\nYou can use the -tvv option to test integrity of such files.\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n"
+  },
+  {
+    "kind": "crc",
+    "args": [
+      "-dcq"
+    ],
+    "input": "425a6839314159265359a7a4055e0000015180001040002a619d002000229a6264f53f508068014f1405f8b75268c177245385090a6a4055e0",
+    "status": 2,
+    "stdout": "",
+    "stderr": "\nbzip2: Data integrity error when decompressing.\n"
+  },
+  {
+    "kind": "crc",
+    "args": [
+      "-t"
+    ],
+    "input": "425a6839314159265359a7a4055e0000015180001040002a619d002000229a6264f53f508068014f1405f8b75268c177245385090a6a4055e0",
+    "status": 2,
+    "stdout": "",
+    "stderr": "bzip2: (stdin): data integrity (CRC) error in data\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n"
+  },
+  {
+    "kind": "crc",
+    "args": [
+      "-tq"
+    ],
+    "input": "425a6839314159265359a7a4055e0000015180001040002a619d002000229a6264f53f508068014f1405f8b75268c177245385090a6a4055e0",
+    "status": 2,
+    "stdout": "",
+    "stderr": "bzip2: (stdin): data integrity (CRC) error in data\n"
+  },
+  {
+    "kind": "crc",
+    "args": [
+      "-tv"
+    ],
+    "input": "425a6839314159265359a7a4055e0000015180001040002a619d002000229a6264f53f508068014f1405f8b75268c177245385090a6a4055e0",
+    "status": 2,
+    "stdout": "",
+    "stderr": "  (stdin): data integrity (CRC) error in data\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n"
+  },
+  {
+    "kind": "truncated",
+    "args": [
+      "-t"
+    ],
+    "input": "425a6839314159265359a6a4055e0000015180001040002a619d002000229a6264f53f508068014f1405f8b75268c177245385090a6a",
+    "status": 2,
+    "stdout": "",
+    "stderr": "bzip2: (stdin): file ends unexpectedly\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n"
+  },
+  {
+    "kind": "truncated",
+    "args": [
+      "-tq"
+    ],
+    "input": "425a6839314159265359a6a4055e0000015180001040002a619d002000229a6264f53f508068014f1405f8b75268c177245385090a6a",
+    "status": 2,
+    "stdout": "",
+    "stderr": "bzip2: (stdin): file ends unexpectedly\n"
+  },
+  {
+    "kind": "plaintext",
+    "args": [
+      "-dc"
+    ],
+    "input": "706c61696e",
+    "status": 2,
+    "stdout": "",
+    "stderr": "bzip2: (stdin) is not a bzip2 file.\n"
+  },
+  {
+    "kind": "plaintext",
+    "args": [
+      "-t"
+    ],
+    "input": "706c61696e",
+    "status": 2,
+    "stdout": "",
+    "stderr": "bzip2: (stdin): bad magic number (file not created by bzip2)\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n"
+  },
+  {
+    "kind": "valid",
+    "args": [
+      "-tv"
+    ],
+    "input": "425a6839314159265359a6a4055e0000015180001040002a619d002000229a6264f53f508068014f1405f8b75268c177245385090a6a4055e0",
+    "status": 0,
+    "stdout": "",
+    "stderr": "  (stdin): ok\n"
+  },
+  {
+    "kind": "missing",
+    "args": [
+      "-dc",
+      "./absent"
+    ],
+    "input": "",
+    "status": 1,
+    "stdout": "",
+    "stderr": "bzip2: Can't open input file ./absent: No such file or directory.\n"
+  },
+  {
+    "kind": "missing",
+    "args": [
+      "-t",
+      "./absent"
+    ],
+    "input": "",
+    "status": 1,
+    "stdout": "",
+    "stderr": "bzip2: Can't open input ./absent: No such file or directory.\n"
+  },
+  {
+    "kind": "crc",
+    "args": [
+      "-tvv"
+    ],
+    "input": "425a6839314159265359a7a4055e0000015180001040002a619d002000229a6264f53f508068014f1405f8b75268c177245385090a6a4055e0",
+    "status": 2,
+    "stdout": "",
+    "stderr": "  (stdin): \n    [1: huff+mtf rt+rld]data integrity (CRC) error in data\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n"
+  },
+  {
+    "kind": "plaintext",
+    "args": [
+      "-dvv"
+    ],
+    "input": "706c61696e",
+    "status": 2,
+    "stdout": "",
+    "stderr": "  (stdin): not a bzip2 file.\n"
+  },
+  {
+    "kind": "truncated",
+    "args": [
+      "-dcq"
+    ],
+    "input": "425a6839314159265359a6a4055e0000015180001040002a619d002000229a6264f53f508068014f1405f8b75268c177245385090a6a",
+    "status": 2,
+    "stdout": "",
+    "stderr": ""
+  }
+]

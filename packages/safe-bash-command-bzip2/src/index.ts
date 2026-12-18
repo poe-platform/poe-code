@@ -37,6 +37,9 @@ export function settings(options: Bzip2CommandsOptions = {}): Bzip2Limits {
   return { maxDecodedBytes };
 }
 
+const recoveryAdvice = "\nYou can use the `bzip2recover' program to attempt to recover\n" +
+  "data from undamaged sections of corrupted files.\n\n";
+
 const bzip2Profile = profiles.find(p => p.format === "bzip2") ?? {
   format: "bzip2" as const,
   names: ["bzip2", "bunzip2", "bzcat"] as const,
@@ -81,7 +84,24 @@ function createNamedBzip2Command(
         if (parsed.help) {
           await writeDiagnostic(
             context.stderr,
-            `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-z, --compress\n-k, --keep\n-f, --force\n-t, --test\n-1..-9, --fast, --best\nDefault compression level: ${parsed.level}.\n-v, --verbose (repeat up to four times)\n-V, --version, -L, --license\n--repetitive-fast, --repetitive-best (obsolete; warn and continue)\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`,
+            `Usage: ${name} [OPTION]... [FILE]...\n` +
+            "  -c, --stdout, --to-stdout          write to standard output\n" +
+            "  -d, --decompress, --uncompress     decompress\n" +
+            "  -z, --compress                    compress\n" +
+            "  -k, --keep                        keep input files\n" +
+            "  -f, --force                       overwrite output; pass through non-bzip2 input\n" +
+            "  -t, --test                        test compressed file integrity\n" +
+            "  -s, --small                       reduce memory; compress with at most 200k blocks\n" +
+            "  -q, --quiet                       suppress noncritical messages\n" +
+            "  -v, --verbose                     show details; repeat up to four times\n" +
+            "  -1..-9, --fast, --best             use 100k..900k blocks; fast = -1, best = -9\n" +
+            "  -V, --version, -L, --license       show codec version and license\n" +
+            "  --repetitive-fast, --repetitive-best  obsolete; warn and continue\n" +
+            "  -h, --help                        show this help\n\n" +
+            `Default compression level: ${parsed.level}.\n` +
+            "bzip2 compresses; bunzip2 decompresses; bzcat decompresses to stdout.\n" +
+            "BZIP2, then BZIP supply whitespace-separated defaults before command-line arguments.\n" +
+            "No FILE or FILE '-' uses stdin. Short flags may be combined, as in -kv9.\n",
             context.signal
           );
           return { exitCode: 0 };
@@ -91,14 +111,20 @@ function createNamedBzip2Command(
         }
         const decodedBudget = new DecodedBudget(limits.maxDecodedBytes);
         let exitCode = 0;
+        let testFailed = false;
         for (const operand of parsed.operands) {
           const label = operand === "-" ? "(stdin)" : operand;
           let planned = false;
+          let output = "(stdout)";
           try {
             const plans = await planOperands(context, { ...parsed, operands: [operand] });
             planned = true;
             try {
             for (const plan of plans) {
+              if (plan.destination) {
+                output = operand.slice(0, operand.lastIndexOf("/") + 1) +
+                  plan.destination.slice(plan.destination.lastIndexOf("/") + 1);
+              }
               const statistics = { inputBytes: 0, outputBytes: 0 };
               const detailed = (parsed.bzip2Verbose ?? 0) >= 2;
               if (detailed) {
@@ -122,11 +148,47 @@ function createNamedBzip2Command(
             } finally { await Promise.all(plans.map(plan => plan.release())); }
           } catch (error) {
             context.signal.throwIfAborted();
-            if (parsed.quiet < 2) {
-              const detail = error instanceof FsError && error.code === "ENOENT" && error.path === pathOf(context, operand)
-                ? new FsError(error.code) : error;
+            if (error instanceof CompressedDataError) {
+              let message: string;
+              if (parsed.test) {
+                testFailed = true;
+                const prefix = (parsed.bzip2Verbose ?? 0) >= 2 ? ""
+                  : parsed.bzip2Verbose ? `  ${label}: ` : `${name}: ${label}: `;
+                message = prefix + (error instanceof UnrecognizedCompressionFormatError ? error.message
+                  : error.message === "unexpected end of file" ? "file ends unexpectedly"
+                  : "data integrity (CRC) error in data") + "\n";
+              } else if (error instanceof UnrecognizedCompressionFormatError) {
+                message = (parsed.bzip2Verbose ?? 0) >= 2 ? "not a bzip2 file.\n"
+                  : `${name}: ${label} is not a bzip2 file.\n`;
+              } else {
+                const truncated = error.message === "unexpected end of file";
+                // There is no ambient libc errno in the VFS to append after EOF.
+                message = truncated ? parsed.quiet ? ""
+                  : `\n${name}: Compressed file ends unexpectedly;\n\tperhaps it is corrupted?\n`
+                  : `\n${name}: Data integrity error when decompressing.\n`;
+                if (!parsed.quiet) {
+                  message += `\tInput file = ${label}, output file = ${output}\n` +
+                    "\nIt is possible that the compressed file(s) have become corrupted.\n" +
+                    "You can use the -tvv option to test integrity of such files.\n" + recoveryAdvice;
+                }
+              }
+              if (message) await writeDiagnostic(context.stderr, message, context.signal);
+            } else if (error instanceof FsError && !planned &&
+                ["ENOENT", "EACCES", "EPERM", "ENOTDIR", "ELOOP"].includes(error.code) &&
+                (error.path === undefined || error.path === pathOf(context, operand))) {
+              const reason = publicDiagnosticMessage(new FsError(error.code)).slice(error.code.length + 2);
+              await writeDiagnostic(context.stderr,
+                `${name}: Can't open input${parsed.test ? "" : " file"} ${operand}: ${reason.charAt(0).toUpperCase()}${reason.slice(1)}.\n`,
+                context.signal);
+            } else if (error instanceof FsError && planned) {
+              const reason = error.message.slice(error.code.length + 2);
+              await writeDiagnostic(context.stderr,
+                `\n${name}: I/O or other error, bailing out.  Possible reason follows.\n` +
+                `${name}: ${reason.charAt(0).toUpperCase()}${reason.slice(1)}\n` +
+                (parsed.quiet ? "" : `\tInput file = ${label}, output file = ${output}\n`), context.signal);
+            } else {
               await diagnostic(context, new PublicDiagnostic(
-                `${operand === "-" ? "(stdin)" : operand}: ${publicDiagnosticMessage(detail, context.onInternalError)}`
+                `${label}: ${publicDiagnosticMessage(error, context.onInternalError)}`
               ));
             }
             exitCode = Math.max(exitCode, error instanceof CompressedDataError ? 2
@@ -137,6 +199,9 @@ function createNamedBzip2Command(
                 !(error instanceof UnrecognizedCompressionFormatError)) break;
             await yieldTurn(context.signal);
           }
+        }
+        if (testFailed && !parsed.quiet) {
+          await writeDiagnostic(context.stderr, recoveryAdvice, context.signal);
         }
         return { exitCode };
       } catch (error) {

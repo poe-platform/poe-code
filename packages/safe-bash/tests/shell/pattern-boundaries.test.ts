@@ -166,3 +166,54 @@ test("global replacement computes one endpoint table for multiple matches", asyn
     assert.equal(tables, 1);
   } finally { await shell.dispose(); globalThis.Float64Array = nativeArray; }
 });
+
+test("nocasematch literal prefix misses do not allocate input-sized match tables", async context => {
+  const nativeArray = Float64Array;
+  let tables = 0;
+  context.mock.method(globalThis, "Float64Array", new Proxy(nativeArray, { construct(target, args) {
+    if (typeof args[0] === "number" && args[0] >= 4096) tables++;
+    return Reflect.construct(target, args);
+  } }));
+  for (const size of [4096, 262144]) {
+    const value = "0".repeat(size);
+    const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: { VALUE: value } });
+    let observed: readonly string[] | undefined;
+    shell.register({ name: "observe", execute(command) { observed = command.args; return { exitCode: 0 }; } });
+    try {
+      const result = await shell.exec('shopt -s nocasematch; observe "${VALUE/#Z/Q}" "${VALUE/#\'Z\'/Q}"');
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(observed, [value, value]);
+      assert.equal(tables, 0);
+    } finally { await shell.dispose(); }
+  }
+});
+
+for (const [value, operation, expected] of [
+  ["AbAb", "/#a/Q", "QbAb"],
+  ["AbAb", "/#'a'/Q", "QbAb"],
+  ["AbAb", "/#a/[&]", "[A]bAb"],
+  ["AbAb", "/#a/'&'", "&bAb"],
+  ["AbAb", "/#a\\*/Q", "AbAb"],
+  ["A*b", "/#'a*'/Q", "Qb"],
+  ["A*b", "/#a\\*/Q", "Qb"],
+  ["AbAb", "/#a*/Q", "Q"],
+  ["AbAb", "/#[a]b/Q", "QAb"],
+  ["AbAb", "/#@(ab|z)/Q", "QAb"],
+  ["É🙂tail", "/#é🙂/Q", "Qtail"],
+  ["𐐀tail", "/#𐐨/Q", "Qtail"],
+  ["İtail", "/#i/Q", "İtail"],
+  ["a", "/#ab/Q", "a"],
+  ["", "/#a/Q", ""],
+  ["", "/#/Q", "Q"],
+] as const) test(`nocasematch prefix semantics: ${JSON.stringify(value)} ${operation}`, async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: { VALUE: value, LC_ALL: "C.UTF-8" } });
+  let observed: readonly string[] | undefined;
+  shell.register({ name: "observe", execute(command) { observed = command.args; return { exitCode: 0 }; } });
+  try {
+    const result = await shell.exec(`shopt -s nocasematch extglob; observe "\${VALUE${operation}}"`);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(observed, [expected]);
+  } finally { await shell.dispose(); }
+});

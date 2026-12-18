@@ -12027,13 +12027,32 @@ export class Runtime {
         }
       }
     }
-    await scanString(text, work);
     const matchPattern = byteMode && !isWellFormedString(pattern, true)
       ? (await projectParameterBytes(shellValueBytes(pattern, scratch), work)).bytes : pattern;
-    const boundaries = await compilePatternBoundaries(matchPattern, work, !!state.nocasematch, !!state.extglob);
     if (!pattern && operator !== "/#" && operator !== "/%") return value;
     // Bash searches an empty value only for a leading star (or a suffix-anchored pattern).
     if (!text && pattern && operator !== "/%" && !pattern.startsWith("*")) return value;
+    // A literal prefix has one candidate endpoint, so it needs no all-position table.
+    let prefixEnd: number | undefined;
+    if (operator === "/#") {
+      prefixEnd = 0;
+      for (let cursor = 0; cursor < matchPattern.length; cursor = nextCodePointOffset(matchPattern, cursor)) {
+        const pending = stringCheckpoint(work);
+        if (pending) await pending;
+        const character = matchPattern[cursor]!;
+        if (character === "\\" && cursor + 1 < matchPattern.length) cursor++;
+        else if ("*?[".includes(character) || state.extglob && "+@!".includes(character) && matchPattern[cursor + 1] === "(") {
+          prefixEnd = undefined;
+          break;
+        }
+        prefixEnd = nextCodePointOffset(text, prefixEnd);
+      }
+      if (prefixEnd !== undefined) {
+        const matches = await compilePattern(matchPattern, work, !!state.nocasematch, !!state.extglob);
+        if (prefixEnd > text.length || !await matches(text, 0, prefixEnd)) return value;
+      }
+    }
+    await scanString(text, work);
     const result: ShellValue[] = [];
     let resultBytes = 0;
     const append = async (fragment: string | Uint8Array, start = 0, end = fragment.length, positions?: Int32Array): Promise<void> => {
@@ -12049,7 +12068,9 @@ export class Runtime {
       scratch.reserve(32 + (typeof fragment === "string" ? (end - start) * 2 : 0), 0);
       result.push(typeof fragment === "string" ? fragment.slice(start, end) : shellValueFromBytes(fragment.subarray(start, end), scratch));
     };
-    const ends = await boundaries(text, false, operator === "/%");
+    const ends = prefixEnd === undefined
+      ? await (await compilePatternBoundaries(matchPattern, work, !!state.nocasematch, !!state.extglob))(text, false, operator === "/%")
+      : undefined;
     let position = 0;
     search: while (position <= text.length) {
       let found = false;
@@ -12057,7 +12078,7 @@ export class Runtime {
         if (operator === "/#" && start !== 0) break;
         const pending = stringCheckpoint(work);
         if (pending) await pending;
-        const end = ends[start]!;
+        const end = prefixEnd ?? ends![start]!;
         if (end < 0) {
           if (start === text.length) break;
           continue;

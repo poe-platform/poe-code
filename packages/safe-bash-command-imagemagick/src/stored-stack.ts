@@ -48,7 +48,7 @@ export interface MagickFormatContext {
 }
 export type StoredMagickImage = StoredRgbaImage & MetaChannels & { [magickInput]?: MagickFormatContext; geometry?: string | undefined; alphaBlend?: boolean | undefined; alphaSeparate?: boolean | undefined };
 interface DelayRegion { position: number; length: number }
-interface FrameRecord { image: Omit<StoredMagickImage, "delay" | "storedDelay" | "app1" | "photoshop" | "icc" | "iptc" | "gifApplications">; source?: MagickFormatContext; delays?: DelayRegion; profiles?: Partial<Record<"app1" | "photoshop" | "icc" | "iptc", DelayRegion>>; gifApplications?: Record<string, DelayRegion> }
+interface FrameRecord { image: Omit<StoredMagickImage, "delay" | "storedDelay" | "app1" | "photoshop" | "icc" | "iptc" | "gifApplications" | "pngPalette">; pngPalette?: { bytes: DelayRegion; depth: number; transparency?: DelayRegion }; source?: MagickFormatContext; delays?: DelayRegion; profiles?: Partial<Record<"app1" | "photoshop" | "icc" | "iptc", DelayRegion>>; gifApplications?: Record<string, DelayRegion> }
 
 /** Immutable frame records and frame indices live in caller backing. */
 export class StoredImageStack {
@@ -56,13 +56,13 @@ export class StoredImageStack {
     private readonly frames: Map<number, StoredMagickImage>;
     private readonly records: WeakMap<StoredMagickImage, number>;
     private readonly delayRegions: WeakMap<object, DelayRegion>;
-    private readonly profileRegions: WeakMap<Uint8Array, DelayRegion>;
+    private readonly byteRegions: WeakMap<Uint8Array, DelayRegion>;
     length = 0;
     constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal, parent?: StoredImageStack) {
         this.frames = parent?.frames ?? new Map();
         this.records = parent?.records ?? new WeakMap();
         this.delayRegions = parent?.delayRegions ?? new WeakMap();
-        this.profileRegions = parent?.profileRegions ?? new WeakMap();
+        this.byteRegions = parent?.byteRegions ?? new WeakMap();
         this.indices = new IntegerTable(storage);
     }
     private cache(position: number, image: StoredMagickImage): void {
@@ -70,10 +70,30 @@ export class StoredImageStack {
         if (this.frames.size === 32) this.frames.delete(this.frames.keys().next().value!);
         this.frames.set(position, image); this.records.set(image, position);
     }
+    private async retainBytes(bytes: Uint8Array): Promise<DelayRegion> {
+        const known = this.byteRegions.get(bytes);
+        if (known) return known;
+        const region = { position: this.storage.allocate(bytes.length), length: bytes.length };
+        for (let offset = 0; offset < bytes.length; offset += 4096) {
+            await yieldTurn(this.signal);
+            await this.storage.write(region.position + offset, bytes.subarray(offset, offset + 4096));
+        }
+        this.byteRegions.set(bytes, region);
+        return region;
+    }
+    private async readBytes(region: DelayRegion): Promise<Uint8Array> {
+        const bytes = new Uint8Array(region.length);
+        for (let offset = 0; offset < bytes.length; offset += 4096) {
+            await yieldTurn(this.signal);
+            bytes.set(await this.storage.read(region.position + offset, Math.min(4096, bytes.length - offset)), offset);
+        }
+        this.byteRegions.set(bytes, region);
+        return bytes;
+    }
     private async retain(image: StoredMagickImage): Promise<number> {
         const known = this.records.get(image);
         if (known !== undefined) return known;
-        const { delay, storedDelay, app1, photoshop, icc, iptc, gifApplications, ...metadata } = image, source = storedDelay ?? delay;
+        const { delay, storedDelay, app1, photoshop, icc, iptc, gifApplications, pngPalette, ...metadata } = image, source = storedDelay ?? delay;
         let delays = source ? this.delayRegions.get(source) : undefined;
         if (source && !delays) {
             delays = { position: this.storage.allocate(source.length * 9), length: source.length };
@@ -91,16 +111,7 @@ export class StoredImageStack {
         const profiles: Partial<Record<"app1" | "photoshop" | "icc" | "iptc", DelayRegion>> = {};
         for (const [name, bytes] of Object.entries({ app1, photoshop, icc, iptc })) {
             if (!bytes) continue;
-            let region = this.profileRegions.get(bytes);
-            if (!region) {
-                region = { position: this.storage.allocate(bytes.length), length: bytes.length };
-                for (let offset = 0; offset < bytes.length; offset += 4096) {
-                    await yieldTurn(this.signal);
-                    await this.storage.write(region.position + offset, bytes.subarray(offset, offset + 4096));
-                }
-                this.profileRegions.set(bytes, region);
-            }
-            profiles[name as "app1" | "photoshop" | "icc" | "iptc"] = region;
+            profiles[name as "app1" | "photoshop" | "icc" | "iptc"] = await this.retainBytes(bytes);
         }
         const applications: Record<string, DelayRegion> = {};
         for (const [name, bytes] of Object.entries(gifApplications ?? {})) {
@@ -111,7 +122,9 @@ export class StoredImageStack {
             }
             applications[name] = region;
         }
-        const record: FrameRecord = { image: metadata, ...(gifApplications ? { gifApplications: applications } : {}), profiles, ...(image[magickInput] ? { source: image[magickInput] } : {}), ...(delays ? { delays } : {}) };
+        const palette = pngPalette ? { depth: pngPalette.depth, bytes: await this.retainBytes(pngPalette.bytes),
+            ...(pngPalette.transparency ? { transparency: await this.retainBytes(pngPalette.transparency) } : {}) } : undefined;
+        const record: FrameRecord = { image: metadata, ...(palette ? { pngPalette: palette } : {}), ...(gifApplications ? { gifApplications: applications } : {}), profiles, ...(image[magickInput] ? { source: image[magickInput] } : {}), ...(delays ? { delays } : {}) };
         const text = JSON.stringify(record), encoder = new TextEncoder(), position = this.storage.allocate(8);
         let size = 0;
         for (let offset = 0; offset < text.length;) {
@@ -138,6 +151,11 @@ export class StoredImageStack {
         const image: StoredMagickImage = { ...record.image,
             ...(record.image.gifCommentBytes ? { gifCommentBytes: Uint8Array.from(Object.values(record.image.gifCommentBytes)) } : {}),
             ...(record.source ? { [magickInput]: record.source } : {}) };
+        if (record.pngPalette) {
+            const palette = record.pngPalette;
+            Object.assign(image, { pngPalette: { depth: palette.depth, bytes: await this.readBytes(palette.bytes),
+                ...(palette.transparency ? { transparency: await this.readBytes(palette.transparency) } : {}) } });
+        }
         if (record.gifApplications) {
             const gifApplications: Record<string, Uint8Array> = {};
             for (const [name, region] of Object.entries(record.gifApplications)) {
@@ -151,12 +169,7 @@ export class StoredImageStack {
             Object.assign(image, { gifApplications });
         }
         for (const [name, region] of Object.entries(record.profiles ?? {})) {
-            const bytes = new Uint8Array(region.length);
-            for (let offset = 0; offset < bytes.length; offset += 4096) {
-                await yieldTurn(this.signal);
-                bytes.set(await this.storage.read(region.position + offset, Math.min(4096, bytes.length - offset)), offset);
-            }
-            Object.assign(image, { [name]: bytes }); this.profileRegions.set(bytes, region);
+            Object.assign(image, { [name]: await this.readBytes(region) });
         }
         if (record.delays) {
             const region = record.delays, storage = this.storage, signal = this.signal;

@@ -1,6 +1,6 @@
 import { withRemoteMcpClient, type RemoteMcpServer, type SchemaFetchOptions } from "safe-bash-command-mcp";
 import type { Resource, ResourceTemplate, Skill, Tool, McpClient } from "tiny-mcp-client";
-import { component, encoder, uriPath } from "./paths.js";
+import { component, uriPath } from "./paths.js";
 
 export interface McpFsServer extends RemoteMcpServer { readonly resources?: readonly string[] }
 export interface McpfsLimits {
@@ -161,5 +161,4 @@ export async function discover(server: McpFsServer, kind: CatalogKind, options: 
   });
 }
 
-export function catalogBytes(value: unknown): number { return encoder.encode(JSON.stringify(value)).length; }
 export type ResourceReadResult = Awaited<ReturnType<McpClient["readResource"]>>;

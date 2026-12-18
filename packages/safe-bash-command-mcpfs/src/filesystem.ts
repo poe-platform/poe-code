@@ -1,7 +1,7 @@
 import { FsError, BytePath, type FuseFileSystem, type FuseInode, type FuseFileHandle, type FuseDirectoryHandle, type FuseStat, type FuseRevision, type FsOptions } from "@poe-code/safe-fs/core";
 import { accessRemoteMcpResources, callRemoteMcpTool, compileToolArguments, preflightRemoteMcpServers, snapshotRemoteMcpServer } from "safe-bash-command-mcp";
 import { parseDocument } from "yaml";
-import { discover, catalogBytes, type CatalogKind, type FileData, type McpFileSystemOptions, type McpFsServer, type McpfsLimits, type ResourceReadResult } from "./catalog.js";
+import { discover, type CatalogKind, type FileData, type McpFileSystemOptions, type McpFsServer, type McpfsLimits, type ResourceReadResult } from "./catalog.js";
 import { jsonBytes } from "./json-bytes.js";
 import { resourceBytes } from "./resource-bytes.js";
 import { templatePaths, templateMatches, templateUri, type TemplatePath } from "./templates.js";
@@ -105,6 +105,13 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
     if (catalogUsed + size > limits.maxCatalogBytes) fail("ENOSPC", "MCP catalog byte limit exceeded");
     catalogUsed += size;
   };
+  const chargeCatalog = (value: unknown): number => {
+    const size = jsonBytes(value, bytes => {
+      if (catalogUsed + bytes > limits.maxCatalogBytes) fail("ENOSPC", "MCP catalog byte limit exceeded");
+    });
+    catalogUsed += size;
+    return size;
+  };
   const make = (path: string, directory = true): Node => {
     if (count >= limits.maxNodes) fail("ENOSPC", "MCP catalog node limit exceeded");
     reserveCatalog(encoder.encode(path).length); count++;
@@ -147,7 +154,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
     const top = make(base);
     const files = new Map<FileData, Node>();
     const templates = templatePaths(catalog.templates ?? []);
-    if (templates.length) reserveCatalog(catalogBytes(templates.map(template => template.parts)));
+    if (templates.length) chargeCatalog(templates.map(template => template.parts));
     for (const { path, data } of catalog.entries) {
       let parent = top;
       for (const name of path) {
@@ -176,7 +183,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
         if (!node.data && complete) {
           const uri = templateUri(complete, parts);
           const data = { uri, name: uri, description: complete.template.description, mimeType: complete.template.mimeType };
-          reserveCatalog(catalogBytes(data)); node.data = { server, ...data };
+          chargeCatalog(data); node.data = { server, ...data };
         }
       }
       for (const [name, child] of node.children!) node.children!.set(name, finalize(child, [...path, name]));
@@ -208,8 +215,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
       const work = run({ signal: controller.signal }, async shared => {
         let reserved = 0;
         const charge = (value: unknown) => {
-          const size = catalogBytes(value);
-          reserveCatalog(size); reserved += size;
+          reserved += chargeCatalog(value);
         };
         try {
           const discovery = () => discover(server, kind, network(shared), charge, Math.min(limits.maxPages, settings.maxPages ?? Infinity));
@@ -315,7 +321,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
       if (complete) {
         const uri = templateUri(complete, parts);
         const data = { server, uri, name: uri, description: complete.template.description, mimeType: complete.template.mimeType };
-        reserveCatalog(catalogBytes({ uri, name: uri, description: data.description, mimeType: data.mimeType }));
+        chargeCatalog({ uri, name: uri, description: data.description, mimeType: data.mimeType });
         const file = directory ? make(`${child.path}/~value`, false) : child;
         file.data = data; file.links = 2;
         if (directory) child.children!.set("~value", file);

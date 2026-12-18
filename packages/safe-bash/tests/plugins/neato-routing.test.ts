@@ -16,7 +16,7 @@ test("bundled neato retains compass routing and places loop labels outside nodes
       env: {},
       fs: createMemoryFuseFileSystem(),
       signal: new AbortController().signal,
-      stdin: toByteSource(`graph { ${endpoints}; a -- a [label=loop] }`),
+      stdin: toByteSource(`graph { label="${"W".repeat(100)}"; ${endpoints}; a -- a [label=loop] }`),
       stdout: {
         async write(bytes) {
           stdout += new TextDecoder().decode(bytes);
@@ -31,6 +31,7 @@ test("bundled neato retains compass routing and places loop labels outside nodes
     assert.equal(result.exitCode, 0);
     assert.equal(stderr, "");
     const graph = JSON.parse(stdout);
+    assert.ok(Number(graph.bb.split(",")[2]) >= 100 * 14 * 0.944);
     paths.push(graph.edges[0].pos);
     assert.notEqual(graph.edges[1].lp, graph.objects[0].pos);
   }

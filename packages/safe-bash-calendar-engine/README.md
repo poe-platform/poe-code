@@ -39,6 +39,6 @@ Date display uses bundled GNU libc 2.39 `LC_TIME` data: localized names, `%c/%x/
 
 `%%` prints a percent sign. Modified percent directives retain their literal text and GNU padding; `%5%` prints three spaces followed by `%5%`. Exact `%-N` uses the clock resolution passed as the sixth `formatDate` argument in nanoseconds (default: 1,000,000, matching `Date.now()`). `%N` retains nine digits and explicit widths keep their own precision.
 
-Years beyond 9999 are accepted in calendar date strings and epoch timestamps within JavaScript’s Date range (±100,000,000 days from the epoch). Negative years can be supplied as epoch timestamps. `%F` prefixes positive years beyond 9999 with `+`, matching GNU date; explicit padding flags retain their requested format.
+Years beyond 9999 are accepted in calendar date strings and epoch timestamps within JavaScript’s Date range (±100,000,000 days from the epoch). Negative years can be supplied as epoch timestamps. `%F` prefixes positive years beyond 9999 with `+`, matching GNU date; explicit padding flags retain their requested format. The `+` flag zero-pads years and centuries, adding a positive sign for expanded values or widths: at the Unix epoch, `%+5Y` prints `+1970`, `%+3C` prints `+19`, and `%+12F` prints `+01970-01-01`. The sign counts toward the requested width; bare `%+` stays literal.
 
 See [Safe Bash](../safe-bash/README.md) for environment and shell setup.

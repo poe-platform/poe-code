@@ -47,12 +47,15 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
     if (next < 0) { append(format.slice(offset)); break; }
     append(format.slice(offset, next));
     offset = next + 1;
-    let padding: string | undefined, upper = false, swap = false;
-    while (offset < format.length && "-_0^#".includes(format[offset]!)) {
+    let padding: string | undefined, plus = false, upper = false, swap = false;
+    while (offset < format.length && "-_0+^#".includes(format[offset]!)) {
       const flag = format[offset++]!;
       if (flag === "^") upper = true;
       else if (flag === "#") swap = true;
-      else padding = flag === "-" ? "" : flag === "_" ? " " : "0";
+      else {
+        padding = flag === "-" ? "" : flag === "_" ? " " : "0";
+        plus = flag === "+";
+      }
     }
     let widthText = "";
     while (offset < format.length && /[0-9]/.test(format[offset]!)) widthText += format[offset++];
@@ -79,10 +82,11 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
       case "x": value = locale ? expand(modifier === "E" && locale.era_d_fmt || locale.d_fmt) : `${number(fields.month)}/${number(fields.day)}/${number(Math.abs(fields.year % 100))}`; break;
       case "F": {
         const yearWidth = width === undefined && padding === undefined ? 4 : Math.max(0, (width ?? 0) - 6);
-        const sign = fields.year > 9999 && width === undefined && padding === undefined ? "+" : "";
-        const yearLength = padding === "" ? String(fields.year).length : Math.max(String(fields.year).length, yearWidth);
-        checkSize(size + sign.length + yearLength + 7, limits.maxOutputBytes, "output");
-        const year = padding === "" ? String(fields.year) : number(fields.year, yearWidth, padding ?? "0");
+        const sign = fields.year >= 0 && ((plus && (fields.year > 9999 || yearWidth > 4))
+          || (fields.year > 9999 && width === undefined && padding === undefined)) ? "+" : "";
+        const yearLength = padding === "" ? String(fields.year).length : Math.max(sign.length + String(fields.year).length, yearWidth);
+        checkSize(size + yearLength + 7, limits.maxOutputBytes, "output");
+        const year = padding === "" ? String(fields.year) : number(fields.year, Math.max(0, yearWidth - sign.length), padding ?? "0");
         append(`${sign}${year}-${number(fields.month)}-${number(fields.day)}`); continue;
       }
       case "g": value = String(Math.abs(isoYear % 100)); defaultWidth = 2; break;
@@ -138,6 +142,8 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
     }
     if (code === "P" || (swap && "pZ".includes(code))) value = value.toLowerCase();
     else if (upper || (swap && "aAbBh".includes(code))) value = value.toUpperCase();
+    if (plus && defaultWidth && "CGY".includes(code) && Number(value) >= 0
+      && ((width ?? defaultWidth) > defaultWidth || value.length > defaultWidth)) value = "+" + value;
     const fill = padding ?? (defaultWidth || code === "z" ? defaultPadding : " ");
     // GNU preserves modified percent directives and pads before the final %.
     const minimum = width === undefined ? defaultWidth : width + (code === "%" ? 1 : 0);

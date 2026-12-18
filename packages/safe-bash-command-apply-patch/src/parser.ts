@@ -80,7 +80,7 @@ export async function parse(text: string, work: Work): Promise<PatchFile[]> {
   const lines = await patchLines(text.trim(), work);
   return parseRecords({ length: lines.length, async get(index) {
     const line = lines[index]!;
-    return { prefix: line.slice(0, 32), size: line.length, slice: offset => line.slice(offset), async read(offset) { return work.slice(line, offset); } };
+    return { prefix: line.slice(0, 32), size: line.length, slice: offset => line.slice(offset), async read(offset) { return work.slice(line, offset); }, async isBlank() { return line.trim().length === 0; } };
   } }, work) as Promise<PatchFile[]>;
 }
 
@@ -89,6 +89,7 @@ export interface PatchRecord<T> {
   readonly size: number;
   slice(offset: number): T;
   read(offset: number): Promise<string>;
+  isBlank(): Promise<boolean>;
 }
 
 export async function parseRecords<T>(lines: { readonly length: number; get(index: number): Promise<PatchRecord<T>> }, work: Work, collections?: PatchCollections<T>): Promise<ParsedFile<T>[]> {
@@ -114,7 +115,6 @@ export async function parseRecords<T>(lines: { readonly length: number; get(inde
     const added = collections?.texts() ?? [];
     const hunks = collections?.hunks() ?? [];
     let current: ParsedHunk<T> | undefined;
-    let finished = false;
     while (index < lines.length - 1) {
       const line = await lines.get(index);
       await work.charge(line.size + 1);
@@ -123,7 +123,6 @@ export async function parseRecords<T>(lines: { readonly length: number; get(inde
         if (!line.prefix.startsWith("+")) throw new PatchError(`invalid Add body at patch line ${index + 1}`);
         await added.push(line.slice(1));
       } else if (kind === "delete") throw new PatchError("Delete cannot have a body");
-      else if (finished) throw new PatchError("EOF must terminate the file's last hunk");
       else if (line.prefix === "@@" || line.prefix.startsWith("@@ ")) {
         const named = line.prefix.startsWith("@@ ");
         if (current && current.lines.length === 0) {
@@ -134,10 +133,11 @@ export async function parseRecords<T>(lines: { readonly length: number; get(inde
           current = { anchors: collections?.texts() ?? [], lines: collections?.lines() ?? [], eof: false };
         }
         if (named) await current.anchors.push(line.slice(3));
+      } else if (current?.eof) {
+        if (!await line.isBlank()) throw new PatchError("expected a new hunk after EOF");
       } else if (line.prefix === "*** End of File") {
         if (!current?.lines.length) throw new PatchError("EOF requires a nonempty hunk");
         current.eof = true;
-        finished = true;
       } else {
         const prefix = line.prefix === "" ? " " : line.prefix[0];
         if (prefix !== " " && prefix !== "+" && prefix !== "-") throw new PatchError(`invalid hunk line ${index + 1}`);

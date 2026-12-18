@@ -29,6 +29,9 @@ export async function parseDocument(document: IndexedDocument, work: Work, metad
       let result = "";
       for await (const chunk of textChunks(value)) result += chunk;
       return result;
+    }, async isBlank() {
+      const trimmed = await trimStored(slice(0), true, work);
+      return trimmed.start === trimmed.end;
     } };
   } }, work, metadata);
 }

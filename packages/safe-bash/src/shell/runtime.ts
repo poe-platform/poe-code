@@ -60,7 +60,7 @@ import { ConditionalUnsupported, evaluateConditional, isLiteralStringConditional
 import { invocationScope, throwCleanupFailures, InvocationScope } from "./cleanup.js";
 import { bindFileOutputBudget, openFileOutput } from "../contracts/filesystem-output.js";
 import type { CommandFileDescriptor } from "../contracts/filesystem-descriptor.js";
-import { collectBytes, outputFailure } from "../contracts/io.js";
+import { collectBytes, createBufferedOutput, outputFailure } from "../contracts/io.js";
 import { defaultEchoExecutors, formatPrintf, printfCommand } from "../commands/basic.js";
 export const customRegisteredCommands = new WeakSet<object>();
 export const customRegisteredRegistries = new WeakSet<CommandRegistry>();
@@ -10788,14 +10788,14 @@ export class Runtime {
       }
       const file = await storage.createAnonymous(directory?.ino ?? storage.root, 0o600, { signal: this.signal });
       let size = 0n;
-      const output: ByteSink = { write: async bytes => {
+      const output = createBufferedOutput({ write: async bytes => {
         for (let offset = 0; offset < bytes.length;) {
           const chunk = bytes.subarray(offset, offset + 16384);
           const count = await storage.write!(file.ino, file.fh, size, chunk, { signal: this.commandSignal });
           if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new FsError("EIO", { syscall: "write" });
           offset += count; size += BigInt(count);
         }
-      } };
+      } }, this.commandSignal);
       const child = await cloneState(state, this.signal, owner);
       child.isolated = true;
       child.commandString = false;
@@ -10830,6 +10830,7 @@ export class Runtime {
         const childIO = { ...inheritedIO, stdin: input };
         (childIO.descriptors as Map<number, Descriptor>).set(0, { input, stdinIsDefault: false, lifetime });
         try {
+          await output.flush();
           const status = await runtime.run(part.script, child, childIO);
           job?.resolve(status);
         } catch (reason) {

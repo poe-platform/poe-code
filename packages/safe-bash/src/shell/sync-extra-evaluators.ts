@@ -8,7 +8,7 @@ import { validateExitCode } from "../contracts/index.js";
 import { defaultCommandPath, interruptible } from "./runtime.js";
 import { EreLedger } from "../commands/regex-execution/ere/limits.js";
 import { utf8Locale } from "./locale.js";
-import { setArraySelector } from "./arrays/syntax.js";
+import { setArraySelector, arrayIndexValue, type ArrayIndex } from "./arrays/syntax.js";
 import { ValueScope } from "./value-state.js";
 
 import { byteLength as utf8ByteLength } from "../byte-encoding.js";
@@ -3801,7 +3801,10 @@ const syncExtraRuntimeMethods = {
       const st = mon?.store ?? arrayStore(state);
       const syncTouched = this._syncArithRawWriteOnly ? this._syncArithTouched : undefined;
       index = evalSyncIntAttrExpr(selector, rawSt, mon, st, syncTouched);
-      if (index !== undefined && index < 0) index = binding.maximum + 1 + index;
+      if (index !== undefined && index < 0) {
+        if (typeof binding.maximum === "bigint") return undefined;
+        index = binding.maximum + 1 + index;
+      }
     }
     if (index === undefined || index < 0 || index > 2147483647) return undefined;
     return entries ? entries[index] !== undefined : binding ? binding.getValue(index) !== undefined : index === 0 && this.variable(state, base) !== undefined;
@@ -4281,13 +4284,12 @@ const syncExtraRuntimeMethods = {
                     targetVal = kEntry !== undefined ? (binding.values.get(kEntry.index)?.text.shellValue ?? "") : "";
                   }
                 } else if (binding) {
+                  if (typeof binding.maximum === "bigint") return undefined;
                   const idx = evalSyncIntAttrExpr(sub, rawState, monitor, activeArrayStore, this._syncArithRawWriteOnly ? this._syncArithTouched : undefined);
                   if (idx !== undefined) {
                     let actualIdx = idx;
                     if (actualIdx < 0) {
-                      let maxIdx = -1;
-                      for (const k of binding.values.keys()) if (k > maxIdx) maxIdx = k;
-                      actualIdx = maxIdx >= 0 ? maxIdx + 1 + actualIdx : -1;
+                      actualIdx = binding.maximum >= 0 ? binding.maximum + 1 + actualIdx : -1;
                     }
                     targetVal = actualIdx >= 0 ? binding.values.get(actualIdx)?.text.shellValue ?? "" : "";
                   }
@@ -4977,14 +4979,14 @@ const syncExtraRuntimeMethods = {
           }
         }
       }
-      let pendingKey: { identity: string; index: number; text: OwnedText; admission: ReturnType<typeof current.owner.reserve> } | undefined;
-      let index: number;
+      let pendingKey: { identity: string; index: ArrayIndex; text: OwnedText; admission: ReturnType<typeof current.owner.reserve> } | undefined;
+      let index: ArrayIndex;
       let valToken: OwnedText;
       let slotAdmission: ReturnType<typeof current.owner.reserve> | undefined;
       let tickets: ReturnType<typeof store.owner.charge>;
       try {
         if (existingKey) index = existingKey.index; else {
-          index = current.maximum + 1;
+          index = arrayIndexValue(BigInt(current.maximum) + 1n);
           const admission = current.owner.reserve({ metadata: 128 + identity.length * 2, work: 8 });
           try {
             current.owner.chargeWork(keyByteLen);
@@ -5246,10 +5248,10 @@ const syncExtraRuntimeMethods = {
         return [mv];
       }
       if (b.values.size === 0 || maxCount === 0) return [];
-      const startIdx = offNum < 0 ? b.maximum + 1 + offNum : offNum;
+      const startIdx = offNum < 0 ? BigInt(b.maximum) + 1n + BigInt(offNum) : offNum;
       if (startIdx < 0) return [];
       const out: string[] = [];
-      for (const k of [...b.values.keys()].sort((left, right) => left - right)) {
+      for (const k of [...b.values.keys()].sort((left, right) => left < right ? -1 : left > right ? 1 : 0)) {
         if (k < startIdx) continue;
         if (out.length >= maxCount) break;
         const slot = b.values.get(k)!;
@@ -5264,7 +5266,7 @@ const syncExtraRuntimeMethods = {
     if (dynamicEntries) out = isKeys ? dynamicEntries.map((_, index) => String(index)) : [...dynamicEntries];
     else if (b) {
       out = [];
-      for (const k of [...b.values.keys()].sort((left, right) => left - right)) {
+      for (const k of [...b.values.keys()].sort((left, right) => left < right ? -1 : left > right ? 1 : 0)) {
         const slot = b.values.get(k)!;
         const v = isKeys ? (b.associative ? b.keys.get(b.keyByIndex.get(k)!)?.text.shellValue : String(k)) : slot.text.shellValue;
         if (typeof v !== "string") return undefined;
@@ -5560,6 +5562,7 @@ const syncExtraRuntimeMethods = {
     // Cold activation belongs to normal command handling, which maps array refusals.
     const store = monitor?.store ?? (monitor && (this.budget.limits.maxExpansionBytes === Infinity && this.budget.limits.maxExpansionFields === Infinity) ? requireArrays(rawState) : undefined);
     let current = store?.get(name);
+    if (current && typeof current.maximum === "bigint") return false;
     if (assignment.kind === "compound" && !(associative ?? current?.associative) && state.braceexpand !== false && assignment.entries.some(entry => {
       const original = compoundEntryWords.get(entry);
       return entry.index !== undefined && original?.parts.some(part => part.kind === "text" && !part.quoted && part.value.includes("{"));
@@ -5728,10 +5731,10 @@ const syncExtraRuntimeMethods = {
           items.push({ explicitIdx, val, bLen });
         }
         const target = ensureBinding(false);
-        if (!target) return false;
+        if (!target || typeof target.maximum === "bigint") return false;
         let nextIndex = assignment.append ? target.maximum + 1 : 0;
         const resolved: Array<{ idx: number; val: string; bLen: number }> = [];
-        const keepIndices = new Set<number>();
+        const keepIndices = new Set<ArrayIndex>();
         for (let i = 0; i < items.length; i++) {
           const it = items[i]!;
           const idx = it.explicitIdx !== undefined ? it.explicitIdx : nextIndex;
@@ -5748,7 +5751,7 @@ const syncExtraRuntimeMethods = {
               for (const k of target.values.keys()) {
                 if (!keepIndices.has(k)) target.remove(k);
               }
-              let newMax = -1;
+              let newMax: ArrayIndex = -1;
               for (const k of target.values.keys()) { if (k > newMax) newMax = k; }
               target.maximum = newMax;
             }
@@ -5969,14 +5972,14 @@ const syncExtraRuntimeMethods = {
           return true;
         }
       }
-      let pendingKey: { identity: string; index: number; text: OwnedText; admission: ReturnType<typeof current.owner.reserve> } | undefined;
-      let index: number;
+      let pendingKey: { identity: string; index: ArrayIndex; text: OwnedText; admission: ReturnType<typeof current.owner.reserve> } | undefined;
+      let index: ArrayIndex;
       let valToken: OwnedText;
       let slotAdmission: ReturnType<typeof current.owner.reserve> | undefined;
       let tickets: ReturnType<typeof store.owner.charge>;
       try {
         if (existingKey) index = existingKey.index; else {
-          index = current.maximum + 1;
+          index = arrayIndexValue(BigInt(current.maximum) + 1n);
           const admission = current.owner.reserve({ metadata: 128 + identity.length * 2, work: 8 });
           try {
             current.owner.chargeWork(keyByteLen);

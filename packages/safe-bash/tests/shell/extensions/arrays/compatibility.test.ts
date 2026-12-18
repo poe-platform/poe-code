@@ -6,6 +6,12 @@ import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.j
 import { Shell } from "../../../../src/shell/shell.js";
 
 const cases = [
+  ['a=(x y); a[2147483648]=z; printf "%s" "${a[2147483648]}"', 'z'],
+  ['a=(x y); printf "%s" "${a[4294967296]}"', ''],
+  ['a=(x y); i=4294967296; printf "%s" "${a[i]}"', ''],
+  ['a=(x y); printf "%s" "${a[4294967295+1]:-missing}"', 'missing'],
+  ['a=(x y); printf "%s" "${#a[4294967296]}"', '0'],
+
   ['a=(a b c d); printf "<%s>" "${a[@]:1:2}"', '<b><c>'],
   ['a=([2]=a [5]=b [9]=c); printf "<%s>" "${a[@]:3:2}"', '<b><c>'],
   ['a=(a b c d); IFS=:; printf "<%s>" "${a[*]: -2:1}"', '<c>'],
@@ -42,11 +48,6 @@ for (const source of [
   'a=(x y); a[]=z',
   'a=(x y); printf "%s" "${a[]}"',
   'a=(x y); a[-3]=z',
-  'a=(x y); a[2147483648]=z',
-  'a=(x y); printf "%s" "${a[4294967296]}"',
-  'a=(x y); i=4294967296; printf "%s" "${a[i]}"',
-  'a=(x y); printf "%s" "${a[4294967295+1]:-missing}"',
-  'a=(x y); printf "%s" "${#a[4294967296]}"',
   'a=(x y); printf "%s" "${a[@]:0:-1}"',
 ]) test(`indexed array compatibility keeps bounds: ${source}`, async context => {
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [arraysExtension()] });

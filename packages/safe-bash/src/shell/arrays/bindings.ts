@@ -1,3 +1,4 @@
+import { arrayIndexValue, type ArrayIndex } from "./syntax.js";
 import { bytesToHex } from "../../byte-encoding.js";
 import { dynamicVariableNames } from "../dynamic-variables.js";
 import { Admission, ArrayFailure, ArrayOwner, exactSum } from "./ledger.js";
@@ -116,12 +117,12 @@ export interface Element {
 }
 
 export class IndexedBinding {
-  readonly values = new Map<number, Element>();
-  readonly keys = new Map<string, { index: number; text: OwnedText; admission: Admission }>();
-  readonly keyByIndex = new Map<number, string>();
-  _stashValues?: Map<number, Element> | undefined;
-  _stashKeys?: Map<string, { index: number; text: OwnedText; admission: Admission }> | undefined;
-  _stashKeyByIndex?: Map<number, string> | undefined;
+  readonly values = new Map<ArrayIndex, Element>();
+  readonly keys = new Map<string, { index: ArrayIndex; text: OwnedText; admission: Admission }>();
+  readonly keyByIndex = new Map<ArrayIndex, string>();
+  _stashValues?: Map<ArrayIndex, Element> | undefined;
+  _stashKeys?: Map<string, { index: ArrayIndex; text: OwnedText; admission: Admission }> | undefined;
+  _stashKeyByIndex?: Map<ArrayIndex, string> | undefined;
   _denseSlots?: Element[] | undefined;
   _denseKeyPrefix?: string | undefined;
   declare _denseMul?: number;
@@ -130,13 +131,13 @@ export class IndexedBinding {
   declare _denseVersion?: number;
   declare _lastMapfileStr?: string;
   declare _lastMapfileVer?: number;
-  declare _mapfileValues?: Map<number, Element>;
-  declare _spareEmptyValues?: Map<number, Element>;
+  declare _mapfileValues?: Map<ArrayIndex, Element>;
+  declare _spareEmptyValues?: Map<ArrayIndex, Element>;
 
   restoreStashedFull(count: number): boolean {
     if (this.values.size !== 0 || this.associative || !this._mapfileValues || this._mapfileValues.size !== count) return false;
     this._spareEmptyValues = this.values;
-    (this as { values: Map<number, Element> }).values = this._mapfileValues;
+    (this as { values: Map<ArrayIndex, Element> }).values = this._mapfileValues;
     this.maximum = count - 1;
     this.assigned = true;
     return true;
@@ -161,7 +162,7 @@ export class IndexedBinding {
       this.values.clear();
       const fullVals = this._stashValues;
       this._stashValues = this.values;
-      (this as { values: Map<number, Element> }).values = fullVals;
+      (this as { values: Map<ArrayIndex, Element> }).values = fullVals;
       this.maximum = limit - 1;
       this.assigned = true;
       return this._denseSlots;
@@ -197,7 +198,7 @@ export class IndexedBinding {
     this._stashValues = this.values;
     this._stashKeys = this.keys;
     this._stashKeyByIndex = this.keyByIndex;
-    (this as { values: Map<number, Element> }).values = fullVals;
+    (this as { values: Map<ArrayIndex, Element> }).values = fullVals;
     (this as { keys: typeof fullKeys }).keys = fullKeys;
     (this as { keyByIndex: typeof fullKeyByIdx }).keyByIndex = fullKeyByIdx;
     this.maximum = limit - 1;
@@ -215,21 +216,21 @@ export class IndexedBinding {
     }
     if (this._lastMapfileVer !== this.version) delete this._lastMapfileStr;
     if (this._mapfileValues && this.values === this._mapfileValues) {
-      const emptyVals = this._spareEmptyValues ?? new Map<number, Element>();
+      const emptyVals = this._spareEmptyValues ?? new Map<ArrayIndex, Element>();
       if (emptyVals.size > 0) emptyVals.clear();
-      (this as { values: Map<number, Element> }).values = emptyVals;
+      (this as { values: Map<ArrayIndex, Element> }).values = emptyVals;
     } else if (!this._stashValues || this._stashValues.size === 0) {
-      const emptyVals = this._stashValues ?? new Map<number, Element>();
+      const emptyVals = this._stashValues ?? new Map<ArrayIndex, Element>();
       this._stashValues = this.values;
-      (this as { values: Map<number, Element> }).values = emptyVals;
+      (this as { values: Map<ArrayIndex, Element> }).values = emptyVals;
     } else {
       for (const [k, v] of this.values) this._stashValues.set(k, v);
       this.values.clear();
     }
     if (this.associative) {
       if (!this._stashKeys || this._stashKeys.size === 0) {
-        const emptyKeys = this._stashKeys ?? new Map<string, { index: number; text: OwnedText; admission: Admission }>();
-        const emptyKeyByIdx = this._stashKeyByIndex ?? new Map<number, string>();
+        const emptyKeys = this._stashKeys ?? new Map<string, { index: ArrayIndex; text: OwnedText; admission: Admission }>();
+        const emptyKeyByIdx = this._stashKeyByIndex ?? new Map<ArrayIndex, string>();
         this._stashKeys = this.keys;
         this._stashKeyByIndex = this.keyByIndex;
         (this as { keys: typeof emptyKeys }).keys = emptyKeys;
@@ -243,7 +244,7 @@ export class IndexedBinding {
     }
     this.maximum = -1;
   }
-  maximum = -1;
+  maximum: ArrayIndex = -1;
   generation = 0;
   version = 0;
   references = 1;
@@ -282,11 +283,11 @@ export class IndexedBinding {
     } finally { admission.release(); }
   }
 
-  async keyIndex(value: ShellValue, owner: ArrayOwner, signal: AbortSignal, create = false): Promise<number | undefined> {
+  async keyIndex(value: ShellValue, owner: ArrayOwner, signal: AbortSignal, create = false): Promise<ArrayIndex | undefined> {
     const identity = await this.keyIdentity(value, owner, signal);
     const existing = this.keys.get(identity);
     if (existing || !create) return existing?.index;
-    const index = this.maximum + 1;
+    const index = arrayIndexValue(BigInt(this.maximum) + 1n);
     const admission = this.owner.reserve({ metadata: 128 + identity.length * 2, work: 8 });
     let text: OwnedText;
     try { text = await valueToken(this.owner, value, signal); }
@@ -308,10 +309,10 @@ export class IndexedBinding {
     signal: AbortSignal,
     nextMaximum = this.maximum,
   ): Promise<{
-    index: number;
+    index: ArrayIndex;
     pendingKey?: {
       identity: string;
-      index: number;
+      index: ArrayIndex;
       text: OwnedText;
       admission: Admission;
     };
@@ -319,7 +320,7 @@ export class IndexedBinding {
     const identity = await this.keyIdentity(value, owner, signal);
     const existing = this.keys.get(identity);
     if (existing) return { index: existing.index };
-    const index = nextMaximum + 1;
+    const index = arrayIndexValue(BigInt(nextMaximum) + 1n);
     const admission = this.owner.reserve({ metadata: 128 + identity.length * 2, work: 8 });
     let text: OwnedText;
     try { text = await valueToken(this.owner, value, signal); }
@@ -327,10 +328,10 @@ export class IndexedBinding {
     return { index, pendingKey: { identity, index, text, admission } };
   }
 
-  resolveOrInsertKeySync(identity: string, keyText: string, keyByteLen: number): number {
+  resolveOrInsertKeySync(identity: string, keyText: string, keyByteLen: number): ArrayIndex {
     const existing = this.keys.get(identity);
     if (existing) return existing.index;
-    const index = this.maximum + 1;
+    const index = arrayIndexValue(BigInt(this.maximum) + 1n);
     const admission = this.owner.reserve({ metadata: 128 + identity.length * 2, work: 8 });
     let text: OwnedText;
     try {
@@ -346,7 +347,7 @@ export class IndexedBinding {
 
   commitStagedKey(pending: {
     identity: string;
-    index: number;
+    index: ArrayIndex;
     text: OwnedText;
     admission: Admission;
   }): void {
@@ -361,7 +362,7 @@ export class IndexedBinding {
     if (index > this.maximum) this.maximum = index;
   }
 
-  remove(index: number): void {
+  remove(index: ArrayIndex): void {
     this._denseSlots = undefined;
     this._denseKeyPrefix = undefined;
     delete this._denseBytes;
@@ -370,9 +371,9 @@ export class IndexedBinding {
     if (identity !== undefined) this.keys.get(identity)?.admission.release();
   }
 
-  get(index: number): string | undefined { return this.values.get(index)?.text.value; }
+  get(index: ArrayIndex): string | undefined { return this.values.get(index)?.text.value; }
 
-  getValue(index: number): ShellValue | undefined { return this.values.get(index)?.text.shellValue; }
+  getValue(index: ArrayIndex): ShellValue | undefined { return this.values.get(index)?.text.shellValue; }
 
   retain(): this {
     this.owner.assertOpen();
@@ -388,7 +389,7 @@ export class IndexedBinding {
     return undefined;
   }
 
-  insert(index: number, text: OwnedText, preallocatedSlot?: Admission): void {
+  insert(index: ArrayIndex, text: OwnedText, preallocatedSlot?: Admission): void {
     this._denseSlots = undefined;
     this._denseKeyPrefix = undefined;
     delete this._denseBytes;
@@ -439,11 +440,11 @@ export class IndexedBinding {
     finally { await this.release(); }
   }
 
-  async indices(owner: ArrayOwner, signal: AbortSignal): Promise<number[]> {
+  async indices(owner: ArrayOwner, signal: AbortSignal): Promise<ArrayIndex[]> {
     const size = this.values.size;
     owner.reserve({ metadata: exactSum(128, size * 64), allocatedSlots: size * 2, work: size * 4 + 6 });
-    let indices: number[] = [];
-    let scratch: number[] = [];
+    let indices: ArrayIndex[] = [];
+    let scratch: ArrayIndex[] = [];
     for (const index of this.values.keys()) {
       indices.push(index);
       { const p = owner.ledger.checkpoint(signal); if (p) await p; }

@@ -9,7 +9,7 @@ test("invalid negative assignment stops the batch", async t => {
   const result = await shell.exec("a=(); a[-1]=new; say published");
   assert.equal(result.stdout, "");
   assert.equal(result.exitCode, 1);
-  assert.equal(result.stderr, "shell: line 1: indexed array: index outside 0..2147483647\n");
+  assert.equal(result.stderr, "shell: line 1: indexed array: index outside 0..9223372036854775807\n");
 });
 
 for (const [initial, index, contents] of [

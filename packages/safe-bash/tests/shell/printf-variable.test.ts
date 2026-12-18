@@ -566,7 +566,7 @@ for (const target of ["value[1]tail"]) {
   });
 }
 
-for (const target of ["value[2147483648]", "value[]", "value[-2]"]) {
+for (const target of ["value[9223372036854775808]", "value[]", "value[-2]"]) {
   test(`printf -v rejects invalid array destination: ${target}`, async () => {
     const { shell } = fixture();
     try {

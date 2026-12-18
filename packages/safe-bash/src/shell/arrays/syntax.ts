@@ -46,12 +46,20 @@ export function literalIndex(source: string, offset: number, budget = new ParseB
   return { decimal };
 }
 
-export function numericIndex(index: LiteralIndex, maximum: 2147483647 | 4294967295 = 2147483647): number | undefined {
+export const maximumArrayIndex = 9223372036854775807n;
+export type ArrayIndex = number | bigint;
+
+// Keep small indices on the existing fast paths without rounding large indices.
+export function arrayIndexValue(index: bigint): ArrayIndex {
+  return index <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(index) : index;
+}
+
+export function numericIndex(index: LiteralIndex): ArrayIndex | undefined {
   if (index.source !== undefined) {
-    try { return numericIndex(literalIndex(index.source, 0), maximum); } catch { return undefined; }
+    try { return numericIndex(literalIndex(index.source, 0)); } catch { return undefined; }
   }
-  if (index.decimal.length > 10 || index.decimal.length === 10 && index.decimal > String(maximum)) return undefined;
-  return Number(index.decimal);
+  if (index.decimal.length > 19 || index.decimal.length === 19 && index.decimal > String(maximumArrayIndex)) return undefined;
+  return arrayIndexValue(BigInt(index.decimal));
 }
 
 export function stringIndex(source: string, budget: ParseBudget, word?: Word): LiteralIndex {

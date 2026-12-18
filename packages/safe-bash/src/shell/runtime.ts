@@ -73,7 +73,7 @@ import {
 import type {
   CancellationAdmissionSnapshot, CancellationBoundary, CancellationControlOriginInput, CancellationOrigin, CancellationOwnerSubscriber, CancellationReport, CancellationSelection, CapturedCancellationOutcome, PreparedChildCancellation, } from "./cancellation.js";
 import { variablePresence } from "../commands/variable-presence.js";
-import { getArrayAssignment, getArraySelector, copyArraySelector, numericIndex, literalIndex, stringIndex, isQuoteMarker, prefixNameQuoteGroups, setArraySelector } from "./arrays/syntax.js";
+import { getArrayAssignment, getArraySelector, copyArraySelector, numericIndex, arrayIndexValue, maximumArrayIndex, type ArrayIndex, literalIndex, stringIndex, isQuoteMarker, prefixNameQuoteGroups, setArraySelector } from "./arrays/syntax.js";
 import type { ArrayAssignment } from "./arrays/syntax.js";
 import { ArrayFailure, ArrayOwner, exactSum } from "./arrays/ledger.js";
 import { controlNames, IndexedBinding, textToken, valueToken } from "./arrays/bindings.js";
@@ -2990,7 +2990,7 @@ export class Runtime {
         const binding = arrayStore(state)?.get(name);
         if (subscript === undefined && !binding) return name;
         return (async () => {
-          let index: number | undefined;
+          let index: ArrayIndex | undefined;
           let key: string | undefined;
           if (binding?.associative) {
             const word = parseArraySubscript(subscript ?? "0", this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob);
@@ -3017,25 +3017,26 @@ export class Runtime {
               this.rethrowArithmeticControl(error);
               throw new ExpansionFailure(message(error, this.budget.onInternalError), io.diagnosticLine);
             } finally { depth--; resolving.delete(identity); }
-            if (number < 0n) number += BigInt((binding?.maximum ?? ((this.presenceArrayEntries(state, name)?.length ?? (state.variables[name] === undefined ? 0 : 1)) - 1)) + 1);
-            if (number < 0n || number > 2147483647n) throw new ArrayFailure("index outside 0..2147483647");
-            index = Number(number);
+            if (number < 0n) number += (BigInt(binding?.maximum ?? ((this.presenceArrayEntries(state, name)?.length ?? (state.variables[name] === undefined ? 0 : 1)) - 1)) + 1n);
+            if (number < 0n || number > maximumArrayIndex) throw new ArrayFailure("index outside 0..9223372036854775807");
+            index = arrayIndexValue(number);
           }
-          return JSON.stringify([name, index ?? null, key, subscript === undefined]);
+          return JSON.stringify([name, index === undefined ? null : String(index), key, subscript === undefined]);
         })();
       }, read: reference => {
         this.signal.throwIfAborted();
         if (!reference.startsWith("[")) return resolvedVariables[reference];
-        const [name, index, key] = JSON.parse(reference) as [string, number | null, string?];
+        const [name, decimal, key] = JSON.parse(reference) as [string, string | null, string?];
+        const index = decimal === null ? undefined : arrayIndexValue(BigInt(decimal));
         const binding = arrayStore(state)?.get(name);
         const entries = this.presenceArrayEntries(state, name);
-        const value = binding ? binding.get(index ?? -1) : entries ? entries[index ?? -1] : index === 0 ? state.variables[name] : undefined;
+        const value = binding ? binding.get(index ?? -1) : entries ? entries[Number(index ?? -1)] : index === 0 ? state.variables[name] : undefined;
         if (state.nounset && value === undefined) throw new NounsetFailure(`${name}[${key ?? index}]: unbound variable`, io.diagnosticLine);
         if (value !== undefined && shellValueByteLength(value) > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
         return value;
       }, write: async (reference, value) => {
         if (!reference.startsWith("[")) { resolvedVariables[reference] = value; return; }
-        const [name, index, key, scalar] = JSON.parse(reference) as [string, number | null, string | null, boolean];
+        const [name, index, key, scalar] = JSON.parse(reference) as [string, string | null, string | null, boolean];
         await this.arrayAssignment({
           kind: "element", name, append: false, index: { decimal: String(index ?? 0), ...(key == null ? {} : { word: { offset: 0, parts: [{ kind: "text", value: key, quoted: true }] } }) }, value: { offset: 0, parts: [{ kind: "text", value, quoted: true }] }, }, state, io);
         if (scalar && state.allexport) state.exported.add(name);
@@ -3164,7 +3165,7 @@ export class Runtime {
       const index = binding?.associative && suppliedSubscript
         ? await binding.keyIndex(selector, store.owner, this.signal)
         : await this.arrayIndex(binding, { decimal: selector, source: selector }, state, io, store.owner, false, entries ? entries.length - 1 : binding?.maximum ?? (this.variable(state, base) === undefined ? -1 : 0));
-      if (entries) return index !== undefined && entries[index] !== undefined;
+      if (entries) return index !== undefined && entries[Number(index)] !== undefined;
       return index !== undefined && (binding ? binding.getValue(index) !== undefined
         : index === 0 && this.variable(state, base) !== undefined);
     } catch (error) {
@@ -3300,7 +3301,7 @@ export class Runtime {
       }
     } finally { try { await operation.close(); } finally { holding.release(); } }
   }
-  async unsetIndexed(state: State, name: string, index?: number | "members"): Promise<void> {
+  async unsetIndexed(state: State, name: string, index?: ArrayIndex | "members"): Promise<void> {
     const store = requireArrays(state);
     const operation = ArrayOwner.create(store.owner.ledger, store.owner);
     const holding = store.owner.hold();
@@ -3313,13 +3314,13 @@ export class Runtime {
       if (index !== undefined && current) {
         staged = index === "members" ? IndexedBinding.create(store.owner) : await current.copy(this.signal);
         staged.assigned = current.assigned;
-        let maximum = -1;
+        let maximum: ArrayIndex = -1;
         for (const key of staged.values.keys()) {
           operation.reserve({ work: 2 }).release();
           if (key !== index && key > maximum) maximum = key;
           await operation.ledger.checkpoint(this.signal, 2);
         }
-        if (typeof index === "number") staged.remove(index);
+        if (index !== "members") staged.remove(index);
         staged.maximum = maximum;
       }
       this.signal.throwIfAborted();
@@ -3409,7 +3410,7 @@ export class Runtime {
       return result;
     } finally { allocation?.close(); }
   }
-  private async arrayIndex(binding: IndexedBinding | undefined, index: { decimal: string; source?: string; word?: Word }, state: State, io: IO, owner: ArrayOwner, create: boolean | "printf" = false, relativeMaximum = binding?.maximum ?? -1): Promise<number | undefined> {
+  private async arrayIndex(binding: IndexedBinding | undefined, index: { decimal: string; source?: string; word?: Word }, state: State, io: IO, owner: ArrayOwner, create: boolean | "printf" = false, relativeMaximum = binding?.maximum ?? -1): Promise<ArrayIndex | undefined> {
     if (!binding?.associative) {
       if (index.source === "") throw new ArrayFailure("bad array subscript");
       const word = index.word ?? parseArraySubscript(index.source ?? index.decimal, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob);
@@ -3417,11 +3418,11 @@ export class Runtime {
       const source = fast !== undefined ? shellValueText(fast) : shellValueText(concatShellValues(await this.valueWord(word, state, io, false), io[valueScope]));
       owner.reserve({ work: source.length + 1 }).release();
       let number = await this.arithmeticValue(prepareArithmetic(source || "0", this.budget.parsing), state, io);
-      if (number < 0n) number += BigInt(relativeMaximum + 1);
-      const maximum = create ? 2147483647 : 4294967295;
+      if (number < 0n) number += (BigInt(relativeMaximum) + 1n);
+      const maximum = maximumArrayIndex;
       if (number < 0n) throw new NegativeArrayIndexFailure(`index outside 0..${maximum}`);
-      if (number > BigInt(maximum)) throw new ArrayFailure(`index outside 0..${maximum}`);
-      return Number(number);
+      if (number > maximum) throw new ArrayFailure(`index outside 0..${maximum}`);
+      return arrayIndexValue(number);
     }
     const word = index.word ?? parseArraySubscript(index.source ?? index.decimal, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob);
     const fast = this.fastValueWord(word, state, io, false, false, false, false);
@@ -3464,7 +3465,7 @@ export class Runtime {
         const index = (await this.arrayIndex(undefined, assignment.index, state, io, operation, true, state.directoryStack?.entries.length ?? 0))!;
         const tail = state.directoryStack;
         // Bash only replaces saved directories; assigning index zero never changes cwd.
-        if (!tail || index === 0 || index > tail.entries.length) return;
+        if (!tail || typeof index !== "number" || index === 0 || index > tail.entries.length) return;
         const previous = assignment.append ? tail.entries[index - 1]! : undefined;
         let value = concatShellValues(fields, io[valueScope]);
         if (previous !== undefined && !state.variableAttributes?.get(name)?.includes("i")) value = await this.arrayJoin(operation, [previous, value], "");
@@ -3491,8 +3492,8 @@ export class Runtime {
       const isAssociative = associative ?? current?.associative;
       const associativePairs = isAssociative && assignment.kind === "compound" && assignment.entries.length > 0 && !assignment.entries[0]!.index;
       let initialMaximum = current?.maximum ?? (state.variables[name] === undefined ? -1 : 0);
-      let selectedIndex: number | undefined;
-      let planned: number | null = assignment.append && assignment.kind === "compound" ? initialMaximum + 1 : 0;
+      let selectedIndex: ArrayIndex | undefined;
+      let planned: ArrayIndex | null = assignment.append && assignment.kind === "compound" ? arrayIndexValue(BigInt(initialMaximum) + 1n) : 0;
       if (assignment.kind === "element") {
         operation.reserve({ work: assignment.index.decimal.length + 1 }).release();
       } else for (const entry of assignment.entries) {
@@ -3500,15 +3501,15 @@ export class Runtime {
         operation.reserve({ work: entry.value.parts.length + (entry.index?.decimal.length ?? 0) + 2 }).release();
         if (entry.index) {
           const index = numericIndex(entry.index);
-          planned = !isAssociative && index !== undefined ? index + 1 : null;
+          planned = !isAssociative && index !== undefined ? arrayIndexValue(BigInt(index) + 1n) : null;
         } else {
           const quotedScalar = (part: WordPart): boolean => {
             const selector = getArraySelector(part);
             return part.quoted && !(part.kind === "variable" && (part.name === "@" || selector && selector.kind !== "element" && selector.separator === "@"));};
           const certain = entry.value.parts.every(part => part.kind === "text" ? part.quoted || !/[*?[]/u.test(part.value) : quotedScalar(part));
           const demanded = entry.value.parts.some(part => part.kind === "text" ? part.quoted || part.value.length > 0 : quotedScalar(part));
-          if (demanded && planned !== null && planned > 2147483647) throw new ArrayFailure("index outside 0..2147483647");
-          if (certain && planned !== null) planned++; else planned = null;
+          if (demanded && planned !== null && planned > maximumArrayIndex) throw new ArrayFailure("index outside 0..9223372036854775807");
+          if (certain && planned !== null) planned = arrayIndexValue(BigInt(planned) + 1n); else planned = null;
         }
         await operation.ledger.checkpoint(this.signal, entry.value.parts.length + 2);
       }
@@ -3580,19 +3581,20 @@ export class Runtime {
       if (assignment.kind === "compound" && expandedEntries.length > 0
         && (state.variableAttributes?.get(name)?.includes("i")
           || !isAssociative && expandedEntries.some(({ entry }) => entry.index && numericIndex(entry.index) === undefined))) {
-        let cursor = assignment.append ? initialMaximum + 1 : 0;
+        let cursor = assignment.append ? arrayIndexValue(BigInt(initialMaximum) + 1n) : 0;
         if (!assignment.append) await this.arrayAssignment({ ...assignment, entries: [] }, state, io, undefined, origin, associative, true);
         for (const { entry, fields } of expandedEntries) {
           const values = entry.index ? [concatShellValues(fields, io[valueScope])] : fields;
           for (const value of values) {
             const index = entry.index && !isAssociative
               ? (await this.arrayIndex(store.get(name), entry.index, state, io, operation, true))! : cursor;
+            if (index > maximumArrayIndex) throw new ArrayFailure("index outside 0..9223372036854775807");
             const part: WordPart = { kind: "text", value: shellValueText(value), quoted: true };
             if (typeof value !== "string") invokedValues.set(part, value);
             await this.arrayAssignment({ kind: "element", name, append: entry.append ?? false,
               index: isAssociative ? entry.index! : { decimal: String(index) }, value: { offset: entry.value.offset, parts: [part] } },
             state, io, undefined, origin, associative, true);
-            cursor = index + 1;
+            cursor = arrayIndexValue(BigInt(index) + 1n);
           }
         }
         if (declaration) await this.arrayAssignment({ ...assignment, append: true, entries: [] }, state, io, declaration, origin, associative, true);
@@ -3611,10 +3613,10 @@ export class Runtime {
       const prepared = await store.prepareName(name, operation, this.signal);
       const preserve = assignment.kind === "element" || assignment.append;
       const canReviseInPlace = false;
-      const pendingInPlace: Array<{ index: number; token: import("./arrays/bindings.js").OwnedText; slot: Admission }> = [];
+      const pendingInPlace: Array<{ index: ArrayIndex; token: import("./arrays/bindings.js").OwnedText; slot: Admission }> = [];
       const pendingKeys: Array<{
         identity: string;
-        index: number;
+        index: ArrayIndex;
         text: import("./arrays/bindings.js").OwnedText;
         admission: Admission;
       }> = [];
@@ -3625,10 +3627,10 @@ export class Runtime {
           try { staged!.insert(0, token); } catch (error) { token.release(); throw error; }
         }
         let writes = 0;
-        let cursor = assignment.append && assignment.kind === "compound" ? initialMaximum + 1 : 0;
+        let cursor = assignment.append && assignment.kind === "compound" ? arrayIndexValue(BigInt(initialMaximum) + 1n) : 0;
         const targetBinding = canReviseInPlace ? current! : staged!;
-        const insert = async (index: number, value: ShellValue, append = false) => {
-          if (index > 2147483647) throw new ArrayFailure("index outside 0..2147483647");
+        const insert = async (index: ArrayIndex, value: ShellValue, append = false) => {
+          if (index > maximumArrayIndex) throw new ArrayFailure("index outside 0..9223372036854775807");
           const previous = append ? targetBinding.getValue(index) ?? "" : undefined;
           if (append && !state.variableAttributes?.get(name)?.includes("i")) value = await join([previous!, value]);
           if (attributedElement !== undefined) value = attributedElement;
@@ -3652,7 +3654,7 @@ export class Runtime {
         const join = async (values: readonly ShellValue[]): Promise<ShellValue> => values.every(value => typeof value === "string")
           ? this.arrayJoin(operation, values as readonly string[], "") : concatShellValues(values, io[valueScope]);
         if (assignment.kind === "element") {
-          let index: number;
+          let index: ArrayIndex;
           if (selectedIndex !== undefined) index = selectedIndex; else if (canReviseInPlace && targetBinding.associative) {
             const word = assignment.index.word ?? parseArraySubscript(assignment.index.source ?? assignment.index.decimal, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob);
             const fastKey = this.fastValueWord(word, state, io, false, false, false, false);
@@ -3683,19 +3685,19 @@ export class Runtime {
           if (index !== undefined) {
             const value = await join(fields);
             await insert(index, value, entry.append);
-            cursor = index + 1;
+            cursor = arrayIndexValue(BigInt(index) + 1n);
           } else for (const value of fields) {
-            if (!canReviseInPlace && !state.variableAttributes?.get(name) && typeof value === "string" && value.length <= 64 && cursor <= 2147483647 && shellValueByteLength(value) <= this.budget.limits.maxExpansionBytes) {
+            if (!canReviseInPlace && !state.variableAttributes?.get(name) && typeof value === "string" && value.length <= 64 && cursor <= maximumArrayIndex && shellValueByteLength(value) <= this.budget.limits.maxExpansionBytes) {
               const fastTok = tryTextTokenSync(targetBinding.owner, value, this.signal);
               if (fastTok) {
                 try { staged!.insert(cursor, fastTok); } catch (error) { fastTok.release(); throw error; }
                 writes++;
-                cursor++;
+                cursor = arrayIndexValue(BigInt(cursor) + 1n);
                 continue;
               }
             }
             await insert(cursor, value);
-            cursor++;
+            cursor = arrayIndexValue(BigInt(cursor) + 1n);
           }
         }
         this.signal.throwIfAborted();
@@ -3978,9 +3980,9 @@ export class Runtime {
               checkIndex(index);
               const binding = prepared!.binding;
               binding.values.get(index)?.slot.release();
-              let maximum = -1;
+              let maximum: ArrayIndex = -1;
               for (const key of binding.values.keys()) {
-                maximum = Math.max(maximum, key);
+                if (key > maximum) maximum = key;
                 await binding.owner.ledger.checkpoint(this.signal, 2);
                 validate();
               }
@@ -9003,7 +9005,7 @@ export class Runtime {
         try { await this.arrayAssignment({ kind: "element", name, index, append: false, value: { offset: 0, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }] } }, state, context, undefined, "printf"); }
         catch (error) {
           this.signal.throwIfAborted();
-          if (!(error instanceof ArrayFailure) || (error.message !== "indexed array: index outside 0..2147483647" && error.message !== "indexed array: empty associative subscript")) throw error;
+          if (!(error instanceof ArrayFailure) || (error.message !== "indexed array: index outside 0..9223372036854775807" && error.message !== "indexed array: empty associative subscript")) throw error;
           await this.diagnostic(context, `${destination}[${index.source ?? index.decimal}]: bad array subscript`);
           return 1;
         }
@@ -9369,7 +9371,7 @@ export class Runtime {
           try {
             await writeText(stdout, `${name}=(`);
             let first = true;
-            for (const idx of [...binding.values.keys()].sort((left, right) => left - right)) {
+            for (const idx of [...binding.values.keys()].sort((left, right) => left < right ? -1 : left > right ? 1 : 0)) {
               await writeText(stdout, first ? "[" : " [");
               if (binding.associative) await this.printDeclarationValue(binding.keys.get(binding.keyByIndex.get(idx)!)!.text.shellValue, state, context, true);
               else await writeText(stdout, String(idx));
@@ -9511,10 +9513,6 @@ export class Runtime {
           await this.diagnostic(context, "local: combined nameref attributes are unsupported");
           return 2;
         }
-        if (indexedLocal && declarationArgs.length === 0 && !enabled.has("p")) {
-          await writeDiagnostic(stderr, "local: -a requires a variable name\n");
-          return 2;
-        }
       }
       if (command === "readonly") {
         while (declarationArgs[0]?.startsWith("-")) {
@@ -9563,7 +9561,7 @@ export class Runtime {
       const localDeclaration = command === "local" || command === "declare" && locals !== undefined;
       if (command === "local" && !locals) { await writeDiagnostic(stderr, "local: not in a function\n"); return 1; }
       const attributeListing = !declarationArgs.length && (command === "readonly" || command === "export");
-      if ((command === "declare" || command === "local") && (enabled.has("p") || disabled.has("p")) || attributeListing) {
+      if ((command === "declare" || command === "local") && (enabled.has("p") || disabled.has("p") || indexedLocal && !declarationArgs.length) || attributeListing) {
         const allocation = this.budget.values.scope();
         try {
           let status = 0;
@@ -9594,7 +9592,7 @@ export class Runtime {
               try {
                 await writeText(stdout, "=(");
                 let first = true;
-                for (const index of [...binding.values.keys()].sort((left, right) => left - right)) {
+                for (const index of [...binding.values.keys()].sort((left, right) => left < right ? -1 : left > right ? 1 : 0)) {
                   await writeText(stdout, first ? "[" : " [");
                   if (binding.associative) await this.printDeclarationValue(binding.keys.get(binding.keyByIndex.get(index)!)!.text.shellValue, state, context, true);
                   else await writeText(stdout, String(index));
@@ -10005,14 +10003,14 @@ export class Runtime {
             await this.unsetIndexed(state, base, "members");
           }
           else {
-            let index: number | undefined;
+            let index: ArrayIndex | undefined;
             try { index = await this.arrayIndex(binding, { decimal: selector, source: selector }, state, context, requireArrays(state).owner, false, binding?.maximum ?? (state.variables[base] === undefined ? -1 : 0)); }
             catch (error) {
               this.signal.throwIfAborted();
               if (error instanceof ShellLimitError) throw error;
               await this.diagnostic(context, `unset: ${name}: bad array subscript`); status = 1; continue;
             }
-            if (index === undefined) { await this.diagnostic(context, "indexed array: index outside 0..2147483647"); status = 1; continue; }
+            if (index === undefined) { await this.diagnostic(context, "indexed array: index outside 0..9223372036854775807"); status = 1; continue; }
             await this.unsetIndexed(state, base, index);
           }
           continue;
@@ -10399,7 +10397,7 @@ export class Runtime {
       return resolved;
     }
     const maximum = binding?.maximum ?? ((this.presenceArrayEntries(state, part.name)?.length ?? (state.variables[part.name] === undefined ? 0 : 1)) - 1);
-    let index: number | undefined;
+    let index: ArrayIndex | undefined;
     try { index = await this.arrayIndex(binding, selector.index, state, io, store.owner, false, maximum); }
     catch (error) {
       if (!(error instanceof NegativeArrayIndexFailure)) throw error;
@@ -10438,11 +10436,11 @@ export class Runtime {
       const binding = store.get(part.name);
       const index = binding?.associative
         ? await this.arrayIndex(binding, element.index, state, io, store.owner)
-        : numericIndex(element.index, 4294967295);
+        : numericIndex(element.index);
       const entries = this.presenceArrayEntries(state, part.name);
       const scalar = !binding && !entries && index === 0 ? this.variable(state, part.name) : undefined;
       const value = binding ? index === undefined ? undefined : binding.getValue(index)
-        : entries ? (index === undefined ? undefined : entries[index])
+        : entries ? (index === undefined ? undefined : entries[Number(index)])
         : scalar === undefined ? undefined : stateMonitor(state)?.values.get(part.name, scalar) ?? scalar;
       if (part.operator && defaultParameterOperators.includes(part.operator)) {
         const missing = value === undefined || part.operator.startsWith(":") && shellValueByteLength(value) === 0;
@@ -10560,7 +10558,7 @@ export class Runtime {
         return token?.shellValue ? shellValueFromBytes(shellValueBytes(token.shellValue, io[valueScope]), io[valueScope]) : token?.value ?? "";
       } finally { holding?.release(); }
     }
-    const index = selector?.kind === "element" ? numericIndex(selector.index, 4294967295) : binding?.associative ? binding.keys.get("30")?.index : 0;
+    const index = selector?.kind === "element" ? numericIndex(selector.index) : binding?.associative ? binding.keys.get("30")?.index : 0;
     const token = index === undefined || selector && selector.kind !== "element" ? undefined : binding?.values.get(index)?.text;
     token?.retain();
     try {
@@ -10602,7 +10600,7 @@ export class Runtime {
       if (binding) {
         if (!binding.assigned) return [`declare -${flags || "a"} ${name}`, ""];
         const pairs: string[] = [];
-        for (const idx of [...binding.values.keys()].sort((l, r) => l - r)) {
+        for (const idx of [...binding.values.keys()].sort((l, r) => l < r ? -1 : l > r ? 1 : 0)) {
           const k = binding.associative ? binding.keys.get(binding.keyByIndex.get(idx)!)!.text.shellValue : String(idx);
           const v = binding.getValue(idx) ?? "";
           const qk = binding.associative ? shellValueText(await this.transformValue(k, "Q", state, io, "key")) : k;
@@ -10617,7 +10615,7 @@ export class Runtime {
     }
     if (binding) {
       const pairs: string[] = [];
-      for (const idx of [...binding.values.keys()].sort((l, r) => l - r)) {
+      for (const idx of [...binding.values.keys()].sort((l, r) => l < r ? -1 : l > r ? 1 : 0)) {
         const k = binding.associative ? binding.keys.get(binding.keyByIndex.get(idx)!)!.text.shellValue : String(idx);
         const v = binding.getValue(idx) ?? "";
         if (part.transform === "K") {
@@ -10896,11 +10894,11 @@ export class Runtime {
       const store = requireArrays(state);
       const binding = store.get(part.name);
       if (selector.kind === "element") {
-        const index = numericIndex(selector.index, 4294967295);
-        if (index === undefined) throw new ArrayFailure("index outside 0..4294967295");
+        const index = numericIndex(selector.index);
+        if (index === undefined) throw new ArrayFailure("index outside 0..9223372036854775807");
         const entries = this.presenceArrayEntries(state, part.name);
         const value = binding ? binding.getValue(index)
-          : entries ? entries[index]
+          : entries ? entries[Number(index)]
           : index === 0 && state.variables[part.name] !== undefined ? stateMonitor(state)?.values.get(part.name, state.variables[part.name]!) ?? state.variables[part.name] : undefined;
         if (["-", "+", ":-", ":+"].includes(part.operator ?? "")) {
           const missing = value === undefined || part.operator!.startsWith(":") && shellValueByteLength(value) === 0;
@@ -11430,11 +11428,11 @@ export class Runtime {
           const binding = arrayStore(state)?.get(part.name);
           const index = binding?.associative
             ? await this.arrayIndex(binding, selector.index, state, partIO, requireArrays(state).owner)
-            : numericIndex(selector.index, 4294967295);
-          if (index === undefined && !binding?.associative) throw new ArrayFailure("index outside 0..4294967295");
+            : numericIndex(selector.index);
+          if (index === undefined && !binding?.associative) throw new ArrayFailure("index outside 0..9223372036854775807");
           const entries = this.presenceArrayEntries(state, part.name);
           value = binding ? index === undefined ? undefined : binding.getValue(index)
-            : entries ? (index === undefined ? undefined : entries[index])
+            : entries ? (index === undefined ? undefined : entries[Number(index)])
             : index === 0 ? value : undefined;
         }
         const missing = value === undefined || (part.operator!.startsWith(":") && shellValueByteLength(value) === 0);
@@ -11468,7 +11466,7 @@ export class Runtime {
           const binding = arrayStore(state)?.get(name);
           const tokens: string[] = [];
           if (binding) {
-            for (const idx of [...binding.values.keys()].sort((l, r) => l - r)) {
+            for (const idx of [...binding.values.keys()].sort((l, r) => l < r ? -1 : l > r ? 1 : 0)) {
               const k = binding.associative ? binding.keys.get(binding.keyByIndex.get(idx)!)!.text.value : String(idx);
               const v = shellValueText(binding.getValue(idx) ?? "");
               tokens.push(k, v);
@@ -11748,7 +11746,7 @@ export class Runtime {
         return this.arithmeticValue(prepareArithmetic(source || "0", this.budget.parsing), state, io);};
       offset = await evaluate(substring.offset);
       const maximum = binding?.maximum ?? ((this.presenceArrayEntries(state, name)?.length ?? (state.variables[name] === undefined ? 0 : 1)) - 1);
-      if (offset < 0n) offset += BigInt(maximum + 1);
+      if (offset < 0n) offset += (BigInt(maximum) + 1n);
       if (substring.length) {
         count = await evaluate(substring.length);
         if (count < 0n) throw new ExpansionFailure("substring expression < 0", io.diagnosticLine);

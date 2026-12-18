@@ -27,7 +27,7 @@ shell.register({ name: "nested", async execute(context) {
   return { exitCode: 0 };
 } });
 try {
-  const sparse = await shell.exec('a=([9]=nine [0]=zero); a+=([2147483647]=max); record "${a[@]}"; a+=(missing) || true; record "${a[@]}"');
+  const sparse = await shell.exec('a=([9]=nine [0]=zero); a+=([9223372036854775807]=max); record "${a[@]}"; a+=(missing) || true; record "${a[@]}"');
   assert.equal(sparse.stdout, '["zero","nine","max"]\n["zero","nine","max"]\n');
   assert.equal(sparse.exitCode, 0);
   const flow = await shell.exec('a=([2]=outer); f() { local a=inner; a[4]=tail; record "${a[@]}"; }; f; nested; record "${a:-zero}" "${a[@]}"');

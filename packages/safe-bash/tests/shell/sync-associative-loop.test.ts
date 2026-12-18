@@ -132,10 +132,10 @@ for (const parameter of ["_", "LINENO", "FUNCNAME", "DIRSTACK", "BASH_SUBSHELL"]
 }
 
 test("indexed append at the index ceiling uses normal assignment handling", async t => {
-  const source = 'declare -A map; arr=([2147483647]=last); for ((i=0;i<2;i++)); do map[key]=$i; arr+=("$i"); done';
+  const source = 'declare -A map; arr=([9223372036854775807]=last); for ((i=0;i<2;i++)); do map[key]=$i; arr+=("$i"); done';
   const { shell } = setup();
   t.after(() => shell.dispose());
   const result = await shell.exec(source);
   assert.equal(result.exitCode, 1);
-  assert.ok(result.stderr.includes("index outside 0..2147483647"), result.stderr);
+  assert.ok(result.stderr.includes("index outside 0..9223372036854775807"), result.stderr);
 });

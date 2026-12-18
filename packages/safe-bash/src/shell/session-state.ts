@@ -1,3 +1,4 @@
+import { numericIndex } from "./arrays/syntax.js";
 import { shellValueByteLength } from "../contracts/value.js";
 import { resolvePath } from "../contracts/index.js";
 import { ArrayOwner } from "./arrays/ledger.js";
@@ -380,8 +381,8 @@ export async function restoreShellSessionState(
           }
         } else {
           for (const [idxStr, val] of Object.entries(arr.elements)) {
-            const index = Number(idxStr);
-            if (Number.isSafeInteger(index) && index >= 0) {
+            const index = numericIndex({ source: idxStr, decimal: idxStr });
+            if (index !== undefined && index >= 0) {
               const token = await valueToken(binding.owner, val, budget.signal);
               try {
                 binding.insert(index, token);

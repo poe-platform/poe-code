@@ -291,12 +291,12 @@ test("key enumeration observes current bindings without retaining stale cells", 
   assert.equal(result.stderr, "");
 });
 
-test("key capability does not widen ordinary assignment bounds", async context => {
+test("key capability preserves signed 64-bit assignment bounds", async context => {
   const subject = setup(); context.after(() => subject.shell.dispose());
-  const result = await subject.shell.exec('a[2147483648]=x');
+  const result = await subject.shell.exec('a[9223372036854775808]=x');
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
-  assert.match(result.stderr, /index outside 0\.\.2147483647/u);
+  assert.match(result.stderr, /index outside 0\.\.9223372036854775807/u);
 });
 
 test("key enumeration cannot bypass shared expansion storage limits", async context => {

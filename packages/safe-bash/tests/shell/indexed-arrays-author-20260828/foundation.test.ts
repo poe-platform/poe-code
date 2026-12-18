@@ -139,9 +139,9 @@ test("foundation: exported host environment stays scalar with null prototype", {
 });
 
 test("foundation: static overflow suppresses RHS, dynamic zero arity does not consume", { timeout: 5000 }, async () => {
-  await output('a=([2147483647]=max); a+=(${side:=bad} literal) || printf "failed:"; printf "%s/%s" "${side-unset}" "${a[2147483647]}"', "failed:bad/max");
-  await output('a=([2147483647]=${side:=bad} next) || printf "failed:"; printf "%s" "${side-unset}"', "failed:unset");
-  await output('a=([2147483647]=max); a+=($missing); printf "%s/%s" "${#a[@]}" "${a[2147483647]}"', "1/max");
+  await output('a=([9223372036854775807]=max); a+=(${side:=bad} literal) || printf "failed:"; printf "%s/%s" "${side-unset}" "${a[9223372036854775807]}"', "failed:bad/max");
+  await output('a=([9223372036854775807]=${side:=bad} next) || printf "failed:"; printf "%s" "${side-unset}"', "failed:unset");
+  await output('a=([9223372036854775807]=max); a+=($missing); printf "%s/%s" "${#a[@]}" "${a[9223372036854775807]}"', "1/max");
 });
 
 test("foundation: syntax validation preserves literal argv and indexed element defaults", { timeout: 5000 }, async () => {
@@ -276,7 +276,7 @@ test("private state: whole-state epoch rejects interleaved dotglob snapshot", { 
 
 test("foundation: staged RHS mutation publishes after expansion and retains overflow preflight", { timeout: 5000 }, async () => {
   await output('a=([2]=old); a=(${a:=side}) || printf "stale:"; printf "<%s>" "${a[@]}"', "<side>");
-  await output('a=([2147483647]=${side:=bad} "$missing") || printf "overflow:"; printf "%s" "${side-unset}"', "overflow:unset");
+  await output('a=([9223372036854775807]=${side:=bad} "$missing") || printf "overflow:"; printf "%s" "${side-unset}"', "overflow:unset");
 });
 
 test("foundation: scalar overlay is permanently superseded only by successful typed publication", { timeout: 5000 }, async () => {
@@ -513,7 +513,7 @@ test("foundation: private refusal preserves escaping diagnostic sink error", { t
   const instance = shell();
   const failure = new Error("array diagnostic sink");
   try {
-    await assert.rejects(instance.exec("a[2147483648]=bad", { stderr: { write() { throw failure; } } }), error => error === failure);
+    await assert.rejects(instance.exec("a=([9223372036854775807]=last); a+=(bad)", { stderr: { write() { throw failure; } } }), error => error === failure);
   } finally { await instance.dispose(); }
 });
 

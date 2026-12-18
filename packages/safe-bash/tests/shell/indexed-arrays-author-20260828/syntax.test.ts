@@ -17,10 +17,10 @@ function parsedWord(source: string): Word {
 }
 
 test("private syntax: canonical literal spelling, domain deferred", { timeout: 1000 }, () => {
-  for (const spelling of ["0", "1", "2147483647", "'0'", '"2147483647"']) {
+  for (const spelling of ["0", "1", "2147483647", "2147483648", "'0'", '"2147483647"']) {
     assert.equal(numericIndex(literalIndex(spelling, 0)), Number(spelling.replace(/['"]/gu, "")));
   }
-  for (const spelling of ["2147483648", "999999999999999999999999999999999999"]) {
+  for (const spelling of ["9223372036854775808", "999999999999999999999999999999999999"]) {
     assert.equal(numericIndex(literalIndex(spelling, 0)), undefined);
   }
   for (const spelling of ["", "00", "01", "+0", "-1", " 0", "0 ", "1+1", "$index", "0x1", "'0'\"\"", "'0\"", '""', "1][2"]) {

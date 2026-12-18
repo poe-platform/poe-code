@@ -7061,6 +7061,9 @@ export class Runtime {
               argumentValues: execArguments,
               externalInvocation: true,
             });
+            // A launched replacement owns its exit status; the old shell's
+            // EXIT event is already handled, but extension resources still close.
+            if (!result.launchFailure && state.extensions) state.extensions.exitStatus = result.exitCode;
             throw completedExit(result.exitCode, "exit");
           }
           if (context.command === "read" && context.args.some(arg => arg.startsWith("-") && (arg.includes("u") || arg.includes("t")))) {

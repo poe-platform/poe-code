@@ -5,6 +5,15 @@ import { bcCommands } from "../../src/commands/bc/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
+test("bundled bc rejects leading underscores and retains valid names", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(bcCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec("bc", { stdin: "_x=7;_x\nx_1=2;x_1\n" });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, "2\n");
+  assert.equal(result.stderr, "(standard_in) 1: illegal character: _\n(standard_in) 1: illegal character: _\n");
+});
+
 test("bundled bc recovers from lexical and runtime errors through the shell", async t => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/calculations.bc", new TextEncoder().encode("1\n@\n2\n"));

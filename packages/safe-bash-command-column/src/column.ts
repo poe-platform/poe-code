@@ -68,8 +68,10 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
           const isColumnNamed = (index: number): boolean => parsed.definitions.length
             ? Boolean(parsed.definitions[index]?.named && parsed.definitions[index]?.name)
             : index < parsed.names.length;
-          for (const character of parsed.outputSeparator) { { const s = budget.step(); if (s) await s; } validateScalar(character, true); }
-          if (parsed.separator) for (const character of parsed.separator) { { const s = budget.step(); if (s) await s; } validateScalar(character, true); }
+          if (parsed.table) {
+            for (const character of parsed.outputSeparator) { { const s = budget.step(); if (s) await s; } validateScalar(character, true); }
+            if (parsed.separator) for (const character of parsed.separator) { { const s = budget.step(); if (s) await s; } validateScalar(character, true); }
+          }
           const rows: Cell[][] = [], widths: number[] = [];
           const packed = parsed.table && !parsed.json && !parsed.names.length && !parsed.definitions.length && simpleTable(parsed)
             ? new PackedRows(budget) : undefined;

@@ -138,3 +138,64 @@ test("column empty separators preserve input, retention, cell, output and work l
     assert.ok(result.stderr.includes(diagnostic), result.stderr);
   }
 });
+
+// util-linux 2.39.3 stores separators but ignores them outside table mode.
+for (const mode of [[], ["-x"]]) {
+  for (const separators of [["-s", ","], ["-o", "|"], ["--separator=,"], ["--input-separator", ","], ["--output-separator=|"], ["-s,", "-o|"]]) {
+    test(`column ignores list separators: ${[...mode, ...separators].join(" ")}`, async () => {
+      for (const input of ["a\nb\n", "a,b\nc,d\n"]) {
+        const expected = await run(mode, input);
+        assert.equal(expected.exitCode, 0);
+        assert.deepEqual(await run([...mode, ...separators], input), expected);
+      }
+    });
+  }
+}
+
+test("column unused separators do not split fields or consume formatting work and output", async () => {
+  const limits = { maxFields: 1, maxCells: 2, maxRows: 2, maxSteps: 100, maxOutputBytes: 8 };
+  const input = "a,b\nc,d\n";
+  const expected = await run([], input, { limits });
+  assert.deepEqual(expected, { exitCode: 0, stdout: "a,b\tc,d\n", stderr: "" });
+  assert.deepEqual(await run(["-s", ",", "-o", "|".repeat(4096)], input, { limits }), expected);
+});
+
+test("column list separators retain argument, row, cell, retention, work and output limits", async () => {
+  for (const [limits, diagnostic] of [
+    [{ maxArgumentBytes: 5 }, "argument limit"],
+    [{ maxRows: 1 }, "rows limit"],
+    [{ maxCells: 1 }, "cells limit"],
+    [{ maxRetainedBytes: 1 }, "retention limit"],
+    [{ maxSteps: 1 }, "work limit"],
+    [{ maxOutputBytes: 1 }, "output"],
+  ] as const) {
+    const result = await run(["-s", ",", "-o", "|"], "a\nb\n", { limits });
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes(diagnostic), result.stderr);
+  }
+});
+
+test("column table selectors still require table mode with list separators", async () => {
+  for (const selector of ["-N", "-O", "-H", "-R", "-T", "-W", "-E"]) {
+    const result = await run(["-s", ",", "-o", "|", selector, "1"], "a\nb\n");
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("table options require -t/--table"), result.stderr);
+  }
+});
+
+test("column list separators preserve cancellation during input", async () => {
+  const controller = new AbortController();
+  const reason = new Error("list input cancelled");
+  let retired = false;
+  await assert.rejects(run(["-s", ",", "-o", "|"], "", {}, {
+    signal: controller.signal,
+    stdin: { async *[Symbol.asyncIterator]() {
+      try {
+        yield new TextEncoder().encode("a\n");
+        controller.abort(reason);
+        controller.signal.throwIfAborted();
+      } finally { retired = true; }
+    } },
+  }), error => error === reason);
+  assert.equal(retired, true);
+});

@@ -100,12 +100,12 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
   let noHeadings = false, keepEmpty = false, maxout = false, headerRepeat = false, columnLimit = 0, order = "";
   const selectors = { hide: "", right: "", truncate: "", wrap: "", noextreme: "" };
   const definitions: ColumnDefinition[] = [];
-  let separator: Set<string> | undefined, outputSeparator = "  ", width = 80, outputSet = false;
+  let separator: Set<string> | undefined, outputSeparator = "  ", width = 80;
   const files: string[] = [];
   const setValue = (option: string, value: string): void => {
     if (option === "s") {
       separator = new Set(value);
-    } else if (option === "o") { outputSeparator = value; outputSet = true; }
+    } else if (option === "o") { outputSeparator = value; }
     else if (option === "N") {
       names = value.split(",");
       if (names.length > limits.maxFields) usage("column names exceed configured field limit");
@@ -214,7 +214,6 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
   if (definitions.length) names = definitions.map(definition => definition.name);
   if (!version && !table && (names.length || order || tableName !== "table" || Object.values(selectors).some(value => value))) usage("table options require -t/--table");
   if (json && (!names.length || (definitions.length && !definitions.some(definition => definition.named && definition.name))) && !help && !version) usage("JSON output requires --table-columns");
-  if (!version && !table && (separator !== undefined || outputSet)) usage("input/output separators require -t/--table");
   if (!table && width > limits.maxWidth) width = limits.maxWidth;
   return { table, json, names, tableName, across, separator, outputSeparator, width, files: files.length ? files : ["-"], help, version,
     noHeadings, keepEmpty, maxout, headerRepeat, columnLimit, order, selectors, definitions };

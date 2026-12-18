@@ -91,6 +91,8 @@ export function evalSyncLineEndings(
   }
   const out: number[] = [];
   for (const src of chunks) {
+    // Short BOM probes need the async reader's diagnostics, even for non-BOM bytes.
+    if (src.byteLength < 3 && (src[0] === 0xff || src[0] === 0xfe || src[0] === 0xef || src[0] === 0x84)) return undefined;
     let startIdx = 0;
     let hasUtf8Bom = false;
     if (src.byteLength >= 2) {

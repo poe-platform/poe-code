@@ -152,7 +152,7 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
         if (information.flags.size) await information.print(direction, reader, flags, "");
         else {
           const result = await convert(direction, reader, writer, active, flags, "stdin", true);
-          if (result.kind !== "ok" && !flags.quiet) status ||= 1;
+          if ((result.kind === "unicode" || result.kind === "binary") && !flags.quiet) status ||= 1;
         }
       };
       let paired = true, processOptions = true, sawFile = false, stop = false;

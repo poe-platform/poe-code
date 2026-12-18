@@ -6,7 +6,7 @@ import type { ShellValue } from "../../../contracts/value.js";
 import type { ShellBindingReference, ShellExtension, ShellExtensionContext, ShellExtensionInstance, ShellExtensionSession } from "../../extensions.js";
 
 import { createJobState } from "./state.js";
-import type { JobHandle, JobOutcome, JobState, JobTarget } from "./state.js";
+import type { JobHandle, JobOutcome, JobSnapshot, JobState, JobTarget } from "./state.js";
 
 const maximumWaitProcessId = 2147483647;
 
@@ -58,12 +58,12 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
       const processId = waitProcessId(operand, flexible);
       return processId === undefined ? undefined : activeChildren.get(processId);
     }
-    const listed = activeJobs.snapshot().filter(entry => entry.listed);
     const spec = operand.slice(1);
+    const jobId = waitProcessId(spec);
+    if (jobId !== undefined) return activeJobs.listedJob(jobId);
+    const listed = activeJobs.snapshot().filter(entry => entry.listed);
     if (spec === "" || spec === "%" || spec === "+") return listed.at(-1)?.handle;
     if (spec === "-") return listed.at(-2)?.handle;
-    const jobId = waitProcessId(spec);
-    if (jobId !== undefined) return listed.find(entry => entry.handle.jobId === jobId)?.handle;
     const matches = listed.filter(entry => {
       const command = activeCommands.get(entry.handle) ?? "";
       return spec.startsWith("?") ? command.includes(spec.slice(1)) : command.startsWith(spec);
@@ -100,6 +100,8 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
         listed = activeJobs.snapshot().filter(entry => entry.listed);
       }
     }
+    const processIds = new Map<JobHandle, number>();
+    for (const [processId, handle] of activeChildren) processIds.set(handle, processId);
     if (execute) {
       const source: ShellValue[] = [];
       for (let index = offset; index < context.args.length; index++) {
@@ -108,7 +110,7 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
         if (operand.startsWith("%")) {
           const handle = resolveFrom(activeJobs, activeChildren, activeCommands, operand);
           if (handle === null) await context.diagnostic(`jobs: ${operand.slice(1)}: ambiguous job spec`);
-          else if (handle) value = String([...activeChildren].find(([, child]) => child === handle)![0]);
+          else if (handle) value = String(processIds.get(handle));
         }
         // Quote literal bytes before using the existing, budgeted shell evaluator.
         // No expansion, word splitting or host command execution is introduced.
@@ -124,17 +126,23 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
       return source.length ? context.evaluate(concatShellValues(source)) : 0;
     }
     let result = 0;
-    const selected = offset === context.args.length ? listed.map(entry => entry.handle)
-      : context.args.slice(offset).map(operand => resolveFrom(activeJobs, activeChildren, activeCommands, operand.startsWith("%") ? operand : `%${operand}`));
-    for (const [index, handle] of selected.entries()) {
+    let selected: readonly (JobSnapshot | null | undefined)[] = listed;
+    if (offset < context.args.length) {
+      const entries = new Map(listed.map(entry => [entry.handle, entry]));
+      selected = context.args.slice(offset).map(operand => {
+        const handle = resolveFrom(activeJobs, activeChildren, activeCommands, operand.startsWith("%") ? operand : `%${operand}`);
+        return handle ? entries.get(handle) : handle;
+      });
+    }
+    for (const [index, entry] of selected.entries()) {
       const operand = context.args[offset + index];
-      if (handle === null) await context.diagnostic(`jobs: ${operand!.startsWith("%") ? operand!.slice(1) : operand}: ambiguous job spec`);
-      if (!handle) { await context.diagnostic(`jobs: ${operand}: no such job`); result = 1; continue; }
-      const entry = listed.find(entry => entry.handle === handle);
-      if (!entry || filter === "s" || filter === "r" && entry.state === "done") continue;
+      if (entry === null) await context.diagnostic(`jobs: ${operand!.startsWith("%") ? operand!.slice(1) : operand}: ambiguous job spec`);
+      if (!entry) { await context.diagnostic(`jobs: ${operand}: no such job`); result = 1; continue; }
+      if (filter === "s" || filter === "r" && entry.state === "done") continue;
+      const handle = entry.handle;
       const state = entry.state === "done" ? "Done" : "Running";
       if (format === "n" && (reported.get(handle) ?? inheritedReports?.get(handle)) === state) continue;
-      const pid = [...activeChildren].find(([, child]) => child === handle)?.[0];
+      const pid = processIds.get(handle);
       if (format === "p") await writeText(context.stdout, `${pid}\n`);
       else {
         const marker = handle === listed.at(-1)?.handle ? "+" : handle === listed.at(-2)?.handle ? "-" : " ";
@@ -314,7 +322,8 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
           const saved = handle ? jobs!.savedStatus(handle) : undefined;
           if (saved !== undefined) return await publish(saved, processId);
         }
-        const active = new Set(jobs!.snapshot().filter(entry => entry.residency !== "saved").map(entry => entry.handle));
+        const active = offset < context.args.length
+          ? new Set(jobs!.snapshot().filter(entry => entry.residency !== "saved").map(entry => entry.handle)) : undefined;
         const targets: { handle: JobHandle }[] = [];
         for (let index = offset; index < context.args.length; index++) {
           context.signal.throwIfAborted();
@@ -323,7 +332,7 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
           const processId = waitProcessId(operand, true);
           const handle = resolve(operand, true);
           if (handle === null) { await context.diagnostic(`wait: ${operand.slice(1)}: ambiguous job spec`); continue; }
-          if (handle && active.has(handle)) { targets.push({ handle }); continue; }
+          if (handle && active!.has(handle)) { targets.push({ handle }); continue; }
           if ((processId === undefined || processId === -1) && operand.length && operand[0] !== "%") await context.diagnostic(concatShellValues(["wait: warning: ", raw, ": job specification requires leading `%'"]));
           await context.diagnostic(concatShellValues(["wait: `", raw, operand[0] === "%" ? "': no such job" : "': not a pid or valid job spec"]));
         }
@@ -334,6 +343,7 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
           : { kind: "completed" as const, value: await jobs!.waitNext(selected, { signal: context.signal }) };
         if (waited.kind === "interrupted") return waited.status;
         const result = status(waited.value.outcome);
+        if (!reference) return result;
         const processId = waited.value.handle && [...children].find(([, handle]) => handle === waited.value.handle)?.[0];
         return await publish(result, processId);
       }

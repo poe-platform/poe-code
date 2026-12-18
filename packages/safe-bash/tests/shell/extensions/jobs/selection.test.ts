@@ -145,3 +145,45 @@ test("jobs -x retains evaluator resource limits", async context => {
   await assert.rejects(shell.exec("jobs -x printf '%s' oversized", { limits: { maxOutputBytes: 2 } }),
     { name: "ShellLimitError", limit: "maxOutputBytes" });
 });
+
+for (const completed of [false, true]) test(`jobs traverses children once per listing of ${completed ? "completed" : "running"} jobs`, async context => {
+  const { session, release } = fixture(context);
+  const count = 32;
+  const repetitions = 3;
+  await session.exec(`for i in {1..${count}}; do alpha & done`);
+  if (completed) {
+    release();
+    await new Promise<void>(resolve => setImmediate(resolve));
+  }
+  let visited = 0;
+  const iterate = Map.prototype[Symbol.iterator];
+  Map.prototype[Symbol.iterator] = function* (this: Map<unknown, { jobId?: number }>) {
+    const children = this.size === count && this.values().next().value?.jobId !== undefined;
+    for (const entry of iterate.call(this)) {
+      if (children) visited++;
+      yield entry;
+    }
+  };
+  let result;
+  try { result = await session.exec("jobs -p; ".repeat(repetitions)); }
+  finally { Map.prototype[Symbol.iterator] = iterate; }
+  assert.equal(result.stdout, Array.from({ length: count }, (_, index) => `${1001 + index}\n`).join("").repeat(repetitions));
+  assert.equal(result.stderr, "");
+  assert.equal(result.exitCode, 0);
+  assert.ok(visited <= count * repetitions, `visited ${visited} child entries for ${count * repetitions} output lines`);
+});
+
+test("jobs preserves listing order, markers, parent fallback and repeated operands", async context => {
+  const { session } = fixture(context);
+  await session.exec("alpha first & beta second & alpha third &");
+  const listing = "[1]  1001 Running                 alpha first &\n"
+    + "[2]- 1002 Running                 beta second &\n"
+    + "[3]+ 1003 Running                 alpha third &\n";
+  const result = await session.exec("jobs -l; (jobs -l); jobs -l %3 %1 %3");
+  assert.equal(result.stdout, listing.repeat(2)
+    + "[3]+ 1003 Running                 alpha third &\n"
+    + "[1]  1001 Running                 alpha first &\n"
+    + "[3]+ 1003 Running                 alpha third &\n");
+  assert.equal(result.stderr, "");
+  assert.equal(result.exitCode, 0);
+});

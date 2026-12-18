@@ -10499,6 +10499,8 @@ export class Runtime {
             saved = prefix;
           }
           await restoreVariable(state, resolved, saved);
+          // Unset rebinds the exposed OPTIND, including its cluster reset at 1.
+          if (resolved === "OPTIND") this.syncGetopts(state);
           continue;
         }
         const localFrame = state.locals.at(-1)?.has(resolved) ? state.locals.at(-1) : enclosingFrame;

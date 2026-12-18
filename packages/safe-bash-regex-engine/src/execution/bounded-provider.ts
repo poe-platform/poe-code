@@ -29,6 +29,8 @@ export interface BoundedRegexProviderOptions {
   readonly maxTotalMatches?: number;
 }
 
+export const boundedRegexProviderLimits = new WeakMap<BoundedRegexProvider, Readonly<Required<BoundedRegexProviderOptions>>>();
+
 const defaults: Required<BoundedRegexProviderOptions> = Object.freeze({
   maxWorkers: Infinity, maxPatterns: Infinity, maxPatternBytes: Infinity, maxRows: Infinity,
   maxInputBytes: Infinity, maxResultBytes: Infinity, maxWork: Infinity,
@@ -1590,6 +1592,7 @@ export function createBoundedRegexProvider(input: BoundedRegexProviderOptions = 
       return new CooperativeWorker(limits, () => { active--; });
     },
   });
+  boundedRegexProviderLimits.set(provider, limits);
   inProcessRegexProviders.add(provider);
   if (Object.values(limits).every(limit => limit === Infinity)) unlimitedRegexProviders.add(provider);
   return provider;

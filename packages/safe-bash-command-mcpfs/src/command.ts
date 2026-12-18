@@ -136,8 +136,12 @@ export function createMcpfsCommand(options: McpfsCommandsOptions = {}): CommandD
             const name = arg.slice(2, equal < 0 ? undefined : equal);
             const parameter = parser.parameters.find(parameter => { checkBudget(); return parameter.name === name; });
             if (!parameter) throw new Error(`Unknown tool parameter: ${name}`);
+            if (equal >= 0) {
+              parameters.push(parameter.flag + arg.slice(equal));
+              continue;
+            }
             parameters.push(parameter.flag);
-            const value = equal < 0 ? args[++index] : arg.slice(equal + 1);
+            const value = args[++index];
             if (value === undefined) throw new Error(`Missing value for ${name}`);
             parameters.push(value);
           } else parameters.push(arg);

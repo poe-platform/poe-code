@@ -40,12 +40,13 @@ it("validates a two-byte object but preserves the transport envelope limit", asy
   } finally { await tool.release(); await fs.destroy(); }
 });
 
-it.each(["argument", "stdin"])("counts original %s input without the synthetic raw flag", async mode => {
+it.each(["argument", "stdin", "inline"])("counts original %s input without synthetic parser flags", async mode => {
   const f = fixture();
   const fs = createMcpFileSystem({ servers: [server], fetch: f.fetch });
-  const json = '{"value":"é"}';
-  const carrier = createCommandArguments(mode === "argument" ? ["e", json] : ["e"]);
-  const maxInputBytes = 1 + encoder.encode(json).length;
+  const value = mode === "inline" ? "--é" : "é";
+  const json = JSON.stringify({ value });
+  const carrier = createCommandArguments(mode === "argument" ? ["e", json] : mode === "inline" ? ["e", `--value=${value}`] : ["e"]);
+  const maxInputBytes = carrier.args.reduce((size, arg) => size + encoder.encode(arg).length, 0) + (mode === "stdin" ? encoder.encode(json).length : 0);
   try {
     for (const extra of [0, 1]) {
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
@@ -56,7 +57,7 @@ it.each(["argument", "stdin"])("counts original %s input without the synthetic r
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
       });
       expect(status.exitCode).toBe(extra);
-      expect(Buffer.concat(stdout).toString()).toBe(extra ? "" : "é");
+      expect(Buffer.concat(stdout).toString()).toBe(extra ? "" : value);
       expect(Buffer.concat(stderr).toString()).toBe(extra ? "mcpfs: MCP input byte limit exceeded\n" : "");
     }
     expect(f.calls.filter(call => call.method === "tools/call")).toHaveLength(1);

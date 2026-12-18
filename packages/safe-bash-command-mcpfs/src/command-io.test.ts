@@ -27,6 +27,32 @@ async function invoke(args: string[], stdin = "", result?: object, sink?: ByteSi
 it.each([["--value", "005930"], ["--value=005930"], ['{"value":"005930"}']])("preserves string parameters in %j", async (...args) => {
   const result = await invoke(["/a/tools/echo", ...args]);
   expect(result).toMatchObject({ stdout: "005930", stderr: "", exitCode: 0 });
+  expect(result.calls.filter(call => call.method === "tools/call")).toMatchObject([{ params: { arguments: { value: "005930" } } }]);
+});
+
+it.each(["--literal", "--help", "--pretty", "", "text"])("preserves the attached string value %j", async value => {
+  const result = await invoke(["/a/tools/echo", `--value=${value}`]);
+  expect(result).toMatchObject({ stdout: value, stderr: "", exitCode: 0 });
+  expect(result.calls.filter(call => call.method === "tools/call")).toMatchObject([{ params: { arguments: { value } } }]);
+});
+
+it("validates tool argument types before invoking the tool", async () => {
+  const result = await invoke(["/a/tools/echo", '{"value":42}']);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("value");
+  expect(result.calls.some(call => call.method === "tools/call")).toBe(false);
+});
+
+it("shows tool help without invoking the tool", async () => {
+  const result = await invoke(["/a/tools/echo", "--help"]);
+  expect(result).toMatchObject({ stderr: "", exitCode: 0 });
+  expect(result.stdout).toContain("--value (required)");
+  expect(result.calls.some(call => call.method === "tools/call")).toBe(false);
+});
+
+it("formats structured output when pretty is requested", async () => {
+  const result = await invoke(["/a/tools/echo", "--pretty", "--value=x"], "", { content: [], structuredContent: { value: "x" } });
+  expect(result).toMatchObject({ stdout: '{\n  "value": "x"\n}\n', stderr: "", exitCode: 0 });
 });
 
 it("reads explicit stdin and rejects an empty explicit stdin", async () => {

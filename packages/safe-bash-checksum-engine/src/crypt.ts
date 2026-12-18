@@ -57,9 +57,11 @@ export async function cryptPassword(mode: string, password: Uint8Array, salt: Ui
   const wasm = checksumRuntime();
   const length = password.length + salt.length;
   const input = wasm.crypt_allocate(length);
-  const bytes = new Uint8Array(wasm.memory.buffer, input, length);
-  bytes.set(password);
-  bytes.set(salt, password.length);
+  try {
+    const bytes = new Uint8Array(wasm.memory.buffer, input, length);
+    bytes.set(password);
+    bytes.set(salt, password.length);
+  } catch (error) { wasm.crypt_release(input, length); throw error; }
   const state = wasm.crypt_create(input, length, password.length, algorithm);
   try {
     for (let remaining = rounds; remaining > 0;) {

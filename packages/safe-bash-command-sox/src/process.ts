@@ -5,10 +5,10 @@ import { statAudio, statsAudio } from "./statistics.js";
 import { tempoAudio } from "./tempo.js";
 import { reverbAudio } from "./reverb.js";
 import { compandAudio, silenceAudio } from "./dynamics.js";
-import { rateAudio } from "./rate.js";
-import { effects, numeric, seconds, frequency } from "./parameters.js";
+import { rateAudio, rateOptions } from "./rate.js";
+import { effects, numeric, seconds } from "./parameters.js";
 import { filterAudio } from "./filter.js";
-import { trimAudio, remixMatrix } from "./selection.js";
+import { trimAudio, padAudio, remixMatrix } from "./selection.js";
 import {
   encodeWav,
   trim,
@@ -216,7 +216,7 @@ export function processAudio(
       } else if (effect === "tempo" || effect === "pitch") {
         const originalRate = pcm.sampleRate;
         pcm = tempoAudio(pcm, effect, effectArgs(), check, charge);
-        if (effect === "pitch") pcm = rateAudio(pcm, originalRate, "h", check, charge);
+        if (effect === "pitch") pcm = rateAudio(pcm, { rate: originalRate }, check, charge);
       } else if (effect === "reverb") {
         defaultChannels ??= pcm.channels.length;
         pcm = reverbAudio(pcm, effectArgs(), check, charge);
@@ -234,13 +234,7 @@ export function processAudio(
         if (result.unreached)
           stderr += `sox WARN trim: Last ${result.unreached} position(s) not reached (audio shorter than expected).\n`;
       } else if (effect === "pad") {
-        const lead = time(next()),
-          trail = optional() ? time(next()) : 0;
-        const length =
-          frames() + Math.round(lead * pcm.sampleRate) + Math.round(trail * pcm.sampleRate);
-        check(length);
-        charge(length * pcm.channels.length);
-        pcm = pad(pcm, lead, trail);
+        pcm = padAudio(pcm, effectArgs(), check, charge);
       } else if (effect === "repeat") {
         const text = optional() ? next()! : "1";
         const count = numeric(text, "repeat count");
@@ -310,11 +304,7 @@ export function processAudio(
           ? normalize(pcm, db + 20 * Math.log10(1 - 2 ** -31))
           : { ...pcm, channels: pcm.channels.map((ch) => ch.map((value) => value * gain)) };
       } else if (effect === "rate") {
-        const quality = args[i + 1]?.startsWith("-") ? next()!.slice(1) : undefined;
-        if (quality !== undefined && !["q", "l", "m", "h", "v"].includes(quality))
-          throw new Error("Invalid rate quality");
-        const rate = frequency(next());
-        pcm = rateAudio(pcm, rate, quality ?? "h", check, charge);
+        pcm = rateAudio(pcm, rateOptions(effectArgs(), output.rate ?? pcm.sampleRate), check, charge);
       } else if (effect === "channels") {
         const count = numeric(next(), "channels");
         channels(count);
@@ -410,7 +400,7 @@ export function processAudio(
         clip(pcm, effect);
     }
     if (output.rate !== undefined && output.rate !== pcm.sampleRate) {
-      pcm = rateAudio(pcm, output.rate, "h", check, charge);
+      pcm = rateAudio(pcm, { rate: output.rate }, check, charge);
     }
     const finalChannels = output.channels ?? defaultChannels;
     if (finalChannels !== undefined && finalChannels !== pcm.channels.length) {

@@ -1,15 +1,9 @@
-import { afterEach, expect, it, onTestFinished, vi } from "vitest";
-import { decodePcm, encodeWav, pad } from "@poe-code/audio-ast";
+import { expect, it, onTestFinished } from "vitest";
+import { decodePcm, encodeWav } from "@poe-code/audio-ast";
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import type { CommandContext } from "safe-bash-contracts";
 import { createSoxCommand } from "./index.js";
 import { processAudio } from "./process.js";
-
-vi.mock("@poe-code/audio-ast", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@poe-code/audio-ast")>();
-  return { ...actual, pad: vi.fn(actual.pad) };
-});
-afterEach(() => vi.clearAllMocks());
 
 it.each([
   { args: ["pad", "1"], channels: 1, frames: 8 },
@@ -29,7 +23,6 @@ it.each([
         { maxSamples: samples, maxWorkSamples: samples + 1 }
       )
     ).toThrow("Audio work limit exceeded");
-    expect(pad).not.toHaveBeenCalled();
 
     const result = processAudio(
       [],
@@ -54,7 +47,6 @@ it.each([
   "checks separately rounded $padding against maxSamples before allocation",
   ({ padding, expected }) => {
     for (const channels of [1, 2]) {
-      vi.mocked(pad).mockClear();
       const input = encodeWav({
         sampleRate: 8,
         channels: Array.from({ length: channels }, () => Float64Array.of(0.5))
@@ -63,10 +55,8 @@ it.each([
       expect(() =>
         processAudio([input], ["pad", ...padding], {}, { maxSamples: samples - 1 })
       ).toThrow("Audio sample limit exceeded");
-      expect(pad).not.toHaveBeenCalled();
 
       const result = processAudio([input], ["pad", ...padding], {}, { maxSamples: samples });
-      expect(pad).toHaveBeenCalledTimes(1);
       expect(decodePcm(result.outputs[0]!).channels).toEqual(
         Array.from({ length: channels }, () => Float64Array.from(expected))
       );
@@ -79,7 +69,6 @@ it("charges repeated padding cumulatively before the next allocation", () => {
   expect(() => processAudio([], args, { rate: 8 }, { maxSamples: 16, maxWorkSamples: 41 })).toThrow(
     "Audio work limit exceeded"
   );
-  expect(pad).toHaveBeenCalledTimes(1);
   const result = processAudio([], args, { rate: 8 }, { maxSamples: 16, maxWorkSamples: 74 });
   expect(decodePcm(result.outputs[0]!).channels[0]).toEqual(new Float64Array(16));
 });

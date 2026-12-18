@@ -1010,6 +1010,8 @@ test("exiftool reads WEBP, DOCX, PPTX, XLSX, ODT, and EPUB metadata and FileType
   webp.set(new TextEncoder().encode("RIFF"), 0);
   webp.set(new TextEncoder().encode("WEBP"), 8);
   webp.set(new TextEncoder().encode("VP8X"), 12);
+  new DataView(webp.buffer).setUint32(4, webp.length - 8, true);
+  new DataView(webp.buffer).setUint32(16, 10, true);
   webp[24] = (320 - 1) & 0xff;
   webp[25] = ((320 - 1) >> 8) & 0xff;
   webp[27] = (200 - 1) & 0xff;

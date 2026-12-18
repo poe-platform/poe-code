@@ -131,7 +131,25 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
       const b0 = bytes[21]!, b1 = bytes[22]!, b2 = bytes[23]!, b3 = bytes[24]!;
       width = 1 + (((b1 & 0x3f) << 8) | b0);
       height = 1 + (((b3 & 0x0f) << 10) | (b2 << 2) | ((b1 & 0xc0) >> 6));
-    } else if (chunkFourCC === "VP8X" && bytes.byteLength >= 30) {
+    } else if (chunkFourCC === "VP8X") {
+      if (bytes.byteLength < 30) throw new Error("Invalid or truncated WebP VP8X header");
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const riffEnd = 8 + view.getUint32(4, true);
+      const chunkLength = view.getUint32(16, true);
+      if (chunkLength < 10 || 20 + chunkLength + (chunkLength & 1) > riffEnd || riffEnd > bytes.byteLength) {
+        throw new Error("Invalid or truncated WebP VP8X chunk");
+      }
+      // Bound the 32-bit print conversion and tag storage before allocating them.
+      resources.admit("work", 32);
+      resources.admit("decoded", 512);
+      resources.admit("retained", 4096);
+      const flags = view.getUint32(20, true);
+      const names = ["[0]", "Animation", "XMP", "EXIF", "Alpha", "ICC Profile"];
+      const values: string[] = [];
+      for (let bit = 0; bit < 32; bit++) {
+        if (flags & (1 << bit)) values.push(names[bit] ?? `[${bit}]`);
+      }
+      tags.push({ ...makeTag("WebP_Flags", String(flags), "RIFF", idx++), printValue: values.join(", ") || "(none)" });
       width = 1 + (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16));
       height = 1 + (bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16));
     }

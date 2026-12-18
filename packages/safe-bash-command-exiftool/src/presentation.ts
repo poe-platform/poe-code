@@ -171,6 +171,7 @@ export function tagDescription(name: string, resources: Resources, group?: strin
   resources.admit("work", name.length * 8 + 64);
   resources.admit("retained", name.length * 8 + 128);
   const descriptions: Readonly<Record<string, string>> = {
+    WebP_Flags: "WebP Flags",
     Model: "Camera Model Name", DateTimeOriginal: "Date/Time Original",
     InteropIndex: "Interoperability Index", InteropVersion: "Interoperability Version",
     ISOSpeedLatitudeyyy: "ISO Speed Latitude yyy", ISOSpeedLatitudezzz: "ISO Speed Latitude zzz",

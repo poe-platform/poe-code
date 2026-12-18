@@ -982,6 +982,7 @@ export interface State extends DynamicVariableState {
   arg0?: string;
   profile?: "bash" | "sh";
   externalInvocation?: boolean;
+  execReplacement?: boolean;
   readonlyVariables?: Set<string>;
   readonlyFunctions?: Set<string>;
   pathUnset?: boolean;
@@ -8006,6 +8007,10 @@ export class Runtime {
       if (error instanceof CommandFailure) throw error;
       throw new CommandLaunchFailure(target, filesystemDiagnostic(error, undefined, this.budget.onInternalError) ?? message(error, this.budget.onInternalError), errorCode(error) === "ENOENT" ? 127 : 126);
     }
+    if (direct && state.execReplacement && !target.startsWith("/")) {
+      // Bash makes exec's script absolute, removing only one leading ./.
+      target = path = `${state.cwd === "/" ? "" : state.cwd}/${target.startsWith("./") ? target.slice(2) : target}`;
+    }
     const decodeSource = () => sourceBytes ? this.sourceText(sourceBytes, target) : source;
     const scriptSource = { path, get source() { return decodeSource(); } };
     if (direct && environmentInterpreter) return this.envShebang(context, state, io, environmentInterpreter[1], target, args, scriptSource);
@@ -8368,6 +8373,7 @@ export class Runtime {
     }
     if (options.onLaunchFailure) launchFailureHandlers.set(child, options.onLaunchFailure);
     child.externalInvocation = options.externalInvocation === true;
+    child.execReplacement = child.externalInvocation && context.command === "exec";
     if (child.externalInvocation) for (const key of child.functions.keys()) if (!child.exportedFunctions?.has(key)) child.functions.delete(key);
     this.reconcileGetopts(child, state.variables.OPTIND);
     child.depth++;

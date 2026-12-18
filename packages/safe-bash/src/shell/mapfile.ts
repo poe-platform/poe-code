@@ -138,4 +138,10 @@ export async function collectMapfile(options: MapfileOptions, getInput: () => Sh
       written++;
     } finally { allocation.close(); }
   }
+  const input = getInput();
+  // Keep read-ahead throughout the pass, but let the next reader observe file
+  // changes at the consumed offset. Unseekable inputs retain their unread bytes.
+  if (input && !input._isViewClosed() && input.stat?.type === "file" && input.seek && input.bufferedBytes) {
+    await input.seek(input.position, input.signal);
+  }
 }

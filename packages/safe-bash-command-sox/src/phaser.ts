@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { numeric } from "./parameters.js";
 
@@ -11,7 +12,8 @@ export function phaserAudio(
   args: readonly string[],
   check: (frames: number, channels?: number) => void,
   charge: (work: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): PcmAudio {
   const shape = args.at(-1);
   const triangle = shape === "-t";
@@ -35,8 +37,8 @@ export function phaserAudio(
   charge(modulationLength + delayLength * pcm.channels.length +
     pcm.channels[0]!.length * pcm.channels.length * 5);
   signal?.throwIfAborted();
-  const modulation = new Int32Array(modulationLength);
-  const history = new Float64Array(delayLength);
+  const modulation = memory.allocate(modulationLength * 4, () => new Int32Array(modulationLength));
+  const history = memory.allocate(delayLength * 8, () => new Float64Array(delayLength));
   const phase = Math.round(modulationLength / 4);
   for (let index = 0; index < modulationLength; index++) {
     if (index % 4096 === 0) signal?.throwIfAborted();

@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { numeric } from "./parameters.js";
 
@@ -8,7 +9,8 @@ export function tempoAudio(
   args: readonly string[],
   check: (frames: number, channels?: number) => void,
   charge: (work: number) => void,
-  checkOutput: (samples: number) => void
+  checkOutput: (samples: number) => void,
+  memory = new AudioMemory()
 ): PcmAudio {
   let index = 0,
     quick = false,
@@ -76,7 +78,7 @@ export function tempoAudio(
       (segment + overlap * (quick ? 64 + Math.ceil(search / 64) : Math.max(1, search)))
   );
   checkOutput(length * pcm.channels.length);
-  const output = pcm.channels.map(() => new Float64Array(length));
+  const output = pcm.channels.map(() => memory.allocate(length * 8, () => new Float64Array(length)));
   let reads = 0;
   const sample = (c: number, at: number) => {
     // Work was admitted above; zero-cost checkpoints also observe cancellation

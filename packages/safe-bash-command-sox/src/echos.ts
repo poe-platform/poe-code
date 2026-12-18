@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { numeric } from "./parameters.js";
 
@@ -11,7 +12,8 @@ export function echosAudio(
   args: string[],
   admit: (frames: number, channels: number) => void,
   charge: (samples: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): { pcm: PcmAudio; clipped: number } {
   if (args.length < 4 || args.length > 16 || args.length % 2)
     throw new Error("echos expects gains and one to seven delay/decay pairs");
@@ -40,9 +42,9 @@ export function echosAudio(
   signal?.throwIfAborted();
   let clipped = 0;
   const channels = pcm.channels.map((input) => {
-    const state = delays.map((delay) => new Float64Array(delay));
+    const state = delays.map((delay) => memory.allocate(delay * 8, () => new Float64Array(delay)));
     const positions = delays.map(() => 0);
-    const output = new Float64Array(frames);
+    const output = memory.allocate(frames * 8, () => new Float64Array(frames));
     for (let start = 0; start < frames; start += 1024) {
       signal?.throwIfAborted();
       for (let frame = start; frame < Math.min(frames, start + 1024); frame++) {
@@ -62,6 +64,7 @@ export function echosAudio(
           positions[tap] = (positions[tap]! + 1) % delays[tap]!;
       }
     }
+    memory.free(state);
     return output;
   });
   return { pcm: { ...pcm, channels }, clipped };

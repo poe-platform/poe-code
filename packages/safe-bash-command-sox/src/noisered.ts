@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 
 export function reduceSilentNoise(
@@ -5,7 +6,8 @@ export function reduceSilentNoise(
   profile: Uint8Array,
   check: (frames: number, channels: number) => void,
   charge: (work: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): PcmAudio {
   if (pcm.channels.length !== 1) throw new Error("noisered supports only silent mono audio");
   const input = pcm.channels[0]!;
@@ -15,6 +17,7 @@ export function reduceSilentNoise(
   const frames = Math.max(0, input.length - 1024);
   check(input.length + frames, 1);
   charge(profile.length + input.length + frames);
+  const releaseText = memory.reserve(profile.length * 4);
   const text = new TextDecoder().decode(profile).trim();
   if (!text.startsWith("Channel 0:")) throw new Error("Invalid noisered profile");
   let offset = "Channel 0:".length;
@@ -31,5 +34,6 @@ export function reduceSilentNoise(
     if (input[frame] !== 0) throw new Error("noisered supports only silent mono audio");
   }
   signal?.throwIfAborted();
-  return { sampleRate: pcm.sampleRate, channels: [new Float64Array(frames)] };
+  releaseText();
+  return { sampleRate: pcm.sampleRate, channels: [memory.allocate(frames * 8, () => new Float64Array(frames))] };
 }

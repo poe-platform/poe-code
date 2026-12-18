@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 // In-place radix-2 complex transform. Inverse transforms include normalization.
 function transform(real: Float64Array, imaginary: Float64Array, inverse: boolean): void {
   const length = real.length;
@@ -41,15 +42,16 @@ export function phaseFilter(
   filter: Float64Array,
   phase: number,
   check: (frames: number, channels?: number) => void,
-  charge: (work: number) => void
+  charge: (work: number) => void,
+  memory = new AudioMemory()
 ): { coefficients: Float64Array; peak: number } {
   // Zero-padding makes the real cepstrum's periodic tail negligible at the FIR.
   const length = 2 ** (Math.floor(Math.log2(filter.length)) + 5);
   check(length * 3, 1);
   charge(4 * length * Math.log2(length) * 5);
-  const real = new Float64Array(length),
-    imaginary = new Float64Array(length);
-  const wraps = new Float64Array(length / 2 + 1);
+  const real = memory.allocate(length * 8, () => new Float64Array(length)),
+    imaginary = memory.allocate(length * 8, () => new Float64Array(length));
+  const wraps = memory.allocate((length / 2 + 1) * 8, () => new Float64Array(length / 2 + 1));
   real.set(filter);
   transform(real, imaginary, false);
   let previous = 0,
@@ -124,9 +126,10 @@ export function phaseFilter(
   const size = before + after + 1;
   check(size, 1);
   const start = peak - before;
-  const coefficients = Float64Array.from(
+  const coefficients = memory.allocate(size * 8, () => Float64Array.from(
     { length: size },
     (_, i) => real[(start + (phase > 50 ? size - 1 - i : i) + length) % length]!
-  );
+  ));
+  memory.free([real, imaginary, wraps]);
   return { coefficients, peak: phase > 50 ? after : before };
 }

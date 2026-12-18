@@ -155,7 +155,7 @@ Remix supports channel ranges, linear (`v`), dB (`p`), and inverted dB (`i`) wei
 
 `splice` with no arguments preserves samples, sample rate, channels, and frame count. Splice positions and crossfade options are unsupported.
 
-Effects share a cumulative work budget (128 Mi sample operations by default). Output expansion, filter storage, and delays are checked before allocation. Invalid arguments or exceeded limits leave existing output files intact.
+Effects share a cumulative work budget (128 Mi sample operations by default). Output expansion, filter storage, and delays are checked before allocation. Input copies, decoded audio, effect buffers, metadata, and encoding also reserve the caller’s shared live-memory budget before allocation. Codec scratch uses conservative bounds; reservations are released when storage retires, including errors and cancellation. Invalid arguments or exceeded limits leave existing output files intact.
 
 `sox list.m3u out.wav` concatenates playlist entries in order. Relative filenames resolve from the playlist directory; comments and blank lines are ignored. Nested lists stay in the virtual filesystem, with cycles and URLs rejected. Each list is limited to 64 KiB and nesting to 64 levels; lists and referenced audio share the file, input-byte, and work limits.
 

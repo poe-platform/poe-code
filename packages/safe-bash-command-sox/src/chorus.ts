@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { numeric } from "./parameters.js";
 
@@ -12,7 +13,8 @@ export function chorusAudio(
   bound: (frames: number, channels: number) => void,
   charge: (samples: number) => void,
   checkOutput: (samples: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): { pcm: PcmAudio; clipped: number } {
   if (args.length < 7 || args.length > 37 || (args.length - 2) % 5)
     throw new Error("chorus expects gains and one to seven delay/decay/speed/depth/shape groups");
@@ -50,14 +52,14 @@ export function chorusAudio(
   checkOutput(frames * pcm.channels.length);
   charge(pcm.channels.length * (delayLength + frames * (1 + 8 * voices.length)));
   signal?.throwIfAborted();
-  const history = new Float32Array(delayLength);
+  const history = memory.allocate(delayLength * 4, () => new Float32Array(delayLength));
   let clipped = 0;
   const channels = pcm.channels.map((input) => {
     for (let start = 0; start < delayLength; start += 1024) {
       signal?.throwIfAborted();
       history.fill(0, start, start + 1024);
     }
-    const output = new Float64Array(frames);
+    const output = memory.allocate(frames * 8, () => new Float64Array(frames));
     for (let start = 0; start < frames; start += 1024) {
       signal?.throwIfAborted();
       for (let frame = start; frame < Math.min(frames, start + 1024); frame++) {

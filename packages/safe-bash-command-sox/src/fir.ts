@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { numeric } from "./parameters.js";
 
@@ -6,11 +7,12 @@ export function firAudio(
   args: readonly string[],
   check: (frames: number, channels: number) => void,
   charge: (work: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): PcmAudio {
   // SoX treats zero/one operand as stdin/a coefficient file, not inline taps.
   if (args.length < 2) throw new Error("fir requires at least two inline coefficients; coefficient files and stdin are unsupported");
-  return convolve(pcm, args.length, (tap) => numeric(args[tap], "fir coefficient"), check, charge, signal);
+  return convolve(pcm, args.length, (tap) => numeric(args[tap], "fir coefficient"), check, charge, signal, memory);
 }
 
 export function hilbertAudio(
@@ -18,7 +20,8 @@ export function hilbertAudio(
   args: readonly string[],
   check: (frames: number, channels: number) => void,
   charge: (work: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): PcmAudio {
   let count = Math.floor(pcm.sampleRate / 76.5 + 2);
   count += 1 - count % 2;
@@ -35,7 +38,7 @@ export function hilbertAudio(
     const phase = 2 * Math.PI * tap / (count - 1);
     const window = .42 - .5 * Math.cos(phase) + .08 * Math.cos(2 * phase);
     return 2 / (Math.PI * offset) * window;
-  }, check, charge, signal);
+  }, check, charge, signal, memory);
 }
 
 function convolve(
@@ -44,7 +47,8 @@ function convolve(
   coefficient: (tap: number) => number,
   check: (frames: number, channels: number) => void,
   charge: (work: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): PcmAudio {
   const frames = pcm.channels[0]!.length;
   check(frames, pcm.channels.length);
@@ -53,7 +57,7 @@ function convolve(
   // output frames, including their zero-padded drain. No separate delay buffer.
   charge(count + frames * pcm.channels.length * count);
   signal?.throwIfAborted();
-  const taps = new Float64Array(count);
+  const taps = memory.allocate(count * 8, () => new Float64Array(count));
   for (let tap = 0; tap < taps.length; tap++) {
     if (tap % 1024 === 0) signal?.throwIfAborted();
     taps[tap] = coefficient(tap);
@@ -63,7 +67,7 @@ function convolve(
   const lookahead = taps.length - 1 - Math.floor(taps.length / 2);
   let work = 0;
   const channels = pcm.channels.map((channel) => {
-    const filtered = new Float64Array(frames);
+    const filtered = memory.allocate(frames * 8, () => new Float64Array(frames));
     for (let frame = 0; frame < frames; frame++) {
       let value = 0;
       for (let tap = 0; tap < taps.length; tap++) {

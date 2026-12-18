@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { frequency, numeric, seconds } from "./parameters.js";
 
@@ -36,7 +37,8 @@ export function synthAudio(
   args: readonly string[],
   inferChannels: boolean,
   check: (frames: number, channels: number) => void,
-  charge: (samples: number) => void
+  charge: (samples: number) => void,
+  memory = new AudioMemory()
 ): { pcm: PcmAudio; stopped: boolean } {
   let index = args[0] === "-n" ? 1 : 0;
   let duration: number | undefined;
@@ -139,8 +141,8 @@ export function synthAudio(
         const p3 = shape3 < 0 ? (shape1 < 0 ? 0.6 : shape2 < 0 && p1 <= 0.5 ? p2 + p1 : 1) : shape3;
         let cycleStart = 0,
           brown = 0;
-        const pink = new Float64Array(7);
-        const samples = new Float64Array(length);
+        const pink = memory.allocate(7 * 8, () => new Float64Array(7));
+        const samples = memory.allocate(length * 8, () => new Float64Array(length));
         for (let i = 0; i < length; i++) {
           const t = i / pcm.sampleRate;
           const fraction = requested ? i / requested : 0;
@@ -209,6 +211,7 @@ export function synthAudio(
                   : value * (1 - 2 ** -31);
           samples[i] = Math.round(value * 2 ** 31) / 2 ** 31;
         }
+        memory.free([pink]);
         return samples;
       })
     }

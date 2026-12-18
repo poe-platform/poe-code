@@ -1,10 +1,11 @@
+import { AudioMemory } from "./memory.js";
 import { inputGlob } from "./input-glob.js";
 import { environmentArguments } from "./environment-options.js";
 import { effectFileArguments } from "./effects-file.js";
 import { audioAnnotations } from "./annotations.js";
 import { effects, formatNames, numeric } from "./parameters.js";
 import { playlistFiles, playlistType } from "./playlist.js";
-import { normalizePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { normalizePath, readFuseFileStream, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { parseAudio } from "@poe-code/audio-ast";
 import {
   getCommandArguments,
@@ -44,32 +45,35 @@ export function audioLimits(options: SoxCommandsOptions): SoxLimits {
 export async function readAudio(
   context: CommandContext,
   file: string,
-  maxBytes: number
+  maxBytes: number,
+  memory = new AudioMemory()
 ): Promise<Uint8Array> {
-  let data: Uint8Array;
-  if (file === "-") {
-    const chunks: Uint8Array[] = [];
-    let length = 0;
-    for await (const chunk of readBytes(context.stdin, context.signal)) {
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  const source = file === "-" ? readBytes(context.stdin, context.signal) : readFuseFileStream(
+    context.fs, file.startsWith("/") ? file : context.cwd + "/" + file,
+    { signal: context.signal, maxBytes }
+  );
+  try {
+    for await (const chunk of source) {
       if (chunk.length === 0) continue;
       length += chunk.length;
       if (length > maxBytes) throw new Error("Input byte limit exceeded");
-      chunks.push(new Uint8Array(chunk));
+      chunks.push(memory.allocate(chunk.length, () => new Uint8Array(chunk)));
     }
-    data = new Uint8Array(length);
+    if (chunks.length === 1) return chunks.pop()!;
+    const data = memory.allocate(length, () => new Uint8Array(length));
     let offset = 0;
     for (const chunk of chunks) {
       data.set(chunk, offset);
       offset += chunk.length;
     }
-  } else
-    data = await readFuseFile(context.fs, file.startsWith("/") ? file : context.cwd + "/" + file, {
-      signal: context.signal,
-      maxBytes
-    });
-  if (data.length > maxBytes) throw new Error("Input byte limit exceeded");
-  return data;
+    return data;
+  } finally {
+    memory.free(chunks);
+  }
 }
+
 function infoDuration(seconds: number): string {
   const hundredths = Math.round(seconds * 100);
   return `${String(Math.floor(hundredths / 360000)).padStart(2, "0")}:${String(Math.floor(hundredths / 6000) % 60).padStart(2, "0")}:${(hundredths % 6000 / 100).toFixed(2).padStart(5, "0")}`;
@@ -84,6 +88,7 @@ export async function audioInfo(
   args: readonly string[],
   limits: SoxLimits
 ): Promise<number> {
+  const memory = new AudioMemory(context.memoryBudget);
   let flag: string | undefined;
   let totals = false;
   let verbosity = 2;
@@ -144,7 +149,7 @@ export async function audioInfo(
       if (++inputFiles > limits.maxFiles) throw new Error("Expected bounded input files");
       let data: Uint8Array;
       try {
-        data = await readAudio(context, file, limits.maxInputBytes - totalBytes);
+        data = await readAudio(context, file, limits.maxInputBytes - totalBytes, memory);
       } catch (error) {
         // Quotas and stdin failures terminate the invocation; ordinary file errors
         // only fail this operand. Shell input-budget failures stay outside this catch.
@@ -153,6 +158,8 @@ export async function audioInfo(
       }
       totalBytes += data.length;
       context.inputBudget?.check(totalBytes);
+      const releaseMetadata = memory.reserve(data.length * 32 + 4096);
+      try {
       const playlist = playlistType(file);
       if (playlist) {
         for (const entry of playlistFiles(new TextDecoder().decode(data), file, playlist)) {
@@ -251,6 +258,10 @@ export async function audioInfo(
       }
       await output(text);
       return 0;
+      } finally {
+        releaseMetadata();
+        memory.free([data]);
+      }
     }
     let errors = 0;
     for (const file of files) errors += await inspect(file);
@@ -270,6 +281,8 @@ export async function audioInfo(
     context.signal.throwIfAborted();
     if (verbosity !== 0 || (error instanceof Error && "code" in error && error.code === "EPIPE")) throw error;
     return 1;
+  } finally {
+    memory.release();
   }
 }
 export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefinition {
@@ -280,6 +293,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
     async execute(context) {
       context.signal.throwIfAborted();
       let args = getCommandArguments(context).args;
+      const memory = new AudioMemory(context.memoryBudget);
+      const processingMemory = new AudioMemory(context.memoryBudget);
       try {
         if (args[0] === "--version") {
           await writeBytes(
@@ -303,6 +318,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         const environment = context.env.SOX_OPTS ?? "";
         // Bound the text before allocating UTF-8 or token buffers.
         if (environment.length > 64 * 1024) throw new Error("SOX_OPTS byte limit exceeded");
+        memory.reserve(environment.length * 8);
+        memory.reserve(args.reduce((sum, arg) => sum + arg.length * 8 + 64, 0));
         const environmentBytes = new TextEncoder().encode(environment).length;
         if (environmentBytes > 64 * 1024) throw new Error("SOX_OPTS byte limit exceeded");
         if (environmentBytes > limits.maxInputBytes) throw new Error("Input byte limit exceeded");
@@ -533,7 +550,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             ...limits, maxFiles: remaining,
             maxInputBytes: limits.maxInputBytes - environmentBytes - commentBytes - globBytes,
             maxWorkSamples: limits.maxWorkSamples - environmentWork - commentBytes - globWork
-          });
+          }, memory);
           globBytes += result.bytes;
           globWork += result.work;
           if (result.bytes) context.inputBudget?.check(environmentBytes + commentBytes + globBytes);
@@ -558,28 +575,25 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (inputFiles > limits.maxFiles) throw new Error("Input file limit exceeded");
         for (const file of commentFiles) {
           const path = file.startsWith("/") ? file : context.cwd + "/" + file;
-          const data = await readFuseFile(context.fs, path, {
-            signal: context.signal,
-            maxBytes: Math.min(limits.maxInputBytes - total, limits.maxWorkSamples - effectWork)
-          });
+          const data = await readAudio(context, path, Math.min(limits.maxInputBytes - total, limits.maxWorkSamples - effectWork), memory);
           total += data.length;
           effectWork += data.length;
           context.inputBudget?.check(total);
           // WAV omits comments, so no decoded text or retained metadata is needed.
+          memory.free([data]);
           context.signal.throwIfAborted();
         }
         if (effectsFile !== undefined) {
           const path = effectsFile.startsWith("/") ? effectsFile : context.cwd + "/" + effectsFile;
-          const data = await readFuseFile(context.fs, path, {
-            signal: context.signal,
-            maxBytes: Math.min(64 * 1024, limits.maxInputBytes - total)
-          });
+          const data = await readAudio(context, path, Math.min(64 * 1024, limits.maxInputBytes - total), memory);
+          memory.reserve(data.length * 8);
           total += data.length;
           context.inputBudget?.check(total);
           // Admit text scanning before decoding/tokenizing, then charge all expanded
           // tokens (including chain separators) before reading or processing audio.
           if (total > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
           effectArgs = effectFileArguments(new TextDecoder().decode(data));
+          memory.free([data]);
           effectWork = total - globBytes + globWork + environmentArgs.length + effectArgs.length;
           if (effectWork > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
           context.signal.throwIfAborted();
@@ -619,7 +633,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             if (activePlaylists.size >= 64) throw new Error("Playlist nesting limit exceeded");
             const data = await readAudio(context, path, Math.min(
               64 * 1024, limits.maxInputBytes - total, limits.maxWorkSamples - effectWork
-            ));
+            ), memory);
+            const releasePlaylist = memory.reserve(data.length * 8);
             total += data.length;
             effectWork += data.length;
             context.inputBudget?.check(total);
@@ -633,10 +648,12 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
               await readInput({ ...input, name });
             }
             activePlaylists.delete(path);
+            releasePlaylist();
+            memory.free([data]);
             if (inputs.length === start) throw new Error("Empty playlist");
             return;
           }
-          const data = await readAudio(context, input.name, limits.maxInputBytes - total);
+          const data = await readAudio(context, input.name, limits.maxInputBytes - total, memory);
           total += data.length;
           context.inputBudget?.check(total);
           const options = { ...input.options };
@@ -663,7 +680,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           if (processing.noiseProfiles.has(name)) continue;
           if (inputFiles + processing.noiseProfiles.size >= limits.maxFiles)
             throw new Error("Input file limit exceeded");
-          const data = await readAudio(context, name, limits.maxInputBytes - total);
+          const data = await readAudio(context, name, limits.maxInputBytes - total, memory);
           total += data.length;
           context.inputBudget?.check(total);
           // Keep the original bytes; processing charges parsing before decoding.
@@ -679,8 +696,11 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           { ...nullOptions, ...output.options },
           { ...limits, maxWorkSamples: limits.maxWorkSamples - effectWork },
           inputOptions,
-          { ...processing, signal: context.signal }
+          { ...processing, signal: context.signal, memory: processingMemory }
         );
+        inputs.length = 0;
+        processing.noiseProfiles?.clear();
+        memory.release();
         if (output.name === "-" && result.profiles.some((profile) => profile.name === "-"))
           throw new Error("stdout already in use by audio output");
         for (const profile of result.profiles) {
@@ -716,6 +736,9 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           context.signal
         );
         return { exitCode: 1 };
+      } finally {
+        processingMemory.release();
+        memory.release();
       }
     }
   };

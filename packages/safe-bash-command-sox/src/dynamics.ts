@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { numeric, seconds } from "./parameters.js";
 
@@ -6,7 +7,8 @@ export function compandAudio(
   args: readonly string[],
   check: (frames: number, channels?: number) => void,
   charge: (work: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): PcmAudio {
   if (args.length < 2 || args.length > 5)
     throw new Error("Expected compand times and transfer points");
@@ -27,6 +29,7 @@ export function compandAudio(
   const state = 2 * counts[0]! + counts[1]! + 2 * pointCount + 4 * (2 * pointCount - 1);
   check(2 * length * pcm.channels.length + state, 1);
   charge(state);
+  const releaseState = memory.reserve(state * 8 + args.reduce((sum, arg) => sum + arg.length * 4, 0));
   const times = args[0]!.split(",").map((text) => {
     const value = numeric(text, "attack/decay");
     if (value < 0) throw new Error("Negative attack/decay");
@@ -108,9 +111,9 @@ export function compandAudio(
   charge(length * pcm.channels.length * (segments.length + 1) +
     Math.min(length, delay) * pcm.channels.length);
   signal?.throwIfAborted();
-  const envelopes = new Float64Array(times.length / 2).fill(10 ** (initial / 20));
-  const gains = new Float64Array(envelopes.length);
-  const output = pcm.channels.map(() => new Float64Array(length));
+  const envelopes = memory.allocate((times.length / 2) * 8, () => new Float64Array(times.length / 2)).fill(10 ** (initial / 20));
+  const gains = memory.allocate(envelopes.length * 8, () => new Float64Array(envelopes.length));
+  const output = pcm.channels.map(() => memory.allocate(length * 8, () => new Float64Array(length)));
   for (let i = 0; i < length; i++) {
     if (i % 1024 === 0) signal?.throwIfAborted();
     for (let c = 0; c < envelopes.length; c++) {
@@ -140,6 +143,7 @@ export function compandAudio(
       output[c]![i] = pcm.channels[c]![i]! * gains[envelopes.length === 1 ? 0 : c]!;
     }
   signal?.throwIfAborted();
+  releaseState();
   return { ...pcm, channels: output };
 }
 
@@ -148,7 +152,8 @@ export function silenceAudio(
   args: readonly string[],
   check: (frames: number, channels?: number) => void,
   charge: (work: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): { pcm: PcmAudio; consumed: number } {
   let index = 0;
   const leave = args[index] === "-l";
@@ -190,8 +195,8 @@ export function silenceAudio(
   // Window initialization, output initialization, two RMS passes, and copying.
   charge(windowLength + 4 * samples);
   const blockFrames = Math.max(1, Math.floor(1024 / pcm.channels.length));
-  const window = new Float64Array(windowLength);
-  const output = pcm.channels.map((ch) => new Float64Array(ch.length));
+  const window = memory.allocate(windowLength * 8, () => new Float64Array(windowLength));
+  const output = pcm.channels.map((ch) => memory.allocate(ch.length * 8, () => new Float64Array(ch.length)));
   let sum = 0,
     windowIndex = 0,
     written = 0,

@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { numeric } from "./parameters.js";
 
@@ -6,7 +7,8 @@ export function flangerAudio(
   args: readonly string[],
   check: (frames: number, channels: number) => void,
   charge: (work: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): PcmAudio {
   if (args.length > 8 || pcm.channels.length > 4)
     throw new Error("flanger accepts up to eight parameters and four channels");
@@ -38,7 +40,7 @@ export function flangerAudio(
   check(frames * pcm.channels.length + delayLength, 1);
   charge(pcm.channels.length * (delayLength + frames * (quadratic ? 16 : 12)));
   signal?.throwIfAborted();
-  const history = new Float64Array(delayLength);
+  const history = memory.allocate(delayLength * 8, () => new Float64Array(delayLength));
   const feedback = regen / 100;
   const dry = 1 / (1 + width / 100);
   const wet = (1 - dry) * (1 - Math.abs(feedback));

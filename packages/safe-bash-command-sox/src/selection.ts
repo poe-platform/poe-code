@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { numeric, seconds } from "./parameters.js";
 
@@ -17,7 +18,8 @@ export function padAudio(
   pcm: PcmAudio,
   args: readonly string[],
   check: (frames: number) => void,
-  charge: (work: number) => void
+  charge: (work: number) => void,
+  memory = new AudioMemory()
 ): PcmAudio {
   const length = pcm.channels[0]!.length;
   let previous = -1,
@@ -47,7 +49,7 @@ export function padAudio(
   return {
     ...pcm,
     channels: pcm.channels.map((channel) => {
-      const output = new Float64Array(size);
+      const output = memory.allocate(size * 8, () => new Float64Array(size));
       let source = 0,
         target = 0;
       for (const { start, samples } of pads) {
@@ -63,7 +65,8 @@ export function padAudio(
 
 export function trimAudio(
   pcm: PcmAudio,
-  args: readonly string[]
+  args: readonly string[],
+  memory = new AudioMemory()
 ): { pcm: PcmAudio; consumed: number; unreached: number } {
   if (!args.length) throw new Error("Missing trim position");
   const length = pcm.channels[0]!.length;
@@ -92,7 +95,7 @@ export function trimAudio(
     pcm: {
       ...pcm,
       channels: pcm.channels.map((channel) => {
-        const output = new Float64Array(size);
+        const output = memory.allocate(size * 8, () => new Float64Array(size));
         let offset = 0;
         for (let i = 0; i < positions.length; i += 2) {
           output.set(channel.subarray(positions[i], positions[i + 1]), offset);

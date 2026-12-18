@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { numeric } from "./parameters.js";
@@ -8,7 +9,8 @@ export function spectrogram(
   check: (frames: number, channels: number) => void,
   charge: (work: number) => void,
   maxBytes: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): { name: string; bytes: Uint8Array } {
   let width = 800, height = 513, raw = false, name = "spectrogram.png";
   for (let index = 0; index < args.length; index++) {
@@ -47,7 +49,7 @@ export function spectrogram(
   // Zero-power bins all map to black. Emit one indexed palette entry and
   // stored DEFLATE blocks directly in the PNG; no FFT or raster buffer needed.
   signal?.throwIfAborted();
-  const bytes = new Uint8Array(length);
+  const bytes = memory.allocate(length * 1, () => new Uint8Array(length));
   const view = new DataView(bytes.buffer);
   bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
   let offset = 8;

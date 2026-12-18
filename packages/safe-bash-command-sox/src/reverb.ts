@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { numeric } from "./parameters.js";
 
@@ -7,7 +8,8 @@ export function reverbAudio(
   args: readonly string[],
   check: (frames: number, channels?: number) => void,
   charge: (work: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): PcmAudio {
   const wetOnly = args[0] === "-w" || args[0] === "--wet-only";
   const values = args.slice(wetOnly ? 1 : 0);
@@ -39,12 +41,12 @@ export function reverbAudio(
         )
       )
     );
-  const memory = Array.from({ length: depth ? 2 : 1 }, (_, c) =>
+  const filterSamples = Array.from({ length: depth ? 2 : 1 }, (_, c) =>
     lengths(c).reduce((a, b) => a + b, 0)
   ).reduce((a, b) => a + b, 0);
   // Account for the retained input, output, delay lines and eight comb states
   // per bank together. Predelay reads the retained input without a new buffer.
-  const state = (memory + 8 * (depth ? 2 : 1)) * pcm.channels.length;
+  const state = (filterSamples + 8 * (depth ? 2 : 1)) * pcm.channels.length;
   check(length * (pcm.channels.length + outputs) + state, 1);
   charge(length * (pcm.channels.length * (depth ? 2 : 1) * 12 + outputs) + state);
   signal?.throwIfAborted();
@@ -54,13 +56,13 @@ export function reverbAudio(
   const damp = Math.fround(0.2 + (0.3 * damping) / 100);
   const wetGain = Math.fround(0.015 * 10 ** (gain / 20));
   const output = Array.from({ length: outputs }, (_, c) =>
-    wetOnly ? new Float64Array(length) : pcm.channels[Math.min(c, pcm.channels.length - 1)]!.slice()
+    wetOnly ? memory.allocate(length * 8, () => new Float64Array(length)) : memory.allocate(length * 8, () => pcm.channels[Math.min(c, pcm.channels.length - 1)]!.slice())
   );
   for (let c = 0; c < pcm.channels.length; c++) {
     for (let side = 0; side < (depth ? 2 : 1); side++) {
       const filters = lengths(side).map((size) => {
         signal?.throwIfAborted();
-        return { buffer: new Float32Array(size), index: 0, state: 0 };
+        return { buffer: memory.allocate(size * 4, () => new Float32Array(size)), index: 0, state: 0 };
       });
       const target = output[depth ? side : c]!;
       for (let i = 0; i < length; i++) {
@@ -85,6 +87,7 @@ export function reverbAudio(
         target[i] =
           target[i]! + Math.fround(wet * wetGain) / (depth && pcm.channels.length === 2 ? 2 : 1);
       }
+      memory.free(filters.map(filter => filter.buffer));
     }
   }
   // No drain: preserve the input frame count, as in the SoX handler.

@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import { bessel, kaiserBeta } from "./kaiser.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { frequency, numeric } from "./parameters.js";
@@ -52,7 +53,8 @@ export function rateAudio(
   { rate, quality = "h", phase = 50, bandwidth = 95, aliasing = false }: RateOptions,
   check: (frames: number, channels?: number) => void,
   charge: (work: number) => void,
-  extraRejection = 0
+  extraRejection = 0,
+  memory = new AudioMemory()
 ): PcmAudio {
   if (!Number.isInteger(rate) || rate < 1 || rate > 0xffffffff)
     throw new Error("Invalid sample rate");
@@ -72,7 +74,8 @@ export function rateAudio(
       { rate: pcm.sampleRate * 2, quality, phase, bandwidth, aliasing },
       check,
       charge,
-      20 * Math.log10(2)
+      20 * Math.log10(2),
+      memory
     );
     phase = 50;
     staged = true;
@@ -84,7 +87,7 @@ export function rateAudio(
     return {
       sampleRate: rate,
       channels: pcm.channels.map((channel) =>
-        Float64Array.from({ length }, (_, i) => {
+        memory.allocate(length * 8, () => Float64Array.from({ length }, (_, i) => {
           const position = i * step,
             at = Math.floor(position),
             t = position - at;
@@ -99,7 +102,7 @@ export function rateAudio(
             (c * (t + 1) * t * (t - 2)) / 2 +
             (d * (t + 1) * t * (t - 1)) / 6
           );
-        })
+        }))
       )
     };
   }
@@ -127,7 +130,7 @@ export function rateAudio(
   if (phase !== 50) {
     charge((2 * radius + 1) * 32);
     const normalization = bessel(beta);
-    const filter = Float64Array.from({ length: 2 * radius + 1 }, (_, i) => {
+    const filter = memory.allocate((2 * radius + 1) * 8, () => Float64Array.from({ length: 2 * radius + 1 }, (_, i) => {
       const distance = i - radius,
         angle = Math.PI * distance;
       return (
@@ -136,13 +139,13 @@ export function rateAudio(
           bessel(beta * Math.sqrt(Math.max(0, 1 - (distance / windowRadius) ** 2)))) /
         normalization
       );
-    });
-    const { coefficients, peak } = phaseFilter(filter, phase, check, charge);
+    }));
+    const { coefficients, peak } = phaseFilter(filter, phase, check, charge, memory);
     charge(length * Math.ceil(coefficients.length / phases) * (pcm.channels.length + 4));
     return {
       sampleRate: rate,
       channels: pcm.channels.map((channel) =>
-        Float64Array.from({ length }, (_, i) => {
+        memory.allocate(length * 8, () => Float64Array.from({ length }, (_, i) => {
           const at = i * step + (peak + ((coefficients.length - 1 - peak) % phases)) / phases;
           let sum = 0;
           for (
@@ -165,13 +168,13 @@ export function rateAudio(
                 (d * (t + 1) * t * (t - 1)) / 6);
           }
           return sum;
-        })
+        }))
       )
     };
   }
   charge(length * Math.ceil(2 * radius + 1) * (pcm.channels.length + 32));
   const normalization = bessel(beta);
-  const output = pcm.channels.map(() => new Float64Array(length));
+  const output = pcm.channels.map(() => memory.allocate(length * 8, () => new Float64Array(length)));
   for (let i = 0; i < length; i++) {
     const position = i * step;
     for (

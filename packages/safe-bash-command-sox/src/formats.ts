@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import {
   allMediaAsts,
   MediaBudgetTracker,
@@ -36,7 +37,8 @@ export function readFormat(
   data: Uint8Array,
   options: FormatOptions,
   maxSamples: number,
-  charge: (samples: number) => void
+  charge: (samples: number) => void,
+  memory = new AudioMemory()
 ) {
   if (options.type === "raw" && options.rate === undefined)
     throw new Error("Raw input requires a sample rate (-r)");
@@ -55,6 +57,9 @@ export function readFormat(
     maxBoxDepth: 64
   });
   const parseOptions = { budget, sampleRate: options.rate, channels: options.channels, ignoreLength: options.ignoreLength };
+  // Container records and decoded metadata can have one entry per input byte.
+  // Keep their bounded string/record storage with the input metadata.
+  memory.reserve(data.length * 32);
   const doc = format.parse(data, { ...parseOptions, decodeAudio: false });
   const track = doc.tracks.find((track) => track.type === "audio");
   const description = track?.codecDescriptions[0];
@@ -75,6 +80,12 @@ export function readFormat(
   const frames = Math.round((track.duration * sampleRate) / track.timescale);
   bound(frames);
   charge(frames * channels);
+  // Decode scratch includes the native sample representation and its copied
+  // Float64 channels. Compressed codecs additionally retain block/filter state.
+  const compressed = ["flac", "mp3", "vorbis"].includes(description.codecName);
+  const releaseDecode = memory.reserve(compressed
+    ? budget.limits.maxMemoryBytes!
+    : frames * channels * 32);
   let audio: MediaAudioData | undefined;
   if (description.codecName === "mp3") audio = decodeMp3Track(track);
   else if (description.codecName === "vorbis") {
@@ -118,10 +129,10 @@ export function readFormat(
     throw new Error("Input channel override disagrees with audio header");
   if (options.bits !== undefined && options.bits !== description.bitsPerSample)
     throw new Error("Input precision override disagrees with audio header");
-  return {
+  const result = {
     pcm: {
       sampleRate: options.rate ?? sampleRate,
-      channels: audio.channelData.map((channel) => Float64Array.from(channel))
+      channels: audio.channelData.map((channel) => memory.allocate(channel.length * 8, () => Float64Array.from(channel)))
     },
     tags: Object.fromEntries(
       Object.entries({ ...doc.metadata, ...doc.metadata.custom }).filter(
@@ -131,6 +142,8 @@ export function readFormat(
     bits: encoding && !["mu-law", "a-law"].includes(encoding) ? description.bitsPerSample : 16,
     floating: encoding === "floating-point"
   };
+  releaseDecode();
+  return result;
 }
 
 export function writeFormat(
@@ -138,7 +151,8 @@ export function writeFormat(
   options: FormatOptions,
   tags: MediaDocument["metadata"],
   bits: number,
-  floating: boolean
+  floating: boolean,
+  memory = new AudioMemory()
 ): Uint8Array {
   const type = options.type ?? "wav";
   const id = formatId({
@@ -202,5 +216,15 @@ export function writeFormat(
       }
     ]
   };
-  return format.serialize(doc, { audioCodec: codec, sampleFormat: bits > 16 ? "s32" : "s16" });
+  // The external serializers retain packet arrays and codec scratch. Admit
+  // their existing codec ceiling plus linear PCM/packet storage before entry.
+  const samples = duration * pcm.channels.length;
+  const compressed = ["flac", "mp3", "ogg", "vorbis"].includes(type);
+  const maximum = 65536 + samples * 16;
+  const releaseEncoding = memory.reserve(maximum * 4 + (compressed ? 64 * 65536 * 8 : 0));
+  const bytes = memory.allocate(maximum, () => format.serialize(doc, {
+    audioCodec: codec, sampleFormat: bits > 16 ? "s32" : "s16"
+  }));
+  releaseEncoding();
+  return bytes;
 }

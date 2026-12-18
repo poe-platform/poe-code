@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 
 /* Coefficients and interleaved FIR from SoX 14.4.2 earwax.c.
@@ -17,7 +18,8 @@ export function earwaxAudio(
   pcm: PcmAudio,
   check: (frames: number, channels: number) => void,
   charge: (work: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): PcmAudio {
   if (pcm.sampleRate !== 44100 || pcm.channels.length !== 2)
     throw new Error("earwax works only with stereo audio sampled at 44100Hz");
@@ -26,8 +28,8 @@ export function earwaxAudio(
   check(taps.length, 1);
   charge(taps.length + frames * 2 * taps.length);
   signal?.throwIfAborted();
-  const history = new Float64Array(taps.length);
-  const channels = [new Float64Array(frames), new Float64Array(frames)];
+  const history = memory.allocate(taps.length * 8, () => new Float64Array(taps.length));
+  const channels = [memory.allocate(frames * 8, () => new Float64Array(frames)), memory.allocate(frames * 8, () => new Float64Array(frames))];
   let position = 0;
   for (let sample = 0; sample < frames * 2; sample++) {
     if (sample % 256 === 0) signal?.throwIfAborted();

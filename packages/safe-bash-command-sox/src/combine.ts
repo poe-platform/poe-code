@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import { concat, type PcmAudio } from "@poe-code/audio-ast";
 
 export type CombineMode = "concatenate" | "sequence" | "mix" | "mix-power" | "merge" | "multiply";
@@ -6,7 +7,8 @@ export function combineAudio(
   inputs: PcmAudio[],
   mode: CombineMode,
   check: (frames: number, channels: number) => void,
-  charge: (samples: number) => void
+  charge: (samples: number) => void,
+  memory = new AudioMemory()
 ): PcmAudio[] {
   const first = inputs[0]!;
   if (mode === "sequence" || mode === "concatenate") {
@@ -28,7 +30,7 @@ export function combineAudio(
       const frames = group.reduce((sum, input) => sum + input.channels[0]!.length, 0);
       check(frames, group[0]!.channels.length);
       charge(frames * group[0]!.channels.length);
-      return concat(group);
+      return memory.allocate(frames * group[0]!.channels.length * 8, () => concat(group));
     });
   }
   if (inputs.length < 2) throw new Error("Combining requires at least two input files");
@@ -41,7 +43,7 @@ export function combineAudio(
       : Math.max(...inputs.map((input) => input.channels.length));
   check(frames, channels);
   charge(frames * channels * inputs.length);
-  const result = Array.from({ length: channels }, () => new Float64Array(frames));
+  const result = Array.from({ length: channels }, () => memory.allocate(frames * 8, () => new Float64Array(frames)));
   if (mode === "merge") {
     let channel = 0;
     for (const input of inputs)

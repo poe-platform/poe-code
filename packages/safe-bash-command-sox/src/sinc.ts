@@ -1,3 +1,4 @@
+import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { frequency } from "./parameters.js";
 import { bessel, kaiserBeta } from "./kaiser.js";
@@ -7,7 +8,8 @@ export function sincAudio(
   args: readonly string[],
   check: (frames: number, channels: number) => void,
   charge: (work: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  memory = new AudioMemory()
 ): PcmAudio {
   if (args.length !== 1 || !args[0]!.startsWith("-"))
     throw new Error("sinc supports only -FREQUENCY low-pass with default settings");
@@ -28,7 +30,7 @@ export function sincAudio(
   // convolution and zero-padded drain before allocating any filter/output state.
   charge((count + 1) * 32 + samples * count);
   signal?.throwIfAborted();
-  const taps = new Float64Array(count);
+  const taps = memory.allocate(count * 8, () => new Float64Array(count));
   const radius = (count - 1) / 2;
   const normalization = bessel(beta);
   for (let tap = 0; tap <= radius; tap++) {
@@ -42,7 +44,7 @@ export function sincAudio(
   let work = 0;
   const channels = pcm.channels.map((channel) => {
     signal?.throwIfAborted();
-    const filtered = new Float64Array(frames);
+    const filtered = memory.allocate(frames * 8, () => new Float64Array(frames));
     for (let frame = 0; frame < frames; frame++) {
       let value = 0;
       for (let tap = 0; tap < count; tap++) {

@@ -306,14 +306,14 @@
           "portable": true
         },
         "safe-bash-command-bzip2": {
-          "version": "0.0.30",
+          "version": "0.0.32",
           "dependencies": {
-            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.25",
+            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.65",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.25",
+            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.65",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
           },
           "portable": true
@@ -5246,7 +5246,7 @@
     "safe-bash-command-exiftool": "npm:@poe-platform/safe-bash-command-exiftool@0.0.31",
     "safe-bash-command-iconv": "npm:@poe-platform/safe-bash-command-iconv@0.0.24",
     "safe-bash-command-getopt": "npm:@poe-platform/safe-bash-command-getopt@0.0.18",
-    "safe-bash-command-bzip2": "npm:@poe-platform/safe-bash-command-bzip2@0.0.30",
+    "safe-bash-command-bzip2": "npm:@poe-platform/safe-bash-command-bzip2@0.0.32",
     "safe-bash-command-mmdc": "npm:@poe-platform/safe-bash-command-mmdc@0.0.23",
     "safe-bash-command-sha1sum": "npm:@poe-platform/safe-bash-command-sha1sum@0.0.17",
     "safe-bash-command-sha256sum": "npm:@poe-platform/safe-bash-command-sha256sum@0.0.18",

@@ -31,7 +31,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     if (option === "-j" || option === "-json") { result.json = true; continue; }
     if (option === "-csv") { result.csv = true; continue; }
     if (arg === "-G1") { result.groupFamily = 1; continue; }
-    if (arg === "-X") { result.xml = true; continue; }
+    if (arg === "-X" || option === "-xmlformat") { result.xml = true; continue; }
     if (arg === "-x" || option === "-exclude") {
       const name = value();
       if (!name || name.startsWith("-")) throw new Error("Invalid exclusion for " + arg);
@@ -40,19 +40,19 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
       result.excludedTags.add((known ?? name).toLowerCase());
       continue;
     }
-    if (arg === "-T") { result.tabular = true; result.missing = true; continue; }
-    if (option === "-p") { result.template = value(); continue; }
+    if (arg === "-T" || option === "-table") { result.tabular = true; result.missing = true; continue; }
+    if (arg === "-p" || option === "-printformat") { result.template = value(); continue; }
     if (arg === "-G4") { result.groupFamily = 4; continue; }
     if (option === "-api") { if (value().toLowerCase() !== "structformat=jsonq") throw new Error("API option not yet supported"); result.quoteScalars = true; continue; }
-    if (option === "-a") { result.duplicates = true; continue; }
-    if (option === "-b") { result.binary = true; continue; }
-    if (option === "-f") { result.missing = true; continue; }
-    if (["-s", "-ss", "-sss", "-s1", "-s2", "-s3"].includes(option)) {
-      shortLevel = arg === "-S" || option === "-s2" ? 2 : option === "-s1" ? 1 : option === "-s3" ? 3 : Math.min(3, shortLevel + arg.length - 1);
+    if (option === "-a" || option === "-duplicates") { result.duplicates = true; continue; }
+    if (option === "-b" || option === "-binary") { result.binary = true; continue; }
+    if (option === "-f" || option === "-forceprint") { result.missing = true; continue; }
+    if (["-s", "-ss", "-sss", "-s1", "-s2", "-s3", "-short", "-veryshort"].includes(option)) {
+      shortLevel = arg === "-S" || option === "-s2" || option === "-veryshort" ? 2 : option === "-s1" ? 1 : option === "-s3" ? 3 : Math.min(3, shortLevel + (option === "-short" ? 1 : arg.length - 1));
       result.style = shortLevel >= 3 ? "values" : shortLevel === 2 ? "compact" : "short";
       continue;
     }
-    if (option === "-n") { result.numeric = true; continue; }
+    if (option === "-n" || option === "--printconv") { result.numeric = true; continue; }
     if (option === "-overwrite_original") { result.overwrite = "replace"; continue; }
     if (option === "-overwrite_original_in_place") { result.overwrite = "in-place"; continue; }
     if (option === "-tagsfromfile") {
@@ -61,7 +61,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
       if (result.tagsFromFile === "-" || result.tagsFromFile.includes("%")) throw new Error("tagsFromFile stdin and path templates are not yet supported");
       continue;
     }
-    if (option === "-o") { result.destination = value(); continue; }
+    if (option === "-o" || option === "-out") { result.destination = value(); continue; }
     if (["-if", "-stay_open", "-@", "-common_args"].includes(option) || option.startsWith("-execute")) throw new Error("ExifTool option not yet supported (no code evaluation or ambient polling): " + arg);
     const equals = arg.indexOf("=");
     let name = arg.slice(1, equals < 0 ? undefined : equals);

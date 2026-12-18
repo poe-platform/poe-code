@@ -1822,10 +1822,9 @@ export function tryRestoreVariableSync(state: State, name: string, saved: SavedV
     else state.exported.delete(name);
     if (name === "OPTIND" && saved.getopts) {
       state.getopts = { cursor: cloneGetoptsState(saved.getopts.cursor) };
-      if (!saved.readOnly) state.readonlyVariables?.delete(name);
-      else { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
     }
-    if (!saved.readOnly) state.readonlyVariables?.delete(name);
+    if (saved.readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
+    else state.readonlyVariables?.delete(name);
   } finally {
     saved.heldValue?.release();
     delete saved.heldValue;
@@ -1857,7 +1856,7 @@ export async function restoreVariable(state: State, name: string, saved: SavedVa
     }
     if (saved.exported) state.exported.add(name);
     else state.exported.delete(name);
-    if (!typed.scalarLegacy || name === "OPTIND") {
+    if (saved.readOnly || !typed.scalarLegacy || name === "OPTIND") {
       if (saved.readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); } else state.readonlyVariables?.delete(name);
     }
     if (name === "OPTIND" && saved.getopts) state.getopts = saved.getopts;});
@@ -9886,7 +9885,11 @@ export class Runtime {
         const assignedValue = (): ShellValue => {
           const original = declarationValues[declarationOffset + declarationIndex]!;
           return typeof original === "string" ? assignedText! : shellValueFromBytes(shellValueBytes(original, context[valueScope]).subarray(shellValueByteLength(arg.slice(0, valueOffset!))), context[valueScope]);};
-        if (state.readonlyVariables?.has(name) && (assignedText !== undefined || localDeclaration)) {
+        // A new local may shadow a caller's readonly local, but never a readonly global.
+        const callerLocal = localDeclaration && !locals!.has(name) && state.locals.some(frame => frame.has(name));
+        const shadowReadonly = callerLocal && !inheritLocal;
+        if (state.readonlyVariables?.has(name) && (assignedText !== undefined || localDeclaration)
+          && !shadowReadonly && !(callerLocal && assignedText === undefined)) {
           const provenance = readonlySyntax && (command === "readonly" && indexedReadonly || command === "local" && indexedLocal) ? `${command}: ` : "";
           await this.diagnostic(context, `${provenance}${name}: readonly variable`); status = 1; continue;
         }
@@ -9955,7 +9958,10 @@ export class Runtime {
               compound && namerefDeclaration ? new Set([...enabled].filter(flag => flag !== "n")) : enabled,
               compound && namerefDeclaration ? new Set([...disabled, "n"]) : disabled);
             if (compound) {
-              if (saved) locals!.set(targetName, saved);
+              if (saved) {
+                locals!.set(targetName, saved);
+                if (shadowReadonly) state.readonlyVariables?.delete(targetName);
+              }
               await this.arrayAssignment({ ...compound, name: targetName, append: compound.append && (!saved || inheritLocal) }, state, context, enabled.has("r") ? "readonly" : undefined, saved && !inheritLocal ? "local" : "declaration", indexedLocal ? associativeDeclaration : undefined);
               published = true;
               assignments.delete(targetName);
@@ -9990,11 +9996,12 @@ export class Runtime {
                 try { shadow.insert(index, token); } catch (error) { token.release(); throw error; }
               }
               this.signal.throwIfAborted();
-              if (state.readonlyVariables?.has(targetName)) throw new ArrayFailure("readonly binding");
+              if (state.readonlyVariables?.has(targetName) && !shadowReadonly) throw new ArrayFailure("readonly binding");
               if (!watch.valid()) throw new ArrayFailure("stale binding");
               let released: Promise<void> | undefined;
               stateMonitor(state)!.publish(tickets, targetName, () => {
                 if (saved) locals!.set(targetName, saved);
+                if (shadowReadonly) state.readonlyVariables?.delete(targetName);
                 delete state.variables[targetName];
                 released = store.publish(targetName, shadow!, tickets, prepared);});
               shadow = undefined;
@@ -10043,11 +10050,12 @@ export class Runtime {
               const value = assignedText ?? "";
               await textToken(operation, value, this.signal);
               this.signal.throwIfAborted();
-              if (state.readonlyVariables?.has(name)) throw new ArrayFailure("readonly binding");
+              if (state.readonlyVariables?.has(name) && !shadowReadonly) throw new ArrayFailure("readonly binding");
               if (!typedSavedVariables.get(saved)!.watch.valid()) throw new ArrayFailure("stale binding");
               let released: Promise<void> | undefined;
               stateMonitor(state)!.publish(tickets, name, () => {
                 locals!.set(name, saved);
+                if (shadowReadonly) state.readonlyVariables?.delete(name);
                 released = store.remove(name, tickets);
                 state.variables[name] = value;});
               await released;
@@ -10065,17 +10073,19 @@ export class Runtime {
               const tickets = operation.reserve({ generation: true, version: true, epoch: true, work: 8 });
               if (inheritLocal) shadow = await store.get(name)!.copy(this.signal);
               this.signal.throwIfAborted();
-              if (state.readonlyVariables?.has(name)) throw new ArrayFailure("readonly binding");
+              if (state.readonlyVariables?.has(name) && !shadowReadonly) throw new ArrayFailure("readonly binding");
               if (!typedSavedVariables.get(saved)!.watch.valid()) throw new ArrayFailure("stale binding");
               let released: Promise<void> | undefined;
               stateMonitor(state)!.publish(tickets, name, () => {
                 locals!.set(name, saved);
+                if (shadowReadonly) state.readonlyVariables?.delete(name);
                 released = shadow ? store.publish(name, shadow, tickets) : store.remove(name, tickets);});
               shadow = undefined;
               await released;
             } finally { try { await shadow?.release(); await operation.close(); } finally { holding.release(); } }
           } else if (guestArrays(state)) await this.prepareVariable(state, name, saved);
           locals!.set(name, saved);
+          if (shadowReadonly) state.readonlyVariables?.delete(name);
           if (!inheritLocal) state.variableAttributes?.delete(name);
           else if (state.variableAttributes?.has(name)) state.variableAttributes.set(name, state.variableAttributes.get(name)!.split("n").join(""));
           // Function-call assignments remain visible through nested local declarations.

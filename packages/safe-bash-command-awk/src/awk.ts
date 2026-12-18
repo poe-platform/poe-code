@@ -37,8 +37,8 @@ function tryExecuteAwkFastSync(
   }
   const source = byteString(context.args[1]!);
   if (source.includes("@")) return undefined;
-  const program = new AwkParser(source, builtinArities, undefined, budget).parse();
   const budget = new Budget(context, options);
+  const program = new AwkParser(source, builtinArities, undefined, budget).parse();
   const retention = new AwkRetention(Infinity, context.signal);
   return new AwkRuntime(program, context, budget, retention, [context.args[2]!], EMPTY_ARGS, separator, true, false, undefined).runSyncOrAsync();
 }

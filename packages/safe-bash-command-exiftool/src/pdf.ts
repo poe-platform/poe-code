@@ -1,5 +1,5 @@
-import { appendIncrementalRevision, cosDict, cosString, decodePdfString, dictDelete, dictGet, dictSet, parseCosDocument, PdfError, type PdfCosDict, type PdfCosString } from "@poe-code/pdf-ast";
-import { inspectXmp } from "./xmp.js";
+import { appendIncrementalRevisionChunks, cosName, cosStream, prepareEncryptedCosDocumentSteps, serializeCosDocument, type PdfIndirectObject, cosDict, cosString, decodePdfString, dictDelete, dictGet, dictSet, parseCosDocument, PdfError, type PdfCosDict, type PdfCosString } from "@poe-code/pdf-ast";
+import { editXmp, inspectXmp } from "./xmp.js";
 import { RustInflater } from "safe-bash-byte-codec-engine";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { exiftoolRegistry } from "./registry.js";
@@ -218,7 +218,6 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   catalogVersion: string | undefined;
   pageCount: number | undefined;
   encrypted: boolean;
-  mayHaveXmp: boolean;
   info: Map<string, string>;
   infoDictionary: PdfCosDict | undefined;
   xmp: MetadataTag[];
@@ -260,7 +259,6 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
     if (tokens.length > 3) tokens.shift();
   };
   let encrypted = false;
-  let mayHaveXmp = false;
   const delimiters = "\0\t\n\f\r ()<>[]{}/%";
   let postScriptCreator: string | undefined;
   for (let i = 0; i < text.length;) {
@@ -295,9 +293,6 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
       }
       token("/" + name);
       if (name === "Encrypt") encrypted = true;
-      // Metadata may be compressed, malformed, or hidden inside an object stream.
-      // Writing XMP is unsupported even when its active stream is readable.
-      if (name === "Metadata" || name === "ObjStm") mayHaveXmp = true;
     } else if (delimiters.includes(ch)) {
       if (ch === "[" || ch === "]") token(ch);
       i++;
@@ -439,7 +434,7 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   const xmp = inspectXmp(xmlStreams, resources).filter(tag => !encrypted || tag.name === "CreateDate" || tag.name === "ModifyDate");
 
   const catalogVersion = rootRef === undefined ? undefined : objects.get(rootRef)?.version;
-  return { version, catalogVersion, pageCount, info, infoDictionary, xmp, encrypted, mayHaveXmp, postScriptCreator };
+  return { version, catalogVersion, pageCount, info, infoDictionary, xmp, encrypted, postScriptCreator };
 }
 
 export function inspectPdf(bytes: Uint8Array, resources: Resources): { readonly tags: readonly MetadataTag[] } {
@@ -493,24 +488,25 @@ export function editPdf(
   resources.admit("work", bytes.length * 6 + assignments.length * 128);
   resources.admit("decoded", bytes.length + 512);
 
+  const all = assignments.length === 1 && assignments[0]!.name.toLowerCase() === "all" && assignments[0]!.operation === "set" && assignments[0]!.value === "";
   for (const a of assignments) {
-    if (a.name.toLowerCase() === "all") {
-      throw new Error(
-        "PDF parser/writer not yet supported; metadata deletion retains historical revisions and never guarantees redaction"
-      );
-    }
-    const canonical = exiftoolRegistry.tags.find((t) => t.toLowerCase() === a.name.toLowerCase()) ?? a.name;
-    if (!pdfWriteTags.has(canonical)) {
-      throw new Error("Tag write not yet supported: " + a.name);
-    }
+    const canonical = exiftoolRegistry.tags.find(t => t.toLowerCase() === a.name.toLowerCase()) ?? a.name;
+    if (!all && !pdfWriteTags.has(canonical)) throw new Error("Tag write not yet supported: " + a.name);
   }
-
-  const { info, infoDictionary, encrypted, mayHaveXmp } = parsePdfStructure(bytes, resources);
-  if (encrypted) throw new Error("Encrypted PDF metadata is not supported");
-  if (mayHaveXmp && assignments.some(a => ["title", "author", "producer"].includes(a.name.toLowerCase()))) {
-    throw new Error("PDF Title/Author/Producer edits with XMP or compressed objects are not supported; no metadata was changed");
+  resources.admit("retained", bytes.length * 4);
+  const document = parseCosDocument(bytes, { recovery: "repair", maxDecompressedBytes: resources.limits.maxDecodedBytes - resources.usage.decoded, maxRecursionDepth: 128 });
+  const catalog = document.resolveDict(document.rootRef);
+  if (!catalog) throw new Error("PDF catalog is missing");
+  const infoReference = document.revisions.length ? document.infoRef : document.trailer && dictGet(document.trailer, "Info");
+  const infoDictionary = document.resolveDict(infoReference);
+  document.infoRef = infoReference?.kind === "ref" ? infoReference : undefined;
+  const info = new Map<string, string>();
+  for (const entry of infoDictionary?.entries ?? []) {
+    if (entry.value.kind !== "string") continue;
+    resources.admit("decoded", entry.value.bytes.length * 2);
+    const name = entry.key.decoded;
+    info.set(name === "CreationDate" ? "CreateDate" : name === "ModDate" ? "ModifyDate" : name, decodePdfString(entry.value));
   }
-
   const changes = new Map<string, string>();
   const keywords = assignments.filter(a => a.name.toLowerCase() === "keywords");
   if (keywords.length) {
@@ -544,17 +540,72 @@ export function editPdf(
     }
   }
 
-  if (!changes.size) return bytes;
-
-  const document = parseCosDocument(bytes, { recovery: "repair", maxDecompressedBytes: resources.limits.maxDecodedBytes, maxRecursionDepth: 128 });
-  const value = infoDictionary ?? cosDict({});
-  for (const [key, nextValue] of changes) {
-    const name = key === "CreateDate" ? "CreationDate" : key === "ModifyDate" ? "ModDate" : key;
-    if (nextValue === "") dictDelete(value, name);
-    else dictSet(value, name, encodePdfString(key === "CreateDate" || key === "ModifyDate" ? encodePdfDate(nextValue) : nextValue));
+  const updated: PdfIndirectObject[] = [];
+  const metadataRef = dictGet(catalog, "Metadata");
+  if (all) {
+    if (infoDictionary?.entries.length) {
+      const value = cosDict({});
+      document.infoRef = document.allocateObject(value);
+      updated.push(document.objects.get(document.infoRef.objectNumber)!);
+    }
+    if (metadataRef) {
+      dictDelete(catalog, "Metadata");
+      updated.push(document.objects.get(document.rootRef.objectNumber)!);
+    }
+  } else {
+    const metadata = document.resolve(metadataRef);
+    // Synchronize even when Info already matches: XMP may still contain stale values.
+    const xmpAssignments = assignments.flatMap(assignment => {
+      const canonical = exiftoolRegistry.tags.find(t => t.toLowerCase() === assignment.name.toLowerCase()) ?? assignment.name;
+      const name = canonical === "Author" ? "Creator" : canonical === "Creator" ? "CreatorTool" : canonical;
+      return ["Title", "Author", "Producer"].includes(canonical) ? [{ name, operation: "set" as const, value: changes.get(canonical) ?? info.get(canonical) ?? "" }] : [];
+    });
+    if (metadataRef && xmpAssignments.length) {
+      if (metadata?.kind !== "stream") throw new Error("PDF Metadata reference is not a stream");
+      const xml = document.decodeStream(metadata);
+      resources.admit("decoded", xml.length);
+      resources.admit("retained", xml.length * 2);
+      const edited = editXmp(xml, xmpAssignments, resources);
+      const value = cosStream(edited, { dict: cosDict({ Type: cosName("Metadata"), Subtype: cosName("XML") }), compress: false });
+      const reference = document.allocateObject(value);
+      dictSet(catalog, "Metadata", reference);
+      updated.push(document.objects.get(reference.objectNumber)!, document.objects.get(document.rootRef.objectNumber)!);
+    }
+    if (changes.size) {
+      const value = infoDictionary ?? cosDict({});
+      for (const [key, nextValue] of changes) {
+        const name = key === "CreateDate" ? "CreationDate" : key === "ModifyDate" ? "ModDate" : key;
+        if (nextValue === "") dictDelete(value, name);
+        else dictSet(value, name, encodePdfString(key === "CreateDate" || key === "ModifyDate" ? encodePdfDate(nextValue) : nextValue));
+      }
+      document.infoRef = document.allocateObject(value);
+      updated.push(document.objects.get(document.infoRef.objectNumber)!);
+    }
   }
-  document.infoRef = document.allocateObject(value);
-  return appendIncrementalRevision(bytes, document, [{
-    objectNumber: document.infoRef.objectNumber, generationNumber: 0, value,
-  }]);
+  if (!updated.length) return bytes;
+  if (document.encryption) {
+    // Reuse the authenticated key, permissions and encryption dictionary. A full
+    // serialization is required because the incremental writer emits plaintext.
+    const preparation = prepareEncryptedCosDocumentSteps(document, { encryption: document.encryption });
+    let step = preparation.next();
+    while (!step.done) { resources.admit("work", 64); step = preparation.next(); }
+    const result = serializeCosDocument({ ...step.value, maxOutputBytes: resources.limits.maxOutputBytes - resources.usage.output, maxRecursionDepth: 128 });
+    resources.admit("output", result.length);
+    resources.admit("retained", result.length);
+    return result;
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (const chunk of appendIncrementalRevisionChunks(bytes, document, updated, { signal: resources.signal, maxOutputBytes: resources.limits.maxOutputBytes - resources.usage.output, maxRecursionDepth: 128 })) {
+    resources.admit("output", chunk.length);
+    resources.admit("retained", chunk.length + 64);
+    resources.admit("work", chunk.length);
+    chunks.push(chunk);
+    size += chunk.length;
+  }
+  resources.admit("retained", size);
+  const result = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+  return result;
 }

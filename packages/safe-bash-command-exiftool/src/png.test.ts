@@ -146,14 +146,16 @@ test("PNG tIME normalizes explicit timestamp syntax without ambient timezone or 
   }
 });
 
-test("tIME duplicate deletion preserves other text; temporal shifts are independently refused", () => {
+test("tIME duplicate deletion and date shifts preserve other text", () => {
   const base = fixture("keep");
   const time = pngChunk("tIME", new Uint8Array([7, 232, 2, 29, 12, 34, 56]));
   const input = new Uint8Array(Buffer.concat([base.subarray(0, 33), time, time, base.subarray(33)]));
   assert.deepEqual(inspectPng(input, { signal }).tags.filter(tag => tag.name === "ModifyDate").map(tag => tag.instance), [0, 1]);
   assert.deepEqual(editPng(input, [{ name: "ModifyDate", operation: "set", value: "" }], { signal }), base);
   for (const operation of ["add", "remove"] as const) {
-    assert.throws(() => editPng(input, [{ name: "ModifyDate", operation, value: "2024:02:29 12:34:56" }], { signal }), /Temporal shifts.*not yet supported/);
+    const shifted = editPng(input, [{ name: "ModifyDate", operation, value: "0:0:1" }], { signal });
+    assert.deepEqual(inspectPng(shifted, { signal }).tags.filter(tag => tag.name === "ModifyDate").map(tag => tag.value),
+      Array(2).fill(operation === "add" ? "2024:02:29 12:34:57" : "2024:02:29 12:34:55"));
   }
   assert.deepEqual(editPng(input, [{ name: "all", operation: "set", value: "" }], { signal }), fixture());
 });

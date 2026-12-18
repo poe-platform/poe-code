@@ -359,7 +359,7 @@ test("-o creates exclusively, preserves source, refuses collision without mutati
   assert.deepEqual(await readFuseFile(fs, "/image.png"), original);
 });
 
-test("unsupported eval/config, Office writers, PDF redaction and unknown flags are explicit errors", async () => {
+test("unsupported eval/config, Office writers, malformed PDFs and unknown flags are explicit errors", async () => {
   const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/doc.docx", new Uint8Array([80,75,3,4]));
   const doc = await invoke(["-Title=x", "doc.docx"], fs);
   assert.equal(doc.exitCode, 1); assert.match(doc.stderr, /Writing of DOCX files is not yet supported/);
@@ -368,7 +368,7 @@ test("unsupported eval/config, Office writers, PDF redaction and unknown flags a
   }
   await writeFuseFile(fs, "/doc.pdf", new TextEncoder().encode("%PDF-1.7"));
   const pdf = await invoke(["-all=", "doc.pdf"], fs);
-  assert.equal(pdf.exitCode, 1); assert.match(pdf.stderr, /historical revisions.*redaction/);
+  assert.equal(pdf.exitCode, 1); assert.match(pdf.stderr, /catalog|root/i);
 });
 
 test("non-matching scalar removal does not create a backup or replace identity", async (t) => {
@@ -1199,5 +1199,26 @@ test("JPEG -all= CLI preserves Adobe APP14 without leaving backups", async () =>
     let written: Uint8Array | undefined;
     assert.equal(evalSyncExiftool(undefined, args, () => input, (_path, bytes) => { written = bytes; return true; }), "    1 image files updated\n");
     assert.deepEqual(written, expected);
+  }
+});
+
+test("JPEG exposure writes and PNG shifts publish through CLI and typed SDK with original backups", async () => {
+  const { createExiftoolArguments } = await import("./sdk.js");
+  for (const typed of [false, true]) {
+    for (const format of ["jpg", "png"]) {
+      const fs = createMemoryFuseFileSystem();
+      const bytes = format === "jpg" ? new Uint8Array([255,216,...jpegFrameScan]) : fixture("10", "20");
+      await writeFuseFile(fs, "/image." + format, bytes);
+      const assignments = format === "jpg" ? [{ name: "ExposureTime", operation: "set" as const, value: "1/125" }, { name: "ISO", operation: "set" as const, value: "100" }]
+        : [{ name: "Title", operation: "add" as const, value: "2" }];
+      const generated = createExiftoolArguments({ files: ["image." + format], assignments }, { signal: new AbortController().signal });
+      const args = typed ? generated.args : [...assignments.map(a => `-${a.name}${a.operation === "add" ? "+" : ""}=${a.value}`), "image." + format];
+      const result = await invoke(args, fs);
+      assert.deepEqual(result, { exitCode: 0, stdout: "    1 image files updated\n", stderr: "" });
+      assert.deepEqual(await readFuseFile(fs, "/image." + format + "_original"), bytes);
+      const read = await invoke(["-s3", ...(format === "jpg" ? ["-ExposureTime", "-ISO"] : ["-a", "-Title"]), "image." + format], fs);
+      assert.equal(read.exitCode, 0, read.stderr);
+      assert.equal(read.stdout, format === "jpg" ? "1/125\n100\n" : "12\n22\n");
+    }
   }
 });

@@ -1,8 +1,9 @@
-import { readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import type { CommandArguments } from "safe-bash-contracts/command";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
+import { decodePdfString, dictGet, parseCosDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createExiftoolCommand, createExiftoolArguments, evalSyncExiftool } from "./index.js";
 
@@ -612,21 +613,22 @@ test("PDF JSON retains text tag types", async () => {
   assert.equal(tags.PageCount, 2);
 });
 
-test("encrypted PDF Info is refused instead of returned as ciphertext", async () => {
+test("encrypted PDF reads hide ciphertext and authenticated writes preserve encryption", async () => {
   const bytes = new Uint8Array(await readFile(new URL("../../pdf-ast/src/fixtures/pdfjs-issue17069.pdf", import.meta.url)));
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/encrypted.pdf", bytes);
-  for (const args of [
-    ["-j", "-s", "-n", "-Author", "-Creator", "-Producer", "-CreateDate", "-ModifyDate"],
-    ["-overwrite_original", "-Author=Changed"],
-  ]) {
-    const result = await invoke([...args, "encrypted.pdf"], fs);
-    assert.equal(result.exitCode, args[0] === "-j" ? 0 : 1, result.stderr);
-    if (args[0] !== "-j") assert.ok(result.stderr.includes("Encrypted PDF metadata is not supported"), result.stderr);
-    assert.ok(!result.stdout.includes('"Author"'), result.stdout);
-    assert.deepEqual(await readFuseFile(fs, "/encrypted.pdf"), bytes);
-    await assert.rejects(statFusePath(fs, "/encrypted.pdf_original"), { code: "ENOENT" });
-  }
+  const read = await invoke(["-j", "-Author", "encrypted.pdf"], fs);
+  assert.equal(read.exitCode, 0, read.stderr);
+  assert.ok(!read.stdout.includes('"Author"'));
+  const result = await invoke(["-Author=Changed", "encrypted.pdf"], fs);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "    1 image files updated\n");
+  assert.deepEqual(await readFuseFile(fs, "/encrypted.pdf_original"), bytes);
+  const document = parseCosDocument(await readFuseFile(fs, "/encrypted.pdf"));
+  assert.ok(document.encryption);
+  assert.equal(document.encryption.revision, 4);
+  const author = dictGet(document.resolveDict(document.infoRef)!, "Author")!;
+  assert.equal(author.kind === "string" ? decodePdfString(author) : undefined, "Changed");
 });
 
 test("PDF encryption names are decoded and ordinary metadata text remains readable", async () => {

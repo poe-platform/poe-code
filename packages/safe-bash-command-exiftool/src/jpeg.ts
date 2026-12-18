@@ -1,4 +1,5 @@
 import { rewriteExif as editExif, tiffWriteTags } from "./tiff.js";
+import { editScalar } from "./shifts.js";
 import { readJpegApp } from "./jpeg-app.js";
 import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import type { MetadataTag, TagAssignment } from "./png.js";
@@ -112,29 +113,46 @@ export function editJpeg(input: Uint8Array, assignments: readonly TagAssignment[
   const parts = segments(input, resources);
   const all = assignments.length === 1 && assignments[0]!.name.toLowerCase() === "all" && assignments[0]!.operation === "set" && assignments[0]!.value === "";
   const exif = parts.filter(isExif);
-  const rewriteExif = assignments.some(assignment => assignment.name.toLowerCase() !== "comment");
-  if (!all && rewriteExif && exif.length > 1) throw new Error("Multiple EXIF directories not yet supported for writes");
+  const writesExif = assignments.some(assignment => assignment.name.toLowerCase() !== "comment");
+  if (!all && writesExif && exif.length > 1) throw new Error("Multiple EXIF directories not yet supported for writes");
+  let rewriteExif = false;
   let replacement = new Uint8Array(0);
   let comment: Uint8Array | undefined;
   if (!all) {
     const changes = new Map<number, string>();
+    const current = new Map<number, string>();
+    if (assignments.some(a => a.operation !== "set")) {
+      if (exif[0]) inspectExif(exif[0].payload.subarray(6), resources, (name, value) => { if (jpegWriteTags[name] !== undefined) current.set(jpegWriteTags[name]!, value); });
+      for (const part of parts) if (part.marker === 254) {
+        resources.admit("decoded", part.payload.length * 2);
+        resources.admit("retained", part.payload.length * 2);
+        resources.admit("work", part.payload.length);
+        current.set(-1, new TextDecoder().decode(part.payload));
+      }
+    }
     for (const assignment of assignments) {
       const name = Object.keys(jpegWriteTags).find(name => name.toLowerCase() === assignment.name.toLowerCase());
-      if (!name || assignment.operation !== "set") throw new Error("Tag write not yet supported: " + assignment.name);
+      if (!name) throw new Error("Tag write not yet supported: " + assignment.name);
       if (assignment.value.includes("\0")) throw new Error("EXIF text cannot contain NUL");
       resources.admit("decoded", assignment.value.length * 2);
       resources.admit("retained", assignment.value.length * 8 + 256);
+      const tag = jpegWriteTags[name]!;
+      const before = current.get(tag);
+      const value = editScalar(before, { ...assignment, name });
+      if (assignment.operation !== "set" && before === value) continue;
+      if (value === undefined) current.delete(tag); else current.set(tag, value);
       if (name === "Comment") {
-        const data = new TextEncoder().encode(assignment.value);
+        const data = new TextEncoder().encode(value ?? "");
         if (data.length > 65533) throw new Error("Comment segment too large");
         comment = data.length ? new Uint8Array(data.length + 4) : new Uint8Array(0);
         if (data.length) {
           comment.set([255,254,(data.length + 2) >>> 8,(data.length + 2) & 255]);
           comment.set(data, 4);
         }
-      } else changes.set(jpegWriteTags[name]!, assignment.value);
+      } else changes.set(tag, value ?? "");
     }
     if (changes.size) {
+      rewriteExif = true;
       const bytes = editExif(exif[0]?.payload.subarray(6) ?? new Uint8Array([73,73,42,0,8,0,0,0,0,0,0,0,0,0]), changes, resources, true);
       const length = bytes.length;
       replacement = new Uint8Array(length + 10);

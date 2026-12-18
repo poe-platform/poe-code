@@ -1,29 +1,24 @@
-import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createExiftoolArguments, createExiftoolCommand, evalSyncExiftool } from "./index.js";
 import { editPdf } from "./pdf.js";
+import { dictGet, parseCosDocument } from "@poe-code/pdf-ast";
+import { inspectXmpFile } from "./xmp.js";
 import { Resources } from "./resources.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-test("PDF XMP write admission handles escaped names, unreadable metadata and object streams", () => {
-  for (const structure of [
-    "1 0 obj << /Type /Catalog /Met#61data 9 0 R >> endobj",
-    "9 0 obj << /Type /Metadata /Subtype /XML >> stream\nmalformed XML\nendstream\nendobj",
-    "9 0 obj << /Type /Metadata /Filter /FlateDecode >> stream\nundecodable\nendstream\nendobj",
-    "9 0 obj << /Type /Obj#53tm /Filter /FlateDecode >> stream\nundecodable\nendstream\nendobj",
+test("PDF refuses an invalid active XMP stream before publication", () => {
+  for (const metadata of [
+    "9 0 obj << /Type /Metadata /Subtype /XML /Length 13 >> stream\nmalformed XML\nendstream\nendobj",
+    "9 0 obj << /Type /Metadata /Filter /FlateDecode /Length 11 >> stream\nundecodable\nendstream\nendobj",
   ]) {
-    for (const operation of ["set", "add", "remove"] as const) {
-      for (const name of ["title", "AUTHOR", "pRoDuCeR"]) {
-        const input = encoder.encode(`%PDF-1.7\n${structure}\ntrailer << /Root 1 0 R >>\n%%EOF`);
-        assert.throws(() => editPdf(input, [{ name, operation, value: "" }], new Resources({ signal: new AbortController().signal })),
-          { message: "PDF Title/Author/Producer edits with XMP or compressed objects are not supported; no metadata was changed" });
-      }
-    }
+    const input = encoder.encode(`%PDF-1.7\n1 0 obj << /Type /Catalog /Met#61data 9 0 R >> endobj\n${metadata}\ntrailer << /Root 1 0 R >>\n%%EOF`);
+    assert.throws(() => editPdf(input, [{ name: "Title", operation: "set", value: "Changed" }], new Resources({ signal: new AbortController().signal })));
   }
 });
 
@@ -45,7 +40,7 @@ trailer << /Root 1 0 R >>
 
 for (const name of ["Title", "Author", "Producer"]) {
   for (const value of ["New & Unicode — value", "", `Old ${name.toLowerCase()}`]) {
-    test(`PDF XMP ${name}=${value} refuses all write routes without publishing`, async () => {
+    test(`PDF XMP ${name}=${value} synchronizes all write routes and preserves originals`, async () => {
       const original = new Uint8Array(await readFile(new URL(name === "Producer" ? "fixtures/verapdf-rdf-attributes.pdf" : "fixtures/verapdf-title-author-xmp.pdf", import.meta.url)));
       for (const destination of [undefined, "edited.pdf"]) {
         const typed = createExiftoolArguments({ files: ["input.pdf"], assignments: [{ name, operation: "set", value }],
@@ -55,21 +50,31 @@ for (const name of ["Title", "Author", "Producer"]) {
           await writeFuseFile(fs, "/input.pdf", original);
           const args = [`-${name}=${value}`, ...(destination ? ["-o", destination] : []), "input.pdf"];
           if (route === "sync") {
-            let writes = 0;
-            assert.equal(evalSyncExiftool(undefined, args, path => path.endsWith("input.pdf") ? original : undefined,
-              () => { writes++; return true; }), undefined);
-            assert.equal(writes, 0);
+            let edited: Uint8Array | undefined;
+            assert.ok(evalSyncExiftool(undefined, args, path => path.endsWith("input.pdf") ? original : undefined,
+              (path, bytes) => { if (!path.endsWith("_original")) edited = bytes; return true; }));
+            assert.ok(edited);
+            await writeFuseFile(fs, destination ? "/edited.pdf" : "/input.pdf", edited);
           } else {
             let stderr = "";
             const result = await createExiftoolCommand().execute({ command: "exiftool", args: route === "typed" ? typed.args : args,
               ...(route === "typed" ? { argumentValues: typed } : {}), fs: fs, cwd: "/", env: {}, signal: new AbortController().signal,
               stdin: (async function* () {})(), stdout: { async write() {} },
               stderr: { async write(bytes) { stderr += decoder.decode(bytes); } } });
-            assert.equal(result.exitCode, 1, stderr);
-            assert.ok(stderr.includes("PDF Title/Author/Producer edits with XMP or compressed objects are not supported"), stderr);
+            assert.equal(result.exitCode, 0, stderr);
+            assert.equal(stderr, "");
+            assert.deepEqual(await readFuseFile(fs, destination ? "/input.pdf" : "/input.pdf_original"), original);
           }
-          assert.deepEqual(await readFuseFile(fs, "/input.pdf"), original);
-          assert.deepEqual((await readFuseDirectory(fs, "/")).map(({name, type}) => ({name: new TextDecoder().decode(name), type})), [{ name: "input.pdf", type: "file" }]);
+          const edited = await readFuseFile(fs, destination ? "/edited.pdf" : "/input.pdf");
+          assert.deepEqual(edited.subarray(0, original.length), original);
+          const doc = parseCosDocument(edited);
+          const metadata = doc.resolve(dictGet(doc.resolveDict(doc.rootRef)!, "Metadata"))!;
+          assert.equal(metadata.kind, "stream");
+          if (metadata.kind !== "stream") continue;
+          const tags = inspectXmpFile(doc.decodeStream(metadata), { signal: new AbortController().signal }).tags;
+          assert.equal(tags.find(tag => tag.name === (name === "Author" ? "Creator" : name))?.value, value || undefined);
+          const read = JSON.parse(evalSyncExiftool(undefined, ["-j", "-" + name, "input.pdf"], () => edited)!)[0];
+          assert.equal(read[name], value || undefined);
         }
       }
     });
@@ -103,5 +108,35 @@ test("PDF Title/Author/Producer writes without XMP still roundtrip through every
       assert.equal(metadata.Author, value || undefined);
       assert.equal(metadata.Producer, value || undefined);
     }
+  }
+});
+
+test("PDF -all= removes active Info and XMP through command, typed and sync writers", async () => {
+  const original = new Uint8Array(await readFile(new URL("fixtures/verapdf-title-author-xmp.pdf", import.meta.url)));
+  for (const route of ["command", "typed", "sync"]) {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.pdf", original);
+    const typed = createExiftoolArguments({ files: ["input.pdf"], assignments: [{ name: "all", operation: "set", value: "" }] }, { signal: new AbortController().signal });
+    if (route === "sync") {
+      let edited: Uint8Array | undefined;
+      assert.ok(evalSyncExiftool(undefined, ["-all=", "input.pdf"], path => path.endsWith("input.pdf") ? original : undefined,
+        (path, bytes) => { if (!path.endsWith("_original")) edited = bytes; return true; }));
+      assert.ok(edited);
+      await writeFuseFile(fs, "/input.pdf", edited);
+    } else {
+      let stdout = "", stderr = "";
+      const result = await createExiftoolCommand().execute({ command: "exiftool", args: route === "typed" ? typed.args : ["-all=", "input.pdf"],
+        ...(route === "typed" ? { argumentValues: typed } : {}), fs, cwd: "/", env: {}, signal: new AbortController().signal,
+        stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += decoder.decode(bytes); } }, stderr: { async write(bytes) { stderr += decoder.decode(bytes); } } });
+      assert.equal(result.exitCode, 0, stderr);
+      assert.equal(stdout, "    1 image files updated\n");
+      assert.equal(stderr, "");
+      assert.deepEqual(await readFuseFile(fs, "/input.pdf_original"), original);
+    }
+    const output = await readFuseFile(fs, "/input.pdf");
+    const document = parseCosDocument(output);
+    assert.equal(document.resolveDict(document.infoRef)?.entries.length ?? 0, 0);
+    assert.equal(dictGet(document.resolveDict(document.rootRef)!, "Metadata"), undefined);
+    assert.deepEqual(output.subarray(0, original.length), original);
   }
 });

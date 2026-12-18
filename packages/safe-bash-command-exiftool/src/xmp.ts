@@ -165,7 +165,7 @@ export function editXmp(input: Uint8Array, assignments: readonly TagAssignment[]
     if (item.kind !== "element") {
       if (item.kind === "comment") append("<!--" + item.text + "-->");
       else if (item.kind === "processing-instruction") append("<?" + item.target + " " + item.text + "?>");
-      else append(escape(item.text));
+      else append(root.prolog?.includes(item) || root.epilog?.includes(item) ? item.text : escape(item.text));
       continue;
     }
     resources.admit("work", descriptions.length);

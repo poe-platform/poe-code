@@ -5,7 +5,7 @@ import { inspectIcc } from "./icc.js";
 import { crc32 as checksum } from "safe-bash-checksum-engine/crc32";
 import { Resources, type EngineOptions } from "./resources.js";
 import { exiftoolRegistry } from "./registry.js";
-import { isNumericShift } from "./shifts.js";
+import { editScalar, isNumericShift } from "./shifts.js";
 
 export interface MetadataTag {
   readonly binary?: boolean;
@@ -276,15 +276,27 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
     if (all) continue;
     const name = exiftoolRegistry.tags.find(name => name.toLowerCase() === assignment.name.toLowerCase());
     if (!name || !exiftoolRegistry.writeChunks[name]) throw new Error("Tag write not yet supported: " + assignment.name);
-    if (name === "ModifyDate" && assignment.operation !== "set") throw new Error("Temporal shifts are not yet supported for ModifyDate");
-    if (assignment.operation === "add") {
+    if (name !== "ModifyDate" && assignment.operation === "add") {
       const group = exiftoolRegistry.scalarShiftErrorGroups[name];
       if (group && !isNumericShift(assignment.value)) throw new Error("Shift value for " + group + ":" + name + " is not a number");
-      throw new Error("Scalar numeric shifts are not yet supported for " + name);
     }
-    if (assignment.operation !== "set" && assignment.operation !== "remove") throw new Error("Invalid tag operation");
+    if (assignment.operation !== "set" && assignment.operation !== "remove" && assignment.operation !== "add") throw new Error("Invalid tag operation");
     const prior = assignment.operation === "set" ? [] : operations.get(name) ?? [];
     prior.push(assignment); operations.set(name, prior);
+  }
+  const replacements = new Map<string, string[]>();
+  const removed = new Set<Chunk>();
+  for (const [name, ops] of operations) {
+    const existing = chunks.filter(chunk => chunk.tag?.name === name && exiftoolRegistry.writeChunks[name]?.includes(chunk.type));
+    const values: string[] = [];
+    for (const chunk of existing.length ? existing : [undefined]) {
+      let value = chunk?.tag?.value;
+      for (const op of ops) value = editScalar(value, { ...op, name });
+      if (!ops.some(op => op.operation === "set") && value === chunk?.tag?.value) continue;
+      if (chunk) removed.add(chunk);
+      if (value !== undefined) values.push(value);
+    }
+    replacements.set(name, values);
   }
   const output: Uint8Array[] = [signature];
   let outputSize = 8;
@@ -293,15 +305,12 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
   let inserted = false;
   for (const chunk of chunks) {
     if (all && metadataChunks.includes(chunk.type)) continue;
-    const ops = chunk.tag && exiftoolRegistry.writeChunks[chunk.tag.name]?.includes(chunk.type) ? operations.get(chunk.tag.name) : undefined;
-    if (ops?.some(op => op.operation === "set" || op.value === chunk.tag!.value)) continue;
+    if (removed.has(chunk)) continue;
     if (chunk.type === "IDAT" && !inserted) {
       inserted = true;
-      for (const [name, ops] of operations) {
-        const set = ops.find(op => op.operation === "set");
-        if (!set?.value || ops.some(op => op.operation === "remove" && op.value === set.value)) continue;
+      for (const [name, values] of replacements) for (const value of values) {
         if (name === "ModifyDate") {
-          const data = encodePngTime(set.value, resources);
+          const data = encodePngTime(value, resources);
           resources.admit("work", 128);
           resources.admit("retained", 19);
           resources.admit("output", 19);
@@ -311,14 +320,14 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
         }
         // Default native UTF-8 policy uses iTXt for every non-ASCII value,
         // including characters that could also be represented in Latin-1.
-        resources.admit("work", set.value.length * 2);
+        resources.admit("work", value.length * 2);
         let valueBytes = 0;
         let international = false;
-        for (let index = 0; index < set.value.length; index++) {
-          const code = set.value.charCodeAt(index);
+        for (let index = 0; index < value.length; index++) {
+          const code = value.charCodeAt(index);
           international ||= code > 127;
           if (code >= 0xd800 && code <= 0xdbff) {
-            const next = set.value.charCodeAt(++index);
+            const next = value.charCodeAt(++index);
             if (!(next >= 0xdc00 && next <= 0xdfff)) throw new Error("Unpaired surrogate in PNG text write");
             valueBytes += 4;
           } else {
@@ -334,18 +343,10 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
         resources.admit("output", size);
         const data = new Uint8Array(dataSize);
         for (let index = 0; index < prefix.length; index++) data[index] = prefix.charCodeAt(index);
-        data.set(new TextEncoder().encode(set.value), prefix.length);
+        data.set(new TextEncoder().encode(value), prefix.length);
         outputSize += size;
         output.push(pngChunk(international ? "iTXt" : "tEXt", data, size));
-        // Native PNG scalar writes replace each existing text instance rather
-        // than collapsing duplicates. A missing tag creates one new instance.
-        let instances = 0;
-        for (const existing of chunks) {
-          resources.signal.throwIfAborted();
-          resources.admit("work", 1);
-          if (existing.tag?.name === name && exiftoolRegistry.writeChunks[name]?.includes(existing.type)) instances++;
-        }
-        for (let instance = 1; instance < instances; instance++) append(output[output.length - 1]!);
+
       }
     }
     append(chunk.bytes);

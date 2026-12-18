@@ -1,8 +1,9 @@
+import { editScalar } from "./shifts.js";
 import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { Resources, type EngineOptions } from "./resources.js";
 
-export const tiffWriteTags: Readonly<Record<string, number>> = Object.freeze({ Author: 0x013b, DateTime: 0x0132, XResolution: 0x011a, YResolution: 0x011b, ResolutionUnit: 0x0128, ImageDescription: 0x010e, Description: 0x010e, Make: 0x010f, Model: 0x0110, Orientation: 0x0112, Software: 0x0131, ModifyDate: 0x0132, UserComment: 0x9286, DateTimeOriginal: 0x9003, CreateDate: 0x9004, Artist: 0x013b, Copyright: 0x8298 });
+export const tiffWriteTags: Readonly<Record<string, number>> = Object.freeze({ ExposureTime: 0x829a, FNumber: 0x829d, ISO: 0x8827, FocalLength: 0x920a, LensModel: 0xa434, Author: 0x013b, DateTime: 0x0132, XResolution: 0x011a, YResolution: 0x011b, ResolutionUnit: 0x0128, ImageDescription: 0x010e, Description: 0x010e, Make: 0x010f, Model: 0x0110, Orientation: 0x0112, Software: 0x0131, ModifyDate: 0x0132, UserComment: 0x9286, DateTimeOriginal: 0x9003, CreateDate: 0x9004, Artist: 0x013b, Copyright: 0x8298 });
 const jpegReadIfd0Tags: Readonly<Record<number, string>> = Object.freeze({
   0x010e: "ImageDescription",
   0x010f: "Make",
@@ -55,7 +56,13 @@ for (const [tag, value] of changes) {
       const data = new Uint8Array(2);
       new DataView(data.buffer).setUint16(0, Number(value), base.little);
       encoded = { type: 3, count: 1, bytes: data };
-    } else if (tag === 0x011a || tag === 0x011b) {
+    } else if (tag === 0x8827) {
+      const number = Number(value);
+      if (!Number.isInteger(number) || number < 0 || number > 65535) throw new Error("ISO must be an integer from 0 to 65535");
+      const data = new Uint8Array(2);
+      new DataView(data.buffer).setUint16(0, number, base.little);
+      encoded = { type: 3, count: 1, bytes: data };
+    } else if ([0x011a, 0x011b, 0x829a, 0x829d, 0x920a].includes(tag)) {
       const terms = value.split("/");
       let numerator = Number(terms[0]), denominator = terms.length === 2 ? Number(terms[1]) : 1;
       if (terms.length > 2 || !value.trim() || !Number.isFinite(numerator) || !Number.isFinite(denominator) || numerator <= 0 || denominator <= 0) throw new Error("Resolution must be a positive rational");
@@ -226,13 +233,19 @@ export function editTiff(input: Uint8Array, assignments: readonly TagAssignment[
   resources.admit("work", input.length * 8);
   resources.admit("retained", input.length * 4);
   const changes = new Map<number, string>();
+  const current = new Map<number, string>();
+  if (assignments.some(a => a.operation !== "set")) inspectExif(input, resources, (name, value) => { if (tiffWriteTags[name] !== undefined) current.set(tiffWriteTags[name]!, value); });
   for (const assignment of assignments) {
     resources.admit("work", assignment.name.length * 32 + assignment.value.length);
     resources.admit("retained", assignment.value.length * 8 + 256);
     const name = Object.keys(tiffWriteTags).find(name => name.toLowerCase() === assignment.name.toLowerCase());
-    if (!name || assignment.operation !== "set") throw new Error("Tag write not yet supported: " + assignment.name);
+    if (!name) throw new Error("Tag write not yet supported: " + assignment.name);
     if (assignment.value.includes("\0")) throw new Error("EXIF text cannot contain NUL");
-    changes.set(tiffWriteTags[name]!, assignment.value);
+    const tag = tiffWriteTags[name]!;
+    const before = current.get(tag);
+    const after = editScalar(before, { ...assignment, name });
+    if (assignment.operation === "set" || before !== after) changes.set(tag, after ?? "");
+    if (after === undefined) current.delete(tag); else current.set(tag, after);
   }
   if (!changes.size) return input;
   // Append replacement directories, preserving all existing pixel/RAW data and offsets.

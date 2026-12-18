@@ -4,7 +4,7 @@ import { ArithmeticError, mathValue } from "./math.js";
 import {
   commandRuntimeIdentity,
   readBytes,
-  writeText,
+  writeBytes,
   type ByteSource,
   type CommandContext,
   type CommandDefinition,
@@ -464,7 +464,7 @@ const extensionNames: Readonly<Record<string, string>> = {
 class BcParser {
   private pos = 0;
   private errorLine = 1;
-  private voidFunction = false;
+  private voidFunction: boolean | undefined;
   private invalid = false;
   private diagnostics: Diagnostic[] = [];
   private expressionDepth = 0;
@@ -588,7 +588,7 @@ class BcParser {
     if (!this.invalid && pending.length) yield pending;
   }
 
-  private parseStmt(): Stmt {
+  private parseStmt(inLoop = false): Stmt {
     if (this.peek()?.type === "comment") {
       this.next();
       return { kind: "block", stmts: [] };
@@ -606,7 +606,7 @@ class BcParser {
       while (this.at(this.pos) && !this.matchPunct("}")) {
         while (this.matchPunct(";")) { /* Consume statement separators. */ }
         if (this.matchPunct("}")) break;
-        stmts.push(this.parseStmt());
+        stmts.push(this.parseStmt(inLoop));
         while (this.matchPunct(";")) { /* Consume statement separators. */ }
       }
       return { kind: "block", stmts };
@@ -660,12 +660,12 @@ class BcParser {
       const cond = this.parseExpr(true);
       if (!this.matchPunct(")")) throw new SyntaxError("expected ')' after if condition");
       while (this.matchPunct(";")) { /* Consume statement separators. */ }
-      const thenBranch = this.parseStmt();
+      const thenBranch = this.parseStmt(inLoop);
       while (this.matchPunct(";")) { /* Consume statement separators. */ }
       let elseBranch: Stmt | undefined;
       if (this.matchId("else")) {
         while (this.matchPunct(";")) { /* Consume statement separators. */ }
-        elseBranch = this.parseStmt();
+        elseBranch = this.parseStmt(inLoop);
       }
       return { kind: "if", cond, thenBranch, ...(elseBranch ? { elseBranch } : {}) };
     }
@@ -674,7 +674,7 @@ class BcParser {
       const cond = this.parseExpr(true);
       if (!this.matchPunct(")")) throw new SyntaxError("expected ')' after while condition");
       while (this.matchPunct(";")) { /* Consume statement separators. */ }
-      const body = this.parseStmt();
+      const body = this.parseStmt(true);
       return { kind: "while", cond, body };
     }
     if (this.matchId("for")) {
@@ -687,7 +687,7 @@ class BcParser {
       for (const clause of [init, cond, update]) if (!clause) this.extension("Missing expression in for statement");
       if (!this.matchPunct(")")) throw new SyntaxError("expected ')' after for clauses");
       while (this.matchPunct(";")) { /* Consume statement separators. */ }
-      const body = this.parseStmt();
+      const body = this.parseStmt(true);
       return {
         kind: "for",
         ...(init ? { init } : {}),
@@ -697,6 +697,7 @@ class BcParser {
       };
     }
     if (this.matchId("return")) {
+      if (this.voidFunction === undefined) throw new SyntaxError("return outside a function");
       const next = this.peek();
       if (!next || (next.type === "punct" && ((next.value ?? "") === ";" || (next.value ?? "") === "}"))) {
         return { kind: "return" };
@@ -705,8 +706,14 @@ class BcParser {
       if (next.type !== "punct" || next.value !== "(") this.extension("return expression requires parenthesis");
       return { kind: "return", value: this.parseExpr() };
     }
-    if (this.matchId("break")) return { kind: "break" };
-    if (this.matchId("continue")) return { kind: "continue" };
+    if (this.matchId("break")) {
+      if (!inLoop) throw new SyntaxError("break outside a loop");
+      return { kind: "break" };
+    }
+    if (this.matchId("continue")) {
+      if (!inLoop) throw new SyntaxError("continue outside a loop");
+      return { kind: "continue" };
+    }
     if (this.matchId("quit")) throw new FlowSignal("halt");
     if (this.matchId("halt")) return { kind: "halt" };
     if (this.matchId("print")) {
@@ -973,7 +980,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
     if (information) {
       appendOutput(information === "help" ? help : version);
       context.signal.throwIfAborted();
-      await context.stdout.write(outBuffer.subarray(0, outputBytes));
+      await writeBytes(context.stdout, outBuffer.subarray(0, outputBytes), context.signal);
       context.signal.throwIfAborted();
       return { exitCode: 0 };
     }
@@ -1114,7 +1121,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         }
         if (warning) {
           context.signal.throwIfAborted();
-          await writeText(context.stderr, `bc: Runtime warning (func=${callStack.at(-1)?.name ?? "(main)"}): ${warning}\n`);
+          await writeBytes(context.stderr, encoder.encode(`bc: Runtime warning (func=${callStack.at(-1)?.name ?? "(main)"}): ${warning}\n`), context.signal);
           context.signal.throwIfAborted();
         }
         return val;
@@ -1398,7 +1405,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       }).parseProgram()) {
         if (!Array.isArray(s)) {
           context.signal.throwIfAborted();
-          await writeText(context.stderr, `${sourceName} ${s.line}: ${s.message}\n`);
+          await writeBytes(context.stderr, encoder.encode(`${sourceName} ${s.line}: ${s.message}\n`), context.signal);
           context.signal.throwIfAborted();
           continue;
         }
@@ -1407,7 +1414,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         } catch (error) {
           if (!(error instanceof ArithmeticError)) throw error;
           context.signal.throwIfAborted();
-          await writeText(context.stderr, `bc: Runtime error (func=${error.functionName ?? "(main)"}): ${error.message}\n`);
+          await writeBytes(context.stderr, encoder.encode(`bc: Runtime error (func=${error.functionName ?? "(main)"}): ${error.message}\n`), context.signal);
           context.signal.throwIfAborted();
         }
       }
@@ -1434,7 +1441,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
 
     context.signal.throwIfAborted();
     if (outputBytes) {
-      await context.stdout.write(outBuffer.subarray(0, outputBytes));
+      await writeBytes(context.stdout, outBuffer.subarray(0, outputBytes), context.signal);
       context.signal.throwIfAborted();
     }
     if (executionFailure) throw executionFailure.error;
@@ -1444,7 +1451,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         if (err instanceof Error && (err.name === "AbortError" || err.name === "BudgetExceededError")) throw err;
         const msg = err instanceof Error ? err.message : String(err);
         const code = err instanceof UsageError ? 2 : 1;
-        await writeText(context.stderr, `bc: ${msg}\n`);
+        await writeBytes(context.stderr, encoder.encode(`bc: ${msg}\n`), context.signal);
         context.signal.throwIfAborted();
         return { exitCode: code };
       }

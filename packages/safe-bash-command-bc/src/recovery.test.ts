@@ -169,3 +169,62 @@ test("bc propagates cancellation during a runtime warning", async () => {
     stdout: { async write() { assert.fail("must not write after cancellation"); } },
   }), error => error === reason);
 });
+
+// GNU bc control flow belongs to the lexical loop/function, including dead code.
+for (const statement of ["break", "continue", "return", "return 7", "if(0) break", "while(0) return 7"]) {
+  test(`bc rejects out-of-scope control flow and resumes the next line: ${statement}`, async () => {
+    assert.deepEqual(await evaluate(`${statement}\n2`), {
+      exitCode: 0, stdout: "2\n", stderr: "(standard_in) 1: syntax error\n",
+    });
+  });
+}
+
+for (const statement of ["break", "continue"]) {
+  test(`bc rejects a function's ${statement} without changing its caller loop`, async () => {
+    assert.deepEqual(await evaluate(`define f(){return 3;}\ndefine f(){${statement};}\nfor(i=0;i<2;i++){f();print 9;}\n7`), {
+      exitCode: 0, stdout: "3\n93\n97\n", stderr: "(standard_in) 2: syntax error\n",
+    });
+  });
+  test(`bc does not inherit loop scope through a function definition: ${statement}`, async () => {
+    assert.deepEqual(await evaluate(`while(0){define f(){${statement};}}\n2`), {
+      exitCode: 0, stdout: "2\n", stderr: "(standard_in) 1: syntax error\n",
+    });
+  });
+}
+
+for (const [program, stdout] of [
+  ["for(i=0;i<3;i++){if(i==1) continue; while(1){print i; break;} print 9;}\n7", "09297\n"],
+  ["define f(){auto i; for(i=0;i<3;i++){if(i<2) continue; break;} return i;}\nfor(j=0;j<2;j++){f();print 9;}\n7", "2\n92\n97\n"],
+  ["define f(){while(1){return 7;}}\nf()", "7\n"],
+  ["define f(){return;}\nf()\ndefine void g(){return;}\ng()", "0\n"],
+] as const) {
+  test(`bc retains valid nested loop and function control flow: ${program}`, async () => {
+    assert.deepEqual(await evaluate(program), { exitCode: 0, stdout, stderr: "" });
+  });
+}
+
+for (const [program, line] of [
+  ["while(0){1+*2;}\nbreak\n2", 1],
+  ["for(i=0;i<1;i++){1+*2;}\ncontinue\n2", 1],
+  ["define f(){1+*2;}\nreturn 7\n2", 1],
+  ["define f(){\nwhile(0){break;}\ncontinue;\n}\nreturn 7\n2", 3],
+] as const) {
+  test(`bc restores control-flow scope after syntax recovery: ${program}`, async () => {
+    const nextLine = program.split("\n").length - 1;
+    assert.deepEqual(await evaluate(program), {
+      exitCode: 0, stdout: "2\n",
+      stderr: `(standard_in) ${line}: syntax error\n(standard_in) ${nextLine}: syntax error\n`,
+    });
+  });
+}
+
+for (const [program, options, message] of [
+  ["while(1){continue;}\n2", { maxSteps: 20 }, "bc execution exceeded maximum step limit (20)"],
+  ["define f(){return f();}\nf()\n2", { maxRecursionDepth: 4 }, "bc function recursion depth exceeded (4)"],
+] as const) {
+  test(`bc preserves resource limits for scoped control flow: ${program}`, async () => {
+    assert.deepEqual(await evaluate(program, options), {
+      exitCode: 1, stdout: "", stderr: `bc: ${message}\n`,
+    });
+  });
+}

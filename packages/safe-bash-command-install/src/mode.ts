@@ -10,7 +10,10 @@ export function parseMode(text: string | undefined, rawBytes?: Uint8Array): Inst
     const bits = Number.parseInt(numeric, 8);
     if (bits > 0o7777 || !Number.isSafeInteger(bits)) throw invalid();
     const subtract = text[0] === "-";
-    return { file: subtract ? 0 : bits, directory: subtract ? 0 : bits, directoryMask: text[0] === "+" || subtract ? bits : 0o7777 };
+    // Short octal modes leave unmentioned directory set-ID bits alone.
+    const directoryMask = text[0] === "+" || subtract ? bits
+      : text[0] === "=" || numeric.length >= 5 ? 0o7777 : 0o1777 | bits;
+    return { file: subtract ? 0 : bits, directory: subtract ? 0 : bits, directoryMask };
   }
   let file = 0, directory = 0, directoryMask = 0;
   for (const clause of text.split(",")) {
@@ -39,10 +42,12 @@ export function parseMode(text: string | undefined, rawBytes?: Uint8Array): Inst
         return bits & users;
       };
       const fileBits = bitsFor(file, false), directoryBits = bitsFor(directory, true);
+      // Symbolic assignments clear file set-ID bits, but preserve unmentioned directory bits.
+      const directoryUsers = users & (~0o6000 | directoryBits);
       if (operator === "+") { file |= fileBits; directory |= directoryBits; }
       else if (operator === "-") { file &= ~fileBits; directory &= ~directoryBits; }
-      else { file = file & ~users | fileBits; directory = directory & ~users | directoryBits; }
-      directoryMask |= operator === "=" ? users : directoryBits;
+      else { file = file & ~users | fileBits; directory = directory & ~directoryUsers | directoryBits; }
+      directoryMask |= operator === "=" ? directoryUsers : directoryBits;
     }
   }
   return { file, directory, directoryMask };

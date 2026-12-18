@@ -53,6 +53,6 @@
   },
   "overrides": {
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.289.tgz",
-    "safe-bash-contracts": "$safe-bash-contracts"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58"
   }
 }

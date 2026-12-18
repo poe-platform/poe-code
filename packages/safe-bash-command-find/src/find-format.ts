@@ -1,5 +1,5 @@
 import { findTargetType, writeFindLink } from "./find-format-links.js";
-import { type CommandContext,type FuseStat } from "safe-bash-contracts";
+import { FsError, type CommandContext,type FuseStat } from "safe-bash-contracts";
 import { shellValueByteLength, shellValueBytes,type ShellValue } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
@@ -131,6 +131,12 @@ async function field(entry: FindFormatEntry, part: Directive, budget: FindFormat
     : code === "M" ? symbolicMode(entry.stat!)
     : code === "y" ? ({ file: "f", directory: "d", symlink: "l", character: "c", fifo: "p", socket: "s" })[entry.type ?? entry.stat!.type]
     : entry.display;
+  if (code === "U" || code === "G") {
+    const field = code === "U" ? "uid" : "gid";
+    const id = entry.stat?.[field];
+    if (id === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.display === "string" ? { path: entry.display } : {}), message: `${field} unavailable` });
+    value = String(id);
+  }
   let start = 0, finish = value.length;
   if (code === "f" || code === "h") {
     let end = value.length;
@@ -211,9 +217,9 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
         let precision: number | undefined;
         if (source[index] === 46) { index++; precision = await bound(); }
         const directive = String.fromCharCode(source[index] ?? 0);
-        if (!"pfhsdPHylYmM".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
+        if (!"pfhsdPHylYmMUG".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
         parts.push({ directive, width, precision, left, zero, alternate, sign });
-        if ("smM".includes(directive)) needsStat = true;
+        if ("smMUG".includes(directive)) needsStat = true;
       }
       index++;
     } else {

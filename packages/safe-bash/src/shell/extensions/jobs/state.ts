@@ -59,6 +59,8 @@ export interface JobState {
 
 interface JobRecord {
   readonly handle: JobHandle;
+  readonly order: number;
+  readyIndex: number;
   readonly controller: AbortController;
   readonly cleanups: JobCleanup[];
   readonly cleanupFailures: unknown[];
@@ -85,6 +87,7 @@ class JobRegistry implements JobState {
   #pendingRetirement = false;
   readonly #records = new Map<JobHandle, JobRecord>();
   readonly #jobs = new Map<number, JobRecord>();
+  readonly #ready: JobRecord[] = [];
   readonly #listeners = new Set<() => void>();
   readonly #owner: AbortSignal | undefined;
   readonly #abortOwner: () => void;
@@ -94,6 +97,7 @@ class JobRegistry implements JobState {
   #waiters = 0;
   #terminal: Promise<void> | undefined;
   #latest: JobHandle | undefined;
+  #order = 0;
 
   constructor(readonly limits: JobLimits, options: JobStateOptions) {
     this.#owner = options.signal;
@@ -115,6 +119,7 @@ class JobRegistry implements JobState {
     const completion = new Promise<JobOutcome>(resolve => { complete = resolve; });
     const handle = Object.freeze({ jobId, completion });
     const record: JobRecord = {
+      order: this.#order++, readyIndex: -1,
       handle, complete, controller: new AbortController(), cleanups: [], cleanupFailures: [],
       listed: false, notified: false, saved: false, disowned: false, nohup: false, state: "preparing",
     };
@@ -196,8 +201,50 @@ class JobRegistry implements JobState {
     else outcome = { kind: "status", status: result };
     record.outcome = Object.freeze(outcome);
     record.state = "done";
+    if (!record.saved && !record.notified) {
+      const index = this.#ready.length;
+      this.#ready.push(record);
+      this.#placeReady(record, index);
+    }
     record.complete(record.outcome);
     this.#notify();
+  }
+
+  #before(first: JobRecord, second: JobRecord): boolean {
+    return first.handle.jobId < second.handle.jobId || first.handle.jobId === second.handle.jobId && first.order < second.order;
+  }
+
+  // Keep completed, unnotified jobs in a min-heap. An index on each record
+  // lets ordinary waits and disown remove entries without retaining stale jobs.
+  #placeReady(record: JobRecord, index: number): void {
+    while (index > 0) {
+      const parent = Math.floor((index - 1) / 2);
+      const entry = this.#ready[parent]!;
+      if (!this.#before(record, entry)) break;
+      this.#ready[index] = entry;
+      entry.readyIndex = index;
+      index = parent;
+    }
+    for (;;) {
+      let child = index * 2 + 1;
+      if (child >= this.#ready.length) break;
+      if (child + 1 < this.#ready.length && this.#before(this.#ready[child + 1]!, this.#ready[child]!)) child++;
+      const entry = this.#ready[child]!;
+      if (!this.#before(entry, record)) break;
+      this.#ready[index] = entry;
+      entry.readyIndex = index;
+      index = child;
+    }
+    this.#ready[index] = record;
+    record.readyIndex = index;
+  }
+
+  #removeReady(record: JobRecord): void {
+    const index = record.readyIndex;
+    if (index < 0) return;
+    const last = this.#ready.pop()!;
+    if (index < this.#ready.length) this.#placeReady(last, index);
+    record.readyIndex = -1;
   }
 
   #unlist(record: JobRecord): void {
@@ -207,6 +254,7 @@ class JobRegistry implements JobState {
   }
 
   #forget(record: JobRecord): void {
+    this.#removeReady(record);
     this.#unlist(record);
     this.#records.delete(record.handle);
     this.#notify();
@@ -256,6 +304,7 @@ class JobRegistry implements JobState {
     if (!record || !record.listed) return false;
     record.nohup = true;
     if (!nohupOnly) {
+      this.#removeReady(record);
       this.#unlist(record);
       record.disowned = true;
       record.saved = true;
@@ -352,6 +401,7 @@ class JobRegistry implements JobState {
         if (!record.saved) this.retireNotified();
         record.notified = true;
         if (this.#canRetire(record)) this.#pendingRetirement = true;
+        this.#removeReady(record);
         if ("handle" in target) this.#unlist(record);
         outcome = record.outcome!;
         if (outcome.kind === "failure") failure ??= outcome;
@@ -367,28 +417,36 @@ class JobRegistry implements JobState {
     if (this.#waiters >= this.limits.maxWaiters) throw new Error("job limit exceeded: maxWaiters");
     this.#waiters++;
     const unknown: JobTarget[] = [];
-    const records = new Set<JobRecord>();
-    if (selected === undefined) {
-      for (const record of this.#records.values()) if (!record.saved) records.add(record);
-    }
-    else for (const target of selected) {
+    let records = selected === undefined ? undefined : new Set<JobRecord>();
+    if (selected) for (const target of selected) {
       const record = this.#lookup(target);
       if (!record || record.saved) unknown.push(target);
-      else records.add(record);
+      else records!.add(record);
     }
     try {
       for (;;) {
         signal?.throwIfAborted();
-        const eligible = [...records].filter(record => !record.saved && !record.notified).sort((first, second) => first.handle.jobId - second.handle.jobId);
-        const ready = eligible.find(record => record.state === "done");
+        let ready = records === undefined ? this.#ready[0] : undefined;
+        let eligible = false;
+        if (!ready) {
+          // Capture the pool only when waiting for a future completion. Jobs
+          // admitted after this wait began must not become candidates.
+          records ??= new Set(this.#records.values());
+          for (const record of records) {
+            if (record.saved || record.notified) continue;
+            eligible = true;
+            if (record.state === "done" && (!ready || record.handle.jobId < ready.handle.jobId)) ready = record;
+          }
+        }
         if (ready) {
+          this.#removeReady(ready);
           ready.notified = true;
           ready.saved = ready.outcome!.kind === "status";
           this.#unlist(ready);
           this.#notify();
           return Object.freeze({ outcome: ready.outcome!, handle: ready.handle, unknown: Object.freeze(unknown) });
         }
-        if (!eligible.length) return Object.freeze({ outcome: Object.freeze({ kind: "status", status: 127 }), unknown: Object.freeze(unknown) });
+        if (!eligible) return Object.freeze({ outcome: Object.freeze({ kind: "status", status: 127 }), unknown: Object.freeze(unknown) });
         await this.#changed(signal);
       }
     } finally { this.#waiters--; }

@@ -3,14 +3,14 @@ import type { ColumnBudget } from "./internal.js";
 import { usage, type ParsedOptions } from "./options.js";
 import { jsonOutput, tableOutput } from "./table.js";
 
-async function selected(list: string, count: number, names: readonly string[], budget: ColumnBudget, flags?: readonly Set<string>[], named?: readonly boolean[], groups = true): Promise<number[]> {
+async function selected(list: string, count: number, names: readonly string[], budget: ColumnBudget, flags: readonly Set<string>[], named: readonly boolean[], flag?: string): Promise<number[]> {
   if (!list) return [];
+  const groups = flag !== undefined;
   { const w = budget.work(count + names.length); if (w) await w; }
   if (groups && list === "0") return Array.from({ length: count }, (_, index) => index);
   const nameIndices = new Map<string, number>();
   for (let index = 0; index < names.length; index++) if (!nameIndices.has(names[index]!)) nameIndices.set(names[index]!, index);
   let lastVisible = count - 1;
-  while (lastVisible >= 0 && flags?.[lastVisible]?.has("hide")) lastVisible--;
   const result = new Set<number>();
   const resolve = (value: string): number => {
     let index: number;
@@ -24,9 +24,17 @@ async function selected(list: string, count: number, names: readonly string[], b
   };
   for (const value of list.split(",")) {
     { const s = budget.step(); if (s) await s; }
+    if (value === "-1") {
+      // Earlier entries in a hide list are already hidden for this selector.
+      // Reuse the cursor so each hidden suffix column is visited at most once.
+      while (lastVisible >= 0 && (flags[lastVisible]!.has("hide") || flag === "hide" && result.has(lastVisible))) {
+        { const s = budget.step(); if (s) await s; }
+        lastVisible--;
+      }
+    }
     if (groups && value === "-") {
       { const w = budget.work(count); if (w) await w; }
-      for (let index = 0; index < count; index++) if (!(named?.[index] ?? index < names.length)) result.add(index);
+      for (let index = 0; index < count; index++) if (!named[index]) result.add(index);
     } else {
       const dash = value.indexOf("-", 1);
       if (groups && dash >= 0 && [value.slice(0, dash), value.slice(dash + 1)].every(part => part && Array.from(part).every(character => character >= "0" && character <= "9"))) {
@@ -148,12 +156,12 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
     for (const flag of options.definitions[index]!.flags) flags[index]!.add(flag === "trunc" ? "truncate" : flag);
   }
   for (const [flag, list] of Object.entries(options.selectors)) {
-    for (const index of await selected(list, count, options.names, budget, flags, named)) flags[index]!.add(flag);
+    for (const index of await selected(list, count, options.names, budget, flags, named, flag)) flags[index]!.add(flag);
   }
   if (!options.selectors.noextreme) {
     for (let index = count - 1; index >= 0; index--) if (!flags[index]!.has("hide")) { flags[index]!.add("noextreme"); break; }
   }
-  const ordered = await selected(options.order, count, options.names, budget, flags, named, false);
+  const ordered = await selected(options.order, count, options.names, budget, flags, named);
   const included = new Set(ordered);
   for (let index = 0; index < count; index++) if (!included.has(index)) ordered.push(index);
   const columns = ordered.filter(index => !flags[index]!.has("hide"));

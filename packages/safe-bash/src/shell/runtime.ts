@@ -3905,7 +3905,11 @@ export class Runtime {
       }
       const prepared = await store.prepareName(name, operation, this.signal);
       const preserve = assignment.kind === "element" || assignment.append;
-      const canReviseInPlace = false;
+      // Integer conversion and subscript side effects are complete. Stage only
+      // the changed cell when observers have left this indexed binding unshared.
+      const canReviseInPlace = assignment.kind === "element" && selectedIndex !== undefined
+        && attributedElement !== undefined && current?.references === 1
+        && !current.associative && !controlNames.has(name);
       const pendingInPlace: Array<{ index: ArrayIndex; token: import("./arrays/bindings.js").OwnedText; slot: Admission }> = [];
       const pendingKeys: Array<{
         identity: string;
@@ -4005,22 +4009,20 @@ export class Runtime {
           && state.variables[name] !== undefined && watch.watch.typedVersion === watch.typedVersion;
         if ((!watch.valid() && !scalarInitialized) || (canReviseInPlace && (store.get(name) !== current || current!.references !== 1))) throw new ArrayFailure("stale binding");
         if (canReviseInPlace) {
-          if (declaration || !(assignment.kind === "compound" && assignment.append && writes === 0 && current!.assigned)) {
-            stateMonitor(state)!.publish(tickets, name, () => {
-              supersede();
-              delete state.variables[name];
-              for (const keyItem of pendingKeys) {
-                current!.commitStagedKey(keyItem);
-              }
-              pendingKeys.length = 0;
-              for (const item of pendingInPlace) {
-                current!.insert(item.index, item.token, item.slot);
-              }
-              pendingInPlace.length = 0;
-              current!.assigned = true;
-              store.revise(name, current!, tickets);
-              if (declaration) { state.readonlyVariables ??= frozenAttributes!; state.readonlyVariables.add(name); }});
-          }
+          stateMonitor(state)!.publish(tickets, name, () => {
+            supersede();
+            delete state.variables[name];
+            for (const keyItem of pendingKeys) {
+              current!.commitStagedKey(keyItem);
+            }
+            pendingKeys.length = 0;
+            for (const item of pendingInPlace) {
+              current!.insert(item.index, item.token, item.slot);
+            }
+            pendingInPlace.length = 0;
+            current!.assigned = true;
+            store.revise(name, current!, tickets);
+            if (declaration) { state.readonlyVariables ??= frozenAttributes!; state.readonlyVariables.add(name); }});
         } else {
           staged!.assigned = true;
           if (declaration || !(assignment.kind === "compound" && assignment.append && writes === 0 && current?.assigned)) {

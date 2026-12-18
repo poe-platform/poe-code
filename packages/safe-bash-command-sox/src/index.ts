@@ -49,6 +49,7 @@ export async function readAudio(
     const chunks: Uint8Array[] = [];
     let length = 0;
     for await (const chunk of readBytes(context.stdin, context.signal)) {
+      if (chunk.length === 0) continue;
       length += chunk.length;
       if (length > maxBytes) throw new Error("Input byte limit exceeded");
       chunks.push(new Uint8Array(chunk));

@@ -185,7 +185,7 @@ test('embedded configuration is read-only', async () => {
       fs, cwd: '/', env: {}, stdin: toByteSource(''), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal: AbortSignal.timeout(5000) });
     assert.equal(result.exitCode, 1);
-    assert.match(Buffer.concat(stderr).toString(), /UnableToOpenBlob/);
+    assert.match(Buffer.concat(stderr).toString(), /unable to open image/);
     await assert.rejects(readFuseFile(fs, '/.media-runtime/policy.xml'));
   } finally { await fs.destroy(); }
 });

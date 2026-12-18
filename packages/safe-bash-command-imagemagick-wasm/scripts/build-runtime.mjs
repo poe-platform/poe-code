@@ -79,7 +79,7 @@ run('make', ['-j4', 'MagickCore/libMagickCore-7.Q16HDRI.la', 'MagickWand/libMagi
 const assets = join(root, 'assets');
 await mkdir(assets);
 await writeFile(join(assets, 'fallback.otf'), defaultCaptionFont);
-for (const name of ['colors.xml', 'thresholds.xml', 'mime.xml']) await copyFile(join(directory, 'config', name), join(assets, name));
+for (const name of ['colors.xml', 'thresholds.xml', 'mime.xml', 'english.xml']) await copyFile(join(directory, 'config', name), join(assets, name));
 await writeFile(join(assets, 'type.xml'), '<typemap><type name="helvetica" fullname="Z003 Medium Italic" family="Z003" style="Italic" weight="500" stretch="Normal" format="otf" glyphs="/.media-runtime/fallback.otf"/></typemap>\n');
 await writeFile(join(assets, 'policy.xml'), '<policymap><policy domain="delegate" rights="none" pattern="*"/>' +
   ['gs', 'ps:alpha', 'ps:mono', 'ps:cmyk', 'svg:decode'].map(name => `<policy domain="delegate" rights="execute" pattern="${name}"/>`).join('') +

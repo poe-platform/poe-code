@@ -166,24 +166,9 @@ let lastHtmlMdInput: string | undefined;
 let lastHtmlMdOutput: string | undefined;
 
 function convertSimpleInlineHtmlSync(html: string): string | undefined {
-  if (html.includes("&") || /<br\b/i.test(html)) return undefined;
-  let out = html;
-  out = out.replace(/<img\s+[^>]*src="(https?:\/\/[a-zA-Z0-9._~:/?#@!$&*+,;=%-]+)"[^>]*alt="([a-zA-Z0-9 ,:;/?"]*)?"[^>]*\/?>/gi, "![$2](<$1>)");
-  out = out.replace(/<img\s+[^>]*alt="([a-zA-Z0-9 ,:;/?"]*)?"[^>]*src="(https?:\/\/[a-zA-Z0-9._~:/?#@!$&*+,;=%-]+)"[^>]*\/?>/gi, "![$1](<$2>)");
-  out = out.replace(/<(strong|b)>([a-zA-Z0-9 ,:;/?"]+)<\/\1>/g, "**$2**");
-  out = out.replace(/<(em|i)>([a-zA-Z0-9 ,:;/?"]+)<\/\1>/g, "*$2*");
-  out = out.replace(/<(del|s)>([a-zA-Z0-9 ,:;/?"]+)<\/\1>/g, "~~$2~~");
-  out = out.replace(/<a\s+href="(https?:\/\/[a-zA-Z0-9._~:/?#@!$&*+,;=%-]+)">([a-zA-Z0-9 ,:;/?"]+)<\/a>/g, "[$2](<$1>)");
-  if (out.includes("<") || out.includes(">")) return undefined;
-  const plainCheck = out
-    .replace(/!\[[^\]]*\]\(<https?:\/\/[^>]+>\)/g, "x")
-    .replace(/\[[^\]]*\]\(<https?:\/\/[^>]+>\)/g, "x")
-    .replace(/\*\*[^*]+\*\*/g, "x")
-    .replace(/\*[^*]+\*/g, "x")
-    .replace(/~~[^~]+~~/g, "x")
-    .replace(/`[^`]+`/g, "x");
-  if (/[\\`*_{}[\]<>!|#+\-&~=.)\x00-\x1f\x7f-\x9f]/u.test(plainCheck)) return undefined;
-  return out.replace(/[ \t\r\n\f]+/g, " ").trim();
+  // Inline markup needs the renderer's shared formatting and boundary rules.
+  if (/[\\`*_{}[\]<>!|#+\-&~=.)\x00-\x1f\x7f-\x9f]/u.test(html)) return undefined;
+  return html.replace(/[ \t\r\n\f]+/g, " ").trim();
 }
 
 // Only complete, short plain blocks qualify. No provisional output escapes on
@@ -307,7 +292,7 @@ function renderSingleHtmlDocumentSync(html: string): string | undefined {
         if (inner) blocks.push(inner);
       }
     } else if (m[3] !== undefined) {
-      if (m[3].includes("&") || m[3].includes("`")) return undefined;
+      if (m[3].includes("<") || m[3].includes("&") || m[3].includes("`")) return undefined;
       const codeDec = m[3].replace(/^\n|\n$/g, "");
       blocks.push("```\n" + codeDec + "\n```");
     } else if (m[4] !== undefined || m[5] !== undefined) {

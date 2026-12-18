@@ -264,7 +264,8 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
         if (opts.json && opts.json !== "stream") await output(opts.json === "pretty" ? "[\n" : "[");
         for await (const path of paths()) {
           let language: Language | undefined = opts.language;
-          if (path && !language) {
+          // File selection uses its own language; --lang only selects matching rules.
+          if (path) {
             try {
               language = languageFor(path);
             } catch {

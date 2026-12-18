@@ -12187,7 +12187,13 @@ export class Runtime {
     const evaluate = async (word: Word): Promise<bigint> => {
       const fields = await this.valueWord(word, state, this.parameterOperandIO(word, state, io), false);
       const source = shellValueText(concatShellValues(fields, io[valueScope]));
-      return this.arithmeticValue(prepareArithmetic(source || "0", this.budget.parsing), state, io);};
+      try {
+        return await this.arithmeticValue(prepareArithmetic(source || "0", this.budget.parsing), state, io);
+      } catch (error) {
+        this.rethrowArithmeticControl(error);
+        throw new ExpansionFailure(message(error, this.budget.onInternalError), io.diagnosticLine ?? part.line);
+      }
+    };
     let offset = await evaluate(part.substring!.offset);
     if (offset < 0n) offset += BigInt(state.positional.length + 1);
     if (offset < 0n || offset > BigInt(state.positional.length)) return [];
@@ -12226,7 +12232,13 @@ export class Runtime {
       const evaluate = async (word: Word): Promise<bigint> => {
         const fields = await this.valueWord(word, state, this.parameterOperandIO(word, state, io), false);
         const source = shellValueText(concatShellValues(fields, io[valueScope]));
-        return this.arithmeticValue(prepareArithmetic(source || "0", this.budget.parsing), state, io);};
+        try {
+          return await this.arithmeticValue(prepareArithmetic(source || "0", this.budget.parsing), state, io);
+        } catch (error) {
+          this.rethrowArithmeticControl(error);
+          throw new ExpansionFailure(message(error, this.budget.onInternalError), io.diagnosticLine);
+        }
+      };
       offset = await evaluate(substring.offset);
       const maximum = binding?.maximum ?? ((this.presenceArrayEntries(state, name)?.length ?? (state.variables[name] === undefined ? 0 : 1)) - 1);
       if (offset < 0n) offset += (BigInt(maximum) + 1n);

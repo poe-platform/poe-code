@@ -194,23 +194,41 @@ function resolveVfsPath(cwd: string, target: string, checkBudget?: CommandContex
 }
 
 function parseBlockSize(spec: string): { size: number; label: string } | undefined {
-  const cleaned = spec.trim().replace(/^'/, "");
-  const m = /^(\d+)?([KMGTPEZYRQ]?)(i?B?)?$/i.exec(cleaned);
-  if (!m || (!m[1] && !m[2])) return undefined;
-  const count = m[1] ? Number(m[1]) : 1;
+  let cleaned = spec.trim();
+  if (cleaned.startsWith("'")) cleaned = cleaned.slice(1);
+  let start = cleaned.startsWith("+") ? 1 : 0;
+  let radix = 10;
+  if (cleaned[start] === "0") {
+    radix = 8;
+    if (cleaned[start + 1]?.toLowerCase() === "x") {
+      radix = 16;
+      start += 2;
+    }
+  }
+  let end = start;
+  while (end < cleaned.length) {
+    const digit = "0123456789abcdef".indexOf(cleaned[end]!.toLowerCase());
+    if (digit < 0 || digit >= radix) break;
+    end++;
+  }
+  const hasCount = end > start;
+  if (!hasCount && start > 0) return undefined;
+  const count = hasCount ? Number.parseInt(cleaned.slice(start, end), radix) : 1;
   if (!Number.isSafeInteger(count) || count < 1) return undefined;
-  const unit = (m[2] ?? "").toUpperCase();
-  const suffix = (m[3] ?? "").toLowerCase();
-  if (suffix === "i" || (!unit && suffix === "ib")) return undefined;
+  const unit = cleaned[end]?.toUpperCase() ?? "";
+  const hasUnit = unit !== "" && "KMGTPEZYRQ".includes(unit);
+  const suffix = cleaned.slice(end + (hasUnit ? 1 : 0)).toLowerCase();
+  if ((!hasCount && !hasUnit) || (suffix !== "" && suffix !== "b" && suffix !== "ib")) return undefined;
+  if (!hasUnit && suffix === "ib") return undefined;
   const base = suffix === "b" ? 1000 : 1024;
   const powers: Record<string, number> = {
     "": 0, K: 1, M: 2, G: 3, T: 4, P: 5, E: 6,
   };
-  const exp = powers[unit];
+  const exp = powers[hasUnit ? unit : ""];
   if (exp === undefined) return undefined;
   const size = count * Math.pow(base, exp);
   if (!Number.isSafeInteger(size) || size < 1) return undefined;
-  const label = unit ? `${count}${unit}${suffix === "b" ? "B" : ""}-blocks` : `${size}-blocks`;
+  const label = hasUnit ? `${count}${unit}${suffix === "b" ? "B" : ""}-blocks` : `${size}-blocks`;
   return { size, label };
 }
 

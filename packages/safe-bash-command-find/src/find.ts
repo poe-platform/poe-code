@@ -4,7 +4,7 @@ import { readFuseDirectory, statFuseChildren, statFusePath, resolveFusePath, rea
 import { decodeFindName, findPath, joinFindPath } from "./find-path.js";
 import { compileFindExpression, type Entry } from "./expression.js";
 import { basename,FsError,type CommandDefinition,type CommandHandler,type FuseStat } from "safe-bash-contracts";
-import { isSyncResolved } from "safe-bash-contracts/runtime-control";
+import { builtInDirectContextExecutors, isSyncResolved } from "safe-bash-contracts/runtime-control";
 import { decodeBytes, writeEncodedBytes } from "safe-bash-io-engine/byte-encoding";
 import { createByteDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
 import { codeOf,define,diagnostic,output } from "safe-bash-io-engine/internal";
@@ -23,7 +23,34 @@ function writeUtf8(buf: Uint8Array, pos: number, s: string): number {
 let sharedFindPrintBufInUse = false;
 export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntries?: number): CommandDefinition[] {
   const readDirectory = createByteDirectoryReader(maxDirectoryEntries);
-  return [define("find", executeFindSlow)];
+  const definition = define("find", executeFindSlow);
+  const command: CommandDefinition = { ...definition, async execute(context) {
+    if (!context.checkBudget && !context.memoryBudget) return definition.execute(context);
+    // Owning budget failures must escape the command's filesystem diagnostics.
+    const termination = new AbortController();
+    let denied: { reason: unknown } | undefined;
+    const stop = (reason: unknown): never => {
+      denied = { reason };
+      termination.abort(reason);
+      throw reason;
+    };
+    try {
+      return await definition.execute({ ...context,
+        signal: AbortSignal.any([context.signal, termination.signal]),
+        checkBudget() {
+          try { context.checkBudget?.(); } catch (reason) { stop(reason); }
+        },
+        ...(context.memoryBudget ? { memoryBudget: { reserve(bytes: number) {
+          try { return context.memoryBudget!.reserve(bytes); } catch (reason) { return stop(reason); }
+        } } } : {}),
+      });
+    } catch (error) {
+      if (denied) throw denied.reason;
+      throw error;
+    }
+  } };
+  builtInDirectContextExecutors.add(command.execute);
+  return [command];
   async function executeFindSlow(context: Parameters<Parameters<typeof define>[1]>[0]) {
     const { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, canScan, evaluate, flushes, status } =
       await compileFindExpression(context, execute, readDirectory);
@@ -54,14 +81,18 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
       else { printBuf.set(escaped, printPos); printPos += escaped.length; }
       printBuf[printPos++] = 10;
     };
-    const visit = async (display: string | Uint8Array, depth: number, ancestors: ReadonlySet<string>, root: string | Uint8Array, relative: string | Uint8Array, knownName?: string | Uint8Array, known?: FuseStat, knownType?: FuseStat["type"], parent?: ResolvedFusePath, tree?: FindTree): Promise<void> => {
+    const ancestors = new Set<string>();
+    const visit = async (display: string | Uint8Array, depth: number, root: string | Uint8Array, relative: string | Uint8Array, knownName?: string | Uint8Array, known?: FuseStat, knownType?: FuseStat["type"], parent?: ResolvedFusePath, tree?: FindTree): Promise<void> => {
       if (status.quitRequested) return;
       context.signal.throwIfAborted();
+      context.checkBudget?.();
       const path = findPath(context, display);
       const childPath = parent && knownType !== "file"
         ? new BytePath(typeof knownName === "string" ? encoder.encode(knownName) : knownName!) : undefined;
       try {
         let retained: ResolvedFusePath | undefined;
+        let ancestor: string | undefined;
+        let releaseAncestor: (() => void) | undefined;
         let failed = false;
         try {
           if (!tree && (!needsStat || canScan) && follow === "-P" && depth < maxDepth && (knownType === undefined || knownType === "directory")) {
@@ -114,11 +145,16 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
             let physical: string;
             try {
               const canonical = tree || retained && parent ? path : resolved!.canonicalPath;
-              physical = decodeBytes(typeof canonical === "string" ? encoder.encode(canonical) : canonical.bytes(), "hex");
+              const bytes = typeof canonical === "string" ? encoder.encode(canonical) : canonical.bytes();
+              context.checkBudget?.();
+              // A set slot plus the retained hex key (two UTF-16 characters per byte).
+              releaseAncestor = context.memoryBudget?.reserve(64 + bytes.length * 4);
+              physical = decodeBytes(bytes, "hex");
             }
             finally { if (resolved && !retained) await resolved.forget(); }
             if (ancestors.has(physical)) throw new FsError("ELOOP");
-            let next: Set<string> | undefined;
+            ancestors.add(physical);
+            ancestor = physical;
             const scanned = tree ?? (canScan && retained ? await readFuseTree(context.fs, retained.ino, path, maxDepth - depth, { signal: context.signal, stat: needsStat, ...(maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries }) }) : undefined);
             using listing = scanned || retained && parent ? undefined : await readDirectory(context, path, true);
             const children = scanned?.children ?? (retained && parent
@@ -141,14 +177,13 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
               : [];
             for (const [index, child] of children.entries()) {
               if (status.quitRequested) return;
-              next ??= new Set(ancestors).add(physical);
               const name = names[index]!;
               const childDisplay = joinFindPath(display, name);
               const childRel = relative.length ? joinFindPath(relative, name) : name;
               const childTree = scanned ? child as FindTree : undefined;
               // An executed action can replace or remove any unvisited sibling.
               const current = metadataVersion === status.metadataVersion;
-              await visit(childDisplay, depth + 1, next, root, childRel, name, !current || childTree?.fallback ? undefined : childTree?.attr ?? stats[index], current ? child.type : undefined, retained, childTree?.fallback ? undefined : childTree);
+              await visit(childDisplay, depth + 1, root, childRel, name, !current || childTree?.fallback ? undefined : childTree?.attr ?? stats[index], current ? child.type : undefined, retained, childTree?.fallback ? undefined : childTree);
             }
           }
           if (status.quitRequested) return;
@@ -165,6 +200,8 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
           failed = true;
           throw error;
         } finally {
+          if (ancestor !== undefined) ancestors.delete(ancestor);
+          releaseAncestor?.();
           if (retained) await retained.forget().catch(error => { if (!failed) throw error; });
         }
       } catch (error) {
@@ -176,7 +213,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
       }
     };
     try {
-      for (const root of roots) { if (status.quitRequested) break; await visit(root, 0, new Set(), root, ""); }
+      for (const root of roots) { if (status.quitRequested) break; await visit(root, 0, root, ""); }
       const fp = flushPrintBuffer();
       if (fp) await fp;
       for (const flush of flushes) await flush();

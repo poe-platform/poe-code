@@ -10,7 +10,7 @@ export function pythonWhitespace(char: string): boolean {
 }
 
 type Flags = { ascii: boolean; insensitive: boolean; dotall: boolean; multiline: boolean; verbose: boolean };
-type Node = { kind: "char"; test: (char: string) => boolean } | { kind: "anchor"; test: (chars: readonly string[], position: number) => boolean } |
+type Node = { kind: "char"; value?: string; test: (char: string) => boolean } | { kind: "anchor"; test: (chars: readonly string[], position: number) => boolean } |
   { kind: "sequence"; nodes: Node[] } | { kind: "alternative"; nodes: Node[] } |
   { kind: "repeat"; node: Node; min: number; max: number; lazy: boolean } |
   { kind: "capture"; node: Node; group: number } | { kind: "atomic"; node: Node } |
@@ -116,7 +116,7 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
     if (globalModes.size > 1) unsupported();
     flags = parsed.flags;
   }
-  const literal = (value: string, mode: Flags): Node => ({ kind: "char", test: char =>
+  const literal = (value: string, mode: Flags): Node => ({ kind: "char", value, test: char =>
     mode.insensitive ? fold(char, mode.ascii) === fold(value, mode.ascii) : char === value });
   function reference(group: number | undefined, mode: Flags): Node {
     if (group === undefined || !groups.has(group) || (lookbehindGroup !== undefined && group >= lookbehindGroup)) return unsupported();
@@ -274,16 +274,16 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
         const first = chars[index++];
         if (first && "&|~".includes(first) && chars[index] === first) return unsupported();
         if (first === "-" && tests.length > 0 && chars[index] === "-") return unsupported();
-        if (first === "\\") {
-          const escaped = escape(mode, true);
-          if (escaped.kind !== "char") return unsupported();
-          if (chars[index] === "-" && chars[index + 1] !== "]") return unsupported();
-          tests.push(escaped.test);
-        } else if (chars[index] === "-" && chars[index + 1] !== "]" && chars[index + 1] !== undefined) {
+        const item = first === "\\" ? escape(mode, true) : literal(first!, mode);
+        if (item.kind !== "char") return unsupported();
+        if (chars[index] === "-" && chars[index + 1] !== "]" && chars[index + 1] !== undefined) {
+          tick(); retain(96);
           index++;
           const last = chars[index++];
-          if (!first || !last || last === "\\" || first.codePointAt(0)! > last.codePointAt(0)!) return unsupported();
-          const start = first.codePointAt(0)!, end = last.codePointAt(0)!;
+          const endpoint = last === "\\" ? escape(mode, true) : literal(last!, mode);
+          if (item.value === undefined || endpoint.kind !== "char" || endpoint.value === undefined) return unsupported();
+          const start = item.value.codePointAt(0)!, end = endpoint.value.codePointAt(0)!;
+          if (start > end) return unsupported();
           const contains = (char: string): boolean => char.codePointAt(0)! >= start && char.codePointAt(0)! <= end;
           tests.push(char => {
             if (contains(char)) return true;
@@ -300,11 +300,7 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
             }
             return false;
           });
-        } else {
-          const item = literal(first!, mode);
-          if (item.kind !== "char") return unsupported();
-          tests.push(item.test);
-        }
+        } else tests.push(item.test);
       }
       if (chars[index++] !== "]") return unsupported();
       return { kind: "char", test: char => tests.some(test => { tick(); return test(char); }) !== negate };

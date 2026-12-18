@@ -248,3 +248,11 @@ test("csvgrep argv and SDK commit atomic alternatives and repetitions", async ()
     assert.deepEqual(await invoke(input, [], { columns: "1", regex }), expected);
   }
 });
+
+test("csvgrep CLI and API select rows with escaped range endpoints", async () => {
+  const input = "x\na\nm\nz\nA\n";
+  const regex = String.raw`[\x61-\x7a]`;
+  const expected = { stdout: "x\na\nm\nz\n", stderr: "", status: 0 };
+  assert.deepEqual(await invoke(input, ["-c1", "-r", regex]), expected);
+  assert.deepEqual(await invoke(input, [], { columns: "1", regex }), expected);
+});

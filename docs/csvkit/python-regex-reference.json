@@ -1555,7 +1555,7 @@
         "a",
         "z"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true,

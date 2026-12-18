@@ -128,6 +128,13 @@ for (const [source, expected] of [
   ["count(/root/item[@* * 2=4])", "1"],
   ["count(/root/item[2*@*=4])", "1"],
   ["count(/root/*)*2", "4"],
+  ["/root/@n + 2", "12"], ["/root/@n+2*3", "16"],
+  ["/root/@n - 2", "8"], ["/root/@n=10", "true"],
+  ["/root/@n!=10", "false"], ["/root/@n<11", "true"],
+  ["/root/@n<=10", "true"], ["/root/@n>10", "false"],
+  ["/root/@n>=10", "true"], ["/root/@n + 2 = 12", "true"],
+  ["/root/missing or /root/item and /root/@n=10", "true"],
+  ["/root/item | /root/@n = 10", "true"],
 ] as const) {
   test(`XPath arithmetic ${source}`, async () => {
     const budget = new XmlBudget(resolveXmlQueryLimits(), new AbortController().signal, async () => {});
@@ -136,7 +143,7 @@ for (const [source, expected] of [
   });
 }
 
-for (const source of ["-", "1 +", "-(1 +)", "number(1 +)", "1 *", "1 div", "1 mod", "1 div mod 2"]) {
+for (const source of ["-", "1 +", "-(1 +)", "number(1 +)", "1 *", "1 div", "1 mod", "1 div mod 2", "/root/@n +", "/root/@n =", "/root/@n and", "/root/@n == 1"]) {
   test(`XPath rejects incomplete arithmetic ${source}`, async () => {
     const budget = new XmlBudget(resolveXmlQueryLimits(), new AbortController().signal, async () => {});
     await assert.rejects(parseQuery(source, budget), /unsupported XPath/);

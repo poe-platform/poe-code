@@ -197,7 +197,8 @@ async function parseSyntax(source: string, budget: XmlBudget): Promise<Query> {
     if (morePaths) at++;
   } while (morePaths);
   space();
-  if (source[at] === "*" || source.startsWith("div", at) || source.startsWith("mod", at) ||
+  if (["+", "-", "*", "=", "!", "<", ">"].includes(source[at] ?? "") ||
+      ["div", "mod", "and", "or"].some(operator => source.startsWith(operator, at)) ||
       groups.has(start) && at < source.length)
     return { paths: [], expression: parsePredicate(source, budget) };
   if (at !== source.length) fail();

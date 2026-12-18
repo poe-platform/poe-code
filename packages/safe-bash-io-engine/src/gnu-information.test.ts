@@ -280,3 +280,11 @@ test("seq information stops at numeric and nonnumeric operands", () => {
 test("basenc help lists Base58", () => {
   assert.ok(gnuInformationSync("basenc", ["--help"])!.includes("--base58"));
 });
+
+test("join help describes byte ordering and locale-aware collation", () => {
+  const help = gnuInformationSync("join", ["--help"])!;
+  assert.ok(help.includes("C/POSIX and C.UTF-8 use byte ordering"));
+  assert.ok(help.includes("other supported locales use locale-aware collation"));
+  assert.ok(help.includes("LC_ALL, LC_COLLATE, then LANG"));
+  assert.ok(help.includes("--ignore-case uses case-folded byte ordering"));
+});

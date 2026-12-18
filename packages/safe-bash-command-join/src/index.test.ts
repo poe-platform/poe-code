@@ -5,18 +5,35 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, shellValueFromBytes, toByteSource, type ShellValue } from "safe-bash-contracts";
 import { createJoinCommand } from "./index.js";
 
-test("join help works through the standalone portable factory", async () => {
- const values = createCommandArguments(["--help"]);
- let output = "";
- const result = await createJoinCommand().execute({
-  command: "join", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
-  stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
-  stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
+test("join help avoids input and collation while preserving output limits and cancellation", async t => {
+ const values = createCommandArguments(["--help", "-", "/missing"]);
+ const fs = createMemoryFuseFileSystem();
+ const lookup = t.mock.method(fs, "lookup");
+ const collator = t.mock.method(Intl, "Collator");
+ let stdout = "", stderr = "";
+ const context = {
+  command: "join", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "en_US.UTF-8" }, fs,
+  stdin: (async function* () { yield assert.fail("help must not read stdin"); })(),
+  stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+  stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
- });
- assert.equal(result.exitCode, 0, output);
- assert.ok(output.length > 0);
+ };
+ assert.equal((await createJoinCommand().execute(context)).exitCode, 0, stderr);
+ assert.equal(stderr, "");
+ assert.ok(stdout.startsWith("Usage: join "));
+ const help = stdout;
+ const maxOutputBytes = new TextEncoder().encode(help).length;
+ stdout = "";
+ assert.equal((await createJoinCommand({ limits: { maxOutputBytes } }).execute(context)).exitCode, 0, stderr);
+ assert.equal(stdout, help);
+ stdout = "";
+ assert.equal((await createJoinCommand({ limits: { maxOutputBytes: maxOutputBytes - 1 } }).execute(context)).exitCode, 1);
+ assert.equal(stdout, "");
+ assert.equal(stderr, "join: EFBIG: table-text output limit exceeded\n");
+ const reason = new Error("cancel help");
+ await assert.rejects(async () => createJoinCommand().execute({ ...context, signal: AbortSignal.abort(reason) }), error => error === reason);
+ assert.equal(lookup.mock.callCount(), 0);
+ assert.equal(collator.mock.callCount(), 0);
 });
 
 async function run(args: ShellValue[], files: Record<string, string | Uint8Array>, env: Record<string, string> = {}) {

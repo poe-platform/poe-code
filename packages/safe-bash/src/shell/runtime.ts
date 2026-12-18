@@ -3475,7 +3475,13 @@ export class Runtime {
       const fast = this.fastValueWord(word, state, io, false, false, false, false);
       const source = fast !== undefined ? shellValueText(fast) : shellValueText(concatShellValues(await this.valueWord(word, state, io, false), io[valueScope]));
       owner.reserve({ work: source.length + 1 }).release();
-      let number = await this.arithmeticValue(prepareArithmetic(source || "0", this.budget.parsing), state, io);
+      let number: bigint;
+      try {
+        number = await this.arithmeticValue(prepareArithmetic(source || "0", this.budget.parsing), state, io);
+      } catch (error) {
+        this.rethrowArithmeticControl(error);
+        throw new ExpansionFailure(message(error, this.budget.onInternalError), io.diagnosticLine);
+      }
       if (number < 0n) number += (BigInt(relativeMaximum) + 1n);
       const maximum = maximumArrayIndex;
       if (number < 0n) throw new NegativeArrayIndexFailure(`index outside 0..${maximum}`);

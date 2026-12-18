@@ -304,10 +304,10 @@ function renderVerticalNcalMonth(
 }
 
 function* calendarOutput(
-  context: Pick<CommandContext, "command" | "shellPredicates"> & { args: readonly string[]; env: Readonly<Record<string, string | undefined>> },
+  context: Pick<CommandContext, "command" | "shellPredicates" | "memoryBudget"> & { args: readonly string[]; env: Readonly<Record<string, string | undefined>> },
   lim: CalLimits,
   clock?: () => Date,
-): Generator<void, { stdout: string } | { stderr: string }> {
+): Generator<string | void, { stdout: string } | { stderr: string }> {
   let rawArgs = context.args;
   if (lim.maxArgumentBytes !== Infinity) {
     let remaining = lim.maxArgumentBytes;
@@ -633,90 +633,60 @@ function* calendarOutput(
   }
 
   const gridWidth = julian ? 27 : 20;
-  const perRow = Math.min(count, columns ?? (julian ? 2 : 3));
+  const perRow = Math.min(count, columns ?? (verticalLayout && wholeYear ? (julian ? 3 : 4) : (julian ? 2 : 3)));
+  let titleWidth = 0, weekdayWidth = 0;
+  for (const title of locale.months) titleWidth = Math.max(titleWidth, title.length);
+  for (const day of locale.weekdays) weekdayWidth = Math.max(weekdayWidth, day.length);
+  // At most nine lines per month, plus a year heading and separator. Include
+  // year/prefix padding, wide locale labels, highlight escapes and newlines.
+  const monthCharacters = 10 * (Math.max(gridWidth, titleWidth + 9, weekdayWidth * 7 + 6) + 11) + 32;
 
-  if (verticalLayout) {
-    const grids = [];
-    for (let index = 0; index < count; index++) {
-      yield;
-      const total = first + index;
-      grids.push(renderVerticalNcalMonth(Math.floor(total / 12), ((total % 12) + 12) % 12 + 1, {
-        highlight, reform, firstWeekday, locale, julian, includeYearInHeader: !wholeYear, showWeeks,
-      }));
-    }
-    const verticalPerRow = Math.min(count, columns ?? (wholeYear ? (julian ? 3 : 4) : perRow));
-    const lines: string[] = wholeYear ? [centerText(String(year), (julian ? 24 : 18) * verticalPerRow)] : [];
-    for (let start = 0; start < grids.length; start += verticalPerRow) {
-      yield;
-      const group = grids.slice(start, start + verticalPerRow);
-      for (let line = 0; line < group[0]!.length; line++) {
-        lines.push(group.map((grid, index) => {
-          return index === 0 ? grid[line]! : grid[line]!.slice(line === 0 ? 4 : 2);
-        }).join(""));
+  for (let start = 0; start < count; start += perRow) {
+    const rowCount = Math.min(perRow, count - start);
+    // Cover grid/date arrays and temporary cells, then UTF-16 grids, padded
+    // lines, joined output and the UTF-8 write buffer (up to 3 bytes/code unit).
+    const release = context.memoryBudget?.reserve(rowCount * (4096 + monthCharacters * 12));
+    try {
+      const lines: string[] = [];
+      if (wholeYear && start === 0) {
+        lines.push(verticalLayout
+          ? centerText(String(year), (julian ? 24 : 18) * perRow)
+          : columns === undefined ? `${" ".repeat(28)}${year}` : centerText(String(year), (gridWidth + 2) * perRow - 2));
       }
-      if (start + verticalPerRow < grids.length) lines.push("");
-    }
-    // Preserve the established single-month spacing.
-    return { stdout: `${(count === 1 && !wholeYear ? grids[0]! : lines).join("\n")}\n` };
-  }
-
-  if (wholeYear) {
-    const lines: string[] = [columns === undefined ? `${" ".repeat(28)}${year}` : centerText(String(year), (gridWidth + 2) * perRow - 2)];
-    for (let startM = 1; startM <= 12; startM += perRow) {
-      yield;
-      const rowMonths = [];
-      for (let k = 0; k < perRow && startM + k <= 12; k++) {
-        rowMonths.push(renderMonthGrid(year, startM + k, { highlight, reform, firstWeekday, locale, julian, includeYearInHeader: false }));
+      if (verticalLayout) {
+        const grids = [];
+        for (let index = 0; index < rowCount; index++) {
+          yield;
+          const total = first + start + index;
+          grids.push(renderVerticalNcalMonth(Math.floor(total / 12), total % 12 + 1, {
+            highlight, reform, firstWeekday, locale, julian, includeYearInHeader: !wholeYear, showWeeks,
+          }));
+        }
+        for (let line = 0; line < grids[0]!.length; line++) {
+          lines.push(grids.map((grid, index) => index === 0 ? grid[line]! : grid[line]!.slice(line === 0 ? 4 : 2)).join(""));
+        }
+      } else {
+        const grids = [];
+        for (let index = 0; index < rowCount; index++) {
+          yield;
+          const total = first + start + index;
+          grids.push(renderMonthGrid(Math.floor(total / 12), total % 12 + 1, {
+            highlight, reform, firstWeekday, locale, julian, includeYearInHeader: !wholeYear,
+          }));
+        }
+        lines.push(grids.map(g => g.header.padEnd(gridWidth, " ")).join("  ") + "  ");
+        lines.push(grids.map(g => g.dayHeader.padEnd(gridWidth, " ")).join("  ") + "  ");
+        for (let week = 0; week < 6; week++) {
+          lines.push(grids.map(g => g.weeks[week]!).join("  ") + "  ");
+        }
       }
-      lines.push(rowMonths.map(g => g.header.padEnd(gridWidth, " ")).join("  ") + "  ");
-      lines.push(rowMonths.map(g => g.dayHeader.padEnd(gridWidth, " ")).join("  ") + "  ");
-      for (let w = 0; w < 6; w++) {
-        lines.push(rowMonths.map(g => g.weeks[w]!).join("  ") + "  ");
-      }
-      if (startM + perRow <= 12) lines.push("");
-    }
-    return { stdout: `${lines.join("\n")}\n` };
-  }
-
-  const startYear = Math.floor(first / 12);
-  const startMonth = first % 12 + 1;
-
-  if (count === 1) {
-    const g = renderMonthGrid(startYear, startMonth, { highlight, reform, firstWeekday, locale, julian, includeYearInHeader: true });
-    const lines = [
-      g.header.padEnd(gridWidth, " ") + "  ",
-      g.dayHeader.padEnd(gridWidth, " ") + "  ",
-      ...g.weeks.map(w => w.padEnd(gridWidth, " ") + "  "),
-    ];
-    return { stdout: `${lines.join("\n")}\n` };
-  }
-
-  const grids = [];
-  let curY = startYear;
-  let curM = startMonth;
-  for (let idx = 0; idx < count; idx++) {
-    yield;
-    grids.push(renderMonthGrid(curY, curM, { highlight, reform, firstWeekday, locale, julian, includeYearInHeader: true }));
-    curM++;
-    if (curM > 12) {
-      curM = 1;
-      curY++;
+      if (start + perRow < count) lines.push("");
+      yield `${lines.join("\n")}\n`;
+    } finally {
+      release?.();
     }
   }
-
-  const lines: string[] = [];
-  for (let r = 0; r < grids.length; r += perRow) {
-    yield;
-    const slice = grids.slice(r, r + perRow);
-    lines.push(slice.map(g => g.header.padEnd(gridWidth, " ")).join("  ") + "  ");
-    lines.push(slice.map(g => g.dayHeader.padEnd(gridWidth, " ")).join("  ") + "  ");
-    for (let w = 0; w < 6; w++) {
-      lines.push(slice.map(g => g.weeks[w]!).join("  ") + "  ");
-    }
-    if (r + perRow < grids.length) lines.push("");
-  }
-
-  return { stdout: `${lines.join("\n")}\n` };
+  return { stdout: "" };
 }
 
 export function createCalCommand(options: CalCommandsOptions = {}): CommandDefinition {
@@ -728,18 +698,25 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
       context.signal.throwIfAborted();
       context.checkBudget?.();
       const output = calendarOutput(context, lim, options.clock);
-      let step = output.next();
-      while (!step.done) {
-        await yieldTurn(context.signal);
-        context.checkBudget?.();
-        step = output.next();
+      try {
+        for (;;) {
+          context.signal.throwIfAborted();
+          const step = output.next();
+          if (step.done) {
+            if ("stderr" in step.value) {
+              await writeText(context.stderr, step.value.stderr);
+              return { exitCode: 1 };
+            }
+            if (step.value.stdout) await writeText(context.stdout, step.value.stdout);
+            return { exitCode: 0 };
+          }
+          if (typeof step.value === "string") await writeText(context.stdout, step.value);
+          else await yieldTurn(context.signal);
+          context.checkBudget?.();
+        }
+      } finally {
+        output.return({ stdout: "" });
       }
-      if ("stderr" in step.value) {
-        await writeText(context.stderr, step.value.stderr);
-        return { exitCode: 1 };
-      }
-      await writeText(context.stdout, step.value.stdout);
-      return { exitCode: 0 };
     },
   };
 }
@@ -785,7 +762,10 @@ export function evalSyncCal(
   const output = calendarOutput({ command: cmdName, args: rawArgs, env: { ...env, SOURCE_DATE_EPOCH: sourceDateEpoch ?? env.SOURCE_DATE_EPOCH } }, {
     maxArgumentBytes: Infinity, maxMonths: 24,
   });
-  let step = output.next();
-  while (!step.done) step = output.next();
-  return "stdout" in step.value ? step.value.stdout.slice(0, -1) : undefined;
+  let stdout = "";
+  for (;;) {
+    const step = output.next();
+    if (step.done) return "stdout" in step.value ? (stdout + step.value.stdout).slice(0, -1) : undefined;
+    if (typeof step.value === "string") stdout += step.value;
+  }
 }

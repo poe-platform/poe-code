@@ -2,7 +2,7 @@ import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { utf8ByteLength, concatBytes, bytesFrom } from "safe-bash-byte-engine";
 import { FsError, readBytes, writeBytes, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-io-engine/internal";
-import { joinPath } from "safe-bash-contracts/path";
+import { dirname, joinPath, resolvePath } from "safe-bash-contracts/path";
 import { escapeText, writeDiagnostic } from "safe-bash-contracts/escaping";
 import { Budget, copyObject, JqHalt, JqError, JqLimitError, object, put, resolveJqLimits, truth, wellFormed, type InputLocation, type JqLimits, type Json, type StructuredCommandsOptions } from "safe-bash-query-engine/limits";
 import { jsonValues, parseJson, rawValues, stringify, type JsonFormat } from "safe-bash-query-engine/input";
@@ -268,7 +268,7 @@ async function compileProgram(context: CommandContext, options: Options, source:
   if (!options.moduleDirectories.length) return parse(source, options.variables, budget);
   let sourceBytes = utf8ByteLength(source);
   const active = new Set<string>();
-  const compile = async (text: string, depth: number, module: boolean): Promise<{ ast: Ast; definitions: Map<string, Ast> }> => {
+  const compile = async (text: string, depth: number, module: boolean, origin: string): Promise<{ ast: Ast; definitions: Map<string, Ast> }> => {
     await budget.tick();
     if (sourceBytes > budget.limits.maxSourceBytes) throw new JqLimitError("maxSourceBytes");
     if (depth > budget.limits.maxAstDepth) throw new JqLimitError("maxAstDepth");
@@ -278,7 +278,17 @@ async function compileProgram(context: CommandContext, options: Options, source:
       const parts = entry.name.split("/");
       if (parts.some(part => !part || part === "." || part === ".." || part.includes("\0"))) throw new JqError("invalid module path", 3);
       let loaded: { ast: Ast; definitions: Map<string, Ast> } | undefined;
-      for (const directory of options.moduleDirectories) {
+      const search = entry.metadata?.search;
+      const directories = typeof search === "string" ? [search] : Array.isArray(search) ? search : [];
+      budget.collection(directories.length + options.moduleDirectories.length);
+      const paths: string[] = [];
+      for (const directory of directories) {
+        budget.step();
+        if (typeof directory !== "string" || !directory) break;
+        paths.push(resolvePath(origin, directory));
+      }
+      paths.push(...options.moduleDirectories);
+      for (const directory of paths) {
         await budget.tick();
         const path = pathOf(context, joinPath(directory, `${entry.name}.jq`));
         if (active.has(path)) throw new JqError(`module dependency cycle: ${entry.name}`, 3);
@@ -291,7 +301,7 @@ async function compileProgram(context: CommandContext, options: Options, source:
         }
         sourceBytes += utf8ByteLength(contents);
         active.add(path);
-        try { loaded = await compile(contents, depth + 1, true); }
+        try { loaded = await compile(contents, depth + 1, true, dirname(path)); }
         finally { active.delete(path); }
         break;
       }
@@ -303,7 +313,7 @@ async function compileProgram(context: CommandContext, options: Options, source:
     }
     return { ast: parse(program.source, options.variables, budget, definitions, module), definitions };
   };
-  return (await compile(source, 1, false)).ast;
+  return (await compile(source, 1, false, options.programFile === undefined ? context.cwd : dirname(pathOf(context, options.programFile)))).ast;
 }
 
 type FileInputErrorHandler = (file: string, error: FsError) => Promise<void>;

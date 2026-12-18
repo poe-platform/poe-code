@@ -32,16 +32,29 @@ class SplitWork {
   private work = 0;
   private nextYield = 4096;
 
-  constructor(private readonly signal: AbortSignal, private readonly limits: EnvSplitLimits) {
+  constructor(private readonly signal: AbortSignal, private readonly limits: EnvSplitLimits, private readonly checkBudget?: () => void) {
+    signal.throwIfAborted();
+    checkBudget?.();
     for (const value of Object.values(limits)) if (value !== Infinity && (!Number.isSafeInteger(value) || value < 0)) throw new EnvSplitError("Invalid split-string limit");
   }
 
-  account(text: string | Uint8Array): void {
+  async account(text: string | Uint8Array): Promise<void> {
     this.signal.throwIfAborted();
+    this.checkBudget?.();
     if (text.length > (this.limits.bytes ?? Infinity) - this.bytes) throw new EnvSplitError(`split-string byte limit exceeded (${this.limits.bytes})`);
-    this.bytes += typeof text === "string" ? utf8ByteLength(text) : text.byteLength;
-    if (this.bytes > (this.limits.bytes ?? Infinity)) throw new EnvSplitError(`split-string byte limit exceeded (${this.limits.bytes})`);
-    if (typeof text === "string" ? text.includes("\0") : text.includes(0)) throw new EnvSplitError("NUL is not supported in -S strings");
+    for (let offset = 0; offset < text.length;) {
+      if (offset) await this.pause();
+      let end = Math.min(offset + 4096, text.length);
+      if (typeof text === "string") {
+        const last = text.charCodeAt(end - 1);
+        if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--;
+      }
+      const chunk = text.slice(offset, end);
+      this.bytes += typeof chunk === "string" ? utf8ByteLength(chunk) : chunk.byteLength;
+      if (this.bytes > (this.limits.bytes ?? Infinity)) throw new EnvSplitError(`split-string byte limit exceeded (${this.limits.bytes})`);
+      if (typeof chunk === "string" ? chunk.includes("\0") : chunk.includes(0)) throw new EnvSplitError("NUL is not supported in -S strings");
+      offset = end;
+    }
   }
 
   argument(): void {
@@ -50,12 +63,14 @@ class SplitWork {
 
   expansion(): void {
     this.signal.throwIfAborted();
+    this.checkBudget?.();
     if (++this.expansions > (this.limits.expansions ?? Infinity)) throw new EnvSplitError(`split-string expansion limit exceeded (${this.limits.expansions})`);
     if (this.work > (this.limits.work ?? Infinity)) throw new EnvSplitError(`split-string work limit exceeded (${this.limits.work})`);
   }
 
   tick(amount = 1): boolean {
     this.signal.throwIfAborted();
+    this.checkBudget?.();
     this.work += amount;
     if (this.expansions && this.work > (this.limits.work ?? Infinity)) throw new EnvSplitError(`split-string work limit exceeded (${this.limits.work})`);
     return this.work >= this.nextYield;
@@ -64,13 +79,14 @@ class SplitWork {
   async pause(): Promise<void> {
     await yieldTurn();
     this.signal.throwIfAborted();
+    this.checkBudget?.();
     this.nextYield = this.work + 4096;
   }
 }
 
 async function splitString(source: string, environment: Readonly<Record<string, string>>, work: SplitWork, debug?: (message: string) => Promise<void>): Promise<string[]> {
   work.expansion();
-  work.account(source);
+  await work.account(source);
   const result: string[] = [];
   let parts: string[] = [];
   let active = false;
@@ -78,8 +94,8 @@ async function splitString(source: string, environment: Readonly<Record<string, 
   const start = () => {
     if (!active) { work.argument(); active = true; }
   };
-  const append = (text: string) => {
-    work.account(text);
+  const append = async (text: string) => {
+    await work.account(text);
     start();
     parts.push(text);
   };
@@ -112,13 +128,13 @@ async function splitString(source: string, environment: Readonly<Record<string, 
         break;
       }
       if (escaped === "_") {
-        if (quote === '"') append(" ");
+        if (quote === '"') await append(" ");
         else finish();
         continue;
       }
       const controls: Readonly<Record<string, string>> = { f: "\f", n: "\n", r: "\r", t: "\t", v: "\v" };
-      if (Object.hasOwn(controls, escaped)) append(controls[escaped]!);
-      else if ('"#$\'\\'.includes(escaped)) append(escaped);
+      if (Object.hasOwn(controls, escaped)) await append(controls[escaped]!);
+      else if ('"#$\'\\'.includes(escaped)) await append(escaped);
       else throw new EnvSplitError(`invalid sequence '\\${escaped}' in -S`);
       continue;
     }
@@ -136,13 +152,13 @@ async function splitString(source: string, environment: Readonly<Record<string, 
       if (Object.hasOwn(environment, name)) {
         const text = environment[name]!;
         if (debug) await debug(`expanding ${"${"}${name}} into ${quoteEnvArgument(text)}\n`);
-        append(text);
+        await append(text);
         if (work.tick(text.length)) await work.pause();
       } else if (debug) await debug(`replacing ${"${"}${name}} with null string\n`);
       index = end + 1;
       continue;
     }
-    append(character);
+    await append(character);
     index += character.length;
   }
   if (quote) throw new EnvSplitError("no terminating quote in -S string");
@@ -152,16 +168,19 @@ async function splitString(source: string, environment: Readonly<Record<string, 
 
 async function splitBytes(source: Uint8Array, environment: Readonly<Record<string, string>>, work: SplitWork, debug?: (message: string) => Promise<void>): Promise<Uint8Array[]> {
   work.expansion();
-  work.account(source);
+  await work.account(source);
   const result: Uint8Array[] = [];
   let pending: number[] = [];
   let active = false;
   let quote = 0;
   const start = () => { if (!active) { work.argument(); active = true; } };
-  const append = (bytes: Uint8Array) => {
-    work.account(bytes);
+  const append = async (bytes: Uint8Array) => {
+    await work.account(bytes);
     start();
-    for (const byte of bytes) pending.push(byte);
+    for (let index = 0; index < bytes.length; index++) {
+      if (index && index % 4096 === 0) await work.pause();
+      pending.push(bytes[index]!);
+    }
   };
   const finish = () => {
     if (active) result.push(Uint8Array.from(pending));
@@ -183,10 +202,10 @@ async function splitBytes(source: Uint8Array, environment: Readonly<Record<strin
         if (quote === 34) throw new EnvSplitError("'\\c' must not appear in double-quoted -S string");
         break;
       }
-      if (escaped === 95) { if (quote === 34) append(Uint8Array.of(32)); else finish(); continue; }
+      if (escaped === 95) { if (quote === 34) await append(Uint8Array.of(32)); else finish(); continue; }
       const controls: Readonly<Record<number, number>> = { 102: 12, 110: 10, 114: 13, 116: 9, 118: 11 };
-      if (Object.hasOwn(controls, escaped)) append(Uint8Array.of(controls[escaped]!));
-      else if ([34, 35, 36, 39, 92].includes(escaped)) append(Uint8Array.of(escaped));
+      if (Object.hasOwn(controls, escaped)) await append(Uint8Array.of(controls[escaped]!));
+      else if ([34, 35, 36, 39, 92].includes(escaped)) await append(Uint8Array.of(escaped));
       else throw new EnvSplitError(`invalid sequence '\\${String.fromCharCode(escaped)}' in -S`);
       continue;
     }
@@ -202,13 +221,13 @@ async function splitBytes(source: Uint8Array, environment: Readonly<Record<strin
       if (Object.hasOwn(environment, name)) {
         const text = environment[name]!;
         if (debug) await debug(`expanding ${"${"}${name}} into ${quoteEnvArgument(text)}\n`);
-        append(encoder.encode(text));
+        await append(encoder.encode(text));
         if (work.tick(text.length)) await work.pause();
       } else if (debug) await debug(`replacing ${"${"}${name}} with null string\n`);
       index = end + 1;
       continue;
     }
-    append(source.subarray(index, index + 1));
+    await append(source.subarray(index, index + 1));
     index++;
   }
   if (quote) throw new EnvSplitError("no terminating quote in -S string");
@@ -218,9 +237,9 @@ async function splitBytes(source: Uint8Array, environment: Readonly<Record<strin
 
 export async function parseEnvOptions(
   args: readonly string[], environment: Readonly<Record<string, string>>, signal: AbortSignal, argumentValues?: CommandArguments, limits: EnvSplitLimits = {},
-  debug?: (message: string) => Promise<void>,
+  debug?: (message: string) => Promise<void>, checkBudget?: () => void,
 ): Promise<ParsedOptions & { readonly operandValues?: CommandArguments; readonly signalOptions?: EnvSignalOptions }> {
-  const work = new SplitWork(signal, limits);
+  const work = new SplitWork(signal, limits, checkBudget);
   const incoming = argumentValues === undefined ? createCommandArguments(args) : getCommandArguments({ args, argumentValues });
   const frames: { arguments: CommandArguments; offset: number }[] = [{ arguments: incoming, offset: 0 }];
   let currentValue: ShellValue = "";
@@ -314,5 +333,6 @@ export async function parseEnvOptions(
   }
   if (operands[0] === "-") { flags.add("i"); operands.shift(); operandValues.shift(); }
   signal.throwIfAborted();
+  checkBudget?.();
   return { flags, values, operands, ...(signalOptions === undefined ? {} : { signalOptions }), ...(argumentValues === undefined ? {} : { operandValues: incoming.withValues(operandValues) }) };
 }

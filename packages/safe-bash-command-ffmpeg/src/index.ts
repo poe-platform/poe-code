@@ -10254,6 +10254,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let pendingGuessLayoutMax: number | undefined;
       let pendingChannelLayout: string | undefined;
       let overwrite: boolean | undefined;
+      let logLevel = 32;
+      let logSeverity = false;
       let exitOnError = false;
       let autoConversionFilters = true;
       let maxErrorRate = Math.fround(2 / 3);
@@ -10503,8 +10505,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         const streamIds = new Map<number, number>();
         let useStreamIdsAsTrackIds = false;
         const vfFilters: string[] = [];
-        let logLevel = 32;
-        let logSeverity = false;
         const afFilters: { ordinal: number | undefined; expression: string }[] = [];
         let chapterSource: number | undefined;
         let copyChapterMetadata = true;

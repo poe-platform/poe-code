@@ -387,7 +387,7 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint): { 
       continue;
     }
     if (clock || number) {
-      if (time || (!clock && number![1]!.length > 4)) throw new CommandFailure(`invalid or duplicate time: ${value}`);
+      if (time || (!clock && number![1]!.length > 4)) throw new CommandFailure(`unsupported or invalid date: ${value}`);
       const digits = number?.[1];
       let hour = clock ? Number(clock[1]) : Number(digits!.slice(0, -2));
       if (clock?.[5]) {

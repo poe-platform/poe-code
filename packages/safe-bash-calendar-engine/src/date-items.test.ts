@@ -55,6 +55,10 @@ test("nested date comments do not consume the JavaScript stack", () => {
     1704458040000000000n);
 });
 
+test("malformed month tokens retain the invalid-date diagnostic", () => {
+  assert.throws(() => parseDate("Sep.. 5 2024", zone, now), /unsupported or invalid date/);
+});
+
 for (const input of [
   "2024-01-05 )", "2024-01-05 12(comment)34", "2024-01-05 2400", "2024-01-05 1260",
   "12:34 2024-02-30", "12:34 2024-01-05 13:00", "2024-01-05 UTC EST", "Fri Mon",

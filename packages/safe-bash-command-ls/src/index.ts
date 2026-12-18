@@ -183,7 +183,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         }
       } else args.push(argument);
     }
-    const parsed = options(args, "aAl1dFprRLHhtSQcuiUfXvBbN", { inode: "i", "quote-name": "Q", escape: "b", literal: "N", "quoting-style": "quoting-style:", all: "a", "almost-all": "A", directory: "d", classify: "classify::", "file-type": false, "indicator-style": "indicator-style:", reverse: "r", recursive: "R", dereference: "L", "dereference-command-line": "H", "dereference-command-line-symlink-to-dir": false, ignore: "ignore:", hide: "hide:", "human-readable": "h", "ignore-backups": "B" }, false, undefined, undefined, (key, selection) => {
+    const parsed = options(args, "aAl1dFprRLHhtSQcuiUfXvBbN", { author: false, inode: "i", "quote-name": "Q", escape: "b", literal: "N", "quoting-style": "quoting-style:", all: "a", "almost-all": "A", directory: "d", classify: "classify::", "file-type": false, "indicator-style": "indicator-style:", reverse: "r", recursive: "R", dereference: "L", "dereference-command-line": "H", "dereference-command-line-symlink-to-dir": false, ignore: "ignore:", hide: "hide:", "human-readable": "h", "ignore-backups": "B" }, false, undefined, undefined, (key, selection) => {
       if (key === "classify") {
         const modes = { always: "always", yes: "always", force: "always", never: "never", no: "never", none: "never", auto: "auto", tty: "auto", "if-tty": "auto" } as const;
         const matches = Object.entries(modes).filter(([name]) => name.startsWith(selection ?? "always"));
@@ -363,7 +363,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       let suffix = suffixFor(stat);
       const inode = parsed.flags.has("i") ? `${"ino" in stat ? stat.ino ?? "?" : "?"} ` : "";
       if (parsed.flags.has("l") && !("size" in stat)) {
-        await emit(`${inode}${modeText(stat)} ?${showOwner ? " ?" : ""}${showGroup ? " ?" : ""} ? ? ${formatName(display)}${suffix}\n`);
+        await emit(`${inode}${modeText(stat)} ?${showOwner ? " ?" : ""}${showGroup ? " ?" : ""}${parsed.flags.has("author") ? " ?" : ""} ? ? ${formatName(display)}${suffix}\n`);
       } else if (parsed.flags.has("l") && "size" in stat) {
         let size = parsed.flags.has("h") ? humanSize(stat.size, path) : String(stat.size);
         // GNU ls uses half an average Gregorian year to classify recent times.
@@ -392,7 +392,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           }
           size = `${stat.rdevMajor ?? "?"}, ${stat.rdevMinor ?? "?"}`;
         }
-        await emit(`${inode}${modeText(stat)} ${stat.nlink ?? 1}${showOwner ? ` ${stat.uid ?? 0}` : ""}${showGroup ? ` ${stat.gid ?? 0}` : ""} ${size} ${date} ${formatName(display)}${suffix}${target}\n`);
+        await emit(`${inode}${modeText(stat)} ${stat.nlink ?? 1}${showOwner ? ` ${stat.uid ?? 0}` : ""}${showGroup ? ` ${stat.gid ?? 0}` : ""}${parsed.flags.has("author") ? ` ${stat.uid ?? 0}` : ""} ${size} ${date} ${formatName(display)}${suffix}${target}\n`);
       } else await emit(`${inode}${formatName(display)}${suffix}\n`);
       outputWritten = true;
     };

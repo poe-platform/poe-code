@@ -1,0 +1,40 @@
+# Jq Wasm for Safe Bash
+
+Query and reshape JSON with the upstream jq language, including generators, modules, and Oniguruma regular expressions.
+
+| Command | Use |
+| --- | --- |
+| `jq` | JSON filtering, aggregation, modules, and regular expressions |
+
+```ts
+import { jqCommands, preloadJqWasm } from "@poe-platform/safe-bash-command-jq-wasm";
+
+await preloadJqWasm();
+shell.use(jqCommands({ replace: true }));
+const result = await shell.exec("jq '.items | map(.price) | add' /data.json");
+console.log(result.stdout);
+```
+
+Register with an existing Safe Bash shell. `replace: true` replaces commands with
+matching names; omit it when those names are not registered. Individual
+`create<Name>Command` factories and `createJqCommands` are also exported.
+
+The runtime is built from the official jq 1.8.2 source release with pinned
+checksums. It runs on Node.js and Bun through the Safe Bash Wasm worker runtime.
+No host executable or third-party Wasm distribution is required. Upstream and
+library licenses are included in `dist/runtime/THIRD_PARTY_LICENSES.txt`.
+
+The build uses the Oniguruma sources distributed in the official jq release. Filters, modules, and input files use SafeFS.
+
+Each invocation uses a disposable worker and the supplied SafeFS filesystem.
+Binary stdin/stdout, exit statuses, and cancellation are preserved. `limits`
+accepts `memoryBytes`, `maxInputBytes`, `maxOutputBytes`, `maxFileBytes`,
+`maxOpenFiles`, `maxOperations`, and `timeoutMs`. Defaults include a 256 MiB Wasm
+memory ceiling, 512 MiB I/O and file-write budgets, 64 open files, one million
+filesystem operations, and a five-minute deadline. Wasm memory reservations
+participate in the shell budget; worker JavaScript heap and compiled code need a
+host process memory limit.
+
+Preload trusted assets before sealing host filesystem access. Requires worker
+threads, shared memory, and dynamic Wasm compilation; browsers and Cloudflare
+Workers are not supported.

@@ -10,7 +10,7 @@ export function rustWhitespaceOnly(data: string): boolean {
   }
   return true;
 }
-function byteLength(data: string): number {
+export function byteLength(data: string): number {
   let length = 0;
   for (const c of data) {
     const n = c.codePointAt(0)!;

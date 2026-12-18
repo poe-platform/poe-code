@@ -7,6 +7,7 @@ import { DocumentStore, StoredSequence } from "./document-store.js";
 import { parseStoredHtml } from "./stored-parser.js";
 import { selectStoredHtml, StoredQueries } from "./stored-selectors.js";
 import { StoredUrls } from "./stored-url.js";
+import { byteLength } from "./serializer.js";
 import { knownName, serializeStoredHtml, storedWhitespace } from "./stored-serializer.js";
 
 /** The command owns storage cleanup, so sink failures cannot hide spill cleanup
@@ -66,14 +67,16 @@ export async function* projectStoredHtmlq(source: AsyncIterable<Uint8Array>, arg
       budget.charge("work", 1);
       if (pending.length + c.length > 2048) {
         budget.charge("retainedBytes", pending.length * 3);
-        const bytes = encoder.encode(pending); budget.charge("outputBytes", bytes.length);
+        budget.charge("outputBytes", byteLength(pending));
+        const bytes = encoder.encode(pending);
         yield bytes; budget.check(); pending = "";
       }
       budget.charge("retainedBytes", c.length * 2); pending += c;
     }
     if (pending) {
       budget.charge("retainedBytes", pending.length * 3);
-      const bytes = encoder.encode(pending); budget.charge("outputBytes", bytes.length);
+      budget.charge("outputBytes", byteLength(pending));
+      const bytes = encoder.encode(pending);
       yield bytes; budget.check();
     }
   }

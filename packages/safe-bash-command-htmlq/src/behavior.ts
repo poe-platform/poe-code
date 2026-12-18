@@ -3,7 +3,7 @@ import { HtmlBudget, HtmlError, invocationOptions, type HtmlOptions, type HtmlNo
 import { parseHtml, detachHtmlNode, replaceHtmlAttribute, getInternalHtmlNode } from "./tree.js";
 import { selectHtml } from "./selectors.js";
 import { inclusiveHtmlDescendants } from "./traversal.js";
-import { serializeHtmlBytes, rustWhitespaceOnly } from "./serializer.js";
+import { serializeHtmlBytes, rustWhitespaceOnly, byteLength } from "./serializer.js";
 import { parseHtmlqArguments, type HtmlqArguments } from "./arguments.js";
 import { htmlqInformation } from "./information.js";
 function baseUrl(value: string): URL | undefined {
@@ -75,8 +75,8 @@ export async function* projectHtmlq(
       if (budget.remaining("work") >= cpCount && budget.remaining("retainedBytes") >= text.length * 5) {
         budget.charge("work", cpCount);
         budget.charge("retainedBytes", text.length * 5);
+        budget.charge("outputBytes", byteLength(text));
         const bytes = encoder.encode(text);
-        budget.charge("outputBytes", bytes.length);
         yield bytes;
         budget.check();
         return;
@@ -87,8 +87,8 @@ export async function* projectHtmlq(
       budget.charge("work", 1);
       if (pending.length + c.length > 2048) {
         budget.charge("retainedBytes", pending.length * 3);
+        budget.charge("outputBytes", byteLength(pending));
         const bytes = encoder.encode(pending);
-        budget.charge("outputBytes", bytes.length);
         yield bytes;
         pending = "";
         budget.check();
@@ -98,8 +98,8 @@ export async function* projectHtmlq(
     }
     if (pending) {
       budget.charge("retainedBytes", pending.length * 3);
+      budget.charge("outputBytes", byteLength(pending));
       const bytes = encoder.encode(pending);
-      budget.charge("outputBytes", bytes.length);
       yield bytes;
       budget.check();
     }

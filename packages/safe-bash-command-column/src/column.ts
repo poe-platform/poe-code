@@ -100,6 +100,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
               budget.check(++rowCount, limits.maxRows, "rows");
               { const w = budget.work(bytes.length); if (w) await w; }
               const text = decode(bytes);
+              budget.releaseBytes(bytes);
               let empty = !text.length;
               if (!empty && whitespace(text[0]!)) {
                 empty = true;

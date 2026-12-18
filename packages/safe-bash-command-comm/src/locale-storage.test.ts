@@ -64,7 +64,7 @@ for (const size of [256, 512]) {
    assert.equal(result.stderr, "");
    assert.equal(result.decodedBytes, size + rows);
    assert.ok(result.liveAtDecode.every(bytes => bytes > 0), "reserve before decoding");
-   assert.equal(result.reservations, rows + 1);
+   assert.equal(result.reservations, rows + 4);
    assert.equal(result.released, result.reservations);
   });
  }
@@ -77,12 +77,12 @@ test("comm retires locale storage as records advance, including strict-order com
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
   assert.equal(result.decodedBytes, count + 1);
-  assert.equal(result.reservations, count + 1);
+  assert.equal(result.reservations, count + 4);
   assert.equal(result.released, result.reservations);
   peaks.push(result.peak);
  }
  assert.ok(peaks[0]! > 0);
- assert.equal(peaks[0], peaks[1], "peak storage depends on live records, not total input");
+ assert.equal(peaks[1]! - peaks[0]!, (128 - 16) * 2, "only the larger input chunk increases peak storage");
 });
 
 test("comm caches malformed UTF-8 and NUL portions without changing common bytes", async () => {
@@ -93,7 +93,7 @@ test("comm caches malformed UTF-8 and NUL portions without changing common bytes
  assert.equal(result.stderr, "");
  assert.deepEqual(result.stdout, [0xfe, 0, 97, 10]);
  assert.equal(result.decodedBytes, 17 * 5, "one full attempt and two valid-byte decodes per record");
- assert.equal(result.reservations, 17);
+ assert.equal(result.reservations, 21);
  assert.ok(result.liveAtDecode.every(bytes => bytes > 0));
 });
 
@@ -101,37 +101,38 @@ test("comm releases locale storage on strict order failure", async () => {
  const result = (await run(encode("z\na\n"), encode("z\n"), { args: ["--check-order", "-123"] }))!;
  assert.equal(result.exitCode, 1);
  assert.equal(result.stderr, "comm: file 1 is not in sorted order\n");
- assert.equal(result.reservations, 3);
- assert.equal(result.released, 3);
+ assert.equal(result.reservations, 6);
+ assert.equal(result.released, result.reservations);
 });
 
-for (const denyAt of [1, 2, 3]) {
+// The output buffer and two input chunks are admitted before locale decoding.
+for (const denyAt of [4, 5, 6]) {
  test(`comm rejects locale allocation ${denyAt} before decoding it`, async () => {
   const result = (await run(encode("z\n"), encode("a\na\n"), { args: ["--check-order", "-123"], denyAt }))!;
   assert.equal(result.exitCode, 1);
   assert.equal(result.reservations, denyAt);
-  assert.equal(result.decodedBytes, denyAt - 1);
+  assert.equal(result.decodedBytes, denyAt - 4);
   assert.equal(result.released, denyAt - 1);
  });
 }
 
 test("comm releases locale storage on cancellation", async () => {
- assert.equal(await run(encode("z\n"), encode("a\na\n"), { abortAt: 2 }), undefined);
+ assert.equal(await run(encode("z\n"), encode("a\na\n"), { abortAt: 5 }), undefined);
 });
 
 test("comm releases locale storage on output failure", async () => {
  const result = (await run(encode("z\n"), encode("a\n"), { args: [], failOutput: true }))!;
  assert.equal(result.exitCode, 1);
- assert.equal(result.reservations, 2);
- assert.equal(result.released, 2);
+ assert.equal(result.reservations, 6);
+ assert.equal(result.released, result.reservations);
 });
 
 for (const locale of ["C", "POSIX", "C.utf8", "en_US.unknown-encoding"]) {
  test(`comm avoids locale preparation in ${locale}`, async () => {
-  const result = (await run(encode("z\n"), encode("a\n"), { locale, denyAt: 1 }))!;
+  const result = (await run(encode("z\n"), encode("a\n"), { locale, denyAt: 4 }))!;
   assert.equal(result.exitCode, 0);
   assert.equal(result.decodedBytes, 0);
-  assert.equal(result.reservations, 0);
+  assert.equal(result.reservations, 3);
  });
 }
 
@@ -144,8 +145,8 @@ for (const malformed of [false, true]) {
   assert.equal(result.stderr, "");
   assert.deepEqual(result.stdout, []);
   assert.equal(result.decodedBytes, record.length + (malformed ? 3 : 0) + 3 * 32);
-  assert.equal(result.reservations, 33);
-  assert.equal(result.released, 33);
+  assert.equal(result.reservations, 36);
+  assert.equal(result.released, result.reservations);
  });
 }
 
@@ -156,6 +157,6 @@ test("comm reuses Latin-1 representations and preserves raw common bytes", async
  assert.equal(result.exitCode, 0);
  assert.equal(result.stderr, "");
  assert.deepEqual(result.stdout, [0xe9, 10]);
- assert.equal(result.reservations, 2);
- assert.equal(result.released, 2);
+ assert.equal(result.reservations, 6);
+ assert.equal(result.released, result.reservations);
 });

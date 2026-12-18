@@ -192,7 +192,7 @@ export class ColumnInputs {
       if (flushError) throw flushError.error;
       const failure = results.find(result => result.status === "rejected");
       if (failure?.status === "rejected") throw failure.reason;
-    });
+    }).finally(() => this.budget.dispose());
     return this.completion;
   };
 }

@@ -171,6 +171,7 @@ export function createPasteCommand(options: TableTextCommandsOptions = {}): Comm
           while (record !== undefined) {
             if (count) await budget.output([list[(count - 1) % list.length]!, record]);
             else await budget.output([record]);
+            budget.releaseBytes(record);
             count++; record = await reader.next();
           }
           await budget.output([terminator]);
@@ -200,6 +201,7 @@ export function createPasteCommand(options: TableTextCommandsOptions = {}): Comm
         }
         if (!present) break;
         row.push(terminator); await budget.output(row);
+        for (let index = 0; index < row.length - 1; index += 2) budget.releaseBytes(row[index]!);
       }
       return { exitCode: directoryErrors.length ? 1 : status };
     } finally {

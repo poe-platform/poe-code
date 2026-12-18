@@ -349,15 +349,24 @@ export function createJoinCommand(factory: TableTextCommandsOptions = {}): Comma
         warned.add(file);
       };
       const finishRow = (bytes: Uint8Array | undefined, file: number, reset: boolean): Row | undefined | Promise<Row | undefined> => {
-        if (bytes === undefined) return undefined;
+        if (bytes === undefined) {
+          if (previous[file]) budget.releaseBytes(previous[file]!);
+          previous[file] = undefined;
+          return undefined;
+        }
         lines[file]!++;
         const fields = split(bytes, options, budget), key = fields[options.fields[file]!] ?? empty;
         const prior = previous[file];
         if (!reset && options.order !== "none" && (options.order === "check" || seenUnpaired)
           && !warned.has(file) && prior !== undefined && compareKeys(prior, key, options.fold) > 0) {
-          return reportOrder(file, bytes).then(() => { previous[file] = key; return { bytes, fields, key }; });
+          return reportOrder(file, bytes).then(() => {
+            budget.releaseBytes(prior);
+            previous[file] = budget.retainBytes(key);
+            return { bytes, fields, key };
+          });
         }
-        previous[file] = key;
+        if (prior) budget.releaseBytes(prior);
+        previous[file] = budget.retainBytes(key);
         return { bytes, fields, key };
       };
       const next = (file: number, reset = false): Row | undefined | Promise<Row | undefined> => {
@@ -437,7 +446,11 @@ export function createJoinCommand(factory: TableTextCommandsOptions = {}): Comma
       };
       if (options.header && (rows[0] || rows[1])) {
         await emit(rows[0], rows[1]);
-        for (let file = 0; file < 2; file++) if (rows[file]) rows[file] = await next(file, true);
+        for (let file = 0; file < 2; file++) if (rows[file]) {
+          const row = rows[file]!;
+          rows[file] = await next(file, true);
+          budget.releaseBytes(row.bytes);
+        }
       }
       while (rows[0] && rows[1]) {
         { const step = budget.step(); if (step) await step; }
@@ -445,7 +458,9 @@ export function createJoinCommand(factory: TableTextCommandsOptions = {}): Comma
         if (comparison !== 0) {
           const file = comparison < 0 ? 0 : 1;
           if (options.unpaired.has(file)) await emit(file === 0 ? rows[file] : undefined, file === 1 ? rows[file] : undefined);
+          const row = rows[file]!;
           { const nr = next(file); rows[file] = nr instanceof Promise ? await nr : nr; }
+          budget.releaseBytes(row.bytes);
           // GNU starts default checking after reading past the first unpaired row.
           seenUnpaired = true;
           continue;
@@ -477,12 +492,15 @@ export function createJoinCommand(factory: TableTextCommandsOptions = {}): Comma
           }
           for (const left of groups[0]!) for (const right of groups[1]!) { const ep = emit(left, right); if (ep) await ep; }
         }
+        for (const group of groups) for (const row of group) budget.releaseBytes(row.bytes);
       }
       for (let file = 0; file < 2; file++) {
         if (!options.unpaired.has(file) && options.order === "none") continue;
         while (rows[file]) {
           if (options.unpaired.has(file)) await emit(file === 0 ? rows[file] : undefined, file === 1 ? rows[file] : undefined);
+          const row = rows[file]!;
           rows[file] = await next(file);
+          budget.releaseBytes(row.bytes);
         }
       }
       if (warned.size) throw new PublicDiagnostic("input is not in sorted order");

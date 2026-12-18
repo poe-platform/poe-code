@@ -189,6 +189,7 @@ export function createCommCommand(options: TableTextCommandsOptions = {}): Comma
           if (previous !== undefined) {
             records.get(previous)?.release?.();
             records.delete(previous);
+            budget.releaseBytes(previous);
           }
           rows[index] = next;
         }

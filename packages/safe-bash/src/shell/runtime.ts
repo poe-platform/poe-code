@@ -6547,9 +6547,13 @@ export class Runtime {
     const inlineInput = command.redirects.some((redirect) => redirect.document || redirect.operator === "<<<");
     const functionCommand = words.length > 0 && state.functions.has(words[0]!);
     const persistentRedirects = words[declarationIndex] === "exec" && !words.slice(0, declarationIndex).includes("builtin") && !functionCommand && !state.extensions?.builtins.has("exec");
-    const isolatedInlineInput = inlineInput && words.length > 0 && !shellBuiltinNames.has(words[0]!) && !state.extensions?.builtins.has(words[0]!) && !functionCommand;
+    const externalCommand = words.length > 0 && !shellBuiltinNames.has(words[0]!) && !state.extensions?.builtins.has(words[0]!) && !functionCommand;
+    const isolatedInlineInput = inlineInput && externalCommand;
+    // Named descriptors are allocated in the caller; ordinary external redirects
+    // expand in the child, including when invoking a shell interpreter.
+    const isolatedRedirects = externalCommand && command.redirects.length > 0 && command.redirects.every(redirect => typeof redirect.descriptor === "number");
     const outerState = state;
-    const snapshotScope = isolatedInlineInput ? (() => {
+    const snapshotScope = isolatedInlineInput || isolatedRedirects ? (() => {
       const s = originalIO[invocationScope].child();
       snapshotHolder.scope = s;
       void s.run(() => new Promise<void>(resolve => { snapshotHolder.finish = resolve; }));

@@ -7,6 +7,8 @@ export class Splitter {
   private current = 0;
   constructor(readonly input: Lines, readonly output: Outputs, readonly matcher: Matcher) {}
   private remove(): Uint8Array | undefined | Promise<Uint8Array | undefined> {
+    // The preceding removal has finished writing before its storage is freed.
+    this.input.release(this.next - 1);
     const res = this.input.get(this.next);
     if (res instanceof Promise) {
       return res.then(line => {
@@ -66,7 +68,8 @@ export class Splitter {
       const subject = line.at(-1) === 10 ? line.subarray(0, -1) : line;
       const mRes = this.matcher.search(pattern.expression!, subject);
       if (typeof mRes === "boolean" ? mRes : await mRes) break;
-      if (pattern.offset >= 0n) {
+      const boundary = BigInt(this.current) + (pattern.offset < 0n ? pattern.offset : 1n);
+      while (BigInt(this.next) < boundary) {
         const rRem = this.remove();
         const removed = rRem instanceof Promise ? await rRem : rRem;
         if (removed && !pattern.ignore) { const w = this.output.write(removed); if (w) await w; }

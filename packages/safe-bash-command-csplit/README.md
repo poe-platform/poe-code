@@ -42,6 +42,8 @@ Patterns use basic regular expressions: unescaped `+` and `{}` are literal. The 
 
 File operands, prefixes, and formatted output names preserve non-NUL filename bytes when the filesystem supports them. Backends that only support UTF-8 names still reject other names.
 
+Sequential splits release consumed lines; negative regex offsets retain only the required lookbehind. The buffer budget measures live storage, while input-byte and line limits remain cumulative.
+
 The filesystem must support guarded creation and owned cleanup. File, byte, line, pattern, path, work, and regex budgets are independent and unlimited when omitted.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

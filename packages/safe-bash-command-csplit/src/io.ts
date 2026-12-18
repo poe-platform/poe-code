@@ -49,8 +49,10 @@ export class Lifecycle {
 }
 
 export class Lines {
-  private readonly fallbackAllocation = {};
-  private readonly lines: Uint8Array[] = [];
+  private readonly chunkAllocation = {};
+  private readonly lines = new Map<number, Uint8Array>();
+  private lineCount = 0;
+  private bufferedBytes = 0;
   private partial: Uint8Array[] = [];
   private partialBytes = 0;
   private total = 0;
@@ -63,15 +65,24 @@ export class Lines {
     lifecycle.cleanup(async () => {
       try { if (!this.ended) await this.iterator?.return?.(); }
       finally {
-        await this.identity?.forget();
-        this.lines.length = 0; this.partial = [];
-        lifecycle.budget.reserveBuffered(this, 0);
-        lifecycle.budget.reserveBuffered(this.fallbackAllocation, 0);
+        try { await this.identity?.forget(); }
+        finally {
+          this.lines.clear(); this.partial = []; this.partialBytes = 0; this.bufferedBytes = 0;
+          lifecycle.budget.reserveBuffered(this, 0);
+          lifecycle.budget.reserveBuffered(this.chunkAllocation, 0);
+        }
       }
     });
   }
-  private reserve(extraLines = 0, extraParts = 0): void {
-    this.lifecycle.budget.reserveBuffered(this, this.total * 2 + (this.lines.length + extraLines + this.partial.length + extraParts) * retainedLineUnits);
+  private reserve(extraBytes = 0, extraEntries = 0): void {
+    this.lifecycle.budget.reserveBuffered(this, this.bufferedBytes + extraBytes + (this.lines.size + this.partial.length + extraEntries) * retainedLineUnits);
+  }
+  release(number: number): void {
+    const line = this.lines.get(number);
+    if (!line) return;
+    this.lines.delete(number);
+    this.bufferedBytes -= line.length;
+    this.reserve();
   }
   async open(name: string): Promise<void> {
     if (name === "-") return;
@@ -109,23 +120,23 @@ export class Lines {
   }
   private appendLine(): void {
     const { budget } = this.lifecycle;
-    budget.check(this.lines.length + 1, budget.limits.maxLines, "line count");
-    this.reserve(1);
+    budget.check(this.lineCount + 1, budget.limits.maxLines, "line count");
+    this.reserve(this.partialBytes, 1);
     const line = new Uint8Array(this.partialBytes);
     let offset = 0;
     for (const part of this.partial) { line.set(part, offset); offset += part.length; }
-    this.lines.push(line);
+    this.lines.set(++this.lineCount, line);
     this.partial = [];
     this.partialBytes = 0;
     this.reserve();
   }
   get(number: number): Uint8Array | undefined | Promise<Uint8Array | undefined> {
-    if (this.lines.length >= number || this.ended) return this.lines[number - 1];
+    if (this.lineCount >= number || this.ended) return this.lines.get(number);
     return this.getSlow(number);
   }
   private async getSlow(number: number): Promise<Uint8Array | undefined> {
     const { budget } = this.lifecycle;
-    while (this.lines.length < number && !this.ended) {
+    while (this.lineCount < number && !this.ended) {
       this.lifecycle.assertOpen();
       if (!this.iterator) await this.lifecycle.operation(async () => {
         this.iterator = (await this.source())[Symbol.asyncIterator]();
@@ -141,42 +152,47 @@ export class Lines {
       const length = byteLength.call(chunk) as number;
       this.total += length;
       budget.check(this.total, budget.limits.maxInputBytes, "input bytes");
-      this.reserve();
       if (!length) budget.check(++this.emptyChunks, budget.limits.maxEmptyChunks, "empty input chunks");
       budget.charge(length);
-      const owned = new Uint8Array(chunk);
-      let start = 0;
-      for (let offset = 0; offset < owned.length; offset++) {
-        if (owned[offset] === 10) {
-          if (this.partialBytes === 0) {
-            const lineLen = offset + 1 - start;
-            budget.check(lineLen, budget.limits.maxLineBytes, "line bytes");
-            budget.check(this.lines.length + 1, budget.limits.maxLines, "line count");
-            this.reserve(1);
-            this.lines.push(owned.subarray(start, offset + 1));
+      budget.reserveBuffered(this.chunkAllocation, length);
+      try {
+        const owned = new Uint8Array(chunk);
+        let start = 0;
+        for (let offset = 0; offset < owned.length; offset++) {
+          if (owned[offset] === 10) {
+            const partBytes = offset + 1 - start;
+            budget.check(this.partialBytes + partBytes, budget.limits.maxLineBytes, "line bytes");
+            budget.check(this.lineCount + 1, budget.limits.maxLines, "line count");
+            this.reserve(partBytes, 1);
+            // Exact-size copies let consumed lines release their backing stores,
+            // even when another line from the same producer chunk is retained.
+            const part = owned.slice(start, offset + 1);
+            this.bufferedBytes += partBytes;
+            if (this.partialBytes === 0) this.lines.set(++this.lineCount, part);
+            else {
+              this.partialBytes += partBytes;
+              this.partial.push(part);
+              this.appendLine();
+            }
             start = offset + 1;
-          } else {
-            this.partialBytes += offset + 1 - start;
-            budget.check(this.partialBytes, budget.limits.maxLineBytes, "line bytes");
-            this.reserve(0, 1);
-            this.partial.push(owned.subarray(start, offset + 1));
-            this.appendLine(); start = offset + 1;
+          }
+          if (offset % 4096 === 0) {
+            budget.charge(Math.min(4096, owned.length - offset));
+            { const cp = budget.checkpointWork(); if (cp) await cp; }
           }
         }
-        if (offset % 4096 === 0) {
-          budget.charge(Math.min(4096, owned.length - offset));
-          { const cp = budget.checkpointWork(); if (cp) await cp; }
+        if (start < owned.length) {
+          const partBytes = owned.length - start;
+          budget.check(this.partialBytes + partBytes, budget.limits.maxLineBytes, "line bytes");
+          this.reserve(partBytes, 1);
+          this.partial.push(owned.slice(start));
+          this.partialBytes += partBytes;
+          this.bufferedBytes += partBytes;
         }
-      }
-      if (start < owned.length) {
-        this.partialBytes += owned.length - start;
-        budget.check(this.partialBytes, budget.limits.maxLineBytes, "line bytes");
-        this.reserve(0, 1);
-        this.partial.push(owned.subarray(start));
-      }
+      } finally { budget.reserveBuffered(this.chunkAllocation, 0); }
       { const cp = budget.checkpointWork(); if (cp) await cp; }
     }
-    return this.lines[number - 1];
+    return this.lines.get(number);
   }
 }
 

@@ -181,7 +181,7 @@ function readBalancedLiteralString(text: string, openParenIndex: number): { raw:
 function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   version: string;
   catalogVersion: string | undefined;
-  pageCount: number;
+  pageCount: number | undefined;
   encrypted: boolean;
   mayHaveXmp: boolean;
   info: Map<string, string>;
@@ -297,24 +297,7 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   const versionMatch = /^%PDF-(\d+\.\d+)/.exec(text);
   const version = versionMatch?.[1] ?? "1.7";
 
-  let pageCount = 0;
-  const dictRe = /<<([\s\S]*?)>>/g;
-  let dm: RegExpExecArray | null;
-  while ((dm = dictRe.exec(text)) !== null) {
-    const body = dm[1]!;
-    if (/\/Type\s*\/Pages\b/.test(body)) {
-      const cm = /\/Count\s+(\d+)/.exec(body);
-      if (cm) {
-        const c = Number(cm[1]);
-        if (c > pageCount) pageCount = c;
-      }
-    }
-  }
-  if (!pageCount) {
-    const leafMatches = text.match(/\/Type\s*\/Page\b(?!s)/g);
-    pageCount = leafMatches ? leafMatches.length : 1;
-  }
-
+  let pageCount: number | undefined;
   let document: ReturnType<typeof parseCosDocument> | undefined;
   if (!encrypted) {
     try {
@@ -323,6 +306,13 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
         maxDecompressedBytes: resources.limits.maxDecodedBytes,
         maxRecursionDepth: 128,
       });
+      // The active page-tree root owns Count. Never scan content or recurse
+      // through Kids: unrelated dictionaries and cyclic trees cannot supply it.
+      resources.admit("work", 3);
+      const catalog = document.resolveDict(document.rootRef);
+      const pages = catalog && document.resolveDict(dictGet(catalog, "Pages"));
+      const count = pages && document.resolve(dictGet(pages, "Count"));
+      if (count?.kind === "number" && Number.isSafeInteger(count.value) && count.value >= 0) pageCount = count.value;
     } catch (error) {
       if (!(error instanceof PdfError) || error.code !== "E_PARSE") throw error;
     }
@@ -425,7 +415,7 @@ export function inspectPdf(bytes: Uint8Array, resources: Resources): { readonly 
   ];
 
   tags.push({ ...makeTag("PDFVersion", version), rawName: "%PDF" });
-  if (!encrypted) tags.push(makeTag("PageCount", String(pageCount)));
+  if (pageCount !== undefined) tags.push(makeTag("PageCount", String(pageCount)));
   tags.push(...xmp);
 
   for (const key of [

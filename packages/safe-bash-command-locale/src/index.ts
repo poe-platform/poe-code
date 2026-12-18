@@ -112,7 +112,6 @@ function formatValue(value: LocaleValue, quoted: boolean): string {
 
 export function createLocaleCommand(options: LocaleCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
-  const sharedEncoder = new TextEncoder();
   const defaultLocale = options.defaultLocale ?? "C.UTF-8";
   const supportedLocales = options.locales ?? DEFAULT_SUPPORTED_LOCALES;
   const supportedCharmaps = options.charmaps ?? DEFAULT_SUPPORTED_CHARMAPS;
@@ -123,12 +122,19 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
-      let argBytes = 0;
-      for (const arg of context.args) {
-        argBytes += sharedEncoder.encode(arg).byteLength;
-        if (argBytes > limits.maxArgumentBytes) {
-          await writeText(context.stderr, "locale: argument budget exceeded\n");
-          return { exitCode: 1 };
+      if (limits.maxArgumentBytes !== Infinity) {
+        let remaining = limits.maxArgumentBytes;
+        for (const arg of context.args) {
+          for (let i = 0; i < arg.length; i++) {
+            const point = arg.codePointAt(i)!;
+            // Lone surrogates encode as the three-byte replacement character.
+            remaining -= point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+            if (remaining < 0) {
+              await writeText(context.stderr, "locale: argument budget exceeded\n");
+              return { exitCode: 1 };
+            }
+            if (point > 0xffff) i++;
+          }
         }
       }
 

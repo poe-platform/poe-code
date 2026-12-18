@@ -437,6 +437,35 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
     n.attributes = node.attributes.map((a) => ({ ...a }));
     return n;
   };
+  const addFormatting = (node: HtmlNode): void => {
+    let equivalent = 0;
+    entries: for (let i = active.length - 1; i >= 0; i--) {
+      budget.charge("work", 1);
+      const previous = active[i];
+      if (!previous) break;
+      if (previous.namespace !== node.namespace || previous.name !== node.name ||
+        previous.attributes.length !== node.attributes.length) continue;
+      for (const attribute of node.attributes) {
+        let matched = false;
+        for (const other of previous.attributes) {
+          budget.charge("work", 1 + attribute.name.length + other.name.length);
+          if (attribute.namespace !== other.namespace || attribute.name !== other.name) continue;
+          budget.charge("work", attribute.value.length + other.value.length);
+          if (attribute.value !== other.value) continue entries;
+          matched = true;
+          break;
+        }
+        if (!matched) continue entries;
+      }
+      if (++equivalent === 3) {
+        // Drop only the oldest active entry; its original DOM node stays intact.
+        budget.charge("work", active.length - i);
+        active.splice(i, 1);
+        break;
+      }
+    }
+    active.push(node);
+  };
   const reconstruct = (): void => {
     for (let i = active.lastIndexOf(null) + 1; i < active.length; i++) {
       budget.charge("work", stack.length + 1);
@@ -957,7 +986,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
     }
     if ((ns === "html" && voidElements.has(name)) || (ns !== "html" && t.selfClosing)) continue;
     push(node);
-    if (ns === "html" && formatting.has(name)) active.push(node);
+    if (ns === "html" && formatting.has(name)) addFormatting(node);
   }
   if (!body) enterBody();
   return expose(document, budget);

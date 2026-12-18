@@ -180,6 +180,36 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             budget.charge("retainedBytes", 64 + ((await strings.info(a.name)).length + (await strings.info(a.value)).length) * 2);
         return tree.clone(node);
     };
+    const addFormatting = async (node: number): Promise<void> => {
+        const added = await tree.read(node);
+        let equivalent = 0;
+        entries: for (let i = active.length - 1; i >= 0; i--) {
+            budget.charge("work", 1);
+            const id = (await active.get(i))!;
+            if (!id) break;
+            const previous = await tree.read(id);
+            if (previous.namespace !== added.namespace || previous.attributeCount !== added.attributeCount ||
+                !await queries.equal(previous.name, added.name)) continue;
+            for await (const attribute of tree.attributes(node)) {
+                let matched = false;
+                for await (const other of tree.attributes(id)) {
+                    budget.charge("work", 1);
+                    if (attribute.namespace !== other.namespace || !await queries.equal(attribute.name, other.name)) continue;
+                    if (!await queries.equal(attribute.value, other.value)) continue entries;
+                    matched = true;
+                    break;
+                }
+                if (!matched) continue entries;
+            }
+            if (++equivalent === 3) {
+                // Drop only the oldest active entry; its original DOM node stays intact.
+                budget.charge("work", active.length - i);
+                await active.splice(i, 1);
+                break;
+            }
+        }
+        await active.push(node);
+    };
     const reconstruct = async (): Promise<void> => {
         for (let i = await active.indexOf(0, true) + 1; i < active.length; i++) {
             budget.charge("work", stack.length + 1);
@@ -709,7 +739,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             continue;
         await push(node);
         if (ns === "html" && formatting.has(name))
-            await active.push(node);
+            await addFormatting(node);
     }
     if (!body) await enterBody();
     return document;

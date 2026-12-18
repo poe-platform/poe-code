@@ -22,6 +22,30 @@ for (const [source, expected] of [
   });
 }
 
+for (const [expansion, count, first] of [
+  ["${fallback:-$*}", "3", "north"],
+  ['"${fallback:-$*}"', "1", "northsoutheast"],
+  ['${fallback:-"$*"}', "1", "northsoutheast"],
+  ["$*", "1", "northsoutheast"],
+  ["${fallback:-$@}", "3", "north"],
+  ["${fallback:-${other:-$*}}", "3", "north"],
+  ["${fallback:-${*:1}}", "3", "north"],
+] as const) {
+  test(`here-string positional fallback preserves fields: ${expansion}`, async t => {
+    const { shell } = setup();
+    t.after(() => shell.dispose());
+    const result = await shell.exec(`IFS=; set -- north south east; IFS=' ' read -r -a rows <<<${expansion}; args "\${#rows[@]}" "\${rows[0]}"`);
+    assert.equal(result.stdout, JSON.stringify([count, first]));
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 0);
+
+    const separated = await shell.exec(`IFS=:; set -- north south east; pass <<<${expansion}`);
+    assert.equal(separated.stdout, expansion.includes("$@") ? "north south east\n" : "north:south:east\n");
+    assert.equal(separated.stderr, "");
+    assert.equal(separated.exitCode, 0);
+  });
+}
+
 for (const [source, status] of [
   ["say ran >marker; pass <<<", 2],
   ["say ran >marker; pass <<< >out", 2],

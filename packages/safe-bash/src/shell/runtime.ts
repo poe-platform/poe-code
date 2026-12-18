@@ -12137,6 +12137,13 @@ export class Runtime {
           if (position > 0) { if (part.quoted) addField(); else await appendSplit(" "); }
           append(members[position]!, false, true);
         }
+      } else if (hereString && splitText && part.kind === "variable" && part.name === "*" && !part.quoted && !part.length && !part.operator && !part.transform && this.ifs(state) === "") {
+        // Unquoted fallback operands retain positional boundaries even with empty IFS.
+        const members = part.substring ? await this.positionalSlice(part, state, partIO) : this.positionalValues(state);
+        for (let position = 0; position < members.length; position++) {
+          if (position > 0) append(" ", true, true);
+          append(members[position]!, true, true);
+        }
       } else {
         const value = part.kind === "text" ? part.byteValue ?? part.value : await this.valuePart(part, state, partIO, hereString, split, hereDocument);
         if (part.quoted || !split || this.ifs(state) === "") append(value, !part.quoted, quotedPresence || !split || shellValueByteLength(value) > 0);

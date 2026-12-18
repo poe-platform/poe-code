@@ -204,6 +204,8 @@ export interface ShellSessionState {
   readonly readonlyFunctions?: readonly string[] | undefined;
   readonly directoryStack?: readonly string[] | undefined;
   readonly dirstackDisabled?: boolean | undefined;
+  /** Whether GLOBIGNORE was activated by assignment in this interpreter. */
+  readonly globIgnoreActive?: boolean | undefined;
   readonly options?: ShellSessionOptionsSnapshot | undefined;
   readonly status?: number | undefined;
 }

@@ -1001,6 +1001,8 @@ export interface State extends DynamicVariableState {
   checkhash?: boolean;
   shift_verbose?: boolean;
   dotglob?: boolean;
+  /** Set by assignment in this interpreter, never by environment import. */
+  globIgnoreActive?: boolean;
   globskipdots?: boolean;
   sourcepath?: boolean;
   extglob?: boolean;
@@ -1794,7 +1796,10 @@ export function publishVariable(state: State, name: string, value: ShellValue): 
     return;
   }
   state.variables[name] = shellValueText(value);
-  if (name === "GLOBIGNORE" && state.variables[name] !== "") state.dotglob = true;
+  if (name === "GLOBIGNORE") {
+    state.globIgnoreActive = state.variables[name] !== "";
+    if (state.globIgnoreActive) state.dotglob = true;
+  }
   writeDynamicVariable(state, name, shellValueText(value));
 }
 export function tryRestoreVariableSync(state: State, name: string, saved: SavedVariable): boolean {
@@ -2967,7 +2972,7 @@ export class Runtime {
     if (state.readonlyVariables?.has(name)) throw new PublicDiagnostic(`${name}: readonly variable`);
     delete state.variables[name];
     if (name === "PATH") state.hashedCommands?.clear();
-    if (name === "GLOBIGNORE") state.dotglob = false;
+    if (name === "GLOBIGNORE") { state.globIgnoreActive = false; state.dotglob = false; }
     if (name === "DIRSTACK") state.dirstackDisabled = true;
     if (name === "RANDOM") state.randomDisabled = true;
     if (name === "SECONDS") state.secondsDisabled = true;
@@ -7618,6 +7623,9 @@ export class Runtime {
       const value = getEnvironmentValue(variables, key)!;
       if (typeof value !== "string") publishVariable(child, key, value);
     }
+    // Publishing byte-valued environment entries must not activate GLOBIGNORE.
+    child.globIgnoreActive = false;
+    child.dotglob = false;
     for (const name of state.exportedFunctions ?? []) {
       const body = state.functions.get(name);
       const key = `BASH_FUNC_${name}%%`;
@@ -12321,7 +12329,7 @@ export class Runtime {
     } finally { holding.release(); }
   }
   private async filterGlobIgnore(found: string[], state: State, work: StringWork): Promise<void> {
-    const globIgnore = state.variables.GLOBIGNORE;
+    const globIgnore = state.globIgnoreActive ? state.variables.GLOBIGNORE : undefined;
     if (globIgnore && found.length > 0) {
       const ignorePats: string[] = [];
       let start = 0;
@@ -12491,13 +12499,13 @@ export class Runtime {
           for (const candidate of candidates) add(make(candidate, literal, bytes, true, candidate.depth));
         } else {
           const matches = await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob);
-          const matchesDot = !state.dotglob || state.globskipdots === false && !state.variables.GLOBIGNORE ? await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
+          const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
           for (const candidate of candidates) {
             let entries;
             try { entries = await read(candidate); }
             catch (error) { if (ignored(error)) continue; throw error; }
             using listing = entries;
-            if (matchesDot && state.globskipdots === false && !state.variables.GLOBIGNORE) {
+            if (matchesDot && state.globskipdots === false && !state.globIgnoreActive) {
               for (const name of [".", ".."]) if (await matchesDot(name)) add(make(candidate, name, name.length, true, candidate.depth));
             }
             for (const entry of listing) {
@@ -12576,7 +12584,7 @@ export class Runtime {
         work.allocation = scratch;
         try {
           const matches = await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob);
-          const matchesDot = !state.dotglob || state.globskipdots === false && !state.variables.GLOBIGNORE ? await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
+          const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
           for (const candidate of candidates) {
             let entries;
             let cached = false;
@@ -12611,7 +12619,7 @@ export class Runtime {
                 if (["ENOENT", "ENOTDIR", "EACCES", "EINVAL", "ELOOP"].includes(errorCode(error) ?? "")) continue;
                 throw error;
               }
-              if (matchesDot && state.globskipdots === false && !state.variables.GLOBIGNORE) {
+              if (matchesDot && state.globskipdots === false && !state.globIgnoreActive) {
                 for (const name of [".", ".."]) if (await matchesDot(name)) addCandidate(`${candidate}${separator}${name}`);
               }
               for (const entry of entries) {

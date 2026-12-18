@@ -141,6 +141,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     arg0: state.arg0,
     bashArgv0Disabled: state.bashArgv0Disabled,
     dirstackDisabled: state.dirstackDisabled,
+    globIgnoreActive: Boolean(state.globIgnoreActive),
     randomSeed: state.randomSeed,
     randomDisabled: state.randomDisabled,
     secondsOrigin: state.secondsOrigin,
@@ -447,5 +448,6 @@ export async function restoreShellSessionState(
       }
     }
   }
+  tracked.globIgnoreActive = snapshot.globIgnoreActive ?? Boolean(tracked.variables.GLOBIGNORE);
   return tracked;
 }

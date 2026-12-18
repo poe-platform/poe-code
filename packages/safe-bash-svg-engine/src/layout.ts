@@ -23,10 +23,10 @@ export interface SvgRenderOptions {
   readonly backgroundColor?: string;
 }
 
-export function svgLength(value: string | undefined, fallback: number, dpi = 96, relative?: number): number {
+export function svgLength(value: string | undefined, fallback: number, dpi = 96, relative?: number, fontSize = 16): number {
   if (value === undefined) return fallback;
   value = value.trim();
-  const units: Record<string, number> = { px: 1, pt: dpi / 72, in: dpi, cm: dpi / 2.54, mm: dpi / 25.4, pc: dpi / 6 };
+  const units: Record<string, number> = { px: 1, pt: dpi / 72, in: dpi, cm: dpi / 2.54, mm: dpi / 25.4, pc: dpi / 6, em: fontSize, ex: fontSize / 2 };
   const scale = units[value.slice(-2)];
   const percent = value.endsWith("%");
   const number = Number(scale !== undefined ? value.slice(0, -2) : percent ? value.slice(0, -1) : value);

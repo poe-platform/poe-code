@@ -20,20 +20,18 @@ for (const source of ["/b", "-"]) {
       const child = new TextEncoder().encode("url https://example.test/a");
       await writeFuseFile(input.fs, "/a", new TextEncoder().encode(`config ${source}`));
       await writeFuseFile(input.fs, "/b", child);
-      const open = t.mock.method(input.fs, "openSnapshot");
       const read = t.mock.method(input.fs, "read");
       const release = t.mock.method(input.fs, "release");
       const stdin = t.mock.fn(async function* () { yield child; });
-      input.stdin = { [Symbol.asyncIterator]: stdin };
-      const parsed = parseCurlInput(input, { ...defaultNetworkLimits, maxConfigDepth });
+      const parsed = parseCurlInput({ ...input, stdin: { [Symbol.asyncIterator]: stdin } },
+        { ...defaultNetworkLimits, maxConfigDepth });
       if (maxConfigDepth === 1) {
         await assert.rejects(parsed, { exitCode: 2, message: "Config nesting exceeds host limit" });
       } else {
         assert.deepEqual((await parsed).urls, ["https://example.test/a"]);
       }
       const files = source === "/b" && maxConfigDepth === 2 ? 2 : 1;
-      assert.equal(open.mock.callCount(), files);
-      assert.ok(read.mock.callCount() >= files, "allowed configs are read");
+      assert.equal(new Set(read.mock.calls.map(call => call.arguments[0])).size, files, "only allowed configs are read");
       assert.equal(release.mock.callCount(), files, "all opened configs are released");
       assert.equal(stdin.mock.callCount(), source === "-" && maxConfigDepth === 2 ? 1 : 0);
     });
@@ -46,10 +44,10 @@ for (const child of [undefined, `#${"x".repeat(128)}`, 'url "unterminated']) {
     await writeFuseFile(input.fs, "/a", new TextEncoder().encode("config /b"));
     if (child !== undefined) await writeFuseFile(input.fs, "/b", new TextEncoder().encode(child));
     const lookup = t.mock.method(input.fs, "lookup");
-    const open = t.mock.method(input.fs, "openSnapshot");
+    const read = t.mock.method(input.fs, "read");
     await assert.rejects(parseCurlInput(input, { ...defaultNetworkLimits, maxConfigDepth: 1, maxBufferBytes: 32 }),
       { exitCode: 2, message: "Config nesting exceeds host limit" });
-    assert.ok(!lookup.mock.calls.some(call => call.arguments[1] === "b"), "forbidden config is not resolved");
-    assert.equal(open.mock.callCount(), 1);
+    assert.ok(!lookup.mock.calls.some(call => new TextDecoder().decode(call.arguments[1]) === "b"), "forbidden config is not resolved");
+    assert.equal(new Set(read.mock.calls.map(call => call.arguments[0])).size, 1);
   });
 }

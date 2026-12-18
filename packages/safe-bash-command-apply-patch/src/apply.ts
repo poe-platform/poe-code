@@ -35,13 +35,29 @@ class Invocation {
     context.registerCleanup?.(() => this.fs.destroy());
   }
 
-  private ancestors(path: string): FuseAncestorBinding[] {
+  private async ancestors(path: string): Promise<FuseAncestorBinding[]> {
+    const { work } = this;
+    await work.charge(1);
     const bindings: FuseAncestorBinding[] = [];
-    for (let parent = dirname(path); parent !== "/"; parent = dirname(parent)) {
-      const entry = this.entries.get(parent), outer = this.entries.get(dirname(parent));
+    let outer = this.entries.get("/"), start = 1;
+    for (let end = 1; end < path.length; end++) {
+      if (work.due) await work.checkpoint();
+      work.step();
+      if (path[end] !== "/") continue;
+      // Charge the retained-path slice and lookup, then the component slice.
+      await work.charge(end * 2 + end - start);
+      const parent = path.slice(0, end), entry = this.entries.get(parent);
       if (!entry || !outer) throw new PatchError(`missing retained parent: ${parent}`);
-      bindings.unshift({ parent: outer.ino, name: new TextEncoder().encode(basename(parent)), ino: entry.ino });
+      const name = path.slice(start, end);
+      const length = await work.utf8(name, work.limits.maxPathBytes);
+      await work.charge(length + 1);
+      const bytes = new Uint8Array(length);
+      await work.encodeInto(name, bytes, 0);
+      bindings.push({ parent: outer.ino, name: bytes, ino: entry.ino });
+      outer = entry;
+      start = end + 1;
     }
+    await work.checkpoint();
     return bindings;
   }
 
@@ -271,8 +287,8 @@ class Invocation {
       if (!entry) {
         const parent = this.entries.get(dirname(current));
         if (!parent || !this.fs.mkdir) throw new PatchError(`parent creation unavailable: ${current}`);
-        entry = await this.work.fs(current, () => this.fs.mkdir!(parent.ino, new TextEncoder().encode(part), 0o777,
-          { signal: this.context.signal, ancestors: this.ancestors(current) }));
+        entry = await this.work.fs(current, async () => this.fs.mkdir!(parent.ino, new TextEncoder().encode(part), 0o777,
+          { signal: this.context.signal, ancestors: await this.ancestors(current) }));
         this.entries.set(current, entry);
       }
       if (entry.attr.type !== "directory") throw new PatchError(`parent is not a directory: ${current}`);
@@ -283,8 +299,8 @@ class Invocation {
   private async write(path: string, output: IndexedDocument, parent: FuseEntry, expected: FuseStat | undefined): Promise<FuseEntry> {
     if (!this.fs.publish || parent.attr.atomicPublication !== true || expected && parent.attr.preserveIdentityPublication !== true)
       throw new PatchError("filesystem does not support atomic conditional patch mutations");
-    return this.work.fs(path, () => this.fs.publish!(parent.ino, new TextEncoder().encode(basename(path)), output.range(0, output.size), {
-      expected: expected?.revision ?? null, ancestors: this.ancestors(path), signal: this.context.signal,
+    return this.work.fs(path, async () => this.fs.publish!(parent.ino, new TextEncoder().encode(basename(path)), output.range(0, output.size), {
+      expected: expected?.revision ?? null, ancestors: await this.ancestors(path), signal: this.context.signal,
       ...(expected ? { preserveIdentity: true, ...(expected.mode === undefined ? {} : { mode: expected.mode & 0o7777 }), atimeNs: expected.atimeNs } : {}),
     }));
   }
@@ -293,8 +309,8 @@ class Invocation {
     const { path, stat } = snapshot;
     const parent = this.entries.get(dirname(path));
     if (!parent || !this.fs.unlink || stat.revision === undefined) throw new PatchError(`conditional removal unavailable: ${path}`);
-    await this.work.fs(path, () => this.fs.unlink!(parent.ino, new TextEncoder().encode(basename(path)),
-      { expected: stat.revision!, ancestors: this.ancestors(path), signal: this.context.signal }));
+    await this.work.fs(path, async () => this.fs.unlink!(parent.ino, new TextEncoder().encode(basename(path)),
+      { expected: stat.revision!, ancestors: await this.ancestors(path), signal: this.context.signal }));
   }
 
   private async publish(plans: readonly Plan[], offset: number): Promise<void> {

@@ -742,7 +742,7 @@ function parsePattern(
           atomEre = `(${inner.ere})`;
         } else if (bre && esc === ")") {
           throw new SearchError("invalid BRE: unmatched '\\)'");
-        } else if (kind === "rg" && (esc === "A" || esc === "z")) {
+        } else if ((kind === "rg" || perl) && (esc === "A" || esc === "z")) {
           needsVm = true;
           hasCrossLinePotential = true;
           atomNode = { type: "assert", kind: esc === "A" ? "bol" : "eol", multiline: false };

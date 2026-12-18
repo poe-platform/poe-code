@@ -23,3 +23,20 @@ for (const [pattern, input] of [[String.raw`\K`, "K"], [String.raw`\x61`, "x61"]
     assert.deepEqual(prepared.vm.matchBytes(new TextEncoder().encode(input), true), [{ start: 0, end: input!.length }]);
   });
 }
+
+// PCRE text anchors match the subject boundaries, even with multiline anchors enabled.
+for (const [pattern, input, expected] of [
+  [String.raw`\Aa\z`, "a", [{ start: 0, end: 1 }]],
+  [String.raw`\Aa\z`, "Aaz", []],
+  [String.raw`(?m)\Aa`, "b\na", []],
+  [String.raw`(?m)a\z`, "a\nb", []],
+  [String.raw`\Aa\z`, "a\n", []],
+  [String.raw`(?m)^a$`, "b\na\nc", [{ start: 2, end: 3 }]],
+] as const) {
+  test(`Perl text anchors: ${pattern} on ${JSON.stringify(input)}`, () => {
+    const prepared = prepareErgonomicRegex([pattern], { ...config, perl: true, multiline: true });
+    if (prepared.mode !== "vm") assert.fail("expected VM matcher");
+    assert.deepEqual(prepared.vm.matchBytes(new TextEncoder().encode(input), true), expected);
+    if (pattern.includes("\\A") || pattern.includes("\\z")) assert.equal(prepared.crossLine, true);
+  });
+}

@@ -1947,8 +1947,11 @@ class Parser {
     descriptor ??= operator.startsWith("<") ? 0 : 1;
     if (typeof descriptor === "number" && (!Number.isSafeInteger(descriptor) || descriptor > 255)) this.error("File descriptor must be between 0 and 255");
     if (!this.current.word) this.error("Expected redirect target");
+    const lexer = this.lexer;
     const target = this.advance();
-    const rLine = this.lexer.lineAt(Math.max(target.offset, target.end - 1)); const isMove = (operator === "<&" || operator === ">&") && this.lexer.source[target.end - 1] === "-"; return (!explicitDescriptor && !isMove && !target.document) ? ({ descriptor, operator, target: target.word!, line: rLine, _cachedRedirectFile: undefined } as Redirect) : ({ descriptor, ...(explicitDescriptor ? { explicitDescriptor: true } : {}), operator, target: target.word!, line: rLine, ...(isMove ? { move: true } : {}), ...(target.document ? { document: target.document } : {}), _cachedRedirectFile: undefined } as Redirect);
+    const rLine = lexer.lineAt(Math.max(target.offset, target.end - 1));
+    const isMove = (operator === "<&" || operator === ">&") && lexer.source[target.end - 1] === "-";
+    return (!explicitDescriptor && !isMove && !target.document) ? ({ descriptor, operator, target: target.word!, line: rLine, _cachedRedirectFile: undefined } as Redirect) : ({ descriptor, ...(explicitDescriptor ? { explicitDescriptor: true } : {}), operator, target: target.word!, line: rLine, ...(isMove ? { move: true } : {}), ...(target.document ? { document: target.document } : {}), _cachedRedirectFile: undefined } as Redirect);
   }
 }
 

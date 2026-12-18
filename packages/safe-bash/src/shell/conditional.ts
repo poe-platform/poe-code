@@ -56,7 +56,7 @@ interface ConditionalContext {
   readonly extglob?: boolean;
   readonly predicateIdentity?: PredicateIdentity | undefined;
   expand(word: Word, pattern?: boolean): Promise<string>;
-  arithmetic(value: string): bigint | Promise<bigint>;
+  arithmetic(value: string): bigint | undefined | Promise<bigint | undefined>;
   regex?(subject: string, pattern: Word, negated: boolean): Promise<number>;
   present(name: string, operand: Word): Promise<boolean>;
   option(name: string): boolean;
@@ -170,7 +170,10 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
     return node.operator === "<" ? order < 0 : order > 0;
   }
   await charge(context, left.length + right.length);
-  const first = await context.arithmetic(left), second = await context.arithmetic(right);
+  const first = await context.arithmetic(left);
+  if (first === undefined) return false;
+  const second = await context.arithmetic(right);
+  if (second === undefined) return false;
   switch (node.operator) {
     case "-eq": return first === second;
     case "-ne": return first !== second;

@@ -5433,7 +5433,15 @@ export class Runtime {
               const fast = !pattern ? this.fastValueWord(word, state, { ...io, nameExpansionContext: "conditional" }, false, false, false, false) : undefined;
               if (typeof fast === "string") return fast;
               return (await this.word(word, state, { ...io, nameExpansionContext: "conditional" }, false, pattern, false, pattern)).join("");
-            }, arithmetic: value => this.arithmeticValue(prepareArithmetic(value || "0", this.budget.parsing), state, io), regex: (subject, pattern, negated) => this.ere(subject, pattern, state, { ...io, nameExpansionContext: "conditional" }, negated), option: name => shellOptions(state, true).get(name)?.enabled ?? false, present: (name, operand) => this.variablePresent(state, name, io, operand), });
+            }, arithmetic: async value => {
+              try { return await this.arithmeticValue(prepareArithmetic(value || "0", this.budget.parsing), state, io); }
+              catch (error) {
+                this.signal.throwIfAborted();
+                if (!(error instanceof PublicDiagnostic)) throw error;
+                await this.diagnostic(io, `[[: ${error.message}`);
+                return undefined;
+              }
+            }, regex: (subject, pattern, negated) => this.ere(subject, pattern, state, { ...io, nameExpansionContext: "conditional" }, negated), option: name => shellOptions(state, true).get(name)?.enabled ?? false, present: (name, operand) => this.variablePresent(state, name, io, operand), });
         } catch (error) {
           this.signal.throwIfAborted();
           if (error instanceof NounsetDiagnosticFailure) { diagnosticFailure = error; throw error; }

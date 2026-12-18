@@ -9,7 +9,8 @@ export function executeInWorker(
   command: string,
   cwd: string,
   help: string,
-  onState: (cwd: string) => void
+  onState: (cwd: string) => void,
+  signal?: AbortSignal
 ): Promise<RunResult> {
   if (new TextEncoder().encode(command).length > 16 * 1024) {
     return Promise.resolve({ stdout: "", stderr: "Shell source exceeds 16 KiB\n", exitCode: 1 });
@@ -37,6 +38,7 @@ export function executeInWorker(
       if (finished) return;
       finished = true;
       clearTimeout(timeout);
+      signal?.removeEventListener("abort", cancel);
       controller.abort();
       for (const request of pulls.values()) request.reject(controller.signal.reason);
       pulls.clear(); scopes.clear();
@@ -72,6 +74,12 @@ export function executeInWorker(
         exitCode
       });
     };
+    const cancel = (): void => fail("Command cancelled", 130);
+    signal?.addEventListener("abort", cancel, { once: true });
+    if (signal?.aborted) {
+      cancel();
+      return;
+    }
     const send = (message: PageMessage): void => {
       if (!finished) worker?.postMessage(message);
     };

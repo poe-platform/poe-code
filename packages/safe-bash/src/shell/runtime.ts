@@ -5238,7 +5238,11 @@ export class Runtime {
     const held = this.directoryReferences.get(raw);
     this.directoryReferences.delete(raw);
     // Subshells can borrow a live parent's reference without owning it.
-    if (held && !held.borrowed) await held.entry.forget();
+    if (held && !held.borrowed) {
+      // Cancellation can retire the directory scope before this frame unwinds.
+      if (this.signal.aborted) await this.directoryFileSystem?.destroy();
+      else await held.entry.forget();
+    }
   }
   private async refreshCwd(state: State): Promise<void> {
     if (this.sourceFs.getpath) {

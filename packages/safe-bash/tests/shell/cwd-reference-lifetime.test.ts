@@ -7,6 +7,7 @@ for (const [name, source, maximum] of [
   ["commands", "for i in {1..32}; do say hi; done", 1],
   ["functions", "f(){ say hi; }; for i in {1..32}; do f; done", 2],
   ["pipelines", "for i in {1..32}; do say hi | read x; done", 3],
+  ["cancelled pipeline stages", "enable | read x", 3],
   ["lastpipe", "shopt -s lastpipe; for i in {1..32}; do say hi | read x; done", 3],
   ["nested functions", "g(){ say hi; return 7; }; f(){ g; }; for i in {1..32}; do f; done; :", 3],
   ["subshell directory changes", "for i in {1..32}; do ( cd child; : ); done", 4],

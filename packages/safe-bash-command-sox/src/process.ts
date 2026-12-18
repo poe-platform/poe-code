@@ -409,8 +409,32 @@ export function processAudio(
       (output.encoding === "signed-integer" && bits === 8))
   )
     throw new Error("WAV uses unsigned 8-bit and signed 16/24/32-bit PCM");
+  const wav =
+    (output.type === undefined || output.type === "wav") &&
+    !["mu-law", "a-law", "ima-adpcm", "ms-adpcm"].includes(output.encoding ?? "");
+  const tags = firstInput?.tags ?? {};
+  const tagValues = Object.values(tags);
+  // RIFF/WAVE, fmt, data headers, and the floating-point fact chunk.
+  let wavHeaderBytes = 44 + (floating ? 12 : 0);
+  if (wav && tagValues.length) {
+    wavHeaderBytes += 12; // LIST/INFO header
+    for (const value of tagValues) {
+      let bytes = 1; // NUL terminator
+      for (const character of value) {
+        const point = character.codePointAt(0)!;
+        bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+      }
+      wavHeaderBytes += 8 + bytes + (bytes % 2);
+    }
+  }
   let outputBytes = 0;
   const outputs = rendered.map((pcm) => {
+    if (wav) {
+      const payloadBytes = pcm.channels[0]!.length * pcm.channels.length * (bits / 8);
+      const size = wavHeaderBytes + payloadBytes + (payloadBytes % 2);
+      if (!Number.isSafeInteger(size) || size > (limits.maxOutputBytes ?? 32 * 1024 * 1024) - outputBytes)
+        throw new Error("Output byte limit exceeded");
+    }
     if (options.guard || options.norm !== undefined) {
       charge(pcm.channels[0]!.length * pcm.channels.length * 2);
       let peak = 0;
@@ -428,13 +452,12 @@ export function processAudio(
       clip(pcm, "gain");
     }
     const bytes =
-      (output.type && output.type !== "wav") ||
-      ["mu-law", "a-law", "ima-adpcm", "ms-adpcm"].includes(output.encoding ?? "")
+      !wav
         ? writeFormat(pcm, output, firstInput?.tags ?? {}, bits, floating)
         : encodeWav(pcm, {
             bitsPerSample: bits as WavOptions["bitsPerSample"] & number,
             float: floating,
-            ...(firstInput && { tags: firstInput.tags })
+            ...(tagValues.length && { tags })
           });
     outputBytes += bytes.length;
     if (outputBytes > (limits.maxOutputBytes ?? 32 * 1024 * 1024))

@@ -103,6 +103,7 @@ export function cutCsv(
         while (true) {
           signal.throwIfAborted();
           b.charge("work", 1);
+          await b.checkpoint();
           const chunk = await next.call(producer);
           signal.throwIfAborted();
           if (chunk.done) {

@@ -38,6 +38,7 @@ export async function* parseCsvRecords(
     while (true) {
       signal.throwIfAborted();
       budget.charge("work", 1);
+      await budget.checkpoint();
       const chunk = await next.call(producer);
       if (chunk.done) break;
       for await (const row of parser.pushAsync(chunk.value)) {

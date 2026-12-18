@@ -1,0 +1,37 @@
+name: CI shell-analysis
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/shell-analysis/**
+      - .github/workflows/ci-shell-analysis.yml
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/shell-analysis/**
+      - .github/workflows/ci-shell-analysis.yml
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: ci-shell-analysis-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/shell-analysis
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: packages/shell-analysis/package-lock.json
+      - run: npm ci --ignore-scripts --registry=https://registry.npmjs.org
+      - run: npm run build
+      - run: npm run lint
+      - run: npm test

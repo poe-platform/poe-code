@@ -1,0 +1,33 @@
+{
+  "name": "@poe-code/shell-analysis",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Static Bash command inventories and environment availability checks",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --import tsx --test test/*.test.ts",
+    "test:unit": "npm test",
+    "lint": "tsc -p tsconfig.check.json && eslint src test"
+  },
+  "dependencies": {
+    "web-tree-sitter": "https://registry.npmjs.org/web-tree-sitter/-/web-tree-sitter-0.27.3.tgz",
+    "tree-sitter-bash": "https://registry.npmjs.org/tree-sitter-bash/-/tree-sitter-bash-0.25.1.tgz"
+  },
+  "devDependencies": {
+    "@types/node": "https://registry.npmjs.org/@types/node/-/node-22.20.1.tgz",
+    "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
+    "tsx": "https://registry.npmjs.org/tsx/-/tsx-4.20.6.tgz",
+    "eslint": "https://registry.npmjs.org/eslint/-/eslint-9.39.1.tgz",
+    "@eslint/js": "https://registry.npmjs.org/@eslint/js/-/js-9.39.1.tgz",
+    "typescript-eslint": "https://registry.npmjs.org/typescript-eslint/-/typescript-eslint-8.76.0.tgz"
+  }
+}

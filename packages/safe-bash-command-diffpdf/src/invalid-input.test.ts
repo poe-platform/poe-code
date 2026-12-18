@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { PdfDocument, PdfError, cosArray, cosDict, cosName, cosNumber, cosRef, cosStream, serializeCosDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, PdfRetainedDocument, PdfRetainedPage, PdfError, cosArray, cosDict, cosName, cosNumber, cosRef, cosStream, serializeCosDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { FsError, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts";
@@ -39,28 +39,28 @@ async function run(args: string[], bytes = pdf(), overrides: Partial<CommandCont
 test.each([
   [["missing.pdf", "b.pdf"], "missing.pdf", "ENOENT"],
   [["a.pdf", "missing.pdf"], "missing.pdf", "ENOENT"],
-  [["/", "b.pdf"], "/", "EISDIR"],
+  [["/", "b.pdf"], "/", "PDF source must be a regular file"],
 ] as const)("returns status 2 for unreadable inputs %j", async (args, file, error) => {
-  expect(await run([...args])).toEqual({ exitCode: 2, stdout: "", stderr: expect.stringContaining(`diffpdf: ${file}: ${error}:`) });
+  expect(await run([...args])).toEqual({ exitCode: 2, stdout: "", stderr: expect.stringContaining(`diffpdf: ${file}: ${error}`) });
 });
 
 test("reports extraction errors after a successful PDF load", async () => {
   const bytes = pdf("Unsupported");
   expect(PdfDocument.load(bytes).pageCount).toBe(1);
   expect(await run(["a.pdf", "b.pdf"], bytes)).toEqual({
-    exitCode: 2, stdout: "", stderr: "diffpdf: a.pdf: Unsupported PDF filter: Unsupported\n",
+    exitCode: 2, stdout: "", stderr: "diffpdf: a.pdf: Unsupported streaming PDF filter: Unsupported\n",
   });
   expect(await run(["a.pdf", "b.pdf"])).toEqual({ exitCode: 0, stdout: "", stderr: "" });
 });
 
 test("pdfdiff reports the failing second input", async () => {
   expect(await run(["b.pdf", "a.pdf"], pdf("Unsupported"), {}, "pdfdiff")).toEqual({
-    exitCode: 2, stdout: "", stderr: "diffpdf: a.pdf: Unsupported PDF filter: Unsupported\n",
+    exitCode: 2, stdout: "", stderr: "diffpdf: a.pdf: Unsupported streaming PDF filter: Unsupported\n",
   });
 });
 
 test("handles page access errors when resolving margins", async () => {
-  const spy = vi.spyOn(PdfDocument.prototype, "getPage").mockImplementation(() => { throw new PdfError("E_PARSE", "invalid page"); });
+  const spy = vi.spyOn(PdfRetainedPage.prototype, "attributes").mockImplementation(() => { throw new PdfError("E_PARSE", "invalid page"); });
   try {
     expect(await run(["--margins", "1,1,1,1", "a.pdf", "b.pdf"])).toEqual({
       exitCode: 2, stdout: "", stderr: "diffpdf: a.pdf: invalid page\n",
@@ -71,7 +71,7 @@ test("handles page access errors when resolving margins", async () => {
 test("preserves PDF resource-limit and cancellation errors", async () => {
   for (const code of ["E_LIMIT", "E_CANCELLED"] as const) {
     const error = new PdfError(code, "stop extraction");
-    const spy = vi.spyOn(PdfDocument.prototype, "getPage").mockImplementation(() => { throw error; });
+    const spy = vi.spyOn(PdfRetainedPage.prototype, "attributes").mockImplementation(() => { throw error; });
     try { await expect(run(["a.pdf", "b.pdf"])).rejects.toBe(error); }
     finally { spy.mockRestore(); }
   }
@@ -84,14 +84,14 @@ test("does not convert output failures to invalid-input status", async () => {
 
 test("preserves load-time resource-limit errors", async () => {
   const error = new PdfError("E_LIMIT", "load limit exceeded");
-  const spy = vi.spyOn(PdfDocument, "loadSteps").mockImplementation(() => { throw error; });
+  const spy = vi.spyOn(PdfRetainedDocument, "open").mockImplementation(() => { throw error; });
   try { await expect(run(["a.pdf", "b.pdf"])).rejects.toBe(error); }
   finally { spy.mockRestore(); }
 });
 
 test("cancellation takes precedence over an extraction error", async () => {
   const controller = new AbortController(), reason = new Error("cancel extraction");
-  const spy = vi.spyOn(PdfDocument.prototype, "getPage").mockImplementation(() => {
+  const spy = vi.spyOn(PdfRetainedPage.prototype, "attributes").mockImplementation(() => {
     controller.abort(reason);
     throw new PdfError("E_PARSE", "invalid page");
   });

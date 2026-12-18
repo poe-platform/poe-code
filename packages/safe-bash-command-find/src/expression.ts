@@ -213,6 +213,17 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           return actual === id;
         };
       }
+      if (token === "-nouser" || token === "-nogroup") {
+        needsStat = true;
+        const field = token === "-nouser" ? "uid" : "gid";
+        accounts ??= new FindAccounts(context);
+        const { ids } = await accounts.load(field === "uid" ? "/etc/passwd" : "/etc/group");
+        return entry => {
+          const id = entry.stat![field];
+          if (id === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: `${field} unavailable` });
+          return !ids.has(id);
+        };
+      }
       if (token === "-uid" || token === "-gid") {
         needsStat = true;
         const operand = args[offset++];

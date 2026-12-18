@@ -18,11 +18,6 @@ interface Fixture {
 const corpus = JSON.parse(readFileSync(new URL("../fixtures/native.json", import.meta.url), "utf8")) as {
   version: string; cases: Fixture[];
 };
-// Compare every required field, including the complete capture maps and positions.
-const project = (rows: Row[], file?: string) => rows.map(row => ({
-  file: file ?? row.file, text: row.text, range: row.range,
-  replacement: row.replacement, metaVariables: row.metaVariables
-}));
 describe(corpus.version, () => {
   it.each(corpus.cases)("matches and rewrites $name", async fixture => {
     const { source, lang, pattern, rewrite } = fixture;
@@ -38,7 +33,7 @@ describe(corpus.version, () => {
         { ["/" + file]: source }, "", {}, { command });
       expect(result.stderr).toBe("");
       expect(result.exitCode).toBe(0);
-      expect(project(JSON.parse(result.stdout))).toEqual(project(expected, file));
+      expect(JSON.parse(result.stdout)).toEqual(expected.map(row => ({ ...row, file })));
       expect(new TextDecoder().decode(await readFuseFile(result.fs, "/" + file))).toBe(updated);
     }
   });

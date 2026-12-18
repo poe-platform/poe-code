@@ -7,7 +7,8 @@
       "pattern": "foo()",
       "rewrite": "bar(\n  1\n)",
       "replacement": "bar(\n    1\n  )",
-      "updated": "if (ok) {\n  bar(\n    1\n  );\n}\n"
+      "updated": "if (ok) {\n  bar(\n    1\n  );\n}\n",
+      "preview": "a.ts\n@@ -0,3 +0,5 @@\n1 1│ if (ok) {\n2  │-  foo();\n  2│+  bar(\n  3│+    1\n  4│+  );\n3 5│ }\n"
     },
     {
       "name": "capture",
@@ -15,7 +16,8 @@
       "pattern": "foo($A)",
       "rewrite": "bar(\n      $A\n)",
       "replacement": "bar(\n        first\n          + second\n  )",
-      "updated": "// é remains\nif (ok) {\n  bar(\n        first\n          + second\n  ); // keep\n}\n"
+      "updated": "// é remains\nif (ok) {\n  bar(\n        first\n          + second\n  ); // keep\n}\n",
+      "preview": "a.ts\n@@ -0,7 +0,7 @@\n1 1│ // é remains\n2 2│ if (ok) {\n3  │-  foo(\n4  │-    first\n5  │-      + second\n  3│+  bar(\n  4│+        first\n  5│+          + second\n6 6│   ); // keep\n7 7│ }\n"
     },
     {
       "name": "deindented variadic capture",
@@ -23,7 +25,8 @@
       "pattern": "foo($$$A)",
       "rewrite": "bar($$$A)",
       "replacement": "bar(first,\n  /* keep */ second)",
-      "updated": "if (ok) {\n  bar(first,\n  /* keep */ second);\n}\n"
+      "updated": "if (ok) {\n  bar(first,\n  /* keep */ second);\n}\n",
+      "preview": "a.ts\n@@ -0,6 +0,4 @@\n1 1│ if (ok) {\n2  │-  foo(\n3  │-    first,\n4  │-    /* keep */ second\n5  │-  );\n  2│+  bar(first,\n  3│+  /* keep */ second);\n6 4│ }\n"
     },
     {
       "name": "CRLF and blank lines",
@@ -31,7 +34,8 @@
       "pattern": "foo()",
       "rewrite": "bar(\r\n\r\n  1\r\n)",
       "replacement": "bar(\r\n  \r\n    1\r\n  )",
-      "updated": "  const é = bar(\r\n  \r\n    1\r\n  ); // keep\r\n"
+      "updated": "  const é = bar(\r\n  \r\n    1\r\n  ); // keep\r\n",
+      "preview": "a.ts\n@@ -0,1 +0,4 @@\n1  │-  const é = foo(); // keep\r\n  1│+  const é = bar(\r\n  2│+  \r\n  3│+    1\r\n  4│+  ); // keep\r\n"
     },
     {
       "name": "less indented capture line",
@@ -39,7 +43,8 @@
       "pattern": "foo($A)",
       "rewrite": "bar(\n  $A\n)",
       "replacement": "bar(\n    first\n  + second\n  )",
-      "updated": "if (ok) {\n  bar(\n    first\n  + second\n  );\n}\n"
+      "updated": "if (ok) {\n  bar(\n    first\n  + second\n  );\n}\n",
+      "preview": "a.ts\n@@ -0,6 +0,6 @@\n1 1│ if (ok) {\n2  │-  foo(\n  2│+  bar(\n3 3│     first\n4  │-+ second\n  4│+  + second\n5 5│   );\n6 6│ }\n"
     }
   ]
 }

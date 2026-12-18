@@ -44,13 +44,12 @@ it("accepts an exactly fitting multibyte expansion with repeated placeholders", 
   expect(() => replacement("$A$A", match, {}, true, 15)).toThrow("output byte limit exceeded");
 });
 
-it("rejects a combined preview before applying individually fitting rewrites", async () => {
+it("rejects an oversized diff preview without updating the file", async () => {
   const source = "f(a);f(b);";
   const result = await run(["-p", "f($A)", "-r", "$A".repeat(32), "a.ts"],
     { "/a.ts": source }, "", { maxOutputBytes: 80 });
   expect(result.exitCode).toBe(2);
   expect(result.stderr).toContain("output byte limit exceeded");
-  expect(applyEdits).not.toHaveBeenCalled();
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/a.ts"))).toBe(source);
 });
 

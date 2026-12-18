@@ -1,0 +1,309 @@
+{
+  "version": "ast-grep 0.45.3",
+  "cases": [
+    {
+      "name": "plain search",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "-p",
+        "f($X)"
+      ],
+      "stdout": "input.ts:2:f(a);\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "// before\nf(a);\n// after\n"
+    },
+    {
+      "name": "rewrite preview",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "-p",
+        "f($X)",
+        "-r",
+        "g($X)"
+      ],
+      "stdout": "input.ts\n@@ -0,3 +0,3 @@\n1 1│ // before\n2  │-f(a);\n  2│+g(a);\n3 3│ // after\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "// before\nf(a);\n// after\n"
+    },
+    {
+      "name": "rewrite update",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "-p",
+        "f($X)",
+        "-r",
+        "g($X)",
+        "-U"
+      ],
+      "stdout": "",
+      "stderr": "Applied 1 changes\n",
+      "exitCode": 0,
+      "updated": "// before\ng(a);\n// after\n"
+    },
+    {
+      "name": "rewrite multiple hunks",
+      "source": "f(a);\n// gap\n// gap\n// gap\n// gap\n// gap\n// gap\n// gap\n// gap\nf(b);\n",
+      "args": [
+        "-p",
+        "f($X)",
+        "-r",
+        "g($X)",
+        "-B",
+        "1"
+      ],
+      "stdout": "input.ts\n@@ -0,2 +0,2 @@\n1  │-f(a);\n  1│+g(a);\n2 2│ // gap\n@@ -8,2 +8,2 @@\n9  9 │ // gap\n10   │-f(b);\n   10│+g(b);\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "f(a);\n// gap\n// gap\n// gap\n// gap\n// gap\n// gap\n// gap\n// gap\nf(b);\n"
+    },
+    {
+      "name": "rewrite multiline",
+      "source": "before();\nf(a);\nafter();",
+      "args": [
+        "-p",
+        "f($X)",
+        "-r",
+        "g($X);\nh($X)"
+      ],
+      "stdout": "input.ts\n@@ -0,3 +0,4 @@\n1 1│ before();\n2  │-f(a);\n  2│+g(a);\n  3│+h(a);\n3 4│ after();\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "before();\nf(a);\nafter();"
+    },
+    {
+      "name": "rewrite unchanged",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "-p",
+        "f($X)",
+        "-r",
+        "f($X)"
+      ],
+      "stdout": "input.ts\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "// before\nf(a);\n// after\n"
+    },
+    {
+      "name": "scan hint",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"severity\": \"hint\", \"rule\": {\"pattern\": \"f($X)\"}, \"note\": \"use g instead\\nsecond line\"}"
+      ],
+      "stdout": "help[call]: avoid a\n  ┌─ input.ts:2:1\n  │\n2 │ f(a);\n  │ ^^^^\n  │\n  = use g instead\n    second line\n\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "// before\nf(a);\n// after\n"
+    },
+    {
+      "name": "scan info",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"severity\": \"info\", \"rule\": {\"pattern\": \"f($X)\"}, \"note\": \"use g instead\\nsecond line\"}"
+      ],
+      "stdout": "note[call]: avoid a\n  ┌─ input.ts:2:1\n  │\n2 │ f(a);\n  │ ^^^^\n  │\n  = use g instead\n    second line\n\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "// before\nf(a);\n// after\n"
+    },
+    {
+      "name": "scan warning",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"severity\": \"warning\", \"rule\": {\"pattern\": \"f($X)\"}, \"note\": \"use g instead\\nsecond line\"}"
+      ],
+      "stdout": "warning[call]: avoid a\n  ┌─ input.ts:2:1\n  │\n2 │ f(a);\n  │ ^^^^\n  │\n  = use g instead\n    second line\n\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "// before\nf(a);\n// after\n"
+    },
+    {
+      "name": "scan error",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"severity\": \"error\", \"rule\": {\"pattern\": \"f($X)\"}, \"note\": \"use g instead\\nsecond line\"}"
+      ],
+      "stdout": "error[call]: avoid a\n  ┌─ input.ts:2:1\n  │\n2 │ f(a);\n  │ ^^^^\n  │\n  = use g instead\n    second line\n\n",
+      "stderr": "Error: 1 error(s) found in code.\nHelp: Scan succeeded and found error level diagnostics in the codebase.\n\n",
+      "exitCode": 1,
+      "updated": "// before\nf(a);\n// after\n"
+    },
+    {
+      "name": "scan unicode",
+      "source": "// before\n  f(\"é😀\");\n// after\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"severity\": \"warning\", \"rule\": {\"pattern\": \"f($X)\"}}",
+        "-C",
+        "1"
+      ],
+      "stdout": "warning[call]: avoid \"é😀\"\n  ┌─ input.ts:2:3\n  │\n2 │   f(\"é😀\");\n  │   ^^^^^^^^\n\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "// before\n  f(\"é😀\");\n// after\n"
+    },
+    {
+      "name": "scan multiline",
+      "source": "f(\n  a\n);\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"severity\": \"warning\", \"rule\": {\"pattern\": \"f($X)\"}}"
+      ],
+      "stdout": "warning[call]: avoid a\n  ┌─ input.ts:1:1\n  │  \n1 │ ╭ f(\n2 │ │   a\n3 │ │ );\n  │ ╰─^\n\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "f(\n  a\n);\n"
+    },
+    {
+      "name": "scan rewrite",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"severity\": \"warning\", \"rule\": {\"pattern\": \"f($X)\"}, \"fix\": \"g($X)\", \"note\": \"use g instead\"}"
+      ],
+      "stdout": "input.ts\nwarning[call]: avoid a\n@@ -0,3 +0,3 @@\n1 1│ // before\n2  │-f(a);\n  2│+g(a);\n3 3│ // after\nNote:\nuse g instead\n\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "// before\nf(a);\n// after\n"
+    },
+    {
+      "name": "scan rewrite update",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"severity\": \"error\", \"rule\": {\"pattern\": \"f($X)\"}, \"fix\": \"g($X)\"}",
+        "-U"
+      ],
+      "stdout": "",
+      "stderr": "Applied 1 changes\n",
+      "exitCode": 0,
+      "updated": "// before\ng(a);\n// after\n"
+    },
+    {
+      "name": "json no captures",
+      "source": "f(a);\n",
+      "args": [
+        "-p",
+        "f(a)",
+        "--json=compact"
+      ],
+      "stdout": "[{\"text\":\"f(a)\",\"range\":{\"byteOffset\":{\"start\":0,\"end\":4},\"start\":{\"line\":0,\"column\":0},\"end\":{\"line\":0,\"column\":4}},\"file\":\"input.ts\",\"lines\":\"f(a);\",\"charCount\":{\"leading\":0,\"trailing\":1},\"language\":\"TypeScript\"}]\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "f(a);\n"
+    },
+    {
+      "name": "json unicode context",
+      "source": "// 😀\r\n f(\"é😀\");\r\n// end\n",
+      "args": [
+        "-p",
+        "f($X)",
+        "--json=compact",
+        "-C",
+        "1"
+      ],
+      "stdout": "[{\"text\":\"f(\\\"é😀\\\")\",\"range\":{\"byteOffset\":{\"start\":10,\"end\":21},\"start\":{\"line\":1,\"column\":1},\"end\":{\"line\":1,\"column\":8}},\"file\":\"input.ts\",\"lines\":\"// 😀\\r\\n f(\\\"é😀\\\");\\r\\n// end\",\"charCount\":{\"leading\":7,\"trailing\":9},\"language\":\"TypeScript\",\"metaVariables\":{\"single\":{\"X\":{\"text\":\"\\\"é😀\\\"\",\"range\":{\"byteOffset\":{\"start\":12,\"end\":20},\"start\":{\"line\":1,\"column\":3},\"end\":{\"line\":1,\"column\":7}}}},\"multi\":{},\"transformed\":{}}}]\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "// 😀\r\n f(\"é😀\");\r\n// end\n"
+    },
+    {
+      "name": "json scan",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"severity\": \"warning\", \"rule\": {\"pattern\": \"f($X)\"}}",
+        "--json=compact"
+      ],
+      "stdout": "[{\"text\":\"f(a)\",\"range\":{\"byteOffset\":{\"start\":10,\"end\":14},\"start\":{\"line\":1,\"column\":0},\"end\":{\"line\":1,\"column\":4}},\"file\":\"input.ts\",\"lines\":\"f(a);\",\"charCount\":{\"leading\":0,\"trailing\":1},\"language\":\"TypeScript\",\"metaVariables\":{\"single\":{\"X\":{\"text\":\"a\",\"range\":{\"byteOffset\":{\"start\":12,\"end\":13},\"start\":{\"line\":1,\"column\":2},\"end\":{\"line\":1,\"column\":3}}}},\"multi\":{},\"transformed\":{}},\"ruleId\":\"call\",\"severity\":\"warning\",\"note\":null,\"message\":\"avoid a\",\"labels\":[{\"text\":\"f(a)\",\"range\":{\"byteOffset\":{\"start\":10,\"end\":14},\"start\":{\"line\":1,\"column\":0},\"end\":{\"line\":1,\"column\":4}},\"style\":\"primary\"}]}]\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "// before\nf(a);\n// after\n"
+    },
+    {
+      "name": "json scan rewrite",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"severity\": \"warning\", \"rule\": {\"pattern\": \"f($X)\"}, \"fix\": \"g($X)\"}",
+        "--json=compact"
+      ],
+      "stdout": "[{\"text\":\"f(a)\",\"range\":{\"byteOffset\":{\"start\":10,\"end\":14},\"start\":{\"line\":1,\"column\":0},\"end\":{\"line\":1,\"column\":4}},\"file\":\"input.ts\",\"lines\":\"f(a);\",\"charCount\":{\"leading\":0,\"trailing\":1},\"replacement\":\"g(a)\",\"replacementOffsets\":{\"start\":10,\"end\":14},\"language\":\"TypeScript\",\"metaVariables\":{\"single\":{\"X\":{\"text\":\"a\",\"range\":{\"byteOffset\":{\"start\":12,\"end\":13},\"start\":{\"line\":1,\"column\":2},\"end\":{\"line\":1,\"column\":3}}}},\"multi\":{},\"transformed\":{}},\"ruleId\":\"call\",\"severity\":\"warning\",\"note\":null,\"message\":\"avoid a\",\"labels\":[{\"text\":\"f(a)\",\"range\":{\"byteOffset\":{\"start\":10,\"end\":14},\"start\":{\"line\":1,\"column\":0},\"end\":{\"line\":1,\"column\":4}},\"style\":\"primary\"}]}]\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "// before\nf(a);\n// after\n"
+    },
+    {
+      "name": "scan indented multiline",
+      "source": "  f(\n    a\n  );\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"rule\": {\"pattern\": \"f($X)\"}}"
+      ],
+      "stdout": "help[call]: avoid a\n  ┌─ input.ts:1:3\n  │  \n1 │ ╭   f(\n2 │ │     a\n3 │ │   );\n  │ ╰───^\n\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "  f(\n    a\n  );\n"
+    },
+    {
+      "name": "scan tabs",
+      "source": "\t f(a);\r\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"rule\": {\"pattern\": \"f($X)\"}}"
+      ],
+      "stdout": "help[call]: avoid a\n  ┌─ input.ts:1:3\n  │\n1 │      f(a);\n  │      ^^^^\n\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "\t f(a);\r\n"
+    },
+    {
+      "name": "scan long multiline",
+      "source": "f(\n a +\n b +\n c +\n d +\n e +\n z\n);\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"rule\": {\"pattern\": \"f($X)\"}}"
+      ],
+      "stdout": "help[call]: avoid a +\nb +\nc +\nd +\ne +\nz\n  ┌─ input.ts:1:1\n  │  \n1 │ ╭ f(\n  · │\n8 │ │ );\n  │ ╰─^\n\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "f(\n a +\n b +\n c +\n d +\n e +\n z\n);\n"
+    },
+    {
+      "name": "scan multiline context",
+      "source": "f(\n a +\n b +\n c +\n d +\n e +\n z\n);\n",
+      "args": [
+        "scan",
+        "--inline-rules",
+        "{\"id\": \"call\", \"language\": \"TypeScript\", \"message\": \"avoid $X\", \"rule\": {\"pattern\": \"f($X)\"}}",
+        "-B",
+        "1",
+        "-A",
+        "1"
+      ],
+      "stdout": "help[call]: avoid a +\nb +\nc +\nd +\ne +\nz\n  ┌─ input.ts:1:1\n  │  \n1 │ ╭ f(\n2 │ │  a +\n  · │\n7 │ │  z\n8 │ │ );\n  │ ╰─^\n\n",
+      "stderr": "",
+      "exitCode": 0,
+      "updated": "f(\n a +\n b +\n c +\n d +\n e +\n z\n);\n"
+    }
+  ]
+}

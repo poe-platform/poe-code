@@ -41,8 +41,7 @@ function templateIndent(template: string, offset: number): number {
   }
   return indent;
 }
-export function replacement(template: string, match: Match, transformed: Record<string, string> = {}, strict = true, maxBytes = Infinity, lines?: readonly string[]): string {
-  const outerIndent = lines ? nodeIndent(match.node, lines) : 0;
+export function replacement(template: string, match: Match, transformed: Record<string, string> = {}, strict = true, maxBytes = Infinity, lines?: readonly string[], outerIndent = lines ? nodeIndent(match.node, lines) : 0): string {
   const chunks: string[] = [];
   let cursor = 0, bytes = 0;
   const padding = (count: number) => {

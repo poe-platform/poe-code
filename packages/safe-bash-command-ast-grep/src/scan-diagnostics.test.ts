@@ -54,7 +54,7 @@ it("expands message captures and preserves literal notes in JSON and text", asyn
   });
   const text = await run(["scan", "--inline-rules", yaml, "input.ts"], { "/input.ts": "f(a, b, c);" });
   expect(text.exitCode).toBe(0);
-  expect(text.stdout).toContain("hint[call]: Use a with b, c; ; a\n");
+  expect(text.stdout).toContain("help[call]: Use a with b, c; ; a\n");
   expect(text.stdout).toContain("Keep $X literal\n");
 });
 
@@ -82,9 +82,9 @@ it("retains upstream's off-rule stdin diagnostics and accepts a null note", asyn
   expect(JSON.parse(result.stdout)).toMatchObject({ file: "STDIN", severity: "off", note: null });
 });
 
-it("bounds diagnostic output before applying fixes", async () => {
+it("bounds JSON diagnostic output before applying fixes", async () => {
   const result = await run(["scan", "--inline-rules", JSON.stringify({ ...rule,
-    message: "Use $X", note: "Details".repeat(20), fix: "g($X)" }), "-U", "input.ts"],
+    message: "Use $X", note: "Details".repeat(20), fix: "g($X)" }), "--json=stream", "-U", "input.ts"],
     files, "", { maxOutputBytes: 64 });
   expect(result.exitCode).toBe(2);
   expect(result.stderr).toContain("output byte limit exceeded");

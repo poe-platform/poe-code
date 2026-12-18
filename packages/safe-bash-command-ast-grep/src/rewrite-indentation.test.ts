@@ -7,7 +7,7 @@ import { replacement } from './fixes.js';
 import { run } from './test-support.js';
 
 const { cases } = JSON.parse(readFileSync(new URL('../fixtures/native-indentation.json', import.meta.url), 'utf8')) as {
-  cases: { name: string; source: string; pattern: string; rewrite: string; replacement: string; updated: string }[];
+  cases: { name: string; source: string; pattern: string; rewrite: string; replacement: string; updated: string; preview: string }[];
 };
 
 it.each(cases)('agrees with native $name indentation in JSON, preview and updated bytes', async fixture => {
@@ -15,12 +15,12 @@ it.each(cases)('agrees with native $name indentation in JSON, preview and update
   const files = { '/a.ts': fixture.source, '/unrelated.ts': 'untouched();\r\n' };
   for (const flags of [['--json=compact'], [], ['-U']]) {
     const result = await run([...args, ...flags], files);
-    expect(result.stderr).toBe('');
+    expect(result.stderr).toBe(flags.includes('-U') ? 'Applied 1 changes\n' : '');
     expect(result.exitCode).toBe(0);
     if (flags.includes('--json=compact')) {
       expect(JSON.parse(result.stdout)).toMatchObject([{ replacement: fixture.replacement }]);
     } else {
-      expect(result.stdout.endsWith(fixture.updated)).toBe(true);
+      expect(result.stdout).toBe(flags.includes('-U') ? '' : fixture.preview);
     }
     expect(new TextDecoder().decode(await readFuseFile(result.fs, '/a.ts')))
       .toBe(flags.includes('-U') ? fixture.updated : fixture.source);
@@ -79,13 +79,13 @@ it('keeps earlier file updates when a later multiline replacement exceeds the bu
   expect(new TextDecoder().decode(await readFuseFile(result.fs, '/b.ts'))).toBe(source);
 });
 
-it('does not update a file when cancelled after its multiline preview', async () => {
+it('does not update a file when cancelled after reporting its multiline JSON replacement', async () => {
   const fixture = cases[0]!;
   const controller = new AbortController();
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, '/a.ts', new TextEncoder().encode(fixture.source));
-  // Abort on the replacement preview, after the original match line is emitted.
-  await expect(run(['-p', fixture.pattern, '-r', fixture.rewrite, '-U', 'a.ts'], {}, '', {}, {
+  // JSON reports replacements before committing the file.
+  await expect(run(['-p', fixture.pattern, '-r', fixture.rewrite, '--json=stream', '-U', 'a.ts'], {}, '', {}, {
     fs,
     signal: controller.signal,
     stdout: { async write(bytes) {

@@ -29,6 +29,7 @@ import { shellValueByteLength } from "safe-bash-contracts/value";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { parseOptions, help, type Options } from "./options.js";
 import { parseRules, type SearchRule } from "./rules.js";
+import { diagnosticOutput, diagnosticTitle, diffOutput } from "./output.js";
 import { replacement, transformations, satisfiesConstraints, fixEdit } from "./fixes.js";
 export interface AstGrepLimits {
   maxInputBytes: number;
@@ -114,7 +115,7 @@ function record(match: Match, file: string, lines: readonly string[], rule: Sear
     ...(Object.keys(match.captures).length || Object.keys(transformed).length
       ? { metaVariables: { single, multi, transformed } } : {}),
     ...(rule.id !== undefined
-      ? { ruleId: rule.id, message: replacement(rule.message ?? "", match, transformed, false, maxBytes), severity: rule.severity ?? "hint", note: rule.note ?? null, labels: [{ ...capture(node), style: "primary" }] }
+      ? { ruleId: rule.id, message: replacement(rule.message ?? "", match, transformed, false, maxBytes, lines, 0), severity: rule.severity ?? "hint", note: rule.note ?? null, labels: [{ ...capture(node), style: "primary" }] }
       : {}),
     ...(rule.note !== undefined ? {note: rule.note} : {}),
     ...(edit ? { replacement: edit.replacement, replacementOffsets: {start: edit.range[0], end: edit.range[1]} } : {})
@@ -171,7 +172,8 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
           files = 0,
           entries = 0,
           count = 0,
-          errors = 0;
+          errors = 0,
+          applied = 0;
         const output = async (text: string) => {
           outputBytes += shellValueByteLength(text);
           if (outputBytes > limits.maxOutputBytes) throw new Error("output byte limit exceeded");
@@ -309,10 +311,15 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
                     JSON.stringify(row, null, opts.json === "pretty" ? 2 : undefined) +
                     (opts.json === "stream" ? "\n" : "")
                 );
-              else if (opts.scan) {
-                await output(`${row.severity}[${rule.id}]: ${row.message}\n`);
-                await output(textOutput(lines, file, [match], opts));
-                if (row.note) await output(`Note:\n${row.note}\n`);
+              else if (opts.scan && !(opts.update && path && edit)) {
+                if (edit) {
+                  const rewrittenBytes = shellValueByteLength(source) + shellValueByteLength(edit.replacement) - (edit.range[1] - edit.range[0]);
+                  if (rewrittenBytes > limits.maxOutputBytes - outputBytes)
+                    throw new Error("output byte limit exceeded");
+                  await output(file + "\n" + diagnosticTitle(row));
+                  for (const chunk of diffOutput(source, applyEdits(source, [edit]), opts)) await output(chunk);
+                  if (row.note) await output(`Note:\n${row.note}\n\n`);
+                } else for (const chunk of diagnosticOutput(lines, row, opts)) await output(chunk);
               }
               if (edit && edit.range[0] >= end && (!opts.json || (opts.update && path))) {
                 editBytes += shellValueByteLength(edit.replacement);
@@ -322,21 +329,22 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
               allMatches.push(match);
             }
           }
-          if (!opts.json && allMatches.length && !opts.scan)
+          if (!opts.json && allMatches.length && !opts.scan && !edits.length)
             await output(textOutput(lines, file, allMatches, opts));
-          if (edits.length && (!opts.json || (opts.update && path))) {
+          if (edits.length && ((!opts.json && !opts.scan) || (opts.update && path))) {
             let rewrittenBytes = shellValueByteLength(source);
             for (const edit of edits)
               rewrittenBytes += shellValueByteLength(edit.replacement) - (edit.range[1] - edit.range[0]);
-            const newline = source.endsWith("\n") ? "" : "\n";
-            const required = (!opts.json ? rewrittenBytes + newline.length : 0) +
-              (opts.update && path ? rewrittenBytes : 0);
-            if (required > limits.maxOutputBytes - outputBytes)
+            if (rewrittenBytes > limits.maxOutputBytes - outputBytes)
               throw new Error("output byte limit exceeded");
             const rewritten = applyEdits(source, edits);
-            if (!opts.json) await output(rewritten + newline);
+            if (!opts.json && !opts.scan && !opts.update) {
+              await output(file + "\n");
+              for (const chunk of diffOutput(source, rewritten, opts)) await output(chunk);
+            }
             if (opts.update && path) {
               outputBytes += rewrittenBytes;
+              applied += edits.length;
               await writeFileOutput(context, encoder.encode(rewritten), (data) =>
                 writeFuseFile(context.fs, path, data, { signal: context.signal })
               );
@@ -347,6 +355,9 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
           outputBytes -= jsonEnd.length;
           await output(jsonEnd);
         }
+        if (applied && !opts.json) await writeText(context.stderr, `Applied ${applied} changes\n`);
+        if (errors) await writeText(context.stderr,
+          `Error: ${errors} error(s) found in code.\nHelp: Scan succeeded and found error level diagnostics in the codebase.\n\n`);
         return { exitCode: opts.scan ? (errors ? 1 : 0) : (count ? 0 : 1) };
       } catch (error) {
         context.signal.throwIfAborted();

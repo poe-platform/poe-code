@@ -149,3 +149,21 @@ test("find printf link read errors only identify the virtual entry", async t => 
   assert.ok(result.stderr.includes("EACCES"));
   assert.ok(!result.stderr.includes("/host/private"), result.stderr);
 });
+
+test("find printf retains inherited virtual filesystem context", async t => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/target", new Uint8Array());
+  await symlinkFusePath(fs, "target", "/work/link");
+  let stdout = "", stderr = "";
+  const context: CommandContext = Object.assign(Object.create({ fs, cwd: "/work", env: {} }), {
+    command: "find", args: ["link", "-printf", "%l:%Y"],
+    stdin: toByteSource(""), signal: new AbortController().signal,
+    stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal((await createFindCommand().execute(context)).exitCode, 0, stderr);
+  assert.equal(stdout, "target:f");
+  assert.equal(stderr, "");
+});

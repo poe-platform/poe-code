@@ -55,7 +55,9 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       bytes += (typeof value === "string" ? value.length * 3 : shellValueByteLength(value)) * 16;
     }
     if (!Number.isSafeInteger(bytes)) throw new RangeError("find expression allocation is too large");
-    const formatContext = { ...context };
+    const formatContext: CommandContext & { stdout: CommandContext["stdout"] } = Object.create(context, {
+      stdout: { value: context.stdout, writable: true },
+    });
     const files = new Map<FuseInode, FileOutput>();
     const closeFiles = async (failure?: { reason: unknown }) => {
       let failed = failure;

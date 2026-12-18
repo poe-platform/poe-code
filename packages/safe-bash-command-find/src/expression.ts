@@ -26,7 +26,7 @@ import { findRegexTypes } from "./regex-syntax.js";
 export interface Entry extends FindFormatEntry { path: FusePath; name: string | Uint8Array; type: FuseStat["type"]; symlink: boolean; prune: boolean }
 type Expression = (entry: Entry) => boolean | Promise<boolean>;
 type Operator = "NOT" | "AND" | "OR" | "LIST";
-type Node = { kind: "primary"; evaluate: Expression; start: number; end: number }
+type Node = { kind: "primary"; evaluate: Expression; start: number; end: number; rates?: { successes: number; failures: number } }
   | { kind: Operator; left: number; right: number };
 const precedence = { "(": 0, LIST: 1, OR: 2, AND: 3, NOT: 4 };
 const timeFields: Readonly<Record<string, "atimeNs" | "ctimeNs" | "mtimeNs" | "birthtimeNs">> = {
@@ -47,7 +47,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     const startedAt = Date.now();
     const rawArgumentValues = context.argumentValues ? getCommandArguments(context) : undefined;
     // Borrow the caller's argv. One admission covers nodes, parser/evaluator/debug
-    // stacks, roots, reference metadata and action closures (512 bytes per token),
+    // stacks, predicate counters, roots, reference metadata and action closures (512 bytes per token),
     // plus encoded argument and debug copies. Formats admit their own parts.
     const args = rawArgumentValues?.args ?? context.args;
     const values = rawArgumentValues?.values ?? context.args;
@@ -86,6 +86,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     let offset = 0;
     let follow = "-P";
     let debugTree = false;
+    let debugRates = false;
     while (["-P", "-L", "-H", "-D", "-O0"].includes(args[offset] ?? "")) {
       { const pending = step(); if (pending) await pending; }
       const option = args[offset++]!;
@@ -93,17 +94,24 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       if (option !== "-D") { follow = option; continue; }
       const debug = args[offset++];
       if (debug === undefined) throw new UsageError("-D requires a debug option");
-      if (debug === "help") {
+      const modes = debug.split(",");
+      if (modes.includes("help")) {
         await output(context, "find: supported virtual diagnostic modes (-D MODE):\n"
           + "  help  Show this help without accessing the filesystem.\n"
-          + "  tree  Print the expression tree to stderr in evaluation order (no optimizer).\n");
+          + "  tree  Print the expression tree to stderr in evaluation order (no optimizer).\n"
+          + "  rates Print predicate successes and failures to stderr after traversal.\n"
+          + "Combine modes with commas, for example: -D tree,rates.\n");
         context.signal.throwIfAborted();
         context.checkBudget?.();
         dispose();
         return;
       }
-      if (debug !== "tree") throw new UsageError(`unsupported debug option '${debug}' (supported: help, tree)`);
-      debugTree = true;
+      for (const mode of modes) {
+        { const pending = step(); if (pending) await pending; }
+        if (mode === "tree") debugTree = true;
+        else if (mode === "rates") debugRates = true;
+        else throw new UsageError(`unsupported debug option '${mode}' (supported: help, tree, rates)`);
+      }
     }
     if (args[offset] === "--") offset++;
     const roots: (string | Uint8Array)[] = [];
@@ -667,7 +675,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         const start = offset;
         const evaluate = await parsePrimary();
         operands.push(nodes.length);
-        nodes.push({ kind: "primary", evaluate, start, end: offset });
+        nodes.push({ kind: "primary", evaluate, start, end: offset, ...(debugRates ? { rates: { successes: 0, failures: 0 } } : {}) });
         expectingPrimary = false;
       } else if (token === ")") {
         while (operators.length && operators.at(-1) !== "(") {
@@ -715,6 +723,10 @@ export async function compileFindExpression(context: CommandContext, execute: Co
             }
             const value = node.evaluate(entry);
             result = typeof value === "boolean" ? value : await value;
+            if (node.rates) {
+              if (result) node.rates.successes++;
+              else node.rates.failures++;
+            }
             current = undefined;
           } else if (frames.length) {
             const node = nodes[frames.pop()!]!;
@@ -742,6 +754,24 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         await prepare();
       }
       if (deletes && prunes && !explicitDepth) throw new PublicDiagnostic("-delete implies -depth; -prune is ineffective unless -depth is explicitly supplied");
+      const writePrimary = async (debug: FindFormatBudget, node: Extract<Node, { kind: "primary" }>) => {
+        await debug.text("[");
+        for (let index = node.start; index < node.end; index++) {
+          { const wait = step(); if (wait) await wait; }
+          if (index > node.start) await debug.text(",");
+          const argument = args[index]!;
+          await debug.text('"');
+          for (let start = 0; start < argument.length;) {
+            { const wait = step(); if (wait) await wait; }
+            let end = Math.min(start + 1024, argument.length);
+            if (end < argument.length && argument.charCodeAt(end - 1) >= 0xd800 && argument.charCodeAt(end - 1) <= 0xdbff) end--;
+            await debug.text(JSON.stringify(argument.slice(start, end)).slice(1, -1));
+            start = end;
+          }
+          await debug.text('"');
+        }
+        await debug.text("]");
+      };
       if (debugTree) {
         // Emit the tree once in bounded chunks instead of copying each subtree
         // into all its ancestors. Stack items are node indexes or punctuation.
@@ -755,22 +785,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           if (typeof item === "string") { await debug.text(item); continue; }
           const node = nodes[item]!;
           if (node.kind === "primary") {
-            await debug.text("[");
-            for (let index = node.start; index < node.end; index++) {
-              { const wait = step(); if (wait) await wait; }
-              if (index > node.start) await debug.text(",");
-              const argument = args[index]!;
-              await debug.text('"');
-              for (let start = 0; start < argument.length;) {
-                { const wait = step(); if (wait) await wait; }
-                let end = Math.min(start + 1024, argument.length);
-                if (end < argument.length && argument.charCodeAt(end - 1) >= 0xd800 && argument.charCodeAt(end - 1) <= 0xdbff) end--;
-                await debug.text(JSON.stringify(argument.slice(start, end)).slice(1, -1));
-                start = end;
-              }
-              await debug.text('"');
-            }
-            await debug.text("]");
+            await writePrimary(debug, node);
           } else {
             await debug.text(`${node.kind}(`);
             pending.push(")");
@@ -782,6 +797,17 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         await debug.text("\n");
         await debug.flush();
       }
+      if (debugRates) flushes.push(async () => {
+        using debug = new FindFormatBudget({ ...context, stdout: context.stderr });
+        await debug.text("find: predicate success rates\n");
+        for (const node of nodes) {
+          { const pending = step(); if (pending) await pending; }
+          if (node.kind !== "primary") continue;
+          await writePrimary(debug, node);
+          await debug.text(`: successes=${node.rates!.successes} failures=${node.rates!.failures}\n`);
+        }
+        await debug.flush();
+      });
       for (const [followFinal, cache] of [[false, references], [true, followedReferences]] as const) for (const [reference, metadata] of cache) {
         { const pending = step(); if (pending) await pending; }
         const path = findPath(context, reference);

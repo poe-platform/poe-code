@@ -33,7 +33,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`find -D help` lists the supported virtual diagnostic modes and exits without filesystem access. `find -D tree /work -name '*.ts'` prints the expression tree to stderr in evaluation order, then runs the search. There is no optimizer; unsupported diagnostic modes fail.
+`find -D help` lists the supported virtual diagnostic modes and exits without filesystem access. `find -D tree /work -name '*.ts'` prints the expression tree to stderr in evaluation order, then runs the search. There is no optimizer; unsupported diagnostic modes fail. `find -D rates /work -name '*.ts'` reports successes and failures for each explicit predicate or action after traversal. Skipped predicates retain zero counts; repeated occurrences have separate rows. Combine diagnostics with commas, for example `-D tree,rates`.
 
 `-O0` is accepted before starting paths (for example, `find -O0 /work -print`); expressions retain left-to-right lazy evaluation and action order.
 

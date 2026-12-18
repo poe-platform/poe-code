@@ -35,9 +35,10 @@ export function createFindInvocation(context: CommandContext, execute: CommandHa
   const flush = async () => {
     if (!pending.length) return;
     const childArguments = commandArguments.withValues([...commandArguments.values.slice(1, -1), ...pending]);
+    // Retire the batch before invoking a command that may fail after side effects.
+    pending.length = 0; bytes = 0;
     const result = await execute({ ...context, cwd, command: command[0]!, args: childArguments.args, argumentValues: childArguments, env: { ...context.env } });
     if (result.exitCode !== 0) onFailure();
-    pending.length = 0; bytes = 0;
   };
   flushes.push(flush);
   return async entry => {

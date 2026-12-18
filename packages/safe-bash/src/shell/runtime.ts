@@ -6985,6 +6985,13 @@ export class Runtime {
     }
     let builtinFailure: { error: unknown; diagnostic: string } | undefined;
     const hasMiddleware = this.middleware.length > 0;
+    // Arithmetic reads shell bindings directly. Keep command environments for
+    // middleware and other dispatch targets that can observe their snapshots.
+    if (name === "let" && !hasMiddleware && !state.externalInvocation
+      && !state.extensions?.builtins.has(name)
+      && this.firstInternalDiscovery(name, state, bypassFunctions) === "builtin") {
+      return await interruptible(scope.run(() => this.letBuiltin({ ...io, command: name, args: argumentValues.args }, state, assignments)), this.signal);
+    }
     // Built-in dispatchers can defer cwd until an operation needs it. Custom
     // commands must pin its identity before a captured host fs can rename it.
     const deferDirectory = !hasMiddleware && !state.externalInvocation
@@ -8731,7 +8738,7 @@ export class Runtime {
     if (state.noexec) throw new Flow("discard", 0);
     return 0;
   }
-  private async letBuiltin(context: CommandContext & IO, state: State, assignments: Map<string, SavedVariable>): Promise<number> {
+  private async letBuiltin(context: Pick<CommandContext, "command" | "args"> & IO, state: State, assignments: Map<string, SavedVariable>): Promise<number> {
     this.signal.throwIfAborted();
     const { maxExpansionBytes: bytes, maxExpansionFields: fields } = this.budget.limits;
     const admit = (value: unknown): void => {

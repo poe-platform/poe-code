@@ -10,13 +10,13 @@ export const values: Readonly<Record<string, string>> = {
 export const flags: Readonly<Record<string, string>> = {
   Z: "parallel", ":": "next", L: "location", I: "head", i: "include", f: "fail", s: "silent", S: "show-error",
   G: "get", O: "remote-name", v: "verbose", q: "disable", N: "no-buffer", g: "globoff",
-  k: "insecure", h: "help", V: "version", J: "remote-header-name", "#": "progress-bar",
+  k: "insecure", h: "help", M: "manual", V: "version", J: "remote-header-name", "#": "progress-bar",
 };
 export const longValues = new Set([...Object.values(values), "data-ascii", "data-raw", "data-binary", "data-urlencode", "url-query",
   "json", "form-string", "url", "oauth2-bearer", "max-redirs", "max-filesize", "retry", "retry-delay", "retry-max-time", "connect-timeout", "output-dir", "cacert", "etag-save", "etag-compare", "parallel-max", "rate", "limit-rate", "speed-limit", "speed-time", "trace", "trace-ascii", "random-file", "egd-file"]);
 
 const booleans: Readonly<Record<string, keyof CurlArguments>> = {
-  help: "help", version: "version",
+  help: "help", manual: "help", version: "version",
   parallel: "parallel", "fail-early": "failEarly", post301: "post301", post302: "post302", post303: "post303",
   insecure: "insecure", "create-dirs": "createDirs", "retry-all-errors": "retryAllErrors", "retry-connrefused": "retryConnrefused",
   location: "location", head: "head", include: "include", "show-headers": "include", get: "get",

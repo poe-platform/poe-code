@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                       | Use                                       |
 | -------------------------- | ----------------------------------------- |
+| Read virtual curl documentation | `curl --manual` or `curl -M` |
 | Fetch a response           | `curl https://example.com/`               |
 | Save to a virtual file     | `curl -o /page.html https://example.com/` |
 | Save each URL filename     | `curl --remote-name-all https://example.com/a https://example.com/b` |
@@ -40,6 +41,8 @@ console.log(result.stdout);
 ```
 
 ## Behavior and limits
+
+`--manual` (`-M`) and `--help` print the same concise documentation for this virtual HTTP/VFS command, without requiring a URL or network authorization. They stop option processing immediately. `--no-manual` continues with the following transfer. Documentation uses the shell’s backpressured, cancellable stdout.
 
 `--json` can be combined with `--data`, `--data-raw`, `--data-binary`, and `--data-urlencode`; curl preserves argument order and supplies JSON headers. `-T '{a,b}.txt' https://example.com/uploads/` uploads each virtual file and appends its filename to the destination directory. `--globoff` keeps upload filenames literal. `-F 'group=(;type=multipart/alternative'` opens a nested MIME group and `-F '=)'` closes it; unclosed groups close at the end. `--form-string` keeps these markers literal. Upload expansion and multipart bodies respect host transfer, buffer, and upload limits.
 

@@ -29,9 +29,15 @@ async function run(t: TestContext, args: string[], limits: Partial<NetworkLimits
   return { ...result, stdout, stderr };
 }
 
-// curl 8.10.1 tool_getparam.c returns PARAM_HELP_REQUESTED or
-// PARAM_VERSION_INFO_REQUESTED immediately; parse_args stops on either result.
+// curl 8.10.1 tool_getparam.c returns help, manual and version requests
+// immediately; parse_args stops at the first information request.
 for (const [args, information] of [
+  [["--manual"], "help"],
+  [["-M"], "help"],
+  [["--manual", "--no-manual", "https://example.test/a"], "help"],
+  [["--manual", "-K", "/missing", "--not-real"], "help"],
+  [["-sMK-"], "help"],
+  [["--no-manual", "--manual"], "help"],
   [["--help", "--not-real"], "help"],
   [["--help", "--no-help", "https://example.test/a"], "help"],
   [["--version", "--no-version", "https://example.test/a"], "version"],
@@ -58,13 +64,13 @@ for (const [args, information] of [
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.ok(result.stdout.startsWith(information === "help" ? "Usage: curl " : "virtual-bash curl "), result.stdout);
-  assert.ok(result.stdout.length < 1024, "information output stays bounded");
+  assert.ok(result.stdout.length < 2048, "information output stays bounded");
 });
 
 for (const args of [
   ["--not-real", "--help"], ["-?h"], ["-?V"],
   ["--max-time", "invalid", "--help"], ["--header", "invalid", "--version"],
-  ["--help=value"], ["--version=value"], ["--expand-help", "--help"],
+  ["--manual=value"], ["--no-manual=value"], ["-?M"], ["--help=value"], ["--version=value"], ["--expand-help", "--help"],
   ["--max-time"], ["-m"], ["--max-time", "--help"], ["-mV"],
 ]) test(`curl preserves option errors in ${JSON.stringify(args)}`, async t => {
   const result = await run(t, args);
@@ -73,8 +79,8 @@ for (const args of [
   assert.ok(result.stderr.startsWith("curl: (2) "), result.stderr);
 });
 
-test("curl information requests retain whole-argument byte admission", async t => {
-  const result = await run(t, ["--help", "x".repeat(64)], { maxBufferBytes: 32 });
+for (const flag of ["--help", "--manual"]) test(`curl ${flag} retains whole-argument byte admission`, async t => {
+  const result = await run(t, [flag, "x".repeat(64)], { maxBufferBytes: 32 });
   assert.deepEqual(result, { exitCode: 2, stdout: "", stderr: "curl: (2) Arguments exceed host buffer limit\n" });
 });
 
@@ -86,7 +92,7 @@ test("curl help describes output controls and version identifies Fetch", async t
   assert.ok(!version.stdout.includes("Node streaming"));
 });
 
-for (const flag of ["--no-help", "--no-version"]) test(`curl ${flag} continues the authorized transfer`, async t => {
+for (const flag of ["--no-help", "--no-version", "--no-manual"]) test(`curl ${flag} continues the authorized transfer`, async t => {
   const authorize = t.mock.fn(() => true);
   const transport = t.mock.fn<HttpTransport>(async () => ({
     status: 200, statusText: "OK", headers: [], body: toByteSource("ok"), async dispose() {},
@@ -104,4 +110,43 @@ for (const flag of ["--no-help", "--no-version"]) test(`curl ${flag} continues t
   const request = transport.mock.calls[0]!.arguments[0];
   assert.equal(request.method, "GET");
   assert.equal(request.url, "https://example.test/a");
+});
+
+test("curl manual describes the virtual transport and file boundaries", async t => {
+  const result = await run(t, ["--manual"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  for (const text of ["--manual", "--no-manual", "HTTP(S) only", "Fetch", "virtual filesystem", "authorization", "TLS", "host limits"]) {
+    assert.ok(result.stdout.includes(text), text);
+  }
+});
+
+for (const cancel of [false, true]) test(`curl manual awaits stdout and preserves cancellation (${cancel})`, async t => {
+  const controller = new AbortController();
+  const reason = new Error("Stopped manual output");
+  let release!: () => void, writing!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { writing = resolve; });
+  const stdout = t.mock.fn(async (bytes: Uint8Array) => {
+    assert.ok(bytes.length > 0 && bytes.length < 2048);
+    writing();
+    await blocked;
+  });
+  let settled = false;
+  const execution = Promise.resolve(createCurlCommand().execute({
+    command: "curl", args: ["--manual"], cwd: "/", env: {},
+    fs: createMemoryFuseFileSystem(), signal: controller.signal, stdin: toByteSource(""),
+    stdout: { write: stdout }, stderr: { async write() { assert.fail("Unexpected diagnostic"); } },
+  }));
+  void execution.then(() => { settled = true; }, () => { settled = true; });
+  await started;
+  assert.equal(settled, false);
+  if (cancel) {
+    controller.abort(reason);
+    await assert.rejects(execution, error => error === reason);
+    release();
+  } else {
+    release();
+    assert.deepEqual(await execution, { exitCode: 0 });
+  }
+  assert.equal(stdout.mock.callCount(), 1);
 });

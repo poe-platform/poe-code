@@ -289,7 +289,7 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
         }
         if (!takesValue) {
           append(`--${name}`);
-          information = name === "help" || name === "version";
+          information = name === "help" || name === "manual" || name === "version";
           return;
         }
         const resolved = expanded ? await expand(value!) : value!;

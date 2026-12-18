@@ -51,6 +51,7 @@ export function decodePng(bytes: Uint8Array, work: (amount: number) => void): {w
         if (chunk.length > expected - used) throw new PdfError("E_LIMIT", "PNG inflation exceeds declared scanlines");
         raw.set(chunk, used); used += chunk.length;
       }
+      if (inflater.consumed !== data[i]!.length) invalid("Trailing PNG compressed data");
     }
     if (!inflater.complete || used !== expected) invalid("Truncated PNG scanlines");
   } catch (error) {

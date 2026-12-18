@@ -403,6 +403,12 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             if (!effectsFile) throw new Error("Missing --effects-file filename");
             continue;
           }
+          if (option === "--plot") {
+            const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
+            if (value === undefined) throw new Error("Missing --plot mode");
+            if (value !== "off") throw new Error(`Unsupported plot mode: ${value}`);
+            continue;
+          }
           if (option === "--buffer" || option === "--input-buffer") {
             const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
             const size = Number(value);

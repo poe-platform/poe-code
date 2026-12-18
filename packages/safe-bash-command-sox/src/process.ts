@@ -1,3 +1,4 @@
+import { sincAudio } from "./sinc.js";
 import { noiseProfile } from "./noiseprof.js";
 import { flangerAudio } from "./flanger.js";
 import { echosAudio } from "./echos.js";
@@ -241,6 +242,9 @@ export function processAudio(
       } else if (effect === "hilbert") {
         checkWavOutput(frames() * pcm.channels.length, 0);
         pcm = hilbertAudio(pcm, effectArgs(), bound, charge, options.signal);
+      } else if (effect === "sinc") {
+        checkWavOutput(frames() * pcm.channels.length, 0);
+        pcm = sincAudio(pcm, effectArgs(), bound, charge, options.signal);
       } else if (effect === "fir") {
         checkWavOutput(frames() * pcm.channels.length, 0);
         pcm = firAudio(pcm, effectArgs(), bound, charge, options.signal);

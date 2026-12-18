@@ -12868,6 +12868,10 @@ export class Runtime {
     }
     const result: ShellValue[] = [];
     let resultBytes = 0;
+    // All substitutions have finished; fields from this word can share listings.
+    const ownDirectories: GlobDirectoryCache | undefined = !directories && split && !state.noglob && fields.length > 1
+      ? { entries: new Map(), remainingBytes: Math.min(64 * 1024, this.budget.limits.maxExpansionBytes), scope: this.budget.values.scope() } : undefined;
+    try {
     for (const field of fields) {
       if (!field.present && split) continue;
       if (split && !field.independentPresence && field.quoteGroups) {
@@ -12891,7 +12895,7 @@ export class Runtime {
       }
       if (scratch && field.patterns && field.patterns.length > 1) scratch.reserve(field.patterns.reduce((bytes, text) => bytes + text.length * 2, 0), 0);
       const fieldPattern = field.patterns ? field.patterns.join("") : projection;
-      const expanded = split ? await this.glob(projection, fieldPattern, state, directories) : [pattern ? fieldPattern : projection];
+      const expanded = split ? await this.glob(projection, fieldPattern, state, directories ?? ownDirectories) : [pattern ? fieldPattern : projection];
       for (const text of expanded) {
         if (result.length >= this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
         const value = !pattern && expanded.length === 1 && text === projection ? assembled : text;
@@ -12905,6 +12909,12 @@ export class Runtime {
       if (result.length > this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
     }
     return result;
+    } finally {
+      if (ownDirectories) {
+        for (const entries of ownDirectories.entries.values()) entries[Symbol.dispose]();
+        ownDirectories.scope.close();
+      }
+    }
     } finally { scratch?.close(); holding?.release(); }
   }
   private splitWork?: { scanned: number };

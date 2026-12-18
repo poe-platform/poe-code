@@ -366,6 +366,7 @@ class Lexer {
   unprintedWords = 0;
   delimiterOperator: string | undefined;
   conditional = false;
+  inComment = false;
   conditionalPattern: "pattern" | "regex" | undefined;
   braceReplay?: ReadonlyMap<number, ShellValue>;
   readonly hasBrace: boolean;
@@ -395,12 +396,14 @@ class Lexer {
     this.budget.admit();
     while (this.position < this.source.length) {
       const current = this.source[this.position]!;
-      if (current === " " || current === "\t" || this.conditional && current === "\n") {
+      if (this.inComment || current === "#") {
+        while (this.position < this.source.length && this.source[this.position] !== "\n") this.position++;
+        this.inComment = this.position === this.source.length;
+        if (this.inComment) break;
+      } else if (current === " " || current === "\t" || this.conditional && current === "\n") {
         this.position++;
       } else if (current === "\\" && this.source[this.position + 1] === "\n") {
         this.position += 2;
-      } else if (current === "#") {
-        while (this.position < this.source.length && this.source[this.position] !== "\n") this.position++;
       } else break;
     }
     const offset = this.position;
@@ -1385,7 +1388,7 @@ function isIndexedDeclarationWords(words: readonly Word[]): boolean {
 
 class Parser {
   lexer: Lexer;
-  private aliasFrames: { lexer: Lexer; next: Token; name: string; trailing: boolean }[] | undefined;
+  private aliasFrames: { lexer: Lexer; next: Token | undefined; name: string; trailing: boolean }[] | undefined;
   private aliasNextWords: WeakSet<Token> | undefined;
   private tokenAliases: WeakMap<Token, readonly string[]> | undefined;
   private tokenLexers: WeakMap<Token, Lexer> | undefined;
@@ -1434,10 +1437,21 @@ class Parser {
     (this.tokenAliases ??= new WeakMap()).set(token, (this.aliasFrames ?? []).map(frame => frame.name));
     let trailing = false;
     while (token.kind === "end" && this.aliasFrames?.length) {
+      const inComment = this.lexer.inComment;
       const frame = this.aliasFrames.pop()!;
       this.lexer = frame.lexer;
       trailing ||= frame.trailing;
-      token = frame.next;
+      if (inComment) {
+        // An alias buffer boundary does not end a comment on the invocation line.
+        this.lexer.position = frame.next?.offset ?? this.lexer.position;
+        this.lexer.inComment = true;
+      }
+      if (frame.next && !inComment) token = frame.next;
+      else {
+        token = this.lexer.next();
+        this.tokenLexers.set(token, this.lexer);
+        this.tokenAliases.set(token, this.aliasFrames.map(frame => frame.name));
+      }
     }
     if (trailing) (this.aliasNextWords ??= new WeakSet()).add(token);
     return token;
@@ -1453,9 +1467,7 @@ class Parser {
       this.budget.admit(value.length + 1);
       const lexer = this.lexer;
       const line = lexer.lineAt(this.current.offset);
-      const next = this.lookahead ?? lexer.next();
-      const tokenLexers = (this.tokenLexers ??= new WeakMap());
-      tokenLexers.set(next, tokenLexers.get(next) ?? lexer);
+      const next = this.lookahead;
       this.lookahead = undefined;
       (this.aliasFrames ??= []).push({ lexer, next, name, trailing: value.endsWith(" ") || value.endsWith("\t") });
       this.lexer = new Lexer(this.budget, value, lexer.depth, lexer.warnings, line - 1, lexer.byteLocale, undefined, false, undefined, 0, false, undefined, lexer.byteSource, lexer.syntax, this.aliases, lexer.extglob);
@@ -1540,6 +1552,12 @@ class Parser {
     if (captureInputUnits) this.completedInput = { lists, count: 0, line };
     while (this.current.kind !== "end" && !stops.has(this.current.value)) {
       this.expandAlias();
+      if (this.is("\n")) {
+        if (captureInputUnits) this.completedInput!.count = lists.length;
+        if (inputUnit && !this.aliasFrames?.length) break;
+        newlines();
+        continue;
+      }
       if (this.isEnd() || stops.has(this.current.value)) break;
       this.budget.admit();
       const pipelines = [this.pipeline()];

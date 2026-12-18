@@ -10531,7 +10531,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let maxSubtitleFrames: number | undefined;
         const frameLimits: [string, number][] = [];
         let outputFps: number | undefined;
-        let videoSync = "auto";
+        let defaultVideoSync = "auto";
+        const videoSyncOptions: [string, string][] = [];
         let outputSize: string | undefined;
         let autoscale = true;
         const maps: string[] = [];
@@ -10818,21 +10819,31 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             const value = args[++i] ?? "";
             const mode = value.toLowerCase();
             if (["passthrough", "cfr", "vfr", "drop"].includes(mode)) {
-              videoSync = mode;
+              defaultVideoSync = mode;
             } else {
               const number = value.trim() ? Number(value) : NaN;
               if (!Number.isInteger(number) || number < -1 || number > 2) {
                 await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid value for -vsync: ${value}\n`), context.signal);
                 return { exitCode: 234 };
               }
-              videoSync = String(number);
+              defaultVideoSync = String(number);
             }
-          } else if (["-fps_mode", "-fps_mode:v", "-fps_mode:v:0", "-fps_mode:V", "-fps_mode:V:0", "-fps_mode:0"].includes(arg)) {
-            videoSync = (args[++i] ?? "").toLowerCase();
-            if (!["passthrough", "cfr", "vfr", "auto", "drop"].includes(videoSync)) {
-              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid value for -fps_mode: ${videoSync}\n`), context.signal);
+          } else if (arg === "-fps_mode" || arg.startsWith("-fps_mode:")) {
+            const mode = (args[++i] ?? "").toLowerCase();
+            if (!["passthrough", "cfr", "vfr", "auto", "drop"].includes(mode)) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid value for -fps_mode: ${mode}\n`), context.signal);
               return { exitCode: 234 };
             }
+            const specifier = arg === "-fps_mode" ? "" : arg.slice("-fps_mode:".length);
+            const selector = specifier.startsWith("V") ? `v${specifier.slice(1)}` : specifier;
+            try {
+              if (arg !== "-fps_mode" && !specifier) throw new Error("Invalid stream specifier: ");
+              metadataMapTracks([], selector);
+            } catch {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid stream specifier: ${specifier}\n`), context.signal);
+              return { exitCode: 234 };
+            }
+            videoSyncOptions.push([selector, mode]);
           } else if (arg === "-individual_header_trailer") {
             const value = args[++i];
             if (value !== "0" && value !== "1") {
@@ -12445,11 +12456,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             return { exitCode: 1 };
           }
           if (!dash && fragmentDuration > 0) fragmented = true;
-        }
-        if (outputFps !== undefined && !["auto", "-1", "cfr", "1"].includes(videoSync)) {
-          await writeBytes(context.stderr,
-            encodeUtf8("ffmpeg: output -r is contradictory to a non-CFR -vsync/-fps_mode\n"), context.signal);
-          return { exitCode: 234 };
         }
         if (pendingDumpAttachments.length) throw new Error("-dump_attachment must precede its input file");
         const frameHashOutput = outputFormat === "framemd5" || outputFormat === "framehash";
@@ -14538,6 +14544,19 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               };
             }
 
+            const videoSyncModes = workingDoc.tracks.map(() => defaultVideoSync);
+            for (const [specifier, mode] of videoSyncOptions) {
+              for (const track of metadataMapTracks(workingDoc.tracks, specifier)) {
+                videoSyncModes[workingDoc.tracks.indexOf(track)] = mode;
+              }
+            }
+            if (outputFps !== undefined && workingDoc.tracks.some((track, index) =>
+                track.type === "video" && !["auto", "-1", "cfr", "1"].includes(videoSyncModes[index]!))) {
+              await writeBytes(context.stderr,
+                encodeUtf8("ffmpeg: output -r is contradictory to a non-CFR -vsync/-fps_mode\n"), context.signal);
+              return { exitCode: 234 };
+            }
+
             const encoderTimeBaseModes = new Map<number, number | "demux" | "filter" | undefined>();
             for (const [specifier, timeBase] of encoderTimeBaseOptions) {
               for (const track of metadataMapTracks(workingDoc.tracks, specifier)) {
@@ -14615,6 +14634,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     end: outputDuration === undefined ? outputTo : (outputSs ?? 0) + outputDuration
                   });
                   progressDuplicates += synchronization?.duplicates ?? 0;
+                  const videoSync = videoSyncModes[index]!;
                   const rawSync = outputFormat === "rawvideo" && ["auto", "-1", "cfr", "1", "vfr", "2"].includes(videoSync);
                   const duration = outputDuration ?? (outputTo === undefined ? undefined : outputTo - (outputSs ?? 0));
                   if (outputSs !== undefined || outputTo !== undefined || outputDuration !== undefined) {
@@ -21969,6 +21989,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const limit = maxVideoFrames ?? Infinity;
               const duration = outputFps ? 1 / outputFps : frames[0]?.durationSeconds ?? 1;
               const imageTimeBase = encoderTimeBases.get(workingDoc.tracks.indexOf(vTrack!)) ?? duration;
+              const videoSync = videoSyncModes[workingDoc.tracks.indexOf(vTrack!)] ?? defaultVideoSync;
               const constantRate = ["auto", "-1", "cfr", "1"].includes(videoSync);
               let nextPts = (frames[0]?.ptsSeconds ?? 0) / duration;
               let idx = 0;

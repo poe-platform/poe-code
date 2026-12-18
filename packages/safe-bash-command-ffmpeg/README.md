@@ -42,7 +42,7 @@ MP3 output accepts `-q:a` (or `-qscale:a`) for libmp3lame variable bitrate quali
 
 `-map 0:V` selects video without attached pictures or timed thumbnails; `-map 0:v` includes them. `-map 0:V:0` selects the first video after excluding pictures. Add `?` to ignore a map with no matching streams.
 
-For a single video output stream, `-c:v:0` and `-codec:v:0` select its codec, including `copy` to preserve packets. The last matching codec option wins; unmatched video ordinals leave the selection unchanged. Indexed codec options with multiple mapped video outputs fail explicitly.
+For a single video output stream, `-c:v:0` and `-codec:v:0` select its codec, including `copy` to preserve packets. The last matching codec option wins; unmatched video ordinals leave the selection unchanged. Indexed codec options with multiple mapped video outputs fail explicitly. Frame-rate modes accept output stream selectors such as `-fps_mode:v:1 passthrough`; the last matching mode applies to each video stream, and unmatched ordinals leave other streams unchanged.
 
 For a single audio output stream, `-c:a:0` and `-codec:a:0` select its codec, including `copy` for exact packet preservation in WAV and other containers. The last matching codec option wins; unmatched audio ordinals leave the selection unchanged. Multiple indexed audio outputs remain supported for checksum formats.
 

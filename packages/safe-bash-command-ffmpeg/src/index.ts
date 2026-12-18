@@ -8862,6 +8862,15 @@ function parseMpegtsServiceType(value: string): number {
   return type;
 }
 
+function parseVideoCodecOrdinal(option: string, value: string | undefined): number {
+  const ordinal = option.slice(option.startsWith("-c:v:") ? "-c:v:".length : "-codec:v:".length);
+  if (!ordinal || !Array.from(ordinal).every(char => char >= "0" && char <= "9") ||
+      !Number.isSafeInteger(Number(ordinal)) || !value) {
+    throw new Error(`Invalid video codec option '${option}'`);
+  }
+  return Number(ordinal);
+}
+
 function parseVideoFlags(value: string, current: number): number {
   let enabled = value.startsWith("+") || value.startsWith("-") ? current : 0;
   if (!value) throw new Error("Missing -flags value");
@@ -8981,6 +8990,7 @@ export function evalSyncFfmpeg(
     let stripAudio = false;
     let stripVideo = false;
     let stripSubtitles = false;
+    let stripData = false;
     let shortest = false;
     let writeHeader = true;
     let writeXing = true;
@@ -8991,7 +9001,6 @@ export function evalSyncFfmpeg(
     let writeCrc32 = true;
     let live = false;
     let writeTmcd = true;
-    let stripData = false;
     let sampleFormat: string | undefined;
     let trellis: number | undefined;
     let blockSize: number | undefined;
@@ -9302,6 +9311,7 @@ export function evalSyncFfmpeg(
         if (pendingVideoDecoder !== undefined && !astPlugins.some(plugin => plugin.canDemux && plugin.supportedVideoCodecs.includes(pendingVideoDecoder!))) return undefined;
         pendingVideoDecoder = undefined;
         inputs.push({
+          stripAudio, stripVideo, stripSubtitles, stripData,
           path: args[++i] ?? "",
           format: pendingFormat,
           sampleRate: audioRateOptions.length ? audioRateOptions.at(-1)?.[1] : pendingSampleRate,
@@ -9316,7 +9326,6 @@ export function evalSyncFfmpeg(
           subtitleCharsets: pendingSubtitleCharsets,
           webvttKind: pendingWebvttKind,
           fixSubDuration: pendingFixSubDuration,
-          stripAudio, stripVideo, stripSubtitles, stripData,
           syncReference: pendingSyncReference,
           startSeconds: pendingSs,
           endRelativeSeconds: pendingSseof,
@@ -9330,6 +9339,7 @@ export function evalSyncFfmpeg(
           fps: pendingFps,
           startNumber: pendingStartNumber,
         });
+        stripAudio = false; stripVideo = false; stripSubtitles = false; stripData = false;
         audioRateOptions = []; audioChannelOptions = [];
         pendingSampleRate = undefined;
         pendingTimestampScales = [];
@@ -9344,7 +9354,6 @@ export function evalSyncFfmpeg(
         pendingFixSubDuration = false;
         pendingSkipInitialBytes = 0;
         pendingIgnoreLength = false;
-        stripAudio = false; stripVideo = false; stripSubtitles = false; stripData = false;
         pendingMaxSize = undefined;
         pendingFormat = undefined; pendingSs = undefined; pendingSseof = undefined; pendingTo = undefined; pendingDuration = undefined; pendingLoop = undefined; pendingAccurateSeek = true; pendingFps = undefined; pendingStartNumber = undefined;
       } else if (arg === "-c" || arg === "-codec") {
@@ -9362,6 +9371,14 @@ export function evalSyncFfmpeg(
         if (args.slice(i + 1).includes("-i")) pendingVideoDecoder = value;
         else videoCodec = value;
       }
+      else if (arg.startsWith("-c:v:") || arg.startsWith("-codec:v:")) {
+        const value = args[++i];
+        const ordinal = parseVideoCodecOrdinal(arg, value);
+        if (ordinal === 0) {
+          if (args.slice(i + 1).includes("-i")) pendingVideoDecoder = value;
+          else videoCodec = value;
+        }
+      }
       else if (arg === "-c:a" || arg === "-acodec" || arg === "-codec:a") {
         const value = args[++i];
         if (args.slice(i + 1).includes("-i")) pendingAudioDecoder = value;
@@ -9371,6 +9388,7 @@ export function evalSyncFfmpeg(
       else if (arg === "-an") stripAudio = true;
       else if (arg === "-vn") stripVideo = true;
       else if (arg === "-sn") stripSubtitles = true;
+      else if (arg === "-dn") stripData = true;
       else if (arg === "-shortest") shortest = true;
       else if (arg === "-frames" || arg.startsWith("-frames:") || arg === "-vframes" || arg === "-aframes") {
         const entry = parseFrameLimit(arg, args[++i]);
@@ -9400,7 +9418,6 @@ export function evalSyncFfmpeg(
         writeId3v2 = value === "1";
       } else if (arg === "-write_id3v1") {
         const value = args[++i];
-      else if (arg === "-dn") stripData = true;
         if (value !== "0" && value !== "1") throw new Error("Invalid write_id3v1: expected 0 or 1");
         writeId3v1 = value === "1";
       } else if (arg === "-sample_fmt" || arg.startsWith("-sample_fmt:")) {
@@ -9802,6 +9819,7 @@ export function evalSyncFfmpeg(
       // Input timestamp scaling includes the offset, after seeking and before filtering.
       // Slicing clamps negative seeks to zero; retain their requested timeline origin.
       doc = shiftTimestamps(doc, (inp.timestampOffset ?? 0) - (copyTimestamps ? 0 : Math.min(0, startSeconds ?? 0)), budget);
+      doc = { ...doc, tracks: doc.tracks.filter(track => inputTrackEnabled(track, inp)) };
       loadedDocs.push(scaleInputTimestamps(doc, inp.timestampScales, budget));
     }
 
@@ -9831,7 +9849,6 @@ export function evalSyncFfmpeg(
       if (outputSs !== undefined) workingDoc = discardOutputPreroll(workingDoc, { video: videoCodec, audio: audioCodec }, copyInitialNonKeyframes);
     }
     // Edited video must decode reference packets before selecting visible frames.
-      doc = { ...doc, tracks: doc.tracks.filter(track => inputTrackEnabled(track, inp)) };
     if (videoCodec !== "copy" && workingDoc.tracks.some(track => track.type === "video" && track.editList?.length)) return undefined;
     const streamFrameLimits = outputFrameLimits(workingDoc.tracks, frameLimits);
     workingDoc = limitCopyPackets(workingDoc, streamFrameLimits, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec });
@@ -10144,7 +10161,16 @@ function matchesImageGlob(pattern: string, name: string, budget: MediaBudgetTrac
   return positions.has(characters.length);
 }
 
+function inputTrackEnabled(track: MediaTrack, input: InputSpec): boolean {
+  return !(input.stripAudio && track.type === "audio" || input.stripVideo && track.type === "video" ||
+    input.stripSubtitles && track.type === "subtitle" || input.stripData && track.type === "data");
+}
+
 interface InputSpec {
+  readonly stripAudio: boolean;
+  readonly stripVideo: boolean;
+  readonly stripSubtitles: boolean;
+  readonly stripData: boolean;
   readonly videoDecoder?: string | undefined;
   readonly channelLayout?: string | undefined;
   readonly guessLayoutMax?: number | undefined;
@@ -10173,16 +10199,7 @@ interface InputSpec {
   readonly endRelativeSeconds?: number | undefined;
   readonly timestampScales: readonly [string, number][];
   readonly displayTransforms: readonly DisplayTransform[];
-function inputTrackEnabled(track: MediaTrack, input: InputSpec): boolean {
-  return !(input.stripAudio && track.type === "audio" || input.stripVideo && track.type === "video" ||
-    input.stripSubtitles && track.type === "subtitle" || input.stripData && track.type === "data");
-}
-
   readonly autorotate: boolean;
-  readonly stripAudio: boolean;
-  readonly stripVideo: boolean;
-  readonly stripSubtitles: boolean;
-  readonly stripData: boolean;
   readonly endSeconds?: number | undefined;
   readonly durationSeconds?: number | undefined;
   readonly streamLoop?: number | undefined;
@@ -10332,6 +10349,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let audioBitstreamFilter: string | undefined;
         let subtitleBitstreamFilter: string | undefined;
         let videoCodec: string | undefined;
+        let indexedVideoCodec = false;
         let videoQp: number | undefined;
         let videoTune: string | undefined;
         let maxBFrames: number | undefined;
@@ -11624,6 +11642,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 234 };
             }
             inputs.push({
+              stripAudio, stripVideo, stripSubtitles, stripData,
               channelLayout: pendingChannelLayout,
               guessLayoutMax: pendingChannelLayout ? undefined : pendingGuessLayoutMax,
               dumpAttachments: pendingDumpAttachments,
@@ -11661,13 +11680,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               videoSize: pendingVideoSize,
               videoDecoder: pendingVideoDecoder ?? pendingDecoder,
               pixelFormat: pendingPixelFormat,
-              stripAudio, stripVideo, stripSubtitles, stripData,
               startNumber: pendingStartNumber,
               patternType: pendingPatternType,
               tsFromFile: pendingTsFromFile,
               exportPathMetadata: pendingExportPathMetadata,
               startNumberRange: pendingStartNumberRange
             });
+            stripAudio = false; stripVideo = false; stripSubtitles = false; stripData = false;
             pendingDumpAttachments = [];
             pendingGuessLayoutMax = undefined;
             pendingChannelLayout = undefined;
@@ -11706,7 +11725,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             pendingDecoder = undefined;
             pendingVideoDecoder = undefined;
             pendingPixelFormat = undefined;
-            stripAudio = false; stripVideo = false; stripSubtitles = false; stripData = false;
             pendingStartNumber = undefined;
             pendingStartNumberRange = undefined;
             pendingPatternType = undefined;
@@ -11720,6 +11738,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               pendingVideoDecoder = undefined;
             } else {
               videoCodec = value;
+              indexedVideoCodec = false;
               audioCodec = value;
               indexedAudioCodecs.clear();
               subtitleCodec = value;
@@ -11733,7 +11752,25 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           } else if (arg === "-c:v" || arg === "-vcodec" || arg === "-codec:v") {
             const value = args[++i];
             if (args.slice(i + 1).includes("-i")) pendingVideoDecoder = value;
-            else videoCodec = value;
+            else {
+              videoCodec = value;
+              indexedVideoCodec = false;
+            }
+          } else if (arg.startsWith("-c:v:") || arg.startsWith("-codec:v:")) {
+            const value = args[++i];
+            let ordinal: number;
+            try {
+              ordinal = parseVideoCodecOrdinal(arg, value);
+            } catch (error) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
+              return { exitCode: 1 };
+            }
+            if (args.slice(i + 1).includes("-i")) {
+              if (ordinal === 0) pendingVideoDecoder = value;
+            } else {
+              indexedVideoCodec = true;
+              if (ordinal === 0) videoCodec = value;
+            }
           } else if (arg === "-c:a" || arg === "-acodec" || arg === "-codec:a") {
             const value = args[++i];
             if (args.slice(i + 1).includes("-i")) pendingAudioDecoder = value;
@@ -13376,6 +13413,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
 
             synchronizeInputs(loadedDocs, inputs, inputStarts, copyTimestamps, startAtZero, budget);
+            // Keep original stream ordinals for explicit maps, including disabled streams.
+            const inputTracks = loadedDocs.map(doc => doc.tracks);
+            for (const [index, doc] of loadedDocs.entries()) {
+              loadedDocs[index] = { ...doc, tracks: doc.tracks.filter(track => inputTrackEnabled(track, inputs[index]!)) };
+            }
 
             if (outPlugin?.id === "image2" && outputStartNumber !== undefined && outputStartNumber > 2147483647) {
               throw new Error("invalid start_number: expected an integer from 0 to 2147483647");
@@ -13439,11 +13481,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const main = selected[0]!;
                 decimateSource = selected[1];
                 workingDoc = { ...main.doc, tracks: [main.track] };
-            // Keep original stream ordinals for explicit maps, including disabled streams.
-            const inputTracks = loadedDocs.map(doc => doc.tracks);
-            for (const [index, doc] of loadedDocs.entries()) {
-              loadedDocs[index] = { ...doc, tracks: doc.tracks.filter(track => inputTrackEnabled(track, inputs[index]!)) };
-            }
                 vfFilters.push(decimateGraph.expression);
               } else if (filterComplex.includes("showwavespic")) {
                 const automaticAudio = frameChecksumOutput && !maps.length && !stripAudio
@@ -14219,6 +14256,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 } else if (index !== undefined) {
                   matches = matches.filter((_, i) => i === Number(index));
                 }
+                matches = matches.filter(track => !("samples" in track) || inputTrackEnabled(track, inputs[inputIdx]!));
                 if ((matches.length === 0 || (exclude && !mapped)) && !optional) {
                   await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Stream map '${clean}' matches no streams.\nTo ignore this, add a trailing '?' to the map.\n`), context.signal);
                   return { exitCode: 234 };
@@ -14282,7 +14320,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               if (subtitleCodec === undefined && (outPlugin?.id === "mp4" || outPlugin?.id === "mov" || outPlugin?.id === "microdvd")) stripSubtitles = true;
               workingDoc = await muxMp4Cooperatively(selectAutomaticStreams(loadedDocs, outPlugin), {
                 stripAudio,
-                matches = matches.filter(track => !("samples" in track) || inputTrackEnabled(track, inputs[inputIdx]!));
                 stripVideo,
                 stripSubtitles
               }, context.signal);
@@ -14315,6 +14352,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 return { ...file, tags };
               });
               workingDoc = { ...workingDoc, attachments };
+            }
+
+            if (indexedVideoCodec && workingDoc.tracks.filter(track => track.type === "video").length > 1) {
+              throw new Error("Indexed video codecs require a single video output stream");
             }
 
             if (shortest) workingDoc = limitCopyPackets(workingDoc, [], { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec }, true);

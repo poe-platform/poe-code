@@ -40,6 +40,8 @@ Video transitions support the 58 built-in `xfade` effects and `transition=custom
 
 MP3 output accepts `-q:a` (or `-qscale:a`) for libmp3lame variable bitrate quality: 0 is highest quality and 9 is lowest, with fractional values supported. The option works with the default MP3 encoder or explicit `-c:a libmp3lame`.
 
+For a single video output stream, `-c:v:0` and `-codec:v:0` select its codec, including `copy` to preserve packets. The last matching codec option wins; unmatched video ordinals leave the selection unchanged. Indexed codec options with multiple mapped video outputs fail explicitly.
+
 Before `-i`, `-c` and `-codec` select the next input decoder without changing output encoding. Use `copy` only after the input to preserve encoded streams.
 
 Audio codec tags (`-tag:a`) accept FourCC names and decimal, hexadecimal or octal values. Tagged containers validate the tag against the output codec; incompatible tags fail before writing media. For example, PCM16 WAV accepts `-tag:a 1`, while MOV accepts `-tag:a sowt`.

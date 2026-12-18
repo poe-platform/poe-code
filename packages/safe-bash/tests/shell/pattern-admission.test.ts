@@ -94,7 +94,7 @@ for (const route of routes) {
     await writeFuseFile(fs, `/${text}`, new Uint8Array());
     const readdir = fs.readdir;
     fs.readdir = async (...args) => {
-      assert.equal(observed.live, 1, "glob tokens remain admitted during filesystem work");
+      assert.equal(observed.live, 2, "ordinary and dotfile glob tokens remain admitted during filesystem work");
       return readdir(...args);
     };
     const shell = new Shell({ fs: fs });
@@ -105,9 +105,10 @@ for (const route of routes) {
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
       assert.equal(checked, true);
-      assert.equal(observed.admissions, 1);
-      assert.equal(observed.materializations, 1);
-      assert.deepEqual(observed.liveAtMaterialization, [1]);
+      const matchers = route.name === "glob" ? 2 : 1;
+      assert.equal(observed.admissions, matchers);
+      assert.equal(observed.materializations, matchers);
+      assert.deepEqual(observed.liveAtMaterialization, route.name === "glob" ? [1, 2] : [1]);
       assert.equal(observed.live, 0);
     } finally { await shell.dispose(); }
   });
@@ -169,7 +170,7 @@ test("glob segment admission closes on filesystem failure before shell continuat
   const text = "0".repeat(16);
   const observed = observeTokens(context, `${text}*`);
   const fs = memory();
-  fs.readdir = async () => { assert.equal(observed.live, 1); throw new Error("synthetic directory failure"); };
+  fs.readdir = async () => { assert.equal(observed.live, 2); throw new Error("synthetic directory failure"); };
   const shell = new Shell({ fs: fs });
   let checked = false;
   shell.register({ name: "check", execute() { assert.equal(observed.live, 0); checked = true; return { exitCode: 0 }; } });
@@ -177,8 +178,8 @@ test("glob segment admission closes on filesystem failure before shell continuat
     const result = await shell.exec(`a=${text}; : $a*; check`);
     assert.equal(result.exitCode, 0);
     assert.equal(checked, true);
-    assert.equal(observed.admissions, 1);
-    assert.equal(observed.materializations, 1);
+    assert.equal(observed.admissions, 2);
+    assert.equal(observed.materializations, 2);
     assert.equal(observed.live, 0);
   } finally { await shell.dispose(); }
 });
@@ -219,8 +220,8 @@ test("glob segments release their token reservations before compiling the next s
     const result = await shell.exec(`a=${text}; : $a*/$a*`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
-    assert.equal(observed.admissions, 2);
-    assert.deepEqual(observed.liveAtMaterialization, [1, 1]);
+    assert.equal(observed.admissions, 4);
+    assert.deepEqual(observed.liveAtMaterialization, [1, 2, 1, 2]);
     assert.equal(observed.live, 0);
   } finally { await shell.dispose(); }
 });
@@ -231,15 +232,15 @@ test("glob releases its compiled tokens when directory reading cancels the calle
   const controller = new AbortController();
   const fs = memory();
   fs.readdir = async () => {
-    assert.equal(observed.live, 1);
+    assert.equal(observed.live, 2);
     controller.abort(false);
     return { entries: [], eof: true };
   };
   const shell = new Shell({ fs: fs });
   try {
     await assert.rejects(shell.exec(`a=${text}; : $a*`, { signal: controller.signal }), error => error === false);
-    assert.equal(observed.admissions, 1);
-    assert.deepEqual(observed.liveAtMaterialization, [1]);
+    assert.equal(observed.admissions, 2);
+    assert.deepEqual(observed.liveAtMaterialization, [1, 2]);
     assert.equal(observed.live, 0);
   } finally { await shell.dispose(); }
 });

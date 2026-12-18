@@ -229,6 +229,9 @@ export function processAudio(
         if (effectArgs().length) throw new Error("earwax takes no arguments");
         checkWavOutput(frames() * pcm.channels.length, 0);
         pcm = earwaxAudio(pcm, bound, charge, options.signal);
+      } else if (effect === "bend") {
+        if (effectArgs().length) throw new Error("bend supports only the no-argument identity");
+        // SoX 14.4.2 bend.c returns SOX_EFF_NULL when there are no bends.
       } else if (effect === "stretch") {
         const values = effectArgs();
         const factor = numeric(values[0] ?? "1", "stretch factor");

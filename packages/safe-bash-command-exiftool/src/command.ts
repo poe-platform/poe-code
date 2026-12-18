@@ -16,6 +16,7 @@ import { inspectJpeg, editJpeg, jpegWriteTags } from "./jpeg.js";
 import { getPdf } from "#pdf";
 import { Publication } from "./publication.js";
 import { Resources, ResourceLimitError, type ResourceLimits } from "./resources.js";
+import { escapeValue, unescapeValue } from "./escaping.js";
 import { encodeJsonScalar, printable } from "./scalar.js";
 import { exiftoolRegistry } from "./registry.js";
 import { isNumericShift } from "./shifts.js";
@@ -69,6 +70,13 @@ const jpegPrintConversions: Readonly<Record<string, Readonly<Record<string, stri
 };
 function convertWriteAssignments(invocation: Invocation, resources: Resources): string[] {
   const warnings: string[] = [];
+  for (let index = 0; index < invocation.assignments.length; index++) {
+    const assignment = invocation.assignments[index]!;
+    let value = assignment.value;
+    if (invocation.escapeC) value = unescapeValue(value, "c", resources);
+    if (invocation.escape) value = unescapeValue(value, invocation.escape, resources);
+    if (value !== assignment.value) invocation.assignments[index] = { ...assignment, value };
+  }
   if (invocation.numeric) return warnings;
   resources.admit("work", invocation.assignments.length * 1024);
   resources.admit("retained", invocation.assignments.length * 1024);
@@ -92,16 +100,22 @@ function convertWriteAssignments(invocation: Invocation, resources: Resources): 
   return warnings;
 }
 function printConverted(tags: readonly MetadataTag[], invocation: Invocation, resources: Resources): readonly MetadataTag[] {
-  if (invocation.numeric || invocation.binary) return tags;
+  if ((invocation.numeric || invocation.binary) && !invocation.escape) return tags;
   resources.admit("work", tags.length * (invocation.valueConvTags.length + 1) * 64);
   resources.admit("retained", tags.length * 512);
   return tags.map(tag => {
-    if (tag.printValue !== undefined && !invocation.valueConvTags.includes(tag.name.toLowerCase())) return { ...tag, value: tag.printValue };
-    const conversions: Readonly<Record<string, string>> | undefined = tag.group === "JFIF" && tag.name === "ResolutionUnit"
-      ? { "0": "None", "1": "inches", "2": "cm" }
-      : ["JPEG", "TIFF"].includes(tag.chunkType) && tag.group === "IFD0" ? jpegPrintConversions[tag.name] : undefined;
-    if (!conversions || invocation.valueConvTags.includes(tag.name.toLowerCase())) return tag;
-    return { ...tag, value: conversions[tag.value] ?? "Unknown (" + tag.value + ")" };
+    if (!invocation.numeric && !invocation.binary && !invocation.valueConvTags.includes(tag.name.toLowerCase())) {
+      if (tag.printValue !== undefined) tag = { ...tag, value: tag.printValue };
+      else {
+        const conversions: Readonly<Record<string, string>> | undefined = tag.group === "JFIF" && tag.name === "ResolutionUnit"
+          ? { "0": "None", "1": "inches", "2": "cm" }
+          : ["JPEG", "TIFF"].includes(tag.chunkType) && tag.group === "IFD0" ? jpegPrintConversions[tag.name] : undefined;
+        if (conversions) tag = { ...tag, value: conversions[tag.value] ?? "Unknown (" + tag.value + ")" };
+      }
+    }
+    if (!invocation.escape || invocation.csv || invocation.xml) return tag;
+    return { ...tag, value: escapeValue(tag.value, invocation.escape, resources),
+      ...(tag.listValues ? { listValues: tag.listValues.map(value => escapeValue(value, invocation.escape!, resources)) } : {}) };
   });
 }
 function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources): readonly MetadataTag[] {
@@ -407,7 +421,7 @@ Limits:
               }
               else {
                 resources.admit("work", (tag.name.length + tag.value.length) * 4);
-                const value = printable(tag.value, scalarOptions);
+                const value = invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, scalarOptions);
                 const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(16) : "";
                 await output(group + textTagId(tag, invocation, resources) + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group) : tag.name).padEnd(32) + ": ") + value + "\n"));
               }
@@ -596,7 +610,7 @@ export function evalSyncExiftool(
         json.push("{\n" + entries.join(",\n") + "\n}");
       } else {
         for (const tag of chosen) {
-          const value = printable(tag.value, scalarOptions);
+          const value = invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, scalarOptions);
           const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(16) : "";
           emit(group + textTagId(tag, invocation, resources) + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group) : tag.name).padEnd(32) + ": ") + value + "\n"));
         }

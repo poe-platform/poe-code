@@ -7,6 +7,7 @@ export interface Invocation {
   numeric: boolean; readonly valueConvTags: string[]; readonly excludedTags: Set<string>;
   json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
   style: "description" | "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
+  escape: "html" | "xml" | undefined; escapeC: boolean;
   destination: string | undefined;
   tagsFromFile: string | undefined;
   groupFamily: 1 | 4 | undefined;
@@ -17,7 +18,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
   const result: Invocation = { files: [], tags: [], assignments: [], numeric: false, valueConvTags: [], excludedTags: new Set(), json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
-    binary: false, missing: false, style: "description", overwrite: "backup", destination: undefined, tagsFromFile: undefined, groupFamily: undefined, argFormat: false, xml: false, tabular: false, template: undefined };
+    binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, tagsFromFile: undefined, groupFamily: undefined, argFormat: false, xml: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
   let valueConvSelector = false;
@@ -31,6 +32,9 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     if (option === "-charset") { if (value().toLowerCase() !== "filename=utf8") throw new Error("Only UTF-8 filename charset is currently supported"); continue; }
     if (arg === "-D" || option === "-decimal") { result.tagIds = "decimal"; continue; }
     if (arg === "-H" || option === "-hex") { result.tagIds = "hex"; continue; }
+    if (arg === "-E" || option === "-escapehtml") { result.escape = "html"; continue; }
+    if (option === "-ex" || option === "-escapexml") { result.escape ??= "xml"; continue; }
+    if (option === "-ec" || option === "-escapec") { result.escapeC = true; continue; }
     if (option === "-j" || option === "-json") { result.json = true; continue; }
     if (option === "-args" || option === "-argformat") { result.argFormat = true; continue; }
     if (option === "-csv") { result.csv = true; continue; }

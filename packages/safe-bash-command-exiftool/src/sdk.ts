@@ -15,6 +15,7 @@ export interface ExiftoolInvocationOptions {
   readonly format?: "text" | "json" | "csv" | "binary" | "xml" | "tabular" | "args";
   /** CSV separator; accepts the same backslash escapes as -csvDelim. */
   readonly csvDelimiter?: string;
+  readonly escape?: "html" | "xml" | "c";
   readonly style?: "short" | "compact" | "values";
   readonly duplicates?: boolean;
   readonly missing?: boolean;
@@ -34,7 +35,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -71,6 +72,11 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   if (options.format !== undefined && options.format !== "text") {
     const flag = { args: "-args", json: "-j", csv: "-csv", binary: "-b", xml: "-X", tabular: "-T" }[options.format];
     if (!flag) throw new TypeError("Unsupported ExifTool output format");
+    append(flag);
+  }
+  if (options.escape !== undefined) {
+    const flag = { html: "-E", xml: "-ex", c: "-ec" }[options.escape];
+    if (!flag) throw new TypeError("Unsupported ExifTool escaping");
     append(flag);
   }
   if (options.style !== undefined) {

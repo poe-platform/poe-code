@@ -1,6 +1,7 @@
 import { parseTemplate, type Invocation } from "./arguments.js";
 import type { MetadataTag } from "./png.js";
 import type { Resources } from "./resources.js";
+import { escapeValue } from "./escaping.js";
 import { encodeJsonScalar, printable } from "./scalar.js";
 import { exiftoolRegistry, stringMetadataTags } from "./registry.js";
 
@@ -20,7 +21,7 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
     const lines = tags.map(tag => {
       const group = invocation.groupFamily === 1 ? tag.group + ":" : "";
       const qualifier = invocation.valueConvTags.includes(tag.name.toLowerCase()) ? "#" : "";
-      return "-" + group + tag.name + qualifier + "=" + printable(tag.value, { ...resources.limits, signal: resources.signal }) + "\n";
+      return "-" + group + tag.name + qualifier + "=" + (invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, { ...resources.limits, signal: resources.signal })) + "\n";
     });
     if (invocation.missing) {
       for (const name of invocation.tags) {
@@ -34,16 +35,17 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
   const extent = file.length + tags.reduce((sum, tag) => sum + tag.name.length + tag.value.length + 128, 0) + (invocation.template?.length ?? 0) + 512;
   resources.admit("work", extent * 16);
   resources.admit("retained", extent * 96);
-  const text = (value: string): string => printable(value, { ...resources.limits, signal: resources.signal });
+  const text = (value: string): string => invocation.escapeC ? escapeValue(value, "c", resources) : printable(value, { ...resources.limits, signal: resources.signal });
   const xml = (value: string): string => {
     const escapes: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&apos;", '"': "&quot;" };
     // XML 1.0 permits TAB, LF, CR and DEL. Keep these and stored spaces;
     // CleanXML in ExifTool replaces illegal C0 controls with dots.
+    if (invocation.escape === "html") value = escapeValue(value, "html", resources);
     return Array.from(value, character => {
       const code = character.codePointAt(0)!;
       if (code < 32 && code !== 9 && code !== 10 && code !== 13) return ".";
       if ((code >= 0xd800 && code <= 0xdfff) || code === 0xfffe || code === 0xffff) return "\uFFFD";
-      return escapes[character] ?? character;
+      return invocation.escape === "html" ? character : escapes[character] ?? character;
     }).join("");
   };
   if (invocation.xml) {

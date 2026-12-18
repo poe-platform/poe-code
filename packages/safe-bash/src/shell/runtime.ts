@@ -6429,9 +6429,13 @@ export class Runtime {
           ? fastAssigned
           : concatShellValues(await this.valueWord(assignment.value, state, io, false, false, false, false, undefined, false, false, 0), io[valueScope]);
         if (assignment.append) {
+          const binding = arrayStore(state)?.get(assignment.name);
+          const current = binding
+            ? binding.getValue(binding.associative ? binding.keys.get("30")?.index ?? -1 : 0) ?? ""
+            : stateMonitor(state)?.values.get(assignment.name, state.variables[assignment.name] ?? "") ?? state.variables[assignment.name] ?? "";
           value = state.variableAttributes?.get(assignment.name)?.includes("i")
-            ? concatShellValues([`(${state.variables[assignment.name] || "0"})+(`, value, ")"], io[valueScope])
-            : concatShellValues([stateMonitor(state)?.values.get(assignment.name, state.variables[assignment.name] ?? "") ?? state.variables[assignment.name] ?? "", value], io[valueScope]);
+            ? concatShellValues([`(${shellValueText(current) || "0"})+(`, value, ")"], io[valueScope])
+            : concatShellValues([current, value], io[valueScope]);
         }
         if (state.readonlyVariables?.has(assignment.name)) {
           await this.diagnostic(io, `${assignment.name}: readonly variable`);
@@ -8631,6 +8635,20 @@ export class Runtime {
       }
       const savedResult = assignments.get(name);
       if (savedResult) {
+        const typed = typedSavedVariables.get(savedResult);
+        if (typed?.binding) {
+          // The prefix hides the array; publish the option into its saved first
+          // element so restoring the caller retains the untouched tail.
+          let binding: IndexedBinding | undefined = await typed.binding.copy(this.signal);
+          try {
+            const index = binding.associative ? (await binding.keyIndex("0", typed.owner, this.signal, true))! : 0;
+            const token = await textToken(binding.owner, option, this.signal);
+            try { binding.insert(index, token); } catch (error) { token.release(); throw error; }
+            typedSavedVariables.set(savedResult, { ...typed, binding });
+            binding = undefined;
+            await typed.binding.release();
+          } finally { await binding?.release(); }
+        }
         const current = saveVariable(state, name);
         savedResult.heldValue?.release();
         delete savedResult.heldValue;
@@ -9117,7 +9135,7 @@ export class Runtime {
         await this.diagnostic(context, `printf: \`${name}': not a valid identifier`);
         return 1;
       }
-      const previous = assignments.get(name);
+      let previous = assignments.get(name);
       const restoreTemporary = suppliedName !== name && previous && !previous.superseded;
       try {
       const binding = arrayStore(state)?.get(name);
@@ -9133,15 +9151,25 @@ export class Runtime {
       }
       // Shell-maintained arrays reject -v writes silently, unlike %n writes.
       if (protectedReadArrays.has(name)) return 1;
-      if (index) {
-        try { await this.arrayAssignment({ kind: "element", name, index, append: false, value: { offset: 0, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }] } }, state, context, undefined, "printf"); }
-        catch (error) {
-          this.signal.throwIfAborted();
-          if (!(error instanceof ArrayFailure) || (error.message !== "indexed array: index outside 0..9223372036854775807" && error.message !== "indexed array: empty associative subscript")) throw error;
-          await this.diagnostic(context, `${destination}[${index.source ?? index.decimal}]: bad array subscript`);
-          return 1;
+      try {
+        const savedArray = previous && !previous.superseded && suppliedName === name
+          ? typedSavedVariables.get(previous)?.binding : undefined;
+        if (savedArray && (!index || !savedArray.associative)) {
+          // Resolve against the temporary scalar, then write through the caller's
+          // binding so only the destination element changes, retaining attributes.
+          if (index) index = { decimal: String(await this.arrayIndex(binding, index, state, context, requireArrays(state).owner, true, binding?.maximum ?? 0)) };
+          await restoreVariable(state, name, previous!);
+          assignments.delete(name);
+          previous = undefined;
         }
-      } else await this.assignVariable(state, suppliedName, value, context);
+        if (index) await this.arrayAssignment({ kind: "element", name, index, append: false, value: { offset: 0, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }] } }, state, context, undefined, "printf");
+        else await this.assignVariable(state, suppliedName, value, context);
+      } catch (error) {
+        this.signal.throwIfAborted();
+        if (!index || !(error instanceof ArrayFailure) || (error.message !== "indexed array: index outside 0..9223372036854775807" && error.message !== "indexed array: empty associative subscript")) throw error;
+        await this.diagnostic(context, `${destination}[${index.source ?? index.decimal}]: bad array subscript`);
+        return 1;
+      }
       if (previous && suppliedName === name) {
         if (!previous.exported) state.exported.delete(name);
         await this.discardVariable(previous);
@@ -9150,7 +9178,7 @@ export class Runtime {
       return status;
       } finally {
         // Indexed publication must not discard a temporary binding reached through a nameref.
-        if (restoreTemporary) delete previous.superseded;
+        if (restoreTemporary && previous) delete previous.superseded;
       }
     } catch (error) {
       this.signal.throwIfAborted();
@@ -9777,7 +9805,7 @@ export class Runtime {
       for (let declarationIndex = 0; declarationIndex < declarationArgs.length; declarationIndex++) {
         const arg = declarationArgs[declarationIndex]!;
         if (command === "local" && arg === "-") {
-          state.localSetOptions ??= new Map([...shellOptions(state, true)].map(([name, option]) => [name, option.enabled]));
+          state.localSetOptions = new Map([...shellOptions(state, true)].map(([name, option]) => [name, option.enabled]));
           continue;
         }
         const match = /^([a-zA-Z_][a-zA-Z_0-9]*)(?:\+?=(.*))?$/su.exec(arg);
@@ -9905,7 +9933,7 @@ export class Runtime {
             this.declareAttributes(state, targetName, enabled, disabled);
             if (compound) {
               if (saved) locals!.set(targetName, saved);
-              await this.arrayAssignment({ ...compound, name: targetName }, state, context, enabled.has("r") ? "readonly" : undefined, "declaration", indexedLocal ? associativeDeclaration : undefined);
+              await this.arrayAssignment({ ...compound, name: targetName, append: compound.append && (!saved || inheritLocal) }, state, context, enabled.has("r") ? "readonly" : undefined, "declaration", indexedLocal ? associativeDeclaration : undefined);
               published = true;
               assignments.delete(targetName);
             } else {

@@ -96,6 +96,7 @@ export function quote(value: string, budget: Budget, suffixLength: number): stri
 }
 
 export class Budget {
+  failure: { reason: unknown } | undefined;
   private work = 0;
   private checkpoint = 0;
   private retained = 0;
@@ -122,6 +123,8 @@ export class Budget {
   }
   charge(amount = 1): void {
     if (this.signalAborted || (this.pollSignal && this.signal.aborted)) this.signal.throwIfAborted();
+    try { this.context.checkBudget?.(); }
+    catch (reason) { this.failure = { reason }; throw reason; }
     const next = this.work + amount;
     this.check(next, this.limits.maxWork, "work");
     this.work = next;
@@ -150,21 +153,32 @@ export class Budget {
   arguments(): string[] {
     this.check(this.context.args.length, this.limits.maxArguments, "argument count");
     let total = 0;
-    for (const argument of this.context.args) {
-      total += argument.length;
+    const values = this.context.argumentValues === undefined ? this.context.args : getCommandArguments(this.context).values;
+    for (let index = 0; index < values.length; index++) {
+      const value = values[index]!;
+      const argument = this.context.args[index]!;
+      const text = typeof value === "string";
+      const minimum = text ? argument.length : shellValueByteLength(value);
+      total += minimum;
       this.check(total, this.limits.maxArgumentBytes, "argument bytes");
+      // UTF-16 length bounds UTF-8 work from below; owned bytes have an exact length.
+      this.charge(minimum);
       for (let offset = 0; offset < argument.length; offset++) {
+        this.charge(0);
         const unit = argument.charCodeAt(offset);
+        const extra = unit < 0x80 ? 0 : unit < 0x800 ? 1 : 2;
         if (unit >= 0xd800 && unit <= 0xdbff) {
           const next = argument.charCodeAt(++offset);
           if (!(next >= 0xdc00 && next <= 0xdfff)) throw new FactorError("arguments must contain well-formed Unicode");
         } else if (unit >= 0xdc00 && unit <= 0xdfff) throw new FactorError("arguments must contain well-formed Unicode");
+        if (text && extra) {
+          total += extra;
+          this.check(total, this.limits.maxArgumentBytes, "argument bytes");
+          this.charge(extra);
+        }
       }
     }
-    total = 0;
-    const values = this.context.argumentValues === undefined ? this.context.args : getCommandArguments(this.context).values;
-    for (const argument of values) { total += shellValueByteLength(argument); this.check(total, this.limits.maxArgumentBytes, "argument bytes"); }
-    this.charge(total);
+    this.charge(0);
     this.retain(total * 8 + this.context.args.length * 64 + 128);
     return getCommandArguments(this.context).values.map(argument => {
       const value = shellValueBytes(argument);

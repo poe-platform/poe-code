@@ -993,7 +993,7 @@ function parseProbeArguments(args: readonly string[]) {
       exportPathMetadata = enabled === "1";
     }
     else if (arg === "-hide_banner") continue;
-    else if (arg === "-of" || arg === "-print_format") printFormat = value();
+    else if (arg === "-output_format" || arg === "-of" || arg === "-print_format") printFormat = value();
     else if (arg === "-show_optional_fields") showOptionalFields = parseOptionalFields(value());
     else if (arg === "-prefix") prefix = true;
     else if (arg === "-byte_binary_prefix") byteBinaryPrefix = true;

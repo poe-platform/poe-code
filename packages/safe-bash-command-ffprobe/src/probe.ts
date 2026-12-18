@@ -47,7 +47,7 @@ export function parseArguments(args: readonly string[]) {
       return v;
     };
     if (arg === "-v" || arg === "-loglevel") value();
-    else if (arg === "-of" || arg === "-print_format") writer = value();
+    else if (arg === "-output_format" || arg === "-of" || arg === "-print_format") writer = value();
     else if (arg === "-show_optional_fields") showOptionalFields = parseOptionalFields(value());
     else if (arg === "-sexagesimal") sexagesimal = true;
     else if (arg === "-prefix") prefix = true;

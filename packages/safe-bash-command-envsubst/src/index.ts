@@ -3,6 +3,7 @@ import {
   readBytes,
   commandRuntimeIdentity,
   getEnvironmentValue,
+  shellValueByteLength,
   shellValueBytes,
   writeBytes,
   writeText,
@@ -178,9 +179,13 @@ class Substitution {
 
   private replacement(reference: string): Uint8Array {
     const name = reference.startsWith("${") ? reference.slice(2, -1) : reference.slice(1);
-    return this.allowedVars !== undefined && !this.allowedVars.has(name)
-      ? sharedEncoder.encode(reference)
-      : shellValueBytes(getEnvironmentValue(this.env, name) ?? "");
+    const value = this.allowedVars !== undefined && !this.allowedVars.has(name)
+      ? reference
+      : getEnvironmentValue(this.env, name) ?? "";
+    if (shellValueByteLength(value) > this.maxOutputBytes - this.totalOut) {
+      throw new Error("envsubst: output byte budget exceeded");
+    }
+    return shellValueBytes(value);
   }
 
   *write(input: Uint8Array, final = false): Generator<Uint8Array | undefined> {

@@ -1,9 +1,9 @@
 import { BytePath } from "@poe-code/safe-fs/contracts";
 import { readFuseFileStream, statFusePath } from "@poe-code/safe-fs/runtime-core";
-import { utf8ByteLength, concatBytes } from "safe-bash-byte-engine";
+import { concatBytes } from "safe-bash-byte-engine";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { FsError, readBytes, writeBytes, shellValueBytes, shellValueText, type ShellValue, type ByteSource, type CommandContext, type CommandDefinition, type CommandHandler } from "safe-bash-contracts";
+import { FsError, getCommandArguments, shellValueByteLength, readBytes, writeBytes, shellValueBytes, shellValueText, type ShellValue, type ByteSource, type CommandContext, type CommandDefinition, type CommandHandler } from "safe-bash-contracts";
 import { diagnostic, pathOf } from "safe-bash-io-engine/internal";
 import { gnuInformation } from "safe-bash-io-engine/gnu-information";
 
@@ -89,7 +89,7 @@ export class Budget {
   steps = 0;
   constructor(readonly context: CommandContext, readonly limits: TableTextLimits, outputChunkBytes = 16384) {
     this.outBuf = new Uint8Array(outputChunkBytes);
-    this.check(context.args.reduce((size, value) => size + utf8ByteLength(value), 0), limits.maxArgumentBytes, "argument");
+    this.check(getCommandArguments(context).values.reduce((size, value) => size + shellValueByteLength(value), 0), limits.maxArgumentBytes, "argument");
   }
   check(value: number | bigint, maximum: number, label: string): void {
     if (value > maximum) throw new FsError("EFBIG", { message: `table-text ${label} limit exceeded` });

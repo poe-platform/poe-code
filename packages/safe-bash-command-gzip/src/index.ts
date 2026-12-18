@@ -18,7 +18,8 @@ export function createGzipCommands(config: GzipCommandsOptions = {}): readonly C
   }
   const commands = profiles.filter(profile => profile.format === "gzip").flatMap(profile => profile.names.map((name) => {
     const command = define(name, async (context) => {
-    const options = parseOptions(name, context.args);
+    const level = gzipEnvironmentLevel(context.env.GZIP);
+    const options = parseOptions(name, level === undefined ? context.args : [`-${level}`, ...context.args]);
     if (options.help) {
       await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-k, --keep\n-f, --force\n-t, --test\n-l, --list\n-v, --verbose (ratios, file results, and detailed listings)\n${options.format === "zstd" ? "-1..-9, --best\nHigher levels and --fast[=NUM] are unsupported by the bounded codec.\n" : "-1..-9, --fast, --best\n"}${options.format === "zstd" ? "-q, --quiet (repeat to suppress errors)\n" : ""}${options.format === "gzip" ? "-q, --quiet (suppress warnings)\n-r, --recursive (traverse directories without following symlinks)\n-n, --no-name (omit or ignore saved name and timestamp)\n-N, --name (save or restore name and timestamp)\n" : `Default compression level: ${options.level}.\n`}-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
       return { exitCode: 0 };
@@ -105,4 +106,36 @@ export function gzipCommands(options: GzipCommandsOptions = {}): VirtualShellPlu
  if (!options.replace) for (const command of commands) if (host.commands.has(command.name)) throw new Error(`Command already registered: ${command.name}`);
  for (const command of commands) host.commands.register(command, { replace: options.replace ?? false });
  } };
+}
+
+// GNU gzip 1.14: only performance options from GZIP take effect. Parse just
+// the supported levels, retaining getopt argument consumption for -b/-S.
+function gzipEnvironmentLevel(value = ""): string | undefined {
+  let level: string | undefined;
+  let skipArgument = false;
+  for (let start = 0; start < value.length;) {
+    if (value[start] === "\0") break;
+    if (value[start] === " " || value[start] === "\t") { start++; continue; }
+    let end = start;
+    while (end < value.length && value[end] !== " " && value[end] !== "\t" && value[end] !== "\0") end++;
+    const argument = value.slice(start, end);
+    start = end;
+    if (skipArgument) { skipArgument = false; continue; }
+    if (argument === "--") break;
+    if (argument.startsWith("--")) {
+      if (argument === "--fast") level = "1";
+      else if (argument === "--best") level = "9";
+      else if (argument === "--suffix" || argument === "--bits") skipArgument = true;
+    } else if (argument.startsWith("-")) {
+      for (let index = 1; index < argument.length; index++) {
+        const flag = argument[index]!;
+        if (flag === "b" || flag === "S") {
+          skipArgument = index + 1 === argument.length;
+          break;
+        }
+        if (flag >= "1" && flag <= "9") level = flag;
+      }
+    }
+  }
+  return level;
 }

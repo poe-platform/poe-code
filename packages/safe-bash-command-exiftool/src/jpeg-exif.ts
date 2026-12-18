@@ -84,6 +84,20 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
         if (name === "MakerNoteVersion" && raw.every(byte => byte <= 9)) value = [...raw].join("");
         const nul = value.indexOf("\0");
         if (nul >= 0) value = value.slice(0, nul);
+        // Exif.pm RawConv removes ASCII trailing whitespace for these tags only.
+        if (["Make", "Model", "Artist", "Software"].includes(name)) {
+          resources.admit("work", value.length);
+          let end = value.length;
+          while (end > 0) {
+            const code = value.charCodeAt(end - 1);
+            if (code !== 32 && (code < 9 || code > 13)) break;
+            end--;
+          }
+          if (end < value.length) {
+            resources.admit("retained", end * 2);
+            value = value.slice(0, end);
+          }
+        }
       } else if (["UserComment", "GPSProcessingMethod", "GPSAreaInformation"].includes(name)) {
         if (raw.length < 8) throw new Error("Truncated EXIF encoded text");
         const encoding = new TextDecoder().decode(raw.subarray(0, 8));

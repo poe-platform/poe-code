@@ -12432,7 +12432,7 @@ export class Runtime {
       let candidates = [make(empty, pattern.startsWith("/") ? "/" : "", pattern.startsWith("/") ? 1 : 0, true, 0)];
       const ignored = (error: unknown): boolean => {
         this.signal.throwIfAborted();
-        return ["ENOENT", "ENOTDIR", "EACCES", "EINVAL"].includes(errorCode(error) ?? "");};
+        return ["ENOENT", "ENOTDIR", "EACCES", "EINVAL", "ELOOP"].includes(errorCode(error) ?? "");};
       const read = async (candidate: Candidate) => {
         const maxEntries = this.budget.limits.maxGlobstarEntries - this.budget.globstarEntries;
         let entries;
@@ -12491,20 +12491,20 @@ export class Runtime {
           for (const candidate of candidates) add(make(candidate, literal, bytes, true, candidate.depth));
         } else {
           const matches = await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob);
-          const matchesDot = state.globskipdots === false && !state.variables.GLOBIGNORE ? await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
+          const matchesDot = !state.dotglob || state.globskipdots === false && !state.variables.GLOBIGNORE ? await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
           for (const candidate of candidates) {
             let entries;
             try { entries = await read(candidate); }
             catch (error) { if (ignored(error)) continue; throw error; }
             using listing = entries;
-            if (matchesDot) {
+            if (matchesDot && state.globskipdots === false && !state.variables.GLOBIGNORE) {
               for (const name of [".", ".."]) if (await matchesDot(name)) add(make(candidate, name, name.length, true, candidate.depth));
             }
             for (const entry of listing) {
               const pending = stringCheckpoint(work);
               if (pending) await pending;
               if ((!terminal || pattern.endsWith("/")) && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
-              if (entry.name !== "." && entry.name !== ".." && (state.dotglob || !entry.name.startsWith(".") || segment.startsWith(".") || segment.startsWith("\\.")) && await matches(entry.name)) add(make(candidate, entry.name, (await scanString(entry.name, work)).bytes, true, candidate.depth));
+              if (entry.name !== "." && entry.name !== ".." && await (state.dotglob || !entry.name.startsWith(".") ? matches : matchesDot!)(entry.name)) add(make(candidate, entry.name, (await scanString(entry.name, work)).bytes, true, candidate.depth));
             }
           }
           wildcardPrefix = true;
@@ -12576,7 +12576,7 @@ export class Runtime {
         work.allocation = scratch;
         try {
           const matches = await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob);
-          const matchesDot = state.globskipdots === false && !state.variables.GLOBIGNORE ? await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
+          const matchesDot = !state.dotglob || state.globskipdots === false && !state.variables.GLOBIGNORE ? await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
           for (const candidate of candidates) {
             let entries;
             let cached = false;
@@ -12608,14 +12608,14 @@ export class Runtime {
               }
               catch (error) {
                 this.signal.throwIfAborted();
-                if (["ENOENT", "ENOTDIR", "EACCES", "EINVAL"].includes(errorCode(error) ?? "")) continue;
+                if (["ENOENT", "ENOTDIR", "EACCES", "EINVAL", "ELOOP"].includes(errorCode(error) ?? "")) continue;
                 throw error;
               }
-              if (matchesDot) {
+              if (matchesDot && state.globskipdots === false && !state.variables.GLOBIGNORE) {
                 for (const name of [".", ".."]) if (await matchesDot(name)) addCandidate(`${candidate}${separator}${name}`);
               }
               for (const entry of entries) {
-                if (entry.name !== "." && entry.name !== ".." && (state.dotglob || !entry.name.startsWith(".") || segment.startsWith(".") || segment.startsWith("\\.")) && await matches(entry.name)) {
+                if (entry.name !== "." && entry.name !== ".." && await (state.dotglob || !entry.name.startsWith(".") ? matches : matchesDot!)(entry.name)) {
                   if (index < segments.length - 1 && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
                   addCandidate(`${candidate}${separator}${entry.name}`);
                 }
@@ -12645,7 +12645,7 @@ export class Runtime {
         if (!wantDir || stat.type === "directory") found.push(candidate + (wantDir ? "/" : ""));
       } catch (error) {
         this.signal.throwIfAborted();
-        if (!["ENOENT", "ENOTDIR", "EACCES", "EINVAL"].includes(errorCode(error) ?? "")) throw error;
+        if (!["ENOENT", "ENOTDIR", "EACCES", "EINVAL", "ELOOP"].includes(errorCode(error) ?? "")) throw error;
       }
     }
     await this.filterGlobIgnore(found, state, work);

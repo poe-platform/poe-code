@@ -74,3 +74,39 @@ for (const unknownType of [false, true]) {
     } finally { await shell.dispose(); }
   });
 }
+
+for (const [pattern, expected] of [
+  ["reports/*/*.csv", ["reports/ready/data.csv"]],
+  ["reports/*/data.csv", ["reports/ready/data.csv"]],
+  ["reports/*/", ["reports/ready/"]],
+  ["reports/**/*.csv", ["reports/ready/data.csv"]],
+  ["reports/**/data.csv", ["reports/ready/data.csv"]],
+  ["reports/**/", ["reports/", "reports/ready/"]],
+  ["reports/*", ["reports/ready", "reports/stale"]],
+  ["reports/**", ["reports/", "reports/ready", "reports/ready/data.csv", "reports/stale"]],
+] as const) {
+  test(`glob preserves valid siblings of a symlink loop in ${pattern}`, async () => {
+    const { fs, shell } = setup({ cwd: "/work", env: { LC_ALL: "C" } });
+    await mkdirFusePath(fs, "/work/reports/ready", { recursive: true });
+    await writeFuseFile(fs, "/work/reports/ready/data.csv", new Uint8Array());
+    await symlinkFusePath(fs, "stale", "/work/reports/stale");
+    try {
+      const result = await shell.exec(`shopt -s globstar; args ${pattern}`);
+      assert.equal(result.stderr, "");
+      assert.equal(result.exitCode, 0);
+      assert.deepEqual(JSON.parse(result.stdout), expected);
+    } finally { await shell.dispose(); }
+  });
+}
+
+test("explicit redirection through a symlink loop still reports an error", async () => {
+  const { fs, shell } = setup({ cwd: "/work" });
+  await mkdirFusePath(fs, "/work/reports", { recursive: true });
+  await symlinkFusePath(fs, "stale", "/work/reports/stale");
+  try {
+    const result = await shell.exec("pass < reports/stale");
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "shell: line 1: reports/stale: Too many levels of symbolic links\n");
+  } finally { await shell.dispose(); }
+});

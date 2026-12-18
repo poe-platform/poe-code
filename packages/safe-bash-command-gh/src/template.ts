@@ -1,3 +1,5 @@
+import { FormatOutput, formatJson } from "./format-output.js";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { createYqQuerySession } from "safe-bash-query-engine";
 import { encodeUtf8 } from "./crypto-ssh.js";
 import { templatePrintf, templatePrint } from "./template-printf.js";
@@ -18,7 +20,7 @@ export function selectJsonFields(
   }
   const out: Record<string, unknown> = {};
   for (const field of requestedFields) {
-    out[field] = item[field] ?? null;
+    Object.defineProperty(out, field, { enumerable: true, configurable: true, get: () => item[field] ?? null });
   }
   return out;
 }
@@ -113,8 +115,8 @@ function splitTemplateExpr(expr: string, pipelines: boolean): string[] {
   return tokens;
 }
 
-function evalArgToken(token: string, ctx: unknown, vars: Readonly<Record<string, unknown>>, tableRows: string[][]): unknown {
-  if (token.startsWith("(") && token.endsWith(")")) return evaluatePipeline(token.slice(1, -1), ctx, vars, tableRows);
+function* evalArgToken(token: string, ctx: unknown, vars: Readonly<Record<string, unknown>>, tableRows: FormatOutput, output: FormatOutput): Generator<void, unknown> {
+  if (token.startsWith("(") && token.endsWith(")")) return yield* evaluatePipeline(token.slice(1, -1), ctx, vars, tableRows, output);
   if (token.startsWith("`") && token.endsWith("`")) return token.slice(1, -1);
   if (token.startsWith('"') && token.endsWith('"')) {
     return JSON.parse(token);
@@ -136,55 +138,76 @@ function evalArgToken(token: string, ctx: unknown, vars: Readonly<Record<string,
   throw new Error(`function "${token}" not defined`);
 }
 
-function evalSingleCall(
+function* evalSingleCall(
   tokens: readonly string[],
   pipedValue: unknown,
   hasPiped: boolean,
   ctx: unknown,
   vars: Readonly<Record<string, unknown>>,
-  tableRows: string[][]
-): unknown {
+  tableRows: FormatOutput,
+  output: FormatOutput
+): Generator<void, unknown> {
   if (tokens.length === 0) return hasPiped ? pipedValue : "";
   const head = tokens[0]!;
   // Go's and/or return an operand and short-circuit nested calls.
   if (head === "and" || head === "or") {
     let value: unknown;
     for (const token of tokens.slice(1)) {
-      value = evalArgToken(token, ctx, vars, tableRows);
+      value = yield* evalArgToken(token, ctx, vars, tableRows, output);
       if (isTruthy(value) === (head === "or")) return value;
     }
     return hasPiped ? pipedValue : value;
   }
-  const rawArgs = tokens.slice(1).map((t) => evalArgToken(t, ctx, vars, tableRows));
+  const rawArgs: unknown[] = [];
+  for (const token of tokens.slice(1)) rawArgs.push(yield* evalArgToken(token, ctx, vars, tableRows, output));
   const args = hasPiped ? [...rawArgs, pipedValue] : rawArgs;
 
   switch (head) {
     case "tablerow": {
-      tableRows.push(args.map((a) => (a === null || a === undefined ? "" : String(a))));
+      for (let i = 0; i < args.length; i++) {
+        if (i) tableRows.append("\t");
+        tableRows.append(String(args[i] ?? ""));
+      }
+      tableRows.append("\n");
       return "";
     }
     case "tablerender": {
-      if (tableRows.length === 0) return "";
-      const rendered = tableRows.map((r) => r.join("\t")).join("\n") + "\n";
-      tableRows.length = 0;
+      const rendered = tableRows.text;
+      tableRows.text = "";
+      tableRows.bytes = 0;
       return rendered;
     }
     case "pluck": {
       const key = String(args[0] ?? "");
       const arr = Array.isArray(args[1]) ? args[1] : [];
-      return arr.map((item) =>
-        item && typeof item === "object" ? (item as Record<string, unknown>)[key] : undefined
-      );
+      return new Proxy(arr, { get(target, property, receiver) {
+        const item = Reflect.get(target, property, receiver);
+        return typeof property === "string" && String(Number(property)) === property
+          ? item && typeof item === "object" ? item[key] : undefined : item;
+      } });
     }
     case "join": {
       const sep = String(args[0] ?? ", ");
       const arr = Array.isArray(args[1]) ? args[1] : [];
-      return arr.map((x) => (x === null || x === undefined ? "" : String(x))).join(sep);
+      const joined = new FormatOutput(output.remaining, output.signal);
+      for (let i = 0; i < arr.length; i++) {
+        yield;
+        if (i) joined.append(sep);
+        joined.append(String(arr[i] ?? ""));
+      }
+      return joined.text;
     }
     case "upper":
-      return String(args[0] ?? "").toUpperCase();
-    case "lower":
-      return String(args[0] ?? "").toLowerCase();
+    case "lower": {
+      const text = String(args[0] ?? "");
+      const converted = new FormatOutput(output.remaining, output.signal);
+      for (const char of text) {
+        yield;
+        converted.append(head === "upper" ? char.toUpperCase() : char.toLowerCase());
+      }
+      // Lowercase sigma depends on context, but has the same byte size.
+      return head === "lower" ? text.toLowerCase() : converted.text;
+    }
     case "truncate": {
       const len = Number(args[0] ?? 80);
       const str = String(args[1] ?? "");
@@ -195,13 +218,19 @@ function evalSingleCall(
       return templateTimeAgo(args[0]);
     case "timefmt":
       if (args.length !== 2) throw new Error("timefmt expects two arguments");
-      return templateTimeFormat(args[0], args[1]);
+      return yield* templateTimeFormat(args[0], args[1], output.remaining, output.signal);
     case "printf":
-      return templatePrintf(args[0], args.slice(1));
+      return yield* templatePrintf(args[0], args.slice(1), output.remaining, output.signal);
     case "print":
-      return args.map((value, i) => (i > 0 && typeof value !== "string" && typeof args[i - 1] !== "string" ? " " : "") + templatePrint(value)).join("");
-    case "println":
-      return args.map(templatePrint).join(" ") + "\n";
+    case "println": {
+      const printed = new FormatOutput(output.remaining, output.signal);
+      for (let i = 0; i < args.length; i++) {
+        if (i > 0 && (head === "println" || (typeof args[i] !== "string" && typeof args[i - 1] !== "string"))) printed.append(" ");
+        yield* templatePrint(args[i], printed);
+      }
+      if (head === "println") printed.append("\n");
+      return printed.text;
+    }
     case "contains":
       return String(args[1]).includes(String(args[0]));
     case "hasPrefix":
@@ -221,8 +250,11 @@ function evalSingleCall(
       return String(args[args.length - 1] ?? "");
     case "hyperlink":
       return String(args[1] ?? args[0] ?? "");
-    case "json":
-      return JSON.stringify(args[0] ?? ctx);
+    case "json": {
+      const json = new FormatOutput(output.remaining, output.signal);
+      yield* formatJson(args[0] ?? ctx, json);
+      return json.text;
+    }
     case "len":
     case "length": {
       const v = args[0];
@@ -238,26 +270,27 @@ function evalSingleCall(
       return !isTruthy(args[0]);
     default: {
       if (tokens.length === 1) {
-        return evalArgToken(head, ctx, vars, tableRows);
+        return yield* evalArgToken(head, ctx, vars, tableRows, output);
       }
       throw new Error(`function "${head}" not defined`);
     }
   }
 }
 
-function evaluatePipeline(
+function* evaluatePipeline(
   expr: string,
   ctx: unknown,
   vars: Readonly<Record<string, unknown>>,
-  tableRows: string[][]
-): unknown {
+  tableRows: FormatOutput,
+  output: FormatOutput
+): Generator<void, unknown> {
   const stages = splitTemplateExpr(expr, true);
   let current: unknown = undefined;
   let hasPiped = false;
   for (const stage of stages) {
     if (!stage) throw new Error("empty template pipeline");
     const tokens = splitTemplateExpr(stage, false);
-    current = evalSingleCall(tokens, current, hasPiped, ctx, vars, tableRows);
+    current = yield* evalSingleCall(tokens, current, hasPiped, ctx, vars, tableRows, output);
     hasPiped = true;
   }
   return current;
@@ -307,24 +340,33 @@ function findMatchingEnd(template: string, startIndex: number): {
   return { elseIndex: -1, endIndex: template.length, endCloseIndex: template.length };
 }
 
-function renderTemplateBlock(
+function* renderTemplateBlock(
   template: string,
   ctx: unknown,
   vars: Record<string, unknown>,
-  tableRows: string[][]
-): string {
-  let output = "";
+  tableRows: FormatOutput,
+  output: FormatOutput
+): Generator<void> {
   let i = 0;
   while (i < template.length) {
+    yield;
     const open = template.indexOf("{{", i);
-    if (open === -1) {
-      output += template.slice(i).split("\\n").join("\n").split("\\t").join("\t");
-      break;
+    const trimLeft = open !== -1 && template[open + 2] === "-";
+    let end = open === -1 ? template.length : open;
+    if (trimLeft) {
+      while (end > i) {
+        if (end - 2 >= i && template[end - 2] === "\\" && (template[end - 1] === "n" || template[end - 1] === "t")) end -= 2;
+        else if (template[end - 1]!.trim() === "") end--;
+        else break;
+      }
     }
-    let prefix = template.slice(i, open).split("\\n").join("\n").split("\\t").join("\t");
-    const trimLeft = template.slice(open + 2, open + 3) === "-";
-    if (trimLeft) prefix = prefix.replace(/\s+$/u, "");
-    output += prefix;
+    while (i < end) {
+      yield;
+      const char = template[i++]!;
+      if (char === "\\" && (template[i] === "n" || template[i] === "t")) output.append(template[i++] === "n" ? "\n" : "\t");
+      else output.append(char);
+    }
+    if (open === -1) break;
 
     const close = findTagClose(template, open + 2);
     const trimRight = template.slice(close - 1, close) === "-";
@@ -366,19 +408,22 @@ function renderTemplateBlock(
         }
         targetExpr = rangeExpr.slice(assignIdx + 2).trim();
       }
-      const listVal = evaluatePipeline(targetExpr, ctx, vars, tableRows);
+      const listVal = yield* evaluatePipeline(targetExpr, ctx, vars, tableRows, output);
       if (listVal != null && typeof listVal !== "object") throw new Error("range cannot iterate over this value");
-      const entries = Array.isArray(listVal) ? listVal.map((item, index) => [index, item] as const) :
-        listVal ? Object.keys(listVal).sort().map(key => [key, (listVal as Record<string, unknown>)[key]] as const) : [];
-      if (entries.length > 0) {
-        for (const [idx, item] of entries) {
+      const keys = listVal && !Array.isArray(listVal) ? Object.keys(listVal).sort() : undefined;
+      const length = Array.isArray(listVal) ? listVal.length : keys?.length ?? 0;
+      if (length > 0) {
+        for (let index = 0; index < length; index++) {
+          yield;
+          const idx = keys ? keys[index]! : index;
+          const item = (listVal as Record<string | number, unknown>)[idx];
           const childVars = { ...vars };
           if (idxVar) childVars[idxVar] = idx;
           if (valVar) childVars[valVar] = item;
-          output += renderTemplateBlock(bodySlice, item, childVars, tableRows);
+          yield* renderTemplateBlock(bodySlice, item, childVars, tableRows, output);
         }
       } else if (elseSlice) {
-        output += renderTemplateBlock(elseSlice, ctx, vars, tableRows);
+        yield* renderTemplateBlock(elseSlice, ctx, vars, tableRows, output);
       }
       i = matched.endCloseIndex;
       continue;
@@ -396,32 +441,31 @@ function renderTemplateBlock(
         matched.elseIndex !== -1
           ? template.slice(findTagClose(template, matched.elseIndex + 2) + 2, matched.endIndex)
           : "";
-      const condVal = evaluatePipeline(condExpr, ctx, vars, tableRows);
+      const condVal = yield* evaluatePipeline(condExpr, ctx, vars, tableRows, output);
       if (isTruthy(condVal)) {
-        output += renderTemplateBlock(bodySlice, isWith ? condVal : ctx, vars, tableRows);
+        yield* renderTemplateBlock(bodySlice, isWith ? condVal : ctx, vars, tableRows, output);
       } else if (elseSlice) {
-        output += renderTemplateBlock(elseSlice, ctx, vars, tableRows);
+        yield* renderTemplateBlock(elseSlice, ctx, vars, tableRows, output);
       }
       i = matched.endCloseIndex;
       continue;
     }
 
-    const value = evaluatePipeline(rawInner, ctx, vars, tableRows);
+    const value = yield* evaluatePipeline(rawInner, ctx, vars, tableRows, output);
     if (value !== undefined && value !== null) {
-      output += typeof value === "object" ? JSON.stringify(value) : String(value);
+      if (typeof value === "object") yield* formatJson(value, output);
+      else output.append(String(value));
     }
     i = nextIdx;
   }
-  return output;
 }
 
 export function evaluateGoTemplate(data: unknown, templateSource: string): string {
-  const tableRows: string[][] = [];
-  let result = renderTemplateBlock(templateSource, data, { "": data }, tableRows);
-  if (tableRows.length > 0) {
-    result += tableRows.map((r) => r.join("\t")).join("\n") + "\n";
-  }
-  return result;
+  const output = new FormatOutput();
+  const tableRows = new FormatOutput();
+  for (const ignored of renderTemplateBlock(templateSource, data, { "": data }, tableRows, output)) { /* synchronous caller */ }
+  output.append(tableRows.text);
+  return output.text;
 }
 
 export async function formatCommandOutput(options: {
@@ -438,6 +482,7 @@ export async function formatCommandOutput(options: {
     return undefined;
   }
 
+  signal.throwIfAborted();
   let projected: unknown = data;
   if (jsonFlag !== undefined) {
     const fields = jsonFlag
@@ -446,9 +491,11 @@ export async function formatCommandOutput(options: {
       .filter((f) => f.length > 0);
     if (availableFields) {
       if (Array.isArray(data)) {
-        projected = data.map((item) =>
-          selectJsonFields(item as Record<string, unknown>, fields, availableFields)
-        );
+        projected = new Proxy(data, { get(target, key, receiver) {
+          const item = Reflect.get(target, key, receiver);
+          return typeof key === "string" && String(Number(key)) === key && Object.hasOwn(target, key)
+            ? selectJsonFields(item, fields, availableFields) : item;
+        } });
       } else if (data && typeof data === "object") {
         projected = selectJsonFields(data as Record<string, unknown>, fields, availableFields);
       }
@@ -458,11 +505,19 @@ export async function formatCommandOutput(options: {
   if (jqFlag !== undefined) {
     return evaluateJqExpression(projected, jqFlag, signal, maxOutputBytes);
   }
-  if (templateFlag !== undefined) {
-    const out = evaluateGoTemplate(projected, templateFlag);
-    return out.endsWith("\n") ? out : `${out}\n`;
+  const output = new FormatOutput(maxOutputBytes, signal);
+  const tableRows = new FormatOutput(maxOutputBytes, signal);
+  const work = templateFlag !== undefined
+    ? renderTemplateBlock(templateFlag, projected, { "": projected }, tableRows, output)
+    : formatJson(projected, output, true);
+  let steps = 0;
+  for (const ignored of work) {
+    signal.throwIfAborted();
+    if (++steps % 128 === 0) await yieldTurn(signal);
   }
-  return `${JSON.stringify(projected, null, 2)}\n`;
+  output.append(tableRows.text);
+  if (templateFlag === undefined || !output.text.endsWith("\n")) output.append("\n");
+  return output.text;
 }
 
 function evalSimpleJqSync(data: unknown, expr: string): string | undefined {

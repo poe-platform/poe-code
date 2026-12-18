@@ -1,16 +1,35 @@
-export function templatePrint(value: unknown): string {
-  if (value === undefined || value === null) return "<nil>";
-  if (Array.isArray(value)) return `[${value.map(templatePrint).join(" ")}]`;
-  if (typeof value === "object") return `map[${Object.keys(value).sort().map(key => `${key}:${templatePrint((value as Record<string, unknown>)[key])}`).join(" ")}]`;
-  return String(value);
+import { FormatOutput, formatJson } from "./format-output.js";
+
+export function* templatePrint(value: unknown, output: FormatOutput): Generator<void> {
+  yield;
+  if (value === undefined || value === null) { output.append("<nil>"); return; }
+  if (Array.isArray(value)) {
+    output.append("[");
+    for (let i = 0; i < value.length; i++) {
+      if (i) output.append(" ");
+      yield* templatePrint(value[i], output);
+    }
+    output.append("]");
+  } else if (typeof value === "object") {
+    output.append("map[");
+    let count = 0;
+    for (const key of Object.keys(value).sort()) {
+      if (count++) output.append(" ");
+      output.append(key);
+      output.append(":");
+      yield* templatePrint((value as Record<string, unknown>)[key], output);
+    }
+    output.append("]");
+  } else output.append(String(value));
 }
 
-export function templatePrintf(format: unknown, args: readonly unknown[]): string {
+export function* templatePrintf(format: unknown, args: readonly unknown[], maxBytes = Infinity, signal?: AbortSignal): Generator<void, string> {
   if (typeof format !== "string") throw new Error("printf expects a string format");
-  let result = "";
+  const result = new FormatOutput(maxBytes, signal);
   let argument = 0;
   for (let i = 0; i < format.length; i++) {
-    if (format[i] !== "%") { result += format[i]; continue; }
+    yield;
+    if (format[i] !== "%") { result.append(format[i]!); continue; }
     i++;
     let flags = "";
     while (format[i] && "+-# 0".includes(format[i]!)) flags += format[i++];
@@ -26,18 +45,37 @@ export function templatePrintf(format: unknown, args: readonly unknown[]): strin
     // Go's fmt bounds widths and precisions at one million too.
     if (Number(width) > 1_000_000 || (precision ?? 0) > 1_000_000) throw new Error("printf width or precision exceeds limit");
     const verb = format[i];
-    if (verb === "%") { result += "%"; continue; }
-    if (!verb) { result += "%!(NOVERB)"; break; }
-    if (argument >= args.length) { result += `%!${verb}(MISSING)`; continue; }
+    if (verb === "%") { result.append("%"); continue; }
+    if (!verb) { result.append("%!(NOVERB)"); break; }
+    if (argument >= args.length) { result.append(`%!${verb}(MISSING)`); continue; }
+    result.check(Number(width));
     const value = args[argument++];
     let text: string;
     switch (verb) {
-      case "v": text = templatePrint(value); break;
+      case "v": {
+        const printed = new FormatOutput(result.remaining, signal);
+        yield* templatePrint(value, printed);
+        text = printed.text;
+        break;
+      }
       case "s":
       case "q": {
         if (typeof value !== "string") throw new Error(`printf %${verb} expects a string`);
-        text = precision === undefined ? value : [...value].slice(0, precision).join("");
-        if (verb === "q") text = JSON.stringify(text);
+        text = value;
+        if (precision !== undefined) {
+          let end = 0, count = 0;
+          for (const char of value) {
+            yield;
+            if (count++ === precision) break;
+            end += char.length;
+          }
+          text = value.slice(0, end);
+        }
+        if (verb === "q") {
+          const quoted = new FormatOutput(result.remaining, signal);
+          yield* formatJson(text, quoted);
+          text = quoted.text;
+        }
         break;
       }
       case "t":
@@ -46,6 +84,7 @@ export function templatePrintf(format: unknown, args: readonly unknown[]): strin
       case "d": case "b": case "o": case "x": case "X": {
         if (typeof value !== "number" || !Number.isInteger(value)) throw new Error(`printf %${verb} expects an integer`);
         const radix = { d: 10, b: 2, o: 8, x: 16, X: 16 }[verb];
+        result.check(precision ?? 0);
         text = Math.abs(value).toString(radix).padStart(precision ?? 0, "0");
         if (verb === "X") text = text.toUpperCase();
         if (flags.includes("#")) text = (verb === "x" ? "0x" : verb === "X" ? "0X" : verb === "o" ? "0" : verb === "b" ? "0b" : "") + text;
@@ -66,14 +105,19 @@ export function templatePrintf(format: unknown, args: readonly unknown[]): strin
       default: throw new Error(`unsupported printf verb: ${verb}`);
     }
     if (typeof value === "number" && value >= 0 && (flags.includes("+") || flags.includes(" "))) text = (flags.includes("+") ? "+" : " ") + text;
-    const padding = Math.max(0, Number(width) - [...text].length);
+    let characters = 0;
+    for (const ignored of text) { yield; characters++; }
+    const padding = Math.max(0, Number(width) - characters);
+    const admitted = new FormatOutput(result.remaining, signal);
+    admitted.append(text);
+    admitted.check(padding);
     if (flags.includes("-")) text += " ".repeat(padding);
     else if (flags.includes("0") && typeof value === "number") {
       const sign = "+- ".includes(text[0]!) ? text[0]! : "";
       text = sign + "0".repeat(padding) + text.slice(sign.length);
     } else text = " ".repeat(padding) + text;
-    result += text;
+    result.append(text);
   }
   if (argument < args.length) throw new Error("printf received extra arguments");
-  return result;
+  return result.text;
 }

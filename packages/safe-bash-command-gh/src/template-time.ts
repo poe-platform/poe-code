@@ -1,3 +1,5 @@
+import { FormatOutput } from "./format-output.js";
+
 function parseTime(input: unknown): { date: Date; local: Date; offset: string; fraction: string } {
   if (typeof input !== "string") throw new Error("time helper expects an RFC3339 string");
   const offsetStart = input.endsWith("Z") ? input.length - 1 : input.length - 6;
@@ -26,7 +28,7 @@ export function templateTimeAgo(input: unknown): string {
   return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
 }
 
-export function templateTimeFormat(layout: unknown, input: unknown): string {
+export function* templateTimeFormat(layout: unknown, input: unknown, maxBytes = Infinity, signal?: AbortSignal): Generator<void, string> {
   if (typeof layout !== "string") throw new Error("timefmt expects a string layout");
   const { local: date, offset, fraction } = parseTime(input);
   const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -53,21 +55,22 @@ export function templateTimeFormat(layout: unknown, input: unknown): string {
     "4": String(date.getUTCMinutes()), "5": String(date.getUTCSeconds()),
   };
   const keys = Object.keys(tokens).sort((a, b) => b.length - a.length);
-  let result = "";
+  const result = new FormatOutput(maxBytes, signal);
   for (let i = 0; i < layout.length;) {
+    yield;
     if ((layout[i] === "." || layout[i] === ",") && (layout[i + 1] === "0" || layout[i + 1] === "9")) {
       let end = i + 1;
       while (layout[end] === layout[i + 1]) end++;
       let value = fraction.slice(0, Math.min(9, end - i - 1));
       if (layout[i + 1] === "9") while (value.endsWith("0")) value = value.slice(0, -1);
-      if (value) result += layout[i] + value;
+      if (value) result.append(layout[i] + value);
       i = end;
       continue;
     }
     const key = keys.find(key => layout.startsWith(key, i) &&
       (!(key === "Jan" || key === "Mon") || !(layout[i + 3]! >= "a" && layout[i + 3]! <= "z")));
-    result += key ? tokens[key] : layout[i];
+    result.append((key ? tokens[key] : layout[i])!);
     i += key?.length ?? 1;
   }
-  return result;
+  return result.text;
 }

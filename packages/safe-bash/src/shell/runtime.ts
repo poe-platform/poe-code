@@ -9852,7 +9852,7 @@ export class Runtime {
                     ? concatShellValues([`(${shellValueText(previous) || "0"})+(`, assigned, ")"], context[valueScope])
                     : concatShellValues([previous, assigned], context[valueScope]);
                 }
-                const token = await textToken(shadow.owner, await this.attributeValue(state, name, assigned, context), this.signal);
+                const token = await textToken(shadow.owner, assignedText === undefined ? assigned : await this.attributeValue(state, name, assigned, context), this.signal);
                 try { shadow.insert(index, token); } catch (error) { token.release(); throw error; }
               }
               this.signal.throwIfAborted();

@@ -152,8 +152,8 @@ class Records<T> {
           }
         })());
         this.levels[level] = undefined;
-        await Promise.all([run.close(), prior.close()]);
         run = merged;
+        await Promise.all([fresh.close(), prior.close()]);
       }
     } catch (error) { await run.close(); throw error; }
   }

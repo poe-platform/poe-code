@@ -6,6 +6,7 @@ import type { CommandContext } from "safe-bash-contracts";
 import { createSoxCommand } from "./index.js";
 
 it.each([
+  { name: "flanger audio", args: ["in.wav", "-t", "wav", "-", "flanger", "1", "0", "0", "100", "1"], stream: "stdout" },
   { name: "phaser audio", args: ["in.wav", "-t", "wav", "-", "phaser", ".5", ".5", "2", "0", "1"], stream: "stdout" },
   { name: "echo audio", args: ["in.wav", "-t", "wav", "-", "echo", "1", "1", "1", ".5"], stream: "stdout" },
   { name: "earwax audio", args: ["-r", "44100", "-c", "2", "-n", "-t", "wav", "-", "synth", "1s", "earwax"], stream: "stdout" },

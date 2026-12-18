@@ -1,3 +1,4 @@
+import { flangerAudio } from "./flanger.js";
 import { echosAudio } from "./echos.js";
 import { readFormat, writeFormat } from "./formats.js";
 import { combineAudio, type CombineMode } from "./combine.js";
@@ -228,6 +229,9 @@ export function processAudio(
         if (effect === "pitch") pcm = rateAudio(pcm, { rate: originalRate }, check, charge);
       } else if (effect === "phaser") {
         pcm = phaserAudio(pcm, effectArgs(), check, charge, options.signal);
+      } else if (effect === "flanger") {
+        checkWavOutput(frames() * pcm.channels.length, 0);
+        pcm = flangerAudio(pcm, effectArgs(), bound, charge, options.signal);
       } else if (effect === "reverb") {
         defaultChannels ??= pcm.channels.length;
         pcm = reverbAudio(pcm, effectArgs(), check, charge);

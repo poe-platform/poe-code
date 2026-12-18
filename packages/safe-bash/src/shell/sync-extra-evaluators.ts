@@ -4994,7 +4994,7 @@ const syncExtraRuntimeMethods = {
     }
     return true;
   },
-  tryFastArraySubscriptWriteSync(state: State, name: string, sub: string, val: string): boolean {
+  tryFastArraySubscriptWriteSync(state: State, name: string, sub: string, val: string, valByteLen = shellValueByteLength(val)): boolean {
     if (hasUnpreparedLocal(state, name)) return false;
     this._syncArithTouched?.delete(name);
     const monitor = stateMonitor(state);
@@ -5007,7 +5007,6 @@ const syncExtraRuntimeMethods = {
     if ( !monitor || !store || !current || current.references !== 1 || store.watches.has(name) || monitor.hasOverlay(name)) {
       return false;
     }
-    const valByteLen = shellValueByteLength(val);
     if (valByteLen > this.budget.limits.maxExpansionBytes) return false;
     if (current.associative) {
       const keyByteLen = shellValueByteLength(sub);
@@ -5928,12 +5927,19 @@ const syncExtraRuntimeMethods = {
         if (scalar !== undefined && (idxNum !== 0 || assignment.append)) {
           if (!this.tryFastArraySubscriptWriteSync(rawState, name, "0", scalar)) return false;
         }
+        let valByteLen = shellValueByteLength(val);
         if (assignment.append) {
-          const prev = target.getValue(idxNum) ?? "";
+          const text = target.values.get(idxNum)?.text;
+          const prev = text?.shellValue ?? "";
           if (typeof prev !== "string") return false;
+          valByteLen += text?.bytes ?? 0;
+          // Joining two lone surrogates replaces their six encoded bytes with four.
+          const last = prev.charCodeAt(prev.length - 1);
+          const first = val.charCodeAt(0);
+          if (last >= 0xd800 && last <= 0xdbff && first >= 0xdc00 && first <= 0xdfff) valByteLen -= 2;
           val = prev + val;
         }
-        return this.tryFastArraySubscriptWriteSync(rawState, name, String(idxNum), val);
+        return this.tryFastArraySubscriptWriteSync(rawState, name, String(idxNum), val, valByteLen);
       }
       return false;
     }

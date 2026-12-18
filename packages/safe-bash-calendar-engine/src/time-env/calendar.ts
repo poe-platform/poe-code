@@ -266,6 +266,19 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint): bigi
     zone = new TimeZone(value.slice(4, end));
     value = value.slice(end + 1).trim();
   }
+  // Comments separate tokens and may nest. GNU treats an unfinished comment as
+  // extending to the end of the input; scan iteratively to bound stack usage.
+  if (value.includes("(")) {
+    const parts: string[] = [];
+    let depth = 0, start = 0;
+    for (let index = 0; index < value.length; index++) {
+      if (value[index] === "(") {
+        if (depth++ === 0) parts.push(value.slice(start, index));
+      } else if (value[index] === ")" && depth > 0 && --depth === 0) start = index + 1;
+    }
+    if (depth === 0) parts.push(value.slice(start));
+    value = parts.join(" ").trim();
+  }
   if (value === "") {
     const fields = zone.fields(now());
     return zone.instant({ ...fields, hour: 0, minute: 0, second: 0 }, 0n);
@@ -275,16 +288,11 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint): bigi
   // Only a sign may consume whitespace inside an amount; otherwise each separator
   // would retry the entire remaining whitespace run before failing to find digits.
   const relative = /(?:^|\s|(?<=[a-z])(?=[+-]))(?:(?:((?:[+-]\s*)?\d+|next|last|this)\s*)?(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|fortnights?|months?|years?)|(now|today|yesterday|tomorrow))(?:\s+(ago))?(?=\s|[+-]|\d|$)/gi;
-  let base: { instant: bigint; zone: TimeZone } | undefined;
+  const absolute: string[] = [];
   let end = 0;
   let years = 0n, months = 0n, days = 0n, seconds = 0n;
   for (const item of value.matchAll(relative)) {
-    if (base === undefined) {
-      const prefix = value.slice(0, item.index).trim();
-      base = prefix === "" ? { instant: now(), zone } : parseAbsoluteDate(prefix, zone, now);
-    } else if (value.slice(end, item.index).trim() !== "") {
-      throw new CommandFailure(`unsupported or invalid date: ${value}`);
-    }
+    absolute.push(value.slice(end, item.index));
     end = item.index + item[0].length;
     const keyword = item[3]?.toLowerCase();
     const ordinal = item[1]?.toLowerCase();
@@ -300,14 +308,10 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint): bigi
     else if (unit.startsWith("fortnight")) days += amount * 14n;
     else seconds += amount * (unit.startsWith("h") ? 3600n : unit.startsWith("min") ? 60n : 1n);
   }
-  if (base) {
-    const suffix = value.slice(end).trim();
-    if (suffix) {
-      const time = /^(\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?$/.exec(suffix);
-      if (!time) throw new CommandFailure(`unsupported or invalid date: ${value}`);
-      base.instant = base.zone.instant({ ...base.zone.fields(base.instant), hour: Number(time[1]),
-        minute: Number(time[2]), second: Number(time[3] ?? 0) }, BigInt((time[4] ?? "").slice(0, 9).padEnd(9, "0")));
-    }
+  if (absolute.length) {
+    absolute.push(value.slice(end));
+    const remaining = absolute.join(" ").trim();
+    const base = remaining === "" ? { instant: now(), zone } : parseAbsoluteDate(remaining, zone, now);
     let instant = base.instant;
     if (years || months || days) {
       const fields = base.zone.fields(instant);
@@ -321,66 +325,110 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint): bigi
   return parseAbsoluteDate(value, zone, now).instant;
 }
 
+const weekdayOrdinals: Readonly<Record<string, number>> = {
+  last: -1, this: 0, next: 1, first: 1, third: 3, fourth: 4, fifth: 5,
+  sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12
+};
+
 function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint): { instant: bigint; zone: TimeZone } {
   const epoch = decimalEpoch(value);
   if (epoch !== undefined) return { instant: epoch, zone };
-  const prefix = /^(?:(next|last|this)\s+)?([A-Za-z]+),?(?:\s+|$)/i.exec(value);
-  const weekday = prefix ? weekdayNames.findIndex(name => name.toLowerCase() === prefix[2]!.toLowerCase()
-    || name.slice(0, 3).toLowerCase() === prefix[2]!.toLowerCase()) : -1;
-  if (weekday >= 0) value = value.slice(prefix![0].length);
-  const defaultOutput = weekday < 0 ? null : /^([A-Za-z]+\.?)\s+(\d{1,2})\s+(\d{2}:\d{2}:\d{2})\s+(?:(\S+)\s+)?(\d{4,})$/i.exec(value);
-  const monthFirst = defaultOutput ? null : /^([A-Za-z]+\.?)\s+(\d{1,2}),?(?:\s+(\d{4,}))?(?=\s|$)(.*)$/.exec(value);
-  const dayFirst = /^(\d{1,2})(?:\s+|-)?([A-Za-z]+\.?)(?:(?:\s+|-)?(\d{4,}))?(?=\s|$)(.*)$/.exec(value);
-  if (monthFirst || dayFirst || defaultOutput) {
-    let monthText = (monthFirst?.[1] ?? dayFirst?.[2] ?? defaultOutput![1]!).toLowerCase();
-    if (monthText.length === 4 && monthText.endsWith(".")) monthText = monthText.slice(0, -1);
-    if (monthText === "sept") monthText = "sep";
-    const month = monthNames.findIndex(name => name.toLowerCase() === monthText || name.slice(0, 3).toLowerCase() === monthText) + 1;
-    if (month > 0) {
-      const day = monthFirst?.[2] ?? dayFirst?.[1] ?? defaultOutput![2]!;
-      const year = monthFirst?.[3] ?? dayFirst?.[3] ?? defaultOutput?.[5] ?? String(zone.fields(now()).year).padStart(4, "0");
-      const timeText = monthFirst?.[4] ?? dayFirst?.[4] ?? ` ${defaultOutput![3]} ${defaultOutput![4] ?? ""}`;
-      return parseAbsoluteDate(`${weekday < 0 ? "" : prefix![0]}${year}-${month}-${day}${timeText}`, zone, now);
+  let date: { year: string | undefined; month: number; day: number } | undefined;
+  let time: { hour: number; minute: number; second: number; fraction: bigint } | undefined;
+  let weekday = -1, ordinal = 0;
+  let timezone: RegExpExecArray | undefined;
+  let remaining = value;
+  while (remaining) {
+    const prefix = /^(?:(last|this|next|first|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|[+-]?\d+)\s+)?([A-Za-z]+)\.?,?(?=\s|$)/i.exec(remaining);
+    const dayOfWeek = prefix ? weekdayNames.findIndex(name => name.toLowerCase() === prefix[2]!.toLowerCase()
+      || name.slice(0, 3).toLowerCase() === prefix[2]!.toLowerCase()) : -1;
+    if (dayOfWeek >= 0) {
+      if (weekday >= 0) throw new CommandFailure(`duplicate weekday: ${value}`);
+      weekday = dayOfWeek;
+      const amount = prefix![1]?.toLowerCase();
+      ordinal = amount === undefined ? 0 : weekdayOrdinals[amount] ?? Number(amount);
+      if (!Number.isSafeInteger(ordinal)) throw new CommandFailure("relative date is outside the supported range");
+      remaining = remaining.slice(prefix![0].length).trimStart();
+      continue;
     }
-  }
-  const numeric = /^((?:\d{2}|\d{4,})-\d{1,2}-\d{1,2}|\d{4,}\/\d{1,2}\/\d{1,2}|\d{1,2}\/\d{1,2}(?:\/(?:\d{2}|\d{4,}))?|\d{8})(?=$|[A-Za-z+\s-])(?:[Tt ](?=\d))?/i.exec(value);
-  const remainder = numeric ? value.slice(numeric[0].length).trim() : value.replace(/^today\s+/i, "");
-  const time = /^(?:(\d{1,2})(?::(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?\s*(am|pm|a\.m\.|p\.m\.)?)?(?:\s*([A-Za-z.]+(?:[+-]\d{1,2}(?::\d{2})?)?|[+-]\d{2}(?::?\d{2})?(?::\d{2})?)(?:\s+(DST))?)?$/i.exec(remainder);
-  if (time && (numeric || weekday >= 0 || time[1] !== undefined)) {
-    const sourceZone = parsedZone(time[6], zone, time[7] !== undefined);
-    let year: number, month: number, day: number;
+    const numeric = /^((?:\d{2}|\d{4,})\s*-\s*\d{1,2}\s*-\s*\d{1,2}|\d{4,}\/\d{1,2}\/\d{1,2}|\d{1,2}\/\d{1,2}(?:\/(?:\d{2}|\d{4,}))?|\d{8})(?=$|[A-Za-z+\s-])(?:[Tt](?=\d))?/.exec(remaining);
     if (numeric) {
-      const date = numeric[1]!;
-      const parts = date.includes("/") ? date.split("/") : date.includes("-") ? date.split("-")
-        : [date.slice(0, 4), date.slice(4, 6), date.slice(6)];
-      const [yearText, monthText, dayText] = date.includes("/") && parts[0]!.length < 4
+      if (date) throw new CommandFailure(`duplicate calendar date: ${value}`);
+      const text = numeric[1]!;
+      const parts = text.includes("/") ? text.split("/") : text.includes("-") ? text.split("-").map(part => part.trim())
+        : [text.slice(0, 4), text.slice(4, 6), text.slice(6)];
+      const [year, month, day] = text.includes("/") && parts[0]!.length < 4
         ? [parts[2], parts[0]!, parts[1]!] : [parts[0]!, parts[1]!, parts[2]!];
-      // GNU date maps two-digit years to 1969–2068; longer years stay literal.
-      year = yearText === undefined ? zone.fields(now()).year
-        : Number(yearText) + (yearText.length === 2 ? (Number(yearText) <= 68 ? 2000 : 1900) : 0);
-      month = Number(monthText);
-      day = Number(dayText);
-    } else {
-      const fields = sourceZone.fields(now());
-      let days = 0;
-      if (weekday >= 0) {
-        days = (weekday - new Date(utcMilliseconds(fields)).getUTCDay() + 7) % 7;
-        if (prefix![1]?.toLowerCase() === "last") days -= 7;
-        else if (prefix![1]?.toLowerCase() === "next" && days === 0) days = 7;
+      date = { year, month: Number(month), day: Number(day) };
+      remaining = remaining.slice(numeric[0].length).trimStart();
+      continue;
+    }
+    const monthFirst = /^([A-Za-z]+\.?)\s+(\d{1,2}),?(?:\s+(\d{4,}))?(?=\s|$)/.exec(remaining);
+    const dayFirst = /^(\d{1,2})(?:\s+|-)?([A-Za-z]+\.?)(?:(?:\s+|-)?(\d{4,}))?(?=\s|$)/.exec(remaining);
+    if (monthFirst || dayFirst) {
+      let name = (monthFirst?.[1] ?? dayFirst![2]!).toLowerCase();
+      if (name.length === 4 && name.endsWith(".")) name = name.slice(0, -1);
+      if (name === "sept") name = "sep";
+      const month = monthNames.findIndex(month => month.toLowerCase() === name || month.slice(0, 3).toLowerCase() === name) + 1;
+      if (month > 0) {
+        if (date) throw new CommandFailure(`duplicate calendar date: ${value}`);
+        date = { year: monthFirst?.[3] ?? dayFirst?.[3], month, day: Number(monthFirst?.[2] ?? dayFirst![1]) };
+        remaining = remaining.slice((monthFirst ?? dayFirst)![0].length).trimStart();
+        continue;
       }
-      ({ year, month, day } = utcFields(utcMilliseconds({ ...fields, day: fields.day + days })));
     }
-    let hour = Number(time[1] ?? 0);
-    if (time[5]) {
-      if (hour < 1 || hour > 12) throw new CommandFailure("invalid calendar date or time");
-      hour = hour % 12 + (time[5].toLowerCase().startsWith("p") ? 12 : 0);
+    const clock = /^(\d{1,2})(?::(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?\s*(am|pm|a\.m\.|p\.m\.)?(?=$|[A-Za-z+\s-])/i.exec(remaining);
+    const number = /^(\d+)(?=$|[A-Za-z+\s-])/.exec(remaining);
+    // A bare year may follow a yearless date and a time (including date's own
+    // default output). Otherwise one to four digits denote an hour or HHMM.
+    if (number && date && date.year === undefined && time) {
+      date.year = number[1]!;
+      remaining = remaining.slice(number[0].length).trimStart();
+      continue;
     }
-    const fields: CalendarFields = { year, month, day, hour, minute: Number(time[2] ?? 0), second: Number(time[3] ?? 0) };
-    const instant = sourceZone.instant(fields, BigInt((time[4] ?? "").slice(0, 9).padEnd(9, "0")));
-    if (weekday >= 0 && new Date(utcMilliseconds(fields)).getUTCDay() !== weekday) {
-      throw new CommandFailure("weekday does not match calendar date");
+    if (clock || number) {
+      if (time || (!clock && number![1]!.length > 4)) throw new CommandFailure(`invalid or duplicate time: ${value}`);
+      const digits = number?.[1];
+      let hour = clock ? Number(clock[1]) : Number(digits!.slice(0, -2));
+      if (clock?.[5]) {
+        if (hour < 1 || hour > 12) throw new CommandFailure("invalid calendar date or time");
+        hour = hour % 12 + (clock[5].toLowerCase().startsWith("p") ? 12 : 0);
+      }
+      time = { hour, minute: clock ? Number(clock[2] ?? 0) : Number(digits!.slice(-2)),
+        second: Number(clock?.[3] ?? 0), fraction: BigInt((clock?.[4] ?? "").slice(0, 9).padEnd(9, "0")) };
+      remaining = remaining.slice((clock ?? number)![0].length).trimStart();
+      continue;
     }
-    return { instant, zone: sourceZone };
+    const zoneItem = /^([A-Za-z.]+(?:[+-]\d{1,2}(?::\d{2})?)?|[+-]\d{2}(?::?\d{2})?(?::\d{2})?)(?:\s+(DST))?(?=\s|$)/i.exec(remaining);
+    if (zoneItem) {
+      if (timezone) throw new CommandFailure(`unsupported or invalid date (duplicate timezone): ${value}`);
+      timezone = zoneItem;
+      remaining = remaining.slice(zoneItem[0].length).trimStart();
+      continue;
+    }
+    throw new CommandFailure(`unsupported or invalid date: ${value}`);
   }
-  throw new CommandFailure(`unsupported or invalid date: ${value}`);
+  if (!date && !time && weekday < 0) throw new CommandFailure(`unsupported or invalid date: ${value}`);
+  const sourceZone = parsedZone(timezone?.[1], zone, timezone?.[2] !== undefined);
+  let year: number, month: number, day: number;
+  if (date) {
+    // GNU date maps two-digit years to 1969–2068; longer years stay literal.
+    year = date.year === undefined ? sourceZone.fields(now()).year
+      : Number(date.year) + (date.year.length === 2 ? (Number(date.year) <= 68 ? 2000 : 1900) : 0);
+    ({ month, day } = date);
+  } else {
+    const fields = sourceZone.fields(now());
+    let days = 0;
+    if (weekday >= 0) {
+      days = (weekday - new Date(utcMilliseconds(fields)).getUTCDay() + 7) % 7;
+      days += 7 * (ordinal - (ordinal > 0 && days > 0 ? 1 : 0));
+    }
+    ({ year, month, day } = utcFields(utcMilliseconds({ ...fields, day: fields.day + days })));
+  }
+  const fields: CalendarFields = { year, month, day, hour: time?.hour ?? 0, minute: time?.minute ?? 0, second: time?.second ?? 0 };
+  const instant = sourceZone.instant(fields, time?.fraction ?? 0n);
+  if (weekday >= 0 && new Date(utcMilliseconds(fields)).getUTCDay() !== weekday) {
+    throw new CommandFailure("weekday does not match calendar date");
+  }
+  return { instant, zone: sourceZone };
 }

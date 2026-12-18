@@ -10,6 +10,7 @@ for (const [label, input] of [
   ["dotted timezone", `2024-01-05 00:00 U${".".repeat(2048)}TC`],
   ["whitespace", `x${"\u2003".repeat(1024)}x`],
   ["Sept", `Sept${" ".repeat(2048)}5 2024`],
+  ["nested comments", `2024-01-05 ${"(".repeat(2048)}note${")".repeat(2048)}`],
 ] as const) {
   for (const aborted of [false, true]) {
     test(`date ${label} input ${aborted ? "cancellation" : "byte admission"} precedes parsing`, async t => {

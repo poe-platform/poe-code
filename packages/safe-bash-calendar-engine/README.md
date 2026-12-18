@@ -17,6 +17,8 @@ flowchart LR
 | `2024-01-05 tomorrow 10:00`  | Relative adjustment of an explicit date |
 | `TZ="America/New_York" 2024-01-05 12:00` | Date interpreted in its embedded timezone |
 | `next monday 10:00`         | Weekday with an explicit local time      |
+| `third monday 1234`         | Third upcoming Monday at 12:34          |
+| `12:34 UTC 2024-01-05 (report)` | Time, zone, and date in any order, with a comment |
 | `Fri, 5 Jan 2024`            | Date with a weekday prefix              |
 | `14nov2022` or `14 Nov 2022` | Day, month, and year with optional separators |
 | `Sep. 5 2024` or `5 Sep. 2024` | Three-letter month with an optional dot |

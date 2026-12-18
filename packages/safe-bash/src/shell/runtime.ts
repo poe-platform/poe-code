@@ -10571,7 +10571,9 @@ export class Runtime {
               if ((!saved || inheritLocal) && current && current.associative !== associative) throw new ArrayFailure("cannot convert array kind");
               // Reasserting the type or attributes does not change existing elements.
               if (saved || !current || assignedText !== undefined) {
-                shadow = (!saved || inheritLocal) && current ? await current.copy(this.signal) : IndexedBinding.create(store.owner, associative);
+                shadow = (!saved || inheritLocal) && current
+                  ? assignedText === undefined ? current.retain() : await current.copy(this.signal)
+                  : IndexedBinding.create(store.owner, associative);
                 if ((indexed || append) && assignedText !== undefined && (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName)) {
                   const initial = stateMonitor(state)?.values.get(targetName, state.variables[targetName]!) ?? state.variables[targetName]!;
                   const index = associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
@@ -10670,7 +10672,8 @@ export class Runtime {
             let shadow: IndexedBinding | undefined;
             try {
               const tickets = operation.reserve({ generation: true, version: true, epoch: true, work: 8 });
-              if (inheritLocal) shadow = await store.get(name)!.copy(this.signal);
+              // Saved locals retain the caller's binding; writes already isolate shared bindings.
+              if (inheritLocal) shadow = store.get(name)!.retain();
               this.signal.throwIfAborted();
               if (state.readonlyVariables?.has(name) && !shadowReadonly) throw new ArrayFailure("readonly binding");
               if (!typedSavedVariables.get(saved)!.watch.valid()) throw new ArrayFailure("stale binding");

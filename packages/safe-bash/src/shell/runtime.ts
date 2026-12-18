@@ -12010,7 +12010,13 @@ export class Runtime {
         } }] };
       }
       const capture = new SubstitutionCapture();
-      const child = await cloneState(state, this.signal);
+      // The target is already expanded. Reading it needs no bindings or restoration
+      // records, unless extension hooks can execute shell code in the child.
+      const child = fileShortcut && !hasActiveExtensions(state)
+        ? Object.assign(new RootShellState(state.cwd, Object.create(null), undefined, undefined), {
+            profile: state.profile, depth: state.depth, umask: state.umask, posix: state.posix, errexit: state.errexit,
+          })
+        : await cloneState(state, this.signal);
       child.isolated = true;
       child.commandString = false;
       child.subshellEnvironment = true;

@@ -199,6 +199,20 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false, c
           raw: data.slice(position, position + length) }));
       }
     }
+    if (type === "sRGB" && !stripMetadata) {
+      if (size !== 1) throw new Error("Invalid PNG sRGB length");
+      // Admit the byte value, rendering label and owned tag before allocation.
+      resources.admit("decoded", 48);
+      resources.admit("retained", 512);
+      resources.admit("work", 64);
+      const value = String(data[0]);
+      const printValue = ["Perceptual", "Relative Colorimetric", "Saturation", "Absolute Colorimetric"][data[0]!]
+        ?? "Unknown (" + value + ")";
+      const instance = instances.get("SRGBRendering") ?? 0;
+      instances.set("SRGBRendering", instance + 1);
+      tags.push(Object.freeze({ name: "SRGBRendering", rawName: "sRGB", chunkType: type, index: chunks.length,
+        group: "PNG", instance, offset: offset + 8, value, printValue, raw: new Uint8Array(data) }));
+    }
     if (type === "eXIf") inspectExif(data, resources, add, offset + 8);
     if (type === "iCCP") {
       const separator = data.indexOf(0);

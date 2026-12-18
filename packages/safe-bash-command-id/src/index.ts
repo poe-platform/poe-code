@@ -312,7 +312,14 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
       let argBytes = 0;
       for (const arg of context.args) {
         context.checkBudget?.();
-        argBytes += new TextEncoder().encode(arg).byteLength;
+        if (limits.maxArgumentBytes !== Infinity) {
+          for (let i = 0; i < arg.length && argBytes <= limits.maxArgumentBytes; i++) {
+            if (i % 4096 === 0) context.checkBudget?.();
+            const code = arg.codePointAt(i)!;
+            argBytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+            if (code > 0xffff) i++;
+          }
+        }
         if (argBytes > limits.maxArgumentBytes) {
           await writeText(context.stderr, "id: argument budget exceeded\n");
           context.signal.throwIfAborted();

@@ -317,6 +317,15 @@ export function processAudio(
             return Math.trunc(Math.sin(angle + enhancement / 750 * Math.sin(4 * angle)) * 2147483647) / 2147483648;
           }))
         };
+      } else if (effect === "vol") {
+        const values = effectArgs();
+        const gain = numeric(values[0], "vol gain");
+        if (values.length !== 1) throw new Error("vol accepts one amplitude gain; other forms are unsupported");
+        // The effect traversal is charged above before allocating these channels.
+        pcm = {
+          ...pcm,
+          channels: pcm.channels.map((channel) => channel.map((sample) => sample * gain))
+        };
       } else if (effect === "norm" || effect === "gain") {
         const normalized = effect === "norm" || args[i + 1] === "-n";
         if (effect === "gain" && normalized) next();

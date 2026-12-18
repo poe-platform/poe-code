@@ -6395,7 +6395,7 @@ export class Runtime {
       : emptyShellValues;
     const allStrings = wordValues.length === 0 || wordValues.every(value => typeof value === "string");
     const words = wordValues.length > 0 ? (allStrings ? (wordValues as readonly string[]) : wordValues.map(shellValueText)) : emptyStrings;
-    const special = state.profile === "sh" && (specialBuiltinNames.has(words[0] ?? "") || !!state.extensions?.builtins.get(words[0] ?? "")?.special);
+    const special = (state.profile === "sh" || state.posix) && (specialBuiltinNames.has(words[0] ?? "") || !!state.extensions?.builtins.get(words[0] ?? "")?.special);
     const inlineInput = command.redirects.some((redirect) => redirect.document || redirect.operator === "<<<");
     const functionCommand = words.length > 0 && state.functions.has(words[0]!);
     const persistentRedirects = words[declarationIndex] === "exec" && !words.slice(0, declarationIndex).includes("builtin") && !functionCommand && !state.extensions?.builtins.has("exec");

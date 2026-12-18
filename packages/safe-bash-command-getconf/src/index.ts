@@ -150,19 +150,24 @@ function buildConfigTable(options: GetconfCommandsOptions): Record<string, strin
 
 export function createGetconfCommand(options: GetconfCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
-  const sharedEncoder = new TextEncoder();
   return {
     name: "getconf",
     description: "Query POSIX and GNU system configuration variables",
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
-      let argBytes = 0;
-      for (const arg of context.args) {
-        argBytes += sharedEncoder.encode(arg).byteLength;
-        if (argBytes > limits.maxArgumentBytes) {
-          await writeText(context.stderr, "getconf: argument budget exceeded\n");
-          return { exitCode: 1 };
+      if (limits.maxArgumentBytes !== Infinity) {
+        let argBytes = 0;
+        for (const arg of context.args) {
+          for (let i = 0; i < arg.length; i++) {
+            const code = arg.codePointAt(i)!;
+            argBytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+            if (argBytes > limits.maxArgumentBytes) {
+              await writeText(context.stderr, "getconf: argument budget exceeded\n");
+              return { exitCode: 1 };
+            }
+            if (code >= 0x10000) i++;
+          }
         }
       }
 

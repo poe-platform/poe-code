@@ -282,6 +282,16 @@ Differences are successful SDK data. `OfficeError` exposes stable codes;
 `InvalidHandleError` distinguish invalid values/types, bounds, keys, unavailable
 or read-only properties and stale model handles.
 
+Animation edits support `appear`, `fade-in`, `fade-out` and `pulse` on one shape
+in a slide's simple main sequence, with `on-click`, `with-previous` and
+`after-previous` triggers. Transition edits support `cut`, `fade`, `push` and
+`wipe`, including advance timing. Complex timelines, motion paths and unsupported
+transition effects are preserved; edits that require rewriting them fail with
+`unsupported-edit` before publication. Animation inspection still reports complex
+timing graphs without executing them. See the
+[format contract](../specs/pptx.md#66-chart-and-timing-subsets) for the supported
+editing boundaries.
+
 Complete public API/format coverage and rendered fidelity remain unverified.
 No rendering, native office automation, external-resource fetching, embedded
 object activation, macro execution, arbitrary scripts/XPath or host font lookup

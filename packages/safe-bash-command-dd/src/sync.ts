@@ -97,6 +97,8 @@ export function evalSyncDd(
     if (warnings.length > 0) return undefined;
     if (status !== "none") return undefined;
     if (output === undefined && seek > 0n) return undefined;
+    if (output !== undefined && output !== "/dev/null" &&
+      (convert.has("notrunc") || seek > 0n) && !readFileSync) return undefined;
     // Snapshot callbacks cannot preserve open/truncate/read order or file aliases.
     // Named copies need the main driver's retained handles, including notrunc.
     if (input !== undefined && output !== undefined) return undefined;

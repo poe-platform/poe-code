@@ -70,7 +70,7 @@ export function createAliasCommand(options: AliasCommandsOptions = {}): CommandD
         continue;
       }
       const name = arg.slice(0, equal);
-      if ([...name].some(char => " /$`=;|&()<>'\"\\\t\r\n".includes(char))) {
+      if ([...name].some(char => " /$`=;|&()<>'\"\\\t\n".includes(char))) {
         await writeText(context.stderr, `alias: \`${name}': invalid alias name\n`);
         exitCode = 1;
         continue;

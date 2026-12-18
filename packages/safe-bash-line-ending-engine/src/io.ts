@@ -195,6 +195,12 @@ export class Writer {
   }
   async flush(): Promise<void> {
     this.life.assertOpen();
-    if (this.used) { await this.publish(this.buffer.slice(0, this.used)); this.used = 0; }
+    if (!this.used) return;
+    const size = this.used;
+    this.life.budget.retain(size);
+    try {
+      await this.publish(this.buffer.slice(0, size));
+      this.used = 0;
+    } finally { this.life.budget.retain(-size); }
   }
 }

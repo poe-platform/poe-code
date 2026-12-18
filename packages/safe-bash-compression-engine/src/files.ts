@@ -16,6 +16,7 @@ export interface Operand {
   readonly gzipHeader?: GzipHeader;
   readonly name?: string;
   readonly realSource?: string;
+  readonly followSourceSymlink?: boolean;
   readonly sourceStat?: FuseStat;
   readonly sourceEntry?: ResolvedFusePath;
   readonly sourceParent?: Parent;
@@ -154,6 +155,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
       if (name === "-" && (options.output === undefined || options.stdout || options.test)) { if (!oversized) plans.push({ ...base, source: "-" }); continue; }
       let source = name === "-" ? "-" : pathOf(context, name);
       let sourceEntry: ResolvedFusePath | undefined;
+      let followSourceSymlink = false;
       let sourceStat: FuseStat | undefined;
       let realSource: string | undefined;
       let gzipHeader: GzipHeader | undefined;
@@ -173,6 +175,11 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
           }
         }
         if (!sourceEntry) throw new FsError("ENOENT", { path: source });
+        if (sourceEntry.attr.type === "symlink" && options.format === "bzip2" && (options.stdout || options.test)) {
+          await sourceEntry.forget();
+          sourceEntry = await resolveFusePath(context.fs, source, { signal: context.signal });
+          followSourceSymlink = true;
+        }
         sourceStat = sourceEntry.attr;
         if (options.recursive && sourceStat.type === "directory") {
           if (directories.has(sourceEntry.ino)) continue;
@@ -191,7 +198,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
         } else if (options.format === "gzip" && options.decompress && options.gzipName && !options.stdout && !options.test) {
           gzipHeader = await readGzipHeader(sourceBytes(context, { ...base, source, sourceEntry }, context.signal), context.signal);
         }
-        if (options.stdout || options.test) { plans.push({ ...base, source, sourceStat, sourceEntry, realSource, ...(gzipHeader ? { gzipHeader } : {}), name: source === pathOf(context, name) ? name : name + (options.suffix ?? ".gz") }); continue; }
+        if (options.stdout || options.test) { plans.push({ ...base, source, sourceStat, sourceEntry, realSource, followSourceSymlink, ...(gzipHeader ? { gzipHeader } : {}), name: source === pathOf(context, name) ? name : name + (options.suffix ?? ".gz") }); continue; }
       }
       if (options.format === "gzip" && !options.decompress && !options.force && options.output === undefined) {
         const suffix = [(options.suffix ?? ".gz").toLowerCase(), ...gzipSuffixes, ".tgz", ".taz"].find(value => realSource!.toLowerCase().endsWith(value));
@@ -206,7 +213,9 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
         if (directory.mirror) await mkdirFusePath(context.fs, dirname(destination), { recursive: true, signal: context.signal });
       }
       if (options.format === "bzip2" && options.decompress && destination === realSource + ".out" && !options.quiet) await diagnostic(context, new PublicDiagnostic(`Can't guess original name for ${name} -- using ${name}.out`));
-      if (!options.keep && !options.force && (sourceStat?.nlink ?? 1n) > 1n) throw new FsError("EINVAL", { path: source, message: "input has multiple links (use -k or -f)" });
+      if (!options.force && (!options.keep || options.format === "bzip2") && (sourceStat?.nlink ?? 1n) > 1n) {
+        throw new FsError("EINVAL", { path: source, message: options.format === "bzip2" ? "input has multiple links (use -f)" : "input has multiple links (use -k or -f)" });
+      }
       const sourceParent = !options.keep && realSource ? await resolveFuseParent(context.fs, realSource, { signal: context.signal }) : undefined;
       if (sourceParent && (sourceParent.attr.permissions !== false || sourceParent.attr.conditionalRemoval !== true)) {
         try { await context.fs.access(sourceParent.ino, 3, { signal: context.signal }); }
@@ -242,7 +251,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
 
 export async function unchangedSource(context: CommandContext, plan: Operand): Promise<void> {
   if (!plan.sourceEntry) return;
-  const current = await resolveFusePath(plan.fs, plan.source, { signal: context.signal, followFinal: false });
+  const current = await resolveFusePath(plan.fs, plan.source, { signal: context.signal, followFinal: plan.followSourceSymlink ?? false });
   try {
     if (current.ino !== plan.sourceEntry.ino || !sameSnapshot(plan.sourceEntry.attr, current.attr)) throw new FsError("EBUSY", { path: plan.source, message: "input identity or metadata changed; input retained" });
   } finally { await current.forget(); }
@@ -251,7 +260,7 @@ export async function unchangedSource(context: CommandContext, plan: Operand): P
 export async function* sourceBytes(context: CommandContext, plan: Operand, signal: AbortSignal): ByteSource {
   const operation = new FileOperation({ ...context, fs: plan.fs, signal });
   try {
-    const source = await operation.run(() => resolveFusePath(operation.fs, plan.source, { signal: operation.signal, followFinal: false }));
+    const source = await operation.run(() => resolveFusePath(operation.fs, plan.source, { signal: operation.signal, followFinal: plan.followSourceSymlink ?? false }));
     if (source.ino !== plan.sourceEntry?.ino || !sameSnapshot(source.attr, plan.sourceEntry.attr)) throw new FsError("EBUSY", { path: plan.source });
     const handle = await operation.run(() => operation.fs.open(source.ino, { signal: operation.signal }));
     let offset = 0n;

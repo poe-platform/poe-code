@@ -13,6 +13,7 @@ flowchart LR
 | Task                       | Use                              |
 | -------------------------- | -------------------------------- |
 | Copy a file                | `cp /source /copy`               |
+| Back up a file in place    | `cp -fb /file /file`             |
 | Copy a directory tree      | `cp -R /source-dir /copy-dir`    |
 | Keep existing destinations | `cp --update=none /source /copy` |
 
@@ -31,6 +32,8 @@ console.log(result.exitCode, result.stdout);
 ## Behavior and limits
 
 Interactive overwrites (`-i`) accept responses starting with `y` or `Y` in the C/POSIX profile, including C UTF-8. The supported `en_US.UTF-8` and `en_US.utf8` profiles also accept `+` and `1`. The first nonempty value of `LC_ALL`, `LC_MESSAGES`, then `LANG` selects the profile; other names use C/POSIX. Prompts and diagnostics remain in English. Declined overwrites and invalid arguments return status 1; invalid arguments include a `cp --help` hint.
+
+`--force --backup` allows copying a regular file onto its own name; `--backup=numbered` keeps sequential backups. The source is streamed in bounded blocks and remains intact if reading, cancellation, input-budget checks, or backup publication fail. Distinct hard-link names still receive the same-file error.
 
 New entries respect the shell umask. `-p` or `--preserve=mode` retains source permissions. Copies continue with other sources and directory entries after an entry fails, including permission, read-only filesystem, or unsupported-capability errors, and return status 1 if any entry failed. `--parents` retains source directories beneath an existing destination, preserving newly created ancestors with `-p` or `-a` while leaving existing ancestor metadata alone.
 

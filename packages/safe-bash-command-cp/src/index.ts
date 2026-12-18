@@ -134,14 +134,19 @@ async function copy(
     : await canonicalMissing(context, target, preflight ? "preflight" : "copy");
   const sameFile = () => new PublicDiagnostic(`${quoteShellOperand(displaySource)} and ${quoteShellOperand(displayTarget)} are the same file`);
   const comparison = await compareCopyIdentity(context.fs, sourceEntry, targetEntry, { signal: context.signal });
-  if (physicalSource === physicalTarget || comparison === "same") {
+  // Force + backup permits a regular file to be copied onto its own name.
+  // Checked publication stages the retained source before displacing it.
+  const sameFileBackup = flags.has("f") && backup !== undefined && !linkMode && !attributesOnly
+    && link.type === "file" && sourceStat.type === "file" && targetStat?.type === "file"
+    && physicalSource === physicalTarget;
+  if (!sameFileBackup && (physicalSource === physicalTarget || comparison === "same")) {
     throw sameFile();
   }
   if (flags.has("n") && sourceStat.type !== "directory" && await maybeStat(context, target, false)) return 0;
   if (targetEntry && comparison === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy requires authoritative distinctness" });
   if (settings.update === "older" && sourceStat.type !== "directory" && targetStat && targetStat.type !== "directory"
     && sourceStat.mtimeNs !== undefined && targetStat.mtimeNs !== undefined && sourceStat.mtimeNs <= targetStat.mtimeNs) return 0;
-  if (!preflight && !preserveLink && targetStat && await compareObservedEntries(context.fs, source, context.fs, target, { followFinal: !backup && !removeDestination && !linkMode, signal: context.signal }) === "same") {
+  if (!preflight && !sameFileBackup && !preserveLink && targetStat && await compareObservedEntries(context.fs, source, context.fs, target, { followFinal: !backup && !removeDestination && !linkMode, signal: context.signal }) === "same") {
     throw sameFile();
   }
   if (!preflight && sourceStat.type !== "directory" && targetStat && targetStat.type !== "directory"

@@ -9811,9 +9811,15 @@ export class Runtime {
             const entries = parseCompoundArrayValue(source, byteLocale(state.variables), typeof assigned !== "string", state.extensions?.syntax, this.budget.parsing, !!state.extglob);
             compound = { kind: "compound", name, append, entries };
           }
-          if (controlNames.has(name) && name !== "IFS" && name !== "OPTIND") throw new ArrayFailure("control binding cannot be indexed");
-          const existingLocal = locals?.get(name);
-          const saved = !locals || existingLocal ? undefined : assignments.get(name) ?? saveVariable(state, name);
+          const targetName = !namerefDeclaration && !disabled.has("n") && (!localDeclaration || locals!.has(name))
+            ? this.referenceName(state, name) : name;
+          if (variableTarget(targetName)?.subscript !== undefined) {
+            await this.diagnostic(context, `\`${targetName}': not a valid identifier`);
+            throw completedExit(1);
+          }
+          if (controlNames.has(targetName) && targetName !== "IFS" && targetName !== "OPTIND") throw new ArrayFailure("control binding cannot be indexed");
+          const existingLocal = locals?.get(targetName);
+          const saved = !locals || existingLocal ? undefined : assignments.get(targetName) ?? saveVariable(state, targetName);
           let operation: ArrayOwner | undefined;
           let holding: ReturnType<ArrayOwner["hold"]> | undefined;
           let shadow: IndexedBinding | undefined;
@@ -9825,65 +9831,65 @@ export class Runtime {
           try {
             if (existingLocal && !typedSavedVariables.has(existingLocal)) {
               preparedExisting = true;
-              await this.prepareVariable(state, name, existingLocal, true);
+              await this.prepareVariable(state, targetName, existingLocal, true);
             }
             if (saved && !typedSavedVariables.has(saved)) {
               preparedSaved = true;
-              await this.prepareVariable(state, name, saved);
+              await this.prepareVariable(state, targetName, saved);
             }
             if (saved) {
-              if (!inheritLocal) state.variableAttributes?.delete(name);
-              else if (state.variableAttributes?.has(name)) state.variableAttributes.set(name, state.variableAttributes.get(name)!.split("n").join(""));
+              if (!inheritLocal) state.variableAttributes?.delete(targetName);
+              else if (state.variableAttributes?.has(targetName)) state.variableAttributes.set(targetName, state.variableAttributes.get(targetName)!.split("n").join(""));
             }
-            this.declareAttributes(state, name, enabled, disabled);
+            this.declareAttributes(state, targetName, enabled, disabled);
             if (compound) {
-              if (saved) locals!.set(name, saved);
-              await this.arrayAssignment(compound, state, context, enabled.has("r") ? "readonly" : undefined, "declaration", indexedLocal ? associativeDeclaration : undefined);
+              if (saved) locals!.set(targetName, saved);
+              await this.arrayAssignment({ ...compound, name: targetName }, state, context, enabled.has("r") ? "readonly" : undefined, "declaration", indexedLocal ? associativeDeclaration : undefined);
               published = true;
-              assignments.delete(name);
+              assignments.delete(targetName);
             } else {
               const store = requireArrays(state);
               operation = ArrayOwner.create(store.owner.ledger, store.owner);
               holding = store.owner.hold();
-              const watch = await store.watch(name, operation, this.signal);
+              const watch = await store.watch(targetName, operation, this.signal);
               const tickets = operation.reserve({ generation: true, version: true, epoch: true, work: 8 });
-              const prepared = await store.prepareName(name, operation, this.signal);
-              const current = store.get(name);
+              const prepared = await store.prepareName(targetName, operation, this.signal);
+              const current = store.get(targetName);
               const associative = indexedLocal ? associativeDeclaration : (!saved || inheritLocal) && current?.associative === true;
               if ((!saved || inheritLocal) && current && current.associative !== associative) throw new ArrayFailure("cannot convert array kind");
               shadow = (!saved || inheritLocal) && current ? await current.copy(this.signal) : IndexedBinding.create(store.owner, associative);
-              if ((indexed || append) && assignedText !== undefined && (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, name)) {
-                const initial = stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name]!;
+              if ((indexed || append) && assignedText !== undefined && (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName)) {
+                const initial = stateMonitor(state)?.values.get(targetName, state.variables[targetName]!) ?? state.variables[targetName]!;
                 const index = associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
                 const token = await textToken(shadow.owner, initial, this.signal);
                 try { shadow.insert(index, token); } catch (error) { token.release(); throw error; }
               }
-              let assigned = assignedText !== undefined ? assignedValue() : (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, name) ? stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name] : undefined;
+              let assigned = assignedText !== undefined ? assignedValue() : (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName) ? stateMonitor(state)?.values.get(targetName, state.variables[targetName]!) ?? state.variables[targetName] : undefined;
               if (assigned !== undefined) {
                 const index = indexed && assignedText !== undefined ? (await this.arrayIndex(shadow, indexed.index, state, context, operation, true))!
                   : associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
                 if (append) {
                   const previous = shadow.getValue(index) ?? "";
-                  assigned = state.variableAttributes?.get(name)?.includes("i")
+                  assigned = state.variableAttributes?.get(targetName)?.includes("i")
                     ? concatShellValues([`(${shellValueText(previous) || "0"})+(`, assigned, ")"], context[valueScope])
                     : concatShellValues([previous, assigned], context[valueScope]);
                 }
-                const token = await textToken(shadow.owner, assignedText === undefined ? assigned : await this.attributeValue(state, name, assigned, context), this.signal);
+                const token = await textToken(shadow.owner, assignedText === undefined ? assigned : await this.attributeValue(state, targetName, assigned, context), this.signal);
                 try { shadow.insert(index, token); } catch (error) { token.release(); throw error; }
               }
               this.signal.throwIfAborted();
-              if (state.readonlyVariables?.has(name)) throw new ArrayFailure("readonly binding");
+              if (state.readonlyVariables?.has(targetName)) throw new ArrayFailure("readonly binding");
               if (!watch.valid()) throw new ArrayFailure("stale binding");
               let released: Promise<void> | undefined;
-              stateMonitor(state)!.publish(tickets, name, () => {
-                if (saved) locals!.set(name, saved);
-                delete state.variables[name];
-                released = store.publish(name, shadow!, tickets, prepared);});
+              stateMonitor(state)!.publish(tickets, targetName, () => {
+                if (saved) locals!.set(targetName, saved);
+                delete state.variables[targetName];
+                released = store.publish(targetName, shadow!, tickets, prepared);});
               shadow = undefined;
               published = true;
               watch.close();
               await released;
-              assignments.delete(name);
+              assignments.delete(targetName);
             }
           } catch (error) {
             primaryPresent = true;
@@ -9895,17 +9901,17 @@ export class Runtime {
                 if (primaryPresent) context[invocationScope].failures.push(error);
                 else { primaryPresent = true; primary = error; }
               }};
-            if (preparedSaved && saved && !locals!.has(name)) await cleanup(() => this.discardVariable(saved));
+            if (preparedSaved && saved && !locals!.has(targetName)) await cleanup(() => this.discardVariable(saved));
             if (preparedExisting && existingLocal && !published) await cleanup(() => this.discardVariable(existingLocal));
             await cleanup(() => shadow?.release());
             await cleanup(() => operation?.close());
             await cleanup(() => holding?.release());
           }
           if (primaryPresent) throw primary;
-          if (name === "OPTIND") this.syncGetopts(state);
-          if (enabled.has("x")) state.exported.add(name);
-          if (disabled.has("x")) state.exported.delete(name);
-          if (enabled.has("r")) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
+          if (targetName === "OPTIND") this.syncGetopts(state);
+          if (enabled.has("x")) state.exported.add(targetName);
+          if (disabled.has("x")) state.exported.delete(targetName);
+          if (enabled.has("r")) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(targetName); }
           if (removedReference) state.variableAttributes!.set(removedReference, state.variableAttributes!.get(removedReference)!.split("n").join(""));
           continue;
         }

@@ -193,8 +193,8 @@ for (const statement of ["break", "continue"]) {
 }
 
 for (const [program, stdout] of [
-  ["for(i=0;i<3;i++){if(i==1) continue; while(1){print i; break;} print 9;}\n7", "09297\n"],
-  ["define f(){auto i; for(i=0;i<3;i++){if(i<2) continue; break;} return i;}\nfor(j=0;j<2;j++){f();print 9;}\n7", "2\n92\n97\n"],
+  ["for(i=0;i<3;i++){if(i==1) continue; while(1){print i; break;}; print 9;}\n7", "09297\n"],
+  ["define f(){auto i; for(i=0;i<3;i++){if(i<2) continue; break;}; return i;}\nfor(j=0;j<2;j++){f();print 9;}\n7", "2\n92\n97\n"],
   ["define f(){while(1){return 7;}}\nf()", "7\n"],
   ["define f(){return;}\nf()\ndefine void g(){return;}\ng()", "0\n"],
 ] as const) {

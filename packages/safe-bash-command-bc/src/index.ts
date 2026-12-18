@@ -622,6 +622,7 @@ class BcParser {
       const start = this.pos;
       try {
         pending.push(await this.parseStmt());
+        await this.requireSeparator();
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
         pending = [];
@@ -660,6 +661,13 @@ class BcParser {
     if (!this.invalid && pending.length) yield pending;
   }
 
+  private async requireSeparator(): Promise<void> {
+    const token = await this.peek();
+    const previous = this.tokens[this.pos - 1];
+    if (!token || token.type === "comment" || token.type === "punct" && (token.value === ";" || token.value === "}") || previous?.type === "punct" && previous.value === ";") return;
+    throw new SyntaxError("expected statement separator");
+  }
+
   private async parseStmt(inLoop = false): Promise<Stmt> {
     if ((await this.peek())?.type === "comment") {
       await this.next();
@@ -675,11 +683,12 @@ class BcParser {
     }
     if (await this.matchPunct("{")) {
       const stmts: Stmt[] = [];
-      while ((await this.at(this.pos)) && !(await this.matchPunct("}"))) {
+      while (true) {
         while (await this.matchPunct(";")) { /* Consume statement separators. */ }
         if (await this.matchPunct("}")) break;
+        if (!(await this.at(this.pos))) throw new SyntaxError("expected closing brace");
         stmts.push(await this.parseStmt(inLoop));
-        while (await this.matchPunct(";")) { /* Consume statement separators. */ }
+        await this.requireSeparator();
       }
       return { kind: "block", stmts };
     }
@@ -922,6 +931,9 @@ class BcParser {
             if (await this.matchPunct(")")) break;
             if (!(await this.matchPunct(","))) throw new SyntaxError("expected ',' or ')' in function call");
           }
+        }
+        if (["sqrt", "length", "scale", "abs"].includes(t.name ?? "") && args.length !== 1 || t.name === "read" && args.length !== 0) {
+          throw new SyntaxError("invalid builtin argument count");
         }
         return { kind: "call", name: (t.name ?? ""), args };
       }

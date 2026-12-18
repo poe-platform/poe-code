@@ -10,7 +10,7 @@ const intToStr = (n: number): string => String(n);
 type Node = { count: number; bytes: number } & (
   | { kind: "part"; part: WordPart }
   | { kind: "product"; children: Node[] }
-  | { kind: "choice"; children: Node[] }
+  | { kind: "choice"; children: Node[]; ends: number[] | undefined }
   | { kind: "range"; start: bigint; step: bigint; width: number; numeric: boolean }
 );
 
@@ -315,8 +315,27 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
             for (const branch of frame.branches) children.push(await product(branch));
             let count = 0;
             let bytes = 0;
-            for (const child of children) { await checkpoint(); count = sum(count, child.count, "maxExpansionFields"); bytes = sum(bytes, child.bytes, "maxExpansionBytes"); }
-            append({ kind: "choice", children, count, bytes });
+            let uniform = true;
+            for (const child of children) {
+              await checkpoint();
+              count = sum(count, child.count, "maxExpansionFields");
+              bytes = sum(bytes, child.bytes, "maxExpansionBytes");
+              uniform &&= child.count === children[0]!.count;
+            }
+            // Equal-sized alternatives need only division; uneven alternatives
+            // retain exclusive end ranks for binary search during materialization.
+            let ends: number[] | undefined;
+            if (!uniform) {
+              admit(children.length * 8);
+              ends = [];
+              let end = 0;
+              for (const child of children) {
+                await checkpoint();
+                end += child.count;
+                ends.push(end);
+              }
+            }
+            append({ kind: "choice", children, ends, count, bytes });
             changed = true;
           } else {
             const children = frame.branches[0]!;
@@ -373,12 +392,26 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
               divisor *= child.count;
             }
           } else if (node.kind === "choice") {
-            let choice = current.rank;
-            for (const child of node.children) {
-              await checkpoint();
-              if (choice < child.count) { materialized.reserveBytes(32); pending.push({ node: child, rank: choice }); break; }
-              choice -= child.count;
+            let index: number;
+            let rank: number;
+            if (node.ends) {
+              let low = 0;
+              let high = node.ends.length - 1;
+              while (low < high) {
+                await checkpoint();
+                const middle = Math.floor((low + high) / 2);
+                if (current.rank < node.ends[middle]!) high = middle;
+                else low = middle + 1;
+              }
+              index = low;
+              rank = current.rank - (index === 0 ? 0 : node.ends[index - 1]!);
+            } else {
+              const size = node.children[0]!.count;
+              index = Math.floor(current.rank / size);
+              rank = current.rank % size;
             }
+            materialized.reserveBytes(32);
+            pending.push({ node: node.children[index]!, rank });
           } else {
             materialized.reserveBytes(64);
             let part: WordPart;

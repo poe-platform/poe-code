@@ -178,7 +178,19 @@ const boolean = (value: Value): boolean => isSelection(value) || value instanceo
 
 export async function expressionText(value: Value, budget: XmlBudget, storage?: PagedStorage): Promise<TextValue> {
   if (value instanceof TextValue) return value;
-  if (!isSelection(value)) return TextValue.create([String(value)], budget, storage);
+  if (!isSelection(value)) {
+    let text = String(value);
+    // XPath 1.0 requires decimal notation. Preserve JavaScript's shortest
+    // significant digits, expanding only its large/small number exponents.
+    if (typeof value === "number" && text.includes("e")) {
+      const [mantissa, exponent] = Math.abs(value).toString().split("e") as [string, string];
+      const digits = mantissa.replace(".", "");
+      const point = 1 + Number(exponent);
+      text = point <= 0 ? "0." + "0".repeat(-point) + digits : digits.padEnd(point, "0");
+      if (value < 0) text = "-" + text;
+    }
+    return TextValue.create([text], budget, storage);
+  }
   for await (const node of value.nodes()) return TextValue.create(stringValue(node, budget), budget, storage);
   return TextValue.create([], budget, storage);
 }

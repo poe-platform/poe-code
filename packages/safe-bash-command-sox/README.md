@@ -2,6 +2,8 @@
 
 Prepare an audio recording for the next audio step. `sox` can trim an excerpt, resample it, change gain, or combine recordings, so a script can produce the required clip without a manual audio-editing session.
 
+`sox in.wav -B out.wav` writes big-endian RIFX/WAVE PCM or floating-point audio, including big-endian header fields and samples. Output size and conversion work remain bounded by the configured limits.
+
 `--buffer BYTES` and `--input-buffer BYTES` accept integer sizes greater than 16 within the configured byte limits. The input-specific size overrides `--buffer` for input in either order. These compatibility hints keep whole-file processing and existing audio limits; they do not promise native streaming performance.
 
 `sox --no-clobber input.wav output.wav` creates a new output and refuses to replace an existing virtual file without prompting or reading stdin.

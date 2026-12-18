@@ -6,6 +6,7 @@ import { noiseProfile } from "./noiseprof.js";
 import { flangerAudio } from "./flanger.js";
 import { echosAudio } from "./echos.js";
 import { readFormat, writeFormat } from "./formats.js";
+import { wavToRifx } from "./rifx.js";
 import { combineAudio, type CombineMode } from "./combine.js";
 import { synthAudio } from "./synth.js";
 import { statAudio, statsAudio } from "./statistics.js";
@@ -190,6 +191,7 @@ export function processAudio(
     const size = wavHeaderBytes + payloadBytes + (payloadBytes % 2);
     if (!Number.isSafeInteger(size) || size > (limits.maxOutputBytes ?? 32 * 1024 * 1024) - usedBytes)
       throw new Error("Output byte limit exceeded");
+    return size;
   };
   const runChain = (source: PcmAudio, args: readonly string[]) => {
     let pcm = source;
@@ -777,7 +779,8 @@ export function processAudio(
   )
     throw new Error("WAV uses unsigned 8-bit and signed 16/24/32-bit PCM");
   const outputs = rendered.map((pcm) => {
-    checkWavOutput(pcm.channels[0]!.length * pcm.channels.length, outputBytes);
+    const wavSize = checkWavOutput(pcm.channels[0]!.length * pcm.channels.length, outputBytes);
+    if (wavSize !== undefined && output.endian === "be") charge(wavSize);
     if (options.guard || options.norm !== undefined) {
       charge(pcm.channels[0]!.length * pcm.channels.length * 2);
       let peak = 0;
@@ -802,6 +805,7 @@ export function processAudio(
             float: floating,
             ...(tagValues.length && { tags })
           });
+    if (wav && output.endian === "be") wavToRifx(bytes, bits / 8);
     outputBytes += bytes.length;
     if (outputBytes > (limits.maxOutputBytes ?? 32 * 1024 * 1024))
       throw new Error("Output byte limit exceeded");

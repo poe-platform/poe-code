@@ -1,5 +1,7 @@
+import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { probeOggStreamSource, type AudioProbeSource, type AudioStream } from "@poe-code/audio-ast";
 import type { PagedStorageContext } from "@poe-code/safe-fs/storage";
+import { parseStreamOrdinal } from "./stream-ordinal.js";
 import { OggIndex } from "./ogg-index.js";
 import { FlacTags } from "./flac-tags.js";
 import { audioProbeRows, parseArguments } from "./probe.js";
@@ -34,8 +36,8 @@ async function validatePictures(text: AsyncIterable<string>): Promise<void> {
 }
 
 /** Validate first, then replay one stream's tag index at a time during staged output. */
-export async function probeStoredOgg(source: AudioProbeSource, context: PagedStorageContext, retain: (close: () => Promise<void>) => void): Promise<{ first: AudioStream; rows: (args: readonly string[]) => AsyncIterable<TaggedAudioRow> }> {
-  const index = new OggIndex(source, context); retain(index.close); await index.scan();
+export async function probeStoredOgg(source: AudioProbeSource, context: PagedStorageContext, budget: MediaBudgetTracker, retain: (close: () => Promise<void>) => void): Promise<{ first: AudioStream; rows: (args: readonly string[]) => AsyncIterable<TaggedAudioRow> }> {
+  const index = new OggIndex(source, context); retain(index.close); await index.scan(budget);
   let count = 0, group = 0, groupDuration = 0, duration = 0, adjustment = 0;
   let first: AudioStream | undefined, pictures: FlacTags | undefined, failed = true;
   try {
@@ -89,7 +91,7 @@ export async function probeStoredOgg(source: AudioProbeSource, context: PagedSto
       const physical = index.streams(true);
       for await (const stream of index.streams()) {
         const page = (await physical.next()).value!;
-        if (parsed.selector && number !== 0) { number++; continue; }
+        if (parsed.selector && parsed.selector !== "a" && number !== parseStreamOrdinal(parsed.selector.startsWith("a:") ? parsed.selector.slice(2) : parsed.selector)) { number++; continue; }
         const tags = new FlacTags(stream.comments!, context, { raw: true }); let failed = true;
         try {
           const audio = await probeOggStreamSource({ head: stream.head!, comments: stream.comments, granule: stream.granule, size: stream.size }, {
@@ -98,7 +100,7 @@ export async function probeStoredOgg(source: AudioProbeSource, context: PagedSto
           for (const entry of audioProbeRows({ format: "ogg", tags: {}, duration: audio.duration, bitrate: audio.bitrate,
             streams: [{ ...audio, tags: tags.count ? { "": "" } : {} }],
             nodes: [{ type: "OggS", offset: 0, size: 0, data: new Uint8Array(0), fields: { serial: page.serial, granule: page.pageGranule } }]
-          }, source.size, { ...parsed, sections: streamSections })) {
+          }, source.size, { ...parsed, selector: undefined, sections: streamSections })) {
             if ("index" in entry.row) entry.row.index = number;
             yield { ...entry, tags };
           }

@@ -1,3 +1,4 @@
+import { parseStreamOrdinal } from "./stream-ordinal.js";
 import { parseEntrySelections } from "./sections.js";
 import { parseProbeLogOptions } from "./loglevel.js";
 import { stringValidationOption } from "./string-validation.js";
@@ -48,6 +49,9 @@ export function parseArguments(args: readonly string[]) {
     };
     if (arg === "-v" || arg === "-loglevel") value();
     else if (arg === "-output_format" || arg === "-of" || arg === "-print_format") writer = value();
+    else if (arg === "-f") {
+      if (value() !== "ogg") throw new Error("Only explicit Ogg audio probing is supported");
+    }
     else if (arg === "-show_optional_fields") showOptionalFields = parseOptionalFields(value());
     else if (arg === "-sexagesimal") sexagesimal = true;
     else if (arg === "-prefix") prefix = true;
@@ -57,8 +61,8 @@ export function parseArguments(args: readonly string[]) {
     else if (arg === "-show_streams") sections.set("stream", undefined);
     else if (arg === "-select_streams") {
       selector = value();
-      if (!["a", "a:0", "0"].includes(selector))
-        throw new Error("Only audio stream 0 selection is supported");
+      if (selector !== "a" && parseStreamOrdinal(selector.startsWith("a:") ? selector.slice(2) : selector) === undefined)
+        throw new Error("Only audio stream ordinal selection is supported");
     } else if (arg === "-show_entries")
       for (const { section, fields } of parseEntrySelections(value())) {
         if (!["stream", "format", "stream_tags", "format_tags"].includes(section))
@@ -170,7 +174,7 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
   const rows: { section: string; row: Row }[] = [];
   if ((sections.has("stream") && sections.get("stream")?.length !== 0) || (sections.has("stream_tags") && sections.get("stream_tags")?.length !== 0))
     for (const [index, stream] of audio.streams.entries()) {
-      if (parsed.selector && index !== 0) continue;
+      if (parsed.selector && parsed.selector !== "a" && index !== parseStreamOrdinal(parsed.selector.startsWith("a:") ? parsed.selector.slice(2) : parsed.selector)) continue;
       const mimeCodec = ({ mp3: "mp4a.40.34", flac: "flac", vorbis: "vorbis", opus: "opus", aac: "mp4a.40.2" } as Record<string, string>)[stream.codec];
       let channelLayout: string | undefined;
       if (stream.channelMask) {

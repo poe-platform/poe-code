@@ -21,7 +21,7 @@ function stream(serial:number,fields:string[],opus=true){
     let crc=0;for(const byte of page){crc^=byte<<24;for(let bit=0;bit<8;bit++)crc=crc<<1^(crc&0x80000000?0x04c11db7:0);}v.setUint32(22,crc>>>0,true);pages.push(page);at+=length;if(last)break;
   }return pages;
 }
-async function run(bytes:Uint8Array,route:'retained'|'stream'|'stdin',writer='json',extra:string[]=[],invalid=false,general=false){
+async function run(bytes:Uint8Array,route:'retained'|'stream'|'stdin',writer='json',extra:string[]=[],invalid=false,general=false,maxStreams?:number){
   const base=createMemoryFuseFileSystem();await writeFuseFile(base, '/input.ogg',bytes);let closed=false,opened=0,retired=0,output='',diagnostic='';const decoder=new TextDecoder();
   async function* chunks(){const borrowed=new Uint8Array(8191);try{for(let at=0;at<bytes.length;at+=borrowed.length){const length=Math.min(borrowed.length,bytes.length-at);borrowed.set(bytes.subarray(at,at+length));yield borrowed.subarray(0,length);}}finally{closed=true;}}
   const core = base;
@@ -47,9 +47,34 @@ async function run(bytes:Uint8Array,route:'retained'|'stream'|'stdin',writer='js
   } });
 
   const args=['-of',writer,'-show_streams','-show_format',...extra,route==='stdin'?'-':'/input.ogg'];
-  const result=await createFfprobeCommand({limits:{maxOutputBytes:4000000}}).execute({command:'ffprobe',...createCommandArguments(args),cwd:'/',env:{},fs,signal:new AbortController().signal,stdin:route==='stdin'?chunks():{async *[Symbol.asyncIterator](){}},stdout:{async write(chunk){expect(closed).toBe(true);expect(opened-retired).toBeLessThanOrEqual(1);output+=decoder.decode(chunk,{stream:true});}},stderr:{async write(chunk){diagnostic+=new TextDecoder().decode(chunk);}}});
-  output+=decoder.decode();expect(retired).toBe(opened);expect((await readFuseDirectory(base, '/')).map(({ name, type }) => ({ name: new TextDecoder().decode(name), type }))).toEqual([{name:'input.ogg',type:'file'}]);
-  if(invalid){expect(result.exitCode).toBe(1);expect(output).toBe('');}else{expect(result.exitCode,diagnostic).toBe(0);expect(output).toBe(general ? Array.from(formatFfprobeResultChunks(await probeOggFlacSource({ size: bytes.length, async read(offset, length) { return bytes.subarray(offset, offset + length); } }, {filename:route==='stdin'?'-':'/input.ogg',showPackets:extra.includes('-show_packets'),showFrames:extra.includes('-show_frames')}) ?? probeOggStreamMetadata(parseAudio(bytes).streams[0]!, bytes.length,{filename:route==='stdin'?'-':'/input.ogg',showPackets:extra.includes('-show_packets'),showFrames:extra.includes('-show_frames')}),{printFormat:writer,showFormat:true,showStreams:true,showPackets:extra.includes('-show_packets'),showFrames:extra.includes('-show_frames'),showChapters:false,showPrograms:false,countFrames:extra.includes('-count_frames'),countPackets:extra.includes('-count_packets')})).join('') : probe(bytes,args));}
+  const result=await createFfprobeCommand({limits:{maxOutputBytes:4000000,maxStreams}}).execute({command:'ffprobe',...createCommandArguments(args),cwd:'/',env:{},fs,signal:new AbortController().signal,stdin:route==='stdin'?chunks():{async *[Symbol.asyncIterator](){}},stdout:{async write(chunk){expect(closed).toBe(true);expect(opened-retired).toBeLessThanOrEqual(1);output+=decoder.decode(chunk,{stream:true});}},stderr:{async write(chunk){diagnostic+=new TextDecoder().decode(chunk);}}});
+  output+=decoder.decode();expect(closed).toBe(true);expect(inputs.size).toBe(0);expect(retired).toBe(opened);expect((await readFuseDirectory(base, '/')).map(({ name, type }) => ({ name: new TextDecoder().decode(name), type }))).toEqual([{name:'input.ogg',type:'file'}]);
+  if(invalid){expect(result.exitCode).toBe(1);expect(output).toBe('');if(maxStreams!==undefined)expect(diagnostic).toContain('maxStreams');}else{expect(result.exitCode,diagnostic).toBe(0);expect(output).toBe(general ? Array.from(formatFfprobeResultChunks(await probeOggFlacSource({ size: bytes.length, async read(offset, length) { return bytes.subarray(offset, offset + length); } }, {filename:route==='stdin'?'-':'/input.ogg',showPackets:extra.includes('-show_packets'),showFrames:extra.includes('-show_frames')}) ?? probeOggStreamMetadata(parseAudio(bytes).streams[0]!, bytes.length,{filename:route==='stdin'?'-':'/input.ogg',showPackets:extra.includes('-show_packets'),showFrames:extra.includes('-show_frames')}),{printFormat:writer,showFormat:true,showStreams:true,showPackets:extra.includes('-show_packets'),showFrames:extra.includes('-show_frames'),showChapters:false,showPrograms:false,countFrames:extra.includes('-count_frames'),countPackets:extra.includes('-count_packets')})).join('') : probe(bytes,args));}
+  return output;
+}
+for (const route of ['retained', 'stdin', 'stream'] as const) {
+  for (const explicit of [false, true]) {
+    it(`preserves simultaneous Opus streams via ${route}, explicit=${explicit}`, async () => {
+      const first = stream(7, ['title=first', 'artist=Alice']);
+      const second = stream(8, ['title=second', 'artist=Bob']);
+      const bytes = join([first[0]!, second[0]!, first[1]!, second[1]!, first[2]!, second[2]!]);
+      for (const selector of [undefined, 'a:1', '1', 'a', 'a:2']) {
+        const args = [...(explicit ? ['-f', 'ogg'] : []), ...(selector ? ['-select_streams', selector] : [])];
+        const parsed = JSON.parse(await run(bytes, route, 'json', args));
+        const inventory = [
+          { index: 0, codec_name: 'opus', tags: { title: 'first', artist: 'Alice' } },
+          { index: 1, codec_name: 'opus', tags: { title: 'second', artist: 'Bob' } }
+        ];
+        expect(parsed.streams.map(({ index, codec_name, tags }: typeof inventory[number]) => ({ index, codec_name, tags })))
+          .toEqual(selector === 'a:2' ? [] : selector === 'a:1' || selector === '1' ? [inventory[1]] : inventory);
+        expect(parsed.format.nb_streams).toBe(2);
+      }
+      const single = JSON.parse(await run(join(first), route, 'json', explicit ? ['-f', 'ogg'] : []));
+      expect(single.streams).toHaveLength(1);
+      expect(single.streams[0]).toMatchObject({ index: 0, codec_name: 'opus', tags: { title: 'first', artist: 'Alice' } });
+      expect(single.format.nb_streams).toBe(1);
+    });
+  }
 }
 for(const route of ['retained','stdin','stream'] as const)for(const writer of ['json','default','flat','compact','csv'])it(`streams Ogg metadata via ${route}/${writer}`,async()=>{
   await run(join(stream(7,['title='+ 'é😀,"x"\n'.repeat(11000),'title=','TITLE=other','artist=Alice','2=numeric'])),route,writer);
@@ -93,4 +118,14 @@ it('streams automatic and explicit Ogg FLAC without allocating encoded payloads'
     await run(bytes,route,'json',[],false,true);
     await run(bytes,route,'json',['-f','ogg','-show_packets','-show_frames'],false,true);
   }
+});
+
+for (const layout of ['simultaneous', 'chained'] as const) it(`enforces maxStreams for ${layout} retained Ogg serials`, async () => {
+  const a = stream(7, []), b = stream(8, []);
+  const bytes = join(layout === 'chained' ? [...a, ...b] : [a[0]!, b[0]!, a[1]!, b[1]!, a[2]!, b[2]!]);
+  await run(bytes, 'retained', 'json', [], true, false, 1);
+  await run(bytes, 'retained', 'json', [], false, false, 2);
+});
+it('admits one retained Ogg serial once across all its pages', async () => {
+  await run(join(stream(7, [])), 'retained', 'json', [], false, false, 1);
 });

@@ -1159,7 +1159,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
     const probeOptions = { ...records, filename, signal: context.signal, budget, limits: budget.limits, checkpoint: () => yieldTurn(context.signal) };
     const flac = await probeOggFlacSource(source, probeOptions);
     if (flac) return flac;
-    const ogg = await probeStoredOgg(source, context, retain);
+    const ogg = await probeStoredOgg(source, context, budget, retain);
     return onAudio ? { oggRows: ogg.rows } : probeOggStreamMetadata(ogg.first, source.size, probeOptions);
   }
   let result: MediaProbeSourceRecords = await (plugin.probeRecords ?? plugin.probeMetadata)!.call(plugin, source, { ...records, filename, seekable: !isStdin(filename) && !filename.startsWith("data:"), signal: context.signal, budget, limits: budget.limits });
@@ -1359,7 +1359,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         const packetPlugins = mp4Records ? [registry.findByFormatName("mp4"), registry.findByFormatName("mov")] : [];
         let audioInput: AudioProbeInput | undefined;
         let intervalPcm: { sampleRate: number; blockAlign: number } | undefined;
-        let automaticAudio = !options.asts && !explicitFormat && !showPackets && !showFrames && !showChapters && !showPrograms && !countFrames && !countPackets;
+        let automaticAudio = !options.asts && (!explicitFormat || explicitFormat === "ogg") && !showPackets && !showFrames && !showChapters && !showPrograms && !countFrames && !countPackets;
         if (automaticAudio) { try { parseAudioArguments(args); } catch { automaticAudio = false; } }
         const automaticPlugins = !explicitFormat
           ? astPlugins.filter(plugin => plugin.canDemux && (packetPlugins.includes(plugin) || plugin.probeRecords || plugin.probeMetadata || !options.asts && plugin === registry.findByFormatName("ogg")) && (!automaticAudio || ["wav", "flac", "mp3", "ogg"].some(format => plugin === registry.findByFormatName(format)))) : [];

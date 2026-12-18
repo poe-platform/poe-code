@@ -78,8 +78,14 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
         expansion > (budget?.limits.maxDecimalExponent ?? Infinity))
       throw new CsvkitBlocked("Decimal formatting budget exceeded");
     if (budget) {
-      budget.retain(characters * 2 + expandedDigits);
-      for (let index = 0; index < characters; index++) budget.step();
+      // Reserve coefficient/padding, grouped text and the result in UTF-16,
+      // plus the binary64 ratio, decimal power, products, quotient and remainder.
+      const bigintBytes = Math.ceil((1075 + Math.ceil((expansion + 1) * Math.log2(10))) / 8);
+      budget.retain(characters * 8 + bigintBytes * 6 + 8);
+      // Charge before native exponentiation and conversion. Bulk charging also
+      // denies huge precisions without iterating once per requested digit.
+      const workDigits = Math.max(expandedDigits, expansion + 1);
+      budget.step(workDigits * workDigits + characters * 3);
     }
     const bytes = new DataView(new ArrayBuffer(8));
     bytes.setFloat64(0, Math.abs(number));

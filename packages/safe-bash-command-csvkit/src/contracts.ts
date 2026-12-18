@@ -58,7 +58,7 @@ export interface LocaleServices {
   readonly timezone: string;
   formatNumber(value: string, locale: string, format: string, grouping: boolean, budget?: {
     readonly limits: CsvkitLimits;
-    readonly step: () => void;
+    readonly step: (units?: number) => void;
     readonly retain: (bytes: number) => void;
   }): string;
 }

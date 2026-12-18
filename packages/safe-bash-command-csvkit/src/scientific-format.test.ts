@@ -113,12 +113,13 @@ test("scientific formatting charges characters before allocation and observes ca
   const reason = new Error("cancel while admitting formatting work");
   let steps = 0;
   expect(() => portableLocale.formatNumber("2.5", "C", "%.5000e", false, {
-    limits: defaultLimits, retain() {}, step() {
-      if (++steps === 10) controller.abort(reason);
+    limits: defaultLimits, retain() {}, step(units = 1) {
+      steps += units;
+      if (steps >= 10) controller.abort(reason);
       controller.signal.throwIfAborted();
     }
   })).toThrow(reason);
-  expect(steps).toBe(10);
+  expect(steps).toBeGreaterThanOrEqual(10);
 });
 
 test("scientific output still rejects the newline beyond an exact finite byte budget", async () => {

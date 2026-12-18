@@ -63,12 +63,13 @@ function compare(a: TableValue, b: TableValue, runtime: Runtime): number {
 
 function format(value: TableValue, runtime: Runtime): TableValue {
   if (typeof value !== "object" || !value || value.kind !== "decimal" || Decimal.parse(value.value).special) return value;
-  let result = runtime.context.locale.formatNumber(value.value, runtime.context.locale.profile, String(runtime.options.decimal_format), !runtime.options.no_grouping_separator, {
+  const result = runtime.context.locale.formatNumber(value.value, runtime.context.locale.profile, String(runtime.options.decimal_format), !runtime.options.no_grouping_separator, {
     limits: runtime.context.limits, step: runtime.step, retain: bytes => runtime.retain(bytes)
   });
-  while (result.includes(".") && result.endsWith("0")) { runtime.step(); result = result.slice(0, -1); }
-  while (result.endsWith(".")) { runtime.step(); result = result.slice(0, -1); }
-  return result;
+  let end = result.length;
+  if (result.includes(".")) while (end > 0 && result[end - 1] === "0") { runtime.step(); end--; }
+  while (end > 0 && result[end - 1] === ".") { runtime.step(); end--; }
+  return result.slice(0, end);
 }
 
 async function sortValues<T>(runtime: Runtime, source: AsyncIterable<T>, compare: (a: T, b: T) => number): Promise<ReplayRows<T>> {

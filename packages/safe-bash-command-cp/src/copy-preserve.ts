@@ -8,6 +8,7 @@ export type CopyAttribute = "mode" | "ownership" | "timestamps" | "links";
 export type CopyOptions = ReturnType<typeof copyOptions> & {
   readonly maxRecursiveDirectoryDepth?: number;
   readonly umask: number;
+  readonly memory: { metadata: (() => void)[]; identities: (() => void)[] };
   readonly confirmOverwrite?: (operand: string) => Promise<boolean>;
 };
 

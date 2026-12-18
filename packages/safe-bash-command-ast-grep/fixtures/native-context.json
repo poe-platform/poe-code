@@ -1,0 +1,348 @@
+{
+  "version": "ast-grep 0.45.3",
+  "command": [
+    "--stdin",
+    "-l",
+    "ts",
+    "-p",
+    "f($X)",
+    "--json=compact"
+  ],
+  "cases": [
+    {
+      "name": "both sides",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "-C",
+        "1"
+      ],
+      "matches": [
+        {
+          "text": "f(a)",
+          "range": {
+            "byteOffset": {
+              "start": 10,
+              "end": 14
+            },
+            "start": {
+              "line": 1,
+              "column": 0
+            },
+            "end": {
+              "line": 1,
+              "column": 4
+            }
+          },
+          "lines": "// before\nf(a);\n// after"
+        }
+      ]
+    },
+    {
+      "name": "after only",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "-A",
+        "1"
+      ],
+      "matches": [
+        {
+          "text": "f(a)",
+          "range": {
+            "byteOffset": {
+              "start": 10,
+              "end": 14
+            },
+            "start": {
+              "line": 1,
+              "column": 0
+            },
+            "end": {
+              "line": 1,
+              "column": 4
+            }
+          },
+          "lines": "f(a);\n// after"
+        }
+      ]
+    },
+    {
+      "name": "before only",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [
+        "-B",
+        "1"
+      ],
+      "matches": [
+        {
+          "text": "f(a)",
+          "range": {
+            "byteOffset": {
+              "start": 10,
+              "end": 14
+            },
+            "start": {
+              "line": 1,
+              "column": 0
+            },
+            "end": {
+              "line": 1,
+              "column": 4
+            }
+          },
+          "lines": "// before\nf(a);"
+        }
+      ]
+    },
+    {
+      "name": "asymmetric",
+      "source": "// first\n// before\nf(a);\n// after\n// last\n",
+      "args": [
+        "-B",
+        "2",
+        "-A",
+        "1"
+      ],
+      "matches": [
+        {
+          "text": "f(a)",
+          "range": {
+            "byteOffset": {
+              "start": 19,
+              "end": 23
+            },
+            "start": {
+              "line": 2,
+              "column": 0
+            },
+            "end": {
+              "line": 2,
+              "column": 4
+            }
+          },
+          "lines": "// first\n// before\nf(a);\n// after"
+        }
+      ]
+    },
+    {
+      "name": "clipped beginning",
+      "source": "f(a);\n// after\n",
+      "args": [
+        "-C",
+        "2"
+      ],
+      "matches": [
+        {
+          "text": "f(a)",
+          "range": {
+            "byteOffset": {
+              "start": 0,
+              "end": 4
+            },
+            "start": {
+              "line": 0,
+              "column": 0
+            },
+            "end": {
+              "line": 0,
+              "column": 4
+            }
+          },
+          "lines": "f(a);\n// after\n"
+        }
+      ]
+    },
+    {
+      "name": "clipped end",
+      "source": "// before\nf(a);",
+      "args": [
+        "-C",
+        "2"
+      ],
+      "matches": [
+        {
+          "text": "f(a)",
+          "range": {
+            "byteOffset": {
+              "start": 10,
+              "end": 14
+            },
+            "start": {
+              "line": 1,
+              "column": 0
+            },
+            "end": {
+              "line": 1,
+              "column": 4
+            }
+          },
+          "lines": "// before\nf(a);"
+        }
+      ]
+    },
+    {
+      "name": "clipped final newline",
+      "source": "// before\nf(a);\n",
+      "args": [
+        "-C",
+        "2"
+      ],
+      "matches": [
+        {
+          "text": "f(a)",
+          "range": {
+            "byteOffset": {
+              "start": 10,
+              "end": 14
+            },
+            "start": {
+              "line": 1,
+              "column": 0
+            },
+            "end": {
+              "line": 1,
+              "column": 4
+            }
+          },
+          "lines": "// before\nf(a);\n"
+        }
+      ]
+    },
+    {
+      "name": "blank context",
+      "source": "\nf(a);\n\n",
+      "args": [
+        "-C",
+        "1"
+      ],
+      "matches": [
+        {
+          "text": "f(a)",
+          "range": {
+            "byteOffset": {
+              "start": 1,
+              "end": 5
+            },
+            "start": {
+              "line": 1,
+              "column": 0
+            },
+            "end": {
+              "line": 1,
+              "column": 4
+            }
+          },
+          "lines": "\nf(a);\n"
+        }
+      ]
+    },
+    {
+      "name": "multiline",
+      "source": "// before\nf(\n a\n);\n// after\n",
+      "args": [
+        "-C",
+        "1"
+      ],
+      "matches": [
+        {
+          "text": "f(\n a\n)",
+          "range": {
+            "byteOffset": {
+              "start": 10,
+              "end": 17
+            },
+            "start": {
+              "line": 1,
+              "column": 0
+            },
+            "end": {
+              "line": 3,
+              "column": 1
+            }
+          },
+          "lines": "// before\nf(\n a\n);\n// after"
+        }
+      ]
+    },
+    {
+      "name": "unicode",
+      "source": "// 😀 café\nf(a);\n// 終\n",
+      "args": [
+        "-C",
+        "1"
+      ],
+      "matches": [
+        {
+          "text": "f(a)",
+          "range": {
+            "byteOffset": {
+              "start": 14,
+              "end": 18
+            },
+            "start": {
+              "line": 1,
+              "column": 0
+            },
+            "end": {
+              "line": 1,
+              "column": 4
+            }
+          },
+          "lines": "// 😀 café\nf(a);\n// 終"
+        }
+      ]
+    },
+    {
+      "name": "CRLF",
+      "source": "// before\r\nf(a);\r\n// after\r\n",
+      "args": [
+        "-C",
+        "1"
+      ],
+      "matches": [
+        {
+          "text": "f(a)",
+          "range": {
+            "byteOffset": {
+              "start": 11,
+              "end": 15
+            },
+            "start": {
+              "line": 1,
+              "column": 0
+            },
+            "end": {
+              "line": 1,
+              "column": 4
+            }
+          },
+          "lines": "// before\r\nf(a);\r\n// after\r"
+        }
+      ]
+    },
+    {
+      "name": "no context",
+      "source": "// before\nf(a);\n// after\n",
+      "args": [],
+      "matches": [
+        {
+          "text": "f(a)",
+          "range": {
+            "byteOffset": {
+              "start": 10,
+              "end": 14
+            },
+            "start": {
+              "line": 1,
+              "column": 0
+            },
+            "end": {
+              "line": 1,
+              "column": 4
+            }
+          },
+          "lines": "f(a);"
+        }
+      ]
+    }
+  ]
+}

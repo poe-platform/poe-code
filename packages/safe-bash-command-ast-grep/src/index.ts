@@ -25,6 +25,7 @@ import {
   type VirtualShellPlugin
 } from "safe-bash-contracts";
 import { createOutputOperation } from "safe-bash-contracts/output";
+import { shellValueByteLength } from "safe-bash-contracts/value";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { parseOptions, help, type Options } from "./options.js";
 import { parseRules, type SearchRule } from "./rules.js";
@@ -56,8 +57,19 @@ function settings(options: AstGrepCommandsOptions): AstGrepLimits {
   }
   return limits;
 }
-function record(match: Match, file: string, lines: readonly string[], rule: SearchRule, transformed: Record<string, string>, edit?: Edit) {
+function record(match: Match, file: string, lines: readonly string[], rule: SearchRule, transformed: Record<string, string>, options: Options, maxBytes: number, edit?: Edit) {
   const node = match.node;
+  // Upstream scan diagnostics do not use run context flags.
+  const context = options.json && !options.scan;
+  const first = Math.max(0, node.start.line - (context ? options.before : 0));
+  const last = Math.min(lines.length - 1, node.end.line + (context ? options.after : 0));
+  if (options.json) {
+    let bytes = last - first;
+    for (let line = first; line <= last; line++) {
+      bytes += shellValueByteLength(lines[line]!);
+      if (bytes > maxBytes) throw new Error("output byte limit exceeded");
+    }
+  }
   // The engine uses byte columns; ast-grep JSON uses Unicode scalar columns.
   const position = (p: Position) => ({
     line: p.line,
@@ -89,7 +101,7 @@ function record(match: Match, file: string, lines: readonly string[], rule: Sear
       end: position(node.end)
     },
     file,
-    lines: lines.slice(node.start.line, node.end.line + 1).join("\n"),
+    lines: lines.slice(first, last + 1).join("\n"),
     language: node.language,
     metaVariables: { single, multi, transformed },
     ...(rule.id !== undefined
@@ -273,7 +285,7 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
               if (++count > limits.maxMatches) throw new Error("match limit exceeded");
               const transformed = transformations(match, rule, limits.maxOutputBytes - outputBytes);
               const edit = fixEdit(match, rule, transformed, limits.maxOutputBytes - outputBytes);
-              const row = record(match, file, lines, rule, transformed, edit);
+              const row = record(match, file, lines, rule, transformed, opts, limits.maxOutputBytes - outputBytes, edit);
               if (rule.severity === "error" && !(opts.update && path && edit)) errors++;
               if (opts.json)
                 await output(

@@ -506,14 +506,14 @@ it.each([
     expect(value.size).toEqual([42, 24]);
   }
 );
-it("rejects unsupported enhanced metafile admission with an explicit profile error", () => {
+it("rejects an incomplete enhanced metafile header", () => {
   const bytes = new Uint8Array(88),
     view = new DataView(bytes.buffer);
   view.setUint32(0, 1, true);
   view.setUint32(4, 88, true);
   view.setUint32(40, 0x464d4520, true);
   expect(() => new Image(bytes)).toThrowError(
-    expect.objectContaining({ code: "unsupported-profile" })
+    expect.objectContaining({ code: "invalid-value" })
   );
 });
 

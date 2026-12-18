@@ -29,10 +29,55 @@ export function credential(value: string): string {
 }
 
 export function jsonBody(value: unknown, limit: number): { body: ByteSource; headers: HttpHeaders } {
-  const text = JSON.stringify(value);
-  if (text.length > limit) throw new RangeError("Provider request byte limit exceeded");
+  let size = 0, root = true;
+  const populated = new WeakSet<object>();
+  const admit = (bytes: number): void => {
+    size += bytes;
+    if (size > limit) throw new RangeError("Provider request byte limit exceeded");
+  };
+  const string = (input: string): void => {
+    admit(2); // Quotes, then escaped UTF-8 bytes without allocating either form.
+    for (let index = 0; index < input.length; index++) {
+      const code = input.charCodeAt(index);
+      if (code === 34 || code === 92 || code === 8 || code === 9 || code === 10 || code === 12 || code === 13) admit(2);
+      else if (code < 32) admit(6);
+      else if (code < 128) admit(1);
+      else if (code < 2048) admit(2);
+      else if (code >= 0xd800 && code <= 0xdbff && input.charCodeAt(index + 1) >= 0xdc00 && input.charCodeAt(index + 1) <= 0xdfff) { admit(4); index++; }
+      else admit(code >= 0xd800 && code <= 0xdfff ? 6 : 3);
+    }
+  };
+  // Native traversal invokes getters/toJSON once. The replacer admits each value
+  // before JSON.stringify allocates its escaped representation or visits children.
+  const text = JSON.stringify(value, limit === Infinity ? undefined : function (this: object, key: string, input: unknown): unknown {
+    const isRoot = root;
+    root = false;
+    if (input && typeof input === "object") {
+      for (const unbox of [Number.prototype.valueOf, String.prototype.valueOf, Boolean.prototype.valueOf]) {
+        let primitive: unknown;
+        try { primitive = Reflect.apply(unbox, input, []); } catch { continue; }
+        input = typeof primitive === "number" ? +(input as unknown as number) : typeof primitive === "string" ? String(input) : primitive;
+        break;
+      }
+    }
+    if (input === undefined || typeof input === "function" || typeof input === "symbol") {
+      if (!Array.isArray(this)) return input;
+      input = null;
+    }
+    if (!isRoot) {
+      if (populated.has(this)) admit(1);
+      else populated.add(this);
+      if (!Array.isArray(this)) { string(key); admit(1); }
+    }
+    if (typeof input === "string") string(input);
+    else if (typeof input === "number") admit(Number.isFinite(input) ? String(input).length : 4);
+    else if (typeof input === "boolean") admit(input ? 4 : 5);
+    else if (input === null) admit(4);
+    else if (typeof input === "object") { admit(2); populated.delete(input); }
+    return input;
+  });
+  if (text === undefined) throw new TypeError("Provider request must be JSON serializable");
   const bytes = new TextEncoder().encode(text);
-  if (bytes.length > limit) throw new RangeError("Provider request byte limit exceeded");
   return { body: (async function* () { yield bytes; })(), headers: [["content-type", "application/json"]] };
 }
 

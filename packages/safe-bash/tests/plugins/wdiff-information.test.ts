@@ -3,7 +3,8 @@ import test from "node:test";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
-import { wdiffCommands } from "../../src/commands/wdiff/index.js";
+import { createCommandArguments } from "safe-bash-contracts";
+import { createWdiffCommand, wdiffCommands } from "../../src/commands/wdiff/index.js";
 
 test("published wdiff exposes informational options and literal option-like filenames", async () => {
   const fs = createMemoryFuseFileSystem();
@@ -26,4 +27,21 @@ test("published wdiff exposes informational options and literal option-like file
     assert.equal(comparison.stdout, "[-old-]{+new+}");
     assert.equal(comparison.stderr, "");
   } finally { await shell.dispose(); }
+});
+
+test("published wdiff preserves execution-budget denial without output", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const input = new TextEncoder().encode("a ".repeat(182));
+  await writeFuseFile(fs, "/old", input);
+  await writeFuseFile(fs, "/new", input);
+  const reason = new Error("owning execution budget exhausted");
+  const output: Uint8Array[] = [];
+  const sink = { async write(bytes: Uint8Array) { output.push(bytes); } };
+  await assert.rejects(createWdiffCommand({ limits: { maxMatrixCells: 33489 } }).execute({
+    command: "wdiff", args: createCommandArguments(["old", "new"]).args,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    stdin: (async function* () {})(), stdout: sink, stderr: sink,
+    checkBudget() { throw reason; },
+  }), error => error === reason);
+  assert.deepEqual(output, []);
 });

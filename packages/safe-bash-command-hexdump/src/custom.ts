@@ -179,7 +179,7 @@ export async function formatCustom(format: CustomFormat, block: Uint8Array, used
         const part = unit.parts[i]!;
         if (typeof part === 'string') {
           let end = part.length;
-          if (count === repeat - 1 && repeat > 1 && i === unit.parts.length - 1) while (end && ' \t'.includes(part[end - 1]!)) end--;
+          if (count === repeat - 1 && repeat > 1 && i === unit.parts.length - 1 && end && ' \t\n\r\f\v'.includes(part[end - 1]!)) end--;
           append(part.slice(0, end));
         } else {
           const sequence = part.colors ? colorSequence(part.colors, block, position, used, address, part.bytes, budget) : '';

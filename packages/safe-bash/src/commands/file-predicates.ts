@@ -55,6 +55,26 @@ export async function filePredicateMetadata(context: FilePredicateContext, path:
 }
 
 export async function evaluateFilePredicate(context: FilePredicateContext, operator: string, left: string, right?: string, identity: PredicateIdentity = {}): Promise<boolean> {
+  if (operator === "-ef" && right !== undefined && context.shellPredicates?.sameFile
+    && (fileDescriptorNumber(left) !== undefined || fileDescriptorNumber(right) !== undefined)) {
+    // Validate descriptor metadata once; sameFile owns pathname resolution and cleanup.
+    // Check the right descriptor after resolving the left path so missing left operands short circuit.
+    if (fileDescriptorNumber(left) !== undefined && !await filePredicateMetadata(context, left)) return false;
+    if (fileDescriptorNumber(left) === undefined || fileDescriptorNumber(right) === undefined) {
+      assertCommandRequirements({ ...context, command: context.command ?? "[[" }, predicateRequirements, ["metadata"]);
+    }
+    let same: boolean;
+    try {
+      same = await context.shellPredicates.sameFile(pathOf(context, left), pathOf(context, right));
+      context.signal.throwIfAborted();
+    } catch (error) {
+      context.signal.throwIfAborted();
+      if (["ENOENT", "ENOTDIR", "EACCES", "ELOOP"].includes(codeOf(error) ?? "")) return false;
+      throw error;
+    }
+    if (fileDescriptorNumber(right) !== undefined && !await filePredicateMetadata(context, right)) return false;
+    return same;
+  }
   if (operator === "-ef" && right !== undefined && fileDescriptorNumber(left) === undefined && fileDescriptorNumber(right) === undefined) {
     assertCommandRequirements({ ...context, command: context.command ?? "[[" }, predicateRequirements, ["metadata"]);
     const resolve = async (path: string) => {
@@ -83,9 +103,6 @@ export async function evaluateFilePredicate(context: FilePredicateContext, opera
     if (operator === "-nt") return first !== undefined && (!second || first.mtimeNs! > second.mtimeNs!);
     if (operator === "-ot") return second !== undefined && (!first || first.mtimeNs! < second.mtimeNs!);
     if (!first || !second) return false;
-    if (context.shellPredicates?.sameFile && (fileDescriptorNumber(left) !== undefined || fileDescriptorNumber(right) !== undefined)) {
-      return context.shellPredicates.sameFile(pathOf(context, left), pathOf(context, right));
-    }
     const a = await resolveFusePath(context.fs, pathOf(context, left), { signal: context.signal });
     try {
       const b = await resolveFusePath(context.fs, pathOf(context, right), { signal: context.signal });

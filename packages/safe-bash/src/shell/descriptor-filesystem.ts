@@ -24,7 +24,6 @@ export async function sameDescriptorFile(fs: FuseFileSystem, io: Pick<IO, "descr
     if (number !== undefined) {
       const descriptor = io.descriptors?.get(number);
       if (!descriptor || descriptor.closed || !descriptor.file) return undefined;
-      await descriptor.file.getattr({ signal });
       const owner = descriptorFileSystems.get(descriptor.file);
       if (!owner) throw new FsError("ENOTSUP");
       return { fs: owner, ino: descriptor.file.ino };

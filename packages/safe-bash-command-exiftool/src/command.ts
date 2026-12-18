@@ -172,7 +172,7 @@ Formats:
   JPEG: dimensions, selected EXIF tags and comments; admitted tag writes.
   TIFF: selected EXIF metadata reads/writes; image offsets are preserved.
   XMP: selected RDF properties; UTF-8 sidecar reads/writes.
-  PDF: selected Info/XMP edits and -all= metadata deletion (not redaction).
+  PDF: selected Info metadata reads/writes; no -all= or redaction.
   WebP, DOCX, PPTX, XLSX, ODT, EPUB: limited metadata inspection only.
   Other formats fail explicitly; this is not full upstream compatibility.
 
@@ -288,6 +288,9 @@ Limits:
             const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
             if (writing && ["DOCX", "PPTX", "XLSX"].includes(extension)) throw new Error("Writing of " + extension + " files is not yet supported");
             const isPdf = extension === "PDF" || (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d);
+            if (isPdf && invocation.assignments.some(a => a.name.toLowerCase() === "all")) {
+              throw new Error("PDF parser/writer not yet supported; metadata deletion retains historical revisions and never guarantees redaction");
+            }
             const jpeg = bytes[0] === 255 && bytes[1] === 216;
             const png = bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71;
             const tiff = bytes.length >= 4 && ((bytes[0] === 73 && bytes[1] === 73 && bytes[2] === 42 && bytes[3] === 0) || (bytes[0] === 77 && bytes[1] === 77 && bytes[2] === 0 && bytes[3] === 42));
@@ -507,6 +510,7 @@ export function evalSyncExiftool(
       const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
       if (writing && (file === "-" || ["DOCX", "PPTX", "XLSX"].includes(extension))) return undefined;
       const isPdf = extension === "PDF" || (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d);
+      if (writing && isPdf && invocation.assignments.some(a => a.name.toLowerCase() === "all")) return undefined;
       const jpeg = bytes[0] === 255 && bytes[1] === 216;
       const png = bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71;
       if (!png && !isPdf && !jpeg) return undefined;

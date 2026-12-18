@@ -74,8 +74,8 @@ test("metadata size zero does not bypass permission checks", async () => {
   assert.equal(result.stdout, "entry: writable, regular file, no read permission\n");
 });
 
-test("JSON requires observed complete object/array; valid prefixes and exact stream boundary are not proof", async () => {
-  for (const text of ['{"a":1}', '[1,true]', '  {"a":1}\n']) {
+test("JSON requires an observed complete value; valid prefixes and exact stream boundary are not proof", async () => {
+  for (const text of ['{"a":1}', '[1,true]', '  {"a":1}\n', '42', 'true', '"string"', 'null']) {
     const full = await run(["-b", "--mime-type", "-"], {}, { stdin: toByteSource(text) });
     assert.equal(full.stdout, "application/json\n");
     const prefix = await run(["-b", "--mime-type", "-"], { limits: { maxSniffBytes: Buffer.byteLength(text) } }, { stdin: toByteSource(text + "junk") });
@@ -83,7 +83,7 @@ test("JSON requires observed complete object/array; valid prefixes and exact str
     const boundary = await run(["-b", "--mime-type", "-"], { limits: { maxSniffBytes: Buffer.byteLength(text) } }, { stdin: toByteSource(text) });
     assert.equal(boundary.stdout, "text/plain\n");
   }
-  for (const text of ['{"a":1} trailing', '{"a":1,}', '{/*x*/}', '[1,]', '42', 'true', '"string"']) {
+  for (const text of ['{"a":1} trailing', '{"a":1,}', '{/*x*/}', '[1,]']) {
     assert.equal((await run(["-b", "--mime-type", "-"], {}, { stdin: toByteSource(text) })).stdout, "text/plain\n");
   }
 });

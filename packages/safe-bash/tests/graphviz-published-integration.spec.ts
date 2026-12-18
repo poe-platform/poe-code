@@ -170,3 +170,18 @@ test("bundled neato preserves pinned placement and honors preferred edge lengths
     }
   } finally { await shell.dispose(); }
 });
+
+test("bundled dot rejects reserved IDs while accepting quoted keywords", async () => {
+  const shellSource: string = "../src/shell/shell.js";
+  const { Shell } = await import(shellSource);
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: "/" }).use(dotCommands());
+  try {
+    expect(await shell.exec("dot -Tcanon", { stdin: "digraph { NoDe }" })).toMatchObject({
+      exitCode: 1, stdout: "", stderr: expect.stringContaining("Expected ID")
+    });
+    expect(await shell.exec("dot -Tcanon", { stdin: 'digraph { "NoDe" }' })).toMatchObject({
+      exitCode: 0, stdout: 'digraph {\n"NoDe";\n}\n', stderr: ""
+    });
+  } finally { await shell.dispose(); }
+});

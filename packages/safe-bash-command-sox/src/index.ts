@@ -372,9 +372,9 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           }
           const separator = arg.startsWith("--") ? arg.indexOf("=") : -1;
           const option = separator < 0 ? arg : arg.slice(0, separator);
-          if (option === "--comment") {
+          if (option === "--comment" || option === "--add-comment") {
             const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
-            if (value === undefined) throw new Error("Missing --comment");
+            if (value === undefined) throw new Error(`Missing ${option}`);
             // Count UTF-8 without allocating an encoded copy of discarded WAV metadata.
             for (const character of value) {
               context.signal.throwIfAborted();

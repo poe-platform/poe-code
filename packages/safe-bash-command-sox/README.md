@@ -55,6 +55,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`sox in.wav --add-comment hello out.wav` accepts an output comment while preserving the audio. `--add-comment=hello`, empty comments, and repeated comments are accepted. As in SoX 14.4.2, WAV output does not store comments. This option currently requires WAV output; comment text shares the input byte and work limits.
+
 `sox in.wav --comment hello out.wav` accepts an output comment while preserving the audio samples. `--comment=hello` and empty comments also work. As in SoX 14.4.2, this WAV output contains no comment metadata. Comment bytes share the input and work budgets; comment persistence in other formats is unsupported.
 
 `--endian little` (also `--endian=little` or `-L`) selects little-endian samples for the next file. WAV output uses RIFF/WAVE with little-endian PCM; the option is also accepted before a RIFF input.

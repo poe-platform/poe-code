@@ -8,8 +8,9 @@ import { Budget, copyObject, JqHalt, JqError, JqLimitError, object, put, resolve
 import { jsonValues, parseJson, rawValues, stringify, type JsonFormat } from "safe-bash-query-engine/input";
 import { Interpreter } from "safe-bash-query-engine/interpreter";
 import { moduleMetadata, moduleProgram, parse, type Ast } from "safe-bash-query-engine/parser";
-import { sortObjectKeys } from "safe-bash-query-engine/values";
+import { equal, sortObjectKeys } from "safe-bash-query-engine/values";
 import { encodeOutput } from "./output.js";
+import { JQ_BUILD_CONFIGURATION, JQ_HELP } from "./help.js";
 
 const DEFAULT_INTERPRETER_RUN = Interpreter.prototype.run;
 const JQ_LONG_FLAGS: Readonly<Record<string, string>> = {
@@ -23,6 +24,8 @@ let sharedJqOutBufInUse = false;
 interface Options {
   version?: boolean;
   help?: boolean;
+  buildConfiguration?: boolean;
+  runTests?: string[];
   stream: boolean;
   streamErrors: boolean;
   sequence: boolean;
@@ -66,6 +69,8 @@ function argumentsFor(context: CommandContext, budget: Budget): Options | Promis
     const argument = args[index]!;
     const operand = (): string => { const value = args[++index]; if (value === undefined) throw new JqError(`${argument} requires an operand`, 2); return value; };
     if (!ended && argument === "--") { ended = true; continue; }
+    if (!ended && argument === "--build-configuration") { options.buildConfiguration = true; return options; }
+    if (!ended && argument === "--run-tests") { options.runTests = args.slice(index + 1); return options; }
     if (!ended && (argument === "--args" || argument === "--jsonargs")) { positionalMode = argument; continue; }
     if (!ended && argument.startsWith("-L")) {
       options.moduleDirectories.push(argument === "-L" ? operand() : argument.slice(2));
@@ -163,6 +168,8 @@ async function argumentsForAsync(context: CommandContext, budget: Budget): Promi
     const argument = args[index]!;
     const operand = (): string => { const value = args[++index]; if (value === undefined) throw new JqError(`${argument} requires an operand`, 2); return value; };
     if (!ended && argument === "--") { ended = true; continue; }
+    if (!ended && argument === "--build-configuration") { options.buildConfiguration = true; return options; }
+    if (!ended && argument === "--run-tests") { options.runTests = args.slice(index + 1); return options; }
     if (!ended && (argument === "--args" || argument === "--jsonargs")) { positionalMode = argument; continue; }
     if (!ended && argument.startsWith("-L")) {
       options.moduleDirectories.push(argument === "-L" ? operand() : argument.slice(2));
@@ -505,6 +512,169 @@ function inputs(
     },
   });
 }
+async function runTests(context: CommandContext, options: Options, budget: Budget, write: (text: string) => Promise<void>): Promise<{ exitCode: number }> {
+  let skip = 0;
+  let take = Infinity;
+  let file: string | undefined;
+  const args = options.runTests!;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--skip" || arg === "--take") {
+      const operand = args[++i];
+      const count = Number(operand);
+      if (!operand?.trim() || !Number.isSafeInteger(count) || count < 0) throw new JqError(`${arg} requires a nonnegative integer`, 2);
+      if (arg === "--skip") skip = count;
+      else take = count;
+    } else file = arg;
+  }
+  // jq test mode ignores earlier input/output flags and command-line bindings.
+  // Keep module search paths, but isolate each program's imported variables.
+  options.programFile = undefined;
+  const lines = rawValues(inputSources(context, { files: file === undefined ? [] : [pathOf(context, file)] }, budget), budget, false);
+  let lineNumber = 0;
+  const nextLine = async (): Promise<string | undefined> => {
+    let next: IteratorResult<string>;
+    try { next = await lines.next(); }
+    catch (error) {
+      context.signal.throwIfAborted();
+      if (error instanceof FsError && error.code !== "EPIPE") throw new JqError(error.message, 1);
+      throw error;
+    }
+    if (next.done) return undefined;
+    lineNumber++;
+    return next.value.endsWith("\r") ? next.value.slice(0, -1) : next.value;
+  };
+  const separator = (line: string): boolean => !line.trim() || line.trimStart().startsWith("#");
+  const drain = async (): Promise<void> => {
+    for (let line = await nextLine(); line !== undefined && line.trim(); line = await nextLine()) { /* next case */ }
+  };
+  const format = (value: Json): Promise<string> => stringify(value, budget, { indent: "", ascii: false, color: false }, budget.limits.maxOutputBytes - budget.outputBytes, "maxOutputBytes");
+  let tests = 0, passed = 0, malformed = 0, skipped = 0;
+  let mustFail = false, checkMessage = false;
+  try {
+    for (let source = await nextLine(); source !== undefined; source = await nextLine()) {
+      await budget.tick();
+      if (separator(source)) continue;
+      if (source === "%%FAIL" || source === "%%FAIL IGNORE MSG") {
+        mustFail = true;
+        checkMessage = source === "%%FAIL";
+        continue;
+      }
+      if (skipped < skip) {
+        await drain();
+        skipped++;
+        mustFail = checkMessage = false;
+        continue;
+      }
+      if (skip) { await write(`Skipped ${skip} tests\n`); skip = 0; }
+      if (tests === take) {
+        await write(`Hit the number of tests limit (${take}), breaking\n`);
+        break;
+      }
+      tests++;
+      await write(`Test #${tests + skipped}: '${source}' at line number ${lineNumber}\n`);
+      options.variables = new Map([["JQ_BUILD_CONFIGURATION", JQ_BUILD_CONFIGURATION]]);
+      let ast: Ast | undefined;
+      let compileError: string | undefined;
+      try { ast = await compileProgram(context, options, source, budget); }
+      catch (error) {
+        context.signal.throwIfAborted();
+        if (!(error instanceof JqError) || error instanceof JqLimitError) throw error;
+        compileError = `jq: ${error.message.split("\n")[0]}`;
+      }
+      if (mustFail) {
+        const expected = await nextLine();
+        if (expected === undefined || ast || (checkMessage && expected !== compileError)) {
+          malformed++;
+          await write(ast ? `*** Test program compiled that should not have at line ${lineNumber}: ${source}\n`
+            : `*** Erroneous test program failed with wrong message (${compileError}) at line ${lineNumber}: ${source}\n`);
+        } else passed++;
+        mustFail = checkMessage = false;
+        continue;
+      }
+      if (!ast) {
+        malformed++;
+        await write(`*** Test program failed to compile at line ${lineNumber}: ${source}\n`);
+        await drain();
+        continue;
+      }
+      const inputLine = await nextLine();
+      if (inputLine === undefined) {
+        malformed++;
+        await write(`*** Missing input at line ${lineNumber}: ${source}\n`);
+        break;
+      }
+      let input: Json;
+      try { input = parseJson(inputLine, budget); }
+      catch (error) {
+        if (!(error instanceof JqError) || error instanceof JqLimitError) throw error;
+        malformed++;
+        await write(`*** Input is invalid on line ${lineNumber}: ${inputLine}\n`);
+        await drain();
+        continue;
+      }
+      const interpreter = new Interpreter(budget, options.variables, undefined, context.env);
+      const results = interpreter.run(ast, input);
+      const nextResult = async (): Promise<IteratorResult<Json>> => {
+        try {
+          const result = await results.next();
+          if (!result.done) {
+            budget.value(result.value);
+            if (++budget.results > budget.limits.maxResults) throw new JqLimitError("maxResults");
+          }
+          return result;
+        } catch (error) {
+          context.signal.throwIfAborted();
+          // The reference runner treats an evaluation error as end of results.
+          if (error instanceof JqHalt || (error instanceof JqError && !(error instanceof JqLimitError))) return { done: true, value: undefined };
+          throw error;
+        }
+      };
+      let pass = true;
+      try {
+        for (let line = await nextLine(); line !== undefined && !separator(line); line = await nextLine()) {
+          let expected: Json;
+          try { expected = parseJson(line, budget); }
+          catch (error) {
+            if (!(error instanceof JqError) || error instanceof JqLimitError) throw error;
+            malformed++;
+            pass = false;
+            await write(`*** Expected result is invalid on line ${lineNumber}: ${line}\n`);
+            continue;
+          }
+          const actual = await nextResult();
+          if (actual.done) {
+            pass = false;
+            await write(`*** Insufficient results for test at line number ${lineNumber}: ${source}\n`);
+            await drain();
+            break;
+          }
+          if (!equal(expected, actual.value, budget)) {
+            pass = false;
+            await write(`*** Expected ${await format(expected)}, but got ${await format(actual.value)} for test at line number ${lineNumber}: ${source}\n`);
+          }
+        }
+        if (pass) {
+          const extra = await nextResult();
+          if (!extra.done) {
+            pass = false;
+            await write(`*** Superfluous result: ${await format(extra.value)} for test at line number ${lineNumber}, ${source}\n`);
+          }
+        }
+        if (pass) passed++;
+      } finally {
+        try { await results.return(undefined); }
+        finally { interpreter.releaseScratch(); }
+      }
+    }
+    await write(`${passed} of ${tests} tests passed (${malformed} malformed, ${skipped} skipped)\n`);
+    if (skipped < skip) {
+      await write("WARN: skipped past the end of file, exiting with status 2\n");
+      return { exitCode: 2 };
+    }
+    return { exitCode: passed === tests ? 0 : 1 };
+  } finally { await lines.return(undefined); }
+}
 function runtimeDiagnostic(location: InputLocation, message: string): string {
   const place = location.name === null ? "<unknown>" : `${escapeText(location.name, "diagnostic")}:${location.line}`;
   return `jq: error (at ${place}): ${message}\n`;
@@ -581,18 +751,19 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
   try {
     const optionsOrPromise = argumentsFor(context, budget);
     const options = optionsOrPromise instanceof Promise ? await optionsOrPromise : optionsOrPromise;
-    if (options.version || options.help) {
-      const text = options.version
-        ? "jq-1.7.1\n"
-        : "jq - commandline JSON processor [version 1.7.1]\n\nUsage:\tjq [options] <jq filter> [file...]\n\tjq [options] --args <jq filter> [strings...]\n\tjq [options] --jsonargs <jq filter> [JSON_TEXTS...]\n";
+    const writeOutput = async (text: string): Promise<void> => {
       const chunkBuf = bytesFrom(text);
       if (chunkBuf.byteLength > limits.maxOutputBytes - budget.outputBytes) throw new JqLimitError("maxOutputBytes");
       budget.outputBytes += chunkBuf.byteLength;
       try { await writeBytes(context.stdout, chunkBuf, context.signal); }
       catch (error) { stdoutWriteFailed = true; throw error; }
+    };
+    if (options.version || options.help || options.buildConfiguration) {
+      await writeOutput(options.version ? "jq-1.7.1\n" : options.help ? JQ_HELP : `${JQ_BUILD_CONFIGURATION}\n`);
       return { exitCode: 0 };
     }
-    if (!options.variables.has("JQ_BUILD_CONFIGURATION")) options.variables.set("JQ_BUILD_CONFIGURATION", "safe-bash-command-jq (TypeScript)");
+    if (options.runTests) return await runTests(context, options, budget, writeOutput);
+    if (!options.variables.has("JQ_BUILD_CONFIGURATION")) options.variables.set("JQ_BUILD_CONFIGURATION", JQ_BUILD_CONFIGURATION);
     const source = options.programFile === undefined ? options.source! : await readProgram(context, options.programFile, limits);
     const ast = await compileProgram(context, options, source, budget);
     const sharedInput = budget.readsInput ? (async function* () {

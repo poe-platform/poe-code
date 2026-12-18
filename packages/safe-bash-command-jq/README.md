@@ -15,6 +15,9 @@ flowchart LR
 | Select a field         | `jq '.name' /input.json`       |
 | Print unquoted strings | `jq -r '.name' /input.json`    |
 | Use compact output     | `jq -c '.items[]' /input.json` |
+| Show available options | `jq --help` |
+| Inspect the build      | `jq --build-configuration` |
+| Run filter test cases  | `jq --run-tests /cases.test` |
 
 ## Use it in Safe Bash
 
@@ -39,6 +42,10 @@ Load a filter from a virtual file with `jq -ncf /program.jq` or `jq --from-file 
 Load virtual-file modules with `import "name" as ns;` or `include "name";`. Lookup starts beside the importing file (the working directory for inline filters), then searches `$HOME/.jq`, `/usr/lib/jq`, and `/usr/lib`. Use `-L /modules` to replace the default library directories. A module `foo/bar` can live at `foo/bar.jq`, `foo/bar/jq/main.jq`, or `foo/bar/bar.jq`. A virtual `$HOME/.jq` file is loaded automatically.
 
 Import and include directives accept constant object metadata, including `search:"lib"` or `search:["lib","vendor"]`, searched before the library directories. Relative paths use the importing file’s directory; `~/` uses virtual `HOME`, and `$ORIGIN/` uses virtual `/usr/bin`. Import JSON values with `import "data" as $d; $d` (also `$d::d`). A `module {description:"..."};` declaration supplies metadata for `"name" | modulemeta`, including dependency and function lists. All module reads use the supplied filesystem and share the source and value budgets.
+
+`--build-configuration` prints the implementation metadata without reading input. `--help` describes the supported flags.
+
+`--run-tests [file]` reads jq test cases from the virtual filesystem or stdin: a filter line, one JSON input line, expected JSON values on separate lines, then a blank line. Comments start with `#`. It reports each case and a summary, exiting 0 when all pass or 1 for failed or malformed cases. Precede a filter with `%%FAIL` and follow it with the expected compiler diagnostic to test compilation failures; use `%%FAIL IGNORE MSG` to ignore implementation-specific diagnostic text. Earlier input/output flags and variable bindings do not affect test mode; `-L` module directories still apply. Use `--skip n` and `--take n` after `--run-tests` to select cases. Test parsing, evaluation and reports retain the invocation’s input, value, source, step, result and output limits.
 
 Use `--unbuffered` to write and await each output result before processing the next input. Buffered raw output uses bounded 64 KiB staging.
 

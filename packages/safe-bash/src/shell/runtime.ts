@@ -4808,6 +4808,7 @@ export class Runtime {
       const completed = new Set<number>();
       const closing = new Set<TurnHandle>();
       let statuses: number[];
+      let loopControl: Flow | undefined;
       let unsealScope: (() => void) | undefined;
       try {
         for (let index = 1; index < pipeline.commands.length; index++) pipes.push(createBytePipe({
@@ -5045,7 +5046,12 @@ export class Runtime {
               : { kind: "throw", reason };
           }
           const selection = owner.finishSync(captured);
-          if (selection.outcome.kind === "throw") throw selection.outcome.reason;
+          if (selection.outcome.kind === "throw") {
+            const reason = selection.outcome.reason;
+            if (!inCurrentShell || !(reason instanceof Flow) || (reason.kind !== "break" && reason.kind !== "continue")) throw reason;
+            loopControl = reason;
+            return reason.status;
+          }
           return selection.outcome.value.exitCode;
           } catch (reason) {
             failPreparation?.(reason);
@@ -5069,6 +5075,9 @@ export class Runtime {
       }
       await this.publishStatus(state, statuses, io);
       status = pipefail ? statuses.findLast((status) => status !== 0) ?? 0 : statuses.at(-1)!;
+      if (loopControl) {
+        throw new Flow(loopControl.kind, pipeline.negate ? Number(status === 0) : status, loopControl.levels, loopControl.previousStatus);
+      }
     }
     if (pipeline.commands.length > 1 && !terminal?.deferErrexit) await this.errexit(status, state, io);
     return pipeline.negate && !terminal ? Number(status === 0) : status;

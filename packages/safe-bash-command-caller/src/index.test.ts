@@ -41,6 +41,33 @@ test("caller still bounds arguments and observes cancellation without frames", a
   await assert.rejects(async () => createCallerCommand().execute({ ...context, signal: AbortSignal.abort(reason) }), reason);
 });
 
+for (const options of [{}, { frames: [] }]) {
+  test(`caller preserves cancellation with no arguments and ${"frames" in options ? "empty" : "omitted"} frames`, async () => {
+    const controller = new AbortController();
+    const reason = new Error("cancel empty caller");
+    controller.abort(reason);
+    const context = { args: [], signal: controller.signal,
+      stdout: { write() { assert.fail("cancelled caller must not write stdout"); } },
+      stderr: { write() { assert.fail("cancelled caller must not write stderr"); } },
+    } as unknown as CommandContext;
+    await assert.rejects(async () => createCallerCommand(options).execute(context), error => error === reason);
+  });
+}
+
+test("caller checks cancellation before accessing frames", async () => {
+  const controller = new AbortController();
+  const reason = new Error("cancel before frame access");
+  controller.abort(reason);
+  const command = createCallerCommand({
+    get frames() { assert.fail("cancelled caller must not access frames"); },
+  });
+  const context = { args: [], signal: controller.signal,
+    stdout: { write() { assert.fail("cancelled caller must not write stdout"); } },
+    stderr: { write() { assert.fail("cancelled caller must not write stderr"); } },
+  } as unknown as CommandContext;
+  await assert.rejects(async () => command.execute(context), error => error === reason);
+});
+
 async function invoke(args: string[], maxOutputBytes?: number) {
   let stdout = "";
   let stderr = "";
@@ -92,4 +119,31 @@ test("caller accepts C-locale leading whitespace and trailing spaces and tabs", 
   for (const operand of ["\t0", "\n0", "\r0", "\v0", "\f0", "0\t", " \t\n\r\v\f+0 \t", "\t-0 "]) {
     assert.deepEqual(await invoke([operand]), { stdout: "12 outer /script\n", stderr: "", exitCode: 0 });
   }
+});
+
+for (const operand of ["09223372036854775808", "09223372036854775808x", "09223372036854775808é"]) {
+  test(`caller classifies leading-zero overflow and admits its complete UTF-8 diagnostic: ${operand}`, async () => {
+    const stderr = `caller: ${operand}: invalid octal number\ncaller: usage: caller [expr]\n`;
+    const bytes = new TextEncoder().encode(stderr).byteLength;
+    assert.deepEqual(await invoke([operand], bytes), { stdout: "", stderr, exitCode: 2 });
+    const context = { args: [operand], signal: new AbortController().signal,
+      stdout: { write() { assert.fail("invalid operands must not write stdout"); } },
+      stderr: { write() { assert.fail("diagnostics must be admitted before writing"); } },
+    } as unknown as CommandContext;
+    await assert.rejects(async () => createCallerCommand({
+      frames: [{ line: 12, name: "outer", file: "/script" }],
+      limits: { maxOutputBytes: bytes - 1 },
+    }).execute(context), /output limit/);
+  });
+}
+
+test("caller interprets a valid leading-zero operand as decimal frame eight", async () => {
+  let stdout = "";
+  const context = { args: ["08"], signal: new AbortController().signal,
+    stdout: { write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { write() { assert.fail("valid decimal frame must not write stderr"); } },
+  } as unknown as CommandContext;
+  const frames = Array.from({ length: 9 }, (_, index) => ({ line: index + 1, name: `frame${index}`, file: "/script" }));
+  assert.equal((await createCallerCommand({ frames }).execute(context)).exitCode, 0);
+  assert.equal(stdout, "9 frame8 /script\n");
 });

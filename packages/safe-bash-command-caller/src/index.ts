@@ -32,6 +32,7 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
     if (value !== Infinity && (!Number.isSafeInteger(value) || value < 0)) throw new RangeError("Invalid caller limit");
   }
   return { name: "caller", async execute(context) {
+    context.signal.throwIfAborted();
     const byteLength = (text: string): number => {
       let length = 0;
       for (let offset = 0; offset < text.length; offset++) {

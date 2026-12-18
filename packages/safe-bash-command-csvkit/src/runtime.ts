@@ -303,6 +303,42 @@ export class Runtime {
     }
     this.#output += size;
   }
+  async writeJsonString(value: string, suffix = ""): Promise<void> {
+    this.#assertOpen();
+    // Quotes and raw code units are a lower bound; escaping and UTF-8 can grow it.
+    let bytes = value.length + 2 + suffix.length;
+    let characters = 2 + suffix.length;
+    let nextCheckpoint = 4096;
+    if (bytes > this.context.limits.maxOutputBytes - this.#output) throw new CsvkitOutputBudgetError();
+    this.retain((value.length + 2) * 2);
+    for (let index = 0; index < value.length; index++) {
+      this.step();
+      const code = value.charCodeAt(index);
+      let escaped = 1;
+      if (code === 34 || code === 92 || code >= 8 && code <= 10 || code === 12 || code === 13) escaped = 2;
+      else if (code < 32) escaped = 6;
+      else if (code >= 0xd800 && code <= 0xdbff && value.charCodeAt(index + 1) >= 0xdc00 && value.charCodeAt(index + 1) <= 0xdfff) {
+        bytes += 2;
+        index++;
+      } else if (code >= 0xd800 && code <= 0xdfff) escaped = 6;
+      else if (code > 0x7ff) bytes += 2;
+      else if (code > 0x7f) bytes++;
+      bytes += escaped - 1;
+      characters += escaped;
+      this.retain((escaped - 1) * 2);
+      if (bytes > this.context.limits.maxOutputBytes - this.#output) throw new CsvkitOutputBudgetError();
+      // write owns the publication charges, including its two boundary steps.
+      if (characters + 2 > this.context.limits.maxWork - this.#work) throw new CsvkitWorkBudgetError();
+      if (index >= nextCheckpoint) {
+        await this.checkpoint();
+        nextCheckpoint = index + 4096;
+      }
+    }
+    if (characters + 2 > this.context.limits.maxWork - this.#work) throw new CsvkitWorkBudgetError();
+    await this.checkpoint();
+    this.#assertOpen();
+    await this.write(JSON.stringify(value) + suffix);
+  }
   async writeIndent(spaces: number): Promise<void> {
     this.#assertOpen();
     const length = spaces + 1;

@@ -71,6 +71,107 @@ for (const maxOutputBytes of [Infinity, 100000]) test(`JSON strings reserve reta
   } finally { stringify.mockRestore(); await f.runtime.close(); }
 });
 
+for (const [limits, message] of [
+  [{ maxOutputBytes: 0 }, "output byte budget"],
+  [{ maxWork: 1 }, "work budget"],
+  [{ maxRetainedBytes: 0 }, "retained byte budget"]
+] as const) test(`JSON strings admit ${message} before serialization`, async () => {
+  const value = "x".repeat(256);
+  const f = fixture({ limits: { ...defaultLimits, ...limits } });
+  const stringify = vi.spyOn(JSON, "stringify");
+  try {
+    await assert.rejects(emit(value, f.runtime, null), new RegExp(message));
+    assert.equal(stringify.mock.calls.some(([input]) => input === value), false);
+    assert.equal(f.output.length, 0);
+  } finally { stringify.mockRestore(); await f.runtime.close(); }
+});
+
+for (const value of ['"\\\n\b\u0000', "é💠", "\ud800x\udc00"]) {
+  test(`JSON strings admit exact UTF-8 output for ${JSON.stringify(value)}`, async () => {
+    const encoded = JSON.stringify(value);
+    for (const key of [false, true]) {
+      const prefix = key ? "{" : "";
+      const token = encoded + (key ? ": " : "");
+      const exact = Buffer.byteLength(prefix + token);
+      for (const budget of [exact - 1, exact]) {
+        const f = fixture({ limits: { ...defaultLimits, maxOutputBytes: budget } });
+        const stringify = vi.spyOn(JSON, "stringify");
+        try {
+          const operation = emit(key ? new Map([[value, null]]) : value, f.runtime, null);
+          if (budget < exact || key) await assert.rejects(operation, CsvkitOutputBudgetError);
+          else await operation;
+          assert.equal(stringify.mock.calls.some(([input]) => input === value), budget === exact);
+          assert.equal(Buffer.concat(f.output).toString(), prefix + (budget === exact ? token : ""));
+        } finally { stringify.mockRestore(); await f.runtime.close(); }
+      }
+    }
+  });
+}
+
+test("JSON strings preserve array prefixes before refusing serialization", async () => {
+  const value = "x".repeat(256);
+  const f = fixture({ limits: { ...defaultLimits, maxOutputBytes: 8 } });
+  const stringify = vi.spyOn(JSON, "stringify");
+  try {
+    await assert.rejects(emit(["ok", value], f.runtime, null), CsvkitOutputBudgetError);
+    assert.equal(Buffer.concat(f.output).toString(), '["ok", ');
+    assert.equal(stringify.mock.calls.some(([input]) => input === value), false);
+  } finally { stringify.mockRestore(); await f.runtime.close(); }
+});
+
+for (const value of ["", "x".repeat(256), '"\\\n', "é💠", "\ud800x\udc00"]) {
+  test(`JSON strings admit exact work for ${JSON.stringify(value.slice(0, 8))}`, async () => {
+    const encoded = JSON.stringify(value);
+    // One visit, one scan per input codepoint, then output codepoints and boundaries.
+    const exact = 3 + [...value].length + [...encoded].length;
+    for (const maxWork of [exact - 1, exact]) {
+      const f = fixture({ limits: { ...defaultLimits, maxWork } });
+      const stringify = vi.spyOn(JSON, "stringify");
+      try {
+        const operation = emit(value, f.runtime, null);
+        if (maxWork < exact) await assert.rejects(operation, CsvkitWorkBudgetError);
+        else await operation;
+        assert.equal(stringify.mock.calls.some(([input]) => input === value), maxWork === exact);
+        assert.equal(Buffer.concat(f.output).toString(), maxWork === exact ? encoded : "");
+      } finally { stringify.mockRestore(); await f.runtime.close(); }
+    }
+  });
+}
+
+test("JSON string admission observes cancellation before serialization", async () => {
+  const controller = new AbortController();
+  const reason = new Error("cancel admission");
+  const value = "x".repeat(256);
+  const f = fixture({ signal: controller.signal, limits: { ...defaultLimits, maxOutputBytes: 1000 } });
+  const originalStep = f.runtime.step;
+  let steps = 0;
+  const step = vi.spyOn(f.runtime, "step").mockImplementation(units => {
+    if (++steps === 5) controller.abort(reason);
+    originalStep(units);
+  });
+  const stringify = vi.spyOn(JSON, "stringify");
+  try {
+    await assert.rejects(emit(value, f.runtime, null), error => error === reason);
+    assert.equal(steps, 5);
+    assert.equal(stringify.mock.calls.some(([input]) => input === value), false);
+    assert.equal(f.output.length, 0);
+  } finally { step.mockRestore(); stringify.mockRestore(); await f.runtime.close(); }
+});
+
+test("JSON string admission observes cancellation at its final checkpoint", async () => {
+  const controller = new AbortController();
+  const reason = new Error("cancel before serialization");
+  const value = "x".repeat(256);
+  const f = fixture({ signal: controller.signal, limits: { ...defaultLimits, maxOutputBytes: 1000 } });
+  const stringify = vi.spyOn(JSON, "stringify");
+  try {
+    queueMicrotask(() => controller.abort(reason));
+    await assert.rejects(emit(value, f.runtime, null), error => error === reason);
+    assert.equal(stringify.mock.calls.some(([input]) => input === value), false);
+    assert.equal(f.output.length, 0);
+  } finally { stringify.mockRestore(); await f.runtime.close(); }
+});
+
 test("JSON string admission counts escaping and Unicode exactly for values and keys", async () => {
   for (const value of ["plain", "\"\\\n\b\u0000", "é💠\ud800\udc00\ud800x\udc00"]) {
     const encoded = JSON.stringify(value);
@@ -97,22 +198,22 @@ test("finite JSON retained budgets wait for each value before visiting the next"
   let entered!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
   let nextReads = 0;
-  const values: JsonValue[] = [1, 2];
-  Object.defineProperty(values, 1, { get() { nextReads++; return 2; } });
+  const values: JsonValue[] = ["first", "second"];
+  Object.defineProperty(values, 1, { get() { nextReads++; return "second"; } });
   const writes: string[] = [];
   const f = fixture({ limits: { ...defaultLimits, maxRetainedBytes: 128 }, stdout: { async write(bytes) {
     const text = new TextDecoder().decode(bytes);
     writes.push(text);
-    if (text.includes("1.0")) { entered(); await barrier; }
+    if (text.includes('"first"')) { entered(); await barrier; }
   } } });
   const operation = emit(values, f.runtime, null);
   try {
     await started;
     assert.equal(nextReads, 0);
-    assert.equal(writes.join(""), "[1.0");
+    assert.equal(writes.join(""), '["first"');
     release();
     await operation;
-    assert.equal(writes.join(""), "[1.0, 2.0]");
+    assert.equal(writes.join(""), '["first", "second"]');
   } finally { release(); await operation; await f.runtime.close(); }
 });
 

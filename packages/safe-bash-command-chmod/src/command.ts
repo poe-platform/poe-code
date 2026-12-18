@@ -2,6 +2,7 @@ import { modeChange } from "safe-bash-io-engine/commands/mode-change";
 export { modeChange } from "safe-bash-io-engine/commands/mode-change";
 import { BytePath } from "@poe-code/safe-fs/core";
 import { resolveFusePath, scopeFuseFileSystem, statFusePath, type FuseEntry, type FusePath } from "@poe-code/safe-fs/runtime-core";
+import { quoteShellOperand } from "safe-bash-contracts/escaping";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { FsError } from "safe-bash-contracts";
 import { codeOf, diagnostic, options, pathOf, requireOperands, syncCommandEvaluators, UsageError, value } from "safe-bash-io-engine/internal";
@@ -12,6 +13,15 @@ const longOptions = {
   recursive: "R", verbose: "v", changes: "c", silent: "f", quiet: "f", reference: "reference:",
   "no-dereference": "h", dereference: false, "preserve-root": false, "no-preserve-root": false,
 } as const;
+
+function describeMode(quoted: string, oldMode: number, mode: number, type: FuseEntry["attr"]["type"], failed = false): string {
+  oldMode &= 0o7777;
+  mode &= 0o7777;
+  const before = `${oldMode.toString(8).padStart(4, "0")} (${permissionString(oldMode, type).slice(1)})`;
+  const after = `${mode.toString(8).padStart(4, "0")} (${permissionString(mode, type).slice(1)})`;
+  if (failed) return `failed to change mode of ${quoted} from ${before} to ${after}\n`;
+  return `mode of ${quoted} ${mode === oldMode ? "retained as" : `changed from ${before} to`} ${after}\n`;
+}
 
 export function createChmodCommand(configuration: MetadataCommandsOptions = {}) {
   const configured = settings(configuration);
@@ -36,9 +46,13 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
       }
       return [argument];
     });
+    const locale = (context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C").toLowerCase();
+    const utf8 = locale.endsWith(".utf-8") || locale.endsWith(".utf8");
+    let verbosity: "v" | "c" | undefined;
     let traversal = "H";
     let dereference: boolean | undefined;
     const parsed = options(args, "RvcfHLPh", longOptions, posix, undefined, undefined, option => {
+      if (option === "v" || option === "c") verbosity = option;
       if (option === "preserve-root" || option === "no-preserve-root") preserveRoot = option === "preserve-root";
       if (option === "H" || option === "L" || option === "P") traversal = option;
       if (option === "h" || option === "dereference") dereference = option === "dereference";
@@ -65,16 +79,22 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
     const ancestors = new Set<FuseEntry["ino"]>();
     const visit = async (path: FusePath, display: string, depth: number, top: boolean, retained?: FuseEntry): Promise<void> => {
       if (!retained) await budget.step(depth);
-      const resolved = retained ? undefined : await resolveFusePath(fs, path, { followFinal: false, signal: context.signal });
-      const link = retained ?? resolved!;
-      let followed: Awaited<ReturnType<typeof resolveFusePath>> | undefined, failed = false;
+      let resolved: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
+      let followed: Awaited<ReturnType<typeof resolveFusePath>> | undefined, failed = false, accessed = false;
       let directory: FuseEntry | undefined;
+      const quoted = quoteShellOperand(display, utf8);
       try {
+      resolved = retained ? undefined : await resolveFusePath(fs, path, { followFinal: false, signal: context.signal });
+      const link = retained ?? resolved!;
       let entry = link;
       if (link.attr.type === "symlink") {
         const follow = dereference ?? top;
         const traverse = parsed.flags.has("R") && (traversal === "L" || traversal === "H" && top);
-        if (!follow && dereference === undefined && !traverse) return;
+        if (!follow && dereference === undefined && !traverse) {
+          accessed = true;
+          if (verbosity === "v") await budget.output(`neither symbolic link ${quoted} nor referent has been changed\n`);
+          return;
+        }
         if (follow || traverse) {
           try { followed = await resolveFusePath(fs, path, { signal: context.signal }); }
           catch (error) { if (follow || codeOf(error) !== "ENOENT") throw error; }
@@ -82,6 +102,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
         if (follow) entry = followed!;
         if (traverse && followed?.attr.type === "directory") directory = followed;
       } else if (parsed.flags.has("R") && link.attr.type === "directory") directory = link;
+      accessed = true;
       if (preserveRoot && parsed.flags.has("R") && [entry, directory].some(item => item && (item.ino === fs.root || item.boundary === item.ino))) throw new FsError("EBUSY", { syscall: "chmod", path: display, message: "refusing recursive mode changes at virtual root" });
       if (directory && ancestors.has(directory.ino)) {
         directory = undefined;
@@ -104,15 +125,16 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
           context.signal.throwIfAborted();
           if (codeOf(error) === "EFBIG") throw error;
           if (stat.type === "symlink" && codeOf(error) === "ENOTSUP") {
-            if (parsed.flags.has("v")) await budget.output(`neither symbolic link '${display}' nor referent has been changed\n`);
+            if (verbosity === "v") await budget.output(`neither symbolic link ${quoted} nor referent has been changed\n`);
           } else {
             exitCode = 1;
             if (!parsed.flags.has("f")) await diagnostic(context, error);
+            if (verbosity === "v") await budget.output(describeMode(quoted, oldMode, requestedMode, stat.type, true));
           }
           return;
         }
-        if (parsed.flags.has("v") || parsed.flags.has("c") && mode !== (oldMode & 0o7777)) {
-          await budget.output(`mode of '${display}' ${mode === (oldMode & 0o7777) ? "retained as" : "changed from " + (oldMode & 0o7777).toString(8).padStart(4, "0") + " (" + permissionString(oldMode, stat.type).slice(1) + ") to"} ${mode.toString(8).padStart(4, "0")} (${permissionString(mode, stat.type).slice(1)})\n`);
+        if (verbosity === "v" || verbosity === "c" && mode !== (oldMode & 0o7777)) {
+          await budget.output(describeMode(quoted, oldMode, mode, stat.type));
         }
         const expectedMode = naiveChange?.(stat);
         if (expectedMode !== undefined && (mode & ~expectedMode) !== 0) {
@@ -140,13 +162,22 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
               childPath.set(prefix.subarray(0, separator));
               childPath[separator] = 47;
               childPath.set(child.name, separator + 1);
+              const childDisplay = `${display.endsWith("/") ? display.slice(0, -1) : display}/${name}`;
+              let visited = false;
               try {
                 const retained = await fs.lookup(directory.ino, child.name, { signal: context.signal });
                 let failed = false;
-                try { await visit(new BytePath(childPath), `${display.endsWith("/") ? display.slice(0, -1) : display}/${name}`, depth + 1, false, retained); }
+                visited = true;
+                try { await visit(new BytePath(childPath), childDisplay, depth + 1, false, retained); }
                 catch (error) { failed = true; throw error; }
                 finally { await fs.forget(retained.ino, 1).catch(error => { if (!failed) throw error; }); }
-              } catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "EFBIG" || codeOf(error) === "EPIPE") throw error; exitCode = 1; if (!parsed.flags.has("f")) await diagnostic(context, error); }
+              } catch (error) {
+                context.signal.throwIfAborted();
+                if (codeOf(error) === "EFBIG" || codeOf(error) === "EPIPE") throw error;
+                exitCode = 1;
+                if (!parsed.flags.has("f")) await diagnostic(context, error);
+                if (!visited && verbosity === "v") await budget.output(`${quoteShellOperand(childDisplay, utf8)} could not be accessed\n`);
+              }
               offset = child.nextOffset;
             }
             if (page.eof) break;
@@ -154,7 +185,14 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
         } finally { await fs.releasedir(directory.ino, handle); }
       }
       if (deferred) await apply();
-      } catch (error) { failed = true; throw error; }
+      } catch (error) {
+        failed = true;
+        context.signal.throwIfAborted();
+        if (!accessed && verbosity === "v" && codeOf(error) !== "EFBIG" && codeOf(error) !== "EPIPE") {
+          await budget.output(`${quoted} could not be accessed\n`);
+        }
+        throw error;
+      }
       finally {
         if (directory) ancestors.delete(directory.ino);
         const retired = await Promise.allSettled([...(followed ? [followed.forget()] : []), ...(resolved ? [resolved.forget()] : [])]);
@@ -195,7 +233,10 @@ export function evalSyncChmod(
       }
       args.push(argument);
     }
-    const parsed = options(args, "vcf", longOptions);
+    let verbosity: "v" | "c" | undefined;
+    const parsed = options(args, "vcf", longOptions, false, undefined, undefined, option => {
+      if (option === "v" || option === "c") verbosity = option;
+    });
     if (parsed.flags.has("dereference")) return undefined;
     const reference = value(parsed, "reference");
     if (reference !== undefined && modeOptions.length) return undefined;
@@ -227,8 +268,8 @@ export function evalSyncChmod(
       const ok = chmodNodeSync(op, stat => {
         const oldMode = stat.mode & 0o7777;
         const nextMode = (referenceMode ?? change!(stat)) & 0o7777;
-        if (parsed.flags.has("v") || (parsed.flags.has("c") && nextMode !== oldMode)) {
-          line = `mode of '${op}' ${nextMode === oldMode ? "retained as" : "changed from " + oldMode.toString(8).padStart(4, "0") + " (" + permissionString(stat.mode, stat.type).slice(1) + ") to"} ${nextMode.toString(8).padStart(4, "0")} (${permissionString(nextMode, stat.type).slice(1)})\n`;
+        if (verbosity === "v" || verbosity === "c" && nextMode !== oldMode) {
+          line = describeMode(quoteShellOperand(op), oldMode, nextMode, stat.type);
         }
         return nextMode;
       });

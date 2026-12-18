@@ -121,7 +121,7 @@ test("verbose chmod preserves BOM names, escapes raw bytes, and retains ordinary
   tree.add(tree.directory, encoder.encode("\ufeffbom"));
   assert.deepEqual(await tree.run(["-Rv", "644", "tree"]), {
     exitCode: 0, stderr: "",
-    stdout: ["tree/\\377", "tree/ascii", "tree/\ufeffbom"].map(name => `mode of '${name}' changed from 0600 (rw-------) to 0644 (rw-r--r--)\n`).join("")
+    stdout: ["'tree/\\377'", "'tree/ascii'", "'tree/'$'\\357\\273\\277''bom'"].map(name => `mode of ${name} changed from 0600 (rw-------) to 0644 (rw-r--r--)\n`).join("")
       + "mode of 'tree' changed from 0700 (rwx------) to 0644 (rw-r--r--)\n",
   });
   assert.equal((await statFusePath(tree.owner, "/tree/\ufeffbom")).mode! & 0o777, 0o644);

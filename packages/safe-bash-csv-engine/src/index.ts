@@ -234,12 +234,15 @@ export class CsvParser {
       throw new CsvError("UNSUPPORTED", "Unsupported CSV reader profile");
     if (dialect.quoting !== undefined && ![0, 1, 2, 3, 4, 5].includes(dialect.quoting))
       throw new CsvError("UNSUPPORTED", "Only quoting modes 0 through 5 are supported");
-    for (const char of [
-      this.delimiter,
-      dialect.quote ?? '"',
-      ...(dialect.escape === undefined ? [] : [dialect.escape])
-    ]) {
+    for (const [name, char] of [
+      ["delimiter", this.delimiter],
+      ["quotechar", dialect.quote ?? '"'],
+      ...(dialect.escape === undefined ? [] : [["escapechar", dialect.escape]])
+    ] as [string, string][]) {
       const scalar = char.codePointAt(0);
+      if (dialect.profile === "utf8-sig-permissive-v1" &&
+          (scalar === undefined || char.length !== (scalar > 0xffff ? 2 : 1)))
+        throw new CsvError("INPUT", `TypeError: "${name}" must be a 1-character string`);
       if (scalar === undefined || char.length !== (scalar > 0xffff ? 2 : 1) ||
           (scalar >= 0xd800 && scalar <= 0xdfff) || char === "\r" || char === "\n" || char === "\0")
         throw new CsvError(
@@ -325,7 +328,10 @@ export class CsvParser {
     this.active = false;
   }
   private append(char: string): void {
-    if (++this.fieldCharacters > (this.dialect.fieldCharacters ?? Infinity)) throw new CsvError("INPUT", "Field character limit exceeded");
+    if (++this.fieldCharacters > (this.dialect.fieldCharacters ?? Infinity))
+      throw new CsvError("INPUT", this.dialect.profile === "utf8-sig-permissive-v1"
+        ? `FieldSizeLimitError: CSV contains a field longer than the maximum length of ${this.dialect.fieldCharacters} characters on line ${this.lastLine}. Try raising the maximum with the field_size_limit parameter, or try setting quoting=csv.QUOTE_NONE.`
+        : "Field character limit exceeded");
     this.budget.chargeAppend(this.fieldUnits + char.length, char.length);
     this.fieldUnits += char.length;
     if (!this.events) {
@@ -360,6 +366,10 @@ export class CsvParser {
       // applying the decimal grammar. Charge before allocating normalized text.
       this.budget.charge("work", value.length * 4);
       this.budget.charge("retainedBytes", value.length * 8);
+      const original = value;
+      const conversionFailure = (): CsvError => new CsvError("INPUT", this.dialect.profile === "utf8-sig-permissive-v1"
+        ? `ValueError: could not convert string to float: ${quoteCsvDiagnostic(original, this.budget)}`
+        : "Could not convert unquoted field to float");
       let normalized = "";
       for (const char of value) {
         const code = char.codePointAt(0)!;
@@ -368,7 +378,7 @@ export class CsvParser {
         const zero = decimalZeroes.find(start => code >= start && code < start + 10);
         if (zero !== undefined) normalized += String(code - zero);
         else if (integerWhitespace.includes(code)) normalized += " ";
-        else throw new CsvError("INPUT", "Could not convert unquoted field to float");
+        else throw conversionFailure();
       }
       const raw = normalized.trim().toLowerCase();
       const unsigned = raw.startsWith("+") || raw.startsWith("-") ? raw.slice(1) : raw;
@@ -378,10 +388,10 @@ export class CsvParser {
         for (let i = 0; i < raw.length; i++) {
           const char = raw[i]!;
           if (char === "_" && !(digit(raw[i - 1]) && digit(raw[i + 1])) ||
-              !digit(char) && !".+-e_".includes(char)) throw new CsvError("INPUT", "Could not convert unquoted field to float");
+              !digit(char) && !".+-e_".includes(char)) throw conversionFailure();
         }
         value = Number(raw.replaceAll("_", ""));
-        if (!raw || Number.isNaN(value)) throw new CsvError("INPUT", "Could not convert unquoted field to float");
+        if (!raw || Number.isNaN(value)) throw conversionFailure();
       }
     }
     if (this.events) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CsvBudget, resolveColumns, quoteCsvDiagnostic } from './index.js';
+import { CsvBudget, CsvParser, resolveColumns, quoteCsvDiagnostic } from './index.js';
 
 // Recorded csvkit 2.2.0 column diagnostics (Python 3.12).
 test('csvkit selectors explain invalid names, positions and ranges', () => {
@@ -30,4 +30,20 @@ test('diagnostic quoting and large header lists remain bounded', () => {
   try {
     assert.throws(() => resolveColumns({ include: 'missing' }, ['a'.repeat(100)], bounded), { code: 'LIMIT' });
   } finally { bounded.dispose(); }
+});
+
+test('ordinary reader failures retain csvkit exception diagnostics', () => {
+  for (const [dialect, input, message] of [
+    [{ delimiter: 'xx' }, '', 'TypeError: "delimiter" must be a 1-character string'],
+    [{ quote: '' }, '', 'TypeError: "quotechar" must be a 1-character string'],
+    [{ escape: 'xx' }, '', 'TypeError: "escapechar" must be a 1-character string'],
+    [{ quoting: 2 }, 'name\n', "ValueError: could not convert string to float: 'name'"],
+    [{ quoting: 2 }, '"name"\n1e\n', "ValueError: could not convert string to float: '1e'"],
+    [{ fieldCharacters: 2 }, 'abc\n', 'FieldSizeLimitError: CSV contains a field longer than the maximum length of 2 characters on line 1. Try raising the maximum with the field_size_limit parameter, or try setting quoting=csv.QUOTE_NONE.'],
+  ] as const) {
+    const budget = new CsvBudget({}, new AbortController().signal);
+    try {
+      assert.throws(() => new CsvParser({ ...dialect, profile: 'utf8-sig-permissive-v1' }, budget).push(new TextEncoder().encode(input)), { code: 'INPUT', message });
+    } finally { budget.dispose(); }
+  }
 });

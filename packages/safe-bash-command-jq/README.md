@@ -32,7 +32,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`env` and `$ENV` read the invocation environment, not the host process. Local time formatting uses virtual `TZ`, defaulting to UTC. `input` and `inputs` consume the same virtual input stream. Use `jq -cn 'builtins'` to discover supported functions.
+`env` and `$ENV` read the invocation environment, not the host process. Local time formatting uses virtual `TZ`, defaulting to UTC. `input` and `inputs` consume the same virtual input stream. Use `jq -cn 'builtins'` to discover supported functions. `$JQ_BUILD_CONFIGURATION` describes this implementation as `safe-bash-command-jq (TypeScript)`; an explicit `--arg JQ_BUILD_CONFIGURATION custom` overrides it for that invocation.
 
 Load a filter from a virtual file with `jq -ncf /program.jq` or `jq --from-file -n /program.jq`. The first program operand supplies the filename; flags may appear before it. Use `--` before a filename that starts with `-`.
 

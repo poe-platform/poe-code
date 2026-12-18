@@ -538,6 +538,7 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
       catch (error) { stdoutWriteFailed = true; throw error; }
       return { exitCode: 0 };
     }
+    if (!options.variables.has("JQ_BUILD_CONFIGURATION")) options.variables.set("JQ_BUILD_CONFIGURATION", "safe-bash-command-jq (TypeScript)");
     const source = options.programFile === undefined ? options.source! : await readProgram(context, options.programFile, limits);
     let ast: Ast;
     if (!options.moduleDirectories.length) {

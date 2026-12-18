@@ -39,6 +39,6 @@ Grep BRE/ERE collating elements (`[[.a.]]`) and equivalence classes (`[[=a=]]`) 
 
 The Perl profile supports scoped `i`, `m`, `s`, `x` (ignore whitespace/comments outside classes), `U` (invert greediness), and `n` (named captures only) flags. Other Perl flags are excluded. Lookbehind accepts unequal-width alternatives and bounded variable lengths up to 255 Unicode scalars per top-level branch, following PCRE2 10.43's default variable-lookbehind limit. Fixed-width branches may exceed 255. Unbounded lookbehind and widths depending on backreferences, subroutine calls, or conditionals remain excluded.
 
-Repetition counts above 1,000 use the VM. Compilation shares a budget of 100,000 AST visits and emitted instructions, including nested assertions; even empty repeated expressions consume work. Capture-dependent matching retains its separate execution and recursion limits. Exceeding a budget reports an error rather than returning a partial match.
+Repetition counts above 1,000 use the VM. Compilation shares a budget of 100,000 AST visits and emitted instructions, including nested assertions; even empty repeated expressions consume work. Capture-dependent matching retains its separate execution and recursion limits. Exceeding a budget reports an error rather than returning a partial match. The budgeted VM batch API checks input and result limits and accounts for nested assertions while yielding for cancellation without restarting the scan.
 
 See [regex matching](../safe-bash-regex-engine/README.md) for pattern behavior.

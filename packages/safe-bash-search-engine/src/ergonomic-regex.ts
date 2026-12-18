@@ -1,3 +1,6 @@
+import { EreProfileLimitError } from "safe-bash-regex-engine/ere/errors";
+import { EreLedger } from "safe-bash-regex-engine/ere/limits";
+import type { BoundedRegexProviderOptions } from "safe-bash-regex-engine/execution/bounded-provider";
 import type { Row } from "safe-bash-regex-engine/execution/protocol";
 import type { Match as MatchRange } from "safe-bash-regex-engine/execution/protocol";
 import { simpleCaseFold, unicodeProperty } from "safe-bash-regex-engine/text/rust-syntax";
@@ -1095,6 +1098,20 @@ function compileAstToNfa(root: AstNode, groups: ReadonlyMap<number, AstNode>, na
   return insts;
 }
 
+interface VmBudget {
+  remaining: number;
+  depth: number;
+  readonly ledger?: EreLedger | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
+function chargeVmWork(budget: VmBudget, amount: number): Promise<void> | undefined {
+  budget.remaining -= amount;
+  if (budget.remaining < 0) throw new SearchError("PCRE execution limit exceeded");
+  budget.ledger?.chargeWork(amount, budget.signal);
+  return budget.ledger?.checkpoint(budget.signal);
+}
+
 interface DecodedSubject {
   readonly bytes: Uint8Array;
   readonly cps: Int32Array;
@@ -1102,16 +1119,19 @@ interface DecodedSubject {
   readonly length: number;
 }
 
-function decodeUtf8Subject(bytes: Uint8Array, binaryText = false): DecodedSubject {
+function* decodeUtf8Subject(bytes: Uint8Array, binaryText: boolean, budget: VmBudget): Generator<Promise<void> | undefined, DecodedSubject> {
   // Empty matches may start at any byte; consuming matches must step across
   // complete UTF-8 scalars. Continuation and invalid bytes remain nonconsuming.
   const len = bytes.length;
+  budget.ledger?.charge("allocationUnits", len * 2, budget.signal);
   const cps = new Int32Array(len);
   const widths = new Uint8Array(len);
   cps.fill(-1);
   widths.fill(1);
   let i = 0;
   while (i < len) {
+    budget.ledger?.chargeWork(1, budget.signal);
+    if (budget.ledger && i % 256 === 0) yield budget.ledger.checkpoint(budget.signal);
     const b0 = bytes[i]!;
     const width = b0 < 0x80 ? 1 : b0 >= 0xc2 && b0 <= 0xdf ? 2
       : b0 >= 0xe0 && b0 <= 0xef ? 3 : b0 >= 0xf0 && b0 <= 0xf4 ? 4 : 0;
@@ -1249,10 +1269,10 @@ export class ErgonomicVmMatcher {
     }
   }
 
-  private findNextBacktracking(
+  private *findNextBacktracking(
     subject: DecodedSubject, from: number, anchored: boolean, requiredEnd: number | undefined,
-    budget: { remaining: number; depth: number }, initialSlots: readonly number[] | undefined,
-  ): { start: number; end: number; slots: readonly number[] | undefined } | undefined {
+    budget: VmBudget, initialSlots: readonly number[] | undefined,
+  ): Generator<Promise<void> | undefined, { start: number; end: number; slots: readonly number[] | undefined } | undefined> {
     const { cps, widths, length } = subject;
     // Capture-dependent states cannot use the NFA's state-only deduplication.
     // Bound all backtracking and scalar comparisons across the entire search.
@@ -1275,12 +1295,14 @@ export class ErgonomicVmMatcher {
       const visited = new Set<string>();
       let best: { start: number; end: number; slots: readonly number[] } | undefined;
       while (stack.length) {
-        if (--budget.remaining < 0) throw new SearchError("PCRE execution limit exceeded");
+        yield chargeVmWork(budget, 1);
         const thread = stack.pop()!;
         let { pos } = thread;
         const { state, slots } = thread;
-        budget.remaining -= slots.length + thread.atomic.length + thread.calls.reduce((work, call) => work + call.slots.length + 4, 0);
-        if (budget.remaining < 0) throw new SearchError("PCRE execution limit exceeded");
+        const units = slots.length + thread.atomic.length + thread.calls.reduce((work, call) => work + call.slots.length + 4, 0);
+        yield chargeVmWork(budget, units);
+        budget.ledger?.charge("allocationUnits", units + 16, budget.signal);
+        budget.ledger?.charge("states", 1, budget.signal);
         const key = `${state}:${pos}:${thread.start}:${slots.join(",")}:${thread.calls.map(call => `${call.target},${call.pos},${call.out},${call.slots.join(",")}`).join(";")}:${thread.atomic.join(",")}`;
         if (visited.has(key)) continue;
         visited.add(key);
@@ -1322,7 +1344,7 @@ export class ErgonomicVmMatcher {
           let found: { slots: readonly number[] | undefined } | undefined;
           const matched = typeof condition === "number" ? slots[condition * 2 + 1] !== undefined
             : condition === "DEFINE" ? false : condition === "R" ? thread.calls.length > 0
-            : Boolean(found = this.lookMatcher(state).findNext(subject, pos, true, undefined, budget, slots));
+            : Boolean(found = yield* this.lookMatcher(state).findNext(subject, pos, true, undefined, budget, slots));
           stack.push({ ...thread, state: matched ? inst.out1 : inst.out2, slots: found?.slots ?? slots });
           continue;
         }
@@ -1342,7 +1364,7 @@ export class ErgonomicVmMatcher {
           if (behind) {
             let lookStart = pos;
             for (let n = 0; n < behind.max && lookStart > 0; n++) {
-              if (--budget.remaining < 0) throw new SearchError("PCRE execution limit exceeded");
+              yield chargeVmWork(budget, 1);
               lookStart--;
               while (lookStart >= 0 && cps[lookStart]! < 0) lookStart--;
               if (lookStart < 0) break;
@@ -1351,7 +1373,7 @@ export class ErgonomicVmMatcher {
           }
           let found;
           for (let n = starts.length - 1; n >= (behind?.min ?? 0); n--) {
-            found = this.lookMatcher(state).findNext(subject, starts[n]!, true, behind ? pos : undefined, budget, slots);
+            found = yield* this.lookMatcher(state).findNext(subject, starts[n]!, true, behind ? pos : undefined, budget, slots);
             if (found) break;
           }
           if (Boolean(found) === inst.node.negative) continue;
@@ -1361,7 +1383,7 @@ export class ErgonomicVmMatcher {
           if (begin === undefined || end === undefined) continue;
           let cursor = begin;
           while (cursor < end && pos < length) {
-            if (--budget.remaining < 0) throw new SearchError("PCRE execution limit exceeded");
+            yield chargeVmWork(budget, 1);
             const a = cps[cursor]!, b = cps[pos]!;
             if (a < 0 || b < 0 || (inst.insensitive ? foldCp(a) !== foldCp(b) : a !== b)) break;
             cursor += widths[cursor]!;
@@ -1385,28 +1407,30 @@ export class ErgonomicVmMatcher {
     return undefined;
   }
 
-  private findNext(
+  private *findNext(
     subject: DecodedSubject,
     from: number,
     anchored = false,
     requiredEnd?: number,
-    budget = { remaining: 100_000, depth: 0 },
+    budget: VmBudget = { remaining: 100_000, depth: 0 },
     initialSlots?: readonly number[],
-  ): { start: number; end: number; slots: readonly number[] | undefined } | undefined {
+  ): Generator<Promise<void> | undefined, { start: number; end: number; slots: readonly number[] | undefined } | undefined> {
+    budget.ledger?.charge("states", this.insts.length, budget.signal);
+    budget.ledger?.charge("allocationUnits", this.insts.length * 7, budget.signal);
     if (this.needsBacktracking || initialSlots) {
       if (++budget.depth > 256) throw new SearchError("PCRE recursion limit exceeded");
-      try { return this.findNextBacktracking(subject, from, anchored, requiredEnd, budget, initialSlots); }
+      try { return yield* this.findNextBacktracking(subject, from, anchored, requiredEnd, budget, initialSlots); }
       finally { budget.depth--; }
     }
     const { cps, widths, length } = subject;
     const insts = this.insts;
-    const visited = this.visited;
-    const clistStates = this.clistStates;
-    const clistStarts = this.clistStarts;
-    const nlistStates = this.nlistStates;
-    const nlistStarts = this.nlistStarts;
-    const clistPositions = this.clistPositions;
-    const nlistPositions = this.nlistPositions;
+    const visited = budget.ledger ? new Int32Array(insts.length) : this.visited;
+    const clistStates = budget.ledger ? new Int32Array(insts.length) : this.clistStates;
+    const clistStarts = budget.ledger ? new Int32Array(insts.length) : this.clistStarts;
+    const nlistStates = budget.ledger ? new Int32Array(insts.length) : this.nlistStates;
+    const nlistStarts = budget.ledger ? new Int32Array(insts.length) : this.nlistStarts;
+    const clistPositions = budget.ledger ? new Int32Array(insts.length) : this.clistPositions;
+    const nlistPositions = budget.ledger ? new Int32Array(insts.length) : this.nlistPositions;
     let clistLen = 0;
     let nlistLen = 0;
     const lead = this.leadingLiteral;
@@ -1424,6 +1448,7 @@ export class ErgonomicVmMatcher {
       stamp: number,
       slots?: readonly number[],
     ): boolean => {
+      budget.ledger?.chargeWork(1, budget.signal);
       if (this.longest && matchedStart >= 0 && startPos > matchedStart) return false;
       if (visited[stateId] === stamp) return false;
       visited[stateId] = stamp;
@@ -1439,6 +1464,7 @@ export class ErgonomicVmMatcher {
         return addThread(inst.out2, startPos, pos, stamp, slots);
       }
       if (inst.op === "save") {
+        budget.ledger?.charge("allocationUnits", (slots?.length ?? 0) + 1, budget.signal);
         const saved = slots ? [...slots] : [];
         saved[inst.slot] = pos;
         return addThread(inst.out, startPos, pos, stamp, saved);
@@ -1467,11 +1493,21 @@ export class ErgonomicVmMatcher {
     };
 
     for (let pos = from; pos <= length; pos++) {
+      budget.ledger?.chargeWork(1, budget.signal);
+      if (budget.ledger) yield budget.ledger.checkpoint(budget.signal);
       if (!anchored && clistLen === 0 && matchedStart < 0 && lead !== undefined && pos < length) {
         if (!lead.insensitive) {
-          while (pos < length && cps[pos] !== lead.cp) pos++;
+          while (pos < length && cps[pos] !== lead.cp) {
+            budget.ledger?.chargeWork(1, budget.signal);
+            if (budget.ledger && pos % 256 === 0) yield budget.ledger.checkpoint(budget.signal);
+            pos++;
+          }
         } else {
-          while (pos < length && cps[pos] !== lead.cp && foldCp(cps[pos]!) !== lead.foldedCp) pos++;
+          while (pos < length && cps[pos] !== lead.cp && foldCp(cps[pos]!) !== lead.foldedCp) {
+            budget.ledger?.chargeWork(1, budget.signal);
+            if (budget.ledger && pos % 256 === 0) yield budget.ledger.checkpoint(budget.signal);
+            pos++;
+          }
         }
         if (pos > length) break;
       }
@@ -1510,6 +1546,7 @@ export class ErgonomicVmMatcher {
 
       clistLen = 0;
       for (let i = 0; i < nlistLen; i++) {
+        budget.ledger?.chargeWork(1, budget.signal);
         const st = nlistStates[i]!;
         const startPos = nlistStarts[i]!;
         const inst = insts[st]!;
@@ -1544,13 +1581,15 @@ export class ErgonomicVmMatcher {
     return matchedStart >= 0 ? { start: matchedStart, end: matchedEnd, slots: matchedSlots } : undefined;
   }
 
-  matchBytes(bytes: Uint8Array, all: boolean): Match[] {
-    const subject = decodeUtf8Subject(bytes, this.binaryText);
+  private *matchSteps(bytes: Uint8Array, all: boolean, ledger?: EreLedger, signal?: AbortSignal, maxMatches = Infinity): Generator<Promise<void> | undefined, Match[]> {
+    const budget = { remaining: 100_000, depth: 0, ledger, signal };
+    const subject = yield* decodeUtf8Subject(bytes, this.binaryText, budget);
     const matches: Match[] = [];
     let cursor = 0;
     let prevEnd = -1;
     while (cursor <= subject.length) {
-      const found = this.findNext(subject, cursor);
+      budget.remaining = 100_000;
+      const found = yield* this.findNext(subject, cursor, false, undefined, budget);
       if (!found) break;
       if (found.start === found.end && found.start === prevEnd) {
         // Skip the prioritized empty match, without trying a lower-priority
@@ -1558,6 +1597,8 @@ export class ErgonomicVmMatcher {
         cursor = found.end + 1;
         continue;
       }
+      if (matches.length >= maxMatches) throw new SearchError("bounded regex limit: match or result byte limit exceeded");
+      ledger?.charge("allocationUnits", 4 + this.captureCount * 4 + this.captureNames.size * 2, signal);
       const captures = this.captureCount ? new Map<string | number, Match>() : undefined;
       if (found.slots && captures) {
         for (let index = 1; index <= this.captureCount; index++) {
@@ -1579,6 +1620,49 @@ export class ErgonomicVmMatcher {
       cursor = found.end > found.start ? found.end : found.end + 1;
     }
     return matches;
+  }
+
+  matchBytes(bytes: Uint8Array, all: boolean): Match[] {
+    const execution = this.matchSteps(bytes, all);
+    let step = execution.next();
+    while (!step.done) step = execution.next();
+    return step.value;
+  }
+
+  async batch(rows: readonly Row[], patterns: readonly string[], limits: Readonly<Required<BoundedRegexProviderOptions>>, signal: AbortSignal): Promise<Match[][]> {
+    try {
+      signal.throwIfAborted();
+      if (patterns.length > limits.maxPatterns) throw new SearchError("bounded regex limit: pattern count limit exceeded");
+      const patternBytes = patterns.reduce((bytes, pattern) => bytes + pattern.length, 0);
+      if (patternBytes > limits.maxPatternBytes) throw new SearchError("bounded regex limit: aggregate pattern byte limit exceeded");
+      if (rows.length > limits.maxRows) throw new SearchError("bounded regex limit: row count limit exceeded");
+      const inputBytes = rows.reduce((bytes, row) => bytes + row.bytes.length, 0);
+      if (inputBytes > limits.maxInputBytes) throw new SearchError("bounded regex limit: aggregate input byte limit exceeded");
+      const ledger = new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity }, {
+        work: limits.maxWork, states: limits.maxStates, allocationUnits: limits.maxAllocationUnits,
+      });
+      ledger.chargeWork(patternBytes, signal);
+      ledger.charge("allocationUnits", patternBytes + rows.length * 12 + this.insts.length * 7, signal);
+      ledger.charge("states", this.insts.length, signal);
+      const out: Match[][] = [];
+      let total = 0;
+      for (const row of rows) {
+        const maxMatches = Math.min(limits.maxMatchesPerLine, limits.maxTotalMatches - total, Math.floor(limits.maxResultBytes / 16) - total);
+        const execution = this.matchSteps(row.bytes, row.all, ledger, signal, maxMatches);
+        let step = execution.next();
+        while (!step.done) {
+          if (step.value) await step.value;
+          step = execution.next();
+        }
+        signal.throwIfAborted();
+        total += step.value.length;
+        out.push(step.value);
+      }
+      return out;
+    } catch (error) {
+      if (error instanceof EreProfileLimitError) throw new SearchError(error.message);
+      throw error;
+    }
   }
 
   batchSync(rows: readonly Row[]): Match[][] {

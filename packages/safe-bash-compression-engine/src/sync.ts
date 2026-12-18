@@ -12,10 +12,10 @@ const parseSyncCompressionOptions = createOptionsParser([
 
 function runGzipSync(input: Uint8Array, decompress: boolean, level: number): Uint8Array | undefined {
   const codec = decompress ? new RustInflater(31) : new RustDeflater(31, level);
-  // One extra byte detects output overflow without expanding the whole member.
-  const output = new Uint8Array(131073);
-  let offset = 0, length = 0;
   try {
+    // One extra byte detects output overflow without expanding the whole member.
+    const output = new Uint8Array(131073);
+    let offset = 0, length = 0;
     for (;;) {
       const step = codec.push(input.subarray(offset), output.subarray(length), true);
       offset += step.read;

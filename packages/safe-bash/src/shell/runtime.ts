@@ -9159,11 +9159,12 @@ export class Runtime {
       throw error;
     } finally { close(); }
   }
-  private async mapfileBuiltin(context: CommandContext & IO, state: State): Promise<number> {
+  private async mapfileBuiltin(context: CommandContext & IO, state: State, assignments: Map<string, SavedVariable>): Promise<number> {
     const allocation = this.budget.values.scope();
     const work = { remaining: this.budget.limits.maxExpansionBytes * 8, signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
     let pinned: IndexedBinding | undefined;
     let releaseHolding: (() => void) | undefined;
+    let temporaryDestination: SavedVariable | undefined;
     try {
       const selectDescriptor = (number: number) => {
         const descriptor = context.descriptors?.get(number);
@@ -9183,6 +9184,8 @@ export class Runtime {
       if (state.readonlyVariables?.has(options.name)) throw new MapfileUsageError(`${options.name}: readonly variable`, 1);
       if (protectedReadArrays.has(options.name)) return 1;
       if (controlNames.has(options.name)) throw new ArrayFailure("control binding cannot be indexed");
+      const previous = assignments.get(options.name);
+      if (previous && !previous.superseded) temporaryDestination = previous;
       const store = requireArrays(state);
       const holding = store.owner.hold();
       releaseHolding = () => holding.release();
@@ -9297,7 +9300,11 @@ export class Runtime {
       await this.diagnostic(context, `${context.command}: ${error.message}`);
       if (error.status === 2) await writeDiagnostic(context.stderr, `${context.command}: usage: ${context.command} [-d delim] [-n count] [-O origin] [-s count] [-t] [-u fd] [-C callback] [-c quantum] [array]\n`);
       return error.status;
-    } finally { try { await pinned?.release(); } finally { try { releaseHolding?.(); } finally { allocation.close(); } } }
+    } finally {
+      // Array publication must not turn a temporary destination into a permanent binding.
+      if (temporaryDestination) delete temporaryDestination.superseded;
+      try { await pinned?.release(); } finally { try { releaseHolding?.(); } finally { allocation.close(); } }
+    }
   }
   async builtin(context: CommandContext & IO, state: State, assignments: Map<string, SavedVariable>, diagnose?: (error: unknown, diagnostic: string) => void, suppressSpecial = false): Promise<number | undefined> {
     const { args, stdout, stderr } = context;
@@ -9432,7 +9439,7 @@ export class Runtime {
       return (await definition.execute(context)).exitCode;
     }
     if (command === "let") return this.letBuiltin(context, state, assignments);
-    if (command === "mapfile" || command === "readarray") return this.mapfileBuiltin(context, state);
+    if (command === "mapfile" || command === "readarray") return this.mapfileBuiltin(context, state, assignments);
     if (command === "getopts") return this.getoptsBuiltin(context, state, assignments);
     if (command === "pushd" || command === "dirs" || command === "popd") return this.directoryStackBuiltin(context, state, diagnose);
     if (command === "pwd") {

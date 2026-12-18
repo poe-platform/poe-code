@@ -86,7 +86,7 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
     let signalScope: object | undefined;
     let pending: Set<number> | undefined;
     let functions: { actions: Map<number, Action>; errorTrace: boolean; functionTrace: boolean }[] | undefined;
-    let sources: (Action | undefined)[] | undefined;
+    let sources: { action: Action | undefined; functionTrace: boolean }[] | undefined;
     const run = async (number: number, context: ShellExtensionContext): Promise<number | undefined> => {
       context.signal.throwIfAborted();
       const action = actions?.get(number);
@@ -215,10 +215,10 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
           }
           return;
         }
-        if (event === "source-enter") { sources ??= []; sources.push(actions?.get(aliases.get("DEBUG")!)); return; }
+        if (event === "source-enter") { sources ??= []; sources.push({ action: actions?.get(aliases.get("DEBUG")!), functionTrace: options[1]!.enabled }); return; }
         if (event === "source-leave") {
           const previous = sources?.pop();
-          if (previous && !actions?.has(aliases.get("DEBUG")!)) { actions ??= new Map<number, Action>(); actions.set(aliases.get("DEBUG")!, previous); }
+          if (previous?.action && !previous.functionTrace && !actions?.has(aliases.get("DEBUG")!)) { actions ??= new Map<number, Action>(); actions.set(aliases.get("DEBUG")!, previous.action); }
           return;
         }
         if (pending) for (const number of pending) {
@@ -227,7 +227,7 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
           await run(number, context);
         }
         const name = event === "exit" ? "EXIT" : event === "error" ? "ERR" : event === "command" ? "DEBUG" : "RETURN";
-        if (name === "DEBUG" && context.sourceDepth > 0 && sources?.at(-1) === actions?.get(aliases.get(name)!) && !options[1]!.enabled) return;
+        if (name === "DEBUG" && context.sourceDepth > 0 && sources?.at(-1)?.action === actions?.get(aliases.get(name)!) && !options[1]!.enabled) return;
         const inherited = functions?.at(-1)?.actions.get(aliases.get(name)!) === actions?.get(aliases.get(name)!);
         if (context.functionDepth > 0 && inherited && (name === "ERR" && !options[0]!.enabled || (name === "DEBUG" || name === "RETURN") && !options[1]!.enabled)) return;
         const status = await run(aliases.get(name)!, context);

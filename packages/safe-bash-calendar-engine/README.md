@@ -18,6 +18,7 @@ flowchart LR
 | `TZ="America/New_York" 2024-01-05 12:00` | Date interpreted in its embedded timezone |
 | `next monday 10:00`         | Weekday with an explicit local time      |
 | `Fri, 5 Jan 2024`            | Date with a weekday prefix              |
+| `Sep. 5 2024` or `5 Sep. 2024` | Three-letter month with an optional dot |
 | `Sept 5 2024` or `5 Sept 2024` | September date; month names ignore case |
 | `Jan 5` or `1/5`                      | Date in the current virtual year        |
 | `EST5EDT,M3.2.0/2,M11.1.0/2` | POSIX timezone transitions              |

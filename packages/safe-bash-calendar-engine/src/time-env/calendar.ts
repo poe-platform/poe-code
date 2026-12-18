@@ -320,11 +320,12 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint): { 
   const weekday = prefix ? weekdayNames.findIndex(name => name.toLowerCase() === prefix[2]!.toLowerCase()
     || name.slice(0, 3).toLowerCase() === prefix[2]!.toLowerCase()) : -1;
   if (weekday >= 0) value = value.slice(prefix![0].length);
-  const defaultOutput = weekday < 0 ? null : /^([A-Za-z]+)\s+(\d{1,2})\s+(\d{2}:\d{2}:\d{2})\s+(?:(\S+)\s+)?(\d{4,})$/i.exec(value);
-  const monthFirst = defaultOutput ? null : /^([A-Za-z]+)\s+(\d{1,2}),?(?:\s+(\d{4,}))?(?=\s|$)(.*)$/.exec(value);
-  const dayFirst = /^(\d{1,2})(?:\s+|-)([A-Za-z]+)(?:(?:\s+|-)(\d{4,}))?(?=\s|$)(.*)$/.exec(value);
+  const defaultOutput = weekday < 0 ? null : /^([A-Za-z]+\.?)\s+(\d{1,2})\s+(\d{2}:\d{2}:\d{2})\s+(?:(\S+)\s+)?(\d{4,})$/i.exec(value);
+  const monthFirst = defaultOutput ? null : /^([A-Za-z]+\.?)\s+(\d{1,2}),?(?:\s+(\d{4,}))?(?=\s|$)(.*)$/.exec(value);
+  const dayFirst = /^(\d{1,2})(?:\s+|-)([A-Za-z]+\.?)(?:(?:\s+|-)(\d{4,}))?(?=\s|$)(.*)$/.exec(value);
   if (monthFirst || dayFirst || defaultOutput) {
     let monthText = (monthFirst?.[1] ?? dayFirst?.[2] ?? defaultOutput![1]!).toLowerCase();
+    if (monthText.length === 4 && monthText.endsWith(".")) monthText = monthText.slice(0, -1);
     if (monthText === "sept") monthText = "sep";
     const month = monthNames.findIndex(name => name.toLowerCase() === monthText || name.slice(0, 3).toLowerCase() === monthText) + 1;
     const day = monthFirst?.[2] ?? dayFirst?.[1] ?? defaultOutput![2]!;

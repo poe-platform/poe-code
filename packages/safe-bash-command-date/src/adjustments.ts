@@ -48,6 +48,7 @@ export function adjustDate(instant: bigint, adjustments: readonly DateAdjustment
   for (const adjustment of adjustments) {
     let { unit, amount } = adjustment;
     const { relative, direction } = adjustment;
+    if (relative && direction === undefined && amount === 0) continue;
     if (relative && "HMS".includes(unit)) {
       const scale = unit === "H" ? 3600n : unit === "M" ? 60n : 1n;
       instant = boundedInstant(instant + BigInt(amount) * scale * nanosecondsPerSecond);

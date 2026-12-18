@@ -77,11 +77,24 @@ for (const [args, expected] of [
   [["-u", "-d", "2024-01-15", "-v+1w", "-v+2H", "-v+3M", "-v+4S", "+%F %T"], "2024-01-22 02:03:04\n"],
   [["-u", "-d", "2024-01-15", "-v2025y", "-v2m", "-v1d", "-v12H", "-v30M", "-v45S", "+%F %T"], "2025-02-01 12:30:45\n"],
   [["-u", "-d", "2024-01-15", "-v0w", "+%F"], "2024-01-14\n"],
+  [["-u", "-d", "2024-01-15", "-v+Sun", "+%F"], "2024-01-21\n"],
 ] as [string[], string][]) {
   test(`BSD date ${args.join(" ")}`, async () => {
     assert.deepEqual(await run(args), { exitCode: 0, stdout: expected, stderr: "" });
     assert.equal(evalSyncDate(args, undefined, undefined, undefined, () => undefined), args.includes("-r") ? undefined : expected);
   });
+}
+
+for (const unit of "ymwdHMS") {
+  for (const sign of ["+", "-"]) {
+    test(`BSD date ${sign}0${unit} preserves the second DST occurrence and nanoseconds`, async () => {
+      const args = ["-d", "@1730615400.123456789", `-v${sign}0${unit}`, "+%s.%N %z"];
+      const env = { TZ: "EST5EDT,M3.2.0,M11.1.0" };
+      const stdout = "1730615400.123456789 -0500\n";
+      assert.equal(evalSyncDate(args, env.TZ), stdout);
+      assert.deepEqual(await run(args, createMemoryFuseFileSystem(), env), { exitCode: 0, stdout, stderr: "" });
+    });
+  }
 }
 
 test("date reference files take priority and only ENOENT permits epoch fallback", async () => {

@@ -9561,7 +9561,11 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i]!;
         if (arg === "--") break;
-        if (arg === "-format" || arg === "--format" || arg === "-print") {
+        if (flagsWithTwoArgs.has(arg)) {
+            i += 2;
+            continue;
+        }
+        if (flagsWithOneArg.has(arg) || ["-format", "--format", "-path", "-comment", "-label", "-caption", "+define"].includes(arg)) {
             i++;
             continue;
         }

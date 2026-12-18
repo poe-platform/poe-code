@@ -4,6 +4,7 @@ import type { ResourceLimits } from "./resources.js";
 export interface Invocation {
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
   listItem?: number;
+  composite: boolean;
   tagIds?: "decimal" | "hex";
   numeric: boolean; readonly valueConvTags: string[]; readonly excludedTags: Set<string>;
   latin: boolean; long: boolean; json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
@@ -18,7 +19,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
-  const result: Invocation = { files: [], tags: [], assignments: [], numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
+  const result: Invocation = { files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
     binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, tagsFromFile: undefined, groupFamily: undefined, argFormat: false, html: false, xml: false, tab: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
@@ -39,6 +40,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     }
     if (arg === "-D" || option === "-decimal") { result.tagIds = "decimal"; continue; }
     if (arg === "-H" || option === "-hex") { result.tagIds = "hex"; continue; }
+    if (arg === "-e" || option === "--composite") { result.composite = false; continue; }
     if (arg === "-E" || option === "-escapehtml") { result.escape = "html"; continue; }
     if (option === "-ex" || option === "-escapexml") { result.escape ??= "xml"; continue; }
     if (option === "-ec" || option === "-escapec") { result.escapeC = true; continue; }

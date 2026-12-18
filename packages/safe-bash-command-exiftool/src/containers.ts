@@ -108,7 +108,7 @@ function readZipEntries(bytes: Uint8Array, resources: Resources): Map<string, Ui
   return entries;
 }
 
-export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, resources: Resources): { tags: MetadataTag[] } | undefined {
+export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, resources: Resources, composite = true): { tags: MetadataTag[] } | undefined {
   const tags: MetadataTag[] = [];
   let idx = 0;
 
@@ -138,7 +138,7 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
     if (width > 0 && height > 0) {
       tags.push(makeTag("ImageWidth", String(width), "RIFF", idx++));
       tags.push(makeTag("ImageHeight", String(height), "RIFF", idx++));
-      tags.push(makeTag("ImageSize", `${width}x${height}`, "Composite", idx++));
+      if (composite) tags.push(makeTag("ImageSize", `${width}x${height}`, "Composite", idx++));
     }
     return { tags };
   }

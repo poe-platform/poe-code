@@ -61,7 +61,7 @@ function isAdobe(segment: Segment): boolean {
   const p = segment.payload;
   return segment.marker === 238 && p[0] === 65 && p[1] === 100 && p[2] === 111 && p[3] === 98 && p[4] === 101;
 }
-export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resources): { readonly tags: readonly MetadataTag[] } {
+export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resources, composite = true): { readonly tags: readonly MetadataTag[] } {
   const resources = options instanceof Resources ? options : new Resources(options);
   // Command acquisition already admits input into shared resources.
   if (!(options instanceof Resources)) resources.admit("input", input.length);
@@ -91,7 +91,8 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
       const width = part.payload[3]! * 256 + part.payload[4]!;
       if (!width || !height) throw new Error("Invalid JPEG dimensions");
       add("ImageWidth", String(width), "JPEG", part.start); add("ImageHeight", String(height), "JPEG", part.start);
-      add("BitsPerSample", String(part.payload[0]), "JPEG", part.start); add("ImageSize", width + "x" + height, "Composite", part.start);
+      add("BitsPerSample", String(part.payload[0]), "JPEG", part.start);
+      if (composite) add("ImageSize", width + "x" + height, "Composite", part.start);
     }
     if (part.marker === 254) {
       // UTF-8 can produce one UTF-16 code unit per byte, including invalid bytes.

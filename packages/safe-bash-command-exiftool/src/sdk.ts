@@ -11,6 +11,8 @@ export interface ExiftoolInvocationOptions {
   readonly latin?: boolean;
   readonly filenameCharset?: "UTF8";
   readonly tags?: readonly string[];
+  /** Generate composite tags by default; false extracts stored tags only (-e). */
+  readonly composite?: boolean;
   readonly excludedTags?: readonly string[];
   /** Append # to a tag name to write its numeric value without print conversion. */
   readonly assignments?: readonly TagAssignment[];
@@ -41,7 +43,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -104,6 +106,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   }
   if (options.latin) append("-L");
   if (options.long) append("-l");
+  if (options.composite === false) append("-e");
   if (options.numeric) append("-n");
   if (options.quoteScalars) { append("-api"); append("StructFormat=JSONQ"); }
   if (options.groupFamily !== undefined) {

@@ -36,6 +36,8 @@ console.log(result.exitCode, result.stdout);
 
 `-L` (or `-latin`, `-charset latin`; SDK: `latin: true`) emits Windows Latin1 (cp1252) text bytes, including the Euro sign. Default output and `-charset UTF8` use UTF-8; JSON and XML always remain UTF-8. Arguments retain the existing UTF-8 input requirement.
 
+`-e` (or `--composite`; SDK: `composite: false`) skips generated tags such as `ImageSize`, preserving stored `ImageWidth` and `ImageHeight`. Explicitly requesting `ImageSize` produces no value; add `-f` for the missing marker.
+
 CSV defaults to commas. `-csvDelim STR` (SDK: `csvDelimiter`) selects another separator and accepts `\t`, `\n`, `\r` and `\\` escapes. Values containing the separator, quotes or line breaks are quoted; double quotes are forbidden in the separator.
 
 Extraction accepts the long aliases `-binary`, `-forcePrint`, `-duplicates`, `-short`, `-veryShort`, `-table`, `-xmlFormat`, and `--printConv` for `-b`, `-f`, `-a`, `-s`, `-S`, `-T`, `-X`, and `-n`. Long names are case-insensitive; repeated `-short` behaves like repeated `-s`. `-printFormat` and `-out` accept the same value as `-p` and `-o`.

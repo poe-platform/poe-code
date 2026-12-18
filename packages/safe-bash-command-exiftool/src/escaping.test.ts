@@ -48,7 +48,7 @@ test("escape aliases and SDK match CLI admission without treating -e as -E", () 
   for (const [short, long] of [["-E", "-escapeHTML"], ["-ex", "-escapeXML"], ["-ec", "-escapeC"]]) {
     assert.deepEqual(parseArguments([long!.toUpperCase(), "a.png"], exiftoolLimits), parseArguments([short!, "a.png"], exiftoolLimits));
   }
-  assert.throws(() => parseArguments(["-e", "a.png"], exiftoolLimits), /not yet supported/);
+  assert.equal(parseArguments(["-e", "a.png"], exiftoolLimits).escape, undefined);
 });
 
 test("CSV ignores explicit escaping; JSON and XML escape exactly once", async () => {

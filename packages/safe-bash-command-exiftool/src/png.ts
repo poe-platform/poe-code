@@ -109,7 +109,7 @@ function inflateMetadata(input: Uint8Array, resources: Resources): Uint8Array {
   } finally { codec.close(); }
 }
 
-function parse(input: Uint8Array, resources: Resources, stripMetadata = false): { chunks: Chunk[]; tags: MetadataTag[] } {
+function parse(input: Uint8Array, resources: Resources, stripMetadata = false, composite = true): { chunks: Chunk[]; tags: MetadataTag[] } {
   resources.admit("retained", input.length);
   resources.admit("work", input.length * 10);
   const bytes = new Uint8Array(input);
@@ -149,7 +149,7 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false): 
         value: String(header.getUint32(0)), raw: new Uint8Array(data.subarray(0, 4)) }));
       const fields = { ImageHeight: String(header.getUint32(4)), BitDepth: String(data[8]),
         ColorType: String(data[9]),
-        FileType: "PNG", MIMEType: "image/png", ImageSize: header.getUint32(0) + "x" + header.getUint32(4) };
+        FileType: "PNG", MIMEType: "image/png", ...(composite ? { ImageSize: header.getUint32(0) + "x" + header.getUint32(4) } : {}) };
       for (const [name, value] of Object.entries(fields)) {
         const printValue = name === "ColorType"
           ? ({ 0: "Grayscale", 2: "RGB", 3: "Palette", 4: "Grayscale with Alpha", 6: "RGB with Alpha" } as Record<number, string>)[data[9]!]
@@ -157,7 +157,7 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false): 
         resources.admit("decoded", (value.length + (printValue?.length ?? 0)) * 2);
         resources.admit("retained", (value.length + (printValue?.length ?? 0)) * 8 + 256);
         tags.push(Object.freeze({ name, rawName: name, chunkType: type, index: chunks.length,
-          group: "PNG", instance: 0, offset: offset + 8, value, ...(printValue === undefined ? {} : { printValue }), raw: new TextEncoder().encode(value) }));
+          group: name === "ImageSize" ? "Composite" : "PNG", instance: 0, offset: offset + 8, value, ...(printValue === undefined ? {} : { printValue }), raw: new TextEncoder().encode(value) }));
       }
     }
     if (type === "IDAT") imageData = true;
@@ -254,11 +254,11 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false): 
   return { chunks, tags };
 }
 
-export function inspectPng(input: Uint8Array, options: EngineOptions | Resources): { readonly tags: readonly MetadataTag[] } {
+export function inspectPng(input: Uint8Array, options: EngineOptions | Resources, composite = true): { readonly tags: readonly MetadataTag[] } {
   const resources = options instanceof Resources ? options : new Resources(options);
   // Command acquisition already admits input into shared resources.
   if (!(options instanceof Resources)) resources.admit("input", input.length);
-  return Object.freeze({ tags: Object.freeze(parse(input, resources).tags) });
+  return Object.freeze({ tags: Object.freeze(parse(input, resources, false, composite).tags) });
 }
 
 /** Selected scalar writes only. Unknown metadata and every other chunk stay exact. */

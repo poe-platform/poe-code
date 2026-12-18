@@ -160,7 +160,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         files0From = typeof value === "string" ? value : decodeFindName(shellValueBytes(value));
         return () => true;
       }
-      if (token === "-depth") {
+      if (token === "-depth" || token === "-d") {
         depthFirst = true;
         explicitDepth = true;
         return () => true;

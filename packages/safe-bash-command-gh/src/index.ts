@@ -5,6 +5,7 @@ import { createGhInput } from "./input.js";
 import { handleRemoteCommand } from "./remote.js";
 import {
   commandRuntimeIdentity,
+  shellValueByteLength,
   writeBytes,
   type CommandContext,
   type CommandDefinition,
@@ -230,18 +231,23 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
       context = { ...context, fs: input.fs };
 
       let outputBytes = 0;
+      const outputLimitError = new Error("gh output byte limit exceeded");
+      const encodeOutput = (text: string) => {
+        const remaining = limits.maxOutputBytes - outputBytes;
+        // UTF-8 needs at least one byte per UTF-16 code unit. Reject large
+        // messages before scanning them or allocating an encoded copy.
+        if (text.length > remaining) throw outputLimitError;
+        const bytes = shellValueByteLength(text);
+        if (bytes > remaining) throw outputLimitError;
+        outputBytes += bytes;
+        return encodeUtf8(text);
+      };
       const writeOut = async (text: string) => {
         input.assertWithinLimits();
-        const bytes = encodeUtf8(text);
-        outputBytes += bytes.length;
-        if (outputBytes > limits.maxOutputBytes) {
-          throw new Error("gh output byte limit exceeded");
-        }
-        await writeBytes(context.stdout, bytes, context.signal);
+        await writeBytes(context.stdout, encodeOutput(text), context.signal);
       };
       const writeErr = async (text: string) => {
-        const bytes = encodeUtf8(text);
-        await writeBytes(context.stderr, bytes, context.signal);
+        await writeBytes(context.stderr, encodeOutput(text), context.signal);
       };
 
       try {
@@ -464,7 +470,15 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
       } catch (error) {
         context.signal.throwIfAborted();
         const message = error instanceof Error ? error.message : "gh execution failed";
-        await writeErr(`gh: ${message}\n`);
+        let bytes: Uint8Array;
+        try {
+          bytes = encodeOutput(`gh: ${message}\n`);
+        } catch (outputError) {
+          if (outputError !== outputLimitError) throw outputError;
+          // Only this fixed terminal diagnostic may exceed the shared budget.
+          bytes = encodeUtf8(`gh: ${outputLimitError.message}\n`);
+        }
+        await writeBytes(context.stderr, bytes, context.signal);
         return { exitCode: 1 };
       }
     },

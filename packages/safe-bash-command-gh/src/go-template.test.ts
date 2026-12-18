@@ -52,7 +52,7 @@ test("formatting errors and output limits reach the command result", async () =>
   const fs = createMemoryFuseFileSystem();
   const before = structuredClone(backend.config);
   const requests: string[] = [];
-  const command = createGhCommand({ backend, limits: { maxOutputBytes: 32 }, http: async request => {
+  const command = createGhCommand({ backend, limits: { maxOutputBytes: 64 }, http: async request => {
     requests.push(request.method);
     return { status: 200, headers: {}, body: new TextEncoder().encode('{"title":"Fix","date":"2024-02-03T16:05:06Z"}') };
   } });
@@ -60,7 +60,7 @@ test("formatting errors and output limits reach the command result", async () =>
     for (const [template, output, error] of [
       ['{{printf "%s|%s" .title (timefmt "2006-01-02" .date)}}', 'Fix|2024-02-03\n', ''],
       ['{{unsupported .title}}', '', 'not defined'],
-      ['{{printf "%40s" .title}}', '', 'output byte limit'],
+      ['{{printf "%80s" .title}}', '', 'output byte limit'],
       ['{{printf "%1000000000s" .title}}', '', 'width or precision exceeds limit'],
     ]) {
       let stdout = '', stderr = '';

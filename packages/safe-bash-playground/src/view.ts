@@ -194,7 +194,7 @@ export class CommandCompletion {
 export function buildFileTree(entries: readonly FileEntry[], query = ""): FileNode[] {
   const nodes = new Map<string, FileNode>();
   const ensureDirectory = (path: string): void => {
-    if (path === "/home" || nodes.has(path)) return;
+    if (!path || path === "/" || nodes.has(path)) return;
     nodes.set(path, {
       path,
       name: path.slice(path.lastIndexOf("/") + 1),
@@ -205,7 +205,7 @@ export function buildFileTree(entries: readonly FileEntry[], query = ""): FileNo
     ensureDirectory(path.slice(0, path.lastIndexOf("/")));
   };
   for (const entry of entries) {
-    if (!entry.path.startsWith("/home/")) continue;
+    if (entry.path === "/") continue;
     ensureDirectory(entry.path.slice(0, entry.path.lastIndexOf("/")));
     nodes.set(entry.path, { ...entry, children: [] });
   }

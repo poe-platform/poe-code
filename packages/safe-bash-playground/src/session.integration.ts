@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSession } from "./session.js";
+import { buildFileTree } from "./view.js";
 import { sampleFiles } from "./samples.js";
 import { supportedCommands } from "./engine/index.js";
 import { browserWorkerFixture } from "../test/browser-worker.js";
@@ -58,6 +59,21 @@ describe("PlaygroundSession browser compatibility", () => {
       await expect(session.readFile(path)).rejects.toThrow();
     }
     expect(await session.entries()).toEqual(before);
+  });
+
+  it("exposes shell-created files inside and outside home for selection and download", async () => {
+    const session = await createSession();
+    expect(await session.run("printf root > /result.txt; printf home > /home/result.txt")).toEqual({
+      stdout: "", stderr: "", exitCode: 0
+    });
+    const tree = buildFileTree(await session.entries(), "result.txt");
+    expect(tree.map(node => node.path)).toEqual(["/home", "/result.txt"]);
+    const home = tree[0]!.children[0]!;
+    const root = tree[1]!;
+    expect(home.path).toBe("/home/result.txt");
+    expect(await session.readBytes(root.path)).toEqual(new TextEncoder().encode("root"));
+    expect(await session.readBytes(home.path)).toEqual(new TextEncoder().encode("home"));
+    expect(session.cwd).toBe("/home");
   });
 
   it("keeps listings and edits usable after an ANSI-C filename escape", async () => {

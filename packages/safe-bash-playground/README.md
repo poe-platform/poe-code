@@ -2,7 +2,7 @@
 
 Try a file-processing idea in your browser: upload a CSV or document, run a shell pipeline, and download the result. The playground puts an editable virtual workspace beside the script and output, making it easy to see what each command changed.
 
-Use the sample files to explore Safe Bash before integrating it into an application, or test a small workflow with your own data. You can inspect generated files in the same workspace instead of reconstructing the run from console output alone.
+Use the sample files to explore Safe Bash before integrating it into an application, or test a small workflow with your own data. You can inspect generated files in the same workspace instead of reconstructing the run from console output alone. The explorer shows the entire virtual filesystem from `/`, including shell-created files outside `/home`, for preview and download.
 
 ```mermaid
 flowchart LR

@@ -341,8 +341,10 @@ describe("buildFileTree", () => {
     { path: "/home/a.txt", name: "a.txt", kind: "file", size: 1 }
   ];
 
-  it("creates a recursive home-relative tree, directories before files", () => {
-    const tree = buildFileTree(entries);
+  it("creates a recursive root-relative tree, directories before files", () => {
+    const roots = buildFileTree(entries);
+    expect(roots.map((node) => node.path)).toEqual(["/home"]);
+    const tree = roots[0]!.children;
     expect(tree.map((node) => node.name)).toEqual(["empty", "src", "a.txt", "z.txt"]);
     expect(tree[1]?.children[0]?.children[0]?.path).toBe("/home/src/nested/app.ts");
     expect(tree[0]?.children).toEqual([]);
@@ -351,18 +353,22 @@ describe("buildFileTree", () => {
 
   it("retains ancestors for a case-insensitive path search", () => {
     const tree = buildFileTree(entries, "  APP.TS  ");
-    expect(tree.map((node) => node.path)).toEqual(["/home/src"]);
-    expect(tree[0]?.children[0]?.children[0]?.name).toBe("app.ts");
-    expect(buildFileTree(entries, "src/nested")[0]?.children[0]?.children).toHaveLength(1);
+    expect(tree.map((node) => node.path)).toEqual(["/home"]);
+    expect(tree[0]?.children[0]?.children[0]?.children[0]?.name).toBe("app.ts");
+    expect(buildFileTree(entries, "src/nested")[0]?.children[0]?.children[0]?.children).toHaveLength(1);
     expect(buildFileTree(entries, "missing")).toEqual([]);
   });
 
-  it("ignores entries outside home and builds missing parent directories", () => {
+  it("includes root files and builds missing parent directories outside home", () => {
     const tree = buildFileTree([
       { path: "/home/a/b.txt", name: "b.txt", kind: "file", size: 1 },
-      { path: "/homework/c.txt", name: "c.txt", kind: "file", size: 1 }
+      { path: "/homework/c.txt", name: "c.txt", kind: "file", size: 1 },
+      { path: "/result.txt", name: "result.txt", kind: "file", size: 6 },
+      { path: "/", name: "", kind: "directory", size: 0 }
     ]);
-    expect(tree.map((node) => node.path)).toEqual(["/home/a"]);
-    expect(tree[0]?.children[0]?.name).toBe("b.txt");
+    expect(tree.map((node) => node.path)).toEqual(["/home", "/homework", "/result.txt"]);
+    expect(tree[0]?.children[0]?.children[0]?.name).toBe("b.txt");
+    expect(tree[1]?.children[0]?.path).toBe("/homework/c.txt");
+    expect(tree[2]).toMatchObject({ path: "/result.txt", kind: "file", size: 6 });
   });
 });

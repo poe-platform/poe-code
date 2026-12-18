@@ -314,12 +314,12 @@ function renderTree(): void {
 async function refresh(): Promise<void> {
   entries = await session.entries();
   element("cwd").textContent = labelPath(session.cwd);
-  element("workspace-root").textContent = "/home";
+  element("workspace-root").textContent = "/";
   element("file-count").textContent = String(
     entries.filter((entry) => entry.kind === "file").length
   );
   element("folder-count").textContent = String(
-    entries.filter((entry) => entry.kind === "directory" && entry.path !== "/home").length
+    entries.filter((entry) => entry.kind === "directory").length
   );
   element("memory-usage").textContent = formatBytes(
     entries.reduce((total, entry) => total + entry.size, 0)
@@ -530,7 +530,7 @@ async function uploadFiles(files: File[]): Promise<void> {
     await refresh();
     for (const path of paths) {
       let parent = path.slice(0, path.lastIndexOf("/"));
-      while (parent.startsWith("/home/")) {
+      while (parent) {
         collapsed.delete(parent);
         parent = parent.slice(0, parent.lastIndexOf("/"));
       }

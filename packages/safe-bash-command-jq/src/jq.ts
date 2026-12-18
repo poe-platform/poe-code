@@ -14,7 +14,7 @@ import { encodeOutput } from "./output.js";
 const DEFAULT_INTERPRETER_RUN = Interpreter.prototype.run;
 const JQ_LONG_FLAGS: Readonly<Record<string, string>> = {
   "--raw-output": "r", "--raw-input": "R", "--join-output": "j", "--compact-output": "c",
-  "--sort-keys": "S", "--slurp": "s", "--null-input": "n", "--exit-status": "e",
+  "--from-file": "f", "--sort-keys": "S", "--slurp": "s", "--null-input": "n", "--exit-status": "e",
   "--ascii-output": "a", "--color-output": "C", "--monochrome-output": "M", "--version": "V", "--help": "h",
 };
 const OUT_BUF_SIZE = 64 * 1024;
@@ -60,6 +60,7 @@ function argumentsFor(context: CommandContext, budget: Budget): Options | Promis
   const positional: Json[] = [];
   let positionalMode: "--args" | "--jsonargs" | undefined;
   let ended = false;
+  let fromFile = false;
   let variableBytes = 0;
   for (let index = 0; index < args.length; index++) {
     const argument = args[index]!;
@@ -83,10 +84,6 @@ function argumentsFor(context: CommandContext, budget: Budget): Options | Promis
       if (!options.variables.has(name)) { options.variables.set(name, value); put((named ??= object()), name, value); }
       continue;
     }
-    if (!ended && (argument === "-f" || argument === "--from-file")) {
-      if (options.programFile !== undefined || options.source !== undefined) throw new JqError("provide exactly one filter program", 2);
-      options.programFile = operand(); continue;
-    }
     if (!ended && (argument === "--stream" || argument === "--stream-errors" || argument === "--seq")) {
       if (argument === "--seq") options.sequence = true;
       else { options.stream = true; options.streamErrors ||= argument === "--stream-errors"; }
@@ -105,7 +102,7 @@ function argumentsFor(context: CommandContext, budget: Budget): Options | Promis
     const positionalOperand = (positionalMode !== undefined || (options.source === undefined && options.programFile === undefined)) && flagStart !== "-" && !(flagStart >= "a" && flagStart <= "z") && !(flagStart >= "A" && flagStart <= "Z");
     if (!ended && argument.startsWith("-") && argument !== "-" && !positionalOperand) {
       const flags = Object.hasOwn(JQ_LONG_FLAGS, argument) ? JQ_LONG_FLAGS[argument]! : argument.startsWith("--") ? "" : argument.slice(1);
-      if (!flags || [...flags].some(flag => !"rRjcSsneaCMVh".includes(flag))) throw new JqError(`unsupported option ${argument}`, 2);
+      if (!flags || [...flags].some(flag => !"rRjcSsneaCMVhf".includes(flag))) throw new JqError(`unsupported option ${argument}`, 2);
       for (const flag of flags) {
         if (flag === "V") { options.version = true; return options; }
         else if (flag === "h") { options.help = true; return options; }
@@ -119,6 +116,7 @@ function argumentsFor(context: CommandContext, budget: Budget): Options | Promis
         else if (flag === "S") options.sortKeys = true;
         else if (flag === "s") options.slurp = true;
         else if (flag === "n") options.nullInput = true;
+        else if (flag === "f") fromFile = true;
         else options.exitStatus = true;
       }
       continue;
@@ -138,7 +136,11 @@ function argumentsFor(context: CommandContext, budget: Budget): Options | Promis
   }
   options.format.color &&= !options.monochrome;
   if (positional.length) budget.value(positional);
-  options.source ??= options.programFile === undefined ? "." : undefined;
+  if (fromFile) {
+    if (options.source === undefined) throw new JqError("-f requires a program file", 2);
+    options.programFile = options.source;
+    options.source = undefined;
+  } else options.source ??= ".";
   options.variables.set("ARGS", copyObject({ positional, named: named ?? object() }));
   return options;
 }
@@ -155,6 +157,7 @@ async function argumentsForAsync(context: CommandContext, budget: Budget): Promi
   const positional: Json[] = [];
   let positionalMode: "--args" | "--jsonargs" | undefined;
   let ended = false;
+  let fromFile = false;
   let variableBytes = 0;
   for (let index = 0; index < args.length; index++) {
     const argument = args[index]!;
@@ -189,10 +192,6 @@ async function argumentsForAsync(context: CommandContext, budget: Budget): Promi
       if (!options.variables.has(name)) { options.variables.set(name, value); put(named, name, value); }
       continue;
     }
-    if (!ended && (argument === "-f" || argument === "--from-file")) {
-      if (options.programFile !== undefined || options.source !== undefined) throw new JqError("provide exactly one filter program", 2);
-      options.programFile = operand(); continue;
-    }
     if (!ended && (argument === "--stream" || argument === "--stream-errors" || argument === "--seq")) {
       if (argument === "--seq") options.sequence = true;
       else { options.stream = true; options.streamErrors ||= argument === "--stream-errors"; }
@@ -213,7 +212,7 @@ async function argumentsForAsync(context: CommandContext, budget: Budget): Promi
     const positionalOperand = (positionalMode !== undefined || (options.source === undefined && options.programFile === undefined)) && flagStart !== "-" && !(flagStart >= "a" && flagStart <= "z") && !(flagStart >= "A" && flagStart <= "Z");
     if (!ended && argument.startsWith("-") && argument !== "-" && !positionalOperand) {
       const flags = Object.hasOwn(long, argument) ? long[argument]! : argument.startsWith("--") ? "" : argument.slice(1);
-      if (!flags || [...flags].some(flag => !"rRjcSsneaCMVh".includes(flag))) throw new JqError(`unsupported option ${argument}`, 2);
+      if (!flags || [...flags].some(flag => !"rRjcSsneaCMVhf".includes(flag))) throw new JqError(`unsupported option ${argument}`, 2);
       for (const flag of flags) {
         if (flag === "V") { options.version = true; return options; }
         else if (flag === "h") { options.help = true; return options; }
@@ -227,6 +226,7 @@ async function argumentsForAsync(context: CommandContext, budget: Budget): Promi
         else if (flag === "S") options.sortKeys = true;
         else if (flag === "s") options.slurp = true;
         else if (flag === "n") options.nullInput = true;
+        else if (flag === "f") fromFile = true;
         else options.exitStatus = true;
       }
       continue;
@@ -247,7 +247,11 @@ async function argumentsForAsync(context: CommandContext, budget: Budget): Promi
   options.format.color &&= !options.monochrome;
   if (positional.length) budget.value(positional);
   options.variables.set("ARGS", copyObject({ positional, named }));
-  options.source ??= options.programFile === undefined ? "." : undefined;
+  if (fromFile) {
+    if (options.source === undefined) throw new JqError("-f requires a program file", 2);
+    options.programFile = options.source;
+    options.source = undefined;
+  } else options.source ??= ".";
   return options;
 }
 async function readProgram(context: CommandContext, path: string, limits: JqLimits): Promise<string> {

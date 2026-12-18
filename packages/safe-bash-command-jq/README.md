@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 `env` and `$ENV` read the invocation environment, not the host process. Local time formatting uses virtual `TZ`, defaulting to UTC. `input` and `inputs` consume the same virtual input stream. Use `jq -cn 'builtins'` to discover supported functions.
 
+Load a filter from a virtual file with `jq -ncf /program.jq` or `jq --from-file -n /program.jq`. The first program operand supplies the filename; flags may appear before it. Use `--` before a filename that starts with `-`.
+
 Enable virtual-file modules with `-L /modules`. Import and include directives accept constant object metadata, including `search:"lib"` or `search:["lib","vendor"]`. These directories are searched before `-L`, relative to the importing file or the command working directory for inline filters. Module files are read only from the supplied filesystem.
 
 Use `--unbuffered` to write and await each output result before processing the next input. Buffered raw output uses bounded 64 KiB staging.

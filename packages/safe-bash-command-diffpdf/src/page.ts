@@ -1,7 +1,8 @@
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { extractPageFromDisplayList, type PdfIndexStorage, type PdfMemoryBudget, type PdfPlacedGlyph, type PdfRetainedPage } from "@poe-code/pdf-ast";
+import type { PdfIndexStorage, PdfMemoryBudget, PdfPlacedGlyph, PdfRetainedPage } from "@poe-code/pdf-ast";
 
 export async function extractLines(page: PdfRetainedPage, storage: PdfIndexStorage, signal: AbortSignal, memory?: PdfMemoryBudget) {
+  const { extractPageFromDisplayList } = await import("@poe-code/pdf-ast");
   const paths = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal, ...(memory ? { memoryBudget: memory } : {}) });
   try {
     const glyphs: PdfPlacedGlyph[] = [];

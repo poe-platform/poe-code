@@ -47,7 +47,10 @@ export class FileInformation {
     const fields = ["d", "u", "m", "b", "t", "e"].filter(flag => flag === "e" ? eol : flags.has(flag));
     const separator = fields.length ? "  " : "";
     const terminator = flags.has("0") ? "\0" : "\n";
-    if (flags.has("p")) filename = filename.slice(Math.max(filename.lastIndexOf("/"), filename.lastIndexOf("\\")) + 1);
+    if (flags.has("p")) {
+      const slash = filename.lastIndexOf("/");
+      filename = filename.slice((slash < 0 ? filename.lastIndexOf("\\") : slash) + 1);
+    }
     let text = "";
     if (flags.has("h") && !this.headerDone) {
       const labels: Record<string, string> = { d: "     DOS", u: "    UNIX", m: "     MAC", b: "  BOM     ", t: "  TXTBIN", e: " LASTLN" };

@@ -518,11 +518,11 @@ export async function matchesPattern(pattern: string, value: string, work: Strin
   finally { reservation?.release(); }
 }
 
-export async function compilePatternBoundaries(pattern: string, work: StringWork, ignoreCase = false, extglob = false): Promise<(value: string, shortest?: boolean, suffix?: boolean) => Promise<Float64Array>> {
+export async function compilePatternBoundaries(pattern: string, work: StringWork, ignoreCase = false, extglob = false): Promise<(value: string, shortest?: boolean, suffix?: boolean, acceptEnd?: (offset: number) => boolean) => Promise<Float64Array>> {
   work.signal.throwIfAborted();
   const { patternTokens } = await tokens(pattern, work, ignoreCase, extglob);
   if (hasExtglobTokens(patternTokens)) {
-    return async (value, shortest = false, suffix = false) => {
+    return async (value, shortest = false, suffix = false, acceptEnd) => {
       const resultSize = value.length + 1;
       const initialized = stringCheckpoint(work, resultSize);
       if (initialized) await initialized;
@@ -546,12 +546,12 @@ export async function compilePatternBoundaries(pattern: string, work: StringWork
           const reach = await evaluator.allEnds(patternTokens, startCp);
           const startOffset = utf16Offsets[startCp]!;
           if (suffix) {
-            ends[startOffset] = reach[N] === 1 ? value.length : -1;
+            ends[startOffset] = reach[N] === 1 && (!acceptEnd || acceptEnd(value.length)) ? value.length : -1;
           } else if (shortest) {
             for (let endCp = startCp; endCp <= N; endCp++) {
               const pending = stringCheckpoint(work);
               if (pending) await pending;
-              if (reach[endCp] === 1) {
+              if (reach[endCp] === 1 && (!acceptEnd || acceptEnd(utf16Offsets[endCp]!))) {
                 ends[startOffset] = utf16Offsets[endCp]!;
                 break;
               }
@@ -560,7 +560,7 @@ export async function compilePatternBoundaries(pattern: string, work: StringWork
             for (let endCp = N; endCp >= startCp; endCp--) {
               const pending = stringCheckpoint(work);
               if (pending) await pending;
-              if (reach[endCp] === 1) {
+              if (reach[endCp] === 1 && (!acceptEnd || acceptEnd(utf16Offsets[endCp]!))) {
                 ends[startOffset] = utf16Offsets[endCp]!;
                 break;
               }
@@ -579,7 +579,7 @@ export async function compilePatternBoundaries(pattern: string, work: StringWork
       }
     };
   }
-  return async (value, shortest = false, suffix = false) => {
+  return async (value, shortest = false, suffix = false, acceptEnd) => {
     let rowReservation: ValueReservation | undefined;
     let resultReservation: ValueReservation | undefined;
     try {
@@ -597,7 +597,7 @@ export async function compilePatternBoundaries(pattern: string, work: StringWork
         if (advanced) await advanced;
         const point = position < value.length ? value.codePointAt(position)! : undefined;
         let diagonal = row[patternTokens.length]!;
-        row[patternTokens.length] = !suffix || position === value.length ? position : -1;
+        row[patternTokens.length] = (!suffix || position === value.length) && (!acceptEnd || acceptEnd(position)) ? position : -1;
         for (let index = patternTokens.length - 1; index >= 0; index--) {
           const pending = stringCheckpoint(work);
           if (pending) await pending;

@@ -453,3 +453,13 @@ test("recursive scans resume at mount boundaries and leave unsorted traversal al
   assert.equal(scan.mock.callCount(), before);
   trackedFs.checkCleanup();
 });
+
+test("classify abbreviations inspect executable modes only while classification is selected", async () => {
+  for (const args of [["--classi"], ["--classi", "-p"], ["--classi", "--indicator-style=none"]]) {
+    const host = tracked(await fixture());
+    const result = await run(host.fs, [...args, "/home/user"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(host.names.includes("b"), args.length === 1, args.join(" "));
+    host.checkCleanup();
+  }
+});

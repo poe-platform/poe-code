@@ -84,7 +84,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     const args: string[] = [];
     for (let index = 0; index < context.args.length; index++) {
       const argument = context.args[index]!;
-      if (!ended && (argument === "--ignore" || argument === "--hide")) {
+      if (!ended && (argument === "--ignore" || argument === "--hide" || argument === "--indicator-style")) {
         const pattern = context.args[++index];
         if (pattern === undefined) throw new UsageError(`option '${argument}' requires an argument`);
         args.push(`${argument}=${pattern}`);
@@ -151,19 +151,6 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         else if (selection === "version") args.push("-v");
         continue;
       }
-      if (!ended && (argument === "--indicator-style" || argument.startsWith("--indicator-style="))) {
-        const selection = argument === "--indicator-style" ? context.args[++index] : argument.slice(18);
-        if (selection === undefined) throw new UsageError("option '--indicator-style' requires an argument");
-        const styles = ["none", "slash", "file-type", "classify"] as const;
-        const matches = styles.filter(style => style.startsWith(selection));
-        if (matches.length !== 1) {
-          throw new PublicDiagnostic(`${matches.length ? "ambiguous" : "invalid"} argument '${selection}' for '--indicator-style'\nValid arguments are:\n${styles.map(style => `  - '${style}'`).join("\n")}\nTry 'ls --help' for more information.`);
-        }
-        indicator = matches[0]!;
-        continue;
-      }
-      if (!ended && argument === "--classify") indicator = "classify";
-      if (!ended && argument === "--file-type") { indicator = "file-type"; continue; }
       if (!ended && argument === "--ignore-backups") { args.push("-B"); continue; }
       if (argument === "--") ended = true;
       if (!ended && argument.startsWith("-") && !argument.startsWith("--") && argument !== "-") {
@@ -193,12 +180,21 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           else if (flag === "f") { sort = "none"; hidden = "all"; }
           else if (flag === "X") sort = "extension";
           else if (flag === "v") sort = "version";
-          else if (flag === "F") indicator = "classify";
-          else if (flag === "p") indicator = "slash";
         }
       } else args.push(argument);
     }
-    const parsed = options(args, "aAl1dFprRLHhtSQcuiUfXvBbN", { inode: "i", "quote-name": "Q", escape: "b", literal: "N", "quoting-style": "quoting-style:", all: "a", "almost-all": "A", directory: "d", classify: "F", reverse: "r", recursive: "R", dereference: "L", "dereference-command-line": "H", "dereference-command-line-symlink-to-dir": false, ignore: "ignore:", hide: "hide:", "human-readable": "h", "ignore-backups": "B" }, false, undefined, undefined, (key, selection) => {
+    const parsed = options(args, "aAl1dFprRLHhtSQcuiUfXvBbN", { inode: "i", "quote-name": "Q", escape: "b", literal: "N", "quoting-style": "quoting-style:", all: "a", "almost-all": "A", directory: "d", classify: "F", "file-type": false, "indicator-style": "indicator-style:", reverse: "r", recursive: "R", dereference: "L", "dereference-command-line": "H", "dereference-command-line-symlink-to-dir": false, ignore: "ignore:", hide: "hide:", "human-readable": "h", "ignore-backups": "B" }, false, undefined, undefined, (key, selection) => {
+      if (key === "F") indicator = "classify";
+      else if (key === "p") indicator = "slash";
+      else if (key === "file-type") indicator = "file-type";
+      else if (key === "indicator-style") {
+        const styles = ["none", "slash", "file-type", "classify"] as const;
+        const matches = styles.filter(style => style.startsWith(selection!));
+        if (matches.length !== 1) {
+          throw new PublicDiagnostic(`${matches.length ? "ambiguous" : "invalid"} argument '${selection}' for '--indicator-style'\nValid arguments are:\n${styles.map(style => `  - '${style}'`).join("\n")}\nTry 'ls --help' for more information.`);
+        }
+        indicator = matches[0]!;
+      }
       if (key === "L") dereference = "all";
       else if (key === "H") dereference = "operands";
       else if (key === "dereference-command-line-symlink-to-dir") dereference = "operand-directories";
@@ -315,7 +311,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           if (leftValue > rightValue) return -1;
           if (leftValue < rightValue) return 1;
         } else if (sort === "extension") {
-          const extOf = (s: string) => { const dot = s.lastIndexOf("."); return dot > 0 ? s.slice(dot + 1) : ""; };
+          const extOf = (s: string) => { const dot = s.lastIndexOf("."); return dot >= 0 ? s.slice(dot) : ""; };
           const le = extOf(left.display), re = extOf(right.display);
           if (le !== re) return le < re ? -1 : 1;
         } else if (sort === "version") {

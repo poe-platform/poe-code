@@ -217,7 +217,7 @@ for (const { name, args, input, write, output } of [
           return Promise.resolve();
         } },
       });
-      const result = execution.then(value => value, error => error);
+      const result = Promise.resolve(execution).then(value => value, error => error);
       await writing;
       assert.equal(await Promise.race([result, setImmediate("still waiting for the sink")]), reason);
       assert.equal(Buffer.concat(f.stdout).toString(), output);

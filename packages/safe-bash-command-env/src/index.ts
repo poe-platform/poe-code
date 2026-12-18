@@ -1,6 +1,7 @@
 import { statFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
-import { getEnvironmentValue, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueFromBytes } from "safe-bash-contracts/value";
+import { getEnvironmentValue, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueFromBytes, type ShellValue } from "safe-bash-contracts/value";
 import type { CommandDefinition, CommandHandler } from "safe-bash-contracts";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { FsError, getCommandArguments } from "safe-bash-contracts";
 import { quoteShellOperand, writeDiagnostic } from "safe-bash-contracts/escaping";
 import { builtInDirectContextExecutors, diagnostic, encoder, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
@@ -15,9 +16,57 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
  const definition: CommandDefinition = { name: "env", async execute(context) {
   let releaseEnvironment: (() => void) | undefined;
   let admitting = false;
+  let budgetFailure: { reason: unknown } | undefined;
+  let work = 0;
+  const checkBudget = () => {
+    if (budgetFailure) throw budgetFailure.reason;
+    context.signal.throwIfAborted();
+    try { context.checkBudget?.(); }
+    catch (reason) { budgetFailure = { reason }; throw reason; }
+  };
+  const checkpoint = async (amount = 1) => {
+    checkBudget();
+    work += amount;
+    if (work >= 256) {
+      work = 0;
+      await yieldTurn();
+      checkBudget();
+    }
+  };
+  const byteLength = async (value: ShellValue): Promise<number> => {
+    if (typeof value !== "string") { checkBudget(); return shellValueByteLength(value); }
+    let bytes = 0;
+    for (let offset = 0; offset < value.length;) {
+      await checkpoint(Math.min(4096, value.length - offset));
+      let end = Math.min(offset + 4096, value.length);
+      const last = value.charCodeAt(end - 1);
+      if (end < value.length && last >= 0xd800 && last <= 0xdbff) end--;
+      bytes += shellValueByteLength(value.slice(offset, end));
+      offset = end;
+    }
+    return bytes;
+  };
+  const find = async (text: string, character: string): Promise<number> => {
+    for (let offset = 0; offset < text.length; offset += 4096) {
+      await checkpoint(Math.min(4096, text.length - offset));
+      const index = text.slice(offset, offset + 4096).indexOf(character);
+      if (index >= 0) return offset + index;
+    }
+    return -1;
+  };
+  const trace = async (message: string) => {
+    for (let offset = 0; offset < message.length;) {
+      await checkpoint(Math.min(4096, message.length - offset));
+      let end = Math.min(offset + 4096, message.length);
+      const last = message.charCodeAt(end - 1);
+      if (end < message.length && last >= 0xd800 && last <= 0xdbff) end--;
+      await writeDiagnostic(context.stderr, message.slice(offset, end), context.signal);
+      offset = end;
+    }
+  };
   try {
-  context.signal.throwIfAborted();
-  if (max !== Infinity) { let bytes = 0; for (const value of getCommandArguments(context).values) { bytes += shellValueByteLength(value); if (bytes > max) throw new FsError("EFBIG", { message: "argument byte limit exceeded" }); } }
+  checkBudget();
+  if (max !== Infinity) { let bytes = 0; for (const value of getCommandArguments(context).values) { await checkpoint(); bytes += await byteLength(value); if (bytes > max) throw new FsError("EFBIG", { message: "argument byte limit exceeded" }); } }
       const argumentValues = getCommandArguments(context);
       let parsed: Awaited<ReturnType<typeof parseEnvOptions>>;
       let debug = false;
@@ -29,8 +78,9 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
       let processSignals = context.processSignals;
       try {
         parsed = await parseEnvOptions(argumentValues.args, context.env, context.signal, argumentValues, options.envSplitLimits,
-          message => writeDiagnostic(context.stderr, message, context.signal));
+          trace, checkBudget);
         for (const information of ["help", "version"]) if (parsed.flags.has(information)) {
+          checkBudget();
           await output(context, gnuInformationSync("env", [`--${information}`])!);
           return { exitCode: 0 };
         }
@@ -39,42 +89,51 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
         if (context.memoryBudget) {
           let bytes = 128; // Environment object and ordered-name array headers.
           if (!parsed.flags.has("i")) for (const name in context.env) {
+            await checkpoint();
             if (Object.hasOwn(context.env, name)) bytes += 192; // Binding, byte accessor, and name slot.
           }
-          for (let index = 0; parsed.operands[index]?.includes("="); index++) {
+          for (let index = 0; index < parsed.operands.length && await find(parsed.operands[index]!, "=") >= 0; index++) {
+            await checkpoint();
             const assignment = parsed.operands[index]!;
             bytes += 192 + assignment.length * 2; // Binding and sliced name/value text.
             const operand = parsed.operandValues!.values[index]!;
             // Full argument scratch plus owned value bytes and decoded text.
             if (typeof operand !== "string") bytes += 128 + shellValueByteLength(operand) * 4;
           }
+          checkBudget();
           admitting = true;
           releaseEnvironment = context.memoryBudget.reserve(bytes);
           admitting = false;
-          context.signal.throwIfAborted();
+          checkBudget();
         }
         debug = parsed.flags.has("v");
-        if (debug && parsed.flags.has("i")) await writeDiagnostic(context.stderr, "cleaning environ\n", context.signal);
+        if (debug && parsed.flags.has("i")) await trace("cleaning environ\n");
         env = Object.create(null) as Record<string, string>;
         if (!parsed.flags.has("i")) {
           for (const name in context.env) {
+            await checkpoint();
             if (Object.hasOwn(context.env, name)) setEnvironmentValue(env, name, getEnvironmentValue(context.env, name)!);
           }
           for (const name of parsed.values.get("u") ?? []) {
-            if (!name || name.includes("=") || name.includes("\0")) throw new UsageError(`cannot unset '${name}': Invalid argument`);
-            if (debug) await writeDiagnostic(context.stderr, `unset:    ${name}\n`, context.signal);
+            await checkpoint();
+            if (!name || await find(name, "=") >= 0 || await find(name, "\0") >= 0) throw new UsageError(`cannot unset '${name}': Invalid argument`);
+            if (debug) await trace(`unset:    ${name}\n`);
             delete env[name];
           }
         }
-        names = Object.keys(env);
-        while (parsed.operands[offset]?.includes("=")) {
-          const assignment = parsed.operands[offset++]!;
-          const equals = assignment.indexOf("=");
+        names = [];
+        for (const name in env) { await checkpoint(); names.push(name); }
+        while (offset < parsed.operands.length) {
+          await checkpoint();
+          const assignment = parsed.operands[offset]!;
+          const equals = await find(assignment, "=");
+          if (equals < 0) break;
+          offset++;
           const name = assignment.slice(0, equals);
-          if (name.includes("\0")) throw new UsageError("invalid environment variable name");
+          if (await find(name, "\0") >= 0) throw new UsageError("invalid environment variable name");
           const content = assignment.slice(equals + 1);
-          if (content.includes("\0")) throw new UsageError("environment values cannot contain NUL");
-          if (debug) await writeDiagnostic(context.stderr, `setenv:   ${assignment}\n`, context.signal);
+          if (await find(content, "\0") >= 0) throw new UsageError("environment values cannot contain NUL");
+          if (debug) await trace(`setenv:   ${assignment}\n`);
           if (!Object.hasOwn(env, name)) names.push(name);
           const operand = parsed.operandValues!.values[offset - 1]!;
           if (typeof operand === "string") setEnvironmentValue(env, name, content);
@@ -87,41 +146,53 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
         if (offset < parsed.operands.length && (parsed.signalOptions !== undefined || parsed.flags.has("list-signal-handling"))) {
           const handling = new EnvProcessSignals(parsed.signalOptions, processSignals);
           processSignals = handling;
-          if (debug) await writeDiagnostic(context.stderr, handling.debug, context.signal);
-          if (parsed.flags.has("list-signal-handling")) await writeDiagnostic(context.stderr, handling.report(), context.signal);
+          if (debug) await trace(handling.debug);
+          if (parsed.flags.has("list-signal-handling")) await trace(handling.report());
         }
         const directory = value(parsed, "C");
         argv0 = value(parsed, "a");
         if (offset === parsed.operands.length && (directory !== undefined || argv0 !== undefined)) {
-          await writeDiagnostic(context.stderr, `${context.command}: must specify command with ${directory !== undefined ? "--chdir (-C)" : "--argv0 (-a)"}\n`, context.signal);
+          await trace(`${context.command}: must specify command with ${directory !== undefined ? "--chdir (-C)" : "--argv0 (-a)"}\n`);
           return { exitCode: 125 };
         }
         if (directory !== undefined) {
-          if (debug) await writeDiagnostic(context.stderr, `chdir:    ${quoteShellOperand(directory)}\n`, context.signal);
+          if (debug) await trace(`chdir:    ${quoteShellOperand(directory)}\n`);
+          await checkpoint();
           cwd = pathOf(context, directory);
           if ((await statFusePath(context.fs, cwd, { signal: context.signal })).type !== "directory") throw new FsError("ENOTDIR", { path: cwd });
+          checkBudget();
           cwd = await realpathFusePath(context.fs, cwd, { signal: context.signal });
         }
-        if (argv0?.includes("\0")) throw new UsageError("argv0 cannot contain NUL");
+        if (argv0 !== undefined && await find(argv0, "\0") >= 0) throw new UsageError("argv0 cannot contain NUL");
       } catch (error) {
+        if (budgetFailure) throw budgetFailure.reason;
         if (admitting) throw error;
         context.signal.throwIfAborted();
         if (error instanceof EnvSignalError || error instanceof EnvSplitError || error instanceof UsageError || error instanceof FsError) {
-          await writeDiagnostic(context.stderr, `${context.command}: ${(error as Error).message}\n`, context.signal);
+          await trace(`${context.command}: ${(error as Error).message}\n`);
           return { exitCode: 125 };
         }
         throw error;
       }
       if (offset < parsed.operands.length) {
         if (debug) {
-          if (argv0 !== undefined) await writeDiagnostic(context.stderr, `argv0:     ${quoteShellOperand(argv0)}\n`, context.signal);
-          await writeDiagnostic(context.stderr, `executing: ${parsed.operands[offset]}\n`, context.signal);
+          if (argv0 !== undefined) await trace(`argv0:     ${quoteShellOperand(argv0)}\n`);
+          await trace(`executing: ${parsed.operands[offset]}\n`);
           for (let index = offset; index < parsed.operands.length; index++) {
-            await writeDiagnostic(context.stderr, `   arg[${index - offset}]= ${quoteEnvArgument(index === offset && argv0 !== undefined ? argv0 : parsed.operandValues!.bytes(index)!)}\n`, context.signal);
+            await checkpoint();
+            const argument = index === offset && argv0 !== undefined ? encoder.encode(argv0) : parsed.operandValues!.bytes(index)!;
+            let quoted = "'";
+            for (let offset = 0; offset < argument.length; offset += 4096) {
+              await checkpoint(Math.min(4096, argument.length - offset));
+              quoted += quoteEnvArgument(argument.subarray(offset, offset + 4096)).slice(1, -1);
+            }
+            await trace(`   arg[${index - offset}]= ${quoted}'\n`);
           }
         }
+        await checkpoint();
         const childArguments = parsed.operandValues!.slice(offset + 1);
         try {
+          checkBudget();
           if (context.invoke) return await context.invoke(parsed.operands[offset]!, childArguments.args, {
             argumentValues: childArguments, externalInvocation: true,
             ...(processSignals === undefined ? {} : { processSignals }),
@@ -129,34 +200,39 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
             env, replaceEnv: true, cwd, stdin: context.stdin, stdout: context.stdout, stderr: context.stderr,
             ...(context.stdinIsDefault === undefined ? {} : { stdinIsDefault: context.stdinIsDefault }),
           });
-          return await execute({ ...context, argv0, processSignals, command: parsed.operands[offset]!, args: childArguments.args, argumentValues: childArguments, env, cwd });
+          return await execute({ ...context, checkBudget, argv0, processSignals, command: parsed.operands[offset]!, args: childArguments.args, argumentValues: childArguments, env, cwd });
         } catch (error) {
+          if (budgetFailure) throw budgetFailure.reason;
           context.signal.throwIfAborted();
           if (!(error instanceof FsError) || error.code === "EPIPE") throw error;
-          await writeDiagnostic(context.stderr, `${context.command}: ${error.message}\n`, context.signal);
+          await trace(`${context.command}: ${error.message}\n`);
           return { exitCode: error.code === "ENOENT" ? 127 : 126 };
         }
       }
       for (const name of names) {
-        context.signal.throwIfAborted();
-        context.checkBudget?.();
+        await checkpoint();
         const content = getEnvironmentValue(env, name)!;
-        const nameBytes = shellValueByteLength(name);
-        const valueBytes = shellValueByteLength(content);
+        const nameBytes = await byteLength(name);
+        const valueBytes = await byteLength(content);
         const length = nameBytes + valueBytes + 2;
         const release = context.memoryBudget?.reserve(length + valueBytes);
         try {
-          context.signal.throwIfAborted();
+          checkBudget();
           const bytes = new Uint8Array(length);
           encoder.encodeInto(name, bytes);
           bytes[nameBytes] = 61;
-          bytes.set(shellValueBytes(content), nameBytes + 1);
+          if (typeof content === "string") encoder.encodeInto(content, bytes.subarray(nameBytes + 1));
+          else bytes.set(shellValueBytes(content), nameBytes + 1);
           bytes[length - 1] = parsed.flags.has("0") ? 0 : 10;
-          await output(context, bytes);
+          for (let offset = 0; offset < bytes.length; offset += 4096) {
+            await checkpoint(Math.min(4096, bytes.length - offset));
+            await output(context, bytes.subarray(offset, offset + 4096));
+          }
         } finally { release?.(); }
       }
       return { exitCode: 0 };
   } catch (error) {
+    if (budgetFailure) throw budgetFailure.reason;
     if (admitting) throw error;
     context.signal.throwIfAborted();
     if (error instanceof FsError && error.code === "EPIPE") return { exitCode: 141 };

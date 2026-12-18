@@ -1,3 +1,4 @@
+import type { Runtime } from "../runtime.js";
 import { stripWhitespace } from "../python-text.js";
 import { decimalZeroes } from "../unicode-profile.js";
 
@@ -14,7 +15,8 @@ export class Decimal {
     readonly coefficient: bigint,
     readonly exponent: number,
     readonly special?: Special,
-    readonly payload = ""
+    readonly payload = "",
+    private readonly coefficientDigits = 1
   ) {}
 
   static parse(text: string): Decimal {
@@ -38,7 +40,9 @@ export class Decimal {
     const digits = (match[2] ?? "") + fraction;
     const exponent = BigInt(match[5] ?? "0") - BigInt(fraction.length);
     if (!Number.isSafeInteger(Number(exponent))) throw new DecimalTrap("InvalidOperation");
-    return new Decimal(match[1] === "-", BigInt(digits), Number(exponent));
+    let start = 0;
+    while (start < digits.length - 1 && digits[start] === "0") start++;
+    return new Decimal(match[1] === "-", BigInt(digits), Number(exponent), undefined, "", digits.length - start);
   }
 
   private static finite(negative: boolean, coefficient: bigint, exponent: number, precision = 28): Decimal {
@@ -51,11 +55,11 @@ export class Decimal {
       if (rest * 2n > divisor || rest * 2n === divisor && coefficient % 2n !== 0n) coefficient++;
       exponent += cut;
       digits = coefficient.toString().length;
-      if (digits > precision) { coefficient /= 10n; exponent++; }
+      if (digits > precision) { coefficient /= 10n; exponent++; digits--; }
     }
-    if (exponent + coefficient.toString().length - 1 > 999999) throw new DecimalTrap("Overflow");
+    if (exponent + digits - 1 > 999999) throw new DecimalTrap("Overflow");
     if (!Number.isSafeInteger(exponent)) throw new DecimalTrap("InvalidOperation");
-    return new Decimal(negative, coefficient, exponent);
+    return new Decimal(negative, coefficient, exponent, undefined, "", digits);
   }
 
   private nan(other: Decimal): Decimal | undefined {
@@ -64,15 +68,27 @@ export class Decimal {
     return value && new Decimal(value.negative, 0n, 0, "NaN", value.payload.slice(-28).replace(/^0+/, ""));
   }
 
-  add(other: Decimal): Decimal {
+  add(other: Decimal, budget?: Pick<Runtime, "step" | "retain">): Decimal {
+    budget?.step();
     const nan = this.nan(other); if (nan) return nan;
     if (this.special === "Infinity" || other.special === "Infinity") {
       if (this.special === other.special && this.negative !== other.negative) throw new DecimalTrap("InvalidOperation");
       return this.special ? this : other;
     }
     const exponent = Math.min(this.exponent, other.exponent);
-    const a = this.coefficient * 10n ** BigInt(this.exponent - exponent) * (this.negative ? -1n : 1n);
-    const b = other.coefficient * 10n ** BigInt(other.exponent - exponent) * (other.negative ? -1n : 1n);
+    const aShift = this.coefficient === 0n ? 0 : this.exponent - exponent;
+    const bShift = other.coefficient === 0n ? 0 : other.exponent - exponent;
+    const aDigits = this.coefficientDigits + aShift;
+    const bDigits = other.coefficientDigits + bShift;
+    const sumDigits = Math.max(aDigits, bDigits) + 1;
+    // Bound both powers, signed products, sum, and precision-rounding scratch
+    // before any expansion. Four bytes per digit covers BigInts and UTF-16
+    // conversions, including the divisor/remainder and rounded coefficient.
+    const work = aDigits + bDigits + 3 * sumDigits;
+    budget?.step(work);
+    budget?.retain(128 + work * 4);
+    const a = this.coefficient * 10n ** BigInt(aShift) * (this.negative ? -1n : 1n);
+    const b = other.coefficient * 10n ** BigInt(bShift) * (other.negative ? -1n : 1n);
     const sum = a + b;
     return Decimal.finite(sum < 0n || sum === 0n && this.negative && other.negative, sum < 0n ? -sum : sum, exponent);
   }
@@ -116,8 +132,9 @@ export class Decimal {
     if (numerator % other.coefficient === 0n) {
       coefficient = result.coefficient;
       let exponent = result.exponent;
-      while (exponent < preferred && coefficient % 10n === 0n) { coefficient /= 10n; exponent++; }
-      result = new Decimal(negative, coefficient, exponent);
+      let digits = result.coefficientDigits;
+      while (exponent < preferred && coefficient % 10n === 0n) { coefficient /= 10n; exponent++; digits--; }
+      result = new Decimal(negative, coefficient, exponent, undefined, "", digits);
     }
     return result;
   }
@@ -142,9 +159,10 @@ export class Decimal {
     const rounded = Decimal.finite(this.negative, this.coefficient, this.exponent);
     let coefficient = rounded.coefficient;
     let exponent = rounded.exponent;
+    let digits = rounded.coefficientDigits;
     if (coefficient === 0n) return new Decimal(this.negative, 0n, 0);
-    while (coefficient % 10n === 0n) { coefficient /= 10n; exponent++; }
-    return new Decimal(this.negative, coefficient, exponent);
+    while (coefficient % 10n === 0n) { coefficient /= 10n; exponent++; digits--; }
+    return new Decimal(this.negative, coefficient, exponent, undefined, "", digits);
   }
 
   toString(): string {

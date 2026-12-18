@@ -183,13 +183,13 @@ async function calculate(op: Operation, type: ColumnType, values: () => AsyncIte
         for (const [index, [low, high]] of ranks.entries()) {
           runtime.step();
           const first = boundaries.get(low)!, last = boundaries.get(high)!;
-          const value = low === high ? first : first.add(last).divide(Decimal.parse("2"));
+          const value = low === high ? first : first.add(last, runtime).divide(Decimal.parse("2"));
           if (index === 49) median = value;
         }
         decimal = median!;
       } else {
         decimal = Decimal.parse("0");
-        for await (const value of data()) { runtime.step(); decimal = decimal.add(Decimal.parse((value as { value: string }).value)); }
+        for await (const value of data()) { runtime.step(); decimal = decimal.add(Decimal.parse((value as { value: string }).value), runtime); }
         if (op !== "sum") {
           if (!nonnulls) return null;
           decimal = decimal.divide(Decimal.parse(String(nonnulls)));
@@ -197,7 +197,7 @@ async function calculate(op: Operation, type: ColumnType, values: () => AsyncIte
         if (op === "stdev") {
           const negativeMean = decimal.multiply(Decimal.parse("-1"));
           let squares = Decimal.parse("0");
-          for await (const value of data()) { runtime.step(); squares = squares.add(Decimal.parse((value as { value: string }).value).add(negativeMean).square()); }
+          for await (const value of data()) { runtime.step(); squares = squares.add(Decimal.parse((value as { value: string }).value).add(negativeMean, runtime).square(), runtime); }
           decimal = sqrt(squares.divide(Decimal.parse(String(nonnulls - 1))), runtime);
         }
       }

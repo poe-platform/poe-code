@@ -266,7 +266,9 @@ function renderVerticalNcalMonth(
     let weekLine = "  ";
     for (let c = 0; c < 6; c++) {
       const colDays: number[] = []; for (const x of cols[c]!) { if (x !== undefined) colDays.push(x); }
-      if (colDays.length === 0) {
+      // BSD ncal labels only columns beginning after the last Julian day.
+      const firstDay = calendarDay(year, month, days[0]!, options.reform)! - startRow + c * 7;
+      if (colDays.length === 0 || firstDay <= options.reform) {
         weekLine += " ".repeat(cellWidth + 1);
       } else {
         const refDay = colDays[colDays.length - 1]!;

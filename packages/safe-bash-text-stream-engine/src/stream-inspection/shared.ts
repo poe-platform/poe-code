@@ -33,7 +33,7 @@ export function settings(options: StreamInspectionCommandsOptions): StreamInspec
   return limits;
 }
 
-class InputFailure extends Error {
+export class InputFailure extends Error {
   constructor(readonly original: unknown) { super("input failed"); }
 }
 

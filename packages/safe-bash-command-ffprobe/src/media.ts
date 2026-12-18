@@ -831,7 +831,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       const sep = paramMap.sep_char ?? ".";
       const hierarchical = parseWriterBoolean(paramMap.hierarchical ?? "1");
       const parent = includePackets && includeFrames && (name === "packet" || name === "frame") ? "packets_and_frames" : name + "s";
-      const prefix = parentPath + (["program", "stream", "packet", "frame", "pixel_format", "component"].includes(name)
+      const prefix = parentPath + (["program", "stream", "packet", "frame", "chapter", "pixel_format", "component"].includes(name)
         ? `${hierarchical ? parent + sep : ""}${name}${sep}${index}${sep}`
         : `${name}${sep}`);
       for (const [key, value] of probeEntries(section, `tags${sep}`, `disposition${sep}`)) {
@@ -904,7 +904,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   if (fmt === "xml" && includeStreams) yield "    </streams>\n";
   if (fmt === "xml" && includeChapters) yield "    <chapters>\n";
   let chapterIndex = 0;
-  if (includeChapters && fmt !== "csv" && fmt !== "compact" && fmt !== "flat") yield { rows: probe.chapters, *render(row) {
+  if (includeChapters) yield { rows: probe.chapters, *render(row) {
     const chapter = row as MediaProbeResult["chapters"][number];
     yield* render({ id: chapter.id, time_base: chapter.time_base, start: chapter.start, start_time: chapter.start_time, end: chapter.end, end_time: chapter.end_time, tags: chapter.tags }, "chapter", chapterIndex++);
   } };

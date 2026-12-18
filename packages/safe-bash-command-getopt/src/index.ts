@@ -219,7 +219,7 @@ export function evalSyncGetopt(
     for (let j = 1; j < param.length; j++) {
       const ch = param[j]!;
       const mode = shortMap.get(ch);
-      if (mode === undefined || ch === "?") return undefined;
+      if (mode === undefined || ch === "?" || ch === ";") return undefined;
       out += ` -${ch}`;
       if (mode === 1) {
         const rest = param.slice(j + 1);

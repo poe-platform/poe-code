@@ -50,6 +50,7 @@ export async function accessRemoteMcpResources(
     const result = snapshot.operation === "read" ? await client.readResource({ uri: snapshot.uri }, signal === undefined ? {} : { signal })
       : snapshot.operation === "templates" ? await client.listResourceTemplates(snapshot.cursor === undefined ? {} : { cursor: snapshot.cursor }, signal === undefined ? {} : { signal })
         : await client.listResources(snapshot.cursor === undefined ? {} : { cursor: snapshot.cursor }, signal === undefined ? {} : { signal });
+    signal?.throwIfAborted();
     return structuredClone(result);
   });
 }

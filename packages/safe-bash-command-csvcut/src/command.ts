@@ -170,6 +170,7 @@ export async function csvcut(context: CommandContext, invocation?: CsvcutInvocat
       }
       const path = options.filePath || '-';
       options = { ...options, dialect: { ...options.dialect, ...(encoding === undefined ? {} : { encoding }), textFile: path !== '-' } };
+      if (options.dialect?.delimiter === '') delete options.dialect.delimiter;
       if (options.help || options.version) {
         const text = options.help ? help : 'csvcut 2.2.0 (utf8-sig-permissive-v1 candidate)\n';
         budget.charge('work', text.length); budget.charge('retainedBytes', text.length * 3);

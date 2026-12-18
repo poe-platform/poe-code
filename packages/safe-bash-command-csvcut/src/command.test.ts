@@ -430,3 +430,69 @@ test('named text files strip NUL and translate universal newlines after decoding
     assert.deepEqual(Uint8Array.from(bytes), original);
   }
 });
+
+test('empty delimiter options use comma at the CLI and SDK invocation boundary', async () => {
+  // Recorded csvkit 2.2.0 behavior: a falsey delimiter leaves the comma default.
+  for (const args of [['-d', ''], ['--delimiter='], ['--delimiter', ''], ['-d;', '-d', '']]) {
+    const run = fixture(args, 'a,b\nx,y\n');
+    assert.equal((await csvcutCommand.execute(run.context)).exitCode, 0, run.errors());
+    assert.equal(run.output(), 'a,b\nx,y\n');
+    assert.equal(run.errors(), '');
+    assert.equal(run.retired(), 1);
+  }
+  for (const [delimiter, tabs, input, expected] of [
+    ['', false, 'a,b\nx,y\n', 'a,b\nx,y\n'],
+    ['', true, 'a\tb\nx\ty\n', 'a,b\nx,y\n'],
+    [';', false, 'a;b\nx;y\n', 'a,b\nx,y\n'],
+    ['ab', false, 'unused', ''],
+  ] as const) {
+    for (const sdk of [false, true]) {
+      const run = fixture(['-d', delimiter, ...(tabs ? ['-t'] : [])], input);
+      const invocation = { dialect: { delimiter, tabs } };
+      assert.equal((await csvcut(run.context, sdk ? invocation : undefined)).exitCode, delimiter === 'ab' ? 2 : 0);
+      assert.equal(run.output(), expected);
+      assert.equal(invocation.dialect.delimiter, delimiter);
+      if (delimiter === 'ab') {
+        assert.equal(run.acquired(), 0);
+        assert.match(run.errors(), /single non-newline Unicode scalars/);
+      } else {
+        assert.equal(run.errors(), '');
+        assert.equal(run.retired(), 1);
+      }
+    }
+  }
+});
+
+test('empty delimiter normalization preserves comma budgets and raw argument admission', async () => {
+  for (const limits of [{ inputBytes: 1 }, { outputBytes: 1 }, { work: 1 }, { retainedBytes: 1 }]) {
+    for (const sdk of [false, true]) {
+      const run = fixture(['-d', ''], 'a,b\nx,y\n');
+      assert.equal((await csvcut(run.context, sdk ? { dialect: { delimiter: '' } } : undefined, { limits })).exitCode, 1);
+      assert.equal(run.output(), '');
+      assert.equal(run.retired(), run.acquired());
+    }
+  }
+  for (const args of [['-d', ''], ['--delimiter='], ['--delimiter', '']]) {
+    const argumentBytes = args.reduce((total, value) => total + value.length * 3, 0);
+    for (const allowance of [argumentBytes - 1, argumentBytes]) {
+      const run = fixture(args, 'a,b\nx,y\n');
+      assert.equal((await csvcut(run.context, undefined, { limits: { argumentBytes: allowance } })).exitCode, allowance < argumentBytes ? 1 : 0);
+      assert.equal(run.acquired(), allowance < argumentBytes ? 0 : 1);
+    }
+  }
+});
+
+test('empty delimiter invocations retain cancellation and input cleanup', async () => {
+  for (const sdk of [false, true]) {
+    const run = fixture(['-d', ''], 'a,b\nx,y\n'), controller = new AbortController();
+    const reason = new Error('stop csvcut');
+    const context = { ...run.context, signal: controller.signal, stdout: {
+      async write() { controller.abort(reason); controller.signal.throwIfAborted(); }
+    } };
+    await assert.rejects(csvcut(context, sdk ? { dialect: { delimiter: '' } } : undefined), error => error === reason);
+    await Promise.all(run.cleanups.map(cleanup => cleanup()));
+    assert.equal(run.acquired(), 1);
+    assert.equal(run.retired(), 1);
+    assert.equal(run.errors(), '');
+  }
+});

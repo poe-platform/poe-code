@@ -155,6 +155,31 @@ describe("PlaygroundSession", () => {
     expect(executeInWorker).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "X=1 ca", "X= ca", "_X2=1 Y='two words' ca", 'X="two words" ca',
+    "X+=1 ca", "if ca", "if true; then ca", "if false; then true; elif ca",
+    "if false; then true; else ca", "while ca", "until ca", "while true; do ca",
+    "! ca", "time ca", "{ ca", "if X=1 ca", "printf text | ca", "true && ca", "true\nca"
+  ])("completes a registered command in %s", async (input) => {
+    const session = await createSession();
+    const before = await session.entries();
+    expect(await session.complete(input)).toEqual([input + "t"]);
+    expect(session.cwd).toBe("/home");
+    expect(await session.entries()).toEqual(before);
+    expect(executeInWorker).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "cat ca", "cat X=1 ca", "cat if ca", "X=1 cat ca", "if cat ca",
+    "1X=1 ca", "X-Y=1 ca", "=1 ca", "'X=1' ca", "X\\=1 ca",
+    "'if' ca", '"if" ca', "i\\f ca", "'' ca", '"" ca',
+    "cat > ca", "for ca", "case ca"
+  ])("keeps argument and quoted-word positions in %s", async (input) => {
+    const session = await createSession();
+    expect(await session.complete(input)).toEqual([]);
+    expect(executeInWorker).not.toHaveBeenCalled();
+  });
+
   it("passes acknowledged cwd to the next execution and resolves relative edits", async () => {
     const session = await createSession();
     vi.mocked(executeInWorker).mockImplementationOnce(async (_fs, _command, _cwd, _help, onState) => {

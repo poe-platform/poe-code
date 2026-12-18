@@ -106,7 +106,19 @@ function completionToken(input: string) {
       quote = character;
       if (index === start) openingQuote = character;
     } else if (character.trim() === "" || ";|&<>()".includes(character)) {
-      if (value) commandPosition = false;
+      if (commandPosition && index > start) {
+        // Inspect the spelling before quote removal: quoted keywords and
+        // escaped assignment names are ordinary command words.
+        const word = input.slice(start, index);
+        const equals = word.indexOf("=");
+        const name = word.slice(0, word[equals - 1] === "+" ? equals - 1 : equals);
+        const assignment = equals > 0 && name.length > 0 && Array.from(name).every(
+          (letter, position) => letter === "_" || (letter >= "a" && letter <= "z") ||
+            (letter >= "A" && letter <= "Z") || (position > 0 && letter >= "0" && letter <= "9")
+        );
+        commandPosition = assignment ||
+          ["if", "then", "elif", "else", "while", "until", "do", "time", "!", "{"].includes(word);
+      }
       if (";|&()\n".includes(character)) commandPosition = true;
       if ("<>".includes(character)) commandPosition = false;
       start = index + 1;

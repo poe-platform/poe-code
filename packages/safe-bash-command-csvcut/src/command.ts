@@ -65,6 +65,7 @@ export function parseCsvcutArguments(args: readonly string[], budget: CsvBudget)
         if (equals >= 0) throw new CsvError('ARGUMENT', `${flag} does not accept a value`);
         if (boolean) Object.assign(options, { [booleanOptions[flag]!]: true });
         else Object.assign(dialect, { [dialectFlags[flag]!]: dialectFlags[flag] !== 'doubleQuote' });
+        if (options.help || options.version) return options;
         offset++; continue;
       }
       if (!valueOptions.has(flag)) throw new CsvError('ARGUMENT', `Unknown option ${flag}`);

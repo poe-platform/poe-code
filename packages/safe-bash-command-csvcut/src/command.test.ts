@@ -150,6 +150,65 @@ test('grammar rejects unknown and later-source flags before input acquisition', 
     assert.equal(run.acquired(), 0); assert.equal(run.output(), ''); assert.match(run.errors(), /^csvcut: /);
   }
 });
+// csvkit 2.2.0 uses argparse help/version actions, which exit at the first action.
+for (const [args, action] of [
+  [['--help', '-c'], '--help'],
+  [['-V', '-u9'], '-V'],
+  [['-V', '-h'], '-V'],
+  [['-h', '-V'], '--help'],
+  [['--version', '--maxfieldsize=invalid'], '-V'],
+  [['-hV'], '--help'],
+  [['-Vh'], '-V'],
+] as const) test(`first help/version action exits immediately: ${args.join(' ')}`, async () => {
+  const control = fixture([action], '');
+  assert.equal((await csvcutCommand.execute(control.context)).exitCode, 0);
+  const run = fixture([...args], 'unused');
+  const context = { ...run.context,
+    get fs(): CommandContext['fs'] { return assert.fail('exit actions must not access the VFS'); }
+  };
+  assert.equal((await csvcutCommand.execute(context)).exitCode, 0);
+  assert.equal(run.output(), control.output());
+  assert.equal(run.errors(), '');
+  assert.equal(run.acquired(), 0);
+  await Promise.all(run.cleanups.map(cleanup => cleanup()));
+  assert.equal(run.retired(), 0);
+});
+
+test('help/version actions preserve earlier argument errors', async () => {
+  for (const args of [['-u9', '-V'], ['-zinvalid', '--help'], ['-c', '-h'], ['--help=yes'], ['--version=yes']]) {
+    const run = fixture(args, 'unused');
+    assert.equal((await csvcutCommand.execute(run.context)).exitCode, 2);
+    assert.equal(run.output(), '');
+    assert.notEqual(run.errors(), '');
+    assert.equal(run.acquired(), 0);
+  }
+});
+
+test('help/version actions retain whole-argv admission and bounded output', async () => {
+  for (const action of ['--help', '--version']) {
+    const control = fixture([action], '');
+    assert.equal((await csvcutCommand.execute(control.context)).exitCode, 0);
+    const length = encoder.encode(control.output()).length;
+    for (const outputBytes of [0, length - 1, length]) {
+      const run = fixture([action, '-u9'], 'unused');
+      assert.equal((await csvcut(run.context, undefined, { limits: { outputBytes } })).exitCode, outputBytes === length ? 0 : 1);
+      assert.equal(run.output(), outputBytes === length ? control.output() : '');
+      assert.ok(encoder.encode(run.output() + run.errors()).length <= outputBytes);
+      assert.equal(run.acquired(), 0);
+    }
+    const oversized = fixture([action, 'x'.repeat(100)], 'unused');
+    assert.equal((await csvcut(oversized.context, undefined, { limits: { argumentBytes: 100 } })).exitCode, 1);
+    assert.equal(oversized.output(), '');
+    assert.equal(oversized.acquired(), 0);
+    const invalid = fixture([], 'unused');
+    const carrier = createCommandArguments([action, shellValueFromBytes(new Uint8Array([255]))]);
+    assert.equal((await csvcut({ ...invalid.context, args: carrier.args, argumentValues: carrier })).exitCode, 2);
+    assert.equal(invalid.output(), '');
+    assert.equal(invalid.errors(), 'csvcut: Arguments must be valid UTF-8\n');
+    assert.equal(invalid.acquired(), 0);
+  }
+});
+
 test('grouped booleans, attached values, equals and literal operands', () => {
   const budget = new CsvBudget({}, new AbortController().signal);
   assert.deepEqual(parseCsvcutArguments(['-xHc2', '--not-columns=missing', '--', '-literal'], budget), {

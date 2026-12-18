@@ -76,7 +76,10 @@ for (const failure of ["parse", "open", "write", "close", "abort"] as const) {
     if (failure === "abort") await assert.rejects(async () => createFindCommand().execute(run.context), error => error === reason);
     else assert.notEqual((await createFindCommand().execute(run.context)).exitCode, 0);
     assert.equal(release.mock.callCount(), open.mock.callCount());
-    assert.ok(open.mock.callCount() > 0);
+    if (failure === "parse") {
+      assert.equal(open.mock.callCount(), 0);
+      assert.equal(new TextDecoder().decode(await readFuseFile(run.fs, "/out")), "sentinel");
+    } else assert.ok(open.mock.callCount() > 0);
     assert.equal(run.stdout, "");
     assert.equal(run.live, 0);
   });

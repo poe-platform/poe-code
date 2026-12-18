@@ -232,7 +232,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
         if (sourceEntry.attr.type === "symlink" && options.format === "xz" && !options.stdout && !options.test && !options.keep && !options.force) {
           throw new XzFileWarning(`${name}: Is a symbolic link, skipping`);
         }
-        if (sourceEntry.attr.type === "symlink" && (options.format === "bzip2" && (options.stdout || options.test)
+        if (sourceEntry.attr.type === "symlink" && ((options.format === "gzip" || options.format === "bzip2") && (options.stdout || options.test)
           || options.format === "xz" && (options.stdout || options.test || options.keep || options.force))) {
           if (options.format === "xz") sourceLink = sourceEntry;
           else await sourceEntry.forget();

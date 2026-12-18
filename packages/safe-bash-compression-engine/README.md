@@ -36,7 +36,7 @@ Codec I/O uses 64 KiB windows, which do not cap total input or decoded output. S
 
 Seekable decoded inputs for comparison tools and pagers stream into anonymous files in the caller’s filesystem, under `TMPDIR` or the current directory. Reads use bounded windows; completed paths reuse their decoded backing until command cleanup. The caller’s storage policy governs those files, including memory use when the caller supplies a RAM backend. Read-only filesystems use bounded streaming replay for seeks instead.
 
-Bzip2 stdout and integrity-test modes follow symbolic links to regular files inside the supplied filesystem, leaving the link and target intact. File-replacement mode refuses symbolic-link inputs.
+Gzip and bzip2 stdout and integrity-test modes follow symbolic links to regular files inside the supplied filesystem, leaving the link and target intact. File-replacement mode refuses symbolic-link inputs.
 
 XZ follows symbolic links for stdout, integrity testing, keep, and force modes. Forced replacement removes the link while retaining its target. Decompression maps `.txz` and `.tlz` to `.tar`; compression skips suffixes for the selected format even with force. XZ skips setuid, setgid, and sticky inputs by default and clears these bits from file output.
 

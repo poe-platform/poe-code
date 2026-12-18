@@ -3484,7 +3484,7 @@
           "portable": true
         },
         "safe-bash-command-mcpfs": {
-          "version": "0.0.19",
+          "version": "0.0.31",
           "dependencies": {
             "@noble/hashes": "2.4.0",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
@@ -5365,7 +5365,7 @@
     "@poe-code/compression": "npm:@poe-platform/compression@0.0.34",
     "safe-bash-command-printf": "npm:@poe-platform/safe-bash-command-printf@0.0.28",
     "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.39",
-    "safe-bash-command-mcpfs": "npm:@poe-platform/safe-bash-command-mcpfs@0.0.19",
+    "safe-bash-command-mcpfs": "npm:@poe-platform/safe-bash-command-mcpfs@0.0.31",
     "esbuild": "0.28.1",
     "miniflare": "4.20260708.1",
     "@poe-code/safe-playwright-cloudflare": "npm:@poe-platform/safe-playwright-cloudflare@0.0.17",

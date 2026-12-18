@@ -251,6 +251,8 @@ export async function restoreShellSessionState(
   }
   if (snapshot.variables) {
     for (const [name, value] of Object.entries(snapshot.variables)) {
+      // These accessors are rebuilt from the restored options, not their text.
+      if (name === "SHELLOPTS" || name === "BASHOPTS") continue;
       if (typeof value === "string") state.variables[name] = value;
       else {
         state = trackState(state, budget, scope);

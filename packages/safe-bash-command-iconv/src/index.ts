@@ -38,7 +38,6 @@ export function evalSyncIconv(
   let fromRaw: string | undefined;
   let toRaw: string | undefined;
   let outputFile: string | undefined;
-  let discard = false;
   let ended = false;
   const files: string[] = [];
   for (let i = 0; i < opArgs.length; i++) {
@@ -46,8 +45,7 @@ export function evalSyncIconv(
     if (ended || a === "-" || !a.startsWith("-")) { files.push(a); continue; }
     if (a === "--") { ended = true; continue; }
     if (a === "--silent" || a === "-s") continue;
-    if (a === "-c") { discard = true; continue; }
-    if (a === "-sc" || a === "-cs") { discard = true; continue; }
+    if (a === "-c" || a === "-sc" || a === "-cs") continue;
     if (a.startsWith("--from-code=")) { fromRaw = a.slice(12); continue; }
     if (a === "--from-code" || a === "-f") { fromRaw = opArgs[++i]; if (!fromRaw) return undefined; continue; }
     if (a.startsWith("-f") && a.length > 2) { fromRaw = a.slice(2); continue; }
@@ -72,8 +70,7 @@ export function evalSyncIconv(
   if (fromRaw.includes("//")) return undefined;
   const toParts = toRaw.split("//");
   for (let i = 1; i < toParts.length; i++) {
-    if (toParts[i]!.toUpperCase() === "IGNORE") discard = true;
-    else return undefined;
+    if (toParts[i]!.toUpperCase() !== "IGNORE") return undefined;
   }
   const fromEnc = SYNC_ICONV_ALIASES[fromRaw.toUpperCase()];
   const toEnc = SYNC_ICONV_ALIASES[toParts[0]!.toUpperCase()];
@@ -140,23 +137,14 @@ export function evalSyncIconv(
         }
       }
     }
-    if (cp === -1) {
-      if (!discard) return undefined;
-      offset += count;
-      continue;
-    }
+    // Discarded input still fails; this bytes-only shortcut cannot report that status.
+    if (cp === -1) return undefined;
     if (toEnc === "ascii") {
-      if (cp >= 128) {
-        if (!discard) return undefined;
-      } else {
-        out.push(cp);
-      }
+      if (cp >= 128) return undefined;
+      out.push(cp);
     } else if (toEnc === "latin1") {
-      if (cp >= 256) {
-        if (!discard) return undefined;
-      } else {
-        out.push(cp);
-      }
+      if (cp >= 256) return undefined;
+      out.push(cp);
     } else {
       if (cp < 128) out.push(cp);
       else if (cp < 0x800) out.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));

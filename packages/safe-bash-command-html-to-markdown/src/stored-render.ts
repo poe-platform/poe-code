@@ -419,18 +419,42 @@ export class StoredRenderer {
     } else if (node.tag === "a" || node.tag === "img") {
       const image = node.tag === "img", label = image ? await this.escape(await this.text.normalize(node.alt, "space"), maximum) : await this.text.trim(content), url = await this.url(node);
       if (!url) return image ? label : content;
-      if (!image && htmlSpace(await this.text.at(content, 0))) await result.write(" ");
-      await result.write(image ? "![" : "["); await result.append(label); await result.write("](<"); await result.append(url); await result.write(">");
+      const destination = this.builder(maximum);
+      await destination.write("](<"); await destination.append(url); await destination.write(">");
       if (node.title) {
-        await result.write(' "');
+        await destination.write(' "');
         for await (const character of this.text.characters(await this.text.normalize(node.title, "space"))) {
           await this.work();
           const code = character.codePointAt(0)!;
-          await result.write(character === "&" ? "&amp;" : character === "\\" || character === '"' ? "\\" + character : code < 32 || code >= 127 && code <= 159 ? "�" : character);
+          await destination.write(character === "&" ? "&amp;" : character === "\\" || character === '"' ? "\\" + character : code < 32 || code >= 127 && code <= 159 ? "�" : character);
         }
-        await result.write('"');
+        await destination.write('"');
       }
-      await result.write(")");
+      await destination.write(")");
+      const suffix = await destination.finish();
+      const link = async (part: number): Promise<void> => {
+        await result.write(image ? "![" : "["); await result.append(part); await result.append(suffix);
+      };
+      if (!image && htmlSpace(await this.text.at(content, 0))) await result.write(" ");
+      // Keep paragraph separators outside labels. Slices and the repeated
+      // destination stay in caller storage; each append charges output/work.
+      let start = 0, offset = 0, newlines = 0;
+      if (!image && await this.text.includes(label, "\n\n")) {
+        for await (const character of this.text.characters(label)) {
+          await this.work();
+          if (character === "\n") newlines++;
+          else {
+            if (newlines >= 2) {
+              await link(await this.text.slice(label, start, offset - newlines));
+              await result.append(await this.text.slice(label, offset - newlines, offset));
+              start = offset;
+            }
+            newlines = 0;
+          }
+          offset += character.length;
+        }
+      }
+      await link(await this.text.slice(label, start));
       if (!image && htmlSpace(await this.text.at(content, -1))) await result.write(" ");
     } else if (node.tag === "blockquote") {
       const trimmed = await this.text.trim(content);

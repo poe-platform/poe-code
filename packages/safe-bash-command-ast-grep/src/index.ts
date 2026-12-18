@@ -1,6 +1,6 @@
 import {
   parseCode,
-  findMatches,
+  iterateMatches,
   applyEdits,
   languageFor,
   type Match,
@@ -261,9 +261,8 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
             }
             const fileSuppression = suppressions?.get(-1);
             if (fileSuppression === null || (rule.id !== undefined && fileSuppression?.has(rule.id))) continue;
-            const matches = findMatches(tree, rule.rule, rule.utils);
             let end = -1;
-            for (const match of matches) {
+            for (const match of iterateMatches(tree, rule.rule, rule.utils)) {
               const suppression = suppressions?.get(match.node.start.line);
               if (suppression === null || (rule.id !== undefined && suppression?.has(rule.id))) continue;
               if (!satisfiesConstraints(match, rule)) continue;

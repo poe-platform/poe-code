@@ -50,12 +50,17 @@ function cacheDuration(value: string): number {
 
 function setNestedField(target: Record<string, unknown>, keyPath: string, value: unknown): void {
   const bracketMatch = /^([^[\]]+)((?:\[[^\]]*\])+)$/u.exec(keyPath);
+  const rootKey = bracketMatch?.[1] ?? keyPath;
+  const segments = bracketMatch
+    ? Array.from(bracketMatch[2]!.matchAll(/\[([^\]]*)\]/gu)).map((m) => m[1]!)
+    : [];
+  if (rootKey === "__proto__" || segments.includes("__proto__")) {
+    throw new Error(`invalid field key: ${keyPath}`);
+  }
   if (!bracketMatch) {
     target[keyPath] = value;
     return;
   }
-  const rootKey = bracketMatch[1]!;
-  const segments = Array.from(bracketMatch[2]!.matchAll(/\[([^\]]*)\]/gu)).map((m) => m[1]!);
 
   let cursor: unknown = target;
   let currentKey = rootKey;
@@ -66,7 +71,7 @@ function setNestedField(target: Record<string, unknown>, keyPath: string, value:
     const obj = cursor as Record<string, unknown>;
 
     if (seg === "") {
-      if (!Array.isArray(obj[currentKey])) {
+      if (!Object.hasOwn(obj, currentKey) || !Array.isArray(obj[currentKey])) {
         obj[currentKey] = [];
       }
       const arr = obj[currentKey] as unknown[];
@@ -79,12 +84,12 @@ function setNestedField(target: Record<string, unknown>, keyPath: string, value:
       }
     } else {
       if (isLast) {
-        if (!obj[currentKey] || typeof obj[currentKey] !== "object") {
+        if (!Object.hasOwn(obj, currentKey) || !obj[currentKey] || typeof obj[currentKey] !== "object") {
           obj[currentKey] = {};
         }
         (obj[currentKey] as Record<string, unknown>)[seg] = value;
       } else {
-        if (!obj[currentKey] || typeof obj[currentKey] !== "object") {
+        if (!Object.hasOwn(obj, currentKey) || !obj[currentKey] || typeof obj[currentKey] !== "object") {
           obj[currentKey] = {};
         }
         cursor = obj[currentKey] as Record<string, unknown>;

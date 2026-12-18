@@ -160,6 +160,46 @@ test("HTTP enterprise repository hosts, byte limits, item limits and repeated pa
   assert.match((await repeated.run(["search", "code", "needle"])).stderr, /repeated a page/u);
 });
 
+test("HTTP API rejects prototype fields without affecting neighboring commands", async () => {
+  const marker = Object.getOwnPropertyDescriptor(Object.prototype, "auditMarker");
+  try {
+    for (const field of ["__proto__[auditMarker]", "user[__proto__][auditMarker]", "constructor[prototype][__proto__][auditMarker]"]) {
+      const h = harness(() => json(repo));
+      const result = await h.run(["api", "probe", "-f", `${field}=changed`]);
+      assert.equal(Reflect.get({}, "auditMarker"), marker?.value);
+      assert.equal(result.exitCode, 1);
+      assert.match(result.stderr, /invalid field key/u);
+      assert.equal(h.requests.length, 0);
+      const neighbor = await h.run(["repo", "view", "owner/repo", "--json", "name"]);
+      assert.equal(neighbor.exitCode, 0, neighbor.stderr);
+      assert.deepEqual(JSON.parse(neighbor.stdout), { name: "repo" });
+    }
+  } finally {
+    if (marker) Object.defineProperty(Object.prototype, "auditMarker", marker);
+    else Reflect.deleteProperty(Object.prototype, "auditMarker");
+  }
+});
+
+test("HTTP API keeps constructor fields, nested objects and arrays as request data", async () => {
+  const marker = Object.getOwnPropertyDescriptor(Object.prototype, "auditMarker");
+  try {
+    const h = harness(() => json(repo));
+    const result = await h.run(["api", "probe", "-f", "constructor[prototype][auditMarker]=changed",
+      "-f", "user[name]=octocat", "-f", "items[]=first", "-f", "items[]=second"]);
+    assert.equal(Reflect.get({}, "auditMarker"), marker?.value);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(h.requests[0]!.body)), {
+      constructor: { prototype: { auditMarker: "changed" } }, user: { name: "octocat" }, items: ["first", "second"],
+    });
+    const neighbor = await h.run(["repo", "view", "owner/repo", "--json", "name"]);
+    assert.equal(neighbor.exitCode, 0, neighbor.stderr);
+    assert.deepEqual(JSON.parse(neighbor.stdout), { name: "repo" });
+  } finally {
+    if (marker) Object.defineProperty(Object.prototype, "auditMarker", marker);
+    else Reflect.deleteProperty(Object.prototype, "auditMarker");
+  }
+});
+
 test("HTTP GraphQL API pagination carries endCursor and reports GraphQL errors", async () => {
   const h = harness(request => {
     const body = JSON.parse(new TextDecoder().decode(request.body));

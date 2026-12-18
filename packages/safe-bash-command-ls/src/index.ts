@@ -79,6 +79,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     let dereference: "default" | "all" | "operands" | "operand-directories" = "default";
     let sort: "name" | "time" | "size" | "none" | "extension" | "version" | "width" | undefined;
     let timeKey: "mtimeNs" | "atimeNs" | "ctimeNs" = "mtimeNs";
+    let explicitTime = false;
     let timeStyle = "locale";
     let indicator: "none" | "slash" | "file-type" | "classify" = "none";
     let quotingStyle: typeof quotingStyles[number] = "literal";
@@ -126,6 +127,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         const alias = Object.hasOwn(aliases, selection!) ? selection : matches.length === 1 ? matches[0] : undefined;
         if (alias === undefined) throw new UsageError(`invalid argument '${selection}' for '--time'`);
         timeKey = aliases[alias as keyof typeof aliases];
+        explicitTime = true;
       } else if (key === "sort") {
         const sorts = ["name", "time", "size", "none", "extension", "version", "width"] as const;
         const matches = sorts.filter(name => name.startsWith(selection!));
@@ -205,7 +207,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
     }
     const timeZone = parsed.flags.has("l") ? new TimeZone((Object.hasOwn(context.env, "TZ") ? context.env.TZ : undefined) ?? "UTC") : undefined;
-    sort ??= timeKey !== "mtimeNs" && !parsed.flags.has("l") ? "time" : "name";
+    sort ??= (explicitTime || timeKey !== "mtimeNs") && !parsed.flags.has("l") ? "time" : "name";
     const locale = (context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C").toLowerCase();
     const utf8 = locale.includes("utf-8") || locale.includes("utf8");
     const nonprintable = (character: string): boolean => {

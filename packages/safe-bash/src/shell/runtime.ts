@@ -7343,7 +7343,7 @@ export class Runtime {
   firstInternalDiscovery(name: string, state: State, bypassFunctions = false): Discovery["kind"] | undefined {
     const disabled = state.disabledBuiltins?.has(name);
     const isBuiltin = !disabled && (implementedBuiltins.has(name) || Boolean(state.extensions?.builtins.has(name)));
-    if (isBuiltin && state.profile === "sh" && (specialBuiltinNames.has(name) || state.extensions?.builtins.get(name)?.special)) return "builtin";
+    if (isBuiltin && (state.profile === "sh" || state.posix) && (specialBuiltinNames.has(name) || state.extensions?.builtins.get(name)?.special)) return "builtin";
     if (!bypassFunctions && state.functions.has(name)) return "function";
     if (isBuiltin) return "builtin";
     if (!disabled && this.commands.has(name)) return "command";

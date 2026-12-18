@@ -73,6 +73,7 @@ function argumentsFor(context: CommandContext, budget: Budget): Options | Promis
     if (!ended && (argument === "--arg" || argument === "--argjson")) {
       const name = operand(); const text = operand();
       budget.text(name); budget.text(text);
+      if (argument === "--argjson" && options.variables.has(name)) continue;
       let value: Json;
       try { value = argument === "--arg" ? text : parseJson(text, budget); }
       catch (error) { if (error instanceof JqLimitError) throw error; throw new JqError("invalid JSON text passed to --argjson\nUse jq --help for help with command-line options,\nor see the jq manpage, or online docs  at https://jqlang.github.io/jq", 2); }
@@ -167,6 +168,7 @@ async function argumentsForAsync(context: CommandContext, budget: Budget): Promi
     if (!ended && (argument === "--arg" || argument === "--argjson" || argument === "--rawfile" || argument === "--slurpfile")) {
       const name = operand(); const text = operand();
       budget.text(name); budget.text(text);
+      if (argument === "--argjson" && options.variables.has(name)) continue;
       let value: Json;
       if (argument === "--rawfile" || argument === "--slurpfile") {
         if (!wellFormed(name)) throw new JqError("arguments must contain well-formed Unicode", 2);

@@ -70,7 +70,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
             : index < parsed.names.length;
           if (parsed.table) {
             for (const character of parsed.outputSeparator) { { const s = budget.step(); if (s) await s; } validateScalar(character, true); }
-            if (parsed.separator) for (const character of parsed.separator) { { const s = budget.step(); if (s) await s; } validateScalar(character, true); }
+            if (parsed.separator) for (const character of parsed.separator) { { const s = budget.step(); if (s) await s; } if (!whitespace(character)) validateScalar(character); }
           }
           const rows: Cell[][] = [], widths: number[] = [];
           const packed = parsed.table && !parsed.json && !parsed.names.length && !parsed.definitions.length && simpleTable(parsed)
@@ -101,7 +101,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
               { const w = budget.work(bytes.length); if (w) await w; }
               const text = decode(bytes);
               let empty = !text.length;
-              if (parsed.keepEmpty && !empty) {
+              if (!empty && whitespace(text[0]!)) {
                 empty = true;
                 for (const character of text) { { const s = budget.step(); if (s) await s; } if (!whitespace(character)) { empty = false; break; } }
               }
@@ -123,11 +123,6 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
               const rValues = parsed.table ? fields(text, parsed.separator, budget, limits.maxCells - cellCount, parsed.columnLimit, separatorBytes) : [text];
               const values = rValues instanceof Promise ? await rValues : rValues;
               if (parsed.table && !values.length) continue;
-              if (!parsed.table) {
-                let blank = true;
-                for (const character of text) { { const s = budget.step(); if (s) await s; } if (character !== " " && character !== "\t") blank = false; }
-                if (blank) continue;
-              }
               budget.check(values.length, limits.maxCells - cellCount, "cells");
               if (!parsed.table) budget.retain(text.length);
               if (parsed.json) {

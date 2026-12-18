@@ -59,12 +59,14 @@ async function cellSlow(text: string, budget: ColumnBudget): Promise<Cell> {
   const parts: string[] = [];
   for (const character of text) {
     { const s = budget.step(); if (s) await s; }
-    validateScalar(character, true);
-    const size = character === "\t" ? 8 - width % 8 : widthOf(character.codePointAt(0)!);
+    const escaped = character === "\r" || character === "\v" || character === "\f";
+    if (!escaped) validateScalar(character, true);
+    const size = escaped ? 4 : character === "\t" ? 8 - width % 8 : widthOf(character.codePointAt(0)!);
     budget.check(size, budget.columnLimits.maxWidth - width, "display width");
     width += size;
-    if (character === "\t") {
-      parts.push(text.slice(start, offset), " ".repeat(size));
+    if (escaped || character === "\t") {
+      parts.push(text.slice(start, offset), escaped
+        ? `\\x${character.charCodeAt(0).toString(16).padStart(2, "0")}` : " ".repeat(size));
       start = offset + 1;
     }
     offset += character.length;
@@ -113,12 +115,13 @@ export async function fields(text: string, separator: Set<string> | undefined, b
   };
   for (const character of text) {
     { const s = budget.step(); if (s) await s; }
-    if (columnLimit && result.length + 1 === columnLimit && (separator || !whitespace(character))) {
+    const delimiter = separator ? separator.has(character) : character === " " || character === "\t";
+    if (columnLimit && result.length + 1 === columnLimit && (separator || !delimiter)) {
       start = offset;
       append(text.length);
       return result;
     }
-    if (separator ? separator.has(character) : whitespace(character)) {
+    if (delimiter) {
       if (separator || offset > start) append(offset);
       start = offset + character.length;
     }

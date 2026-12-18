@@ -88,6 +88,19 @@ async function jsonName(value: string, budget: ColumnBudget): Promise<string> {
   return result + JSON.stringify(chunk).slice(1, -1) + '"';
 }
 
+async function jsonString(text: string, budget: ColumnBudget): Promise<string> {
+  let size = 2; // Surrounding quotes.
+  for (const character of text) {
+    { const s = budget.step(); if (s) await s; }
+    const point = character.codePointAt(0)!;
+    size += character === '"' || character === "\\" || "\b\t\n\f\r".includes(character) ? 2
+      : point < 0x20 || point >= 0xd800 && point <= 0xdfff ? 6 : utf8ByteLength(character);
+    // Admit the escaped representation before JSON.stringify allocates it.
+    budget.checkOutput(size, "output");
+  }
+  return JSON.stringify(text);
+}
+
 export async function jsonOutput(rows: readonly Cell[][], names: readonly string[], tableName: string, budget: ColumnBudget, columns: readonly number[] = names.map((_, index) => index), definitions: readonly ColumnDefinition[] = []): Promise<void> {
   { const w = budget.work(names.length); if (w) await w; }
   const keys: string[] = [];
@@ -103,12 +116,13 @@ export async function jsonOutput(rows: readonly Cell[][], names: readonly string
       const entry = row[columns[index]!];
       const text = entry?.text ?? "";
       const type = definitions[columns[index]!]?.jsonType ?? "string";
-      let value = text ? JSON.stringify(text) : "null";
+      let value: string;
       if (type === "number") value = text || "null";
       else if (type === "boolean") value = !text || "0Nn".includes(text[0]!) ? "false" : "true";
+      else value = text ? await jsonString(text, budget) : "null";
       // column does not install a custom wrap callback: upstream emits a
       // single string element for both array types, even array-number.
-      else if (type === "array-string" || type === "array-number") value = `[\n             ${value}\n         ]`;
+      if (type === "array-string" || type === "array-number") value = `[\n             ${value}\n         ]`;
       await budget.text(`         ${keys[index]}: ${value}${index + 1 < keys.length ? "," : ""}\n`);
     }
     await budget.text(`      }${rowIndex + 1 < rows.length ? "," : "\n"}`);

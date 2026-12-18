@@ -201,12 +201,13 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
               ...(opts.rewrite !== undefined ? { fix: opts.rewrite } : {})
             }
           ];
-        const includes = opts.globs
-          .filter((g) => !g.startsWith("!"))
-          .map((g) => picomatch(g, { dot: true, basename: !g.includes("/") }));
-        const excludes = opts.globs
-          .filter((g) => g.startsWith("!"))
-          .map((g) => picomatch(g.slice(1), { dot: true, basename: !g.includes("/") }));
+        const globs = opts.globs.map((glob) => ({
+          include: !glob.startsWith("!"),
+          matches: picomatch(glob.startsWith("!") ? glob.slice(1) : glob, {
+            dot: true, basename: !glob.includes("/")
+          })
+        })).reverse();
+        const includeByDefault = !globs.some((glob) => glob.include);
         const seen = new Set<string>();
         async function* paths(): AsyncGenerator<string | undefined> {
           if (opts.stdin) {
@@ -235,11 +236,8 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
                 pending.push(normalizePath(path + "/" + child));
             } else if (stat.type === "file") {
               const relative = relativePath(context.cwd, path);
-              if (
-                (!includes.length || includes.some((g) => g(relative))) &&
-                !excludes.some((g) => g(relative))
-              )
-                yield path;
+              const match = globs.find((glob) => glob.matches(relative));
+              if (match?.include ?? includeByDefault) yield path;
             }
           }
         }

@@ -6307,7 +6307,12 @@ export class Runtime {
         const target = !assignment.kind && !assignment.name.includes("[") ? { name: assignment.name } : variableTarget(assignment.name)!;
         if (assignment.kind && target.subscript !== undefined) throw new ExpansionFailure(`\`${assignment.name}': not a valid identifier`);
         if (!assignment.kind && target.subscript !== undefined) {
-          await this.arrayAssignment({ kind: "element", name: target.name, append: assignment.append, index: stringIndex(target.subscript, this.budget.parsing, parseArraySubscript(target.subscript, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)), value: assignment.value }, state, io);
+          try {
+            await this.arrayAssignment({ kind: "element", name: target.name, append: assignment.append, index: stringIndex(target.subscript, this.budget.parsing, parseArraySubscript(target.subscript, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)), value: assignment.value }, state, io);
+          } catch (error) {
+            if (error instanceof PublicDiagnostic) throw new ExpansionFailure(error.message, io.diagnosticLine);
+            throw error;
+          }
           continue;
         }
         if (assignment.kind) { await this.arrayAssignment(assignment, state, io); continue; }

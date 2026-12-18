@@ -35,7 +35,7 @@ Calendar rendering is available through [cal](../safe-bash-command-cal/README.md
 
 ## Behavior and limits
 
-Unknown timezone names fall back to UTC. Abbreviations such as EST and PDT are fixed offsets, regardless of season. A POSIX DST name without rules uses second-Sunday-in-March and first-Sunday-in-November transitions at 02:00. `%Z` uses timezone-data abbreviations with the runtime Intl label as fallback. A zero offset whose abbreviation starts with `-` (such as `TZ=<-00>0`) denotes an unknown timezone: `%z` and its colon variants print negative zero, and `%Z` is empty.
+Unknown timezone names fall back to UTC. Abbreviations such as EST and PDT are fixed offsets, regardless of season. A standard abbreviation followed by `DST`, such as `EST DST`, adds one hour and stays fixed regardless of season. A POSIX DST name without rules uses second-Sunday-in-March and first-Sunday-in-November transitions at 02:00. `%Z` uses timezone-data abbreviations with the runtime Intl label as fallback. A zero offset whose abbreviation starts with `-` (such as `TZ=<-00>0`) denotes an unknown timezone: `%z` and its colon variants print negative zero, and `%Z` is empty.
 
 Date display uses bundled GNU libc 2.39 `LC_TIME` data: localized names, `%c/%x/%X`, era (`%E`) and alternative numeral (`%O`) formats. Pass a POSIX locale name such as `fr_FR.UTF-8` to `formatDate`; C, POSIX, and unknown locales retain C formatting. Locale data never comes from host files.
 

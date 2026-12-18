@@ -238,15 +238,23 @@ const dateZoneOffsets: Readonly<Record<string, string>> = {
   NZST: "+12", NZDT: "+13"
 };
 
-function parsedZone(text: string | undefined, fallback: TimeZone): TimeZone {
+function parsedZone(text: string | undefined, fallback: TimeZone, daylight: boolean): TimeZone {
   if (text === undefined) return fallback;
   const name = text.replaceAll(".", "").toUpperCase();
+  if (daylight && (!Object.hasOwn(dateZoneOffsets, name)
+    || ["Z", "BST", "WEST", "CEST", "MEST", "EEST", "MSD", "ADT", "NDT", "EDT", "CDT", "MDT", "PDT", "AKDT", "NZDT"].includes(name))) {
+    throw new CommandFailure(`unsupported daylight date timezone: ${text}`);
+  }
   if (name.startsWith("+") || name.startsWith("-")) return new TimeZone(name, true);
   // Date-string corrections use east-positive offsets, unlike POSIX TZ values.
   const correction = /^(?:UTC|GMT)([+-])(\d{1,2})(?::(\d{2}))?$/.exec(name);
   if (correction) return new TimeZone(`${correction[1]}${correction[2]!.padStart(2, "0")}:${correction[3] ?? "00"}`, true);
   const offset = dateZoneOffsets[name];
   if (offset === undefined) throw new CommandFailure(`unsupported date timezone: ${text}`);
+  if (daylight) {
+    const minutes = signedOffset(offset) / 60 + 60;
+    return new TimeZone(`${minutes < 0 ? "-" : "+"}${String(Math.floor(Math.abs(minutes) / 60)).padStart(2, "0")}:${String(Math.abs(minutes) % 60).padStart(2, "0")}`, true);
+  }
   return new TimeZone(offset, true);
 }
 
@@ -335,9 +343,9 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint): { 
   }
   const numeric = /^((?:\d{2}|\d{4,})-\d{1,2}-\d{1,2}|\d{4,}\/\d{1,2}\/\d{1,2}|\d{1,2}\/\d{1,2}(?:\/(?:\d{2}|\d{4,}))?|\d{8})(?=$|[A-Za-z+\s-])(?:[Tt ](?=\d))?/i.exec(value);
   const remainder = numeric ? value.slice(numeric[0].length).trim() : value.replace(/^today\s+/i, "");
-  const time = /^(?:(\d{1,2})(?::(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?\s*(am|pm|a\.m\.|p\.m\.)?)?(?:\s*([A-Za-z.]+(?:[+-]\d{1,2}(?::\d{2})?)?|[+-]\d{2}(?::?\d{2})?(?::\d{2})?))?$/i.exec(remainder);
+  const time = /^(?:(\d{1,2})(?::(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?\s*(am|pm|a\.m\.|p\.m\.)?)?(?:\s*([A-Za-z.]+(?:[+-]\d{1,2}(?::\d{2})?)?|[+-]\d{2}(?::?\d{2})?(?::\d{2})?)(?:\s+(DST))?)?$/i.exec(remainder);
   if (time && (numeric || weekday >= 0 || time[1] !== undefined)) {
-    const sourceZone = parsedZone(time[6], zone);
+    const sourceZone = parsedZone(time[6], zone, time[7] !== undefined);
     let year: number, month: number, day: number;
     if (numeric) {
       const date = numeric[1]!;

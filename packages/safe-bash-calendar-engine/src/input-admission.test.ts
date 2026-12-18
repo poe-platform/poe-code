@@ -6,6 +6,7 @@ import { parseDate, TimeZone } from "./time-env/calendar.js";
 import { command, settings } from "./time-env/shared.js";
 
 for (const [label, input] of [
+  ["daylight suffix", `2024-01-05 00:00 EST${" ".repeat(2048)}DST`],
   ["dotted timezone", `2024-01-05 00:00 U${".".repeat(2048)}TC`],
   ["whitespace", `x${"\u2003".repeat(1024)}x`],
   ["Sept", `Sept${" ".repeat(2048)}5 2024`],

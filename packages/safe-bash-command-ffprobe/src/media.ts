@@ -73,6 +73,7 @@ export function rethrowRuntimeError(context: CommandContext, error: unknown): vo
   if (typeof error === "object" && error !== null && "code" in error && error.code === "EPIPE") throw error;
 }
 
+/** Returned buffers remain charged until the consumer calls dispose(). */
 export function createInputReader(context: CommandContext, budget: MediaBudgetTracker) {
   let total = 0;
   const account = (bytes: Uint8Array, validate = true) => {
@@ -81,19 +82,24 @@ export function createInputReader(context: CommandContext, budget: MediaBudgetTr
     if (validate) { context.inputBudget?.check(total); budget.checkInputBytes(total); }
   };
   const readFile = async (path: string): Promise<Uint8Array> => {
-    if (isNetworkInput(path)) return readStdinAll(context, account, await openProbeStream(context, path));
+    if (isNetworkInput(path)) return readStdinAll(context, budget, account, await openProbeStream(context, path));
     const input = resolveInputPath(context.cwd, path);
-    return readStdinAll(context, account, readFuseFileStream(context.fs, input.path, {
+    return readStdinAll(context, budget, account, readFuseFileStream(context.fs, input.path, {
       ...input, signal: context.signal, chunkSize: 16384,
       ...(budget.limits.maxInputBytes === undefined ? {} : { maxBytes: Math.max(0, budget.limits.maxInputBytes - total) })
     }));
   };
-  return async (path: string, source?: AsyncIterable<Uint8Array>, admitted = false): Promise<Uint8Array> => {
-    if (source || isStdin(path)) return readStdinAll(context, bytes => account(bytes, !admitted), source);
-    if (path.startsWith("data:")) return readStdinAll(context, account, readDataInput(path));
+  const read = async (path: string, source?: AsyncIterable<Uint8Array>, admitted = false): Promise<Uint8Array> => {
+    if (source || isStdin(path)) return readStdinAll(context, budget, bytes => account(bytes, !admitted), source);
+    if (path.startsWith("data:")) return readStdinAll(context, budget, account, readDataInput(path));
     const concat = path.startsWith("concat:");
     if (!concat && !path.startsWith("concatf:")) return readFile(path);
-    const list = concat ? "" : new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFile(path.slice(8))).split("\0", 1)[0]!;
+    let list = "";
+    if (!concat) {
+      const bytes = await readFile(path.slice(8));
+      try { list = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes).split("\0", 1)[0]!; }
+      finally { budget.releaseMemory(bytes.length); }
+    }
     const paths = concat ? path.slice(7).split("|").filter(Boolean) : [];
     for (let cursor = 0; cursor < list.length;) {
       budget.checkCpu();
@@ -119,24 +125,37 @@ export function createInputReader(context: CommandContext, budget: MediaBudgetTr
     budget.checkConcatInputs(paths.length);
     if (!paths.length) throw new Error(concat ? "concat: no files" : "concatf: no files");
     const parts: Uint8Array[] = [];
-    let size = 0;
-    for (const name of paths) {
-      budget.checkCpu();
-      context.signal.throwIfAborted();
-      // Like native concatf, relative entries use the process cwd, not the list directory.
-      const bytes = await readFile(name);
-      budget.allocateMemory(bytes.length);
-      parts.push(bytes);
-      size += bytes.length;
-    }
-    budget.allocateMemory(size);
+    let size = 0, reserved = 0;
     try {
+      for (const name of paths) {
+        budget.checkCpu();
+        context.signal.throwIfAborted();
+        // Like native concatf, relative entries use the process cwd, not the list directory.
+        const bytes = await readFile(name);
+        reserved += bytes.length;
+        parts.push(bytes);
+        size += bytes.length;
+      }
+      reserved += size;
+      budget.allocateMemory(size);
       const bytes = new Uint8Array(size);
       let offset = 0;
       for (const part of parts) { bytes.set(part, offset); offset += part.length; }
+      reserved -= size; // Transfer the result's charge to the reader's consumer.
       return bytes;
-    } finally { budget.releaseMemory(size); }
+    } finally { parts.length = 0; budget.releaseMemory(reserved); }
   };
+  let retainedBytes = 0;
+  const reader = async (path: string, source?: AsyncIterable<Uint8Array>, admitted = false) => {
+    const bytes = await read(path, source, admitted);
+    retainedBytes += bytes.length;
+    return bytes;
+  };
+  reader.dispose = () => {
+    budget.releaseMemory(retainedBytes);
+    retainedBytes = 0;
+  };
+  return reader;
 }
 
 /** Decode inline media in bounded chunks through the ordinary input budget. */
@@ -218,21 +237,30 @@ export async function loadManifestResources(
   };
 }
 
-async function readStdinAll(context: CommandContext, account: (bytes: Uint8Array) => void, source = context.stdin): Promise<Uint8Array> {
+async function readStdinAll(context: CommandContext, budget: MediaBudgetTracker, account: (bytes: Uint8Array) => void, source = context.stdin): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
-  let total = 0;
-  for await (const chunk of readBytes(source, context.signal)) {
-    account(chunk);
-    chunks.push(new Uint8Array(chunk));
-    total += chunk.byteLength;
-  }
-  const out = new Uint8Array(total);
-  let pos = 0;
-  for (const ch of chunks) {
-    out.set(ch, pos);
-    pos += ch.byteLength;
-  }
-  return out;
+  let total = 0, reserved = 0;
+  try {
+    for await (const chunk of readBytes(source, context.signal)) {
+      account(chunk);
+      // allocateMemory records the attempted charge even when admission throws.
+      reserved += chunk.byteLength;
+      budget.allocateMemory(chunk.byteLength);
+      chunks.push(new Uint8Array(chunk));
+      total += chunk.byteLength;
+    }
+    context.signal.throwIfAborted();
+    reserved += total;
+    budget.allocateMemory(total);
+    const out = new Uint8Array(total);
+    let pos = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, pos);
+      pos += chunk.byteLength;
+    }
+    reserved -= total; // The returned buffer stays charged until its consumer finishes.
+    return out;
+  } finally { chunks.length = 0; budget.releaseMemory(reserved); }
 }
 
 
@@ -1320,6 +1348,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
       const closeInputs = async () => {
         let failure: unknown, failed = false;
         while (retained.length) { try { await retained.pop()!(); } catch (error) { if (!failed) { failed = true; failure = error; } } }
+        readInput.dispose();
         if (failed) throw failure;
       };
       let storedTags: StoredAudioTags | undefined;

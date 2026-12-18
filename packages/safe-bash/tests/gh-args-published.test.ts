@@ -78,3 +78,29 @@ test("bundled gh API cannot pollute prototypes through shell fields", async () =
     await fs.destroy();
   }
 });
+
+test("bundled gh preserves workflow input names through shell flags and JSON stdin", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const bodies: unknown[] = [];
+  const shell = new Shell({ fs }).use(ghCommands({ http: async request => {
+    assert.equal(request.method, "POST");
+    assert.equal(request.url, "https://api.github.com/repos/owner/repo/actions/workflows/5/dispatches");
+    bodies.push(JSON.parse(new TextDecoder().decode(request.body)));
+    return { status: 200, headers: {}, body: new TextEncoder().encode("{}") };
+  } }));
+  const inputs = '{"__proto__":"hello","constructor":"build","normal":"value"}';
+  try {
+    for (const command of [
+      'gh workflow run 5 -R owner/repo --ref main -f __proto__=hello -f constructor=build -f normal=value',
+      `gh workflow run 5 -R owner/repo --ref main --json <<< '${inputs}'`,
+    ]) {
+      bodies.length = 0;
+      const result = await shell.exec(command);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(bodies, [{ ref: "main", inputs: JSON.parse(inputs) }]);
+    }
+  } finally {
+    await shell.dispose();
+    await fs.destroy();
+  }
+});

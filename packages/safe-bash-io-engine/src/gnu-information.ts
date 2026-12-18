@@ -1,4 +1,4 @@
-import { writeBytes, type CommandContext, type CommandResult } from "safe-bash-contracts";
+import { writeBytes, type CommandArguments, type CommandContext, type CommandResult } from "safe-bash-contracts";
 
 // Fold and expand handle information in their own parsers to validate preceding options.
 type PackedInfo = readonly [desc: string, opts: string, usage?: string, flags?: number];
@@ -6,7 +6,7 @@ const information: Readonly<Record<string, PackedInfo>> = {"basenc":["Encode or 
 const checksumInfo: PackedInfo = ["Compute or verify file digests.", "-b, --binary|-c, --check|-t, --text|-z, --zero|--tag|--quiet|--status|--strict|--warn|--ignore-missing", "", 2];
 const sharedEncoder = new TextEncoder();
 
-export function gnuInformationSync(name: string, args: readonly string[], externalInvocation = false, posixlyCorrect = false): string | undefined {
+export function gnuInformationSync(name: string, args: readonly string[], externalInvocation = false, posixlyCorrect = false, argumentValues?: CommandArguments): string | undefined {
   const raw = information[name] ?? (["md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum"].includes(name) ? checksumInfo : undefined);
   const baseEncoding = ["base64", "base32", "basenc"].includes(name);
   const abbreviations = raw === checksumInfo || ["unexpand", "tac", "seq", "realpath", "nl", "mktemp", "chmod", "join", "paste", "comm", "basename", "dirname", "base64", "base32", "basenc"].includes(name);
@@ -26,6 +26,7 @@ export function gnuInformationSync(name: string, args: readonly string[], extern
   if (name === "unexpand") for (const digit of "0123456789,") flags.set(`-${digit}`, "none");
   flags.set("--help", "none");
   flags.set("--version", "none");
+  let commDelimiter: Uint8Array | undefined;
   for (let index = 0; index < args.length; index++) {
     let arg = args[index]!;
     if (arg === "--") break;
@@ -86,7 +87,18 @@ This is the safe-bash virtual implementation; filesystem operations require back
       if (!flags.has(spelling)) return undefined;
       // Wrap values must be validated before later help/version options.
       if (baseEncoding && spelling === "--wrap") return undefined;
-      if (flags.get(spelling) === "required" && equal < 0) index++;
+      if (name === "comm" && spelling === "--output-delimiter") {
+        // Compare the original bytes, not the decoded text or expanded option spelling.
+        const originalEqual = args[index]!.indexOf("=");
+        if (originalEqual < 0) index++;
+        if (index >= args.length) return undefined;
+        const bytes = argumentValues ? argumentValues.bytes(index)! : sharedEncoder.encode(args[index]!);
+        const value = originalEqual < 0 ? bytes : bytes.subarray(originalEqual + 1);
+        const candidate = value.length ? value : Uint8Array.of(0);
+        if (commDelimiter && (candidate.length !== commDelimiter.length ||
+          candidate.some((byte, offset) => byte !== commDelimiter![offset]))) return undefined;
+        commDelimiter = candidate;
+      } else if (flags.get(spelling) === "required" && equal < 0) index++;
       else if (flags.get(spelling) === "none" && equal >= 0) return undefined;
     } else {
       for (let offset = 1; offset < arg.length; offset++) {
@@ -111,7 +123,7 @@ export function gnuInformation(name: string, context: CommandContext): Promise<C
   if (name === "echo" && posix) return undefined;
   const ext = Boolean((context as { externalInvocation?: boolean }).externalInvocation);
   if (name === "pwd" && !ext) return undefined;
-  const text = gnuInformationSync(name, context.args, ext, posix);
+  const text = gnuInformationSync(name, context.args, ext, posix, context.argumentValues);
   if (text === undefined) return undefined;
   return writeBytes(context.stdout, sharedEncoder.encode(text), context.signal)
     .then(() => ({ exitCode: name === "false" ? 1 : 0 }));

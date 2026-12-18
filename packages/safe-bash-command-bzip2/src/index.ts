@@ -9,7 +9,7 @@ import {
   type CommandDefinition,
   type VirtualShellPlugin,
 } from "safe-bash-contracts";
-import { diagnostic, output, pathOf } from "safe-bash-compression-engine/internal";
+import { diagnostic, pathOf } from "safe-bash-compression-engine/internal";
 import { runOperand } from "safe-bash-compression-engine/operand";
 import { planOperands } from "safe-bash-compression-engine/files";
 import { parseOptions, profiles } from "safe-bash-compression-engine/options";
@@ -79,9 +79,10 @@ function createNamedBzip2Command(
           return { exitCode: 0 };
         }
         if (parsed.help) {
-          await output(
-            context,
-            `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-z, --compress\n-k, --keep\n-f, --force\n-t, --test\n-1..-9, --fast, --best\nDefault compression level: ${parsed.level}.\n-v, --verbose (repeat up to four times)\n-V, --version, -L, --license\n--repetitive-fast, --repetitive-best (obsolete; warn and continue)\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`
+          await writeDiagnostic(
+            context.stderr,
+            `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-z, --compress\n-k, --keep\n-f, --force\n-t, --test\n-1..-9, --fast, --best\nDefault compression level: ${parsed.level}.\n-v, --verbose (repeat up to four times)\n-V, --version, -L, --license\n--repetitive-fast, --repetitive-best (obsolete; warn and continue)\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`,
+            context.signal
           );
           return { exitCode: 0 };
         }
@@ -92,8 +93,10 @@ function createNamedBzip2Command(
         let exitCode = 0;
         for (const operand of parsed.operands) {
           const label = operand === "-" ? "(stdin)" : operand;
+          let planned = false;
           try {
             const plans = await planOperands(context, { ...parsed, operands: [operand] });
+            planned = true;
             try {
             for (const plan of plans) {
               const statistics = { inputBytes: 0, outputBytes: 0 };
@@ -128,6 +131,7 @@ function createNamedBzip2Command(
             }
             exitCode = Math.max(exitCode, error instanceof CompressedDataError ? 2
               : error instanceof PublicDiagnostic || error instanceof FsError ? 1 : 3);
+            if (planned && error instanceof FsError) break;
             if (decodedBudget.exceeded) break;
             if (parsed.decompress && !parsed.test && error instanceof CompressedDataError &&
                 !(error instanceof UnrecognizedCompressionFormatError)) break;

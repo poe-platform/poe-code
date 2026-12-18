@@ -123,7 +123,7 @@ export async function audioInfo(
       totalSamples = 0,
       totalDuration = 0;
     let outputBytes = 0, inputFiles = 0, successfulFiles = 0;
-    const command = context.args[0] === "--i" ? "sox" : "soxi";
+    const command = (context.args[0] === "--i" || context.args[0] === "--info") ? "sox" : "soxi";
     async function reportFailure(file: string, error: unknown): Promise<number> {
       context.signal.throwIfAborted();
       if (verbosity !== 0)
@@ -286,7 +286,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           );
           return { exitCode: 0 };
         }
-        if (args[0] === "--i") {
+        if (args[0] === "--i" || args[0] === "--info") {
           return { exitCode: await audioInfo(context, args.slice(1), limits) };
         }
         const files: { name: string; options: FormatOptions }[] = [];

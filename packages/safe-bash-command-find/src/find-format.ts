@@ -141,6 +141,12 @@ async function field(entry: FindFormatEntry, part: Directive, budget: FindFormat
     if (id === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.display === "string" ? { path: entry.display } : {}), message: `${field} unavailable` });
     value = String(id);
   }
+  if (code === "i" || code === "D" || code === "n") {
+    const field = code === "i" ? "ino" : code === "D" ? "dev" : "nlink";
+    const metadata = entry.stat?.[field];
+    if (metadata === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.display === "string" ? { path: entry.display } : {}), message: `${field} unavailable` });
+    value = String(metadata);
+  }
   let start = 0, finish = value.length;
   if (code === "f" || code === "h") {
     let end = value.length;
@@ -234,9 +240,9 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
           }
           directive += String.fromCharCode(selector);
           needsStat = true;
-        } else if (!"pfhsdPHylYmMUG".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
+        } else if (!"pfhsdPHylYUGmMiDn".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
         parts.push({ directive, width, precision, left, zero, alternate, sign });
-        if ("smMUG".includes(directive)) needsStat = true;
+        if ("sUGmMiDn".includes(directive)) needsStat = true;
       }
       index++;
     } else {

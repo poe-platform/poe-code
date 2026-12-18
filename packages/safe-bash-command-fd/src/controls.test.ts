@@ -40,6 +40,25 @@ for (const [flags, expected] of [
   for (const flag of flags) assert.deepEqual(await search(fs, ['-I', flag + '=@2']), { exitCode: 0, stdout: expected, stderr: '' });
 });
 
+for (const [cutoff, nanoseconds] of [
+  ['2024-01-01T00:00:00.000000002Z', 1704067200000000002n],
+  ['2024-01-01T00:00:00.123456789Z', 1704067200123456789n],
+  ['2024-01-01T05:30:00.123456789+05:30', 1704067200123456789n],
+  ['2023-12-31T20:30:00.123456789-03:30', 1704067200123456789n],
+  ['2024-01-01T00:00:00.001Z', 1704067200001000000n],
+  ['1969-12-31T23:59:59.123456789Z', -876543211n],
+] as const) test(`time filters preserve strict nanosecond boundaries at ${cutoff}`, async t => {
+  const core = createMemoryFuseFileSystem(); t.after(() => core.destroy());
+  await mkdirFusePath(core, '/input');
+  for (const [name, offset] of [['before', -1n], ['equal', 0n], ['after', 1n]] as const) {
+    await writeFuseFile(core, '/input/' + name, new Uint8Array());
+    await setattrFusePath(core, '/input/' + name, { mtimeNs: nanoseconds + offset });
+  }
+  const fs = { ...core, async open() { assert.fail('time filters must not read file contents'); } };
+  assert.deepEqual(await search(fs, ['-I', '--changed-before', cutoff]), { exitCode: 0, stdout: 'before\n', stderr: '' });
+  assert.deepEqual(await search(fs, ['-I', '--changed-within', cutoff]), { exitCode: 0, stdout: 'after\n', stderr: '' });
+});
+
 test('override controls affect matching, links, display and VCS ignores', async t => {
   const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
   await mkdirFusePath(fs, '/input/.git', { recursive: true });

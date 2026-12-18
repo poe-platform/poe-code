@@ -44,13 +44,21 @@ function sizeFilter(source: string): (size: bigint) => boolean {
   const value=BigInt(parsed[2]!) * (unit.includes('i') ? 1024n : 1000n)**BigInt(power);
   return size => parsed[1]==='+' ? size>=value : parsed[1]==='-' ? size<=value : size===value;
 }
-function timestamp(source: string, now: number): number {
+function timestamp(source: string, now: number): bigint {
   const duration=/^(\d+(?:\.\d+)?)\s*(ms|s|sec|seconds?|m|min|minutes?|h|hours?|d|days?|w|weeks?)$/iu.exec(source);
+  const fractional=/^(\d{4}-\d{2}-\d{2}[t ]\d{2}:\d{2}:\d{2})\.(\d+)(z|[+-]\d{2}:\d{2})$/iu.exec(source);
+  let value: number;
   if (duration) {
     const unit=duration[2]!.toLowerCase(); const factor=unit==='ms' ? 1 : ({s:1000,m:60000,h:3600000,d:86400000,w:604800000} as Record<string,number>)[unit[0]!]!;
-    return now-Number(duration[1])*factor;
+    value=now-Number(duration[1])*factor;
+  } else {
+    value=source.startsWith('@') ? Number(source.slice(1))*1000 : Date.parse(fractional ? fractional[1]!+fractional[3]! : source);
   }
-  const value=source.startsWith('@') ? Number(source.slice(1))*1000 : Date.parse(source); if (!Number.isFinite(value)) throw new FdUsageError(`invalid time '${source}'`); return value;
+  if (!Number.isFinite(value)) throw new FdUsageError(`invalid time '${source}'`);
+  // Scale whole milliseconds as bigint; parse RFC3339 fractions separately so
+  // neither Date.parse nor floating-point multiplication loses nanoseconds.
+  const nanoseconds=BigInt(Math.trunc(value))*1_000_000n;
+  return nanoseconds + (fractional ? BigInt(fractional[2]!.slice(0,9).padEnd(9,'0')) : BigInt(Math.trunc((value%1)*1e6)));
 }
 export function createFdCommandWithMatcher(scope: FdMatchingScope, options: FdCommandOptions = {}): CommandDefinition {
   const maxEntries=options.limits?.maxEntries ?? options.maxEntries ?? Infinity;
@@ -91,7 +99,7 @@ export function createFdCommandWithMatcher(scope: FdMatchingScope, options: FdCo
 }
 async function find(context: CommandContext & { checkBudget: () => void }, a: FdArguments, matcher: FdMatcher, maximum: number,maxIgnoreFileBytes: number,maxDepth: number,memory: FdMemory,execute?: CommandHandler): Promise<CommandResult> {
   const signal=context.signal, fs=context.fs, io={signal}, checkBudget=context.checkBudget;
-  const sizes=a.sizes.map(sizeFilter), now=Date.now(), within=a.within===undefined ? -Infinity : timestamp(a.within,now), before=a.before===undefined ? Infinity : timestamp(a.before,now);
+  const sizes=a.sizes.map(sizeFilter), now=Date.now(), within=a.within===undefined ? undefined : timestamp(a.within,now), before=a.before===undefined ? undefined : timestamp(a.before,now);
   if (a.color === 'always') memory.reserve(32768 + (context.env.LS_COLORS?.length ?? 0) * 128);
   const outputMemory = new FdMemory(memory), matchMemory = new FdMemory(memory);
   const output=createFdOutput(context,a,outputMemory);
@@ -276,7 +284,7 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
       if (!sizes.every(filter=>filter(metadata.size))) return false;
       if (a.within!==undefined || a.before!==undefined) {
         if (metadata.mtimeNs===undefined) throw new FsError('ENOTSUP',{path,syscall:'getattr',message:'modification time is unavailable'});
-        if (Number.isFinite(within) && metadata.mtimeNs<=BigInt(Math.trunc(within*1e6)) || Number.isFinite(before) && metadata.mtimeNs>=BigInt(Math.trunc(before*1e6))) return false;
+        if (within!==undefined && metadata.mtimeNs<=within || before!==undefined && metadata.mtimeNs>=before) return false;
       }
     }
     return true;

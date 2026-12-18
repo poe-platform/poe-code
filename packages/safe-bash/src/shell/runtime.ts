@@ -953,6 +953,36 @@ export class Capture implements ByteSink {
 }
 Object.assign(Capture.prototype, {
   _chunks: undefined, _first: undefined, _scratch4k: undefined, _scratchLen: 0, length: 0, _tail: undefined, _tailLength: 0, budget: undefined, signal: undefined, file: undefined, });
+class SubstitutionCapture extends Capture {
+  private pendingNewlines = 0;
+  ignoredNull = false;
+
+  override writeRawSync(chunk: Uint8Array): boolean {
+    let start = 0;
+    while (start < chunk.byteLength) {
+      const nul = chunk.indexOf(0, start);
+      const end = nul === -1 ? chunk.byteLength : nul;
+      let contentEnd = end;
+      while (contentEnd > start && chunk[contentEnd - 1] === 10) contentEnd--;
+      if (contentEnd > start) {
+        if (this.pendingNewlines) {
+          const newlines = new Uint8Array(Math.min(this.pendingNewlines, 4096)).fill(10);
+          while (this.pendingNewlines) {
+            const count = Math.min(this.pendingNewlines, newlines.byteLength);
+            super.writeRawSync(newlines.subarray(0, count));
+            this.pendingNewlines -= count;
+          }
+        }
+        super.writeRawSync(chunk.subarray(start, contentEnd));
+      }
+      // NULs do not end a trailing newline run; only later content does.
+      this.pendingNewlines += end - contentEnd;
+      if (nul !== -1) this.ignoredNull = true;
+      start = end + 1;
+    }
+    return true;
+  }
+}
 interface GetoptsBinding {
   cursor: GetoptsState;
 }
@@ -11949,7 +11979,7 @@ export class Runtime {
           offset: redirect.target.offset, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }],
         } }] };
       }
-      const capture = new Capture();
+      const capture = new SubstitutionCapture();
       const child = await cloneState(state, this.signal);
       child.isolated = true;
       child.commandString = false;
@@ -11999,20 +12029,15 @@ export class Runtime {
       if (pendingCapture) await pendingCapture;
       state.status = state.substitutionStatus;
       const bytes = capture.takeBytes();
-      let length = bytes.length;
-      if (bytes.includes(0)) {
+      if (capture.ignoredNull) {
         await writeDiagnostic(io.stderr, `${io.scriptName ?? "shell"}: line ${warningLine}: warning: command substitution: ignored null byte in input\n`);
-        length = 0;
-        for (const byte of bytes) if (byte !== 0) bytes[length++] = byte;
       }
-      while (length && bytes[length - 1] === 10) length--;
-      const sanitized = bytes.subarray(0, length);
-      if (length === 0) return "";
-      try { return fatalUtf8Decoder.decode(sanitized); }
+      if (bytes.length === 0) return "";
+      try { return fatalUtf8Decoder.decode(bytes); }
       catch (error) {
         this.signal.throwIfAborted();
         if (!(error instanceof TypeError) || ("code" in error && error.code !== "ERR_ENCODING_INVALID_ENCODED_DATA")) throw error;
-        return shellValueFromBytes(sanitized, io[valueScope]);
+        return shellValueFromBytes(bytes, io[valueScope]);
       }
     }
     let specialValue: ShellValue | undefined;

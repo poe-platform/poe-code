@@ -80,6 +80,11 @@ export function historicalOptions(name: "cal" | "ncal", input: readonly string[]
           break;
         } else {
           remaining += flag;
+          // A week argument is optional and must be attached to -w.
+          if (flag === "w") {
+            remaining += arg.slice(j + 1);
+            break;
+          }
           // Leave values belonging to other short options with their parser.
           if ("cnABdH".includes(flag) || (flag === "m" && name === "ncal")) {
             remaining += arg.slice(j + 1);

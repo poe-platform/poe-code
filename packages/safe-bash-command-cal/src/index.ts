@@ -189,6 +189,18 @@ function isoWeekNumber(year: number, month: number, day: number): number {
   return Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
 }
 
+function firstWeekDay(year: number, reform: number, iso: boolean): number {
+  const january = calendarDay(year, 1, iso ? 4 : 1, reform)!;
+  return january - (january + (iso ? 0 : 1)) % 7;
+}
+
+function calWeekNumber(year: number, date: number, reform: number, iso: boolean): number {
+  let first = firstWeekDay(year, reform, iso);
+  if (iso && date < first) first = firstWeekDay(year - 1, reform, iso);
+  if (iso && date >= firstWeekDay(year + 1, reform, iso)) return 1;
+  return Math.floor((date - first) / 7) + 1;
+}
+
 function centerText(text: string, width: number): string {
   const padTotal = Math.max(0, width - text.length);
   const left = Math.floor(padTotal / 2);
@@ -198,14 +210,14 @@ function centerText(text: string, width: number): string {
 function renderMonthGrid(
   year: number,
   month: number,
-  options: { highlight: number | undefined; reform: number; firstWeekday: number; locale: ReturnType<typeof calendarLocale>; julian: boolean; includeYearInHeader: boolean }
+  options: { highlight: number | undefined; reform: number; firstWeekday: number; locale: ReturnType<typeof calendarLocale>; julian: boolean; includeYearInHeader: boolean; showWeeks: boolean; selectedWeek: number | undefined }
 ): { header: string; dayHeader: string; weeks: string[] } {
   const cellWidth = options.julian ? 3 : 2;
-  const gridWidth = cellWidth * 7 + 6;
+  const gridWidth = cellWidth * 7 + 6 + (options.showWeeks ? 3 : 0);
   const title = options.includeYearInHeader ? `${options.locale.months[month - 1]} ${year}` : options.locale.months[month - 1]!;
   const header = centerText(title, gridWidth);
   const orderedDays = [...options.locale.weekdays.slice(options.firstWeekday), ...options.locale.weekdays.slice(0, options.firstWeekday)];
-  const dayHeader = orderedDays.map((d) => d.padStart(cellWidth, " ")).join(" ");
+  const dayHeader = (options.showWeeks ? "   " : "") + orderedDays.map((d) => d.padStart(cellWidth, " ")).join(" ");
 
   const days = calendarDays(year, month, options.reform);
   const firstDow = (calendarDay(year, month, days[0]!, options.reform)! + 1) % 7;
@@ -227,6 +239,14 @@ function renderMonthGrid(
     while (row.length < 7) row.push(" ".repeat(cellWidth));
     weeks.push(row.join(" "));
   }
+  if (options.showWeeks) {
+    for (let index = 0; index < weeks.length; index++) {
+      const day = days[Math.max(0, index * 7 - startCol)]!;
+      const week = calWeekNumber(year, calendarDay(year, month, day, options.reform)!, options.reform, options.firstWeekday === 1);
+      const cell = String(week).padStart(2, " ");
+      weeks[index] = (week === options.selectedWeek ? `\u001b[7m${cell}\u001b[0m` : cell) + " " + weeks[index];
+    }
+  }
   while (weeks.length < 6) {
     weeks.push(" ".repeat(gridWidth));
   }
@@ -237,7 +257,7 @@ function renderMonthGrid(
 function renderVerticalNcalMonth(
   year: number,
   month: number,
-  options: { highlight: number | undefined; reform: number; firstWeekday: number; locale: ReturnType<typeof calendarLocale>; julian: boolean; includeYearInHeader: boolean; showWeeks: boolean }
+  options: { highlight: number | undefined; reform: number; firstWeekday: number; locale: ReturnType<typeof calendarLocale>; julian: boolean; includeYearInHeader: boolean; showWeeks: boolean; ncalMode: boolean; selectedWeek: number | undefined }
 ): string[] {
   const cellWidth = options.julian ? 3 : 2;
   const title = options.includeYearInHeader ? `${options.locale.months[month - 1]} ${year}` : options.locale.months[month - 1]!;
@@ -289,12 +309,14 @@ function renderVerticalNcalMonth(
       const colDays: number[] = []; for (const x of cols[c]!) { if (x !== undefined) colDays.push(x); }
       // BSD ncal labels only columns beginning after the last Julian day.
       const firstDay = calendarDay(year, month, days[0]!, options.reform)! - startRow + c * 7;
-      if (colDays.length === 0 || firstDay <= options.reform) {
+      if (colDays.length === 0 || (options.ncalMode && firstDay <= options.reform)) {
         weekLine += " ".repeat(cellWidth + 1);
       } else {
-        const refDay = colDays[colDays.length - 1]!;
-        const wn = isoWeekNumber(year, month, refDay);
-        weekLine += " " + String(wn).padStart(cellWidth, " ");
+        const wn = options.ncalMode
+          ? isoWeekNumber(year, month, colDays[colDays.length - 1]!)
+          : calWeekNumber(year, calendarDay(year, month, colDays[0]!, options.reform)!, options.reform, options.firstWeekday === 1);
+        const cell = String(wn).padStart(cellWidth, " ");
+        weekLine += " " + (wn === options.selectedWeek ? `\u001b[7m${cell}\u001b[0m` : cell);
       }
     }
     lines.push(weekLine);
@@ -349,6 +371,7 @@ function* calendarOutput(
   let columns: number | undefined;
   let spanAround = false;
   let showWeeks = false;
+  let weekValue: string | undefined;
   let explicitMonth: ReturnType<typeof parseMonthOption>;
   let explicitDate: ReturnType<typeof parseDateSpec>;
   let afterMonths: number | undefined;
@@ -409,6 +432,7 @@ function* calendarOutput(
       if (!["auto", "always", "never"].includes(color)) return { stderr: `cal: invalid color mode '${color}'\n` };
     } else if (arg === "--week" || arg.startsWith("--week=") || arg === "-w") {
       showWeeks = true;
+      if (arg.startsWith("--week=")) weekValue = arg.slice(7);
     } else if ((arg === "-m" && isNcalDefault) || arg === "--month" || arg.startsWith("--month=")) {
       const val = arg.startsWith("--month=") ? arg.slice(8) : rawArgs[++i];
       if (!val) {
@@ -480,7 +504,11 @@ function* calendarOutput(
           if (highlight === undefined) return { stderr: `cal: invalid highlight date '${value ?? ""}'\n` };
           break;
         }
-        else if (ch === "w") { showWeeks = true; }
+        else if (ch === "w") {
+          showWeeks = true;
+          if (j + 1 < arg.length) weekValue = arg.slice(j + 1);
+          break;
+        }
         else if (ch === "m" && isNcalDefault) {
           const rest = arg.slice(j + 1) || rawArgs[++i];
           if (!rest) {
@@ -527,6 +555,11 @@ function* calendarOutput(
     } else {
       operands.push(arg);
     }
+  }
+
+  const selectedWeek = weekValue === undefined ? undefined : parseMonthCount(weekValue);
+  if (weekValue !== undefined && (selectedWeek === undefined || selectedWeek < 1 || selectedWeek > 54)) {
+    return { stderr: `cal: invalid week '${weekValue}': use 1..54\n` };
   }
 
   if (wholeYear && explicitMonthCount) {
@@ -582,7 +615,7 @@ function* calendarOutput(
       return { stderr: `cal: not a valid year ${operands[0]}\n` };
     }
     year = y;
-    if (explicitMonth === undefined && explicitDate === undefined && spanMonths === undefined) {
+    if (explicitMonth === undefined && explicitDate === undefined && spanMonths === undefined && selectedWeek === undefined) {
       wholeYear = true;
     }
   } else if (operands.length === 2) {
@@ -609,6 +642,21 @@ function* calendarOutput(
     return { stderr: "cal: too many arguments\n" };
   }
 
+  if (selectedWeek !== undefined) {
+    const iso = ncalMode || firstWeekday === 1;
+    const january = calendarDay(year, 1, 1, reform)!;
+    let date = Math.max(january, firstWeekDay(year, reform, iso) + (selectedWeek - 1) * 7);
+    if (date > calendarDay(year, 12, 31, reform)! && iso
+      && calWeekNumber(year, january, reform, iso) === selectedWeek) date = january;
+    if (date > calendarDay(year, 12, 31, reform)! || calWeekNumber(year, date, reform, iso) !== selectedWeek) {
+      return { stderr: `cal: year ${year} doesn't have week ${selectedWeek}\n` };
+    }
+    let selectedMonth = 1;
+    while (selectedMonth < 12 && date >= calendarDay(year, selectedMonth + 1, calendarDays(year, selectedMonth + 1, reform)[0]!, reform)!) selectedMonth++;
+    if (operands.length === 1 && explicitMonth === undefined && explicitDate === undefined
+      && [...operands[0]!].every(char => char >= "0" && char <= "9")) month = selectedMonth;
+  }
+
   if (easter) {
     if (year < 1 || year > 9999) return { stderr: "cal: Easter year must be in 1..9999\n" };
     const date = easterDate(year, orthodox, reform === Infinity);
@@ -620,7 +668,8 @@ function* calendarOutput(
   }
 
   highlight ??= calendarDay(current.year, current.month, current.day, reform);
-  if (noHighlight || color === "never" || (color === "auto" && context.shellPredicates?.terminal(1) !== true)) highlight = undefined;
+  const useColor = !noHighlight && color !== "never" && (color === "always" || context.shellPredicates?.terminal(1) === true);
+  if (!useColor) highlight = undefined;
 
   const count = wholeYear ? 12 : spanMonths ?? 1;
   if (!Number.isSafeInteger(count) || count > lim.maxMonths) {
@@ -632,7 +681,7 @@ function* calendarOutput(
     return { stderr: "cal: calendar span exceeds year range 1..9999\n" };
   }
 
-  const gridWidth = julian ? 27 : 20;
+  const gridWidth = (julian ? 27 : 20) + (!verticalLayout && showWeeks ? 3 : 0);
   const perRow = Math.min(count, columns ?? (verticalLayout && wholeYear ? (julian ? 3 : 4) : (julian ? 2 : 3)));
   let titleWidth = 0, weekdayWidth = 0;
   for (const title of locale.months) titleWidth = Math.max(titleWidth, title.length);
@@ -651,7 +700,7 @@ function* calendarOutput(
       if (wholeYear && start === 0) {
         lines.push(verticalLayout
           ? centerText(String(year), (julian ? 24 : 18) * perRow)
-          : columns === undefined ? `${" ".repeat(28)}${year}` : centerText(String(year), (gridWidth + 2) * perRow - 2));
+          : columns === undefined && !showWeeks ? `${" ".repeat(28)}${year}` : centerText(String(year), (gridWidth + 2) * perRow - 2));
       }
       if (verticalLayout) {
         const grids = [];
@@ -659,7 +708,7 @@ function* calendarOutput(
           yield;
           const total = first + start + index;
           grids.push(renderVerticalNcalMonth(Math.floor(total / 12), total % 12 + 1, {
-            highlight, reform, firstWeekday, locale, julian, includeYearInHeader: !wholeYear, showWeeks,
+            highlight, reform, firstWeekday, locale, julian, includeYearInHeader: !wholeYear, showWeeks, ncalMode, selectedWeek: useColor ? selectedWeek : undefined,
           }));
         }
         for (let line = 0; line < grids[0]!.length; line++) {
@@ -671,7 +720,7 @@ function* calendarOutput(
           yield;
           const total = first + start + index;
           grids.push(renderMonthGrid(Math.floor(total / 12), total % 12 + 1, {
-            highlight, reform, firstWeekday, locale, julian, includeYearInHeader: !wholeYear,
+            highlight, reform, firstWeekday, locale, julian, includeYearInHeader: !wholeYear, showWeeks, selectedWeek: useColor ? selectedWeek : undefined,
           }));
         }
         lines.push(grids.map(g => g.header.padEnd(gridWidth, " ")).join("  ") + "  ");

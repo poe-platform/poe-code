@@ -1609,7 +1609,7 @@ export function prepareErgonomicRegex(
   if (cached !== undefined) return cached;
 
   const multiline = Boolean(config.multiline);
-  const dotall = Boolean(config.multilineDotall);
+  const dotall = Boolean(config.multilineDotall || config.kind === "grep" && !config.perl && config.nullData);
   const bre = config.kind === "grep" && !config.extended;
   const grepEre = config.kind === "grep" && !bre && !config.perl;
 

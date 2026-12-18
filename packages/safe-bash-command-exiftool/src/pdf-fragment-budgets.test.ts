@@ -104,3 +104,12 @@ test("truncated streams and invalid zlib checksums remain optional metadata", ()
     assert.equal(result.tags.find(tag => tag.name === "Producer"), undefined);
   }
 });
+
+test("a raw stored block resembling a zlib header retains fallback metadata", () => {
+  const bytes = Buffer.concat([
+    Buffer.from([0x78, 0xda, 0, 0x25, 0xff]), Buffer.from(xml.padEnd(218, " ")),
+    Buffer.from([1, 0, 0, 0xff, 0xff]),
+  ]);
+  const result = inspectPdf(fragment([bytes]), new Resources({ signal: new AbortController().signal }));
+  assert.equal(result.tags.find(tag => tag.name === "Producer")?.value, "Bounded metadata");
+});

@@ -11,45 +11,52 @@ const latin1Decoder = new TextDecoder("latin1");
 
 function tryInflatePdfStream(input: Uint8Array, resources: Resources): Uint8Array | undefined {
   const zlib = input.length >= 2 && (input[0]! & 0x0f) === 8 && ((input[0]! << 8) + input[1]!) % 31 === 0;
-  const codec = new RustInflater(zlib ? 15 : -15, {
-    reserve(bytes) {
-      resources.admit("retained", bytes);
-      // Retained admission is cumulative for the operation, not live memory.
-      return () => {};
-    },
-  });
-  const chunks: Uint8Array[] = [];
-  let offset = 0;
-  let size = 0;
-  try {
-    for (;;) {
-      const capacity = Math.min(4096, resources.limits.maxDecodedBytes - resources.usage.decoded);
-      const compressed = input.subarray(offset, offset + 4096);
-      resources.admit("work", compressed.length + capacity + 1);
-      resources.admit("retained", capacity + 64);
-      resources.admit("decoded", capacity);
-      const output = new Uint8Array(capacity);
-      const step = codec.push(compressed, output);
-      // Reserve before inflation, then settle unused capacity. Actual expanded
-      // bytes remain charged even if a later block or checksum is malformed.
-      resources.usage.decoded -= capacity - step.written;
-      offset += step.read;
-      if (step.written) {
-        chunks.push(output.subarray(0, step.written));
-        size += step.written;
+  // A valid raw stored block can resemble a zlib header. Retry only malformed
+  // codec results; resource and cancellation exceptions escape without retry.
+  for (const bits of zlib ? [15, -15] : [-15]) {
+    const codec = new RustInflater(bits, {
+      reserve(bytes) {
+        resources.admit("retained", bytes);
+        // Retained admission is cumulative for the operation, not live memory.
+        return () => {};
+      },
+    });
+    const chunks: Uint8Array[] = [];
+    let offset = 0;
+    let size = 0;
+    let complete = false;
+    try {
+      for (;;) {
+        const capacity = Math.min(4096, resources.limits.maxDecodedBytes - resources.usage.decoded);
+        const compressed = input.subarray(offset, offset + 4096);
+        resources.admit("work", compressed.length + capacity + 1);
+        resources.admit("retained", capacity + 64);
+        resources.admit("decoded", capacity);
+        const output = new Uint8Array(capacity);
+        const step = codec.push(compressed, output);
+        // Reserve before inflation, then settle unused capacity. Actual expanded
+        // bytes remain charged even if a later block or checksum is malformed.
+        resources.usage.decoded -= capacity - step.written;
+        offset += step.read;
+        if (step.written) {
+          chunks.push(output.subarray(0, step.written));
+          size += step.written;
+        }
+        if (step.status === 1) { complete = true; break; }
+        if (step.status !== 0 && step.status !== -5) break;
+        if (!capacity) resources.admit("decoded", 1);
+        if (!step.read && !step.written) break;
       }
-      if (step.status === 1) break;
-      if (step.status !== 0 && step.status !== -5) return undefined;
-      if (!capacity) resources.admit("decoded", 1);
-      if (!step.read && !step.written) return undefined;
-    }
-    resources.admit("retained", size);
-    resources.admit("work", size);
-    const result = new Uint8Array(size);
-    let at = 0;
-    for (const chunk of chunks) { result.set(chunk, at); at += chunk.length; }
-    return result;
-  } finally { codec.close(); }
+      if (!complete) continue;
+      resources.admit("retained", size);
+      resources.admit("work", size);
+      const result = new Uint8Array(size);
+      let at = 0;
+      for (const chunk of chunks) { result.set(chunk, at); at += chunk.length; }
+      return result;
+    } finally { codec.close(); }
+  }
+  return undefined;
 }
 
 export const pdfWriteTags = new Set([

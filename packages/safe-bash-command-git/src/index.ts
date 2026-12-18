@@ -872,29 +872,9 @@ export function evalSyncGit(
       }
       return outStr;
     }
-    if (!writeFileSync || !mkdirSync || !rmSync || !result.entries) return undefined;
-    const prior = new Map(entries.map(e => [e.path, e]));
-    const next = new Map(result.entries.map(e => [e.path, e]));
-    for (const e of result.entries) {
-      if (e.kind === "symlink" && prior.get(e.path)?.data !== e.data) return undefined;
-    }
-    const removed = entries.filter(e => !next.has(e.path) || next.get(e.path)!.kind !== e.kind).sort((a, b) => b.path.length - a.path.length);
-    for (const e of removed) {
-      if (!rmSync(e.path)) return undefined;
-    }
-    for (const e of result.entries.filter(e => e.kind === "directory").sort((a, b) => a.path.length - b.path.length)) {
-      if (prior.get(e.path)?.kind !== "directory") {
-        if (!mkdirSync(e.path)) return undefined;
-      }
-    }
-    for (const e of result.entries.filter(e => e.kind === "file")) {
-      const p = prior.get(e.path);
-      if (!p || p.kind !== "file" || p.data !== e.data || p.mode !== e.mode) {
-        if (!writeFileSync(e.path, decode(e.data), e.mode)) return undefined;
-      }
-    }
-    readOnlyGitResultCache.clear();
-    return outStr;
+    // These fallible callbacks cannot publish a snapshot atomically. Decline
+    // before any effect so the async evaluator can safely execute the command.
+    return undefined;
   } catch {
     return undefined;
   }

@@ -18,19 +18,18 @@ export function evalSyncLineEndings(
     const a = opArgs[i]!;
     if (!endOfOptions && a === "--") { endOfOptions = true; continue; }
     if (!endOfOptions && a.startsWith("-") && a !== "-") {
+      // Later flags apply only to later operands in the sequential executor.
+      if (files.length > 0) return undefined;
       if (a === "-q" || a === "--quiet") { quiet = true; continue; }
       if (a === "-f" || a === "--force") { force = true; continue; }
       if (a === "-s" || a === "--safe") { force = false; continue; }
       if (a === "-O" || a === "--to-stdout") {
-        if (files.length > 0) return undefined;
         toStdout = true; newFileMode = false; continue;
       }
       if (a === "-n" || a === "--newfile") {
-        if (files.length > 0) return undefined;
         newFileMode = true; toStdout = false; continue;
       }
       if (a === "-o" || a === "--oldfile") {
-        if (files.length > 0) return undefined;
         newFileMode = false; toStdout = false; continue;
       }
       if (a === "-e" || a === "--add-eol") { addEol = true; continue; }
@@ -39,7 +38,7 @@ export function evalSyncLineEndings(
       if (a === "-r" || a === "--remove-bom") { bomMode = "remove"; continue; }
       if (a === "-m" || a === "--add-bom") { bomMode = "add"; continue; }
       if (a === "-b" || a === "--keep-bom") { bomMode = "keep"; continue; }
-      if (a === "-k" || a === "--keepdate" || a === "-S" || a === "--skip-symlink" || a === "--allow-chown" || a === "--no-allow-chown") continue;
+      if (a === "-S" || a === "--skip-symlink") continue;
       if (a === "-ascii") continue;
       if (a === "-c" || a === "--convmode") {
         const v = opArgs[++i];

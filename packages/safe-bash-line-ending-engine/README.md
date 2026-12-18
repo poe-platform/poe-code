@@ -44,4 +44,6 @@ The engine uses the supplied virtual filesystem, byte streams, and cancellation 
 
 New-file conversion (`-n`) applies the shell’s current umask to the input permissions; direct command calls without a supplied umask use `022`. In-place conversion preserves the input permissions. Atomic publication cannot set user/group ownership: if the input and staging owners differ, conversion refuses to replace the input unless `--allow-chown` permits the ownership change.
 
+Options apply to subsequent operands. The synchronous shortcut defers interleaved options and metadata flags (`-k`, `--keepdate`, `--allow-chown`, `--no-allow-chown`) to the sequential executor before accessing files.
+
 See [dos2unix](../safe-bash-command-dos2unix/README.md) and [unix2dos](../safe-bash-command-unix2dos/README.md).

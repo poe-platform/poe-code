@@ -3531,6 +3531,13 @@ export class Runtime {
     const holding = store.owner.hold();
     let staged: IndexedBinding | undefined;
     try {
+      if (name === "BASH_SOURCE") {
+        if (assignment.kind === "compound") throw completedExit(1, state.subshellEnvironment ? "exit" : "discard");
+        // Bash evaluates indexed writes but keeps the source stack owned by call frames.
+        await this.valueWord(assignment.value, state, io, false, false, false, false, undefined, false, false, 0);
+        await this.arrayIndex(undefined, assignment.index, state, io, operation, true, (state.sourceNames?.length ?? 0) - 1);
+        return;
+      }
       if (name === "DIRSTACK" && !state.dirstackDisabled && assignment.kind === "element") {
         const fields = await this.valueWord(assignment.value, state, io, false, false, false, false, undefined, false, false, 0);
         const index = (await this.arrayIndex(undefined, assignment.index, state, io, operation, true, state.directoryStack?.entries.length ?? 0))!;
@@ -10551,6 +10558,12 @@ export class Runtime {
             }
             await this.diagnostic(context, `${target.name}: readonly variable`);
             return index === names.length - 1 ? 1 : 2;
+          }
+          if (target.name === "BASH_SOURCE") {
+            if (target.subscript !== undefined) {
+              await this.arrayIndex(undefined, { decimal: target.subscript, source: target.subscript }, state, context, requireArrays(state).owner, true, (state.sourceNames?.length ?? 0) - 1);
+            }
+            return 1;
           }
           try {
             await this.assignVariable(state, names[index]!, fields[index]?.value ?? "", context, "read");

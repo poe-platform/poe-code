@@ -87,8 +87,8 @@ export async function discoverImageMagick(tool: string, args: readonly Uint8Arra
   let pedantic = false;
   const visited = new Set<string>();
   const read = async (name: string, kind: 'script' | 'list') => {
-    const lexer = new ImageMagickLexer(kind, Boolean(context.readStream));
     try {
+      const lexer = new ImageMagickLexer(kind, Boolean(context.readStream));
       if (context.readStream) {
         for await (const chunk of context.readStream(textBytes(name))) {
           lexer.push(chunk);
@@ -512,7 +512,17 @@ export function createImageMagickShims<Context>(binding: ImageMagickBinding<Cont
     if (argv.some(a => a.includes(0))) throw Error('NUL is not representable in native argv');
     let discoveryContext: ImageMagickDiscoveryContext | undefined;
     try { discoveryContext = getDiscoveryContext?.(context); } catch { /* Advisory lookup must not replace native errors. */ }
-    const discovery = await discoverImageMagick(tool, argv, discoveryContext);
+    let discovery: ImageMagickDiscovery;
+    try {
+      discovery = await discoverImageMagick(tool, argv, discoveryContext);
+    } catch {
+      // Prediction is optional; native late access remains authoritative.
+      discovery = {
+        tool, command: tool, argv: argv.map(arg => new Uint8Array(arg)),
+        grammarRevision: imageMagickGrammarRevision, tokens: [], resources: [],
+        deferred: [{ index: -1, source: 'argv', reason: 'native-access' }],
+      };
+    }
     const result = await run({tool, executable:imageMagickReference.executables[tool], argv, discovery, context});
     const exitCode = result?.exitCode;
     if (!Number.isInteger(exitCode) || exitCode < 0 || exitCode > 255) throw new TypeError('Invalid native exit status');

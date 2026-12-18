@@ -2,7 +2,7 @@
 
 Keep a multi-file encoding or checksum operation within one input allowance. Reuse a `ByteInputBudget` across reads so opening the next stream does not reset the number of bytes already consumed.
 
-Command authors get cumulative accounting and cancellation checks in one place. Once the allowance is exceeded, later reads fail too—even if surrounding code caught the first error—so the same budget cannot accidentally admit more input.
+Command authors get cumulative accounting and cancellation checks in one place. Reads yield to the host every 64 chunks, including empty chunks, so scheduled cancellation can run. Once the allowance is exceeded, later reads fail too—even if surrounding code caught the first error—so the same budget cannot accidentally admit more input.
 
 ```mermaid
 flowchart LR

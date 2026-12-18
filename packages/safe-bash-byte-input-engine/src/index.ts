@@ -1,4 +1,5 @@
 import { FsError, readBytes, type ByteSource, type CommandContext } from "safe-bash-contracts";
+import { yieldTurn } from "safe-bash-contracts/yield";
 
 export interface ByteInputLimits {
   /** Optional maximum cumulative source bytes per invocation. Zero permits empty input. */
@@ -38,6 +39,7 @@ export class ByteInputBudget {
 
   async *read(source: ByteSource, signal: AbortSignal): ByteSource {
     this.assertOpen(signal);
+    let chunks = 0;
     for await (const chunk of readBytes(source, signal)) {
       this.assertOpen(signal);
       try {
@@ -50,6 +52,7 @@ export class ByteInputBudget {
         this.#failure = { error };
         throw error;
       }
+      if (++chunks % 64 === 0) await yieldTurn(signal);
       this.assertOpen(signal);
       yield chunk;
       this.assertOpen(signal);

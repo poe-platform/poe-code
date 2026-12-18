@@ -2,6 +2,84 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ByteInputBudget, resolveInputLimit } from "./index.js";
 import { toByteSource } from "safe-bash-contracts";
+import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
+
+for (const scheduling of ["immediate", "timer"] as const) {
+  for (const size of [0, 1]) {
+    test(`${scheduling} cancellation interrupts ${size}-byte chunks within 64 pulls`, async (t) => {
+      if (scheduling === "timer") t.mock.property(globalThis, "setImmediate", undefined);
+      const controller = new AbortController();
+      const reason = new Error("scheduled cancellation");
+      const chunk = new Uint8Array(size);
+      let pulls = 0;
+      let cleanups = 0;
+      let delivered = 0;
+      const source = (async function* () {
+        try {
+          for (let index = 0; index < 1024; index++) {
+            pulls++;
+            yield chunk;
+          }
+        } finally {
+          cleanups++;
+        }
+      })();
+      const abort = () => controller.abort(reason);
+      const immediate = scheduling === "immediate" ? setImmediate(abort) : undefined;
+      const timer = scheduling === "timer" ? setTimeout(abort, 0) : undefined;
+      try {
+        await assert.rejects(async () => {
+          for await (const value of new ByteInputBudget(size * 1024).read(source, controller.signal)) {
+            assert.equal(value, chunk);
+            delivered++;
+          }
+        }, error => error === reason);
+        assert.equal(pulls, 64);
+        assert.equal(delivered, 63);
+        assert.equal(cleanups, 1);
+      } finally {
+        if (immediate) clearImmediate(immediate);
+        if (timer) clearTimeout(timer);
+      }
+    });
+  }
+}
+
+test("cooperative reads preserve chunk order, identity and downstream backpressure", async () => {
+  const chunks = Array.from({ length: 130 }, (_, index) => new Uint8Array([index]));
+  const signal = new AbortController().signal;
+  const budget = new ByteInputBudget(chunks.length);
+  let pulls = 0;
+  let cleanups = 0;
+  const checkpoints: number[] = [];
+  registerYieldCheckpoint(signal, () => { checkpoints.push(pulls); });
+  const reader = budget.read((async function* () {
+    try {
+      for (const chunk of chunks) {
+        pulls++;
+        yield chunk;
+      }
+    } finally {
+      cleanups++;
+    }
+  })(), signal)[Symbol.asyncIterator]();
+  assert.equal(pulls, 0);
+  for (const [index, chunk] of chunks.entries()) {
+    const result = await reader.next();
+    assert.equal(result.done, false);
+    assert.equal(result.value, chunk);
+    assert.equal(pulls, index + 1);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(pulls, index + 1);
+  }
+  assert.equal((await reader.next()).done, true);
+  assert.equal(cleanups, 1);
+  assert.deepEqual(checkpoints, [64, 128]);
+  await assert.rejects(async () => {
+    for await (const chunk of budget.read(toByteSource("x"), signal)) void chunk;
+  }, { code: "EFBIG" });
+});
+
 test("all source chunks share one admission budget", async () => { const budget = new ByteInputBudget(3); await assert.rejects(async () => { for await (const chunk of budget.read(toByteSource("four"), new AbortController().signal)) void chunk; }); });
 
 for (const failure of [new Error("host input limit"), undefined, null, false, 0, ""]) {

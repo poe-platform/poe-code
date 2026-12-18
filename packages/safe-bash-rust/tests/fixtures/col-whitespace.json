@@ -1,0 +1,59 @@
+{
+  "reference": "util-linux col 2.39.3, LC_ALL=C.UTF-8",
+  "cases": [
+    {
+      "input": "a\u2003b\n",
+      "stdout": "a b\n"
+    },
+    {
+      "input": "a\u2003\n",
+      "stdout": "a\n"
+    },
+    {
+      "input": "a\fb\n",
+      "stdout": "ab\n"
+    },
+    {
+      "input": "a\f\n",
+      "stdout": "a\n"
+    },
+    {
+      "input": "a\u1680b\u2000c\u200ad\u205fe\n",
+      "stdout": "a b c d e\n"
+    },
+    {
+      "input": "a\u3000b\n",
+      "stdout": "a  b\n"
+    },
+    {
+      "input": "a\u2028b\u2029c\n",
+      "stdout": "abc\n"
+    },
+    {
+      "input": "\u2003\u2003\u2003\u2003\u2003\u2003\u2003\u2003Z\u2003\n",
+      "stdout": "\tZ\n",
+      "spaces": "        Z\n"
+    },
+    {
+      "input": "\u754c\u2003\bZ\n",
+      "stdout": "\u754cZ\n"
+    },
+    {
+      "input": "a\u00a0b\u2007c\u202fd\n",
+      "stdout": "a\u00a0b\u2007c\u202fd\n"
+    },
+    {
+      "input": "a b  \n",
+      "stdout": "a b\n"
+    },
+    {
+      "input": "\u754c\tZ\n",
+      "stdout": "\u754c\tZ\n",
+      "spaces": "\u754c      Z\n"
+    },
+    {
+      "input": "ab\bc\n",
+      "stdout": "ab\bc\n"
+    }
+  ]
+}

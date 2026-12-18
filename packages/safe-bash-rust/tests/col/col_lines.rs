@@ -95,6 +95,11 @@ fn col_releases_text_and_keeps_total_limits_across_read_boundaries() {
     let result = shell.exec("col -l1 < /input").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(result.stdout, input);
+    // Isolate the record cap from the independent working-memory allowance.
+    shell.set_limits(ShellLimits {
+        max_memory_bytes: 1024 * 1024 * 1024,
+        ..Default::default()
+    });
     assert_eq!(shell.exec("col -l200000 < /input").unwrap().exit_code, 1);
     shell.set_limits(ShellLimits {
         max_output_bytes: 1000,

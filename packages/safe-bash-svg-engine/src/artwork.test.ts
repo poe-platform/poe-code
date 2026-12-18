@@ -17,6 +17,19 @@ const cases = [
   ["nested viewports", '<svg x="4" y="4" width="8" height="8" viewBox="0 0 2 2"><rect width="2" height="2" fill="red"/></svg>', [8, 8], [255, 0, 0, 255]],
 ] as const;
 
+test.each(["Καλημέρα", "Привет", "A\u0301"])("shapes Unicode text %s with the bundled font", async text => {
+  const svg = (opacity: string) => `<svg width="160" height="32"><text x="4" y="24" font-size="20" ${opacity}>${text}</text></svg>`;
+  // Opacity selects the existing full SVG renderer, even when fully opaque.
+  const reference = decodePng(await renderSvgDocument(svg('opacity="1"'), "png"));
+  const actual = decodePng(await renderSvgDocument(svg(""), "png"));
+  expect(actual).toEqual(reference);
+  expect(actual.data.some((value, offset) => offset % 4 === 3 && value > 0)).toBe(true);
+  const page = PdfDocument.load(await renderSvgDocument(svg(""), "pdf")).getPage(0).evaluateDisplayList();
+  expect(page.glyphs).toHaveLength(0);
+  const pdf = decodePng(await drainCooperativeSteps(renderDisplayListToPngSteps(page, { scale: 96 / 72, transparent: true }), new AbortController().signal));
+  expect(pdf.data).toEqual(reference.data);
+});
+
 test.each(cases)("renders %s in PNG and PDF", async (_name, body, position, expected) => {
   const source = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">${body}</svg>`;
   for (const format of ["png", "pdf"] as const) {

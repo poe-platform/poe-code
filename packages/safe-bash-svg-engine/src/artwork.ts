@@ -13,6 +13,12 @@ export async function needsArtwork(root: XmlElement, signal: AbortSignal, maxPix
     await yieldTurn(signal);
     const { node, inherited } = nodes.pop()!;
     const computed = style(node, inherited);
+    // Standard PDF fonts cannot encode Unicode or shape combining characters.
+    if (["text", "tspan", "a"].includes(node.localName)) {
+      for (const content of node.content) if (content.kind === "text" || content.kind === "cdata") {
+        for (const character of content.text) if (character.codePointAt(0)! > 255) { artwork = true; break; }
+      }
+    }
     if (["script", "foreignObject"].includes(node.localName)) throw new SyntaxError(`Unsupported SVG element ${node.localName}`);
     if (node.localName === "image" && (!keepImageData || !computed.href?.startsWith("data:")) || ["use", "linearGradient", "radialGradient", "pattern", "mask", "clipPath", "filter", "marker", "textPath"].includes(node.localName)
       || node !== root && node.localName === "svg") artwork = true;

@@ -127,11 +127,17 @@ export class Budget {
   output(parts: readonly Uint8Array[]): void | Promise<void> {
     const step = this.step();
     let totalLen = 0;
-    for (let i = 0; i < parts.length; i++) {
-      totalLen += parts[i]!.length;
+    try {
+      for (let i = 0; i < parts.length; i++) {
+        totalLen += parts[i]!.length;
+      }
+      this.outputBytes += totalLen;
+      this.check(this.outputBytes, this.limits.maxOutputBytes, "output");
+    } catch (error) {
+      // Admission can fail before outputSlow takes ownership of the pending yield.
+      void step?.catch(() => {});
+      throw error;
     }
-    this.outputBytes += totalLen;
-    this.check(this.outputBytes, this.limits.maxOutputBytes, "output");
     if (!step && totalLen === 0) return;
     if (!step && this.firstFlushed && this.outUsed + totalLen <= this.outBuf.length) {
       for (let i = 0; i < parts.length; i++) {

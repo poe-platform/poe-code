@@ -82,7 +82,7 @@ test(`find accounts for direct memory directory reads through ${route}`, async (
 test("find formatting has no implicit work or output quota", async () => {
   let bytes = 0;
   const result = await run({ name: "find", async execute(context) {
-    const budget = new FindFormatBudget({ ...context, stdout: { async write(chunk) { bytes += chunk.length; } } });
+    using budget = new FindFormatBudget({ ...context, stdout: { async write(chunk) { bytes += chunk.length; } } });
     await budget.step(32 * 1024 * 1024 + 1);
     await budget.write(new Uint8Array(8 * 1024 * 1024 + 1));
     await budget.flush();

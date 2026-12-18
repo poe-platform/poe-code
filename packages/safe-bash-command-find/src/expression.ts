@@ -56,7 +56,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     const references = new Map<string, { stat?: FuseStat; needsBirthTime: boolean }>();
     const flushes: (() => Promise<void>)[] = [];
     const formats: (() => Promise<void>)[] = [];
-    const formatBudget = new FindFormatBudget(context);
+    let formatBudget: FindFormatBudget | undefined;
     const trees = new Map<Expression, string>();
     const primary = (): Expression => {
       const start = offset;
@@ -290,7 +290,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         const operand = values[offset++]!;
         let render: ((entry: FindFormatEntry) => Promise<void>) | undefined;
         formats.push(async () => {
-          const format = await compileFindFormat(operand, formatBudget);
+          const format = await compileFindFormat(operand, formatBudget ??= new FindFormatBudget(context));
           needsStat ||= format.needsStat;
           render = format;
         });
@@ -361,27 +361,34 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     };
     const evaluate: Expression = args.length ? listExpression() : () => true;
     if (offset !== args.length) throw new UsageError(`unexpected expression '${args[offset]}'`);
-    for (const prepare of formats) await prepare();
-    if (deletes && prunes && !explicitDepth) throw new PublicDiagnostic("-delete implies -depth; -prune is ineffective unless -depth is explicitly supplied");
-    if (debugTree) {
-      const tree = trees.get(evaluate) ?? "true";
-      await context.stderr.write(new TextEncoder().encode(`find: virtual expression tree (evaluation order; no optimizer)\n${explicitAction ? tree : `AND(${tree}, implicit -print)`}\n`));
-    }
-    for (const [reference, metadata] of references) {
-      context.signal.throwIfAborted();
-      const path = pathOf(context, reference);
-      let stat: FuseStat;
-      try { stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: follow !== "-P" }); }
-      catch (error) {
+    try {
+      for (const prepare of formats) await prepare();
+      if (deletes && prunes && !explicitDepth) throw new PublicDiagnostic("-delete implies -depth; -prune is ineffective unless -depth is explicitly supplied");
+      if (debugTree) {
+        const tree = trees.get(evaluate) ?? "true";
+        await context.stderr.write(new TextEncoder().encode(`find: virtual expression tree (evaluation order; no optimizer)\n${explicitAction ? tree : `AND(${tree}, implicit -print)`}\n`));
+      }
+      for (const [reference, metadata] of references) {
         context.signal.throwIfAborted();
-        if (follow === "-P" || codeOf(error) !== "ENOENT") throw error;
-        stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
+        const path = pathOf(context, reference);
+        let stat: FuseStat;
+        try { stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: follow !== "-P" }); }
+        catch (error) {
+          context.signal.throwIfAborted();
+          if (follow === "-P" || codeOf(error) !== "ENOENT") throw error;
+          stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
+        }
+        context.signal.throwIfAborted();
+        if (metadata.needsBirthTime && stat.birthtimeNs === undefined) {
+          throw new PublicDiagnostic(`cannot determine birth time of '${reference}'`);
+        }
+        metadata.stat = stat;
       }
-      context.signal.throwIfAborted();
-      if (metadata.needsBirthTime && stat.birthtimeNs === undefined) {
-        throw new PublicDiagnostic(`cannot determine birth time of '${reference}'`);
-      }
-      metadata.stat = stat;
+      return { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, canScan: follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status,
+        [Symbol.dispose]() { formatBudget?.[Symbol.dispose](); },
+      };
+    } catch (error) {
+      formatBudget?.[Symbol.dispose]();
+      throw error;
     }
-    return { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, canScan: follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status };
 }

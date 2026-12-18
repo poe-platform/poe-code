@@ -1,5 +1,5 @@
 import { type CommandContext,type FuseStat } from "safe-bash-contracts";
-import { shellValueBytes,type ShellValue } from "safe-bash-contracts/value";
+import { shellValueByteLength, shellValueBytes,type ShellValue } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { output,UsageError } from "safe-bash-io-engine/internal";
@@ -19,13 +19,31 @@ const controls: Readonly<Record<number, number>> = { 97: 7, 98: 8, 102: 12, 110:
 /** Cooperative formatting and bounded output batches across all matched entries. */
 export class FindFormatBudget {
   private untilYield = 4096;
-  private readonly pending = new Uint8Array(4096);
+  private readonly pending: Uint8Array;
+  private readonly releases: (() => void)[] = [];
   private used = 0;
 
-  constructor(readonly context: CommandContext) {}
+  constructor(readonly context: CommandContext) {
+    // Pending output, the sink copy, one UTF-16/UTF-8 encoding chunk and views.
+    this.reserve(4096 * 2 + 1024 * 5 + 128);
+    try { this.pending = new Uint8Array(4096); }
+    catch (error) { this[Symbol.dispose](); throw error; }
+  }
+
+  reserve(bytes: number): void {
+    this.context.signal.throwIfAborted();
+    this.context.checkBudget?.();
+    const release = this.context.memoryBudget?.reserve(bytes);
+    if (release) this.releases.push(release);
+  }
+
+  [Symbol.dispose](): void {
+    while (this.releases.length) this.releases.pop()!();
+  }
 
   step(count = 1): void | Promise<void> {
     this.context.signal.throwIfAborted();
+    this.context.checkBudget?.();
     this.untilYield -= count;
     if (this.untilYield > 0) return;
     this.untilYield = 4096;
@@ -37,6 +55,8 @@ export class FindFormatBudget {
     const chunk = this.pending.slice(0, this.used);
     this.used = 0;
     await output(this.context, chunk);
+    this.context.signal.throwIfAborted();
+    this.context.checkBudget?.();
   }
 
   async write(bytes: Uint8Array): Promise<void> {
@@ -50,11 +70,11 @@ export class FindFormatBudget {
     }
   }
 
-  async text(text: string): Promise<void> {
+  async text(text: string, start = 0, finish = text.length): Promise<void> {
     // Bound each encoding allocation independently of the full pathname length.
-    for (let offset = 0; offset < text.length;) {
-      let end = Math.min(text.length, offset + 1024);
-      if (end < text.length && text.charCodeAt(end - 1) >= 0xd800 && text.charCodeAt(end - 1) <= 0xdbff) end--;
+    for (let offset = start; offset < finish;) {
+      let end = Math.min(finish, offset + 1024);
+      if (end < finish && text.charCodeAt(end - 1) >= 0xd800 && text.charCodeAt(end - 1) <= 0xdbff) end--;
       const part = text.slice(offset, end);
       await this.write(encodeBytes(part));
       offset = end;
@@ -62,7 +82,7 @@ export class FindFormatBudget {
   }
 }
 
-async function field(entry: FindFormatEntry, code: string, budget: FindFormatBudget): Promise<string | Uint8Array> {
+async function field(entry: FindFormatEntry, code: string, budget: FindFormatBudget): Promise<string | Uint8Array | undefined> {
   if (code === "p") return entry.display;
   if (code === "P") return entry.relative;
   if (code === "H") return entry.root;
@@ -77,25 +97,32 @@ async function field(entry: FindFormatEntry, code: string, budget: FindFormatBud
   const finish = code === "f" ? end : slash === 0 ? 1 : slash;
   if (code === "f" && end === 1 && (entry.display[0] === "/" || entry.display[0] === 47)) return "/";
   if (code === "h" && slash < 0) return ".";
-  // Charge retained substring copying as well as the backwards component scan.
-  for (let offset = start; offset < finish; offset += 4096) await budget.step(Math.min(4096, finish - offset));
-  return entry.display.slice(start, finish);
+  if (typeof entry.display === "string") await budget.text(entry.display, start, finish);
+  else await budget.write(entry.display.subarray(start, finish));
+  return undefined;
 }
 
 /** Linear scan in admitted format bytes; no native formatting or regexp engine. */
 export async function compileFindFormat(value: ShellValue, budget: FindFormatBudget): Promise<((entry: FindFormatEntry) => Promise<void>) & { readonly needsStat: boolean }> {
+  budget.reserve(shellValueByteLength(value) + 128);
   const source = shellValueBytes(value);
   const parts: Part[] = [];
   let needsStat = false;
   let literal = 0;
   let index = 0;
-  const flush = () => { if (index > literal) parts.push({ start: literal, end: index }); };
+  const flush = () => {
+    if (index > literal) {
+      budget.reserve(96); // Part object, array slot and reservation bookkeeping.
+      parts.push({ start: literal, end: index });
+    }
+  };
   while (index < source.length) {
     { const s = budget.step(); if (s) await s; }
     const byte = source[index]!;
     if (byte !== 37 && byte !== 92) { index++; continue; }
     flush();
     const next = source[++index];
+    budget.reserve(96);
     if (byte === 37) {
       if (next === 37) parts.push({ byte: 37 });
       else if (next !== undefined && "pfhsdPHy".includes(String.fromCharCode(next))) {
@@ -120,14 +147,14 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
     }
     literal = index;
   }
-  if (literal < source.length && index > literal) parts.push({ start: literal, end: index });
+  flush();
   return Object.assign(async (entry: FindFormatEntry) => {
     for (const part of parts) {
       { const s = budget.step(); if (s) await s; }
       if ("directive" in part) {
         const value = await field(entry, part.directive, budget);
         if (typeof value === "string") await budget.text(value);
-        else await budget.write(value);
+        else if (value) await budget.write(value);
       }
       else if ("byte" in part) await budget.write(Uint8Array.of(part.byte));
       else await budget.write(source.subarray(part.start, part.end));

@@ -1,4 +1,4 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { latin1Bytes as bytes, latin1Text } from "../../byte-encoding.js";
 export { bytes };
 const textEncoder = new TextEncoder();
@@ -60,9 +60,56 @@ export function input(context: CommandContext, file = "-"): ByteSource {
   return requiredFileInput(context, inputRequirements, "file", file, context.inputBudget?.maxBytes ?? Infinity);
 }
 
-export async function readProgram(context: CommandContext, file: string): Promise<string> {
-  const contents = await readFuseFile(context.fs, virtualPath(context, file), { signal: context.signal });
-  return latin1Text(contents);
+export async function readProgram(context: CommandContext, file: string): Promise<{ text: string; release(): void }> {
+  const parts: string[] = [];
+  const releases: (() => void)[] = [];
+  let length = 0;
+  let releaseText: (() => void) | undefined;
+  try {
+    const handle = await openFuseFile(context.fs, virtualPath(context, file), { flag: "r", signal: context.signal });
+    try {
+      // Reserve the read capacity before the backend can allocate it. Decode each
+      // borrowed chunk immediately, without a byte copy or whole-file buffer.
+      const chunkSize = handle.attr.size > 0n ? Number(handle.attr.size < 4096n ? handle.attr.size : 4096n) : 4096;
+      let position = 0n;
+      while (true) {
+        context.signal.throwIfAborted();
+        const releaseRead = context.memoryBudget?.reserve(chunkSize);
+        try {
+          const chunk = await context.fs.read(handle.ino, handle.fh, position, chunkSize, { signal: context.signal });
+          context.signal.throwIfAborted();
+          if (!(chunk instanceof Uint8Array) || chunk.length > chunkSize) throw new FsError("EIO", { syscall: "read" });
+          if (!chunk.length) break;
+          // UTF-16 storage plus the retained array slot; decoding also needs its
+          // numeric array and call arguments. Admit both before latin1Text.
+          const releasePart = context.memoryBudget?.reserve(2 * chunk.length + 8);
+          if (releasePart) releases.push(releasePart);
+          const releaseScratch = context.memoryBudget?.reserve(16 * chunk.length);
+          try { parts.push(latin1Text(chunk)); }
+          finally { releaseScratch?.(); }
+          length += chunk.length;
+          position += BigInt(chunk.length);
+        } finally { releaseRead?.(); }
+      }
+    } finally { await handle.release(); }
+    context.signal.throwIfAborted();
+    let text: string;
+    if (parts.length === 1) {
+      text = parts[0]!;
+      releaseText = releases.pop();
+    } else {
+      // The decoded parts remain live while the final string is allocated.
+      releaseText = context.memoryBudget?.reserve(2 * length);
+      text = parts.join("");
+    }
+    return { text, release() { releaseText?.(); releaseText = undefined; } };
+  } catch (error) {
+    releaseText?.();
+    throw error;
+  } finally {
+    parts.length = 0;
+    for (const release of releases) release();
+  }
 }
 
 export interface RecordLine { readonly text: string; readonly terminated: boolean; readonly file: string; readonly fileIndex: number }

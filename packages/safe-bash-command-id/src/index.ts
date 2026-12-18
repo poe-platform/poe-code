@@ -315,6 +315,7 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
         argBytes += new TextEncoder().encode(arg).byteLength;
         if (argBytes > limits.maxArgumentBytes) {
           await writeText(context.stderr, "id: argument budget exceeded\n");
+          context.signal.throwIfAborted();
           return { exitCode: 1 };
         }
       }
@@ -352,14 +353,17 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
               ? `option '${arg}' is ambiguous; possibilities: ${matches.map(name => `'${name}'`).join(" ")}`
               : `unrecognized option '${arg}'`;
             await writeText(context.stderr, `id: ${error}${hint}`);
+            context.signal.throwIfAborted();
             return { exitCode: 1 };
           }
           if (arg !== prefix) {
             await writeText(context.stderr, `id: option '${option}' doesn't allow an argument${hint}`);
+            context.signal.throwIfAborted();
             return { exitCode: 1 };
           }
           if (option === "--help" || option === "--version") {
             await writeText(context.stdout, option === "--help" ? HELP_TEXT : VERSION_TEXT);
+            context.signal.throwIfAborted();
             return { exitCode: 0 };
           }
           flags = LONG_OPTIONS[option]!;
@@ -393,6 +397,7 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
                 break;
               default:
                 await writeText(context.stderr, `id: invalid option -- '${flag}'${hint}`);
+                context.signal.throwIfAborted();
                 return { exitCode: 1 };
             }
           }
@@ -405,18 +410,22 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
       const modeCount = Number(optUser) + Number(optGroup) + Number(optGroups) + Number(optContext);
       if (modeCount > 1) {
         await writeText(context.stderr, 'id: cannot print "only" of more than one choice\n');
+        context.signal.throwIfAborted();
         return { exitCode: 1 };
       }
       if (modeCount === 0 && (optName || optReal)) {
         await writeText(context.stderr, "id: cannot print only names or real IDs in default format\n");
+        context.signal.throwIfAborted();
         return { exitCode: 1 };
       }
       if (optZero && modeCount === 0) {
         await writeText(context.stderr, "id: option --zero not permitted in default format\n");
+        context.signal.throwIfAborted();
         return { exitCode: 1 };
       }
       if (optContext && operands.length > 0) {
         await writeText(context.stderr, "id: cannot print security context when user specified\n");
+        context.signal.throwIfAborted();
         return { exitCode: 1 };
       }
 
@@ -434,6 +443,7 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
           context.signal.throwIfAborted();
           if (!(error instanceof RangeError)) throw error;
           await writeText(context.stderr, `id: ${error.message}\n`);
+          context.signal.throwIfAborted();
           return { exitCode: 1 };
         }
         context.checkBudget?.();
@@ -494,6 +504,7 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
             }
             if (!found) {
               await writeText(context.stderr, `id: '${spec}': no such user\n`);
+              context.signal.throwIfAborted();
               exitCode = 1;
             } else {
               targets.push({
@@ -564,9 +575,11 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
       context.checkBudget?.();
       if (errors.length > 0) {
         await writeText(context.stderr, errors);
+        context.signal.throwIfAborted();
       }
       if (out.length > 0) {
         await writeText(context.stdout, out);
+        context.signal.throwIfAborted();
       }
       return { exitCode };
     },

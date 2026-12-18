@@ -319,7 +319,7 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
       if (owner && !owner(metadata,path)) return false;
       if (executable) {
         if (metadata.mode===undefined) throw new FsError('ENOTSUP',{path,syscall:'getattr',message:'executable mode is unavailable'});
-        if (!ordinary.includes(type) && !(metadata.mode&0o111)) return false;
+        if (!(metadata.mode&0o111)) return false;
       }
       if (a.types.includes('empty') && type==='file' && metadata.size!==0n) return false;
       if (!sizes.every(filter=>filter(metadata.size))) return false;
@@ -469,7 +469,7 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
     checkBudget();
     if (!context.invoke) throw new Error('detailed listings require command invocation');
     matchMemory.reserve(128 + matches.reduce((bytes, path) => bytes + 128 + path.length * 48, 0));
-    const argumentValues = getCommandArguments(context).withValues(['-ld',...matches].map(encodeFdPath));
+    const argumentValues = getCommandArguments(context).withValues(['-lhd',...matches].map(encodeFdPath));
     const result=await context.invoke('ls',argumentValues.args,{argumentValues,cwd:context.cwd,signal});
     executionFailed ||= result.exitCode!==0;
   }

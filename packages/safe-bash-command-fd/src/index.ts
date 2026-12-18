@@ -168,11 +168,14 @@ export function evalSyncFd(
         }
         const depthOk = depth >= a.minDepth && depth <= a.maxDepth;
         const ordinaryTypes = a.types.filter(t => t !== "empty" && t !== "executable");
+        const executable = a.types.includes("executable") && entryType === "file";
         let typeOk = true;
         if (ordinaryTypes.length > 0 || a.types.includes("executable")) {
-          typeOk =
-            ordinaryTypes.includes(entryType) ||
-            (a.types.includes("executable") && entryType === "file" && ((entryMode ?? 0) & 0o111) !== 0);
+          typeOk = ordinaryTypes.includes(entryType) || executable;
+        }
+        if (executable) {
+          if (entryMode === undefined) return false;
+          typeOk = (entryMode & 0o111) !== 0;
         }
         if (typeOk && a.types.includes("empty")) {
           typeOk =

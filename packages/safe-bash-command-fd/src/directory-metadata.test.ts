@@ -81,7 +81,9 @@ test('metadata filters inspect real attributes only on eligible entries', async 
     [['-t', 'f', '--changed-within', '@2'], 'c-large\n', names],
     [['-t', 'f', '--changed-before', '@2'], 'a-empty\n', names],
     [['-t', 'x'], 'b-small\n', names],
-    [['-t', 'f', '-t', 'x'], 'a-empty\nb-small\nc-large\n', names],
+    [['-tf', '-tx'], 'b-small\n', names],
+    [['-tx', '-tf'], 'b-small\n', names],
+    [['-tf'], 'a-empty\nb-small\nc-large\n', []],
     [['-S', '100b', '-F', 'c-large'], 'c-large\n', ['c-large']],
     [['-S', '100b', '-F', 'missing'], '', []],
     [['-S', '+0b', '--max-results', '1'], 'a-empty\n', ['a-empty']],
@@ -138,8 +140,8 @@ test('ignore rules, hidden names and exclusions reject entries without leaf meta
   assert.deepEqual([...new Set(lookups)].sort(), ['.ignore', 'input', 'kept-dir']);
 });
 
-for (const [args, attribute] of [[['-t', 'x'], 'mode'], [['--changed-before', '@2'], 'mtimeNs']] as const)
-test(`required ${attribute} remains an error when unavailable`, async t => {
+for (const [args, attribute] of [[['-tx'], 'mode'], [['-tf', '-tx'], 'mode'], [['-tx', '-tf'], 'mode'], [['--changed-before', '@2'], 'mtimeNs']] as const)
+test(`required ${attribute} remains an error when unavailable for ${args.join(" ")}`, async t => {
   const core = createMemoryFuseFileSystem();
   t.after(() => core.destroy());
   await mkdirFusePath(core, '/input');

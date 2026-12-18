@@ -101,3 +101,10 @@ test("the pinned engine supports extended plain ports and xdot drawings", async 
   expect(xdot.stdout).toContain('"_draw_"=');
   expect(xdot.stdout).toContain("5 -café");
 });
+
+test("the pinned engine rejects excessive record nesting without output", async () => {
+  const label = "{".repeat(257) + "x" + "}".repeat(257);
+  expect(await run(`digraph { a [shape=record,label="${label}"] }`, ["-Tsvg"])).toEqual({
+    exitCode: 1, stdout: "", stderr: "dot: Record nesting exceeds 256\n"
+  });
+});

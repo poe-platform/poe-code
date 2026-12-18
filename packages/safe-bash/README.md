@@ -133,7 +133,7 @@ try {
 }
 ```
 
-Calls in a session run in submission order. A shell created with `backgroundJobs: true` lets session turns return while jobs continue; use `jobs`, `wait`, and `kill` to manage them. Redirect background output to files or supply persistent sinks. Disposing a session cancels and cleans up its owned jobs.
+Calls in a session run in submission order. A shell created with `backgroundJobs: true` lets session turns return while jobs continue; use `jobs`, `wait`, `kill`, and `disown` to manage them. Select a job by `%1`, `%+`, `%-`, a unique `%command-prefix`, or `%?substring`. Use `jobs -pr` to list running child IDs, `jobs -n` to list changed jobs, or `jobs -x command args...` to substitute job specs with virtual child IDs before running a command. Redirect background output to files or supply persistent sinks. Disposing a session cancels and cleans up its owned jobs.
 
 To allow at most four concurrent background jobs per execution, use `new Shell({ fs, backgroundJobs: true, limits: { maxBackgroundJobs: 4 } })`. Nested scopes share the allowance; each session turn has its own. Excess launches reject with `ShellLimitError` before the refused job's expansions, redirects, or commands run. Jobs occupy slots through cleanup, including cancellation; completed jobs retain their `wait` statuses without occupying slots. Omission is unlimited, and zero rejects all background launches. Ordinary `shell.exec()` awaits its background jobs, including disowned jobs, before returning.
 

@@ -34,13 +34,22 @@ normal ownership and byte behavior.
 ## Wait operands
 
 `wait` also accepts `%N`, `%%` and `%+` (the current job), and `%-` (the
-previous job), including with `-n`. Job specs select listed jobs owned by the
+previous job), including with `-n`. `%prefix` selects a unique command prefix;
+`%?substring` selects a unique substring. Ambiguous matches fail without selecting
+a job. Job specs select listed jobs owned by the
 current shell; numeric PIDs can additionally select retained completed children.
 Unknown job specs return 127.
 
 `jobs` lists job IDs and Running/Done state. `jobs -p` lists virtual child PIDs;
 `-l` includes them beside the state, and `-r` filters running jobs. `-s` has no
-results because virtual jobs cannot be suspended. Operands select job IDs.
+results because virtual jobs cannot be suspended. Operands select job IDs or
+command names. Options can be combined: the last of `-p`, `-l`, and `-n` selects
+the format, independently of the last `-r` or `-s` filter. `-n` reports each
+Running/Done change once; PID-only listings do not mark a change reported.
+`jobs -x command args...` replaces matching job specs with virtual child PIDs,
+then executes the command with literal argument bytes in the current shell.
+Unknown specs remain literal; ambiguous specs also emit a diagnostic. Execution
+uses the existing evaluator and its resource limits, without host processes.
 
 `kill` accepts virtual child PIDs or job specs, defaults to TERM, and supports
 `-s`, `-n`, numeric/name signal options, and `-l`/`-L` signal listing. Signal 0
@@ -140,7 +149,7 @@ generic core cleanup boundaries, not reaping after every command or inferring
 native job-table membership from the substitution's output. No foreground core
 hook is implemented by this leaf increment.
 
-Stopped-job semantics, job specifications, foreground job control, notifications,
+Stopped-job semantics, foreground job control, asynchronous notifications,
 general signal delivery, trapped-signal interruption outside the bounded
 cooperative profiles below, POSIX-mode saved-status
 deletion, and remaining reference forms are unfinished. Recognizing `-f` in the

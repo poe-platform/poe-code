@@ -51,6 +51,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`-S` (or `--show-progress`) reports each input’s sample rate and channel count, then the final output sample count and completion on stderr. Reporting happens once after virtual output writes complete; file output leaves stdout empty.
+
 `--clobber` explicitly allows replacing an existing output file in the virtual workspace without prompting or reading stdin. This is also the default behavior.
 
 `noisered [PROFILE [AMOUNT]]` supports silent mono audio, with a 1025-bin `Channel 0:` profile from a virtual file (or stdin) and an amount from 0 to 1, defaulting to `.5`. It follows SoX 14.4.2's half-window drainage: 1280 silent frames at 8000 Hz produce 256 silent frames, preserving the sample rate. Profile reads, parsing, live samples, and output obey the command budgets. Nonzero audio and multiple channels are rejected; noise-gate smoothing and overlapping nonzero windows remain unsupported.

@@ -40,6 +40,7 @@ export interface FormatOptions {
   volume?: number;
 }
 export interface ProcessingOptions {
+  progress?: boolean;
   noiseProfiles?: Map<string, Uint8Array>;
   signal?: AbortSignal;
   combine?: CombineMode;
@@ -114,6 +115,8 @@ export function processAudio(
     total += input.pcm.channels[0]!.length * input.pcm.channels.length;
     bound(total, 1);
     const pcm = input.pcm;
+    if (options.progress)
+      stderr += `Input ${index + 1}\nChannels       : ${pcm.channels.length}\nSample Rate    : ${pcm.sampleRate}\n\n`;
     const volume = inputOptions[index]?.volume ?? automaticVolume;
     if (volume !== 1) {
       inputPrecision = 32;
@@ -693,6 +696,7 @@ export function processAudio(
   const multiple = chains.some((chain) => chain[0] === "newfile");
   const rendered: PcmAudio[] = [];
   let outputSamples = 0;
+  let outputFrames = 0;
   for (const stream of streams) {
     // A format change in sequence mode reopens a normal output file.
     if (!multiple) {
@@ -731,6 +735,7 @@ export function processAudio(
         channels: stream.channels.map((channel) => channel.subarray(offset))
       };
       const result = runChain(source, chain);
+      outputFrames += result.pcm.channels[0]!.length;
       outputSamples += result.pcm.channels[0]!.length * result.pcm.channels.length;
       bound(outputSamples, 1);
       if (output.type !== "null") parts.push(result.pcm);
@@ -739,6 +744,9 @@ export function processAudio(
     }
     finish();
   }
+  // Synchronous bounded processing reports completion once, without timers or per-sample text.
+  // The command awaits the invocation stderr sink after all output writes succeed.
+  if (options.progress) stderr += `Out: ${outputFrames} samples\nDone.\n`;
   if (output.type === "null") return { outputs: [], profiles, stderr };
   if (
     ![8, 16, 24, 32, 64].includes(bits) ||

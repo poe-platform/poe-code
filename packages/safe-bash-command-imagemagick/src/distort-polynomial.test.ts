@@ -40,6 +40,26 @@ const keep = new TextEncoder().encode("KEEP");
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe(Buffer.from("3x2 3x2+0+0;").toString("hex") + pixels);
     });
+    it.each([0, 1.1, 1.4, 1.5 - 2e-12, 1.5 + 2e-12, 2.5, 6])(
+        "sync: rejects unsupported polynomial order %s without replacing output", async (order) => {
+            const result = await run("Polynomial", `${order} 0,0 0,0 2,0 2,0 0,2 0,2 2,2 2,2`, "/out.rgb");
+            expect(result.exitCode).toBe(1);
+            expect(result.stderr).toContain("Polynomial: Invalid order, should be integer 1 to 5, or 1.5");
+            expect(result.stdout).toBe("");
+            expect(result.output).toEqual(keep);
+        }
+    );
+    it.each([1, 1.5, 1.5 - 5e-13, 1.5 + 5e-13])(
+        "sync: accepts supported polynomial order %s within the existing epsilon", async (order) => {
+            const result = await run("Polynomial", `${order} 0,0 0,0 2,0 2,0 0,2 0,2 2,2 2,2`, "/out.rgb");
+            expect(result.exitCode).toBe(0);
+            expect(result.stderr).toBe("");
+            expect(result.output).toEqual(new Uint8Array([
+                255, 0, 0, 0, 255, 0, 0, 0, 255,
+                255, 255, 0, 0, 255, 255, 255, 0, 255
+            ]));
+        }
+    );
     it.each([
         ["1 0,0 0,0 1,0 1,0 0,1 0,1 2", "at least 3"],
         ["1 0,0 0,0 NaN,0 1,0 0,1 0,1", "invalid list of numbers"],

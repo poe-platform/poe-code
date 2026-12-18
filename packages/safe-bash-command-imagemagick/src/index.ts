@@ -5097,7 +5097,7 @@ function magickWarpPlan(img: Pick<RgbaImage, "width" | "height" | "hasAlpha" | "
     if (method === "polynomial") {
         const order = nums[0];
         if (order === undefined) throw new Error("Polynomial needs at least 1 argument");
-        if (order < 1 || order > 5 || (!Number.isInteger(order) && order - 1.5 > 1e-12))
+        if (order < 1 || order > 5 || (!Number.isInteger(order) && Math.abs(order - 1.5) > 1e-12))
             throw new Error("Polynomial: Invalid order, should be integer 1 to 5, or 1.5");
         const count = Math.floor((order + 1) * (order + 2) / 2);
         if (nums.length < 1 + count * 4 || (nums.length - 1) % 4 !== 0)

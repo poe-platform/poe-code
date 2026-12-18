@@ -69,3 +69,28 @@ test("sync df shares sanitized Unicode formatting", () => {
     () => { throw new Error("configured mounts must not inspect files"); }, command.execute),
   "Filesystem     Mounted on\ne\u0301?磁           /\n");
 });
+
+const fileMount: DfMountEntry = {
+  source: "root", target: "/", fstype: "vfs", totalBytes: 10240,
+  usedBytes: 1025, totalInodes: 10, usedInodes: 2,
+};
+
+for (const operand of [[], ["/"]]) {
+  const file = operand.length ? "/" : "-";
+  for (const [args, expected] of [
+    [["--output=file,target", ...operand], `File Mounted on\n${file}    /\n`],
+    [["--output=file,target", "--total", ...operand], `File Mounted on\n${file}    /\n-    total\n`],
+    [["--output", ...operand],
+      "Filesystem     Type Inodes IUsed IFree IUse% 1K-blocks  Used Avail Use% File Mounted on\n"
+      + `root           vfs      10     2     8   20%        10     2     9  11% ${file}    /\n`],
+  ] as const) {
+    test(`df file column with ${args.join(" ")}`, async () => {
+      assert.equal(await run([...args], [fileMount]), expected);
+    });
+    test(`sync df file column with ${args.join(" ")}`, () => {
+      const command = createDfCommand({ mounts: [fileMount], limits: { maxVisitedEntries: 1 } });
+      assert.equal(evalSyncDf(args, "/", env,
+        () => { throw new Error("configured mounts must not inspect files"); }, command.execute), expected);
+    });
+  }
+}

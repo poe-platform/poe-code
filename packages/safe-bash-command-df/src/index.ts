@@ -442,7 +442,7 @@ export function evalSyncDf(
     }
   } else {
     for (const m of listedMounts(mountTable, showAll, includeTypes, excludeTypes)) {
-      selected.push({ mount: m, fileOperand: m.target });
+      selected.push({ mount: m, fileOperand: "-" });
     }
   }
   const filtered = selected.filter(({ mount }) => {
@@ -861,7 +861,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         }
       } else {
         for (const m of listedMounts(mountTable, showAll, includeTypes, excludeTypes)) {
-          selected.push({ mount: m, fileOperand: m.target });
+          selected.push({ mount: m, fileOperand: "-" });
         }
       }
 

@@ -532,15 +532,13 @@ export function evalSyncChecksum(
       return inBytes;
     }
     if (!readFileSync) return undefined;
-    const b = readFileSync(filename);
-    if (!b || b.byteLength > 16384) return undefined;
-    return b;
+    return readFileSync(filename);
   };
   let out = "";
   const files = settings.operands.length ? settings.operands : ["-"];
   for (const filename of files) {
     const fileBytes = getBytes(filename);
-    if (!fileBytes) return undefined;
+    if (!fileBytes || fileBytes.byteLength > 16384) return undefined;
     if (settings.check) {
       let text: string;
       try { text = utf8.decode(fileBytes); } catch { return undefined; }
@@ -558,6 +556,7 @@ export function evalSyncChecksum(
           if (settings.ignoreMissing) continue;
           return undefined;
         }
+        if (targetBytes.byteLength > 16384) return undefined;
         const actual = digestSync(targetBytes, parsedEntry.algorithm, parsedEntry.bits);
         if (actual.hex !== parsedEntry.digest) return undefined;
         matched++;

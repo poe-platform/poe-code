@@ -60,3 +60,17 @@ for (const limits of [{ maxFields: 300 }, { maxOutputBytes: 100 }, { maxGroupByt
   assert.ok(result.stderr.includes("limit exceeded"), result.stderr);
  });
 }
+
+
+test("empty fields reuse the shared empty value without allocating views", async t => {
+ const subarray = Uint8Array.prototype.subarray;
+ let emptyViews = 0;
+ t.mock.method(Uint8Array.prototype, "subarray", function (this: Uint8Array, start?: number, end?: number) {
+  if (start !== undefined && end === start) emptyViews++;
+  return subarray.call(this, start, end);
+ });
+ const result = await run(createJoinCommand(), "k|||\n", "k|||\n", ["-t", "|", "-e", "missing"]);
+ assert.equal(result.exitCode, 0, result.stderr);
+ assert.equal(result.stdout, "k|missing|missing|missing|missing|missing|missing\n");
+ assert.equal(emptyViews, 0);
+});

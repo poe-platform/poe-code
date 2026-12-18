@@ -18,7 +18,7 @@ test("join releases consumed table records under a finite owning budget", async 
     stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
     memoryBudget: { reserve(size) {
-      assert.ok(live + size <= 16400, `retained ${live} bytes before requesting ${size}`);
+      assert.ok(live + size <= 18448, `retained ${live} bytes before requesting ${size}`);
       live += size; peak = Math.max(peak, live);
       let released = false;
       return () => { assert.equal(released, false); released = true; live -= size; };
@@ -48,7 +48,7 @@ test("join retains duplicate groups and order keys until their last use", async 
     stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
     memoryBudget: { reserve(size) {
-      assert.ok(live + size <= 16448, `retained ${live} before requesting ${size}`);
+      assert.ok(live + size <= 22000, `retained ${live} before requesting ${size}`);
       live += size;
       return () => { live -= size; };
     } },

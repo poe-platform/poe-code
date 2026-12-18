@@ -12,13 +12,19 @@ async function fixture(record: Uint8Array, args: string[] = []) {
   const controller = new AbortController();
   const stdout: number[] = [];
   const stderr: number[] = [];
+  let live = 0;
   const context: CommandContext = {
     command: "join", args: [...args, "--nocheck-order", "-", "/empty"], cwd: "/", env: { LC_ALL: "C.UTF-8" }, fs,
     stdin: toByteSource(record), signal: controller.signal,
+    memoryBudget: { reserve(size) {
+      live += size;
+      let released = false;
+      return () => { assert.equal(released, false); released = true; live -= size; };
+    } },
     stdout: { async write(bytes) { stdout.push(...bytes); } },
     stderr: { async write(bytes) { stderr.push(...bytes); } },
   };
-  return { context, controller, stdout, stderr };
+  return { context, controller, stdout, stderr, get live() { return live; } };
 }
 
 function source(t: TestContext, record: Uint8Array) {
@@ -59,12 +65,14 @@ for (const delimiter of [undefined, "|", "界"]) {
     t.mock.method(Date, "now", () => 0);
     t.mock.method(performance, "now", () => 0);
     const record = new TextEncoder().encode(Array<string>(2048).fill("xx").join(delimiter ?? " "));
-    const { context, controller, stdout, stderr } = await fixture(record, args);
+    const run = await fixture(record, args);
+    const { context, controller, stdout, stderr } = run;
     const { steps, views } = source(t, record);
     const reason = new Error("cancel split");
     const abort = setImmediate(() => controller.abort(reason));
     try {
       await assert.rejects(async () => createJoinCommand().execute(context), error => error === reason);
+      assert.equal(run.live, 0);
       assert.equal(steps.mock.callCount(), 1024);
       assert.ok(views.mock.callCount() > 0);
       assert.ok(views.mock.callCount() < 2048, "abort precedes the complete field array");
@@ -90,12 +98,14 @@ for (const text of ["x".repeat(2048), " ".repeat(2048), "\u2003".repeat(2048)]) 
     t.mock.method(Date, "now", () => 0);
     t.mock.method(performance, "now", () => 0);
     const record = new TextEncoder().encode(text);
-    const { context, controller } = await fixture(record);
+    const run = await fixture(record);
+    const { context, controller } = run;
     const { steps, views } = source(t, record);
     const reason = new Error("cancel scan");
     const abort = setImmediate(() => controller.abort(reason));
     try {
       await assert.rejects(async () => createJoinCommand().execute(context), error => error === reason);
+      assert.equal(run.live, 0);
       assert.equal(steps.mock.callCount(), 1024);
       assert.equal(views.mock.callCount(), 0);
     } finally { clearImmediate(abort); }
@@ -112,3 +122,22 @@ for (const delimiter of [undefined, "|"]) {
     assert.ok(new TextDecoder().decode(Uint8Array.from(stderr)).includes("table-text step limit exceeded"));
   });
 }
+
+
+test("join denies field metadata before constructing any field views", async t => {
+  const record = new TextEncoder().encode("a b c d e f g h");
+  const { context } = await fixture(record);
+  const { views } = source(t, record);
+  let calls = 0;
+  const denied = new Error("memory denied");
+  const memoryBudget = { reserve(size: number) {
+    // The real Budget owns the output buffer; the mocked reader owns no bytes.
+    if (size === 16384 && calls++ === 0) return () => {};
+    calls++;
+    throw denied;
+  } };
+  const result = await createJoinCommand().execute({ ...context, memoryBudget });
+  assert.equal(result.exitCode, 1);
+  assert.ok(calls > 1);
+  assert.equal(views.mock.callCount(), 0);
+});

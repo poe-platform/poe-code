@@ -397,7 +397,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
   };
   const attrs = (node: Node, maxBytes = Infinity): Record<string, string> => {
     const data = node.data;
-    if (node.server) return { "user.mcp.server": node.server.name, "user.mcp.discovery": stringify(metadata.get(node.server) ?? { instructions: node.server.instructions }, maxBytes) };
+    if (node.server) return { "user.mcp.server": node.server.name, "user.mcp.discovery": stringify(metadata.get(node.server) ?? {}, maxBytes) };
     if (!data) return {};
     return Object.fromEntries(Object.entries({ "user.mcp.server": data.server.name, "user.mcp.name": data.name,
       "user.mcp.uri": data.uri, "user.mcp.description": data.description, "user.mcp.mime_type": data.mimeType,

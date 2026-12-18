@@ -47,7 +47,9 @@ export async function discover(server: McpFsServer, kind: CatalogKind, options: 
   };
   if (kind === "tools" && server.tools !== undefined) {
     for (const tool of server.tools) addTool(tool);
-    return { entries, metadata: { instructions: server.instructions } };
+    const metadata = { instructions: server.instructions };
+    charge(metadata);
+    return { entries, metadata };
   }
   return withRemoteMcpClient(server, options, async (client, _limits, connection) => {
     const templates: ResourceTemplate[] = [];

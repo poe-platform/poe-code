@@ -47,7 +47,7 @@ try {
 
 ## Behavior and limits
 
-Mount construction is offline. Tools and file catalogs are discovered on demand; each operation closes its connection. Tools validate named or JSON arguments against their schemas. Resources are read-only files, and skill instructions remain data. Prompt/task/sampling APIs are not projected as files.
+Mount construction is offline. Tools and file catalogs are discovered on demand; each operation closes its connection. Supplied and remote server instructions share the catalog byte limit and appear in discovery metadata only after successful catalog admission. Tools validate named or JSON arguments against their schemas. Resources are read-only files, and skill instructions remain data. Prompt/task/sampling APIs are not projected as files.
 
 A read-only mount blocks file writes but does not prevent remote side effects from an authorized tool call. Catalogs live until filesystem destruction; recreate the filesystem to refresh schemas. Resource content caching honors server TTLs up to 30 seconds and is invalidated by tool calls.
 

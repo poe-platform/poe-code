@@ -46,6 +46,6 @@ Name and ordinary type searches use directory entries without fetching metadata 
 
 `--regex`, `--no-follow`, `--relative-path` and `--ignore-vcs` override their opposite options. Modification-time filters also accept `--newer`, `--changed-after`, `--change-newer-than`, `--older` and `--change-older-than`.
 
-Ignore files come from the virtual filesystem, not host Git configuration. `--max-results 0` leaves the result count unlimited; explicit traversal and resource limits still apply. Extension filters match suffixes, so `-H -e bashrc` includes `.bashrc`. Limits cover traversal, patterns, input/output, and work. Use explicit roots and depth limits for large trees.
+Ignore files come from the virtual filesystem, not host Git configuration. `--max-results 0` leaves the result count unlimited; explicit traversal and resource limits still apply. Extension filters match suffixes, so `-H -e bashrc` includes `.bashrc`. Limits cover traversal, patterns, input/output, and work. An optional `context.memoryBudget` admits retained directory frontiers, ignore rules, batch paths, formatted output and child arguments before they grow, using conservative storage estimates. Reservations stay live through recursion and pending writes or child commands, and are released on success, rejection or cancellation. Omitted limits remain unlimited. Use explicit roots and depth limits for large trees.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

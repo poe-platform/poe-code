@@ -1,9 +1,21 @@
 import { posixPath } from '@poe-code/safe-fs/core';
+const placeholders = ['{/.}', '{//}', '{/}', '{.}', '{}'];
+// Upper bound in UTF-16 units, without allocating template parts or expansions.
+export function fdTemplateLength(template: string, pathLength: number): number {
+  let length = 0;
+  for (let i = 0; i < template.length;) {
+    if (template.startsWith('{{', i) || template.startsWith('}}', i)) { length++; i += 2; continue; }
+    const token = placeholders.find(t => template.startsWith(t, i));
+    if (token) { length += Math.max(1, pathLength); i += token.length; }
+    else { length++; i++; }
+  }
+  return length;
+}
 export function fdTemplate(template: string): { parts: { text: string; replacement: boolean }[]; count: number } {
   const parts: {text:string;replacement:boolean}[]=[]; let literal='',count=0;
   for (let i=0;i<template.length;) {
     if (template.startsWith('{{',i) || template.startsWith('}}',i)) { literal+=template[i]; i+=2; continue; }
-    const token=['{/.}','{//}','{/}','{.}','{}'].find(t=>template.startsWith(t,i));
+    const token=placeholders.find(t=>template.startsWith(t,i));
     if (token) { if (literal) { parts.push({text:literal,replacement:false}); literal=''; } parts.push({text:token,replacement:true}); count++; i+=token.length; }
     else literal+=template[i++]!;
   }

@@ -3,11 +3,12 @@ import { createFdOutput } from './output.js';
 import { ownerFilter } from './ownership.js';
 import { FdUsageError } from './errors.js';
 import { assertCommandRequirements } from 'safe-bash-contracts/command-requirements';
-import { fdTemplate, formatFdPath } from './templates.js';
+import { FdMemory } from './memory.js';
+import { fdTemplate, fdTemplateLength, formatFdPath } from './templates.js';
 export { formatFdPath } from './templates.js';
 import { commandRuntimeIdentity, getCommandArguments, writeBytes, FsError, type CommandHandler, type CommandContext, type CommandDefinition, type CommandResult } from 'safe-bash-contracts';
 import { resolvePath, posixPath, FsError as CoreFsError, type FuseStat } from '@poe-code/safe-fs/core';
-import { statFusePath, resolveFusePath, readFuseFile, iterateFuseDirectory } from '@poe-code/safe-fs/runtime-core';
+import { statFusePath, resolveFusePath, readFuseFileStream, iterateFuseDirectory } from '@poe-code/safe-fs/runtime-core';
 const isFsErrorInstance = (error: unknown): error is FsError => error instanceof FsError || error instanceof CoreFsError;
 import { parseFdArguments, type FdArguments } from './arguments.js';
 
@@ -29,7 +30,6 @@ export interface FdMatcher {
 }
 export type FdMatchingScope = (context: CommandContext, run: (matcher: FdMatcher) => Promise<CommandResult>) => Promise<CommandResult>;
 const sharedEncoder = new TextEncoder();
-const ignoreDecoder = new TextDecoder("utf-8");
 const requirements = [
   {id:'metadata',description:'Inspect search entries',operations: ["getattr"]},
   {id:'directory',description:'Traverse directories and detect symlink loops',operations: ["opendir","readdir","releasedir","lookup","readlink"]},
@@ -56,9 +56,11 @@ export function createFdCommandWithMatcher(scope: FdMatchingScope, options: FdCo
   const maxEntries=options.limits?.maxEntries ?? options.maxEntries ?? Infinity;
   for (const [name,value] of Object.entries({...options,...options.limits})) if (name.startsWith('max') && value!==undefined && value!==Infinity && (typeof value!=='number' || !Number.isSafeInteger(value) || value<1)) throw new Error(`${name} must be a positive safe integer or Infinity`);
   return { name:'fd', runtimeIdentity:commandRuntimeIdentity, filesystemRequirements:requirements, description:'Find files and directories in the virtual filesystem', async execute(context) {
+    const memory = new FdMemory(context.memoryBudget);
     const caller = context;
     let exhausted: { reason: unknown } | undefined;
     const checkBudget = () => {
+      if (memory.failure) throw memory.failure.reason;
       if (exhausted) throw exhausted.reason;
       caller.signal.throwIfAborted();
       try { caller.checkBudget?.(); }
@@ -67,6 +69,8 @@ export function createFdCommandWithMatcher(scope: FdMatchingScope, options: FdCo
     const checkedContext = { ...context, checkBudget };
     try {
       checkBudget();
+      // Parsed arguments and template parts remain live throughout the search.
+      memory.reserve(256 + context.args.reduce((bytes, arg) => bytes + 128 + arg.length * 64, 0));
       const carrier=getCommandArguments(context);
       const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
       for (let i=0;i<context.args.length;i++) decoder.decode(carrier.bytes(i)!);
@@ -76,35 +80,42 @@ export function createFdCommandWithMatcher(scope: FdMatchingScope, options: FdCo
         return {exitCode:0};
       }
       const searchContext=args.baseDirectory===undefined ? checkedContext : {...checkedContext,cwd:resolvePath(context.cwd,args.baseDirectory)};
-      return await scope(searchContext, matcher => find(searchContext,args,matcher,maxEntries,options.maxIgnoreFileBytes ?? Infinity, options.limits?.maxDepth ?? options.maxDepth ?? Infinity, options.execute));
+      return await scope(searchContext, matcher => find(searchContext,args,matcher,maxEntries,options.maxIgnoreFileBytes ?? Infinity, options.limits?.maxDepth ?? options.maxDepth ?? Infinity, memory, options.execute));
     } catch(error) {
+      if (memory.failure) throw memory.failure.reason;
       checkBudget();
       await writeBytes(context.stderr,new TextEncoder().encode(`fd: ${error instanceof Error ? error.message : 'internal error'}\n`),context.signal);
       return {exitCode:error instanceof FdUsageError ? 2 : 1};
-    }
+    } finally { memory.clear(); }
   }};
 }
-async function find(context: CommandContext & { checkBudget: () => void }, a: FdArguments, matcher: FdMatcher, maximum: number,maxIgnoreFileBytes: number,maxDepth: number,execute?: CommandHandler): Promise<CommandResult> {
+async function find(context: CommandContext & { checkBudget: () => void }, a: FdArguments, matcher: FdMatcher, maximum: number,maxIgnoreFileBytes: number,maxDepth: number,memory: FdMemory,execute?: CommandHandler): Promise<CommandResult> {
   const signal=context.signal, fs=context.fs, io={signal}, checkBudget=context.checkBudget;
   const sizes=a.sizes.map(sizeFilter), now=Date.now(), within=a.within===undefined ? -Infinity : timestamp(a.within,now), before=a.before===undefined ? Infinity : timestamp(a.before,now);
+  if (a.color === 'always') memory.reserve(32768 + (context.env.LS_COLORS?.length ?? 0) * 128);
   const output=createFdOutput(context,a);
-  const owner=a.owner===undefined ? undefined : await ownerFilter(a.owner,context);
+  const owner=a.owner===undefined ? undefined : await ownerFilter(a.owner,context,memory);
   const matches: string[]=[]; let visited=0, found=0, failed=false, executionFailed=false;
+  const outputMemory = new FdMemory(memory), matchMemory = new FdMemory(memory);
   let emitPending = "";
   const flushEmit = async () => {
     checkBudget();
     if (emitPending.length > 0) {
       const chunk = emitPending;
       emitPending = "";
-      await writeBytes(context.stdout, encodeFdPath(chunk), signal);
+      const release = memory.reserve(128 + chunk.length * 32);
+      try { await writeBytes(context.stdout, encodeFdPath(chunk), signal); }
+      finally { release(); outputMemory.clear(); }
     }
   };
   const emit = async (text: string) => {
     checkBudget();
-    emitPending += text;
+    const release = memory.reserve((emitPending.length + text.length) * 2);
+    try { emitPending += text; } finally { release(); }
     if (emitPending.length >= 16384) await flushEmit();
   };
   const report = async (error: unknown, traversal = false) => {
+    if (memory.failure) throw memory.failure.reason;
     checkBudget();
     await flushEmit();
     if (traversal && !a.showErrors) return;
@@ -114,56 +125,79 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
   const pending = new Set<Promise<void>>();
   let invocationError: { error: unknown } | undefined;
   const invoke=async (paths: string[]) => {
+    const invocationMemory = new FdMemory(memory);
+    try {
     for (const template of a.exec) {
       checkBudget();
+      const releaseParts = invocationMemory.reserve(128 + template.reduce((bytes, token) => bytes + 64 + token.length * 64, 0));
       const command: string[]=[]; let placeholder=false;
       for (const token of template) {
         const has=fdTemplate(token).count>0; placeholder ||= has;
-        if (has) for (const path of paths) command.push(formatFdPath(token,path)); else command.push(formatFdPath(token,''));
+        for (const path of has ? paths : ['']) {
+          invocationMemory.reserve(128 + fdTemplateLength(token, path.length) * 48);
+          command.push(formatFdPath(token,path));
+        }
       }
-      if (!placeholder) command.push(...paths);
+      if (!placeholder) {
+        invocationMemory.reserve(64 + paths.reduce((bytes, path) => bytes + 128 + path.length * 48, 0));
+        for (const path of paths) command.push(path);
+      }
+      releaseParts();
       const argumentValues = getCommandArguments(context).withValues(command.slice(1).map(encodeFdPath));
       const result=context.invoke ? await context.invoke(command[0]!,argumentValues.args,{argumentValues,cwd:context.cwd,stdin:(async function*(){})(),stdinIsDefault:true,signal}) : execute ? await execute({...context,command:command[0]!,args:argumentValues.args,argumentValues,stdin:(async function*(){})()}) : (()=>{throw new Error('command invocation is unavailable');})();
+      invocationMemory.clear();
       if (result.exitCode!==0) {
         executionFailed = true;
         if (!a.batch) break;
       }
     }
+    } finally { invocationMemory.clear(); }
   };
   const dispatch = async (path: string) => {
     if (invocationError) throw invocationError.error;
-    const task = invoke([path]).catch(error => { invocationError ??= { error }; }).finally(() => { pending.delete(task); });
+    const release = memory.reserve(128 + path.length * 2);
+    const task = invoke([path]).catch(error => { invocationError ??= { error }; }).finally(() => { pending.delete(task); release(); });
     pending.add(task);
     if (pending.size >= a.threads) await Promise.race(pending);
     checkBudget();
   };
-  const readRules = async (path: string, base: string, priority: number, optional=false): Promise<Rule[]> => {
+  const readRules = async (path: string, base: string, priority: number, storage: FdMemory, optional=false): Promise<Rule[]> => {
     checkBudget();
     assertCommandRequirements(context,requirements,['ignore']);
-    let bytes: Uint8Array;
-    try { bytes=await readFuseFile(fs,fdFilesystemPath(path),{signal,...(Number.isFinite(maxIgnoreFileBytes) ? {maxBytes:maxIgnoreFileBytes} : {})}); }
-    catch(error) {
+    const scratch = new FdMemory(memory);
+    try {
+      const decoder = new TextDecoder('utf-8');
+      let text = '';
+      for await (const bytes of readFuseFileStream(fs,fdFilesystemPath(path),{signal,...(Number.isFinite(maxIgnoreFileBytes) ? {maxBytes:maxIgnoreFileBytes} : {})})) {
+        checkBudget();
+        // Decode/concatenate, split lines and parse rule records only after admission.
+        scratch.reserve(128 + bytes.length * 128);
+        text += decoder.decode(bytes, {stream:true});
+      }
+      checkBudget();
+      text += decoder.decode();
+      // Preserve valid lines when malformed UTF-8 occurs elsewhere in the file.
+      const validLines=text.split('\n').filter(line=>!line.includes('\uFFFD')).join('\n');
+      const parsed = await matcher.ignores(validLines);
+      storage.reserve(64 + parsed.reduce((bytes, rule) => bytes + 128 + rule.pattern.length * 2, 0));
+      return parsed.map(rule => ({base,priority,...rule}));
+    } catch(error) {
+      if (memory.failure) throw memory.failure.reason;
       checkBudget();
       if (optional && isFsErrorInstance(error) && (error.code==='ENOENT' || error.code==='EISDIR' || error.code==='ENOTDIR')) return [];
       throw error;
-    }
-    checkBudget();
-    const text=ignoreDecoder.decode(bytes);
-    // Replacement characters cannot be compiled by the ignore matcher. Drop
-    // malformed lines while preserving valid rules from the same file.
-    const validLines=text.split('\n').filter(line=>!line.includes('\uFFFD')).join('\n');
-    return (await matcher.ignores(validLines)).map(rule => ({base,priority,...rule}));
+    } finally { scratch.clear(); }
   };
   // Local fd/ignore/git rules outrank repository excludes, then global and
   // explicit files. Later files and deeper directories win within each tier.
   const customRules: Rule[] = [];
   if (a.ignore && a.ignoreGlobal) {
     const config=context.env.XDG_CONFIG_HOME || (context.env.HOME ? posixPath.join(context.env.HOME,'.config') : undefined);
-    if (config) for (const rule of await readRules(resolvePath(context.cwd,posixPath.join(config,'fd/ignore')),context.cwd,-2,true)) customRules.push(rule);
+    if (config) for (const rule of await readRules(resolvePath(context.cwd,posixPath.join(config,'fd/ignore')),context.cwd,-2,memory,true)) customRules.push(rule);
   }
   for (const file of a.ignoreFiles)
-    for (const rule of await readRules(resolvePath(context.cwd,file),context.cwd,-2)) customRules.push(rule);
-  const load=async (dir: string, inherited: Rule[], repository: boolean, present?: ReadonlySet<string>, read=true): Promise<[Rule[], boolean]> => {
+    for (const rule of await readRules(resolvePath(context.cwd,file),context.cwd,-2,memory)) customRules.push(rule);
+  const load=async (dir: string, inherited: Rule[], repository: boolean, storage: FdMemory, present?: ReadonlySet<string>, read=true): Promise<[Rule[], boolean]> => {
     checkBudget();
     if (!a.ignore) return [inherited,repository];
     let root=false;
@@ -178,13 +212,14 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
     }
     repository ||= root;
     if (!read) return [inherited,repository];
+    storage.reserve(64 + inherited.length * 16);
     const rules=root ? inherited.filter(rule=>rule.priority!==0 && rule.priority!==-1) : [...inherited];
-    if (root) for (const rule of await readRules(posixPath.join(dir,'.git/info/exclude'),dir,-1,true)) rules.push(rule);
+    if (root) for (const rule of await readRules(posixPath.join(dir,'.git/info/exclude'),dir,-1,storage,true)) rules.push(rule);
     for (const [name,priority] of [['.gitignore',0],['.ignore',1],['.fdignore',2]] as const) {
       if (name==='.gitignore' && (!a.ignoreVcs || (a.requireGit && !repository))) continue;
       if (present && !present.has(name)) continue;
       const path=posixPath.join(dir,name);
-      for (const rule of await readRules(path,dir,priority,true)) rules.push(rule);
+      for (const rule of await readRules(path,dir,priority,storage,true)) rules.push(rule);
     }
     return [rules,repository];
   };
@@ -225,24 +260,33 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
     }
     return true;
   };
-  const canonicalPath = async (path: string): Promise<string> => {
+  const canonicalPath = async (path: string, storage: FdMemory): Promise<string> => {
     checkBudget();
     const entry = await resolveFusePath(fs, fdFilesystemPath(path), io);
-    try { return decodeFdPath(entry.canonicalPath.bytes()); }
+    try {
+      const bytes = entry.canonicalPath.bytes();
+      storage.reserve(128 + bytes.byteLength * 32);
+      return decodeFdPath(bytes);
+    }
     finally { await entry.forget(); }
   };
   const walk=async(dir: string,label: string,depth: number,rules: Rule[],repository: boolean,ancestors: Set<string>,prefixCwd: boolean,searchRoot: string,rootStat: FuseStat): Promise<boolean> => {
     checkBudget(); if (depth > maxDepth) throw new Error('traversal depth limit exceeded'); if (depth>=a.maxDepth) return false;
     assertCommandRequirements(context,requirements,['metadata','directory']);
-    const canonical=await canonicalPath(dir);
-    if (ancestors.has(canonical)) throw new Error(`filesystem loop at '${label}'`);
-    ancestors.add(canonical);
+    const directoryMemory = new FdMemory(memory);
+    let canonical: string | undefined;
     try {
+      canonical=await canonicalPath(dir, directoryMemory);
+      if (ancestors.has(canonical)) throw new Error(`filesystem loop at '${label}'`);
+      ancestors.add(canonical);
       const entries: { name: string; type: FuseStat['type'] }[] = [];
       const present = new Set<string>();
       try {
         for await (const entry of iterateFuseDirectory(fs,fdFilesystemPath(dir),{signal,...(Number.isFinite(maximum) ? {maxEntries:maximum-visited} : {})})) {
           checkBudget();
+          // Keep the entire sorted frontier charged while descending into children.
+          // Includes decoded names, records, sort scratch and the name set.
+          directoryMemory.reserve(192 + entry.name.byteLength * 32);
           const name = decodeFdPath(entry.name);
           entries.push({ name, type: entry.type });
           present.add(name);
@@ -254,19 +298,22 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
         throw error;
       }
       checkBudget();
-      const [local,inRepo]=await load(dir,rules,repository,present);
+      const [local,inRepo]=await load(dir,rules,repository,directoryMemory,present);
       entries.sort((l,r)=>{ checkBudget(); return l.name<r.name ? -1 : l.name>r.name ? 1 : 0; });
       for (const entry of entries) {
         checkBudget();
         if (++visited>maximum) throw new Error('filesystem entry limit exceeded');
         if ((visited&1023)===0) { await new Promise<void>(resolve=>setTimeout(resolve,0)); checkBudget(); }
+        const entryMemory = new FdMemory(memory);
+        try {
+        entryMemory.reserve(256 + (dir.length + label.length + entry.name.length * 2 + 4) * 32 * Math.max(1, a.pathSeparator?.length ?? 1));
         const path=posixPath.join(dir,entry.name), display=label ? label+(label.endsWith('/') ? '' : '/')+entry.name : entry.name;
         try {
         let type=entry.type, stat: FuseStat | undefined;
         if (type==='symlink' && a.follow) {
           assertCommandRequirements(context,requirements,['metadata']);
           try { stat=await statFusePath(fs,fdFilesystemPath(path),io); type=stat.type; } catch(error) { checkBudget(); if (!(isFsErrorInstance(error) && error.code==='ENOENT')) throw error; }
-          if (type==='directory' && ancestors.has(await canonicalPath(path))) continue;
+          if (type==='directory' && ancestors.has(await canonicalPath(path,entryMemory))) continue;
         }
         const directory=type==='directory';
         if (!await accepted(path,entry.name,directory,local,searchRoot)) continue;
@@ -276,15 +323,22 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
           if (!a.quiet) {
             if (a.exec.length) {
               if (a.batch) {
+                matchMemory.reserve(64 + out.length * 2);
                 matches.push(out);
                 if (a.batchSize && matches.length >= a.batchSize) {
                   await invoke(matches);
                   matches.length = 0;
+                  matchMemory.clear();
                 }
               } else await dispatch(out);
             }
-            else if (a.details && a.format===undefined) matches.push(out);
-            else await emit(await output(path,rawOut,type,stat)+(a.print0 ? '\0' : '\n'));
+            else if (a.details && a.format===undefined) { matchMemory.reserve(64 + out.length * 2); matches.push(out); }
+            else {
+              const length = a.format === undefined ? out.length + 1 : fdTemplateLength(a.format, out.length);
+              // Formatting, decoration and UTF-16 buffering can exceed a flush chunk.
+              outputMemory.reserve(256 + (length + path.length * 9 + (context.env.LS_COLORS?.length ?? 0) + 1) * 32);
+              await emit(await output(path,rawOut,type,stat)+(a.print0 ? '\0' : '\n'));
+            }
           }
           if (a.quiet || found>=a.maxResults) return true;
           if (a.prune && directory) continue;
@@ -298,9 +352,10 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
           if (await walk(path,display,depth+1,local,inRepo,ancestors,prefixCwd,searchRoot,rootStat)) return true;
         }
         } catch(error) { checkBudget(); if (!isFsErrorInstance(error) || error.code === 'EFBIG' || error.code === 'EPIPE') throw error; await report(error, error.code !== 'ENOTSUP'); }
+        } finally { entryMemory.clear(); }
       }
       return false;
-    } finally { ancestors.delete(canonical); }
+    } finally { if (canonical !== undefined) ancestors.delete(canonical); directoryMemory.clear(); }
   };
   // Validate even on an empty tree, before any output or command effects.
   for (const pattern of a.patterns) if (pattern) await matcher.pattern(pattern,'',a.mode,a.caseMode);
@@ -308,7 +363,9 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
   try {
     for (const root of a.roots) {
       let validated = false;
+      const rootMemory = new FdMemory(memory);
       try {
+        rootMemory.reserve(128 + (context.cwd.length + root.length) * 32 + customRules.length * 16);
         checkBudget();
         const path=resolvePath(context.cwd,root);
         assertCommandRequirements(context,requirements,['metadata']);
@@ -320,15 +377,15 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
         let repository=false;
         if (a.ignore && (a.ignoreParent || (a.requireGit && a.ignoreVcs))) {
           const parents: string[]=[]; let parent=posixPath.dirname(path);
-          if (path!=='/') { while (true) { parents.unshift(parent); if (parent==='/') break; parent=posixPath.dirname(parent); } }
-          for (const dir of parents) [inherited,repository]=await load(dir,inherited,repository,undefined,a.ignoreParent);
+          if (path!=='/') { while (true) { rootMemory.reserve(64 + parent.length * 2); parents.unshift(parent); if (parent==='/') break; parent=posixPath.dirname(parent); } }
+          for (const dir of parents) [inherited,repository]=await load(dir,inherited,repository,rootMemory,undefined,a.ignoreParent);
         }
         if (await walk(path,root==='.' ? '' : root,0,inherited,repository,new Set(),root==='.',path,rootStat)) break;
       } catch(error) {
         if (invocationError) throw invocationError.error;
         await report(error, validated && isFsErrorInstance(error) && !['ENOTSUP', 'EFBIG', 'EPIPE'].includes(error.code));
         if (isFsErrorInstance(error) && (error.code === 'EFBIG' || error.code === 'EPIPE')) return {exitCode: 1};
-      }
+      } finally { rootMemory.clear(); }
     }
   } finally {
     await Promise.all(pending);
@@ -340,6 +397,7 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
   if (a.details && matches.length) {
     checkBudget();
     if (!context.invoke) throw new Error('detailed listings require command invocation');
+    matchMemory.reserve(128 + matches.reduce((bytes, path) => bytes + 128 + path.length * 48, 0));
     const argumentValues = getCommandArguments(context).withValues(['-ld',...matches].map(encodeFdPath));
     const result=await context.invoke('ls',argumentValues.args,{argumentValues,cwd:context.cwd,signal});
     executionFailed ||= result.exitCode!==0;

@@ -210,7 +210,7 @@ pub(crate) struct Collator {
 }
 
 impl Collator {
-    pub fn open(tag: &str, lower_first: bool) -> Option<Self> {
+    pub fn open(tag: &str, lower_first: bool, primary: bool) -> Option<Self> {
         let icu = ICU.get_or_init(Icu::load).as_ref()?;
         // ICU accepts some grandfathered and extlang tags that ECMA-402
         // rejects. Check the Unicode language identifier before its extensions.
@@ -319,12 +319,12 @@ impl Collator {
             coll: NonNull::new(unsafe { (icu.open)(locale.as_ptr(), &mut status) })?,
         };
         // ucol.h: CASE_FIRST from caller or locale, CASE_LEVEL=OFF, NORMALIZATION=ON,
-        // STRENGTH=TERTIARY, NUMERIC_COLLATION from the kn extension.
+        // STRENGTH=PRIMARY for equivalence classes, otherwise TERTIARY; numeric from kn.
         for (attribute, value) in [
             (2, if lower_first { 24 } else { case_first }),
             (3, 16),
             (4, 17),
-            (5, 2),
+            (5, if primary { 0 } else { 2 }),
             (7, if numeric { 17 } else { 16 }),
         ] {
             unsafe { (icu.attribute)(coll.coll.as_ptr(), attribute, value, &mut status) };

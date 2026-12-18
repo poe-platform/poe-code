@@ -7,7 +7,7 @@ mod platform {
     use super::Ordering;
     #[link(wasm_import_module = "safe_bash")]
     unsafe extern "C" {
-        fn collator_open(tag: *const u8, len: usize, lower_first: bool) -> u32;
+        fn collator_open(tag: *const u8, len: usize, lower_first: bool, primary: bool) -> u32;
         fn collator_compare(id: u32, a: *const u8, alen: usize, b: *const u8, blen: usize) -> i32;
         fn collator_close(id: u32);
         fn timezone_fields(
@@ -41,8 +41,8 @@ mod platform {
     }
     pub(crate) struct Collator(u32);
     impl Collator {
-        pub fn open(tag: &str, lower_first: bool) -> Option<Self> {
-            let id = unsafe { collator_open(tag.as_ptr(), tag.len(), lower_first) };
+        pub fn open(tag: &str, lower_first: bool, primary: bool) -> Option<Self> {
+            let id = unsafe { collator_open(tag.as_ptr(), tag.len(), lower_first, primary) };
             (id != 0).then(|| Self(id))
         }
         pub fn compare(&self, a: &str, b: &str) -> Result<Ordering, String> {
@@ -76,7 +76,7 @@ mod platform {
     }
     pub(crate) enum Collator {}
     impl Collator {
-        pub fn open(_: &str, _: bool) -> Option<Self> {
+        pub fn open(_: &str, _: bool, _: bool) -> Option<Self> {
             None
         }
         pub fn compare(&self, _: &str, _: &str) -> Result<Ordering, String> {

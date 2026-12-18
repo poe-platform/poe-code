@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Shell `[[ ... ]]` predicates inspect virtual descriptors (`/dev/stdin`, `/dev/stdout`, `/dev/stderr`, and `/dev/fd/N`), including open files whose names have been removed. Pattern classes honor `LC_ALL`, `LC_CTYPE`, and `LANG`; regex ranges and single-character collation/equivalence elements use the selected collation locale. Regex backreferences preserve `BASH_REMATCH` and share the shell’s iteration and nesting limits. These predicates never inspect host process descriptors.
+
 Native `tar` reads old GNU sparse archives and PAX sparse versions 0.0, 0.1, and 1.0. Listing reports logical sizes; extraction and comparison expand holes within the shell's expansion and memory budgets. Archive mutation preserves sparse records unchanged. GNU volume records and SCHILY/SUN storage metadata remain unsupported. Mutations reject nonzero trailing data unless `--ignore-zeros` explicitly enables reading concatenated archives.
 
 Virtual job records support `kill -STOP` / `kill -CONT` (also `-s` and numeric `-n` signals), `jobs -s` / `jobs -r`, and stop statuses from `wait`. Resuming preserves the job’s eventual exit status; CHLD, URG, and WINCH leave it unchanged. These signals apply to shell job records and never target host processes.

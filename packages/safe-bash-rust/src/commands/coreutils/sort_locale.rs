@@ -13,7 +13,7 @@ impl Collator {
         }
         let language = locale.split('.').next().unwrap().replace('_', "-");
         if !locale.contains('@')
-            && let Some(collator) = crate::intl::Collator::open(&language, true)
+            && let Some(collator) = crate::intl::Collator::open(&language, true, false)
         {
             return Ok(Some(Self(collator)));
         }

@@ -5,6 +5,7 @@ pub(crate) mod zip_checker;
 pub mod expand;
 pub mod lexer;
 pub mod parser;
+mod pattern_locale;
 
 use crate::backend::{BackendMode, HybridBackend, RustCommand};
 use crate::budget::{CancellationToken, ShellLimits};

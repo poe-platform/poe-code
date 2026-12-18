@@ -21,7 +21,7 @@ use crate::shell::expand::{
     apply_var_attributes, bash_case_mode, bash_quote_value_mode, decimal_index, decode_ansi_c_escapes,
     decode_shell_escapes, effective_ifs, eval_arith, eval_arith_formatted, eval_integer_assignment,
     expand_double_quoted_at_expr, expand_globs_in_word_with_projection, expand_parameter_expr,
-    expand_tilde_prefix, find_var_name_end, get_var_meta_info, glob_match_ext, glob_match_full,
+    expand_tilde_prefix, find_var_name_end, get_var_meta_info, glob_match_full,
     has_glob_meta_ext, indexed_array_index, is_c_locale, is_param_operand_active, resolve_nameref_base,
     set_shopt_option, sync_array_metadata, sync_getopts_env, try_resolve_unquoted_alternate_operand,
     write_dynamic_variable,
@@ -13168,7 +13168,7 @@ impl<'a> EvalState<'a> {
             let left = self.expand_word_to_string(raw_left)?;
             if op == "=~" {
                 let fragments = self.expand_word_for_ere(raw_right)?;
-                return Ok(eval_ere_match(&left, &fragments, self.env, stderr));
+                return Ok(eval_ere_match(&left, &fragments, self.env, stderr, self.budget));
             }
             let nocase = self
                 .env
@@ -13179,11 +13179,6 @@ impl<'a> EvalState<'a> {
             }
             let collation = get_non_empty(self.env, "LC_ALL")
                 .or_else(|| get_non_empty(self.env, "LC_COLLATE"))
-                .or_else(|| get_non_empty(self.env, "LANG"))
-                .unwrap_or("C")
-                .to_string();
-            let char_locale = get_non_empty(self.env, "LC_ALL")
-                .or_else(|| get_non_empty(self.env, "LC_CTYPE"))
                 .or_else(|| get_non_empty(self.env, "LANG"))
                 .unwrap_or("C")
                 .to_string();
@@ -13198,79 +13193,8 @@ impl<'a> EvalState<'a> {
             };
             if matches!(op, "=" | "==" | "!=") {
                 let right = self.expand_word_for_pattern(raw_right)?;
-                if !is_c_loc(&collation) && !is_utf8_loc(&collation) {
-                    *diag_abort = Some((
-                        2,
-                        "[[ collation locale: unsupported conditional profile\n".to_string(),
-                    ));
-                    return Ok(2);
-                }
-                let pat_chars: Vec<char> = right.chars().collect();
-                let mut bracket = false;
-                let mut bracket_start = 0usize;
-                let mut pi = 0usize;
-                while pi < pat_chars.len() {
-                    let ch = pat_chars[pi];
-                    if ch == '\\' {
-                        pi += 2;
-                        continue;
-                    }
-                    if bracket
-                        && ch == '-'
-                        && pi > bracket_start + 1
-                        && pat_chars.get(pi + 1) != Some(&']')
-                        && !is_c_loc(&collation)
-                    {
-                        *diag_abort = Some((
-                            2,
-                            "[[ collation locale: unsupported conditional profile\n".to_string(),
-                        ));
-                        return Ok(2);
-                    }
-                    if ch == '[' && !bracket {
-                        bracket = true;
-                        bracket_start = pi
-                            + if matches!(pat_chars.get(pi + 1), Some('!' | '^')) {
-                                1
-                            } else {
-                                0
-                            };
-                    } else if ch == '[' && bracket {
-                        match pat_chars.get(pi + 1).copied() {
-                            Some('.' | '=') => {
-                                *diag_abort = Some((
-                                    2,
-                                    "[[ bracket collation: unsupported conditional profile\n"
-                                        .to_string(),
-                                ));
-                                return Ok(2);
-                            }
-                            Some(':') => {
-                                if !matches!(char_locale.as_str(), "C" | "POSIX") {
-                                    *diag_abort = Some((
-                                        2,
-                                        "[[ locale character class: unsupported conditional profile\n"
-                                            .to_string(),
-                                    ));
-                                    return Ok(2);
-                                }
-                                while pi + 1 < pat_chars.len()
-                                    && !(pat_chars[pi] == ':' && pat_chars[pi + 1] == ']')
-                                {
-                                    pi += 1;
-                                }
-                                if pi + 1 < pat_chars.len() {
-                                    pi += 1;
-                                }
-                            }
-                            _ => {}
-                        }
-                    } else if ch == ']' && bracket && pi > bracket_start + 1 {
-                        bracket = false;
-                    }
-                    pi += 1;
-                }
-                let matched = glob_match_ext(&right, &left, nocase);
+                let locale = super::pattern_locale::PatternLocale::from_env(self.env);
+                let matched = super::expand::glob_match_conditional(&right, &left, nocase, &locale);
                 let ok = if op == "!=" { !matched } else { matched };
                 return Ok(if ok { 0 } else { 1 });
             }
@@ -13291,7 +13215,7 @@ impl<'a> EvalState<'a> {
                     Some(left.cmp(&right))
                 } else if is_utf8_loc(&collation) {
                     let tag = collation.split('.').next().unwrap().replace('_', "-");
-                    crate::intl::Collator::open(&tag, false)
+                    crate::intl::Collator::open(&tag, false, false)
                         .and_then(|collator| collator.compare(&left, &right).ok())
                 } else {
                     None
@@ -13394,16 +13318,40 @@ impl<'a> EvalState<'a> {
                 return Ok(1);
             }
             let val = self.expand_word_to_string(raw_val)?;
-            if !matches!(op, "-z" | "-n" | "-t" | "-v" | "-R" | "-o")
-                && (val == "/dev/fd"
-                    || val.starts_with("/dev/fd/")
-                    || matches!(val.as_str(), "/dev/stdin" | "/dev/stdout" | "/dev/stderr"))
-            {
-                *diag_abort = Some((
-                    2,
-                    "[[ descriptor predicate: unsupported conditional profile\n".to_string(),
-                ));
-                return Ok(2);
+            if !matches!(op, "-z" | "-n" | "-t" | "-v" | "-R" | "-o") {
+                let fd = match val.as_str() {
+                    "/dev/stdin" => Some(0),
+                    "/dev/stdout" => Some(1),
+                    "/dev/stderr" => Some(2),
+                    path => path.strip_prefix("/dev/fd/").and_then(|s| s.parse::<u32>().ok()),
+                };
+                if let Some(fd) = fd {
+                    let ok = if !self.is_fd_open(fd) {
+                        false
+                    } else if matches!(op, "-e" | "-a" | "-L" | "-h") {
+                        true
+                    } else if let Some(FdTarget::File { path, file, .. } | FdTarget::InputFile { path, file, .. }) = self.fd_table.get(&fd) {
+                        if let Some(file) = file {
+                            let options = crate::vfs::fuse::FuseGetattrOptions {
+                                operation: self.budget.fuse_path_options(path).map_err(EvalError::Budget)?.operation,
+                                expected: None,
+                            };
+                            file.fs.getattr(file.ino, Some(file.fh), &options)
+                                .is_ok_and(|stat| super::builtins::eval_test_file_predicate(op, &stat.metadata, self.env))
+                        } else {
+                            eval_test_unary_predicate(op, path, self.cwd, self.env, self.fs.as_ref(), self.budget)
+                        }
+                    } else {
+                        match op {
+                            "-r" => self.is_fd_readable(fd),
+                            "-w" => self.is_fd_writable(fd),
+                            "-p" => self.env.get(&format!("\0pipe_fd__{fd}")).is_some_and(|v| v == "1")
+                                || matches!(self.fd_table.get(&fd), Some(FdTarget::PipeStdout { .. })),
+                            _ => false,
+                        }
+                    };
+                    return Ok(i32::from(!ok));
+                }
             }
             let ok = eval_test_unary_predicate(op, &val, self.cwd, self.env, self.fs.as_ref(), self.budget);
             return Ok(if ok { 0 } else { 1 });
@@ -21198,7 +21146,7 @@ fi"#,
         assert_eq!(r1.exit_code, 0);
         assert_eq!(
             r1.stdout,
-            "multiline:ok\nempty:ok\nposix_empty:ok\ndb_arith=1:[[: 1/0: division by 0 (error token is \"0\")\ndb_loc=2:[[ locale character class: unsupported conditional profile\ndb_fd=2:[[ descriptor predicate: unsupported conditional profile\nvar:ok\nside=0\ntilde_custom=/custom/pwd/sub\ntilde_unset=~+/sub\nerrexit=off:off:-1:hB|on:on\n"
+            "multiline:ok\nempty:ok\nposix_empty:ok\ndb_arith=1:[[: 1/0: division by 0 (error token is \"0\")\ndb_loc=1:\ndb_fd=0:\nvar:ok\nside=0\ntilde_custom=/custom/pwd/sub\ntilde_unset=~+/sub\nerrexit=off:off:-1:hB|on:on\n"
         );
 
         let r_nonempty_op = state.eval_script_str("[[ -z && -n = -n ]]", "").unwrap();

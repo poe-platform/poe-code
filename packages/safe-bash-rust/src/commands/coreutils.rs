@@ -6384,7 +6384,7 @@ impl ExprLocale<'_> {
             return Ok(a.cmp(&b));
         }
         let collator =
-            crate::intl::Collator::open(&language.replace('_', "-"), true).ok_or_else(error)?;
+            crate::intl::Collator::open(&language.replace('_', "-"), true, false).ok_or_else(error)?;
         let a = String::from_utf8_lossy(a.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&a));
         let b = String::from_utf8_lossy(b.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&b));
         collator.compare(&a, &b).map_err(|_| error())

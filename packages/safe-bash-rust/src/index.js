@@ -44,13 +44,13 @@ function createWasmInstance() {
           throw e;
         }
       },
-      collator_open(ptr, len, lowerFirst) {
+      collator_open(ptr, len, lowerFirst, primary) {
         const tag = decoder.decode(new Uint8Array(instance.exports.memory.buffer, ptr >>> 0, len >>> 0));
         try {
           if (!Intl.Collator.supportedLocalesOf([tag]).length) return 0;
           let id = collators.size + 1;
           while (collators.has(id)) id++;
-          collators.set(id, new Intl.Collator(tag, lowerFirst ? { caseFirst: "lower" } : undefined));
+          collators.set(id, new Intl.Collator(tag, { caseFirst: lowerFirst ? "lower" : undefined, sensitivity: primary ? "base" : "variant" }));
           return id;
         } catch (error) {
           if (error instanceof RangeError) return 0;

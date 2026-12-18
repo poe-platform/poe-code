@@ -1,3 +1,4 @@
+use super::pattern_locale::PatternLocale;
 use crate::budget::ExecutionBudget;
 use crate::shell::builtins::shell_stat;
 use crate::vfs::{VfsEntryKind, bytes_to_stream_string, stream_string_to_bytes};
@@ -55,7 +56,13 @@ pub fn glob_match_full(pattern: &str, text: &str, nocase: bool, extglob: bool) -
     }
     let p: Vec<char> = pattern.chars().collect();
     let t: Vec<char> = text.chars().collect();
-    glob_match_slice(&p, &t, nocase, extglob, false)
+    glob_match_slice(&p, &t, nocase, extglob, false, &PatternLocale::default())
+}
+
+pub(super) fn glob_match_conditional(pattern: &str, text: &str, nocase: bool, locale: &PatternLocale) -> bool {
+    let p: Vec<char> = pattern.chars().collect();
+    let t: Vec<char> = text.chars().collect();
+    glob_match_slice(&p, &t, nocase, true, false, locale)
 }
 
 fn chars_eq(a: char, b: char, nocase: bool) -> bool {
@@ -79,9 +86,9 @@ fn skip_bracket_in_pattern(p: &[char], open_bracket_idx: usize) -> Option<usize>
             i += 2;
             continue;
         }
-        if p[i] == '[' && p.get(i + 1) == Some(&':') {
+        if p[i] == '[' && matches!(p.get(i + 1), Some(':' | '.' | '=')) {
             let mut j = i + 2;
-            while j + 1 < p.len() && !(p[j] == ':' && p[j + 1] == ']') {
+            while j + 1 < p.len() && !(p[j] == p[i + 1] && p[j + 1] == ']') {
                 j += 1;
             }
             if j + 1 < p.len() {
@@ -167,15 +174,16 @@ fn match_extglob_plus(
     nocase: bool,
     extglob: bool,
     explicit_period: bool,
+    locale: &PatternLocale,
 ) -> bool {
     for split in 1..=t.len() {
         let prefix = &t[..split];
         if alts
             .iter()
-            .any(|alt| glob_match_slice(alt, prefix, nocase, extglob, explicit_period))
+            .any(|alt| glob_match_slice(alt, prefix, nocase, extglob, explicit_period, locale))
         {
-            if glob_match_slice(rest_p, &t[split..], nocase, extglob, false)
-                || match_extglob_plus(alts, rest_p, &t[split..], nocase, extglob, false)
+            if glob_match_slice(rest_p, &t[split..], nocase, extglob, false, locale)
+                || match_extglob_plus(alts, rest_p, &t[split..], nocase, extglob, false, locale)
             {
                 return true;
             }
@@ -184,7 +192,7 @@ fn match_extglob_plus(
     false
 }
 
-fn glob_match_slice(p: &[char], t: &[char], nocase: bool, extglob: bool, explicit_period: bool) -> bool {
+fn glob_match_slice(p: &[char], t: &[char], nocase: bool, extglob: bool, explicit_period: bool, locale: &PatternLocale) -> bool {
     let mut pi = 0usize;
     let mut ti = 0usize;
     let mut star_pi: Option<usize> = None;
@@ -205,27 +213,27 @@ fn glob_match_slice(p: &[char], t: &[char], nocase: bool, extglob: bool, explici
             let matched = match op {
                 '@' => (0..=rem_t.len()).any(|k| {
                     alts.iter()
-                        .any(|a| glob_match_slice(a, &rem_t[..k], nocase, extglob, period))
-                        && glob_match_slice(rest_p, &rem_t[k..], nocase, extglob, period && k == 0)
+                        .any(|a| glob_match_slice(a, &rem_t[..k], nocase, extglob, period, locale))
+                        && glob_match_slice(rest_p, &rem_t[k..], nocase, extglob, period && k == 0, locale)
                 }),
                 '?' => {
-                    glob_match_slice(rest_p, rem_t, nocase, extglob, period)
+                    glob_match_slice(rest_p, rem_t, nocase, extglob, period, locale)
                         || (0..=rem_t.len()).any(|k| {
                             alts.iter()
-                                .any(|a| glob_match_slice(a, &rem_t[..k], nocase, extglob, period))
-                                && glob_match_slice(rest_p, &rem_t[k..], nocase, extglob, period && k == 0)
+                                .any(|a| glob_match_slice(a, &rem_t[..k], nocase, extglob, period, locale))
+                                && glob_match_slice(rest_p, &rem_t[k..], nocase, extglob, period && k == 0, locale)
                         })
                 }
-                '+' => match_extglob_plus(&alts, rest_p, rem_t, nocase, extglob, period),
+                '+' => match_extglob_plus(&alts, rest_p, rem_t, nocase, extglob, period, locale),
                 '*' => {
-                    glob_match_slice(rest_p, rem_t, nocase, extglob, period)
-                        || match_extglob_plus(&alts, rest_p, rem_t, nocase, extglob, period)
+                    glob_match_slice(rest_p, rem_t, nocase, extglob, period, locale)
+                        || match_extglob_plus(&alts, rest_p, rem_t, nocase, extglob, period, locale)
                 }
                 '!' => !period && (0..=rem_t.len()).any(|k| {
                     !alts
                         .iter()
-                        .any(|a| glob_match_slice(a, &rem_t[..k], nocase, extglob, false))
-                        && glob_match_slice(rest_p, &rem_t[k..], nocase, extglob, false)
+                        .any(|a| glob_match_slice(a, &rem_t[..k], nocase, extglob, false, locale))
+                        && glob_match_slice(rest_p, &rem_t[k..], nocase, extglob, false, locale)
                 }),
                 _ => false,
             };
@@ -254,13 +262,13 @@ fn glob_match_slice(p: &[char], t: &[char], nocase: bool, extglob: bool, explici
         if ti < t.len() {
             if explicit_period && ti == 0 && p.get(pi).is_some_and(|c| matches!(c, '?' | '[')) { return false; }
             if pi < p.len() && p[pi] == '\\' && pi + 1 < p.len() {
-                if chars_eq(p[pi + 1], t[ti], nocase) {
+                if locale.equal(p[pi + 1], t[ti], nocase) {
                     pi += 2;
                     ti += 1;
                     continue;
                 }
             } else if pi < p.len() && p[pi] == '[' {
-                match match_bracket(&p[pi..], t[ti], nocase) {
+                match match_bracket(&p[pi..], t[ti], nocase, locale) {
                     Some((true, next_pi)) => {
                         pi += next_pi;
                         ti += 1;
@@ -268,14 +276,14 @@ fn glob_match_slice(p: &[char], t: &[char], nocase: bool, extglob: bool, explici
                     }
                     Some((false, _)) => {}
                     None => {
-                        if chars_eq('[', t[ti], nocase) {
+                        if locale.equal('[', t[ti], nocase) {
                             pi += 1;
                             ti += 1;
                             continue;
                         }
                     }
                 }
-            } else if pi < p.len() && (p[pi] == '?' || chars_eq(p[pi], t[ti], nocase)) {
+            } else if pi < p.len() && (p[pi] == '?' || locale.equal(p[pi], t[ti], nocase)) {
                 pi += 1;
                 ti += 1;
                 continue;
@@ -298,7 +306,7 @@ fn glob_match_slice(p: &[char], t: &[char], nocase: bool, extglob: bool, explici
     pi == p.len() && ti == t.len()
 }
 
-fn match_bracket(p: &[char], ch: char, nocase: bool) -> Option<(bool, usize)> {
+fn match_bracket(p: &[char], ch: char, nocase: bool, locale: &PatternLocale) -> Option<(bool, usize)> {
     if p.first() != Some(&'[') {
         return None;
     }
@@ -321,25 +329,9 @@ fn match_bracket(p: &[char], ch: char, nocase: bool) -> Option<(bool, usize)> {
             if end_col + 1 < p.len() {
                 let cls: String = p[idx + 2..end_col].iter().collect();
                 let cls_match = match cls.as_str() {
-                    "space" => Some(ch.is_ascii_whitespace()),
-                    "blank" => Some(ch == ' ' || ch == '\t'),
-                    "digit" => Some(ch.is_ascii_digit()),
-                    "alpha" => Some(ch.is_ascii_alphabetic()),
-                    "alnum" => Some(ch.is_ascii_alphanumeric()),
                     "ascii" => Some(ch.is_ascii()),
                     "word" => Some(ch.is_ascii_alphanumeric() || ch == '_'),
-                    "upper" => {
-                        Some(ch.is_ascii_uppercase() || (nocase && ch.is_ascii_alphabetic()))
-                    }
-                    "lower" => {
-                        Some(ch.is_ascii_lowercase() || (nocase && ch.is_ascii_alphabetic()))
-                    }
-                    "xdigit" => Some(ch.is_ascii_hexdigit()),
-                    "punct" => Some(ch.is_ascii_punctuation()),
-                    "cntrl" => Some(ch.is_ascii_control()),
-                    "graph" => Some(ch.is_ascii_graphic()),
-                    "print" => Some(ch == ' ' || ch.is_ascii_graphic()),
-                    _ => None,
+                    _ => locale.class(&cls, ch, false),
                 };
                 match cls_match {
                     Some(true) => matched = true,
@@ -349,6 +341,15 @@ fn match_bracket(p: &[char], ch: char, nocase: bool) -> Option<(bool, usize)> {
                 idx = end_col + 2;
                 continue;
             }
+        }
+        if p.get(idx) == Some(&'[') && matches!(p.get(idx + 1), Some('.' | '=')) {
+            let marker = p[idx + 1];
+            if p.get(idx + 3) == Some(&marker) && p.get(idx + 4) == Some(&']') {
+                matched |= locale.equal(ch, p[idx + 2], nocase);
+                idx += 5;
+                continue;
+            }
+            invalid_class = true;
         }
         let (cur_ch, next_idx) = if p[idx] == '\\' && idx + 1 < p.len() {
             (p[idx + 1], idx + 2)
@@ -4609,7 +4610,7 @@ fn expand_glob_segments(
             continue;
         }
         let matches = if special_dot {
-            glob_match_slice(&seg.chars().collect::<Vec<_>>(), &entry.chars().collect::<Vec<_>>(), nocaseglob, extglob, true)
+            glob_match_slice(&seg.chars().collect::<Vec<_>>(), &entry.chars().collect::<Vec<_>>(), nocaseglob, extglob, true, &PatternLocale::default())
         } else { glob_match_full(seg, &entry, nocaseglob, extglob) };
         if matches {
             let child_dir = absolute_operand(cur_dir, &entry);
@@ -4734,7 +4735,8 @@ mod tests {
                                 &text.chars().collect::<Vec<_>>(),
                                 nocase,
                                 extglob,
-                                false
+                                false,
+                                &PatternLocale::default()
                             ),
                             "{pattern:?} {text:?} {nocase} {extglob}"
                         );

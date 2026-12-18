@@ -1,3 +1,4 @@
+use super::pattern_locale::PatternLocale;
 use crate::commands::search::regex_captures;
 use crate::shell::expand::{
     apply_var_attributes, eval_arith, glob_match_ext, is_c_locale, resolve_nameref_base, sync_array_metadata,
@@ -2452,68 +2453,36 @@ pub fn eval_test_unary_predicate(
         return false;
     }
     let path = absolute_operand(cwd, val);
+    if op == "-p"
+        && let Some(fd) = path.strip_prefix("/dev/fd/").or_else(|| path.strip_prefix("/proc/self/fd/"))
+            .and_then(|s| s.parse::<u32>().ok())
+        && env.get(&format!("\0pipe_fd__{fd}")).is_some_and(|v| v == "1") {
+        return true;
+    }
+    shell_stat(fs, budget, &path, !matches!(op, "-L" | "-h"))
+        .is_ok_and(|stat| eval_test_file_predicate(op, &stat, env))
+}
+
+pub(super) fn eval_test_file_predicate(op: &str, stat: &FileStat, env: &BTreeMap<String, String>) -> bool {
     match op {
-        "-e" | "-a" => shell_stat(fs, budget, &path, true).is_ok(),
-        "-f" => shell_stat(fs, budget, &path, true)
-            .map(|s| s.kind == crate::vfs::VfsEntryKind::File && (s.mode & 0o170000) != 0o020000)
-            .unwrap_or(false),
-        "-d" => shell_stat(fs, budget, &path, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory),
-        "-c" => shell_stat(fs, budget, &path, true)
-            .map(|s| (s.mode & 0o170000) == 0o020000)
-            .unwrap_or(false),
-        "-b" => shell_stat(fs, budget, &path, true)
-            .map(|s| (s.mode & 0o170000) == 0o060000)
-            .unwrap_or(false),
-        "-p" => {
-            if let Some(fd_str) = path
-                .strip_prefix("/dev/fd/")
-                .or_else(|| path.strip_prefix("/proc/self/fd/"))
-                && let Ok(fd) = fd_str.parse::<u32>()
-                && env
-                    .get(&format!("\0pipe_fd__{fd}"))
-                    .is_some_and(|v| v == "1")
-            {
-                return true;
-            }
-            shell_stat(fs, budget, &path, true)
-                .map(|s| (s.mode & 0o170000) == 0o010000)
-                .unwrap_or(false)
-        }
-        "-S" => shell_stat(fs, budget, &path, true)
-            .map(|s| (s.mode & 0o170000) == 0o140000)
-            .unwrap_or(false),
-        "-u" => shell_stat(fs, budget, &path, true)
-            .map(|s| (s.mode & 0o4000) != 0)
-            .unwrap_or(false),
-        "-g" => shell_stat(fs, budget, &path, true)
-            .map(|s| (s.mode & 0o2000) != 0)
-            .unwrap_or(false),
-        "-k" => shell_stat(fs, budget, &path, true)
-            .map(|s| (s.mode & 0o1000) != 0)
-            .unwrap_or(false),
-        "-s" => shell_stat(fs, budget, &path, true).is_ok_and(|s| s.size > 0),
-        "-L" | "-h" => shell_stat(fs, budget, &path, false).is_ok_and(|s| s.kind == VfsEntryKind::Symlink),
-        "-r" => shell_stat(fs, budget, &path, true).map(|s| s.mode & 0o444 != 0).unwrap_or(false),
-        "-w" => shell_stat(fs, budget, &path, true).map(|s| s.mode & 0o222 != 0).unwrap_or(false),
-        "-x" => shell_stat(fs, budget, &path, true)
-            .map(|s| s.kind == VfsEntryKind::Directory || (s.mode & 0o111 != 0))
-            .unwrap_or(false),
-        "-O" => {
-            let euid = env
-                .get("\0euid")
-                .and_then(|v| v.parse::<u32>().ok())
-                .unwrap_or(0);
-            shell_stat(fs, budget, &path, true).is_ok() && euid == 0
-        }
-        "-G" => {
-            let egid = env
-                .get("\0egid")
-                .and_then(|v| v.parse::<u32>().ok())
-                .unwrap_or(0);
-            shell_stat(fs, budget, &path, true).is_ok() && egid == 0
-        }
-        "-N" => shell_stat(fs, budget, &path, true).is_ok_and(|s| s.mtime_ms > s.atime_ms),
-        _ => shell_stat(fs, budget, &path, true).is_ok(),
+        "-f" => stat.kind == VfsEntryKind::File && (stat.mode & 0o170000) != 0o020000,
+        "-d" => stat.kind == VfsEntryKind::Directory,
+        "-c" => (stat.mode & 0o170000) == 0o020000,
+        "-b" => (stat.mode & 0o170000) == 0o060000,
+        "-p" => (stat.mode & 0o170000) == 0o010000,
+        "-S" => (stat.mode & 0o170000) == 0o140000,
+        "-u" => stat.mode & 0o4000 != 0,
+        "-g" => stat.mode & 0o2000 != 0,
+        "-k" => stat.mode & 0o1000 != 0,
+        "-s" => stat.size > 0,
+        "-L" | "-h" => stat.kind == VfsEntryKind::Symlink,
+        "-r" => stat.mode & 0o444 != 0,
+        "-w" => stat.mode & 0o222 != 0,
+        "-x" => stat.kind == VfsEntryKind::Directory || stat.mode & 0o111 != 0,
+        "-O" => env.get("\0euid").and_then(|v| v.parse::<u32>().ok()).unwrap_or(0) == 0,
+        "-G" => env.get("\0egid").and_then(|v| v.parse::<u32>().ok()).unwrap_or(0) == 0,
+        "-N" => stat.mtime_ms > stat.atime_ms,
+        _ => true,
     }
 }
 
@@ -2994,13 +2963,17 @@ enum EreNode {
     End,
     Dot,
     Literal {
-        code: u8,
+        code: char,
         insensitive: bool,
     },
     Set {
-        members: [bool; 128],
-        non_ascii: bool,
+        ranges: Vec<(char, char)>,
+        classes: Vec<String>,
+        equivalents: Vec<char>,
+        negate: bool,
+        insensitive: bool,
     },
+    Backreference { index: usize, insensitive: bool },
     Sequence(Vec<EreNode>),
     Alternative(Vec<EreNode>),
     Group {
@@ -3017,7 +2990,7 @@ enum EreNode {
 impl EreNode {
     fn is_nullable(&self) -> bool {
         match self {
-            EreNode::Empty | EreNode::Start | EreNode::End => true,
+            EreNode::Empty | EreNode::Start | EreNode::End | EreNode::Backreference { .. } => true,
             EreNode::Dot | EreNode::Literal { .. } | EreNode::Set { .. } => false,
             EreNode::Sequence(children) => children.iter().all(EreNode::is_nullable),
             EreNode::Alternative(children) => children.iter().any(EreNode::is_nullable),
@@ -3064,35 +3037,15 @@ impl EreNode {
     }
 }
 
-fn ere_class_member(name: &str, code: u8) -> Option<bool> {
-    let upper = (65..=90).contains(&code);
-    let lower = (97..=122).contains(&code);
-    let digit = (48..=57).contains(&code);
-    Some(match name {
-        "alnum" => upper || lower || digit,
-        "alpha" => upper || lower,
-        "blank" => code == 9 || code == 32,
-        "cntrl" => code < 32 || code == 127,
-        "digit" => digit,
-        "graph" => (33..=126).contains(&code),
-        "lower" => lower,
-        "print" => (32..=126).contains(&code),
-        "punct" => (33..=126).contains(&code) && !upper && !lower && !digit,
-        "space" => code == 32 || (9..=13).contains(&code),
-        "upper" => upper,
-        "xdigit" => digit || (65..=70).contains(&code) || (97..=102).contains(&code),
-        _ => return None,
-    })
-}
-
 struct EreParser<'a> {
     pattern: &'a [char],
     quoted: &'a [bool],
     offset: usize,
     groups: usize,
     insensitive: bool,
-    locale_ranges: bool,
-    locale_classes: bool,
+    locale: &'a PatternLocale,
+    closed_groups: Vec<usize>,
+    budget: &'a ExecutionBudget,
 }
 
 impl<'a> EreParser<'a> {
@@ -3214,7 +3167,7 @@ impl<'a> EreParser<'a> {
         self.offset += 1;
         if self.quoted[begin] {
             return Ok(EreNode::Literal {
-                code: ch as u8,
+                code: ch,
                 insensitive: self.insensitive,
             });
         }
@@ -3226,11 +3179,15 @@ impl<'a> EreParser<'a> {
             }
             self.groups += 1;
             let index = self.groups;
-            let child = self.parse_expression()?;
+            self.budget.enter_recursion()?;
+            let child = self.parse_expression();
+            self.budget.leave_recursion();
+            let child = child?;
             if !self.at(')', self.offset) {
                 return Err(format!("invalid ERE at {begin}: unclosed group"));
             }
             self.offset += 1;
+            self.closed_groups.push(index);
             return Ok(EreNode::Group {
                 index,
                 child: Box::new(child),
@@ -3244,13 +3201,18 @@ impl<'a> EreParser<'a> {
                 return Err(format!("invalid ERE at {begin}: trailing escape"));
             };
             self.offset += 1;
+            if ('1'..='9').contains(&escaped) {
+                let index = (escaped as u8 - b'0') as usize;
+                if !self.closed_groups.contains(&index) {
+                    return Err(format!("invalid ERE at {begin}: invalid backreference"));
+                }
+                return Ok(EreNode::Backreference { index, insensitive: self.insensitive });
+            }
             if !"\\.^$[]()|*+?{}".contains(escaped) {
-                return Err(format!(
-                    "unsupported ERE profile at {begin}: backreference or escape extension"
-                ));
+                return Err(format!("unsupported ERE profile at {begin}: escape extension"));
             }
             return Ok(EreNode::Literal {
-                code: escaped as u8,
+                code: escaped,
                 insensitive: self.insensitive,
             });
         }
@@ -3269,139 +3231,79 @@ impl<'a> EreParser<'a> {
             return Ok(EreNode::End);
         }
         Ok(EreNode::Literal {
-            code: ch as u8,
+            code: ch,
             insensitive: self.insensitive,
         })
     }
 
     fn parse_set(&mut self, begin: usize) -> Result<EreNode, String> {
-        let mut members = [false; 128];
+        let mut ranges = Vec::new();
+        let mut classes = Vec::new();
+        let mut equivalents = Vec::new();
         let negate = self.at('^', self.offset);
-        if negate {
-            self.offset += 1;
-        }
+        if negate { self.offset += 1; }
         let mut first = true;
         while self.offset < self.pattern.len() {
             if self.at(']', self.offset) && !first {
                 self.offset += 1;
-                if self.insensitive {
-                    for upper in 65..=90usize {
-                        if members[upper] || members[upper + 32] {
-                            members[upper] = true;
-                            members[upper + 32] = true;
-                        }
-                    }
-                }
-                if negate {
-                    for code in 1..128usize {
-                        members[code] = !members[code];
-                    }
-                }
-                return Ok(EreNode::Set {
-                    members,
-                    non_ascii: negate,
-                });
+                return Ok(EreNode::Set { ranges, classes, equivalents, negate, insensitive: self.insensitive });
             }
             first = false;
-            if self.at('[', self.offset)
-                && (self.at('.', self.offset + 1) || self.at('=', self.offset + 1))
-            {
-                return Err(format!(
-                    "unsupported ERE profile at {}: collating or equivalence element",
-                    self.offset
-                ));
-            }
             if self.at('[', self.offset) && self.at(':', self.offset + 1) {
-                if !self.locale_classes {
-                    return Err(format!(
-                        "unsupported ERE profile at {}: locale character class",
-                        self.offset
-                    ));
-                }
                 let class_begin = self.offset;
                 self.offset += 2;
-                let mut name = String::new();
-                while self.offset < self.pattern.len() && !self.at(':', self.offset) {
-                    if name.len() >= 6 {
-                        return Err(format!(
-                            "invalid ERE at {class_begin}: unknown character class"
-                        ));
-                    }
-                    name.push(self.pattern[self.offset]);
-                    self.offset += 1;
-                }
-                if !self.at(':', self.offset)
-                    || !self.at(']', self.offset + 1)
-                    || ere_class_member(&name, b'a').is_none()
-                {
-                    return Err(format!(
-                        "invalid ERE at {class_begin}: unknown character class"
-                    ));
+                let start = self.offset;
+                while self.offset < self.pattern.len() && !self.at(':', self.offset) { self.offset += 1; }
+                let name: String = self.pattern[start..self.offset].iter().collect();
+                if !self.at(':', self.offset) || !self.at(']', self.offset + 1)
+                    || self.locale.class(&name, 'a', false).is_none() {
+                    return Err(format!("invalid ERE at {class_begin}: unknown character class"));
                 }
                 self.offset += 2;
-                for code in 1..128u8 {
-                    if ere_class_member(&name, code) == Some(true) {
-                        members[code as usize] = true;
-                    }
-                }
+                classes.push(name);
                 if self.at('-', self.offset) && !self.at(']', self.offset + 1) {
-                    return Err(format!(
-                        "invalid ERE at {}: class cannot be a range endpoint",
-                        self.offset
-                    ));
+                    return Err(format!("invalid ERE at {}: class cannot be a range endpoint", self.offset));
                 }
-            } else {
-                let lower = self.pattern[self.offset] as u32;
-                self.offset += 1;
-                if lower > 127 {
-                    return Err(format!(
-                        "unsupported ERE profile at {}: non-ASCII bracket member",
-                        self.offset - 1
-                    ));
-                }
-                if self.at('-', self.offset)
-                    && !self.at(']', self.offset + 1)
-                    && self.offset + 1 < self.pattern.len()
-                {
-                    if !self.locale_ranges {
-                        return Err(format!(
-                            "unsupported ERE profile at {}: collation locale range",
-                            self.offset
-                        ));
-                    }
-                    self.offset += 1;
-                    if self.at('[', self.offset) {
-                        return Err(format!(
-                            "invalid ERE at {}: nonliteral range endpoint",
-                            self.offset
-                        ));
-                    }
-                    let upper = self.pattern[self.offset] as u32;
-                    self.offset += 1;
-                    if upper > 127 {
-                        return Err(format!(
-                            "unsupported ERE profile at {}: non-ASCII bracket member",
-                            self.offset - 1
-                        ));
-                    }
-                    if lower > upper {
-                        return Err(format!(
-                            "invalid ERE at {}: descending range",
-                            self.offset - 3
-                        ));
-                    }
-                    for code in lower..=upper {
-                        members[code as usize] = true;
-                    }
-                } else {
-                    members[lower as usize] = true;
-                }
+                continue;
             }
+            if self.at('[', self.offset) && self.at('=', self.offset + 1) {
+                let value = self.parse_collating_element('=')?;
+                equivalents.push(value);
+                continue;
+            }
+            let lower = self.parse_set_character()?;
+            let upper = if self.at('-', self.offset) && !self.at(']', self.offset + 1)
+                && self.offset + 1 < self.pattern.len() {
+                self.offset += 1;
+                let upper = self.parse_set_character()?;
+                if !self.locale.range(lower, lower, upper, false) {
+                    return Err(format!("invalid ERE at {}: descending range", self.offset));
+                }
+                upper
+            } else { lower };
+            ranges.push((lower, upper));
         }
-        Err(format!(
-            "invalid ERE at {begin}: unclosed bracket expression"
-        ))
+        Err(format!("invalid ERE at {begin}: unclosed bracket expression"))
     }
+
+    fn parse_set_character(&mut self) -> Result<char, String> {
+        if self.at('[', self.offset) && self.at('.', self.offset + 1) {
+            return self.parse_collating_element('.');
+        }
+        let ch = self.pattern[self.offset];
+        self.offset += 1;
+        Ok(ch)
+    }
+
+    fn parse_collating_element(&mut self, marker: char) -> Result<char, String> {
+        let begin = self.offset;
+        if !self.at(marker, begin + 3) || !self.at(']', begin + 4) {
+            return Err(format!("invalid ERE at {begin}: invalid collating element"));
+        }
+        self.offset += 5;
+        Ok(self.pattern[begin + 2])
+    }
+
 }
 
 #[derive(Clone)]
@@ -3470,7 +3372,7 @@ fn ere_state_preferred(candidate: &EreState<'_>, incumbent: &EreState<'_>) -> bo
     false
 }
 
-fn match_ere_ast(root: &EreNode, groups: usize, subject: &[u8]) -> Option<Vec<Option<String>>> {
+fn match_ere_ast(root: &EreNode, groups: usize, subject: &[char], locale: &PatternLocale, budget: &ExecutionBudget) -> Result<Option<Vec<Option<String>>>, String> {
     let width = groups + 1;
     for start in 0..=subject.len() {
         let mut pending: Vec<EreState<'_>> = vec![EreState {
@@ -3484,6 +3386,7 @@ fn match_ere_ast(root: &EreNode, groups: usize, subject: &[u8]) -> Option<Vec<Op
         }];
         let mut best: Option<EreState<'_>> = None;
         while let Some(state) = pending.pop() {
+            budget.tick_iteration()?;
             let Some(current) = state.task.clone() else {
                 if best
                     .as_ref()
@@ -3591,11 +3494,7 @@ fn match_ere_ast(root: &EreNode, groups: usize, subject: &[u8]) -> Option<Vec<Op
                     }
                     EreNode::Literal { code, insensitive } => {
                         if let Some(&b) = subject.get(state.position) {
-                            let ok = if *insensitive {
-                                b.eq_ignore_ascii_case(code)
-                            } else {
-                                b == *code
-                            };
+                            let ok = locale.equal(b, *code, *insensitive);
                             if ok {
                                 pending.push(EreState {
                                     position: state.position + 1,
@@ -3606,19 +3505,29 @@ fn match_ere_ast(root: &EreNode, groups: usize, subject: &[u8]) -> Option<Vec<Op
                             }
                         }
                     }
-                    EreNode::Set { members, non_ascii } => {
-                        if let Some(&b) = subject.get(state.position) {
-                            let ok = if b < 128 {
-                                members[b as usize]
-                            } else {
-                                *non_ascii
-                            };
-                            if ok {
+                    EreNode::Set { ranges, classes, equivalents, negate, insensitive } => {
+                        if let Some(&ch) = subject.get(state.position) {
+                            let member = ranges.iter().any(|&(lo, hi)| if lo == hi {
+                                locale.equal(ch, lo, *insensitive)
+                            } else { locale.range(ch, lo, hi, *insensitive) })
+                                || classes.iter().any(|name| locale.class(name, ch, *insensitive) == Some(true))
+                                || equivalents.iter().any(|&value| locale.equivalent(ch, value, *insensitive));
+                            if member != *negate {
                                 pending.push(EreState {
-                                    position: state.position + 1,
-                                    task: next,
-                                    captures: state.captures,
-                                    histories: state.histories,
+                                    position: state.position + 1, task: next,
+                                    captures: state.captures, histories: state.histories,
+                                });
+                            }
+                        }
+                    }
+                    EreNode::Backreference { index, insensitive } => {
+                        if let Some((start, end)) = state.captures[*index] {
+                            let length = end - start;
+                            if subject.get(state.position..state.position + length).is_some_and(|text|
+                                text.iter().zip(&subject[start..end]).all(|(&a, &b)| locale.equal(a, b, *insensitive))) {
+                                pending.push(EreState {
+                                    position: state.position + length, task: next,
+                                    captures: state.captures, histories: state.histories,
                                 });
                             }
                         }
@@ -3693,17 +3602,17 @@ fn match_ere_ast(root: &EreNode, groups: usize, subject: &[u8]) -> Option<Vec<Op
         if let Some(best_state) = best {
             let mut out = Vec::with_capacity(width);
             out.push(Some(
-                String::from_utf8_lossy(&subject[start..best_state.position]).to_string(),
+                subject[start..best_state.position].iter().collect(),
             ));
             for group in 1..width {
                 let val = best_state.captures[group]
-                    .map(|(s, e)| String::from_utf8_lossy(&subject[s..e]).to_string());
+                    .map(|(s, e)| subject[s..e].iter().collect());
                 out.push(val);
             }
-            return Some(out);
+            return Ok(Some(out));
         }
     }
-    None
+    Ok(None)
 }
 
 pub fn eval_ere_match(
@@ -3711,48 +3620,20 @@ pub fn eval_ere_match(
     fragments: &[(String, bool)],
     env: &mut BTreeMap<String, String>,
     stderr: &mut String,
+    budget: &ExecutionBudget,
 ) -> i32 {
-    let get_non_empty = |key: &str| env.get(key).filter(|s| !s.is_empty()).map(|s| s.as_str());
-    let collation = get_non_empty("LC_ALL")
-        .or_else(|| get_non_empty("LC_COLLATE"))
-        .or_else(|| get_non_empty("LANG"))
-        .unwrap_or("C");
-    let characters = get_non_empty("LC_ALL")
-        .or_else(|| get_non_empty("LC_CTYPE"))
-        .or_else(|| get_non_empty("LANG"))
-        .unwrap_or("C");
-    let is_c = |loc: &str| matches!(loc, "C" | "POSIX" | "C.UTF-8" | "C.utf8");
-    let is_utf8 = |loc: &str| {
-        loc.split('.')
-            .nth(1)
-            .and_then(|s| s.split('@').next())
-            .is_some_and(|enc| {
-                enc.eq_ignore_ascii_case("utf-8") || enc.eq_ignore_ascii_case("utf8")
-            })
+    let locale = PatternLocale::from_env(env);
+    let units = |text: &str| -> Vec<char> {
+        if locale.unicode { text.chars().collect() }
+        else { crate::vfs::stream_string_to_bytes(text).into_iter().map(char::from).collect() }
     };
-    if !((is_c(collation) || is_utf8(collation)) && (is_c(characters) || is_utf8(characters))) {
-        stderr.push_str("[[ unsupported ERE profile: locale must be C, POSIX or UTF-8\n");
-        return 2;
-    }
-    let locale_ranges = is_c(collation);
-    let locale_classes = !is_utf8(characters);
-
     let mut pattern = Vec::new();
     let mut quoted = Vec::new();
-    for (frag_text, lit) in fragments {
-        for (offset, ch) in frag_text.chars().enumerate() {
-            let code = ch as u32;
-            if code == 0 || code > 127 {
-                stderr.push_str(&format!(
-                    "[[ unsupported ERE profile at {offset}: only non-NUL ASCII in the C/POSIX profile\n"
-                ));
-                return 2;
-            }
-            pattern.push(ch);
-            quoted.push(*lit);
-        }
+    for (text, literal) in fragments {
+        let chars = units(text);
+        quoted.extend(std::iter::repeat_n(*literal, chars.len()));
+        pattern.extend(chars);
     }
-
     let nocase = env.get("\0shopt_nocasematch").is_some_and(|v| v == "1");
     let mut parser = EreParser {
         pattern: &pattern,
@@ -3760,8 +3641,9 @@ pub fn eval_ere_match(
         offset: 0,
         groups: 0,
         insensitive: nocase,
-        locale_ranges,
-        locale_classes,
+        locale: &locale,
+        closed_groups: Vec::new(),
+        budget,
     };
     let root = match parser.parse_expression() {
         Ok(node) => {
@@ -3780,17 +3662,10 @@ pub fn eval_ere_match(
         }
     };
 
-    for (offset, ch) in subject.chars().enumerate() {
-        let code = ch as u32;
-        if code == 0 || code > 127 {
-            stderr.push_str(&format!(
-                "[[ unsupported ERE profile at {offset}: only non-NUL ASCII in the C/POSIX profile\n"
-            ));
-            return 2;
-        }
-    }
-
-    let matched = match_ere_ast(&root, parser.groups, subject.as_bytes());
+    let matched = match match_ere_ast(&root, parser.groups, &units(subject), &locale, budget) {
+        Ok(captures) => captures,
+        Err(error) => { stderr.push_str(&format!("[[ {error}\n")); return 2; }
+    };
     let status = if matched.is_some() { 0 } else { 1 };
 
     if env
@@ -3811,7 +3686,11 @@ pub fn eval_ere_match(
     }
     if let Some(caps) = matched {
         for (i, cap) in caps.into_iter().enumerate() {
-            env.insert(format!("BASH_REMATCH[{i}]"), cap.unwrap_or_default());
+            let value = cap.unwrap_or_default();
+            let value = if locale.unicode { value } else {
+                crate::vfs::bytes_to_stream_string(&value.chars().map(|ch| ch as u8).collect::<Vec<_>>())
+            };
+            env.insert(format!("BASH_REMATCH[{i}]"), value);
         }
     }
     sync_array_metadata("BASH_REMATCH", env);
@@ -4214,6 +4093,7 @@ mod tests {
             &[("(a(b)|a)".to_string(), false), ("(b)?".to_string(), false)],
             &mut env,
             &mut stderr,
+            &ExecutionBudget::new(Default::default(), None),
         );
         assert_eq!(status, 0);
         assert_eq!(stderr, "");
@@ -4222,12 +4102,12 @@ mod tests {
         assert_eq!(env.get("BASH_REMATCH[2]").map(String::as_str), Some("b"));
         assert_eq!(env.get("BASH_REMATCH[3]").map(String::as_str), Some(""));
 
-        let lit_status = eval_ere_match("a+b", &[("a+b".to_string(), true)], &mut env, &mut stderr);
+        let lit_status = eval_ere_match("a+b", &[("a+b".to_string(), true)], &mut env, &mut stderr, &ExecutionBudget::new(Default::default(), None));
         assert_eq!(lit_status, 0);
         assert_eq!(env.get("BASH_REMATCH[0]").map(String::as_str), Some("a+b"));
 
         let mut err = String::new();
-        let bad_syntax = eval_ere_match("abc", &[("[a-z".to_string(), false)], &mut env, &mut err);
+        let bad_syntax = eval_ere_match("abc", &[("[a-z".to_string(), false)], &mut env, &mut err, &ExecutionBudget::new(Default::default(), None));
         assert_eq!(bad_syntax, 2);
         assert_eq!(err, "[[ invalid ERE at 0: unclosed bracket expression\n");
 
@@ -4238,6 +4118,7 @@ mod tests {
             &[("(x)(yz)".to_string(), false)],
             &mut env,
             &mut ro_err,
+            &ExecutionBudget::new(Default::default(), None),
         );
         assert_eq!(ro_status, 0);
         assert_eq!(ro_err, "BASH_REMATCH: readonly variable\n");

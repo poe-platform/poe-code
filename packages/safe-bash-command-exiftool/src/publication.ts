@@ -26,7 +26,7 @@ export class Publication {
     this.#closing = Promise.allSettled([...this.#pending]).then(() => {if (this.#cleanupFailure) throw this.#cleanupFailure.reason;});
     return this.#closing;
   }
-  async output(format: string, file: string, bytes: Uint8Array, resources: Resources): Promise<number> {
+  async output(format: string, file: string, bytes: Uint8Array, resources: Resources, mtimeNs?: bigint): Promise<number> {
     return this.track(async () => {
       const { fs, signal, cwd } = this.#context;
       let directories = 0;
@@ -40,14 +40,14 @@ export class Publication {
         if (directory) path = virtualPath(cwd, path + "/" + file.slice(file.lastIndexOf("/") + 1), resources);
         const parent = path.slice(0, path.lastIndexOf("/")) || "/";
         if (await mkdirFusePath(fs, parent, { signal, recursive: true })) directories++;
-        try { await this.publish(path, bytes, null, false); return directories; }
+        try { await this.publish(path, bytes, null, false, mtimeNs); return directories; }
         catch (error) {
           if (!(error instanceof FsError) || error.code !== "EEXIST" || !formatted.numbered) throw error;
         }
       }
     });
   }
-  async publish(path: string, bytes: Uint8Array, expected: FuseStat | null, inPlace: boolean): Promise<void> {
+  async publish(path: string, bytes: Uint8Array, expected: FuseStat | null, inPlace: boolean, mtimeNs?: bigint): Promise<void> {
     await this.track(async () => {
       const { fs, signal } = this.#context;
       if (!fs.publish || expected && !expected.revision) throw new FsError("ENOTSUP");
@@ -59,6 +59,7 @@ export class Publication {
         const entry = await fs.publish(parent.ino, parent.name, toByteSource(bytes), {
           expected: expected?.revision ?? null, signal, ancestors: parent.ancestors,
           ...(expected?.mode === undefined ? {} : {mode: expected.mode & 0o7777}),
+          ...(mtimeNs === undefined ? {} : {mtimeNs}),
           ...(preserveIdentity ? {preserveIdentity: true} : {}),
         });
         try {await fs.forget(entry.ino, 1);} catch (reason) {this.#cleanupFailure ??= {reason}; throw reason;}

@@ -382,7 +382,7 @@ Limits:
               if (invocation.destination === "-" || !original && invocation.destination === undefined) {
                 await writeBytes(stdout!.output, edited, context.signal);
               } else if (invocation.destination !== undefined) {
-                directories += await publication.output(invocation.destination, file, edited, resources);
+                directories += await publication.output(invocation.destination, file, edited, resources, invocation.preserve ? original?.mtimeNs : undefined);
                 if (assignments.length) created++; else copied++;
               } else if (original) {
                 await publication.track(() => accessFusePath(context.fs, path, 2, { signal: context.signal }));
@@ -396,7 +396,7 @@ Limits:
                     await publication.publish(backup, bytes, null, false);
                   }
                 }
-                await publication.publish(path, edited, original, inPlace);
+                await publication.publish(path, edited, original, inPlace, invocation.preserve ? original.mtimeNs : undefined);
                 updated++;
               }
               continue;
@@ -555,6 +555,8 @@ export function evalSyncExiftool(
     if ((invocation.latin && !invocation.json && !invocation.xml) || invocation.binary || invocation.files.length === 0) {
       return undefined;
     }
+    // Timestamp preservation requires the VFS publication path.
+    if (invocation.preserve && (writing || invocation.destination !== undefined)) return undefined;
     if (writing && !writeFileSync) {
       return undefined;
     }

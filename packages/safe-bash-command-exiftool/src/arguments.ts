@@ -5,6 +5,7 @@ export interface EchoMessage { readonly number: 1 | 2 | 3 | 4; readonly text: st
 export interface Invocation {
   readonly echo: EchoMessage[];
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
+  preserve?: boolean;
   fast?: 2;
   quiet: number;
   listFormats?: boolean;
@@ -97,6 +98,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       continue;
     }
     if (arg === "-T" || option === "-table") { result.tabular = true; result.missing = true; continue; }
+    if (arg === "-P" || option === "-preserve") { result.preserve = true; continue; }
     if (arg === "-p" || option === "-printformat") { result.template = value(); continue; }
     if (arg === "-G4") { result.groupFamily = 4; continue; }
     if (option === "-api") { if (value().toLowerCase() !== "structformat=jsonq") throw new Error("API option not yet supported"); result.quoteScalars = true; continue; }

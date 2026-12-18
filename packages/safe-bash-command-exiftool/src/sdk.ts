@@ -7,6 +7,8 @@ import { Resources, type EngineOptions } from "./resources.js";
 /** Typed options for the currently admitted CLI profile, not the full native catalog. */
 export interface ExiftoolInvocationOptions {
   readonly files: readonly string[];
+  /** Preserve the original filesystem modification time when writing (-P). */
+  readonly preserve?: boolean;
   /** Ordered literal messages: 1/2 before processing, 3/4 after; odd stdout, even stderr. */
   readonly echo?: readonly EchoMessage[];
   /** PNG extraction stops at IDAT; ignored when writing (-fast2). */
@@ -55,7 +57,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -126,6 +128,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     append("-listItem"); append(String(options.listItem));
   }
   if (options.csvDelimiter !== undefined) { append("-csvDelim"); append(options.csvDelimiter); }
+  if (options.preserve) append("-P");
   if (options.template !== undefined) { append("-p"); append(options.template); }
   if (options.duplicates) append("-a");
   if (options.missing) append("-f");

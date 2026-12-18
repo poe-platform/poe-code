@@ -36,7 +36,7 @@ test("long short-output options preserve repetition, ordering and short-flag cas
   }
   assert.equal(parseArguments(["-xmlFormat", "-x", "Title", "a.png"], exiftoolLimits).xml, true);
   assert.equal(parseArguments(["-p", "$Title", "a.png"], exiftoolLimits).template, "$Title");
-  assert.throws(() => parseArguments(["-P", "$Title", "a.png"], exiftoolLimits), /not yet supported/);
+  assert.deepEqual(parseArguments(["-P", "$Title", "a.png"], exiftoolLimits).files, ["$Title", "a.png"]);
 });
 
 test("parameterized aliases consume exactly the same value as their short forms", () => {

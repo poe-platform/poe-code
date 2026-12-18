@@ -27,6 +27,16 @@ test("bundled cal preserves option semantics through direct execution and substi
     assert.equal(invalid.exitCode, 1);
     assert.equal(invalid.stdout, "");
     assert.ok(invalid.stderr.includes("column count"));
+
+    const conflict = await shell.exec("cal -y -n 2 9 2026");
+    assert.equal(conflict.exitCode, 1);
+    assert.equal(conflict.stdout, "");
+    assert.ok(conflict.stderr.includes("mutually exclusive"));
+    const conflictSubstitution = await shell.exec('calendar=$(cal --months=2 --year 9 2026)', { onState() {} });
+    assert.equal(conflictSubstitution.exitCode, 1);
+    assert.equal(conflictSubstitution.stdout, "");
+    assert.equal(conflictSubstitution.stderr, conflict.stderr);
+    assert.equal(conflictSubstitution.state?.variables.calendar, "");
   } finally {
     await shell.dispose();
   }

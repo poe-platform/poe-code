@@ -13,6 +13,7 @@ export class DuLimitError extends FsError {
 }
 
 export class Budget {
+  exhaustion: { readonly reason: unknown } | undefined;
   private steps = 0;
   private entries = 0;
   private metadata = 0;
@@ -65,7 +66,10 @@ export class Budget {
   }
 
   active(signal = this.context.signal): void {
+    if (this.exhaustion) throw this.exhaustion.reason;
     signal.throwIfAborted();
+    try { this.caller.checkBudget?.(); }
+    catch (reason) { this.exhaustion = { reason }; throw reason; }
     if (this.closed) throw new Error("du invocation closed");
   }
 
@@ -82,6 +86,10 @@ export class Budget {
   entry(): void { this.check(++this.entries, this.limits.maxEntries, "entry"); }
 
   get remainingEntries(): number { return this.limits.maxEntries - this.entries; }
+
+  get remainingMetadataBytes(): number { return this.limits.maxMetadataBytes - this.metadata; }
+
+  get remainingSteps(): number { return this.limits.maxSteps - this.steps; }
 
   text(value: string | Uint8Array): void {
     this.check(value.length, this.limits.maxPathBytes, "path/name");

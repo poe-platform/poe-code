@@ -1,6 +1,6 @@
-import { readFuseDirectory, readFuseFile, statFuseChildren, statFusePath, scopeFuseFileSystem, BytePath, type FuseDirectoryEntry, type FuseStat } from "@poe-code/safe-fs/core";
-import { FsError, collectBytes, createOutputOperation, type CommandContext, type CommandDefinition, type OutputOperation } from "safe-bash-contracts";
-import { compareBytes, concatBytes, latin1Text } from "safe-bash-byte-engine";
+import { readFuseDirectory, readFuseFile, readFuseFileStream, statFuseChildren, statFusePath, scopeFuseFileSystem, BytePath, type FuseDirectoryEntry, type FuseStat } from "@poe-code/safe-fs/core";
+import { FsError, collectBytes, readBytes, createOutputOperation, type CommandContext, type CommandDefinition, type OutputOperation } from "safe-bash-contracts";
+import { compareBytes, concatBytes, latin1Text, utf8ByteLength } from "safe-bash-byte-engine";
 import { pathOf } from "safe-bash-io-engine/internal";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
@@ -202,20 +202,55 @@ class Walker {
     let total: Amount = { bytes: 0n, complete: true };
     const { context } = this.budget;
     for (const file of this.args.excludeFiles) {
-      const maxBytes = this.budget.limits.maxArgumentBytes;
-      let bytes: Uint8Array;
-      if (file === "-") bytes = await this.budget.wait(() => collectBytes(context.stdin, { signal: context.signal, maxBytes }));
-      else {
+      const { limits } = this.budget;
+      let source = context.stdin;
+      if (file !== "-") {
         const path = pathOf(context, file);
         this.budget.text(path);
-        bytes = await this.budget.fs(() => readFuseFile(context.fs, path, { signal: context.signal, ...(Number.isFinite(maxBytes) ? { maxBytes } : {}) }));
+        source = readFuseFileStream(context.fs, path, { signal: context.signal,
+          chunkSize: Math.max(1, Math.min(16384, limits.maxArgumentBytes + 1,
+            limits.maxPathBytes + 1, this.budget.remainingMetadataBytes + 1, this.budget.remainingSteps + 1)) });
       }
-      this.budget.check(bytes.length, this.budget.limits.maxArgumentBytes, "exclusion file bytes");
-      const text = new TextDecoder().decode(bytes);
-      this.budget.step(text.length + 1);
-      const patterns = text.split("\n");
-      if (patterns.at(-1) === "") patterns.pop();
-      for (const pattern of patterns) { this.budget.text(pattern); this.exclusions.push(pattern); }
+      const decoder = new TextDecoder();
+      let pattern = "", patternBytes = 0, fileBytes = 0;
+      const retain = (text: string): void => {
+        let start = 0;
+        while (start < text.length) {
+          const newline = text.indexOf("\n", start);
+          const end = newline < 0 ? text.length : newline;
+          const fragment = text.slice(start, end);
+          patternBytes += utf8ByteLength(fragment);
+          this.budget.check(patternBytes, limits.maxPathBytes, "path/name");
+          this.budget.text(fragment);
+          pattern += fragment;
+          if (newline < 0) break;
+          this.exclusions.push(pattern);
+          pattern = "";
+          patternBytes = 0;
+          start = newline + 1;
+        }
+      };
+      const reader = readBytes(source, context.signal);
+      try {
+        for (;;) {
+          const item = await this.budget.fs(() => reader.next());
+          if (item.done) break;
+          fileBytes += item.value.length;
+          this.budget.check(fileBytes, limits.maxArgumentBytes, "exclusion file bytes");
+          for (let offset = 0; offset < item.value.length;) {
+            // Bound even caller-supplied stdin chunks before decoding. One extra
+            // byte permits delimiters and EOF at an exactly exhausted budget.
+            const size = Math.max(1, Math.min(item.value.length - offset, 16384,
+              this.budget.remainingMetadataBytes + 1, limits.maxPathBytes - patternBytes + 1,
+              this.budget.remainingSteps));
+            this.budget.step(size);
+            retain(decoder.decode(item.value.subarray(offset, offset + size), { stream: true }));
+            offset += size;
+          }
+        }
+        retain(decoder.decode());
+        if (pattern !== "") this.exclusions.push(pattern);
+      } finally { await reader.return(undefined); }
     }
     this.budget.text(context.cwd);
     let operands = this.args.operands;

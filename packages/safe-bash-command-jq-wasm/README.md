@@ -35,6 +35,7 @@ filesystem operations, and a five-minute deadline. Wasm memory reservations
 participate in the shell budget; worker JavaScript heap and compiled code need a
 host process memory limit.
 
-Preload trusted assets before sealing host filesystem access. Requires worker
-threads, shared memory, and dynamic Wasm compilation; browsers and Cloudflare
-Workers are not supported.
+Preload trusted assets before sealing host filesystem access. Uses the same upstream build in Node, Bun, browsers and browser Web Workers.
+Browser hosts must serve the runtime assets, enable cross-origin isolation
+(`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`),
+and permit `blob:` workers in their content security policy.

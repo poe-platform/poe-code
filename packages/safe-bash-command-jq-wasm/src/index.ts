@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises';
-import { commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
+import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 
 export type JqLimits = MediaWasmLimits;
@@ -11,9 +10,7 @@ let runtime: Promise<MediaWasmRuntime> | undefined;
 
 /** Load trusted upstream assets before sealing host filesystem access. */
 export function preloadJqWasm(directory = new URL('./runtime/', import.meta.url)): Promise<MediaWasmRuntime> {
-  return runtime ??= Promise.all([
-    readFile(new URL('jq.cjs', directory), 'utf8'), readFile(new URL('jq.wasm', directory)),
-  ]).then(async ([source, bytes]) => ({ source, module: await WebAssembly.compile(bytes), threaded: false }));
+  return runtime ??= loadMediaAssets(directory, 'jq').then(assets => Object.assign(assets, { threaded: false }));
 }
 
 export function createJqCommand(options: JqCommandsOptions = {}): CommandDefinition {

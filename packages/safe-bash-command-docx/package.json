@@ -40,7 +40,7 @@
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.24",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-    "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.59",
+    "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.69",
     "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.12",
     "esbuild": "0.28.1",
     "@vitest/expect": "4.1.11"

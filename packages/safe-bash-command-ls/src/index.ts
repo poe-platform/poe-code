@@ -63,7 +63,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     const now = Date.now();
     let hidden: "none" | "all" | "almost-all" = "none";
     let dereference: "default" | "all" | "operands" | "operand-directories" = "default";
-    let sort: "name" | "time" | "size" | "none" | "extension" | "version" = "name";
+    let sort: "name" | "time" | "size" | "none" | "extension" | "version" | undefined;
     let timeKey: "mtimeNs" | "atimeNs" | "ctimeNs" = "mtimeNs";
     let timeStyle = "locale";
     let indicator: "none" | "slash" | "file-type" | "classify" = "none";
@@ -240,7 +240,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
     }
     const timeZone = parsed.flags.has("l") ? new TimeZone((Object.hasOwn(context.env, "TZ") ? context.env.TZ : undefined) ?? "UTC") : undefined;
-    if (sort === "name" && timeKey !== "mtimeNs" && !parsed.flags.has("l")) sort = "time";
+    sort ??= timeKey !== "mtimeNs" && !parsed.flags.has("l") ? "time" : "name";
     const locale = (context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C").toLowerCase();
     const utf8 = locale.includes("utf-8") || locale.includes("utf8");
     const nonprintable = (character: string): boolean => {

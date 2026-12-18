@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, FsError, toByteSource, type CommandContext } from "safe-bash-contracts";
-import { MetadataBudget, settings } from "./index.js";
+import { MetadataBudget, metadataCommand, settings } from "./index.js";
 test("metadata limits are optional", () => { assert.equal(settings().limits.maxDepth, Infinity); assert.equal(settings({ limits: { maxDepth: 2 } }).limits.maxDepth, 2); });
 
 test("metadata limits accept undefined and Infinity while validating finite opt-ins", () => {
@@ -40,4 +40,35 @@ test("metadata argument count includes empty arguments and accepts the exact bou
   } finally {
     await fs.destroy();
   }
+});
+
+
+test("metadata information shares invocation budgets without running the handler", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    for (const name of ["stat", "chmod", "mktemp"]) {
+      for (const flag of ["--help", "--version"]) {
+        for (const limits of [{ maxArgumentBytes: 1 }, { maxOutputBytes: 1 }, {}]) {
+          const values = createCommandArguments([flag]);
+          let stdout = "", stderr = "";
+          const command = metadataCommand(name, () => assert.fail("information must not run the handler"), settings({ limits }).limits);
+          const result = await command.execute({
+            command: name, args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+            stdin: toByteSource(""), signal: new AbortController().signal,
+            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+          });
+          if (Object.keys(limits).length) {
+            assert.equal(result.exitCode, 1);
+            assert.equal(stdout, "");
+            assert.ok(stderr.includes("EFBIG"));
+          } else {
+            assert.equal(result.exitCode, 0);
+            assert.ok(stdout.startsWith(flag === "--help" ? `Usage: ${name} ` : `${name} (safe-bash virtual implementation)`));
+            assert.equal(stderr, "");
+          }
+        }
+      }
+    }
+  } finally { await fs.destroy(); }
 });

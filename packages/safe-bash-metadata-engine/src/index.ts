@@ -2,7 +2,7 @@ import { byteLength } from "safe-bash-io-engine/byte-encoding";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { FsError, writeBytes, type CommandContext, type CommandDefinition, type CommandHandler, type FuseStat } from "safe-bash-contracts";
 import { diagnostic } from "safe-bash-io-engine/internal";
-import { gnuInformation } from "safe-bash-io-engine/gnu-information";
+import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 
 export interface MetadataLimits {
   readonly maxEntries: number;
@@ -54,16 +54,17 @@ export class MetadataBudget {
   }
 }
 
-export function metadataCommand(name: string, handler: CommandHandler): CommandDefinition {
+export function metadataCommand(name: string, handler: (context: CommandContext, budget: MetadataBudget) => ReturnType<CommandHandler>, limits: MetadataLimits = settings().limits): CommandDefinition {
   return { name, async execute(context) {
     context.signal.throwIfAborted();
     try {
-      const infoPromise = gnuInformation(name, context);
-      if (infoPromise) {
-        const info = await infoPromise;
-        if (info) return info;
+      const budget = new MetadataBudget(context, limits);
+      const info = gnuInformationSync(name, context.args, false, context.env.POSIXLY_CORRECT !== undefined);
+      if (info !== undefined) {
+        await budget.output(info);
+        return { exitCode: 0 };
       }
-      return await handler(context);
+      return await handler(context, budget);
     }
     catch (error) { context.signal.throwIfAborted(); await diagnostic(context, error); return { exitCode: 1 }; }
   } };

@@ -19,8 +19,8 @@ export function mediaWasmLimits(values: Partial<MediaWasmLimits> = {}): MediaWas
   for (const [name, value] of Object.entries(limits)) {
     if (!Number.isSafeInteger(value) || value < 1) throw new RangeError(`Invalid media limit: ${name}`);
   }
-  if (limits.memoryBytes < 32 * 1024 * 1024 || limits.memoryBytes > 256 * 1024 * 1024 || limits.memoryBytes % 65536) {
-    throw new RangeError('Media memoryBytes must be a multiple of 65536 between 32 and 256 MiB');
+  if (limits.memoryBytes < 32 * 1024 * 1024 || limits.memoryBytes > 512 * 1024 * 1024 || limits.memoryBytes % 65536) {
+    throw new RangeError('Media memoryBytes must be a multiple of 65536 between 32 and 512 MiB');
   }
   return limits;
 }

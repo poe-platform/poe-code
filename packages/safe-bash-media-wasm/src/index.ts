@@ -13,7 +13,7 @@ export { mediaWasmLimits, type MediaWasmLimits } from './options.js';
 
 export interface MediaWasmRuntime {
   readonly source: string;
-  readonly module: WebAssembly.Module;
+  readonly module: WebAssembly.Module | Promise<WebAssembly.Module>;
   readonly threaded: boolean;
 }
 
@@ -65,6 +65,8 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
     // ceiling before starting; the imported Memory enforces that same ceiling.
     releaseMemory = context.memoryBudget?.reserve(limits.memoryBytes + 2 * 65536);
     context.registerCleanup?.(close);
+    const module = await runtime.module;
+    signal.throwIfAborted();
     service = new PythonFileSystem(context.fs, { cwd: context.cwd, signal,
       maxTransferBytes: 65536, maxOpenFiles: limits.maxOpenFiles, maxDirectoryEntries: 10000,
       write: (bytes, perform) => writeFileOutputCounted(context, bytes, perform) });
@@ -128,7 +130,7 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
     const result = new Promise<number>((resolve, reject) => {
       rejectRun = reject;
       worker = new Worker(runtime.source + '\nglobalThis.__mediaCreate = module.exports;\n' + workerSource, { eval: true, execArgv: [], workerData: {
-        module: runtime.module, source: runtime.source, threaded: runtime.threaded,
+        module, source: runtime.source, threaded: runtime.threaded,
         control, port: ports.port2, args: [...args], command: context.command, cwd: context.cwd,
         env: { ...context.env }, memoryBytes: limits.memoryBytes,
       }, transferList: [ports.port2] });

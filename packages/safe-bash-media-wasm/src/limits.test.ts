@@ -4,7 +4,8 @@ import { mediaWasmLimits } from '../dist/options.js';
 
 test('memory admission uses whole Wasm pages within the compiled memory range', () => {
   assert.equal(mediaWasmLimits({ memoryBytes: 32 * 1024 * 1024 }).memoryBytes, 32 * 1024 * 1024);
-  for (const memoryBytes of [0, -1, 65536, 32 * 1024 * 1024 + 1, 512 * 1024 * 1024, Infinity, NaN]) {
+  assert.equal(mediaWasmLimits({ memoryBytes: 512 * 1024 * 1024 }).memoryBytes, 512 * 1024 * 1024);
+  for (const memoryBytes of [0, -1, 65536, 32 * 1024 * 1024 + 1, 513 * 1024 * 1024, Infinity, NaN]) {
     assert.throws(() => mediaWasmLimits({ memoryBytes }), RangeError);
   }
 });

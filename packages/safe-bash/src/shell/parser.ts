@@ -107,6 +107,25 @@ export const compoundEntryWords = new WeakMap<ArrayEntry, Word>();
 export const expansionSpellings = new WeakMap<WordPart, { source: string; start: number; end: number; ansi?: boolean }>();
 const documentValues = new WeakMap<HereDocument, ReadonlyMap<number, ByteShellValue>>();
 const documentDelimiters = new WeakMap<HereDocument, Uint8Array>();
+// Keep the unexpanded source so function invocations can observe current aliases.
+const substitutionSources = new WeakMap<Script, {
+  source: string;
+  depth: number;
+  lineOffset: number;
+  byteLocale: boolean;
+  ordinaryBacktick: boolean;
+  sourceValues: ReadonlyMap<number, ByteShellValue> | undefined;
+  byteSource: boolean;
+  syntax: CapturedShellSyntax;
+  extglob: boolean;
+  hadAliases: boolean;
+}>();
+
+export function refreshSubstitutionAliases(script: Script, budget: ParseBudget, aliases?: ReadonlyMap<string, string>): Script {
+  const saved = substitutionSources.get(script);
+  if (!saved || !saved.hadAliases && !aliases?.size) return script;
+  return parseSource(saved.source, saved.depth, [], saved.lineOffset, saved.byteLocale, budget, saved.ordinaryBacktick, saved.sourceValues, saved.byteSource, saved.syntax, aliases, saved.extglob);
+}
 
 interface Token {
   kind: "word" | "operator" | "end";
@@ -830,6 +849,7 @@ class Lexer {
         this.position = start + nested.current.end;
         if (script.printedNewlines === undefined) this.unprintedWords++;
         else this.printedNewlineReduction += this.source.slice(start, this.position - 1).split("\n").length - 1 - script.printedNewlines;
+        this.retainSubstitutionSource(script, this.source.slice(start, this.position - 1), this.lineAt(start) - 1, this.sourceOffset + start);
         parts.push({ kind: "process-substitution", direction, script, line, sourceLine: script.line ?? line, quoted: true });
         continue;
       }
@@ -1104,6 +1124,26 @@ class Lexer {
     return offset;
   }
 
+  retainSubstitutionSource(script: Script, source: string, lineOffset: number, sourceOffset: number, values = this.sourceValues, ordinaryBacktick = false): void {
+    this.budget.admit();
+    let sourceValues: Map<number, ByteShellValue> | undefined;
+    if (values?.size) {
+      sourceValues = new Map();
+      for (const [offset, value] of values) {
+        if (offset >= sourceOffset && offset < sourceOffset + source.length) {
+          this.budget.admit();
+          sourceValues.set(offset - sourceOffset, value);
+        }
+      }
+    }
+    substitutionSources.set(script, {
+      source, depth: this.depth + this.operandDepth + 1, lineOffset,
+      byteLocale: this.byteLocale, ordinaryBacktick, sourceValues,
+      byteSource: this.byteSource, syntax: this.syntax, extglob: this.extglob,
+      hadAliases: !!this.aliases?.size,
+    });
+  }
+
   expansion(parts: WordPart[], quoted: boolean): void {
     this.budget.admit();
     const spellingStart = this.position;
@@ -1127,7 +1167,11 @@ class Lexer {
       }
       if (this.source[this.position] !== "`") this.error("Unterminated command substitution");
       this.position++;
-      try { parts.push({ kind: "substitution", form: "backtick", script: parseSource(source, this.depth + this.operandDepth + 1, this.warnings, line - 1, this.byteLocale, this.budget, this.documentLine === undefined, sourceValues, this.byteSource, this.syntax, this.aliases, this.extglob), line, quoted }); }
+      try {
+        const script = parseSource(source, this.depth + this.operandDepth + 1, this.warnings, line - 1, this.byteLocale, this.budget, this.documentLine === undefined, sourceValues, this.byteSource, this.syntax, this.aliases, this.extglob);
+        this.retainSubstitutionSource(script, source, line - 1, 0, sourceValues, this.documentLine === undefined);
+        parts.push({ kind: "substitution", form: "backtick", script, line, quoted });
+      }
       catch (error) {
         if (this.documentLine === undefined || !(error instanceof ShellSyntaxError) || /nesting|exceeds/u.test(error.reason)) throw error;
         this.budget.admit();
@@ -1205,6 +1249,7 @@ class Lexer {
       this.position += nested.current.end + 1;
       if (script.printedNewlines === undefined) this.unprintedWords++;
       else this.printedNewlineReduction += this.source.slice(start, this.position - 1).split("\n").length - 1 - script.printedNewlines;
+      this.retainSubstitutionSource(script, this.source.slice(start, this.position - 1), this.lineAt(start) - 1, this.sourceOffset + start);
       parts.push({ kind: "substitution", form: "dollar-parenthesis", script, line, sourceLine: script.line ?? line, quoted });
     } else if (this.source[this.position] === "{") {
       this.position = this.peekAfterContinuation(this.position + 1);

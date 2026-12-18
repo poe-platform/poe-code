@@ -28,7 +28,7 @@ import type { CommandArguments } from "../contracts/command.js";
 import { ValueArena, ValueScope } from "./value-state.js";
 import type { HeldValue, ValueStore } from "./value-state.js";
 import type { AndOr, Command, HereDocument, Pipeline, Redirect, Script, ShellInputProgress, Word, WordPart } from "./parser.js";
-import { parseArithmeticExpansion, parseArraySubscript, parseIndexedDeclaration, compoundEntryWords, HereDocumentSyntaxError, functionReprintedLines, hereDocumentWords, parseCompoundArrayValue, parseShellInputUnit, parseShellUnit } from "./parser.js";
+import { parseArithmeticExpansion, parseArraySubscript, parseIndexedDeclaration, compoundEntryWords, refreshSubstitutionAliases, HereDocumentSyntaxError, functionReprintedLines, hereDocumentWords, parseCompoundArrayValue, parseShellInputUnit, parseShellUnit } from "./parser.js";
 import { ShellLimitError, ShellSyntaxError } from "./types.js";
 import type { ShellCommandContext, ShellInvokeOptions, ShellLimits } from "./types.js";
 import { resolveCommandLimits } from "../commands/limits.js";
@@ -11204,8 +11204,15 @@ export class Runtime {
       try { return String(await this.expandedArithmeticValue(part.expression, state, { ...io, diagnosticLine: io.diagnosticLine ?? part.line })); }
       catch (error) { this.rethrowArithmeticControl(error); throw new ArithmeticExpansionFailure(message(error, this.budget.onInternalError), io.diagnosticLine ?? part.line); }
     }
-    if (part.kind === "process-substitution") {
+    if (part.kind === "substitution" || part.kind === "process-substitution") {
       if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
+      // POSIX mode keeps parse-time aliases except in backticks.
+      if (!state.posix || part.kind === "substitution" && part.form === "backtick") {
+        const script = refreshSubstitutionAliases(part.script, this.budget.parsing, state.expand_aliases ? state.aliases : undefined);
+        if (script !== part.script) part = { ...part, script };
+      }
+    }
+    if (part.kind === "process-substitution") {
       this.signal.throwIfAborted();
       const descriptors = io.descriptors as Map<number, Descriptor>;
       let descriptorNumber = 63;
@@ -11372,7 +11379,6 @@ export class Runtime {
       return descriptorPathname;
     }
     if (part.kind === "substitution") {
-      if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
       this.signal.throwIfAborted();
       if (part.form === "dollar-parenthesis" && state.extensions?.checkpoints.length) await this.extensionCheckpoint("source-input-read", state, io);
       const parameterDepth = io.parameterDepth ?? 0;

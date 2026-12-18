@@ -52,32 +52,22 @@ export function evalSyncLineEndings(
   }
   if (files.length > 0 && !toStdout && !(files.length === 1 && files[0] === "-")) {
     if (!quiet || !readFileSync || !writeFileSync) return undefined;
-    if (newFileMode && files.length % 2 !== 0) return undefined;
-    const pairs: Array<[string, string]> = [];
-    if (newFileMode) {
-      for (let k = 0; k < files.length; k += 2) pairs.push([files[k]!, files[k + 1]!]);
-    } else {
-      for (const f of files) pairs.push([f, f]);
-    }
-    const plannedWrites: Array<[string, Uint8Array]> = [];
-    for (const [inPath, outPath] of pairs) {
-      if (inPath === "-" || outPath === "-" || outPath.endsWith("/") || /(?:^|\/)\.\.(?:\/|$)/.test(outPath)) return undefined;
-      const b = readFileSync(inPath);
-      if (!b || b.byteLength > 16384) return undefined;
-      const subArgs = [
-        "-O",
-        ...(force ? ["-f"] : []),
-        ...(addEol ? ["-e"] : []),
-        ...(newline ? ["-l"] : []),
-        ...(bomMode === "remove" ? ["-r"] : bomMode === "add" ? ["-m"] : ["-b"]),
-      ];
-      const converted = evalSyncLineEndings(cmdName, b, subArgs);
-      if (!converted) return undefined;
-      plannedWrites.push([outPath, converted]);
-    }
-    for (const [outPath, converted] of plannedWrites) {
-      if (!writeFileSync(outPath, converted)) return undefined;
-    }
+    // A later failed write cannot request fallback after an earlier file changed.
+    if (files.length !== (newFileMode ? 2 : 1)) return undefined;
+    const inPath = files[0]!;
+    const outPath = newFileMode ? files[1]! : inPath;
+    if (inPath === "-" || outPath === "-" || outPath.endsWith("/") || /(?:^|\/)\.\.(?:\/|$)/.test(outPath)) return undefined;
+    const b = readFileSync(inPath);
+    if (!b || b.byteLength > 16384) return undefined;
+    const subArgs = [
+      "-O",
+      ...(force ? ["-f"] : []),
+      ...(addEol ? ["-e"] : []),
+      ...(newline ? ["-l"] : []),
+      ...(bomMode === "remove" ? ["-r"] : bomMode === "add" ? ["-m"] : ["-b"]),
+    ];
+    const converted = evalSyncLineEndings(cmdName, b, subArgs);
+    if (!converted || !writeFileSync(outPath, converted)) return undefined;
     return new Uint8Array(0);
   }
   const chunks: Uint8Array[] = [];

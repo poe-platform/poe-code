@@ -149,14 +149,29 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
             bytes = bytes.subarray(start, end); break;
           }
           case "json": {
-            const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+            const escapes: Record<number, number> = { 8: 98, 9: 116, 10: 110, 12: 102, 13: 114, 34: 34, 92: 92 };
             let length = 0;
-            for (const character of text) {
-              length += '\b\t\n\f\r"\\'.includes(character) ? 2
-                : character.charCodeAt(0) < 32 ? 6 : byteLength(character);
+            for (const byte of bytes) {
+              length += escapes[byte] !== undefined ? 2 : byte < 32 ? 6 : 1;
               requireSpace(length);
             }
-            bytes = encodeBytes(JSON.stringify(text).slice(1, -1)); break;
+            const encoded = new Uint8Array(length);
+            let offset = 0;
+            for (const byte of bytes) {
+              const escape = escapes[byte];
+              if (escape !== undefined) {
+                encoded[offset++] = 92;
+                encoded[offset++] = escape;
+              } else if (byte < 32) {
+                encoded[offset++] = 92;
+                encoded[offset++] = 117;
+                encoded[offset++] = 48;
+                encoded[offset++] = 48;
+                encoded[offset++] = "0123456789abcdef".charCodeAt(byte >> 4);
+                encoded[offset++] = "0123456789abcdef".charCodeAt(byte & 15);
+              } else encoded[offset++] = byte;
+            }
+            bytes = encoded; break;
           }
           case "url": {
             let encoded = "";

@@ -153,3 +153,40 @@ test("curl charges preserved invalid expressions against expansion and aggregate
     { exitCode: 2, message: "Expanded arguments exceed host buffer limit" });
   await parseCurlInput(context(args), { ...defaultNetworkLimits, maxBufferBytes: total });
 });
+
+// curl 8.10.1 jsonquoted escapes controls and copies other bytes without UTF-8 decoding.
+for (const [name, bytes, expected] of [
+  ["invalid UTF-8", Uint8Array.of(0xff), "/w=="],
+  ["NUL and invalid UTF-8", Uint8Array.of(0, 0xff), "XHUwMDAw/w=="],
+  ["UTF-8", new TextEncoder().encode("é中😀"), "w6nkuK3wn5iA"],
+  ["UTF-8 BOM", Uint8Array.of(0xef, 0xbb, 0xbf, 0x61), "77u/YQ=="],
+  ["quotes and backslashes", new TextEncoder().encode('"\\/'), "XCJcXC8="],
+  ["controls", Uint8Array.from({ length: 32 }, (_, index) => index), Buffer.from(
+    "\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\\u000f" +
+    "\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001a\\u001b\\u001c\\u001d\\u001e\\u001f",
+  ).toString("base64")],
+] as const) test(`curl JSON preserves ${name} through a following base64 transform`, async () => {
+  const input = context(["--variable", "v@/v", "--expand-data", "{{v:json:b64}}", "https://example.test/a"]);
+  await writeFuseFile(input.fs, "/v", bytes);
+  const result = await run(input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.deepEqual(result.requests, [{ url: "https://example.test/a", method: "POST", body: expected }]);
+});
+
+test("curl bounds binary JSON and subsequent base64 transformations independently", async () => {
+  const input = context(["--variable", "v@/v", "--expand-data", "{{v:json:b64}}", "https://example.test/a"]);
+  await writeFuseFile(input.fs, "/v", Uint8Array.from([...Array<number>(21).fill(0), 0xff]));
+  // JSON takes 127 bytes; base64 takes 172, then final arguments add 28.
+  for (const maxBufferBytes of [126, 127, 171]) {
+    await assert.rejects(parseCurlInput(input, { ...defaultNetworkLimits, maxBufferBytes }),
+      { exitCode: 2, message: "Variable transformation exceeds host buffer limit" });
+  }
+  for (const maxBufferBytes of [172, 199]) {
+    await assert.rejects(parseCurlInput(input, { ...defaultNetworkLimits, maxBufferBytes }),
+      { exitCode: 2, message: "Expanded arguments exceed host buffer limit" });
+  }
+  const result = await run(input, { maxBufferBytes: 200 });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.requests[0]!.body, Buffer.concat([Buffer.from("\\u0000".repeat(21)), Buffer.from([0xff])]).toString("base64"));
+});

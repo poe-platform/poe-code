@@ -241,7 +241,7 @@ import { syncCommandEvaluators } from "../commands/internal.js";
 import { compareSyncJqStrings, splitSyncJqExpression } from "./sync-jq-expression.js";
 import { shellValueByteLength } from "../contracts/value.js";
 import { stateMonitor } from "./arrays/state.js";
-import type { RootShellState, State } from "./runtime.js";
+import type { CasePatternResume, RootShellState, State } from "./runtime.js";
 import { Budget, Runtime, exportedEnvironment } from "./runtime.js";
 
 const fastSharedTextEncoder = new TextEncoder();
@@ -3826,7 +3826,7 @@ const syncExtraRuntimeMethods = {
     if (index === undefined || index < 0 || index > 2147483647) return undefined;
     return entries ? entries[index] !== undefined : binding ? binding.getValue(index) !== undefined : index === 0 && this.variable(state, base) !== undefined;
   },
-  tryFastExecuteCommandSync(this: any, command: Command, state: State, originalIO: IO, fileShortcut: boolean, terminal: any, diagnosticLine: number): number | Promise<number> | undefined {
+  tryFastExecuteCommandSync(this: any, command: Command, state: State, originalIO: IO, fileShortcut: boolean, terminal: any, diagnosticLine: number): number | Promise<number> | CasePatternResume | undefined {
     if (state.disabledBuiltins?.size) return undefined;
     if (state.xtrace || state.keyword) return undefined;
     if (command.kind === "simple") {
@@ -4009,11 +4009,11 @@ const syncExtraRuntimeMethods = {
             }
             if (ascii) foldedSubject = fastSubject.toLowerCase();
           }
-          let allFast = true;
-          let matchedClauseIndex = -1;
           for (let cIdx = 0; cIdx < command.clauses.length; cIdx++) {
             const clause = command.clauses[cIdx]!;
-            if (clause.terminator !== ";;" && clause.terminator !== "esac") { allFast = false; break; }
+            if (clause.terminator !== ";;" && clause.terminator !== "esac") {
+              return { subject: fastSubject, clauseIndex: cIdx, patternIndex: 0, pattern: undefined, remaining: work.remaining };
+            }
             for (let pIdx = 0; pIdx < clause.patterns.length; pIdx++) {
               const pw = clause.patterns[pIdx]!;
               if (!state.nocasematch && pw.parts.length > 0 && pw.parts.every(part => part.quoted)) {
@@ -4029,7 +4029,6 @@ const syncExtraRuntimeMethods = {
                 }
               }
               const pStr = this.tryBuildSyncPatternWord(pw, state, originalIO, diagnosticLine);
-              if (pStr === undefined) { allFast = false; break; }
               let pattern = pStr;
               let subject = fastSubject;
               let ignoreCase = !!state.nocasematch && pStr !== "*";
@@ -4046,16 +4045,13 @@ const syncExtraRuntimeMethods = {
                 }
               }
               const m = pattern === undefined ? undefined : tryMatchesPatternSync(pattern, subject, work, ignoreCase, !!state.extglob);
-              if (m === undefined) { allFast = false; break; }
-              if (m) { matchedClauseIndex = cIdx; break; }
+              if (m === undefined) {
+                return { subject: fastSubject, clauseIndex: cIdx, patternIndex: pIdx, pattern: pStr, remaining: work.remaining };
+              }
+              if (m) return clause.body.lists.length ? this.script(clause.body, state, originalIO) : 0;
             }
-            if (!allFast || matchedClauseIndex >= 0) break;
           }
-          if (allFast) {
-            if (matchedClauseIndex < 0) return 0;
-            const matchedBody = command.clauses[matchedClauseIndex]!.body;
-            return matchedBody.lists.length ? this.script(matchedBody, state, originalIO) : 0;
-          }
+          return 0;
         }
       }
     }

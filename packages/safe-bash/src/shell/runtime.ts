@@ -2598,6 +2598,14 @@ export function arithTreeTouchesArray(tree: ArithmeticProgram["tree"], store: Re
       return false;
   }
 }
+export interface CasePatternResume {
+  subject: string;
+  clauseIndex: number;
+  patternIndex: number;
+  pattern: string | undefined;
+  remaining: number;
+}
+
 export interface ParsedEvalUnit {
   readonly script: Script;
   readonly unitsCharged: number;
@@ -2807,7 +2815,7 @@ export class Runtime {
   }
   extractSimpleErePattern(_pattern: Word, _state?: State): { text: string; literal: boolean; isVar?: string } | undefined { return undefined; }
   trySyncEre(_subject: string, _pattern: Word, _state: State, _ignoreYield = false): number | undefined { return undefined; }
-  private tryFastExecuteCommandSync(_command: Command, _state: State, _originalIO: IO, _fileShortcut: boolean, _terminal: any, _diagnosticLine: number): number | Promise<number> | undefined { return undefined; }
+  private tryFastExecuteCommandSync(_command: Command, _state: State, _originalIO: IO, _fileShortcut: boolean, _terminal: any, _diagnosticLine: number): number | Promise<number> | CasePatternResume | undefined { return undefined; }
   private async ere(subject: string, pattern: Word, state: State, io: IO, negated = false): Promise<number> {
     const scope = io[invocationScope];
     scope.assertOpen();
@@ -5555,7 +5563,9 @@ export class Runtime {
     }
     this.signal.throwIfAborted();
     const fastCmdRes = this.tryFastExecuteCommandSync(command, state, originalIO, fileShortcut, terminal, diagnosticLine);
-    if (fastCmdRes !== undefined) return await fastCmdRes;
+    let casePatternResume: CasePatternResume | undefined;
+    if (typeof fastCmdRes === "object" && "subject" in fastCmdRes) casePatternResume = fastCmdRes;
+    else if (fastCmdRes !== undefined) return await fastCmdRes;
     if (checkedCwd && !deferredCwd) await this.refreshCwd(state);
     const hasRedirects = command.redirects.length > 0 || fileShortcut || command.kind === "subshell";
     const inputs = hasRedirects ? new Set<{ close(): void | Promise<void> }>() : emptyInputs;
@@ -5578,7 +5588,7 @@ export class Runtime {
           status = await this.simple(command, state, originalIO, inputs, outputs, snapshotHolder, fileShortcut, terminal);
           if (originalIO.assignmentDiagnosticContext) originalIO.assignmentDiagnosticContext.name = undefined;
         } else {
-          const compoundResult = await this.executeCompoundCommand(command, state, io, inputs, outputs, allocation, terminal);
+          const compoundResult = await this.executeCompoundCommand(command, state, io, inputs, outputs, allocation, terminal, casePatternResume);
           status = compoundResult.status;
           io = compoundResult.io;
           if (compoundResult.diagnosticFailure) diagnosticFailure = compoundResult.diagnosticFailure;
@@ -5660,7 +5670,7 @@ export class Runtime {
       else throwCleanupFailures(failures);
     }).finally(() => allocation.close());
   }
-  private async executeCompoundCommand( command: Exclude<Command, { kind: "simple" }>, state: State, io: IO, inputs: Set<{ close(): void | Promise<void> }>, outputs: Set<OutputFinalizer>, allocation: ReturnType<Runtime["budget"]["values"]["scope"]>, terminal: IO["terminal"], ): Promise<{ status: number; io: IO; diagnosticFailure: NounsetDiagnosticFailure | undefined }> {
+  private async executeCompoundCommand( command: Exclude<Command, { kind: "simple" }>, state: State, io: IO, inputs: Set<{ close(): void | Promise<void> }>, outputs: Set<OutputFinalizer>, allocation: ReturnType<Runtime["budget"]["values"]["scope"]>, terminal: IO["terminal"], casePatternResume?: CasePatternResume, ): Promise<{ status: number; io: IO; diagnosticFailure: NounsetDiagnosticFailure | undefined }> {
     let status = 0;
     let diagnosticFailure: NounsetDiagnosticFailure | undefined;
     if (command.kind === "coproc") {
@@ -5867,22 +5877,26 @@ export class Runtime {
             }
           }
         } else {
-          const subject = (await this.word(command.subject, state, { ...io, nameExpansionContext: "case" }, false)).join(" ");
-          const work = { remaining: this.budget.limits.maxExpansionBytes, signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation };
+          const subject = casePatternResume?.subject ?? (await this.word(command.subject, state, { ...io, nameExpansionContext: "case" }, false)).join(" ");
+          const work = { remaining: casePatternResume?.remaining ?? this.budget.limits.maxExpansionBytes, signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation };
           const matchSubject = await patternText(subject, byteLocale(state.variables), work);
           let fallthrough = false;
           let patterns = 0;
-          for (const clause of command.clauses) {
+          for (let clauseIndex = casePatternResume?.clauseIndex ?? 0; clauseIndex < command.clauses.length; clauseIndex++) {
+            const clause = command.clauses[clauseIndex]!;
+            const resume = clauseIndex === casePatternResume?.clauseIndex ? casePatternResume : undefined;
             let matched = fallthrough;
-            if (!matched) for (const word of clause.patterns) {
+            if (!matched) for (let patternIndex = resume?.patternIndex ?? 0; patternIndex < clause.patterns.length; patternIndex++) {
               if (++patterns % 128 === 0) await yieldTurn(this.signal);
-              const literal = !state.nocasematch && word.parts.length > 0 && word.parts.every(part => part.quoted)
+              const word = clause.patterns[patternIndex]!;
+              const resumedPattern = patternIndex === resume?.patternIndex ? resume.pattern : undefined;
+              const literal = resumedPattern === undefined && !state.nocasematch && word.parts.length > 0 && word.parts.every(part => part.quoted)
                 ? this.fastValueWord(word, state, { ...io, nameExpansionContext: "case" }, false, false, false, false) : undefined;
               if (typeof literal === "string") {
                 if (literal === subject) { matched = true; break; }
                 continue;
               }
-              const pattern = (await this.word(word, state, { ...io, nameExpansionContext: "case" }, false, true))[0] ?? "";
+              const pattern = resumedPattern ?? (await this.word(word, state, { ...io, nameExpansionContext: "case" }, false, true))[0] ?? "";
               if (await matchesPattern(await patternText(pattern, byteLocale(state.variables), work), matchSubject, work, !!state.nocasematch, !!state.extglob)) { matched = true; break; }
             }
             if (!matched) continue;

@@ -265,6 +265,8 @@ export async function handleIssueCommand(
       { short: "r", long: "reason", type: "string" },
     ];
     const parsed = parseCommandArgs(restArgs, schemas);
+    const reason = getStringFlag(parsed, "reason");
+    if (subcommand === "close" && reason !== undefined && reason !== "completed" && reason !== "not planned") throw new Error('--reason must be "completed" or "not planned"');
     const { repoOverride, selector } = extractRepoAndSelectorFromIssueArg(parsed.positionals[0], parsed.repoFlag);
     const coords = await resolveRepoFromContext(context, repoOverride, backend.defaultHost, backend.getActiveUser());
     const repo = backend.getOrCreateRepo(coords.owner, coords.name);
@@ -287,8 +289,7 @@ export async function handleIssueCommand(
     if (subcommand === "close") {
       issue.state = "CLOSED";
       issue.closedAt = backend.isoNow();
-      const reason = getStringFlag(parsed, "reason")?.toUpperCase();
-      issue.stateReason = reason === "NOT PLANNED" || reason === "NOT_PLANNED" ? "NOT_PLANNED" : "COMPLETED";
+      issue.stateReason = reason === "not planned" ? "NOT_PLANNED" : "COMPLETED";
       await writeOut(`✓ Closed issue #${issue.number} (${issue.title})\n`);
     } else {
       issue.state = "OPEN";

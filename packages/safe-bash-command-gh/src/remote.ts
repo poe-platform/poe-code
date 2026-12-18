@@ -500,8 +500,10 @@ export async function handleRemoteCommand(
       deleteBranchPath = `${repoPath}/git/refs/heads/${encodeURIComponent(head.ref)}`;
     }
     if (sub === "close" || sub === "reopen") {
+      const reason = !isPr && sub === "close" ? flag("reason") : undefined;
+      if (reason !== undefined && reason !== "completed" && reason !== "not planned") throw new Error('--reason must be "completed" or "not planned"');
       if (flag("comment") !== undefined) await mutate(`${issuePath}/comments`, "POST", { body: flag("comment") });
-      await mutate(itemPath, "PATCH", { state: sub === "close" ? "closed" : "open", ...(!isPr && flag("reason") ? { state_reason: flag("reason") } : {}) });
+      await mutate(itemPath, "PATCH", { state: sub === "close" ? "closed" : "open", ...(reason !== undefined ? { state_reason: reason === "not planned" ? "not_planned" : reason } : {}) });
       if (deleteBranchPath) await mutate(deleteBranchPath, "DELETE");
       return 0;
     }

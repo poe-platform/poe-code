@@ -356,10 +356,10 @@ Limits:
             continue;
           }
           read++;
-          tags = printConverted(tags, invocation, resources);
-          const chosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources);
+          const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources);
+          const chosen = printConverted(rawChosen, invocation, resources);
           if (invocation.argFormat || invocation.xml || invocation.tabular || invocation.template !== undefined) {
-            const values = invocation.template !== undefined ? selected(tags, [], invocation.excludedTags, false, resources) : chosen;
+            const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources), invocation, resources) : chosen;
             const rendered = renderPresentation(file, values, invocation, resources);
             if (invocation.xml) xml.push(rendered);
             else await output(rendered);
@@ -386,14 +386,14 @@ Limits:
               resources.admit("retained", tag.name.length * 2 + 64);
               primaryInstances.set(tag.name, Math.max(primaryInstances.get(tag.name) ?? 0, tag.instance));
             }
-            for (const tag of chosen) {
+            for (const [index, tag] of chosen.entries()) {
               resources.admit("work", tag.name.length * 4);
               const name = invocation.groupFamily === 4 ? (tag.instance === primaryInstances.get(tag.name) ? "" : "Copy" + (tag.instance + 1)) + ":" + tag.name : tag.name;
               const token = encodeJsonScalar(name, { ...scalarOptions, quoteScalars: true });
               if (tokens.has(token)) continue;
               tokens.add(token);
               resources.admit("work", tag.value.length * 4);
-              const value = encodeJsonTagValue(tag, invocation, resources);
+              const value = encodeJsonTagValue(tag, invocation, resources, rawChosen[index]!.value);
               entries.push("  " + token + ": " + value);
             }
             if (invocation.missing) for (const name of invocation.tags) {
@@ -556,10 +556,11 @@ export function evalSyncExiftool(
         continue;
       }
       const metadata = jpeg ? inspectJpeg(bytes, resources).tags : png ? inspectPng(bytes, resources).tags : getPdf().inspectPdf(bytes, resources).tags;
-      const tags = printConverted([...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata], invocation, resources);
-      const chosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources);
+      const tags = [...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata];
+      const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources);
+      const chosen = printConverted(rawChosen, invocation, resources);
       if (invocation.argFormat || invocation.xml || invocation.tabular || invocation.template !== undefined) {
-        const values = invocation.template !== undefined ? selected(tags, [], invocation.excludedTags, false, resources) : chosen;
+        const values = invocation.template !== undefined ? printConverted(selected(tags, [], invocation.excludedTags, false, resources), invocation, resources) : chosen;
         const rendered = renderPresentation(file, values, invocation, resources);
         if (invocation.xml) xml.push(rendered);
         else emit(rendered);
@@ -590,12 +591,12 @@ export function evalSyncExiftool(
             primaryInstances.set(tag.name, Math.max(primaryInstances.get(tag.name) ?? 0, tag.instance));
           }
         }
-        for (const tag of chosen) {
+        for (const [index, tag] of chosen.entries()) {
           const name = invocation.groupFamily === 4 ? (tag.instance === primaryInstances.get(tag.name) ? "" : "Copy" + (tag.instance + 1)) + ":" + tag.name : tag.name;
           const token = encodeJsonScalar(name, { ...scalarOptions, quoteScalars: true });
           if (tokens.has(token)) continue;
           tokens.add(token);
-          const value = encodeJsonTagValue(tag, invocation, resources);
+          const value = encodeJsonTagValue(tag, invocation, resources, rawChosen[index]!.value);
           entries.push("  " + token + ": " + value);
         }
         if (invocation.missing) {

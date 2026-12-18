@@ -19,6 +19,8 @@ export interface ExiftoolInvocationOptions {
   readonly style?: "short" | "compact" | "values";
   readonly duplicates?: boolean;
   readonly missing?: boolean;
+  /** Add descriptions and differing unconverted values to JSON extraction. */
+  readonly long?: boolean;
   readonly numeric?: boolean;
   readonly tagIds?: "decimal" | "hex";
   readonly quoteScalars?: boolean;
@@ -35,7 +37,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -92,6 +94,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     if (options.tagIds !== "decimal" && options.tagIds !== "hex") throw new TypeError("Unsupported ExifTool tag ID format");
     append(options.tagIds === "decimal" ? "-D" : "-H");
   }
+  if (options.long) append("-l");
   if (options.numeric) append("-n");
   if (options.quoteScalars) { append("-api"); append("StructFormat=JSONQ"); }
   if (options.groupFamily !== undefined) {

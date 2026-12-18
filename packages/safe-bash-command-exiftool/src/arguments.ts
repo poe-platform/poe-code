@@ -5,7 +5,7 @@ export interface Invocation {
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
   tagIds?: "decimal" | "hex";
   numeric: boolean; readonly valueConvTags: string[]; readonly excludedTags: Set<string>;
-  json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
+  long: boolean; json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
   style: "description" | "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
   escape: "html" | "xml" | undefined; escapeC: boolean;
   destination: string | undefined;
@@ -17,7 +17,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
-  const result: Invocation = { files: [], tags: [], assignments: [], numeric: false, valueConvTags: [], excludedTags: new Set(), json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
+  const result: Invocation = { files: [], tags: [], assignments: [], numeric: false, valueConvTags: [], excludedTags: new Set(), long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
     binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, tagsFromFile: undefined, groupFamily: undefined, argFormat: false, xml: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
@@ -35,6 +35,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     if (arg === "-E" || option === "-escapehtml") { result.escape = "html"; continue; }
     if (option === "-ex" || option === "-escapexml") { result.escape ??= "xml"; continue; }
     if (option === "-ec" || option === "-escapec") { result.escapeC = true; continue; }
+    if (option === "-l" || option === "-long") { result.long = true; continue; }
     if (option === "-j" || option === "-json") { result.json = true; continue; }
     if (option === "-args" || option === "-argformat") { result.argFormat = true; continue; }
     if (option === "-csv") { result.csv = true; continue; }
@@ -92,6 +93,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
   if (!result.files.length) throw new Error("No file specified");
   if (result.files.filter(file => file === "-").length > 1) throw new Error("Repeated stdin operands are not supported");
   if (result.files.length > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
+  if (result.long && (!result.json || writing)) throw new Error("Long output currently requires JSON extraction");
   if (result.json && result.binary) throw new Error("JSON binary policy not yet supported");
   if (result.csv && (result.json || result.binary || writing)) throw new Error("CSV combined output/import policy not yet supported");
   if (result.csv && valueConvSelector) throw new Error("CSV ValueConv-qualified headers not yet supported");

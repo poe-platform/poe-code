@@ -7499,7 +7499,7 @@ export function tryExecFast(shell: any, source: string, options: ShellExecOption
     return SHARED_ZERO_FAST_RESULT_PROMISE;
   }
   if (shell._warmedInvocation && source.length > 0 && source.length <= 16384) {
-    const sourceCache = shell._getSourceParseCache(source);
+    const sourceCache = shell._getSourceParseCache(source, shell._warmedInvocation.budget.parsing.maxSyntaxDepth);
     const firstCached = sourceCache?.first0;
     if (firstCached && !firstCached.extglob && (!firstCached.unit.script.warnings || firstCached.unit.script.warnings.length === 0)) {
       return execWarmSyncOrFallback(shell, source, options, sourceCache, firstCached);

@@ -74,6 +74,7 @@ interface CachedParsedUnit {
 }
 interface SourceParseCache {
   readonly byteLength: number;
+  readonly maxSyntaxDepth: number;
   first0?: CachedParsedUnit | undefined;
   first1?: CachedParsedUnit | undefined;
   byOffset0?: Map<number, CachedParsedUnit> | undefined;
@@ -349,14 +350,14 @@ export class Shell implements PluginHost {
   _execCount = 0;
   readonly #parsedSourceCache = new Map<string, SourceParseCache>();
 
-  _getSourceParseCache(source: string): SourceParseCache {
+  _getSourceParseCache(source: string, maxSyntaxDepth: number): SourceParseCache {
     let entry = this.#parsedSourceCache.get(source);
-    if (!entry) {
-      if (this.#parsedSourceCache.size >= 32) {
+    if (!entry || entry.maxSyntaxDepth !== maxSyntaxDepth) {
+      if (!entry && this.#parsedSourceCache.size >= 32) {
         const oldest = this.#parsedSourceCache.keys().next().value;
         if (oldest !== undefined) this.#parsedSourceCache.delete(oldest);
       }
-      entry = { byteLength: utf8ByteLength(source) };
+      entry = { byteLength: utf8ByteLength(source), maxSyntaxDepth };
       this.#parsedSourceCache.set(source, entry);
     }
     return entry;
@@ -780,7 +781,7 @@ export class Shell implements PluginHost {
           ? this._initialLocale
           : (!this.#hasInitialEnv ? byteLocale(options.env) : byteLocale({ ...this._options.env, ...options.env }));
         const canCacheParse = extensions === EMPTY_CAPTURED_EXTENSIONS && source.length <= 16384;
-        const sourceCache = canCacheParse ? this._getSourceParseCache(source) : undefined;
+        const sourceCache = canCacheParse ? this._getSourceParseCache(source, budget.parsing.maxSyntaxDepth) : undefined;
         let parseState: ParseUnitState | undefined;
         let currentCachedUnit: CachedParsedUnit | undefined = sourceCache !== undefined
           ? (locale ? sourceCache.first1 : sourceCache.first0)

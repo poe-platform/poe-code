@@ -51,6 +51,7 @@ export class Budget {
   readsInput = false;
   readingFilterInput = false;
   writeDiagnostic?: (text: string) => Promise<void>;
+  readModuleMetadata?: (name: string) => Promise<Json>;
   private steps = 0;
   private readonly yieldTimes = new Float64Array([monotonicNow()]);
   private lastYieldSteps = 0;

@@ -1059,6 +1059,12 @@ export class Interpreter {
       if (name === "input") throw new JqError("break");
       return;
     }
+    if (name === "modulemeta") {
+      if (typeof input !== "string") throw new JqError("modulemeta input must be a string");
+      if (!budget.readModuleMetadata) throw new JqError(`module not found: ${input}`);
+      yield await budget.readModuleMetadata(input);
+      return;
+    }
     if (name === "builtins") {
       const result: Json[] = [];
       for (const [name, arities] of Object.entries(functions)) {

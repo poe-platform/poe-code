@@ -45,7 +45,7 @@ export const functions: Readonly<Record<string, readonly number[]>> = Object.fre
   ...Object.fromEntries(Object.keys(unaryMath).map(name => [name, [0]])),
   ...Object.fromEntries(Object.keys(binaryMath).map(name => [name, [2]])),
   isnormal: [0],
-  builtins: [0],
+  builtins: [0], modulemeta: [0],
   trim: [0], ltrim: [0], rtrim: [0],
   path: [1], leaf_paths: [0], fabs: [0], env: [0], input: [0], inputs: [0], input_filename: [0], input_line_number: [0], fromstream: [1], tostream: [0], truncate_stream: [1],
   walk: [1], test: [1, 2], match: [1, 2], in: [1], IN: [1, 2], INDEX: [1, 2], JOIN: [2, 3, 4], isempty: [1], nth: [1, 2], pick: [1], sqrt: [0], todate: [0], fromdate: [0],
@@ -158,7 +158,7 @@ function isPath(ast: Ast): boolean {
   }
   return true;
 }
-interface ModuleImport { name: string; alias?: string; metadata?: Record<string, Json> }
+interface ModuleImport { name: string; alias?: string; data?: boolean; metadata?: Record<string, Json> }
 
 function moduleConstant(ast: Ast, budget: Budget): Json {
   budget.step();
@@ -192,11 +192,24 @@ function moduleConstant(ast: Ast, budget: Budget): Json {
   throw new JqError("Module metadata must be constant", 3);
 }
 
-export function moduleProgram(source: string, budget: Budget): { source: string; imports: ModuleImport[] } {
+export function moduleProgram(source: string, budget: Budget): { source: string; imports: ModuleImport[]; metadata?: Record<string, Json> } {
   if (utf8ByteLength(source) > budget.limits.maxSourceBytes) throw new JqLimitError("maxSourceBytes");
   const tokens = tokenize(source, budget);
   const imports: ModuleImport[] = [];
   let position = 0;
+  const metadata = (): Record<string, Json> => {
+    const start = tokens[position]!.offset;
+    while (tokens[position]!.kind !== "end" && tokens[position]!.text !== ";") position++;
+    const value = moduleConstant(parse(source.slice(start, tokens[position]!.offset), new Map(), budget), budget);
+    if (!isObject(value)) throw new JqError("Module metadata must be an object", 3);
+    return value;
+  };
+  let declaration: Record<string, Json> | undefined;
+  if (tokens[position]!.text === "module") {
+    position++;
+    declaration = metadata();
+    if (tokens[position++]?.text !== ";") throw new JqError("module directive requires ';'", 3);
+  }
   while (tokens[position]!.text === "include" || tokens[position]!.text === "import") {
     budget.step();
     const directive = tokens[position++]!.text;
@@ -205,25 +218,33 @@ export function moduleProgram(source: string, budget: Budget): { source: string;
     const entry: ModuleImport = { name: JSON.parse(name.text) as string };
     if (directive === "import") {
       if (tokens[position++]?.text !== "as") throw new JqError("import requires a namespace", 3);
+      if (tokens[position]?.text === "$") { entry.data = true; position++; }
       const alias = tokens[position++];
       if (alias?.kind !== "name") throw new JqError("import requires a namespace", 3);
       entry.alias = alias.text;
     }
-    if (tokens[position]?.text !== ";") {
-      const start = tokens[position]!.offset;
-      while (tokens[position]!.kind !== "end" && tokens[position]!.text !== ";") position++;
-      const metadata = moduleConstant(parse(source.slice(start, tokens[position]!.offset), new Map(), budget), budget);
-      if (!isObject(metadata)) throw new JqError("Module metadata must be an object", 3);
-      entry.metadata = metadata;
-    }
+    if (tokens[position]?.text !== ";") entry.metadata = metadata();
     if (tokens[position++]?.text !== ";") throw new JqError("module directive requires ';'", 3);
     imports.push(entry);
     budget.collection(imports.length);
   }
-  return { source: source.slice(tokens[position]!.offset), imports };
+  return { source: source.slice(tokens[position]!.offset), imports, ...(declaration === undefined ? {} : { metadata: declaration }) };
 }
 
-export function parse(source: string, variables: ReadonlyMap<string, Json>, budget: Budget, definitions: Map<string, Ast> = new Map(), module = false): Ast {
+export function moduleMetadata(source: string, budget: Budget): Json {
+  const program = moduleProgram(source, budget);
+  const definitions = new Map<string, Ast>();
+  parse(program.source, new Map(), budget, definitions, "metadata");
+  const deps = program.imports.map(entry => ({
+    ...entry.metadata, ...(entry.alias === undefined ? {} : { as: entry.alias }),
+    is_data: entry.data === true, relpath: entry.name,
+  }));
+  const result = { ...program.metadata, deps, defs: [...definitions.keys()] };
+  budget.value(result);
+  return result;
+}
+
+export function parse(source: string, variables: ReadonlyMap<string, Json>, budget: Budget, definitions: Map<string, Ast> = new Map(), module: boolean | "metadata" = false): Ast {
   const limits = budget.limits;
   if (utf8ByteLength(source) > limits.maxSourceBytes) throw new JqLimitError("maxSourceBytes");
   const tokens = tokenize(source, budget);
@@ -255,6 +276,12 @@ export function parse(source: string, variables: ReadonlyMap<string, Json>, budg
   const literal = (value: Json): Ast => ({ kind: "literal", value });
   const variable = (name: Token): Ast => {
     if (name.kind !== "name") fail("expected variable name");
+    if (accept("::")) {
+      const member = take();
+      if (member.kind !== "name") fail("expected namespace member");
+      name = { ...name, text: `${name.text}::${member.text}` };
+    }
+    if (module === "metadata") return literal(null);
     if (name.text === "__loc__") return literal({ file: "<top-level>", line: source.slice(0, name.offset).split("\n").length });
     if (name.text === "ENV" && !bindings.has(name.text) && !variables.has(name.text)) return { kind: "variable", name: "ENV" };
     if (!bindings.has(name.text) && !variables.has(name.text)) fail(`undefined variable $${name.text}`);
@@ -544,10 +571,10 @@ export function parse(source: string, variables: ReadonlyMap<string, Json>, budg
     const { node, depth } = pending.pop()!;
     if (visited.has(node)) continue;
     visited.add(node);
-    if (node.kind === "call" && (node.name === "input" || node.name === "inputs")) budget.readsInput = true;
+    if (module !== "metadata" && node.kind === "call" && (node.name === "input" || node.name === "inputs")) budget.readsInput = true;
     if (depth > limits.maxAstDepth) throw new JqLimitError("maxAstDepth");
     const token = unresolved.get(node);
-    if (token && node.kind === "call") {
+    if (token && node.kind === "call" && module !== "metadata") {
       const message = diagnostic(token, `${node.name}/${node.args.length} is not defined`);
       errorBytes += utf8ByteLength(message) + 5;
       if (errorBytes > limits.maxOutputBytes) throw new JqLimitError("maxOutputBytes");

@@ -12,7 +12,7 @@ test("bundled curl excludes config comments from request headers", async context
   const shell = new api.Shell({ fs: api.createMemoryFuseFileSystem() }).use(api.networkCommands({ authorize: () => true }));
   context.after(() => shell.dispose());
   for (const value of ["agent", '"agent"']) {
-    const result = await shell.exec(`curl -K - https://example.test/a <<'CONFIG'\nuser-agent ${value} # comment\nCONFIG`);
+    const result = await shell.exec(`curl -K - https://example.test/a <<'CONFIG'\n/ comment\n \t* comment\n# comment\nuser-agent ${value} # comment\nCONFIG`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "agent");
     assert.equal(result.stderr, "");

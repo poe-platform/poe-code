@@ -7631,7 +7631,13 @@ export class Runtime {
     const descriptors = new Map(childIO.descriptors);
     descriptors.set(0, { ...descriptors.get(0), input });
     const inputIO = { ...childIO, stdin: input, descriptors };
-    return await this.finishShell(child, inputIO, await this.runStandardInput(input, child, inputIO));
+    try {
+      return await this.finishShell(child, inputIO, await this.runStandardInput(input, child, inputIO));
+    } finally {
+      // Hand seekable stdin back at its consumed offset so the next reader
+      // validates retained file bytes. Pipes keep their unread cursor buffer.
+      if (input.stat?.type === "file" && input.seek) await input.seek(input.position, this.signal);
+    }
     } finally { await references.close(); }
   }
   async syntaxFailure(error: ShellSyntaxError, source: string, io: IO, commandString: boolean, includeContext = true): Promise<number> {

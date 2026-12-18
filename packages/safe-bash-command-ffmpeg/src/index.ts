@@ -10170,6 +10170,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       const budget = new MediaBudgetTracker(options.limits);
       let silenceDetectorIndex = 0;
       const readSource = createInputReader(context, budget);
+      try {
       const argsObj = getCommandArguments(context);
       const args = argsObj.args;
 
@@ -22661,6 +22662,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         return { exitCode: 234 };
       }
       return { exitCode: exitOnError && inputReadFailed ? 1 : 0 };
+      } finally { readSource.dispose(); }
     }
   };
 }

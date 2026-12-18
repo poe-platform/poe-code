@@ -28,7 +28,7 @@ import { embeddingCommand } from "./embed-command.js";
 import { embeddingModelsCommand } from './embed-models-command.js';
 import { serializeLlmTokenUsage } from "./usage.js";
 import { createLlmInputBudget } from "./input-budget.js";
-import { pipeBytes, createOutputOperation, getCommandArguments, shellValueByteLength, FsError, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { createOutputOperation, getCommandArguments, shellValueByteLength, FsError, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
 import { pathOf } from "safe-bash-contracts/path";
@@ -238,6 +238,17 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
     admitOutput(chunk.byteLength);
     if (outputSpool && !immediate) { await outputSpool.write(chunk); return; }
     await writeOutput(operation.output, chunk);
+  };
+  const emitUsage = async (usage: LlmResponseMetadata["usage"]): Promise<void> => {
+    const diagnostic = usageSpool ? undefined : operation.child(context.stderr).output;
+    const writeUsage = async (chunk: Uint8Array): Promise<void> => {
+      admitOutput(chunk.byteLength);
+      if (usageSpool) await usageSpool.write(chunk);
+      else await writeOutput(diagnostic!, chunk);
+    };
+    await writeUsage(new TextEncoder().encode("Token usage: "));
+    for await (const chunk of serializeLlmTokenUsage(usage, signal)) await writeUsage(chunk);
+    await writeUsage(Uint8Array.of(10));
   };
   const emitText = async (text: string): Promise<void> => {
     for (let offset = 0; offset < text.length;) {
@@ -860,9 +871,7 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
               else if (event.type === "bytes") yield event.data;
               else if (args.usage) {
                 usageSpool ??= await operation.acquire(() => createLlmSpool(context.fs, context.cwd, signal), spool => spool.close());
-                await usageSpool.write(new TextEncoder().encode("Token usage: "));
-                for await (const bytes of serializeLlmTokenUsage(event.response.usage, signal)) await usageSpool.write(bytes);
-                await usageSpool.write(Uint8Array.of(10));
+                await emitUsage(event.response.usage);
               }
             }
           } catch (error) {signal.throwIfAborted(); if (outputFailed) throw error; throw commandError(error);}
@@ -905,13 +914,11 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
         const range = await findExtractedRange(reader, args.extract === "last", signal);
         return range && range.end > range.start ? range : undefined;
       } : undefined)) await writeOutput(operation.output, chunk);
-      if (args.extract && text) await writeOutput(operation.output, Uint8Array.of(10));
-      if (usageSpool) await pipeBytes(usageSpool.replay(), context.stderr, signal);
-      else if (args.usage) {
-        await writeDiagnostic(context.stderr, "Token usage: ", signal);
-        await pipeBytes(serializeLlmTokenUsage(responseUsage, signal), context.stderr, signal);
-        await writeDiagnostic(context.stderr, "\n", signal);
-      }
+      if (args.extract && text) await write(Uint8Array.of(10), true);
+      if (usageSpool) {
+        const diagnostic = operation.child(context.stderr).output;
+        for await (const chunk of usageSpool.replay()) await writeOutput(diagnostic, chunk);
+      } else if (args.usage) await emitUsage(responseUsage);
       if (!chat) return { exitCode: 0 };
       await outputSpool?.close(); outputSpool = undefined;
       await usageSpool?.close(); usageSpool = undefined;

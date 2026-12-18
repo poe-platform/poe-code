@@ -9567,11 +9567,35 @@ export class Runtime {
     }
     if (command === "shopt") return this.shoptBuiltin(context, state);
     if (command === "enable") {
-      return (await createEnableCommand({
-        builtins: new Set([...shellBuiltinNames, ...state.extensions?.builtins.keys() ?? []]),
-        disabled: state.disabledBuiltins ??= new Set(),
-        limits: { maxArgumentBytes: this.budget.limits.maxExpansionBytes, maxOutputBytes: this.budget.limits.maxOutputBytes },
-      }).execute(context)).exitCode;
+      const maxBuiltins = 4096;
+      const checkpoint = () => { context.signal.throwIfAborted(); context.checkBudget?.(); };
+      checkpoint();
+      const extensions = state.extensions?.builtins;
+      let count = extensions?.size ?? 0;
+      if (count > maxBuiltins) throw new RangeError("enable builtin limit exceeded");
+      // Count the union by probing only the fixed shell inventory, before copying.
+      for (const name of shellBuiltinNames) {
+        checkpoint();
+        if (!extensions?.has(name)) count++;
+        if (count > maxBuiltins) throw new RangeError("enable builtin limit exceeded");
+      }
+      let builtins = shellBuiltinNames;
+      // The Set owns reference slots and bookkeeping; the names remain borrowed.
+      const release = count > shellBuiltinNames.size ? context.memoryBudget?.reserve(64 + count * 32) : undefined;
+      try {
+        if (count > shellBuiltinNames.size) {
+          builtins = new Set(shellBuiltinNames);
+          for (const name of extensions!.keys()) {
+            checkpoint();
+            builtins.add(name);
+          }
+        }
+        return (await createEnableCommand({
+          builtins,
+          disabled: state.disabledBuiltins ??= new Set(),
+          limits: { maxBuiltins, maxArgumentBytes: this.budget.limits.maxExpansionBytes, maxOutputBytes: this.budget.limits.maxOutputBytes },
+        }).execute(context)).exitCode;
+      } finally { release?.(); }
     }
     if (command === "caller") {
       return (await createCallerCommand({ frames: state.callerFrames ?? [], limits: {

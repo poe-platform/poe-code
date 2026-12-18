@@ -190,3 +190,22 @@ for (const [code, expected] of [["HPE_INVALID_HEADER_TOKEN", 8], ["ECONNRESET", 
     assert.equal(result.stdout.length, 0);
   });
 }
+
+for (const [code, exitCode, message] of [
+  ["ENOTFOUND", 6, "Could not resolve host"],
+  ["ECONNREFUSED", 7, "Failed to connect"],
+  ["CERT_HAS_EXPIRED", 60, "TLS certificate verification failed"],
+  ["UNKNOWN", 56, "Network transfer failed"],
+] as const) for (const nested of [false, true]) test(`Fetch ${nested ? "nested" : "direct"} ${code} retains its diagnostic`, async () => {
+  let calls = 0;
+  const result = await run({ transport: createFetchTransport({ fetch: async () => {
+    calls++;
+    const error = Object.assign(new Error("transport failed"), { code });
+    throw nested ? new TypeError("fetch failed", { cause: error }) : error;
+  } }) }, { output: "/response", retries: 1, retryDelayMs: 1 });
+  assert.equal(result.exitCode, exitCode);
+  assert.equal(result.stderr, `curl: (${exitCode}) ${message}\n`);
+  assert.equal(result.stdout.length, 0);
+  assert.equal(new TextDecoder().decode(result.file), "original");
+  assert.equal(calls, 1, "selective transport retries remain opt-in");
+});

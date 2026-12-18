@@ -13,6 +13,10 @@ for (const scenario of [
   { name: "timed out transfer can retry", retries: 1, first: 150, code: 0, calls: 2 },
   { name: "retried transfer still has its own deadline", retries: 1, first: 60, second: 150, code: 28, calls: 2 },
   { name: "transport retry excludes the retry delay", retries: 1, first: 60, transportError: true, code: 0, calls: 2 },
+  { name: "Fetch cause ECONNREFUSED can retry", retries: 1, first: 60, transportError: true, transportCode: "ECONNREFUSED", nested: true, code: 0, calls: 2 },
+  { name: "Fetch cause ECONNRESET can retry", retries: 1, first: 60, transportError: true, transportCode: "ECONNRESET", nested: true, code: 0, calls: 2 },
+  { name: "Fetch cause ETIMEDOUT can retry", retries: 1, first: 60, transportError: true, transportCode: "ETIMEDOUT", nested: true, code: 0, calls: 2 },
+  { name: "Fetch cause EPIPE can retry", retries: 1, first: 60, transportError: true, transportCode: "EPIPE", nested: true, code: 0, calls: 2 },
   { name: "single transfer still times out", retries: 0, first: 150, code: 28, calls: 1 },
   { name: "redirects share the attempt deadline", retries: 0, first: 60, redirect: true, code: 28, calls: 2 },
   { name: "host total deadline includes retry delays", retries: 1, first: 60, limits: { maxTotalTimeMs: 150 }, code: 28, calls: 1 },
@@ -31,7 +35,10 @@ for (const scenario of [
     transport: async () => {
       const first = ++calls === 1;
       await new Promise(resolve => setTimeout(resolve, first ? scenario.first : scenario.second ?? 60));
-      if (first && scenario.transportError) throw Object.assign(new Error("refused"), { code: "ECONNREFUSED" });
+      if (first && scenario.transportError) {
+        const error = Object.assign(new Error("transport failed"), { code: "transportCode" in scenario ? scenario.transportCode : "ECONNREFUSED" });
+        throw "nested" in scenario ? new TypeError("fetch failed", { cause: error }) : error;
+      }
       return {
         status: first ? scenario.redirect ? 302 : 503 : 200, statusText: "",
         headers: first && scenario.redirect ? [["Location", "/next"] as [string, string]] : [],
@@ -45,7 +52,7 @@ for (const scenario of [
       urls: ["https://example.test/"], data: [], headers: [], include: false, head: false, get: false,
       location: true, remoteName: false, fail: false, failWithBody: false,
       silent: false, showError: false, verbose: false, globoff: true, help: false, version: false,
-      retryConnrefused: true, retries: scenario.retries, retryDelayMs: 200, maxTimeMs: 100,
+      retryConnrefused: true, retryTransport: true, retries: scenario.retries, retryDelayMs: 200, maxTimeMs: 100,
       ...(scenario.retryMaxTimeMs === undefined ? {} : { retryMaxTimeMs: scenario.retryMaxTimeMs }),
       maxRedirects: limits.maxRedirects, maxFileSize: limits.maxDownloadBytes,
       outputs: [{ output: "/response", remoteName: false }],

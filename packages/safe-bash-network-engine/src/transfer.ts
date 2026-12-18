@@ -746,7 +746,8 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
       } catch (caught) {
         operation.signal.throwIfAborted();
         const error = signal.aborted ? signal.reason : caught;
-        const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+        const cause = error instanceof TypeError && error.cause !== undefined ? error.cause : error;
+        const code = cause && typeof cause === "object" && "code" in cause ? cause.code : undefined;
         const retryable = error instanceof CurlError && error.exitCode === 28 || args.retryAllErrors || args.retryConnrefused && code === "ECONNREFUSED" ||
           args.retryTransport && (code === "ECONNRESET" || code === "ETIMEDOUT" || code === "EPIPE");
         const wait = args.retryDelayMs || Math.min(1000 * 2 ** attempt, 600_000);

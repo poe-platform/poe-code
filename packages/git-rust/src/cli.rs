@@ -117,7 +117,15 @@ pub fn execute_git_cli_with_http(
 pub fn execute_git_cli_with_input(
     fs: &MemoryFs, cwd: &str, args: &[&str], http: &dyn HttpClient, stdin: &[u8],
 ) -> CliResult {
+    let mut arguments: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
+    let mut current_cwd = cwd.to_string();
+    let mut aliases = std::collections::HashSet::new();
     let stdin_text = String::from_utf8_lossy(stdin);
+    loop {
+    #[cfg(test)]
+    alias_tests::dispatch();
+    let args: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let cwd = current_cwd.as_str();
     let _replacement_scope = crate::storage::ReplacementScope::new(!args.contains(&"--no-replace-objects"));
     let mut filtered: Vec<&str> = Vec::new();
     let mut effective_cwd = cwd.to_string();
@@ -330,7 +338,7 @@ pub fn execute_git_cli_with_input(
         if let Some(action) = action && let Err(error) = crate::cli_rerere::run(fs, &repo_root, &gitdir, action) { return CliResult::err(1, error.message); }
     }
 
-    match subcmd {
+    return match subcmd {
         "status" => {
             let mut short = false;
             let mut branch = false;
@@ -5468,15 +5476,28 @@ pub fn execute_git_cli_with_input(
         }
         other => {
             if let Some(alias_val) = get_config(fs, &gitdir, &format!("alias.{other}")) {
-                let alias_str = alias_val.as_str().to_string();
-                let mut expanded: Vec<&str> = alias_str.split_whitespace().collect();
-                expanded.extend_from_slice(sub_args);
-                if !expanded.is_empty() && expanded[0] != other {
-                    return execute_git_cli_with_input(fs, &effective_cwd, &expanded, http, stdin);
+                if !aliases.insert(other.to_string()) {
+                    return CliResult::err(128, format!("fatal: alias loop detected: {other}\n"));
                 }
+                #[cfg(target_arch = "wasm32")]
+                if unsafe { crate::portable::check_budget() } == 0 {
+                    return CliResult::err(128, "fatal: Git execution budget exceeded\n");
+                }
+                let mut expanded: Vec<String> = alias_val.as_str().split_whitespace().map(str::to_string).collect();
+                // Move the existing tail instead of retaining/copying it at every
+                // expansion. Only active alias names and current argument bytes live.
+                let consumed = args.len() - sub_args.len();
+                if expanded.is_empty() && sub_args.is_empty() {
+                    return CliResult::err(1, format!("git: '{other}' is not a git command.\n"));
+                }
+                expanded.extend(arguments.drain(consumed..));
+                arguments = expanded;
+                current_cwd = effective_cwd;
+                continue;
             }
             CliResult::err(1, format!("git: '{other}' is not a git command.\n"))
         }
+    };
     }
 }
 
@@ -6086,3 +6107,7 @@ fn apply_unified_patch(
     }
     Ok(AppliedPatch { output: stat_lines.concat(), paths })
 }
+
+#[cfg(test)]
+#[path = "cli_alias_tests.rs"]
+mod alias_tests;

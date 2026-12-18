@@ -3,6 +3,14 @@ use crate::http::{GitHttpRequest, GitHttpResponse, HttpClient};
 use crate::{GitError, MemoryFs, execute_git_cli_with_input};
 use mcp_protocol_rust::json::{self, Value};
 
+#[cfg(target_arch = "wasm32")]
+#[link(wasm_import_module = "git_host")]
+unsafe extern "C" {
+    // Return zero on expiry so Rust can release alias state before the host
+    // rethrows the owning execution budget's original failure.
+    pub(crate) fn check_budget() -> i32;
+}
+
 fn string(value: &Value) -> Result<String, GitError> {
     match value {
         Value::String(s) => String::from_utf16(s).map_err(|_| GitError::internal("invalid UTF-16")),

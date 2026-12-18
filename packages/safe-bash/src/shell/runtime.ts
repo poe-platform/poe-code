@@ -6044,8 +6044,10 @@ export class Runtime {
           await replaceDescriptor(number, { ...descriptor, coprocess: false, ...(pipe ? { pipe } : {}) });
           if (move && sourceDescriptor !== number) {
             descriptors.delete(sourceDescriptor);
-            if (descriptor.pipe && (references.references.has(descriptor.pipe) || persistMoves && !replaced.has(sourceDescriptor))) await descriptor.pipe.close();
-            if (persistMoves && !replaced.has(sourceDescriptor)) descriptor.closed = true;
+            // Temporary named moves restore their source after the command.
+            const persistSourceClose = persistMoves && (!variable || persistNamed) && !replaced.has(sourceDescriptor);
+            if (descriptor.pipe && (references.references.has(descriptor.pipe) || persistSourceClose)) await descriptor.pipe.close();
+            if (persistSourceClose) descriptor.closed = true;
           }
         }
       } else {

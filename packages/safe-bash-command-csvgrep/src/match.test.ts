@@ -54,7 +54,7 @@ test("explicit Unicode flags preserve Python search categories and case behavior
   ] as const) {
     assert.equal(createMatcher({ regex }, new Set(), budget())!(text), expected, regex);
   }
-  for (const regex of ["(?au)\\d", "(?ua)\\d", "(?u:a)", "(?L)a", "(?x)a"])
+  for (const regex of ["(?au)\\d", "(?ua)\\d", "(?L)a"])
     assert.throws(() => createMatcher({ regex }, new Set(), budget()));
 });
 test("match-file presence wins over substring even for an empty path", () => {
@@ -126,7 +126,7 @@ test("explicit regex profile: search, Unicode digits, ASCII flags, final-LF and 
       pattern
     );
   }
-  for (const pattern of ["(", "(?P<x>a)(?P=x)"])
+  for (const pattern of ["(", "(?P<x>a)(?P=missing)"])
     assert.throws(() => createMatcher({ regex: pattern }, new Set(), budget()));
 });
 test("pattern and scanned-cell limits are checked even with no matches", () => {
@@ -142,8 +142,14 @@ test("pattern and scanned-cell limits are checked even with no matches", () => {
   matchesRow(["b"], [0], m, false, false, b);
   assert.throws(() => matchesRow(["b"], [0], m, false, false, b));
 });
-test("non-ASCII ignore-case literals are explicitly unqualified", () => {
-  assert.throws(() => createMatcher({ regex: "(?i)é" }, new Set(), budget()));
+test("Python Unicode, capture and flag patterns use the shared compiler", () => {
+  for (const [regex, value, expected] of [
+    ["(?i)é", "É", true], ["(?i)é", "e", false],
+    ["(?i)[a-z]+", "abc", true], ["(?i)[a-z]+", "123", false],
+    ["(?u:a)", "a", true], ["(?x)a # note\n b", "ab", true],
+    [String.raw`^\w+$`, "é", true], [String.raw`^\w+$`, "!", false],
+    ["^(?P<x>a+)(?P=x)$", "aaaa", true], ["^(?P<x>a+)(?P=x)$", "aaa", false]
+  ] as const) assert.equal(createMatcher({ regex }, new Set(), budget())!(value), expected, regex);
 });
 test("complete groups work and malformed open group has Python release diagnostic", () => {
   assert.equal(createMatcher({ regex: "(a)" }, new Set(), budget())!("a"), true);
@@ -301,4 +307,17 @@ test("regex scanning observes cancellation before scanning and between retries",
     };
     assert.throws(() => match("😀😀😀"), error => error === reason);
   }
+});
+
+test("shared Python captures preserve work, retained-memory and cancellation limits", () => {
+  const regex = "^(a+)\\1$";
+  for (const limits of [{ work: 100 }, { retainedBytes: 2000 }]) {
+    const b = new CsvBudget(limits, new AbortController().signal);
+    assert.throws(() => createMatcher({ regex }, new Set(), b)!("a".repeat(100)), { code: "LIMIT" });
+  }
+  const controller = new AbortController();
+  const match = createMatcher({ regex }, new Set(), new CsvBudget({}, controller.signal))!;
+  const reason = new Error("cancel shared regex");
+  controller.abort(reason);
+  assert.throws(() => match("aaaa"), error => error === reason);
 });

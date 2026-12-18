@@ -218,9 +218,7 @@ function compileSequence(pattern: string, b: CsvBudget): (text: string) => boole
 function compile(pattern: string, b: CsvBudget): (text: string) => boolean {
   try { return compileSequence(pattern, b); }
   catch (error) {
-    if (!(error instanceof CsvError) || error.code !== "UNSUPPORTED" ||
-        !(error.message.startsWith("Groups") || error.message === "Unsupported Python regex flags or group" ||
-          error.message.startsWith("Unsupported Python regex escape"))) throw error;
+    if (!(error instanceof CsvError) || error.code !== "UNSUPPORTED") throw error;
     let search: (text: string) => boolean;
     try { search = compilePythonSearch(pattern, () => b.charge("work", 1), b.remaining("work"), bytes => b.charge("retainedBytes", bytes)); }
     catch (failure) { if (failure instanceof CsvkitBlocked) throw error; throw failure; }

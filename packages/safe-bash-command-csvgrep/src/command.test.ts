@@ -1010,3 +1010,18 @@ test("ignore-case numeric and mixed-case ranges filter with CLI/SDK parity", asy
     assert.equal(f.closed(), 1);
   }
 });
+
+
+test("Python Unicode and captures filter through CLI and SDK without filesystem effects", async () => {
+  const regex = "(?x) ^ (?P<word>(?i:é[a-z]+)\\w) - (?P=word) $";
+  for (const sdk of [false, true]) {
+    const f = await fixture(["-c", "value", "-r", regex], "value\nÉAbé-ÉAbé\nÉAbé-ÉAbx\n");
+    const result = sdk ? await csvgrep(f.context, { columns: "value", regex }) : await createCsvgrepCommand().execute(f.context);
+    assert.equal(result.exitCode, 0, f.error());
+    assert.equal(f.text(), "value\nÉAbé-ÉAbé\n");
+    assert.equal(f.error(), "");
+    assert.equal(result.accounting.retainedBytes, 0);
+    assert.equal(f.reads(), 0);
+    assert.equal(f.closed(), 1);
+  }
+});

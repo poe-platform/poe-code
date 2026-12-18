@@ -30,6 +30,23 @@ test("curl's Fetch entry point reports unknown protocol and encoded download siz
   assert.equal(result.stderr, "");
 });
 
+test("curl forwards write-out routing and remote-header output to its pinned engine", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const command = createCurlCommand({ authorize: () => true, transport: createFetchTransport({ fetch: async () => new Response("hello\n", {
+    headers: { "content-disposition": 'attachment; filename="result.txt"', "x-result": "ready" },
+  }) }) });
+  const result = await run(command, ["-OJ", "--output-dir", "/downloads", "--create-dirs", "--trace-ascii", "/trace", "-w", "%{stderr}%header{x-result}%{stdout}%{json}", "https://example.test/download"], fs);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "ready");
+  const values = JSON.parse(result.stdout);
+  assert.equal(values.http_code, 200);
+  assert.equal(values.filename_effective, "/downloads/result.txt");
+  assert.equal(values.time_connect, null);
+  assert.equal(values.remote_ip, null);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/downloads/result.txt")), "hello\n");
+  assert.match(new TextDecoder().decode(await readFuseFile(fs, "/trace")), /<= Recv data, 6 bytes/);
+});
+
 test("curl rejects unavailable raw bytes without truncating an output file", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/response", new TextEncoder().encode("original"));

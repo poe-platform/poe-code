@@ -17,6 +17,9 @@ flowchart LR
 | Save response cookies      | `curl -c /cookies https://example.com/login` |
 | Reuse saved cookies        | `curl -b /cookies https://example.com/` |
 | Follow permitted redirects | `curl -L https://example.com/`            |
+| Inspect transfer metadata  | `curl -o /body -w '%{json}' https://example.com/` |
+| Read a response header     | `curl -w '%header{content-type}' https://example.com/` |
+| Use the response filename  | `curl -OJ https://example.com/download` |
 
 ## Use it in Safe Bash
 
@@ -60,6 +63,12 @@ Requests are denied by default. Supply `authorize`, which is checked at every re
 Without `--compressed`, curl requests `Accept-Encoding: identity`. `--compressed` advertises gzip and deflate. The explicit decoder supports those formats; Brotli and zstd require host decoding and are not advertised. If Fetch has already decoded a body, curl requires `--compressed` without `--raw`; otherwise it fails with status 61 before opening the output file. Use an encoded-body transport when original compressed bytes are needed.
 
 Fetch does not expose the negotiated HTTP version: included/dumped headers use a status line such as `HTTP 200 OK`, and `%{http_version}` is empty. `%{size_download}` reports encoded bytes when available, using Content-Length only after a decoded response completes; it is empty if that size is unknown. Download quotas still limit decoded bytes.
+
+`--write-out` supports status, transfer sizes and speeds, header counts and rendered header size, elapsed and redirect timing, effective URL and filename, `%{json}`, and `%{header_json}`. `%header{name}` reads a response header without case sensitivity. `%{stderr}` and `%{stdout}` switch the destination of subsequent write-out text; `%{onerror}` emits the remaining format only for failures. Unknown variables produce a warning after the request without changing its status. Socket addresses, ports, DNS/connect/TLS timings and other unavailable transport measurements are empty in text and `null` in JSON. Write-out expansion remains bounded by the host buffer limit.
+
+`--trace FILE` writes a hex trace and `--trace-ascii FILE` a text trace; `-` selects stdout and `%` stderr. `--trace-time` adds timestamps. Traces include response headers and body bytes; request header values and request paths remain redacted. Trace and verbosity options override one another in argument order and apply across `--next`. `--progress-meter` or `--progress-bar` (`-#`) enables progress; `--no-progress-meter` and `--silent` suppress it. Progress stays quiet by default.
+
+`--remote-header-name` (`-J`) with `--remote-name` (`-O`) uses the Content-Disposition filename, strips directory components, honors `--output-dir`, and refuses to overwrite an existing file. Without a usable filename it retains the URL filename.
 
 Cookies and output files use the virtual filesystem. Retries can repeat request side effects or output. `--insecure` requires a transport advertising that capability; unsupported TLS changes fail explicitly. Omitted quotas are unbounded; set download, upload, redirect, and other network limits for the intended workload.
 

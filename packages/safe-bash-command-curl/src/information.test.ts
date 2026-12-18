@@ -72,3 +72,11 @@ test("curl information requests retain whole-argument byte admission", async t =
   const result = await run(t, ["--help", "x".repeat(64)], { maxBufferBytes: 32 });
   assert.deepEqual(result, { exitCode: 2, stdout: "", stderr: "curl: (2) Arguments exceed host buffer limit\n" });
 });
+
+test("curl help describes output controls and version identifies Fetch", async t => {
+  const help = await run(t, ["--help"]);
+  for (const option of ["--write-out", "--remote-header-name", "--trace", "--progress-bar"]) assert.ok(help.stdout.includes(option), option);
+  const version = await run(t, ["--version"]);
+  assert.match(version.stdout, /Fetch/);
+  assert.ok(!version.stdout.includes("Node streaming"));
+});

@@ -10,10 +10,10 @@ export const values: Readonly<Record<string, string>> = {
 export const flags: Readonly<Record<string, string>> = {
   Z: "parallel", ":": "next", L: "location", I: "head", i: "include", f: "fail", s: "silent", S: "show-error",
   G: "get", O: "remote-name", v: "verbose", q: "disable", N: "no-buffer", g: "globoff",
-  k: "insecure", h: "help", V: "version",
+  k: "insecure", h: "help", V: "version", J: "remote-header-name", "#": "progress-bar",
 };
 export const longValues = new Set([...Object.values(values), "data-ascii", "data-raw", "data-binary", "data-urlencode", "url-query",
-  "json", "form-string", "url", "oauth2-bearer", "max-redirs", "max-filesize", "retry", "retry-delay", "retry-max-time", "connect-timeout", "output-dir", "cacert", "etag-save", "etag-compare", "parallel-max", "rate", "limit-rate", "speed-limit", "speed-time"]);
+  "json", "form-string", "url", "oauth2-bearer", "max-redirs", "max-filesize", "retry", "retry-delay", "retry-max-time", "connect-timeout", "output-dir", "cacert", "etag-save", "etag-compare", "parallel-max", "rate", "limit-rate", "speed-limit", "speed-time", "trace", "trace-ascii"]);
 
 const booleans: Readonly<Record<string, keyof CurlArguments>> = {
   parallel: "parallel", "fail-early": "failEarly", post301: "post301", post302: "post302", post303: "post303",
@@ -22,6 +22,7 @@ const booleans: Readonly<Record<string, keyof CurlArguments>> = {
   "remote-name": "remoteName", fail: "fail", "fail-with-body": "failWithBody", silent: "silent",
   "show-error": "showError", verbose: "verbose", globoff: "globoff", compressed: "compressed", raw: "raw",
   "ignore-content-length": "ignoreContentLength",
+  "remote-header-name": "remoteHeaderName", "trace-time": "traceTime", "progress-meter": "progressMeter", "progress-bar": "progressBar",
 };
 
 function number(value: string, integral = false): number {
@@ -100,7 +101,8 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
     const property = Object.hasOwn(booleans, positive) ? booleans[positive] : undefined;
     if (property) {
       Object.assign(result, { [property]: !option.startsWith("no-") });
-      if (["parallel", "failEarly", "silent", "showError", "verbose"].includes(property)) Object.assign(globals, { [property]: result[property] });
+      if (["parallel", "failEarly", "silent", "showError", "verbose", "traceTime", "progressMeter", "progressBar"].includes(property)) Object.assign(globals, { [property]: result[property] });
+      if (property === "verbose" && result.verbose) Object.assign(globals, { trace: undefined });
       if (property === "remoteName") {
         (result.outputs ??= []).push({ remoteName: result.remoteName });
         if (result.remoteName) delete result.output;
@@ -187,6 +189,7 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
       case "output-dir": result.outputDirectory = value!; break;
       case "dump-header": result.dumpHeader = value!; break;
       case "write-out": result.writeOut = value!; break;
+      case "trace": case "trace-ascii": Object.assign(globals, { trace: value!, traceAscii: option === "trace-ascii", verbose: false }); break;
       case "upload-file": result.upload = value!; break;
       case "url": result.urls.push(value!); break;
       case "max-time": {
@@ -215,7 +218,7 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
       case "retry-delay": result.retryDelayMs = Math.min(number(value!) * 1000, limits.maxTimeMs); break;
       case "help": result.help = true; break;
       case "version": result.version = true; break;
-      case "disable": case "no-buffer": case "no-progress-meter": case "basic": break;
+      case "disable": case "no-buffer": case "basic": break;
       default: throw new CurlError(2, "Unsupported curl option");
     }
   };

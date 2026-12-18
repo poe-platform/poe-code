@@ -38,6 +38,6 @@ Batched commands are attempted once, including when a command throws after side 
 
 `-quit` immediately stops expression evaluation and traversal. Actions after it do not run; queued `-exec … +` and `-execdir … +` batches still finish before exit.
 
-The explicit regex type is `posix-extended`; unsupported names fail. `limits.maxDirectoryEntries` bounds directory admission and is unbounded when omitted.
+The regex predicates match the whole displayed path using POSIX extended syntax, including character classes and alternation. The explicit regex type is `posix-extended`; unsupported names fail. Compilation and matching check the caller’s work, memory, and cancellation budgets; a budget failure stops traversal and pending actions. `limits.maxDirectoryEntries` bounds directory admission and is unbounded when omitted.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

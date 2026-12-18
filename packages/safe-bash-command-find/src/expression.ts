@@ -14,6 +14,7 @@ import { compilePattern } from "safe-bash-io-engine/shell/pattern";
 import { compileFindFormat, FindFormatBudget, type FindFormatEntry } from "./find-format.js";
 import type { FuseStat } from "safe-bash-contracts";
 import { createFindInvocation } from "./invocation.js";
+import { FindRegexBudget } from "./regex.js";
 export interface Entry extends FindFormatEntry { path: FusePath; name: string | Uint8Array; type: FuseStat["type"]; symlink: boolean; prune: boolean }
 type Expression = (entry: Entry) => boolean | Promise<boolean>;
 type Operator = "NOT" | "AND" | "OR" | "LIST";
@@ -50,8 +51,9 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     }
     if (!Number.isSafeInteger(bytes)) throw new RangeError("find expression allocation is too large");
     let formatBudget: FindFormatBudget | undefined;
+    let regexBudget: FindRegexBudget | undefined;
     let release = context.memoryBudget?.reserve(bytes);
-    const dispose = () => { formatBudget?.[Symbol.dispose](); const owned = release; release = undefined; owned?.(); };
+    const dispose = () => { regexBudget?.[Symbol.dispose](); formatBudget?.[Symbol.dispose](); const owned = release; release = undefined; owned?.(); };
     try {
     { const pending = step(); if (pending) await pending; }
     let offset = 0;
@@ -130,17 +132,9 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         const operand = args[offset++];
         if (operand === undefined) throw new UsageError(`${token} requires an argument`);
         if (token === "-regex" || token === "-iregex") {
-          let regex: RegExp;
-          try { regex = new RegExp(`^(?:${operand})$`, token === "-iregex" ? "iu" : "u"); }
-          catch { throw new UsageError(`invalid regular expression '${operand}'`); }
-          const bytePattern = decodeBytes(shellValueBytes(values[offset - 1]!), "latin1");
-          let byteRegex: RegExp | undefined;
-          return entry => {
-            if (typeof entry.display === "string") return regex.test(entry.display);
-            try { byteRegex ??= new RegExp(`^(?:${bytePattern})$`, token === "-iregex" ? "iu" : "u"); }
-            catch { throw new UsageError(`invalid byte regular expression '${operand}'`); }
-            return byteRegex.test(decodeBytes(entry.display, "latin1"));
-          };
+          regexBudget ??= new FindRegexBudget(context);
+          const matches = await regexBudget.compile(operand, values[offset - 1]!, token === "-iregex");
+          return entry => matches(entry.display);
         }
         if (["-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {
           needsStat = true;

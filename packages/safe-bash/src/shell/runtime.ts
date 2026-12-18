@@ -167,6 +167,7 @@ export const shellBuiltinNames = new Set([
   ":", "true", "false", "pwd", "cd", "set", "shift", "export", "local", "unset", "read", "declare", "typeset", "mapfile", "readarray", "umask", "exit", "return", "break", "continue", "command", "builtin", "type", "readonly", "echo", "printf", "test", "[", ".", "source", "eval", "exec", "getopts", "let", "pushd", "dirs", "popd", "shopt", "hash", "enable", "alias", "unalias", "caller", "print", "functions", "setopt", "unsetopt", ]);
 export const implementedBuiltins = new Set([...shellBuiltinNames].filter(name => !["echo", "printf", "test", "["].includes(name)));
 const extensionExitFailures = new WeakMap<ShellExtensionState, { reason: unknown }>();
+const localRestorations = new WeakMap<Map<string, SavedVariable>, () => Promise<void>>();
 export const specialBuiltinNames = new Set([":", ".", "break", "continue", "eval", "exec", "exit", "export", "readonly", "return", "set", "shift", "source", "unset"]);
 export const defaultCommandPath = "/bin:/usr/bin";
 const zeroPositionKey = "-1";
@@ -7147,6 +7148,8 @@ export class Runtime {
               const typed = typedSavedVariables.has(previous);
               await restoreVariable(state, name, previous);
               if (!typed && !previous.readOnly) state.readonlyVariables?.delete(name);});};
+          const localFrame = state.locals.at(-1)!;
+          localRestorations.set(localFrame, restoreLocals);
           let primaryFailure = false;
           const activeExt = hasActiveExtensions(state);
           let outcome: CapturedCancellationOutcome<CommandResult>;
@@ -7167,8 +7170,14 @@ export class Runtime {
               if (error instanceof Flow && error.kind === "return") {
                 outcome = { kind: "return", value: { exitCode: hasActiveExtensions(state) ? await this.finishReturn("function-return", state, { ...io, ...context }, error.status, error.previousStatus) : error.status } };
               } else {
-                if (error instanceof Flow && error.kind === "exit" && state.extensions) {
-                  if (error.previousStatus === undefined) await restoreLocals();
+                // Fatal expansions unwind every function frame before EXIT sees the caller arguments.
+                if (error instanceof Flow && error.kind === "exit" && !error.expansionFailure && state.extensions) {
+                  if (error.previousStatus === undefined) {
+                    // Errexit unwinds active locals before EXIT, but keeps the failing function's arguments.
+                    for (let index = state.locals.length - 1; index >= 0; index--) {
+                      await localRestorations.get(state.locals[index]!)?.();
+                    }
+                  }
                   throw new Flow("exit", await this.beginShellExit(state, { ...io, ...context }, error.status));
                 }
                 throw error;
@@ -7202,6 +7211,7 @@ export class Runtime {
                 }
               }
               state.localSetOptions = callerSetOptions;
+              localRestorations.delete(localFrame);
               state.locals.pop();
               if (hasAssignments) state.locals.pop();
               const rawState = stateMonitor(state)?.raw ?? state;

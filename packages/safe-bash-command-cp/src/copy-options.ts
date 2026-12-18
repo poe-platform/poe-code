@@ -71,7 +71,7 @@ export function copyOptions(context: CommandContext) {
     parsed.flags.add("p");
   }
   for (const flag of ["H", "L", "P"]) parsed.flags.delete(flag);
-  parsed.flags.add(dereference ?? (parsed.flags.has("R") || parsed.flags.has("r") ? "P" : "H"));
+  parsed.flags.add(dereference ?? (parsed.flags.has("l") ? "L" : parsed.flags.has("R") || parsed.flags.has("r") ? "P" : "H"));
   let backup: CopyBackup | undefined;
   if (parsed.flags.has("b") || parsed.flags.has("backup") || parsed.flags.has("S")) {
     const control = value(parsed, "backup") ?? context.env.VERSION_CONTROL ?? "existing";

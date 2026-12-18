@@ -838,7 +838,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
       if (["caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr"].includes(name) &&
         find("table") < 0 && find("template") < 0) continue;
       if (name === "form" && form && find("template") < 0) continue;
-      if (blocks.has(name) || name === "table" || name === "hr") {
+      if (blocks.has(name) || name === "table" || name === "hr" || name === "xmp") {
         const index = inScope(["p"], ["button"]);
         if (index > 0) stack.length = index;
       }
@@ -908,7 +908,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
         active.slice(active.lastIndexOf(null) + 1).some((node) => node?.name === "a")
       )
         adopt("a");
-      if (formatting.has(name) || ["object", "applet", "marquee"].includes(name)) reconstruct();
+      if (formatting.has(name) || ["object", "applet", "marquee", "xmp"].includes(name)) reconstruct();
       if (name === "nobr" && inScope(["nobr"]) > 0) {
         adopt("nobr");
         reconstruct();

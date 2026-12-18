@@ -591,7 +591,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
                 continue;
             if (name === "form" && form && await find("template") < 0)
                 continue;
-            if (blocks.has(name) || name === "table" || name === "hr") {
+            if (blocks.has(name) || name === "table" || name === "hr" || name === "xmp") {
                 const index = await inScope(["p"], ["button"]);
                 if (index > 0)
                     await stack.truncate(index);
@@ -666,7 +666,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             }
             if (name === "a" && await activeAnchor())
                 await adopt("a");
-            if (formatting.has(name) || ["object", "applet", "marquee"].includes(name))
+            if (formatting.has(name) || ["object", "applet", "marquee", "xmp"].includes(name))
                 await reconstruct();
             if (name === "nobr" && await inScope(["nobr"]) > 0) {
                 await adopt("nobr");

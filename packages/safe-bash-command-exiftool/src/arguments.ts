@@ -5,7 +5,7 @@ export interface Invocation {
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
   numeric: boolean; readonly valueConvTags: string[]; readonly excludedTags: Set<string>;
   json: boolean; csv: boolean; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
-  style: "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
+  style: "description" | "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
   destination: string | undefined;
   tagsFromFile: string | undefined;
   groupFamily: 1 | 4 | undefined;
@@ -16,7 +16,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
   const result: Invocation = { files: [], tags: [], assignments: [], numeric: false, valueConvTags: [], excludedTags: new Set(), json: false, csv: false, quoteScalars: false, duplicates: false,
-    binary: false, missing: false, style: "short", overwrite: "backup", destination: undefined, tagsFromFile: undefined, groupFamily: undefined, xml: false, tabular: false, template: undefined };
+    binary: false, missing: false, style: "description", overwrite: "backup", destination: undefined, tagsFromFile: undefined, groupFamily: undefined, xml: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
   let valueConvSelector = false;

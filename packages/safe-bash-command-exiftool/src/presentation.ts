@@ -52,3 +52,26 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
   resources.admit("work", names.length * tags.length * 32);
   return names.map(name => text(tags.find(tag => tag.name === name)?.value ?? "-")).join("\t") + "\n";
 }
+
+/** ExifTool 13.59 MakeDescription, plus explicit descriptions in admitted tables. */
+export function tagDescription(name: string, resources: Resources, group?: string): string {
+  resources.admit("work", name.length * 8 + 64);
+  resources.admit("retained", name.length * 8 + 128);
+  const descriptions: Readonly<Record<string, string>> = {
+    Model: "Camera Model Name", DateTimeOriginal: "Date/Time Original",
+    InteropIndex: "Interoperability Index", InteropVersion: "Interoperability Version",
+    ISOSpeedLatitudeyyy: "ISO Speed Latitude yyy", ISOSpeedLatitudezzz: "ISO Speed Latitude zzz",
+  };
+  if (group !== undefined && Object.hasOwn(descriptions, name)) return descriptions[name]!;
+  if (name === "FlashExposureComp" && group === "Nikon") return "Flash Exposure Compensation";
+  let result = "";
+  for (let index = 0; index < name.length; index++) {
+    const current = name[index]!, previous = name[index - 1] ?? "", next = name[index + 1] ?? "";
+    const upper = current >= "A" && current <= "Z";
+    if ((previous >= "a" && previous <= "z" && (upper || current >= "0" && current <= "9")) ||
+        (previous >= "A" && previous <= "Z" && upper && next >= "a" && next <= "z") ||
+        (previous >= "0" && previous <= "9" && upper && next !== "" && next !== "_")) result += " ";
+    result += current === "_" ? " " : index === 0 ? current.toUpperCase() : current;
+  }
+  return result;
+}

@@ -22,7 +22,7 @@ import { isNumericShift } from "./shifts.js";
 import { CsvTable } from "./csv.js";
 import { expandArgfiles } from "./argfiles.js";
 import { virtualPath } from "./paths.js";
-import { renderPresentation, xmlHeader } from "./presentation.js";
+import { renderPresentation, tagDescription, xmlHeader } from "./presentation.js";
 
 export interface ExiftoolCommandOptions { readonly replace?: boolean; readonly limits?: Partial<ResourceLimits> }
 function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources): MetadataTag[] {
@@ -412,11 +412,11 @@ Limits:
                 resources.admit("work", (tag.name.length + tag.value.length) * 4);
                 const value = printable(tag.value, scalarOptions);
                 const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(16) : "";
-                await output(group + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : tag.name.padEnd(32) + ": ") + value + "\n"));
+                await output(group + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group) : tag.name).padEnd(32) + ": ") + value + "\n"));
               }
             }
             if (invocation.missing && !invocation.binary) for (const name of invocation.tags) {
-              if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) await output(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : name.padEnd(32) + ": ") + "-\n");
+              if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) await output(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : (invocation.style === "description" ? tagDescription(name, resources) : name).padEnd(32) + ": ") + "-\n");
             }
           }
         }
@@ -604,11 +604,11 @@ export function evalSyncExiftool(
         for (const tag of chosen) {
           const value = printable(tag.value, scalarOptions);
           const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(16) : "";
-          emit(group + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : tag.name.padEnd(32) + ": ") + value + "\n"));
+          emit(group + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group) : tag.name).padEnd(32) + ": ") + value + "\n"));
         }
         if (invocation.missing) {
           for (const name of invocation.tags) {
-            if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) emit(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : name.padEnd(32) + ": ") + "-\n");
+            if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) emit(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : (invocation.style === "description" ? tagDescription(name, resources) : name).padEnd(32) + ": ") + "-\n");
           }
         }
       }

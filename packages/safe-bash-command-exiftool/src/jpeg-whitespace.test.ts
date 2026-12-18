@@ -22,13 +22,14 @@ for (const fixture of [...cases, ...softwareCases]) {
     const input = new Uint8Array(Buffer.from(fixture.jpeg, "base64"));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/a.jpg", input);
+    const label = fixture.tag === "Model" ? "Camera Model Name" : fixture.tag === "ImageDescription" ? "Image Description" : fixture.tag;
     const formats = [
       { args: ["-b"], expected: fixture.binary },
       { args: ["-j"], expected: fixture.json },
       { args: ["-s3"], expected: fixture.text },
       { args: ["-n", "-s3"], expected: fixture.text },
-      { args: [], expected: fixture.tag.padEnd(32) + ": " + fixture.text },
-      { args: ["-n"], expected: fixture.tag.padEnd(32) + ": " + fixture.text },
+      { args: [], expected: label.padEnd(32) + ": " + fixture.text },
+      { args: ["-n"], expected: label.padEnd(32) + ": " + fixture.text },
     ];
     for (const format of formats) {
       const args = [...format.args, "-" + fixture.tag, "a.jpg"];

@@ -6159,12 +6159,13 @@ export class Runtime {
           const sourceDescriptor = Number(move ? target.slice(0, -1) : target);
           const descriptor = descriptors.get(sourceDescriptor);
           if (!descriptor || descriptor.closed || (!move && (redirect.operator === "<&" ? !descriptor.input : !descriptor.output))) throw new PublicDiagnostic(`${move ? sourceDescriptor : target}: Bad file descriptor`);
+          const destination = descriptors.get(number);
           const pipe = descriptor.pipe && references.acquire(descriptor.pipe);
           await replaceDescriptor(number, { ...descriptor, coprocess: false, ...(pipe ? { pipe } : {}) });
           if (move && sourceDescriptor !== number) {
             descriptors.delete(sourceDescriptor);
-            // Temporary named moves restore their source after the command.
-            const persistSourceClose = persistMoves && (!variable || persistNamed) && !replaced.has(sourceDescriptor);
+            // Temporary moves restore the source when named or replacing an open destination.
+            const persistSourceClose = persistMoves && (persistNamed || !variable && (!destination || destination.closed)) && !replaced.has(sourceDescriptor);
             if (descriptor.pipe && (references.references.has(descriptor.pipe) || persistSourceClose)) await descriptor.pipe.close();
             if (persistSourceClose) descriptor.closed = true;
           }

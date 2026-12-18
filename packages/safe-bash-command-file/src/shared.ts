@@ -103,7 +103,7 @@ export class SharedBudget {
     this.inputBytes += size;
   }
 
-  async escapeName(value: string, metadata = false, render = true): Promise<string> {
+  async escapeName(value: string, metadata = false, render = true, raw = false): Promise<string> {
     this.checkTime();
     if (metadata) this.check(value.length, this.remainingInputBytes, "input");
     if (render) this.check(value.length, this.limits.maxOutputBytes - this.outputBytes, "output");
@@ -122,7 +122,7 @@ export class SharedBudget {
         this.inputBytes += size;
       }
       if (render) {
-        const piece = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(character)
+        const piece = !raw && /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(character)
           ? Array.from(utf8Encoder.encode(character), byte => `\\${byte.toString(8).padStart(3, "0")}`).join("") : character;
         outputBytes += utf8ByteLength(piece);
         this.check(outputBytes, this.limits.maxOutputBytes - this.outputBytes, "output");

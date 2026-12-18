@@ -1,16 +1,24 @@
 import { statFusePath, resolveFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { utf8ByteLength } from "safe-bash-byte-engine";
 import { FsError, readBytes, type ByteSource, type CommandContext, type CommandDefinition, type FuseStat, type FuseFileHandle, type VirtualShellPlugin } from "safe-bash-contracts";
-import { pathOf, registerDefaultExecutor } from "safe-bash-io-engine/internal";
-import { classify, type Classification } from "./classify.js";
+import { pathOf } from "safe-bash-contracts/path";
+import { registerDefaultExecutor } from "safe-bash-contracts/command";
+import { classify, type Classification, type ClassificationOptions } from "./classify.js";
 import { filenameWidth, limitMessage, FileFailure, FileLimitError, settings, SharedBudget, type FileCommandsOptions } from "./shared.js";
 
 export type { FileCommandsOptions, FileLimits } from "./shared.js";
 
 const profile = "virtual-bash-file-v1";
-const help = "Usage: file [-bihLns0] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default unless POSIXLY_CORRECT is set.\nOptions: --brief, --mime, --dereference, --no-dereference, --no-buffer, --special-files, --separator, --print0, --files-from, --help, --version\nNo decompression, external magic database, or complete format validation.\n";
+const help = "Usage: file [-bEihkLNnprs0] [-e TEST] [-P NAME=VALUE] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default unless POSIXLY_CORRECT is set.\nOptions: --brief, --mime, --dereference, --no-dereference, --no-buffer, --special-files, --separator, --print0, --files-from, --error, --keep-going, --exclude, --exclude-quiet, --no-pad, --raw, --preserve-date, --parameter, --help, -v/--version\nNo decompression, external magic database, or complete format validation.\n";
 
-interface Arguments {
+interface Arguments extends ClassificationOptions {
+  keepGoing: boolean;
+  error: boolean;
+  noPad: boolean;
+  raw: boolean;
+  preserveDate: boolean;
+  exclude: Set<string>;
+  parameters: NonNullable<ClassificationOptions["parameters"]>;
   brief: boolean;
   follow: boolean;
   specialFiles: boolean;
@@ -26,7 +34,7 @@ interface Arguments {
 
 async function parse(context: CommandContext, budget: SharedBudget, process: (names: string[], format: Arguments) => Promise<void>): Promise<Arguments> {
   const args = context.args;
-  const result: Arguments = { brief: false, follow: context.env.POSIXLY_CORRECT !== undefined, specialFiles: false, mimeType: false, mimeEncoding: false, separator: ":", print0: 0, noBuffer: false, names: [], stdinUsed: false };
+  const result: Arguments = { keepGoing: false, error: false, noPad: false, raw: false, preserveDate: false, exclude: new Set(), parameters: {}, brief: false, follow: context.env.POSIXLY_CORRECT !== undefined, specialFiles: false, mimeType: false, mimeEncoding: false, separator: ":", print0: 0, noBuffer: false, names: [], stdinUsed: false };
   let argumentBytes = 0;
   budget.check(args.length, budget.limits.maxArgumentBytes, "argument");
   for (const argument of args) {
@@ -47,13 +55,25 @@ async function parse(context: CommandContext, budget: SharedBudget, process: (na
     const flags = long ? [equals < 0 ? argument : argument.slice(0, equals)] : Array.from(argument.slice(1), flag => `-${flag}`);
     for (let position = 0; position < flags.length; position++) {
       const flag = flags[position]!;
-      if (flag === "-F" || flag === "--separator" || flag === "-f" || flag === "--files-from") {
+      if (flag === "-F" || flag === "--separator" || flag === "-f" || flag === "--files-from" || flag === "-e" || flag === "--exclude" || flag === "--exclude-quiet" || flag === "-P" || flag === "--parameter") {
         const attached = long ? (equals < 0 ? undefined : argument.slice(equals + 1))
           : (position + 1 < flags.length ? argument.slice(position + 2) : undefined);
         const value = attached ?? args[++index];
         if (value === undefined) throw new FileFailure(`option '${flag}' requires an argument`);
         if (flag === "-F" || flag === "--separator") result.separator = value;
-        else {
+        else if (flag === "-e" || flag === "--exclude" || flag === "--exclude-quiet") {
+          if (["apptype", "ascii", "cdf", "compress", "csv", "elf", "encoding", "soft", "tar", "json", "simh", "text", "tokens"].includes(value)) result.exclude.add(value);
+          else if (flag !== "--exclude-quiet") throw new FileFailure(`unknown test '${await budget.escapeName(value)}'`);
+        } else if (flag === "-P" || flag === "--parameter") {
+          const equals = value.indexOf("=");
+          const name = value.slice(0, equals);
+          const digits = value.slice(equals + 1);
+          if (equals < 1 || !["bytes", "encoding", "regex", "elf_notes", "elf_phnum", "elf_shnum", "elf_shsize", "indir", "name"].includes(name)
+            || !digits.length || ![...digits].every(character => character >= "0" && character <= "9") || !Number.isSafeInteger(Number(digits))) {
+            throw new FileFailure(`invalid parameter '${await budget.escapeName(value)}'`);
+          }
+          Object.assign(result.parameters, { [name]: Number(digits) });
+        } else {
           hasList = true;
           if (value !== "-" || !result.stdinUsed) {
             if (value === "-") result.stdinUsed = true;
@@ -80,7 +100,12 @@ async function parse(context: CommandContext, budget: SharedBudget, process: (na
         case "-0": case "--print0": result.print0 = Math.min(2, result.print0 + 1); break;
         case "-n": case "--no-buffer": result.noBuffer = true; break;
         case "--help": result.action = "help"; return result;
-        case "--version": result.action = "version"; return result;
+        case "-E": case "--error": result.error = true; break;
+        case "-k": case "--keep-going": result.keepGoing = true; break;
+        case "-N": case "--no-pad": result.noPad = true; break;
+        case "-r": case "--raw": result.raw = true; break;
+        case "-p": case "--preserve-date": result.preserveDate = true; break;
+        case "-v": case "--version": result.action = "version"; return result;
         default: throw new FileFailure(`unsupported option '${await budget.escapeName(flag)}'`);
       }
     }
@@ -91,7 +116,7 @@ async function parse(context: CommandContext, budget: SharedBudget, process: (na
 }
 
 async function* fileBytes(context: CommandContext, name: string, budget: SharedBudget, controller: AbortController,
-  maximum: number, limit: "argument" | "sniff"): AsyncGenerator<Uint8Array> {
+  maximum: number, limit: "argument" | "sniff", preserveDate = false): AsyncGenerator<Uint8Array> {
   const signal = AbortSignal.any([budget.signal, controller.signal]);
   const fs = context.fs;
   const path = pathOf(context, name);
@@ -108,6 +133,11 @@ async function* fileBytes(context: CommandContext, name: string, budget: SharedB
     }
     signal.throwIfAborted();
     handle ??= await fs.open(file.ino, { access: "read", ...(file.attr.type === "character" ? { special: "character" } : {}), signal });
+    if (preserveDate) {
+      if (!fs.setIoFlags) throw new FsError("ENOTSUP", { path, message: "preserving access time requires noatime support" });
+      await fs.setIoFlags(file.ino, handle, new Set(["noatime"]), { signal });
+      signal.throwIfAborted();
+    }
     for (let offset = 0; limit === "argument" || offset < maximum;) {
       signal.throwIfAborted();
       const remaining = Math.min(budget.remainingInputBytes, maximum - offset);
@@ -166,7 +196,9 @@ async function readNames(context: CommandContext, name: string, budget: SharedBu
   return size;
 }
 
-async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSignal, controller?: AbortController): Promise<{ bytes: Uint8Array; complete: boolean }> {
+async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSignal, format: Arguments, controller?: AbortController): Promise<{ bytes: Uint8Array; complete: boolean }> {
+  const maximum = Math.min(budget.limits.maxSniffBytes, format.parameters.bytes ?? Infinity);
+  if (maximum === 0) return { bytes: new Uint8Array(), complete: true };
   const chunks: Uint8Array[] = [];
   // Fixed binary images and PDF are conclusive within 33 bytes. Reuse the classifier, but
   // never treat partial text, ZIP/Office or DOS/PE results as definitive.
@@ -178,8 +210,8 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
     for await (const chunk of readBytes(source, signal)) {
       await budget.step();
       budget.input(chunk.length);
-      const retained = chunk.subarray(0, budget.limits.maxSniffBytes - size);
-      if (size < signature.length) {
+      const retained = chunk.subarray(0, maximum - size);
+      if (!format.keepGoing && !format.exclude.has("soft") && size < signature.length) {
         const part = retained.subarray(0, signature.length - size);
         await budget.step(part.length);
         signature.set(part, size);
@@ -194,7 +226,7 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
         chunks.push(new Uint8Array(retained));
         size += retained.length;
       }
-      if (conclusive || size === budget.limits.maxSniffBytes) {
+      if (conclusive || size === maximum) {
         complete = false;
         controller?.abort(new FsError("EPIPE", { message: "file prefix inspection ended" }));
         break;
@@ -212,12 +244,13 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
   return { bytes, complete };
 }
 
-async function inspect(context: CommandContext, name: string, follow: boolean, specialFiles: boolean, describe: boolean, budget: SharedBudget, stdinUsed: boolean): Promise<Classification | string> {
+async function inspect(context: CommandContext, name: string, format: Arguments, budget: SharedBudget, stdinUsed: boolean): Promise<Classification | string> {
+  const describe = !format.mimeType && !format.mimeEncoding;
   if (name === "-") {
-    if (stdinUsed) return classify(new Uint8Array(), true);
-    const sample = await prefix(context.stdin, budget, budget.signal);
+    if (stdinUsed) return classify(new Uint8Array(), true, format);
+    const sample = await prefix(context.stdin, budget, budget.signal, format);
     await budget.step(sample.bytes.length);
-    const result = classify(sample.bytes, sample.complete);
+    const result = classify(sample.bytes, sample.complete, format);
     budget.checkTime();
     return result;
   }
@@ -227,18 +260,18 @@ async function inspect(context: CommandContext, name: string, follow: boolean, s
   try {
     if (!name || name.includes("\0")) throw new FsError(name ? "EINVAL" : "ENOENT", { path: name });
     path = pathOf(context, name);
-    stat = await budget.host(() => statFusePath(fs, path, { signal: budget.signal, followFinal: follow }));
+    stat = await budget.host(() => statFusePath(fs, path, { signal: budget.signal, followFinal: format.follow }));
   } catch (error) {
     budget.signal.throwIfAborted();
     if (!(error instanceof FsError) || (error.code !== "ENOENT" && error.code !== "EACCES")) throw error;
-    return `cannot open \`${await budget.escapeName(name)}' (${error.code === "EACCES" ? "Permission denied" : "No such file or directory"})`;
+    return `${format.error ? "ERROR: cannot stat" : "cannot open"} \`${await budget.escapeName(name, false, true, format.raw)}' (${error.code === "EACCES" ? "Permission denied" : "No such file or directory"})`;
   }
   if (stat.type === "directory") return { description: "directory", mime: "inode/directory", encoding: "binary" };
-  if (stat.type === "character" && !specialFiles) return { description: "character special", mime: "inode/chardevice", encoding: "binary" };
+  if (stat.type === "character" && !format.specialFiles) return { description: "character special", mime: "inode/chardevice", encoding: "binary" };
   if (stat.type === "symlink") {
-    if (follow) throw new FsError("ENOTSUP", { path, message: "followed stat returned a symbolic link" });
+    if (format.follow) throw new FsError("ENOTSUP", { path, message: "followed stat returned a symbolic link" });
     const target = await budget.host(() => readlinkFusePath(fs, path, { signal: budget.signal }));
-    const rendered = target === undefined ? undefined : await budget.escapeName(target, true, describe);
+    const rendered = target === undefined ? undefined : await budget.escapeName(target, true, describe, format.raw);
     return { description: rendered === undefined || !describe ? "symbolic link" : `symbolic link to ${rendered}`, mime: "inode/symlink", encoding: "binary" };
   }
   if (stat.type !== "file" && stat.type !== "character") throw new FsError("ENOTSUP", { path, message: "unsupported filesystem entry type" });
@@ -246,14 +279,15 @@ async function inspect(context: CommandContext, name: string, follow: boolean, s
   const inputBytes = budget.inputBytes;
   const controller = new AbortController();
   try {
-    sample = await prefix(fileBytes(context, name, budget, controller, budget.limits.maxSniffBytes, "sniff"), budget, budget.signal, controller);
+    sample = await prefix(fileBytes(context, name, budget, controller, Math.min(budget.limits.maxSniffBytes, format.parameters.bytes ?? Infinity), "sniff", format.preserveDate), budget, budget.signal, format, controller);
   } catch (error) {
     budget.signal.throwIfAborted();
     if (stat.type !== "file" || !(error instanceof FsError) || error.code !== "EACCES" || budget.inputBytes !== inputBytes || controller.signal.aborted) throw error;
+    if (format.error) return "ERROR: cannot read (Permission denied)";
     return `${(stat.mode ?? 0) & 0o222 ? "writable, " : ""}${(stat.mode ?? 0) & 0o111 ? "executable, " : ""}regular file, no read permission`;
   } finally { controller.abort(new FsError("EPIPE", { message: "file prefix inspection ended" })); }
   await budget.step(sample.bytes.length);
-  const result = classify(sample.bytes, sample.complete);
+  const result = classify(sample.bytes, sample.complete, format);
   budget.checkTime();
   return result;
 }
@@ -272,14 +306,14 @@ export function createFileCommand(options: FileCommandsOptions = {}): CommandDef
         for (const entry of entries) {
           await budget.step();
           if (format.brief || !entry.name) continue;
-          entry.label = await budget.escapeName(entry.name);
+          entry.label = await budget.escapeName(entry.name, false, true, format.raw);
           entry.width = filenameWidth(entry.label);
           groupWidth = Math.max(groupWidth, entry.width);
         }
         for (const { name, label: escaped, width } of entries) {
           await budget.step();
           let detected: Classification | string;
-          try { detected = await inspect(context, name, format.follow, format.specialFiles, !format.mimeType && !format.mimeEncoding, budget, format.stdinUsed); }
+          try { detected = await inspect(context, name, format, budget, format.stdinUsed); }
           catch (error) {
             budget.signal.throwIfAborted();
             if (!(error instanceof FsError)) throw error;
@@ -291,9 +325,11 @@ export function createFileCommand(options: FileCommandsOptions = {}): CommandDef
             writing = false;
             continue;
           } finally { if (name === "-") format.stdinUsed = true; }
-          const content = typeof detected === "string" ? detected : format.mimeType && format.mimeEncoding ? `${detected.mime}; charset=${detected.encoding}`
+          if (format.error && typeof detected === "string") failed = true;
+          let content = typeof detected === "string" ? detected : format.mimeType && format.mimeEncoding ? `${detected.mime}; charset=${detected.encoding}`
             : format.mimeType ? detected.mime : format.mimeEncoding ? detected.encoding : detected.description;
-          const label = format.brief || !name ? "" : `${name === "-" ? "/dev/stdin" : escaped}${format.print0 ? "\0" : ""}${format.print0 >= 2 ? "" : `${format.separator}${" ".repeat(groupWidth - width + 1)}`}`;
+          if (!format.raw) content = content.replaceAll("\n", "\\012");
+          const label = format.brief || !name ? "" : `${name === "-" ? "/dev/stdin" : escaped}${format.print0 ? "\0" : ""}${format.print0 >= 2 ? "" : `${format.separator}${" ".repeat((format.noPad ? 0 : groupWidth - width) + 1)}`}`;
           writing = true;
           await budget.output(context.stdout, `${label}${content}${format.print0 >= 2 ? "\0" : "\n"}`);
           writing = false;

@@ -1,1 +1,1 @@
-export { binary, classify, type Classification } from "safe-bash-mime-engine/classify";
+export { binary, classify, type Classification, type ClassificationOptions } from "safe-bash-mime-engine/classify";

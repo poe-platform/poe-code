@@ -293,6 +293,7 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
         }
         if (character === "." && part.value[offset + 1] === "." && part.value[offset + 2] !== "}") frames.at(-1)!.sequence = true;
         if (character !== "{" && character !== "}" && character !== ",") continue;
+        if (frames.length === 1 && character !== "{") continue;
         if (start < offset) {
           admit((offset - start) * 2);
           append(textNode(part.value.slice(start, offset)));
@@ -348,6 +349,15 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
         materialized.reserveBytes(64);
         const parts: WordPart[] = [];
         const generatedSyntax = new WeakSet<WordPart>();
+        let textFragments: string[] | undefined;
+        let textLength = 0;
+        const flushText = (): void => {
+          if (!textFragments) return;
+          materialized.reserveBytes(textLength * 2);
+          parts[parts.length - 1] = { kind: "text", value: textFragments.join(""), quoted: false };
+          textFragments = undefined;
+          textLength = 0;
+        };
         const pending = [{ node: root, rank }];
         while (pending.length) {
           await checkpoint();
@@ -383,11 +393,20 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
             }
             const previous = parts.at(-1);
             if (part.kind === "text" && !part.quoted && !part.byteValue && !generatedSyntax.has(part) && previous?.kind === "text" && !previous.quoted && !previous.byteValue && !generatedSyntax.has(previous)) {
-              materialized.reserveBytes((previous.value.length + part.value.length) * 2);
-              parts[parts.length - 1] = { kind: "text", value: previous.value + part.value, quoted: false };
-            } else parts.push(part);
+              // Keep fragment references as scratch, then reserve the joined
+              // string once instead of retaining every intermediate prefix.
+              if (!textFragments) {
+                materialized.reserveBytes(32);
+                textFragments = [previous.value];
+                textLength = previous.value.length;
+              }
+              materialized.reserveBytes(32);
+              textFragments.push(part.value);
+              textLength += part.value.length;
+            } else { flushText(); parts.push(part); }
           }
         }
+        flushText();
         for (let index = 0; index < parts.length; index++) {
           await checkpoint();
           const part = parts[index]!;

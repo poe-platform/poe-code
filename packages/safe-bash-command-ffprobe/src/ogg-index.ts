@@ -1,3 +1,4 @@
+import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { scanOggPages, type AudioProbeSource } from "@poe-code/audio-ast";
 import { IntegerTable, PagedStorage, type PagedStorageContext } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -36,18 +37,21 @@ export class OggIndex {
     if (this.closed) throw new Error("Ogg index is closed");
   }
 
-  async scan(): Promise<void> {
+  async scan(budget: MediaBudgetTracker): Promise<void> {
     this.check();
     if (this.started) throw new Error("Ogg index already scanned");
     this.started = true;
     let active = 0, seen = 0, group = 0;
     for await (const page of scanOggPages(this.source, { signal: this.context.signal, checkpoint: async () => { this.check(); await yieldTurn(this.context.signal); this.check(); } })) {
       const key = BigInt(page.serial), existing = await this.serials.get(key);
+      if (existing === undefined) {
+        budget.checkStreams(seen + 1);
+        if (!(page.flags & 2) || page.sequence !== 0) throw new Error("Missing Ogg beginning-of-stream");
+      }
       const position = existing === undefined ? this.storage.allocate(128) : Number(existing);
       const bytes = existing === undefined ? new Uint8Array(128) : await this.storage.read(position, 128);
       const row = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
       if (existing === undefined) {
-        if (!(page.flags & 2) || page.sequence !== 0) throw new Error("Missing Ogg beginning-of-stream");
         row.setUint32(8, 0xffffffff, true);
         row.setUint32(96, page.serial, true);
         await this.serials.set(key, BigInt(position));

@@ -18,6 +18,7 @@ for(let i=1;i<=600;i++)page(1,[1],i,0,6);
 let runtime: Miniflare;
 beforeAll(async()=>{
   const bundle=await build({plugins: [smallProbeStorage], stdin:{resolveDir:process.cwd(),contents:`
+    export { MediaBudgetTracker } from '@poe-code/mp4-ast';
     export { OggIndex } from './packages/safe-bash-command-ffprobe/src/ogg-index.js';
     export {createMemoryFuseFileSystem, mkdirFusePath} from '@poe-code/safe-fs/core';
     export { createR2PagedFixture } from './scripts/pandoc-r2-storage.fixture.mjs';
@@ -42,7 +43,7 @@ beforeAll(async()=>{
       }});
       const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const bytes=Reflect.construct(target,args);largestAllocation=Math.max(largestAllocation,bytes.length);if(bytes.length>65536)throw new Error('Unbounded allocation');return bytes;}});
       const index=new api.OggIndex(source,{fs,cwd:'/',env:{TMPDIR:'/spill'},signal:controller.signal});
-      try{await index.scan();scanned=true;for await(const stream of index.streams()){streams++;for(const packet of [stream.head,stream.comments])if(packet)for(let at=0;at<packet.size;){const bytes=await packet.read(at,16384);if(!bytes.length||!bytes.every(byte=>byte===23))throw new Error('Bad packet replay');at+=bytes.length;total+=bytes.length;}if(mode==='return')break;}}
+      try{await index.scan(new api.MediaBudgetTracker());scanned=true;for await(const stream of index.streams()){streams++;for(const packet of [stream.head,stream.comments])if(packet)for(let at=0;at<packet.size;){const bytes=await packet.read(at,16384);if(!bytes.length||!bytes.every(byte=>byte===23))throw new Error('Bad packet replay');at+=bytes.length;total+=bytes.length;}if(mode==='return')break;}}
       catch(cause){error=cause.message;}
       finally{try{await index.close();}catch(cause){error??=cause.message;}globalThis.Uint8Array=Native;}
       return Response.json({streams,total,error,largestAllocation,largestRead,events:backing.events,remaining:(await env.PAGES.list()).objects.length});

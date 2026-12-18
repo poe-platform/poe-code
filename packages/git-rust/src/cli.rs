@@ -2725,26 +2725,56 @@ pub fn execute_git_cli_with_input(
             }
         }
         "hash-object" => {
-            let write_flag = sub_args.contains(&"-w");
-            let bytes = if sub_args.contains(&"--stdin") {
-                stdin.to_vec()
+            let mut object_type = "blob";
+            let mut write_flag = false;
+            let mut use_stdin = false;
+            let mut file = None;
+            let mut args = sub_args.iter().copied();
+            while let Some(arg) = args.next() {
+                match arg {
+                    "-w" => write_flag = true,
+                    "--stdin" => use_stdin = true,
+                    "-t" => {
+                        let Some(value) = args.next() else {
+                            return CliResult::err(129, "error: -t requires an object type\n");
+                        };
+                        object_type = value;
+                    }
+                    "--" => { file = args.next(); break; }
+                    value if value.starts_with("-t") => object_type = &value[2..],
+                    value if value.starts_with('-') => {
+                        return CliResult::err(129, format!("error: unknown option '{value}'\n"));
+                    }
+                    value => file = Some(value),
+                }
+            }
+            let owned;
+            let bytes = if use_stdin {
+                stdin
             } else {
-                let Some(&file_arg) = sub_args.iter().find(|a| !a.starts_with('-')) else {
+                let Some(file_arg) = file else {
                     return CliResult::err(128, "fatal: missing file\n");
                 };
-                let Some(bytes) = fs.read(&absolute_path(&effective_cwd, file_arg)) else {
+                let path = absolute_path(&effective_cwd, file_arg);
+                if fs.stat(&path).is_ok_and(|stat| stat.size > crate::models::git_pack_index::MAX_OBJECT_BYTES as u64) {
+                    return CliResult::err(128, "fatal: object exceeds size limit\n");
+                }
+                let Some(bytes) = fs.read(&path) else {
                     return CliResult::err(128, format!("fatal: Cannot open '{file_arg}'\n"));
                 };
-                bytes
+                owned = bytes;
+                &owned
             };
-            if write_flag {
-                match write_blob(fs, &gitdir, &bytes) {
-                    Ok(oid) => CliResult::ok(format!("{oid}\n")),
-                    Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
-                }
+            let result = if write_flag {
+                crate::models::GitObject::validate(object_type, bytes).and_then(|()| {
+                    crate::storage::_write_object(fs, &gitdir, object_type, bytes, "content", None, false)
+                })
             } else {
-                let res = crate::commands::plumbing::hash_blob(&bytes);
-                CliResult::ok(format!("{}\n", res.oid))
+                crate::commands::plumbing::hash_object(object_type, bytes)
+            };
+            match result {
+                Ok(oid) => CliResult::ok(format!("{oid}\n")),
+                Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
             }
         }
         "ls-files" => {
@@ -3054,20 +3084,29 @@ pub fn execute_git_cli_with_input(
             let Some(&ref_name) = positionals.first() else {
                 return CliResult::err(128, "fatal: missing ref\n");
             };
-            if delete {
-                match crate::delete_ref(fs, &gitdir, ref_name) {
-                    Ok(()) => CliResult::ok(""),
-                    Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
-                }
+            let new_oid = if delete {
+                None
             } else if let Some(&new_val) = positionals.get(1) {
-                match crate::cli_history::resolve(fs, &gitdir, new_val)
-                    .and_then(|oid| crate::write_ref(fs, &gitdir, ref_name, &oid, true, false))
-                {
-                    Ok(()) => CliResult::ok(""),
-                    Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
+                match crate::cli_history::resolve(fs, &gitdir, new_val) {
+                    Ok(oid) => Some(oid),
+                    Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
                 }
             } else {
-                CliResult::err(128, "fatal: missing new value\n")
+                return CliResult::err(128, "fatal: missing new value\n");
+            };
+            let expected_old = match positionals.get(if delete { 1 } else { 2 }) {
+                Some(&"") => Some("0".repeat(40)),
+                Some(&old) => match crate::cli_history::resolve(fs, &gitdir, old) {
+                    Ok(oid) => Some(oid),
+                    Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                },
+                None => None,
+            };
+            match crate::GitRefManager::update_ref(
+                fs, &gitdir, ref_name, new_oid.as_deref(), expected_old.as_deref(),
+            ) {
+                Ok(()) => CliResult::ok(""),
+                Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
             }
         }
         "rev-list" => {
@@ -4940,11 +4979,14 @@ pub fn execute_git_cli_with_input(
             if get_url {
                 return CliResult::ok(format!("{url}\n"));
             }
-            let resolved_ls_refs = if crate::ssh::is_ssh_or_local_url(&url) {
-                crate::ssh::ssh_list_server_refs(fs, Some(&repo_root), Some(&gitdir), &url)
+            let resolved_ls_refs = if url == "." && fs.exists(&join(&[&gitdir, "HEAD"])) {
+                Ok(crate::ssh::collect_gitdir_refs(fs, &gitdir))
+            } else if crate::ssh::is_ssh_or_local_url(&url) {
+                crate::ssh::ssh_list_server_refs(fs, Some(&effective_cwd), Some(&gitdir), &url)
                     .or_else(|e| {
-                        if e.code == crate::errors::ErrorCode::NotFoundError {
-                            let https_url = crate::ssh::translate_ssh_to_https(&url).unwrap_or_else(|| url.clone());
+                        if e.code == crate::errors::ErrorCode::NotFoundError
+                            && let Some(https_url) = crate::ssh::translate_ssh_to_https(&url)
+                        {
                             crate::list_server_refs(http, &https_url, None, false, 1, None, true, true, None)
                         } else {
                             Err(e)
@@ -4953,81 +4995,26 @@ pub fn execute_git_cli_with_input(
             } else if url.starts_with("http://") || url.starts_with("https://") {
                 crate::list_server_refs(http, &url, None, false, 1, None, true, true, None)
             } else {
-                Err(crate::GitError::url_parse(&url))
+                crate::ssh::ssh_list_server_refs(
+                    fs, Some(&repo_root), Some(&gitdir), &absolute_path(&effective_cwd, &url),
+                )
             };
-            if let Ok(server_refs) = resolved_ls_refs {
-                let mut out = String::new();
-                for r in server_refs {
-                    if heads_only && !r.r#ref.starts_with("refs/heads/") {
-                        continue;
-                    }
-                    if tags_only && !r.r#ref.starts_with("refs/tags/") {
-                        continue;
-                    }
-                    if !patterns.is_empty() && !patterns.iter().any(|p| r.r#ref.ends_with(p) || r.r#ref.contains(p)) {
-                        continue;
-                    }
-                    out.push_str(&format!("{}\t{}\n", r.oid, r.r#ref));
-                }
-                return CliResult::ok(out);
-            }
-            if (url.starts_with("http://") || url.starts_with("https://"))
-                && let Ok(server_refs) = crate::list_server_refs(http, &url, None, false, 1, None, true, true, None)
-            {
-                let mut out = String::new();
-                for r in server_refs {
-                    if heads_only && !r.r#ref.starts_with("refs/heads/") {
-                        continue;
-                    }
-                    if tags_only && !r.r#ref.starts_with("refs/tags/") {
-                        continue;
-                    }
-                    if !patterns.is_empty() && !patterns.iter().any(|p| r.r#ref.ends_with(p) || r.r#ref.contains(p)) {
-                        continue;
-                    }
-                    out.push_str(&format!("{}\t{}\n", r.oid, r.r#ref));
-                }
-                return CliResult::ok(out);
-            }
-            let target_gitdir = if remote_arg == "." || remote_arg == "origin" {
-                gitdir.clone()
-            } else {
-                let abs = absolute_path(&effective_cwd, remote_arg);
-                if fs.exists(&join(&[&abs, ".git"])) {
-                    discover_gitdir(fs, &join(&[&abs, ".git"]))
-                } else if fs.exists(&abs) {
-                    discover_gitdir(fs, &abs)
-                } else {
-                    gitdir.clone()
-                }
+            let server_refs = match resolved_ls_refs {
+                Ok(refs) => refs,
+                Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
             };
             let mut out = String::new();
-            if !heads_only && !tags_only
-                && let Ok(head_oid) = resolve_ref(fs, &target_gitdir, "HEAD", None)
-            {
-                out.push_str(&format!("{head_oid}\tHEAD\n"));
-            }
-            if !tags_only {
-                for b in crate::GitRefManager::list_refs(fs, &target_gitdir, "refs/heads") {
-                    let full = format!("refs/heads/{b}");
-                    if !patterns.is_empty() && !patterns.iter().any(|p| full.ends_with(p) || b == *p) {
-                        continue;
-                    }
-                    if let Ok(oid) = resolve_ref(fs, &target_gitdir, &full, None) {
-                        out.push_str(&format!("{oid}\t{full}\n"));
-                    }
+            for r in server_refs {
+                if heads_only && !r.r#ref.starts_with("refs/heads/") {
+                    continue;
                 }
-            }
-            if !heads_only {
-                for t in crate::GitRefManager::list_refs(fs, &target_gitdir, "refs/tags") {
-                    let full = format!("refs/tags/{t}");
-                    if !patterns.is_empty() && !patterns.iter().any(|p| full.ends_with(p) || t == *p) {
-                        continue;
-                    }
-                    if let Ok(oid) = resolve_ref(fs, &target_gitdir, &full, None) {
-                        out.push_str(&format!("{oid}\t{full}\n"));
-                    }
+                if tags_only && !r.r#ref.starts_with("refs/tags/") {
+                    continue;
                 }
+                if !patterns.is_empty() && !patterns.iter().any(|p| r.r#ref.ends_with(p) || r.r#ref.contains(p)) {
+                    continue;
+                }
+                out.push_str(&format!("{}\t{}\n", r.oid, r.r#ref));
             }
             CliResult::ok(out)
         }

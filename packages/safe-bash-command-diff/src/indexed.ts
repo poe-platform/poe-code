@@ -36,53 +36,57 @@ async function buildGroups(old: IndexedDocument, next: IndexedDocument, matrix: 
     const bytes = await matrix.read(base + (row * width + column) * 4, 4);
     return new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true);
   };
-  // Retain two bounded row windows; the complete matrix stays in caller storage.
-  const rowBytes = new Uint8Array(16 * 1024 - 4), rowView = new DataView(rowBytes.buffer);
-  for (let row = oldCount - 1; row >= 0 && newCount; row--) {
-    let right = 0;
-    for (let end = newCount; end > 0;) {
-      const start = Math.max(0, end - rowBytes.length / 4);
-      const belowBytes = await matrix.read(base + ((row + 1) * width + start) * 4, (end - start + 1) * 4);
-      const below = new DataView(belowBytes.buffer, belowBytes.byteOffset, belowBytes.byteLength);
-      for (let column = end - 1; column >= start; column--) {
-        const offset = (column - start) * 4;
-        // equal charges the cell comparison, including compared payload bytes.
-        right = await old.equal(prefix + row, next, prefix + column)
-          ? 1 + below.getUint32(offset + 4, true) : Math.max(below.getUint32(offset, true), right);
-        rowView.setUint32(offset, right, true);
-        const checkpoint = budget.checkpoint();
-        if (checkpoint) await checkpoint;
+  const rowSize = 16 * 1024 - 4;
+  const release = budget.context.memoryBudget?.reserve(rowSize);
+  try {
+    // Retain two bounded row windows; the complete matrix stays in caller storage.
+    const rowBytes = new Uint8Array(rowSize), rowView = new DataView(rowBytes.buffer);
+    for (let row = oldCount - 1; row >= 0 && newCount; row--) {
+      let right = 0;
+      for (let end = newCount; end > 0;) {
+        const start = Math.max(0, end - rowBytes.length / 4);
+        const belowBytes = await matrix.read(base + ((row + 1) * width + start) * 4, (end - start + 1) * 4);
+        const below = new DataView(belowBytes.buffer, belowBytes.byteOffset, belowBytes.byteLength);
+        for (let column = end - 1; column >= start; column--) {
+          const offset = (column - start) * 4;
+          // equal charges the cell comparison, including compared payload bytes.
+          right = await old.equal(prefix + row, next, prefix + column)
+            ? 1 + below.getUint32(offset + 4, true) : Math.max(below.getUint32(offset, true), right);
+          rowView.setUint32(offset, right, true);
+          const checkpoint = budget.checkpoint();
+          if (checkpoint) await checkpoint;
+        }
+        await matrix.write(base + (row * width + start) * 4, rowBytes.subarray(0, (end - start) * 4));
+        end = start;
       }
-      await matrix.write(base + (row * width + start) * 4, rowBytes.subarray(0, (end - start) * 4));
-      end = start;
     }
-  }
-  let row = 0, column = 0;
-  let group: Group | undefined;
-  const flush = async () => {
-    if (!group) return;
-    const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
-    view.setFloat64(0, group.oldStart, true); view.setFloat64(8, group.newStart, true);
-    view.setFloat64(16, group.oldCount, true); view.setFloat64(24, group.newCount, true);
-    await groups.append(bytes);
-    count++;
-    group = undefined;
-  };
-  while (row < oldCount || column < newCount) {
-    budget.step();
-    if (row < oldCount && column < newCount && await old.equal(prefix + row, next, prefix + column)) {
-      await flush(); row++; column++;
-    } else {
-      group ??= { oldStart: prefix + row, newStart: prefix + column, oldCount: 0, newCount: 0 };
-      if (row < oldCount && (column === newCount || await get(row + 1, column) >= await get(row, column + 1))) {
-        row++; group.oldCount++;
-      } else { column++; group.newCount++; }
+    let row = 0, column = 0;
+    let group: Group | undefined;
+    const flush = async () => {
+      if (!group) return;
+      const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
+      view.setFloat64(0, group.oldStart, true); view.setFloat64(8, group.newStart, true);
+      view.setFloat64(16, group.oldCount, true); view.setFloat64(24, group.newCount, true);
+      await groups.append(bytes);
+      count++;
+      group = undefined;
+    };
+    while (row < oldCount || column < newCount) {
+      budget.step();
+      if (row < oldCount && column < newCount && await old.equal(prefix + row, next, prefix + column)) {
+        await flush(); row++; column++;
+      } else {
+        group ??= { oldStart: prefix + row, newStart: prefix + column, oldCount: 0, newCount: 0 };
+        if (row < oldCount && (column === newCount || await get(row + 1, column) >= await get(row, column + 1))) {
+          row++; group.oldCount++;
+        } else { column++; group.newCount++; }
+      }
+      const checkpoint = budget.checkpoint();
+      if (checkpoint) await checkpoint;
     }
-    const checkpoint = budget.checkpoint();
-    if (checkpoint) await checkpoint;
-  }
-  await flush();
-  return count;
+    await flush();
+    return count;
+  } finally { release?.(); }
 }
 
 function range(start: number, count: number, unified = false): string {

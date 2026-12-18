@@ -29,6 +29,7 @@ export const effects = new Set([
   "compand",
   "trim",
   "pad",
+  "delay",
   "norm",
   "gain",
   "rate",

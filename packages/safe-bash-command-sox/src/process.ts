@@ -266,6 +266,40 @@ export function processAudio(
               return repeated;
             })
           };
+      } else if (effect === "delay") {
+        const positions = effectArgs();
+        if (positions.length > pcm.channels.length) throw new Error("Too many delay positions");
+        let previous = 0;
+        const delays = positions.map((text) => {
+          const anchor = text[0]!;
+          const value = "+-=".includes(anchor) ? text.slice(1) : text;
+          const amount = value.endsWith("s") ? value.slice(0, -1) : value;
+          if (!amount || [...amount].some((char) => !"0123456789.:".includes(char)))
+            throw new Error("Invalid delay position");
+          const samples = value.endsWith("s")
+            ? Number(amount)
+            : Math.round(seconds(value, pcm.sampleRate) * pcm.sampleRate);
+          const delay = anchor === "+" ? previous + samples : anchor === "-" ? Math.max(0, frames() - samples) : samples;
+          if (!Number.isSafeInteger(samples) || samples < 0 || !Number.isSafeInteger(delay) || delay < 0)
+            throw new Error("Invalid delay position");
+          previous = delay;
+          return delay;
+        });
+        const length = frames() + Math.max(0, ...delays);
+        check(length);
+        bound(outputSamples + length * pcm.channels.length, 1);
+        if (length !== frames()) {
+          checkWavOutput(length * pcm.channels.length, 0);
+          charge(length * pcm.channels.length);
+          pcm = {
+            ...pcm,
+            channels: pcm.channels.map((channel, index) => {
+              const delayed = new Float64Array(length);
+              delayed.set(channel, delays[index] ?? 0);
+              return delayed;
+            })
+          };
+        }
       } else if (effect === "norm" || effect === "gain") {
         const normalized = effect === "norm" || args[i + 1] === "-n";
         if (effect === "gain" && normalized) next();

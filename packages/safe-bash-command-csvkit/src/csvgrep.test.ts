@@ -223,3 +223,13 @@ test("csvgrep argv and SDK resolve Unicode character names", async () => {
   assert.equal(unknown.status, 78);
   assert.equal(unknown.stdout, "");
 });
+
+test("csvgrep conditional participation agrees in CLI and SDK", async () => {
+  const regex = "(a)?(?(1)b|c)";
+  const expected = { stdout: "x\nc\n", stderr: "", status: 0 };
+  assert.deepEqual(await invoke("x\nc\n", ["-cx", "-r", regex]), expected);
+  assert.deepEqual(await invoke("x\nc\n", [], { columns: "x", regex }), expected);
+  assert.deepEqual(await invoke("x\nab\nc\nac\nb\n", ["-cx", "-r", "^" + regex + "$"]), {
+    stdout: "x\nab\nc\n", stderr: "", status: 0
+  });
+});

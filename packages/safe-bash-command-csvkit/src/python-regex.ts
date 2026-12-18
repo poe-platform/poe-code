@@ -14,6 +14,7 @@ type Node = { kind: "char"; test: (char: string) => boolean } | { kind: "anchor"
   { kind: "sequence"; nodes: Node[] } | { kind: "alternative"; nodes: Node[] } |
   { kind: "repeat"; node: Node; min: number; max: number; lazy: boolean } |
   { kind: "capture"; node: Node; group: number } |
+  { kind: "conditional"; nodes: [Node, Node]; group: number } |
   { kind: "reference"; group: number; width: number | undefined; flags: Flags } |
   { kind: "assertion"; node: Node; negative: boolean; behind: number | undefined };
 type State = { position: number; captures: readonly (readonly [number, number] | undefined)[] };
@@ -50,7 +51,7 @@ function fixedWidth(node: Node): number | undefined {
   }
   const widths = node.nodes.map(fixedWidth);
   if (widths.some(width => width === undefined)) return undefined;
-  if (node.kind === "alternative") return widths.every(width => width === widths[0]) ? widths[0] : undefined;
+  if (node.kind === "alternative" || node.kind === "conditional") return widths.every(width => width === widths[0]) ? widths[0] : undefined;
   return (widths as number[]).reduce((sum, width) => sum + width, 0);
 }
 
@@ -205,7 +206,25 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
       if (chars[index] === "?") {
         const modifier = chars[index + 1];
         capture = false;
-        if (modifier === ":") index += 2;
+        if (modifier === "(") {
+          index += 2;
+          let group: number | undefined;
+          if (chars[index] && "0123456789".includes(chars[index]!)) {
+            group = 0;
+            while (chars[index] && "0123456789".includes(chars[index]!)) {
+              tick(); group = group * 10 + Number(chars[index++]);
+            }
+          } else group = names.get(name());
+          if (chars[index++] !== ")" || group === undefined || group < 1 || !Number.isSafeInteger(group) ||
+            (lookbehindGroup !== undefined && (group >= lookbehindGroup || !groups.has(group)))) return unsupported();
+          // Numeric conditions may refer forward; validate existence after parsing.
+          referencedGroups.add(group);
+          const yes = sequence();
+          let no: Node = { kind: "sequence", nodes: [] };
+          if (chars[index] === "|") { index++; no = sequence(); }
+          if (chars[index++] !== ")") return unsupported();
+          return { kind: "conditional", group, nodes: [yes, no] };
+        } else if (modifier === ":") index += 2;
         else if (modifier === "P" && chars[index + 2] === "=") {
           index += 3;
           const group = names.get(name());
@@ -320,26 +339,29 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
     }
     return { min, max };
   }
+  function sequence(): Node {
+    const nodes: Node[] = [];
+    skip();
+    while (index < chars.length && chars[index] !== "|" && chars[index] !== ")") {
+      let node = atom();
+      skip();
+      const repetition = quantifier();
+      if (repetition) {
+        if (node.kind === "anchor") return unsupported();
+        const lazy = chars[index] === "?";
+        if (lazy) index++;
+        node = { kind: "repeat", node, ...repetition, lazy };
+        if (chars[index] === "+") return unsupported();
+        skip();
+      }
+      nodes.push(node);
+    }
+    return { kind: "sequence", nodes };
+  }
   function expression(): Node {
     const alternatives: Node[] = [];
     do {
-      const nodes: Node[] = [];
-      skip();
-      while (index < chars.length && chars[index] !== "|" && chars[index] !== ")") {
-        let node = atom();
-        skip();
-        const repetition = quantifier();
-        if (repetition) {
-          if (node.kind === "anchor") return unsupported();
-          const lazy = chars[index] === "?";
-          if (lazy) index++;
-          node = { kind: "repeat", node, ...repetition, lazy };
-          if (chars[index] === "+") return unsupported();
-          skip();
-        }
-        nodes.push(node);
-      }
-      alternatives.push({ kind: "sequence", nodes });
+      alternatives.push(sequence());
       if (chars[index] !== "|") break;
       index++;
     } while (index <= chars.length);
@@ -347,6 +369,7 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
   }
   const root = expression();
   if (index !== chars.length) unsupported();
+  for (const group of referencedGroups) if (!groups.has(group)) unsupported();
   function* evaluate(node: Node, text: readonly string[], state: State): Generator<State> {
     tick();
     const { position, captures } = state;
@@ -370,6 +393,8 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
         if (node.flags.insensitive ? lower(expected, node.flags.ascii) !== lower(actual, node.flags.ascii) : expected !== actual) return;
       }
       yield { position: at, captures };
+    } else if (node.kind === "conditional") {
+      yield* evaluate(node.nodes[captures[node.group] === undefined ? 1 : 0], text, state);
     } else if (node.kind === "assertion") {
       const start = node.behind === undefined ? position : position - node.behind;
       let match: State | undefined;

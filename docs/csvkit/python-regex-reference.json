@@ -1312,7 +1312,7 @@
         "c",
         "ac"
       ],
-      "disposition": "blocker",
+      "disposition": "supported",
       "reference": {
         "matches": [
           true,

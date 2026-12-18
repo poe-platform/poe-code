@@ -12140,9 +12140,9 @@ export class Runtime {
       return await apply(value);
     } finally { scratch.close(); }
   }
-  private async prepareParameterPattern(part: Extract<WordPart, { kind: "variable" }>, state: State, io: IO, hereString: boolean, scratch: ValueScope): Promise<(value: ShellValue) => Promise<ShellValue>> {
+  private async prepareParameterPattern(part: Extract<WordPart, { kind: "variable" }>, state: State, io: IO, hereString: boolean, patternScope: ValueScope): Promise<(value: ShellValue) => Promise<ShellValue>> {
     const limit = this.budget.limits.maxExpansionBytes;
-    const work = { remaining: Math.min(Number.MAX_SAFE_INTEGER, limit * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation: scratch };
+    const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, limit * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation: patternScope };
     let trimParts: { value: ShellValue; literal: boolean }[] | undefined;
     let pattern = "";
     const replacements: { value: string; quoted: boolean }[] = [];
@@ -12150,7 +12150,7 @@ export class Runtime {
     if (!part.operator!.startsWith("/")) {
       const parts: { value: ShellValue; literal: boolean }[] = [];
       await this.valueWord(part.alternate!, state, this.parameterOperandIO(part.alternate!, state, io), false, true, hereString, false, (_text, literal, original) => {
-        scratch.reserveBytes(64);
+        patternScope.reserveBytes(64);
         parts.push({ value: original, literal });});
       trimParts = parts;
     } else {
@@ -12166,9 +12166,9 @@ export class Runtime {
       if (pending) await pending;
       patternUnits += field.length;
     }
-    scratch.reserve(patternUnits * 2, 0);
+    patternScope.reserve(patternUnits * 2, 0);
     pattern = patternFields.join("");
-    scratch.reserve(64, 0);
+    patternScope.reserve(64, 0);
     let replacementBytes = 0;
     const replacementIO = part.replacement ? this.parameterOperandIO(part.replacement, state, io) : io;
     for (const [index, entry] of (part.replacement?.parts ?? []).entries()) {
@@ -12176,10 +12176,10 @@ export class Runtime {
       if (index === 0 && entry.kind === "text" && !entry.quoted && value.startsWith("~")) {
         const slash = value.indexOf("/");
         const end = slash === -1 ? value.length : slash;
-        scratch.reserve((end - 1) * 2, 0);
+        patternScope.reserve((end - 1) * 2, 0);
         const home = resolveTildePrefix(value.slice(1, end), state, this.budget);
         if (home !== undefined) {
-          scratch.reserve((home.length + value.length - end) * 2, 0);
+          patternScope.reserve((home.length + value.length - end) * 2, 0);
           value = home + value.slice(end);
         }
       }
@@ -12187,22 +12187,59 @@ export class Runtime {
       if (replacementBytes > limit) this.budget.fail("maxExpansionBytes");
       const pending = stringCheckpoint(work, value.length + 1);
       if (pending) await pending;
-      scratch.reserve(64 + value.length * 2, 0);
+      patternScope.reserve(64 + value.length * 2, 0);
       replacements.push({ value, quoted: entry.quoted });
     }
     }
+    const byteMode = byteLocale(state.variables);
+    let memberWorkLimit = Math.min(Number.MAX_SAFE_INTEGER, limit * 4 + 1024);
+    let prefixLength: number | undefined;
+    let matches: Awaited<ReturnType<typeof compilePattern>> | undefined;
+    let boundaries: Awaited<ReturnType<typeof compilePatternBoundaries>> | undefined;
     return async (value) => {
     const fastRes = this.tryFastParameterPatternSync(part, value, state, io);
     if (fastRes !== undefined) {
       io[valueScope]?.reserve(fastRes.length * 2 + 32, 0);
       return fastRes;
     }
-    if (shellValueByteLength(value) > limit) this.budget.fail("maxExpansionBytes");
+    const valueBytes = shellValueByteLength(value);
+    if (valueBytes > limit) this.budget.fail("maxExpansionBytes");
     const scratch = this.budget.values.scope();
-    const work = { remaining: Math.min(Number.MAX_SAFE_INTEGER, limit * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation: scratch };
+    // Matchers capture this work object. Members run sequentially, each with
+    // its own work allowance and temporary allocations; tokens live in patternScope.
+    work.remaining = memberWorkLimit;
+    delete work.steps;
+    work.allocation = scratch;
     try {
     if (trimParts) return await trimParameter(value, trimParts, operator, byteLocale(state.variables), work, io[valueScope], limit, !!state.extglob);
-    const byteMode = byteLocale(state.variables);
+    if (!pattern && operator !== "/#" && operator !== "/%") return value;
+    // Bash searches an empty value only for a leading star (or a suffix-anchored pattern).
+    if (!valueBytes && pattern && operator !== "/%" && !pattern.startsWith("*")) return value;
+    if (!matches && !boundaries) {
+      work.allocation = patternScope;
+      const matchPattern = byteMode && !isWellFormedString(pattern, true)
+        ? (await projectParameterBytes(shellValueBytes(pattern, patternScope), work)).bytes : pattern;
+      // A literal prefix needs only its character count, not an all-position table.
+      if (operator === "/#") {
+        prefixLength = 0;
+        for (let cursor = 0; cursor < matchPattern.length; cursor = nextCodePointOffset(matchPattern, cursor)) {
+          const pending = stringCheckpoint(work);
+          if (pending) await pending;
+          const character = matchPattern[cursor]!;
+          if (character === "\\" && cursor + 1 < matchPattern.length) cursor++;
+          else if ("*?[".includes(character) || state.extglob && "+@!".includes(character) && matchPattern[cursor + 1] === "(") {
+            prefixLength = undefined;
+            break;
+          }
+          prefixLength++;
+        }
+      }
+      if (prefixLength !== undefined) matches = await compilePattern(matchPattern, work, !!state.nocasematch, !!state.extglob);
+      else boundaries = await compilePatternBoundaries(matchPattern, work, !!state.nocasematch, !!state.extglob);
+      // Preserve the preprocessing charge in each member's work allowance.
+      memberWorkLimit = work.remaining;
+      work.allocation = scratch;
+    }
     let text: string;
     let bytes: Uint8Array | undefined;
     let offsets: Int32Array | undefined;
@@ -12221,30 +12258,15 @@ export class Runtime {
         }
       }
     }
-    const matchPattern = byteMode && !isWellFormedString(pattern, true)
-      ? (await projectParameterBytes(shellValueBytes(pattern, scratch), work)).bytes : pattern;
-    if (!pattern && operator !== "/#" && operator !== "/%") return value;
-    // Bash searches an empty value only for a leading star (or a suffix-anchored pattern).
-    if (!text && pattern && operator !== "/%" && !pattern.startsWith("*")) return value;
-    // A literal prefix has one candidate endpoint, so it needs no all-position table.
     let prefixEnd: number | undefined;
-    if (operator === "/#") {
+    if (prefixLength !== undefined) {
       prefixEnd = 0;
-      for (let cursor = 0; cursor < matchPattern.length; cursor = nextCodePointOffset(matchPattern, cursor)) {
+      for (let index = 0; index < prefixLength && prefixEnd < text.length; index++) {
         const pending = stringCheckpoint(work);
         if (pending) await pending;
-        const character = matchPattern[cursor]!;
-        if (character === "\\" && cursor + 1 < matchPattern.length) cursor++;
-        else if ("*?[".includes(character) || state.extglob && "+@!".includes(character) && matchPattern[cursor + 1] === "(") {
-          prefixEnd = undefined;
-          break;
-        }
         prefixEnd = nextCodePointOffset(text, prefixEnd);
       }
-      if (prefixEnd !== undefined) {
-        const matches = await compilePattern(matchPattern, work, !!state.nocasematch, !!state.extglob);
-        if (prefixEnd > text.length || !await matches(text, 0, prefixEnd)) return value;
-      }
+      if (!await matches!(text, 0, prefixEnd)) return value;
     }
     await scanString(text, work);
     const result: ShellValue[] = [];
@@ -12279,7 +12301,7 @@ export class Runtime {
       return scan();
     };
     const ends = prefixEnd === undefined
-      ? await (await compilePatternBoundaries(matchPattern, work, !!state.nocasematch, !!state.extglob))(text, false, operator === "/%")
+      ? await boundaries!(text, false, operator === "/%")
       : undefined;
     let position = 0;
     search: while (position <= text.length) {
@@ -12350,7 +12372,7 @@ export class Runtime {
     const output = concatShellValues(result, io[valueScope]);
     if (result.length === 1) io[valueScope]?.hold(output);
     return output;
-    } finally { scratch.close(); }
+    } finally { work.allocation = patternScope; scratch.close(); }
     };
   }
   async word(word: Word, state: State, io: IO, split = true, pattern = false, hereString = false, conditionalPattern = false, regexAppend?: (text: string, literal: boolean, value: ShellValue) => void): Promise<string[]> {

@@ -34,7 +34,7 @@ for (const [operands, expected] of [
   });
 }
 
-test("sync dd does not require or call a reader for truncation, stdout or /dev/null", (t) => {
+test("sync dd does not require or call a reader for truncation or stdout", (t) => {
   const read = t.mock.fn(() => { throw new Error("unexpected read"); });
   for (const reader of [undefined, read]) {
     let output: Uint8Array = bytes("abcdef");
@@ -42,7 +42,6 @@ test("sync dd does not require or call a reader for truncation, stdout or /dev/n
       reader, (_path, data) => { output = data; return true; }), "");
     assert.deepEqual(output, bytes("X"));
     assert.equal(evalSyncDd(bytes("X"), ["conv=notrunc", "status=none"], reader), "X");
-    assert.equal(evalSyncDd(bytes("X"), ["of=/dev/null", "conv=notrunc", "seek=2", "status=none"], reader), "");
   }
   assert.equal(read.mock.callCount(), 0);
 });

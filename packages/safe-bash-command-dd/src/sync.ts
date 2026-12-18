@@ -97,7 +97,7 @@ export function evalSyncDd(
     if (warnings.length > 0) return undefined;
     if (status !== "none") return undefined;
     if (output === undefined && seek > 0n) return undefined;
-    if (output !== undefined && output !== "/dev/null" &&
+    if (output !== undefined &&
       (convert.has("notrunc") || seek > 0n) && !readFileSync) return undefined;
     // Snapshot callbacks cannot preserve open/truncate/read order or file aliases.
     // Named copies need the main driver's retained handles, including notrunc.
@@ -120,17 +120,8 @@ export function evalSyncDd(
     let sourceBytes = inBytes;
     if (input !== undefined) {
       if (input.endsWith("/") || /(?:^|\/)\.\.(?:\/|$)/.test(input)) return undefined;
-      if (input === "/dev/null") {
-        sourceBytes = new Uint8Array(0);
-      } else if (input === "/dev/zero") {
-        if (count === undefined) return undefined;
-        const totalZeroBig = (skipBytes ? skip : skip * ibs) + (countBytes ? count : count * ibs);
-        if (totalZeroBig > 16384n) return undefined;
-        sourceBytes = new Uint8Array(Number(totalZeroBig));
-      } else {
-        if (!readFileSync) return undefined;
-        sourceBytes = readFileSync(input);
-      }
+      if (!readFileSync) return undefined;
+      sourceBytes = readFileSync(input);
     }
     if (!sourceBytes || sourceBytes.byteLength > 16384) return undefined;
     const skipBytesBig = skipBytes ? skip : skip * ibs;
@@ -221,7 +212,6 @@ export function evalSyncDd(
       }
       slice = new Uint8Array(out);
     }
-    if (output === "/dev/null") return "";
     if (output !== undefined) {
       if (output.endsWith("/") || /(?:^|\/)\.\.(?:\/|$)/.test(output)) return undefined;
       if (!writeFileSync) return undefined;

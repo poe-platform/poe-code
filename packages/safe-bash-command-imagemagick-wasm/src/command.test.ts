@@ -17,6 +17,7 @@ test('command aliases dispatch their upstream CLI and preserve comparison status
   try {
     for (const [name, args, expected] of [
       ['convert', ['-size', '2x2', 'xc:red', '/red.png'], 0],
+      ['convert', ['-resize', '1x1', '/red.png', '/legacy.png'], 0],
       ['mogrify', ['-resize', '1x1', '/red.png'], 0],
       ['montage', ['/red.png', '/red.png', '-geometry', '+0+0', '/tiles.png'], 0],
       ['composite', ['/red.png', '/tiles.png', '/composite.png'], 0],

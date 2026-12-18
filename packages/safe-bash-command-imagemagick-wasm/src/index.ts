@@ -24,7 +24,7 @@ function command(name: string, options: ImageMagickCommandOptions): CommandDefin
     async execute(context) {
       context.signal.throwIfAborted();
       const engine = await preloadImageMagickWasm();
-      return runMediaWasm({ ...context, command: name === 'convert' ? 'magick' : name,
+      return runMediaWasm({ ...context, command: name,
         env: { ...context.env, MAGICK_CONFIGURE_PATH: '/.media-runtime' } }, engine, limits);
     } };
 }

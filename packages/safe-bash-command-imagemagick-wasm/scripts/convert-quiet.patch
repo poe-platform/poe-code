@@ -1,0 +1,11 @@
+--- a/MagickWand/deprecate.c
++++ b/MagickWand/deprecate.c
+@@ -626,8 +626,6 @@
+   assert(exception != (ExceptionInfo *) NULL);
+   if (IsEventLogging() != MagickFalse)
+     (void) LogMagickEvent(TraceEvent,GetMagickModule(),"...");
+-  (void) FormatLocaleFile(stderr,"WARNING: %s\n",
+-        "The convert command is deprecated in IMv7, use \"magick\" instead of \"convert\" or \"magick convert\"");
+   if (argc == 2)
+     {
+       option=argv[1];

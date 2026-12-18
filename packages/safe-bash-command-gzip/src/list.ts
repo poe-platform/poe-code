@@ -15,6 +15,7 @@ export async function gzipListEntry(context: CommandContext, plan: Operand, deco
       const source = plan.source === "-" ? context.stdin : sourceBytes(context, plan, operation.signal);
       const reader = new CodecReader(operation.ownSource(source), operation.signal);
       let compressed = 0;
+      let headerCrc = -1;
       const byte = async (): Promise<number> => {
         if (compressed && compressed % 4096 === 0) await yieldTurn(operation.signal);
         const chunk = await reader.chunk();
@@ -22,6 +23,9 @@ export async function gzipListEntry(context: CommandContext, plan: Operand, deco
         const value = chunk[0]!;
         reader.restore(chunk.subarray(1));
         compressed++;
+        // Incremental IEEE CRC32 keeps optional fields out of retained memory.
+        headerCrc ^= value;
+        for (let bit = 0; bit < 8; bit++) headerCrc = (headerCrc >>> 1) ^ ((headerCrc & 1) ? 0xedb88320 : 0);
         return value;
       };
       try {
@@ -69,7 +73,11 @@ export async function gzipListEntry(context: CommandContext, plan: Operand, deco
         for (const flag of [8, 16]) if (flags & flag) {
           while (await byte() !== 0) { /* Skip the stored name/comment without retaining it. */ }
         }
-        if (flags & 2) { await byte(); await byte(); }
+        if (flags & 2) {
+          const actual = (headerCrc ^ -1) & 0xffff;
+          const expected = (await byte()) | ((await byte()) << 8);
+          if (actual !== expected) throw new PublicDiagnostic("header crc mismatch");
+        }
         const overhead = compressed + 8;
         const trailer = new Uint8Array(8);
         for (;;) {

@@ -132,7 +132,7 @@ pub(super) fn read(bytes: &[u8], mut remaining: usize, recalc: bool) -> Result<V
                                 else { return Err("ssconvert: invalid SpreadsheetML boolean\n".into()); }
                             }
                             "DateTime" => {
-                                let (seconds, nanos, _) = crate::commands::coreutils::parse_absolute_date_spec(&value, 0).map_err(|_| INVALID)?;
+                                let (seconds, nanos, _) = crate::commands::coreutils::parse_absolute_date_spec(&value, None).map_err(|_| INVALID)?;
                                 let base = crate::commands::coreutils::days_from_civil(1899, 12, 31) as f64;
                                 let mut serial = seconds as f64 / 86400.0 - base + nanos as f64 / 86_400_000_000_000.0;
                                 if serial >= 60.0 { serial += 1.0; }

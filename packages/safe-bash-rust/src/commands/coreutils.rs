@@ -9206,11 +9206,11 @@ pub(super) fn parse_epoch_ns(s: &str) -> Option<(i64, u32)> {
 
 pub(super) fn parse_absolute_date_spec(
     spec: &str,
-    default_tz_offset: i64,
+    tz_env: Option<&str>,
 ) -> Result<(i64, u32, i64), String> {
     let s = spec.trim();
     if let Some((sec, ns)) = parse_epoch_ns(s) {
-        return Ok((sec, ns, default_tz_offset));
+        return Ok((sec, ns, parse_tz_spec(tz_env, false, sec).0));
     }
     let rfc_body = if let Some((day_name, after_comma)) = s.split_once(',') {
         let dn = day_name.trim();
@@ -9261,7 +9261,7 @@ pub(super) fn parse_absolute_date_spec(
     }
 
     let mut work = s;
-    let mut tz_off = default_tz_offset;
+    let mut tz_off = None;
     if let Some(stripped) = work
         .strip_suffix("UTC")
         .or_else(|| work.strip_suffix("GMT"))
@@ -9269,14 +9269,14 @@ pub(super) fn parse_absolute_date_spec(
         .or_else(|| work.strip_suffix('z'))
     {
         work = stripped.trim_end();
-        tz_off = 0;
+        tz_off = Some(0);
     } else if let Some(pos) = work.rfind(['+', '-'])
         && pos >= 8
     {
         let tz_candidate = &work[pos..];
         if let Some(off) = parse_signed_offset(tz_candidate, false) {
             work = work[..pos].trim_end();
-            tz_off = off;
+            tz_off = Some(off);
         }
     }
 
@@ -9351,7 +9351,29 @@ pub(super) fn parse_absolute_date_spec(
     }
     let days = days_from_civil(y, m as i64, d as i64);
     let wall_sec = days * 86400 + (h as i64) * 3600 + (min as i64) * 60 + (sec as i64);
+    let tz_off = tz_off
+        .or_else(|| date_local_offset(wall_sec, tz_env))
+        .ok_or_else(|| format!("date: unsupported or invalid date: {spec}\n"))?;
     Ok((wall_sec - tz_off, ns, tz_off))
+}
+
+fn date_local_offset(wall_sec: i64, tz_env: Option<&str>) -> Option<i64> {
+    let mut selected = None;
+    // Probe a fixed window around the requested date, regardless of today's
+    // season. Round trips reject DST gaps; the largest offset selects the first
+    // occurrence of a repeated local time, as in the recorded GNU date cases.
+    for days in [-2, -1, 0, 1, 2] {
+        let probe = wall_sec.checked_add(days * 86400)?;
+        let offset = parse_tz_spec(tz_env, false, probe).0;
+        if selected.is_some_and(|previous| offset <= previous) {
+            continue;
+        }
+        let epoch = wall_sec.checked_sub(offset)?;
+        if parse_tz_spec(tz_env, false, epoch).0 == offset {
+            selected = Some(offset);
+        }
+    }
+    selected
 }
 
 fn normalize_year_month(year: i64, month_1based: i64) -> (i64, u32) {
@@ -9363,13 +9385,17 @@ fn normalize_year_month(year: i64, month_1based: i64) -> (i64, u32) {
 
 fn parse_date_spec_full(
     spec: &str,
-    default_tz_offset: i64,
+    tz_env: Option<&str>,
     (now_sec, now_ns): (i64, u32),
 ) -> Result<(i64, u32), String> {
     let s = spec.trim();
+    let default_tz_offset = parse_tz_spec(tz_env, false, now_sec).0;
     if s.is_empty() {
         let local_days = (now_sec + default_tz_offset).div_euclid(86400);
-        return Ok((local_days * 86400 - default_tz_offset, 0));
+        let wall = local_days * 86400;
+        let offset = date_local_offset(wall, tz_env)
+            .ok_or_else(|| format!("date: unsupported or invalid date: {spec}\n"))?;
+        return Ok((wall - offset, 0));
     }
     if let Some((sec, ns)) = parse_epoch_ns(s) {
         return Ok((sec, ns));
@@ -9429,7 +9455,7 @@ fn parse_date_spec_full(
                     let (base_sec, base_ns, base_tz) = if base_str.is_empty() || base_str == "now" {
                         (now_sec, now_ns, default_tz_offset)
                     } else {
-                        parse_absolute_date_spec(&base_str, default_tz_offset)?
+                        parse_absolute_date_spec(&base_str, tz_env)?
                     };
                     if unit_tok.starts_with("second") {
                         return Ok((base_sec + amount, base_ns));
@@ -9458,7 +9484,7 @@ fn parse_date_spec_full(
         }
     }
 
-    let (sec, ns, _) = parse_absolute_date_spec(s, default_tz_offset)?;
+    let (sec, ns, _) = parse_absolute_date_spec(s, tz_env)?;
     Ok((sec, ns))
 }
 
@@ -10189,7 +10215,11 @@ fn cmd_date(
     let fmt = plus_fmt
         .or(style_fmt)
         .unwrap_or_else(|| "%a %b %e %H:%M:%S %Z %Y".to_string());
-    let tz_env = env.get("TZ").map(|s| s.as_str());
+    let tz_env = if utc {
+        None
+    } else {
+        env.get("TZ").map(String::as_str)
+    };
     let Some(now) = super::fs::calendar_instant(crate::vfs::now_ms(), false) else {
         return Ok(err_out("date: invalid clock or modification time\n", 1));
     };
@@ -10201,7 +10231,7 @@ fn cmd_date(
         let result = stdin.read_records(&fpath, cwd, fs, budget, false, b'\n', |line| {
             let line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
             let text = String::from_utf8_lossy(line);
-            let (sec, ns) = match parse_date_spec_full(text.trim_end_matches('\r'), tz_offset, now)
+            let (sec, ns) = match parse_date_spec_full(text.trim_end_matches('\r'), tz_env, now)
             {
                 Ok(instant) => instant,
                 Err(msg) => {
@@ -10243,7 +10273,7 @@ fn cmd_date(
     }
 
     let (mut epoch_sec, ns) = if let Some(ref spec) = input_spec {
-        match parse_date_spec_full(spec, tz_offset, now) {
+        match parse_date_spec_full(spec, tz_env, now) {
             Ok(v) => v,
             Err(msg) => return Ok(err_out(&msg, 1)),
         }
@@ -24365,6 +24395,23 @@ fn cmd_sleep(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn date_local_parsing_uses_target_season() {
+        for now in [1_704_067_200, 1_719_792_000] {
+            for (input, expected) in [
+                ("2024-01-05 00:00", 1_704_430_800),
+                ("2024-07-05 00:00", 1_720_152_000),
+                ("2024-11-03 01:30", 1_730_611_800),
+            ] {
+                assert_eq!(
+                    super::parse_date_spec_full(input, Some("America/New_York"), (now, 0)),
+                    Ok((expected, 0)),
+                    "{input}, clock {now}"
+                );
+            }
+        }
+    }
+
     use crate::vfs::fuse_runtime::{symlink_fuse_path, remove_fuse_path};
 
     use crate::vfs::fuse::FuseAttributes;

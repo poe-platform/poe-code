@@ -10243,7 +10243,7 @@ fn parse_fd_time_ms(spec: &str, now: f64) -> Option<f64> {
         .is_some_and(|year| year.bytes().all(|b| b.is_ascii_digit()))
         && date.as_bytes().get(4) == Some(&b'-')
     {
-        let (sec, ns, _) = super::coreutils::parse_absolute_date_spec(date, 0).ok()?;
+        let (sec, ns, _) = super::coreutils::parse_absolute_date_spec(date, None).ok()?;
         return Some((sec * 1000 + i64::from(ns / 1_000_000)) as f64);
     }
     None

@@ -249,7 +249,7 @@ fn cached_date(value: &str, date1904: bool) -> Result<f64, String> {
             }
         }
     }
-    let (seconds, nanos, _) = crate::commands::coreutils::parse_absolute_date_spec(value, 0)
+    let (seconds, nanos, _) = crate::commands::coreutils::parse_absolute_date_spec(value, None)
         .map_err(|_| invalid.to_owned())?;
     // XML pivot cache dates use the workbook null date, including before March
     // 1900. Worksheet DATEVALUE's fictitious leap day correction does not apply.

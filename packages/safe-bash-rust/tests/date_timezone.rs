@@ -221,3 +221,93 @@ fn date_uses_iana_abbreviations_in_explicit_default_reference_and_batch_output()
         }
     }
 }
+
+#[test]
+fn date_local_inputs_resolve_target_offsets_and_reject_gaps() {
+    let mut shell = Shell::new(
+        Arc::new(MemoryVfs::new().fuse()),
+        ShellOptions {
+            cwd: Some("/".into()),
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    // Recorded GNU date cases: a gap is invalid, and a fold selects its first
+    // occurrence. Explicit offsets select an instant even during a gap or fold.
+    let cases = [
+        ("2024-01-05 00:00", "1704430800 2024-01-05 00:00:00 -0500"),
+        ("2024-07-05 00:00", "1720152000 2024-07-05 00:00:00 -0400"),
+        ("2024-11-03 01:30", "1730611800 2024-11-03 01:30:00 -0400"),
+        (
+            "2024-11-03 01:30 -0500",
+            "1730615400 2024-11-03 01:30:00 -0500",
+        ),
+        (
+            "2024-01-05 00:00 -0400",
+            "1704427200 2024-01-04 23:00:00 -0500",
+        ),
+        (
+            "2024-01-05 00:00 UTC",
+            "1704412800 2024-01-04 19:00:00 -0500",
+        ),
+        ("@1704430800", "1704430800 2024-01-05 00:00:00 -0500"),
+        (
+            "2024-03-10 02:30 -0500",
+            "1710055800 2024-03-10 03:30:00 -0400",
+        ),
+    ];
+    for (input, expected) in cases {
+        let command = format!("TZ=America/New_York date -d '{input}' '+%s %F %T %z'");
+        let result = shell.exec(&command).unwrap();
+        assert_eq!(result.exit_code, 0, "{command}: {result:?}");
+        assert_eq!(result.stderr, "");
+        assert_eq!(result.stdout, format!("{expected}\n"), "{command}");
+        assert!(!result.used_typescript_bridge);
+    }
+    let input = cases
+        .iter()
+        .map(|(input, _)| *input)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let expected = cases
+        .iter()
+        .map(|(_, output)| *output)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let result = shell
+        .exec(&format!(
+            "printf '%s\\n' '{input}' | TZ=America/New_York date -f - '+%s %F %T %z'"
+        ))
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stderr, "");
+    assert_eq!(result.stdout, format!("{expected}\n"));
+    assert!(!result.used_typescript_bridge);
+
+    for (command, expected) in [
+        ("TZ=America/New_York date -d '2024-03-10 02:30' '+%s'", ""),
+        (
+            "printf '2024-03-10 02:30\\n2024-07-05 00:00\\n' | TZ=America/New_York date -f - '+%s'",
+            "1720152000\n",
+        ),
+    ] {
+        let result = shell.exec(command).unwrap();
+        assert_eq!(result.exit_code, 1, "{result:?}");
+        assert_eq!(result.stdout, expected);
+        assert_eq!(
+            result.stderr,
+            "date: unsupported or invalid date: 2024-03-10 02:30\n"
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+    for zone in ["UTC", "America/New_York"] {
+        let result = shell
+            .exec(&format!(
+                "TZ={zone} date -u -d '2024-07-05 00:00' '+%s %F %T %z'"
+            ))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{result:?}");
+        assert_eq!(result.stdout, "1720137600 2024-07-05 00:00:00 +0000\n");
+        assert_eq!(result.stderr, "");
+    }
+}

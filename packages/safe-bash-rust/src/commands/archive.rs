@@ -3801,7 +3801,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                     &args[i]
                 };
                 let clean = mt.trim_matches(|c| c == '\'' || c == '"');
-                let Ok((seconds, nanos, _)) = super::coreutils::parse_absolute_date_spec(clean, 0)
+                let Ok((seconds, nanos, _)) = super::coreutils::parse_absolute_date_spec(clean, None)
                 else {
                     return err_out(&format!("tar: invalid mtime: {mt}\n"), 2);
                 };

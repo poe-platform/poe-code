@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `date -d` and `date -f` resolve local calendar dates using the `TZ` offset at the requested date. Times skipped by a daylight-saving transition are rejected; repeated times select their first occurrence. An explicit numeric offset selects that instant directly.
+
 Native `ffmpeg` decodes FLAC, AAC Main, multichannel AAC-LC, and HE-AAC/SBR to PCM without host codecs. The existing mono/stereo AAC-LC path remains available for small memory budgets; the extended AAC decoder reserves 50 MiB for its maximum codec state before decoding. Input-byte and memory limits apply separately. FLAC encoding and compressed FLAC stream copy remain unsupported.
 
 `amix` accepts unequal durations, adjusts normalized gain as inputs end, and supports `dropout_transition` (two seconds by default, zero for immediate adjustment).

@@ -12923,7 +12923,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const document = plugin.parse(rawBytes, {
                 seekable: !isStdin(filePath),
                 decodeSubtitles: subtitleCodec !== "copy",
-                decodeAudio: audioCodec !== "copy" || !(["flac", "ogg", "wav", "w64", "aiff", "wv", "mp4", "mov", "latm"].includes(plugin.id) || plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`)),
+                decodeAudio: features.audioTranscode !== false && (audioCodec !== "copy" || !(["flac", "ogg", "wav", "w64", "aiff", "wv", "mp4", "mov", "latm"].includes(plugin.id) || plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`))),
                 resolveResource,
                 webvttKind: input?.webvttKind,
                 subtitleFrameRate: input?.subtitleFrameRate,
@@ -13208,7 +13208,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const startSeconds = inp.startSeconds ?? (inp.endRelativeSeconds === undefined || durationUnknown
                 ? undefined : Math.max(0, doc.durationSeconds + inp.endRelativeSeconds));
               inputChapterOffsets.push((inp.timestampOffset ?? 0) - (copyTimestamps ? 0 : startSeconds ?? 0));
-              if (audioCodec !== "copy" && !stripAudio) doc = decodeAacInput(doc);
+              if (features.audioTranscode !== false && audioCodec !== "copy" && !stripAudio) doc = decodeAacInput(doc);
               const loopSourceDuration = doc.durationSeconds;
               const subtitleLoopFailure = (inp.streamLoop === -1 || (inp.streamLoop ?? 0) > 0) &&
                 ["srt", "webvtt"].includes(doc.containerFormat);
@@ -13273,7 +13273,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   const offset = requestedOffset > bytes.length
                     ? bytes.length - (rawTrack!.samples.at(-1)?.data.length ?? 0) : requestedOffset;
                   doc = { ...registry.findByFormatName(rawCodec.codecName!.slice(4))!.parse(bytes.subarray(offset), {
-                    sampleRate: rawCodec.sampleRate, channels: rawCodec.channels, decodeAudio: audioCodec !== "copy", budget
+                    sampleRate: rawCodec.sampleRate, channels: rawCodec.channels, decodeAudio: features.audioTranscode !== false && audioCodec !== "copy", budget
                   }), containerFormat: doc.containerFormat, metadata: doc.metadata };
                 }
                 // An empty raw seek is already sliced; retain its PCM codec and decoded audio.
@@ -14068,6 +14068,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const audioGraph = loadedDocs.every(doc => doc.tracks.every(track => track.type === "audio")) ||
                   loadedDocs.some((_, index) => filterComplex?.includes(`[${index}:a`));
                 if (audioGraph) {
+                  if (features.audioTranscode === false) throw new Error("Audio transcoding is disabled by consumer feature configuration");
                   if (afFilters.length) throw new Error("Cannot combine simple and complex audio filters");
                   const { outputs, sinks, invalidData } = await resolveAudioGraph(filterComplex, loadedDocs, maps, audioOutputMaps, mappedAudioLabels, filterAudio, graphCommands, budget, context.signal, outputAudioFormat);
                   filterInvalidData ||= invalidData;
@@ -14278,6 +14279,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             for (const [index, track] of workingDoc.tracks.entries()) {
               if (track.type !== "audio") continue;
               const codec = indexedAudioCodecs.get(codecOrdinal++) ?? audioCodec;
+              if (codec !== "copy" && features.audioTranscode === false) throw new Error("Audio transcoding is disabled by consumer feature configuration");
               if (codec !== undefined) audioCodecs.set(index, codec);
               validateAudioEncoder(codec, { ...workingDoc, tracks: [track] }, astPlugins);
             }
@@ -14608,6 +14610,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   let work = 0;
                   const maxAudioFrames = index === undefined ? undefined : streamFrameLimits[index];
                   if (t.type !== "audio") return t;
+                  if (features.audioTranscode === false) throw new Error("Audio transcoding is disabled by consumer feature configuration");
                   const ordinal = index === undefined ? undefined : audioOrdinal++;
                   const audioCodec = ordinal === undefined ? defaultAudioCodec : indexedAudioCodecs.get(ordinal) ?? defaultAudioCodec;
                   const sink = index !== undefined && index >= workingDoc.tracks.length - audioSinks.length;

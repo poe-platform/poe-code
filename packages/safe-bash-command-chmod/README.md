@@ -34,4 +34,6 @@ Octal and symbolic modes operate on the supplied filesystem's permission capabil
 
 With `-R`, `-H` follows command-line directory links (the default), `-L` follows directory links throughout the tree, and `-P` never traverses links. The last traversal option wins. `-h`/`--no-dereference` changes the link itself when the filesystem supports it; `--dereference` changes its target. These choices are independent of directory traversal, and `-R -P --dereference` is rejected. Reference files are always dereferenced. Long options accept unambiguous prefixes, such as `--preserve-ro` and `--ref`; `chmod --ref -r /file` copies permissions from the file named `-r`. Directory cycles fail without unbounded traversal.
 
+Options normally work before or after the mode and filenames. When `POSIXLY_CORRECT` is set (even to an empty string), option parsing stops at the first operand: `chmod 644 file -v` changes both `file` and the file named `-v` quietly. Put options before the mode in that environment. `--` ends option parsing explicitly.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

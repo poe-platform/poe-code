@@ -20,12 +20,13 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
     original.registerCleanup?.(() => fs.destroy());
     const context = { ...original, fs };
     try {
+    const posix = context.env.POSIXLY_CORRECT !== undefined;
     const modeOptions: string[] = [];
     let ended = false, referenceValue = false;
     let preserveRoot = true;
     const args = context.args.flatMap(argument => {
       if (referenceValue) { referenceValue = false; return [argument]; }
-      if (argument === "--") ended = true;
+      if (argument === "--" || posix && (argument === "-" || !argument.startsWith("-"))) ended = true;
       if (ended) return [argument];
       if (argument.startsWith("--ref") && "--reference".startsWith(argument)) referenceValue = true;
       if (argument.startsWith("-") && argument.length > 1 && "rwxXstugo01234567".includes(argument[1]!)) {
@@ -36,7 +37,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
     });
     let traversal = "H";
     let dereference: boolean | undefined;
-    const parsed = options(args, "RvcfHLPh", longOptions, false, undefined, undefined, option => {
+    const parsed = options(args, "RvcfHLPh", longOptions, posix, undefined, undefined, option => {
       if (option === "preserve-root" || option === "no-preserve-root") preserveRoot = option === "preserve-root";
       if (option === "H" || option === "L" || option === "P") traversal = option;
       if (option === "h" || option === "dereference") dereference = option === "dereference";

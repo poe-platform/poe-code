@@ -27,7 +27,7 @@ import { createCommandArguments, getCommandArguments } from "../contracts/comman
 import type { CommandArguments } from "../contracts/command.js";
 import { ValueArena, ValueScope } from "./value-state.js";
 import type { HeldValue, ValueStore } from "./value-state.js";
-import type { AndOr, Command, HereDocument, Pipeline, Redirect, Script, Word, WordPart } from "./parser.js";
+import type { AndOr, Command, HereDocument, Pipeline, Redirect, Script, ShellInputProgress, Word, WordPart } from "./parser.js";
 import { parseArithmeticExpansion, parseArraySubscript, parseIndexedDeclaration, compoundEntryWords, HereDocumentSyntaxError, functionReprintedLines, hereDocumentWords, parseCompoundArrayValue, parseShellInputUnit, parseShellUnit } from "./parser.js";
 import { ShellLimitError, ShellSyntaxError } from "./types.js";
 import type { ShellCommandContext, ShellInvokeOptions, ShellLimits } from "./types.js";
@@ -7703,6 +7703,7 @@ export class Runtime {
   async runStandardInput(input: ShellInput, state: State, io: IO): Promise<number> {
     let source = "";
     let lineIndex = new SourceLineIndex(source, this.budget.parsing);
+    const progress: ShellInputProgress = new Map();
     let offset = 0;
     let status = 0;
     let lines = 0;
@@ -7719,8 +7720,9 @@ export class Runtime {
       }
       const unitIO = { ...io, diagnosticOffset: offset };
       try {
-        const unit = eof ? parseShellUnit(source, 0, byteLocale(state.variables), this.budget.parsing, lineIndex, undefined, false, state.extensions?.syntax, state.expand_aliases ? state.aliases : undefined, !!state.extglob) : parseShellInputUnit(source, byteLocale(state.variables), this.budget.parsing, lineIndex, state.extensions?.syntax, state.expand_aliases ? state.aliases : undefined, !!state.extglob);
+        const unit = eof ? parseShellUnit(source, 0, byteLocale(state.variables), this.budget.parsing, lineIndex, undefined, false, state.extensions?.syntax, state.expand_aliases ? state.aliases : undefined, !!state.extglob) : parseShellInputUnit(source, byteLocale(state.variables), this.budget.parsing, lineIndex, state.extensions?.syntax, state.expand_aliases ? state.aliases : undefined, !!state.extglob, progress);
         if (unit) {
+          progress.clear();
           for (const warning of unit.script.warnings ?? []) await writeDiagnostic(io.stderr, `${io.scriptName}: warning: ${warning}\n`);
           if (unit.script.lists.length) {
             const result = await this.runUnit(unit.script, state, unitIO);

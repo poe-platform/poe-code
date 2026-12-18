@@ -340,6 +340,22 @@ function printedSimpleLines(lists: readonly AndOr[], separators: readonly boolea
   return { printedLines, printedNewlines: line - 1 };
 }
 
+// A checkpoint owns only complete lists at a consumed lexical boundary. The
+// caller keeps it for one growing stdin unit, then discards it before execution.
+export type ShellInputProgress = Map<number, {
+  lists: AndOr[];
+  separators: boolean[];
+  count: number;
+  line: number;
+  current: Token;
+  position: number;
+  hasFunction: boolean;
+  printedNewlineReduction: number;
+  unprintedWords: number;
+  warnings: string[];
+  script?: Script;
+}>;
+
 class IncompleteShellInput extends Error {}
 class CompoundListEofError extends ShellSyntaxError {}
 
@@ -357,8 +373,10 @@ class Lexer {
   readonly documents: HereDocument[] = [];
   constructor(readonly budget: ParseBudget, readonly source: string, readonly depth: number, readonly warnings: string[] = [], readonly lineOffset = 0, readonly byteLocale = false, readonly documentLine?: number, readonly partial = false, readonly lineIndex: SourceLineIndex | undefined = source.includes("\n") ? new SourceLineIndex(source, budget) : undefined, readonly sourceOffset = 0, readonly ordinaryBacktick = false, readonly sourceValues?: ReadonlyMap<number, ByteShellValue>, readonly byteSource = false, readonly syntax: CapturedShellSyntax = defaultSyntax, readonly aliases?: ReadonlyMap<string, string>, readonly extglob = false) {
     if (depth > this.budget.maxSyntaxDepth) throw new ShellSyntaxError(`Syntax nesting exceeds ${this.budget.maxSyntaxDepth}`, 0);
-    this.hasBrace = source.includes("{");
-    this.singleLine = !source.includes("\n");
+    // Partial input can acquire braces and newlines on the next read. Keep
+    // spelling provenance from the start and avoid rescanning its whole prefix.
+    this.hasBrace = partial || source.includes("{");
+    this.singleLine = !partial && !source.includes("\n");
   }
 
   lineAt(position: number): number {
@@ -1378,7 +1396,7 @@ class Parser {
   readonly openCommands: { name: string; line: number }[] = [];
   completedInput?: { lists: AndOr[]; count: number; line: number };
 
-  constructor(readonly budget: ParseBudget, source: string, depth: number, warnings: string[] = [], lineOffset = 0, position?: number, byteLocale = false, partial = false, lineIndex: SourceLineIndex | undefined = source.includes("\n") ? new SourceLineIndex(source, budget) : undefined, sourceOffset = 0, ordinaryBacktick = false, sourceValues?: ReadonlyMap<number, ByteShellValue>, byteSource = false, syntax: CapturedShellSyntax = defaultSyntax, private readonly aliases?: ReadonlyMap<string, string>, readonly extglob = false) {
+  constructor(readonly budget: ParseBudget, source: string, depth: number, warnings: string[] = [], lineOffset = 0, position?: number, byteLocale = false, partial = false, lineIndex: SourceLineIndex | undefined = source.includes("\n") ? new SourceLineIndex(source, budget) : undefined, sourceOffset = 0, ordinaryBacktick = false, sourceValues?: ReadonlyMap<number, ByteShellValue>, byteSource = false, syntax: CapturedShellSyntax = defaultSyntax, private readonly aliases?: ReadonlyMap<string, string>, readonly extglob = false, private readonly inputProgress?: ShellInputProgress) {
     if (position === undefined && depth === 0 && source.includes("\0")) throw new ShellSyntaxError("NUL bytes are not valid shell source", source.indexOf("\0"));
     budget.admit();
     this.lexer = new Lexer(budget, source, depth, warnings, lineOffset, byteLocale, undefined, partial, lineIndex, sourceOffset, ordinaryBacktick, sourceValues, byteSource, syntax, aliases, extglob);
@@ -1484,11 +1502,41 @@ class Parser {
 
   script(stops: ReadonlySet<string> = EMPTY_STOPS_SET, inputUnit = false, captureInputUnits = false): Script {
     this.budget.admit();
-    const lists: AndOr[] = [];
-    const separators: boolean[] = [];
-    if (inputUnit && this.is("\n")) return { lists, line: this.lexer.lineAt(this.current.offset) };
-    this.newlines();
-    const line = this.lexer.lineAt(this.current.offset);
+    const start = this.current.offset;
+    const lexer = this.lexer;
+    const warningStart = lexer.warnings.length;
+    const progress = !this.aliasFrames?.length ? this.inputProgress : undefined;
+    const saved = progress?.get(start);
+    const lists: AndOr[] = saved?.lists ?? [];
+    const separators: boolean[] = saved?.separators ?? [];
+    if (saved) {
+      lists.length = saved.count;
+      this.current = saved.current;
+      lexer.position = saved.position;
+      this.hasFunction ||= saved.hasFunction;
+      lexer.printedNewlineReduction = saved.printedNewlineReduction;
+      lexer.unprintedWords = saved.unprintedWords;
+      lexer.warnings.push(...saved.warnings);
+      if (saved.script) return saved.script;
+      separators.length = saved.count;
+    }
+    if (inputUnit && this.is("\n")) return { lists, line: lexer.lineAt(this.current.offset) };
+    let line = saved?.line ?? lexer.lineAt(this.current.offset);
+    const checkpoint = (script?: Script): void => {
+      if (!progress || this.lexer !== lexer || this.aliasFrames?.length || this.lookahead || lexer.documents.length) return;
+      this.budget.admit();
+      progress.set(start, {
+        lists, separators, count: lists.length, line, current: this.current,
+        position: lexer.position, hasFunction: this.hasFunction,
+        printedNewlineReduction: lexer.printedNewlineReduction, unprintedWords: lexer.unprintedWords,
+        warnings: lexer.warnings.slice(warningStart), ...(script ? { script } : {}),
+      });
+    };
+    const newlines = (): void => {
+      while (this.is("\n")) { checkpoint(); this.advance(); }
+    };
+    newlines();
+    if (!lists.length) line = lexer.lineAt(this.current.offset);
     if (captureInputUnits) this.completedInput = { lists, count: 0, line };
     while (this.current.kind !== "end" && !stops.has(this.current.value)) {
       this.expandAlias();
@@ -1507,16 +1555,19 @@ class Parser {
       if (captureInputUnits && this.is("\n")) this.completedInput!.count = lists.length;
       if (inputUnit && !this.aliasFrames?.length && this.is("\n")) break;
       if (terminator || this.is(";") || this.is("\n")) {
+        if (this.is("\n")) checkpoint();
         this.advance();
         if (captureInputUnits && this.is("\n")) this.completedInput!.count = lists.length;
         if (inputUnit && !this.aliasFrames?.length && this.is("\n")) break;
-        this.newlines();
+        newlines();
       } else if (!this.isEnd() && !this.is(")") && !(stops.has(this.current.value) && ([";;", ";&", ";;&"].includes(this.current.value) || isSelfDelimitingCompound(pipelines.at(-1)?.commands.at(-1))))) this.error("Expected command separator");
     }
     if (this.lexer.depth === 0) {
       this.budget.admit();
       if (this.hasFunction) scriptSeparators.set(lists, Object.freeze(separators));
-      return { lists, line };
+      const script = { lists, line };
+      checkpoint(script);
+      return script;
     }
     const printed = printedSimpleLines(lists, separators, this.budget);
     scriptSeparators.set(lists, Object.freeze(separators));
@@ -1996,15 +2047,15 @@ export function parseShellUnit(source: string, position = 0, byteLocale = false,
   return { script: warnings.length ? { ...script, warnings } : script, next };
 }
 
-export function parseShellInputUnit(source: string, byteLocale = false, budgetOrSyntax: ParseBudget | ShellSyntaxDeclarations = new ParseBudget(), suppliedLineIndex?: SourceLineIndex, syntax?: ShellSyntaxDeclarations, aliases?: ReadonlyMap<string, string>, extglob = false): { script: Script; next: number } | undefined {
+export function parseShellInputUnit(source: string, byteLocale = false, budgetOrSyntax: ParseBudget | ShellSyntaxDeclarations = new ParseBudget(), suppliedLineIndex?: SourceLineIndex, syntax?: ShellSyntaxDeclarations, aliases?: ReadonlyMap<string, string>, extglob = false, progress?: ShellInputProgress): { script: Script; next: number } | undefined {
   const budget = budgetOrSyntax instanceof ParseBudget ? budgetOrSyntax : new ParseBudget();
-  const lineIndex = suppliedLineIndex ?? (source.includes("\n") ? new SourceLineIndex(source, budget) : undefined);
+  const lineIndex = suppliedLineIndex ?? new SourceLineIndex(source, budget);
   const captured = captureShellSyntax(syntax === undefined ? (budgetOrSyntax instanceof ParseBudget ? undefined : budgetOrSyntax) : syntax);
   const warnings: string[] = [];
   try {
     budget.admit();
-    if (lineIndex && (lineIndex.source !== source || lineIndex.budget !== budget)) throw new TypeError("Source line index belongs to a different source or parse budget");
-    const parser = new Parser(budget, source, 0, warnings, 0, 0, byteLocale, true, lineIndex, 0, false, undefined, false, captured, aliases, extglob);
+    if (lineIndex.source !== source || lineIndex.budget !== budget) throw new TypeError("Source line index belongs to a different source or parse budget");
+    const parser = new Parser(budget, source, 0, warnings, 0, 0, byteLocale, true, lineIndex, 0, false, undefined, false, captured, aliases, extglob, progress);
     const script = parser.script(new Set(), true);
     budget.admit(2);
     return { script: { ...script, ...(warnings.length ? { warnings } : {}) }, next: parser.current.end };

@@ -139,6 +139,7 @@ export interface ShellSessionOptionsSnapshot {
   readonly noclobber?: boolean | undefined;
   readonly allexport?: boolean | undefined;
   readonly noexec?: boolean | undefined;
+  readonly physical?: boolean | undefined;
   readonly pipefail?: boolean | undefined;
   readonly errexit?: boolean | undefined;
   readonly nounset?: boolean | undefined;

@@ -94,6 +94,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     noclobber: Boolean(state.noclobber),
     allexport: Boolean(state.allexport),
     noexec: Boolean(state.noexec),
+    physical: Boolean(state.physical),
     pipefail: Boolean(state.pipefail),
     errexit: Boolean(state.errexit),
     nounset: Boolean(state.nounset),
@@ -332,6 +333,7 @@ export async function restoreShellSessionState(
     if (opts.noclobber !== undefined) state.noclobber = opts.noclobber;
     if (opts.allexport !== undefined) state.allexport = opts.allexport;
     if (opts.noexec !== undefined) state.noexec = opts.noexec;
+    if (opts.physical !== undefined) state.physical = opts.physical;
     if (opts.pipefail !== undefined) state.pipefail = opts.pipefail;
     if (opts.errexit !== undefined) state.errexit = opts.errexit;
     if (opts.nounset !== undefined) state.nounset = opts.nounset;

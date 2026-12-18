@@ -168,6 +168,14 @@ async function fixture(paths: readonly string[], options: {
       assert.ok(native.write);
       return native.write(ino, handle, offset, bytes, controls);
     },
+    async append(ino, handle, bytes, controls) {
+      state.mutations++;
+      const path = handles.get(handle);
+      assert.ok(path);
+      if (path === options.writeFailure) throw new FsError("ENOSPC", { path });
+      assert.ok(native.append);
+      return native.append(ino, handle, bytes, controls);
+    },
     async release(ino, handle) {
       const path = handles.get(handle);
       assert.ok(path);
@@ -283,15 +291,15 @@ for (const append of [false, true]) {
   });
 }
 
-for (const failure of ["openFailure", "writeFailure"] as const) {
-  test(`tee target admission: admitted ${failure} retains other targets and joins cleanup`, async () => {
-    const setup = await fixture(["/first", "/bad", "/last"], { [failure]: "/bad" });
+for (const append of [false, true]) for (const failure of ["openFailure", "writeFailure"] as const) {
+  test(`tee target admission: admitted ${failure} retains other targets and joins cleanup (append=${append})`, async () => {
+    const setup = await fixture(["/first", "/bad", "/last"], { [failure]: "/bad", append });
     try {
       setup.shell.use(standardCommands({ maxTeeTargets: 3 }));
       const result = await setup.shell.exec(setup.script, { stdin: setup.stdin });
       assert.equal(result.exitCode, 1); assert.equal(result.stdout, "A");
-      for (const path of ["/first", "/last"]) assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, path)), "A");
-      assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, "/bad")), failure === "openFailure" ? "Q" : "");
+      for (const path of ["/first", "/last"]) assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, path)), append ? "QA" : "A");
+      assert.equal(new TextDecoder().decode(await readFuseFile(setup.backing, "/bad")), append || failure === "openFailure" ? "Q" : "");
       assert.equal(setup.state.active, 0); assert.equal(setup.state.closed.length, failure === "openFailure" ? 2 : 3);
     } finally { await setup.shell.dispose(); }
   });

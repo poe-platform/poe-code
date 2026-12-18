@@ -23,6 +23,7 @@ export const voidElements = new Set([
   "br",
   "col",
   "embed",
+  "frame",
   "hr",
   "img",
   "input",

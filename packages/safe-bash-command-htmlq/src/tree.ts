@@ -11,7 +11,7 @@ import {
 import { HtmlTokenizer, rawElements, voidElements, type HtmlToken } from "./tokenizer.js";
 import { StreamingHtmlTokenizer } from "./streaming-tokenizer.js";
 import { asciiLower, htmlSpace } from "./entities.js";
-import { formatting, blocks, headElements, tableAllowedElements, headingElements, htmlScopeBarriers, mathmlScopeBarriers, svgScopeBarriers, specialHtmlElements, captionBreakingElements, tableCloseElements, endScopeExtraElements, svgNames, svgAttributes } from "./tree-rules.js";
+import { formatting, blocks, framesetBlockingElements, headElements, tableAllowedElements, headingElements, htmlScopeBarriers, mathmlScopeBarriers, svgScopeBarriers, specialHtmlElements, captionBreakingElements, tableCloseElements, endScopeExtraElements, svgNames, svgAttributes } from "./tree-rules.js";
 function allSpace(data: string): boolean {
   for (const c of data) if (!htmlSpace(c)) return false;
   return true;
@@ -360,8 +360,8 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
   const stack: HtmlNode[] = [html];
   const active: (HtmlNode | null)[] = [];
   let form: HtmlNode | null = null;
-  let initial = true, quirks = true;
-  let mode: "beforeHead" | "head" | "afterHead" | "body" | "afterBody" | "afterHtml" = "beforeHead";
+  let initial = true, quirks = true, framesetOk = true;
+  let mode: "beforeHead" | "head" | "afterHead" | "body" | "afterBody" | "afterHtml" | "frameset" | "afterFrameset" | "afterFramesetHtml" = "beforeHead";
   const current = (): HtmlNode => stack[stack.length - 1]!;
   const target = (node = current()): HtmlNode => node.templateContents ?? node;
   const push = (node: HtmlNode): void => {
@@ -575,7 +575,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
   };
   const text = (data: string): void => {
     if (!data) return;
-    reconstruct();
+    if (mode !== "frameset" && mode !== "afterFrameset") reconstruct();
     const [parent, before] = allSpace(data) ? [target(), undefined] : location();
     const last = before ? before.previousSibling : parent.children[parent.children.length - 1];
     if (last?.kind === "text") {
@@ -601,7 +601,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
     }
     if (token.kind === "comment") {
       append(
-        mode === "beforeHead" || mode === "afterHtml" ? document : mode === "afterBody" ? html : target(),
+        mode === "beforeHead" || mode === "afterHtml" || mode === "afterFramesetHtml" ? document : mode === "afterBody" ? html : target(),
         make("comment", "", token.data),
         mode === "beforeHead" ? html : undefined
       );
@@ -610,6 +610,15 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
     if (initial && token.kind === "text" && allSpace(token.data)) continue;
     initial = false;
     if (token.kind === "text") {
+      if ((mode === "frameset" || mode === "afterFrameset" || mode === "afterFramesetHtml") && current().name !== "noframes") {
+        let whitespace = "";
+        for (const character of token.data) {
+          budget.charge("work", 1);
+          if (htmlSpace(character)) whitespace += character;
+        }
+        text(whitespace);
+        continue;
+      }
       if ((mode === "afterBody" || mode === "afterHtml") && !allSpace(token.data)) mode = "body";
       if (mode === "beforeHead") {
         if (allSpace(token.data)) continue;
@@ -650,11 +659,26 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
         data = data.slice(1);
       if (current().namespace === "html" && !rawElements.has(current().name))
         data = data.includes("\0") ? data.replaceAll("\0", "") : data;
+      if (mode === "body" && !rawElements.has(current().name) &&
+        current().name !== "title" && current().name !== "textarea" && !allSpace(data)) framesetOk = false;
       text(data);
       continue;
     }
     let t = token as Extract<HtmlToken, { name: string }>;
-    const name = t.name;
+    let name = t.name;
+    if ((mode === "frameset" || mode === "afterFrameset" || mode === "afterFramesetHtml") && current().name !== "noframes") {
+      if (mode === "frameset" && t.kind === "end" && name === "frameset") {
+        stack.pop();
+        if (current().name !== "frameset") mode = "afterFrameset";
+        continue;
+      }
+      if (mode === "afterFrameset" && t.kind === "end" && name === "html") {
+        mode = "afterFramesetHtml";
+        continue;
+      }
+      if (t.kind !== "start" || !(name === "html" || name === "noframes" ||
+        mode === "frameset" && (name === "frameset" || name === "frame"))) continue;
+    }
     if (mode === "afterBody" && t.kind === "end" && name === "html") {
       mode = "afterHtml";
       continue;
@@ -707,7 +731,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
         mode = "head";
         stack.push(head);
       } else {
-        enterBody();
+        mode = "afterHead";
       }
     }
     if (mode === "head" && current() === head && t.kind === "start" && !headElements.has(name)) {
@@ -718,10 +742,13 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
       t.kind === "start" && headElements.has(name) && name !== "noscript";
     if (mode === "afterHead" && current() === html && !lateHeadElement) {
       if (t.kind === "end" && !["body", "html", "br"].includes(name)) continue;
-      enterBody();
+      if (name !== "frameset") enterBody();
     }
     if (t.kind === "start" && name === "body") {
-      if (body) mergeAttributes(body, t.attributes);
+      if (body) {
+        framesetOk = false;
+        mergeAttributes(body, t.attributes);
+      }
       continue;
     }
     if (t.kind === "end" && name === "br" && current().namespace === "html")
@@ -875,6 +902,17 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
       ["table", "tbody", "thead", "tfoot", "tr"].includes(current().name);
     if (tableForm && (form || find("template") >= 0)) continue;
     if (ns === "html") {
+      if (name === "frameset" && mode !== "frameset") {
+        if (mode !== "afterHead" && (mode !== "body" || !framesetOk || !body)) continue;
+        if (body) {
+          budget.charge("work", body.parent?.children.length ?? 0);
+          unlink(body);
+        }
+        stack.length = 1;
+        mode = "frameset";
+      }
+      if (name === "image") name = "img";
+      if (name === "frame" && mode !== "frameset") continue;
       if (["caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr"].includes(name) &&
         find("table") < 0 && find("template") < 0) continue;
       if (name === "form" && form && find("template") < 0) continue;
@@ -981,6 +1019,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
         }
       }
     }
+    if (ns === "html" && (framesetBlockingElements.has(name) || name === "input" && !hiddenInput)) framesetOk = false;
     const [parent, before] =
       lateHeadElement ? [head, undefined] :
       ns === "html" && !tableForm && !hiddenInput && !tableAllowedElements.has(name) ? location() : [target(), undefined];
@@ -999,6 +1038,6 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
     push(node);
     if (ns === "html" && formatting.has(name)) addFormatting(node);
   }
-  if (!body) enterBody();
+  if (!body && mode !== "frameset" && mode !== "afterFrameset" && mode !== "afterFramesetHtml") enterBody();
   return expose(document, budget);
 }

@@ -7,7 +7,7 @@ import { StoredHtmlTokenizer, StoredNames, type StoredHtmlToken } from "./stored
 import { StoredQueries } from "./stored-selectors.js";
 import { rawElements, voidElements } from "./tokenizer.js";
 import { htmlSpace } from "./entities.js";
-import { formatting, blocks, headElements, tableAllowedElements, headingElements, htmlScopeBarriers, mathmlScopeBarriers, svgScopeBarriers, specialHtmlElements, captionBreakingElements, tableCloseElements, endScopeExtraElements, svgNames, svgAttributes } from "./tree-rules.js";
+import { formatting, blocks, framesetBlockingElements, headElements, tableAllowedElements, headingElements, htmlScopeBarriers, mathmlScopeBarriers, svgScopeBarriers, specialHtmlElements, captionBreakingElements, tableCloseElements, endScopeExtraElements, svgNames, svgAttributes } from "./tree-rules.js";
 /** Recovery uses stored node identities and stored open/formatting sequences.
  * Token framing is still shared with the incremental compatibility tokenizer. */
 export async function parseStoredHtml(source: AsyncIterable<Uint8Array>, tree: DocumentStore, strings: TextStore, storage: PagedStorage, options: HtmlOptions): Promise<number> {
@@ -112,8 +112,8 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
     const stack = new StoredSequence(storage), active = new StoredSequence(storage);
     await stack.push(html);
     let form = 0;
-    let initial = true, quirks = true;
-    let mode: "beforeHead" | "head" | "afterHead" | "body" | "afterBody" | "afterHtml" = "beforeHead";
+    let initial = true, quirks = true, framesetOk = true;
+    let mode: "beforeHead" | "head" | "afterHead" | "body" | "afterBody" | "afterHtml" | "frameset" | "afterFrameset" | "afterFramesetHtml" = "beforeHead";
     const current = async (): Promise<number> => (await stack.get(stack.length - 1))!;
     const target = async (node?: number): Promise<number> => { node ??= await current(); return (await tree.read(node)).templateContents || node; };
     const push = async (node: number): Promise<void> => { budget.bound("depth", stack.length + 1); await stack.push(node); };
@@ -323,7 +323,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
     const text = async (data: number): Promise<void> => {
         if (!data)
             return;
-        await reconstruct();
+        if (mode !== "frameset" && mode !== "afterFrameset") await reconstruct();
         const [parent, before] = await allSpace(data) ? [await target(), undefined] : await location();
         const last = before ? (await tree.read(before)).previous : (await tree.read(parent)).last;
         if (last && (await tree.read(last)).kind === "text") {
@@ -361,12 +361,26 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             continue;
         }
         if (token.kind === "comment") {
-            await append(mode === "beforeHead" || mode === "afterHtml" ? document : mode === "afterBody" ? html : await target(), await make("comment", "", token.data), mode === "beforeHead" ? html : undefined);
+            await append(mode === "beforeHead" || mode === "afterHtml" || mode === "afterFramesetHtml" ? document : mode === "afterBody" ? html : await target(), await make("comment", "", token.data), mode === "beforeHead" ? html : undefined);
             continue;
         }
         if (initial && token.kind === "text" && await allSpace(token.data)) continue;
         initial = false;
         if (token.kind === "text") {
+            if ((mode === "frameset" || mode === "afterFrameset" || mode === "afterFramesetHtml") && top.name !== "noframes") {
+                const whitespace = strings.builder();
+                for await (const chunk of strings.chunks(token.data)) {
+                    let filtered = "";
+                    for (const character of chunk) {
+                        budget.charge("work", 1);
+                        if (htmlSpace(character)) filtered += character;
+                    }
+                    await whitespace.write(filtered);
+                }
+                const data = await whitespace.finish();
+                if ((await strings.info(data)).length) await text(data);
+                continue;
+            }
             if ((mode === "afterBody" || mode === "afterHtml") && !await allSpace(token.data)) mode = "body";
             if (mode === "beforeHead") {
                 if (await allSpace(token.data))
@@ -396,13 +410,28 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
                 (await tree.read(await current())).childCount === 0 &&
                 await strings.at(data, 0) === "\n")
                 data = await strings.slice(data, 1);
+            if (mode === "body" && !rawElements.has(top.name) &&
+                top.name !== "title" && top.name !== "textarea" && !await allSpace(data)) framesetOk = false;
             await text(data);
             continue;
         }
         let t = token as Extract<StoredHtmlToken, {
             name: number;
         }>;
-        const name = await value(t.name);
+        let name = await value(t.name);
+        if ((mode === "frameset" || mode === "afterFrameset" || mode === "afterFramesetHtml") && top.name !== "noframes") {
+            if (mode === "frameset" && t.kind === "end" && name === "frameset") {
+                await stack.pop();
+                if ((await meta(await current())).name !== "frameset") mode = "afterFrameset";
+                continue;
+            }
+            if (mode === "afterFrameset" && t.kind === "end" && name === "html") {
+                mode = "afterFramesetHtml";
+                continue;
+            }
+            if (t.kind !== "start" || !(name === "html" || name === "noframes" ||
+                mode === "frameset" && (name === "frameset" || name === "frame"))) continue;
+        }
         if (mode === "afterBody" && t.kind === "end" && name === "html") {
             mode = "afterHtml";
             continue;
@@ -458,7 +487,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
                 await stack.push(head);
             }
             else {
-                await enterBody();
+                mode = "afterHead";
             }
         }
         if (mode === "head" && await current() === head && t.kind === "start" && !headElements.has(name)) {
@@ -469,10 +498,13 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             t.kind === "start" && headElements.has(name) && name !== "noscript";
         if (mode === "afterHead" && await current() === html && !lateHeadElement) {
             if (t.kind === "end" && !["body", "html", "br"].includes(name)) continue;
-            await enterBody();
+            if (name !== "frameset") await enterBody();
         }
         if (t.kind === "start" && name === "body") {
-            if (body) await mergeAttributes(body, t.attributes);
+            if (body) {
+                framesetOk = false;
+                await mergeAttributes(body, t.attributes);
+            }
             continue;
         }
         if (t.kind === "end" && name === "br" && (await meta(await current())).namespace === "html")
@@ -627,6 +659,21 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
         if (tableForm && (form || await find("template") >= 0))
             continue;
         if (ns === "html") {
+            if (name === "frameset" && mode !== "frameset") {
+                if (mode !== "afterHead" && (mode !== "body" || !framesetOk || !body)) continue;
+                if (body) {
+                    const parent = (await tree.read(body)).parent;
+                    budget.charge("work", parent ? (await tree.read(parent)).childCount : 0);
+                    await tree.detach(body);
+                }
+                await stack.truncate(1);
+                mode = "frameset";
+            }
+            if (name === "image") {
+                name = "img";
+                t = { ...t, name: await nameRef(name) };
+            }
+            if (name === "frame" && mode !== "frameset") continue;
             if (["caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr"].includes(name) &&
                 await find("table") < 0 && await find("template") < 0)
                 continue;
@@ -732,6 +779,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             }
         }
         await setAttributes(node, attributes);
+        if (ns === "html" && (framesetBlockingElements.has(name) || name === "input" && !hiddenInput)) framesetOk = false;
         const [parent, before] = lateHeadElement ? [head, undefined] : ns === "html" && !tableForm && !hiddenInput && !tableAllowedElements.has(name) ? await location() : [await target(), undefined];
         await append(parent, node, before);
         if (name === "form" && ns === "html" && await find("template") < 0)
@@ -752,6 +800,6 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
         if (ns === "html" && formatting.has(name))
             await addFormatting(node);
     }
-    if (!body) await enterBody();
+    if (!body && mode !== "frameset" && mode !== "afterFrameset" && mode !== "afterFramesetHtml") await enterBody();
     return document;
 }

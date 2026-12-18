@@ -184,3 +184,11 @@ export const svgAttributes: Readonly<Record<string, string>> = Object.fromEntrie
     "zoomAndPan"
   ].map((name) => [name.toLowerCase(), name])
 );
+
+// InBody start tags that make a later frameset unable to replace the body.
+// Input is handled separately because type=hidden preserves admission.
+export const framesetBlockingElements = new Set([
+  "pre", "listing", "li", "dd", "dt", "button", "applet", "marquee", "object",
+  "table", "area", "br", "embed", "img", "keygen", "wbr", "hr", "textarea",
+  "xmp", "iframe", "select", "template"
+]);

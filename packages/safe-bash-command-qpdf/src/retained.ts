@@ -401,6 +401,16 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         if (options.jsonVersion === 2 && (key === "objects" || key === "objectinfo")) return await diagnostic(`qpdf: json-key=${key} is only valid for json=1\n`);
       }
       if (options.jsonStreamDataMode === "file" && !(options.jsonStreamPrefix || (options.outputFile && options.outputFile !== "-"))) return await diagnostic("qpdf: --json-stream-data=file requires --json-stream-prefix or an output file\n");
+      if (!options.jsonKeys.length || options.jsonKeys.includes("acroform")) {
+        const fields = reachableFormFields(document.crossReference.rootRef, onWarning);
+        let field = fields.next();
+        while (!field.done) { signal.throwIfAborted(); field = fields.next((await document.lookup(field.value))?.value); }
+        for await (const page of document.pages()) {
+          const widgets = checkPageWidgets(page.dict, field.value, onWarning);
+          let widget = widgets.next();
+          while (!widget.done) { signal.throwIfAborted(); widget = widgets.next((await document.lookup(widget.value))?.value); }
+        }
+      }
       jsonOutput = await createQpdfJson(unrepairedDocument ?? document, editedGraph.document, source, storage, options, inputs.keys(), limits.maxOutputBytes, signal);
       const destination = options.outputFile;
       const stdout = !destination || destination === "-";

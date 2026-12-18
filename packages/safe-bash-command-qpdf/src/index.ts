@@ -1966,6 +1966,16 @@ function* executeQpdfCli(
       while (!step.done) { yield; step = steps.next(baseDoc.cos.resolve(step.value)); }
       attachmentsJson[att.key] = materialize(step.value);
     }
+    if (include("acroform")) {
+      const fields = reachableFormFields(baseDoc.cos.rootRef, onWarning);
+      let field = fields.next();
+      while (!field.done) { yield; field = fields.next(baseDoc.cos.resolve(field.value)); }
+      for (const page of baseDoc.getPages()) {
+        const widgets = checkPageWidgets(page.dict, field.value, onWarning);
+        let widget = widgets.next();
+        while (!widget.done) { yield; widget = widgets.next(baseDoc.cos.resolve(widget.value)); }
+      }
+    }
     const acroDictJson = rootDictForJson ? asDict(baseDoc.cos.resolve(dictGet(rootDictForJson, "AcroForm"))) : undefined;
     const needAppJson = acroDictJson ? baseDoc.cos.resolve(dictGet(acroDictJson, "NeedAppearances")) : undefined;
     const acroFieldsJson: unknown[] = [];

@@ -50,3 +50,31 @@ for (const backend of ["sync", "async", "command"]) {
     }
   }
 }
+
+for (const backend of ["sync", "async", "command"]) {
+  for (const selection of [[], ["--json-key=acroform"], ["--json-key=pages"], ["--json-key=qpdf"]]) {
+    it(`reports orphaned fields during JSON form inspection: ${backend}, ${selection.join(" ")}`, async () => {
+      const doc = PdfDocument.create(), page = doc.addPage([612, 792]);
+      const widget = doc.cos.allocateObject(cosDict({ Subtype: cosName("Widget"), FT: cosName("Tx"), T: cosString("name"), Rect: cosArray([0, 0, 100, 20].map(value => cosNumber(value))) }));
+      dictSet(page.dict, "Annots", cosArray([widget]));
+      dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([]) }));
+      const input = doc.save(), args = ["--json", ...selection, "in.pdf"];
+      let result;
+      if (backend === "command") {
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
+        const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+        const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+          signal: new AbortController().signal, stdin: (async function* () {})(),
+          stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
+        result = { exitCode: status.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
+        assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
+        assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+      } else result = await (backend === "sync" ? runQpdfCliSync : runQpdfCli)(args, new Map([["in.pdf", input]]));
+      const form = !selection.length || selection.includes("--json-key=acroform");
+      assert.equal(result.exitCode, form ? 3 : 0);
+      assert.equal(result.stderr.includes("this widget annotation is not reachable from /AcroForm in the document catalog"), form);
+      if (form) assert.equal(JSON.parse(result.stdout).acroform.fields[0].fullname, "name");
+    });
+  }
+}

@@ -1377,10 +1377,12 @@ export async function* rawValues(sources: AsyncIterable<ByteSource>, budget: Bud
   if (slurp || buffer) { budget.value(buffer); yield buffer; }
 }
 
+const DEFAULT_COLORS = ["0;90", "0;39", "0;39", "0;39", "0;32", "1;39", "1;39", "1;34"].map(code => `\x1b[${code}m`);
+
 export interface JsonFormat {
   indent: string;
   ascii: boolean;
-  color: boolean;
+  color: boolean | readonly string[];
 }
 
 export type JsonFragment = { readonly bytes: number; readonly text: string } | {
@@ -1437,11 +1439,11 @@ export function* jsonFragments(value: Json, budget: Budget, format: boolean | Js
   if (depth > budget.limits.maxDepth) throw new JqLimitError("maxDepth");
   const indent = typeof format === "boolean" ? format ? "  " : "" : format.indent;
   const ascii = typeof format !== "boolean" && format.ascii;
-  const color = typeof format !== "boolean" && format.color;
-  if (color) {
-    const code = value === null ? "0;90" : typeof value === "string" ? "0;32" : typeof value !== "object" || isNumber(value) ? "0;39" : "1;39";
-    yield { text: "\x1b[" + code + "m", bytes: 7 };
-  }
+  const palette = typeof format !== "boolean" && format.color;
+  const colors = typeof palette === "boolean" ? DEFAULT_COLORS : palette;
+  const kind = value === null ? 0 : value === false ? 1 : value === true ? 2 : typeof value === "string" ? 4 : isNumber(value) ? 3 : Array.isArray(value) ? 5 : 6;
+  const color = palette && (colors[kind] ?? DEFAULT_COLORS[kind]!);
+  if (color) yield { text: color, bytes: utf8ByteLength(color) };
   if (typeof value === "string") {
     yield* quotedFragments(value, budget, ascii);
     if (color) yield { text: "\x1b[0m", bytes: 4 };
@@ -1450,7 +1452,10 @@ export function* jsonFragments(value: Json, budget: Budget, format: boolean | Js
   if (value === null || typeof value !== "object" || isNumber(value)) {
     const text = scalarJson(value, budget);
     const nan = color && value !== null && text === "null";
-    if (nan) yield { text: "\x1b[0;90m", bytes: 7 };
+    if (nan) {
+      const text = colors[0] ?? DEFAULT_COLORS[0]!;
+      yield { text, bytes: utf8ByteLength(text) };
+    }
     for (let start = 0; start < text.length; start += 32) {
       const end = Math.min(start + 32, text.length);
       budget.step(end - start);
@@ -1476,21 +1481,24 @@ export function* jsonFragments(value: Json, budget: Budget, format: boolean | Js
       yield { text: `\n${indent.repeat(depth + 1)}`, bytes };
     }
     if (!array) {
-      if (color) yield { text: "\x1b[0m\x1b[1;34m", bytes: 11 };
+      if (color) {
+        const text = "\x1b[0m" + (colors[7] ?? DEFAULT_COLORS[7]!);
+        yield { text, bytes: utf8ByteLength(text) };
+      }
       yield* quotedFragments(String(key), budget, ascii);
-      if (color) yield { text: "\x1b[0m\x1b[1;39m", bytes: 11 };
+      if (color) yield { text: "\x1b[0m" + color, bytes: 4 + utf8ByteLength(color) };
       yield { text: indent ? ": " : ":", bytes: indent ? 2 : 1 };
       if (color) yield { text: "\x1b[0m", bytes: 4 };
     }
     yield* jsonFragments((value as Record<string | number, Json>)[key]!, budget, format, depth + 1);
-    if (color) yield { text: "\x1b[1;39m", bytes: 7 };
+    if (color) yield { text: color, bytes: utf8ByteLength(color) };
   }
   if (indent && count) {
     const bytes = 1 + indent.length * depth;
     budget.step(bytes);
     yield { text: `\n${indent.repeat(depth)}`, bytes };
   }
-  if (color && count) yield { text: "\x1b[1;39m", bytes: 7 };
+  if (color && count) yield { text: color, bytes: utf8ByteLength(color) };
   yield { text: array ? "]" : "}", bytes: 1 };
   if (color) yield { text: "\x1b[0m", bytes: 4 };
 }

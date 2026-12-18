@@ -354,19 +354,27 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
   const document = make("document");
   const html = make("element", "html");
   const head = make("element", "head");
-  const body = make("element", "body");
+  let body: HtmlNode | undefined;
   append(document, html);
   append(html, head);
-  append(html, body);
   const stack: HtmlNode[] = [html];
   const active: (HtmlNode | null)[] = [];
   let form: HtmlNode | null = null;
-  let mode: "beforeHead" | "head" | "body" | "afterBody" | "afterHtml" = "beforeHead";
+  let mode: "beforeHead" | "head" | "afterHead" | "body" | "afterBody" | "afterHtml" = "beforeHead";
   const current = (): HtmlNode => stack[stack.length - 1]!;
   const target = (node = current()): HtmlNode => node.templateContents ?? node;
   const push = (node: HtmlNode): void => {
     budget.bound("depth", stack.length + 1);
     stack.push(node);
+  };
+  const enterBody = (): void => {
+    mode = "body";
+    stack.length = 1;
+    if (!body) {
+      body = make("element", "body");
+      append(html, body);
+    }
+    push(body);
   };
   const find = (name: string): number => {
     for (let i = stack.length - 1; i >= 0; i--) {
@@ -569,15 +577,23 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
       if ((mode === "afterBody" || mode === "afterHtml") && !allSpace(token.data)) mode = "body";
       if (mode === "beforeHead") {
         if (allSpace(token.data)) continue;
-        mode = "body";
-        stack.push(body);
+        enterBody();
       }
       if (mode === "head" && current() === head && !allSpace(token.data)) {
-        mode = "body";
-        stack.length = 1;
-        stack.push(body);
+        enterBody();
       }
       let data = token.data;
+      if (mode === "afterHead" && current() === html) {
+        let prefix = 0;
+        while (htmlSpace(data[prefix] ?? "")) {
+          budget.charge("work", 1);
+          prefix++;
+        }
+        if (prefix) text(data.slice(0, prefix));
+        if (prefix === data.length) continue;
+        data = data.slice(prefix);
+        enterBody();
+      }
       if (current().name === "colgroup" && !allSpace(data)) {
         let prefix = 0;
         while (htmlSpace(data[prefix] ?? "")) {
@@ -647,8 +663,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
     if (name === "head" && mode !== "beforeHead" && !(t.kind === "end" && mode === "head")) continue;
     if (t.kind === "end" && name === "head") {
       stack.length = 1;
-      mode = "body";
-      stack.push(body);
+      mode = "afterHead";
       continue;
     }
     if (mode === "beforeHead") {
@@ -656,17 +671,21 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
         mode = "head";
         stack.push(head);
       } else {
-        mode = "body";
-        stack.push(body);
+        enterBody();
       }
     }
     if (mode === "head" && current() === head && t.kind === "start" && !headElements.has(name)) {
       stack.length = 1;
-      stack.push(body);
-      mode = "body";
+      mode = "afterHead";
+    }
+    const lateHeadElement = mode === "afterHead" && current() === html &&
+      t.kind === "start" && headElements.has(name) && name !== "noscript";
+    if (mode === "afterHead" && current() === html && !lateHeadElement) {
+      if (t.kind === "end" && !["body", "html", "br"].includes(name)) continue;
+      enterBody();
     }
     if (t.kind === "start" && name === "body") {
-      mergeAttributes(body, t.attributes);
+      if (body) mergeAttributes(body, t.attributes);
       continue;
     }
     if (t.kind === "end" && name === "br" && current().namespace === "html")
@@ -923,6 +942,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
       }
     }
     const [parent, before] =
+      lateHeadElement ? [head, undefined] :
       ns === "html" && !hiddenInput && !tableAllowedElements.has(name) ? location() : [target(), undefined];
     append(parent, node, before);
     if (name === "form" && ns === "html" && find("template") < 0) form = node;
@@ -939,5 +959,6 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
     push(node);
     if (ns === "html" && formatting.has(name)) active.push(node);
   }
+  if (!body) enterBody();
   return expose(document, budget);
 }

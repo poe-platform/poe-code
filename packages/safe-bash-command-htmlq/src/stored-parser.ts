@@ -106,17 +106,26 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
         budget.charge("work", (previous ? (await tree.read(previous)).childCount : 0) + (before ? (await tree.read(parent)).childCount : 1));
         await tree.attach(parent, node, before);
     };
-    const document = await make("document"), html = await make("element", "html"), head = await make("element", "head"), body = await make("element", "body");
+    const document = await make("document"), html = await make("element", "html"), head = await make("element", "head");
+    let body = 0;
     await append(document, html);
     await append(html, head);
-    await append(html, body);
     const stack = new StoredSequence(storage), active = new StoredSequence(storage);
     await stack.push(html);
     let form = 0;
-    let mode: "beforeHead" | "head" | "body" | "afterBody" | "afterHtml" = "beforeHead";
+    let mode: "beforeHead" | "head" | "afterHead" | "body" | "afterBody" | "afterHtml" = "beforeHead";
     const current = async (): Promise<number> => (await stack.get(stack.length - 1))!;
     const target = async (node?: number): Promise<number> => { node ??= await current(); return (await tree.read(node)).templateContents || node; };
     const push = async (node: number): Promise<void> => { budget.bound("depth", stack.length + 1); await stack.push(node); };
+    const enterBody = async (): Promise<void> => {
+        mode = "body";
+        await stack.truncate(1);
+        if (!body) {
+            body = await make("element", "body");
+            await append(html, body);
+        }
+        await push(body);
+    };
     const find = async (name: string): Promise<number> => {
         for (let i = stack.length - 1; i >= 0; i--) {
             budget.charge("work", 1);
@@ -327,15 +336,19 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             if (mode === "beforeHead") {
                 if (await allSpace(token.data))
                     continue;
-                mode = "body";
-                await stack.push(body);
+                await enterBody();
             }
             if (mode === "head" && await current() === head && !await allSpace(token.data)) {
-                mode = "body";
-                await stack.truncate(1);
-                await stack.push(body);
+                await enterBody();
             }
             let data = token.data;
+            if (mode === "afterHead" && await current() === html) {
+                const prefix = await whitespacePrefix(data);
+                if (prefix) await text(await strings.slice(data, 0, prefix));
+                if (prefix === (await strings.info(data)).length) continue;
+                data = await strings.slice(data, prefix);
+                await enterBody();
+            }
             if ((await meta(await current())).name === "colgroup" && !await allSpace(data)) {
                 const prefix = await whitespacePrefix(data);
                 if (prefix) await text(await strings.slice(data, 0, prefix));
@@ -401,8 +414,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             continue;
         if (t.kind === "end" && name === "head") {
             await stack.truncate(1);
-            mode = "body";
-            await stack.push(body);
+            mode = "afterHead";
             continue;
         }
         if (mode === "beforeHead") {
@@ -411,17 +423,21 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
                 await stack.push(head);
             }
             else {
-                mode = "body";
-                await stack.push(body);
+                await enterBody();
             }
         }
         if (mode === "head" && await current() === head && t.kind === "start" && !headElements.has(name)) {
             await stack.truncate(1);
-            await stack.push(body);
-            mode = "body";
+            mode = "afterHead";
+        }
+        const lateHeadElement = mode === "afterHead" && await current() === html &&
+            t.kind === "start" && headElements.has(name) && name !== "noscript";
+        if (mode === "afterHead" && await current() === html && !lateHeadElement) {
+            if (t.kind === "end" && !["body", "html", "br"].includes(name)) continue;
+            await enterBody();
         }
         if (t.kind === "start" && name === "body") {
-            await mergeAttributes(body, t.attributes);
+            if (body) await mergeAttributes(body, t.attributes);
             continue;
         }
         if (t.kind === "end" && name === "br" && (await meta(await current())).namespace === "html")
@@ -675,7 +691,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             }
         }
         await setAttributes(node, attributes);
-        const [parent, before] = ns === "html" && !hiddenInput && !tableAllowedElements.has(name) ? await location() : [await target(), undefined];
+        const [parent, before] = lateHeadElement ? [head, undefined] : ns === "html" && !hiddenInput && !tableAllowedElements.has(name) ? await location() : [await target(), undefined];
         await append(parent, node, before);
         if (name === "form" && ns === "html" && await find("template") < 0)
             form = node;
@@ -695,5 +711,6 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
         if (ns === "html" && formatting.has(name))
             await active.push(node);
     }
+    if (!body) await enterBody();
     return document;
 }

@@ -45,9 +45,12 @@ export function parseOptions(args: readonly string[]): Options {
       continue;
     }
     const equal = arg.indexOf("=");
-    const key = equal < 0 ? arg : arg.slice(0, equal);
+    const attached = arg.length > 2 && ["-p", "-r", "-l", "-A", "-B", "-C"].includes(arg.slice(0, 2));
+    const key = attached ? arg.slice(0, 2) : equal < 0 ? arg : arg.slice(0, equal);
     const value = () => {
-      const v = equal < 0 ? args[++i] : arg.slice(equal + 1);
+      const v = attached
+        ? arg.slice(arg[2] === "=" ? 3 : 2)
+        : equal < 0 ? args[++i] : arg.slice(equal + 1);
       if (v === undefined) throw new Error(`missing value for ${key}`);
       return v;
     };

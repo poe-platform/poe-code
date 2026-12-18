@@ -4,6 +4,8 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
+import { limitsFor } from "safe-bash-network-engine/shared";
+import { parseArguments } from "./args.js";
 import { createCurlCommand, createCurlCommands, curlCommands } from "./index.js";
 
 async function run(command: CommandDefinition, args: string[], input = "", fs = createMemoryFuseFileSystem()) {
@@ -264,13 +266,50 @@ test("curl creates output parents and supplies cookie data", async () => {
  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/nested/file")), "download");
 });
 
-for (const flag of ["--retry-all-errors", "--retry-connrefused"]) test(`curl ${flag} retries connection refusal`, async () => {
+for (const delay of ["0.5", ".5", "1."]) test(`curl rejects fractional retry-delay ${delay} before authorization`, async () => {
+  let authorizations = 0, requests = 0;
+  const command = createCurlCommand({
+    authorize: () => { authorizations++; return true; },
+    transport: async () => {
+      requests++;
+      return { status: 200, statusText: "OK", headers: [], body: toByteSource("ok"), async dispose() {} };
+    },
+  });
+  const result = await run(command, ["--retry-delay", delay, "https://example.test/a"]);
+  assert.equal(result.exitCode, 2, result.stderr);
+  assert.equal(authorizations, 0);
+  assert.equal(requests, 0);
+});
+
+for (const delay of ["0", "1"]) test(`curl accepts integral retry-delay ${delay} without retrying`, async () => {
+  let requests = 0;
+  const command = createCurlCommand({ authorize: () => true, transport: async () => {
+    requests++;
+    return { status: 200, statusText: "OK", headers: [], body: toByteSource("ok"), async dispose() {} };
+  } });
+  const result = await run(command, ["--retry-delay", delay, "https://example.test/a"]);
+  assert.deepEqual(result, { exitCode: 0, stdout: "ok", stderr: "" });
+  assert.equal(requests, 1);
+});
+
+test("curl clamps integral retry delays to the host time limit", () => {
+  for (const maxTimeMs of [50, 2000]) {
+    const parsed = parseArguments(["--retry-delay", "1", "https://example.test/a"], limitsFor({ maxTimeMs }));
+    assert.equal(parsed.retryDelayMs, Math.min(1000, maxTimeMs));
+  }
+});
+
+for (const flag of ["--retry-all-errors", "--retry-connrefused"]) test(`curl ${flag} retries connection refusal`, async t => {
+ t.mock.timers.enable({ apis: ["setTimeout"] });
  let calls = 0;
  const command = createCurlCommand({ authorize: () => true, transport: async () => {
   if (++calls === 1) throw Object.assign(new Error("refused"), { code: "ECONNREFUSED" });
   return { status: 200, statusText: "OK", headers: [], body: toByteSource("ok"), dispose: async () => {} };
  } });
- const result = await run(command, [flag, "--retry", "1", "--retry-delay", "0.001", "--retry-max-time", "1", "https://example.test/"]);
+ const pending = run(command, [flag, "--retry", "1", "--retry-delay", "1", "--retry-max-time", "2", "https://example.test/"]);
+ await setImmediate();
+ t.mock.timers.tick(1000);
+ const result = await pending;
  assert.equal(result.exitCode, 0, result.stderr);
  assert.equal(calls, 2);
 });
@@ -336,14 +375,18 @@ test("literal cookies are removed across origins while each hop is authorized", 
  assert.deepEqual(visits, ["https://example.test/", "https://other.test/"]);
 });
 
-for (const failure of ["http", "body"]) test(`retry-all-errors recovers from ${failure} errors`, async () => {
+for (const failure of ["http", "body"]) test(`retry-all-errors recovers from ${failure} errors`, async t => {
+ t.mock.timers.enable({ apis: ["setTimeout"] });
  let calls = 0;
  const command = createCurlCommand({ authorize: () => true, transport: async () => {
   const failed = ++calls === 1;
   return { status: failed && failure === "http" ? 404 : 200, statusText: "OK", headers: [],
    body: failed && failure === "body" ? (async function* () { yield new Uint8Array(); throw new Error("body interrupted"); })() : toByteSource("ok"), dispose: async () => {} };
  } });
- const result = await run(command, ["--retry-all-errors", "--retry", "1", "--retry-delay", "0.001", "--fail", "https://example.test/"]);
+ const pending = run(command, ["--retry-all-errors", "--retry", "1", "--retry-delay", "1", "--fail", "https://example.test/"]);
+ await setImmediate();
+ t.mock.timers.tick(1000);
+ const result = await pending;
  assert.equal(result.exitCode, 0, result.stderr);
  assert.equal(calls, 2);
  assert.equal(result.stdout, "ok");
@@ -514,9 +557,9 @@ test("curl max-time resets across retries through the published network engine",
       body: toByteSource(first ? "" : "ok"), async dispose() {} };
   } });
   let settled = false;
-  const pending = run(command, ["--max-time", "0.1", "--retry", "1", "--retry-delay", "0.2", "https://example.test/"])
+  const pending = run(command, ["--max-time", "0.1", "--retry", "1", "--retry-delay", "1", "https://example.test/"])
     .finally(() => { settled = true; });
-  for (let turn = 0; turn < 100 && !settled; turn++) {
+  for (let turn = 0; turn < 200 && !settled; turn++) {
     await setImmediate();
     now += 10;
     t.mock.timers.tick(10);

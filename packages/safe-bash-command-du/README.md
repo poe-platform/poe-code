@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 `-b` and `--apparent-size` sum provider `size` metadata for files, links, and directories, including each directory’s own size. Providers reporting zero directory bytes retain content-only totals. Character devices, FIFOs, and sockets contribute zero apparent bytes and one inode under `--inodes`, without opening or reading their contents. Allocation reports require provider `allocatedBytes` metadata, including for FIFOs and sockets. Unknown allocation produces a diagnostic and suppresses incomplete totals. `-L` follows symlinks. Known filesystem identities deduplicate repeated entries, including mount aliases; `-l` counts each traversal.
 
+`--inodes -h` formats entry counts in base 1024; `--inodes --si` uses base 1000. Fixed block sizes (`-k`, `-m`, `-B`) do not scale inode counts.
+
 Byte totals, block sizes, and thresholds remain exact beyond JavaScript's safe integer range. Block sizes accept up to 18446744073709551615 bytes, including `E`, `EB`, and `EiB` units. `--threshold` filters every output row, including the `--total` row, using the unrounded byte or inode count.
 
 Prefix a block size with an apostrophe to group digits, for example `du --apparent-size --block-size="'1" /payload`. Numeric output honors `LC_ALL`, `LC_NUMERIC`, then `LANG`. Exclusions use byte matching in the C/POSIX locale and whole characters and Unicode classes in UTF-8 locales; range collation honors `LC_ALL`, `LC_COLLATE`, then `LANG`. Named numeric and collation locales use the runtime’s Intl locale data, with C behavior when unavailable.

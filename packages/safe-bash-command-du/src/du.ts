@@ -68,7 +68,7 @@ class Walker {
     this.budget.step(display.length + 1);
     const timestamp = this.timeZone ? formatDate(this.args.timeFormat, amount.time ?? 0n, this.timeZone,
       { ...this.budget.limits, maxEnvironmentEntries: Infinity, maxFormatWidth: this.budget.limits.maxOutputBytes }).slice(0, -1) + "\t" : "";
-    const prefix = new TextEncoder().encode(`${this.args.inodes ? amount.bytes : formatSize(amount.bytes, this.args.format, this.numeric)}\t${timestamp}`);
+    const prefix = new TextEncoder().encode(`${this.args.inodes && !this.args.format.human ? amount.bytes : formatSize(amount.bytes, this.args.format, this.numeric)}\t${timestamp}`);
     this.budget.check(prefix.length + display.length + 1, this.budget.limits.maxOutputBytes, "output");
     await this.budget.emit(this.budget.context.stdout, concatBytes([prefix, display, Uint8Array.of(this.args.nullOutput ? 0 : 10)]));
   }

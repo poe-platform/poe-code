@@ -187,7 +187,7 @@ export function evalSyncDu(
 
   const report = (bytes: bigint, display: string): void => {
     if (threshold !== undefined && (threshold >= 0n ? bytes < threshold : bytes > -threshold)) return;
-    const formatted = inodes ? String(bytes) : formatSize(bytes, activeFmt, numeric);
+    const formatted = inodes && !activeFmt.human ? String(bytes) : formatSize(bytes, activeFmt, numeric);
     outLines.push(`${formatted}\t${display}`);
   };
 

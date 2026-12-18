@@ -40,7 +40,7 @@ test("ls distinguishes explicit name sorting from default timestamp sorting", as
     });
   }
   for (const [args, stdout] of [
-    [["-lu", "--time-style=+%s"], "total 0\n-rw-rw-rw- 1 0 0 0 1 a\n-rw-rw-rw- 1 0 0 0 2 z\n"],
+    [["-lu", "--time-style=+%s"], "total ?\n-rw-rw-rw- 1 0 0 0 1 a\n-rw-rw-rw- 1 0 0 0 2 z\n"],
     [["-ut"], "z\na\n"],
     [["-ut", "--sort=name"], "a\nz\n"],
     [["--sort=name", "-ut"], "z\na\n"],
@@ -89,7 +89,7 @@ test("ls implicitly sorts explicit modification times unless long format or a so
       assert.deepEqual(await run(fs, [time]), { exitCode: 0, stdout: "z\na\n", stderr: "" });
       assert.deepEqual(await run(fs, [time, "-r"]), { exitCode: 0, stdout: "a\nz\n", stderr: "" });
       assert.deepEqual(await run(fs, [time, "-l", "--time-style=+%s"]), {
-        exitCode: 0, stdout: "total 8\n-rw-rw-rw- 1 0 0 2 1 a\n-rw-rw-rw- 1 0 0 1 2 z\n", stderr: "",
+        exitCode: 0, stdout: "total ?\n-rw-rw-rw- 1 0 0 2 1 a\n-rw-rw-rw- 1 0 0 1 2 z\n", stderr: "",
       });
       for (const sort of ["name", "size", "none"]) {
         const expected = await run(fs, [`--sort=${sort}`]);

@@ -16,7 +16,7 @@ for (const [args, expected, prefix, failureCode = 1] of [
   [["-m", "-w2", "a", "é"], "a,\né\n", "a,\n"],
   [["-l", "--time-style=+Y", "a"], "-rw-rw-rw- 1 0 0 0 Y a\n", ""],
   [["-n", "--author", "--time-style=+Y", "a"], "-rw-rw-rw- 1 0 0 0 0 Y a\n", ""],
-  [["-l", "--time-style=+Y", "d"], "total 0\n-rw-rw-rw- 1 0 0 0 Y b\n", "total 0\n", 2],
+  [["-l", "--time-style=+Y", "d"], "total ?\n-rw-rw-rw- 1 0 0 0 Y b\n", "total ?\n", 2],
   [["d", "e"], "d:\nb\n\ne:\nc\n", "d:\nb\n\ne:\n", 2],
   [["-R", "d"], "d:\nb\n", "d:\n", 2],
   [["-R", "."], ".:\na\nd\ne\né\n\n./d:\nb\n\n./e:\nc\n", ".:\na\nd\ne\né\n\n./d:\nb\n\n./e:\n"],

@@ -38,6 +38,10 @@ Long options accept unambiguous prefixes, such as `--wid=40`, `--form=commas`, a
 
 `--show-control-chars` preserves literal control characters in filenames (the default). It does not change quoting: `-b` still escapes tabs and newlines, and `--quoting-style=literal` prints them literally.
 
+Long listings align link counts, identities, sizes, and device numbers across each directory or group of file operands. Owner/group names come only from `/etc/passwd` and `/etc/group` in the supplied filesystem; unavailable names remain numeric. `-n`/`--numeric-uid-gid` skips account lookups.
+
+`-s`/`--size` shows allocated blocks; `-k` selects 1024-byte allocation units. `--block-size=SIZE` scales both allocation and long-listing sizes (for example `512`, `1K`, or `MB`); `-h` uses powers of 1024 and `--si` uses powers of 1000. Allocation comes from filesystem metadata: unavailable allocation and directory totals display `?`. `-Z`/`--context` displays `?` because the filesystem contract does not provide security labels.
+
 `--author` adds the owner identity after the group in long listings, including `-n`; it remains visible with `-g` or `-o` and has no effect on other listing formats.
 
 `--sort=width` lists the shortest printed filenames first, breaking ties by name. Quoting affects the measured width; `-r` reverses the order and `-C` retains columns. C/POSIX counts non-ASCII bytes individually; UTF-8 uses portable Unicode display cells. Other locale collation is not implemented.

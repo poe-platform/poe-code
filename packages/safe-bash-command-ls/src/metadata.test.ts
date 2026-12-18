@@ -195,7 +195,7 @@ for (const code of ["ENOENT", "EACCES", "EAGAIN", "EIO"] as const) test(`per-ent
     return lookup(...args);
   };
   const result = await run(host.fs, ["-l", "--time-style=+fixed", "/home/user"]);
-  assert.deepEqual(result, { exitCode: 1, stdout: "total 4\n-rw-r--r-- 1 0 0 2 fixed a\n-????????? ? ? ? ? ? b\ndrwxrwxrwx 2 0 0 0 fixed sub\n", stderr: `ls: ${code}: entry unavailable, lookup '/home/user/b'\n` });
+  assert.deepEqual(result, { exitCode: 1, stdout: "total ?\n-rw-r--r-- 1 0 0 2 fixed a\n-????????? ? ? ? ? ? b\ndrwxrwxrwx 2 0 0 0 fixed sub\n", stderr: `ls: ${code}: entry unavailable, lookup '/home/user/b'\n` });
   host.checkCleanup();
 });
 

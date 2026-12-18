@@ -13,6 +13,8 @@ import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { DateFormatMemory, formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { settings, type TimeEnvLimits } from "safe-bash-calendar-engine/time-env/shared";
 import { ListingMemory } from "./listing-memory.js";
+import { readAccountNames } from "./accounts.js";
+import { formatSize, parseBlockSize, type SizeFormat } from "./size-format.js";
 
 export interface LsLimits extends Pick<TimeEnvLimits, "maxOutputBytes" | "maxFormatWidth"> {
   readonly maxDirectoryEntries: number;
@@ -87,6 +89,8 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     let layout = "single-column" as "single-column" | "long" | "commas" | "vertical" | "horizontal";
     let showOwner = true;
     let showGroup = true;
+    let fileSize: SizeFormat = { block: 1n, base: 0n, suffix: "" };
+    let blockSize: SizeFormat = { block: 1024n, base: 0n, suffix: "" };
     let width = 80;
     const selectWidth = (selection: string | undefined): void => {
       if (selection === undefined) throw new UsageError("option requires an argument -- 'w'");
@@ -95,7 +99,8 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
       width = Number(selection);
     };
-    const parsed = options(context.args, "aAl1dFprRLHhtSQcuiUfXvBbNngoGmxCw:I:", {
+    const parsed = options(context.args, "aAl1dFprRLHhtSQcuiUfXvBbNngoGmxCskZw:I:", {
+      size: "s", context: "Z", si: false, "block-size": "block-size:",
       "show-control-chars": false, author: false, inode: "i", "quote-name": "Q", escape: "b", literal: "N", "quoting-style": "quoting-style:",
       all: "a", "almost-all": "A", directory: "d", classify: "classify::", "file-type": false,
       "indicator-style": "indicator-style:", reverse: "r", recursive: "R", dereference: "L",
@@ -106,6 +111,9 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       sort: "sort:", color: "color::", colour: "color::",
     }, false, () => context.checkBudget?.(), undefined, (key, selection) => {
       context.checkBudget?.();
+      if (key === "h" || key === "si") fileSize = blockSize = { block: 1n, base: key === "si" ? 1000n : 1024n, suffix: "" };
+      else if (key === "block-size") fileSize = blockSize = parseBlockSize(selection!, () => context.checkBudget?.());
+      else if (key === "k") blockSize = { block: 1024n, base: 0n, suffix: "" };
       if (key === "w") selectWidth(selection);
       else if (key === "time-style") timeStyle = selection!;
       else if (key === "full-time") { timeStyle = "full-iso"; layout = "long"; }
@@ -334,16 +342,27 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       });
       await yieldTurn(context.signal);
     };
-    const humanSize = (size: bigint, path: string): string => {
-      if (typeof size !== "bigint" || size < 0n) throw new FsError("EINVAL", { path, message: "human-readable size must be a nonnegative integer" });
-      if (size < 1024) return String(size);
-      const bytes = size;
-      const units = "KMGTPEZY";
-      let unit = 0;
-      let scale = 1024n;
-      while (unit < units.length - 1 && bytes > 1023n * scale) { scale *= 1024n; unit++; }
-      const tenths = (bytes * 10n + scale - 1n) / scale;
-      return (tenths < 100n ? `${tenths / 10n}.${tenths % 10n}` : String((bytes + scale - 1n) / scale)) + units[unit]!;
+    using accountMemory = new ListingMemory(context.memoryBudget);
+    const owners = layout === "long" && !parsed.flags.has("n") && (showOwner || parsed.flags.has("author"))
+      ? await readAccountNames(context, "/etc/passwd", accountMemory) : new Map<number, string>();
+    const groups = layout === "long" && !parsed.flags.has("n") && showGroup
+      ? await readAccountNames(context, "/etc/group", accountMemory) : new Map<number, string>();
+    const fieldsFor = (stat: ListingEntry["stat"]) => {
+      const known = "size" in stat ? stat : undefined;
+      return {
+        inode: String(known?.ino ?? "?"), blocks: parsed.flags.has("s") ? formatSize(known?.allocatedBytes, blockSize) : "",
+        links: String(known ? known.nlink ?? 1 : "?"),
+        owner: known ? owners.get(known.uid ?? 0) ?? String(known.uid ?? 0) : "?",
+        group: known ? groups.get(known.gid ?? 0) ?? String(known.gid ?? 0) : "?",
+        size: known?.type === "character" ? "" : formatSize(known?.size, fileSize),
+        major: known?.type === "character" ? String(known.rdevMajor ?? "?") : "",
+        minor: known?.type === "character" ? String(known.rdevMinor ?? "?") : "",
+      };
+    };
+    const fieldWidth = (text: string): number => {
+      let width = 0;
+      for (const char of text) { context.checkBudget?.(); width += Math.max(0, portableWidth(char.codePointAt(0)!)); }
+      return width;
     };
     const suffixFor = (stat: ListingEntry["stat"]): string => {
       if (stat.type === "directory" && indicator !== "none") return "/";
@@ -358,17 +377,24 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
       return "";
     };
-    const render = async ({ path, display, stat }: ListingEntry): Promise<void> => {
+    const render = async ({ path, display, stat }: ListingEntry, widths: ReturnType<typeof measure>): Promise<void> => {
       context.checkBudget?.();
       using rendering = new ListingMemory(context.memoryBudget);
       // Name/metadata fields and the assembled UTF-16 output line coexist.
       rendering.reserve(512 + display.length * 32);
       let suffix = suffixFor(stat);
-      const inode = parsed.flags.has("i") ? `${"ino" in stat ? stat.ino ?? "?" : "?"} ` : "";
+      const fields = fieldsFor(stat);
+      rendering.reserve(256 + Object.values(widths).reduce((sum, size) => sum + size, 0) * 8);
+      const prefix = `${parsed.flags.has("i") ? fields.inode.padStart(widths.inode) + " " : ""}${parsed.flags.has("s") ? fields.blocks.padStart(widths.blocks) + " " : ""}`;
+      const owner = fields.owner + " ".repeat(Math.max(0, widths.owner - fieldWidth(fields.owner)));
+      const group = fields.group + " ".repeat(Math.max(0, widths.group - fieldWidth(fields.group)));
+      const ownerField = "size" in stat && owners.has(stat.uid ?? 0) ? owner : fields.owner.padStart(widths.owner);
+      const groupField = "size" in stat && groups.has(stat.gid ?? 0) ? group : fields.group.padStart(widths.group);
+      const metadata = parsed.flags.has("l") ? `${modeText(stat)} ${fields.links.padStart(widths.links)}${showOwner ? ` ${ownerField}` : ""}${showGroup ? ` ${groupField}` : ""}${parsed.flags.has("author") ? ` ${ownerField}` : ""}${parsed.flags.has("Z") ? " ?" : ""}` : "";
       if (parsed.flags.has("l") && !("size" in stat)) {
-        await emit(`${inode}${modeText(stat)} ?${showOwner ? " ?" : ""}${showGroup ? " ?" : ""}${parsed.flags.has("author") ? " ?" : ""} ? ? ${formatName(display, rendering)}${suffix}\n`);
+        await emit(`${prefix}${metadata} ${"?".padStart(widths.size)} ? ${formatName(display, rendering)}${suffix}\n`);
       } else if (parsed.flags.has("l") && "size" in stat) {
-        let size = parsed.flags.has("h") ? humanSize(stat.size, path) : String(stat.size);
+        let size = fields.size;
         // GNU ls uses half an average Gregorian year to classify recent times.
         if (stat[timeKey] === undefined) throw new FsError("ENOTSUP", { path, message: "timestamp unavailable" });
         const recent = stat[timeKey]! > BigInt(now - 15_778_476_000) * 1_000_000n && stat[timeKey]! <= BigInt(now) * 1_000_000n;
@@ -395,16 +421,37 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
               throw new FsError("EIO", { path, message: "invalid device number" });
             }
           }
-          size = `${stat.rdevMajor ?? "?"}, ${stat.rdevMinor ?? "?"}`;
+          size = `${fields.major.padStart(widths.major)}, ${fields.minor.padStart(widths.minor)}`;
         }
-        await emit(`${inode}${modeText(stat)} ${stat.nlink ?? 1}${showOwner ? ` ${stat.uid ?? 0}` : ""}${showGroup ? ` ${stat.gid ?? 0}` : ""}${parsed.flags.has("author") ? ` ${stat.uid ?? 0}` : ""} ${size} ${date} ${formatName(display, rendering)}${suffix}${target}\n`);
-      } else await emit(`${inode}${formatName(display, rendering)}${suffix}\n`);
+        await emit(`${prefix}${metadata} ${size.padStart(widths.size)} ${date} ${formatName(display, rendering)}${suffix}${target}\n`);
+      } else await emit(`${prefix}${parsed.flags.has("Z") ? "? " : ""}${formatName(display, rendering)}${suffix}\n`);
       outputWritten = true;
     };
-    const renderEntries = async (entries: ListingEntry[]): Promise<void> => {
+    const measure = (entries: ListingEntry[]) => {
+      const widths = { inode: 0, blocks: 0, links: 0, owner: 0, group: 0, size: 0, major: 0, minor: 0 };
+      if (layout !== "long" && !parsed.flags.has("s") && !parsed.flags.has("i")) return widths;
+      for (const entry of entries) {
+        context.checkBudget?.();
+        using memory = new ListingMemory(context.memoryBudget);
+        memory.reserve(1024);
+        const fields = fieldsFor(entry.stat);
+        for (const key of ["inode", "blocks", "links", "owner", "group", "size", "major", "minor"] as const) {
+          widths[key] = Math.max(widths[key], fieldWidth(fields[key]));
+        }
+      }
+      if (widths.major) widths.size = Math.max(widths.size, widths.major + widths.minor + 2);
+      return widths;
+    };
+    const renderEntries = async (entries: ListingEntry[], operands = false): Promise<void> => {
       context.checkBudget?.();
+      const widths = measure(entries);
       if (layout === "long" || layout === "single-column") {
-        for (const entry of entries) await render(entry);
+        for (const entry of entries) {
+          if (operands) {
+            const rendered = await eachOperand(context, [entry.display], async () => render(entry, widths));
+            result.exitCode = Math.max(result.exitCode, rendered.exitCode);
+          } else await render(entry, widths);
+        }
         return;
       }
       using rendering = new ListingMemory(context.memoryBudget);
@@ -416,7 +463,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         renderBytes += 256 + entry.display.length * 64;
       }
       rendering.reserve(renderBytes);
-      const names = entries.map(({ display, stat }) => `${parsed.flags.has("i") ? `${"ino" in stat ? stat.ino ?? "?" : "?"} ` : ""}${formatName(display, rendering)}${suffixFor(stat)}`);
+      const names = entries.map(({ display, stat }) => `${parsed.flags.has("i") ? `${"ino" in stat ? stat.ino ?? "?" : "?"} ` : ""}${parsed.flags.has("s") ? formatSize("allocatedBytes" in stat ? stat.allocatedBytes : undefined, blockSize).padStart(widths.blocks) + " " : ""}${parsed.flags.has("Z") ? "? " : ""}${formatName(display, rendering)}${suffixFor(stat)}`);
       if (layout === "commas") {
         let line = "";
         for (const [index, name] of names.entries()) {
@@ -522,7 +569,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           }
           names = selected;
         }
-        const needsStat = parsed.flags.has("l") || parsed.flags.has("i") || sort === "time" || sort === "size";
+        const needsStat = parsed.flags.has("l") || parsed.flags.has("s") || parsed.flags.has("i") || sort === "time" || sort === "size";
         const children: ListingEntry[] = [];
         let parent: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
         let failed = false;
@@ -567,16 +614,15 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         } catch (error) { failed = true; throw error; }
         finally { await parent?.forget().catch(error => { if (!failed) throw error; }); }
         await order(children, true);
-        if (parsed.flags.has("l")) {
-          let totalBytes = 0n;
+        if (parsed.flags.has("l") || parsed.flags.has("s")) {
+          let totalBytes: bigint | undefined = 0n;
           for (const child of children) {
             context.checkBudget?.();
             if (!("size" in child.stat)) continue;
-            // Virtual filesystems may omit allocation; estimate only the display,
-            // without presenting logical size as provider-reported allocation.
-            totalBytes += child.stat.allocatedBytes ?? ((child.stat.size + 4095n) / 4096n) * 4096n;
+            if (child.stat.allocatedBytes === undefined) { totalBytes = undefined; break; }
+            totalBytes += child.stat.allocatedBytes;
           }
-          await emit(`total ${parsed.flags.has("h") ? humanSize(totalBytes, path) : (totalBytes + 1023n) / 1024n}\n`);
+          await emit(`total ${formatSize(totalBytes, blockSize)}\n`);
           outputWritten = true;
         }
         await renderEntries(children);
@@ -612,12 +658,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     const directories = entries.filter(entry => { context.checkBudget?.(); return !parsed.flags.has("d") && entry.stat.type === "directory"; });
     await order(files);
     await order(directories);
-    if (layout === "single-column" || layout === "long") {
-      for (const entry of files) {
-        const rendered = await eachOperand(context, [entry.display], async () => render(entry));
-        result.exitCode = Math.max(result.exitCode, rendered.exitCode);
-      }
-    } else await renderEntries(files);
+    await renderEntries(files, true);
     for (const entry of directories) {
       const rendered = await eachOperand(context, [entry.display], async () => {
         await list(entry, operands.length > 1 || parsed.flags.has("R"));

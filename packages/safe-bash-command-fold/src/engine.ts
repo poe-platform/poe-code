@@ -29,7 +29,7 @@ export interface FoldEngine {
   outputBytes?(): number;
   accounting(): Readonly<FoldAccounting>;
 }
-export function createFoldEngine(options: FoldOptions, locale: string, configuration: Partial<FoldLimits> = {}, signal?: AbortSignal): FoldEngine {
+export function createFoldEngine(options: FoldOptions, locale: string, configuration: Partial<FoldLimits> = {}, signal?: AbortSignal, overheadWork: () => number = () => 0): FoldEngine {
   const limits = { ...defaultFoldLimits, ...configuration };
   validateLimits(limits);
   if (locale !== 'C' && locale !== 'UTF-8/Unicode-17.0.0') throw new FoldError('LOCALE', `Unavailable locale profile: ${locale}`);
@@ -53,7 +53,8 @@ export function createFoldEngine(options: FoldOptions, locale: string, configura
   const check = (amount = 1): void => {
     if (closed) throw new FoldError('CLOSED', 'Fold engine is closed');
     if (aborted || (pollSignal && signal!.aborted)) throw new FoldError('CANCELLED', 'Fold invocation cancelled');
-    if (amount > work - steps) throw new FoldError('LIMIT', 'Algorithm work limit exceeded');
+    // Command pulls, diagnostics and output copies share this work limit.
+    if (amount > work - steps - overheadWork()) throw new FoldError('LIMIT', 'Algorithm work limit exceeded');
     steps += amount;
   };
   const adjust = (unit: FoldUnit, rescan = false): number => {
@@ -144,7 +145,7 @@ export function createFoldEngine(options: FoldOptions, locale: string, configura
             column < width &&
             used + 1 < line.length &&
             1 <= decodedLimit - decoded &&
-            5 <= work - steps &&
+            5 <= work - steps - overheadWork() &&
             !closed &&
             !aborted &&
             !(pollSignal && signal!.aborted)

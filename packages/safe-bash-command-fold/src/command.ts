@@ -163,7 +163,7 @@ async function executeFold(context: CommandContext, configuration: FoldCommandOp
         options = parsed;
       }
       for (const file of options.files) if (file.includes('\0')) throw new FoldError('OPTION', 'NUL is unavailable in VFS paths');
-      engine = createFoldEngine(options, locale ?? resolveFoldLocale(context.env), { ...limits, work: limits.work - overheadWork }, signal);
+      engine = createFoldEngine(options, locale ?? resolveFoldLocale(context.env), limits, signal, () => overheadWork);
     } catch (error) {
       signal.throwIfAborted();
       if (!(error instanceof FoldError)) throw error;

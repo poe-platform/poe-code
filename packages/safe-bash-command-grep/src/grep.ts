@@ -8,6 +8,7 @@ import { FsError, type ByteSource, type CommandDefinition } from "safe-bash-cont
 import { builtInDirectContextExecutors, bufferLimit as internalBufferLimit, diagnostic, encoder, input, integer, lines, options as parseOptions, output, UsageError, value, type Line } from "safe-bash-io-engine/internal";
 import { RecordBuffer } from "safe-bash-io-engine/record-buffer";
 import { RegexExecutor, RegexExecutionError, withRegexSession } from "safe-bash-regex-engine/execution/portable";
+import { boundedRegexProviderLimits } from "safe-bash-regex-engine/execution/bounded-provider";
 import { unlimitedRegexProviders, trustedInputRows, type GrepDescriptor } from "safe-bash-regex-engine/execution/protocol";
 import { prepareErgonomicRegex, type ErgonomicRegexConfig, type ErgonomicVmMatcher } from "safe-bash-search-engine/ergonomic-regex";
 import { SearchError } from "safe-bash-search-engine/options";
@@ -655,6 +656,9 @@ inspect the resulting state before repeating the action.
           throw err;
         }
       }
+      const vmLimits = boundedRegexProviderLimits.get(session.executor.provider);
+      if (vmMatcher && !vmLimits) throw new UsageError("regex provider does not support VM budget accounting");
+      if (vmMatcher) await vmMatcher.batch(EMPTY_GREP_ROWS, patterns, vmLimits!, context.signal);
       const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
       const descriptor: GrepDescriptor = {
         unicode: locale !== "C" && locale !== "POSIX",
@@ -790,9 +794,9 @@ inspect the resulting state before repeating the action.
                   break;
                 }
               }
-              return vmMatcher ? vmMatcher.batchSync(batch) : session.runSync(descriptor, batch);
+              return vmMatcher ? vmMatcher.batch(batch, patterns, vmLimits!, context.signal) : session.runSync(descriptor, batch);
             })();
-            return vmMatcher ? vmMatcher.batchSync(batch) : session.runSync(descriptor, batch);
+            return vmMatcher ? vmMatcher.batch(batch, patterns, vmLimits!, context.signal) : session.runSync(descriptor, batch);
           };
           const invertMatch = parsed.flags.has("v");
           const isQuiet = parsed.flags.has("q");

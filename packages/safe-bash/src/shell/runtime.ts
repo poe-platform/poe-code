@@ -10499,6 +10499,11 @@ export class Runtime {
       const missing = members.length === 0 || part.operator.startsWith(":") && members.length === 1 && shellValueByteLength(members[0]!) === 0;
       const operator = part.operator.at(-1)!;
       if (operator === "+" ? !missing : missing) {
+        if (operator === "=" && arrayStore(state)?.get(part.name)?.associative) {
+          const element = { ...part };
+          setArraySelector(element, { kind: "element", index: { decimal: memberSelector.separator } });
+          return this.valuePart(element, state, io, hereString, split, hereDocument);
+        }
         if (operator === "=" && !(indirectArrayTarget in part)) throw new ExpansionFailure(`indexed array: ${part.name}[${memberSelector.separator}]: bad array subscript`, io.diagnosticLine ?? part.line);
         const alternate = concatShellValues(await this.valueWord(part.alternate!, state, this.parameterOperandIO(part.alternate!, state, io), false, false, hereString, false, undefined, hereDocument || part.quoted), io[valueScope]);
         if (operator === "=" && indirectArrayTarget in part) throw new ExpansionFailure(`${part[indirectArrayTarget]}: invalid variable name`, io.diagnosticLine ?? part.line);
@@ -11558,7 +11563,7 @@ export class Runtime {
       const selector = getArraySelector(part);
       const defaultMembers = part.kind === "variable" && defaultParameterOperators.includes(part.operator ?? "")
         ? selector?.kind === "members" ? await this.arrayMembers(part.name, state, partIO) : part.name === "@" ? this.positionalValues(state) : undefined : undefined;
-      const expandMembers = !(scalarNamerefTransform in part) && (!defaultMembers || defaultMembers.length > 0 && !(part.kind === "variable" && part.operator!.endsWith("+")));
+      const expandMembers = !(scalarNamerefTransform in part) && (!defaultMembers || defaultMembers.length > 0 && !(part.kind === "variable" && (part.operator!.endsWith("+") || selector?.kind === "members" && part.operator === ":=" && defaultMembers.length === 1 && shellValueByteLength(defaultMembers[0]!) === 0)));
       if (part.kind === "variable" && ["-", "+", ":-", ":+"].includes(part.operator ?? "") && (part.name === "@" || /^\d+$/u.test(part.name) || /^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(part.name))) {
         let value: ShellValue | undefined = /^\d+$/u.test(part.name)
           ? Number(part.name) === 0 ? state.arg0 ?? "virtual-bash" : state.positional[Number(part.name) - 1]

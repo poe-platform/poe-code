@@ -17,10 +17,12 @@ export function getoptsInputAllocationSize(argumentsCount: number): { bytes: num
   return { bytes: 256 + argumentsCount * 8, slots: argumentsCount + 2 };
 }
 
-export async function createGetoptsInput(args: readonly ShellValue[], allocation: ValueAllocation | undefined, controls: GetoptsWork): Promise<GetoptsInput> {
+export async function createGetoptsInput(args: readonly ShellValue[], allocation: ValueAllocation | undefined, controls: GetoptsWork, offset = 0): Promise<GetoptsInput> {
   const work = new ScanWork(controls);
   if (!Array.isArray(args)) throw new GetoptsError("INVALID_INPUT", "Getopts requires an argument array");
-  const length = args.length;
+  integer(offset, 0, "argument offset");
+  if (offset > args.length) throw new GetoptsError("INVALID_INPUT", "Getopts argument offset exceeds input");
+  const length = args.length - offset;
   if (length > work.maxArguments) throw new GetoptsError("ARGUMENT_LIMIT", "Getopts argument limit exceeded");
   const size = getoptsInputAllocationSize(length);
   const reservation = allocation?.reserve(size.bytes, size.slots);
@@ -29,10 +31,10 @@ export async function createGetoptsInput(args: readonly ShellValue[], allocation
     for (let index = 0; index < length; index++) {
       const waiting = work.step();
       if (waiting) await waiting;
-      snapshot.push(args[index]!);
+      snapshot.push(args[offset + index]!);
     }
     await work.flush();
-    if (args.length !== length) throw new GetoptsError("INVALID_INPUT", "Getopts argument extent changed during admission");
+    if (args.length !== length + offset) throw new GetoptsError("INVALID_INPUT", "Getopts argument extent changed during admission");
     const input = Object.freeze({ args: Object.freeze(snapshot) });
     reservation?.commit(input);
     ownedInputs.set(input, { allocation });
@@ -59,6 +61,7 @@ export interface GetoptsWork {
 }
 
 export interface GetoptsScanOptions {
+  readonly argumentOffset?: number;
   readonly reportErrors: boolean;
   readonly work: GetoptsWork;
 }
@@ -234,7 +237,11 @@ export async function scanGetopts(state: GetoptsState, optstring: ShellValue, in
   const owned = ownedInputs.get(input as GetoptsInput);
   const args: readonly ShellValue[] = owned ? (input as GetoptsInput).args : input as readonly ShellValue[];
   if (!Array.isArray(args)) throw new GetoptsError("INVALID_INPUT", "Getopts requires an argument array");
-  if (args.length > work.maxArguments) throw new GetoptsError("ARGUMENT_LIMIT", "Getopts argument limit exceeded");
+  const inputOffset = owned ? 0 : options.argumentOffset ?? 0;
+  integer(inputOffset, 0, "argument offset");
+  if (inputOffset > args.length) throw new GetoptsError("INVALID_INPUT", "Getopts argument offset exceeds input");
+  const length = args.length - inputOffset;
+  if (length > work.maxArguments) throw new GetoptsError("ARGUMENT_LIMIT", "Getopts argument limit exceeded");
   const starting = work.step();
   if (starting) await starting;
   await validateString(optstring, work);
@@ -242,19 +249,19 @@ export async function scanGetopts(state: GetoptsState, optstring: ShellValue, in
   let ascii = owned?.ascii ?? true;
   if (owned?.bytes !== undefined) work.addBytes(owned.bytes);
   else {
-    for (let argument = 0; argument < args.length; argument++) {
+    for (let argument = 0; argument < length; argument++) {
       const waiting = work.step();
       if (waiting) await waiting;
-      if (!await validateString(args[argument], work)) ascii = false;
+      if (!await validateString(args[inputOffset + argument], work)) ascii = false;
     }
   }
   const tokenAt = (argument: number): string => {
-    if (ascii) return args[argument] as string;
-    if (!owned) return byteText(args[argument]!);
+    if (ascii) return args[inputOffset + argument] as string;
+    if (!owned) return byteText(args[inputOffset + argument]!);
     if (owned.token?.argument === argument) return owned.token.text;
     owned.token?.reservation?.release();
     delete owned.token;
-    const value = args[argument]!;
+    const value = args[inputOffset + argument]!;
     const reservation = owned.allocation?.reserve(shellValueByteLength(value) * 3 + 64, 1);
     try {
       const token = { argument, text: byteText(value), reservation };
@@ -296,12 +303,12 @@ export async function scanGetopts(state: GetoptsState, optstring: ShellValue, in
     active = undefined;
     return finish("end", "?", { kind: "unset" }, null);
   };
-  if (index > args.length) {
-    index = args.length + 1;
+  if (index > length) {
+    index = length + 1;
     // Bash retains the cluster cursor when a helper has no remaining arguments.
     return finish("end", "?", { kind: "unset" }, null);
   }
-  if (active && (args[active.argument] === undefined || active.offset >= tokenAt(active.argument).length)) active = undefined;
+  if (active && (args[inputOffset + active.argument] === undefined || active.offset >= tokenAt(active.argument).length)) active = undefined;
   if (!active) {
     const token = tokenAt(index - 1);
     if (token.length < 2 || token[0] !== "-") return end();
@@ -328,14 +335,14 @@ export async function scanGetopts(state: GetoptsState, optstring: ShellValue, in
       const source = { index: active!.argument, offset };
       active = undefined;
       index++;
-      const original = args[source.index]!;
+      const original = args[inputOffset + source.index]!;
       const prefix = shellValueText(original).slice(0, offset);
       const value = typeof original === "string" && byteText(prefix) === prefix ? original.slice(offset)
         : new TextDecoder("utf-8", { ignoreBOM: true }).decode(shellValueBytes(original).subarray(offset));
       return finish("option", option, { kind: "set", value }, null, source);
     }
-    if (index <= args.length) {
-      const value = shellValueText(args[index - 1]!);
+    if (index <= length) {
+      const value = shellValueText(args[inputOffset + index - 1]!);
       index++;
       return finish("option", option, { kind: "set", value }, null, { index: index - 2, offset: 0 });
     }

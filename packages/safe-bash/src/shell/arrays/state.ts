@@ -207,6 +207,7 @@ export class StateMonitor {
   declare private _overlays: OverlayMap | undefined;
   declare private _positionalRevision: object | undefined;
   declare private _positionalSnapshot: { revision: object; payload: number; metadata: number; work: number } | undefined;
+  declare private _explicitGetoptsInput: { input: GetoptsInput; allocation: ValueScope } | undefined;
   declare private _getoptsInput: { input: GetoptsInput; allocation: ValueScope } | undefined;
 
   constructor(raw: State, session: Session, source?: StateMonitor) {
@@ -266,6 +267,7 @@ export class StateMonitor {
     this._positionals?.close();
     if (this.lazyPipeStatus !== undefined) this.lazyPipeStatus = undefined;
     if (this._getoptsInput) this.invalidateGetoptsInput();
+    this.replaceExplicitGetoptsInput(undefined);
     if (this.store) {
       for (const [name] of this.store.bindings) {
         void this.store.remove(name, { generation: 0, version: 0, epoch: 0 });
@@ -321,6 +323,13 @@ export class StateMonitor {
     this._positionalSnapshot = cost;
     const pending = owner.ledger.checkpoint(signal, cost.work);
     if (pending) await pending;
+  }
+
+  get explicitGetoptsInput(): GetoptsInput | undefined { return this._explicitGetoptsInput?.input; }
+
+  replaceExplicitGetoptsInput(value: { input: GetoptsInput; allocation: ValueScope } | undefined): void {
+    this._explicitGetoptsInput?.allocation.close();
+    this._explicitGetoptsInput = value;
   }
 
   get getoptsInput(): GetoptsInput | undefined { return this._getoptsInput?.input; }

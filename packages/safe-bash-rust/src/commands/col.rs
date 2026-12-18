@@ -218,13 +218,12 @@ pub(super) fn run(
     let mut no_backspaces = false;
     let mut fine = false;
     let mut pass = false;
-    let mut help = false;
-    let mut version = false;
+    let mut information = None;
     let mut operands = false;
     let mut unexpected_operand = false;
     let mut buffer_lines = 32i64;
     let mut arguments = args.iter();
-    while let Some(arg) = arguments.next() {
+    'arguments: while let Some(arg) = arguments.next() {
         if arg == "--" && !operands {
             operands = true;
             continue;
@@ -275,8 +274,10 @@ pub(super) fn run(
                     tabs = Some(requested_tabs);
                 }
                 'p' => pass = true,
-                'H' => help = true,
-                'V' => version = true,
+                'H' | 'V' => {
+                    information = Some(flag);
+                    break 'arguments;
+                }
                 'l' => {
                     let value = attached
                         .or_else(|| (!flags.as_str().is_empty()).then_some(flags.as_str()))
@@ -305,8 +306,8 @@ pub(super) fn run(
         stderr: String::new(),
         exit_code: 0,
     };
-    if help || version {
-        outcome.stdout = if help {
+    if let Some(flag) = information {
+        outcome.stdout = if flag == 'H' {
             "Usage: col [options]\nFilter reverse line feeds and overstrikes from standard input.\n  -b, --no-backspaces  keep the last character at each column\n  -f, --fine           preserve half-line spacing\n  -x, --spaces         expand tabs to spaces\n  -h, --tabs           compress spaces to tabs (default)\n  -p, --pass           preserve unknown control characters\n  -l, --lines NUM      buffer at least NUM lines (default 32)\n  -H, --help\n  -V, --version\n"
         } else {
             "col (safe-bash virtual implementation)\n"
@@ -572,3 +573,7 @@ mod memory_tests;
 #[cfg(test)]
 #[path = "col_options_tests.rs"]
 mod options_tests;
+
+#[cfg(test)]
+#[path = "col_information_tests.rs"]
+mod information_tests;

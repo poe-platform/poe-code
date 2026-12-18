@@ -112,7 +112,7 @@ export async function valueToken(owner: ArrayOwner, value: ShellValue, signal: A
 }
 
 export interface Element {
-  readonly text: OwnedText;
+  readonly text: OwnedText | undefined;
   readonly slot: Admission;
 }
 
@@ -146,14 +146,14 @@ export class IndexedBinding {
   restoreStashedDense(limit: number, keyPrefix?: string): Element[] | undefined {
     if (this.values.size !== 1 || !this._stashValues || this._stashValues.size !== limit - 1) return undefined;
     const slot0 = this.values.get(0);
-    if (!slot0 || slot0.text.references !== 1) return undefined;
+    if (!slot0 || slot0.text?.references !== 1) return undefined;
     if (!this.associative) {
       if (!this._denseSlots || this._denseSlots.length !== limit || this._denseSlots[0] !== slot0) {
         const arr = new Array<Element>(limit);
         arr[0] = slot0;
         for (let k = 1; k < limit; k++) {
           const sl = this._stashValues.get(k);
-          if (!sl || sl.text.references !== 1) return undefined;
+          if (!sl || sl.text?.references !== 1) return undefined;
           arr[k] = sl;
         }
         this._denseSlots = arr;
@@ -180,7 +180,7 @@ export class IndexedBinding {
         const sl = this._stashValues.get(k);
         const kid = this._stashKeyByIndex.get(k);
         const ke = kid !== undefined ? this._stashKeys.get(kid) : undefined;
-        if (!sl || sl.text.references !== 1 || !ke || ke.index !== k || ke.text.shellValue !== keyPrefix + String(k)) return undefined;
+        if (!sl || sl.text?.references !== 1 || !ke || ke.index !== k || ke.text.shellValue !== keyPrefix + String(k)) return undefined;
         arr[k] = sl;
       }
       this._denseSlots = arr;
@@ -374,9 +374,9 @@ export class IndexedBinding {
     if (identity !== undefined) this.keys.get(identity)?.admission.release();
   }
 
-  get(index: ArrayIndex): string | undefined { return this.values.get(index)?.text.value; }
+  get(index: ArrayIndex): string | undefined { return this.values.get(index)?.text?.value; }
 
-  getValue(index: ArrayIndex): ShellValue | undefined { return this.values.get(index)?.text.shellValue; }
+  getValue(index: ArrayIndex): ShellValue | undefined { return this.values.get(index)?.text?.shellValue; }
 
   retain(): this {
     this.owner.assertOpen();
@@ -392,20 +392,20 @@ export class IndexedBinding {
     return undefined;
   }
 
-  insert(index: ArrayIndex, text: OwnedText, preallocatedSlot?: Admission): void {
+  insert(index: ArrayIndex, text: OwnedText | undefined, preallocatedSlot?: Admission): void {
     this.orderedIndices?.admission.release();
     this._denseSlots = undefined;
     this._denseKeyPrefix = undefined;
     delete this._denseBytes;
-    if (!text.references || text.admission.released) throw new ArrayFailure("cell ownership is released");
+    if (text && (!text.references || text.admission.released)) throw new ArrayFailure("cell ownership is released");
     const slot = preallocatedSlot ?? this.owner.reserve({ slots: 1, metadata: 32, work: 5 });
-    try { this.owner.share(text.admission); }
+    try { if (text) this.owner.share(text.admission); }
     catch (error) { slot.release(); throw error; }
     const previous = this.values.get(index);
     const element = { text, slot };
     slot.cleanup = () => {
       if (this.values.get(index) === element) this.values.delete(index);
-      text.release();
+      text?.release();
     };
     this.values.set(index, element);
     this.assigned = true;
@@ -433,9 +433,9 @@ export class IndexedBinding {
       }
       for (const [index, element] of this.values) {
         copy.owner.chargeWork(2);
-        const text = element.text.retain();
+        const text = element.text?.retain();
         try { copy.insert(index, text); }
-        catch (error) { text.release(); throw error; }
+        catch (error) { text?.release(); throw error; }
         await copy.owner.ledger.checkpoint(signal, 2);
       }
       signal.throwIfAborted();

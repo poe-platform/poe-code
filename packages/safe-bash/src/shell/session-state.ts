@@ -42,19 +42,19 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   const arrays: Record<string, ShellSessionArraySnapshot> = {};
   if (store) {
     for (const [name, { binding }] of store.bindings.entries()) {
-      const elements: Record<string, ShellSessionValue> = {};
+      const elements: Record<string, ShellSessionValue | null> = {};
       const keyOrder: string[] = [];
       if (binding.associative) {
         for (const entry of binding.keys.values()) {
           const val = binding.values.get(entry.index);
           if (val !== undefined) {
-            elements[entry.text.value] = captureValue(val.text.shellValue);
+            elements[entry.text.value] = val.text === undefined ? null : captureValue(val.text.shellValue);
             keyOrder.push(entry.text.value);
           }
         }
       } else {
         for (const [idx, val] of binding.values.entries()) {
-          elements[String(idx)] = captureValue(val.text.shellValue);
+          elements[String(idx)] = val.text === undefined ? null : captureValue(val.text.shellValue);
         }
       }
       arrays[name] = {
@@ -415,11 +415,11 @@ export async function restoreShellSessionState(
             if (val === undefined) continue;
             const index = await binding.keyIndex(key, operation, budget.signal, true);
             if (index !== undefined) {
-              const token = await valueToken(binding.owner, restoreValue(val, budget), budget.signal);
+              const token = val === null ? undefined : await valueToken(binding.owner, restoreValue(val, budget), budget.signal);
               try {
                 binding.insert(index, token);
               } catch (error) {
-                token.release();
+                token?.release();
                 throw error;
               }
             }
@@ -428,11 +428,11 @@ export async function restoreShellSessionState(
           for (const [idxStr, val] of Object.entries(arr.elements)) {
             const index = numericIndex({ source: idxStr, decimal: idxStr });
             if (index !== undefined && index >= 0) {
-              const token = await valueToken(binding.owner, restoreValue(val, budget), budget.signal);
+              const token = val === null ? undefined : await valueToken(binding.owner, restoreValue(val, budget), budget.signal);
               try {
                 binding.insert(index, token);
               } catch (error) {
-                token.release();
+                token?.release();
                 throw error;
               }
             }

@@ -67,7 +67,7 @@ export function publishPipelineStatus(
             const statusStr = s === 0 ? "0" : s === 1 ? "1" : String(s);
             const elem = existing.values.get(i);
             if (
-              !elem ||
+              !elem?.text ||
               (elem.text.shellValue !== statusStr &&
                 (existing.references !== 1 || elem.text.references !== 1 || elem.text.bytes !== statusStr.length))
             ) {
@@ -78,7 +78,7 @@ export function publishPipelineStatus(
           if (canMutateInPlace) {
             for (let i = 0; i < statuses.length; i++) {
               const s = statuses[i]!;
-              existing.values.get(i)!.text.shellValue = s === 0 ? "0" : s === 1 ? "1" : String(s);
+              existing.values.get(i)!.text!.shellValue = s === 0 ? "0" : s === 1 ? "1" : String(s);
             }
             const tickets = owner.charge(pipeStatusFastCharge, pipeStatusTickets);
             monitor.epoch = tickets.epoch;
@@ -95,7 +95,7 @@ export function publishPipelineStatus(
             const s = statuses[i]!;
             const statusStr = s === 0 ? "0" : s === 1 ? "1" : String(s);
             const elem = existing.values.get(i);
-            if (elem && elem.text.references === 1 && elem.text.bytes === statusStr.length) {
+            if (elem && elem.text?.references === 1 && elem.text.bytes === statusStr.length) {
               elem.text.shellValue = statusStr;
             } else {
               existing.owner.chargeWork(statusStr.length);
@@ -158,7 +158,7 @@ export function publishPipelineStatus(
       const statusStr = status === 0 ? "0" : status === 1 ? "1" : String(status);
       const elem0 = existing.values.get(0);
       if (
-        elem0 &&
+        elem0?.text &&
         (elem0.text.shellValue === statusStr ||
           (existing.references === 1 && elem0.text.references === 1 && elem0.text.bytes === statusStr.length))
       ) {

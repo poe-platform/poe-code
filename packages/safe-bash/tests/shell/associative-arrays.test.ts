@@ -236,6 +236,7 @@ test('copied array keys and raw values remain charged until their final owner re
     source.insert(index, await valueToken(source.owner, shellValueFromBytes(Uint8Array.of(255)), signal));
     const key = source.keys.get(source.keyByIndex.get(index)!)!.text;
     const value = source.values.get(index)!.text;
+    assert.ok(value);
     copy = await source.copy(signal);
     await source.release();
     assert.equal(key.admission.released, false);

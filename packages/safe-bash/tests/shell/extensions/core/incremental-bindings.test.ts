@@ -198,7 +198,7 @@ test("incremental mutation preserves a retained snapshot with one copy-on-write"
   const observed: IndexedBinding[] = [];
   context.mock.method(IndexedBinding.prototype, "insert", function (this: IndexedBinding, ...args: Parameters<IndexedBinding["insert"]>) {
     insert.apply(this, args);
-    if (args[1].value === "one") observed.push(this);
+    if (args[1]?.value === "one") observed.push(this);
   });
   const copy = IndexedBinding.prototype.copy;
   let copiedCells = 0;
@@ -356,7 +356,7 @@ test("root cancellation waits for an enrolled copy and preserves its falsey reas
   const insert = IndexedBinding.prototype.insert;
   context.mock.method(IndexedBinding.prototype, "insert", function (this: IndexedBinding, ...args: Parameters<IndexedBinding["insert"]>) {
     insert.apply(this, args);
-    if (args[1].value === "one") observed.push(this);
+    if (args[1]?.value === "one") observed.push(this);
   });
   const copy = IndexedBinding.prototype.copy;
   context.mock.method(IndexedBinding.prototype, "copy", async function (this: IndexedBinding, signal: AbortSignal) {

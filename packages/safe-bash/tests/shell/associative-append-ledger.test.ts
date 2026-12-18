@@ -15,6 +15,7 @@ for (const suffix of ["efgh", "é", "abcdef"]) {
       if (args[0].words[0]?.plain === "inspect") {
         const binding = stateMonitor(args[1])!.store!.get("m")!;
         const text = binding.values.get(binding.keys.values().next().value!.index)!.text;
+        assert.ok(text);
         observed.push({ value: String(text.shellValue), bytes: text.bytes, payload: text.admission.payload });
       }
       return simple.apply(this, args);

@@ -2952,7 +2952,7 @@ const syncExtraRuntimeMethods = {
       existing.maximum = 0;
     }
     const cell = existing.values.get(0);
-    if (cell && cell.text.references === 1 && cell.text.bytes === status.length) {
+    if (cell && cell.text?.references === 1 && cell.text.bytes === status.length) {
       cell.text.shellValue = status;
     } else {
       existing.owner.chargeWork(status.length);
@@ -3476,7 +3476,7 @@ const syncExtraRuntimeMethods = {
       const value = getCapValue(index);
       const byteLen = fastMatchValues !== undefined ? value.length : shellValueByteLength(value);
       const elem = existingRematch.values.get(index);
-      if (elem && elem.text.references === 1 && elem.text.bytes === byteLen) elem.text.shellValue = value; else {
+      if (elem && elem.text?.references === 1 && elem.text.bytes === byteLen) elem.text.shellValue = value; else {
         existingRematch.owner.chargeWork(byteLen);
         const token = new OwnedText(value, byteLen, existingRematch.owner.reserve({ payload: byteLen, metadata: 32, work: 4 }));
         try { existingRematch.insert(index, token); }
@@ -4282,7 +4282,7 @@ const syncExtraRuntimeMethods = {
                 if (binding?.associative) {
                   if (!sub.includes("$") && !sub.includes("\x60") && !sub.includes("\"") && !sub.includes("\x27") && !sub.includes("\\")) {
                     const kEntry = binding.keys.get(fastStringHexIdentity(sub));
-                    targetVal = kEntry !== undefined ? (binding.values.get(kEntry.index)?.text.shellValue ?? "") : "";
+                    targetVal = kEntry !== undefined ? (binding.values.get(kEntry.index)?.text?.shellValue ?? "") : "";
                   }
                 } else if (binding) {
                   if (typeof binding.maximum === "bigint") return undefined;
@@ -4292,7 +4292,7 @@ const syncExtraRuntimeMethods = {
                     if (actualIdx < 0) {
                       actualIdx = binding.maximum >= 0 ? binding.maximum + 1 + actualIdx : -1;
                     }
-                    targetVal = actualIdx >= 0 ? binding.values.get(actualIdx)?.text.shellValue ?? "" : "";
+                    targetVal = actualIdx >= 0 ? binding.values.get(actualIdx)?.text?.shellValue ?? "" : "";
                   }
                 } else {
                   const idx = evalSyncIntAttrExpr(sub, rawState, monitor, activeArrayStore, this._syncArithRawWriteOnly ? this._syncArithTouched : undefined);
@@ -4965,7 +4965,7 @@ const syncExtraRuntimeMethods = {
       const existingKey = current.keys.get(identity);
       if (existingKey !== undefined) {
         const existingSlot = current.values.get(existingKey.index);
-        if (existingSlot !== undefined && existingSlot.text.references === 1 && existingSlot.text.bytes === valByteLen) {
+        if (existingSlot !== undefined && existingSlot.text?.references === 1 && existingSlot.text.bytes === valByteLen) {
           try {
             current.owner.chargeWork(valByteLen + 9);
             const tickets = store.owner.charge({ generation: true, version: true, epoch: true, work: 8 });
@@ -5027,7 +5027,7 @@ const syncExtraRuntimeMethods = {
       const index = Number(sub);
       if (index > 2147483647) return false;
       const existingSlot = current.values.get(index);
-      if (existingSlot !== undefined && existingSlot.text.references === 1 && (existingSlot.text.bytes === valByteLen || current.owner.ledger.bytes === Infinity)) {
+      if (existingSlot !== undefined && existingSlot.text?.references === 1 && (existingSlot.text.bytes === valByteLen || current.owner.ledger.bytes === Infinity)) {
         try {
           current.owner.chargeWork(valByteLen + 9);
           const tickets = store.owner.charge({ generation: true, version: true, epoch: true, work: 8 });
@@ -5043,7 +5043,7 @@ const syncExtraRuntimeMethods = {
         }
       }
       const stashedSlot = existingSlot === undefined ? current._stashValues?.get(index) : undefined;
-      if (stashedSlot !== undefined && stashedSlot.text.references === 1 && current.owner.ledger.bytes === Infinity) {
+      if (stashedSlot !== undefined && stashedSlot.text?.references === 1 && current.owner.ledger.bytes === Infinity) {
         try {
           current.owner.chargeWork(valByteLen + 9);
           const tickets = store.owner.charge({ generation: true, version: true, epoch: true, work: 8 });
@@ -5256,7 +5256,7 @@ const syncExtraRuntimeMethods = {
         if (k < startIdx) continue;
         if (out.length >= maxCount) break;
         const slot = b.values.get(k)!;
-        const v = slot.text.shellValue;
+        const v = slot.text?.shellValue;
         if (typeof v !== "string") return undefined;
         out.push(v);
       }
@@ -5269,7 +5269,7 @@ const syncExtraRuntimeMethods = {
       out = [];
       for (const k of [...b.values.keys()].sort((left, right) => left < right ? -1 : left > right ? 1 : 0)) {
         const slot = b.values.get(k)!;
-        const v = isKeys ? (b.associative ? b.keys.get(b.keyByIndex.get(k)!)?.text.shellValue : String(k)) : slot.text.shellValue;
+        const v = isKeys ? (b.associative ? b.keys.get(b.keyByIndex.get(k)!)?.text.shellValue : String(k)) : slot.text?.shellValue;
         if (typeof v !== "string") return undefined;
         out.push(v);
       }
@@ -5763,7 +5763,7 @@ const syncExtraRuntimeMethods = {
           for (let i = 0; i < resolved.length; i++) {
             const { idx, val, bLen } = resolved[i]!;
             const existingSlot = target.values.get(idx);
-            if (existingSlot !== undefined && existingSlot.text.references === 1 && existingSlot.text.bytes === bLen) {
+            if (existingSlot !== undefined && existingSlot.text?.references === 1 && existingSlot.text.bytes === bLen) {
               target.owner.chargeWork(bLen + 4);
               existingSlot.text.shellValue = val;
               if (idx > target.maximum) target.maximum = idx;
@@ -5831,7 +5831,7 @@ const syncExtraRuntimeMethods = {
         if (current && !assignment.append && current.owner.ledger.bytes === Infinity) {
           const valByteLen = shellValueByteLength(val);
           const existingSlot = current.values.get(idxNum);
-          if (existingSlot !== undefined && existingSlot.text.references === 1) {
+          if (existingSlot !== undefined && existingSlot.text?.references === 1) {
             try {
               current.owner.chargeWork(valByteLen + 9);
               const tickets = store.owner.charge(syncPipeStatusCharge, syncPipeStatusTickets);
@@ -5849,7 +5849,7 @@ const syncExtraRuntimeMethods = {
             }
           }
           const stashedSlot = existingSlot === undefined ? current._stashValues?.get(idxNum) : undefined;
-          if (stashedSlot !== undefined && stashedSlot.text.references === 1) {
+          if (stashedSlot !== undefined && stashedSlot.text?.references === 1) {
             try {
               current.owner.chargeWork(valByteLen + 9);
               const tickets = store.owner.charge(syncPipeStatusCharge, syncPipeStatusTickets);
@@ -5928,7 +5928,7 @@ const syncExtraRuntimeMethods = {
       if (valByteLenUpdated > this.budget.limits.maxExpansionBytes) return false;
       if (existingKey !== undefined) {
         const existingSlot = current.values.get(existingKey.index);
-        if (existingSlot !== undefined && existingSlot.text.references === 1 && existingSlot.text.bytes === valByteLenUpdated) {
+        if (existingSlot !== undefined && existingSlot.text?.references === 1 && existingSlot.text.bytes === valByteLenUpdated) {
           let tickets: ReturnType<typeof store.owner.charge>;
           try {
             current.owner.chargeWork(valByteLenUpdated + 9);
@@ -5949,7 +5949,7 @@ const syncExtraRuntimeMethods = {
       } else if (current._stashKeys !== undefined && current.owner.ledger.bytes === Infinity) {
         const stashedKey = current._stashKeys.get(identity);
         const stashedSlot = stashedKey !== undefined ? current._stashValues?.get(stashedKey.index) : undefined;
-        if (stashedKey !== undefined && stashedSlot !== undefined && stashedKey.index > current.maximum && stashedSlot.text.references === 1) {
+        if (stashedKey !== undefined && stashedSlot !== undefined && stashedKey.index > current.maximum && stashedSlot.text?.references === 1) {
           let tickets: ReturnType<typeof store.owner.charge>;
           try {
             current.owner.chargeWork(valByteLenUpdated + 9);

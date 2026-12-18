@@ -2718,7 +2718,7 @@ export class Runtime {
           const value = span === null ? "" : subject.slice(span.start, span.end);
           const byteLen = shellValueByteLength(value);
           const elem = existingRematch.values.get(index);
-          if (elem && elem.text.references === 1 && elem.text.bytes === byteLen) elem.text.shellValue = value; else {
+          if (elem && elem.text?.references === 1 && elem.text.bytes === byteLen) elem.text.shellValue = value; else {
             existingRematch.owner.chargeWork(byteLen);
             const token = new OwnedText(value, byteLen, existingRematch.owner.reserve({ payload: byteLen, metadata: 32, work: 4 }));
             try { existingRematch.insert(index, token); }
@@ -3428,7 +3428,7 @@ export class Runtime {
     if (!state.readonlyVariables?.has(name)) return;
     throw new DiscardCommandFailure(name, 1, origin);
   }
-  async arrayZero(state: State, name: string, io: IO, expand: () => Promise<ShellValue>, append = false, freeze = false, origin: "assignment" | "getopts" = "assignment"): Promise<void> {
+  async arrayZero(state: State, name: string, io: IO, expand: () => Promise<ShellValue | undefined>, append = false, freeze = false, origin: "assignment" | "getopts" = "assignment"): Promise<void> {
     const store = requireArrays(state);
     const operation = ArrayOwner.create(store.owner.ledger, store.owner);
     const holding = store.owner.hold();
@@ -3452,11 +3452,14 @@ export class Runtime {
       const index = staged.associative ? (await staged.keyIndex("0", operation, this.signal, true))! : 0;
       const previous = current.getValue(index) ?? "";
       const integer = state.variableAttributes?.get(name)?.includes("i");
-      let value = !append || integer ? expanded : typeof previous === "string" && typeof expanded === "string"
-        ? await this.arrayJoin(operation, [previous, expanded], "") : concatShellValues([previous, expanded], valueAllocation);
-      value = await this.attributeValue(state, name, value, io, "assignment", append ? previous : undefined);
-      const token = await textToken(staged.owner, value, this.signal);
-      try { staged.insert(index, token); } catch (error) { token.release(); throw error; }
+      let value = expanded;
+      if (value !== undefined) {
+        if (append && !integer) value = typeof previous === "string" && typeof value === "string"
+          ? await this.arrayJoin(operation, [previous, value], "") : concatShellValues([previous, value], valueAllocation);
+        value = await this.attributeValue(state, name, value, io, "assignment", append ? previous : undefined);
+      }
+      const token = value === undefined ? undefined : await textToken(staged.owner, value, this.signal);
+      try { staged.insert(index, token); } catch (error) { token?.release(); throw error; }
       const supersede = await stateMonitor(state)!.prepareTypedPublication(name, operation, this.signal);
       this.signal.throwIfAborted();
       this.assertArrayWritable(state, name);
@@ -3465,7 +3468,7 @@ export class Runtime {
       stateMonitor(state)!.publish(tickets, name, () => {
         supersede();
         released = store.publish(name, staged!, tickets);
-        if (name === "OPTIND") publishVariable(state, name, value);
+        if (name === "OPTIND" && value !== undefined) publishVariable(state, name, value);
         if (name === "OPTIND" && origin !== "getopts") this.syncGetopts(state);
         if (state.allexport) state.exported.add(name);
         if (freeze) { state.readonlyVariables ??= frozenAttributes!; state.readonlyVariables.add(name); }});
@@ -8775,10 +8778,12 @@ export class Runtime {
           // A successful flag clears the value but retains its variable attributes.
           // Integer bindings convert the absent argument to zero.
           if (state.variableAttributes?.get(target)?.includes("i")) await this.writeVariable(state, target, "", context, "getopts", false);
+          else if (arrayStore(state)?.get(target)) await this.arrayZero(state, target, context, async () => undefined, false, false, "getopts");
           else delete state.variables[target];
         } else {
           // EOF and verbose option errors remove OPTARG itself, even readonly or nameref bindings.
           state.readonlyVariables?.delete("OPTARG");
+          if (arrayStore(state)?.get("OPTARG")) await this.unsetIndexed(state, "OPTARG");
           this.unsetVariable(state, "OPTARG", true, false);
         }
       } catch (error) {
@@ -9750,7 +9755,7 @@ export class Runtime {
               if (binding.associative) await this.printDeclarationValue(binding.keys.get(binding.keyByIndex.get(idx)!)!.text.shellValue, state, context, true);
               else await writeText(stdout, String(idx));
               await writeText(stdout, "]=");
-              await this.printDeclarationValue(binding.getValue(idx)!, state, context);
+              if (binding.getValue(idx) !== undefined) await this.printDeclarationValue(binding.getValue(idx)!, state, context);
               first = false;
             }
             await writeText(stdout, binding.associative && !first ? " )\n" : ")\n");
@@ -9971,7 +9976,7 @@ export class Runtime {
                   if (binding.associative) await this.printDeclarationValue(binding.keys.get(binding.keyByIndex.get(index)!)!.text.shellValue, state, context, true);
                   else await writeText(stdout, String(index));
                   await writeText(stdout, "]=");
-                  await this.printDeclarationValue(binding.getValue(index)!, state, context);
+                  if (binding.getValue(index) !== undefined) await this.printDeclarationValue(binding.getValue(index)!, state, context);
                   first = false;
                 }
                 await writeText(stdout, binding.associative && !first ? " )" : ")");
@@ -12345,7 +12350,8 @@ export class Runtime {
         if (count !== undefined && BigInt(values.length) >= count) break;
         const index = indices[position]!;
         store.owner.reserve({ metadata: 32, allocatedSlots: 1, work: 4 });
-        const value = keys ? binding.associative ? binding.keys.get(binding.keyByIndex.get(index)!)!.text.shellValue : String(index) : binding.getValue(index)!;
+        const value = keys ? binding.associative ? binding.keys.get(binding.keyByIndex.get(index)!)!.text.shellValue : String(index) : binding.getValue(index);
+        if (value === undefined) continue;
         await textToken(store.owner, value, this.signal);
         values.push(value);
         await store.owner.ledger.checkpoint(this.signal);

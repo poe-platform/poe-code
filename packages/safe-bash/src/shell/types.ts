@@ -109,7 +109,8 @@ export type ShellSessionValue = string | readonly number[];
 
 export interface ShellSessionArraySnapshot {
   readonly kind: "indexed" | "associative";
-  readonly elements: Readonly<Record<string, ShellSessionValue>>;
+  /** Null retains an array slot whose value was cleared by getopts. */
+  readonly elements: Readonly<Record<string, ShellSessionValue | null>>;
   /** Associative traversal order; older snapshots use elements property order. */
   readonly keyOrder?: readonly string[] | undefined;
   readonly assigned?: boolean | undefined;

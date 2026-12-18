@@ -277,10 +277,15 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
         const value = listValues ? listValues.join(", ") : office ? decodeOfficeText(text, resources) : text;
         if (!value) continue;
         for (const tagName of names) {
-          resources.admit("work", value.length);
+          resources.admit("work", value.length + tagName.length * 4 + 10);
           resources.admit("decoded", value.length * 3);
-          resources.admit("retained", value.length * 8 + 128);
-          tags.push({ ...makeTag(tagName, value, "XML", idx++), ...(listValues ? { listValues } : {}) });
+          resources.admit("retained", value.length * 8 + 160);
+          const tag = { ...makeTag(tagName, value, "XML", idx++), ...(listValues ? { listValues } : {}) };
+          if (office && ["ScaleCrop", "LinksUpToDate", "SharedDoc", "HyperlinksChanged"].includes(tagName)) {
+            if (value === "true") tag.printValue = "Yes";
+            else if (value === "false") tag.printValue = "No";
+          }
+          tags.push(tag);
         }
       }
     }

@@ -1,7 +1,7 @@
 # pptx usage
 
-Draft for the private TypeScript ESM workspace `pptx`, not a published installation
-promise. Commands run in a host that explicitly registers the safe-bash `pptx`
+Draft for the private TypeScript ESM workspace `safe-bash-pptx-engine`, not a
+published installation promise. Commands run in a host that explicitly registers the safe-bash `pptx`
 plugin and supplies a virtual filesystem. There is no standalone package binary.
 The supported subset is discoverable with `pptx help`, `pptx schema --json` and
 `pptx capabilities --json`; use `pptx capabilities deck.pptx --json` before edits
@@ -81,7 +81,16 @@ the same template bytes through `createPresentation({ template: bytes }, context
 For a template with `{{heading}}` on slide 1, `bindings.json` contains:
 
 ```json
-[{"kind":"text","name":"heading","scope":"slides","slide":1,"cardinality":"one","text":"Coastal survey"}]
+[
+  {
+    "kind": "text",
+    "name": "heading",
+    "scope": "slides",
+    "slide": 1,
+    "cardinality": "one",
+    "text": "Coastal survey"
+  }
+]
 ```
 
 Bindings are literal text, fixed-grid table values or admitted image bytes.
@@ -106,21 +115,31 @@ pptx text 'final deck.pptx'
 
 ## Public SDK imports
 
-The exact declared ESM entry points are `pptx` and `pptx/bytes`. No deep source
-imports are public. The [package entry point](../../packages/safe-bash-pptx-engine/src/index.ts) declares runtime
+The declared ESM entry points are `safe-bash-pptx-engine` and
+`safe-bash-pptx-engine/bytes`. No deep source imports are public. The [package entry point](../../packages/safe-bash-pptx-engine/src/index.ts) declares runtime
 and type-only exports. Returned and inherited members are also part of the SDK.
 These examples use the following named imports:
 
 ```ts
 import {
-  Presentation, createPresentation, readPresentationText,
-  replacePresentationText, addImage, mergeSlides,
-  applyTemplateBindings, applyTemplateRepeat, createPptxCommandEngine,
-  Inches, OfficeError,
-  type SelectionContext, type ByteSink, type PresentationContext,
-  type PptxCommandEngineOptions, type TemplateBinding
+  Presentation,
+  createPresentation,
+  readPresentationText,
+  replacePresentationText,
+  addImage,
+  mergeSlides,
+  applyTemplateBindings,
+  applyTemplateRepeat,
+  createPptxCommandEngine,
+  Inches,
+  OfficeError,
+  type SelectionContext,
+  type ByteSink,
+  type PresentationContext,
+  type PptxCommandEngineOptions,
+  type TemplateBinding
 } from "safe-bash-pptx-engine";
-import { readBinary, writeBinary } from "pptx/bytes";
+import { readBinary, writeBinary } from "safe-bash-pptx-engine/bytes";
 ```
 
 With explicit `context: SelectionContext` as configured below:
@@ -128,17 +147,44 @@ With explicit `context: SelectionContext` as configured below:
 ```ts
 declare const context: SelectionContext;
 declare const sink: ByteSink;
-const input = await createPresentation({ slides: [{ shapes: [{
-  name: "heading", x: 0, y: 0, width: 3657600, height: 914400,
-  text: "Draft coastal survey"
-}] }] }, context);
+const input = await createPresentation(
+  {
+    slides: [
+      {
+        shapes: [
+          {
+            name: "heading",
+            x: 0,
+            y: 0,
+            width: 3657600,
+            height: 914400,
+            text: "Draft coastal survey"
+          }
+        ]
+      }
+    ]
+  },
+  context
+);
 const text = await readPresentationText(input, {}, context);
-const edited = await replacePresentationText(input, {
-  find: "Draft", with: "Final", all: true
-}, context);
-const combined = await mergeSlides(edited.bytes, [input], {
-  themePolicy: "source", dimensionPolicy: "reject"
-}, context);
+const edited = await replacePresentationText(
+  input,
+  {
+    find: "Draft",
+    with: "Final",
+    all: true
+  },
+  context
+);
+const combined = await mergeSlides(
+  edited.bytes,
+  [input],
+  {
+    themePolicy: "source",
+    dimensionPolicy: "reject"
+  },
+  context
+);
 const presentation = await Presentation(combined, context);
 presentation.core_properties.title = "Coastal survey";
 // The caller supplies sink: ByteSink; it owns transport and publication.
@@ -182,12 +228,12 @@ the four optional limit groups below. Every resource ceiling is optional and
 unlimited when omitted, even when another field is supplied. Chunk sizes control
 individual I/O requests and do not cap the total input or output.
 
-| Group | Fields and current model defaults |
-| --- | --- |
-| `limits` | `maxBytes`, `maxReads`: unlimited; `chunkBytes: 65536` |
-| `archiveLimits` | `maxArchiveBytes`, `maxEntryBytes`, `maxTotalBytes`, `maxMembers`, `maxPathBytes`, `maxDepth`, `maxPaxBytes`, `maxTextBytes`: unlimited; `chunkSize: 65536` |
-| `xmlLimits` | `maxBytes`, `maxNodes`, `maxDepth`: unlimited |
-| `relationshipLimits` | `maxBytes`, `maxParts`, `maxRelationships`: unlimited |
+| Group                | Fields and current model defaults                                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `limits`             | `maxBytes`, `maxReads`: unlimited; `chunkBytes: 65536`                                                                                                      |
+| `archiveLimits`      | `maxArchiveBytes`, `maxEntryBytes`, `maxTotalBytes`, `maxMembers`, `maxPathBytes`, `maxDepth`, `maxPaxBytes`, `maxTextBytes`: unlimited; `chunkSize: 65536` |
+| `xmlLimits`          | `maxBytes`, `maxNodes`, `maxDepth`: unlimited                                                                                                               |
+| `relationshipLimits` | `maxBytes`, `maxParts`, `maxRelationships`: unlimited                                                                                                       |
 
 The proposed format profile (256 MiB compressed, 1 GiB expanded, 50,000 entries,
 32 MiB XML, depth 256, 5,000,000 nodes, 5,000 slides, 250,000 shapes, 256 MiB media,
@@ -216,14 +262,14 @@ JSON returns one version-1 envelope: `version`, `operation`, `ok`, `data`,
 `text.replace`. Reads and failed prepublication mutations have zero affected
 objects. Diagnostics/progress use stderr; binary stdout remains pure bytes.
 
-| Status | Meaning |
-| --- | --- |
-| 0 | Success |
-| 1 | Invalid content, unsupported edit, missing/ambiguous/stale selection |
-| 2 | Usage/schema failure |
-| 3 | I/O/publication failure |
-| 4 | Resource limit |
-| 130 | Cancellation |
+| Status | Meaning                                                              |
+| ------ | -------------------------------------------------------------------- |
+| 0      | Success                                                              |
+| 1      | Invalid content, unsupported edit, missing/ambiguous/stale selection |
+| 2      | Usage/schema failure                                                 |
+| 3      | I/O/publication failure                                              |
+| 4      | Resource limit                                                       |
+| 130    | Cancellation                                                         |
 
 Diff instead uses 0 equal, 1 different, 2 comparison failure, 130 cancellation.
 Differences are successful SDK data. `OfficeError` exposes stable codes;

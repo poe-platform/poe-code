@@ -1,12 +1,12 @@
 # PPTX byte transport
 
-The private `pptx/bytes` entry point exports `readBinary` and `writeBinary`.
+The private `safe-bash-pptx-engine/bytes` entry point exports `readBinary` and `writeBinary`.
 These transport primitives do not validate ZIP or PPTX. See [usage](usage.md)
 for presentation operations, model examples and host configuration.
 
 ```typescript
 import type { ByteContext, ByteSink } from "safe-bash-pptx-engine";
-import { readBinary, writeBinary } from "pptx/bytes";
+import { readBinary, writeBinary } from "safe-bash-pptx-engine/bytes";
 
 const context: ByteContext = {
   limits: { maxBytes: 1024, maxReads: 64, chunkBytes: 256 }
@@ -44,14 +44,14 @@ interfaces. Supply a safe-fs filesystem or an async generator instead.
 `ByteSink` extends the shared safe-bash sink contract with optional cooperative
 cancellation and explicit close.
 
-| Configuration                                                | Meaning                                                                                    |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `context.limits.maxBytes`                                    | Optional ceiling for one byte transfer; unlimited when omitted                             |
-| `context.limits.maxReads`                                    | Optional ceiling for source calls, including empty chunks and EOF; unlimited when omitted  |
-| `context.limits.chunkBytes`                                  | Positive safe integer maximum sink write size; defaults to 65536             |
-| `context.signal`                                             | Optional explicit cooperative cancellation signal passed to filesystem and sink writes |
-| `options.maxBytes`, `options.maxReads`, `options.chunkBytes` | Optional overrides; can raise or lower earlier settings                                    |
-| `writeBinary` option `close`                                 | Boolean, default false; await sink close after successful writes only                      |
+| Configuration                                                | Meaning                                                                                   |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `context.limits.maxBytes`                                    | Optional ceiling for one byte transfer; unlimited when omitted                            |
+| `context.limits.maxReads`                                    | Optional ceiling for source calls, including empty chunks and EOF; unlimited when omitted |
+| `context.limits.chunkBytes`                                  | Positive safe integer maximum sink write size; defaults to 65536                          |
+| `context.signal`                                             | Optional explicit cooperative cancellation signal passed to filesystem and sink writes    |
+| `options.maxBytes`, `options.maxReads`, `options.chunkBytes` | Optional overrides; can raise or lower earlier settings                                   |
+| `writeBinary` option `close`                                 | Boolean, default false; await sink close after successful writes only                     |
 
 No environment variables or ambient configuration are read. `undefined` selects
 a default; `null`, fractions, NaN, zero, negative limits and unknown

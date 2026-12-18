@@ -39,3 +39,17 @@ for (const source of ["chmod =r /file", "result=$(chmod =r /file)"]) {
     assert.deepEqual(await readFuseFile(fs, "/file"), Uint8Array.of(7));
   });
 }
+
+for (const source of ["chmod -+x /file", "result=$(chmod -+x /file)"]) {
+  test(`bundled chmod accepts an empty minus operation through ${source}`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", new Uint8Array(), { mode: 0o644 });
+    const shell = new Shell({ fs }).use(chmodCommands());
+    t.after(() => shell.dispose());
+    const result = await shell.exec(`umask 022; ${source}`);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "");
+    assert.equal((await statFusePath(fs, "/file")).mode! & 0o7777, 0o755);
+  });
+}

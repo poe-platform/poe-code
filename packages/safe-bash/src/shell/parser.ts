@@ -1433,11 +1433,20 @@ function isIndexedDeclarationWords(words: readonly Word[]): boolean {
   return p === "declare" || p === "typeset" || p === "local" || p === "readonly" || p === "export";
 }
 
+interface AliasFrame {
+  readonly lexer: Lexer;
+  readonly next: Token | undefined;
+  readonly name: string;
+  readonly trailing: boolean;
+  readonly parent: AliasFrame | undefined;
+}
+
 class Parser {
   lexer: Lexer;
-  private aliasFrames: { lexer: Lexer; next: Token | undefined; name: string; trailing: boolean }[] | undefined;
+  private aliasFrames: AliasFrame[] | undefined;
+  private activeAliases: Set<string> | undefined;
   private aliasNextWords: WeakSet<Token> | undefined;
-  private tokenAliases: WeakMap<Token, readonly string[]> | undefined;
+  private tokenAliases: WeakMap<Token, AliasFrame | undefined> | undefined;
   private tokenLexers: WeakMap<Token, Lexer> | undefined;
   current: Token;
   lookahead: Token | undefined;
@@ -1481,11 +1490,12 @@ class Parser {
     let token = this.lexer.next();
     if (!this.aliases?.size) return token;
     (this.tokenLexers ??= new WeakMap()).set(token, this.lexer);
-    (this.tokenAliases ??= new WeakMap()).set(token, (this.aliasFrames ?? []).map(frame => frame.name));
+    (this.tokenAliases ??= new WeakMap()).set(token, this.aliasFrames?.at(-1));
     let trailing = false;
     while (token.kind === "end" && this.aliasFrames?.length) {
       const inComment = this.lexer.inComment;
       const frame = this.aliasFrames.pop()!;
+      this.activeAliases!.delete(frame.name);
       this.lexer = frame.lexer;
       trailing ||= frame.trailing;
       if (inComment) {
@@ -1497,7 +1507,7 @@ class Parser {
       else {
         token = this.lexer.next();
         this.tokenLexers.set(token, this.lexer);
-        this.tokenAliases.set(token, this.aliasFrames.map(frame => frame.name));
+        this.tokenAliases.set(token, this.aliasFrames.at(-1));
       }
     }
     if (trailing) (this.aliasNextWords ??= new WeakSet()).add(token);
@@ -1508,15 +1518,24 @@ class Parser {
     if (!this.aliases?.size) return;
     while (this.current.kind === "word") {
       const name = this.current.word?.plain;
-      if (name === undefined || this.current.word!.parts.some(part => part.quoted) || this.tokenAliases?.get(this.current)?.includes(name)) return;
+      if (name === undefined || this.current.word!.parts.some(part => part.quoted)) return;
       const value = this.aliases.get(name);
       if (value === undefined) return;
+      // Lookahead can pop frames before this token is expanded. Keep its ancestry
+      // linked independently of the active stack, without copying it per token.
+      const ancestry = this.tokenAliases?.get(this.current);
+      if (ancestry === this.aliasFrames?.at(-1)) {
+        if (this.activeAliases?.has(name)) return;
+      } else for (let frame = ancestry; frame; frame = frame.parent) {
+        if (frame.name === name) return;
+      }
       this.budget.admit(value.length + 1);
       const lexer = this.lexer;
       const line = lexer.lineAt(this.current.offset);
       const next = this.lookahead;
       this.lookahead = undefined;
-      (this.aliasFrames ??= []).push({ lexer, next, name, trailing: value.endsWith(" ") || value.endsWith("\t") });
+      (this.aliasFrames ??= []).push({ lexer, next, name, trailing: value.endsWith(" ") || value.endsWith("\t"), parent: this.aliasFrames?.at(-1) });
+      (this.activeAliases ??= new Set()).add(name);
       this.lexer = new Lexer(this.budget, value, lexer.depth, lexer.warnings, line - 1, lexer.byteLocale, undefined, false, undefined, 0, false, undefined, lexer.byteSource, lexer.syntax, this.aliases, lexer.extglob);
       this.current = this.nextToken();
     }

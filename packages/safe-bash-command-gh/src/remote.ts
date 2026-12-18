@@ -663,8 +663,9 @@ export async function handleRemoteCommand(
     const data = await get(path);
     const files = object(data.files);
     if (bool("files")) { await writeOut(Object.keys(files).join("\n") + "\n"); return 0; }
-    const selected = flag("filename") ? [files[flag("filename")!]] : Object.values(files);
-    if (selected.some(file => file === undefined)) throw new Error(`gist file ${flag("filename")} not found`);
+    const filename = flag("filename");
+    if (filename && !Object.hasOwn(files, filename)) throw new Error(`gist file ${filename} not found`);
+    const selected = filename ? [files[filename]] : Object.values(files);
     const contents: string[] = [];
     for (const value of selected) {
       const file = object(value);

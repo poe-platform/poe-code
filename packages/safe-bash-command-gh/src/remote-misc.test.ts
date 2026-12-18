@@ -41,6 +41,26 @@ test("gist create sends VFS and stdin files with native metadata", async () => {
   assert.deepEqual(body(h.requests[0]!), { description: "Notes", public: true, files: { "note.txt": { content: "file body" }, "input.txt": { content: "stdin body" } } });
 });
 
+for (const filename of ["missing.txt", "__proto__", "constructor", "toString"]) {
+  test(`gist view reports absent ${filename} as a missing file`, async () => {
+    const h = harness(() => json({ files: { "a.txt": { content: "Present" } } }));
+    const result = await h.run(["gist", "view", "abc", "--filename", filename]);
+    assert.equal(result.stdout, "");
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stderr, `gh: gist file ${filename} not found\n`);
+    assert.deepEqual(h.requests.map(request => [request.method, path(request)]), [["GET", "/gists/abc"]]);
+  });
+
+  test(`gist view selects an own ${filename} file`, async () => {
+    const h = harness(() => json({ files: { [filename]: { content: "Present" } } }));
+    const result = await h.run(["gist", "view", "abc", "--filename", filename]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "Present\n");
+    assert.equal(result.stderr, "");
+    assert.deepEqual(h.requests.map(request => [request.method, path(request)]), [["GET", "/gists/abc"]]);
+  });
+}
+
 test("gist edits and rename patch the actual gist ID and files", async () => {
   const h = harness(() => json(gist));
   await writeFuseFile(h.fs, "/new.txt", encoder.encode("new"));

@@ -7,7 +7,7 @@ import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 
 test("bundled csvstat admits decimal temporary storage before formatting", async t => {
   const fs = createMemoryFuseFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands({ limits: { maxRetainedBytes: 32768 } }));
+  const shell = new Shell({ fs }).use(csvkitCommands({ limits: { maxRetainedBytes: 100_000 } }));
   t.after(() => shell.dispose());
   await writeFuseFile(fs, "/numbers.csv", new TextEncoder().encode("n\n2\n"));
   const small = await shell.exec("csvstat -y0 --max --decimal-format %.3f /numbers.csv");

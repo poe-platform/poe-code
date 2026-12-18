@@ -14226,8 +14226,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const programMap = specifier[0] === "p";
                 if (programMap) specifier.splice(0, 2);
                 const selector = specifier[0];
-                const type = selector === "v" ? "video" : selector === "a" ? "audio" : selector === "s" ? "subtitle" : selector === "d" ? "data" : undefined;
-                let matches: readonly (MediaTrack | MediaAttachment)[] = type ? inputTracks[inputIdx]!.filter(t => t.type === type)
+                const type = selector === "v" || selector === "V" ? "video" : selector === "a" ? "audio" : selector === "s" ? "subtitle" : selector === "d" ? "data" : undefined;
+                let matches: readonly (MediaTrack | MediaAttachment)[] = type ? inputTracks[inputIdx]!.filter(t => t.type === type &&
+                  (selector !== "V" || !t.disposition?.attached_pic && !t.disposition?.timed_thumbnails))
                   : selector === "t" ? srcDoc.attachments ?? [] : [...inputTracks[inputIdx]!, ...srcDoc.attachments ?? []];
                 if (programMap) matches = matches.filter(track => "id" in track && program?.streamPids.includes(track.id));
                 const streamSpecifier = type || selector === "t" ? specifier.slice(1) : specifier;

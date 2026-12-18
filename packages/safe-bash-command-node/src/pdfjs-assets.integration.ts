@@ -1,17 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { createMemoryFuseFileSystem, toByteSource, type FuseFileSystem } from '@poe-code/safe-fs/core';
 import { mkdirFusePath, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { baseline } from '@poe-platform/safe-bash-node-libraries';
+import pdfjsAssets from '@poe-platform/safe-bash-node-libraries/pdfjs-dist/assets';
 import { createNodeCommand } from './index.js';
 
 for(const fileLimit of [undefined,1024]) {
 test('PDF.js prepared standard fonts obey the virtual file budget '+(fileLimit??'default'),async()=>{
-  const require=createRequire(new URL('../../safe-bash-node-libraries/package.json',import.meta.url));
-  const font=await readFile(join(dirname(require.resolve('pdfjs-dist/package.json')),'standard_fonts/LiberationSans-Regular.ttf'));
+  const font=pdfjsAssets['standard_fonts/LiberationSans-Regular.ttf'];
   const memory=createMemoryFuseFileSystem();let stdout='',stderr='',fontReadBytes=0;
   try {
     await mkdirFusePath(memory,'/fonts');await writeFuseFile(memory,'/fonts/LiberationSans-Regular.ttf',font);
@@ -44,13 +41,11 @@ test('PDF.js prepared standard fonts obey the virtual file budget '+(fileLimit??
 }
 
 test('PDF.js decodes Japanese CID text using prepared binary CMaps',async()=>{
-  const require=createRequire(new URL('../../safe-bash-node-libraries/package.json',import.meta.url));
-  const directory=dirname(require.resolve('pdfjs-dist/package.json'));
   const memory=createMemoryFuseFileSystem();let stdout='',stderr='',bytesRead=0,assetBytes=0;
   try {
     await mkdirFusePath(memory,'/cmaps');
     for(const name of ['90ms-RKSJ-H.bcmap','Adobe-Japan1-UCS2.bcmap']) {
-      const bytes=await readFile(join(directory,'cmaps',name));assetBytes+=bytes.length;await writeFuseFile(memory,'/cmaps/'+name,bytes);
+      const bytes=pdfjsAssets['cmaps/'+name];assetBytes+=bytes.length;await writeFuseFile(memory,'/cmaps/'+name,bytes);
     }
     const fs=new Proxy(memory,{get(target,key){
       if(key==='read')return async(...args:Parameters<FuseFileSystem['read']>)=>{const bytes=await target.read(...args);bytesRead+=bytes.length;return bytes;};

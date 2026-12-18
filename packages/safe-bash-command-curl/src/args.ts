@@ -13,7 +13,7 @@ export const flags: Readonly<Record<string, string>> = {
   k: "insecure", h: "help", V: "version", J: "remote-header-name", "#": "progress-bar",
 };
 export const longValues = new Set([...Object.values(values), "data-ascii", "data-raw", "data-binary", "data-urlencode", "url-query",
-  "json", "form-string", "url", "oauth2-bearer", "max-redirs", "max-filesize", "retry", "retry-delay", "retry-max-time", "connect-timeout", "output-dir", "cacert", "etag-save", "etag-compare", "parallel-max", "rate", "limit-rate", "speed-limit", "speed-time", "trace", "trace-ascii"]);
+  "json", "form-string", "url", "oauth2-bearer", "max-redirs", "max-filesize", "retry", "retry-delay", "retry-max-time", "connect-timeout", "output-dir", "cacert", "etag-save", "etag-compare", "parallel-max", "rate", "limit-rate", "speed-limit", "speed-time", "trace", "trace-ascii", "random-file", "egd-file"]);
 
 const booleans: Readonly<Record<string, keyof CurlArguments>> = {
   help: "help", version: "version",
@@ -227,6 +227,7 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
       case "max-redirs": result.maxRedirects = Math.min(value === "-1" ? Infinity : number(value!, true), limits.maxRedirects); break;
       case "retry": result.retries = Math.min(number(value!, true), limits.maxRetries); break;
       case "retry-delay": result.retryDelayMs = Math.min(number(value!, true) * 1000, limits.maxTimeMs); break;
+      case "random-file": case "egd-file": case "ntlm-wb":
       case "disable": case "no-buffer": case "basic": break;
       default: throw new CurlError(2, "Unsupported curl option");
     }

@@ -70,6 +70,8 @@ Fetch does not expose the negotiated HTTP version: included/dumped headers use a
 
 `--remote-header-name` (`-J`) with `--remote-name` (`-O`) uses the Content-Disposition filename, strips directory components, honors `--output-dir`, and refuses to overwrite an existing file. Without a usable filename it retains the URL filename.
 
+`--random-file FILE`, `--egd-file FILE`, and `--ntlm-wb` are obsolete: curl warns and continues without reading those files or running authentication helpers.
+
 Cookies and output files use the virtual filesystem. Retries can repeat request side effects or output. `--insecure` requires a transport advertising that capability; unsupported TLS changes fail explicitly. Omitted quotas are unbounded; set download, upload, redirect, and other network limits for the intended workload.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

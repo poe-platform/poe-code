@@ -6,7 +6,7 @@ import { CsvkitBlocked } from "../errors.js";
 
 export const utf8Codec: CodecProvider = Object.freeze({
   names: Object.freeze(["utf-8", "utf8", "utf-8-sig"]),
-  async *decodeStream(source: ByteSource, encoding: string, signal: AbortSignal) {
+  async *decodeStream(source: ByteSource, encoding: string, signal: AbortSignal, retain?: (bytes: number) => void) {
     const signature = encoding.toLowerCase().replaceAll("_", "-") === "utf-8-sig";
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: !signature });
     const decode = (bytes?: Uint8Array): string => {
@@ -15,7 +15,7 @@ export const utf8Codec: CodecProvider = Object.freeze({
     };
     let initialBytes = 0;
     let signaturePrefix = true;
-    for await (const bytes of decodeFrames(source, signal)) {
+    for await (const bytes of decodeFrames(source, signal, retain)) {
       for (let index = 0; index < bytes.length && initialBytes < 3; index++) {
         if (bytes[index] !== [0xef, 0xbb, 0xbf][initialBytes]) signaturePrefix = false;
         initialBytes++;

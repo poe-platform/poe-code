@@ -43,10 +43,11 @@ async function invoke(precision: number, limits: Partial<CsvkitLimits>, sdk = fa
   }
 }
 
-const reportedLimits = { maxOutputBytes: 64, maxRetainedBytes: 4096, maxDecimalDigits: 8, maxDecimalExponent: 8, maxWork: 2048 };
+// Include the admitted 8 KiB decode window before exercising decimal budgets.
+const reportedLimits = { maxOutputBytes: 64, maxRetainedBytes: 8192 + 4096, maxDecimalDigits: 8, maxDecimalExponent: 8, maxWork: 2048 };
 
 test.each([false, true])("csvstat admits decimal expansion before allocation (SDK %s)", async sdk => {
-  for (const precision of [1024, 4096]) for (const limits of [reportedLimits, { maxRetainedBytes: 4096 }, { maxWork: 2048 }]) {
+  for (const precision of [1024, 4096]) for (const limits of [reportedLimits, { maxRetainedBytes: 8192 + 4096 }, { maxWork: 2048 }]) {
     const result = await invoke(precision, limits, sdk);
     expect(result.status).toBe(78);
     expect(result.stdout).toBe("");

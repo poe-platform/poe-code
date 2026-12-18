@@ -43,7 +43,8 @@ export interface TerminalCapabilities {
 
 export interface CodecProvider {
   readonly names: readonly string[];
-  decodeStream?(source: ByteSource, encoding: string, signal: AbortSignal): AsyncIterable<string>;
+  /** Admit owned decoder scratch storage before allocating it. */
+  decodeStream?(source: ByteSource, encoding: string, signal: AbortSignal, retain?: (bytes: number) => void): AsyncIterable<string>;
   decode(bytes: Uint8Array, encoding: string, signal: AbortSignal): Promise<string>;
   encode(text: string, encoding: string, signal: AbortSignal): Promise<Uint8Array>;
 }

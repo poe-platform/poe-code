@@ -2,10 +2,13 @@ import type { ByteSource } from "../contracts.js";
 
 /** CPython TextIO's decode window, independent of transport fragmentation.
  * Copy each borrowed fragment before advancing its producer. Storage is bounded
- * by one decode window; runtime admission owns the source byte budget.
+ * by one admitted decode window. Yielded bytes are borrowed until the next pull;
+ * codecs must consume them before advancing this iterator.
  */
-export async function* decodeFrames(source: ByteSource, signal: AbortSignal): AsyncGenerator<Uint8Array> {
-  let frame = new Uint8Array(8192);
+export async function* decodeFrames(source: ByteSource, signal: AbortSignal, retain?: (bytes: number) => void): AsyncGenerator<Uint8Array> {
+  signal.throwIfAborted();
+  retain?.(8192);
+  const frame = new Uint8Array(8192);
   let used = 0;
   try { for await (const chunk of source) {
     signal.throwIfAborted();
@@ -16,10 +19,8 @@ export async function* decodeFrames(source: ByteSource, signal: AbortSignal): As
       used += count;
       offset += count;
       if (used === frame.length) {
-        const complete = frame;
-        frame = new Uint8Array(8192);
         used = 0;
-        yield complete;
+        yield frame;
         signal.throwIfAborted();
       }
     }

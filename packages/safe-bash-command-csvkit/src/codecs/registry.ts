@@ -93,10 +93,10 @@ export function codecBytes(hex: string): Uint8Array {
 
 export const registryCodec: CodecProvider = {
   names: Object.freeze([...new Set(Object.values(pythonCodecAliases))]),
-  async *decodeStream(source, encoding, signal) {
+  async *decodeStream(source, encoding, signal, retain) {
     const session = await openPythonCodec(encoding, 'decode', signal);
     try {
-      for await (const frame of decodeFrames(source, signal)) yield await session.call(['data', hex(frame), false, false]);
+      for await (const frame of decodeFrames(source, signal, retain)) yield await session.call(['data', hex(frame), false, false]);
       yield await session.call(['data', '', true, false]);
     } finally { await session.close(); }
   },

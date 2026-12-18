@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { pythonCodecs, resolveCodec } from "./python.js";
 
 // Recorded Python text codec results; production and tests never invoke host Python.
@@ -56,11 +56,13 @@ test("non-text transforms return Python lookup errors", async () => {
 
 test("multibyte state survives the 8192-byte decode window", async () => {
   const { codec, encoding } = resolveCodec(pythonCodecs, "shift_jis");
+  const retain = vi.fn();
   const prefix = "a".repeat(8191);
   const bytes = Uint8Array.from([...new TextEncoder().encode(prefix), 0x93, 0xfa, 0x0a]);
   let result = "";
-  for await (const text of codec.decodeStream!({ async *[Symbol.asyncIterator]() { yield bytes; } }, encoding, new AbortController().signal)) result += text;
+  for await (const text of codec.decodeStream!({ async *[Symbol.asyncIterator]() { yield bytes; } }, encoding, new AbortController().signal, retain)) result += text;
   expect(result).toBe(prefix + "日\n");
+  expect(retain).toHaveBeenCalledExactlyOnceWith(8192);
 });
 
 test('Unicode escape warnings do not turn successful decoding into a capability error', async () => {

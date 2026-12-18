@@ -35,9 +35,9 @@ interface EncodingDescriptor {
 }
 
 function createCodec(descriptor: EncodingDescriptor): CodecProvider {
-  const decodeStream = async function* (source: ByteSource, _encoding: string, signal: AbortSignal): AsyncGenerator<string> {
+  const decodeStream = async function* (source: ByteSource, _encoding: string, signal: AbortSignal, retain?: (bytes: number) => void): AsyncGenerator<string> {
     let decoder: PythonUtf16Decoder | undefined;
-    for await (const frame of decodeFrames(source, signal)) {
+    for await (const frame of decodeFrames(source, signal, retain)) {
       signal.throwIfAborted();
       if (descriptor.width === 1) {
         let text: string;

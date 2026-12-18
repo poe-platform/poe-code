@@ -112,7 +112,7 @@ export class LazyInput {
 
   async *#decode(): AsyncGenerator<string> {
     if (!this.codec.decodeStream) throw new CsvkitBlocked(`codec ${this.encoding} requires a streaming decoder`);
-    const chunks = this.codec.decodeStream(this.#bytes(), this.encoding, this.signal);
+    const chunks = this.codec.decodeStream(this.#bytes(), this.encoding, this.signal, this.retain);
     let cr = false;
     for await (const text of chunks) {
       this.signal.throwIfAborted();

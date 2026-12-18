@@ -106,6 +106,7 @@ export interface Word {
 export const compoundEntryWords = new WeakMap<ArrayEntry, Word>();
 export const expansionSpellings = new WeakMap<WordPart, { source: string; start: number; end: number; ansi?: boolean }>();
 const documentValues = new WeakMap<HereDocument, ReadonlyMap<number, ByteShellValue>>();
+const literalDocuments = new WeakSet<HereDocument>();
 const documentDelimiters = new WeakMap<HereDocument, Uint8Array>();
 // Keep the unexpanded source so function invocations can observe current aliases.
 const substitutionSources = new WeakMap<Script, {
@@ -651,6 +652,10 @@ class Lexer {
       if (!terminated && this.partial) throw new IncompleteShellInput();
       if (!terminated) this.warnings.push(`here-document at offset ${document.offset} delimited by end-of-file (wanted ${JSON.stringify(document.delimiter)})`);
       document.body = body;
+      if (!document.quoted && !bodyValues?.size && !body.includes("$") && !body.includes("`") && !body.includes("\\")) {
+        this.budget.admit();
+        literalDocuments.add(document);
+      }
       if (bodyValues?.size) documentValues.set(document, bodyValues);
       document.endLine = this.lineAt(Math.max(0, this.position - 1));
     }
@@ -2113,7 +2118,7 @@ export function hereDocumentWords(document: HereDocument, line: number, byteLoca
   const captured = captureShellSyntax(syntax === undefined ? (budgetOrSyntax instanceof ParseBudget ? hereDocumentSyntax.get(document) : budgetOrSyntax) : syntax);
   const values = documentValues.get(document);
   return (function* () {
-  if (document.quoted) {
+  if (document.quoted || literalDocuments.has(document)) {
     let start = 0;
     for (const [position, value] of values ?? []) {
       budget.admit(4);

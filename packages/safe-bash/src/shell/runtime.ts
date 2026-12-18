@@ -27,6 +27,7 @@ import type { ShellValue, ValueReservation } from "../contracts/value.js";
 import { createCommandArguments, getCommandArguments } from "../contracts/command.js";
 import type { CommandArguments } from "../contracts/command.js";
 import { ValueArena, ValueScope } from "./value-state.js";
+import { cloneScalarVariables, createScalarVariables } from "./scalar-variables.js";
 import type { HeldValue, ValueStore } from "./value-state.js";
 import type { AndOr, Command, HereDocument, Pipeline, Redirect, Script, ShellInputProgress, Word, WordPart } from "./parser.js";
 import { parseArithmeticExpansion, parseArraySubscript, parseIndexedDeclaration, compoundEntryWords, refreshSubstitutionAliases, HereDocumentSyntaxError, functionReprintedLines, hereDocumentWords, parseCompoundArrayValue, parseShellInputUnit, parseShellUnit } from "./parser.js";
@@ -1687,7 +1688,7 @@ export function bindCommandIO(context: CommandContext, io?: IO, limits: ShellLim
     } }, });
 }
 function cloneRawState(raw: State, hasLocals: boolean): State {
-  const variables = Object.assign(Object.create(null) as Record<string, string>, raw.variables);
+  const variables = cloneScalarVariables(raw.variables);
   const exported = raw.exported.size ? new Set(raw.exported) : new Set<string>();
   const hasFunctions = raw instanceof RootShellState ? Boolean(raw._functions?.size) : raw.functions.size > 0;
   const cloned: State = Object.assign( new RootShellState(raw.cwd, variables, exported, raw.extensions), raw, );
@@ -13111,7 +13112,7 @@ export class RootShellState implements State {
   constructor( cwd: string, variables: Record<string, string>, exported: Set<string> | undefined, extensions: ShellExtensionState | undefined, parentPid?: string, ) {
     this.cwd = cwd;
     this.logicalCwd = cwd;
-    this.variables = variables;
+    this.variables = createScalarVariables(variables);
     this.variableAttributes = new Map([["OPTIND", "i"]]);
     this._exported = exported;
     // A state clone inherits bindings; only a new interpreter initializes them.

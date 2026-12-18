@@ -1,6 +1,7 @@
 import { bytesToHex } from "../byte-encoding.js";
 import { dynamicVariableNames, initializeIdentityVariables } from "./dynamic-variables.js";
 import { shellOptions } from "./options.js";
+import { createScalarVariables } from "./scalar-variables.js";
 import { sameDescriptorFile } from "./descriptor-filesystem.js";
 import type { ConditionalExpression } from "./conditional.js";
 import { writeDiagnostic } from "../escaping.js";
@@ -3040,7 +3041,7 @@ const syncExtraRuntimeMethods = {
       curVars.OPTERR = "1";
       curVars.IFS = " \t\n";
     } else {
-      rawRoot.variables = { PWD: expectedCwd, BASH_ARGV0: "virtual-bash", OPTIND: "1", OPTERR: "1", IFS: " \t\n" };
+      rawRoot.variables = createScalarVariables({ PWD: expectedCwd, BASH_ARGV0: "virtual-bash", OPTIND: "1", OPTERR: "1", IFS: " \t\n" });
       if (monitor) {
         (monitor as unknown as { _variablesProxy?: unknown; _wrapped?: unknown })._variablesProxy = undefined;
         (monitor as unknown as { _variablesProxy?: unknown; _wrapped?: unknown })._wrapped = undefined;

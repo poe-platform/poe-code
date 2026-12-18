@@ -87,7 +87,7 @@ export function createInputReader(context: CommandContext, budget: MediaBudgetTr
     if (isNetworkInput(path)) return readStdinAll(context, budget, account, await openProbeStream(context, path));
     const input = resolveInputPath(context.cwd, path);
     return readStdinAll(context, budget, account, readFuseFileStream(context.fs, input.path, {
-      ...input, signal: context.signal, chunkSize: 16384,
+      ...input, signal: context.signal, chunkSize: 256 * 1024,
       ...(budget.limits.maxInputBytes === undefined ? {} : { maxBytes: Math.max(0, budget.limits.maxInputBytes - total) })
     }));
   };

@@ -7,7 +7,6 @@ import { CommandRegistry, FsError, toByteSource, type ByteSink, type CommandCont
 import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
-import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createAgentCommands } from "../../src/plugins/index.js";
 
@@ -330,14 +329,15 @@ for (const command of ["ls", "cp"] as const) {
       const core = fs, read = core.readdir.bind(core);
       const source = await core.lookup(core.root, encoder.encode("source"));
       const child = await core.lookup(source.ino, encoder.encode("child"));
+      const active: Set<unknown>[] = [];
       core.readdir = async (...args) => {
-        if (args[0] === child.ino && failure === "read") throw new FsError("EIO");
+        if (args[0] === child.ino) {
+          assert.ok(active.some(ancestors => ancestors.has("/source") && ancestors.has("/source/child")));
+          if (failure === "read") throw new FsError("EIO");
+          controller.abort(false);
+        }
         return read(...args);
       };
-      const active: Set<unknown>[] = [];
-      registerYieldCheckpoint(controller.signal, () => {
-        if (failure === "cancel" && active.some(ancestors => ancestors.has("/source") && ancestors.has("/source/child"))) controller.abort(false);
-      });
       const add = Set.prototype.add;
       Set.prototype.add = function (value: unknown) {
         const result = add.call(this, value);

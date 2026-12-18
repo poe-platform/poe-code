@@ -19,7 +19,7 @@ test("neato publishes routed geometry and preserves output on layout-budget fail
   const fs = createMemoryFuseFileSystem();
   let stdout = "",
     stderr = "";
-  const source = "graph { a:n -- b:s; a -- a [label=loop] }";
+  const source = `graph { label="${"W".repeat(100)}"; a:n -- b:s; a -- a [label=loop] }`;
   const context = {
     command: "neato",
     args: createCommandArguments(["-Tjson", "-o", "/graph.json"]).args,
@@ -43,6 +43,7 @@ test("neato publishes routed geometry and preserves output on layout-budget fail
   expect(stdout).toBe("");
   expect(stderr).toBe("");
   const result = JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/graph.json")));
+  expect(Number(result.bb.split(",")[2])).toBeGreaterThanOrEqual(100 * 14 * 0.944);
   expect(result.edges[1].lp).not.toBe(result.objects[0].pos);
   await writeFuseFile(fs, "/graph.json", new TextEncoder().encode("keep"));
   expect(

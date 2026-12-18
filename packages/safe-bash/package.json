@@ -1729,13 +1729,13 @@
           "portable": true
         },
         "safe-bash-command-envsubst": {
-          "version": "0.0.38",
+          "version": "0.0.39",
           "dependencies": {
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58"
           },
           "portable": true
         },
@@ -2109,7 +2109,7 @@
           "portable": true
         },
         "safe-bash-contracts": {
-          "version": "0.0.57",
+          "version": "0.0.58",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz"
           },
@@ -5187,7 +5187,7 @@
     "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.81",
     "safe-bash-command-file": "npm:@poe-platform/safe-bash-command-file@0.0.37",
     "safe-bash-command-fgrep": "npm:@poe-platform/safe-bash-command-fgrep@0.0.17",
-    "safe-bash-command-envsubst": "npm:@poe-platform/safe-bash-command-envsubst@0.0.38",
+    "safe-bash-command-envsubst": "npm:@poe-platform/safe-bash-command-envsubst@0.0.39",
     "safe-bash-command-fold": "npm:@poe-platform/safe-bash-command-fold@0.0.22",
     "safe-bash-command-split": "npm:@poe-platform/safe-bash-command-split@0.0.29",
     "safe-bash-command-unexpand": "npm:@poe-platform/safe-bash-command-unexpand@0.0.16",
@@ -5231,7 +5231,7 @@
     "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.58",
     "safe-bash-command-apply-patch": "npm:@poe-platform/safe-bash-command-apply-patch@0.0.45",
     "safe-bash-command-tree": "npm:@poe-platform/safe-bash-command-tree@0.0.34",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.57",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
     "safe-bash-command-expand": "npm:@poe-platform/safe-bash-command-expand@0.0.31",
     "safe-bash-command-numfmt": "npm:@poe-platform/safe-bash-command-numfmt@0.0.22",
     "safe-bash-command-hostname": "npm:@poe-platform/safe-bash-command-hostname@0.0.27",

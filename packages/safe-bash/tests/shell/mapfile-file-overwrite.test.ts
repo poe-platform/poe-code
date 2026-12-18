@@ -32,6 +32,35 @@ test("bounded readarray refreshes regular-file input before the next mapfile", a
   assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, '["a","d"]', ""]);
 });
 
+for (const { name, replace, contents, expected } of [
+  { name: "overwrite", replace: "say a >rows; say b >>rows; say x >>rows; say y >>rows", contents: "a\nb\nx\ny\n", expected: ["a", "b", "x", "y"] },
+  { name: "truncate", replace: ": >rows", contents: "", expected: ["a", "b"] },
+]) {
+  test(`running mapfile observes callback ${name} at the consumed offset`, async context => {
+    const { shell, fs } = setup({ limits: { maxInputBytes: 8 } });
+    context.after(() => shell.dispose());
+    await writeFuseFile(fs, "/rows", new TextEncoder().encode("a\nb\nc\nd\n"));
+    const result = await shell.exec(`cb() { if [[ $1 = 1 ]]; then ${replace}; fi; }; mapfile -tc1 -C cb arr <rows; args "$?" "\${arr[@]}"`);
+    assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, JSON.stringify(["0", ...expected]), ""]);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/rows")), contents);
+  });
+}
+
+test("mapfile callback reads rewritten input through a shared descriptor", async context => {
+  const { shell, fs } = setup({ limits: { maxInputBytes: 8 } });
+  context.after(() => shell.dispose());
+  await writeFuseFile(fs, "/rows", new TextEncoder().encode("a\nb\nc\nd\n"));
+  const result = await shell.exec('exec 3<rows 4<&3; cb() { if [[ $1 = 1 ]]; then say a >rows; say b >>rows; say x >>rows; say y >>rows; read -u4 consumed; fi; }; mapfile -tc2 -C cb -u3 arr; args "$?" "$consumed" "${arr[@]}"');
+  assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, '["0","x","a","b","y"]', ""]);
+});
+
+test("mapfile callbacks retain unread pipe records", async context => {
+  const { shell } = setup();
+  context.after(() => shell.dispose());
+  const result = await shell.exec('{ say a; say b; say c; say d; } | { cb() { if [[ $1 = 1 ]]; then read consumed; fi; }; mapfile -tc1 -C cb arr; args "$?" "$consumed" "${arr[@]}"; }');
+  assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, '["0","c","a","b","d"]', ""]);
+});
+
 test("bounded mapfile preserves unread pipe records", async context => {
   const { shell } = setup();
   context.after(() => shell.dispose());

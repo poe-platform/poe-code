@@ -131,7 +131,14 @@ export async function collectMapfile(options: MapfileOptions, getInput: () => Sh
       if (!record.present) break;
       if (skipped < options.skip) { skipped++; continue; }
       const index = (options.origin + written) >>> 0;
-      if (options.callback !== undefined && (written + 1) % options.quantum === 0) await hooks.callback(options.callback, index, record.value);
+      if (options.callback !== undefined && (written + 1) % options.quantum === 0) {
+        // Let callback reads and the next record validate file read-ahead at the
+        // consumed offset. Streams must keep their unread bytes in the cursor.
+        if (input.stat?.type === "file" && input.seek && input.bufferedBytes) {
+          await input.seek(input.position, input.signal);
+        }
+        await hooks.callback(options.callback, index, record.value);
+      }
       if (options.callback !== undefined || !hooks.tryWriteSync?.(index, record.value)) {
         await hooks.write(index, record.value);
       }

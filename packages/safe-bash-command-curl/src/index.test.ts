@@ -45,6 +45,80 @@ test("curl config nesting is unlimited by default and honors an explicit depth",
   }
 });
 
+for (const line of [
+  "silent https://other.test/", '--silent "https://other.test/"', "-s https://other.test/",
+  'silent ""', "no-location https://other.test/",
+  "user-agent", "--user-agent", "-sA", "config", "variable", "expand-user-agent",
+  "--user-agent=agent https://other.test/", "-Aagent https://other.test/",
+]) test(`curl rejects invalid config line ${JSON.stringify(line)} before any effects`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/config", new TextEncoder().encode(`${line}\nsilent\n`));
+  const files = await readFuseDirectory(fs, "/");
+  let authorizations = 0, requests = 0;
+  const command = createCurlCommand({
+    authorize: () => { authorizations++; return true; },
+    transport: async () => {
+      requests++;
+      return { status: 200, statusText: "OK", headers: [], body: toByteSource("download"), async dispose() {} };
+    },
+  });
+  const result = await run(command, ["-K", "/config", "-o", "/download", "https://example.test/a"], "", fs);
+  assert.equal(result.exitCode, 2, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(authorizations, 0);
+  assert.equal(requests, 0);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), files);
+});
+
+for (const config of [
+  "silent\nurl https://example.test/a\n",
+  'silent\nuser-agent ""\nurl https://example.test/a\n',
+  "-sAagent\n--url=https://example.test/a\n",
+  "--user-agent=agent\nurl https://example.test/a\n",
+]) test(`curl accepts complete config lines ${JSON.stringify(config)}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/config", new TextEncoder().encode(config));
+  const files = await readFuseDirectory(fs, "/");
+  const authorized: string[] = [], requested: string[] = [];
+  const command = createCurlCommand({
+    authorize: request => { authorized.push(request.url); return true; },
+    transport: async request => {
+      requested.push(request.url);
+      return { status: 200, statusText: "OK", headers: [], body: toByteSource("ok"), async dispose() {} };
+    },
+  });
+  const result = await run(command, ["-K", "/config"], "", fs);
+  assert.deepEqual(result, { exitCode: 0, stdout: "ok", stderr: "" });
+  assert.deepEqual(requested, ["https://example.test/a"]);
+  assert.deepEqual(authorized, requested);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), files);
+});
+
+test("curl keeps a cumulative buffer limit across config files", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const parent = new TextEncoder().encode("config /child\n");
+  const child = new TextEncoder().encode("silent\nurl https://example.test/a\n");
+  await writeFuseFile(fs, "/config", parent);
+  await writeFuseFile(fs, "/child", child);
+  const files = await readFuseDirectory(fs, "/");
+  const total = parent.length + child.length;
+  for (const maxBufferBytes of [total - 1, total]) {
+    let authorizations = 0, requests = 0;
+    const command = createCurlCommand({ limits: { maxBufferBytes },
+      authorize: () => { authorizations++; return true; },
+      transport: async () => {
+        requests++;
+        return { status: 200, statusText: "OK", headers: [], body: toByteSource(""), async dispose() {} };
+      },
+    });
+    const result = await run(command, ["-K", "/config"], "", fs);
+    assert.equal(result.exitCode === 0, maxBufferBytes === total, result.stderr);
+    assert.equal(authorizations, maxBufferBytes === total ? 1 : 0);
+    assert.equal(requests, authorizations);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), files);
+  }
+});
+
 test("curl requires authorization before invoking an injected transport", async () => {
   let calls = 0;
   const command = createCurlCommand({ transport: async () => { calls++; throw new Error("unexpected transport"); } });

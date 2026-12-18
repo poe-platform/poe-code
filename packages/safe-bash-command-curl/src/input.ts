@@ -21,11 +21,31 @@ function configArguments(text: string): string[] {
     const dashed = line[offset] === "-";
     while (offset < line.length && !whitespace(line[offset]!) && (dashed || !"=:".includes(line[offset]!))) offset++;
     const option = line.slice(start, offset);
-    args.push(dashed ? option : `--${option}`);
+    const argument = dashed ? option : `--${option}`;
+    let needsValue = false;
+    if (argument.startsWith("--")) {
+      const equals = argument.indexOf("=");
+      const name = argument.slice(2, equals < 0 ? undefined : equals);
+      const base = name.startsWith("expand-") ? name.slice(7) : name;
+      needsValue = equals < 0 && (longValues.has(base) || base === "config" || base === "variable");
+    } else {
+      for (let index = 1; index < argument.length; index++) {
+        const short = argument[index]!;
+        if (short === "K" || values[short]) {
+          needsValue = index === argument.length - 1;
+          break;
+        }
+        if (!flags[short]) throw new CurlError(2, "Unsupported curl option");
+      }
+    }
     while (offset < line.length && whitespace(line[offset]!)) offset++;
     if (!dashed && "=:".includes(line[offset] ?? "\0")) offset++;
     while (offset < line.length && whitespace(line[offset]!)) offset++;
-    if (offset === line.length) continue;
+    const hasValue = offset < line.length;
+    if (needsValue && !hasValue) throw new CurlError(2, "Config option requires an argument on the same line");
+    if (!needsValue && hasValue) throw new CurlError(2, "Unexpected config option argument");
+    args.push(argument);
+    if (!hasValue) continue;
     let value = "";
     if (line[offset] === '"') {
       offset++;

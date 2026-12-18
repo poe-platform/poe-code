@@ -145,7 +145,7 @@ function firstCalendarMonth(
   year: number, month: number, count: number, wholeYear: boolean,
   beforeMonths: number, spanAround: boolean,
 ): number | undefined {
-  const offset = wholeYear ? 0 : beforeMonths || (spanAround ? Math.floor((count - 1) / 2) : 0);
+  const offset = wholeYear ? 0 : beforeMonths || (spanAround ? Math.floor(count / 2) : 0);
   const first = year * 12 + (wholeYear ? 0 : month - 1) - offset;
   const last = first + count - 1;
   return Number.isSafeInteger(first) && first >= 12 && last < 10000 * 12 ? first : undefined;

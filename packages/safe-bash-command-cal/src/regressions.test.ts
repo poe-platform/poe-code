@@ -60,6 +60,37 @@ test("year and month count selections still work independently", async () => {
   }
 });
 
+// util-linux 2.40 cal.c centers spans by subtracting floor(count / 2).
+for (const layout of [[], ["-N"]]) {
+  for (const [count, month, year, expected] of [
+    [2, "9", "2026", ["August 2026", "September 2026"]],
+    [3, "9", "2026", ["August 2026", "September 2026", "October 2026"]],
+    [4, "9", "2026", ["July 2026", "August 2026", "September 2026", "October 2026"]],
+    [2, "1", "2026", ["December 2025", "January 2026"]],
+    [2, "2", "1", ["January 1", "February 1"]],
+    [2, "12", "9999", ["November 9999", "December 9999"]],
+  ] as const) {
+    test(`cal ${layout.join(" ")} centers ${count} months around ${month}/${year}`, async () => {
+      const args = [...layout, "-S", "-n", String(count), month, year];
+      const result = await run(createCalCommand({ limits: { maxMonths: count } }), context(args));
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(result.stdout.match(/[A-Z][a-z]+ [0-9]+/g), expected);
+      assert.equal(evalSyncCal("cal", args) + "\n", result.stdout);
+    });
+  }
+
+  test(`cal ${layout.join(" ")} rejects centered spans above maxMonths before rendering`, async () => {
+    const result = await run(createCalCommand({
+      limits: { maxMonths: 3 },
+      clock() { assert.fail("must reject the month count before reading the clock or rendering"); },
+    }), context([...layout, "-S", "-n", "4", "9", "2026"]));
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.notEqual(result.stderr, "");
+  });
+}
+
 test("all calendar spans enforce maxMonths", async () => {
   for (const args of [["-A", "3"], ["-B", "3"], ["-3"], ["-y"], ["2026"], ["-A", "Infinity"], ["-B", "1.5"]]) {
     const result = await run(createCalCommand({ limits: { maxMonths: 2 } }), context(args));
@@ -70,7 +101,8 @@ test("all calendar spans enforce maxMonths", async () => {
 test("calendar spans reject years outside 1..9999 before rendering", async () => {
   for (const layout of [[], ["-N"]]) {
     for (const args of [
-      ["-3", "1", "1"], ["-S", "-n", "5", "1", "1"],
+      ["-3", "1", "1"], ["-S", "-n", "2", "1", "1"], ["-S", "-n", "4", "2", "1"],
+      ["-S", "-n", "4", "12", "9999"], ["-S", "-n", "5", "1", "1"],
       ["-S", "-n", "30", "1", "1"], ["-B", "15", "1", "1"],
       ["-3", "12", "9999"], ["-n", "2", "12", "9999"],
       ["-A", "1", "12", "9999"],

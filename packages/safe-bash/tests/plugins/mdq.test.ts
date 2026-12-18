@@ -95,3 +95,12 @@ test("mdq's published dependency accepts cumulative Unicode age selectors", asyn
     exitCode: 0, stdout: "alpha\n", stderr: ""
   });
 });
+
+test("mdq's published dependency refuses frontmatter outside its node budget", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(mdqCommands({ limits: { nodes: 0 } }));
+  t.after(() => shell.dispose());
+  const result = await shell.exec("mdq", { stdin: "---\nx\n---\n" });
+  assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
+    exitCode: 1, stdout: "", stderr: "mdq: nodes limit exceeded\n"
+  });
+});

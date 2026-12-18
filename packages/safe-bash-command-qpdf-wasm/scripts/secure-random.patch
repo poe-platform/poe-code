@@ -1,0 +1,17 @@
+--- a/libqpdf/SecureRandomDataProvider.cc
++++ b/libqpdf/SecureRandomDataProvider.cc
+@@ -3,0 +4,3 @@
++#ifdef __EMSCRIPTEN__
++# include <unistd.h>
++#endif
+@@ -90,0 +94,10 @@
++# elif defined(__EMSCRIPTEN__)
++    // Emscripten getentropy uses cryptographic host randomness without a device file.
++    while (len != 0) {
++        size_t chunk = len > 256 ? 256 : len;
++        if (getentropy(data, chunk) != 0) {
++            throw std::runtime_error("unable to obtain secure random bytes");
++        }
++        data += chunk;
++        len -= chunk;
++    }

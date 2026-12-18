@@ -1,0 +1,36 @@
+{
+  "name": "safe-bash-command-qpdf-wasm",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "browser": null,
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc && node scripts/build-runtime.mjs",
+    "lint": "eslint src scripts && npm run typecheck",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "test:unit": "node --import tsx --test --test-concurrency=1 src/*.test.ts"
+  },
+  "devDependencies": {
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+    "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.2"
+  },
+  "overrides": {
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz"
+  },
+  "description": "Upstream qpdf WebAssembly commands for Safe Bash on Node and Bun"
+}

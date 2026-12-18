@@ -209,12 +209,14 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
       } else usage(`unsupported option: -${option}`);
     }
   }
-  if (table && across) usage("-x/--fillrows cannot be combined with table mode");
-  if (!version && definitions.length && names.length) usage("--table-columns and --table-column are mutually exclusive");
-  if (definitions.length) names = definitions.map(definition => definition.name);
-  if (!version && !table && (names.length || order || tableName !== "table" || Object.values(selectors).some(value => value))) usage("table options require -t/--table");
-  if (json && (!names.length || (definitions.length && !definitions.some(definition => definition.named && definition.name))) && !help && !version) usage("JSON output requires --table-columns");
-  if (!table && width > limits.maxWidth) width = limits.maxWidth;
+  if (!help) {
+    if (table && across) usage("-x/--fillrows cannot be combined with table mode");
+    if (!version && definitions.length && names.length) usage("--table-columns and --table-column are mutually exclusive");
+    if (definitions.length) names = definitions.map(definition => definition.name);
+    if (!version && !table && (names.length || order || tableName !== "table" || Object.values(selectors).some(value => value))) usage("table options require -t/--table");
+    if (json && (!names.length || (definitions.length && !definitions.some(definition => definition.named && definition.name))) && !version) usage("JSON output requires --table-columns");
+    if (!table && width > limits.maxWidth) width = limits.maxWidth;
+  }
   return { table, json, names, tableName, across, separator, outputSeparator, width, files: files.length ? files : ["-"], help, version,
     noHeadings, keepEmpty, maxout, headerRepeat, columnLimit, order, selectors, definitions };
 }

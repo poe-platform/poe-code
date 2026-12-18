@@ -145,7 +145,7 @@ export async function replaceImage(
   const affected = options.shared ? all.filter((x) => oldParts.has(x.mediaPart)) : selected;
   if (
     affected.some(
-      (x) => x.external || !x.mediaPart || x.role !== "primary" || x.contentType === "image/svg+xml"
+      (x) => x.external || !x.mediaPart || x.role !== "primary"
     )
   )
     throw new OfficeError(

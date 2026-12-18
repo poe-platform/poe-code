@@ -1,3 +1,4 @@
+import { SaxesParser } from "saxes";
 import { crc32 } from "@poe-code/office-package";
 import { OfficeError } from "./errors.js";
 import { imageMetadata, type ImageMetadata } from "./image-metadata.js";
@@ -259,14 +260,56 @@ function wmf(bytes: Uint8Array, view: DataView): void {
   invalid("WMF is missing its ending.");
 }
 
+function svg(bytes: Uint8Array): void {
+  const parser = new SaxesParser({ xmlns: true });
+  let root = false;
+  parser.on("opentag", (tag) => {
+    if (!root && (tag.local !== "svg" || tag.uri !== "http://www.w3.org/2000/svg"))
+      invalid("An SVG document root is required.");
+    root = true;
+  });
+  parser.on("doctype", () => invalid("SVG document type declarations are not supported."));
+  parser.on("error", () => invalid("Invalid SVG XML."));
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  try {
+    // Validate XML incrementally without retaining a tree, rendering, or resolving links.
+    for (let offset = 0; offset < bytes.length; offset += 16384)
+      parser.write(decoder.decode(bytes.subarray(offset, offset + 16384), { stream: true }));
+    parser.write(decoder.decode()).close();
+  } catch (error) {
+    if (error instanceof OfficeError) throw error;
+    invalid("Invalid SVG encoding.");
+  }
+}
+
+function emf(bytes: Uint8Array, view: DataView): void {
+  if (bytes.length < 108 || view.getUint32(0, true) !== 1 ||
+      view.getUint32(4, true) < 88 || view.getUint32(40, true) !== 0x464d4520 ||
+      view.getUint32(44, true) !== 0x10000 || view.getUint32(48, true) !== bytes.length)
+    invalid("Invalid EMF header.");
+  let offset = 0, records = 0;
+  while (offset <= bytes.length - 8) {
+    const type = view.getUint32(offset, true), length = view.getUint32(offset + 4, true);
+    if (type === 0 || (offset !== 0 && type === 1) || length < 8 || length % 4 !== 0 || length > bytes.length - offset)
+      invalid("Invalid EMF record.");
+    records++;
+    offset += length;
+    if (type === 14) {
+      if (length < 20 || offset !== bytes.length || records !== view.getUint32(52, true) ||
+          view.getUint32(offset - 4, true) !== length)
+        invalid("Invalid EMF ending.");
+      return;
+    }
+  }
+  invalid("EMF is missing its ending.");
+}
+
 export function admitImage(
   bytes: Uint8Array,
   contentType: string
 ): ImageMetadata & { extension: string } {
   if (!(bytes instanceof Uint8Array))
     throw new OfficeError("invalid-type", "Image bytes must be a Uint8Array.", "admit");
-  if (bytes.byteLength > 32 * 1024 * 1024)
-    throw new OfficeError("resource-limit", "Encoded image exceeds 32 MiB.", "admit");
   if (typeof contentType !== "string")
     throw new OfficeError("invalid-type", "Image content type must be a string.", "admit");
   const formats: Record<
@@ -278,7 +321,10 @@ export function admitImage(
     "image/gif": { extension: "gif", validate: gif },
     "image/bmp": { extension: "bmp", validate: bmp },
     "image/tiff": { extension: "tiff", validate: tiff },
-    "image/x-wmf": { extension: "wmf", validate: wmf }
+    "image/x-wmf": { extension: "wmf", validate: wmf },
+    "image/svg+xml": { extension: "svg", validate: svg },
+    "image/emf": { extension: "emf", validate: emf },
+    "image/x-emf": { extension: "emf", validate: emf }
   };
   const format = Object.hasOwn(formats, contentType) ? formats[contentType] : undefined;
   if (!format)

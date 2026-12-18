@@ -13,6 +13,12 @@ export function detectImageContentType(bytes: Uint8Array): string {
   if (prefix([66, 77])) return "image/bmp";
   if (prefix([73, 73, 42, 0]) || prefix([77, 77, 0, 42])) return "image/tiff";
   if (prefix([215, 205, 198, 154])) return "image/x-wmf";
+  if (bytes.length >= 44 && prefix([1, 0, 0, 0]) &&
+      new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(40, true) === 0x464d4520)
+    return "image/emf";
+  let offset = prefix([239, 187, 191]) ? 3 : 0;
+  while ([9, 10, 13, 32].includes(bytes[offset]!)) offset++;
+  if (bytes[offset] === 60) return "image/svg+xml";
   throw new OfficeError("unsupported-profile", "Image format is not recognized.", "admit");
 }
 

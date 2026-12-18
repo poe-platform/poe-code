@@ -199,7 +199,7 @@ describe("explicit image admission", () => {
     expect(() => admitImage(bytes, "image/png")).toThrow();
     expect(() => admitImage(png().subarray(0, 40), "image/png")).toThrow();
   });
-  it("rejects payloads above the encoded-byte budget", () => {
+  it("rejects malformed large payloads", () => {
     expect(() => admitImage(new Uint8Array(32 * 1024 * 1024 + 1), "image/png")).toThrow();
   });
   it.each([gif(0, 3), gif().subarray(0, 20), new Uint8Array([...gif().subarray(0, 29), 255, 59])])(

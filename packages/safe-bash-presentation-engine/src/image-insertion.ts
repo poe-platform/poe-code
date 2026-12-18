@@ -68,12 +68,14 @@ export async function addImage(
     invalid("Unknown image fit.");
   if (options.fit !== undefined && (options.width === undefined || options.height === undefined))
     invalid("Image fit requires both dimensions.");
-  const metadata = admitImage(options.bytes, options.contentType);
+  if (!(options.bytes instanceof Uint8Array))
+    throw new OfficeError("invalid-type", "Image bytes must be a Uint8Array.", "admit");
   if (
     options.bytes.byteLength >
     Math.min(context.limits.maxBytes, context.archiveLimits.maxEntryBytes)
   )
     throw new OfficeError("resource-limit", "Image exceeds the admitted byte budget.", "admit");
+  const metadata = admitImage(options.bytes, options.contentType);
   const bytes = new Uint8Array(options.bytes);
   options = { ...options, bytes };
   let width = options.width,

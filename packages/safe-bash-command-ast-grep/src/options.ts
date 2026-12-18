@@ -98,6 +98,8 @@ export function parseOptions(args: readonly string[]): Options {
     } else throw new Error(`unknown option: ${key}`);
   }
   if (out.help) return out;
+  if (out.ruleFile !== undefined && out.inlineRules !== undefined)
+    throw new Error("--rule cannot be combined with --inline-rules");
   if (out.scan ? !out.ruleFile && !out.inlineRules : out.pattern === undefined)
     throw new Error(out.scan ? "scan requires --rule or --inline-rules" : "run requires --pattern");
   if (out.scan && (out.pattern !== undefined || out.language !== undefined))

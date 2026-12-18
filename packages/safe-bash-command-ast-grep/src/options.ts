@@ -29,6 +29,7 @@ export function parseOptions(args: readonly string[]): Options {
     help: false
   };
   let positional = false;
+  let contextMode: "around" | "directional" | undefined;
   for (let i = args[0] === "scan" || args[0] === "run" ? 1 : 0; i < args.length; i++) {
     const arg = args[i]!;
     if (positional) {
@@ -75,6 +76,10 @@ export function parseOptions(args: readonly string[]): Options {
     else if (key === "-l" || key === "--lang") out.language = languageFor(value().toLowerCase());
     else if (key === "--globs") out.globs.push(value());
     else if (["-A", "--after", "-B", "--before", "-C", "--context"].includes(key)) {
+      const mode = key === "-C" || key === "--context" ? "around" : "directional";
+      if (contextMode !== undefined && contextMode !== mode)
+        throw new Error("--context cannot be combined with --after or --before");
+      contextMode = mode;
       const v = Number(value());
       if (!Number.isSafeInteger(v) || v < 0) throw new Error("invalid context count");
       if (["-A", "--after", "-C", "--context"].includes(key)) out.after = v;

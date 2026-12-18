@@ -7,6 +7,8 @@ import { Resources, type EngineOptions } from "./resources.js";
 /** Typed options for the currently admitted CLI profile, not the full native catalog. */
 export interface ExiftoolInvocationOptions {
   readonly files: readonly string[];
+  /** Windows Latin1 (cp1252) output; JSON and XML remain UTF-8. */
+  readonly latin?: boolean;
   readonly filenameCharset?: "UTF8";
   readonly tags?: readonly string[];
   readonly excludedTags?: readonly string[];
@@ -37,7 +39,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -94,6 +96,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     if (options.tagIds !== "decimal" && options.tagIds !== "hex") throw new TypeError("Unsupported ExifTool tag ID format");
     append(options.tagIds === "decimal" ? "-D" : "-H");
   }
+  if (options.latin) append("-L");
   if (options.long) append("-l");
   if (options.numeric) append("-n");
   if (options.quoteScalars) { append("-api"); append("StructFormat=JSONQ"); }

@@ -5,7 +5,7 @@ export interface Invocation {
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
   tagIds?: "decimal" | "hex";
   numeric: boolean; readonly valueConvTags: string[]; readonly excludedTags: Set<string>;
-  long: boolean; json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
+  latin: boolean; long: boolean; json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
   style: "description" | "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
   escape: "html" | "xml" | undefined; escapeC: boolean;
   destination: string | undefined;
@@ -17,7 +17,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
-  const result: Invocation = { files: [], tags: [], assignments: [], numeric: false, valueConvTags: [], excludedTags: new Set(), long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
+  const result: Invocation = { files: [], tags: [], assignments: [], numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
     binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, tagsFromFile: undefined, groupFamily: undefined, argFormat: false, html: false, xml: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
@@ -29,7 +29,13 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     if (literal || !arg.startsWith("-") || arg === "-") { result.files.push(arg); continue; }
     if (arg === "--") { literal = true; continue; }
     if (option === "-config") { if (value() !== "") throw new Error("User configuration modules are not supported"); continue; }
-    if (option === "-charset") { if (value().toLowerCase() !== "filename=utf8") throw new Error("Only UTF-8 filename charset is currently supported"); continue; }
+    if (arg === "-L" || option === "-latin") { result.latin = true; continue; }
+    if (option === "-charset") {
+      const charset = value().toLowerCase();
+      if (charset === "latin" || charset === "utf8") result.latin = charset === "latin";
+      else if (charset !== "filename=utf8") throw new Error("Only Latin/UTF8 output and UTF-8 filename charsets are currently supported");
+      continue;
+    }
     if (arg === "-D" || option === "-decimal") { result.tagIds = "decimal"; continue; }
     if (arg === "-H" || option === "-hex") { result.tagIds = "hex"; continue; }
     if (arg === "-E" || option === "-escapehtml") { result.escape = "html"; continue; }

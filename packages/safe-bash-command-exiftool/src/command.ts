@@ -1,3 +1,4 @@
+import { encodeLatin } from "./latin.js";
 import {statFusePath, resolveFusePath, readFuseFileStream, accessFusePath, type ResolvedFusePath} from "@poe-code/safe-fs/core";
 import { inspectContainerOrWebp } from "./containers.js";
 import { systemTags } from "./system-tags.js";
@@ -161,11 +162,12 @@ export function createExiftoolCommand(options: ExiftoolCommandOptions = {}): Com
         stdout = createOutputOperation(context, context.stdout);
         stderr = createOutputOperation(context, context.stderr);
         const resources = new Resources({ ...limits, signal: context.signal });
+        let latinOutput = false;
         const output = async (text: string, error = false): Promise<void> => {
           resources.admit("work", text.length * 2);
           resources.admit("output", text.length * 3);
           resources.admit("retained", text.length * 5);
-          await writeBytes(error ? stderr!.output : stdout!.output, new TextEncoder().encode(text), context.signal);
+          await writeBytes(error ? stderr!.output : stdout!.output, (latinOutput && !error ? encodeLatin(text, resources) : new TextEncoder().encode(text)), context.signal);
         };
         if (context.args.length === 1 && ["--help", "-help", "-?"].includes(context.args[0]!)) {
           await output(`Usage: exiftool [OPTIONS] [-TAG...] FILE...
@@ -235,6 +237,7 @@ Limits:
           await output("Error: " + (error instanceof Error ? error.message : String(error)) + "\n", true);
           return { exitCode: 1 };
         }
+        latinOutput = invocation.latin && !invocation.json && !invocation.xml;
         const warnings = convertWriteAssignments(invocation, resources);
         for (const warning of warnings) await output(warning, true);
         if (warnings.length && !invocation.assignments.length) {
@@ -412,12 +415,12 @@ Limits:
               if (invocation.binary) {
                 // -b suppresses PrintConv, not ValueConv. tEXt's stored Latin-1
                 // and tIME's packed fields therefore differ from output bytes.
-                const converted = !tag.binary && tag.chunkType !== "iTXt";
+                const converted = !tag.binary && (invocation.latin || tag.chunkType !== "iTXt");
                 const extent = converted ? tag.value.length * 3 : tag.raw.length;
                 resources.admit("work", extent);
                 resources.admit("output", extent);
                 if (converted) resources.admit("retained", extent);
-                await writeBytes(stdout.output, converted ? new TextEncoder().encode(tag.value) : tag.raw, context.signal);
+                await writeBytes(stdout.output, converted ? (invocation.latin ? encodeLatin(tag.value, resources) : new TextEncoder().encode(tag.value)) : tag.raw, context.signal);
               }
               else {
                 resources.admit("work", (tag.name.length + tag.value.length) * 4);
@@ -441,7 +444,7 @@ Limits:
           await writeBytes(stdout!.output, new TextEncoder().encode(xmlHeader + xml.join("") + footer), context.signal);
         }
         if (csv) {
-          await writeBytes(stdout!.output, new TextEncoder().encode(csv.render()), context.signal);
+          await writeBytes(stdout!.output, (invocation.latin ? encodeLatin(csv.render(), resources) : new TextEncoder().encode(csv.render())), context.signal);
           if (invocation.files.length > 1) await output(String(read).padStart(5) + " image files read\n", true);
         }
         if (directories) await output(String(directories).padStart(5) + " directories created\n", binaryOutput);
@@ -483,7 +486,8 @@ export function evalSyncExiftool(
     const invocation = parseArguments([...opArgs], resources.limits);
     if (convertWriteAssignments(invocation, resources).length) return undefined;
     const writing = invocation.assignments.length > 0 || invocation.tagsFromFile !== undefined;
-    if (invocation.binary || invocation.files.length === 0) {
+    // This shortcut returns Unicode strings; Latin1 requires the byte-capable path.
+    if ((invocation.latin && !invocation.json && !invocation.xml) || invocation.binary || invocation.files.length === 0) {
       return undefined;
     }
     if (writing && !writeFileSync) {

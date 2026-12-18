@@ -739,11 +739,11 @@ test("explicit UTF-8 filename charset reads the issue fixture and Unicode VFS pa
 test("unsupported or missing filename charset is refused without expanding its value or acquiring input", async () => {
   const fs = createMemoryFuseFileSystem();
   fs.lookup = async () => { throw new Error("unexpected VFS acquisition"); };
-  for (const charset of ["filename=Latin1", "exif=UTF8", "UTF8", "-@", ""]) {
+  for (const charset of ["filename=Latin1", "exif=UTF8", "-@", ""]) {
     const result = await invoke(["-charset", charset, "-Title=new", "input.png"], fs);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
-    assert.match(result.stderr, /Only UTF-8 filename charset is currently supported/);
+    assert.match(result.stderr, /Only Latin\/UTF8 output and UTF-8 filename charsets are currently supported/);
   }
   const missing = await invoke(["-charset"], fs);
   assert.equal(missing.exitCode, 1);

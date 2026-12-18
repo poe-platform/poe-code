@@ -58,11 +58,11 @@ test("details use selected original page numbers through pdfdiff", async () => {
     .toEqual({ exitCode: 1, stderr: "", stdout: "Pages 2 / 1 differ (words)\n- words 2: [\"old\"]\n+ words 2: [\"new\"]\n" });
 });
 
-test("text details retain line boundaries and report added and removed pages", async () => {
+test("text details report word positions on added and removed pages", async () => {
   expect(await compare(pdf("old"), pdf("new", "added"), ["--details"]))
-    .toEqual({ exitCode: 1, stderr: "", stdout: "Page 1 differs (text)\n- lines 1: [\"old\"]\n+ lines 1: [\"new\"]\nPage 2 differs (text)\n+ lines 1: [\"added\"]\n" });
+    .toEqual({ exitCode: 1, stderr: "", stdout: "Page 1 differs (text)\n- words 1: [\"old\"]\n+ words 1: [\"new\"]\nPage 2 differs (text)\n+ words 1: [\"added\"]\n" });
   expect(await compare(pdf("kept", "removed"), pdf("kept"), ["--details"]))
-    .toEqual({ exitCode: 1, stderr: "", stdout: "Page 2 differs (text)\n- lines 1: [\"removed\"]\n" });
+    .toEqual({ exitCode: 1, stderr: "", stdout: "Page 2 differs (text)\n- words 1: [\"removed\"]\n" });
 });
 
 test("details exclude margin words and explain geometry-only changes", async () => {
@@ -113,4 +113,37 @@ test("detail values escape controls and count Unicode characters rather than UTF
 test("SDK options enable the same review details as the CLI flag", async () => {
   expect(await compare(pdf("old"), pdf("new"), ["-w"], "diffpdf", { details: true }))
     .toEqual({ exitCode: 1, stderr: "", stdout: 'Page 1 differs (words)\n- words 1: ["old"]\n+ words 1: ["new"]\n' });
+});
+
+// DiffPDF 2.1.3.1 textitem.cpp getWords compares word sequences per page;
+// reflow changes placement, not wording. Text mode follows that contract.
+test.each(["default", "text", "words"])("%s comparison ignores reflow", async selection => {
+  const args = selection === "default" ? [] : [`--${selection}`];
+  const make = (last: string) => {
+    const doc = PdfDocument.create(), page = doc.addPage([300, 200]);
+    page.drawText("one", { x: 20, y: 90, size: 10 });
+    page.drawText(last, { x: 20, y: 70, size: 10 });
+    return doc.save();
+  };
+  const original = pdf("one two"), reflowed = make("two");
+  expect(await compare(original, reflowed, args))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await compare(original, reflowed, [...args, "--details"]))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  const mode = args.includes("--words") ? "words" : "text";
+  expect(await compare(original, make("new"), [...args, "--details"]))
+    .toEqual({ exitCode: 1, stdout: `Page 1 differs (${mode})\n- words 2: ["two"]\n+ words 2: ["new"]\n`, stderr: "" });
+});
+
+test("text preserves word boundaries and order while layout still detects reflow", async () => {
+  const original = pdf("one two");
+  for (const changed of [pdf("onetwo"), pdf("two one")]) {
+    expect(await compare(original, changed, []))
+      .toEqual({ exitCode: 1, stdout: "Page 1 differs (text)\n", stderr: "" });
+  }
+  const doc = PdfDocument.create(), page = doc.addPage([300, 200]);
+  page.drawText("one", { x: 20, y: 90, size: 10 });
+  page.drawText("two", { x: 20, y: 70, size: 10 });
+  expect(await compare(original, doc.save(), ["--layout"]))
+    .toEqual({ exitCode: 1, stdout: "Page 1 differs (layout)\n", stderr: "" });
 });

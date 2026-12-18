@@ -3,7 +3,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 
 // Trim equal ends before allocating a bounded LCS matrix. This keeps a small
 // edit in a long page cheap, without a quadratic allocation for unrelated pages.
-export async function describeChanges(old: string[], next: string[], unit: "lines" | "words" | "characters", maxCells: number, signal: AbortSignal, memory?: PdfMemoryBudget): Promise<string[]> {
+export async function describeChanges(old: string[], next: string[], unit: "words" | "characters", maxCells: number, signal: AbortSignal, memory?: PdfMemoryBudget): Promise<string[]> {
   let work = 0;
   let start = 0, oldEnd = old.length, nextEnd = next.length;
   while (start < oldEnd && start < nextEnd && old[start] === next[start]) {

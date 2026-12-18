@@ -197,17 +197,11 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
                 }
                 pageMemory?.reserve(comparisonBytes);
                 if (margins) lines = excludeMargins(lines, areas[side]![pair]!);
-                if (mode === "text") {
-                  const text = lines.map(line => line.text);
-                  await canonicalizeText(text, context.signal);
-                  if (details) tokens[side] = text;
-                  return text;
-                }
-                if (mode === "words" || mode === "characters") {
+                if (mode !== "layout") {
                   const words = lines.flatMap(line => line.words.map(word => word.text));
                   await canonicalizeText(words, context.signal);
                   if (details) tokens[side] = mode === "characters" ? [...words.join("")] : words;
-                  return mode === "words" ? words : words.join("");
+                  return mode === "characters" ? words.join("") : words;
                 }
                 if (details) tokens[side] = lines.flatMap(line => line.words.map(word => word.text));
                 return { ...await geometry(page), lines };
@@ -219,7 +213,7 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
                   ? sameLayout(left, right) : left === right;
               if (!equal) {
                 const changes = details ? await describeChanges(tokens[0]!, tokens[1]!,
-                  mode === "text" ? "lines" : mode === "characters" ? "characters" : "words", maxDiffCells, context.signal, pageMemory) : [];
+                  mode === "characters" ? "characters" : "words", maxDiffCells, context.signal, pageMemory) : [];
                 changed = true;
                 const a = selected[0]![pair], b = selected[1]![pair];
                 const label = selections.some(value => value !== undefined) && a !== b

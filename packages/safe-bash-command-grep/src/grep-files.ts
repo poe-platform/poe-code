@@ -9,6 +9,12 @@ const bufferLimit = Infinity;
 
 interface GrepFile { name: string; nested: boolean; size?: bigint }
 
+function trimTrailingSlashes(name: string): string {
+  let end = name.length;
+  while (end > 1 && name[end - 1] === "/") end--;
+  return name.slice(0, end);
+}
+
 export async function* grepFiles(context: CommandContext, parsed: ParsedOptions, filters: readonly { key: string; pattern: string }[], report: () => void | Promise<void>, directoriesOverride?: string): AsyncGenerator<GrepFile> {
   const directories = directoriesOverride ?? value(parsed, "d") ?? (parsed.flags.has("r") || parsed.flags.has("R") ? "recurse" : "read");
   const devices = value(parsed, "D") ?? "read";
@@ -22,7 +28,7 @@ export async function* grepFiles(context: CommandContext, parsed: ParsedOptions,
       for await (const line of lines(requiredFileInput(context, grepRequirements, "pattern-file", pattern, bufferLimit))) rules.push({ pattern: new TextDecoder().decode(line.bytes), include: false });
     }
   }
-  const excludedDirectories = parsed.values.get("exclude-dir") ?? [];
+  const excludedDirectories = (parsed.values.get("exclude-dir") ?? []).map(trimTrailingSlashes);
   const initialInclude = !rules[0]?.include;
   async function matchesFile(pattern: string, name: string, explicit: boolean): Promise<boolean> {
     // Command-line operands match suffixes at path boundaries; descendants match only basenames.

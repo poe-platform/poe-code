@@ -85,7 +85,7 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
     let running: Set<number> | undefined;
     let signalScope: object | undefined;
     let pending: Set<number> | undefined;
-    let functions: Map<number, Action>[] | undefined;
+    let functions: { actions: Map<number, Action>; errorTrace: boolean; functionTrace: boolean }[] | undefined;
     let sources: (Action | undefined)[] | undefined;
     const run = async (number: number, context: ShellExtensionContext): Promise<number | undefined> => {
       context.signal.throwIfAborted();
@@ -198,8 +198,23 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
         return instance(inherited, scope !== "process" && options[0]!.enabled, scope !== "process" && options[1]!.enabled, scope === "process" ? new Set(inherited.keys()) : inheritedIgnored, scope !== "process" && extendedDebug);
       },
       async event(event, context) {
-        if (event === "function-enter") { functions ??= []; functions.push(new Map(actions)); return; }
-        if (event === "function-leave") { functions?.pop(); return; }
+        if (event === "function-enter") {
+          functions ??= [];
+          functions.push({ actions: new Map(actions), errorTrace: options[0]!.enabled, functionTrace: options[1]!.enabled });
+          return;
+        }
+        if (event === "function-leave") {
+          const previous = functions?.pop();
+          if (previous) for (const [number, action] of previous.actions) {
+            const name = names.get(number);
+            const hidden = name === "ERR" && !previous.errorTrace || (name === "DEBUG" || name === "RETURN") && !previous.functionTrace;
+            if (!hidden || actions?.has(number)) continue;
+            actions ??= new Map<number, Action>();
+            actions.set(number, action);
+            if (name === "ERR" && session) sessionErrorActions.set(session, action);
+          }
+          return;
+        }
         if (event === "source-enter") { sources ??= []; sources.push(actions?.get(aliases.get("DEBUG")!)); return; }
         if (event === "source-leave") {
           const previous = sources?.pop();
@@ -213,7 +228,7 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
         }
         const name = event === "exit" ? "EXIT" : event === "error" ? "ERR" : event === "command" ? "DEBUG" : "RETURN";
         if (name === "DEBUG" && context.sourceDepth > 0 && sources?.at(-1) === actions?.get(aliases.get(name)!) && !options[1]!.enabled) return;
-        const inherited = functions?.at(-1)?.get(aliases.get(name)!) === actions?.get(aliases.get(name)!);
+        const inherited = functions?.at(-1)?.actions.get(aliases.get(name)!) === actions?.get(aliases.get(name)!);
         if (context.functionDepth > 0 && inherited && (name === "ERR" && !options[0]!.enabled || (name === "DEBUG" || name === "RETURN") && !options[1]!.enabled)) return;
         const status = await run(aliases.get(name)!, context);
         if (name === "DEBUG" && extendedDebug && status) return status === 2 && (context.functionDepth > 0 || context.sourceDepth > 0) ? { action: "return", status } : { action: "skip" };

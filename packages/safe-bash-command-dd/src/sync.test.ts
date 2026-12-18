@@ -50,3 +50,21 @@ test("sync dd keeps zero stdout seek and named-file seek", () => {
     path => files.get(path), (path, bytes) => { files.set(path, bytes); return true; }), "");
   assert.equal(new TextDecoder().decode(files.get("/output")), "12abcd78");
 });
+
+for (const [name, value] of [
+  ["leading BOM", "\uFEFFA"],
+  ["embedded BOM", "A\uFEFFB"],
+  ["plain ASCII", "AB"],
+]) {
+  test(`sync dd preserves UTF-8 bytes for ${name}`, async () => {
+    const bytes = new TextEncoder().encode(value);
+    const args = ["status=none"];
+    const result = evalSyncDd(bytes, args);
+    assert.equal(result, value);
+    const asynchronous = await run(args, bytes);
+    assert.equal(asynchronous.exitCode, 0);
+    assert.equal(asynchronous.stderr, "");
+    assert.deepEqual(asynchronous.stdout, bytes);
+    assert.deepEqual(new TextEncoder().encode(result), asynchronous.stdout);
+  });
+}

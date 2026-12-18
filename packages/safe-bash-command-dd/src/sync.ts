@@ -1,4 +1,4 @@
-const syncDdUtf8Decoder = new TextDecoder("utf-8", { fatal: true });
+const syncDdUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 function parseSyncDdSize(raw: string): bigint | undefined {
   if (!raw) return undefined;

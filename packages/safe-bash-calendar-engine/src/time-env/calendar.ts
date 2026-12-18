@@ -330,16 +330,18 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint): { 
   if (weekday >= 0) value = value.slice(prefix![0].length);
   const defaultOutput = weekday < 0 ? null : /^([A-Za-z]+\.?)\s+(\d{1,2})\s+(\d{2}:\d{2}:\d{2})\s+(?:(\S+)\s+)?(\d{4,})$/i.exec(value);
   const monthFirst = defaultOutput ? null : /^([A-Za-z]+\.?)\s+(\d{1,2}),?(?:\s+(\d{4,}))?(?=\s|$)(.*)$/.exec(value);
-  const dayFirst = /^(\d{1,2})(?:\s+|-)([A-Za-z]+\.?)(?:(?:\s+|-)(\d{4,}))?(?=\s|$)(.*)$/.exec(value);
+  const dayFirst = /^(\d{1,2})(?:\s+|-)?([A-Za-z]+\.?)(?:(?:\s+|-)?(\d{4,}))?(?=\s|$)(.*)$/.exec(value);
   if (monthFirst || dayFirst || defaultOutput) {
     let monthText = (monthFirst?.[1] ?? dayFirst?.[2] ?? defaultOutput![1]!).toLowerCase();
     if (monthText.length === 4 && monthText.endsWith(".")) monthText = monthText.slice(0, -1);
     if (monthText === "sept") monthText = "sep";
     const month = monthNames.findIndex(name => name.toLowerCase() === monthText || name.slice(0, 3).toLowerCase() === monthText) + 1;
-    const day = monthFirst?.[2] ?? dayFirst?.[1] ?? defaultOutput![2]!;
-    const year = monthFirst?.[3] ?? dayFirst?.[3] ?? defaultOutput?.[5] ?? String(zone.fields(now()).year).padStart(4, "0");
-    const timeText = monthFirst?.[4] ?? dayFirst?.[4] ?? ` ${defaultOutput![3]} ${defaultOutput![4] ?? ""}`;
-    return parseAbsoluteDate(`${weekday < 0 ? "" : prefix![0]}${year}-${month}-${day}${timeText}`, zone, now);
+    if (month > 0) {
+      const day = monthFirst?.[2] ?? dayFirst?.[1] ?? defaultOutput![2]!;
+      const year = monthFirst?.[3] ?? dayFirst?.[3] ?? defaultOutput?.[5] ?? String(zone.fields(now()).year).padStart(4, "0");
+      const timeText = monthFirst?.[4] ?? dayFirst?.[4] ?? ` ${defaultOutput![3]} ${defaultOutput![4] ?? ""}`;
+      return parseAbsoluteDate(`${weekday < 0 ? "" : prefix![0]}${year}-${month}-${day}${timeText}`, zone, now);
+    }
   }
   const numeric = /^((?:\d{2}|\d{4,})-\d{1,2}-\d{1,2}|\d{4,}\/\d{1,2}\/\d{1,2}|\d{1,2}\/\d{1,2}(?:\/(?:\d{2}|\d{4,}))?|\d{8})(?=$|[A-Za-z+\s-])(?:[Tt ](?=\d))?/i.exec(value);
   const remainder = numeric ? value.slice(numeric[0].length).trim() : value.replace(/^today\s+/i, "");

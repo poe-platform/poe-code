@@ -73,11 +73,26 @@ export class PackedRows implements Iterable<Cell[]> {
   }
 }
 
+async function jsonName(value: string, budget: ColumnBudget): Promise<string> {
+  let result = '"', chunk = "";
+  for (const character of value) {
+    // Admit normalization and escaping before allocating either representation.
+    { const w = budget.work(character.length * 2); if (w) await w; }
+    chunk += character >= "A" && character <= "Z" ? character.toLowerCase() : character;
+    // Iterating scalars keeps surrogate pairs intact at chunk boundaries.
+    if (chunk.length >= 1024) {
+      result += JSON.stringify(chunk).slice(1, -1);
+      chunk = "";
+    }
+  }
+  return result + JSON.stringify(chunk).slice(1, -1) + '"';
+}
+
 export async function jsonOutput(rows: readonly Cell[][], names: readonly string[], tableName: string, budget: ColumnBudget, columns: readonly number[] = names.map((_, index) => index), definitions: readonly ColumnDefinition[] = []): Promise<void> {
-  const lower = (value: string): string => Array.from(value, character => character >= "A" && character <= "Z" ? character.toLowerCase() : character).join("");
   { const w = budget.work(names.length); if (w) await w; }
-  const keys = columns.map(index => JSON.stringify(lower(names[index] ?? "")));
-  await budget.text(`{\n   ${JSON.stringify(lower(tableName))}: [\n`);
+  const keys: string[] = [];
+  for (const index of columns) keys.push(await jsonName(names[index] ?? "", budget));
+  await budget.text(`{\n   ${await jsonName(tableName, budget)}: [\n`);
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
     { const s = budget.step(); if (s) await s; }
     const row = rows[rowIndex]!;

@@ -13,7 +13,8 @@ export interface GitCommandsOptions { readonly http?: (request:GitHttpRequest)=>
 interface Entry { path: string; kind: string; mode: number; data: string }
 interface Result { needsStdin?: boolean; exitCode: number; stdout: string; stdoutBytes?: string | null; stderr: string; entries: Entry[] | null; request?: {url:string;method:string;headers:Record<string,string>;body:string} | null }
 interface GitExports { memory: { readonly buffer: ArrayBufferLike }; git_alloc(length:number):number; git_free(ptr:number,length:number):void; git_execute(ptr:number,length:number):number; git_output_len():number; git_clear_output?():void }
-const encoder=new TextEncoder(), decoder=new TextDecoder();
+// U+FEFF is part of filesystem names and symlink targets, not an encoding header.
+const encoder=new TextEncoder(), decoder=new TextDecoder("utf-8", { ignoreBOM: true });
 function hexNibble(code: number): number {
   if (code >= 48 && code <= 57) return code - 48;
   if (code >= 97 && code <= 102) return code - 87;

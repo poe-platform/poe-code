@@ -2,6 +2,8 @@
 
 Prepare an audio recording for the next audio step. `sox` can trim an excerpt, resample it, change gain, or combine recordings, so a script can produce the required clip without a manual audio-editing session.
 
+`--buffer BYTES` and `--input-buffer BYTES` accept integer sizes greater than 16 within the configured byte limits. The input-specific size overrides `--buffer` for input in either order. These compatibility hints keep whole-file processing and existing audio limits; they do not promise native streaming performance.
+
 `sox --no-clobber input.wav output.wav` creates a new output and refuses to replace an existing virtual file without prompting or reading stdin.
 
 Use it for sample preparation, equalization, tempo and pitch changes, silence removal, compression, reverberation, channel adjustments, and generated tones within the virtual workspace. Quiet mode (`-q` or `--no-show-progress`) copies audio without progress text and still reports errors. `sox -V1 input.wav output.wav` copies audio silently while retaining error diagnostics.

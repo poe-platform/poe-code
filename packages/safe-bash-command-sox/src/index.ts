@@ -300,6 +300,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         const files: { name: string; options: FormatOptions }[] = [];
         let noClobber = false;
         let pending: FormatOptions = {};
+        let bufferSize: number | undefined;
+        let inputBufferSize: number | undefined;
         const processing: ProcessingOptions = {};
         let index = 0;
         for (; index < args.length; index++) {
@@ -362,6 +364,16 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             continue;
           }
           const separator = arg.startsWith("--") ? arg.indexOf("=") : -1;
+          const option = separator < 0 ? arg : arg.slice(0, separator);
+          if (option === "--buffer" || option === "--input-buffer") {
+            const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
+            const size = Number(value);
+            if (!Number.isSafeInteger(size) || size <= 16)
+              throw new Error(`Buffer size '${value}' must be an integer > 16`);
+            if (option === "--buffer") bufferSize = size;
+            else inputBufferSize = size;
+            continue;
+          }
           const formatOption = ({
             "--rate": "-r", "--channels": "-c", "--bits": "-b",
             "--encoding": "-e", "--type": "-t"
@@ -427,6 +439,11 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           throw new Error(`Output file '${name}' already exists`);
         }
         await checkDestination(multiple ? outputFilename(output.name, 1) : output.name);
+        // Buffer hints do not change whole-file processing or its audio budgets.
+        if ((inputBufferSize ?? bufferSize ?? 0) > limits.maxInputBytes)
+          throw new Error("Input buffer byte limit exceeded");
+        if ((bufferSize ?? 0) > limits.maxOutputBytes)
+          throw new Error("Output buffer byte limit exceeded");
         const inputs: Uint8Array[] = [];
         const inputOptions: FormatOptions[] = [];
         let total = 0;

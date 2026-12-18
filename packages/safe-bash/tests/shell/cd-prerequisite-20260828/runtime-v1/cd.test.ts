@@ -117,8 +117,8 @@ test("empty duplicate components and equivalent final fallback are fresh", async
   assert.deepEqual(calls, [
     "lookup:/work",
     "lookup:/work", "lookup:/work/target",
-    "lookup:/work", "lookup:/work/target",
-    "lookup:/work", "lookup:/work/target", "access:1:/work/target",
+    "lookup:/work/target",
+    "lookup:/work/target", "access:1:/work/target",
   ]);
 });
 

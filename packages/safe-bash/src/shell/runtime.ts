@@ -1,4 +1,5 @@
 import { creationUmask } from "../fs/creation-mask.js";
+import { BytePath, toFsError } from "@poe-code/safe-fs";
 import { budgetedFileOutput } from "../contracts/filesystem-output-budget.js";
 import { readDirectory } from "safe-bash-io-engine/commands/directory-admission";
 import { pwdBuiltinHelp } from "./pwd-help.js";
@@ -2021,6 +2022,9 @@ class CdLookup {
     const cwdBytes = absolute ? 0 : (await this.scan(cwd)).bytes;
     const eligible = !absolute && target !== "." && target !== ".." && !target.startsWith("./") && !target.startsWith("../");
     const search = eligible && cdpath ? await this.scan(cdpath, true) : undefined;
+    let directory: ResolvedFusePath | undefined;
+    let reusable = !!search && cwd === normalizePath(cwd, "/");
+    const prefix = cwd === "/" ? "" : cwd;
     const probe = async (component: string, componentBytes: number, resolvePhysical = physical): Promise<{ path: string; physicalPath: string; print?: string }> => {
       const rawBytes = absolute ? targetBytes : component.startsWith("/") ? componentBytes + 1 + targetBytes
         : cwdBytes + 1 + (component ? componentBytes + 1 : 0) + targetBytes;
@@ -2052,14 +2056,41 @@ class CdLookup {
           } else if (component && component !== ".") components.push(component);
         }
       }
-      await this.scan(path);
+      const pathBytes = (await this.scan(path)).bytes;
       this.signal.throwIfAborted();
       if (++this.probes > this.limits.maxCdProbes) throw new PublicDiagnostic("cd: probe limit exceeded");
       await this.charge(1);
       this.signal.throwIfAborted();
       let entry;
+      let relative = false;
       try {
-        entry = await resolveFusePath(fs, operand, { signal: this.signal });
+        // A borrowed root changes symlink and parent traversal boundaries. Use it
+        // only for ordinary relative paths, retaining the full resolver otherwise.
+        if (search && reusable && !absolute && !component.startsWith("/") && !raw.split("/").includes("..")
+          && operand.startsWith(`${prefix}/`) && operand.length > prefix.length + 1
+          && isWellFormedString(operand) && !operand.includes("\0")
+          && (resolvePhysical ? rawBytes : pathBytes) <= (fs.pathLimits?.maxPathBytes ?? Infinity)
+          && operand.split("/").filter(Boolean).length <= (fs.pathLimits?.maxPathComponents ?? Infinity)) {
+          try {
+            // Byte operands leave error annotation to us, using the full path.
+            directory ??= await resolveFusePath(fs, new BytePath(new TextEncoder().encode(cwd)), { signal: this.signal, maxSymlinks: 0 });
+            entry = await resolveFusePath(fs, new BytePath(new TextEncoder().encode(operand.slice(prefix.length + 1))), {
+              signal: this.signal, root: directory.ino, maxSymlinks: 0,
+            });
+            relative = true;
+          } catch (error) {
+            this.signal.throwIfAborted();
+            if (!(error instanceof FsError)) throw error;
+            if (error.code !== "ELOOP") {
+              if (error.path !== undefined) throw error;
+              const annotated = toFsError(error, { path: operand });
+              annotated.message = `${error.message} '${operand}'`;
+              throw annotated;
+            }
+            if (!directory) reusable = false;
+          }
+        }
+        entry ??= await resolveFusePath(fs, operand, { signal: this.signal });
       } catch (error) {
         this.signal.throwIfAborted();
         if (resolvePhysical || raw === path || !(error instanceof FsError) || error.code !== "ENOENT") throw error;
@@ -2077,6 +2108,7 @@ class CdLookup {
         await this.charge(1);
         try { physicalPath = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.canonicalPath.bytes()); }
         catch (cause) { throw new FsError("ENOTSUP", { syscall: "realpath", cause, message: "path cannot be represented as UTF-8" }); }
+        if (relative) physicalPath = prefix + physicalPath;
       } catch (error) { failed = true; throw error; }
       finally {
         await entry.forget().catch(error => { if (!failed) throw error; });
@@ -2086,15 +2118,21 @@ class CdLookup {
       if (resolvePhysical) path = physicalPath;
       return {
         path, physicalPath, ...(component ? { print: physical ? `${component}${component.endsWith("/") ? "" : "/"}${target}` : path } : {}), };};
-    for (const component of search?.components ?? []) {
-      try {
-        return await probe(cdpath!.slice(component.start, component.end), component.bytes);
-      } catch (error) {
-        this.signal.throwIfAborted();
-        if (!(error instanceof FsError) || !["ENOENT", "ENOTDIR", "EACCES"].includes(error.code)) throw error;
+    let failed = false;
+    try {
+      for (const component of search?.components ?? []) {
+        try {
+          return await probe(cdpath!.slice(component.start, component.end), component.bytes);
+        } catch (error) {
+          this.signal.throwIfAborted();
+          if (!(error instanceof FsError) || !["ENOENT", "ENOTDIR", "EACCES"].includes(error.code)) throw error;
+        }
       }
+      return await probe("", 0);
+    } catch (error) { failed = true; throw error; }
+    finally {
+      await directory?.forget().catch(error => { if (!failed) throw error; });
     }
-    return probe("", 0);
   }
 }
 class DirectoryStackWork {

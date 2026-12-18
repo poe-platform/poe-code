@@ -5373,52 +5373,59 @@ export class Runtime {
       }
     }
     try {
-      let status = 0;
-      if (command.kind === "simple") {
-        status = await this.simple(command, state, originalIO, inputs, outputs, snapshotHolder, fileShortcut, terminal);
-        if (originalIO.assignmentDiagnosticContext) originalIO.assignmentDiagnosticContext.name = undefined;
-      } else {
-        const compoundResult = await this.executeCompoundCommand(command, state, io, inputs, outputs, allocation, terminal);
-        status = compoundResult.status;
-        io = compoundResult.io;
-        if (compoundResult.diagnosticFailure) diagnosticFailure = compoundResult.diagnosticFailure;
+      try {
+        let status = 0;
+        if (command.kind === "simple") {
+          status = await this.simple(command, state, originalIO, inputs, outputs, snapshotHolder, fileShortcut, terminal);
+          if (originalIO.assignmentDiagnosticContext) originalIO.assignmentDiagnosticContext.name = undefined;
+        } else {
+          const compoundResult = await this.executeCompoundCommand(command, state, io, inputs, outputs, allocation, terminal);
+          status = compoundResult.status;
+          io = compoundResult.io;
+          if (compoundResult.diagnosticFailure) diagnosticFailure = compoundResult.diagnosticFailure;
+        }
+        if (terminal) {
+          const before = this.runTerminalBeforeExit(command, state, terminal, status, terminal.io ?? io);
+          if (before) await before;
+          if (!this.tryFinishShellSync(state)) status = await this.finishShell(state, terminal.io ?? io, status);
+          terminal.completed = true;
+        }
+        if (outputs.size > 0 || inputs.size > 0 || processSubstitutions.length > 0) {
+          await this.finishCommandResources(status, outputs, inputs, processSubstitutions, outputTracker = {});
+        }
+        return status;
+      } finally {
+        const frame = execDescriptorFrames.get(execState);
+        const retirements: { descriptor: Descriptor; result: Promise<void> }[] = [];
+        for (const [number, saved] of savedExecDescriptors) {
+          if (frame && !snapshotHolder.persistentRedirects && frame.revisions.get(number) !== saved.revision) {
+            const release = frame.releases.get(number);
+            const descriptor = frame.descriptors.get(number)!;
+            if (saved.release) frame.releases.set(number, saved.release); else frame.releases.delete(number);
+            frame.descriptors.set(number, saved.descriptor);
+            frame.revisions.set(number, ++frame.version);
+            if (release) retirements.push({ descriptor, result: release() });
+          } else if (saved.release) retirements.push({ descriptor: saved.descriptor, result: saved.release() });
+        }
+        const retired = await Promise.allSettled(retirements.map(retirement => retirement.result));
+        for (const [index, result] of retired.entries()) {
+          const descriptor = retirements[index]!.descriptor.file;
+          if (result.status === "rejected" && descriptor) {
+            ((outputTracker ??= {}).list ??= []).push({ descriptor, reason: result.reason });
+          }
+        }
+        throwCleanupFailures(retired.filter(result => result.status === "rejected").map(result => result.reason));
       }
-      if (terminal) {
-        const before = this.runTerminalBeforeExit(command, state, terminal, status, terminal.io ?? io);
-        if (before) await before;
-        if (!this.tryFinishShellSync(state)) status = await this.finishShell(state, terminal.io ?? io, status);
-        terminal.completed = true;
-      }
-      if (outputs.size > 0 || inputs.size > 0 || processSubstitutions.length > 0) {
-        await this.finishCommandResources(status, outputs, inputs, processSubstitutions, outputTracker = {});
-      }
-      return status;
     } catch (caught) {
       const errResult = await this.handleExecuteCommandError( caught, command, state, io, terminal, outputs, inputs, processSubstitutions, outputTracker, );
       if (errResult.diagnosticFailure) diagnosticFailure = errResult.diagnosticFailure;
       return errResult.status;
     } finally {
       try {
-        const frame = execDescriptorFrames.get(execState);
-        const retirements: Promise<void>[] = [];
-        for (const [number, saved] of savedExecDescriptors) {
-          if (frame && !snapshotHolder.persistentRedirects && frame.revisions.get(number) !== saved.revision) {
-            const release = frame.releases.get(number);
-            if (saved.release) frame.releases.set(number, saved.release); else frame.releases.delete(number);
-            frame.descriptors.set(number, saved.descriptor);
-            frame.revisions.set(number, ++frame.version);
-            if (release) retirements.push(release());
-          } else if (saved.release) retirements.push(saved.release());
-        }
-        const retired = await Promise.allSettled(retirements);
-        throwCleanupFailures(retired.filter(result => result.status === "rejected").map(result => result.reason));
+        if (!references && outputs.size === 0 && inputs.size === 0 && processSubstitutions.length === 0) allocation.close(); else await this.cleanupCommandResources(references, outputs, inputs, processSubstitutions, allocation, diagnosticFailure, io);
       } finally {
-        try {
-          if (!references && outputs.size === 0 && inputs.size === 0 && processSubstitutions.length === 0) allocation.close(); else await this.cleanupCommandResources(references, outputs, inputs, processSubstitutions, allocation, diagnosticFailure, io);
-        } finally {
-          snapshotHolder.finish?.();
-          if (snapshotHolder.scope) await snapshotHolder.scope.close();
-        }
+        snapshotHolder.finish?.();
+        if (snapshotHolder.scope) await snapshotHolder.scope.close();
       }
     }
   }
@@ -6025,10 +6032,16 @@ export class Runtime {
     if (pipe) descriptor = { ...descriptor, pipe };
     const release = pipe ? async () => { try { await pipe.close(); } finally { await lifetimeRelease?.(); } } : lifetimeRelease;
     const previousRelease = frame.releases.get(number);
+    const previousDescriptor = frame.descriptors.get(number);
     if (release) frame.releases.set(number, release); else frame.releases.delete(number);
     frame.descriptors.set(number, descriptor);
     frame.revisions.set(number, ++frame.version);
-    await previousRelease?.();
+    try { await previousRelease?.(); }
+    catch (reason) {
+      // This command owns the retirement failure; cleanup must not replay it.
+      previousDescriptor?.file?.acknowledgeReleaseFailure(reason);
+      throw reason;
+    }
   }
   async redirect(redirects: readonly Redirect[], state: State, io: IO, inputs: Set<{ close(): void | Promise<void> }>, outputs: Set<OutputFinalizer>, isolatedInlineInput = false, persistMoves = false, fileShortcut = false, line?: number, persistNamed = false, descriptorState = state): Promise<IO> {
     this.signal.throwIfAborted();

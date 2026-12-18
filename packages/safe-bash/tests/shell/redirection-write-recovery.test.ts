@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { FsError } from "../../src/contracts/index.js";
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -95,3 +96,50 @@ test("an unrelated failure does not acknowledge an ignored write error", async t
   shell.register({ name: "refuse", execute() { return { exitCode: 1 }; } });
   await assert.rejects(shell.exec("exec 3>o; ignore >&3; refuse; :"), { code: "EFBIG" });
 });
+
+for (const operation of ["flush", "release"] as const) {
+  for (const close of ["exec 3>&-", "exec 3>replacement", "fd=3; exec {fd}>&-", "exec 4>&3; exec 3>&-; exec 4>&-"]) {
+    test(`explicit descriptor retirement recovers from ${operation} failure: ${close}`, async t => {
+      const fs = createMemoryFuseFileSystem();
+      const failure = new FsError("ENOSPC", { syscall: operation });
+      const original = fs[operation]!.bind(fs);
+      let failed = false;
+      t.mock.method(fs, operation, async (...args: Parameters<typeof fs.release>) => {
+        await original(...args);
+        if (!failed) { failed = true; throw failure; }
+      });
+      const release = t.mock.method(fs, "release", fs.release.bind(fs));
+      const shell = new Shell({ fs, cwd: "/" }).register(basicCommands().find(command => command.name === "echo")!);
+      t.after(() => shell.dispose());
+      const result = await shell.exec(`exec 3>data; echo row >&3;
+${close} && echo success >flag || echo recovery >flag`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, "");
+      assert.equal(result.stderr, `shell: line 2: ${failure.message}\n`);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/flag")), "recovery\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/data")), "row\n");
+      const handles = release.mock.calls.map(call => call.arguments[1]);
+      assert.equal(new Set(handles).size, handles.length, "each file handle is released once");
+      assert.equal((await shell.exec("echo usable")).stdout, "usable\n");
+    });
+  }
+}
+
+for (const operation of ["flush", "release"] as const) {
+  test(`terminal exec close reports ${operation} failure as command status`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    const failure = new FsError("ENOSPC", { syscall: operation });
+    const original = fs[operation]!.bind(fs);
+    t.mock.method(fs, operation, async (...args: Parameters<typeof fs.release>) => {
+      await original(...args);
+      throw failure;
+    });
+    const release = t.mock.method(fs, "release", fs.release.bind(fs));
+    const shell = new Shell({ fs, cwd: "/" }).register(basicCommands().find(command => command.name === "echo")!);
+    t.after(() => shell.dispose());
+    const result = await shell.exec("exec 3>data; echo row >&3;\nexec 3>&-");
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stderr, `shell: line 2: ${failure.message}\n`);
+    assert.equal(release.mock.callCount(), 1);
+  });
+}

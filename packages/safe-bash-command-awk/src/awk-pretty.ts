@@ -23,7 +23,7 @@ export function prettyAwk(program: AwkProgram, budget: Budget): string {
       case "array": if (node.parent) expression(node.parent); else emit(node.name); emit("["); list(node.indexes); emit("]"); return;
       case "tuple": emit("("); list(node.items); emit(")"); return;
       case "unary": emit("("); if (!node.postfix) emit(node.operator); expression(node.operand); if (node.postfix) emit(node.operator); emit(")"); return;
-      case "binary": emit("("); expression(node.left); emit(` ${node.operator} `); expression(node.right); emit(")"); return;
+      case "binary": emit("("); expression(node.left); emit(node.operator === "concat" ? " " : ` ${node.operator} `); expression(node.right); emit(")"); return;
       case "conditional": emit("("); expression(node.condition); emit(" ? "); expression(node.yes); emit(" : "); expression(node.no); emit(")"); return;
       case "getline": emit("("); if (node.pipe) { expression(node.pipe); emit(node.coprocess ? " |& " : " | "); } emit("getline "); if (node.target) { expression(node.target); emit(" "); } if (node.file) { emit("< "); expression(node.file); } emit(")"); return;
       case "call": emit(`${node.indirect ? "@" : ""}${node.name}(`); list(node.args); emit(")"); return;

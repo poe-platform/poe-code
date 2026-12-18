@@ -145,7 +145,8 @@ function snapshotOAuthOptions(oauth: NonNullable<RemoteMcpServer["oauth"]>): Non
 /** Discover every tool page, or return an isolated copy of authoritative supplied schemas. */
 export async function fetchRemoteMcpSchema(
   server: RemoteMcpServer,
-  options: SchemaFetchOptions = {}
+  options: SchemaFetchOptions = {},
+  admit?: (schema: RemoteMcpSchema) => void
 ): Promise<RemoteMcpSchema> {
   options = snapshotRemoteMcpSchemaOptions(options);
   options.signal?.throwIfAborted();
@@ -159,6 +160,13 @@ export async function fetchRemoteMcpSchema(
   }
   return withRemoteMcpClient(server, options, async client => {
     const tools: Tool[] = [];
+    const schema: RemoteMcpSchema = {
+      name: server.name, url: server.url, source: "discovered", tools,
+      ...(client.serverInfo === null ? {} : { serverInfo: client.serverInfo }),
+      ...(client.serverCapabilities === null ? {} : { capabilities: client.serverCapabilities }),
+      ...(instructions === undefined && client.instructions === undefined ? {} : { instructions: instructions ?? client.instructions })
+    };
+    admit?.(schema);
     const names = new Set<string>();
     const cursors = new Set<string>();
     let cursor: string | undefined;
@@ -166,17 +174,8 @@ export async function fetchRemoteMcpSchema(
       options.signal?.throwIfAborted();
       const result = await client.listTools(cursor === undefined ? {} : { cursor }, options.signal === undefined ? {} : { signal: options.signal });
       appendTools(tools, result.tools, names, limits.maxTools);
-      if (result.nextCursor === undefined) {
-        return {
-          name: server.name,
-          url: server.url,
-          source: "discovered",
-          tools,
-          ...(client.serverInfo === null ? {} : { serverInfo: client.serverInfo }),
-          ...(client.serverCapabilities === null ? {} : { capabilities: client.serverCapabilities }),
-          ...(instructions === undefined && client.instructions === undefined ? {} : { instructions: instructions ?? client.instructions })
-        };
-      }
+      admit?.(schema);
+      if (result.nextCursor === undefined) return schema;
       if (typeof result.nextCursor !== "string") throw new Error("Invalid MCP pagination cursor");
       if (cursors.has(result.nextCursor)) throw new Error("MCP schema pagination cursor cycle detected");
       cursors.add(result.nextCursor);

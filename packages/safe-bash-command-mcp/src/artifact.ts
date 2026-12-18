@@ -7,7 +7,7 @@ import { compileJsonSchema, formatIssues, isJsonValue, type CompileJsonSchemaOpt
 import type { Tool } from "tiny-mcp-client";
 import { parseRemoteMcpConfiguration, type ConfigurationOptions, type RemoteMcpConfiguration } from "./configuration.js";
 import { bindRemoteMcpConfiguration, snapshotConfigurationBindingOptions, type ConfigurationBindingOptions } from "./runtime-configuration.js";
-import { preflightRemoteMcpServers, resolveRemoteMcpSchemas, type RemoteMcpSchema, type SchemaFetchOptions } from "./schema.js";
+import { fetchRemoteMcpSchema, preflightRemoteMcpServers, snapshotRemoteMcpServer, type RemoteMcpSchema, type SchemaFetchOptions } from "./schema.js";
 import { remoteMcpCommands, type RemoteMcpCommandOptions } from "./commands.js";
 import { parseArgumentJson } from "./json-input.js";
 
@@ -66,6 +66,20 @@ async function digestPayload(value: unknown): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function admitArtifact(payload: Omit<RemoteMcpArtifact, "digest">, limit: number): void {
+  if (limit === Infinity) return;
+  // SHA-256 is always 64 unescaped ASCII characters. Key order does not change
+  // either format's byte count, so no canonical copy or hash is needed yet.
+  const artifact = { ...payload, digest: "0".repeat(64) };
+  try {
+    outputBytes({ json: artifact, space: 2 }, limit);
+    outputBytes({ module: artifact }, limit);
+  } catch (error) {
+    if (error instanceof CommandOutputLimitError) throw new Error("MCP artifact byte limit exceeded");
+    throw error;
+  }
+}
+
 function snapshotRegistry(value: unknown, limit: number): Record<string, unknown> | undefined {
   if (value === undefined) return undefined;
   if (value === null || typeof value !== "object" || Array.isArray(value) || !isJsonValue(value, { maxNodes: limit, maxDepth: Infinity }))
@@ -91,8 +105,20 @@ export async function resolveRemoteMcpArtifact(value: unknown, options: Artifact
     ...(options.schema === undefined ? {} : { schema: snapshotRemoteMcpSchemaOptions(options.schema) }) };
   const limit = artifactLimit(options);
   options.schema?.signal?.throwIfAborted();
+  admitArtifact({ version: 1, configuration: { version: 1, servers: [] }, schemas: [] }, limit);
   const schemaRegistry = snapshotRegistry(options.schemaRegistry, limit);
   const configuration = parseRemoteMcpConfiguration(value, options);
+  // Missing schemas can only add tools/metadata to this lower bound. Include
+  // supplied tools in both locations before binding credentials or connecting.
+  const schemas: RemoteMcpSchema[] = configuration.servers.map(server => ({
+    name: server.name, url: server.url, source: server.tools === undefined ? "discovered" : "provided",
+    tools: server.tools === undefined ? [] : [...server.tools],
+    ...(server.instructions === undefined ? {} : { instructions: server.instructions })
+  }));
+  const payload = { version: 1 as const, configuration: { version: 1 as const,
+    servers: configuration.servers.map((server, index) => ({ ...server, tools: schemas[index]!.tools })) }, schemas,
+    ...(schemaRegistry === undefined ? {} : { schemaRegistry }) };
+  admitArtifact(payload, limit);
   for (const server of configuration.servers) validateToolSchemas(server.tools ?? [], schemaRegistry === undefined ? {} : { registry: schemaRegistry });
   const absent = configuration.servers.filter(server => server.tools === undefined);
   const credentials = new Set<string>();
@@ -127,7 +153,21 @@ export async function resolveRemoteMcpArtifact(value: unknown, options: Artifact
     return [server.name, { ...server, oauth: { provider: guarded } }] as const;
   }));
   const servers = configuration.servers.map(({ headers: _headers, auth: _auth, ...server }) => runtime.get(server.name) ?? server);
-  const schemas = (await resolveRemoteMcpSchemas(servers, options.schema)).map(schema => ({ ...schema, tools: [...schema.tools].sort(compareName) })).sort(compareName);
+  preflightRemoteMcpServers(servers, options.schema);
+  const snapshots = servers.map(snapshotRemoteMcpServer);
+  for (const [index, server] of snapshots.entries()) {
+    const admitSchema = (schema: RemoteMcpSchema): void => {
+      schemas[index] = schema;
+      payload.configuration.servers[index] = { ...configuration.servers[index]!, tools: schema.tools,
+        ...(schema.instructions === undefined ? {} : { instructions: schema.instructions }) };
+      admitArtifact(payload, limit);
+    };
+    const schema = await fetchRemoteMcpSchema(server, options.schema, admitSchema);
+    admitSchema(schema);
+    schema.tools.sort(compareName);
+  }
+  schemas.sort(compareName);
+  payload.configuration.servers.sort(compareName);
   const assertNoCredential = (value: unknown): void => {
     if (typeof value === "string" && [...credentials].some(credential => value.includes(credential)))
       throw new Error("MCP discovery metadata contains a resolved credential; refusing to generate an artifact");
@@ -137,32 +177,20 @@ export async function resolveRemoteMcpArtifact(value: unknown, options: Artifact
   if (credentials.size > 0) { assertNoCredential(schemas); assertNoCredential(schemaRegistry); }
   for (const schema of schemas) validateToolSchemas(schema.tools, schemaRegistry === undefined ? {} : { registry: schemaRegistry });
   options.schema?.signal?.throwIfAborted();
-  const resolved = new Map(schemas.map(schema => [schema.name, schema]));
-  const payload = { version: 1 as const, configuration: { version: 1 as const, servers: configuration.servers.map(server => ({ ...server, tools: resolved.get(server.name)!.tools,
-    ...(resolved.get(server.name)!.instructions === undefined ? {} : { instructions: resolved.get(server.name)!.instructions }) })).sort(compareName) }, schemas,
-    ...(schemaRegistry === undefined ? {} : { schemaRegistry }) };
   // Revalidate discovered tool data before writing it into declarative configuration.
   parseRemoteMcpConfiguration(payload.configuration, options);
-  // Hashing and canonicalization also create complete JSON copies. Admit those
-  // temporaries before encoding, parsing, or rendering the final artifact.
-  let payloadBytes: number;
-  try { payloadBytes = outputBytes({ json: payload }, limit); }
-  catch (error) {
-    if (error instanceof CommandOutputLimitError) throw new Error("MCP artifact byte limit exceeded");
-    throw error;
-  }
+  const payloadBytes = outputBytes({ json: payload }, limit);
   const release = owner?.memoryBudget?.reserve(payloadBytes * 64 + 512);
-  if (release !== undefined) owner!.registerCleanup(release);
-
-  const artifact = JSON.parse(canonicalJson({ ...payload, digest: await digestPayload(payload) })) as RemoteMcpArtifact;
   try {
-    outputBytes({ json: artifact, space: 2 }, limit);
-    outputBytes({ module: artifact }, limit);
+    const digest = await digestPayload(payload);
+    options.schema?.signal?.throwIfAborted();
+    const artifact = JSON.parse(canonicalJson({ ...payload, digest })) as RemoteMcpArtifact;
+    if (release !== undefined) owner!.registerCleanup(release);
+    return artifact;
   } catch (error) {
-    if (error instanceof CommandOutputLimitError) throw new Error("MCP artifact byte limit exceeded");
+    release?.();
     throw error;
   }
-  return artifact;
 }
 
 /** Discover schemas and render both portable artifact formats. */

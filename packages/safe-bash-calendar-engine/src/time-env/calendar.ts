@@ -240,7 +240,7 @@ const dateZoneOffsets: Readonly<Record<string, string>> = {
 
 function parsedZone(text: string | undefined, fallback: TimeZone): TimeZone {
   if (text === undefined) return fallback;
-  const name = text.toUpperCase();
+  const name = text.replaceAll(".", "").toUpperCase();
   if (name.startsWith("+") || name.startsWith("-")) return new TimeZone(name, true);
   // Date-string corrections use east-positive offsets, unlike POSIX TZ values.
   const correction = /^(?:UTC|GMT)([+-])(\d{1,2})(?::(\d{2}))?$/.exec(name);
@@ -334,7 +334,7 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint): { 
   }
   const numeric = /^((?:\d{2}|\d{4,})-\d{1,2}-\d{1,2}|\d{4,}\/\d{1,2}\/\d{1,2}|\d{1,2}\/\d{1,2}(?:\/(?:\d{2}|\d{4,}))?|\d{8})(?=$|[A-Za-z+\s-])(?:[Tt ](?=\d))?/i.exec(value);
   const remainder = numeric ? value.slice(numeric[0].length).trim() : value.replace(/^today\s+/i, "");
-  const time = /^(?:(\d{1,2})(?::(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?\s*(am|pm|a\.m\.|p\.m\.)?)?(?:\s*((?:UTC|GMT)[+-]\d{1,2}(?::\d{2})?|[A-Za-z]+|[+-]\d{2}(?::?\d{2})?(?::\d{2})?))?$/i.exec(remainder);
+  const time = /^(?:(\d{1,2})(?::(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?\s*(am|pm|a\.m\.|p\.m\.)?)?(?:\s*([A-Za-z.]+(?:[+-]\d{1,2}(?::\d{2})?)?|[+-]\d{2}(?::?\d{2})?(?::\d{2})?))?$/i.exec(remainder);
   if (time && (numeric || weekday >= 0 || time[1] !== undefined)) {
     const sourceZone = parsedZone(time[6], zone);
     let year: number, month: number, day: number;

@@ -2,7 +2,7 @@ import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { DateFormatMemory } from "safe-bash-calendar-engine/time-env/format";
 import { formatFindTime } from "./find-time-format.js";
 import { findTargetType, writeFindLink } from "./find-format-links.js";
-import { FsError, type CommandContext,type FuseStat } from "safe-bash-contracts";
+import { FsError, writeBytes, type CommandContext,type FuseStat } from "safe-bash-contracts";
 import { shellValueByteLength, shellValueBytes,type ShellValue } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
@@ -111,6 +111,49 @@ export class FindFormatBudget {
   }
 }
 
+/** %g over a binary64 ratio, with bounded exact digits and streamed trailing zeros. */
+async function sparseness(value: number, part: Directive, budget: FindFormatBudget): Promise<void> {
+  let text = "inf", suffix = "", zeros = 0;
+  if (Number.isFinite(value)) {
+    const precision = Math.max(1, part.precision ?? 6);
+    const bits = new DataView(new ArrayBuffer(8));
+    bits.setFloat64(0, value);
+    const raw = bits.getBigUint64(0);
+    const binaryExponent = Number((raw >> 52n) & 2047n);
+    const significand = (raw & ((1n << 52n) - 1n)) | (binaryExponent ? 1n << 52n : 0n);
+    const power = binaryExponent ? binaryExponent - 1075 : -1074;
+    // A double has at most 1074 fractional decimal places. Never size scratch
+    // from the requested precision, which can be much larger.
+    let digits = (power < 0 ? significand * 5n ** BigInt(-power) : significand << BigInt(power)).toString();
+    let exponent = value === 0 ? 0 : digits.length + Math.min(0, power) - 1;
+    if (digits.length > precision) {
+      const rest = digits.slice(precision);
+      let rounded = BigInt(digits.slice(0, precision));
+      const halfway = "5" + "0".repeat(rest.length - 1);
+      if (rest > halfway || (rest === halfway && rounded % 2n !== 0n)) rounded++;
+      digits = rounded.toString();
+      if (digits.length > precision) { exponent++; digits = digits.slice(0, precision); }
+    }
+    while (digits.length > 1 && digits.endsWith("0")) digits = digits.slice(0, -1);
+    const scientific = exponent < -4 || exponent >= precision;
+    const point = scientific ? 1 : exponent + 1;
+    if (point <= 0) text = "0." + "0".repeat(-point) + digits;
+    else if (point < digits.length) text = digits.slice(0, point) + "." + digits.slice(point);
+    else text = digits + "0".repeat(point - digits.length) + (part.alternate ? "." : "");
+    if (part.alternate) zeros = Math.max(0, precision - Math.max(digits.length, point));
+    if (scientific) suffix = `e${exponent < 0 ? "-" : "+"}${String(Math.abs(exponent)).padStart(2, "0")}`;
+  }
+  const padding = Math.max(0, part.width - part.sign.length - text.length - zeros - suffix.length);
+  const zero = part.zero && !part.left && Number.isFinite(value);
+  if (!part.left && !zero) await budget.pad(padding);
+  await budget.text(part.sign);
+  if (zero) await budget.pad(padding, 48);
+  await budget.text(text);
+  await budget.pad(zeros, 48);
+  await budget.text(suffix);
+  if (part.left) await budget.pad(padding);
+}
+
 async function field(entry: FindFormatEntry, part: Directive, budget: FindFormatBudget, zone: TimeZone | undefined): Promise<void> {
   const code = part.directive;
   using timeMemory = code.length === 2 ? new DateFormatMemory(budget.context.memoryBudget) : undefined;
@@ -146,6 +189,17 @@ async function field(entry: FindFormatEntry, part: Directive, budget: FindFormat
     const metadata = entry.stat?.[field];
     if (metadata === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.display === "string" ? { path: entry.display } : {}), message: `${field} unavailable` });
     value = String(metadata);
+  }
+  if (code === "b" || code === "k" || code === "S") {
+    const allocated = entry.stat!.allocatedBytes;
+    if (allocated === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.display === "string" ? { path: entry.display } : {}), message: "allocatedBytes unavailable" });
+    if (code === "S") {
+      const size = entry.stat!.size;
+      await sparseness(size === 0n ? allocated === 0n ? 1 : Infinity : Number(allocated) / Number(size), part, budget);
+      return;
+    }
+    const unit = code === "b" ? 512n : 1024n;
+    value = String((allocated + unit - 1n) / unit);
   }
   let start = 0, finish = value.length;
   if (code === "f" || code === "h") {
@@ -186,6 +240,7 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
   const source = shellValueBytes(value);
   const parts: Part[] = [];
   let needsStat = false;
+  let hasSparseness = false;
   let zone: TimeZone | undefined;
   let literal = 0;
   let index = 0;
@@ -240,9 +295,13 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
           }
           directive += String.fromCharCode(selector);
           needsStat = true;
-        } else if (!"pfhsdPHylYUGmMiDn".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
+        } else if (!"pfhsdPHylYUGmMiDnbkS".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
+        if (directive === "S" && !hasSparseness) {
+          budget.reserve(16384); // Exact double decimal digits and bounded arithmetic scratch.
+          hasSparseness = true;
+        }
         parts.push({ directive, width, precision, left, zero, alternate, sign });
-        if ("sUGmMiDn".includes(directive)) needsStat = true;
+        if ("sUGmMiDnbkS".includes(directive)) needsStat = true;
       }
       index++;
     } else {
@@ -256,6 +315,11 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
           value = value * 8 + source[index++]! - 48;
         }
         parts.push({ byte: value & 255 });
+      } else if (next !== undefined) {
+        parts.push({ start: index - 1, end: index + 1 });
+        index++;
+        await writeBytes(budget.context.stderr,
+          encodeBytes(`find: warning: unrecognized escape \`\\${String.fromCharCode(next)}'\n`), budget.context.signal);
       } else throw new UsageError("unsupported printf format escape");
     }
     literal = index;

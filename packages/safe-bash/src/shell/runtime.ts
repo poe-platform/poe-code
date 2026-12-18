@@ -5835,6 +5835,7 @@ export class Runtime {
             : undefined;
           const values = fastLoopWords ?? (command.words ? await this.valueWords(command.words, state, io) : this.positionalValues(state));
           const canFastAssignLoopVar = isShellIdentifier(command.name) && command.name !== "OPTIND" && !command.name.includes("[") && !rawLoopState.readonlyVariables?.has(command.name) && !hasActiveVariableAttributes(rawLoopState) && !guestArrays(rawLoopState) && !arrayStore(rawLoopState)?.get(command.name);
+          let description: string | undefined;
           let loopTurn = 0;
           for (const value of values) {
             this.budget.loop();
@@ -5851,11 +5852,13 @@ export class Runtime {
               publishVariable(rawLoopState, command.name, value);
               if (rawLoopState.allexport) state.exported.add(command.name);
             } else await this.assignVariable(state, command.name, value, io);
-            if (state.xtrace) await this.trace(`for ${command.name} in ${command.words?.map(word => word.spelling ?? word.plain ?? "").join(" ") ?? '"$@"'}`, state, io);
-            if (hasActiveExtensions(rawLoopState)) {
-              const description = `for ${command.name} in ${command.words?.map(word => word.spelling ?? word.plain ?? "").join(" ") ?? '"$@"'}`;
-              if (!rawLoopState.extensions?.eventDepth) publishCommandSpelling(state, description);
-              if (await this.extensionEvent("command", state, io, state.status, description)) continue;
+            if (state.xtrace || hasActiveExtensions(rawLoopState)) {
+              description ??= `for ${command.name} in ${command.words?.map(word => word.spelling ?? word.plain ?? "").join(" ") ?? '"$@"'}`;
+              if (state.xtrace) await this.trace(description, state, io);
+              if (hasActiveExtensions(rawLoopState)) {
+                if (!rawLoopState.extensions?.eventDepth) publishCommandSpelling(state, description);
+                if (await this.extensionEvent("command", state, io, state.status, description)) continue;
+              }
             }
             const result = await this.loopBody(command.body, state, io);
             status = result.status;

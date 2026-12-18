@@ -458,7 +458,8 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           finally { await root.forget(); }
         }
         const scanned = tree ? new Map(tree.children.map(child => [new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(child.name), child])) : undefined;
-        const entries = scanned ? [...scanned].map(([name, child]) => ({ name, type: child.type })) : await readDirectory(context, path, sort !== "none");
+        using listing = scanned ? undefined : await readDirectory(context, path, sort !== "none");
+        const entries = scanned ? [...scanned].map(([name, child]) => ({ name, type: child.type })) : listing!;
         const byName = new Map(entries.map(entry => [entry.name, entry.type] as const));
         let names = entries.map(entry => entry.name).filter(name => (hidden !== "none" || !name.startsWith(".")) && (!parsed.flags.has("B") || !name.endsWith("~")));
         if (hidden === "all") for (const name of [".", ".."]) {

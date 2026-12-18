@@ -125,13 +125,18 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
       const maxEntries = budget.limits.maxMembers - budget.members;
       const children = async function* (): AsyncIterable<DirectoryEntry> {
         if (!backing) {
-          let items: DirectoryEntry[];
-          try { items = await operation(context, () => readDirectory(context.fs, path, { signal: context.signal,
-            ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) })); }
+          let items: Awaited<ReturnType<typeof readDirectory>>;
+          try { items = await readDirectory(context.fs, path, { signal: context.signal, ...(context.memoryBudget ? { memoryBudget: context.memoryBudget } : {}),
+            ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) }); }
           catch (error) { await failedRead(context, options, budget, name, error); missingMembers = true; return; }
-          if (items.length > maxEntries) fail("member/header limit exceeded");
-          if (options.sort === "name") items.sort((a, b) => compareByteArrays(encodeBytes(a.name), encodeBytes(b.name)));
-          yield* items;
+          using listing = items;
+          if (listing.length > maxEntries) fail("member/header limit exceeded");
+          if (options.sort === "name") {
+            const release = context.memoryBudget?.reserve(16 * listing.length);
+            try { listing.sort((a, b) => compareByteArrays(encodeBytes(a.name), encodeBytes(b.name))); }
+            finally { release?.(); }
+          }
+          yield* listing;
           return;
         }
         const ordered = options.sort === "name" ? new ArchiveMetadataMap<DirectoryEntry>(backing.factory, context.signal) : undefined;

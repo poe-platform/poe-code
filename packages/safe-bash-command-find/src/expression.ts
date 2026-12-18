@@ -237,7 +237,11 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         };
       }
       if (token === "-true" || token === "-false") return () => token === "-true";
-      if (token === "-empty") { needsStat = true; return async entry => entry.type === "directory" ? !(await readDirectory(context, entry.path)).length : entry.type === "file" && entry.stat!.size === 0n; }
+      if (token === "-empty") { needsStat = true; return async entry => {
+        if (entry.type !== "directory") return entry.type === "file" && entry.stat!.size === 0n;
+        using entries = await readDirectory(context, entry.path);
+        return entries.length === 0;
+      }; }
       if (token === "-prune") { prunes = true; return entry => { entry.prune = true; return true; }; }
       if (token === "-quit") { explicitAction = true; return () => { status.quitRequested = true; return true; }; }
       if (token === "-delete") {

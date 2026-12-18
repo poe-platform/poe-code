@@ -90,8 +90,7 @@ export async function prepareIncremental(context: CommandContext, options: TarOp
   for (const source of sources) {
     if (!selected.has(source)) continue;
     if (source.stat.type !== "directory" || source.recursion === false) { entries.push(source); continue; }
-    const children = await readDirectory(fs, source.path, { signal, ...(Number.isFinite(budget.limits.maxMembers) ? { maxEntries: budget.limits.maxMembers } : {}) });
-    children.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    using children = await readDirectory(fs, source.path, { signal, ...(context.memoryBudget ? { memoryBudget: context.memoryBudget } : {}), ...(Number.isFinite(budget.limits.maxMembers) ? { maxEntries: budget.limits.maxMembers } : {}) }, true);
     const dump = children.map(child => {
       checkPath(child.name, budget.limits);
       if (!child.name || child.name === "." || child.name === ".." || child.name.includes("/")) fail("unsafe incremental directory child");

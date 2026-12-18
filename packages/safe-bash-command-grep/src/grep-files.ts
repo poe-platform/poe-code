@@ -44,7 +44,8 @@ export async function* grepFiles(context: CommandContext, parsed: ParsedOptions,
           const canonical = await realpathFusePath(context.fs, path, { signal: context.signal });
           if (ancestors.has(canonical)) throw new UsageError(`${name}: recursive directory loop`);
           const next = new Set(ancestors).add(canonical);
-          for (const entry of await createDirectoryReader()(context, path, true)) {
+          using entries = await createDirectoryReader()(context, path, true);
+          for (const entry of entries) {
             const child = depth === 0 && parsed.operands.length === 0
               ? entry.name
               : `${name.endsWith("/") ? name.slice(0, -1) : name}/${entry.name}`;

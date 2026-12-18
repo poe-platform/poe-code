@@ -153,7 +153,7 @@ async function stageEntry(context: CommandContext, path: string, source: ByteSou
     await fs.getattr(current.ino, undefined, { signal, expected: existing!.revision! });
   }
   const backup = current ? await prepareCopyBackup(context, path, current, options.backup!,
-    (ctx, directory) => readDirectory(ctx.fs, directory, { signal, ...(Number.isFinite(budget.limits.maxMembers) ? { maxEntries: budget.limits.maxMembers } : {}) }), protectedEntries) : undefined;
+    (ctx, directory) => readDirectory(ctx.fs, directory, { signal, ...(ctx.memoryBudget ? { memoryBudget: ctx.memoryBudget } : {}), ...(Number.isFinite(budget.limits.maxMembers) ? { maxEntries: budget.limits.maxMembers } : {}) }), protectedEntries) : undefined;
   const settings = { ...(backup?.options ?? {}), signal, expected: existing?.revision ?? null, ancestors, ...attributes(entry, options, parentStat.permissions), maxBytes: budget.limits.maxEntryBytes };
   if (entry.type === "2") {
     if (!fs.publishSymlink) fail("filesystem does not support atomic symlink publication");
@@ -272,7 +272,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       const name = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
       const current = options.backup && existing ? await resolveFusePath(context.fs, path, { signal: context.signal, followFinal: false }) : undefined;
       const backup = current ? await prepareCopyBackup(context, path, current, options.backup!,
-        (ctx, directory) => readDirectory(ctx.fs, directory, { signal: context.signal, ...(Number.isFinite(budget.limits.maxMembers) ? { maxEntries: budget.limits.maxMembers } : {}) }), [source, ...archiveInputs.values()]) : undefined;
+        (ctx, directory) => readDirectory(ctx.fs, directory, { signal: context.signal, ...(ctx.memoryBudget ? { memoryBudget: ctx.memoryBudget } : {}), ...(Number.isFinite(budget.limits.maxMembers) ? { maxEntries: budget.limits.maxMembers } : {}) }), [source, ...archiveInputs.values()]) : undefined;
       published.set(path, await context.fs.link!(source.ino, parent, name, {
         ...(backup?.options ?? {}), signal: context.signal, expected: existing?.type === "file" ? existing.revision! : null, ancestors: bindings,
         entries: [{ parent: sourceAncestors.at(-1)?.ino ?? context.fs.root, name: new TextEncoder().encode(target.slice(target.lastIndexOf("/") + 1)), expected: source.attr.revision }],

@@ -298,7 +298,8 @@ async function copy(
       // Unknown identity must not turn into an asserted filesystem boundary.
       const crossDevice = flags.has("x") && !top
         && rootStat.dev !== undefined && sourceStat.dev !== undefined && rootStat.dev !== sourceStat.dev;
-      for (const entry of crossDevice ? [] : await readDirectory(context, source, true)) {
+      using entries = crossDevice ? undefined : await readDirectory(context, source, true);
+      for (const entry of entries ?? []) {
         try {
           const childExitCode = await copy(context, joinPath(source, entry.name), joinPath(target, entry.name), settings, readDirectory, false, ancestors, preflight,
             childOperand(displaySource, entry.name), childOperand(displayTarget, entry.name), rootStat);

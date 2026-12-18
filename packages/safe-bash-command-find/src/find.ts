@@ -120,9 +120,10 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
             if (ancestors.has(physical)) throw new FsError("ELOOP");
             let next: Set<string> | undefined;
             const scanned = tree ?? (canScan && retained ? await readFuseTree(context.fs, retained.ino, path, maxDepth - depth, { signal: context.signal, stat: needsStat, ...(maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries }) }) : undefined);
+            using listing = scanned || retained && parent ? undefined : await readDirectory(context, path, true);
             const children = scanned?.children ?? (retained && parent
               ? await readFuseDirectory(context.fs, childPath!, { root: parent.ino, signal: context.signal, ...(maxDirectoryEntries === undefined ? {} : { maxEntries: maxDirectoryEntries }) })
-              : await readDirectory(context, path, true));
+              : listing!);
             if (!scanned && retained && parent) {
               await yieldTurn(context.signal);
               children.sort((left, right) => {

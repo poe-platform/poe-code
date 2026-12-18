@@ -219,7 +219,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
         }
       };
       const backup = options.backup && archive ? await prepareCopyBackup(context, path, archive, options.backup,
-        (ctx, directory) => readDirectory(ctx.fs, directory, { signal, ...(Number.isFinite(budget.limits.maxMembers) ? { maxEntries: budget.limits.maxMembers } : {}) }), backupSources) : undefined;
+        (ctx, directory) => readDirectory(ctx.fs, directory, { signal, ...(ctx.memoryBudget ? { memoryBudget: ctx.memoryBudget } : {}), ...(Number.isFinite(budget.limits.maxMembers) ? { maxEntries: budget.limits.maxMembers } : {}) }), backupSources) : undefined;
       const published = await fs.publish(parent.ino, parent.name, source(), { ...(backup?.options ?? {}), signal, expected: stat?.revision ?? null, maxBytes: budget.limits.maxArchiveBytes, ...(stat?.mode === undefined ? {} : { mode: stat.mode & 0o7777 }) });
       await fs.forget(published.ino, 1);
       if (options.totals) await budget.output(`Total bytes written: ${bytes}\n`, true);

@@ -91,7 +91,7 @@ export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandD
             };
             const current = parsed.backup && prepared.outputStat ? await resolveFusePath(fs, prepared.output, { signal, followFinal: false }) : undefined;
             const backup = current ? await prepareCopyBackup(context, prepared.output, current, parsed.backup!,
-              (ctx, directory) => readDirectory(ctx.fs, directory, { signal, ...(Number.isFinite(limits.maxMembers) ? { maxEntries: limits.maxMembers } : {}) }), prepared.entries.map(source => ({ ino: source.ino, attr: source.stat }))) : undefined;
+              (ctx, directory) => readDirectory(ctx.fs, directory, { signal, ...(ctx.memoryBudget ? { memoryBudget: ctx.memoryBudget } : {}), ...(Number.isFinite(limits.maxMembers) ? { maxEntries: limits.maxMembers } : {}) }), prepared.entries.map(source => ({ ino: source.ino, attr: source.stat }))) : undefined;
             const published = await fs.publish(parent.ino, parent.name, counted(), { ...(backup?.options ?? {}), signal, expected: prepared.outputStat?.attr.revision ?? null, maxBytes: limits.maxArchiveBytes, ...(prepared.outputStat?.attr.mode === undefined ? {} : { mode: prepared.outputStat.attr.mode & 0o7777 }) });
             await fs.forget(published.ino, 1);
           } finally { await parent.forget(); }

@@ -2615,7 +2615,7 @@ export class Runtime {
   declare readonly outcomeFrame: RuntimeOutcomeFrame | undefined;
   declare readonly sourceFs: FuseFileSystem;
   declare private readonly _rawFs: FuseFileSystem;
-  private directoryReferences = new WeakMap<State, { path: string; entry: ResolvedFusePath; borrowed?: boolean }>();
+  private directoryReferences = new WeakMap<State, { path: string; entry: ResolvedFusePath; fs: ReturnType<typeof scopeFuseFileSystem>; lifetime: DescriptorLifetime; release(): Promise<void> }>();
   private directoryFileSystem: ReturnType<typeof scopeFuseFileSystem> | undefined;
   declare private _fs: FuseFileSystem | undefined;
   declare private _contextFsMask: number;
@@ -4945,6 +4945,8 @@ export class Runtime {
     } else {
       const pipefail = state.pipefail;
       const lastpipe = !!state.lastpipe && !state.monitor;
+      const serialPreparation = hasActiveExtensions(state);
+      if (!serialPreparation && this.directoryReferences.get(raw)?.path !== state.cwd) await this.refreshCwd(state);
       const release = this.budget.reservePipelineStages(pipeline.commands.length);
       const retained = new Set<Promise<unknown>>();
       let setupClosed = false;
@@ -4995,7 +4997,6 @@ export class Runtime {
           retain(installation);
           void installation.catch(() => undefined);
         }
-        const serialPreparation = hasActiveExtensions(state);
         let preparation: Promise<void> | undefined;
         const tasks = pipeline.commands.map(async (command, index) => {
           const previousPreparation = preparation;
@@ -5102,6 +5103,10 @@ export class Runtime {
                   await installation;
                   signal.throwIfAborted();
                 }
+                // Share the lookup's owning scope and lifetime, but keep each
+                // stage's pathname independent for cd and rename tracking.
+                const directory = !serialPreparation ? this.directoryReferences.get(raw) : undefined;
+                if (directory?.path === child.cwd) runtime.directoryReferences.set(stateMonitor(child)?.raw ?? child, { ...directory, release: directory.lifetime.acquire() });
                 const work = inCurrentShell
                   ? runtime.command(command, child, { ...childIO, terminal: undefined })
                     .finally(() => io[invocationScope].cleanup(() => runtime.releaseCwd(child)))
@@ -5378,12 +5383,7 @@ export class Runtime {
     const raw = stateMonitor(state)?.raw ?? state;
     const held = this.directoryReferences.get(raw);
     this.directoryReferences.delete(raw);
-    // Subshells can borrow a live parent's reference without owning it.
-    if (held && !held.borrowed) {
-      // Cancellation can retire the directory scope before this frame unwinds.
-      if (this.signal.aborted) await this.directoryFileSystem?.destroy();
-      else await held.entry.forget();
-    }
+    await held?.release();
   }
   private async refreshCwd(state: State): Promise<void> {
     if (this.sourceFs.getpath) {
@@ -5391,7 +5391,7 @@ export class Runtime {
       // the synchronous runtime. Retain that accounting while owning native
       // lookup lifetimes through the execution cleanup barrier.
       if (!this.directoryFileSystem) {
-        const fs = scopeFuseFileSystem(this.sourceFs, () => {}, this.signal,
+        const fs = scopeFuseFileSystem(this.sourceFs, () => {}, this.commandSignal,
           { maxPathComponents: this.budget.limits.maxPathnameComponents });
         this.directoryFileSystem = fs;
         this.budget.executionCleanup.register(() => fs.destroy(), true);
@@ -5407,12 +5407,14 @@ export class Runtime {
         if (!held) {
           const entry = await resolveFusePath(directoryFs, state.cwd, { signal: this.signal });
           if (entry.attr.type === "directory") {
-            held = { path: state.cwd, entry };
+            // A streamed substitution can outlive the frame that resolved cwd.
+            const lifetime = new DescriptorLifetime(() => this.commandSignal.aborted ? directoryFs.destroy() : entry.forget());
+            held = { path: state.cwd, entry, fs: directoryFs, lifetime, release: lifetime.release.bind(lifetime) };
             this.directoryReferences.set(raw, held);
           } else await entry.forget();
         }
         if (held) {
-          const path = await directoryFs.getpath!(held.entry.ino, { signal: this.signal });
+          const path = await held.fs.getpath!(held.entry.ino, { signal: this.signal });
           let decoded: string;
           try { decoded = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(path.bytes()); }
           catch (cause) { throw new FsError("ENOTSUP", { syscall: "getcwd", cause, message: "directory path cannot be represented as UTF-8" }); }
@@ -5600,9 +5602,8 @@ export class Runtime {
     if (command.kind === "subshell") {
       const child = tryCloneStateSync(state) ?? await cloneState(state, this.signal);
       const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
-      // The parent keeps the lookup alive while this child runs. Its pathname
-      // must remain separate so child cd/rename handling cannot mutate it.
-      if (directory) this.directoryReferences.set(stateMonitor(child)?.raw ?? child, { ...directory, borrowed: true });
+      // Share the lookup lifetime, but keep child cd/rename path state separate.
+      if (directory) this.directoryReferences.set(stateMonitor(child)?.raw ?? child, { ...directory, release: directory.lifetime.acquire() });
       child.extensions = undefined;
       let started = false;
       try {

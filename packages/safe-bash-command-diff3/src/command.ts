@@ -130,7 +130,9 @@ async function executeDiff3(context: CommandContext, configuration: Diff3Command
         try {
           inputs.push(await stored.load({ async *[Symbol.asyncIterator]() {
             for (;;) {
-              charge(1); const next = await reader.next(); signal.throwIfAborted();
+              stored!.step();
+              const checkpoint = stored!.checkpoint(); if (checkpoint) await checkpoint;
+              const next = await reader.next(); signal.throwIfAborted();
               if (next.done) { complete = true; break; }
               const bytes = next.value;
               if (bytes.length === 0) continue;

@@ -234,12 +234,34 @@ test('cleanup registration can close admission synchronously before the task beg
   await assert.rejects(pending, (error: unknown) => error instanceof Error && error.message === 'Diff3 invocation closed');
   await closed; assert.equal(f.reads(), 0);
 });
+test('empty input chunks yield to queued cancellation before draining stdin', async () => {
+  const f = await fixture(['-', 'base', 'theirs']);
+  const empty = new Uint8Array(), reason = new Error('cancel empty input');
+  await writeFuseFile(f.memory, '/vfs/base', empty);
+  await writeFuseFile(f.memory, '/vfs/theirs', empty);
+  let pulls = 0, closed = 0;
+  const context = { ...f.context, stdin: { [Symbol.asyncIterator]() {
+    setImmediate(() => f.controller.abort(reason));
+    return {
+      async next() { return ++pulls <= 4097 ? { done: false as const, value: empty } : { done: true as const, value: undefined }; },
+      async return() { closed++; return { done: true as const, value: undefined }; }
+    };
+  } } };
+  await assert.rejects(diff3(context, { files: ['-', 'base', 'theirs'] }), error => error === reason);
+  assert.ok(pulls > 0 && pulls < 4097, `drained ${pulls} chunks before cancellation`);
+  assert.equal(closed, 1);
+  assert.deepEqual(f.stdout, []);
+  assert.deepEqual(f.stderr, []);
+  await Promise.all(f.cleanups.map(cleanup => cleanup()));
+  assert.equal(closed, 1);
+});
 test('empty stream chunks consume work without retaining spool fragments', async () => {
   const f = await fixture(['ours', 'base', 'theirs']);
   await writeFuseFile(f.memory, '/vfs/base',new Uint8Array());await writeFuseFile(f.memory, '/vfs/theirs',new Uint8Array());
-  const context={...f.context,stdin:(async function*(){for(let i=0;i<300;i++)yield new Uint8Array();})()};
+  const empty = new Uint8Array();
+  const context={...f.context,stdin:(async function*(){for(let i=0;i<4097;i++)yield empty;})()};
   const result = await diff3(context, { files: ['-', 'base', 'theirs'], limits: { graphCells: 40, work: 10000, retainedBytes: 2000 } });
-  assert.equal(result.exitCode, 0); assert.equal(result.accounting.inputBytes, 0); assert.equal(result.accounting.retainedBytes, 0); assert.ok(result.accounting.work >= 300);
+  assert.equal(result.exitCode, 0); assert.equal(result.accounting.inputBytes, 0); assert.equal(result.accounting.retainedBytes, 0); assert.ok(result.accounting.work >= 4097);
 });
 test('external diagnostic text cannot inject terminal controls', async () => {
   const f = await fixture(), error = new Diff3Error('STATE', 'path \u001b[31m\nforged');

@@ -3385,7 +3385,7 @@ const syncExtraRuntimeMethods = {
     const pat = this.extractSimpleErePattern(pattern, state);
     if (!pat) return undefined;
     const monitor = stateMonitor(state);
-    if (!monitor || monitor.hasOverlay("BASH_REMATCH") || state.readonlyVariables?.has("BASH_REMATCH") || state.exported.has("BASH_REMATCH") || (!ignoreYield && hasYieldCheckpoint(this.signal))) {
+    if (!monitor || monitor.hasOverlay("BASH_REMATCH") || monitor.globalVariableFrame("BASH_REMATCH") || state.readonlyVariables?.has("BASH_REMATCH") || state.exported.has("BASH_REMATCH") || (!ignoreYield && hasYieldCheckpoint(this.signal))) {
       return undefined;
     }
     const existingStore = monitor.store ?? (this.budget.limits.maxExpansionBytes === Infinity && this.budget.limits.maxExpansionFields === Infinity ? requireArrays(state) : undefined);

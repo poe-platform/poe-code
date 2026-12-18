@@ -2664,7 +2664,7 @@ export class Runtime {
     const existingStore = monitor?.store;
     const existingRematch = existingStore?.get("BASH_REMATCH");
     const simplePat = state.xtrace ? undefined : this.extractSimpleErePattern(pattern);
-    if ( monitor && existingStore && existingRematch && !existingRematch.associative && existingRematch.references === 1 && !existingStore.watches.has("BASH_REMATCH") && !monitor.hasOverlay("BASH_REMATCH") && !state.readonlyVariables?.has("BASH_REMATCH") && !state.exported.has("BASH_REMATCH") && simplePat) {
+    if ( monitor && existingStore && existingRematch && !existingRematch.associative && existingRematch.references === 1 && !existingStore.watches.has("BASH_REMATCH") && !monitor.hasOverlay("BASH_REMATCH") && !monitor.globalVariableFrame("BASH_REMATCH") && !state.readonlyVariables?.has("BASH_REMATCH") && !state.exported.has("BASH_REMATCH") && simplePat) {
       const collation = state.variables.LC_ALL || state.variables.LC_COLLATE || state.variables.LANG || "C";
       const characters = state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG || "C";
       const unicode = !["C", "POSIX"].includes(characters);
@@ -2756,8 +2756,13 @@ export class Runtime {
       const status = result.matched ? 0 : 1;
       this.signal.throwIfAborted();
       scope.assertOpen();
-      if (state.readonlyVariables?.has(name)) { await this.ereDiagnostic(io, `${name}: readonly variable`); return status; }
-      if (state.exported.has(name) && store.get(name)?.associative !== false) throw new ArrayFailure("exported binding cannot be indexed");
+      const global = monitor!.globalVariableFrame(name)?.get(name);
+      const saved = global ? typedSavedVariables.get(global)! : undefined;
+      const readOnly = global ? global.readOnly : state.readonlyVariables?.has(name);
+      const exported = global ? global.exported : state.exported.has(name);
+      const binding = saved ? saved.binding : store.get(name);
+      if (readOnly) { await this.ereDiagnostic(io, `${name}: readonly variable`); return status; }
+      if (exported && binding?.associative !== false) throw new ArrayFailure("exported binding cannot be indexed");
       if (!watch.valid()) throw new ArrayFailure("stale binding");
       const supersede = await stateMonitor(state)!.prepareTypedPublication(name, operation, this.signal);
       const tickets = operation.reserve({ generation: true, version: true, epoch: true, work: 8 });
@@ -2773,11 +2778,20 @@ export class Runtime {
       }
       this.signal.throwIfAborted();
       scope.assertOpen();
-      if (state.readonlyVariables?.has(name)) { await this.ereDiagnostic(io, `${name}: readonly variable`); return status; }
-      if (state.exported.has(name) && store.get(name)?.associative !== false) throw new ArrayFailure("exported binding cannot be indexed");
+      if (!global && state.readonlyVariables?.has(name)) { await this.ereDiagnostic(io, `${name}: readonly variable`); return status; }
+      if (!global && state.exported.has(name) && store.get(name)?.associative !== false) throw new ArrayFailure("exported binding cannot be indexed");
       if (!watch.valid()) throw new ArrayFailure("stale binding");
       let released: Promise<void> | undefined;
       stateMonitor(state)!.publish(tickets, name, () => {
+        if (global && saved) {
+          // The oldest saved binding is the global; leave every visible local intact.
+          typedSavedVariables.set(global, { ...saved, binding: staged });
+          global.heldValue?.release();
+          delete global.heldValue;
+          global.value = undefined;
+          released = saved.binding?.release();
+          return;
+        }
         supersede();
         delete state.variables[name];
         released = store.publish(name, staged!, tickets, prepared);});

@@ -10994,7 +10994,7 @@ export class Runtime {
       if (selector?.kind === "members" || part.name === "@" || part.name === "*") {
         const members = selector ? await this.arrayMembers(part.name, state, io, part.keys) : this.positionalValues(state);
         // GNU Bash passes assignment flags for replacement/case operators, but not pattern removal or transforms.
-        const space = (selector?.kind === "members" ? selector.separator === "@" : part.name === "@") && (io.nameExpansionContext === "document" || this.ifs(state) === "" || !split && !part.quoted && !part.transform && !["#", "##", "%", "%%"].includes(part.operator ?? ""));
+        const space = io.nameExpansionContext === "document" || (selector?.kind === "members" ? selector.separator === "@" : part.name === "@") && (this.ifs(state) === "" || !split && !part.quoted && !part.transform && !["#", "##", "%", "%%"].includes(part.operator ?? ""));
         const separator = space ? " " : this.ifsSeparator(state, io);
         if (part.transform && scalarNamerefTransform in part) {
           // A scalar nameref joins its target before applying a value transformation.
@@ -11474,7 +11474,8 @@ export class Runtime {
       }
       const values = await this.arrayMembers(part.name, state, io, selector.kind === "keys" || part.keys === true, part.substring);
       if (io.nameExpansionContext === "document" && io.documentExpansion && part.substring && selector.separator === "@" && values.length === 1 && shellValueByteLength(values[0]!) === 0) io.documentExpansion.emptySlice = true;
-      const space = (selector.kind === "keys" || part.keys === true) ? Boolean(hereDocument || (selector.separator === "@" ? !part.quoted && !split || this.ifs(state) === "" : !part.quoted && split && this.ifs(state) === "")) : (!split && selector.separator === "@" && (io.nameExpansionContext === "document" || !part.substring || !part.quoted || this.ifs(state) === ""));
+      const space = io.nameExpansionContext === "document" && (selector.kind === "keys" || part.keys === true || !!part.substring)
+        || ((selector.kind === "keys" || part.keys === true) ? Boolean(hereDocument || (selector.separator === "@" ? !part.quoted && !split || this.ifs(state) === "" : !part.quoted && split && this.ifs(state) === "")) : (!split && selector.separator === "@" && (io.nameExpansionContext === "document" || !part.substring || !part.quoted || this.ifs(state) === "")));
       return this.arrayJoin(store.owner, values, space ? " " : this.ifsSeparator(state, io));
     }
     if (part.substring && (part.name === "@" || part.name === "*")) {

@@ -71,7 +71,7 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 const link = ['--pre-js', join(packageRoot, 'scripts/thread-bootstrap.js'), '--js-library', join(packageRoot, 'scripts/thread-cpu.js'),
   '-O2', '-pthread', '-sMODULARIZE=1', '-sEXPORT_NAME=createMedia', '-sENVIRONMENT=node', '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1',
   '-sPROXY_TO_PTHREAD=1', '-sPTHREAD_POOL_SIZE=8', '-sPTHREAD_POOL_SIZE_STRICT=2', '-sALLOW_MEMORY_GROWTH=1',
-  '-sINITIAL_MEMORY=33554432', '-sMAXIMUM_MEMORY=268435456', '-sSTACK_SIZE=2097152', '-sDEFAULT_PTHREAD_STACK_SIZE=1048576',
+  '-sINITIAL_MEMORY=33554432', '-sMAXIMUM_MEMORY=536870912', '-sSTACK_SIZE=2097152', '-sDEFAULT_PTHREAD_STACK_SIZE=1048576',
   '-sEXPORTED_RUNTIME_METHODS=SYSCALLS,HEAPU8,mmapAlloc,FS,callMain,PThread,ENV', '-sEXPORTED_FUNCTIONS=_main,_free', '-sFORCE_FILESYSTEM=1',
   '--embed-file', assets + '@/', '-L' + join(prefix, 'lib')];
 console.log('Building FFmpeg 8.0.1');

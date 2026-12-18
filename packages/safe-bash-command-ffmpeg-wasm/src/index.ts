@@ -16,12 +16,13 @@ export function preloadFfmpegWasm(directory = new URL('./runtime/', import.meta.
       readFile(new URL(`${name}.cjs`, directory), 'utf8'),
       readFile(new URL(`${name}.wasm`, directory)),
     ]);
-    return { source, module: await WebAssembly.compile(bytes), threaded: true };
+    let compiled: Promise<WebAssembly.Module> | undefined;
+    return { source, get module() { return compiled ??= WebAssembly.compile(bytes); }, threaded: true };
   })) as Promise<[MediaWasmRuntime, MediaWasmRuntime]>;
 }
 
 export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): CommandDefinition {
-  const limits = mediaWasmLimits(options.limits);
+  const limits = mediaWasmLimits({ memoryBytes: 512 * 1024 * 1024, ...options.limits });
   return { name: 'ffmpeg', runtimeIdentity: commandRuntimeIdentity, description: 'Process media with upstream FFmpeg WebAssembly',
     async execute(context) {
       context.signal.throwIfAborted();

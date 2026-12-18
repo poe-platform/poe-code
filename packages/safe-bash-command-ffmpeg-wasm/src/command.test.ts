@@ -59,7 +59,7 @@ test('H.264 and MP3 outputs decode and probe through virtual files', async () =>
     signal: AbortSignal.timeout(10000) };
   try {
     for (const [source, codec, filename, expected] of [
-      ['testsrc2=size=32x24:rate=5:duration=0.2', 'libx264', '/video.mp4', 'h264'],
+      ['testsrc=size=1280x720:rate=25:duration=1', 'libx264', '/video.mp4', 'h264'],
       ['sine=frequency=440:duration=0.1', 'libmp3lame', '/audio.mp3', 'mp3'],
     ]) {
       const result = await createFfmpegCommand().execute({ ...context,

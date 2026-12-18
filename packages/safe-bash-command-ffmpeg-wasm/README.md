@@ -19,11 +19,11 @@ Network protocols and host device inputs are disabled. Lavfi sources are
 available. Text and subtitle filters include a fallback font; custom fonts can be
 read from the virtual filesystem. Native worker threads are terminated on cancellation; file, stream,
 operation, timeout, and linear-memory limits are enforced. The default Wasm
-memory ceiling is 256 MiB; host worker overhead needs additional process memory.
+memory ceiling is 512 MiB for FFmpeg and 256 MiB for FFprobe; host worker overhead needs additional process memory.
 
 For a bundled host, copy `dist/runtime/` beside the bundle and pass its directory
 URL to `preloadFfmpegWasm` before sealing host filesystem access. Assets are loaded
-once per process. This package requires Node or Bun worker threads.
+once per process; each engine compiles only on its first command. This package requires Node or Bun worker threads.
 
 The JavaScript integration is MIT licensed. The bundled FFmpeg/x264 runtime is
 GPLv2-or-later; runtime license texts are included in `dist/runtime/`.

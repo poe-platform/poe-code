@@ -554,6 +554,16 @@ export class Pattern {
       const character = offset < source.length ? String.fromCodePoint(source.codePointAt(offset)!) : undefined;
       offset += character?.length ?? 1;
       if (character === undefined) throw new ProgramError("trailing backslash in regular expression");
+      if (dialect === "jq" && character === "x") {
+        const braced = source[offset] === "{";
+        if (braced) offset++;
+        let digits = "";
+        while (digits.length < (braced ? 8 : 2) && offset < source.length && "0123456789abcdefABCDEF".includes(source[offset]!)) digits += source[offset++];
+        if (!digits || braced && source[offset++] !== "}") throw new ProgramError("invalid hexadecimal escape");
+        const codePoint = parseInt(digits, 16);
+        if (codePoint > 0x10ffff || codePoint >= 0xd800 && codePoint <= 0xdfff) throw new ProgramError("invalid hexadecimal code point");
+        return String.fromCodePoint(codePoint);
+      }
       if (dialect === "awk") {
         const octal = "01234567".includes(character);
         if (octal || character === "x") {
@@ -661,6 +671,17 @@ export class Pattern {
         const accepts = propertyEscape();
         if (accepts) return { type: "character", accepts };
         const reference = source[offset];
+        if (dialect === "jq" && reference === "k") {
+          const delimiter = source[offset + 1];
+          if (delimiter !== "<" && delimiter !== "'") throw new ProgramError("invalid named backreference");
+          const end = source.indexOf(delimiter === "<" ? ">" : "'", offset + 2);
+          if (end < 0) throw new ProgramError("unterminated named backreference");
+          const name = source.slice(offset + 2, end);
+          const index = this.groupNames.get(name);
+          if (index === undefined || !closedGroups.has(index)) throw new ProgramError("pattern references an undefined or open capture group");
+          offset = end + 1;
+          return { type: "backreference", index, ignoreCase: insensitive, fold: foldJq };
+        }
         if (dialect === "sed" && (reference === "`" || reference === "'")) {
           offset++;
           return reference === "`" ? { type: "begin" } : { type: "end", strict: true };

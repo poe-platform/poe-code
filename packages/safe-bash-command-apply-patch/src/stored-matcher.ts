@@ -279,7 +279,6 @@ export async function storedContents(file: PatchFile<PatchText>, original: Index
   if (file.kind === "update" && !file.hunks.length) return original;
   if (file.kind === "update") {
     if (!original!.validUtf8) throw new PatchError("invalid UTF-8");
-    work.count("maxLines", original!.length);
   }
   let ending = "\n";
   if (original) for (let index = 0; index < original.length; index++) {

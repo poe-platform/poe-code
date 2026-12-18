@@ -4,6 +4,7 @@ import {
   basename, createOutputOperation, dirname, FsError, readBytes, writeBytes,
   type ByteSource, type CommandContext,
 } from "safe-bash-contracts";
+import { admitLines } from "./line-admission.js";
 import { settings, type ApplyPatchLimits } from "./options.js";
 import type { ParsedFile } from "./parser.js";
 import { PatchMetadata } from "./metadata.js";
@@ -15,7 +16,7 @@ import { diagnostic, FileFailure, PatchError, Work } from "./shared.js";
 
 type PatchFile = ParsedFile<StoredText>;
 
-interface Snapshot { readonly path: string; readonly stat: FuseStat; readonly entry: FuseEntry; readonly needsLines: boolean; document?: IndexedDocument; }
+interface Snapshot { readonly path: string; readonly stat: FuseStat; readonly entry: FuseEntry; readonly file: PatchFile; document?: IndexedDocument; }
 interface Plan { readonly file: PatchFile; readonly original?: Snapshot; readonly destination?: Snapshot; readonly output?: IndexedDocument; }
 
 class Invocation {
@@ -74,7 +75,7 @@ class Invocation {
         }
       }
     }
-    await document.load(source.call(this));
+    await document.load(admitLines(source.call(this), work, true));
     if (!context.args.length && !document.size) throw new PatchError("expected stdin or one literal patch argument", 2);
     return document;
   }
@@ -186,8 +187,7 @@ class Invocation {
         if (stat) {
           if (stat.size < 0n || this.work.limits.maxFileBytes !== Infinity && stat.size > BigInt(this.work.limits.maxFileBytes)) throw new PatchError("target size limit exceeded or invalid size");
           if (stat.revision === undefined) throw new PatchError("target requires conditional mutation revisions");
-          const needsLines = path === file.path && (file.kind === "add" || file.kind === "update" && file.hunks.length > 0);
-          const snapshot = { path, stat, entry: this.entries.get(path)!, needsLines };
+          const snapshot = { path, stat, entry: this.entries.get(path)!, file };
           snapshots.push(snapshot);
           byPath.set(path, snapshot);
         }
@@ -219,7 +219,13 @@ class Invocation {
       const document = new IndexedDocument(this.work);
       this.documents.add(document);
       await this.work.fs(snapshot.path, async () => {
-        if (snapshot.needsLines) return document.load(this.source(snapshot), "universal");
+        const file = snapshot.file;
+        if (snapshot.path === file.path && (file.kind === "add" || file.kind === "update" && file.hunks.length > 0)) {
+          const source = this.source(snapshot);
+          await document.load(file.kind === "update" ? admitLines(source, this.work, false) : source, "universal");
+          if (file.kind === "update") this.work.count("maxLines", document.length);
+          return;
+        }
         // Deletes, pure moves and overwritten destinations need only the original bytes.
         for await (const bytes of this.source(snapshot)) {
           await document.data.append(bytes);
@@ -305,7 +311,7 @@ class Invocation {
         const parent = await this.parents(file.destination);
         const entry = await this.write(file.destination, output!, parent, destination?.stat);
         if (file.destination === file.path) {
-          await this.remove({ path: file.path, stat: entry.attr, entry, needsLines: false });
+          await this.remove({ path: file.path, stat: entry.attr, entry, file });
         } else {
           await this.unchanged(original!);
           await this.remove(original!);

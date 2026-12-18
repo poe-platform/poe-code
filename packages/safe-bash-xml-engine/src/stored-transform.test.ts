@@ -25,6 +25,9 @@ test("CDATA coalescing stores one logical text node without joining its token bo
     return node;
   };
   try {
+    const logical = new StoredXPath(document, budget);
+    assert.equal(await logical.scalar(await parseQuery("count(/r/text())", budget)), "1");
+    assert.equal(await logical.scalar(await parseQuery(`string-length(/r/text()) = ${80 * payload.length}`, budget)), "true");
     await document.transform({ nocdata: true });
     await document.transform({ nocdata: true });
     const evaluator = new StoredXPath(document, budget);
@@ -96,18 +99,18 @@ for (const recovery of [false, true]) test(`a large CDATA section stays one page
   };
   try {
     const xpath = new StoredXPath(document, budget);
-    assert.equal(await xpath.scalar(await parseQuery("count(/r/text())", budget)), "2");
+    assert.equal(await xpath.scalar(await parseQuery("count(/r/text())", budget)), "1");
     const selected = await xpath.select(await parseQuery("/r/text()", budget));
     let serialized = "", text = "";
     for await (const node of selected.nodes()) {
       for await (const part of serialize(node, budget)) { serialized += part; await Promise.resolve(); }
       for await (const part of stringValue(node, budget)) text += part;
     }
-    assert.equal(serialized, `<![CDATA[${chunk.repeat(repetitions)}]]><![CDATA[]]>`);
+    assert.equal(serialized, chunk.repeat(repetitions));
     assert.equal(text, chunk.repeat(repetitions));
     let formatted = "";
     for await (const part of serializeDocument(document, "format", budget, false)) formatted += part;
-    assert.equal(formatted, `<?xml version="1.0"?>\n<r>${serialized}</r>\n`);
+    assert.equal(formatted, `<?xml version="1.0"?>\n<r><![CDATA[${chunk.repeat(repetitions)}]]><![CDATA[]]></r>\n`);
   } finally { await document.close(); }
   assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

@@ -339,6 +339,16 @@ export class StoredXmlDocument {
     }
   }
 
+  /** XPath text spans adjacent text and CDATA tokens without changing the XML tree. */
+  async *textRun(reference: number): AsyncGenerator<string> {
+    while (reference) {
+      const node = await this.metadata(reference);
+      if (node.kind !== "text" && node.kind !== "cdata") return;
+      yield* this.text(reference);
+      reference = await this.field(reference, nextField);
+    }
+  }
+
   /** Apply tree transformations by changing stored links. Whitespace inheritance
    * lives on each parent record; merged text remains a chain of token bodies. */
   async transform(options: { noblanks?: boolean; nocdata?: boolean; nsclean?: boolean }): Promise<void> {

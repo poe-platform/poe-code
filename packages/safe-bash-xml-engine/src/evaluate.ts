@@ -79,7 +79,17 @@ async function indexTree(
         pending.push({ parent: node, content: content.content[index]! });
       }
     } else {
-      const node: Node & ContentNode = { kind: content.kind, value: content };
+      let value = content;
+      if (content.kind === "text" || content.kind === "cdata") {
+        if (!content.text) continue;
+        const previous = parent.children.at(-1);
+        if (previous?.kind === "text" && previous.value.kind === "text") {
+          previous.value = { kind: "text", text: previous.value.text + content.text };
+          continue;
+        }
+        value = { kind: "text", text: content.text };
+      }
+      const node: Node & ContentNode = { kind: value.kind, value };
       parent.children.push(node);
       parentOf.set(node, parent);
       node.parent = parent;
@@ -325,6 +335,10 @@ export async function* stringValue(
   }
   if (node.stored) {
     const { document, reference } = node.stored;
+    if (node.kind === "text" || node.kind === "cdata") {
+      yield* document.textRun(reference);
+      return;
+    }
     for await (const event of document.walk(node.kind === "document" ? document.root : reference)) {
       if (event.closing) continue;
       const value = await document.metadata(event.reference);
@@ -385,6 +399,10 @@ export async function* serialize(node: Node, budget: XmlBudget): AsyncGenerator<
   }
   if (node.stored) {
     const { document, reference } = node.stored;
+    if (node.kind === "text" || node.kind === "cdata") {
+      for await (const part of document.textRun(reference)) yield* escape(part, false, budget);
+      return;
+    }
     if (node.kind === "document") {
       yield '<?xml version="1.0" encoding="UTF-8"?>\n';
       for await (const child of document.children(reference)) {

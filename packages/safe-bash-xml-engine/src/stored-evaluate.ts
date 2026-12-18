@@ -93,10 +93,30 @@ export class StoredXPath {
     const value = await this.document.metadata(reference);
     if (value.kind === "attribute") return { kind: value.namespaceNode ? "namespace" : "attribute", value: value.value, stored };
     if (value.kind === "element") return { kind: "element", value, children: [], attributes: [], stored };
+    if (value.kind === "cdata") return { kind: "text", value: { kind: "text", text: value.text }, stored };
     return { kind: value.kind, value, stored };
   }
 
   private async *candidates(reference: number, axis: Axis): AsyncGenerator<number> {
+    let textParent = 0;
+    for await (const candidate of this.axisCandidates(reference, axis)) {
+      if (candidate === this.document.document) { textParent = 0; yield candidate; continue; }
+      const node = await this.document.metadata(candidate);
+      if (node.kind === "text" || node.kind === "cdata") {
+        const parent = await this.document.parent(candidate);
+        if (parent === textParent) continue;
+        let nonempty = false;
+        for await (const part of this.document.text(candidate)) {
+          if (part.length) { nonempty = true; break; }
+        }
+        if (!nonempty) continue;
+        textParent = parent;
+      } else textParent = 0;
+      yield candidate;
+    }
+  }
+
+  private async *axisCandidates(reference: number, axis: Axis): AsyncGenerator<number> {
     const document = this.document;
     if (axis === "self") { yield reference; return; }
     if (axis === "parent") {
@@ -134,7 +154,7 @@ export class StoredXPath {
       while (current !== document.document) {
         const owner = await document.parent(current);
         let after = false;
-        for await (const sibling of document.children(owner)) {
+        for await (const sibling of this.candidates(owner, "child")) {
           if (owner === document.document && (await document.metadata(sibling)).kind === "text") continue;
           if (sibling === current) { after = true; continue; }
           if (after !== axis.startsWith("following")) continue;

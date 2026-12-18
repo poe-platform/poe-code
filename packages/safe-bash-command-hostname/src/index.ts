@@ -72,12 +72,24 @@ async function readHostnameFile(context: CommandContext, filePath: string, maxBy
   const resolved = filePath.startsWith("/") ? filePath : (context.cwd.endsWith("/") ? context.cwd + filePath : context.cwd + "/" + filePath);
   const bytes = await readFuseFile(context.fs, resolved, { signal: context.signal, maxBytes });
   context.signal.throwIfAborted();
-  const text = new TextDecoder().decode(bytes);
-  for (const line of text.split(/\r?\n/)) {
-    const trimmed = line.replace(/#.*$/, "").trim();
-    if (trimmed) return trimmed;
+  let start = -1;
+  let comment = false;
+  for (let i = 0; i < bytes.length; i++) {
+    context.signal.throwIfAborted();
+    const byte = bytes[i]!;
+    if (comment) {
+      if (byte === 10) comment = false;
+      continue;
+    }
+    // sscanf("%s") whitespace, plus the existing inline-comment delimiter.
+    if (byte === 32 || (byte >= 9 && byte <= 13) || byte === 35) {
+      if (start >= 0) return new TextDecoder().decode(bytes.subarray(start, i));
+      if (byte === 35) comment = true;
+    } else if (start < 0) {
+      start = i;
+    }
   }
-  return "";
+  return start < 0 ? "" : new TextDecoder().decode(bytes.subarray(start));
 }
 
 function fileErrorReason(error: unknown): string {

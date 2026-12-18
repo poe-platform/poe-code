@@ -173,6 +173,9 @@ export class Budget {
       const parts = key.split("/").filter(Boolean);
       let current = "";
       for (let index = -1; index < parts.length - 1; index++) {
+        // Each prefix resolution walks from the root through all its components.
+        this.step(index + 2);
+        { const c = this.checkpoint(); if (c) await c; }
         if (index >= 0) current += `/${parts[index]!}`;
         const ancestor = current || "/";
         const wanted = this.inspected.get(ancestor);

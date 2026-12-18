@@ -286,7 +286,11 @@ export async function eachOperand(
   for (const operand of operands) {
     context.signal.throwIfAborted();
     try { await operation(operand); }
-    catch (error) { await diagnostic(context, error); exitCode = 1; }
+    catch (error) {
+      if (error instanceof FsError && error.code === "EPIPE") throw error;
+      await diagnostic(context, error);
+      exitCode = 1;
+    }
   }
   return { exitCode };
 }

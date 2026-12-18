@@ -1533,7 +1533,8 @@ export class ShellInput implements ByteSource, CommandInput {
         };
         while (!terminated) {
           if (consumed - checkpoint >= 1024) { checkpoint = consumed; await yieldTurn(this.signal); }
-          const first = offset < chunk.length && !deadline
+          if (deadline?.expired()) { outcome.reason = "timeout"; break; }
+          const first = offset < chunk.length
             ? (this.signal.throwIfAborted(), this._cursor.position++, chunk[offset++]!)
             : await nextByte();
           if (first === undefined) break;
@@ -1552,7 +1553,8 @@ export class ShellInput implements ByteSource, CommandInput {
           const width = byteCount ? 1 : utf8Length(first);
           const committedLength = buffer.length;
           for (let position = 1; position < width; position++) {
-            const next = offset < chunk.length && !deadline
+            if (deadline?.expired()) { outcome.reason = "timeout"; break; }
+            const next = offset < chunk.length
               ? (this.signal.throwIfAborted(), this._cursor.position++, chunk[offset++]!)
               : await nextByte();
             if (next === undefined) break;

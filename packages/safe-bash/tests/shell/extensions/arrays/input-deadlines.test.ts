@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHook } from "node:async_hooks";
 import type { ByteSource } from "../../../../src/contracts/index.js";
+import { registerYieldCheckpoint } from "../../../../src/contracts/yield.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
 import { ShellInput } from "../../../../src/shell/input.js";
 import type { InputClock, ShellInputOptions } from "../../../../src/shell/input.js";
@@ -473,4 +475,83 @@ for (const [name, input, expected, raw] of [
     assert.equal(Buffer.concat([Buffer.from("142\0"), shellValueBytes(result.shellValue), Buffer.from([0])]).toString("hex"), expected);
     await result.release();
   } finally { await subject.close(); }
+});
+
+for (const character of ["a", "😀"]) test(`timed buffered reads batch promises for ${character}`, async context => {
+  const counts: number[] = [];
+  for (const length of [1024, 8192]) {
+    const clock = new Clock();
+    const subject = fixture({ provenance: "stream", clock });
+    const value = character.repeat(length);
+    let promises = 0;
+    const hook = createHook({ init(_id, type) { if (type === "PROMISE") promises++; } });
+    try {
+      const pending = subject.input.line(true, { timeoutMs: 30_000 });
+      await turn();
+      hook.enable();
+      subject.producer.send(Buffer.from(`${value}\ntail\n`));
+      const result = await pending;
+      hook.disable();
+      counts.push(promises);
+      assert.equal(result.reason, "delimiter");
+      assert.equal(result.value, value);
+      await result.release();
+      const tail = await subject.input.line(true, { timeoutMs: 30_000 });
+      assert.equal(tail.value, "tail");
+      assert.equal(subject.producer.pulls, 1);
+      await tail.release();
+      assert.equal(clock.timers.size, 0);
+      assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
+    } finally { hook.disable(); await subject.close(); }
+  }
+  context.diagnostic(`promise counts for 1024 and 8192 characters: ${counts.join(", ")}`);
+  assert.ok(counts[1]! - counts[0]! < 512, `per-byte promises: ${counts.join(", ")}`);
+});
+
+test("buffered multibyte timeout keeps the committed prefix and unread remainder before timer dispatch", async () => {
+  const clock = new Clock();
+  let reading = false;
+  let checks = 0;
+  clock.now = () => {
+    if (reading && ++checks === 4) clock.time = 1;
+    return clock.time;
+  };
+  const subject = fixture({ provenance: "stream", clock });
+  try {
+    const pending = subject.input.line(true, { timeoutMs: 1 });
+    await turn();
+    reading = true;
+    subject.producer.send(Uint8Array.of(65, 240, 159, 152, 128, 10, 84, 10));
+    const result = await pending;
+    assert.equal(result.reason, "timeout");
+    assert.equal(result.terminated, false);
+    assert.deepEqual(shellValueBytes(result.shellValue), Uint8Array.of(65, 240));
+    assert.deepEqual((await subject.input.next()).value, Uint8Array.of(152, 128, 10, 84, 10));
+    assert.equal(subject.producer.pulls, 1);
+    await result.release();
+    assert.equal(clock.timers.size, 0);
+    assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
+  } finally { await subject.close(); }
+});
+
+test("timed buffered reads yield and preserve cancellation over an expired deadline", async () => {
+  const root = new AbortController();
+  const clock = new Clock();
+  const subject = fixture({ provenance: "stream", clock }, root);
+  let checkpoints = 0;
+  registerYieldCheckpoint(subject.input.signal, () => {
+    checkpoints++;
+    clock.advance(1);
+    root.abort(false);
+  });
+  try {
+    const pending = subject.input.line(true, { timeoutMs: 1 });
+    const rejected = assert.rejects(pending, error => error === false);
+    await turn();
+    subject.producer.send(Buffer.from(`${"a".repeat(4096)}\n`));
+    await rejected;
+    assert.equal(checkpoints, 1);
+    assert.equal(clock.timers.size, 0);
+    assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
+  } finally { await subject.close().catch(() => {}); }
 });

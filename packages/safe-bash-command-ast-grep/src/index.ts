@@ -105,7 +105,7 @@ function record(match: Match, file: string, lines: readonly string[], rule: Sear
     language: node.language,
     metaVariables: { single, multi, transformed },
     ...(rule.id !== undefined
-      ? { ruleId: rule.id, message: replacement(rule.message ?? "", match, transformed, false), severity: rule.severity ?? "hint", note: rule.note ?? null }
+      ? { ruleId: rule.id, message: replacement(rule.message ?? "", match, transformed, false, maxBytes), severity: rule.severity ?? "hint", note: rule.note ?? null }
       : {}),
     ...(rule.note !== undefined ? {note: rule.note} : {}),
     ...(edit ? { replacement: edit.replacement, replacementOffsets: {start: edit.range[0], end: edit.range[1]} } : {})
@@ -164,10 +164,9 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
           count = 0,
           errors = 0;
         const output = async (text: string) => {
-          const bytes = encoder.encode(text);
-          outputBytes += bytes.length;
+          outputBytes += shellValueByteLength(text);
           if (outputBytes > limits.maxOutputBytes) throw new Error("output byte limit exceeded");
-          await writeBytes(context.stdout, bytes, context.signal);
+          await writeBytes(context.stdout, encoder.encode(text), context.signal);
         };
         if (opts.help) {
           await output(help);
@@ -241,6 +240,9 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
             }
           }
         }
+        const jsonEnd = !opts.json || opts.json === "stream" ? "" : opts.json === "pretty" ? "\n]\n" : "]\n";
+        // Reserve the closing delimiter before any file can be updated.
+        outputBytes += jsonEnd.length;
         if (opts.json && opts.json !== "stream") await output(opts.json === "pretty" ? "[\n" : "[");
         for await (const path of paths()) {
           let language: Language | undefined = opts.language;
@@ -266,6 +268,7 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
             file = path ? relativePath(context.cwd, path) : "STDIN";
           const lines = source.split("\n");
           const edits: Edit[] = [];
+          let editBytes = 0;
           const allMatches: Match[] = [];
           let tree: ReturnType<typeof parseCode> | undefined;
           let treeLanguage: Language | undefined;
@@ -282,7 +285,7 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
               if (!satisfiesConstraints(match, rule)) continue;
               if (++count > limits.maxMatches) throw new Error("match limit exceeded");
               const transformed = transformations(match, rule, limits.maxOutputBytes - outputBytes);
-              const edit = fixEdit(match, rule, transformed, limits.maxOutputBytes - outputBytes);
+              const edit = fixEdit(match, rule, transformed, limits.maxOutputBytes - outputBytes - editBytes);
               const row = record(match, file, lines, rule, transformed, opts, limits.maxOutputBytes - outputBytes, edit);
               if (rule.severity === "error" && !(opts.update && path && edit)) errors++;
               if (opts.json)
@@ -302,29 +305,39 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
                 await output(textOutput(lines, file, [match], opts));
                 if (row.note) await output(`Note:\n${row.note}\n`);
               }
-              if (edit && edit.range[0] >= end) {
+              if (edit && edit.range[0] >= end && (!opts.json || (opts.update && path))) {
+                editBytes += shellValueByteLength(edit.replacement);
                 edits.push(edit);
                 end = edit.range[1];
               }
               allMatches.push(match);
             }
           }
-          if (!opts.json && allMatches.length) {
-            if (!opts.scan) await output(textOutput(lines, file, allMatches, opts));
-            if (edits.length)
-              await output(applyEdits(source, edits) + (source.endsWith("\n") ? "" : "\n"));
-          }
-          if (opts.update && path && edits.length) {
-            const bytes = encoder.encode(applyEdits(source, edits));
-            outputBytes += bytes.length;
-            if (outputBytes > limits.maxOutputBytes) throw new Error("output byte limit exceeded");
-            await writeFileOutput(context, bytes, (data) =>
-              writeFuseFile(context.fs, path, data, { signal: context.signal })
-            );
+          if (!opts.json && allMatches.length && !opts.scan)
+            await output(textOutput(lines, file, allMatches, opts));
+          if (edits.length && (!opts.json || (opts.update && path))) {
+            let rewrittenBytes = shellValueByteLength(source);
+            for (const edit of edits)
+              rewrittenBytes += shellValueByteLength(edit.replacement) - (edit.range[1] - edit.range[0]);
+            const newline = source.endsWith("\n") ? "" : "\n";
+            const required = (!opts.json ? rewrittenBytes + newline.length : 0) +
+              (opts.update && path ? rewrittenBytes : 0);
+            if (required > limits.maxOutputBytes - outputBytes)
+              throw new Error("output byte limit exceeded");
+            const rewritten = applyEdits(source, edits);
+            if (!opts.json) await output(rewritten + newline);
+            if (opts.update && path) {
+              outputBytes += rewrittenBytes;
+              await writeFileOutput(context, encoder.encode(rewritten), (data) =>
+                writeFuseFile(context.fs, path, data, { signal: context.signal })
+              );
+            }
           }
         }
-        if (opts.json && opts.json !== "stream")
-          await output(opts.json === "pretty" ? "\n]\n" : "]\n");
+        if (jsonEnd) {
+          outputBytes -= jsonEnd.length;
+          await output(jsonEnd);
+        }
         return { exitCode: opts.scan ? (errors ? 1 : 0) : (count ? 0 : 1) };
       } catch (error) {
         context.signal.throwIfAborted();

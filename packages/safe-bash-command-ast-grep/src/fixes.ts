@@ -1,11 +1,12 @@
 import { applyEdits, matchPattern, walk, type Match, type Edit, type CodeNode } from '@poe-code/ts-ast';
 import type { Fix, SearchRule } from './rules.js';
+import { shellValueByteLength } from 'safe-bash-contracts/value';
 
 function replaceBounded(source: string, regex: RegExp, replace: (match: RegExpMatchArray) => string, maxBytes: number): string {
   const chunks: string[] = [];
   let cursor = 0, bytes = 0;
   const append = (value: string) => {
-    bytes += new TextEncoder().encode(value).length;
+    bytes += shellValueByteLength(value);
     if (bytes > maxBytes) throw new Error('output byte limit exceeded');
     chunks.push(value);
   };
@@ -88,7 +89,7 @@ export function transformations(match: Match, rule: SearchRule, maxBytes: number
       }
       value = t.rewrite.joinBy !== undefined ? edits.map(e => e.replacement).join(t.rewrite.joinBy) : applyEdits(source, edits);
     }
-    bytes += new TextEncoder().encode(value).length;
+    bytes += shellValueByteLength(value);
     if (bytes > maxBytes) throw new Error('output byte limit exceeded');
     result[name] = value;
     active.delete(name);

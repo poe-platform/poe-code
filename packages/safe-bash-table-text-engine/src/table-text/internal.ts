@@ -47,6 +47,7 @@ export function fail(message: string): never { throw new FsError("EINVAL", { mes
 export function command(name: string, limits: TableTextLimits, handler: (context: CommandContext, budget: Budget) => ReturnType<CommandHandler>): CommandDefinition {
   return { name, async execute(context) {
     context.signal.throwIfAborted();
+    context.checkBudget?.();
     let budget: Budget | undefined;
     try {
       budget = new Budget(context, limits);
@@ -61,6 +62,7 @@ export function command(name: string, limits: TableTextLimits, handler: (context
       return result;
     }
     catch (error) {
+      if (budget?.executionFailure) throw budget.executionFailure.reason;
       context.signal.throwIfAborted();
       if (budget?.hasPendingOutput()) await budget.flushOutput();
       await diagnostic(context, error);
@@ -88,6 +90,7 @@ export class Budget {
   private inputBytes = 0;
   private outputBytes = 0;
   steps = 0;
+  executionFailure: { readonly reason: unknown } | undefined;
   constructor(readonly context: CommandContext, readonly limits: TableTextLimits, outputChunkBytes = 16384) {
     this.outBuf = new Uint8Array(outputChunkBytes);
     this.check(getCommandArguments(context).values.reduce((size, value) => size + shellValueByteLength(value), 0), limits.maxArgumentBytes, "argument");
@@ -95,13 +98,22 @@ export class Budget {
   check(value: number | bigint, maximum: number, label: string): void {
     if (value > maximum) throw new FsError("EFBIG", { message: `table-text ${label} limit exceeded` });
   }
-  step(): void | Promise<void> {
+  private checkExecution(): void {
+    if (this.executionFailure) throw this.executionFailure.reason;
     this.context.signal.throwIfAborted();
+    try { this.context.checkBudget?.(); }
+    catch (reason) {
+      this.executionFailure = { reason };
+      throw reason;
+    }
+  }
+  step(): void | Promise<void> {
+    this.checkExecution();
     this.check(++this.steps, this.limits.maxSteps, "step");
     if (this.steps % 1024 !== 0) return;
     // A work quantum must allow host cancellation even when the clock is frozen.
     return yieldTurn(this.context.signal).then(() => {
-      this.context.signal.throwIfAborted();
+      this.checkExecution();
     });
   }
   input(size: number): void {
@@ -119,6 +131,7 @@ export class Budget {
   hasPendingOutput(): boolean { return this.outUsed > 0; }
   async flushOutput(): Promise<void> {
     if (this.outUsed === 0) return;
+    this.checkExecution();
     this.firstFlushed = true;
     const slice = this.outBuf.slice(0, this.outUsed);
     this.outUsed = 0;

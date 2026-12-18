@@ -58,6 +58,7 @@ const longOptions = [
   "--ignore-tab-expansion",
   "--report-identical-files",
   "--text",
+  "--binary",
   "--minimal",
   "--side-by-side",
   "--ed",
@@ -168,6 +169,7 @@ export function flags(args: readonly string[], allowSingleFile = false, env: Rea
     else if (arg === "--ignore-tab-expansion") result.ignoreTabs = true;
     else if (arg === "--report-identical-files") result.reportSame = true;
     else if (arg === "--text") result.text = true;
+    else if (arg === "--binary") { /* Filesystem I/O already preserves bytes. */ }
     else if (arg === "--suppress-blank-empty") result.suppressBlankEmpty = true;
     else if (arg === "--speed-large-files") { /* Keep the bounded comparison algorithm. */ }
     else if (arg === "--minimal") { /* The bounded LCS already minimizes edits. */ }

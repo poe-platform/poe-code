@@ -102,26 +102,30 @@ function parseNonNegInt(raw: string | undefined): number | undefined {
   return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-async function readAccountFiles(context: CommandContext, maxBytes: number, includeGroups: boolean) {
+class AccountFileSizeError extends RangeError {}
+
+async function readAccountFiles(context: CommandContext, maxBytes: number, includeGroups: boolean, reserve: (bytes: number) => void) {
   let passwdText = "";
   let groupText = "";
   try {
     const bytes = await readFuseFile(context.fs, "/etc/passwd", { signal: context.signal, maxBytes });
     context.signal.throwIfAborted();
+    reserve(64 + bytes.byteLength * 2);
     passwdText = new TextDecoder().decode(bytes);
   } catch (error) {
     context.signal.throwIfAborted();
-    if (isFsError(error, "EFBIG")) throw new RangeError("/etc/passwd exceeds size limit");
+    if (isFsError(error, "EFBIG")) throw new AccountFileSizeError("/etc/passwd exceeds size limit");
     if (!isFsError(error, "ENOENT")) throw error;
   }
   if (includeGroups) {
     try {
       const bytes = await readFuseFile(context.fs, "/etc/group", { signal: context.signal, maxBytes });
       context.signal.throwIfAborted();
+      reserve(64 + bytes.byteLength * 2);
       groupText = new TextDecoder().decode(bytes);
     } catch (error) {
       context.signal.throwIfAborted();
-      if (isFsError(error, "EFBIG")) throw new RangeError("/etc/group exceeds size limit");
+      if (isFsError(error, "EFBIG")) throw new AccountFileSizeError("/etc/group exceeds size limit");
       if (!isFsError(error, "ENOENT")) throw error;
     }
   }
@@ -129,7 +133,18 @@ async function readAccountFiles(context: CommandContext, maxBytes: number, inclu
   return { passwdText, groupText };
 }
 
-function parseAccounts(context: CommandContext, passwdText: string, groupText: string, includeMemberships: boolean) {
+function parseAccounts(context: CommandContext, passwdText: string, groupText: string, includeMemberships: boolean, reserve: (bytes: number) => void) {
+  // Bound split/trim strings, arrays, map entries, accounts and membership edges
+  // from the input before constructing them. Duplicate records fit this bound too.
+  let storage = 1024 + (passwdText.length + groupText.length) * 8;
+  for (const text of [passwdText, groupText]) {
+    for (let i = 0; i < text.length; i++) {
+      if (i % 4096 === 0) context.checkBudget?.();
+      const char = text.charCodeAt(i);
+      if (char === 10 || char === 58 || char === 44) storage += 128;
+    }
+  }
+  reserve(storage);
   const byName = new Map<string, IdUserAccount>();
   const byUid = new Map<number, IdUserAccount>();
   const groupNames = new Map<number, string | undefined>();
@@ -309,286 +324,327 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
       context.checkBudget?.();
-      let argBytes = 0;
+      let argumentStorage = 2048;
       for (const arg of context.args) {
         context.checkBudget?.();
-        if (limits.maxArgumentBytes !== Infinity) {
-          for (let i = 0; i < arg.length && argBytes <= limits.maxArgumentBytes; i++) {
-            if (i % 4096 === 0) context.checkBudget?.();
-            const code = arg.codePointAt(i)!;
-            argBytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
-            if (code > 0xffff) i++;
-          }
-        }
-        if (argBytes > limits.maxArgumentBytes) {
-          await writeText(context.stderr, "id: argument budget exceeded\n");
-          context.signal.throwIfAborted();
-          return { exitCode: 1 };
-        }
+        // Operand references, option parsing, UTF-8 counting and diagnostics.
+        argumentStorage += 16 + arg.length * 16;
       }
-
-      let optUser = false;
-      let optGroup = false;
-      let optGroups = false;
-      let optContext = false;
-      let optName = false;
-      let optReal = false;
-      let optZero = false;
-      const operands: string[] = [];
-      let endOfOptions = false;
-
-      for (let i = 0; i < context.args.length; i++) {
-        context.checkBudget?.();
-        const arg = context.args[i]!;
-        if (endOfOptions) {
-          operands.push(arg);
-          continue;
-        }
-        if (arg === "--") {
-          endOfOptions = true;
-          continue;
-        }
-        let flags = arg.slice(1);
-        const hint = "\nTry 'id --help' for more information.\n";
-        if (arg.startsWith("--")) {
-          const prefix = arg.split("=", 1)[0]!;
-          const matches = Object.keys(LONG_OPTIONS).filter(name => name.startsWith(prefix));
-          const option = Object.hasOwn(LONG_OPTIONS, prefix) ? prefix
-            : matches.length === 1 ? matches[0] : undefined;
-          if (option === undefined) {
-            const error = matches.length > 1
-              ? `option '${arg}' is ambiguous; possibilities: ${matches.map(name => `'${name}'`).join(" ")}`
-              : `unrecognized option '${arg}'`;
-            await writeText(context.stderr, `id: ${error}${hint}`);
-            context.signal.throwIfAborted();
-            return { exitCode: 1 };
-          }
-          if (arg !== prefix) {
-            await writeText(context.stderr, `id: option '${option}' doesn't allow an argument${hint}`);
-            context.signal.throwIfAborted();
-            return { exitCode: 1 };
-          }
-          if (option === "--help" || option === "--version") {
-            await writeText(context.stdout, option === "--help" ? HELP_TEXT : VERSION_TEXT);
-            context.signal.throwIfAborted();
-            return { exitCode: 0 };
-          }
-          flags = LONG_OPTIONS[option]!;
-        }
-        if (arg.startsWith("-") && arg.length > 1) {
-          for (const flag of flags) {
-            context.checkBudget?.();
-            switch (flag) {
-              case "a":
-                break;
-              case "u":
-                optUser = true;
-                break;
-              case "g":
-                optGroup = true;
-                break;
-              case "G":
-                optGroups = true;
-                break;
-              case "Z":
-                optContext = true;
-                break;
-              case "n":
-                optName = true;
-                break;
-              case "r":
-                optReal = true;
-                break;
-              case "z":
-                optZero = true;
-                break;
-              default:
-                await writeText(context.stderr, `id: invalid option -- '${flag}'${hint}`);
-                context.signal.throwIfAborted();
-                return { exitCode: 1 };
-            }
-          }
-          continue;
-        }
-        operands.push(arg);
-        endOfOptions = context.env.POSIXLY_CORRECT !== undefined;
-      }
-
-      const modeCount = Number(optUser) + Number(optGroup) + Number(optGroups) + Number(optContext);
-      if (modeCount > 1) {
-        await writeText(context.stderr, 'id: cannot print "only" of more than one choice\n');
+      const releases: (() => void)[] = [];
+      const reserve = (bytes: number): void => {
+        const release = context.memoryBudget?.reserve(bytes);
+        if (release) releases.push(release);
         context.signal.throwIfAborted();
-        return { exitCode: 1 };
-      }
-      if (modeCount === 0 && (optName || optReal)) {
-        await writeText(context.stderr, "id: cannot print only names or real IDs in default format\n");
-        context.signal.throwIfAborted();
-        return { exitCode: 1 };
-      }
-      if (optZero && modeCount === 0) {
-        await writeText(context.stderr, "id: option --zero not permitted in default format\n");
-        context.signal.throwIfAborted();
-        return { exitCode: 1 };
-      }
-      if (optContext && operands.length > 0) {
-        await writeText(context.stderr, "id: cannot print security context when user specified\n");
-        context.signal.throwIfAborted();
-        return { exitCode: 1 };
-      }
-
-      const { current, directory } = buildBuiltinAccounts(context, options);
-      const targets: IdUserAccount[] = [];
-      let exitCode = 0;
-      if (operands.length === 0 && (optContext || (!optName && (optUser || optGroup)))) {
-        targets.push(current);
-      } else {
-        let files: Awaited<ReturnType<typeof readAccountFiles>>;
-        context.checkBudget?.();
-        try {
-          files = await readAccountFiles(context, limits.maxPasswdBytes, optName || optGroups || modeCount === 0);
-        } catch (error) {
-          context.signal.throwIfAborted();
-          if (!(error instanceof RangeError)) throw error;
-          await writeText(context.stderr, `id: ${error.message}\n`);
-          context.signal.throwIfAborted();
-          return { exitCode: 1 };
-        }
-        context.checkBudget?.();
-        const includeMemberships = optGroups || modeCount === 0;
-        const vfs = parseAccounts(context, files.passwdText, files.groupText, includeMemberships);
-        const byName = new Map<string, IdUserAccount>();
-        const byUid = new Map<number, IdUserAccount>();
-        for (const account of directory) {
-          context.checkBudget?.();
-          if (!byName.has(account.user)) byName.set(account.user, account);
-          if (!byUid.has(account.uid)) byUid.set(account.uid, account);
-        }
-
-        if (operands.length === 0) {
-          const vfsCurrent = vfs.byUid.get(current.uid);
-          const vfsEffective = vfs.byUid.get(current.euid ?? current.uid);
-          const groupNames = vfs.groupNames;
-          const groups = new Map<number, IdGroupEntry>();
-          for (const group of current.groups ?? []) {
-            context.checkBudget?.();
-            groups.set(group.gid, group);
-          }
-          if (!options.groups && vfsCurrent) {
-            for (const group of vfs.memberships.get(vfsCurrent.user) ?? []) {
-              context.checkBudget?.();
-              if (group.gid !== vfsCurrent.gid) groups.set(group.gid, group);
-            }
-          }
-          targets.push({
-            ...current,
-            user: vfsCurrent?.user ?? current.user,
-            euser: vfsEffective?.user ?? current.euser,
-            group: groupNames.has(current.gid) ? groupNames.get(current.gid) : current.group,
-            egroup: groupNames.has(current.egid ?? current.gid) ? groupNames.get(current.egid ?? current.gid) : current.egroup,
-            groups: Array.from(groups.values(), g => {
-              context.checkBudget?.();
-              return { gid: g.gid, name: groupNames.has(g.gid) ? groupNames.get(g.gid) : g.name };
-            }),
-          });
-        } else {
-          for (const spec of operands) {
-            context.checkBudget?.();
-            const numericOnly = spec.startsWith("+");
-            const num = parseNonNegInt(numericOnly ? spec.slice(1) : spec);
-            let vfsAccount = numericOnly ? undefined : vfs.byName.get(spec);
-            let found = vfsAccount ?? (numericOnly ? undefined : byName.get(spec));
-            if (!found && num !== undefined) {
-              vfsAccount = vfs.byUid.get(num);
-              found = vfsAccount ?? byUid.get(num);
-            }
-            if (vfsAccount && includeMemberships) {
-              const groups: IdGroupEntry[] = [{ gid: vfsAccount.gid, name: vfsAccount.group }];
-              for (const group of vfs.memberships.get(vfsAccount.user) ?? []) {
-                context.checkBudget?.();
-                if (group.gid !== vfsAccount.gid) groups.push(group);
-              }
-              found = { ...vfsAccount, groups };
-            }
-            if (!found) {
-              await writeText(context.stderr, `id: '${spec}': no such user\n`);
-              context.signal.throwIfAborted();
-              exitCode = 1;
-            } else {
-              targets.push({
-                ...found,
-                euid: found.uid,
-                egid: found.gid,
-                euser: found.user,
-                egroup: found.group,
-              });
-            }
-          }
-        }
-      }
-
-      const recordTerm = optZero ? (optGroups && operands.length > 1 ? "\0\0" : "\0") : "\n";
-      const groupSep = optZero ? "\0" : " ";
-      let out = "";
-      let errors = "";
-      const groupValue = (gid: number, name: string | undefined): string => {
-        if (optName) {
-          if (name !== undefined) return name;
-          errors += `id: cannot find name for group ID ${gid}\n`;
-          exitCode = 1;
-        }
-        return String(gid);
       };
-
-      for (const account of targets) {
-        context.checkBudget?.();
-        if (optContext) {
-          if (account.context === undefined) {
-            errors += "id: can't get process context\n";
-            exitCode = 1;
-          } else {
-            out += `${account.context}${recordTerm}`;
+      try {
+        reserve(argumentStorage);
+        let argBytes = 0;
+        for (const arg of context.args) {
+          context.checkBudget?.();
+          if (limits.maxArgumentBytes !== Infinity) {
+            for (let i = 0; i < arg.length && argBytes <= limits.maxArgumentBytes; i++) {
+              if (i % 4096 === 0) context.checkBudget?.();
+              const code = arg.codePointAt(i)!;
+              argBytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+              if (code > 0xffff) i++;
+            }
           }
-        } else if (optUser) {
-          const val = optReal
-            ? (optName ? account.user : String(account.uid))
-            : (optName ? (account.euser ?? account.user) : String(account.euid ?? account.uid));
-          out += `${val}${recordTerm}`;
-        } else if (optGroup) {
-          const gid = optReal ? account.gid : (account.egid ?? account.gid);
-          const val = groupValue(gid, gid === account.gid ? account.group : account.egroup);
-          out += `${val}${recordTerm}`;
-        } else if (optGroups) {
-          const groups = new Map([[account.gid, account.group]]);
-          const egid = account.egid ?? account.gid;
-          if (egid !== account.gid) groups.set(egid, account.egroup);
-          for (const group of account.groups ?? []) {
-            context.checkBudget?.();
-            if (!groups.has(group.gid)) groups.set(group.gid, group.name);
+          if (argBytes > limits.maxArgumentBytes) {
+            await writeText(context.stderr, "id: argument budget exceeded\n");
+            context.signal.throwIfAborted();
+            return { exitCode: 1 };
           }
-          const items = Array.from(groups, ([gid, name]) => {
-            context.checkBudget?.();
-            return groupValue(gid, name);
-          });
-          out += items.join(groupSep) + recordTerm;
-        } else {
-          out += formatDefault(account, context);
-          if (operands.length === 0 && context.env.POSIXLY_CORRECT === undefined && account.context !== undefined) {
-            out += ` context=${account.context}`;
-          }
-          out += "\n";
         }
-      }
 
-      context.checkBudget?.();
-      if (errors.length > 0) {
-        await writeText(context.stderr, errors);
-        context.signal.throwIfAborted();
+        let optUser = false;
+        let optGroup = false;
+        let optGroups = false;
+        let optContext = false;
+        let optName = false;
+        let optReal = false;
+        let optZero = false;
+        const operands: string[] = [];
+        let endOfOptions = false;
+
+        for (let i = 0; i < context.args.length; i++) {
+          context.checkBudget?.();
+          const arg = context.args[i]!;
+          if (endOfOptions) {
+            operands.push(arg);
+            continue;
+          }
+          if (arg === "--") {
+            endOfOptions = true;
+            continue;
+          }
+          let flags = arg.slice(1);
+          const hint = "\nTry 'id --help' for more information.\n";
+          if (arg.startsWith("--")) {
+            const prefix = arg.split("=", 1)[0]!;
+            const matches = Object.keys(LONG_OPTIONS).filter(name => name.startsWith(prefix));
+            const option = Object.hasOwn(LONG_OPTIONS, prefix) ? prefix
+              : matches.length === 1 ? matches[0] : undefined;
+            if (option === undefined) {
+              const error = matches.length > 1
+                ? `option '${arg}' is ambiguous; possibilities: ${matches.map(name => `'${name}'`).join(" ")}`
+                : `unrecognized option '${arg}'`;
+              await writeText(context.stderr, `id: ${error}${hint}`);
+              context.signal.throwIfAborted();
+              return { exitCode: 1 };
+            }
+            if (arg !== prefix) {
+              await writeText(context.stderr, `id: option '${option}' doesn't allow an argument${hint}`);
+              context.signal.throwIfAborted();
+              return { exitCode: 1 };
+            }
+            if (option === "--help" || option === "--version") {
+              await writeText(context.stdout, option === "--help" ? HELP_TEXT : VERSION_TEXT);
+              context.signal.throwIfAborted();
+              return { exitCode: 0 };
+            }
+            flags = LONG_OPTIONS[option]!;
+          }
+          if (arg.startsWith("-") && arg.length > 1) {
+            for (const flag of flags) {
+              context.checkBudget?.();
+              switch (flag) {
+                case "a":
+                  break;
+                case "u":
+                  optUser = true;
+                  break;
+                case "g":
+                  optGroup = true;
+                  break;
+                case "G":
+                  optGroups = true;
+                  break;
+                case "Z":
+                  optContext = true;
+                  break;
+                case "n":
+                  optName = true;
+                  break;
+                case "r":
+                  optReal = true;
+                  break;
+                case "z":
+                  optZero = true;
+                  break;
+                default:
+                  await writeText(context.stderr, `id: invalid option -- '${flag}'${hint}`);
+                  context.signal.throwIfAborted();
+                  return { exitCode: 1 };
+              }
+            }
+            continue;
+          }
+          operands.push(arg);
+          endOfOptions = context.env.POSIXLY_CORRECT !== undefined;
+        }
+
+        const modeCount = Number(optUser) + Number(optGroup) + Number(optGroups) + Number(optContext);
+        if (modeCount > 1) {
+          await writeText(context.stderr, 'id: cannot print "only" of more than one choice\n');
+          context.signal.throwIfAborted();
+          return { exitCode: 1 };
+        }
+        if (modeCount === 0 && (optName || optReal)) {
+          await writeText(context.stderr, "id: cannot print only names or real IDs in default format\n");
+          context.signal.throwIfAborted();
+          return { exitCode: 1 };
+        }
+        if (optZero && modeCount === 0) {
+          await writeText(context.stderr, "id: option --zero not permitted in default format\n");
+          context.signal.throwIfAborted();
+          return { exitCode: 1 };
+        }
+        if (optContext && operands.length > 0) {
+          await writeText(context.stderr, "id: cannot print security context when user specified\n");
+          context.signal.throwIfAborted();
+          return { exitCode: 1 };
+        }
+
+        let exitCode = 0;
+        const recordTerm = optZero ? (optGroups && operands.length > 1 ? "\0\0" : "\0") : "\n";
+        const groupSep = optZero ? "\0" : " ";
+        const printAccount = async (account: IdUserAccount): Promise<void> => {
+          // One record's maps, formatted pieces, diagnostics, joined strings and
+          // UTF-8 output. Names may be caller-owned and arbitrarily long.
+          let storage = 2048;
+          for (const name of [account.user, account.euser, account.group, account.egroup, account.context]) {
+            storage += (name?.length ?? 0) * 16;
+          }
+          if (optGroups || modeCount === 0) {
+            for (const group of account.groups ?? []) {
+              context.checkBudget?.();
+              storage += 512 + (group.name?.length ?? 0) * 16;
+            }
+          }
+          const release = context.memoryBudget?.reserve(storage);
+          try {
+            context.signal.throwIfAborted();
+            context.checkBudget?.();
+            let out = "";
+            let errors = "";
+            const groupValue = (gid: number, name: string | undefined): string => {
+              if (optName) {
+                if (name !== undefined) return name;
+                errors += `id: cannot find name for group ID ${gid}\n`;
+                exitCode = 1;
+              }
+              return String(gid);
+            };
+            if (optContext) {
+              if (account.context === undefined) {
+                errors += "id: can't get process context\n";
+                exitCode = 1;
+              } else {
+                out = `${account.context}${recordTerm}`;
+              }
+            } else if (optUser) {
+              const val = optReal
+                ? (optName ? account.user : String(account.uid))
+                : (optName ? (account.euser ?? account.user) : String(account.euid ?? account.uid));
+              out = `${val}${recordTerm}`;
+            } else if (optGroup) {
+              const gid = optReal ? account.gid : (account.egid ?? account.gid);
+              const val = groupValue(gid, gid === account.gid ? account.group : account.egroup);
+              out = `${val}${recordTerm}`;
+            } else if (optGroups) {
+              const groups = new Map([[account.gid, account.group]]);
+              const egid = account.egid ?? account.gid;
+              if (egid !== account.gid) groups.set(egid, account.egroup);
+              for (const group of account.groups ?? []) {
+                context.checkBudget?.();
+                if (!groups.has(group.gid)) groups.set(group.gid, group.name);
+              }
+              const items = Array.from(groups, ([gid, name]) => {
+                context.checkBudget?.();
+                return groupValue(gid, name);
+              });
+              out = items.join(groupSep) + recordTerm;
+            } else {
+              out = formatDefault(account, context);
+              if (operands.length === 0 && context.env.POSIXLY_CORRECT === undefined && account.context !== undefined) {
+                out += ` context=${account.context}`;
+              }
+              out += "\n";
+            }
+            context.signal.throwIfAborted();
+            context.checkBudget?.();
+            if (errors.length > 0) await writeText(context.stderr, errors);
+            context.signal.throwIfAborted();
+            if (out.length > 0) await writeText(context.stdout, out);
+            context.signal.throwIfAborted();
+          } finally {
+            release?.();
+          }
+        };
+
+        reserve(2048 + (options.accounts?.length ?? 0) * 256);
+        const { current, directory } = buildBuiltinAccounts(context, options);
+        if (operands.length === 0 && (optContext || (!optName && (optUser || optGroup)))) {
+          await printAccount(current);
+        } else {
+          let files: Awaited<ReturnType<typeof readAccountFiles>>;
+          context.checkBudget?.();
+          try {
+            files = await readAccountFiles(context, limits.maxPasswdBytes, optName || optGroups || modeCount === 0, reserve);
+          } catch (error) {
+            context.signal.throwIfAborted();
+            if (!(error instanceof AccountFileSizeError)) throw error;
+            await writeText(context.stderr, `id: ${error.message}\n`);
+            context.signal.throwIfAborted();
+            return { exitCode: 1 };
+          }
+          context.checkBudget?.();
+          const includeMemberships = optGroups || modeCount === 0;
+          const vfs = parseAccounts(context, files.passwdText, files.groupText, includeMemberships, reserve);
+          const byName = new Map<string, IdUserAccount>();
+          const byUid = new Map<number, IdUserAccount>();
+          for (const account of directory) {
+            context.checkBudget?.();
+            if (!byName.has(account.user)) byName.set(account.user, account);
+            if (!byUid.has(account.uid)) byUid.set(account.uid, account);
+          }
+
+          if (operands.length === 0) {
+            const vfsCurrent = vfs.byUid.get(current.uid);
+            const vfsEffective = vfs.byUid.get(current.euid ?? current.uid);
+            const groupNames = vfs.groupNames;
+            const release = context.memoryBudget?.reserve(256 + 128 * ((current.groups?.length ?? 0)
+              + (vfs.memberships.get(vfsCurrent?.user ?? "")?.length ?? 0)));
+            try {
+              context.signal.throwIfAborted();
+              const groups = new Map<number, IdGroupEntry>();
+              for (const group of current.groups ?? []) {
+                context.checkBudget?.();
+                groups.set(group.gid, group);
+              }
+              if (!options.groups && vfsCurrent) {
+                for (const group of vfs.memberships.get(vfsCurrent.user) ?? []) {
+                  context.checkBudget?.();
+                  if (group.gid !== vfsCurrent.gid) groups.set(group.gid, group);
+                }
+              }
+              await printAccount({
+                ...current,
+                user: vfsCurrent?.user ?? current.user,
+                euser: vfsEffective?.user ?? current.euser,
+                group: groupNames.has(current.gid) ? groupNames.get(current.gid) : current.group,
+                egroup: groupNames.has(current.egid ?? current.gid) ? groupNames.get(current.egid ?? current.gid) : current.egroup,
+                groups: Array.from(groups.values(), g => {
+                  context.checkBudget?.();
+                  return { gid: g.gid, name: groupNames.has(g.gid) ? groupNames.get(g.gid) : g.name };
+                }),
+              });
+            } finally { release?.(); }
+          } else {
+            for (const spec of operands) {
+              context.checkBudget?.();
+              const numericOnly = spec.startsWith("+");
+              const num = parseNonNegInt(numericOnly ? spec.slice(1) : spec);
+              let vfsAccount = numericOnly ? undefined : vfs.byName.get(spec);
+              let found = vfsAccount ?? (numericOnly ? undefined : byName.get(spec));
+              if (!found && num !== undefined) {
+                vfsAccount = vfs.byUid.get(num);
+                found = vfsAccount ?? byUid.get(num);
+              }
+              const release = context.memoryBudget?.reserve(256 + (includeMemberships && vfsAccount
+                ? (vfs.memberships.get(vfsAccount.user)?.length ?? 0) * 16 : 0));
+              try {
+                context.signal.throwIfAborted();
+                if (vfsAccount && includeMemberships) {
+                  const groups: IdGroupEntry[] = [{ gid: vfsAccount.gid, name: vfsAccount.group }];
+                  for (const group of vfs.memberships.get(vfsAccount.user) ?? []) {
+                    context.checkBudget?.();
+                    if (group.gid !== vfsAccount.gid) groups.push(group);
+                  }
+                  found = { ...vfsAccount, groups };
+                }
+                if (!found) {
+                  await writeText(context.stderr, `id: '${spec}': no such user\n`);
+                  context.signal.throwIfAborted();
+                  exitCode = 1;
+                } else {
+                  await printAccount({
+                    ...found,
+                    euid: found.uid,
+                    egid: found.gid,
+                    euser: found.user,
+                    egroup: found.group,
+                  });
+                }
+              } finally { release?.(); }
+            }
+          }
+        }
+
+        return { exitCode };
+      } finally {
+        for (let i = releases.length - 1; i >= 0; i--) releases[i]!();
       }
-      if (out.length > 0) {
-        await writeText(context.stdout, out);
-        context.signal.throwIfAborted();
-      }
-      return { exitCode };
     },
   };
 }

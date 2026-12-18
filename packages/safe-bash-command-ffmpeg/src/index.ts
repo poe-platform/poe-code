@@ -43,7 +43,7 @@ import { measureAstats, parseAstatsMeasurements } from "./audio-astats.js";
 import { updateAudioMetadata } from "./audio-metadata.js";
 import { measureReplayGain } from "./audio-replaygain.js";
 import { colorcontrast } from "./colorcontrast.js";
-import { parseFilterExpression } from "./filter-expression.js";
+import { parseFilterExpression, parseFilterExpressionSteps } from "./filter-expression.js";
 import { parseFilterFloat } from "./filter-float.js";
 import { autoConvertConcatTrack } from "./concat-auto-convert.js";
 import { filterBitstream } from "./bitstream.js";
@@ -18976,7 +18976,21 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           variables.t = framePts / origRate + (i - frameStart) / origRate;
                           for (let c = 0; c < count; c++) {
                             variables.ch = c;
-                            output[c]![i] = !enabled ? sampleValue(c) : parseFilterExpression(exprs[Math.min(c, exprs.length - 1)]!, "aeval", variables, sampleValue, registers[c], randomStates[c]);
+                            if (!enabled) output[c]![i] = sampleValue(c);
+                            else {
+                              const expression = parseFilterExpressionSteps(exprs[Math.min(c, exprs.length - 1)]!, "aeval", variables, sampleValue, registers[c], randomStates[c]);
+                              try {
+                                let step = expression.next();
+                                while (!step.done) {
+                                  budget.checkCpu();
+                                  await yieldTurn(context.signal);
+                                  context.signal?.throwIfAborted();
+                                  budget.checkCpu();
+                                  step = expression.next();
+                                }
+                                output[c]![i] = step.value;
+                              } finally { expression.return(0); }
+                            }
                           }
                           if (enabled) variables.n++;
                         }

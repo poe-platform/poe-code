@@ -870,6 +870,9 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
     }
     if (name === "svg") ns = "svg";
     if (name === "math") ns = "mathml";
+    const tableForm = ns === "html" && name === "form" &&
+      ["table", "tbody", "thead", "tfoot", "tr"].includes(current().name);
+    if (tableForm && (form || find("template") >= 0)) continue;
     if (ns === "html") {
       if (["caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr"].includes(name) &&
         find("table") < 0 && find("template") < 0) continue;
@@ -979,7 +982,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
     }
     const [parent, before] =
       lateHeadElement ? [head, undefined] :
-      ns === "html" && !hiddenInput && !tableAllowedElements.has(name) ? location() : [target(), undefined];
+      ns === "html" && !tableForm && !hiddenInput && !tableAllowedElements.has(name) ? location() : [target(), undefined];
     append(parent, node, before);
     if (name === "form" && ns === "html" && find("template") < 0) form = node;
     if (["object", "applet", "marquee"].includes(name) && ns === "html") {
@@ -991,7 +994,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
       node.templateContents = make("fragment");
       active.push(null);
     }
-    if ((ns === "html" && voidElements.has(name)) || (ns !== "html" && t.selfClosing)) continue;
+    if (tableForm || (ns === "html" && voidElements.has(name)) || (ns !== "html" && t.selfClosing)) continue;
     push(node);
     if (ns === "html" && formatting.has(name)) addFormatting(node);
   }

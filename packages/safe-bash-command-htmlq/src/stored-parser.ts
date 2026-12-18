@@ -621,6 +621,10 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             ns = "svg";
         if (name === "math")
             ns = "mathml";
+        const tableForm = ns === "html" && name === "form" &&
+            ["table", "tbody", "thead", "tfoot", "tr"].includes((await meta(await current())).name);
+        if (tableForm && (form || await find("template") >= 0))
+            continue;
         if (ns === "html") {
             if (["caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr"].includes(name) &&
                 await find("table") < 0 && await find("template") < 0)
@@ -727,7 +731,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             }
         }
         await setAttributes(node, attributes);
-        const [parent, before] = lateHeadElement ? [head, undefined] : ns === "html" && !hiddenInput && !tableAllowedElements.has(name) ? await location() : [await target(), undefined];
+        const [parent, before] = lateHeadElement ? [head, undefined] : ns === "html" && !tableForm && !hiddenInput && !tableAllowedElements.has(name) ? await location() : [await target(), undefined];
         await append(parent, node, before);
         if (name === "form" && ns === "html" && await find("template") < 0)
             form = node;
@@ -741,7 +745,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             await tree.patch(node, { templateContents: await make("fragment") });
             await active.push(0);
         }
-        if ((ns === "html" && voidElements.has(name)) || (ns !== "html" && t.selfClosing))
+        if (tableForm || (ns === "html" && voidElements.has(name)) || (ns !== "html" && t.selfClosing))
             continue;
         await push(node);
         if (ns === "html" && formatting.has(name))

@@ -184,7 +184,7 @@ class Walker {
         // per-path metadata, preserving their bytes and individual errors.
         const stats = scanned ? [] : await this.budget.fs(() => statFuseChildren(context.fs, new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(path),
           entries.map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)), { signal: context.signal }))
-          .catch(() => { context.signal.throwIfAborted(); return []; });
+          .catch(() => { this.budget.active(); return []; });
         for (const [index, entry] of entries.entries()) {
           this.budget.step();
           const suffix = display.at(-1) === 47 ? new Uint8Array() : Uint8Array.of(47);
@@ -302,11 +302,13 @@ export function createDuCommand(options: DuCommandsOptions = {}): CommandDefinit
   const limits = settings(options);
   return { name: "du", description: "Bounded provider allocation or explicit apparent-size usage", async execute(context) {
     let operation: OutputOperation | undefined;
-    const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+    const fs = scopeFuseFileSystem(context.fs, () => budget.active(), context.signal);
     const work: CommandContext = Object.create(context, Object.getOwnPropertyDescriptors({ fs, get signal() { return operation?.signal ?? context.signal; }, get stdout() { return operation?.output ?? context.stdout; } }));
     const budget = new Budget(work, limits, context);
     let closing: Promise<void> | undefined;
-    const close = (): Promise<void> => closing ??= budget.close().then(() => fs.destroy());
+    const close = (): Promise<void> => closing ??= budget.close().then(() => fs.destroy())
+      .finally(() => operation?.close())
+      .catch(error => { throw budget.exhaustion ? budget.exhaustion.reason : error; });
     context.registerCleanup?.(close);
     try {
       const args = parse(budget);
@@ -316,9 +318,8 @@ export function createDuCommand(options: DuCommandsOptions = {}): CommandDefinit
       await walker.run();
       return { exitCode: walker.failed ? 1 : 0 };
     } catch (error) {
-      context.signal.throwIfAborted();
-      if (operation?.signal.aborted && error === operation.signal.reason) throw error;
       budget.active(context.signal);
+      if (operation?.signal.aborted && error === operation.signal.reason) throw error;
       try { await budget.diagnostic(error); }
       catch (diagnosticError) {
         budget.active(context.signal);
@@ -326,9 +327,8 @@ export function createDuCommand(options: DuCommandsOptions = {}): CommandDefinit
       }
       return { exitCode: 1 };
     } finally {
-      try { await close(); }
-      finally { await operation?.close(); }
-      context.signal.throwIfAborted();
+      await close();
+      if (!budget.exhaustion) context.signal.throwIfAborted();
     }
   } };
 }

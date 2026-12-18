@@ -1,7 +1,7 @@
 import { resolveFusePath, readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "safe-bash-contracts";
 import { symbolicMode } from "./find-mode.js";
-import { monthNames, TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
+import { floorDivide, monthNames, TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { CommandFailure } from "safe-bash-calendar-engine/time-env/shared";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { codeOf } from "safe-bash-io-engine/internal";
@@ -78,8 +78,8 @@ export function createFindListing(budget: FindFormatBudget, startedAt: number): 
       if (stat[field] === undefined) throw new FsError("ENOTSUP", { message: `${field} unavailable` });
     }
     const date = zone.fields(stat.mtimeNs!);
-    const age = BigInt(startedAt) * 1_000_000n - stat.mtimeNs!;
-    const recent = age >= 0n && age < 15_778_476_000_000_000n;
+    const age = BigInt(Math.floor(startedAt / 1000)) - floorDivide(stat.mtimeNs!, 1_000_000_000n);
+    const recent = age >= -3600n && age <= 180n * 86_400n;
     const time = recent ? `${String(date.hour).padStart(2, "0")}:${String(date.minute).padStart(2, "0")}` : String(date.year).padStart(5, " ");
     users ??= await identityNames("/etc/passwd", budget);
     groups ??= await identityNames("/etc/group", budget);

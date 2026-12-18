@@ -137,3 +137,12 @@ test("listing preserves opaque name and target bytes as octal escapes", async t 
   t.mock.method(fs, "readlink", async () => Uint8Array.of(255));
   assert.equal((await run(["/link", "-ls"])).stdout, link.replace(" -> a\n", " -> \\377\n"));
 });
+
+// GNU findutils 4.9.0 lib/listfile.c uses 180 days and one hour of future clock skew.
+for (const [ageSeconds, recent] of [[180 * 86400, true], [180 * 86400 + 1, false], [-3600, true], [-3601, false]] as const) {
+  test(`listing recent-time boundary at age ${ageSeconds} seconds`, async t => {
+    const { run } = await fixture(t);
+    t.mock.method(Date, "now", () => Date.UTC(2026, 11, 17, 3, 4) + ageSeconds * 1000);
+    assert.equal((await run(["/a", "-ls"])).stdout, recent ? file : file.replace("03:04", " 2026"));
+  });
+}

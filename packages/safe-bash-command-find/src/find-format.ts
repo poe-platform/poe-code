@@ -1,3 +1,6 @@
+import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
+import { DateFormatMemory } from "safe-bash-calendar-engine/time-env/format";
+import { formatFindTime } from "./find-time-format.js";
 import { findTargetType, writeFindLink } from "./find-format-links.js";
 import { FsError, type CommandContext,type FuseStat } from "safe-bash-contracts";
 import { shellValueByteLength, shellValueBytes,type ShellValue } from "safe-bash-contracts/value";
@@ -108,8 +111,9 @@ export class FindFormatBudget {
   }
 }
 
-async function field(entry: FindFormatEntry, part: Directive, budget: FindFormatBudget): Promise<void> {
+async function field(entry: FindFormatEntry, part: Directive, budget: FindFormatBudget, zone: TimeZone | undefined): Promise<void> {
   const code = part.directive;
+  using timeMemory = code.length === 2 ? new DateFormatMemory(budget.context.memoryBudget) : undefined;
   if (code === "l") { await writeFindLink(entry, budget, part.width, part.precision, part.left); return; }
   if (code === "d" || code === "m") {
     const number = code === "m" ? (entry.stat!.mode ?? 0) & 0o7777 : entry.depth;
@@ -126,7 +130,7 @@ async function field(entry: FindFormatEntry, part: Directive, budget: FindFormat
     if (part.left) await budget.pad(padding);
     return;
   }
-  let value = code === "Y" ? await findTargetType(entry, budget) : code === "P" ? entry.relative : code === "H" ? entry.root
+  let value = timeMemory ? formatFindTime(entry.stat!, code, zone, budget.context, timeMemory) : code === "Y" ? await findTargetType(entry, budget) : code === "P" ? entry.relative : code === "H" ? entry.root
     : code === "s" ? String(entry.stat!.size)
     : code === "M" ? symbolicMode(entry.stat!)
     : code === "y" ? ({ file: "f", directory: "d", symlink: "l", character: "c", fifo: "p", socket: "s" })[entry.type ?? entry.stat!.type]
@@ -176,6 +180,7 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
   const source = shellValueBytes(value);
   const parts: Part[] = [];
   let needsStat = false;
+  let zone: TimeZone | undefined;
   let literal = 0;
   let index = 0;
   const flush = () => {
@@ -216,8 +221,20 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
         const width = await bound();
         let precision: number | undefined;
         if (source[index] === 46) { index++; precision = await bound(); }
-        const directive = String.fromCharCode(source[index] ?? 0);
-        if (!"pfhsdPHylYmMUG".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
+        let directive = String.fromCharCode(source[index] ?? 0);
+        if ("ACTB".includes(directive)) {
+          const selector = source[++index];
+          if (selector === undefined || !"@+aAbBcCdDeFgGhHIjklmMnNpPrRsStTuUVwWxXyYzZ".includes(String.fromCharCode(selector))) {
+            throw new UsageError("unsupported printf time selector");
+          }
+          if (selector !== 64 && !zone) {
+            const tz = budget.context.env.TZ ?? "UTC";
+            budget.reserve(1024 + tz.length * 16);
+            zone = new TimeZone(tz);
+          }
+          directive += String.fromCharCode(selector);
+          needsStat = true;
+        } else if (!"pfhsdPHylYmMUG".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
         parts.push({ directive, width, precision, left, zero, alternate, sign });
         if ("smMUG".includes(directive)) needsStat = true;
       }
@@ -242,7 +259,7 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
     for (const part of parts) {
       { const s = budget.step(); if (s) await s; }
       if ("directive" in part) {
-        await field(entry, part, budget);
+        await field(entry, part, budget, zone);
       }
       else if ("byte" in part) await budget.write(Uint8Array.of(part.byte));
       else await budget.write(source.subarray(part.start, part.end));

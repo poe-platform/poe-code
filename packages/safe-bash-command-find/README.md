@@ -43,6 +43,8 @@ console.log(result.exitCode, result.stdout);
 
 `-ls` lists inode, allocated blocks, symbolic permissions, link count, owner, group, size, modification time and escaped path; symbolic links include their stored target. `-fls FILE` writes the same rows to a virtual file, creating or truncating it even when nothing matches. Blocks are 1024 bytes, or 512 when `POSIXLY_CORRECT` is set. Dates use the virtual `TZ` (UTC by default) and English month names. Owners use virtual `/etc/passwd` and `/etc/group` names, with numeric fallback and `root` for ID zero when no virtual mapping exists. Listing never opens the listed file contents; unavailable required metadata produces a diagnostic.
 
+`-printf` selects timestamps with `%A` (access), `%C` (metadata change), `%T` (modification), or `%B` (birth), followed by a time selector. For example, `find /work -printf '%T@ %p\n'` prints seconds since the epoch with nanoseconds; `%T+` prints a calendar timestamp in the virtual `TZ` (UTC by default). Unknown birth time produces an empty field.
+
 Name/type-only searches use directory listings for regular-file leaves without fetching their metadata. Size, timestamp, permission, and mutation operations retain real metadata checks.
 
 `-printf '%-10.3p'` prints at most three path bytes, then pads to ten columns; `%10.3p` pads on the left. String precision counts bytes and preserves raw filenames. Width and precision are limited to 2147483647; padding streams through bounded buffers and honors work, memory, and cancellation budgets.

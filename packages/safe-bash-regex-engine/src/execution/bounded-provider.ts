@@ -12,7 +12,7 @@ import { byteTextPosition } from "../text/byte-text.js";
 import { executeBoundedGlobs } from "./bounded-glob.js";
 import type { EreFragment, EreProgram } from "../ere/types.js";
 import type { BoundedRegexProvider, RegexWorker, RegexWorkerRequest } from "./provider.js";
-import { ExprMatchError, exprMatchCeilings, inProcessRegexProviders,
+import { ExprMatchError, exprMatchCeilings, inProcessRegexProviders, unlimitedRegexProviders,
   inProcessRegexWorkers, trustedInputRows, trustedWorkerReplies, trustedWorkerRequests, type BreSearchDescriptor, type BreSearchReply, type ExprMatchDescriptor, type ExprMatchLimits, type ExprMatchReply, type GlobDescriptor, type GrepDescriptor, type Match, type Reply, type Row, type SearchDescriptor } from "./protocol.js";
 
 export interface BoundedRegexProviderOptions {
@@ -1591,5 +1591,6 @@ export function createBoundedRegexProvider(input: BoundedRegexProviderOptions = 
     },
   });
   inProcessRegexProviders.add(provider);
+  if (Object.values(limits).every(limit => limit === Infinity)) unlimitedRegexProviders.add(provider);
   return provider;
 }

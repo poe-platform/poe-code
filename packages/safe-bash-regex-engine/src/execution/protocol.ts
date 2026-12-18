@@ -60,6 +60,8 @@ export const trustedWorkerRequests = new WeakSet<object>();
 export const trustedWorkerReplies = new WeakSet<object>();
 export const inProcessRegexWorkers = new WeakSet<object>();
 export const inProcessRegexProviders = new WeakSet<object>();
+// Only these providers permit matching without provider admission and accounting.
+export const unlimitedRegexProviders = new WeakSet<object>();
 export const trustedInputRows = new WeakSet<readonly Row[]>();
 export const reusableBatchRows = new WeakSet<readonly Row[]>();
 export interface Request { readonly id: number; readonly descriptor: Descriptor; readonly rows: readonly Row[] }

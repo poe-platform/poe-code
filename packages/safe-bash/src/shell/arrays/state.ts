@@ -2,7 +2,7 @@ import type { SavedVariable, State } from "../runtime.js";
 import { writeDynamicVariable } from "../dynamic-variables.js";
 import { installOptionVariables } from "../options.js";
 import type { InvocationScope } from "../cleanup.js";
-import { ArrayFailure, ArrayLedger, ArrayOwner } from "./ledger.js";
+import { ArrayFailure, ArrayLedger, ArrayOwner, exactSum } from "./ledger.js";
 import type { Admission, Tickets } from "./ledger.js";
 import { BindingStore, IndexedBinding, OwnedText, textToken } from "./bindings.js";
 import { ValueArena, ValueStore, type ValueScope } from "../value-state.js";
@@ -206,6 +206,7 @@ export class StateMonitor {
   declare private _freeRestorations: Restoration | undefined;
   declare private _overlays: OverlayMap | undefined;
   declare private _positionalRevision: object | undefined;
+  declare private _positionalSnapshot: { revision: object; payload: number; metadata: number; work: number } | undefined;
   declare private _getoptsInput: { input: GetoptsInput; allocation: ValueScope } | undefined;
 
   constructor(raw: State, session: Session, source?: StateMonitor) {
@@ -213,6 +214,8 @@ export class StateMonitor {
     this.raw = raw;
     this.session = session;
     this._values = source && source._values ? source._values.clone() : undefined;
+    this._positionalRevision = source?._positionalRevision;
+    this._positionalSnapshot = source?._positionalSnapshot;
     this._variablesProxy = undefined;
     this._wrapperCount = 1;
     this._proxy = undefined;
@@ -285,6 +288,41 @@ export class StateMonitor {
   }
 
   get positionalRevision(): object { return this._positionalRevision ??= {}; }
+  async reservePositionalSnapshot(owner: ArrayOwner, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
+    const revision = this.positionalRevision;
+    let cost = this._positionalSnapshot;
+    if (cost?.revision !== revision) {
+      let payload = 0;
+      const positional = this.raw.positional;
+      for (const value of positional) {
+        for (let offset = 0; offset < value.length;) {
+          const end = Math.min(value.length, offset + 64);
+          const step = end - offset;
+          owner.chargeWork(step);
+          while (offset < end) {
+            const code = value.codePointAt(offset)!;
+            payload = exactSum(payload, code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4);
+            offset += code > 0xffff ? 2 : 1;
+          }
+          const pending = owner.ledger.checkpoint(signal, step);
+          if (pending) await pending;
+        }
+        // Empty arguments still require bounded work and cancellation checks.
+        const pending = owner.ledger.checkpoint(signal, 4);
+        if (pending) await pending;
+      }
+      cost = { revision, payload, metadata: positional.length * 32, work: positional.length * 4 };
+    }
+    signal.throwIfAborted();
+    if (revision !== this.positionalRevision) throw new ArrayFailure("stale state snapshot");
+    // The snapshot owns the copied strings; no per-argument text cells are needed.
+    if (cost.metadata) owner.reserve(cost);
+    this._positionalSnapshot = cost;
+    const pending = owner.ledger.checkpoint(signal, cost.work);
+    if (pending) await pending;
+  }
+
   get getoptsInput(): GetoptsInput | undefined { return this._getoptsInput?.input; }
   get lazyStoreView(): BindingStore {
     return this._lazyStoreView ??= new LazyPipeStatusStoreView(this) as unknown as BindingStore;
@@ -670,6 +708,7 @@ Object.assign(StateMonitor.prototype, {
   _freeRestorations: undefined,
   _overlays: undefined,
   _positionalRevision: undefined,
+  _positionalSnapshot: undefined,
   _getoptsInput: undefined,
 });
 
@@ -925,7 +964,8 @@ export async function snapshotState(state: State, clone: () => State, signal: Ab
       await textToken(owner, state.variables[key]!, signal);
       check();
     }
-    for (const value of state.positional) { await textToken(owner, value, signal); check(); }
+    await monitor.reservePositionalSnapshot(owner, signal);
+    check();
     for (const key of state.exported) { owner.reserve({ slots: 1, metadata: 32, work: 4 }); await textToken(owner, key, signal); check(); }
     for (const key of state.readonlyVariables ?? []) { owner.reserve({ slots: 1, metadata: 32, work: 4 }); await textToken(owner, key, signal); check(); }
     for (const key of state.readonlyFunctions ?? []) { owner.reserve({ slots: 1, metadata: 32, work: 4 }); await textToken(owner, key, signal); check(); }

@@ -163,9 +163,14 @@ export async function equalStoredLines(a: StoredLine, b: StoredLine, options: Di
   for (let offset = 0; offset < endA - a.start; offset += 16384) {
     const size = Math.min(16384, endA - a.start - offset);
     work.step(size);
-    const left = await a.document.data.read(8 + a.start + offset, size), right = await b.document.data.read(8 + b.start + offset, size);
-    for (let i = 0; i < size; i++) if (left[i] !== right[i]) return false;
-    const checkpoint = work.checkpoint(); if (checkpoint) await checkpoint;
+    // Storage's transient read admission ends before returning its owned bytes.
+    // Keep both payloads admitted until comparison (including any yield) retires.
+    const release = work.context.memoryBudget?.reserve(2 * size);
+    try {
+      const left = await a.document.data.read(8 + a.start + offset, size), right = await b.document.data.read(8 + b.start + offset, size);
+      for (let i = 0; i < size; i++) if (left[i] !== right[i]) return false;
+      const checkpoint = work.checkpoint(); if (checkpoint) await checkpoint;
+    } finally { release?.(); }
   }
   return true;
 }

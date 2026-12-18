@@ -28,7 +28,7 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.28",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.32"
   },
@@ -36,5 +36,8 @@
     "scriptTests": [
       "scripts/diff3-cooperation.test.ts"
     ]
+  },
+  "overrides": {
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.28"
   }
 }

@@ -11457,6 +11457,24 @@ export class Runtime {
       if (part.form === "dollar-parenthesis" && state.extensions?.checkpoints.length) await this.extensionCheckpoint("source-input-read", state, io);
       const parameterDepth = io.parameterDepth ?? 0;
       if (parameterDepth > 0 && state.depth + parameterDepth + 1 > this.budget.limits.maxSyntaxDepth) throw new ShellSyntaxError(`Syntax nesting exceeds ${this.budget.limits.maxSyntaxDepth}`, 0);
+      const pipeline = part.script.lists.length === 1 && part.script.lists[0]!.pipelines.length === 1 ? part.script.lists[0]!.pipelines[0] : undefined;
+      const command = pipeline && !pipeline.negate && pipeline.commands.length === 1 ? pipeline.commands[0] : undefined;
+      let fileShortcut = command?.kind === "simple" && command.words.length === 0 && command.redirects.length === 1 && command.redirects[0]!.operator === "<" && command.redirects[0]!.descriptor === 0 ? command : undefined;
+      const warningLine = io.substitutionDiagnosticLine ?? io.diagnosticLine ?? part.line;
+      if (fileShortcut) {
+        // The filename belongs to the caller, including assignments and fatal expansion errors.
+        const redirect = fileShortcut.redirects[0]!;
+        const targets = await this.valueWord(redirect.target, state, io, !state.posix, false, false, false, undefined, false, true);
+        if (targets.length !== 1) {
+          await writeDiagnostic(io.stderr, `${io.scriptName ?? "shell"}: line ${warningLine}: Ambiguous redirect\n`);
+          state.status = state.substitutionStatus = 1;
+          return "";
+        }
+        const value = targets[0]!;
+        fileShortcut = { ...fileShortcut, redirects: [{ ...redirect, target: {
+          offset: redirect.target.offset, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }],
+        } }] };
+      }
       const capture = new Capture();
       const child = await cloneState(state, this.signal);
       child.isolated = true;
@@ -11466,10 +11484,6 @@ export class Runtime {
       child.extensions = forkExtensions(state.extensions, "substitution");
       if (state.profile !== "sh" && !state.inherit_errexit) child.errexit = false;
       child.depth++;
-      const pipeline = part.script.lists.length === 1 && part.script.lists[0]!.pipelines.length === 1 ? part.script.lists[0]!.pipelines[0] : undefined;
-      const command = pipeline && !pipeline.negate && pipeline.commands.length === 1 ? pipeline.commands[0] : undefined;
-      const fileShortcut = command?.kind === "simple" && command.words.length === 0 && command.redirects.length === 1 && command.redirects[0]!.operator === "<" && command.redirects[0]!.descriptor === 0;
-      const warningLine = io.substitutionDiagnosticLine ?? io.diagnosticLine ?? part.line;
       child.xtraceDepth = (state.xtraceDepth ?? 0) + 1;
       let substitutionDiagnosticLines: Map<Command, number> | undefined;
       if (part.script.printedLines?.size) {
@@ -11487,7 +11501,7 @@ export class Runtime {
       (captureIO.descriptors as Map<number, Descriptor>).set(1, { output: captureIO.stdout, lifetime });
       try {
         state.substitutionStatus = fileShortcut
-          ? await this.finishShell(child, captureIO, await this.runCommandIsolated(command, child, captureIO, true))
+          ? await this.finishShell(child, captureIO, await this.runCommandIsolated(fileShortcut, child, captureIO, true))
           : await this.run(part.script, child, captureIO);
       }
       finally {

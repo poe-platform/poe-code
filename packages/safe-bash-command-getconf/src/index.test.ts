@@ -208,3 +208,78 @@ test("getconf keeps C diagnostics without host translation catalogs", async () =
     exitCode: 1, stdout: "", stderr: "getconf: argument budget exceeded\n",
   });
 });
+
+// GNU libc 2.39 posix/getconf.c defines the namespace and the distinction
+// between undefined numeric values, empty confstr values, and invalid names.
+// Values below describe the sandbox's signed-char LP64 profile, not the host.
+test("getconf exposes scalar limits and LP64 compilation strings", async () => {
+  for (const [name, value] of Object.entries({
+    CHAR_MAX: "127", CHAR_MIN: "-128", SHRT_MAX: "32767", SHRT_MIN: "-32768",
+    USHRT_MAX: "65535", LONG_MIN: "-9223372036854775808", CHAR_BIT: "8",
+    POSIX_V7_LP64_OFF64_CFLAGS: "-m64", POSIX_V7_LP64_OFF64_LDFLAGS: "-m64",
+    POSIX_V7_LP64_OFF64_LIBS: "", POSIX_V6_LP64_OFF64_CFLAGS: "-m64",
+    XBS5_LP64_OFF64_CFLAGS: "-m64", POSIX_V7_WIDTH_RESTRICTED_ENVS: "POSIX_V7_LP64_OFF64",
+    LFS64_CFLAGS: "-D_LARGEFILE64_SOURCE", LFS64_LIBS: "",
+  })) {
+    assert.deepEqual(await runGetconf([name]), { exitCode: 0, stdout: `${value}\n`, stderr: "" }, name);
+    assert.deepEqual(await runGetconf([name, "/missing"]), {
+      exitCode: 1, stdout: "", stderr: `getconf: ${name} does not accept a pathname\n`,
+    });
+  }
+});
+
+test("getconf recognizes unavailable capabilities without advertising host support", async () => {
+  for (const name of ["_POSIX_THREADS", "THREADS", "_SC_THREADS", "_POSIX_ASYNCHRONOUS_IO",
+    "_POSIX_TRACE", "_XOPEN_REALTIME", "POSIX2_FORT_DEV", "PTHREAD_STACK_MIN",
+    "AIO_MAX", "MQ_OPEN_MAX", "_PHYS_PAGES", "LEVEL1_DCACHE_SIZE", "IPV6",
+    "_POSIX_V7_ILP32_OFF32", "V7_ILP32_OFF32"]) {
+    assert.deepEqual(await runGetconf([name]), { exitCode: 0, stdout: "undefined\n", stderr: "" }, name);
+    assert.deepEqual(await runGetconf([name, "/missing"]), {
+      exitCode: 1, stdout: "", stderr: `getconf: ${name} does not accept a pathname\n`,
+    });
+  }
+  assert.deepEqual(await runGetconf(["POSIX_V7_ILP32_OFF32_CFLAGS"]), {
+    exitCode: 0, stdout: "\n", stderr: "",
+  });
+  assert.deepEqual(await runGetconf(["_POSIX_NOT_A_FEATURE"]), {
+    exitCode: 2, stdout: "", stderr: "getconf: Unrecognized variable `_POSIX_NOT_A_FEATURE'\n",
+  });
+  assert.deepEqual(await runGetconf(["THREADS"], { variables: { _POSIX_THREADS: 200809 } }), {
+    exitCode: 0, stdout: "200809\n", stderr: "",
+  });
+  assert.deepEqual(await runGetconf(["_POSIX_THREADS"], { variables: { _POSIX_THREADS: "undefined" } }), {
+    exitCode: 0, stdout: "undefined\n", stderr: "",
+  });
+});
+
+test("getconf validates allocation and transfer pathnames before returning values", async () => {
+  for (const [name, value] of Object.entries({
+    POSIX_ALLOC_SIZE_MIN: "4096", POSIX_REC_INCR_XFER_SIZE: "undefined",
+    POSIX_REC_MAX_XFER_SIZE: "undefined", POSIX_REC_MIN_XFER_SIZE: "4096",
+    POSIX_REC_XFER_ALIGN: "4096", _POSIX_ASYNC_IO: "undefined", SOCK_MAXBUF: "undefined",
+    POSIX2_SYMLINKS: "1", NAME_MAX: "255",
+  })) {
+    assert.deepEqual(await runGetconf([name, "/"]), { exitCode: 0, stdout: `${value}\n`, stderr: "" }, name);
+    assert.deepEqual(await runGetconf([name, "/missing"]), {
+      exitCode: 3, stdout: "", stderr: "getconf: pathconf: /missing: No such file or directory\n",
+    });
+    if (name !== "NAME_MAX") assert.deepEqual(await runGetconf([name]), {
+      exitCode: 1, stdout: "", stderr: `getconf: ${name} requires a pathname\n`,
+    });
+  }
+  assert.deepEqual(await runGetconf(["_PC_ALLOC_SIZE_MIN", "/"]), {
+    exitCode: 0, stdout: "4096\n", stderr: "",
+  });
+});
+
+test("getconf lists undefined entries as blank while preserving configured strings", async () => {
+  const result = await runGetconf(["-a"], { variables: { _POSIX_TRACE: "undefined" } });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  const lines = result.stdout.split("\n");
+  for (const [name, value] of Object.entries({
+    CHAR_MAX: "127", _POSIX_THREADS: "", POSIX_REC_MAX_XFER_SIZE: "",
+    POSIX_ALLOC_SIZE_MIN: "4096", POSIX_V7_LP64_OFF64_CFLAGS: "-m64",
+    POSIX_V7_LP64_OFF64_LIBS: "", _POSIX_TRACE: "undefined",
+  })) assert.ok(lines.includes(`${name.padEnd(35)}${value}`), name);
+});

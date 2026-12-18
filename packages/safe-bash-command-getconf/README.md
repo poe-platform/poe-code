@@ -38,6 +38,6 @@ Query LP64 support with `_POSIX_V7_LP64_OFF64`, `_POSIX_V6_LP64_OFF64`, or `_XBS
 
 Select the virtual LP64 environment with `-v POSIX_V7_LP64_OFF64` or `-vPOSIX_V7_LP64_OFF64`. The corresponding `POSIX_V6_LP64_OFF64` and `XBS5_LP64_OFF64` specifications use the same profile. Unknown specifications and unsupported data models fail with status 2; the command never launches a host executable to select another environment.
 
-`getconf -a` uses GNU’s 35-column name field. Unknown variables fail with status 2; filesystem failures fail with status 3 and a `pathconf:` diagnostic. The sandbox validates an explicit `-a` pathname before listing values. Diagnostics use C/English messages; locale environment variables do not load host translation catalogs.
+`getconf -a` uses GNU’s 35-column name field. Its table and one output row at a time share the invocation’s memory budget; configured strings are borrowed, and reservations are released on completion, writer failure, or cancellation. Unknown variables fail with status 2; filesystem failures fail with status 3 and a `pathconf:` diagnostic. The sandbox validates an explicit `-a` pathname before listing values. Diagnostics use C/English messages; locale environment variables do not load host translation catalogs.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

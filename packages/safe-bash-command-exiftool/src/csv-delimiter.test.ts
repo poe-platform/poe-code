@@ -38,7 +38,8 @@ for (const [delimiter, title, expected] of [
   ["||", "Hello||world", 'SourceFile||Title\na.png||"Hello||world"\n'],
   ["-@", "Hello", "SourceFile-@Title\na.png-@Hello\n"],
   ["--", "Hello", "SourceFile--Title\na.png--Hello\n"],
-  ["", "Hello", '"SourceFile""Title"\n"a.png""Hello"\n'],
+  ["", "Hello", 'SourceFile"Title"\n"a.png""Hello"\n'],
+  ["SourceFile", "Hello", "SourceFileSourceFileTitle\na.pngSourceFileHello\n"],
 ] as const) {
   test(`CSV delimiter ${JSON.stringify(delimiter)} with ${JSON.stringify(title)}`, async () => {
     const args = ["-csv", ...(delimiter === undefined ? [] : ["-CSVDELIM", delimiter]), "-Title", "a.png"];

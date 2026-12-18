@@ -58,7 +58,7 @@ export class CsvTable {
     const columns = [...this.headers].filter(([, header]) => header.found);
     if (this.sortHeaders) columns.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
     const separators = (this.records.length + 1) * (columns.length * this.delimiter.length + 1);
-    this.resources.admit("output", separators * 3);
+    this.resources.admit("output", (separators + "SourceFile".length) * 3);
     this.resources.admit("retained", separators * 10);
     this.resources.admit("work", separators * 2);
     const quote = (value: string): string => {
@@ -80,7 +80,7 @@ export class CsvTable {
       for (const character of value) text += character === '"' ? '""' : character;
       return text + '"';
     };
-    const lines = [[quote("SourceFile"), ...columns.map(([, header]) => quote(header.name))].join(this.delimiter)];
+    const lines = [["SourceFile", ...columns.map(([, header]) => quote(header.name))].join(this.delimiter)];
     for (const record of this.records) {
       this.resources.admit("retained", (columns.length + 1) * 16);
       lines.push([quote(record.file), ...columns.map(([key]) => quote(record.fields.get(key) ?? (this.missing ? "-" : "")))].join(this.delimiter));

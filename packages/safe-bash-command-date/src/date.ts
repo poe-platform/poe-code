@@ -226,12 +226,14 @@ export function evalSyncDate(
       if (!fBytes || fBytes.byteLength > 16384 || fBytes.includes(0)) return undefined;
       const text = new TextDecoder("utf-8", { fatal: true }).decode(fBytes);
       const rawLines = text.endsWith("\n") ? text.slice(0, -1).split("\n") : (text.length === 0 ? [] : text.split("\n"));
-      let out = "";
+      let out = "", outputBytes = 0;
       for (const line of rawLines) {
         if (utf8ByteLength(line) > limits.maxArgumentBytes) return undefined;
         const inst = parseDate(line, zone, now);
-        out += formatDate(parsed.format, adjustDate(inst, parsed.adjustments ?? [], zone), zone, limits, parsed.rfcEmail ? "C" : locale, cfg?.clockResolutionNanoseconds);
-        if (utf8ByteLength(out) > limits.maxOutputBytes) return undefined;
+        const value = formatDate(parsed.format, adjustDate(inst, parsed.adjustments ?? [], zone), zone, limits, parsed.rfcEmail ? "C" : locale, cfg?.clockResolutionNanoseconds);
+        outputBytes += utf8ByteLength(value);
+        if (outputBytes > limits.maxOutputBytes) return undefined;
+        out += value;
       }
       return out.includes("\0") ? undefined : out;
     }

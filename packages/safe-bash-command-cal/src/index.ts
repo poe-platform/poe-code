@@ -108,6 +108,27 @@ function parseCalendarOperand(spec: string, locale: ReturnType<typeof calendarLo
   return zone.fields(parseDate(spec.endsWith(" left") ? spec.slice(0, -5) : spec, zone, () => instant));
 }
 
+function parseMonthCount(value: string | undefined): number | undefined {
+  if (!value) return undefined;
+  let index = 0;
+  // Match base-10 strtol: leading ASCII whitespace and a plus sign are allowed.
+  while (index < value.length) {
+    const code = value.charCodeAt(index);
+    if (code !== 32 && (code < 9 || code > 13)) break;
+    index++;
+  }
+  if (value[index] === "+") index++;
+  if (index === value.length) return undefined;
+  let count = 0;
+  for (; index < value.length; index++) {
+    const digit = value.charCodeAt(index) - 48;
+    if (digit < 0 || digit > 9) return undefined;
+    count = count * 10 + digit;
+    if (!Number.isSafeInteger(count)) return undefined;
+  }
+  return count;
+}
+
 function parseColumnCount(value: string | undefined): number | undefined {
   // Command streams have no terminal width; util-linux uses three columns here.
   if (value === "auto") return 3;
@@ -401,8 +422,8 @@ function* calendarOutput(
       explicitMonth = m;
     } else if (arg === "-n" || arg === "--months" || arg.startsWith("--months=")) {
       const val = arg.startsWith("--months=") ? arg.slice(9) : rawArgs[++i];
-      const n = Number(val);
-      if (!val || !Number.isSafeInteger(n) || n < 1 || n > lim.maxMonths) {
+      const n = parseMonthCount(val);
+      if (n === undefined || n < 1 || n > lim.maxMonths) {
         return { stderr: `cal: invalid month count '${val ?? ""}'\n` };
       }
       spanMonths = n;
@@ -474,8 +495,8 @@ function* calendarOutput(
           break;
         } else if (ch === "n") {
           const rest = arg.slice(j + 1) || rawArgs[++i];
-          const n = Number(rest);
-          if (!rest || !Number.isSafeInteger(n) || n < 1 || n > lim.maxMonths) {
+          const n = parseMonthCount(rest);
+          if (n === undefined || n < 1 || n > lim.maxMonths) {
             return { stderr: `cal: invalid month count '${rest ?? ""}'\n` };
           }
           spanMonths = n;

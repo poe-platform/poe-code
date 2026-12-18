@@ -13,7 +13,15 @@ export interface FindFormatEntry {
   readonly type?: FuseStat["type"];
 }
 
-type Part = { readonly start: number; readonly end: number } | { readonly directive: string } | { readonly byte: number };
+interface Directive {
+  readonly directive: string;
+  readonly width: number;
+  readonly precision: number | undefined;
+  readonly left: boolean;
+  readonly zero: boolean;
+  readonly sign: string;
+}
+type Part = { readonly start: number; readonly end: number } | Directive | { readonly byte: number };
 const controls: Readonly<Record<number, number>> = { 97: 7, 98: 8, 102: 12, 110: 10, 114: 13, 116: 9, 118: 11, 92: 92 };
 
 /** Cooperative formatting and bounded output batches across all matched entries. */
@@ -70,36 +78,80 @@ export class FindFormatBudget {
     }
   }
 
-  async text(text: string, start = 0, finish = text.length): Promise<void> {
+  async pad(count: number, byte = 32): Promise<void> {
+    while (count > 0) {
+      const length = Math.min(count, this.pending.length - this.used);
+      { const s = this.step(length); if (s) await s; }
+      this.pending.fill(byte, this.used, this.used + length);
+      this.used += length;
+      count -= length;
+      if (this.used === this.pending.length) await this.flush();
+    }
+  }
+
+  async text(text: string, start = 0, finish = text.length, bytes = Infinity): Promise<void> {
     // Bound each encoding allocation independently of the full pathname length.
-    for (let offset = start; offset < finish;) {
+    for (let offset = start; offset < finish && bytes > 0;) {
       let end = Math.min(finish, offset + 1024);
       if (end < finish && text.charCodeAt(end - 1) >= 0xd800 && text.charCodeAt(end - 1) <= 0xdbff) end--;
       const part = text.slice(offset, end);
-      await this.write(encodeBytes(part));
+      const encoded = encodeBytes(part);
+      await this.write(encoded.subarray(0, bytes));
+      bytes -= encoded.length;
       offset = end;
     }
   }
 }
 
-async function field(entry: FindFormatEntry, code: string, budget: FindFormatBudget): Promise<string | Uint8Array | undefined> {
-  if (code === "p") return entry.display;
-  if (code === "P") return entry.relative;
-  if (code === "H") return entry.root;
-  if (code === "s") return String(entry.stat!.size);
-  if (code === "d") return String(entry.depth);
-  if (code === "y") return ({ file: "f", directory: "d", symlink: "l", character: "c", fifo: "p", socket: "s" })[entry.type ?? entry.stat!.type];
-  let end = entry.display.length;
-  while (end > 1 && (entry.display[end - 1] === "/" || entry.display[end - 1] === 47)) { { const s = budget.step(); if (s) await s; } end--; }
-  let slash = end - 1;
-  while (slash >= 0 && entry.display[slash] !== "/" && entry.display[slash] !== 47) { { const s = budget.step(); if (s) await s; } slash--; }
-  const start = code === "f" ? slash + 1 : 0;
-  const finish = code === "f" ? end : slash === 0 ? 1 : slash;
-  if (code === "f" && end === 1 && (entry.display[0] === "/" || entry.display[0] === 47)) return "/";
-  if (code === "h" && slash < 0) return ".";
-  if (typeof entry.display === "string") await budget.text(entry.display, start, finish);
-  else await budget.write(entry.display.subarray(start, finish));
-  return undefined;
+async function field(entry: FindFormatEntry, part: Directive, budget: FindFormatBudget): Promise<void> {
+  const code = part.directive;
+  if (code === "d") {
+    const digits = part.precision === 0 && entry.depth === 0 ? "" : String(entry.depth);
+    const zeros = Math.max(0, (part.precision ?? 0) - digits.length);
+    const padding = Math.max(0, part.width - part.sign.length - zeros - digits.length);
+    const zero = part.zero && !part.left && part.precision === undefined;
+    if (!part.left && !zero) await budget.pad(padding);
+    await budget.text(part.sign);
+    await budget.pad(zeros + (zero ? padding : 0), 48);
+    await budget.text(digits);
+    if (part.left) await budget.pad(padding);
+    return;
+  }
+  let value = code === "P" ? entry.relative : code === "H" ? entry.root
+    : code === "s" ? String(entry.stat!.size)
+    : code === "y" ? ({ file: "f", directory: "d", symlink: "l", character: "c", fifo: "p", socket: "s" })[entry.type ?? entry.stat!.type]
+    : entry.display;
+  let start = 0, finish = value.length;
+  if (code === "f" || code === "h") {
+    let end = value.length;
+    while (end > 1 && (value[end - 1] === "/" || value[end - 1] === 47)) { { const s = budget.step(); if (s) await s; } end--; }
+    let slash = end - 1;
+    while (slash >= 0 && value[slash] !== "/" && value[slash] !== 47) { { const s = budget.step(); if (s) await s; } slash--; }
+    start = code === "f" ? slash + 1 : 0;
+    finish = code === "f" ? end : slash === 0 ? 1 : slash;
+    if (code === "f" && end === 1 && (value[0] === "/" || value[0] === 47)) start = 0;
+    if (code === "h" && slash < 0) { value = "."; finish = 1; }
+  }
+  const precision = part.precision ?? Infinity;
+  let length = Math.min(finish - start, precision);
+  if (typeof value === "string" && part.width > 0) {
+    // Count encoded bytes cooperatively without copying the whole field.
+    length = 0;
+    for (let index = start; index < finish && length < Math.min(precision, part.width); index++) {
+      { const s = budget.step(); if (s) await s; }
+      const code = value.charCodeAt(index);
+      if (code < 0x80) length++;
+      else if (code < 0x800) length += 2;
+      else if (code >= 0xd800 && code <= 0xdbff && index + 1 < finish && value.charCodeAt(index + 1) >= 0xdc00 && value.charCodeAt(index + 1) <= 0xdfff) { length += 4; index++; }
+      else length += 3;
+    }
+    length = Math.min(length, precision);
+  }
+  const padding = Math.max(0, part.width - length);
+  if (!part.left) await budget.pad(padding);
+  if (typeof value === "string") await budget.text(value, start, finish, precision);
+  else await budget.write(value.subarray(start, start + length));
+  if (part.left) await budget.pad(padding);
 }
 
 /** Linear scan in admitted format bytes; no native formatting or regexp engine. */
@@ -122,15 +174,36 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
     if (byte !== 37 && byte !== 92) { index++; continue; }
     flush();
     const next = source[++index];
-    budget.reserve(96);
+    budget.reserve(160);
     if (byte === 37) {
       if (next === 37) parts.push({ byte: 37 });
-      else if (next !== undefined && "pfhsdPHy".includes(String.fromCharCode(next))) {
-        const directive = String.fromCharCode(next);
-        parts.push({ directive });
+      else {
+        let left = false, zero = false, sign = "";
+        while (index < source.length && "-+ #0".includes(String.fromCharCode(source[index]!))) {
+          { const s = budget.step(); if (s) await s; }
+          const flag = source[index++]!;
+          if (flag === 45) left = true;
+          if (flag === 48) zero = true;
+          if (flag === 43) sign = "+";
+          if (flag === 32 && !sign) sign = " ";
+        }
+        const bound = async () => {
+          let value = 0;
+          while (index < source.length && source[index]! >= 48 && source[index]! <= 57) {
+            { const s = budget.step(); if (s) await s; }
+            value = value * 10 + source[index++]! - 48;
+            if (value > 2147483647) throw new UsageError("printf width or precision exceeds 2147483647");
+          }
+          return value;
+        };
+        const width = await bound();
+        let precision: number | undefined;
+        if (source[index] === 46) { index++; precision = await bound(); }
+        const directive = String.fromCharCode(source[index] ?? 0);
+        if (!"pfhsdPHy".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
+        parts.push({ directive, width, precision, left, zero, sign });
         if (directive === "s") needsStat = true;
       }
-      else throw new UsageError("unsupported printf format directive or modifier");
       index++;
     } else {
       if (next === 99) { literal = source.length; break; }
@@ -152,9 +225,7 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
     for (const part of parts) {
       { const s = budget.step(); if (s) await s; }
       if ("directive" in part) {
-        const value = await field(entry, part.directive, budget);
-        if (typeof value === "string") await budget.text(value);
-        else if (value) await budget.write(value);
+        await field(entry, part, budget);
       }
       else if ("byte" in part) await budget.write(Uint8Array.of(part.byte));
       else await budget.write(source.subarray(part.start, part.end));

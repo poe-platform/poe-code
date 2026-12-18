@@ -43,6 +43,8 @@ console.log(result.exitCode, result.stdout);
 
 Name/type-only searches use directory listings for regular-file leaves without fetching their metadata. Size, timestamp, permission, and mutation operations retain real metadata checks.
 
+`-printf '%-10.3p'` prints at most three path bytes, then pads to ten columns; `%10.3p` pads on the left. String precision counts bytes and preserves raw filenames. Width and precision are limited to 2147483647; padding streams through bounded buffers and honors work, memory, and cancellation budgets.
+
 `-printf "%m %M %p\n"` prints octal permissions, symbolic permissions, and the path. `%#m` adds a leading zero to nonzero octal modes. Symbolic modes include the file type and set-ID/sticky bits. A filesystem without mode metadata prints zero permissions; followed links use the target’s mode.
 
 `-mtime`, `-atime`, and `-ctime` accept fractional days; `-mmin`, `-amin`, and `-cmin` accept fractional minutes. For example, `-mtime -0.5` selects changes within the last half day. Decimal comparisons retain nanosecond boundaries, and malformed or out-of-range operands fail before actions run.

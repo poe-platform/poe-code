@@ -9,6 +9,7 @@ export interface ExiftoolInvocationOptions {
   readonly files: readonly string[];
   readonly filenameCharset?: "UTF8";
   readonly tags?: readonly string[];
+  /** Append # to a tag name to write its numeric value without print conversion. */
   readonly assignments?: readonly TagAssignment[];
   readonly format?: "text" | "json" | "csv" | "binary" | "xml" | "tabular";
   readonly style?: "short" | "compact" | "values";
@@ -57,7 +58,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     if (typeof name !== "string") throw new TypeError("ExifTool tag names must be strings");
     resources.admit("work", name.length * 4 + 32);
     resources.admit("retained", name.length * 4 + 64);
-    const selector = !assignment && name.endsWith("#") ? name.slice(0, -1) : name;
+    const selector = name.endsWith("#") ? name.slice(0, -1) : name;
     if (!metadataTagName(selector) && selector !== "MissingTag" && !(assignment && selector === "all")) {
       throw new Error("ExifTool option/tag not yet supported: " + name);
     }

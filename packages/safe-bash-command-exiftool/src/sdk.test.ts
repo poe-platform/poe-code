@@ -1,11 +1,14 @@
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { getCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createExiftoolCommand } from "./command.js";
 import { createExiftoolArguments } from "./sdk.js";
-import { fixture } from "../tests/fixtures.js";
+import { fixture, jpegFrameScan } from "../tests/fixtures.js";
+import { parseArguments } from "./arguments.js";
+import { inspectJpeg } from "./jpeg.js";
+import { exiftoolLimits } from "./resources.js";
 
 const signal = new AbortController().signal;
 
@@ -78,4 +81,67 @@ test("typed metadata copying preserves source value authority and write admissio
     { files: ["input.png"], tagsFromFile: "source.png", format: "csv" as const },
     { files: ["input.png"], tagsFromFile: "source.png", assignments: [{ name: "Title", operation: "set" as const, value: "new" }] },
   ]) assert.throws(() => createExiftoolArguments(options, { signal }));
+});
+
+test("typed SDK mixes numeric and print-converted JPEG assignments with CLI parity", async () => {
+  const original = new Uint8Array([255, 216, ...jpegFrameScan]);
+  let cliBytes: Uint8Array | undefined;
+  for (const mode of ["cli", "sdk", "labels"] as const) {
+    const carrier = mode === "cli" ? undefined : createExiftoolArguments({ files: ["a.jpg"], assignments: [
+      { name: mode === "labels" ? "Orientation" : "Orientation#", operation: "set", value: mode === "labels" ? "Rotate 90 CW" : "6" },
+      { name: "ResolutionUnit", operation: "set", value: "inches" },
+    ] }, { signal });
+    const args = carrier?.args ?? ["-Orientation#=6", "-ResolutionUnit=inches", "a.jpg"];
+    if (mode === "sdk") {
+      assert.ok(carrier);
+      assert.deepEqual(args, ["-Orientation#=6", "-ResolutionUnit=inches", "--", "a.jpg"]);
+      assert.equal(getCommandArguments({ args, argumentValues: carrier }), carrier);
+      const invocation = parseArguments(args, exiftoolLimits);
+      assert.equal(invocation.numeric, false);
+      assert.deepEqual(invocation.assignments, [
+        { name: "Orientation", operation: "set", value: "6", numeric: true },
+        { name: "ResolutionUnit", operation: "set", value: "inches" },
+      ]);
+    }
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/a.jpg", original);
+    let stderr = "";
+    const result = await createExiftoolCommand().execute({ command: "exiftool", args, ...(carrier ? { argumentValues: carrier } : {}), signal, fs, cwd: "/", env: {},
+      stdin: (async function* () {})(), stdout: { async write() {} },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    assert.equal(result.exitCode, 0, stderr);
+    assert.equal(stderr, "");
+    const bytes = await readFuseFile(fs, "/a.jpg");
+    const tags = inspectJpeg(bytes, { signal }).tags;
+    assert.equal(tags.find(tag => tag.name === "Orientation")?.value, "6");
+    assert.equal(tags.find(tag => tag.name === "ResolutionUnit")?.value, "2");
+    assert.deepEqual(await readFuseFile(fs, "/a.jpg_original"), original);
+    if (mode === "cli") cliBytes = bytes;
+    else assert.deepEqual(bytes, cliBytes);
+  }
+});
+
+test("qualified SDK assignments preserve argument and resource admission", () => {
+  const options = { files: ["a.jpg"], assignments: [
+    { name: "Orientation#", operation: "set" as const, value: "6" },
+    { name: "ResolutionUnit", operation: "set" as const, value: "inches" },
+  ] };
+  const carrier = createExiftoolArguments(options, { signal, maxArguments: 4 });
+  assert.equal(carrier.args.length, 4);
+  assert.throws(() => createExiftoolArguments(options, { signal, maxArguments: 3 }), /argument count/);
+  const decoded = carrier.args.reduce((sum, arg) => sum + arg.length * 2, 0);
+  assert.deepEqual(createExiftoolArguments(options, { signal, maxDecodedBytes: decoded }).args, carrier.args);
+  assert.throws(() => createExiftoolArguments(options, { signal, maxDecodedBytes: decoded - 1 }), /decoded budget/);
+  assert.throws(() => createExiftoolArguments(options, { signal, maxRetainedBytes: 1000 }), /retained budget/);
+  assert.throws(() => createExiftoolArguments(options, { signal, maxWork: 500 }), /work budget/);
+  const reason = new Error("cancel qualified assignment");
+  assert.throws(() => createExiftoolArguments(options, { signal: AbortSignal.abort(reason) }), error => error === reason);
+});
+
+test("typed SDK validates qualified assignment names before constructing their argv", () => {
+  for (const name of ["Unknown#", "Orientation##", "#", "config#", "Orientation#=6", "Orientation+#", "Orientation\u0000#"]) {
+    assert.throws(() => createExiftoolArguments({ files: ["a.jpg"], assignments: [{ name, operation: "set",
+      get value(): string { throw new Error("assignment value accessed before name validation"); },
+    }] }, { signal }), /option\/tag not yet supported/);
+  }
 });

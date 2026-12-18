@@ -2679,7 +2679,7 @@
           "portable": true
         },
         "safe-bash-pdf-engine": {
-          "version": "0.0.33",
+          "version": "0.0.34",
           "dependencies": {
             "@pdf-lib/fontkit": "1.1.1",
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
@@ -5168,7 +5168,7 @@
     "safe-bash-command-xq": "npm:@poe-platform/safe-bash-command-xq@0.0.17",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.24",
     "safe-bash-command-expr": "npm:@poe-platform/safe-bash-command-expr@0.0.19",
-    "safe-bash-pdf-engine": "npm:@poe-platform/safe-bash-pdf-engine@0.0.33",
+    "safe-bash-pdf-engine": "npm:@poe-platform/safe-bash-pdf-engine@0.0.34",
     "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.58",
     "memfs": "4.56.10",
     "safe-bash-command-ffmpeg": "npm:@poe-platform/safe-bash-command-ffmpeg@0.0.33",

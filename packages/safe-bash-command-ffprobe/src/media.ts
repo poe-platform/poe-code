@@ -958,6 +958,7 @@ function parseProbeArguments(args: readonly string[]) {
   let showEntries: string[] | undefined;
   let selectStreams: string | undefined,
     explicitFormat: string | undefined, inputTarget: string | undefined, allowedExtensions: string | undefined;
+  let outputTarget: string | undefined;
   let videoSize: string | undefined, pixelFormat: string | undefined, frameRate: string | undefined;
   let readIntervals: ReturnType<typeof parseReadIntervals> | undefined;
   for (let i = 0; i < args.length; i++) {
@@ -996,6 +997,11 @@ function parseProbeArguments(args: readonly string[]) {
     }
     else if (arg === "-hide_banner") continue;
     else if (arg === "-output_format" || arg === "-of" || arg === "-print_format") printFormat = value();
+    else if (arg === "-o") {
+      const target = value();
+      if (outputTarget !== undefined) throw new Error("Output file already specified");
+      outputTarget = target;
+    }
     else if (arg === "-show_optional_fields") showOptionalFields = parseOptionalFields(value());
     else if (arg === "-prefix") prefix = true;
     else if (arg === "-byte_binary_prefix") byteBinaryPrefix = true;
@@ -1117,7 +1123,7 @@ You need to disable such option with '-no${option}'`);
   showPixelFormats ||= includesEntries(entryFilter, "pixel_formats");
   if (!inputTarget && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats) throw new Error("must specify an input file");
   return { showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
-    selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe };
+    selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe };
 }
 
 type SourceProbe = ProbeSourceRows | { oggRows: (args: readonly string[]) => AsyncIterable<TaggedAudioRow> };
@@ -1344,7 +1350,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
 
         parsed = parseProbeArguments(args);
         if (parsed.showSections) {
-          await writeProbeOutput(context, formatProbeSections(), total => budget.checkOutputBytes(total));
+          await writeProbeOutput(context, formatProbeSections(), total => budget.checkOutputBytes(total), async () => { publishing = true; }, parsed.outputTarget);
           options.onMetrics?.(budget.getStats());
           return { exitCode: 0 };
         }
@@ -1353,7 +1359,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         const validation = new StringValidation(printFormat);
         if (!inputTarget) {
           await writeProbeOutput(context, formatFfprobeSourceChunks({ streams: [], chapters: [] }, parsed, undefined, context.signal, validation),
-            total => budget.checkOutputBytes(total));
+            total => budget.checkOutputBytes(total), async () => { publishing = true; }, parsed.outputTarget);
           options.onMetrics?.(budget.getStats());
           return { exitCode: 0 };
         }
@@ -1514,7 +1520,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         await writeProbeOutput(context, formatted, total => budget.checkOutputBytes(total), async () => {
           await closeInputs();
           publishing = true;
-        });
+        }, parsed.outputTarget);
         options.onMetrics?.(budget.getStats());
         if (validation.failed && log.level >= 16) await writeBytes(context.stderr, encodeUtf8(`${log.showLevel ? "[error] " : ""}ffprobe: Invalid UTF-8 sequence found in metadata string\n`), context.signal);
         return { exitCode: validation.failed ? 1 : 0 };
@@ -1530,7 +1536,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
                 : { code: -1094995529, string: "Invalid data found when processing input" }
             }, { ...parsed, showFormat: false, showStreams: false, showPackets: false, showFrames: false,
               showChapters: false, showPrograms: false, showEntries: undefined }, undefined, context.signal),
-            total => budget.checkOutputBytes(total));
+            total => budget.checkOutputBytes(total), undefined, parsed.outputTarget);
           } catch (outputError) {
             rethrowRuntimeError(context, outputError);
             failure = outputError;
@@ -1577,6 +1583,7 @@ export function evalSyncFfprobe(
     }
 
     const parsed = parseProbeArguments(args);
+    if (parsed.outputTarget !== undefined) return undefined;
     if (parsed.showSections) return Array.from(formatProbeSections()).join("");
     const { printFormat, showPackets, showData, showDataHash, showFrames,
       countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata } = parsed;

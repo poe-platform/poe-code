@@ -47,7 +47,7 @@ export function parseArguments(args: readonly string[]) {
       if (v === undefined) throw new Error(`Missing value for ${arg}`);
       return v;
     };
-    if (arg === "-v" || arg === "-loglevel") value();
+    if (arg === "-v" || arg === "-loglevel" || arg === "-o") value();
     else if (arg === "-output_format" || arg === "-of" || arg === "-print_format") writer = value();
     else if (arg === "-f") {
       if (value() !== "ogg") throw new Error("Only explicit Ogg audio probing is supported");

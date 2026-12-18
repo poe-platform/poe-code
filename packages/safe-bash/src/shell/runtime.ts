@@ -12871,11 +12871,28 @@ export class Runtime {
         const allocation = work.allocation;
         work.allocation = scratch;
         try {
-          const matchers = await Promise.all(ignorePats.map(async p => compilePattern(await patternText(p, byteLocale(state.variables), work), work, !!state.nocaseglob, !!state.extglob, true)));
+          const literals = new Set<string>();
+          const matchers = [];
+          const bytes = byteLocale(state.variables);
+          for (const pattern of ignorePats) {
+            const pending = stringCheckpoint(work, pattern.length + 1);
+            if (pending) await pending;
+            const text = await patternText(pattern, bytes, work);
+            // Escapes and pattern syntax keep the matcher's existing semantics.
+            if (!state.nocaseglob && !text.includes("\\") && !text.includes("*") && !text.includes("?") && !text.includes("[") && !(state.extglob && text.includes("("))) {
+              scratch.reserveBytes(64);
+              literals.add(text);
+            } else {
+              matchers.push(await compilePattern(text, work, !!state.nocaseglob, !!state.extglob, true));
+            }
+          }
           let writeIdx = 0;
           for (let fi = 0; fi < found.length; fi++) {
             const cand = found[fi]!;
-            const matchCandidate = await patternText(cand, byteLocale(state.variables), work);
+            const pending = stringCheckpoint(work, cand.length + 1);
+            if (pending) await pending;
+            const matchCandidate = await patternText(cand, bytes, work);
+            if (literals.has(matchCandidate)) continue;
             let ignored = false;
             for (let mi = 0; mi < matchers.length; mi++) {
               if (await matchers[mi]!(matchCandidate)) { ignored = true; break; }

@@ -1304,7 +1304,7 @@
           "portable": true
         },
         "safe-bash-line-ending-engine": {
-          "version": "0.0.40",
+          "version": "0.0.44",
           "dependencies": {
             "@kayahr/text-encoding": "https://registry.npmjs.org/@kayahr/text-encoding/-/text-encoding-2.2.0.tgz",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
@@ -5253,7 +5253,7 @@
     "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.29",
     "safe-bash-command-yq": "npm:@poe-platform/safe-bash-command-yq@0.0.37",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
-    "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.40",
+    "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.44",
     "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.59",
     "safe-bash-command-truncate": "npm:@poe-platform/safe-bash-command-truncate@0.0.24",
     "safe-bash-command-base64": "npm:@poe-platform/safe-bash-command-base64@0.0.17",

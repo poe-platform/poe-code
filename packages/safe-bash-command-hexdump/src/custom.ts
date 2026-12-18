@@ -11,75 +11,93 @@ export interface CustomFormat { units: Unit[]; size: number; finalUnit?: Unit }
 
 /** Parse the hexdump format grammar without evaluating format text as code. */
 export function parseCustom(text: string, budget: Budget): CustomFormat {
-  let at = 0;
-  const fail = (): never => { throw new HexdumpError(`bad format: ${text}`); };
-  const space = (): void => { while (at < text.length && ' \t\n\r'.includes(text[at]!)) at++; };
-  const integer = (): number | undefined => {
-    const start = at;
-    while (at < text.length && '0123456789'.includes(text[at]!)) at++;
-    if (start === at) return undefined;
-    const value = Number(text.slice(start, at));
-    if (!Number.isSafeInteger(value)) fail();
-    return value;
-  };
-  const units: Unit[] = [];
-  while (at < text.length) {
-    space(); if (at === text.length) break;
-    const repeat = integer(); space();
-    let size: number | undefined;
-    if (text[at] === '/') { at++; space(); size = integer() || undefined; space(); }
-    if (text[at++] !== '"') fail();
-    const parts: Part[] = [];
-    let literal = '';
-    while (at < text.length && text[at] !== '"') {
-      budget.charge();
-      let ch = text[at++]!;
-      if (ch === '\\') {
-        ch = text[at++] ?? fail();
-        literal += ({ a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' } as Record<string, string>)[ch] ?? ch;
-      } else if (ch !== '%') literal += ch;
-      else if (text[at] === '%') { at++; literal += '%'; }
-      else {
-        let flags = '';
-        while (at < text.length && '#0- +'.includes(text[at]!)) flags += text[at++]!;
-        const width = integer() ?? 0;
-        let precision: number | undefined;
-        if (text[at] === '.') { at++; precision = integer() ?? 0; }
-        let code = text[at++] ?? fail();
-        if (code === '_') { code += text[at++] ?? fail(); if (code === '_a' || code === '_A') code += text[at++] ?? fail(); }
-        if (!['d', 'i', 'o', 'u', 'x', 'X', 'c', 's', 'e', 'E', 'f', 'g', 'G', '_c', '_p', '_u', '_ad', '_ao', '_ax', '_Ad', '_Ao', '_Ax'].includes(code)) fail();
-        const bytes = code.startsWith('_a') || code.startsWith('_A') ? 0 : size ?? (code === 's' ? precision ?? fail() : ['c', '_c', '_p', '_u'].includes(code) ? 1 : ['e', 'E', 'f', 'g', 'G'].includes(code) ? 8 : 4);
-        if (bytes < 0 || (code !== 's' && ![0, 1, 2, 4, 8].includes(bytes))) fail();
-        if (['c', '_c', '_p', '_u'].includes(code) && bytes !== 1) fail();
-        if (['e', 'E', 'f', 'g', 'G'].includes(code) && bytes !== 4 && bytes !== 8) fail();
-        budget.check(width, budget.limits.maxBufferedBytes, 'format width');
-        budget.check(precision ?? 0, budget.limits.maxBufferedBytes, 'format precision');
-        let color: string | undefined;
-        if (text.startsWith('_L', at)) {
-          at += 2;
-          if (text[at++] !== '[') fail();
-          const start = at;
-          while (at < text.length && text[at] !== ']' && text[at] !== '"') { budget.charge(); at++; }
-          if (text[at] !== ']') fail();
-          color = text.slice(start, at++);
+  budget.charge(text.length);
+  budget.retain(text.length * 2);
+  let retained = text.length * 2;
+  try {
+    let at = 0;
+    const fail = (): never => { throw new HexdumpError(`bad format: ${text}`); };
+    const space = (): void => { while (at < text.length && ' \t\n\r'.includes(text[at]!)) at++; };
+    const integer = (): number | undefined => {
+      const start = at;
+      while (at < text.length && '0123456789'.includes(text[at]!)) at++;
+      if (start === at) return undefined;
+      const value = Number(text.slice(start, at));
+      if (!Number.isSafeInteger(value)) fail();
+      return value;
+    };
+    const units: Unit[] = [];
+    while (at < text.length) {
+      space(); if (at === text.length) break;
+      // Own the unit and its parts array before constructing either.
+      budget.retain(64);
+      retained += 64;
+      const repeat = integer(); space();
+      let size: number | undefined;
+      if (text[at] === '/') { at++; space(); size = integer() || undefined; space(); }
+      if (text[at++] !== '"') fail();
+      const parts: Part[] = [];
+      let conversions = 0, convertedBytes = 0;
+      let literal = '';
+      while (at < text.length && text[at] !== '"') {
+        let ch = text[at++]!;
+        if (ch === '\\') {
+          ch = text[at++] ?? fail();
+          literal += ({ a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' } as Record<string, string>)[ch] ?? ch;
+        } else if (ch !== '%') literal += ch;
+        else if (text[at] === '%') { at++; literal += '%'; }
+        else {
+          // Conversion fields and the containing array slot; strings are covered
+          // by the text reservation above.
+          budget.retain(96);
+          retained += 96;
+          let flags = '';
+          while (at < text.length && '#0- +'.includes(text[at]!)) flags += text[at++]!;
+          const width = integer() ?? 0;
+          let precision: number | undefined;
+          if (text[at] === '.') { at++; precision = integer() ?? 0; }
+          let code = text[at++] ?? fail();
+          if (code === '_') { code += text[at++] ?? fail(); if (code === '_a' || code === '_A') code += text[at++] ?? fail(); }
+          if (!['d', 'i', 'o', 'u', 'x', 'X', 'c', 's', 'e', 'E', 'f', 'g', 'G', '_c', '_p', '_u', '_ad', '_ao', '_ax', '_Ad', '_Ao', '_Ax'].includes(code)) fail();
+          const bytes = code.startsWith('_a') || code.startsWith('_A') ? 0 : size ?? (code === 's' ? precision ?? fail() : ['c', '_c', '_p', '_u'].includes(code) ? 1 : ['e', 'E', 'f', 'g', 'G'].includes(code) ? 8 : 4);
+          if (bytes < 0 || (code !== 's' && ![0, 1, 2, 4, 8].includes(bytes))) fail();
+          if (['c', '_c', '_p', '_u'].includes(code) && bytes !== 1) fail();
+          if (['e', 'E', 'f', 'g', 'G'].includes(code) && bytes !== 4 && bytes !== 8) fail();
+          budget.check(width, budget.limits.maxBufferedBytes, 'format width');
+          budget.check(precision ?? 0, budget.limits.maxBufferedBytes, 'format precision');
+          let color: string | undefined;
+          if (text.startsWith('_L', at)) {
+            at += 2;
+            if (text[at++] !== '[') fail();
+            const start = at;
+            while (at < text.length && text[at] !== ']' && text[at] !== '"') at++;
+            if (text[at] !== ']') fail();
+            color = text.slice(start, at++);
+          }
+          parts.push({ prefix: literal, code, flags, width, ...(precision === undefined ? {} : { precision }), bytes, ...(color === undefined ? {} : { color }) });
+          if (bytes > 0) { conversions++; convertedBytes += bytes; }
+          literal = '';
         }
-        parts.push({ prefix: literal, code, flags, width, ...(precision === undefined ? {} : { precision }), bytes, ...(color === undefined ? {} : { color }) });
-        literal = '';
       }
+      if (text[at++] !== '"') fail();
+      if (literal) {
+        budget.retain(8);
+        retained += 8;
+        parts.push(literal);
+      }
+      if (size !== undefined && conversions > 1) fail();
+      const bytes = size ?? convertedBytes;
+      budget.check(bytes * (repeat ?? 1), budget.limits.maxBufferedBytes, 'format block');
+      units.push({ repeat: repeat ?? 1, explicitRepeat: repeat !== undefined, bytes, parts });
     }
-    if (text[at++] !== '"') fail();
-    if (literal) parts.push(literal);
-    const conversions = parts.filter((part): part is Conversion => typeof part !== 'string' && part.bytes > 0);
-    if (size !== undefined && conversions.length > 1) fail();
-    const bytes = size ?? conversions.reduce((total, part) => total + part.bytes, 0);
-    budget.check(bytes * (repeat ?? 1), budget.limits.maxBufferedBytes, 'format block');
-    units.push({ repeat: repeat ?? 1, explicitRepeat: repeat !== undefined, bytes, parts });
+    const size = units.reduce((total, unit) => total + unit.bytes * unit.repeat, 0);
+    budget.check(size, budget.limits.maxBufferedBytes, 'format block');
+    const finalUnit = units.findLast(unit => unit.parts.some(part => typeof part !== 'string' && part.code.startsWith('_A')));
+    return { units, size, ...(finalUnit ? { finalUnit } : {}) };
+  } catch (error) {
+    budget.retain(-retained);
+    throw error;
   }
-  const size = units.reduce((total, unit) => total + unit.bytes * unit.repeat, 0);
-  budget.check(size, budget.limits.maxBufferedBytes, 'format block');
-  budget.retain(text.length * 2 + units.length * 64);
-  const finalUnit = units.findLast(unit => unit.parts.some(part => typeof part !== 'string' && part.code.startsWith('_A')));
-  return { units, size, ...(finalUnit ? { finalUnit } : {}) };
 }
 
 export function enableColors(format: CustomFormat, budget: Budget): void {

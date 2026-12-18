@@ -83,7 +83,7 @@ for (const [args, limits, diagnostic] of [
  [['-e', '"unterminated'], {}, 'bad format'],
  [['-e', '"%q"'], {}, 'bad format'],
  [['-e', '"%x"', '-C'], { maxFormats: 1 }, 'format count limit'],
- [['-e', '1000/1 "%x"'], { maxBufferedBytes: 500 }, 'format block limit'],
+ [['-e', '1000/1 "%x"'], { maxBufferedBytes: 700 }, 'format block limit'],
  [['-e', '"%100x"'], { maxOutputBytes: 10 }, 'output bytes limit'],
 ] as const) test(`custom formats reject malformed or over-budget input: ${args.join(' ')}`, async () => {
  const values = createCommandArguments(args);

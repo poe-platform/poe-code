@@ -20,7 +20,7 @@ function unsupported(message: string): never { throw new PdfError("E_CAPABILITY"
 function positive(value: number): boolean { return Number.isFinite(value) && value > 0; }
 interface Glyph { text: string; code: string; font: PDFFont; size: number; width: number; ascent: number; descent: number; link?: string; bold: boolean; italic: boolean; strikeout: boolean; underline: boolean; rise: number; background?: string; color?: string; anchor?: string; image?: PDFRef }
 interface Line { glyphs: Glyph[]; height: number; ascent: number; descent: number }
-function emptyLine(): Line {return {glyphs: [], height: 14.4, ascent: 0, descent: 0};}
+function emptyLine(): Line {return {glyphs: [], height: 0, ascent: 0, descent: 0};}
 export async function renderPdf(document: LayoutDocument, context: PdfContext = {}): Promise<Uint8Array> {
   const limits = {...defaultPdfLimits, ...context.limits};
   const usage = Object.fromEntries(Object.keys(defaultPdfLimits).map(key => [key, 0])) as Record<keyof PdfLimits, number>;
@@ -146,6 +146,11 @@ export async function renderPdf(document: LayoutDocument, context: PdfContext = 
     if (!positive(width)) unsupported("Nonadvancing text box");
     if (block.align !== undefined && !["left", "center", "right"].includes(block.align)) unsupported("Invalid text alignment");
     const result: Line[] = []; let line = emptyLine(); let used = 0;
+    const blankHeight = (run?: TextRun) => {
+      const size = run?.size ?? 12;
+      if (!positive(size) || size > 144) unsupported("Invalid font size");
+      return size * lineHeight;
+    };
     let word: Glyph[] = []; let wordWidth = 0;
     const flush = () => {
       if (wordWidth > width && block.longWord === "error") unsupported("Unbreakable word exceeds text box");
@@ -170,7 +175,7 @@ export async function renderPdf(document: LayoutDocument, context: PdfContext = 
       if (run.anchor) {const g = glyph(" ", run); word.push({...g, text: "", code: "", width: 0, anchor: run.anchor});}
       for (const scalar of run.text) {
       charge("layoutWork", 1);
-      if (scalar === "\n") { flush(); result.push(line); line = emptyLine(); used = 0; continue; }
+      if (scalar === "\n") { flush(); if (!line.glyphs.length) line.height = blankHeight(run); result.push(line); line = emptyLine(); used = 0; continue; }
       const g = glyph(scalar === "\t" ? " " : scalar, run);
       if (g.width > width) unsupported("Glyph wider than text box");
       word.push(g); wordWidth += g.width;
@@ -178,7 +183,9 @@ export async function renderPdf(document: LayoutDocument, context: PdfContext = 
       if (usage.layoutWork % 256 === 0) await cooperate();
     }
     }
-    flush(); if (line.glyphs.length || !result.length) result.push(line);
+    flush();
+    if (!result.length && !line.glyphs.length) line.height = blankHeight(block.runs[0]);
+    if (line.glyphs.length || !result.length) result.push(line);
     return result;
   };
   let page: PDFPage; let top = box.margin; let fontKeys = new Map<PDFFont, PDFName>();

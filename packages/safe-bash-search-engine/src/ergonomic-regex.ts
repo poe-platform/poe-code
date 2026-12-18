@@ -1602,7 +1602,7 @@ export function prepareErgonomicRegex(
   if (cached !== undefined) return cached;
 
   const multiline = Boolean(config.multiline);
-  const dotall = Boolean(config.multilineDotall);
+  const dotall = Boolean(config.multilineDotall || config.kind === "grep" && !config.perl && config.nullData);
   const unicodeCase = config.caseMode !== "sensitive" && patterns.some(p => /[^\x00-\x7f]/u.test(p));
   const bre = config.kind === "grep" && !config.extended;
   const grepEre = config.kind === "grep" && !bre && !config.perl;

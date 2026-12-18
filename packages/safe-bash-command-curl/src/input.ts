@@ -1,5 +1,5 @@
 import { readFuseFileStream, statFusePath } from "safe-bash-contracts/filesystem";
-import { type CommandContext } from "safe-bash-contracts";
+import { writeBytes, type CommandContext } from "safe-bash-contracts";
 import { byteLength,decodeBytes,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { pathOf } from "safe-bash-io-engine/internal";
 import { flags,longValues,parseArguments,values,type CurlArguments } from "./args.js";
@@ -71,8 +71,11 @@ function configArguments(text: string): string[] {
 }
 
 function variableName(name: string): boolean {
-  return name.length > 0 && [...name].every(character =>
-    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_".includes(character));
+  if (name.length === 0 || name.length > 127) return false;
+  for (let index = 0; index < name.length; index++) {
+    if (!"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_".includes(name[index]!)) return false;
+  }
+  return true;
 }
 
 /** Resolve explicit config, variable and -H/--header @VFS-file or @- inputs in option order. */
@@ -107,7 +110,7 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
       throw new CurlError(26, "Failed to read virtual curl input");
     }
   };
-  const expand = (value: string): string => {
+  const expand = async (value: string): Promise<string> => {
     let result = "";
     let size = 0;
     let offset = 0;
@@ -130,7 +133,12 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
       const end = value.indexOf("}}", start + 2);
       if (end < 0) { appendPiece(value.slice(start)); break; }
       const [name, ...functions] = value.slice(start + 2, end).split(":");
-      if (!variableName(name!)) throw new CurlError(2, "Invalid expansion variable");
+      if (!variableName(name!)) {
+        appendPiece(value.slice(start, end + 2));
+        await writeBytes(context.stderr, encodeBytes("Warning: bad variable name\n"), context.signal);
+        offset = end + 2;
+        continue;
+      }
       let bytes = variables.get(name!) ?? new Uint8Array(0);
       for (const functionName of functions) {
         const requireSpace = (length: number): void => {
@@ -218,7 +226,7 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
         }
         const value = attached ?? args[++index];
         if (value === undefined) throw new CurlError(2, "Option requires an argument");
-        const resolved = expanded ? expand(value) : value;
+        const resolved = expanded ? await expand(value) : value;
         if (base === "config") {
           if (depth + 1 > limits.maxConfigDepth) throw new CurlError(2, "Config nesting exceeds host limit");
           await visit(configArguments(decodeBytes((await read(resolved)), "utf8")), depth + 1);

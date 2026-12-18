@@ -117,3 +117,39 @@ test("curl still rejects expanding boolean options", async () => {
   assert.ok(result.stderr.includes("Unsupported expand option"));
   assert.equal(result.authorizations, 0);
 });
+
+// curl 8.10.1 src/var.c preserves invalid expansion names with a warning.
+for (const expression of ["{{bad-name}}", "{{}}", `{{${"v".repeat(128)}}}`,
+  "{{é}}", "{{bad-name:unsupported}}", "{{:trim}}"])
+  test(`curl preserves invalid variable expression ${expression}`, async () => {
+    for (const mixed of [false, true]) {
+      const operand = mixed ? `{{v}}/${expression}/{{v}}` : expression;
+      const result = await run(context(["--variable", "v=ok", "--expand-data", operand, "https://example.test/a"]));
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.ok(result.stderr.includes("Warning: bad variable name"), result.stderr);
+      assert.equal(result.authorizations, 1);
+      assert.deepEqual(result.requests, [{ url: "https://example.test/a", method: "POST",
+        body: mixed ? `ok/${expression}/ok` : expression }]);
+    }
+  });
+
+test("curl substitutes a 127-character ASCII variable name", async () => {
+  const name = "Az09_" + "v".repeat(122);
+  const result = await run(context(["--variable", `${name}=ok`, "--expand-data", `{{${name}}}`, "https://example.test/a"]));
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.requests[0]!.body, "ok");
+});
+
+test("curl charges preserved invalid expressions against expansion and aggregate byte limits", async () => {
+  const expression = "{{é}}";
+  const operand = `{{v}}/${expression}`;
+  const body = `ok/${expression}`;
+  const args = ["--variable", "v=ok", "--expand-data", operand, "https://example.test/a"];
+  await assert.rejects(parseCurlInput(context(args), { ...defaultNetworkLimits, maxBufferBytes: Buffer.byteLength(body) - 1 }),
+    { exitCode: 2, message: "Variable expansion exceeds host buffer limit" });
+  const total = Buffer.byteLength("--data" + body + "https://example.test/a");
+  await assert.rejects(parseCurlInput(context(args), { ...defaultNetworkLimits, maxBufferBytes: total - 1 }),
+    { exitCode: 2, message: "Expanded arguments exceed host buffer limit" });
+  await parseCurlInput(context(args), { ...defaultNetworkLimits, maxBufferBytes: total });
+});

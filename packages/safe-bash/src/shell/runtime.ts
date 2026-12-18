@@ -10677,7 +10677,8 @@ export class Runtime {
     }
     if (part.transform === "A") {
       if (!hasBindingOrVar) return "";
-      if (binding) {
+      const selector = getArraySelector(part);
+      if (binding && selector?.kind === "members") {
         if (!binding.assigned) return [`declare -${flags || "a"} ${name}`, ""];
         const pairs: string[] = [];
         for (const idx of [...binding.values.keys()].sort((l, r) => l < r ? -1 : l > r ? 1 : 0)) {
@@ -10688,9 +10689,15 @@ export class Runtime {
         }
         return [`declare -${flags || "a"} ${name}=`, `(${pairs.join(" ")}${binding.associative && pairs.length ? " " : ""})`];
       }
-      const rawVal = state.variables[name];
+      let rawVal: ShellValue | undefined = state.variables[name];
+      if (binding) {
+        const index = binding.associative
+          ? await this.arrayIndex(binding, selector?.kind === "element" ? selector.index : { decimal: "0" }, state, io, binding.owner)
+          : selector?.kind === "element" ? numericIndex(selector.index) : 0;
+        rawVal = index === undefined ? undefined : binding.getValue(index);
+      } else if (rawVal !== undefined) rawVal = stateMonitor(state)?.values.get(name, rawVal) ?? rawVal;
       if (rawVal === undefined) return flags ? `declare -${flags} ${name}` : "";
-      const quoted = shellValueText(await this.transformValue(stateMonitor(state)?.values.get(name, rawVal) ?? rawVal, "Q", state, io));
+      const quoted = shellValueText(await this.transformValue(rawVal, "Q", state, io));
       return `${flags ? `declare -${flags} ` : ""}${name}=${quoted}`;
     }
     if (binding) {

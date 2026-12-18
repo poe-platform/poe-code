@@ -47,10 +47,8 @@ export function settings(options: ExprCommandsOptions): ExprLimits {
 export class Budget {
   private steps = 0;
   private checkpoint = 0;
-  private readonly argv: CommandArguments;
-  constructor(readonly context: CommandContext, readonly limits: ExprLimits) {
-    this.argv = getCommandArguments(context);
-  }
+  private argv!: CommandArguments;
+  constructor(readonly context: CommandContext, readonly limits: ExprLimits) {}
   remaining(): number { return this.limits.maxSteps - this.steps; }
   check(size: number, maximum: number, label: string): void {
     if (!Number.isSafeInteger(size) || size > maximum) throw new ExprError(`${label} limit exceeded`, 3);
@@ -74,6 +72,7 @@ export class Budget {
   }
   arguments(): void {
     this.check(this.context.args.length, this.limits.maxNodes * 4, "argument count");
+    this.argv = getCommandArguments(this.context);
     let total = 0;
     for (let index = 0; index < this.context.args.length; index++) {
       const argument = this.context.args[index]!;

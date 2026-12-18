@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Shell } from '../../src/shell/index.js';
+import { lsCommands } from '../../src/commands/ls/index.js';
 import { fdCommands } from '../../src/commands/fd/index.js';
 import { fixture } from './helpers.js';
 
@@ -23,7 +24,7 @@ test('bundled fd rejects detailed formatting conflicts and retains ls invocation
     const details = await shell.exec('fd -I -l');
     assert.equal(details.exitCode, 0, details.stderr);
     assert.equal(details.stderr, '');
-    assert.deepEqual(calls, [['-ld', './a']]);
+    assert.deepEqual(calls, [['-lhd', './a']]);
   } finally { await shell.dispose(); }
 });
 
@@ -42,5 +43,31 @@ test('bundled fd preserves forced decorations and plain path output', async () =
       assert.equal(result.stderr, '');
       assert.equal(result.stdout, stdout, command);
     }
+  } finally { await shell.dispose(); }
+});
+
+for (const mode of ['-l', '--list-details']) test(`bundled fd ${mode} renders human-readable metadata sizes from the base directory`, async t => {
+  const backing = await fixture({ 'sub/a': '' });
+  t.after(() => backing.destroy());
+  const fs = {
+    ...backing,
+    async getattr(...args: Parameters<typeof backing.getattr>) {
+      const attr = await backing.getattr(...args);
+      return attr.type === 'file' ? { ...attr, size: 2048n } : attr;
+    },
+    async lookup(...args: Parameters<typeof backing.lookup>) {
+      const entry = await backing.lookup(...args);
+      return entry.attr.type === 'file' ? { ...entry, attr: { ...entry.attr, size: 2048n } } : entry;
+    },
+    async open() { assert.fail('detailed listings must not open file contents'); },
+  };
+  const shell = new Shell({ fs, cwd: '/work' }).use(fdCommands()).use(lsCommands());
+  try {
+    const result = await shell.exec(`fd -I -C sub ${mode}`);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.ok(result.stdout.startsWith('-rw-rw-rw- 1 0 0 2.0K '), result.stdout);
+    assert.ok(result.stdout.endsWith(' ./a\n'), result.stdout);
+    assert.equal(result.stdout.split('\n').length, 2);
   } finally { await shell.dispose(); }
 });

@@ -278,6 +278,14 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
       context.signal.throwIfAborted();
       const args = getCommandArguments(context).args;
       try {
+        if (args[0] === "--version") {
+          await writeBytes(
+            context.stdout,
+            new TextEncoder().encode("sox: SoX 14.4.2-compatible subset (Safe Bash)\n"),
+            context.signal
+          );
+          return { exitCode: 0 };
+        }
         if (args[0] === "--help" || args[0] === "-h") {
           await writeBytes(
             context.stdout,

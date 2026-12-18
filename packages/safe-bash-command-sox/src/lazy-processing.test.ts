@@ -51,6 +51,7 @@ it.each([false, true])(
       expect(Buffer.concat(stdout.mock.calls.map(([bytes]) => bytes)).toString()).toContain(
         "Usage: sox"
       );
+      expect(await command.execute({ ...context, args: ["--version"] })).toEqual({ exitCode: 0 });
       for (const args of [
         ["--invalid"],
         ["-r", "bad", "-n", "out.wav"],

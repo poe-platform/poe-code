@@ -7,6 +7,7 @@ import { createSoxCommand } from "./index.js";
 
 it.each([
   { name: "help", args: ["--help"], stream: "stdout" },
+  { name: "version", args: ["--version"], stream: "stdout" },
   { name: "audio info", args: ["--i", "-r", "in.wav"], stream: "stdout" },
   { name: "info warning", args: ["--i", "-Tr", "in.wav"], stream: "stderr" },
   { name: "info file error", args: ["--i", "missing.wav"], stream: "stderr" },

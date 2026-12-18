@@ -24,6 +24,40 @@ function makeTag(name: string, value: string, group: string, index: number): Met
   };
 }
 
+function decodeOfficeText(value: string, resources: Resources): string {
+  // Four lookahead digits per character, plus the final join. Replacements
+  // consume the original escape once, so _x005f_x0041_ stays literal _x0041_.
+  resources.admit("work", value.length * 6);
+  let parts: string[] | undefined;
+  let start = 0;
+  for (let index = 0; index + 6 < value.length; index++) {
+    if (value[index] !== "_" || value[index + 1] !== "x" || value[index + 6] !== "_") continue;
+    let code = 0;
+    for (let digit = index + 2; digit < index + 6; digit++) {
+      const char = value.charCodeAt(digit);
+      const hex = char >= 48 && char <= 57 ? char - 48
+        : char >= 65 && char <= 70 ? char - 55
+          : char >= 97 && char <= 102 ? char - 87 : -1;
+      if (hex < 0) { code = -1; break; }
+      code = code * 16 + hex;
+    }
+    if (code < 0) continue;
+    if (!parts) {
+      resources.admit("decoded", value.length * 2);
+      resources.admit("retained", value.length * 4 + 64);
+      parts = [];
+    }
+    resources.admit("retained", 128);
+    parts.push(value.slice(start, index), String.fromCharCode(code));
+    index += 6;
+    start = index + 1;
+  }
+  if (!parts) return value;
+  resources.admit("retained", 64);
+  parts.push(value.slice(start));
+  return parts.join("");
+}
+
 function inflateZipMetadata(input: Uint8Array, resources: Resources): Uint8Array {
   let decoding = false;
   const codec = createByteCodec({
@@ -205,6 +239,7 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
 
     for (const [name, data] of entries) {
       if (!data || name === "mimetype") continue;
+      const office = name === "docProps/core.xml" || name === "docProps/app.xml";
       resources.admit("decoded", data.length * 2);
       resources.admit("retained", data.length * 8);
       const parser = parseXmlSteps(new TextDecoder().decode(data), {
@@ -232,12 +267,18 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
             resources.admit("work", item.text.length + item.children.length + 1);
             if (item.children.length) {
               for (let index = item.children.length - 1; index >= 0; index--) items.push(item.children[index]!);
-            } else listValues.push(item.text.trim());
+            } else {
+              const text = item.text.trim();
+              listValues.push(office ? decodeOfficeText(text, resources) : text);
+            }
           }
         }
-        const value = listValues ? listValues.join(", ") : element.text.trim();
+        const text = element.text.trim();
+        const value = listValues ? listValues.join(", ") : office ? decodeOfficeText(text, resources) : text;
         if (!value) continue;
         for (const tagName of names) {
+          resources.admit("work", value.length);
+          resources.admit("decoded", value.length * 3);
           resources.admit("retained", value.length * 8 + 128);
           tags.push({ ...makeTag(tagName, value, "XML", idx++), ...(listValues ? { listValues } : {}) });
         }

@@ -2,7 +2,7 @@
 
 Build a useful catalog from image and document metadata before deciding which files to process. `exiftool` reports supported tags as JSON or CSV and can edit selected tags, so a pipeline can inspect dimensions, organize assets, and apply supported metadata corrections in place.
 
-The read and write capabilities depend on the file format; a tag being visible does not automatically make it editable.
+The read and write capabilities depend on the file format; a tag being visible does not automatically make it editable. Office metadata decodes OOXML text escapes such as `_x0041_` to `A`, including list items; escaped underscores remain literal.
 
 ```mermaid
 flowchart LR

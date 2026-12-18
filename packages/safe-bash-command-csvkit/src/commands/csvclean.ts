@@ -2,7 +2,7 @@
 import type { CommandDescriptor } from "../descriptor.js";
 import type { Runtime } from "../runtime.js";
 import { inputWriteCell } from "../operations/input-cells.js";
-import { writeCsvRow, pythonValueText, type CsvCell } from "../csv.js";
+import { pythonValueText, type CsvCell } from "../csv.js";
 import { CsvkitDiagnostic } from "../errors.js";
 import { integerWhitespace } from "../unicode-profile.js";
 import { repr } from "../cli/lexical.js";
@@ -548,10 +548,10 @@ async function clean(runtime: Runtime): Promise<number> {
   const label = o.label === "-" ? (!o.input_path || o.input_path === "-" ? "stdin" : String(o.input_path)) : String(o.label);
   const errorHeaders = [...(o.label ? ["label"] : []), "line_number", "msg", ...headers];
   const numbered = Boolean(o.line_numbers);
-  await runtime.write(writeCsvRow(numbered ? ["line_number", ...errorHeaders] : errorHeaders), "stderr");
+  await runtime.writeRow(numbered ? ["line_number", ...errorHeaders] : errorHeaders, "stderr");
   for (const [index, error] of errors.entries()) {
     const cells = [...(o.label ? [label] : []), error.line, error.message, ...error.row.map(inputWriteCell)];
-    await runtime.write(writeCsvRow(numbered ? [index + 1, ...cells] : cells), "stderr");
+    await runtime.writeRow(numbered ? [index + 1, ...cells] : cells, "stderr");
   }
   return 1;
 }

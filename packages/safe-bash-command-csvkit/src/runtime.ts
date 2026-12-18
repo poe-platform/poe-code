@@ -426,16 +426,19 @@ export class Runtime {
     this.step();
     if (cells.length + (lineNumbers ? 1 : 0) > this.context.limits.maxColumns) throw new CsvkitBlocked("output column budget exceeded");
     const numbered = lineNumbers ? [this.#writtenRows === 0 ? "line_number" : this.#writtenRows, ...cells] : cells;
-    const text = writeCsvRow(numbered, dialect, true, { step: this.step, admit: (bytes, codeUnits) => {
+    await this.writeRow(numbered, "stdout", dialect);
+    this.#writtenRows++;
+  }
+  async writeRow(cells: readonly CsvWriteCell[], channel: "stdout" | "stderr" = "stdout", dialect: CsvDialect = {}): Promise<void> {
+    const text = writeCsvRow(cells, dialect, true, { step: this.step, admit: (bytes, codeUnits) => {
       if (!this.#usesPythonOutput && (!Number.isSafeInteger(bytes) || bytes > this.context.limits.maxOutputBytes - this.#output)) throw new CsvkitOutputBudgetError();
       this.retain(codeUnits * 2);
       if (!this.#usesPythonOutput) this.#output += bytes;
     } });
-    if (this.#usesPythonOutput) await this.write(text);
-    else await this.context.stdout.write(sharedTextEncoder.encode(text));
+    if (this.#usesPythonOutput) await this.write(text, channel);
+    else await this.context[channel].write(sharedTextEncoder.encode(text));
     this.step();
     await this.checkpoint();
-    this.#writtenRows++;
   }
   async rows(rowList: Iterable<readonly CsvWriteCell[]>, dialect: CsvDialect = {}, lineNumbers = Boolean(this.options.line_numbers)): Promise<void> {
     if (this.#usesPythonOutput) {

@@ -1,0 +1,13 @@
+--- a/src/fccache.c
++++ b/src/fccache.c
+@@ -1347,6 +1347,10 @@
+ FcBool
+ FcDirCacheWrite (FcCache *cache, FcConfig *config)
+ {
++#if defined(__EMSCRIPTEN__)
++    /* Each invocation owns its font scan; the embedded fonts are read-only. */
++    return FcFalse;
++#endif
+     FcChar8	    *dir = FcCacheDir (cache);
+     FcChar8	    cache_base[CACHEBASE_LEN];
+     FcChar8	    *cache_hashed;

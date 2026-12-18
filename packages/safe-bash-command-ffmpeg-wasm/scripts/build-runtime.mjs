@@ -2,12 +2,20 @@ import { readFile, mkdir, copyFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nativeBuild } from '../../safe-bash-media-wasm/scripts/native-build.mjs';
+import { defaultCaptionFont } from '../../safe-bash-command-imagemagick/src/font/default.ts';
 
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
 const build = await nativeBuild('ffmpeg-wasm');
 const sources = JSON.parse(await readFile(new URL('./sources.json', import.meta.url), 'utf8'));
 for (const entry of sources) await build.source(entry);
 const { root, prefix, run, env, emscripten } = build;
+run('patch', ['--batch', '--forward', '--directory', join(root, 'fontconfig-2.16.0'), '-p1', '-i',
+  fileURLToPath(new URL('./font-cache.patch', import.meta.url))]);
+const gperf = join(root, 'gperf-3.3'), hostTools = join(root, 'host-tools');
+run('./configure', ['--prefix=' + hostTools, 'CC=gcc', 'CXX=g++', 'AR=ar', 'RANLIB=ranlib', 'CFLAGS=-O2', 'CXXFLAGS=-O2', 'LDFLAGS='], gperf);
+run('make', ['-j4'], gperf);
+run('make', ['install'], gperf);
+env.PATH = join(hostTools, 'bin') + ':' + env.PATH;
 Object.assign(env, { CFLAGS: '-O2 -pthread', CXXFLAGS: '-O2 -pthread' });
 const zlib = join(root, 'zlib-1.3.1');
 run('./configure', ['--prefix=' + prefix, '--static'], zlib);
@@ -27,18 +35,53 @@ for (const [name, flags] of [
   run('make', ['-j4'], directory);
   run('make', ['install'], directory);
 }
+for (const [name, flags] of [
+  ['freetype-2.14.1', ['--without-bzip2', '--without-harfbuzz', '--without-brotli']],
+  ['expat-2.11.0', ['--without-docbook', '--without-examples', '--without-tests', '--without-xmlwf']],
+  ['fontconfig-2.16.0', ['--disable-docs', '--disable-cache-build', '--with-default-fonts=/.media-runtime/fonts', '--with-cache-dir=' + join(prefix, 'var/cache/fontconfig'), '--with-configdir=' + join(prefix, 'etc/fonts')]],
+]) {
+  const directory = join(root, name);
+  console.log('Building ' + name);
+  run('./configure', ['--prefix=' + prefix, '--host=wasm32-unknown-none', '--disable-shared', '--enable-static', ...flags], directory);
+  run('make', ['-j4'], directory);
+  run('make', ['install'], directory);
+}
+const fribidi = join(root, 'fribidi-1.0.18');
+run('./configure', ['--prefix=' + prefix, '--host=wasm32-unknown-none', '--disable-shared', '--enable-static'], fribidi);
+run('make', ['-j4', 'SUBDIRS=gen.tab lib'], fribidi);
+run('make', ['install', 'SUBDIRS=gen.tab lib'], fribidi);
+const harfbuzz = join(root, 'harfbuzz-build');
+run('cmake', ['-S', join(root, 'harfbuzz-863d3f7787c6df18d20e4535c5906bf3eb803bd5'), '-B', harfbuzz,
+  '-DCMAKE_TOOLCHAIN_FILE=' + join(emscripten, 'cmake/Modules/Platform/Emscripten.cmake'),
+  '-DCMAKE_INSTALL_PREFIX=' + prefix, '-DCMAKE_FIND_ROOT_PATH=' + prefix,
+  '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_SHARED_LIBS=OFF', '-DHB_HAVE_FREETYPE=ON', '-DHB_BUILD_UTILS=OFF', '-DHB_BUILD_SUBSET=OFF']);
+run('cmake', ['--build', harfbuzz, '-j', '4']);
+run('cmake', ['--install', harfbuzz]);
+const libass = join(root, 'libass-0.17.5');
+run('./configure', ['--prefix=' + prefix, '--host=wasm32-unknown-none', '--disable-shared', '--enable-static', '--disable-asm'], libass);
+run('make', ['-j4'], libass);
+run('make', ['install'], libass);
+const assets = join(root, 'assets');
+await mkdir(join(assets, 'fonts'), { recursive: true });
+await writeFile(join(assets, 'fonts/fallback.otf'), defaultCaptionFont);
+await writeFile(join(assets, 'fonts.conf'), '<fontconfig><dir>/.media-runtime/fonts</dir><cachedir>/.media-runtime/cache</cachedir></fontconfig>\n');
 const directory = join(root, 'ffmpeg-8.0.1');
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./random-seed.patch', import.meta.url))]);
 const link = ['--pre-js', join(packageRoot, 'scripts/thread-bootstrap.js'), '--js-library', join(packageRoot, 'scripts/thread-cpu.js'),
   '-O2', '-pthread', '-sMODULARIZE=1', '-sEXPORT_NAME=createMedia', '-sENVIRONMENT=node', '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1',
   '-sPROXY_TO_PTHREAD=1', '-sPTHREAD_POOL_SIZE=8', '-sPTHREAD_POOL_SIZE_STRICT=2', '-sALLOW_MEMORY_GROWTH=1',
   '-sINITIAL_MEMORY=33554432', '-sMAXIMUM_MEMORY=268435456', '-sSTACK_SIZE=2097152', '-sDEFAULT_PTHREAD_STACK_SIZE=1048576',
-  '-sEXPORTED_RUNTIME_METHODS=SYSCALLS,HEAPU8,mmapAlloc,FS,callMain,PThread,ENV', '-sEXPORTED_FUNCTIONS=_main,_free', '-sFORCE_FILESYSTEM=1', '-L' + join(prefix, 'lib')];
+  '-sEXPORTED_RUNTIME_METHODS=SYSCALLS,HEAPU8,mmapAlloc,FS,callMain,PThread,ENV', '-sEXPORTED_FUNCTIONS=_main,_free', '-sFORCE_FILESYSTEM=1',
+  '--embed-file', assets + '@/', '-L' + join(prefix, 'lib')];
 console.log('Building FFmpeg 8.0.1');
-run('./configure', ['--cc=emcc', '--cxx=em++', '--ar=emar', '--ranlib=emranlib', '--nm=emnm',
+run('./configure', ['--cc=emcc', '--cxx=em++', '--ld=em++', '--ar=emar', '--ranlib=emranlib', '--nm=emnm',
   '--arch=wasm32', '--target-os=none', '--enable-cross-compile', '--disable-asm', '--disable-x86asm', '--disable-doc',
   '--disable-debug', '--disable-autodetect', '--disable-network', '--disable-indevs', '--enable-indev=lavfi', '--disable-outdevs',
   '--disable-ffplay', '--enable-pthreads', '--pkg-config-flags=--static', '--enable-gpl', '--enable-libx264',
-  '--enable-libmp3lame', '--enable-libvorbis', '--enable-libopus', '--enable-zlib', '--extra-cflags=-O2 -pthread -I' + join(prefix, 'include'),
+  '--enable-libmp3lame', '--enable-libvorbis', '--enable-libopus', '--enable-zlib',
+  '--enable-libfreetype', '--enable-libharfbuzz', '--enable-libfribidi', '--enable-libfontconfig', '--enable-libass',
+  '--extra-cflags=-O2 -pthread -I' + join(prefix, 'include'),
   '--extra-ldflags=' + link.join(' '), '--progs-suffix=.js', '--disable-stripping'], directory);
 run('make', ['-j4', 'ffmpeg.js', 'ffprobe.js'], directory);
 const destination = join(packageRoot, 'dist/runtime');
@@ -48,8 +91,11 @@ for (const name of ['ffmpeg', 'ffprobe']) {
   await copyFile(join(directory, name + '.wasm'), join(destination, name + '.wasm'));
 }
 const notices = await Promise.all(['ffmpeg-8.0.1/COPYING.GPLv2', 'x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497/COPYING',
-  'lame-3.100/COPYING', 'libogg-1.3.5/COPYING', 'libvorbis-1.3.7/COPYING', 'opus-1.5.2/COPYING', 'zlib-1.3.1/README']
+  'lame-3.100/COPYING', 'libogg-1.3.5/COPYING', 'libvorbis-1.3.7/COPYING', 'opus-1.5.2/COPYING', 'zlib-1.3.1/README',
+  'freetype-2.14.1/docs/FTL.TXT', 'freetype-2.14.1/docs/GPLv2.TXT', 'expat-2.11.0/COPYING', 'fribidi-1.0.18/COPYING',
+  'fontconfig-2.16.0/COPYING', 'harfbuzz-863d3f7787c6df18d20e4535c5906bf3eb803bd5/COPYING', 'libass-0.17.5/COPYING']
   .map(async name => name + '\n\n' + await readFile(join(root, name), 'utf8')));
 notices.push(await readFile(join(emscripten, 'LICENSE'), 'utf8'));
+notices.push(await readFile(new URL('../../safe-bash-command-imagemagick/src/font/Z003-LICENSE.txt', import.meta.url), 'utf8'));
 await writeFile(join(destination, 'THIRD_PARTY_LICENSES.txt'), notices.join('\n\n'));
 console.log('Prepared FFmpeg runtime; build directory: ' + root);

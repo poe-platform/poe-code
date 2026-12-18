@@ -34,5 +34,46 @@
     "url": "https://zlib.net/fossils/zlib-1.3.1.tar.gz",
     "archive": "zlib-1.3.1.tar.gz",
     "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
+  },
+  {
+    "directory": "freetype-2.14.1",
+    "url": "https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.xz",
+    "archive": "freetype-2.14.1.tar.xz",
+    "sha256": "32427e8c471ac095853212a37aef816c60b42052d4d9e48230bab3bdf2936ccc"
+  },
+  {
+    "directory": "harfbuzz-863d3f7787c6df18d20e4535c5906bf3eb803bd5",
+    "url": "https://codeload.github.com/harfbuzz/harfbuzz/tar.gz/863d3f7787c6df18d20e4535c5906bf3eb803bd5",
+    "archive": "harfbuzz-14.5.0.tar.gz",
+    "sha256": "35d6211b9310646c8d6b7c06d697439efd26d787ec8fff2508e6b936836ca492"
+  },
+  {
+    "directory": "fribidi-1.0.18",
+    "url": "https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz",
+    "archive": "fribidi-1.0.18.tar.xz",
+    "sha256": "1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f"
+  },
+  {
+    "directory": "libass-0.17.5",
+    "url": "https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz",
+    "archive": "libass-0.17.5.tar.xz",
+    "sha256": "2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc"
+  },
+  {
+    "directory": "expat-2.11.0",
+    "url": "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz",
+    "archive": "expat-2.11.0.tar.xz",
+    "sha256": "61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa"
+  },
+  {
+    "directory": "fontconfig-2.16.0",
+    "url": "https://www.freedesktop.org/software/fontconfig/release/fontconfig-2.16.0.tar.xz",
+    "archive": "fontconfig-2.16.0.tar.xz",
+    "sha256": "6a33dc555cc9ba8b10caf7695878ef134eeb36d0af366041f639b1da9b6ed220"
+  },
+  {
+    "directory": "gperf-3.3",
+    "url": "https://ftp.gnu.org/gnu/gperf/gperf-3.3.tar.gz",
+    "sha256": "fd87e0aba7e43ae054837afd6cd4db03a3f2693deb3619085e6ed9d8d9604ad8"
   }
 ]

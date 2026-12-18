@@ -26,7 +26,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
     async execute(context) {
       context.signal.throwIfAborted();
       const [runtime] = await preloadFfmpegWasm();
-      return runMediaWasm(context, runtime, limits);
+      return runMediaWasm({ ...context, env: { ...context.env, FONTCONFIG_FILE: '/.media-runtime/fonts.conf' } }, runtime, limits);
     } };
 }
 
@@ -36,7 +36,7 @@ export function createFfprobeCommand(options: FfmpegCommandsOptions = {}): Comma
     async execute(context) {
       context.signal.throwIfAborted();
       const [, runtime] = await preloadFfmpegWasm();
-      return runMediaWasm(context, runtime, limits);
+      return runMediaWasm(context, runtime, limits, ['-v', 'error', ...context.args]);
     } };
 }
 

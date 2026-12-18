@@ -10,6 +10,8 @@ on:
       - .nvmrc
       - packages/safe-bash-media-wasm/scripts/native-build.mjs
       - packages/media-codecs/vendor/sources/**
+      - packages/safe-bash-command-imagemagick/src/font/default.ts
+      - packages/safe-bash-command-imagemagick/src/font/Z003-LICENSE.txt
   pull_request:
     paths:
       - packages/safe-bash-command-ffmpeg-wasm/**
@@ -19,6 +21,8 @@ on:
       - .nvmrc
       - packages/safe-bash-media-wasm/scripts/native-build.mjs
       - packages/media-codecs/vendor/sources/**
+      - packages/safe-bash-command-imagemagick/src/font/default.ts
+      - packages/safe-bash-command-imagemagick/src/font/Z003-LICENSE.txt
   workflow_dispatch: {}
 permissions:
   contents: read

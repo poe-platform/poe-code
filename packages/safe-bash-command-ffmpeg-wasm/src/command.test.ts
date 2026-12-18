@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
-import { readFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { toByteSource } from 'safe-bash-contracts';
 import { createFfmpegCommand, createFfprobeCommand, preloadFfmpegWasm } from './index.js';
 
@@ -19,8 +19,9 @@ test('native FFmpeg encodes virtual audio and ffprobe reads its metadata', async
     assert.equal(encoded.exitCode, 0, Buffer.concat(stderr).toString());
     const bytes = await readFuseFile(fs, '/tone.wav');
     assert.equal(new TextDecoder().decode(bytes.slice(0,4)), 'RIFF');
-    const probe = await createFfprobeCommand().execute({ ...context, command: 'ffprobe', args: ['-v', 'error', '-show_streams', '-of', 'json', '/tone.wav'] });
+    const probe = await createFfprobeCommand().execute({ ...context, command: 'ffprobe', args: ['-show_streams', '-of', 'json', '/tone.wav'] });
     assert.equal(probe.exitCode, 0, Buffer.concat(stderr).toString());
+    assert.equal(Buffer.concat(stderr).toString(), '');
     const stream = JSON.parse(Buffer.concat(stdout).toString()).streams[0];
     assert.equal(stream.codec_name, 'pcm_s16le');
     assert.equal(stream.sample_rate, '8000');
@@ -92,6 +93,31 @@ test('PNG frames encode and decode through virtual files', async () => {
     const pixels = Buffer.concat(stdout);
     assert.equal(pixels.length, 12);
     assert.ok(pixels[0]! >= 250 && pixels[1]! <= 3 && pixels[2]! <= 3);
+  } finally { await fs.destroy(); }
+});
+
+test('text and timed subtitles render with the embedded fallback font', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+  try {
+    await writeFuseFile(fs, '/captions.srt', new TextEncoder().encode('1\n00:00:00,040 --> 00:00:00,080\nHELLO\n'));
+    for (const filter of ['drawtext=text=X:fontsize=16:fontcolor=white', 'subtitles=/captions.srt']) {
+      stdout.length = 0;
+      stderr.length = 0;
+      const result = await createFfmpegCommand().execute({ command: 'ffmpeg',
+        args: ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=64x32:d=0.12:r=25', '-vf', filter, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'],
+        fs, cwd: '/', env: {}, stdin: toByteSource(''), stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
+        stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal: AbortSignal.timeout(10000) });
+      assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
+      assert.equal(Buffer.concat(stderr).toString(), '');
+      const frames = Buffer.concat(stdout);
+      assert.equal(frames.length, 3 * 64 * 32 * 3);
+      assert.ok(frames.some(value => value > 0), filter);
+      if (filter.startsWith('subtitles')) {
+        assert.ok(frames.subarray(0, 64 * 32 * 3).every(value => value === 0));
+        assert.ok(frames.subarray(2 * 64 * 32 * 3).every(value => value === 0));
+      }
+    }
   } finally { await fs.destroy(); }
 });
 

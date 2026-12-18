@@ -1,0 +1,32 @@
+--- a/libavutil/random_seed.c
++++ b/libavutil/random_seed.c
+@@ -17,6 +17,10 @@
+  * License along with FFmpeg; if not, write to the Free Software
+  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+  */
++
++#if defined(__EMSCRIPTEN__)
++#define _BSD_SOURCE
++#endif
+ 
+ #include "config.h"
+ 
+@@ -160,6 +164,18 @@
+ {
+     int err;
+ 
++#if defined(__EMSCRIPTEN__)
++    /* Runtime entropy does not require a /dev mount in the virtual filesystem. */
++    while (len) {
++        size_t count = len > 256 ? 256 : len;
++        if (getentropy(buf, count) < 0)
++            return AVERROR_EXTERNAL;
++        buf += count;
++        len -= count;
++    }
++    return 0;
++#endif
++
+ #if HAVE_BCRYPT
+     BCRYPT_ALG_HANDLE algo_handle;
+     NTSTATUS ret = BCryptOpenAlgorithmProvider(&algo_handle, BCRYPT_RNG_ALGORITHM,

@@ -5,7 +5,7 @@ and Bun. Inputs and outputs use the shell's virtual filesystem and binary pipes.
 
 | Commands | Uses |
 | --- | --- |
-| `ffmpeg` | Audio/video conversion, filtering, H.264, MP3, Vorbis, Opus |
+| `ffmpeg` | Audio/video conversion, filtering, H.264, MP3, Vorbis, Opus, PNG, text and subtitles |
 | `ffprobe` | Stream metadata, containers, JSON reports |
 
 ```ts
@@ -16,7 +16,8 @@ shell.use(ffmpegCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 ```
 
 Network protocols and host device inputs are disabled. Lavfi sources are
-available. Native worker threads are terminated on cancellation; file, stream,
+available. Text and subtitle filters include a fallback font; custom fonts can be
+read from the virtual filesystem. Native worker threads are terminated on cancellation; file, stream,
 operation, timeout, and linear-memory limits are enforced. The default Wasm
 memory ceiling is 256 MiB; host worker overhead needs additional process memory.
 

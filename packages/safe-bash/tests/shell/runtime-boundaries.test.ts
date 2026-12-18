@@ -58,18 +58,20 @@ for (const separator of [" ", ":"]) {
   });
 }
 
-for (const reason of [false, null]) {
-  test(`IFS delimiter-free scanning yields and preserves cancellation ${String(reason)}`, async context => {
-    const controller = new AbortController();
-    const { runtime, state, word, io, budget } = ifsFixture(context, "a".repeat(16384), {}, controller.signal);
-    let appended = 0;
-    const pending = setImmediate(() => controller.abort(reason));
-    context.after(() => clearImmediate(pending));
-    await assert.rejects(runtime.word(word, state, io, true, false, false, false, text => { appended += text.length; }), error => error === reason);
-    assert.ok(appended <= 4096, `appended ${appended} characters before cancellation`);
-    assert.equal(budget.commands, 0);
-    assert.deepEqual(budget.values.usage, { bytes: 0, slots: 0 });
-  });
+for (const value of ["a".repeat(16384), " \t\n".repeat(8192)]) {
+  for (const reason of [false, null]) {
+    test(`IFS scanning ${JSON.stringify(value.slice(0, 3))} yields and preserves cancellation ${String(reason)}`, async context => {
+      const controller = new AbortController();
+      const { runtime, state, word, io, budget } = ifsFixture(context, value, {}, controller.signal);
+      let appended = 0;
+      const pending = setImmediate(() => controller.abort(reason));
+      context.after(() => clearImmediate(pending));
+      await assert.rejects(runtime.word(word, state, io, true, false, false, false, text => { appended += text.length; }), error => error === reason);
+      assert.ok(appended <= 4096, `appended ${appended} characters before cancellation`);
+      assert.equal(budget.commands, 0);
+      assert.deepEqual(budget.values.usage, { bytes: 0, slots: 0 });
+    });
+  }
 }
 
 test("IFS scanner checkpoints byte runs and non-ASCII IFS without losing bytes", async context => {

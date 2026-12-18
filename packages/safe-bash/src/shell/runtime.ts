@@ -12911,6 +12911,7 @@ export class Runtime {
   private async *splitValue(value: ShellValue, separators: ReadonlySet<number>, asciiSeparators: boolean, io: IO, scratch?: ValueScope): AsyncGenerator<ShellValue> {
     this.budget.cpuCheckpoint();
     const work = this.splitWork ??= { scanned: 0 };
+    let whitespaceRun = false;
     if (typeof value === "string" || !asciiSeparators) {
       const text = shellValueText(value);
       const slice = (start: number, end: number): string => {
@@ -12922,11 +12923,14 @@ export class Runtime {
         const point = text.codePointAt(index)!;
         const character = String.fromCodePoint(point);
         const end = index + character.length;
-        if (separators.has(point)) {
+        const separator = separators.has(point);
+        const whitespace = separator && (point === 32 || point === 9 || point === 10);
+        if (separator) {
           if (start < index) yield slice(start, index);
-          yield character;
+          if (!whitespace || !whitespaceRun) yield character;
           start = end;
         }
+        whitespaceRun = whitespace;
         work.scanned += character.length;
         index = end;
         if (work.scanned >= 4096) {
@@ -12945,16 +12949,24 @@ export class Runtime {
         await yieldTurn(this.signal);
       }
       const byte = bytes[index]!;
-      if (byte > 127 || !separators.has(byte)) continue;
+      if (byte > 127 || !separators.has(byte)) { whitespaceRun = false; continue; }
+      const whitespace = byte === 32 || byte === 9 || byte === 10;
       if (start < index) yield shellValueFromBytes(bytes.subarray(start, index), io[valueScope]);
-      yield String.fromCharCode(byte);
+      if (!whitespace || !whitespaceRun) yield String.fromCharCode(byte);
+      whitespaceRun = whitespace;
       start = index + 1;
     }
     if (start < bytes.length) yield start === 0 ? value : shellValueFromBytes(bytes.subarray(start), io[valueScope]);
   }
   private async *splitRawValue(value: ShellValue, separators: ShellValue, io: IO, byteCount: boolean): AsyncGenerator<{ value: ShellValue; separator: boolean; whitespace: boolean }> {
+    let whitespaceRun = false;
     if (typeof value === "string" && typeof separators === "string" && !byteCount) {
-      for (const character of value) yield { value: character, separator: separators.includes(character), whitespace: " \t\n".includes(character) };
+      for (const character of value) {
+        const separator = separators.includes(character);
+        const whitespace = separator && " \t\n".includes(character);
+        if (!whitespace || !whitespaceRun) yield { value: character, separator, whitespace };
+        whitespaceRun = whitespace;
+      }
       return;
     }
     const work = this.splitWork ??= { scanned: 0 };
@@ -12980,11 +12992,14 @@ export class Runtime {
     let start = 0;
     for (let offset = 0; offset < bytes.length;) {
       const length = shellCharacterWidth(bytes, offset, byteCount);
-      if (keys.has(key(bytes, offset, length))) {
+      const separator = keys.has(key(bytes, offset, length));
+      const whitespace = separator && length === 1 && (bytes[offset] === 32 || bytes[offset] === 9 || bytes[offset] === 10);
+      if (separator) {
         if (start < offset) yield { value: shellValueFromBytes(bytes.subarray(start, offset), io[valueScope]), separator: false, whitespace: false };
-        yield { value: "", separator: true, whitespace: length === 1 && (bytes[offset] === 32 || bytes[offset] === 9 || bytes[offset] === 10) };
+        if (!whitespace || !whitespaceRun) yield { value: "", separator: true, whitespace };
         start = offset + length;
       }
+      whitespaceRun = whitespace;
       offset += length;
       work.scanned += length;
       if (work.scanned >= 4096) { work.scanned = 0; await yieldTurn(this.signal); }

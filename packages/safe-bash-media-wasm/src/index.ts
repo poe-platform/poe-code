@@ -1,3 +1,4 @@
+/// <reference lib="dom" preserve="true" />
 import { MessageChannel, Worker } from 'node:worker_threads';
 import { PythonFileSystem, PythonStatTranslator, readBytes, type FuseEntry } from '@poe-code/safe-fs/core';
 import { commandRuntimeIdentity, type CommandContext, type CommandResult } from 'safe-bash-contracts';

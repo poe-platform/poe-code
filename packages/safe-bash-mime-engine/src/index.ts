@@ -67,13 +67,21 @@ export function sniffMimeType(path: string, bytes: Uint8Array): string {
   if (ascii(0, "ID3") || bytes.length >= 2 && bytes[0] === 255 && (bytes[1]! & 0xe0) === 0xe0 && (bytes[1]! & 0x06) !== 0) return "audio/mpeg";
   if (bytes.length >= 2 && bytes[0] === 255 && (bytes[1]! & 0xf6) === 0xf0) return "audio/aac";
   if (ascii(0, "FORM") && (ascii(8, "AIFF") || ascii(8, "AIFC"))) return "audio/aiff";
-  if (ascii(4, "ftyp")) {
-    if (ascii(8, "avif") || ascii(8, "avis")) return "image/avif";
-    if (ascii(8, "heic") || ascii(8, "heix")) return "image/heic";
-    if (ascii(8, "mif1") || ascii(8, "msf1")) return "image/heif";
-    if (ascii(8, "M4A ") || ascii(8, "M4B ")) return "audio/mp4";
-    if (ascii(8, "qt  ")) return "video/quicktime";
-    return "video/mp4";
+  if (bytes.length >= 16 && ascii(4, "ftyp")) {
+    const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+    const end = Math.min(size, bytes.length, 4096);
+    const brands = [8];
+    // The compact image brand replaces minor_version with a compatible brand.
+    if (ascii(8, "mif3")) brands.push(12);
+    for (let offset = 16; offset + 4 <= end; offset += 4) brands.push(offset);
+    const has = (...values: string[]): boolean => size >= 16 && brands.some(offset => values.some(value => ascii(offset, value)));
+    if (has("avif", "avis")) return "image/avif";
+    if (has("heic", "heix")) return "image/heic";
+    if (has("mif1", "msf1", "mif3")) return "image/heif";
+    if (has("M4A ", "M4B ")) return "audio/mp4";
+    if (has("qt  ")) return "video/quicktime";
+    if (has("3gp1", "3gp2", "3gp3", "3gp4", "3gp5", "3gp6", "3gp7", "3gp8", "3gp9")) return "video/3gpp";
+    if (has("isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ")) return "video/mp4";
   }
   if (matches([0x1a, 0x45, 0xdf, 0xa3])) {
     const mimeType = ebmlMimeType(bytes);

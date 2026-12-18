@@ -70,6 +70,7 @@ interface CachedParsedUnit {
   readonly unitsCharged: number;
   readonly locale: boolean;
   readonly extglob: boolean;
+  readonly aliases: ReadonlyMap<string, string> | undefined;
   nextCached?: CachedParsedUnit | undefined;
 }
 interface SourceParseCache {
@@ -103,6 +104,14 @@ export function syntaxDiagnostic(source: string, error: ShellSyntaxError): strin
   return `shell: ${error.message}\n`;
 }
 
+export function sameAliases(cached: ReadonlyMap<string, string> | undefined, aliases: ReadonlyMap<string, string> | undefined): boolean {
+  if ((cached?.size ?? 0) !== (aliases?.size ?? 0)) return false;
+  if (cached) {
+    for (const [name, value] of cached) if (aliases?.get(name) !== value) return false;
+  }
+  return true;
+}
+
 export function getOrParseUnitFromCache(
   source: string,
   offset: number,
@@ -114,7 +123,6 @@ export function getOrParseUnitFromCache(
   aliases?: ReadonlyMap<string, string>,
   extglob = false,
 ): ReturnType<typeof parseShellUnit> {
-  if (aliases?.size) sourceCache = undefined;
   let cached: CachedParsedUnit | undefined;
   if (sourceCache !== undefined) {
     if (offset === 0) {
@@ -126,7 +134,7 @@ export function getOrParseUnitFromCache(
       cached = map?.get(offset);
     }
   }
-  if (cached?.extglob === extglob) {
+  if (cached?.extglob === extglob && sameAliases(cached.aliases, aliases)) {
     if (parseState.currentCachedUnit && parseState.currentCachedUnit.locale === unitLocale && parseState.currentCachedUnit.unit.next === offset) {
       parseState.currentCachedUnit.nextCached = cached;
     }
@@ -144,7 +152,11 @@ export function getOrParseUnitFromCache(
   const parseUnits = budget.parsing.admittedUnits - beforeParse;
   const unitsCharged = (offset === 0 ? parseState.lineIndexUnits : 0) + parseUnits;
   if (sourceCache !== undefined && (!parsed.script.warnings || parsed.script.warnings.length === 0)) {
-    const created: CachedParsedUnit = { offset, unit: parsed, unitsCharged, locale: unitLocale, extglob };
+    // Keep only the current definition set at each offset, never an alias history.
+    const created: CachedParsedUnit = {
+      offset, unit: parsed, unitsCharged, locale: unitLocale, extglob,
+      aliases: aliases?.size ? new Map(aliases) : undefined,
+    };
     if (offset === 0) {
       if (unitLocale) sourceCache.first1 = created;
       else sourceCache.first0 = created;
@@ -875,7 +887,7 @@ export class Shell implements PluginHost {
           ? (locale ? sourceCache.first1 : sourceCache.first0)
           : undefined;
         const aliases = currentState.expand_aliases ? currentState.aliases : undefined;
-        if (currentCachedUnit && currentCachedUnit.extglob === !!currentState.extglob && !aliases?.size) {
+        if (currentCachedUnit && currentCachedUnit.extglob === !!currentState.extglob && sameAliases(currentCachedUnit.aliases, aliases)) {
           budget.parsing.admit(currentCachedUnit.unitsCharged);
           unit = currentCachedUnit.unit;
         } else {
@@ -933,7 +945,7 @@ export class Shell implements PluginHost {
           budget.signal.throwIfAborted();
           const vars = currentState.variables;
           const nextLocale = (vars.LC_ALL || vars.LC_CTYPE || vars.LANG) ? byteLocale(vars) : false;
-          if (!currentState.expand_aliases && currentCachedUnit && currentCachedUnit.locale === nextLocale && currentCachedUnit.nextCached !== undefined && currentCachedUnit.nextCached.extglob === !!currentState.extglob) {
+          if (currentCachedUnit && currentCachedUnit.locale === nextLocale && currentCachedUnit.nextCached !== undefined && currentCachedUnit.nextCached.extglob === !!currentState.extglob && sameAliases(currentCachedUnit.nextCached.aliases, currentState.expand_aliases ? currentState.aliases : undefined)) {
             currentCachedUnit = currentCachedUnit.nextCached;
             budget.parsing.admit(currentCachedUnit.unitsCharged);
             unit = currentCachedUnit.unit;

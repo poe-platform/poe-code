@@ -7265,7 +7265,7 @@ Object.assign(Runtime.prototype, syncExtraRuntimeMethods);
 import { combineManagedSignals, toNativeAbortSignal } from "safe-bash-contracts/runtime-control";
 
 
-import { getOrParseUnitFromCache, syntaxDiagnostic } from "./shell.js";
+import { getOrParseUnitFromCache, sameAliases, syntaxDiagnostic } from "./shell.js";
 import { isSyncResolved } from "../fs/creation-mask.js";
 import { throwCleanupFailures } from "./cleanup.js";
 
@@ -7353,7 +7353,7 @@ async function continueWarmAsync(
             budget.signal.throwIfAborted();
             const vars = currentState.variables;
             const nextLocale = (vars.LC_ALL || vars.LC_CTYPE || vars.LANG) ? byteLocale(vars) : false;
-            if (!currentState.expand_aliases && currentCachedUnit && currentCachedUnit.locale === nextLocale && currentCachedUnit.nextCached !== undefined && currentCachedUnit.nextCached.extglob === !!currentState.extglob) {
+            if (currentCachedUnit && currentCachedUnit.locale === nextLocale && currentCachedUnit.nextCached !== undefined && currentCachedUnit.nextCached.extglob === !!currentState.extglob && sameAliases(currentCachedUnit.nextCached.aliases, currentState.expand_aliases ? currentState.aliases : undefined)) {
               currentCachedUnit = currentCachedUnit.nextCached;
               budget.parsing.admit(currentCachedUnit.unitsCharged);
               unit = currentCachedUnit.unit;
@@ -7459,7 +7459,7 @@ function execWarmSyncOrFallback(shell: any, source: string, options: any, source
       const vars = currentState.variables;
       const nextLocale = (vars.LC_ALL || vars.LC_CTYPE || vars.LANG) ? byteLocale(vars) : false;
       const nextCached = currentCachedUnit && currentCachedUnit.locale === nextLocale ? currentCachedUnit.nextCached : undefined;
-      if (nextCached !== undefined && nextCached.extglob === !!currentState.extglob && (!nextCached.unit.script.warnings || nextCached.unit.script.warnings.length === 0)) {
+      if (nextCached !== undefined && nextCached.extglob === !!currentState.extglob && sameAliases(nextCached.aliases, currentState.expand_aliases ? currentState.aliases : undefined) && (!nextCached.unit.script.warnings || nextCached.unit.script.warnings.length === 0)) {
         currentCachedUnit = nextCached;
         budget.parsing.admit(nextCached.unitsCharged);
         unit = nextCached.unit;
@@ -7525,7 +7525,7 @@ export function tryExecFast(shell: any, source: string, options: ShellExecOption
   if (shell._warmedInvocation && source.length > 0 && source.length <= 16384) {
     const sourceCache = shell._getSourceParseCache(source, shell._warmedInvocation.budget.parsing.maxSyntaxDepth);
     const firstCached = sourceCache?.first0;
-    if (firstCached && !firstCached.extglob && (!firstCached.unit.script.warnings || firstCached.unit.script.warnings.length === 0)) {
+    if (firstCached && !firstCached.extglob && !firstCached.aliases?.size && (!firstCached.unit.script.warnings || firstCached.unit.script.warnings.length === 0)) {
       return execWarmSyncOrFallback(shell, source, options, sourceCache, firstCached);
     }
     if (!firstCached && !shell._initialLocale) {

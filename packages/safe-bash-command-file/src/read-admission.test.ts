@@ -12,7 +12,7 @@ for (const scenario of [
   { name: "list and operand", args: ["-f", "names"], limits: { maxInputBytes: 7 }, lengths: [7, 1, 1, 1], releases: 2, error: "input" },
   { name: "shrinking final chunk", args: ["input"], limits: { maxInputBytes: 5, maxChunkBytes: 3 }, lengths: [3, 2, 1], releases: 1, error: "input" },
   { name: "exact input", args: ["input"], limits: { maxInputBytes: 6 }, lengths: [6, 1], releases: 1, error: "" },
-  { name: "exact filename list", args: ["-f", "names"], limits: { maxArgumentBytes: 15 }, lengths: [6, 1, 16384, 16384], releases: 2, error: "" },
+  { name: "exact filename list", args: ["-f", "names"], limits: { maxArgumentBytes: 15 }, lengths: [6, 1, 16384, 256 * 1024], releases: 2, error: "" },
   { name: "exact shared input", args: ["-f", "names"], limits: { maxInputBytes: 12 }, lengths: [12, 6, 6, 1], releases: 2, error: "" },
   { name: "exhausted input before operand", args: ["input", "input"], limits: { maxInputBytes: 6 }, lengths: [6, 1, 1], releases: 2, error: "input" },
   { name: "sniff cap without EOF probe", args: ["input"], limits: { maxInputBytes: 1, maxSniffBytes: 1 }, lengths: [1], releases: 1, error: "" },
@@ -70,4 +70,23 @@ test("finite input allowance ignores reported size and closes conclusive prefixe
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "application/pdf; charset=binary\n");
+});
+
+for (const maxChunkBytes of [Infinity, 32768]) test(`large file reads preserve classification with chunk limit ${maxChunkBytes}`, async () => {
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.alloc(1024 * 1024 + 17, 65));
+  const lengths: number[] = [];
+  const fs = proxyFs(memory, {
+    async read(...args: Parameters<typeof memory.read>) {
+      lengths.push(args[3]);
+      return memory.read(...args);
+    },
+  });
+  const result = await run(["-bi", "input"], { limits: { maxChunkBytes } }, { fs });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "text/plain; charset=us-ascii\n");
+  assert.equal(lengths[0], 16384);
+  const width = Math.min(256 * 1024, maxChunkBytes);
+  assert.ok(lengths.slice(1).every(length => length === width));
+  assert.equal(lengths.length, 2 + Math.ceil((1024 * 1024 + 17 - 16384) / width));
 });

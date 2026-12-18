@@ -376,6 +376,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       }
     }
     const flags = argument === "--fast" ? String(profile.minimumLevel)
+      : argument === "--silent" && profile.format === "gzip" ? "q"
       : argument.startsWith("--") ? aliases[argument.slice(2)] : argument.slice(1);
     if (!flags) throw new UsageError(`unrecognized option '${argument}'`);
     for (let offset = 0; offset < flags.length; offset++) {

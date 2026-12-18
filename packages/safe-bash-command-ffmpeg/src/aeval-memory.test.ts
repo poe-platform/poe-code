@@ -68,7 +68,7 @@ async function evaluate(t: TestContext, filter: string, remaining: number, failu
     return undefined;
   });
   assert.ok(budget, "the fixture must reach decoded audio");
-  assert.equal(budget.getStats().currentMemoryBytes, baseline, "temporary aeval buffers must be released");
+  assert.equal(budget.getStats().currentMemoryBytes, 0, "input and temporary aeval buffers must be released");
   return { result, stderr, volume, allocations, randomAllocations, admitted, released };
 }
 

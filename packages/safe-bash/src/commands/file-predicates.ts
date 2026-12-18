@@ -9,7 +9,7 @@ export interface PredicateIdentity {
   readonly effectiveGid?: number;
 }
 
-type FilePredicateContext = Pick<CommandContext, "fs" | "cwd" | "signal"> & { readonly command?: string; readonly shellPredicates?: Pick<NonNullable<CommandContext["shellPredicates"]>, "descriptorStat" | "sameFile"> };
+type FilePredicateContext = Pick<CommandContext, "fs" | "cwd" | "signal"> & { readonly command?: string; readonly statCwdChild?: (name: Uint8Array) => Promise<FuseStat>; readonly shellPredicates?: Pick<NonNullable<CommandContext["shellPredicates"]>, "descriptorStat" | "sameFile"> };
 
 function fileDescriptorNumber(path: string): number | undefined {
   const name = path.startsWith("/dev/fd/") ? path.slice(8) : "";
@@ -30,7 +30,21 @@ export async function filePredicateMetadata(context: FilePredicateContext, path:
   const requirementsContext = { ...context, command: context.command ?? "[[" };
   assertCommandRequirements(requirementsContext, predicateRequirements, ["metadata"]);
   try {
-    const stat = await statFusePath(context.fs, pathOf(context, path), { signal: context.signal, followFinal: !link });
+    const absolute = pathOf(context, path);
+    let stat: FuseStat | undefined;
+    if (context.statCwdChild && path && path !== "." && path !== ".." && !path.includes("/") && !path.includes("\0")) {
+      const bytes = new TextEncoder().encode(path);
+      if (new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) === path
+        && new TextEncoder().encode(absolute).length <= (context.fs.pathLimits?.maxPathBytes ?? Infinity)
+        && absolute.split("/").filter(Boolean).length <= (context.fs.pathLimits?.maxPathComponents ?? Infinity)) {
+        stat = await context.statCwdChild(bytes);
+      }
+    }
+    // Following from a borrowed cwd would change absolute and parent-relative
+    // symlink targets. Keep the full resolver for those paths.
+    if (!stat || !link && stat.type === "symlink") {
+      stat = await statFusePath(context.fs, absolute, { signal: context.signal, followFinal: !link });
+    }
     context.signal.throwIfAborted();
     return stat;
   } catch (error) {

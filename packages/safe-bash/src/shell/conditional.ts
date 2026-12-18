@@ -52,6 +52,7 @@ interface ConditionalContext {
   readonly fs: FuseFileSystem;
   readonly shellPredicates?: Pick<NonNullable<CommandContext["shellPredicates"]>, "descriptorStat" | "sameFile">;
   readonly cwd: string;
+  readonly statCwdChild?: (name: Uint8Array) => Promise<FuseStat>;
   readonly signal: AbortSignal;
   readonly locale: string;
   readonly characterLocale?: string;

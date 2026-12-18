@@ -5730,7 +5730,16 @@ export class Runtime {
       if (command.kind === "conditional") {
         if (io.assignmentDiagnosticContext) io.assignmentDiagnosticContext.name = "[[";
         try {
+          const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
           status = await evaluateConditional(command.expression, {
+            ...(directory?.path === state.cwd ? { statCwdChild: async (name: Uint8Array) => {
+              this.signal.throwIfAborted();
+              // Cwd tracking is uncharged; each predicate's fresh lookup is not.
+              this.budget.chargeFs();
+              const child = await directory.fs.lookup(directory.entry.ino, name, { signal: this.signal });
+              try { this.signal.throwIfAborted(); return child.attr; }
+              finally { await directory.fs.forget(child.ino, 1); }
+            } } : {}),
             ...(state.xtrace ? { trace: async (expression: string) => this.trace(`[[ ${expression} ]]`, state, io) } : {}),
             shellPredicates: { sameFile: (left, right) => sameDescriptorFile(this.fs, io, left, right, this.signal), descriptorStat: async number => {
               const descriptor = io.descriptors?.get(number);

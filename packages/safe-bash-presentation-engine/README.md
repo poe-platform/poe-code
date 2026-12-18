@@ -39,4 +39,6 @@ See the [presentation usage guide](../../docs/pptx/usage.md) for SDK creation, s
 
 The engine edits packages; it does not render slides or fetch external links. New comments on slides with modern comments reuse an existing author identity. Equation replacement and removal select a single equation in one text body; replacement accepts the same bounded OMML as insertion and rejects nonempty cached fallbacks. Removal deletes the selected equation and its fallback. Limits are unlimited unless configured. Retained readers require `close()` and caller-owned storage; omitted cache sizes inherit SafeFS’s `defaultStorageCacheBytes`. This is a per-store allowance; simultaneous stores each add their own cache and working data. Memory filesystems retain backing data in RAM. Validation checks supported semantic rules, not XML schemas or complete PowerPoint conformance. Atomic output and multi-file publication require suitable host capabilities.
 
+Text fitting uses supplied font metrics, including displayed uppercase glyphs for capitalization. Small capitals use full-size uppercase metrics as a conservative bound; the engine does not infer font-specific small-cap substitutions. Fitting preserves the original text and capitalization formatting.
+
 See [pptx](../safe-bash-command-pptx/README.md) and [the exported presentation API](src/index.ts).

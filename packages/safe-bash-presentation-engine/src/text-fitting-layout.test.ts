@@ -170,3 +170,14 @@ it("bounds the cross-axis width of upright vertical glyphs", () => {
   );
   expect(result.size).toBe(10);
 });
+
+// DrawingML cap changes display, while the stored text remains unchanged.
+it.each(["all", "small"])("fits %s capitals using a conservative uppercase bound", (cap) => {
+  const xml = frame(`<a:r><a:rPr cap="${cap}"/><a:t>aa</a:t></a:r>`);
+  const result = fitFrameXml(xml, { metrics, maxSize: 40 }, 20, 40);
+  expect(result.size).toBe(20);
+  const output = new TextDecoder().decode(result.xml.bytes());
+  expect(output).toContain(`cap="${cap}"`);
+  expect(output).toContain(">aa</a:t>");
+  expect(output).toContain('sz="2000"');
+});

@@ -151,3 +151,54 @@ it("ignores foreign body properties while preserving them during fitting", () =>
   expect(result).toContain('sz="2000"');
   expect(result).toContain('<bodyPr xmlns="urn:original:metadata" keep="yes"/>');
 });
+
+it.each(["all", "small"])("fits %s capitals through the public model", (cap) => {
+  const f = frame(`<a:r><a:rPr cap="${cap}"/><a:t>aa</a:t></a:r>`, 22, 40);
+  f.fit_text(undefined, 40, false, false, metrics);
+  expect(f.text).toBe("aa");
+  const output = new TextDecoder().decode(f.xml.bytes());
+  expect(output).toContain('sz="2000"');
+  expect(output).toContain(`cap="${cap}"`);
+});
+
+it("inherits capitalization and permits an explicit none override", () => {
+  const supplied = admitFontMetrics({ ...data, advances: { A: 5, a: 2 } });
+  for (const [override, expected] of [
+    ["", 20],
+    ['cap="none"', 40]
+  ] as const) {
+    const f = frame(
+      `<a:pPr><a:defRPr cap="all"/></a:pPr><a:r><a:rPr ${override}/><a:t>aa</a:t></a:r>`,
+      22,
+      40
+    );
+    f.fit_text(undefined, 40, false, false, supplied);
+    expect(new TextDecoder().decode(f.xml.bytes())).toContain(`sz="${expected * 100}"`);
+  }
+});
+
+it("requires displayed capital metrics without mutating the source", () => {
+  const f = frame('<a:r><a:rPr cap="all"/><a:t>c</a:t></a:r>');
+  const before = f.xml.bytes();
+  expect(() => f.fit_text(undefined, 40, false, false, metrics)).toThrowError(
+    expect.objectContaining({ code: "unsupported-edit" })
+  );
+  expect(f.xml.bytes()).toEqual(before);
+});
+
+it("measures expanded uppercase glyphs in Strict DrawingML", () => {
+  const supplied = admitFontMetrics({ ...data, advances: { S: 5 } });
+  const original = frame('<a:r><a:rPr cap="all"/><a:t>ß</a:t></a:r>', 22, 40);
+  const xml = parseXmlPart(
+    new TextEncoder().encode(
+      new TextDecoder()
+        .decode(original.xml.bytes())
+        .replaceAll(ns, "http://purl.oclc.org/ooxml/drawingml/main")
+    ),
+    { maxBytes: 8192, maxNodes: 100, maxDepth: 16 }
+  );
+  const f = new TextFrame(xml, { width: 22, height: 40 });
+  f.fit_text(undefined, 40, false, false, supplied);
+  expect(f.text).toBe("ß");
+  expect(new TextDecoder().decode(f.xml.bytes())).toContain('sz="2000"');
+});

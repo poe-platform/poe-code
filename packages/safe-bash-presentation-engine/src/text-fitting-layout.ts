@@ -191,14 +191,21 @@ export function fitFormattedText(
         const runValue = (key: string) =>
           attr(runProperties, key) ??
           properties.map((n) => attr(child(n, "defRPr"), key)).find((v) => v !== undefined);
-        if (![undefined, "none"].includes(runValue("cap")))
-          unsupported("Text fitting does not perform case shaping.");
+        const capitalization = runValue("cap");
+        if (![undefined, "none", "all", "small"].includes(capitalization))
+          unsupported("Unsupported text fitting capitalization.");
         const tracking = number(runValue("spc"), 0, -400000, 400000) / 100;
         const baseline = number(runValue("baseline"), 0, -100000, 100000) / 100000;
-        const text = run.children
+        const storedText = run.children
           .filter((n) => n.name.namespace === ns && n.name.localName === "t")
           .map((n) => xml.text(n) ?? "")
           .join("");
+        // Metrics do not describe small-cap substitutions. Full-size capitals give
+        // a conservative bound without guessing a font-specific reduction.
+        const text =
+          capitalization === "all" || capitalization === "small"
+            ? storedText.toUpperCase()
+            : storedText;
         for (const c of text) {
           const kind =
             c === "\t" ? "tab" : c === "\v" || c === "\n" ? "break" : c === " " ? "space" : "word";

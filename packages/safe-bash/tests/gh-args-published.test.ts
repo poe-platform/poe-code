@@ -52,3 +52,29 @@ test("bundled gh rejects unknown API flags before sending HTTP", async () => {
     await fs.destroy();
   }
 });
+
+test("bundled gh API cannot pollute prototypes through shell fields", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const bodies: unknown[] = [];
+  const shell = new Shell({ fs }).use(ghCommands({ http: async request => {
+    bodies.push(JSON.parse(new TextDecoder().decode(request.body)));
+    return { status: 200, headers: {}, body: new TextEncoder().encode('{}') };
+  } }));
+  const marker = Object.getOwnPropertyDescriptor(Object.prototype, "auditMarker");
+  try {
+    const invalid = await shell.exec('gh api probe -f "__proto__[auditMarker]=changed"');
+    assert.equal(Reflect.get({}, "auditMarker"), marker?.value);
+    assert.equal(invalid.exitCode, 1);
+    assert.ok(invalid.stderr.includes("invalid field key"), invalid.stderr);
+    assert.equal(bodies.length, 0);
+    const valid = await shell.exec('gh api probe -f "constructor[prototype][auditMarker]=changed" -f "user[name]=octocat" -f "items[]=first"');
+    assert.equal(valid.exitCode, 0, valid.stderr);
+    assert.deepEqual(bodies, [{ constructor: { prototype: { auditMarker: "changed" } }, user: { name: "octocat" }, items: ["first"] }]);
+    assert.equal(Reflect.get({}, "auditMarker"), marker?.value);
+  } finally {
+    if (marker) Object.defineProperty(Object.prototype, "auditMarker", marker);
+    else Reflect.deleteProperty(Object.prototype, "auditMarker");
+    await shell.dispose();
+    await fs.destroy();
+  }
+});

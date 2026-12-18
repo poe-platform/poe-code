@@ -55,6 +55,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`--endian little` (also `--endian=little` or `-L`) selects little-endian samples for the next file. WAV output uses RIFF/WAVE with little-endian PCM; the option is also accepted before a RIFF input.
+
 `--effects-file FILE` (also `--effects-file=FILE`) loads effects from a virtual text file, replacing effects supplied on the command line. For example, a file containing `trim 1s 1s` followed by a newline selects the second sample with `sox --effects-file effects.txt in.wav out.wav reverse`; the CLI `reverse` is discarded. Each nonempty line starts an effect chain; quoted arguments are supported. Files must end in a newline, are capped at 64 KiB and 4096 expanded tokens, and share the input file, byte, and work budgets with audio processing.
 
 `--ignore-length` applies to the next input: `sox --ignore-length in.wav out.wav` reads WAV audio through the actual EOF, ignoring the declared data length. It also works with chunked stdin (`--ignore-length -t wav -`). Only complete sample frames are emitted; an incomplete final frame is discarded. Input bytes, decoded samples, processing work, and output remain bounded by the usual limits.

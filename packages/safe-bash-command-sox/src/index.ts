@@ -385,6 +385,13 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             else inputBufferSize = size;
             continue;
           }
+          if (option === "--endian") {
+            const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
+            if (value === undefined) throw new Error("Missing --endian");
+            if (value !== "little") throw new Error(`Unsupported endian: ${value}`);
+            pending.endian = "le";
+            continue;
+          }
           const formatOption = ({
             "--rate": "-r", "--channels": "-c", "--bits": "-b",
             "--encoding": "-e", "--type": "-t"

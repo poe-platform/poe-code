@@ -150,14 +150,20 @@ export function createDateWithSettings(configuration: Settings) {
         let instant: bigint;
         // Admission above counts the entire record, including its ignored NUL suffix.
         const nul = line.bytes.indexOf(0);
-        try { instant = parseDate(new TextDecoder().decode(nul < 0 ? line.bytes : line.bytes.subarray(0, nul)), zone, now); }
+        const bytes = nul < 0 ? line.bytes : line.bytes.subarray(0, nul);
+        // Each input byte needs at most one UTF-16 code unit, including replacement characters.
+        const release = context.memoryBudget?.reserve(bytes.byteLength * 2);
+        try {
+          context.signal.throwIfAborted();
+          instant = parseDate(new TextDecoder().decode(bytes), zone, now);
+        }
         catch (error) {
           context.signal.throwIfAborted();
           if (!(error instanceof CommandFailure)) throw error;
           await writeDiagnostic(context.stderr, `date: ${error.message}\n`, context.signal);
           exitCode = 1;
           continue;
-        }
+        } finally { release?.(); }
         const value = formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, configuration.limits, locale, configuration.clockResolutionNanoseconds);
         outputBytes += utf8ByteLength(value);
         checkSize(outputBytes, configuration.limits.maxOutputBytes, "output");

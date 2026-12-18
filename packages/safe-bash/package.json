@@ -2400,18 +2400,18 @@
           "portable": true
         },
         "safe-bash-command-unzip": {
-          "version": "0.0.23",
+          "version": "0.0.27",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.26",
-            "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.36"
+            "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.47"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.26",
-            "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.36"
+            "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.47"
           },
           "portable": true
         },
@@ -5282,7 +5282,7 @@
     "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.40",
     "safe-bash-command-tar": "npm:@poe-platform/safe-bash-command-tar@0.0.27",
     "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.47",
-    "safe-bash-command-unzip": "npm:@poe-platform/safe-bash-command-unzip@0.0.23",
+    "safe-bash-command-unzip": "npm:@poe-platform/safe-bash-command-unzip@0.0.27",
     "safe-bash-command-zip": "npm:@poe-platform/safe-bash-command-zip@0.0.36",
     "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.48",
     "safe-bash-command-curl": "npm:@poe-platform/safe-bash-command-curl@0.0.30",

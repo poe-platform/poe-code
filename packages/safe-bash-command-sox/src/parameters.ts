@@ -22,6 +22,7 @@ export const effects = new Set([
   "vol",
   "dcshift",
   "contrast",
+  "earwax",
   "deemph",
   "riaa",
   "treble",

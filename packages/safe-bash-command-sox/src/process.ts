@@ -7,6 +7,7 @@ import { reverbAudio } from "./reverb.js";
 import { compandAudio, silenceAudio } from "./dynamics.js";
 import { rateAudio, rateOptions } from "./rate.js";
 import { effects, numeric, seconds } from "./parameters.js";
+import { earwaxAudio } from "./earwax.js";
 import { filterAudio } from "./filter.js";
 import { trimAudio, padAudio, remixMatrix } from "./selection.js";
 import {
@@ -29,6 +30,7 @@ export interface FormatOptions {
   volume?: number;
 }
 export interface ProcessingOptions {
+  signal?: AbortSignal;
   combine?: CombineMode;
   guard?: boolean;
   norm?: number;
@@ -213,6 +215,10 @@ export function processAudio(
       if (["deemph", "riaa", "treble", "bass", "band", "bandpass", "allpass", "bandreject", "biquad", "equalizer", "highpass", "lowpass"].includes(effect)) {
         charge(frames() * pcm.channels.length * 5);
         pcm = filterAudio(pcm, effect, effectArgs());
+      } else if (effect === "earwax") {
+        if (effectArgs().length) throw new Error("earwax takes no arguments");
+        checkWavOutput(frames() * pcm.channels.length, 0);
+        pcm = earwaxAudio(pcm, bound, charge, options.signal);
       } else if (effect === "tempo" || effect === "pitch") {
         const originalRate = pcm.sampleRate;
         pcm = tempoAudio(pcm, effect, effectArgs(), check, charge);

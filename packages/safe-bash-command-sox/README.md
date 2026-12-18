@@ -68,6 +68,8 @@ Effect syntax follows SoX 14.4.2. `repeat [COUNT]` appends COUNT copies of the i
 
 `bass GAIN [FREQUENCY [WIDTH]]` boosts or cuts low frequencies in dB, with a default frequency of 100 Hz and width of 0.5 slope. Widths accept slope (`s`, the default), Q (`q`), Hz (`h`/`k`), or octaves (`o`). Each channel uses fixed filter state and retains its frame count. The four-sample 8000 Hz impulse is verified against SoX 14.4.2; broader spectral parity remains unverified.
 
+`earwax` adds headphone spatial cues to stereo audio at 44100 Hz using a fixed 64-tap interleaved FIR. It takes no arguments and preserves the frame count without a tail. Exact short PCM fixtures are verified against SoX 14.4.2; broader spectral parity remains unverified.
+
 `contrast [ENHANCEMENT]` applies nonlinear contrast enhancement from 0 to 100 (default 75), preserving the sample rate and frame count. Enhancement 0 still reshapes the waveform. The four-sample 8000 Hz case with zero enhancement is verified against SoX 14.4.2; broader nonlinear and spectral parity remains unverified.
 
 `dcshift SHIFT` adds a finite DC offset to every sample, preserving the sample rate, channels, and frame count. Samples outside the PCM range clip with a warning. The exact four-sample 8000 Hz case with shift `.125` is verified against SoX 14.4.2; optional limiter gain is unsupported.

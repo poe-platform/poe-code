@@ -249,7 +249,7 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
 }
 
 async function inspect(context: CommandContext, name: string, format: Arguments, budget: SharedBudget, stdinUsed: boolean): Promise<Classification | string> {
-  const describe = !format.mimeType && !format.mimeEncoding && !format.extension;
+  const describe = !format.apple && !format.mimeType && !format.mimeEncoding && !format.extension;
   if (name === "-") {
     if (stdinUsed) return classify(new Uint8Array(), true, format);
     const sample = await prefix(context.stdin, budget, budget.signal, format);
@@ -339,8 +339,7 @@ export function createFileCommand(options: FileCommandsOptions = {}): CommandDef
             continue;
           } finally { if (name === "-") format.stdinUsed = true; }
           if (format.error && typeof detected === "string") failed = true;
-          let content = typeof detected === "string" ? detected : format.extension ? (detected.mime === "image/png" ? "png" : "???") : format.mimeType && format.mimeEncoding ? `${detected.mime}; charset=${detected.encoding}`
-            : format.mimeType ? detected.mime : format.mimeEncoding ? detected.encoding : detected.description;
+          let content = typeof detected === "string" ? detected : format.extension ? (detected.mime === "image/png" ? "png" : "???") : render(detected, format);
           if (!format.raw) content = content.replaceAll("\n", "\\012");
           const label = format.brief || !name ? "" : `${name === "-" ? "/dev/stdin" : escaped}${format.print0 ? "\0" : ""}${format.print0 >= 2 ? "" : `${format.separator}${" ".repeat((format.noPad ? 0 : groupWidth - width) + 1)}`}`;
           writing = true;
@@ -501,9 +500,7 @@ export function evalSyncFile(
         detected = classify(fBytes, true);
       }
     }
-    const content = extension ? (detected.mime === "image/png" ? "png" : "???") : mimeType && mimeEncoding
-      ? `${detected.mime}; charset=${detected.encoding}`
-      : mimeType ? detected.mime : mimeEncoding ? detected.encoding : detected.description;
+    const content = extension ? (detected.mime === "image/png" ? "png" : "???") : render(detected, { apple, mimeType, mimeEncoding });
     const label = brief ? "" : `${name === "-" ? "/dev/stdin" : name}${print0 ? "\0" : ""}${print0 >= 2 ? "" : `${separator}${" ".repeat(width - filenameWidth(name) + 1)}`}`;
     outLines.push(`${label}${content}${print0 >= 2 ? "\0" : "\n"}`);
   }

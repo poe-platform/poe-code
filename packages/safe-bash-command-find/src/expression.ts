@@ -183,41 +183,6 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           return type === operand;
         };
       }
-      if (token === "-user" || token === "-group") {
-        needsStat = true;
-        const operand = args[offset++];
-        if (operand === undefined) throw new UsageError(`${token} requires an argument`);
-        accounts ??= new FindAccounts(context);
-        const names = await accounts.load(token === "-user" ? "/etc/passwd" : "/etc/group");
-        let id = names.get(operand);
-        if (id === undefined) {
-          id = 0;
-          if (!operand) throw new UsageError(`unknown ${token} '${operand}'`);
-          for (const character of operand) {
-            { const pending = step(); if (pending) await pending; }
-            const digit = character.charCodeAt(0) - 48;
-            id = id * 10 + digit;
-            if (digit < 0 || digit > 9 || !Number.isSafeInteger(id)) throw new UsageError(`unknown ${token} '${operand}'`);
-          }
-        }
-        const field = token === "-user" ? "uid" : "gid";
-        return entry => {
-          const actual = entry.stat![field];
-          if (actual === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: `${field} unavailable` });
-          return actual === id;
-        };
-      }
-      if (token === "-nouser" || token === "-nogroup") {
-        needsStat = true;
-        const field = token === "-nouser" ? "uid" : "gid";
-        formatBudget ??= new FindFormatBudget(formatContext);
-        const names = await formatBudget.identityNames(field);
-        return entry => {
-          const id = entry.stat![field];
-          if (id === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: `${field} unavailable` });
-          return !names.has(id);
-        };
-      }
       if (token === "-uid" || token === "-gid") {
         needsStat = true;
         const operand = args[offset++];

@@ -55,6 +55,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`sox in.wav -x out.wav` writes samples in the opposite of the platform’s native byte order: RIFX PCM on little-endian platforms, RIFF PCM on big-endian platforms. `-x` applies to the next file and also selects byte order for raw PCM input.
+
 `sox in.wav --comment-file comment.txt out.wav` reads comments from a virtual file; `--comment-file=FILE` is also accepted. WAV output preserves the audio samples and omits comments, matching SoX. Missing files fail before output is written. Comment files share the input byte, file-count, and work limits with audio and effects files.
 
 `sox in.wav --add-comment hello out.wav` accepts an output comment while preserving the audio. `--add-comment=hello`, empty comments, and repeated comments are accepted. As in SoX 14.4.2, WAV output does not store comments. This option currently requires WAV output; comment text shares the input byte and work limits.

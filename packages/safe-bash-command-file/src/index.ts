@@ -129,22 +129,27 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
   const signature = new Uint8Array(33);
   let size = 0;
   let complete = true;
+  let conclusive = false;
   try {
     for await (const chunk of readBytes(source, signal)) {
       await budget.step();
       budget.input(chunk.length);
-      const retained = new Uint8Array(chunk.subarray(0, budget.limits.maxSniffBytes - size));
-      if (retained.length) chunks.push(retained);
-      let conclusive = false;
+      const retained = chunk.subarray(0, budget.limits.maxSniffBytes - size);
       if (size < signature.length) {
-        signature.set(retained.subarray(0, signature.length - size), size);
+        const part = retained.subarray(0, signature.length - size);
+        await budget.step(part.length);
+        signature.set(part, size);
         if (size + retained.length >= signature.length) {
           await budget.step(signature.length);
           const { mime } = classify(signature, false);
           conclusive = ["image/png", "application/pdf", "image/gif", "image/jpeg", "image/tiff", "image/webp", "image/bmp"].includes(mime);
         }
       }
-      size += retained.length;
+      if (!conclusive && retained.length) {
+        await budget.step(retained.length);
+        chunks.push(new Uint8Array(retained));
+        size += retained.length;
+      }
       if (conclusive || size === budget.limits.maxSniffBytes) {
         complete = false;
         controller?.abort(new FsError("EPIPE", { message: "file prefix inspection ended" }));
@@ -155,6 +160,8 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
     signal.throwIfAborted();
     if (complete || !controller?.signal.aborted || error !== controller.signal.reason) throw error;
   }
+  if (conclusive) return { bytes: signature, complete: false };
+  await budget.step(size);
   const bytes = new Uint8Array(size);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
@@ -336,7 +343,8 @@ export function evalSyncFile(
         const val = attached ?? opArgs[++i];
         if (val === undefined || /[\x00-\x1f\x7f]/.test(val)) return undefined;
         if (flag === "-F" || flag === "--separator") {
-          separator = val;
+          // The supported single filename list keeps the separator active at -f.
+          if (!hasFilesFrom) separator = val;
         } else {
           if (hasFilesFrom || names.length > 0) return undefined;
           hasFilesFrom = true;

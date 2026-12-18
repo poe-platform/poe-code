@@ -373,14 +373,16 @@ export function concatenate(chunks: readonly Uint8Array[], size = chunks.reduce(
 }
 
 export async function collect(source: ByteSource, signal: AbortSignal, limit = bufferLimit): Promise<Uint8Array> {
+  signal.throwIfAborted();
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for await (const chunk of source) {
+  for await (const chunk of readBytes(source, signal)) {
     signal.throwIfAborted();
     size += chunk.length;
     if (size > limit) throw new FsError("EFBIG", { message: `buffer limit exceeded (${limit} bytes)` });
     chunks.push(new Uint8Array(chunk));
   }
+  signal.throwIfAborted();
   return concatenate(chunks, size);
 }
 

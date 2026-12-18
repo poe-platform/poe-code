@@ -26,10 +26,12 @@ export interface RemoteMcpToolLifecycleOptions {
 export async function callCommandTool(
   server: RemoteMcpServer,
   params: CallToolParams,
-  options: SchemaFetchOptions & RemoteMcpToolLifecycleOptions & { readonly signal: AbortSignal }
+  options: SchemaFetchOptions & RemoteMcpToolLifecycleOptions & { readonly signal: AbortSignal },
+  checkBudget?: () => void
 ): Promise<CallToolResult> {
+  checkBudget?.();
   if (options.onToolStart === undefined && options.onToolProgress === undefined)
-    return withRemoteMcpClient(server, options, client => client.callTool(params, { signal: options.signal }));
+    return withRemoteMcpClient(server, options, client => { checkBudget?.(); return client.callTool(params, { signal: options.signal }); });
   const controller = new AbortController();
   const signal = AbortSignal.any([options.signal, controller.signal]);
   const invocation: RemoteMcpToolInvocation = Object.freeze({
@@ -39,6 +41,7 @@ export async function callCommandTool(
   let events = 0;
   const observe = async (callback: () => void | Promise<void>): Promise<void> => {
     signal.throwIfAborted();
+    checkBudget?.();
     const deadline = options.requestTimeoutMs === undefined || options.requestTimeoutMs === Infinity ? undefined
       : setTimeout(() => controller.abort(new DOMException("MCP tool lifecycle callback timed out", "TimeoutError")), options.requestTimeoutMs);
     try { await interruptible(Promise.resolve(callback()), signal); }
@@ -64,8 +67,10 @@ export async function callCommandTool(
   };
   try {
     return await withRemoteMcpClient(server, { ...options, signal, ...(onProgress === undefined ? {} : { onProgress }) }, async client => {
+      checkBudget?.();
       if (options.onToolStart !== undefined) await observe(() => options.onToolStart!(invocation));
       signal.throwIfAborted();
+      checkBudget?.();
       const result = await client.callTool(params, { signal,
         ...(onProgress === undefined ? {} : { progressToken: invocation.invocationId }) });
       signal.throwIfAborted();

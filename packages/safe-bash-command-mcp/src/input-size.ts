@@ -1,9 +1,11 @@
 /** Exact UTF-8 bytes when admitted; Infinity as soon as the ceiling is exceeded. */
-export function inputBytes(text: string, limit: number): number {
+export function inputBytes(text: string, limit: number, checkBudget?: () => void): number {
+  checkBudget?.();
   // Every UTF-16 code unit needs at least one UTF-8 byte, including replacements.
   if (text.length > limit) return Infinity;
   let bytes = 0;
   for (let index = 0; index < text.length; index++) {
+    if (index % 1024 <= 1) checkBudget?.();
     const code = text.charCodeAt(index);
     if (code < 0x80) bytes++;
     else if (code < 0x800) bytes += 2;

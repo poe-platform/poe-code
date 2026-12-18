@@ -64,10 +64,11 @@ const executionHelp = ["Execution options (before the tool name):",
   "  --max-output-bytes <bytes>   Limit output within the host ceiling.",
   "Use -- before a literal tool name beginning with a dash.", ""];
 
-function executionArguments(args: readonly string[]): { index: number; policy: ExecutionPolicy } {
+function executionArguments(args: readonly string[], checkBudget: () => void): { index: number; policy: ExecutionPolicy } {
   const policy: ExecutionPolicy = {};
   let index = 0;
   for (; index < args.length; index++) {
+    checkBudget();
     const arg = args[index]!, flag = arg.split("=", 1)[0]!;
     if (!Object.hasOwn(executionFlags, flag)) break;
     const key = executionFlags[flag as keyof typeof executionFlags];
@@ -120,9 +121,10 @@ interface PreparedTool {
   readonly output?: CompiledJsonSchema | undefined;
 }
 
-function toolInspection(args: readonly string[]): "help" | "schema" | undefined {
+function toolInspection(args: readonly string[], checkBudget: () => void): "help" | "schema" | undefined {
   let inspection: "schema" | undefined;
   for (let index = 0; index < args.length; index++) {
+    checkBudget();
     if (args[index] === "--raw") { index++; continue; }
     if (args[index] === "--help") return "help";
     if (args[index] === "--schema") inspection = "schema";
@@ -177,21 +179,23 @@ export function errorDetails(error: unknown, seen = new Set<unknown>(), depth = 
 }
 
 export async function outputLimitFailure(error: unknown, operation: OutputOperation, maxBytes: number,
-  memoryBudget?: CommandContext["memoryBudget"]): Promise<{ exitCode: number }> {
+  memoryBudget?: CommandContext["memoryBudget"], checkBudget?: () => void): Promise<{ exitCode: number }> {
   operation.signal.throwIfAborted();
   if (!(error instanceof CommandOutputLimitError)) throw error;
-  try { await emit(operation, { json: { error: errorDetails(error) } }, maxBytes, memoryBudget); }
+  try { await emit(operation, { json: { error: errorDetails(error) } }, maxBytes, memoryBudget, checkBudget); }
   catch (diagnosticError) { if (!(diagnosticError instanceof CommandOutputLimitError)) throw diagnosticError; }
   return { exitCode: 1 };
 }
 
-export function argumentText(context: CommandContext, maxBytes: number): string[] {
+export function argumentText(context: CommandContext, maxBytes: number, checkBudget = context.checkBudget): string[] {
+  checkBudget?.();
   const carrier = getCommandArguments(context);
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let bytes = 0;
   return carrier.args.map((_arg, index) => {
+    checkBudget?.();
     const source = carrier.values[index]!;
-    if (typeof source === "string" && inputBytes(source, maxBytes - bytes) > maxBytes - bytes)
+    if (typeof source === "string" && inputBytes(source, maxBytes - bytes, checkBudget) > maxBytes - bytes)
       throw new Error("MCP argument byte limit exceeded");
     const value = carrier.bytes(index)!;
     bytes += value.byteLength;
@@ -205,12 +209,13 @@ async function stdinArguments(
   context: CommandContext, args: readonly string[], signal: AbortSignal,
   parser: ToolArgumentParser, options: ToolArgumentParseOptions,
   reserve: (bytes: number) => (() => void) | undefined,
-  retainArguments: (bytes: number) => void
+  retainArguments: (bytes: number) => void,
+  checkBudget: () => void
 ): Promise<Record<string, unknown>> {
-  const meaningful = args.filter(arg => arg !== "--yes");
+  const meaningful = args.filter(arg => { checkBudget(); return arg !== "--yes"; });
   const inline = meaningful.length === 1 && meaningful[0] === "--raw=-";
   const separated = meaningful.length === 2 && meaningful[0] === "--raw" && meaningful[1] === "-";
-  if (!inline && !separated) return parser.parse(args, options);
+  if (!inline && !separated) return parser.parse(args, options, checkBudget);
   const maxBytes = options.maxInputBytes ?? Infinity;
   let buffer: Uint8Array | undefined;
   let size = 0, pulls = 0, pendingBytes = 0;
@@ -219,6 +224,7 @@ async function stdinArguments(
   let releaseText: (() => void) | undefined;
   try {
     for await (const chunk of readBytes(context.stdin, signal)) {
+      checkBudget();
       releaseInput?.();
       releaseInput = undefined;
       const nextSize = size + chunk.byteLength;
@@ -250,6 +256,7 @@ async function stdinArguments(
     releaseInput?.();
     releaseInput = undefined;
     signal.throwIfAborted();
+    checkBudget();
     // UTF-16 text, the inline --raw copy/slice and the parser's UTF-8 size check.
     releaseText = reserve(size * 7 + 128);
     let json: string;
@@ -265,7 +272,7 @@ async function stdinArguments(
     const normalized = [...args];
     const index = normalized.indexOf(inline ? "--raw=-" : "--raw");
     normalized[inline ? index : index + 1] = inline ? `--raw=${json}` : json;
-    return parser.parse(normalized, options);
+    return parser.parse(normalized, options, checkBudget);
   } finally {
     releaseInput?.();
     releaseBuffer?.();
@@ -312,7 +319,15 @@ export async function createRemoteMcpCommands(
       description: `Remote MCP tools for ${server.name}`,
       runtimeIdentity: commandRuntimeIdentity,
       async execute(context) {
-        const signal = settings.signal === undefined ? context.signal : AbortSignal.any([context.signal, settings.signal]);
+        context.checkBudget?.();
+        const budget = new AbortController();
+        let budgetFailed = false, budgetFailure: unknown;
+        const checkBudget = () => {
+          if (budgetFailed) throw budgetFailure;
+          try { context.checkBudget?.(); }
+          catch (error) { budgetFailed = true; budgetFailure = error; budget.abort(error); throw error; }
+        };
+        const signal = AbortSignal.any([context.signal, budget.signal, ...(settings.signal === undefined ? [] : [settings.signal])]);
         const operation = createOutputOperation({ signal, ...(context.registerCleanup === undefined ? {} : { registerCleanup: context.registerCleanup }) }, context.stdout);
         const errors = operation.child(context.stderr);
         let outputLimit = maxOutputBytes;
@@ -331,14 +346,15 @@ export async function createRemoteMcpCommands(
           let policy: ExecutionPolicy = {};
           let inputLimit = maxInputBytes;
           try {
-            const args = argumentText(context, maxInputBytes);
-            const execution = executionArguments(args);
+            const args = argumentText(context, maxInputBytes, checkBudget);
+            const execution = executionArguments(args, checkBudget);
             policy = execution.policy;
             inputLimit = Math.min(maxInputBytes, policy.maxInputBytes ?? maxInputBytes);
             outputLimit = Math.min(maxOutputBytes, policy.maxOutputBytes ?? maxOutputBytes);
             let argumentBytes = 0;
             for (const arg of args) {
-              argumentBytes += inputBytes(arg, inputLimit - argumentBytes);
+              checkBudget();
+              argumentBytes += inputBytes(arg, inputLimit - argumentBytes, checkBudget);
               if (argumentBytes > inputLimit) throw new Error("MCP argument byte limit exceeded");
             }
             if (execution.index === args.length || args[execution.index] === "--help") {
@@ -350,13 +366,13 @@ export async function createRemoteMcpCommands(
               if (!selected) throw new Error(`Unknown MCP tool '${name ?? ""}'`);
               entry = selected;
               const inputs = args.slice(execution.index + (literal ? 2 : 1));
-              const inspection = toolInspection(inputs);
+              const inspection = toolInspection(inputs, checkBudget);
               if (inspection !== undefined) {
                 help = inspection === "help" ? toolHelp(server.name, entry.parser, entry.tool.description, schema.instructions)
                   : { json: entry.tool };
               } else argumentsValue = await stdinArguments(context, inputs, operation.signal, entry.parser, {
                 yes: settings.yes, maxInputBytes: inputLimit
-              }, reserve, bytes => { releaseArguments = reserve(bytes); });
+              }, reserve, bytes => { releaseArguments = reserve(bytes); }, checkBudget);
             }
           } catch (error) {
             releaseArguments?.();
@@ -366,33 +382,36 @@ export async function createRemoteMcpCommands(
             if (typeof error === "object" && error !== null &&
               (("code" in error && error.code === "ERR_BUDGET_EXCEEDED") ||
                 ("name" in error && error.name === "BudgetExceededError"))) throw error;
-            await emit(errors, { json: { error: errorDetails(error) } }, outputLimit, context.memoryBudget);
+            await emit(errors, { json: { error: errorDetails(error) } }, outputLimit, context.memoryBudget, checkBudget);
             return { exitCode: 2 };
           }
           if (help !== undefined) {
-            await emit(operation, help, outputLimit, context.memoryBudget);
+            await emit(operation, help, outputLimit, context.memoryBudget, checkBudget);
             return { exitCode: 0 };
           }
+          checkBudget();
           const selected = entry!;
           let result: CallToolResult;
           try {
             result = await callCommandTool(server, { name: selected.tool.name, ...(argumentsValue === undefined ? {} : { arguments: argumentsValue }) }, { ...settings,
               requestTimeoutMs: callerLimit(policy.requestTimeoutMs, settings.requestTimeoutMs, "requestTimeoutMs"),
               maxResponseBytes: callerLimit(policy.maxResponseBytes, settings.maxResponseBytes, "maxResponseBytes"),
-              signal: operation.signal });
+              signal: operation.signal }, checkBudget);
           } catch (error) {
             operation.signal.throwIfAborted();
-            await emit(errors, { json: { error: errorDetails(error) } }, outputLimit, context.memoryBudget);
+            await emit(errors, { json: { error: errorDetails(error) } }, outputLimit, context.memoryBudget, checkBudget);
             return { exitCode: 1 };
           } finally {
             argumentsValue = undefined;
             releaseArguments?.();
             releaseArguments = undefined;
           }
+          checkBudget();
           // Capture the provider outcome before a trusted host can transform or mutate the result.
           const failed = Boolean(result.isError);
           const validation = failed ? undefined : selected.output?.validate(result.structuredContent);
           const invalidOutput = validation !== undefined && !validation.ok ? formatIssues(validation.issues) : undefined;
+          checkBudget();
           if (settings.transformToolResult !== undefined) {
             operation.signal.throwIfAborted();
             try {
@@ -401,19 +420,20 @@ export async function createRemoteMcpCommands(
               }))), operation.signal);
             } catch {
               operation.signal.throwIfAborted();
-              await emit(errors, { json: { error: { message: "MCP tool result callback failed" } } }, outputLimit, context.memoryBudget);
+              await emit(errors, { json: { error: { message: "MCP tool result callback failed" } } }, outputLimit, context.memoryBudget, checkBudget);
               return { exitCode: 1 };
             }
             operation.signal.throwIfAborted();
           }
-          await emit(operation, { json: result }, outputLimit, context.memoryBudget);
+          await emit(operation, { json: result }, outputLimit, context.memoryBudget, checkBudget);
           if (invalidOutput !== undefined) {
-            await emit(errors, { json: { error: { message: `Invalid tool output: ${invalidOutput}` } } }, outputLimit, context.memoryBudget);
+            await emit(errors, { json: { error: { message: `Invalid tool output: ${invalidOutput}` } } }, outputLimit, context.memoryBudget, checkBudget);
             return { exitCode: 1 };
           }
           return { exitCode: failed ? 1 : 0 };
         } catch (error) {
-          return await outputLimitFailure(error, errors, outputLimit, context.memoryBudget);
+          if (budgetFailed) throw budgetFailure;
+          return await outputLimitFailure(error, errors, outputLimit, context.memoryBudget, checkBudget);
         } finally {
           releaseArguments?.();
           await operation.close();

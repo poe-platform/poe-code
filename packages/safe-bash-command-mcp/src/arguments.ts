@@ -23,7 +23,7 @@ export interface ToolArgumentParseOptions {
 export interface ToolArgumentParser {
   readonly toolName: string;
   readonly parameters: readonly ToolParameter[];
-  parse(args: readonly string[], options?: ToolArgumentParseOptions): Record<string, unknown>;
+  parse(args: readonly string[], options?: ToolArgumentParseOptions, checkBudget?: () => void): Record<string, unknown>;
 }
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -55,16 +55,18 @@ function stringLike(schemas: readonly unknown[]): boolean {
 
 interface ValueToken { readonly raw: string; readonly typed: boolean }
 
-function parameterValue(property: JsonSchemaProperty, tokens: readonly ValueToken[]): unknown {
+function parameterValue(property: JsonSchemaProperty, tokens: readonly ValueToken[], checkBudget?: () => void): unknown {
   const decoded = tokens.map(token => {
-    try { return { parsed: true, value: parseArgumentJson(token.raw) }; }
+    checkBudget?.();
+    try { return { parsed: true, value: parseArgumentJson(token.raw, checkBudget) }; }
     catch (cause) {
+      checkBudget?.();
       if (token.typed) throw new Error(`Invalid JSON for parameter '${property.name}'`, { cause });
       return { parsed: false, value: token.raw };
     }
   });
-  const raw = tokens.map((token, index) => token.typed ? decoded[index]!.value : token.raw);
-  const parsed = decoded.map(value => value.value);
+  const raw = tokens.map((token, index) => { checkBudget?.(); return token.typed ? decoded[index]!.value : token.raw; });
+  const parsed = decoded.map(value => { checkBudget?.(); return value.value; });
   const candidates: unknown[] = [];
   if (tokens.length === 1) {
     if (!tokens[0]!.typed && stringLike(property.schemas)) candidates.push(raw[0]);
@@ -72,16 +74,19 @@ function parameterValue(property: JsonSchemaProperty, tokens: readonly ValueToke
     if (!tokens[0]!.typed) {
       if (decoded[0]!.parsed && typeof parsed[0] === "string") candidates.push(parsed);
       if (!decoded[0]!.parsed) {
-        try { candidates.push(parseArgumentJson(`[${tokens[0]!.raw}]`)); }
-        catch { /* Bare string array elements remain literal, including commas. */ }
+        try { candidates.push(parseArgumentJson(`[${tokens[0]!.raw}]`, checkBudget)); }
+        catch { checkBudget?.(); /* Bare string array elements remain literal, including commas. */ }
       }
       candidates.push(raw[0], raw, parsed);
     }
   } else {
-    if (parsed.some(Array.isArray)) candidates.push(parsed, parsed.flatMap(value => Array.isArray(value) ? value : [value]));
-    candidates.push(raw, parsed, parsed.flatMap(value => Array.isArray(value) ? value : [value]));
+    if (parsed.some(Array.isArray)) candidates.push(parsed, parsed.flatMap(value => { checkBudget?.(); return Array.isArray(value) ? value : [value]; }));
+    candidates.push(raw, parsed, parsed.flatMap(value => { checkBudget?.(); return Array.isArray(value) ? value : [value]; }));
   }
-  for (const candidate of candidates) if (property.validate(candidate).ok) return candidate;
+  for (const candidate of candidates) {
+    checkBudget?.();
+    if (property.validate(candidate).ok) return candidate;
+  }
   throw new Error(`Invalid value for parameter '${property.name}'`);
 }
 
@@ -120,18 +125,21 @@ export function compileToolArguments(tool: Tool, options: CompileJsonSchemaOptio
   return {
     toolName,
     parameters,
-    parse(args, parseOptions = {}) {
+    parse(args, parseOptions = {}, checkBudget) {
+      checkBudget?.();
       const maxBytes = parseOptions.maxInputBytes ?? Infinity;
       if (maxBytes !== Infinity && (!Number.isSafeInteger(maxBytes) || maxBytes < 1)) throw new Error("maxInputBytes must be a positive safe integer");
       let bytes = 0;
       for (const arg of args) {
-        bytes += inputBytes(arg, maxBytes - bytes);
+        checkBudget?.();
+        bytes += inputBytes(arg, maxBytes - bytes, checkBudget);
         if (bytes > maxBytes) throw new Error("MCP argument byte limit exceeded");
       }
       const values = new Map<string, ValueToken[]>();
       let rawInput: Record<string, unknown> | undefined;
       let yes = parseOptions.yes === true;
       for (let index = 0; index < args.length; index++) {
+        checkBudget?.();
         const arg = args[index]!;
         if (arg === "--yes") { yes = true; continue; }
         const equal = arg.indexOf("=");
@@ -146,7 +154,7 @@ export function compileToolArguments(tool: Tool, options: CompileJsonSchemaOptio
           if (rawInput !== undefined) throw new Error("--raw can only be supplied once");
           value ??= args[++index];
           if (value === undefined) throw new Error("--raw requires a JSON object");
-          const parsed: unknown = parseArgumentJson(value);
+          const parsed: unknown = parseArgumentJson(value, checkBudget);
           if (!object(parsed)) throw new Error("--raw requires a JSON object");
           rawInput = parsed;
           continue;
@@ -167,13 +175,21 @@ export function compileToolArguments(tool: Tool, options: CompileJsonSchemaOptio
         values.set(property.name, tokens);
       }
       if (rawInput !== undefined && values.size) throw new Error("--raw cannot be combined with named tool arguments");
+      checkBudget?.();
       if (yes) {
         defaultValidator ??= compileJsonSchema(schema, defaultOptions);
         defaultProperties ??= new Map(projectJsonSchemaProperties(schema, defaultOptions).map(property => [property.name, property]));
       }
       const result: Record<string, unknown> = Object.create(null);
-      if (rawInput !== undefined) for (const [name, value] of Object.entries(rawInput)) result[name] = value;
-      else for (const [name, tokens] of values) result[name] = parameterValue((yes ? defaultProperties! : names).get(name)!, tokens);
+      if (rawInput !== undefined) for (const [name, value] of Object.entries(rawInput)) {
+        checkBudget?.();
+        result[name] = value;
+      }
+      else for (const [name, tokens] of values) {
+        checkBudget?.();
+        result[name] = parameterValue((yes ? defaultProperties! : names).get(name)!, tokens, checkBudget);
+      }
+      checkBudget?.();
       const validation = (yes ? defaultValidator! : validator).validate(result);
       if (!validation.ok) throw new Error(`Invalid arguments for '${toolName}': ${formatIssues(validation.issues)}`);
       return validation.value as Record<string, unknown>;

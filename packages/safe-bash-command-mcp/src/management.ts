@@ -35,13 +35,14 @@ const generationFlags = {
 } as const;
 type GenerationPolicy = Partial<Record<typeof generationFlags[keyof typeof generationFlags], number>>;
 
-function resourceArguments(args: readonly string[], maxInputBytes: number): { name: string; request: RemoteMcpResourceRequest; requestTimeoutMs?: number; maxInputBytes?: number; maxResponseBytes?: number } {
+function resourceArguments(args: readonly string[], maxInputBytes: number, checkBudget: () => void): { name: string; request: RemoteMcpResourceRequest; requestTimeoutMs?: number; maxInputBytes?: number; maxResponseBytes?: number } {
   const positional: string[] = [];
   let cursor: string | undefined;
   let templates = false;
   const policy: Partial<Record<"requestTimeoutMs" | "maxInputBytes" | "maxResponseBytes", number>> = {};
   let literal = false;
   for (let index = 1; index < args.length; index++) {
+    checkBudget();
     const arg = args[index]!;
     if (!literal && arg === "--") { literal = true; continue; }
     const flag = arg.split("=", 1)[0]!;
@@ -70,7 +71,7 @@ function resourceArguments(args: readonly string[], maxInputBytes: number): { na
   return { name, request: snapshotRemoteMcpResourceRequest(request, Math.min(maxInputBytes, policy.maxInputBytes ?? maxInputBytes)), ...policy };
 }
 
-function credentialArguments(args: readonly string[]): { name: string; json: boolean; reset: boolean; noBrowser: boolean | undefined; requestTimeoutMs: number | undefined; maxResponseBytes: number | undefined; file: string | undefined; maxImportBytes: number | undefined; timeoutMs: number | undefined } {
+function credentialArguments(args: readonly string[], checkBudget: () => void): { name: string; json: boolean; reset: boolean; noBrowser: boolean | undefined; requestTimeoutMs: number | undefined; maxResponseBytes: number | undefined; file: string | undefined; maxImportBytes: number | undefined; timeoutMs: number | undefined } {
   const command = args[0];
   let name: string | undefined;
   let json = false;
@@ -82,6 +83,7 @@ function credentialArguments(args: readonly string[]): { name: string; json: boo
   let maxImportBytes: number | undefined;
   let timeoutMs: number | undefined;
   for (let index = 1; index < args.length; index++) {
+    checkBudget();
     const arg = args[index]!;
     if (arg === "--json") {
       if (json) throw new Error("--json can only be supplied once");
@@ -227,7 +229,15 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
     description: "Initialize, authenticate, import and generate remote MCP commands",
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context) {
-      const signal = factorySignal === undefined ? context.signal : AbortSignal.any([context.signal, factorySignal]);
+      context.checkBudget?.();
+      const budget = new AbortController();
+      let budgetFailed = false, budgetFailure: unknown;
+      const checkBudget = () => {
+        if (budgetFailed) throw budgetFailure;
+        try { context.checkBudget?.(); }
+        catch (error) { budgetFailed = true; budgetFailure = error; budget.abort(error); throw error; }
+      };
+      const signal = AbortSignal.any([context.signal, budget.signal, ...(factorySignal === undefined ? [] : [factorySignal])]);
       const operation = createOutputOperation({ signal, ...(context.registerCleanup === undefined ? {} : { registerCleanup: context.registerCleanup }) }, context.stdout);
       const errors = operation.child(context.stderr);
       let memoryRefused = false, memoryFailure: unknown;
@@ -248,20 +258,20 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
         let credentialReset: ReturnType<typeof credentialArguments> | undefined;
         let resource: ReturnType<typeof resourceArguments> | undefined;
         try {
-          const args = argumentText(context, maxInputBytes);
+          const args = argumentText(context, maxInputBytes, checkBudget);
           if (args.length === 2 && args[0] === "auth" && args[1] === "--help") output = authenticationHelp;
           else if (args.length === 2 && args[0] === "import" && args[1] === "--help") output = importHelp;
           else if (args.length === 2 && args[0] === "reset" && args[1] === "--help") output = resetHelp;
           else if (args.length === 2 && args[0] === "resource" && args[1] === "--help") output = resourceHelp;
           else if (args.length === 0 || (args.length === 1 && args[0] === "--help") || (args.length === 2 && ["init", "generate"].includes(args[0]!) && args[1] === "--help")) output = help;
           else if (args[0] === "resource") {
-            const selected = resourceArguments(args, maxInputBytes);
+            const selected = resourceArguments(args, maxInputBytes, checkBudget);
             if (!initialization.configuration.servers.some(server => server.name === selected.name)) throw new Error(`Unknown remote MCP server '${selected.name}'`);
             resource = selected;
             output = "";
           }
           else if (args[0] === "auth" || args[0] === "reset" || args[0] === "import") {
-            const selected = credentialArguments(args);
+            const selected = credentialArguments(args, checkBudget);
             if (!initialization.configuration.servers.some(server => server.name === selected.name)) throw new Error(`Unknown remote MCP server '${selected.name}'`);
             if (args[0] === "auth") authentication = selected;
             else if (args[0] === "import") credentialImport = selected;
@@ -274,6 +284,7 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             const formats = command === "init" ? ["json", "config", "env"] : ["json", "config", "module"];
             let format: string | undefined;
             for (let index = 1; index < args.length; index++) {
+              checkBudget();
               const arg = args[index]!;
               const flag = arg.split("=", 1)[0]!;
               if (command === "generate" && Object.hasOwn(generationFlags, flag)) {
@@ -296,9 +307,10 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
           }
         } catch (error) {
           operation.signal.throwIfAborted();
-          await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget);
+          await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget, checkBudget);
           return { exitCode: 2 };
         }
+        checkBudget();
         if (resource !== undefined) {
           const selected = resource;
           try {
@@ -313,6 +325,7 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             const request = snapshotRemoteMcpResourceRequest(selected.request, maxResourceInputBytes);
             const server = initialization.configuration.servers.find(server => server.name === selected.name)!;
             const [bound] = bindRemoteMcpConfiguration({ version: 1, servers: [server] }, settings?.binding ?? { env: context.env });
+            checkBudget();
             const result = await accessRemoteMcpResources(bound!, request, { ...settings,
               requestTimeoutMs: callerLimit(selected.requestTimeoutMs, settings?.requestTimeoutMs, "requestTimeoutMs"),
               maxResponseBytes: callerLimit(selected.maxResponseBytes, settings?.maxResponseBytes, "maxResponseBytes"),
@@ -320,7 +333,7 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             output = { json: result };
           } catch (error) {
             operation.signal.throwIfAborted();
-            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget);
+            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget, checkBudget);
             return { exitCode: 1 };
           }
         }
@@ -348,15 +361,18 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             const admitted = (async function* () {
               let totalBytes = 0;
               for await (const chunk of readBytes(source, signal)) {
+                checkBudget();
                 totalBytes += chunk.byteLength;
                 context.inputBudget?.check(totalBytes);
                 yield chunk;
               }
             })();
             const bytes = await collectBytes(admitted, { signal, maxBytes: maxImportBytes });
+            checkBudget();
             let json: string;
             try { json = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
             catch { throw new Error("OAuth credential input must be valid UTF-8"); }
+            checkBudget();
             result = await importRemoteMcpAuthentication(server, json, {
               ...options, ...snapshotRemoteMcpCredentialOptions(settings ?? {}),
               maxConfigurationBytes: settings?.maxConfigurationBytes ?? options.maxConfigurationBytes,
@@ -372,10 +388,10 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             if (typeof error === "object" && error !== null &&
               (("code" in error && error.code === "ERR_BUDGET_EXCEEDED") ||
                 ("name" in error && error.name === "BudgetExceededError"))) throw error;
-            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget);
+            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget, checkBudget);
             return { exitCode: 1 };
           }
-          await emit(operation, selected.json ? { json: result } : `Imported OAuth credentials for ${textLine(shellWord(result.name))}.\n`, maxOutputBytes, memoryBudget);
+          await emit(operation, selected.json ? { json: result } : `Imported OAuth credentials for ${textLine(shellWord(result.name))}.\n`, maxOutputBytes, memoryBudget, checkBudget);
           return { exitCode: 0 };
         }
         if (credentialReset !== undefined) {
@@ -385,6 +401,7 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
           const resetSignal = settings?.signal;
           let result: RemoteMcpCredentialResetResult;
           try {
+            checkBudget();
             result = await resetRemoteMcpAuthentication(server, {
               ...options, ...snapshotRemoteMcpCredentialOptions(settings ?? {}),
               maxConfigurationBytes: settings?.maxConfigurationBytes ?? options.maxConfigurationBytes,
@@ -395,10 +412,10 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             });
           } catch (error) {
             operation.signal.throwIfAborted();
-            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget);
+            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget, checkBudget);
             return { exitCode: 1 };
           }
-          await emit(operation, selected.json ? { json: result } : `Reset OAuth credentials for ${textLine(shellWord(result.name))}.\n`, maxOutputBytes, memoryBudget);
+          await emit(operation, selected.json ? { json: result } : `Reset OAuth credentials for ${textLine(shellWord(result.name))}.\n`, maxOutputBytes, memoryBudget, checkBudget);
           return { exitCode: 0 };
         }
         if (authentication !== undefined) {
@@ -412,6 +429,7 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
           let outputFailure: unknown;
           let result: RemoteMcpAuthenticationResult;
           try {
+            checkBudget();
             result = await authenticateRemoteMcpServer(server, {
               ...snapshotRemoteMcpSchemaOptions(settings ?? {}), binding: settings?.binding ?? { env: context.env },
               noBrowser: selected.noBrowser ?? settings?.noBrowser ?? true,
@@ -421,26 +439,28 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
               signal: authSignal === undefined ? operation.signal : AbortSignal.any([operation.signal, authSignal]),
               async onAuthorizationUrl(request) {
                 const text = selected.json ? { json: request } : `Authorization URL: ${textLine(request.authorizationUrl)}\nRedirect URI: ${textLine(request.redirectUri)}\n`;
-                try { emittedBytes += await emit(operation, text, maxOutputBytes - emittedBytes, memoryBudget); }
+                try { emittedBytes += await emit(operation, text, maxOutputBytes - emittedBytes, memoryBudget, checkBudget); }
                 catch (error) { outputFailure = error; throw error; }
                 emittedUrl = true;
+                checkBudget();
                 await observer?.call(settings, request);
               }
             });
           } catch (error) {
             if (outputFailure !== undefined) throw outputFailure;
             operation.signal.throwIfAborted();
-            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget);
+            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget, checkBudget);
             return { exitCode: 1 };
           }
           const summary = selected.json ? { json: { name: result.name, url: result.url, connected: true } } : `Connected to ${textLine(shellWord(result.name))}.\n`;
-          await emit(emittedUrl ? errors : operation, summary, emittedUrl ? maxOutputBytes : maxOutputBytes - emittedBytes, memoryBudget);
+          await emit(emittedUrl ? errors : operation, summary, emittedUrl ? maxOutputBytes : maxOutputBytes - emittedBytes, memoryBudget, checkBudget);
           return { exitCode: 0 };
         }
         if (generationFormat !== undefined) {
           try {
             const generation = options.generation;
             const schemaSignal = generation?.schema?.signal;
+            checkBudget();
             const generated = await resolveRemoteMcpArtifact(initialization.configuration, {
               ...options, ...generation,
               maxTools: callerLimit(generationPolicy.maxTools, generation?.maxTools ?? options.maxTools, "maxTools"),
@@ -458,14 +478,15 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             output = generationFormat === "module" ? { module: generated } : { json: generationFormat === "config" ? generated.configuration : generated, space: 2 };
           } catch (error) {
             operation.signal.throwIfAborted();
-            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget);
+            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget, checkBudget);
             return { exitCode: 1 };
           }
         }
-        await emit(operation, output, maxOutputBytes, memoryBudget);
+        await emit(operation, output, maxOutputBytes, memoryBudget, checkBudget);
         return { exitCode: 0 };
       } catch (error) {
-        return await outputLimitFailure(error, errors, maxOutputBytes, memoryBudget);
+        if (budgetFailed) throw budgetFailure;
+        return await outputLimitFailure(error, errors, maxOutputBytes, memoryBudget, checkBudget);
       } finally { await operation.close(); }
     }
   };

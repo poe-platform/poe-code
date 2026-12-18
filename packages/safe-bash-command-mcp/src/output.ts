@@ -4,9 +4,10 @@ export type CommandOutput = string | { json: unknown; space?: number } | { modul
 export class CommandOutputLimitError extends Error {}
 
 // Count UTF-8 after zero, one or two JSON quoting passes, without making the copies.
-function textBytes(text: string, quotes: number, admit: (bytes: number) => void): void {
+function textBytes(text: string, quotes: number, admit: (bytes: number) => void, checkBudget?: () => void): void {
   if (quotes > 0) admit(quotes === 1 ? 2 : 6);
   for (let index = 0; index < text.length; index++) {
+    if (index % 1024 <= 1) checkBudget?.();
     const code = text.charCodeAt(index);
     const next = text.charCodeAt(index + 1);
     const pair = code >= 0xd800 && code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
@@ -22,7 +23,7 @@ function textBytes(text: string, quotes: number, admit: (bytes: number) => void)
 
 interface Fragment { text: string; quotes: number; nested?: boolean }
 
-function* fragments(value: CommandOutput, signal?: AbortSignal, memoryBudget?: CommandContext["memoryBudget"]): Generator<Fragment> {
+function* fragments(value: CommandOutput, signal?: AbortSignal, memoryBudget?: CommandContext["memoryBudget"], checkBudget?: () => void): Generator<Fragment> {
   const ancestors = new Set<object>();
   const normalize = (item: unknown, key: string): unknown => {
     if (item !== null && typeof item === "object" && "toJSON" in item && typeof item.toJSON === "function") item = item.toJSON(key);
@@ -31,6 +32,7 @@ function* fragments(value: CommandOutput, signal?: AbortSignal, memoryBudget?: C
   };
   function* json(item: unknown, space: number, nested: boolean, key = "", depth = 0, prepared = false): Generator<Fragment> {
     signal?.throwIfAborted();
+    checkBudget?.();
     const release = memoryBudget?.reserve(128);
     try {
       if (!prepared) item = normalize(item, key);
@@ -46,6 +48,7 @@ function* fragments(value: CommandOutput, signal?: AbortSignal, memoryBudget?: C
         yield { text: array ? "[" : "{", quotes: 0, nested };
         let count = 0;
         function* entry(child: unknown, name: string): Generator<Fragment> {
+          checkBudget?.();
           child = normalize(child, name);
           if (!array && (child === undefined || typeof child === "function" || typeof child === "symbol")) return;
           if (count++) yield { text: ",", quotes: 0, nested };
@@ -96,19 +99,21 @@ export function outputBytes(value: CommandOutput, maxBytes: number): number {
 
 /** Admit every retained fragment before serialization, then publish only complete output. */
 export async function emit(operation: OutputOperation, value: CommandOutput, maxBytes: number,
-  memoryBudget?: CommandContext["memoryBudget"]): Promise<number> {
+  memoryBudget?: CommandContext["memoryBudget"], checkBudget?: () => void): Promise<number> {
+  checkBudget?.();
   let bytes = 0;
   const releases: (() => void)[] = [];
   const parts: string[] = [];
   try {
-    for (const fragment of fragments(value, operation.signal, memoryBudget)) {
+    for (const fragment of fragments(value, operation.signal, memoryBudget, checkBudget)) {
+      checkBudget?.();
       const before = bytes;
       if (fragment.nested) bytes -= 2;
       textBytes(fragment.text, fragment.quotes + (fragment.nested ? 1 : 0), size => {
         operation.signal.throwIfAborted();
         bytes += size;
         if (bytes > maxBytes) throw new CommandOutputLimitError("MCP command output byte limit exceeded");
-      });
+      }, checkBudget);
       // Intermediate quoting strings, retained UTF-16, encoding scratch and bookkeeping.
       const release = memoryBudget?.reserve((bytes - before + 2) * 6 + 128);
       if (release !== undefined) releases.push(release);
@@ -122,6 +127,7 @@ export async function emit(operation: OutputOperation, value: CommandOutput, max
       let start = 0;
       while (start < part.length) {
         operation.signal.throwIfAborted();
+        checkBudget?.();
         const { read, written } = encoder.encodeInto(part.slice(start), buffer.subarray(offset));
         start += read;
         offset += written;
@@ -133,7 +139,7 @@ export async function emit(operation: OutputOperation, value: CommandOutput, max
         }
       }
     }
-    if (offset) { operation.signal.throwIfAborted(); await operation.output.write(buffer.subarray(0, offset)); }
+    if (offset) { checkBudget?.(); operation.signal.throwIfAborted(); await operation.output.write(buffer.subarray(0, offset)); }
     return bytes;
   } finally {
     try { if (operation.signal.aborted) await operation.close(); }

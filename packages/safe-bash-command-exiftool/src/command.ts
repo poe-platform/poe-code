@@ -25,7 +25,7 @@ import { virtualPath } from "./paths.js";
 import { renderPresentation, xmlHeader } from "./presentation.js";
 
 export interface ExiftoolCommandOptions { readonly replace?: boolean; readonly limits?: Partial<ResourceLimits> }
-function selected(tags: readonly MetadataTag[], names: readonly string[], duplicates: boolean, resources: Resources): MetadataTag[] {
+function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources): MetadataTag[] {
   resources.admit("work", tags.length + names.length);
   resources.admit("retained", tags.length * 32);
   const requested = names.length ? names : [...new Set(tags.map(tag => tag.name))];
@@ -37,6 +37,7 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], duplic
   resources.admit("retained", requested.length * (128 + tags.length * 16));
   const values: MetadataTag[] = [];
   for (const name of requested) {
+    if (excluded.has(name.toLowerCase())) continue;
     const matching = tags.filter(tag => tag.name.toLowerCase() === name.toLowerCase());
     if (duplicates) values.push(...matching);
     else if (matching.length) {
@@ -171,7 +172,7 @@ Formats:
   JPEG: dimensions, selected EXIF tags and comments; admitted tag writes.
   TIFF: selected EXIF metadata reads/writes; image offsets are preserved.
   XMP: selected RDF properties; UTF-8 sidecar reads/writes.
-  PDF: selected Info metadata reads/writes; no -all= or redaction.
+  PDF: selected Info/XMP edits and -all= metadata deletion (not redaction).
   WebP, DOCX, PPTX, XLSX, ODT, EPUB: limited metadata inspection only.
   Other formats fail explicitly; this is not full upstream compatibility.
 
@@ -228,7 +229,7 @@ Limits:
         }
         const json: string[] = [];
         const xml: string[] = [];
-        const csv = invocation.csv ? new CsvTable(resources, invocation.missing, invocation.tags) : undefined;
+        const csv = invocation.csv ? new CsvTable(resources, invocation.missing, invocation.tags.filter(name => !invocation.excludedTags.has(name.toLowerCase()))) : undefined;
         const assignment = invocation.assignments.length === 1 ? invocation.assignments[0] : undefined;
         if (assignment?.operation === "add" && Object.hasOwn(exiftoolRegistry.scalarShiftErrorGroups, assignment.name) && !isNumericShift(assignment.value)) {
           await output("Warning: Shift value for " + exiftoolRegistry.scalarShiftErrorGroups[assignment.name] + ":" + assignment.name + " is not a number\nNothing to do.\n", true);
@@ -287,9 +288,6 @@ Limits:
             const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
             if (writing && ["DOCX", "PPTX", "XLSX"].includes(extension)) throw new Error("Writing of " + extension + " files is not yet supported");
             const isPdf = extension === "PDF" || (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d);
-            if (isPdf && invocation.assignments.some(a => a.name.toLowerCase() === "all")) {
-              throw new Error("PDF parser/writer not yet supported; metadata deletion retains historical revisions and never guarantees redaction");
-            }
             const jpeg = bytes[0] === 255 && bytes[1] === 216;
             const png = bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71;
             const tiff = bytes.length >= 4 && ((bytes[0] === 73 && bytes[1] === 73 && bytes[2] === 42 && bytes[3] === 0) || (bytes[0] === 77 && bytes[1] === 77 && bytes[2] === 0 && bytes[3] === 42));
@@ -300,7 +298,7 @@ Limits:
               if (invocation.tagsFromFile !== undefined) {
                 const source = await acquire(invocation.tagsFromFile);
                 const srcTags = inspectMetadata(source.bytes, invocation.tagsFromFile, resources);
-                const values = selected(srcTags, invocation.tags, false, resources);
+                const values = selected(srcTags, invocation.tags, invocation.excludedTags, false, resources);
                 resources.admit("work", values.length * exiftoolRegistry.tags.length * 16);
                 resources.admit("retained", values.length * 128);
                 assignments = values.filter(tag => xmp ? Object.hasOwn(xmpWriteTags, tag.name) : tiff ? Object.hasOwn(tiffWriteTags, tag.name) : isPdf ? getPdf().pdfWriteTags.has(tag.name) : jpeg ? Object.hasOwn(jpegWriteTags, tag.name) : Object.hasOwn(exiftoolRegistry.writeChunks, tag.name)).map(tag => ({ name: tag.name, operation: "set" as const, value: jpeg && tag.group === "JFIF" && tag.name === "ResolutionUnit" ? String(Number(tag.value) + 1) : tag.value }));
@@ -345,9 +343,9 @@ Limits:
           }
           read++;
           tags = printConverted(tags, invocation, resources);
-          const chosen = selected(tags, invocation.tags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources);
+          const chosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources);
           if (invocation.xml || invocation.tabular || invocation.template !== undefined) {
-            const values = invocation.template !== undefined ? selected(tags, [], false, resources) : chosen;
+            const values = invocation.template !== undefined ? selected(tags, [], invocation.excludedTags, false, resources) : chosen;
             const rendered = renderPresentation(file, values, invocation, resources);
             if (invocation.xml) xml.push(rendered);
             else await output(rendered);
@@ -388,7 +386,7 @@ Limits:
               entries.push("  " + token + ": " + value);
             }
             if (invocation.missing) for (const name of invocation.tags) {
-              if (present.has(name)) continue;
+              if (present.has(name) || invocation.excludedTags.has(name.toLowerCase())) continue;
               resources.admit("work", name.length * 4 + 1);
               const token = encodeJsonScalar((invocation.groupFamily === 4 ? ":" : "") + name, { ...scalarOptions, quoteScalars: true });
               if (tokens.has(token)) continue;
@@ -418,7 +416,7 @@ Limits:
               }
             }
             if (invocation.missing && !invocation.binary) for (const name of invocation.tags) {
-              if (!present.has(name)) await output(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : name.padEnd(32) + ": ") + "-\n");
+              if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) await output(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : name.padEnd(32) + ": ") + "-\n");
             }
           }
         }
@@ -499,7 +497,7 @@ export function evalSyncExiftool(
     };
     const json: string[] = [];
     const xml: string[] = [];
-    const csv = invocation.csv ? new CsvTable(resources, invocation.missing, invocation.tags) : undefined;
+    const csv = invocation.csv ? new CsvTable(resources, invocation.missing, invocation.tags.filter(name => !invocation.excludedTags.has(name.toLowerCase()))) : undefined;
     let updated = 0, created = 0, unchanged = 0;
     const pendingWrites: Array<{ path: string; bytes: Uint8Array }> = [];
 
@@ -509,7 +507,6 @@ export function evalSyncExiftool(
       const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
       if (writing && (file === "-" || ["DOCX", "PPTX", "XLSX"].includes(extension))) return undefined;
       const isPdf = extension === "PDF" || (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d);
-      if (writing && isPdf && invocation.assignments.some(a => a.name.toLowerCase() === "all")) return undefined;
       const jpeg = bytes[0] === 255 && bytes[1] === 216;
       const png = bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71;
       if (!png && !isPdf && !jpeg) return undefined;
@@ -523,7 +520,7 @@ export function evalSyncExiftool(
           const srcPng = srcBytes.length >= 8 && srcBytes[0] === 137 && srcBytes[1] === 80 && srcBytes[2] === 78 && srcBytes[3] === 71;
           if (!srcIsPdf && !srcJpeg && !srcPng) return undefined;
           const srcTags = srcJpeg ? inspectJpeg(srcBytes, resources).tags : srcIsPdf ? getPdf().inspectPdf(srcBytes, resources).tags : inspectPng(srcBytes, resources).tags;
-          const values = selected(srcTags, invocation.tags, false, resources);
+          const values = selected(srcTags, invocation.tags, invocation.excludedTags, false, resources);
           assignments = values.filter(tag => isPdf ? getPdf().pdfWriteTags.has(tag.name) : jpeg ? Object.hasOwn(jpegWriteTags, tag.name) : Object.hasOwn(exiftoolRegistry.writeChunks, tag.name)).map(tag => ({ name: tag.name, operation: "set" as const, value: jpeg && tag.group === "JFIF" && tag.name === "ResolutionUnit" ? String(Number(tag.value) + 1) : tag.value }));
         }
         const edited = jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? getPdf().editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources);
@@ -549,9 +546,9 @@ export function evalSyncExiftool(
       }
       const metadata = jpeg ? inspectJpeg(bytes, resources).tags : png ? inspectPng(bytes, resources).tags : getPdf().inspectPdf(bytes, resources).tags;
       const tags = printConverted([...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata], invocation, resources);
-      const chosen = selected(tags, invocation.tags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources);
+      const chosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources);
       if (invocation.xml || invocation.tabular || invocation.template !== undefined) {
-        const values = invocation.template !== undefined ? selected(tags, [], false, resources) : chosen;
+        const values = invocation.template !== undefined ? selected(tags, [], invocation.excludedTags, false, resources) : chosen;
         const rendered = renderPresentation(file, values, invocation, resources);
         if (invocation.xml) xml.push(rendered);
         else emit(rendered);
@@ -595,7 +592,7 @@ export function evalSyncExiftool(
         }
         if (invocation.missing) {
           for (const name of invocation.tags) {
-            if (present.has(name)) continue;
+            if (present.has(name) || invocation.excludedTags.has(name.toLowerCase())) continue;
             const token = encodeJsonScalar((invocation.groupFamily === 4 ? ":" : "") + name, { ...scalarOptions, quoteScalars: true });
             if (tokens.has(token)) continue;
             tokens.add(token);
@@ -611,7 +608,7 @@ export function evalSyncExiftool(
         }
         if (invocation.missing) {
           for (const name of invocation.tags) {
-            if (!present.has(name)) emit(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : name.padEnd(32) + ": ") + "-\n");
+            if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) emit(invocation.style === "values" ? "-\n" : (invocation.style === "compact" ? name + ": " : name.padEnd(32) + ": ") + "-\n");
           }
         }
       }

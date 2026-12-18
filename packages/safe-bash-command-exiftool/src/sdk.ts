@@ -9,6 +9,7 @@ export interface ExiftoolInvocationOptions {
   readonly files: readonly string[];
   readonly filenameCharset?: "UTF8";
   readonly tags?: readonly string[];
+  readonly excludedTags?: readonly string[];
   /** Append # to a tag name to write its numeric value without print conversion. */
   readonly assignments?: readonly TagAssignment[];
   readonly format?: "text" | "json" | "csv" | "binary" | "xml" | "tabular";
@@ -30,7 +31,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["files", "tags", "assignments", "format", "style", "duplicates", "missing", "numeric", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -38,7 +39,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     resources.admit("retained", key.length * 2 + 32);
     if (!supported.includes(key)) throw new TypeError("Unsupported ExifTool SDK option: " + key);
   }
-  const count = options.files.length + (options.tags?.length ?? 0) + (options.assignments?.length ?? 0);
+  const count = options.files.length + (options.tags?.length ?? 0) + (options.excludedTags?.length ?? 0) * 2 + (options.assignments?.length ?? 0);
   if (!Number.isSafeInteger(count) || count > resources.limits.maxArguments) throw new RangeError("ExifTool argument count exceeded");
   resources.admit("retained", 256);
   const args: string[] = [];
@@ -91,6 +92,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   if (options.destination !== undefined) { append("-o"); append(options.destination); }
   if (options.tagsFromFile !== undefined) { append("-tagsFromFile"); append(options.tagsFromFile); }
   for (const tag of options.tags ?? []) { tagName(tag, false); append("-", tag); }
+  for (const tag of options.excludedTags ?? []) { tagName(tag, false); append("-x"); append(tag); }
   for (const assignment of options.assignments ?? []) {
     tagName(assignment.name, true);
     const suffix = { set: "=", remove: "-=", add: "+=" }[assignment.operation];

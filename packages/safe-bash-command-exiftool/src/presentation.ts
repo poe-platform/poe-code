@@ -48,7 +48,7 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
     }
     return result.join("") + "\n";
   }
-  const names = invocation.tags.length ? invocation.tags : tags.map(tag => tag.name);
+  const names = invocation.tags.length ? invocation.tags.filter(name => !invocation.excludedTags.has(name.toLowerCase())) : tags.map(tag => tag.name);
   resources.admit("work", names.length * tags.length * 32);
   return names.map(name => text(tags.find(tag => tag.name === name)?.value ?? "-")).join("\t") + "\n";
 }

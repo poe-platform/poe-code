@@ -3,7 +3,7 @@ import type { TagAssignment } from "./png.js";
 import type { ResourceLimits } from "./resources.js";
 export interface Invocation {
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
-  numeric: boolean; readonly valueConvTags: string[];
+  numeric: boolean; readonly valueConvTags: string[]; readonly excludedTags: Set<string>;
   json: boolean; csv: boolean; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
   style: "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
   destination: string | undefined;
@@ -15,7 +15,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
-  const result: Invocation = { files: [], tags: [], assignments: [], numeric: false, valueConvTags: [], json: false, csv: false, quoteScalars: false, duplicates: false,
+  const result: Invocation = { files: [], tags: [], assignments: [], numeric: false, valueConvTags: [], excludedTags: new Set(), json: false, csv: false, quoteScalars: false, duplicates: false,
     binary: false, missing: false, style: "short", overwrite: "backup", destination: undefined, tagsFromFile: undefined, groupFamily: undefined, xml: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
@@ -31,7 +31,15 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     if (option === "-j" || option === "-json") { result.json = true; continue; }
     if (option === "-csv") { result.csv = true; continue; }
     if (arg === "-G1") { result.groupFamily = 1; continue; }
-    if (option === "-x") { result.xml = true; continue; }
+    if (arg === "-X") { result.xml = true; continue; }
+    if (arg === "-x" || option === "-exclude") {
+      const name = value();
+      if (!name || name.startsWith("-")) throw new Error("Invalid exclusion for " + arg);
+      const known = metadataTagName(name);
+      if (!known && name !== "MissingTag") throw new Error("ExifTool exclusion tag not yet supported: " + name);
+      result.excludedTags.add((known ?? name).toLowerCase());
+      continue;
+    }
     if (arg === "-T") { result.tabular = true; result.missing = true; continue; }
     if (option === "-p") { result.template = value(); continue; }
     if (arg === "-G4") { result.groupFamily = 4; continue; }

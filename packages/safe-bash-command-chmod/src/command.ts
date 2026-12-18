@@ -30,7 +30,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
       if (argument === "--" || posix && (argument === "-" || !argument.startsWith("-"))) ended = true;
       if (ended) return [argument];
       if (argument.startsWith("--ref") && "--reference".startsWith(argument)) referenceValue = true;
-      if (argument.startsWith("-") && argument.length > 1 && "rwxXstugo01234567".includes(argument[1]!)) {
+      if (argument.startsWith("-") && argument.length > 1 && "rwxXstugo01234567,+=".includes(argument[1]!)) {
         modeOptions.push(argument);
         return [];
       }
@@ -182,7 +182,7 @@ export function evalSyncChmod(
       if (referenceValue) { referenceValue = false; args.push(argument); continue; }
       if (argument === "--") { ended = true; args.push(argument); continue; }
       if (!ended && argument.startsWith("--ref") && "--reference".startsWith(argument)) { referenceValue = true; args.push(argument); continue; }
-      if (!ended && argument.startsWith("-") && argument.length > 1 && "rwxXstugo01234567".includes(argument[1]!)) {
+      if (!ended && argument.startsWith("-") && argument.length > 1 && "rwxXstugo01234567,+=".includes(argument[1]!)) {
         modeOptions.push(argument);
         continue;
       }

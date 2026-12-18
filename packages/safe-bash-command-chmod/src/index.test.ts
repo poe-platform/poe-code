@@ -1,7 +1,7 @@
 import { mkdirFusePath, readFuseFile, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createChmodCommand, createChmodCommands, chmodCommands } from "./index.js";
+import { createChmodCommand, createChmodCommands, chmodCommands, type ChmodLimits } from "./index.js";
 test("chmod exports its command and plugin", () => {
   assert.equal(createChmodCommand().name, "chmod");
   assert.equal(createChmodCommands().length, 1);
@@ -12,10 +12,10 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { evalSyncChmod } from "./command.js";
 
-async function run(args: string[], fs = createMemoryFuseFileSystem(), umask = 0) {
+async function run(args: string[], fs = createMemoryFuseFileSystem(), umask = 0, limits: Partial<ChmodLimits> = {}) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
-  const result = await createChmodCommand({ umask }).execute({
+  const result = await createChmodCommand({ umask, limits }).execute({
     command: "chmod", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
@@ -163,7 +163,7 @@ for (const option of ["--preserve-ro", "--no-preserve-ro"]) test(`chmod accepts 
 
 test("chmod reference prefixes consume option-looking filenames", async () => {
   for (const reference of ["--reference", "--ref", "--refe"]) {
-    for (const filename of ["-r", "--preserve-root", "--"]) {
+    for (const filename of ["-r", "-=rw", "-+x", "-,u+x", "--preserve-root", "--"]) {
       const fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, `/${filename}`, Uint8Array.of(1), { mode: 0o640 });
       await writeFuseFile(fs, "/file", Uint8Array.of(7), { mode: 0o777 });
@@ -223,5 +223,55 @@ test("chmod keeps root protection and rejects ambiguous or valued root flags", a
       return true;
     }), undefined);
     assert.equal(calls, 0);
+  }
+});
+
+// Recorded GNU coreutils 9.5 modes from 0644 with umask 0022.
+for (const [mode, expected] of [["-=rw", 0o644], ["-+x", 0o755], ["-,u+x", 0o744], ["-r", 0o200]] as const) {
+  for (const delimiter of [[], ["--"]]) {
+    const args = [...delimiter, mode, "/first", "/second"];
+    test(`chmod accepts ${args.join(" ")}`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      for (const path of ["/first", "/second"]) await writeFuseFile(fs, path, new Uint8Array(), { mode: 0o644 });
+      assert.deepEqual(await run(args, fs, 0o022), { exitCode: 0, stdout: "", stderr: "" });
+      for (const path of ["/first", "/second"]) assert.equal((await statFusePath(fs, path)).mode! & 0o7777, expected);
+    });
+    test(`sync chmod accepts ${args.join(" ")}`, () => {
+      const modes = new Map([["/first", 0o644], ["/second", 0o644]]);
+      assert.equal(evalSyncChmod(args, 0o022, (path, change) => {
+        assert.ok(modes.has(path), path);
+        modes.set(path, change({ type: "file", mode: modes.get(path)! }));
+        return true;
+      }), "");
+      assert.deepEqual([...modes.values()], [expected, expected]);
+    });
+  }
+}
+
+test("chmod preserves invalid flag and mode diagnostics without changing files", async () => {
+  for (const [arg, message] of [["-z", "invalid option"], ["-=z", "invalid mode"], ["-+z", "invalid mode"], ["-,z", "invalid mode"]] as const) {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", new Uint8Array(), { mode: 0o644 });
+    const result = await run([arg, "/file"], fs, 0o022);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes(message), result.stderr);
+    assert.equal((await statFusePath(fs, "/file")).mode! & 0o7777, 0o644);
+    let calls = 0;
+    assert.equal(evalSyncChmod([arg, "/file"], 0o022, () => { calls++; return true; }), undefined);
+    assert.equal(calls, 0);
+  }
+});
+
+test("chmod admits compound-mode arguments before parsing or changing files", async () => {
+  for (const limits of [{ maxArgumentBytes: 7 }, { maxArguments: 1 }]) {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", new Uint8Array(), { mode: 0o644 });
+    fs.setattr = async () => assert.fail("rejected arguments must not call setattr");
+    const result = await run(["-=z", "/file"], fs, 0o022, limits);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes("metadata argument limit exceeded"), result.stderr);
+    assert.equal((await statFusePath(fs, "/file")).mode! & 0o7777, 0o644);
   }
 });

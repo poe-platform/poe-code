@@ -109,7 +109,9 @@ export async function collectMapfile(options: MapfileOptions, getInput: () => Sh
     hooks.loop();
     const input = getInput();
     if (!input || input._isViewClosed()) break;
-    if (options.callback === undefined && hooks.tryWriteSync) {
+    const callback = skipped >= options.skip && (written + 1) % options.quantum === 0
+      ? options.callback : undefined;
+    if (callback === undefined && hooks.tryWriteSync) {
       const fastRec = input.tryMapfileRecordSync(options.delimiter, options.strip);
       if (fastRec !== undefined) {
         if (!fastRec.present) break;
@@ -124,22 +126,22 @@ export async function collectMapfile(options: MapfileOptions, getInput: () => Sh
     }
     const allocation = hooks.allocation();
     try {
-      const syncRec = options.callback === undefined && hooks.tryWriteSync
+      const syncRec = callback === undefined && hooks.tryWriteSync
         ? input.tryMapfileRecordSync(options.delimiter, options.strip, allocation)
         : undefined;
       const record = syncRec ?? await input.mapfileRecord(options.delimiter, options.strip, allocation);
       if (!record.present) break;
       if (skipped < options.skip) { skipped++; continue; }
       const index = (options.origin + written) >>> 0;
-      if (options.callback !== undefined && (written + 1) % options.quantum === 0) {
+      if (callback !== undefined) {
         // Let callback reads and the next record validate file read-ahead at the
         // consumed offset. Streams must keep their unread bytes in the cursor.
         if (input.stat?.type === "file" && input.seek && input.bufferedBytes) {
           await input.seek(input.position, input.signal);
         }
-        await hooks.callback(options.callback, index, record.value);
+        await hooks.callback(callback, index, record.value);
       }
-      if (options.callback !== undefined || !hooks.tryWriteSync?.(index, record.value)) {
+      if (callback !== undefined || !hooks.tryWriteSync?.(index, record.value)) {
         await hooks.write(index, record.value);
       }
       written++;

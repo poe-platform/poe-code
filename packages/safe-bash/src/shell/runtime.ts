@@ -9725,7 +9725,7 @@ export class Runtime {
         return current.input instanceof ShellInput ? current.input : input;
       }, {
         allocation: () => this.budget.values.scope(), loop: () => this.budget.loop(), tryWriteSync: (index, value) => {
-          if (pendingFlow) return true;
+          if (pendingFlow || pinned !== entry.binding) return false;
           if (state.variableAttributes?.get(options.name)) return false;
           const current = pinned!;
           const attached = store.bindings.get(options.name) === entry;

@@ -14,8 +14,12 @@ function context(args: string[], overrides: Partial<CommandContext> = {}): Comma
     stdout: { async write() { assert.fail("unexpected action"); } },
     stderr: { async write() {} }, ...overrides };
 }
-const compile = (ctx: CommandContext) => compileFindExpression(ctx,
-  async () => { assert.fail("unexpected execution"); }, createByteDirectoryReader());
+const compile = async (ctx: CommandContext) => {
+  const expression = await compileFindExpression(ctx,
+    async () => { assert.fail("unexpected execution"); }, createByteDirectoryReader());
+  assert.ok(expression);
+  return expression;
+};
 
 for (const hook of ["work", "memory", "abort"] as const) {
   test(`expression rejects ${hook} before filesystem or action work`, async t => {

@@ -33,6 +33,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`find -D help` lists the supported virtual diagnostic modes and exits without filesystem access. `find -D tree /work -name '*.ts'` prints the expression tree to stderr in evaluation order, then runs the search. There is no optimizer; unsupported diagnostic modes fail.
+
 `-O0` is accepted before starting paths (for example, `find -O0 /work -print`); expressions retain left-to-right lazy evaluation and action order.
 
 `-fprint FILE` writes matching paths with newlines, `-fprint0 FILE` uses NUL separators, and `-fprintf FILE FORMAT` writes the same formats as `-printf`. Targets are virtual files, created or truncated during setup even when no paths match. Actions sharing a file write in expression order; none adds an implicit stdout print. Output streams in bounded chunks under the shell's output and filesystem limits, and descriptors close on completion or failure.

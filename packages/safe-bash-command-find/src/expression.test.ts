@@ -17,6 +17,7 @@ test("expression compilation preserves lazy boolean actions independently of tra
     calls.push([...child.args]);
     return { exitCode: 0 };
   }, createByteDirectoryReader());
+  assert.ok(expression);
   assert.deepEqual(calls, []);
   assert.deepEqual(expression.roots, ["."]);
   assert.equal(await expression.evaluate({ path: "/", display: ".", root: ".", relative: "", depth: 0,

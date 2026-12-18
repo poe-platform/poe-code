@@ -92,7 +92,16 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       if (option !== "-D") { follow = option; continue; }
       const debug = args[offset++];
       if (debug === undefined) throw new UsageError("-D requires a debug option");
-      if (debug !== "tree") throw new UsageError(`unsupported debug option '${debug}' (supported: tree)`);
+      if (debug === "help") {
+        await output(context, "find: supported virtual diagnostic modes (-D MODE):\n"
+          + "  help  Show this help without accessing the filesystem.\n"
+          + "  tree  Print the expression tree to stderr in evaluation order (no optimizer).\n");
+        context.signal.throwIfAborted();
+        context.checkBudget?.();
+        dispose();
+        return;
+      }
+      if (debug !== "tree") throw new UsageError(`unsupported debug option '${debug}' (supported: help, tree)`);
       debugTree = true;
     }
     if (args[offset] === "--") offset++;

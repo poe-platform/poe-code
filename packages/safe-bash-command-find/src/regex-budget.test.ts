@@ -16,8 +16,12 @@ function context(args: string[], overrides: Partial<CommandContext> = {}): Comma
     stdout: { async write() { assert.fail("unexpected action"); } },
     stderr: { async write() {} }, ...overrides };
 }
-const compile = (ctx: CommandContext) => compileFindExpression(ctx,
-  async () => { assert.fail("unexpected execution"); }, createByteDirectoryReader());
+const compile = async (ctx: CommandContext) => {
+  const expression = await compileFindExpression(ctx,
+    async () => { assert.fail("unexpected execution"); }, createByteDirectoryReader());
+  assert.ok(expression);
+  return expression;
+};
 
 for (const failure of ["work", "memory", "abort"] as const) {
   test(`regex compilation admits ${failure} before reference lookup or actions`, async t => {

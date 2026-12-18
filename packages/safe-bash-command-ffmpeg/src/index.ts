@@ -10510,9 +10510,19 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         const displayAspects: [string, number][] = [];
         const outputColors: OutputColorOption[] = [];
         let outputTarget: string | undefined;
+        let forceOutput = false;
 
         for (; i < args.length; i++) {
           const arg = args[i]!;
+          if (arg === "--") {
+            forceOutput = true;
+            continue;
+          }
+          if (forceOutput || !arg.startsWith("-") || arg === "-") {
+            outputTarget = arg;
+            i++;
+            break;
+          }
           if (
             arg === "-version" ||
             arg === "--version" ||
@@ -12239,10 +12249,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${arg.split(":")[0]} must precede an input\n`), context.signal);
               return { exitCode: 234 };
             }
-          } else if (!arg.startsWith("-") || arg === "-") {
-            outputTarget = arg;
-            i++;
-            break;
           } else {
             await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Unrecognized option '${arg.slice(1)}'\n`), context.signal);
             return { exitCode: 8 };

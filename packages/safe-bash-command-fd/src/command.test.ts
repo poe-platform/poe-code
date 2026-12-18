@@ -56,7 +56,7 @@ for (const [args, expected] of [
   [['-p', '-a', '^/work/sub/file'], '/work/sub/file.txt\n'],
   [['-Hp', '^\\./sub/file', './sub'], ''],
   [['-p', '^/work/sub/file', './sub'], './sub/file.txt\n'],
-  [['-H', '-e', 'bashrc'], '.bashrc\n'],
+  [['-H', '-e', 'bashrc'], ''],
   [['-e', 'txt'], 'link.txt\nsub/file.txt\n'],
   [['-t', 'd', '-t', 'x'], 'exec.sh\nsub/\n'],
   [['-u', '-F', '.bashrc'], ''],

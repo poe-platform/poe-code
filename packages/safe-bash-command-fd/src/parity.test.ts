@@ -66,15 +66,15 @@ test('synchronous fd defers ignore discovery and keeps unrestricted searches fas
 });
 
 // fd v10.2.0: zero disables the result cap; extension filters match a suffix,
-// including dotfiles when hidden entries are enabled.
+// with a character before the suffix dot even when hidden entries are enabled.
 for (const [args, expected] of [
   [[], 'a.bashrc\nb.txt\n'],
   [['--max-results=0'], 'a.bashrc\nb.txt\n'],
   [['--max-results', '0'], 'a.bashrc\nb.txt\n'],
   [['--max-results=1'], 'a.bashrc\n'],
-  [['-H', '-e', 'bashrc'], '.bashrc\na.bashrc\n'],
-  [['-H', '-e', '.bashrc'], '.bashrc\na.bashrc\n'],
-  [['-H', '-e', 'BASHRC'], '.bashrc\na.bashrc\n'],
+  [['-H', '-e', 'bashrc'], 'a.bashrc\n'],
+  [['-H', '-e', '.bashrc'], 'a.bashrc\n'],
+  [['-H', '-e', 'BASHRC'], 'a.bashrc\n'],
   [['-e', 'bashrc'], 'a.bashrc\n'],
   [['-H', '-e', 'txt'], 'b.txt\n'],
   [['-H', '-e', 'missing'], ''],

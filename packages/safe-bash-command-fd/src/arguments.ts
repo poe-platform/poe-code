@@ -93,7 +93,12 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
           a.maxResults=number(value) || Infinity;
           break;
         case 'and': a.patterns.push(value); break;
-        case 'extension': a.extensions.push(value.startsWith('.') ? value.slice(1) : value); break;
+        case 'extension': {
+          let start = 0;
+          while (value[start] === '.') start++;
+          a.extensions.push(value.slice(start));
+          break;
+        }
         case 'type': {
           const type=({b:'block', 'block-device':'block', c:'character', 'char-device':'character', s:'socket', socket:'socket', p:'fifo', pipe:'fifo', f:'file',file:'file',d:'directory',dir:'directory',directory:'directory',l:'symlink',symlink:'symlink',x:'executable',executable:'executable',e:'empty',empty:'empty'} as Record<string,string>)[value];
           if (!type) throw new FdUsageError(`invalid file type '${value}'`); a.types.push(type); break;

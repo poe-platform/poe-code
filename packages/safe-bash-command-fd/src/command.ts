@@ -253,7 +253,7 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
   };
   const selected=async(path: string,name: string,type: FuseStat['type'],depth: number,stat?: FuseStat): Promise<boolean> => {
     if (depth<a.minDepth || depth>a.maxDepth) return false;
-    if (a.extensions.length && !a.extensions.some(e=>name.toLowerCase().endsWith('.'+e.toLowerCase()))) return false;
+    if (a.extensions.length && !a.extensions.some(e=>name.length>e.length+1 && name.toLowerCase().endsWith('.'+e.toLowerCase()))) return false;
     for (const pattern of a.patterns) if (pattern && !await matcher.pattern(pattern,a.fullPath ? path : name,a.mode,a.caseMode)) return false;
     const ordinary=a.types.filter(t=>t!=='empty' && t!=='executable');
     const executable=a.types.includes('executable') && type==='file';

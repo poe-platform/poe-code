@@ -96,16 +96,19 @@ export function processAudio(
     if (clipped)
       stderr += `sox WARN ${effect}: ${effect} clipped ${clipped} samples; decrease volume?\n`;
   };
+  let inputPrecision = ["mix", "mix-power", "multiply"].includes(mode) ? 32 : 0;
   let total = 0;
   let firstInput: ReturnType<typeof readFormat> | undefined;
   const buffers = inputs.map((data, index) => {
     const input = readFormat(data, inputOptions[index] ?? {}, limits.maxSamples - total, charge);
     if (index === 0) firstInput = input;
+    inputPrecision = Math.max(inputPrecision, Math.min(32, input.bits ?? 32));
     total += input.pcm.channels[0]!.length * input.pcm.channels.length;
     bound(total, 1);
     const pcm = input.pcm;
     const volume = inputOptions[index]?.volume ?? automaticVolume;
     if (volume !== 1) {
+      inputPrecision = 32;
       charge(pcm.channels[0]!.length * pcm.channels.length);
       for (const channel of pcm.channels)
         for (let frame = 0; frame < channel.length; frame++)
@@ -176,6 +179,7 @@ export function processAudio(
   };
   const runChain = (source: PcmAudio, args: readonly string[]) => {
     let pcm = source;
+    let precision = options.guard || options.norm !== undefined ? 32 : inputPrecision;
     let consumed = source.channels[0]!.length;
     let stopped = false;
     let defaultChannels: number | undefined;
@@ -212,6 +216,10 @@ export function processAudio(
         charge(Math.max(1, frames() * pcm.channels.length));
       const firstEffect = i === 0;
       const effect = args[i]!;
+      // Sample selection and the supported identity effects retain precision.
+      // Other DSP conservatively uses SoX's 32-bit internal sample precision.
+      if (!["dither", "trim", "pad", "delay", "repeat", "reverse", "swap", "stat", "stats",
+        "bend", "splice", "stretch", "loudness", "speed"].includes(effect)) precision = 32;
       const next = () => args[++i];
       const optional = () => i + 1 < args.length && !effects.has(args[i + 1]!);
       const effectArgs = () => {
@@ -222,6 +230,11 @@ export function processAudio(
       if (["deemph", "riaa", "treble", "bass", "band", "bandpass", "allpass", "bandreject", "biquad", "equalizer", "highpass", "lowpass"].includes(effect)) {
         charge(frames() * pcm.channels.length * 5);
         pcm = filterAudio(pcm, effect, effectArgs());
+      } else if (effect === "dither") {
+        if (effectArgs().length) throw new Error("dither takes no arguments");
+        if (!wav || (bits <= 24 && precision > bits))
+          throw new Error("dither supports only non-reducing PCM precision");
+        // SoX 14.4.2 dither.c:start skips noise/filter setup at this precision.
       } else if (effect === "fir") {
         checkWavOutput(frames() * pcm.channels.length, 0);
         pcm = firAudio(pcm, effectArgs(), bound, charge, options.signal);

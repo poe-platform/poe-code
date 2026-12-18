@@ -35,6 +35,8 @@ flowchart LR
 | Generate noise             | `sox -r 8000 -n noise.wav synth 1 pinknoise`                                |
 | Inspect channel levels     | `sox input.wav -n stats`                                                    |
 
+`dither` without options preserves WAV PCM when output precision does not decrease, including PCM16 → PCM16 after `trim`. Output precision above 24 bits also skips dithering, as in SoX 14.4.2. Sample-changing effects conservatively use 32-bit precision. Precision-reducing dithering, noise shaping, and dither options remain unsupported.
+
 ## Use in Safe Bash
 
 Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:

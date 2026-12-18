@@ -250,6 +250,17 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false, c
         rawName = undefined;
       }
     }
+    if (type === "gAMA" && !stripMetadata) {
+      if (size !== 4) throw new Error("Invalid PNG gAMA length");
+      // The uint32 reciprocal has at most 11 characters, including rounding.
+      resources.admit("decoded", 22);
+      resources.admit("retained", 256);
+      resources.admit("work", 64);
+      rawName = "gAMA"; name = "Gamma"; raw = data;
+      const stored = view.getUint32(offset + 8);
+      // ExifTool PNG.pm reports decoding gamma, retaining raw bytes for zero.
+      value = stored ? String(Math.floor(1e9 / stored + 0.5) / 1e4) : String.fromCharCode(...data);
+    }
     if (type === "tIME") {
       if (size !== 7) throw new Error("Invalid PNG tIME length");
       resources.admit("decoded", 50);

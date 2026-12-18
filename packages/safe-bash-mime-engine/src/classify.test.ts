@@ -39,7 +39,7 @@ test("RAR versions share the registered MIME type and require complete signature
 });
 
 test("RIFF subtypes and ISO media brands do not become WAV or MP4 indiscriminately", () => {
-  for (const subtype of ["AVI ", "WEBX"]) {
+  for (const subtype of ["AVIX", "WEBX"]) {
     const bytes = Buffer.from("RIFF\x24\0\0\0" + subtype + "fmt ");
     assert.equal(classify(bytes, true).mime, "application/octet-stream");
   }

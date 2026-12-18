@@ -69,6 +69,12 @@ for (const specimen of fixtures) {
 test("binary content recognition preserves sniff caps and closes stdin", async () => {
   for (const [hex, mime] of [
     ["664c6143", "audio/flac"],
+    ["fff15080011ffc0000", "audio/aac"],
+    ["464f524d0000000441494646", "audio/aiff"],
+    ["464f524d0000000441494643", "audio/aiff"],
+    ["524946460400000041564920", "video/x-msvideo"],
+    ["1a45dfa3874282847765626d", "video/webm"],
+    ["1a45dfa38b4282886d6174726f736b61", "video/x-matroska"],
     ["cafebabe000000", "application/octet-stream"],
     ["cafebabe0000003d", "application/x-java-applet"],
     ["4944330400007f7f7f7f", "application/octet-stream"],

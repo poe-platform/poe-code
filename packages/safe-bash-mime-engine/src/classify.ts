@@ -1,3 +1,4 @@
+import { ebmlMimeType } from "./ebml.js";
 import { decodeEbcdic, isText } from "./ebcdic.js";
 import { sourceFormat } from "./source.js";
 import { elfDescription } from "./elf.js";
@@ -101,6 +102,20 @@ function magic(bytes: Uint8Array): Classification | undefined {
   if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) return result("JPEG image data", "image/jpeg");
   if (bytes.length >= 16 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(ascii(bytes, 12, 4)) && view.getUint32(4, true) >= 12) return result("WebP image data", "image/webp");
   if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WAVE" && view.getUint32(4, true) >= 4) return result("RIFF WAVE audio", "audio/x-wav");
+  if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "AVI " && view.getUint32(4, true) >= 4) return result("RIFF AVI video", "video/x-msvideo");
+  if (bytes.length >= 12 && ascii(bytes, 0, 4) === "FORM" && view.getUint32(4) >= 4) {
+    if (ascii(bytes, 8, 4) === "AIFF") return result("AIFF audio", "audio/aiff");
+    if (ascii(bytes, 8, 4) === "AIFC") return result("AIFF-C audio", "audio/aiff");
+  }
+  if (bytes.length >= 7 && bytes[0] === 255 && (bytes[1]! & 246) === 240 && (bytes[2]! & 60) < 52) {
+    const headerLength = bytes[1]! & 1 ? 7 : 9;
+    const frameLength = (bytes[3]! & 3) * 2048 + bytes[4]! * 8 + (bytes[5]! >> 5);
+    if (bytes.length >= headerLength && frameLength >= headerLength) return result("AAC audio", "audio/aac");
+  }
+  if (matches(bytes, [0x1a, 0x45, 0xdf, 0xa3])) {
+    const mime = ebmlMimeType(bytes);
+    if (mime) return result(mime === "video/webm" ? "WebM video" : "Matroska video", mime);
+  }
   if (ascii(bytes, 0, 4) === "fLaC") return result("FLAC audio bitstream data", "audio/flac");
   if (bytes.length >= 27 && ascii(bytes, 0, 4) === "OggS" && bytes[4] === 0 && (bytes[5]! & ~4) === 2 && bytes[26]! > 0) {
     const packet = 27 + bytes[26]!;

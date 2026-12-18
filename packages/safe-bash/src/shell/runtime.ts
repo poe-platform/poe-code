@@ -6188,9 +6188,14 @@ export class Runtime {
             throwCleanupFailures(failures.filter(error => !(error instanceof PipelineClosed
               && this.signal.aborted && Object.is(error, this.signal.reason))));
           })();
-          const lifetime = new DescriptorLifetime(close);
-          inputs.add({ close: () => lifetime.release() });
-          io[invocationScope].register(() => lifetime.release());
+          const lifetime = new DescriptorLifetime(readwrite ? async () => {
+            try { await close(); }
+            finally { retireCleanup(); }
+          } : close);
+          const retireCleanup = io[invocationScope].register(() => lifetime.release());
+          const finalize: OutputFinalizer = () => lifetime.release();
+          if (readwrite) outputs.add(finalize);
+          else inputs.add({ close: () => lifetime.release() });
           const prepared = stat?.type === "directory" ? prepareBytesInput("", this.budget)
             : await prepareFileInput({ fs: resourceFs, signal: this.commandSignal, readwrite, ...(resolved ? { resolved } : {}), cleanupFailurePrioritySignal: this.budget.signal, registerCleanup: close => {
               cleanups.push(close);
@@ -6200,6 +6205,7 @@ export class Runtime {
           const input = new ShellInput(prepared.source, this.budget, this.commandSignal, prepared.options);
           inputOwner.input = input;
           const file = prepared.options.descriptor;
+          if (readwrite && file) Object.assign(finalize, { descriptor: file });
           if (file) descriptorFileSystems.set(file, resourceFs);
           const output = readwrite && file ? this.budget.sink({ async write(chunk) {
             // Reads can buffer ahead; writes must start at the consumed position.

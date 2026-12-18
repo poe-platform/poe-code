@@ -966,13 +966,15 @@ function parseProbeArguments(args: readonly string[]) {
   let readIntervals: ReturnType<typeof parseReadIntervals> | undefined;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
+    const booleanArg = arg.startsWith("-no") ? `-${arg.slice(3)}` : arg;
+    const enabled = booleanArg === arg;
     const value = () => {
       const next = args[++i];
       if (next === undefined) throw new Error(`Missing value for ${arg}`);
       return next;
     };
     if (arg === "-v" || arg === "-loglevel") value();
-    else if (arg === "-sections") showSections = true;
+    else if (booleanArg === "-sections") showSections = enabled;
     else if (arg === "-max_size") {
       maxSize = Number(value());
       if (!Number.isInteger(maxSize) || maxSize < 0 || maxSize > 0x7fffffff)
@@ -998,7 +1000,7 @@ function parseProbeArguments(args: readonly string[]) {
       if (enabled !== "0" && enabled !== "1") throw new Error("-export_path_metadata requires 0 or 1");
       exportPathMetadata = enabled === "1";
     }
-    else if (arg === "-hide_banner") continue;
+    else if (booleanArg === "-hide_banner") continue;
     else if (arg === "-output_format" || arg === "-of" || arg === "-print_format") printFormat = value();
     else if (arg === "-o") {
       const target = value();
@@ -1007,35 +1009,34 @@ function parseProbeArguments(args: readonly string[]) {
     }
     else if (arg === "-print_filename") printFilename = value();
     else if (arg === "-show_optional_fields") showOptionalFields = parseOptionalFields(value());
-    else if (arg === "-prefix") prefix = true;
-    else if (arg === "-byte_binary_prefix") byteBinaryPrefix = true;
+    else if (booleanArg === "-prefix") prefix = enabled;
+    else if (booleanArg === "-byte_binary_prefix") byteBinaryPrefix = enabled;
     else if (arg === "-pretty") unit = prefix = byteBinaryPrefix = sexagesimal = true;
-    else if (arg === "-sexagesimal") sexagesimal = true;
-    else if (arg === "-show_error") showError = true;
-    else if (arg === "-show_format") showFormat = true;
-    else if (arg === "-show_streams") showStreams = true;
-    else if (arg === "-private" || arg === "-show_private_data") showPrivateData = true;
-    else if (arg === "-noprivate" || arg === "-noshow_private_data") showPrivateData = false;
+    else if (booleanArg === "-sexagesimal") sexagesimal = enabled;
+    else if (booleanArg === "-show_error") showError = enabled;
+    else if (booleanArg === "-show_format") showFormat = enabled;
+    else if (booleanArg === "-show_streams") showStreams = enabled;
+    else if (booleanArg === "-private" || booleanArg === "-show_private_data") showPrivateData = enabled;
     else if (arg === "-show_data_hash") showDataHash = packetHashAlgorithm(value());
-    else if (arg === "-unit") unit = true;
-    else if (arg === "-show_data") showData = true;
-    else if (arg === "-show_packets") showPackets = true;
-    else if (arg === "-show_frames") showFrames = true;
-    else if (arg === "-show_chapters") showChapters = true;
-    else if (arg === "-show_programs") showPrograms = true;
-    else if (arg === "-show_program_version") showProgramVersion = true;
-    else if (arg === "-show_library_versions") showLibraryVersions = true;
+    else if (booleanArg === "-unit") unit = enabled;
+    else if (booleanArg === "-show_data") showData = enabled;
+    else if (booleanArg === "-show_packets") showPackets = enabled;
+    else if (booleanArg === "-show_frames") showFrames = enabled;
+    else if (booleanArg === "-show_chapters") showChapters = enabled;
+    else if (booleanArg === "-show_programs") showPrograms = enabled;
+    else if (booleanArg === "-show_program_version") showProgramVersion = enabled;
+    else if (booleanArg === "-show_library_versions") showLibraryVersions = enabled;
     else if (arg === "-show_versions") showProgramVersion = showLibraryVersions = true;
-    else if (arg === "-show_pixel_formats") showPixelFormats = true;
-    else if (arg === "-show_stream_groups") showStreamGroups = true;
+    else if (booleanArg === "-show_pixel_formats") showPixelFormats = enabled;
+    else if (booleanArg === "-show_stream_groups") showStreamGroups = enabled;
     else if (arg === "-show_log") {
       const level = value();
       showLog = Number(level);
       if (!level.trim() || !Number.isInteger(showLog) || showLog < -2147483648 || showLog > 2147483647)
         throw new Error("-show_log requires an integer from -2147483648 to 2147483647");
     }
-    else if (arg === "-count_frames") countFrames = true;
-    else if (arg === "-count_packets") countPackets = true;
+    else if (booleanArg === "-count_frames") countFrames = enabled;
+    else if (booleanArg === "-count_packets") countPackets = enabled;
     else if (arg === "-select_streams") selectStreams = value();
     else if (arg === "-show_entries") {
       const entries = value();

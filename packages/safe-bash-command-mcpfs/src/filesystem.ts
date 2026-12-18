@@ -396,17 +396,21 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
       destruction = Promise.allSettled([...pending]).then(() => { handles.clear(); directories.clear(); directorySnapshots.clear(); cache.clear(); root.children!.clear(); named.clear(); loads.clear(); loaded.clear(); metadata.clear(); epochs.clear(); });
       return destruction;
     },
-    lookup: (ino, name, controls) => run(controls, async signal => {
-      const parent = inode(ino);
-      if (!parent.children) fail("ENOTDIR");
-      let key: string;
-      try { key = decoder.decode(name); } catch { fail("ENOENT"); }
-      if (!key || key === "." || key === ".." || key.includes("/") || key.includes("\0")) fail("EINVAL");
-      await parent.load?.(signal); signal.throwIfAborted();
-      materialize(parent.origin ?? parent, key); refreshAlias(parent);
-      const child = parent.children.get(key); if (!child) fail("ENOENT"); child.refs++;
-      return { ino: child.ino, attr: stat(child) };
-    }),
+    lookup: (ino, name, controls) => {
+      // Own the component before run defers work, preserving admission error order.
+      let key: string | undefined;
+      try { key = decoder.decode(name); } catch { /* Invalid UTF-8 is a missing entry. */ }
+      return run(controls, async signal => {
+        const parent = inode(ino);
+        if (!parent.children) fail("ENOTDIR");
+        if (key === undefined) fail("ENOENT");
+        if (!key || key === "." || key === ".." || key.includes("/") || key.includes("\0")) fail("EINVAL");
+        await parent.load?.(signal); signal.throwIfAborted();
+        materialize(parent.origin ?? parent, key); refreshAlias(parent);
+        const child = parent.children.get(key); if (!child) fail("ENOENT"); child.refs++;
+        return { ino: child.ino, attr: stat(child) };
+      });
+    },
     forget: (ino, count) => run(undefined, () => { const node = inode(ino); if (!Number.isSafeInteger(count) || count < 0 || count > node.refs) fail("EINVAL"); node.refs -= count; }),
     getattr: (ino, fh, controls) => run(controls, () => {
       const held = fh === undefined ? undefined : handle(ino, fh), node = held?.node ?? inode(ino);

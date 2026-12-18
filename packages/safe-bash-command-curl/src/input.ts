@@ -219,7 +219,10 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
         const value = attached ?? args[++index];
         if (value === undefined) throw new CurlError(2, "Option requires an argument");
         const resolved = expanded ? expand(value) : value;
-        if (base === "config") await visit(configArguments(decodeBytes((await read(resolved)), "utf8")), depth + 1);
+        if (base === "config") {
+          if (depth + 1 > limits.maxConfigDepth) throw new CurlError(2, "Config nesting exceeds host limit");
+          await visit(configArguments(decodeBytes((await read(resolved)), "utf8")), depth + 1);
+        }
         else if (base === "variable") await define(resolved);
         else if (base === "header" && resolved.startsWith("@")) {
           const text = decodeBytes((await read(resolved.slice(1))), "utf8");

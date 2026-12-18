@@ -4197,7 +4197,7 @@ export class Runtime {
         } catch (error) { await close(); throw error; }
       }, });
   }
-  private async incrementalIndexed(state: State, io: IO, name: string, clear: boolean): Promise<ShellIndexedWriter> {
+  private async incrementalIndexed(state: State, io: IO, name: string, clear: boolean): Promise<ShellIndexedWriter & { trySetSync(index: number, value: ShellValue): boolean }> {
     const scope = io[invocationScope];
     scope.assertOpen();
     this.signal.throwIfAborted();
@@ -4280,7 +4280,28 @@ export class Runtime {
       try { await close(); } catch (cleanup) { scope.failures.push(cleanup); }
       throw error;
     }
+    const insertSync = (index: number, value: ShellValue): boolean => {
+      const current = store.get(name);
+      if (!current || current.associative || current.references !== 1 || state.locals.length !== 0 || monitor.hasAnyOverlays() || store.watches.size !== 0) return false;
+      const token = tryTextTokenSync(current.owner, value, this.signal);
+      if (!token) return false;
+      try {
+        const tickets = current.owner.ledger.charge({ generation: true, version: true, epoch: true, metadata: 128, work: 14 });
+        monitor.publish(tickets, name, () => {
+          current.insert(index, token);
+          store.revise(name, current, tickets);});
+        return true;
+      } catch (error) {
+        token.release();
+        throw error;
+      }
+    };
     return Object.freeze({
+      trySetSync: (index: number, value: ShellValue): boolean => {
+        validate();
+        if (active || state.variableAttributes?.get(name)) return false;
+        return insertSync(index, value);
+      },
       set: (index: number, value: ShellValue): Promise<void> => {
         try {
           validate();
@@ -4290,22 +4311,7 @@ export class Runtime {
             await resolvedVoid;
             if (state.variableAttributes?.get(name)) value = await this.attributeValue(state, name, value, io);
             validate();
-            const fastCurrent = store.get(name);
-            if ( fastCurrent && !fastCurrent.associative && fastCurrent.references === 1 && state.locals.length === 0 && !monitor.hasAnyOverlays() && store.watches.size === 0) {
-              const fastToken = tryTextTokenSync(fastCurrent.owner, value, this.signal);
-              if (fastToken) {
-                try {
-                  const tickets = fastCurrent.owner.ledger.charge({ generation: true, version: true, epoch: true, metadata: 128, work: 14 });
-                  monitor.publish(tickets, name, () => {
-                    fastCurrent.insert(index, fastToken);
-                    store.revise(name, fastCurrent, tickets);});
-                  return resolvedVoid;
-                } catch (error) {
-                  fastToken.release();
-                  throw error;
-                }
-              }
-            }
+            if (insertSync(index, value)) return;
             const current = store.get(name)!;
             const operation = ArrayOwner.create(owner.ledger, lifetime!);
             let retained = false;
@@ -10816,7 +10822,13 @@ export class Runtime {
         try {
           const separators = exact ? "" : stateMonitor(state)?.values.get("IFS", this.ifs(state) ?? " \t\n") ?? this.ifs(state) ?? " \t\n";
           const fields = await line?.fields(separators) ?? [];
-          for (let index = 0; index < fields.length; index++) await writer.set(index, fields[index]!.value);
+          const ledger = requireArrays(state).owner.ledger;
+          for (let index = 0; index < fields.length; index++) {
+            const value = fields[index]!.value;
+            if (!writer.trySetSync(index, value)) await writer.set(index, value);
+            const pending = ledger.checkpoint(this.signal);
+            if (pending) await pending;
+          }
         } finally { await writer.close(); }
       } else if (!names.length) {
         if (state.readonlyVariables?.has("REPLY")) { await this.diagnostic(context, "REPLY: readonly variable"); return 2; }

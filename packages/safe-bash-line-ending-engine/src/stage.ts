@@ -109,6 +109,7 @@ export class Stage {
     await life.operation(async () => {
       const source = (async function* () {
         for (let position = 0n;;) {
+          { const step = life.budget.step(); if (step) await step; }
           life.assertOpen();
           const read = fs.read;
           life.assertOpen();
@@ -120,6 +121,8 @@ export class Stage {
           const length = byteLength.call(bytes) as number;
           if (length > maximum) throw new FsError("EIO");
           if (!length) return;
+          { const step = life.budget.step(length); if (step) await step; }
+          life.assertOpen();
           position += BigInt(length);
           life.budget.retain(length);
           try { yield new Uint8Array(bytes); }

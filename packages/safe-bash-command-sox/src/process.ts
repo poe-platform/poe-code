@@ -13,6 +13,7 @@ import { effects, numeric, seconds } from "./parameters.js";
 import { earwaxAudio } from "./earwax.js";
 import { filterAudio } from "./filter.js";
 import { firAudio } from "./fir.js";
+import { vadAudio } from "./vad.js";
 import { trimAudio, padAudio, remixMatrix } from "./selection.js";
 import {
   encodeWav,
@@ -266,6 +267,9 @@ export function processAudio(
             throw new Error("mcompand lookahead delay is unsupported");
         }
         pcm = compandAudio(pcm, parameters, check, charge, options.signal);
+      } else if (effect === "vad") {
+        checkWavOutput(0, 0);
+        pcm = vadAudio(pcm, effectArgs(), bound, charge, options.signal);
       } else if (effect === "silence") {
         const result = silenceAudio(pcm, effectArgs(), check, charge, options.signal);
         pcm = result.pcm;

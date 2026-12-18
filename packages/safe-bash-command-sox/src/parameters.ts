@@ -46,6 +46,7 @@ export const effects = new Set([
   "speed",
   "pitch",
   "silence",
+  "vad",
   "reverb",
   "compand",
   "mcompand",

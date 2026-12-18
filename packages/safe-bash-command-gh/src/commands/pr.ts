@@ -920,27 +920,17 @@ export async function handlePrCommand(
       return 0;
     }
 
-    const { repoOverride, selector } = extractRepoAndSelectorFromPrArg(
-      parsed.positionals[0],
-      parsed.repoFlag
-    );
-    const coords = await resolveRepoFromContext(
-      context,
-      repoOverride,
-      backend.defaultHost,
-      backend.getActiveUser()
-    );
-    const repo = backend.getOrCreateRepo(coords.owner, coords.name);
-    const gitRoot = await findGitRoot(context.fs, context.cwd, context.signal);
-    const currentBranch = gitRoot ? await readCurrentBranch(context, gitRoot, git) : undefined;
-    const pr = backend.resolvePullRequest(repo, selector, currentBranch);
-
     const approve = getBoolFlag(parsed, "approve");
     const requestChanges = getBoolFlag(parsed, "request-changes");
     const commentOnly = getBoolFlag(parsed, "comment");
 
     if (!approve && !requestChanges && !commentOnly) {
       await writeErr("one of --approve, --request-changes, or --comment is required\n");
+      return 1;
+    }
+
+    if ([approve, requestChanges, commentOnly].filter(Boolean).length > 1) {
+      await writeErr("--approve, --request-changes, and --comment cannot be combined\n");
       return 1;
     }
 
@@ -956,6 +946,21 @@ export async function handlePrCommand(
       await writeErr("body cannot be blank for --request-changes or --comment review\n");
       return 1;
     }
+
+    const { repoOverride, selector } = extractRepoAndSelectorFromPrArg(
+      parsed.positionals[0],
+      parsed.repoFlag
+    );
+    const coords = await resolveRepoFromContext(
+      context,
+      repoOverride,
+      backend.defaultHost,
+      backend.getActiveUser()
+    );
+    const repo = backend.getOrCreateRepo(coords.owner, coords.name);
+    const gitRoot = await findGitRoot(context.fs, context.cwd, context.signal);
+    const currentBranch = gitRoot ? await readCurrentBranch(context, gitRoot, git) : undefined;
+    const pr = backend.resolvePullRequest(repo, selector, currentBranch);
 
     const state: GhPrReview["state"] = approve
       ? "APPROVED"

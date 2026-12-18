@@ -47,26 +47,42 @@ export function settings(options: LessCommandsOptions = {}): LessLimits {
   return Object.freeze(limits);
 }
 
-async function readSourceBytes(source: ByteSource, signal: AbortSignal, admit: (bytes: number) => void): Promise<Uint8Array> {
-  const chunks: Uint8Array[] = [];
+async function* readSourceBytes(
+  source: ByteSource, context: CommandContext, admit: (bytes: number) => void, maxBytes: number,
+): AsyncGenerator<Uint8Array> {
+  let bytes = new Uint8Array(0);
+  let release: (() => void) | undefined;
   let total = 0;
   let quantum = 0;
   let chunksRead = 0;
-  for await (const chunk of readBytes(source, signal)) {
-    total += chunk.byteLength;
-    admit(chunk.byteLength);
-    signal.throwIfAborted();
-    quantum += Math.max(1, chunk.byteLength);
-    if (quantum >= 16384 || ++chunksRead >= 128) { quantum = 0; chunksRead = 0; await yieldTurn(signal); }
-    chunks.push(chunk);
-  }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    merged.set(c, offset);
-    offset += c.byteLength;
-  }
-  return merged;
+  try {
+    for await (const chunk of readBytes(source, context.signal)) {
+      admit(chunk.byteLength);
+      context.signal.throwIfAborted();
+      const needed = total + chunk.byteLength;
+      if (needed > bytes.length) {
+        const capacity = Math.min(maxBytes, Math.max(needed, bytes.length * 2));
+        const releaseNext = context.memoryBudget?.reserve(capacity);
+        let next: Uint8Array<ArrayBuffer>;
+        try {
+          next = new Uint8Array(capacity);
+          next.set(bytes.subarray(0, total));
+        } catch (error) {
+          releaseNext?.();
+          throw error;
+        }
+        bytes = next;
+        release?.();
+        release = releaseNext;
+      }
+      bytes.set(chunk, total);
+      total = needed;
+      quantum += Math.max(1, chunk.byteLength);
+      if (quantum >= 16384 || ++chunksRead >= 128) { quantum = 0; chunksRead = 0; await yieldTurn(context.signal); }
+    }
+    // Keep the buffer admitted until formatting and the downstream writes finish.
+    yield bytes.subarray(0, total);
+  } finally { release?.(); }
 }
 
 export function createPagerCommand(name: "less" | "more", options: LessCommandsOptions = {}, readInput?: (file: string) => ByteSource): CommandDefinition {
@@ -233,11 +249,18 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             fileError = true;
           }
         };
+        const writeBanner = async (file: string): Promise<void> => {
+          // UTF-16 text plus the worst-case UTF-8 encoding, including the frame.
+          const release = context.memoryBudget?.reserve(5 * (file.length + 31));
+          try {
+            await writeBytes(context.stdout, textEncoder.encode(`::::::::::::::\n${file}\n::::::::::::::\n`), context.signal);
+          } finally { release?.(); }
+        };
         let stdin = context.stdin;
         for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
           const file = files[fileIndex]!;
           fileError = false;
-          let banner = name === "more" && files.length > 1 ? `::::::::::::::\n${file}\n::::::::::::::\n` : "";
+          let banner = name === "more" && files.length > 1;
           const source = file === "-" && !readInput ? stdin : fileChunks(file);
           if (file === "-" && !readInput) stdin = toByteSource("");
           if (passThrough) {
@@ -245,68 +268,78 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             let chunksRead = 0;
             for await (const chunk of readBytes(source, context.signal)) {
               admit(chunk.byteLength);
-              if (banner) { await writeBytes(context.stdout, textEncoder.encode(banner), context.signal); banner = ""; }
+              if (banner) { await writeBanner(file); banner = false; }
               await writeBytes(context.stdout, chunk, context.signal);
               quantum += Math.max(1, chunk.byteLength);
               if (quantum >= 16384 || ++chunksRead >= 128) { quantum = 0; chunksRead = 0; await yieldTurn(context.signal); }
             }
-            if (banner && !fileError) await writeBytes(context.stdout, textEncoder.encode(banner), context.signal);
+            if (banner && !fileError) await writeBanner(file);
             continue;
           }
-          const bytes = await readSourceBytes(source, context.signal, admit);
-          if (fileError && !bytes.length) continue;
-          if (banner) await writeBytes(context.stdout, textEncoder.encode(banner), context.signal);
-          const select = name === "more" || everyFile || fileIndex === 0;
-          let lines = bytes.length ? 1 : 0;
-          let start = 0;
-          for (let index = 0; index < bytes.length - 1; index++) {
-            if ((index & 16383) === 0) await yieldTurn(context.signal);
-            if (bytes[index] === 10) {
-              lines++;
-              if (select && (startLine === Infinity || lines === startLine)) start = index + 1;
-            }
-          }
-
-          let startIdx = select ? startLine === Infinity ? Math.max(0, lines - 1) : Math.max(0, startLine - 1) : 0;
-          if (select && startSearch) {
-            const pattern = new Pattern(startSearch, name === "less",
-              ignoreCase === "always" || (ignoreCase === "smart" && startSearch === startSearch.toLowerCase()));
-            const budget = new Budget(context, { maxSteps: Infinity, maxBufferBytes: Infinity });
-            let found = -1;
-            let offset = 0;
-            for (let index = 0; index < lines; index++) {
-              context.signal.throwIfAborted();
-              if ((index & 127) === 0) await yieldTurn(context.signal);
-              const end = index + 1 < lines ? bytes.indexOf(10, offset) + 1 : bytes.length;
-              const line = bytes.subarray(offset, bytes[end - 1] === 10 ? end - 1 : end);
-              let text = "";
-              if (decoder) text = decoder.decode(line);
-              else for (let i = 0; i < line.length; i++) {
-                if ((i & 16383) === 0) await yieldTurn(context.signal);
-                text += String.fromCharCode(line[i]!);
+          for await (const bytes of readSourceBytes(source, context, admit, maxBytes)) {
+            if (fileError && !bytes.length) continue;
+            if (banner) await writeBanner(file);
+            const select = name === "more" || everyFile || fileIndex === 0;
+            let lines = bytes.length ? 1 : 0;
+            let start = 0;
+            for (let index = 0; index < bytes.length - 1; index++) {
+              if ((index & 16383) === 0) await yieldTurn(context.signal);
+              if (bytes[index] === 10) {
+                lines++;
+                if (select && (startLine === Infinity || lines === startLine)) start = index + 1;
               }
-              if (await pattern.find(text, budget) !== undefined) { found = index; start = offset; break; }
-              offset = end;
             }
-            if (found >= 0) startIdx = found;
-            else {
-              await writeText(context.stderr, `${name}: Pattern not found\n`);
-              exitCode = 1;
-            }
-          }
 
-          let prevBlank = false;
-          for (let idx = startIdx; idx < lines; idx++) {
-            context.signal.throwIfAborted();
-            if ((idx & 127) === 0) await yieldTurn(context.signal);
-            const end = idx + 1 < lines ? bytes.indexOf(10, start) + 1 : bytes.length;
-            const line = bytes.subarray(start, end);
-            start = end;
-            const isBlank = line.length === 1 && line[0] === 10;
-            if (squeezeBlank && isBlank && prevBlank) continue;
-            prevBlank = isBlank;
-            if (lineNumbers) await writeBytes(context.stdout, textEncoder.encode(`${String(idx + 1).padStart(6, " ")}  `), context.signal);
-            await writeBytes(context.stdout, line, context.signal);
+            let startIdx = select ? startLine === Infinity ? Math.max(0, lines - 1) : Math.max(0, startLine - 1) : 0;
+            if (select && startSearch) {
+              const pattern = new Pattern(startSearch, name === "less",
+                ignoreCase === "always" || (ignoreCase === "smart" && startSearch === startSearch.toLowerCase()));
+              const budget = new Budget(context, { maxSteps: Infinity, maxBufferBytes: Infinity });
+              let found = -1;
+              let offset = 0;
+              for (let index = 0; index < lines; index++) {
+                context.signal.throwIfAborted();
+                if ((index & 127) === 0) await yieldTurn(context.signal);
+                const end = index + 1 < lines ? bytes.indexOf(10, offset) + 1 : bytes.length;
+                const line = bytes.subarray(offset, bytes[end - 1] === 10 ? end - 1 : end);
+                const releaseText = line.length ? context.memoryBudget?.reserve(2 * line.length) : undefined;
+                try {
+                  let text = "";
+                  if (decoder) text = decoder.decode(line);
+                  else for (let i = 0; i < line.length; i++) {
+                    if ((i & 16383) === 0) await yieldTurn(context.signal);
+                    text += String.fromCharCode(line[i]!);
+                  }
+                  if (await pattern.find(text, budget) !== undefined) { found = index; start = offset; break; }
+                } finally { releaseText?.(); }
+                offset = end;
+              }
+              if (found >= 0) startIdx = found;
+              else {
+                await writeText(context.stderr, `${name}: Pattern not found\n`);
+                exitCode = 1;
+              }
+            }
+
+            let prevBlank = false;
+            for (let idx = startIdx; idx < lines; idx++) {
+              context.signal.throwIfAborted();
+              if ((idx & 127) === 0) await yieldTurn(context.signal);
+              const end = idx + 1 < lines ? bytes.indexOf(10, start) + 1 : bytes.length;
+              const line = bytes.subarray(start, end);
+              start = end;
+              const isBlank = line.length === 1 && line[0] === 10;
+              if (squeezeBlank && isBlank && prevBlank) continue;
+              prevBlank = isBlank;
+              if (lineNumbers) {
+                // Admit the decimal string, padding, prefix and encoded bytes.
+                const releasePrefix = context.memoryBudget?.reserve(5 * (Math.max(6, Math.floor(Math.log10(idx + 1)) + 1) + 2));
+                try {
+                  await writeBytes(context.stdout, textEncoder.encode(`${String(idx + 1).padStart(6, " ")}  `), context.signal);
+                } finally { releasePrefix?.(); }
+              }
+              await writeBytes(context.stdout, line, context.signal);
+            }
           }
         }
         return { exitCode };

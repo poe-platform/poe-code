@@ -68,6 +68,11 @@ Merge appends sources in order. Optional `--source-slides '[2,1]'` selects that
 ordered list from every source. Theme policy `source` retains source appearance;
 `destination` uses the first destination master’s theme colors, fonts and effects.
 Source layouts, geometry, explicit formatting and local theme overrides remain.
+Import and merge require matching XML dialects. Source-theme preservation also
+requires equivalent presentation-wide text and line-break defaults; destination
+theme policy uses the destination defaults. Embedded font lists and competing
+notes masters are rejected before publication because their inherited appearance
+cannot yet be preserved. A readable deck is not necessarily safe to combine.
 Dimension policy defaults to `reject`; explicit
 `destination` retains the destination dimensions without scaling imported shapes.
 

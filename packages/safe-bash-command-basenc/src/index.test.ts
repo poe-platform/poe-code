@@ -15,10 +15,10 @@ test("basenc help works through the standalone portable factory", async () => {
   signal: new AbortController().signal,
  });
  assert.equal(result.exitCode, 0, output);
- assert.ok(output.length > 0);
+ assert.ok(output.includes("--base58"));
 });
 
-for (const encoding of ["base64url", "base16", "base32", "base32hex", "base2msbf", "base2lsbf", "z85"]) {
+for (const encoding of ["base58", "base64url", "base16", "base32", "base32hex", "base2msbf", "base2lsbf", "z85"]) {
  test(`basenc ${encoding} counts ignored garbage against the input limit`, async () => {
   let stderr = "";
   const values = createCommandArguments([`--${encoding}`, "-di"]);

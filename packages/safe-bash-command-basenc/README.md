@@ -1,6 +1,6 @@
 # basenc
 
-Adapt a binary payload to the alphabet a receiving interface requires. `basenc` puts URL-safe Base64, Base32, hexadecimal, binary digits, and Z85 behind one command, so scripts can choose the representation without implementing an encoder for each format.
+Adapt a binary payload to the alphabet a receiving interface requires. `basenc` puts URL-safe Base64, Base58, Base32, hexadecimal, binary digits, and Z85 behind one command, so scripts can choose the representation without implementing an encoder for each format.
 
 Decode through the same interface when a response or exported value needs to become file bytes again.
 
@@ -13,6 +13,7 @@ flowchart LR
 | Task                | Use                               |
 | ------------------- | --------------------------------- |
 | Use URL-safe Base64 | `basenc --base64url /input.bin`   |
+| Preserve leading zeros in Base58 | `basenc --base58 -w0 /input.bin` |
 | Produce hexadecimal | `basenc --base16 /input.bin`      |
 | Decode hexadecimal  | `basenc --base16 -d /encoded.txt` |
 
@@ -32,6 +33,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Choose an encoding explicitly: `--base64`, `--base64url`, `--base32`, `--base32hex`, `--base16`, `--base2msbf`, `--base2lsbf`, or `--z85`. `-d` decodes; `-w0` disables wrapping. Base16 accepts either letter case. Z85 encoding requires a multiple of four bytes. `limits.maxInputBytes` bounds consumption.
+Choose an encoding explicitly: `--base64`, `--base64url`, `--base58`, `--base32`, `--base32hex`, `--base16`, `--base2msbf`, `--base2lsbf`, or `--z85`. `-d` decodes; `-w0` disables wrapping. Base58 uses the GNU 9.11 Bitcoin alphabet and preserves leading zeros; it publishes only after reading the complete input. Base16 accepts either letter case. Z85 encoding requires a multiple of four bytes. `limits.maxInputBytes` bounds consumption.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

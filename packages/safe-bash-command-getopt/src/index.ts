@@ -161,6 +161,8 @@ export function evalSyncGetopt(
   else if (spec.startsWith("-")) { returnInOrder = true; spec = spec.slice(1); }
   const shortMap = new Map<string, 0 | 1 | 2>();
   for (let i = 0; i < spec.length; i++) {
+    // UTF-8 short-option bytes may produce output a JS string cannot preserve.
+    if (spec.charCodeAt(i) > 0x7f) return undefined;
     const ch = spec[i]!;
     if (ch === ":" || shortMap.has(ch)) continue;
     // GNU W; forwarding uses the full parser's long-option handling.

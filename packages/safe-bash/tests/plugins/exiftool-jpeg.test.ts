@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/shell.js";
-import { exiftoolCommands } from "../../src/commands/exiftool/index.js";
+import { createExiftoolArguments, createExiftoolCommand, exiftoolCommands } from "../../src/commands/exiftool/index.js";
 
 test("bundled exiftool reads JPEG GPS directories through the shell", async t => {
   // ExifTool 13.59 EXIF/GPS metadata and frame, with unrelated JPEG segments removed.
@@ -33,4 +33,27 @@ test("bundled exiftool -all= preserves Adobe color transforms and image bytes", 
   assert.equal(result.stdout, "    1 image files updated\n");
   assert.equal(result.stderr, "");
   assert.deepEqual(await readFuseFile(fs, "/photo.jpg"), new Uint8Array([255,216,...adobe,...image]));
+});
+
+
+test("bundled exiftool SDK mixes numeric and label JPEG assignments", async t => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/photo.jpg", new Uint8Array([255,216,255,217]));
+  const signal = new AbortController().signal;
+  const carrier = createExiftoolArguments({ files: ["photo.jpg"], assignments: [
+    { name: "Orientation#", operation: "set", value: "6" },
+    { name: "ResolutionUnit", operation: "set", value: "inches" },
+  ] }, { signal });
+  let stderr = "";
+  const result = await createExiftoolCommand().execute({ command: "exiftool", args: carrier.args, argumentValues: carrier,
+    signal, fs, cwd: "/", env: {}, stdin: (async function* () {})(), stdout: { async write() {} },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 0, stderr);
+  assert.equal(stderr, "");
+  const shell = new Shell({ fs }).use(exiftoolCommands());
+  t.after(() => shell.dispose());
+  const read = await shell.exec("exiftool -n -s3 -Orientation -ResolutionUnit /photo.jpg");
+  assert.equal(read.exitCode, 0, read.stderr);
+  assert.equal(read.stdout, "6\n2\n");
 });

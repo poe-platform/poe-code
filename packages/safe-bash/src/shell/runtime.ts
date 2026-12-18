@@ -57,7 +57,7 @@ import { byteLocale } from "./locale.js";
 import { diagnosticCommandName } from "./diagnostic-name.js";
 import { isWellFormedString, projectParameterBytes, trimParameter } from "./parameter-trim.js";
 import { ownedShellSource, type OwnedShellSource } from "./source-value.js";
-import { commandText, functionDisplay, scriptText } from "./display.js";
+import { commandText, exportedFunctionText, functionDisplay, scriptText } from "./display.js";
 import { ConditionalUnsupported, evaluateConditional, isLiteralStringConditional } from "./conditional.js";
 import { invocationScope, throwCleanupFailures, InvocationScope } from "./cleanup.js";
 import { bindFileOutputBudget, openFileOutput } from "../contracts/filesystem-output.js";
@@ -1793,7 +1793,7 @@ export function exportedEnvironment(state: State): Record<string, string> {
   if (state.exportedFunctions) {
     for (const key of state.exportedFunctions) {
       const body = state.functions.get(key);
-      if (body) env[`BASH_FUNC_${key}%%`] = functionDisplay(key, body).slice(key.length + 1).trimEnd();
+      if (body) env[`BASH_FUNC_${key}%%`] = exportedFunctionText(body);
     }
   }
   return env;
@@ -7812,7 +7812,7 @@ export class Runtime {
     for (const name of state.exportedFunctions ?? []) {
       const body = state.functions.get(name);
       const key = `BASH_FUNC_${name}%%`;
-      if (body && context.env[key] === functionDisplay(name, body).slice(name.length + 1).trimEnd()) {
+      if (body && context.env[key] === exportedFunctionText(body)) {
         child.functions.set(name, body);
         (child.exportedFunctions ??= new Set()).add(name);
         delete child.variables[key];
@@ -8020,7 +8020,7 @@ export class Runtime {
     if (child.cwd !== state.cwd) child.logicalCwd = undefined;
     for (const key of child.exportedFunctions ?? []) {
       const body = child.functions.get(key);
-      if (!body || context.env[`BASH_FUNC_${key}%%`] !== functionDisplay(key, body).slice(key.length + 1).trimEnd()) child.exportedFunctions?.delete(key);
+      if (!body || context.env[`BASH_FUNC_${key}%%`] !== exportedFunctionText(body)) child.exportedFunctions?.delete(key);
     }
     if (guestArrays(child) || Object.keys(context.env).some(key => arrayStore(child)?.get(key))) {
       await this.indexedEnvironment(child, context.env);
@@ -8660,7 +8660,7 @@ export class Runtime {
     }
     for (const key of child.exportedFunctions ?? []) {
       const body = child.functions.get(key);
-      if (!body || env[`BASH_FUNC_${key}%%`] !== functionDisplay(key, body).slice(key.length + 1).trimEnd()) child.exportedFunctions?.delete(key);
+      if (!body || env[`BASH_FUNC_${key}%%`] !== exportedFunctionText(body)) child.exportedFunctions?.delete(key);
     }
     if (options.onLaunchFailure) launchFailureHandlers.set(child, options.onLaunchFailure);
     child.externalInvocation = options.externalInvocation === true;

@@ -137,3 +137,15 @@ export function commandText(command: Command, indent: string): string {
 export function functionDisplay(name: string, body: Command): string {
   return `${name} () \n${commandText(body, "")}\n`;
 }
+
+// Function bodies are replaced on redefinition and shared with child states.
+const exportedFunctionTexts = new WeakMap<Command, string>();
+
+export function exportedFunctionText(body: Command): string {
+  let text = exportedFunctionTexts.get(body);
+  if (text === undefined) {
+    text = `() \n${commandText(body, "")}`.trimEnd();
+    exportedFunctionTexts.set(body, text);
+  }
+  return text;
+}

@@ -3,92 +3,110 @@ import { frequency, numeric } from "./parameters.js";
 
 // RBJ audio-EQ cookbook biquads, with SoX's one-pole alternatives and widths.
 export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string[]): PcmAudio {
-  let index = 0;
-  const constantSkirt = effect === "bandpass" && args[0] === "-c";
-  if (constantSkirt) index++;
-  const poles = args[0] === "-1" ? 1 : 2;
-  if (["highpass", "lowpass"].includes(effect) && ["-1", "-2"].includes(args[0] ?? "")) index++;
-  const hz = frequency(args[index++]);
-  if (hz <= 0 || hz >= pcm.sampleRate / 2)
-    throw new Error("Filter frequency must be below Nyquist");
-  const omega = (2 * Math.PI * hz) / pcm.sampleRate;
   let b0: number,
     b1: number,
     b2 = 0,
     a0 = 1,
     a1: number,
     a2 = 0;
-  if (effect === "band") {
-    const width = args[index++] ?? `${hz / 2}h`;
-    const suffix = width.slice(-1);
-    const unit = ["h", "k", "q", "o"].includes(suffix) ? suffix : "h";
-    const amount = numeric(unit === suffix ? width.slice(0, -1) : width, "filter width");
-    const bandwidth = unit === "q" ? hz / amount : unit === "o"
-      ? hz * (2 ** amount - 1) * 2 ** (-amount / 2)
-      : amount * (unit === "k" ? 1000 : 1);
-    if (amount <= 0 || !Number.isFinite(bandwidth) || bandwidth <= 0)
-      throw new Error("Invalid filter width");
-    // SoX band.h: Copyright 1991 Lance Norskog And Sundry Contributors.
-    // Freely redistributable and usable for any purpose; retain this notice.
-    // The authors are not responsible for the consequences of using this software.
-    a2 = Math.exp(-2 * Math.PI * bandwidth / pcm.sampleRate);
-    a1 = -4 * a2 / (1 + a2) * Math.cos(omega);
-    b0 = Math.sqrt(1 - a1 * a1 / (4 * a2)) * (1 - a2);
-    b1 = 0;
-    if (!Number.isFinite(b0)) throw new Error("Invalid filter width");
-  } else if (poles === 1) {
-    a1 = -Math.exp(-omega);
-    b0 = effect === "lowpass" ? 1 + a1 : (1 - a1) / 2;
-    b1 = effect === "lowpass" ? 0 : -b0;
+  if (effect === "biquad") {
+    if (args.length !== 6) throw new Error("biquad requires b0 b1 b2 a0 a1 a2");
+    b0 = numeric(args[0], "biquad coefficient");
+    b1 = numeric(args[1], "biquad coefficient");
+    b2 = numeric(args[2], "biquad coefficient");
+    a0 = numeric(args[3], "biquad coefficient");
+    a1 = numeric(args[4], "biquad coefficient");
+    a2 = numeric(args[5], "biquad coefficient");
+    if (a0 === 0 || [b0, b1, b2, a1, a2].some((value) => !Number.isFinite(value / a0)))
+      throw new Error("Invalid biquad coefficient normalization");
+    b0 /= a0;
+    b1 /= a0;
+    b2 /= a0;
+    a1 /= a0;
+    a2 /= a0;
+    a0 = 1;
   } else {
-    const width = args[index++] ?? (["bandreject", "bandpass", "allpass", "equalizer"].includes(effect) ? "" : "0.7071067811865476q");
-    const unit = ["h", "k", "o", "q"].includes(width.slice(-1)) ? width.slice(-1) : effect === "bandreject" ? "h" : effect === "bandpass" ? "h" : "q";
-    const amount = numeric(unit === width.slice(-1) ? width.slice(0, -1) : width, "filter width");
-    if (amount <= 0) throw new Error("Filter width must be positive");
-    const sine = Math.sin(omega),
-      cosine = Math.cos(omega);
-    const alpha =
-      unit === "o"
-        ? sine * Math.sinh(((Math.LN2 / 2) * amount * omega) / sine)
-        : (sine / 2) *
-          (unit === "h" || unit === "k" ? (amount * (unit === "k" ? 1000 : 1)) / hz : 1 / amount);
-    if (!Number.isFinite(alpha)) throw new Error("Invalid filter width");
-    if (effect === "equalizer") {
-      const gain = 10 ** (numeric(args[index++], "equalizer gain") / 40);
-      if (!Number.isFinite(gain) || gain === 0) throw new Error("Invalid equalizer gain");
-      b0 = 1 + alpha * gain;
-      b1 = -2 * cosine;
-      b2 = 1 - alpha * gain;
-      a0 = 1 + alpha / gain;
-      a2 = 1 - alpha / gain;
-    } else if (effect === "bandreject") {
-      b0 = 1;
-      b1 = -2 * cosine;
-      b2 = 1;
-      a0 = 1 + alpha;
-      a2 = 1 - alpha;
-    } else if (effect === "bandpass") {
-      b0 = constantSkirt ? sine / 2 : alpha;
+    let index = 0;
+    const constantSkirt = effect === "bandpass" && args[0] === "-c";
+    if (constantSkirt) index++;
+    const poles = args[0] === "-1" ? 1 : 2;
+    if (["highpass", "lowpass"].includes(effect) && ["-1", "-2"].includes(args[0] ?? "")) index++;
+    const hz = frequency(args[index++]);
+    if (hz <= 0 || hz >= pcm.sampleRate / 2)
+      throw new Error("Filter frequency must be below Nyquist");
+    const omega = (2 * Math.PI * hz) / pcm.sampleRate;
+    if (effect === "band") {
+      const width = args[index++] ?? `${hz / 2}h`;
+      const suffix = width.slice(-1);
+      const unit = ["h", "k", "q", "o"].includes(suffix) ? suffix : "h";
+      const amount = numeric(unit === suffix ? width.slice(0, -1) : width, "filter width");
+      const bandwidth = unit === "q" ? hz / amount : unit === "o"
+        ? hz * (2 ** amount - 1) * 2 ** (-amount / 2)
+        : amount * (unit === "k" ? 1000 : 1);
+      if (amount <= 0 || !Number.isFinite(bandwidth) || bandwidth <= 0)
+        throw new Error("Invalid filter width");
+      // SoX band.h: Copyright 1991 Lance Norskog And Sundry Contributors.
+      // Freely redistributable and usable for any purpose; retain this notice.
+      // The authors are not responsible for the consequences of using this software.
+      a2 = Math.exp(-2 * Math.PI * bandwidth / pcm.sampleRate);
+      a1 = -4 * a2 / (1 + a2) * Math.cos(omega);
+      b0 = Math.sqrt(1 - a1 * a1 / (4 * a2)) * (1 - a2);
       b1 = 0;
-      b2 = -b0;
-      a0 = 1 + alpha;
-      a2 = 1 - alpha;
-    } else if (effect === "allpass") {
-      b0 = 1 - alpha;
-      b1 = -2 * cosine;
-      b2 = 1 + alpha;
-      a0 = 1 + alpha;
-      a2 = 1 - alpha;
+      if (!Number.isFinite(b0)) throw new Error("Invalid filter width");
+    } else if (poles === 1) {
+      a1 = -Math.exp(-omega);
+      b0 = effect === "lowpass" ? 1 + a1 : (1 - a1) / 2;
+      b1 = effect === "lowpass" ? 0 : -b0;
     } else {
-      b0 = (1 + (effect === "lowpass" ? -cosine : cosine)) / 2;
-      b1 = (effect === "lowpass" ? 2 : -2) * b0;
-      b2 = b0;
-      a0 = 1 + alpha;
-      a2 = 1 - alpha;
+      const width = args[index++] ?? (["bandreject", "bandpass", "allpass", "equalizer"].includes(effect) ? "" : "0.7071067811865476q");
+      const unit = ["h", "k", "o", "q"].includes(width.slice(-1)) ? width.slice(-1) : effect === "bandreject" ? "h" : effect === "bandpass" ? "h" : "q";
+      const amount = numeric(unit === width.slice(-1) ? width.slice(0, -1) : width, "filter width");
+      if (amount <= 0) throw new Error("Filter width must be positive");
+      const sine = Math.sin(omega),
+        cosine = Math.cos(omega);
+      const alpha =
+        unit === "o"
+          ? sine * Math.sinh(((Math.LN2 / 2) * amount * omega) / sine)
+          : (sine / 2) *
+            (unit === "h" || unit === "k" ? (amount * (unit === "k" ? 1000 : 1)) / hz : 1 / amount);
+      if (!Number.isFinite(alpha)) throw new Error("Invalid filter width");
+      if (effect === "equalizer") {
+        const gain = 10 ** (numeric(args[index++], "equalizer gain") / 40);
+        if (!Number.isFinite(gain) || gain === 0) throw new Error("Invalid equalizer gain");
+        b0 = 1 + alpha * gain;
+        b1 = -2 * cosine;
+        b2 = 1 - alpha * gain;
+        a0 = 1 + alpha / gain;
+        a2 = 1 - alpha / gain;
+      } else if (effect === "bandreject") {
+        b0 = 1;
+        b1 = -2 * cosine;
+        b2 = 1;
+        a0 = 1 + alpha;
+        a2 = 1 - alpha;
+      } else if (effect === "bandpass") {
+        b0 = constantSkirt ? sine / 2 : alpha;
+        b1 = 0;
+        b2 = -b0;
+        a0 = 1 + alpha;
+        a2 = 1 - alpha;
+      } else if (effect === "allpass") {
+        b0 = 1 - alpha;
+        b1 = -2 * cosine;
+        b2 = 1 + alpha;
+        a0 = 1 + alpha;
+        a2 = 1 - alpha;
+      } else {
+        b0 = (1 + (effect === "lowpass" ? -cosine : cosine)) / 2;
+        b1 = (effect === "lowpass" ? 2 : -2) * b0;
+        b2 = b0;
+        a0 = 1 + alpha;
+        a2 = 1 - alpha;
+      }
+      a1 = -2 * cosine;
     }
-    a1 = -2 * cosine;
+    if (index < args.length) throw new Error(`Unexpected ${effect} argument`);
   }
-  if (index < args.length) throw new Error(`Unexpected ${effect} argument`);
   return {
     ...pcm,
     channels: pcm.channels.map((channel) => {

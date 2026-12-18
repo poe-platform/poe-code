@@ -8616,7 +8616,7 @@ export class Runtime {
           selected = await lookup.find(this.fs, cwd, target, state.variables.CDPATH, physical);
         } catch (error) {
           if (!(error instanceof FsError) || error.code !== "ENOENT" || cwd === state.cwd || target.startsWith("/")) throw error;
-          selected = await lookup.find(this.fs, state.cwd, target, state.variables.CDPATH, physical);
+          selected = await lookup.find(this.fs, state.cwd, target, state.variables.CDPATH, true);
         }
       } catch (error) {
         this.signal.throwIfAborted();
@@ -8627,7 +8627,7 @@ export class Runtime {
           selected = await lookup.find(this.fs, cwd, value || ".", undefined, physical);
         } catch (error) {
           if (!(error instanceof FsError) || error.code !== "ENOENT" || cwd === state.cwd || value.startsWith("/")) throw error;
-          selected = await lookup.find(this.fs, state.cwd, value || ".", undefined, physical);
+          selected = await lookup.find(this.fs, state.cwd, value || ".", undefined, true);
         }
         selected.print = value;
       }

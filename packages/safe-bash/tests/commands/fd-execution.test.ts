@@ -39,3 +39,21 @@ test('bundled fd preserves repeated commands and batch boundaries through shell 
     assert.deepEqual(calls, [['fail', 'a.txt', 'b b.txt'], ['after', 'a.txt', 'b b.txt'], ['fail', 'c.txt'], ['after', 'c.txt']]);
   } finally { await shell.dispose(); }
 });
+
+test('bundled fd rejects execution with result controls before invoking shell commands', async () => {
+  const fs = await fixture({ a: '' });
+  const shell = new Shell({ fs, cwd: '/work' }).use(fdCommands());
+  let calls = 0;
+  shell.use({ name: 'fd-conflict-probe', setup({ commands }) {
+    commands.register({ name: 'inspect', async execute() { calls++; return { exitCode: 0 }; } });
+  } });
+  try {
+    for (const script of ['fd -I -q -x inspect', 'fd -I -X inspect \\; -1', 'fd -I -l --max-results=0']) {
+      const result = await shell.exec(script);
+      assert.equal(result.exitCode, 2, script);
+      assert.equal(result.stdout, '');
+      assert.ok(result.stderr.includes('cannot be combined'));
+      assert.equal(calls, 0);
+    }
+  } finally { await shell.dispose(); }
+});

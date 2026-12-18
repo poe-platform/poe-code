@@ -160,7 +160,8 @@ export async function renderGraph(
     if (options[target])
       ast.statements.unshift({ kind: "attributes", target, attributes: options[target]! });
   admit(ast, limits);
-  if (format === "canon") return output(new TextEncoder().encode(serializeDot(ast)));
+  if (format === "canon")
+    return output(new TextEncoder().encode(serializeDot(ast, limits.maxOutputBytes)));
   let graph = layoutGraph(ast);
   if (format === "dot_json" || format === "xdot_json")
     return output(new TextEncoder().encode(structuredOutput(ast, graph, format)));
@@ -174,7 +175,7 @@ export async function renderGraph(
   if (format === "json" || format === "json0" || format === "dot" || format === "xdot")
     return output(
       new TextEncoder().encode(
-        structuredOutput(ast, graph, format, invertY, layout === "neato" && noLayout === 2)
+        structuredOutput(ast, graph, format, invertY, layout === "neato" && noLayout === 2, limits.maxOutputBytes)
       )
     );
   if (format === "plain" || format === "plain-ext")

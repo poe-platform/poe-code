@@ -304,7 +304,8 @@ export function structuredOutput(
   graph: GraphLayout,
   formatName: "json" | "json0" | "dot_json" | "xdot_json" | "dot" | "xdot",
   invertY = false,
-  retainEdgePositions = false
+  retainEdgePositions = false,
+  maxOutputBytes?: number
 ): string {
   if (formatName === "dot_json" || formatName === "xdot_json") {
     const { root, subgraphs } = scopes(ast, graph, true);
@@ -545,7 +546,7 @@ export function structuredOutput(
           }
         }))
     ];
-    return serializeDot({ ...ast, statements: body(root) });
+    return serializeDot({ ...ast, statements: body(root) }, maxOutputBytes);
   }
   const objects = [
     ...subgraphs.map((scope, index) => ({

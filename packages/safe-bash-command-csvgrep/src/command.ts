@@ -326,6 +326,7 @@ export async function csvgrep(
       try {
         for (;;) {
           b.charge("work", 1);
+          await b.checkpoint();
           const next = await reader.next();
           signal.throwIfAborted();
           if (next.done) {
@@ -341,6 +342,7 @@ export async function csvgrep(
             throw new CsvError("LIMIT", "inputBytes limit exceeded");
           for (let offset = 0; offset < length; offset += 4096) {
             await receive(new Uint8Array(buffer, origin + offset, Math.min(4096, length - offset)));
+            await b.checkpoint();
             if (stop()) {
               stopped = true;
               break;
@@ -486,6 +488,7 @@ export async function csvgrep(
             signal.throwIfAborted();
             while (!done && offset === pending.length) {
               b.charge("work", 1);
+              await b.checkpoint();
               const next = await producer.next();
               signal.throwIfAborted();
               if (next.done) { done = true; break; }
@@ -611,7 +614,6 @@ export async function csvgrep(
               if (rows.length) await deliver(rows);
             }
           } else await deliver(parser.push(bytes));
-          await b.checkpoint();
         },
         () => Boolean(options.names && headers !== undefined)
       );

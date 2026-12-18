@@ -7506,7 +7506,7 @@ export class Runtime {
     const shoptArguments: string[][] = [];
     let commandString = false;
     let standardInput = false;
-    const options = { allexport: false, braceexpand: true, errexit: false, hashall: true, noclobber: false, noexec: false, noglob: false, nounset: false, onecmd: false, physical: false, pipefail: false, verbose: false, xtrace: false };
+    const options = { allexport: false, braceexpand: true, errexit: false, hashall: true, noclobber: false, noexec: false, noglob: false, nounset: false, onecmd: false, physical: false, pipefail: false, posix: false, verbose: false, xtrace: false };
     const flagsByName = { a: "allexport", B: "braceexpand", e: "errexit", h: "hashall", C: "noclobber", n: "noexec", f: "noglob", u: "nounset", P: "physical", t: "onecmd", v: "verbose", x: "xtrace" } as const;
     while (args.length && (args[0]!.startsWith("-") || args[0]!.startsWith("+"))) {
       const option = args.shift()!;
@@ -7515,7 +7515,11 @@ export class Runtime {
         await writeDiagnostic(context.stdout, "safe-bash (poe-code)\n");
         return 0;
       }
-      if (option === "--login" || option === "--norc" || option === "--noprofile" || option === "--posix") {
+      if (option === "--posix") {
+        options.posix = true;
+        continue;
+      }
+      if (option === "--login" || option === "--norc" || option === "--noprofile") {
         continue;
       }
       const enabled = option[0] === "-";
@@ -7557,7 +7561,8 @@ export class Runtime {
     const arg0 = script ?? (commandString && args.length ? getCommandArguments(context).values[context.args.length - args.length]! : (context.argv0 ?? context.command));
     if (commandString) args.shift();
     const child = await this.processState(context, state, io, arg0, args);
-    Object.assign(child, options);
+    const childOptions = shellOptions(child, true);
+    for (const [name, enabled] of Object.entries(options)) childOptions.get(name)!.enabled = enabled;
     for (const args of shoptArguments) {
       if (await this.shoptBuiltin({ ...io, ...context, args }, child)) return 2;
     }

@@ -78,17 +78,18 @@ export function labelTextLines(label: string, id = ""): { text: string; anchor: 
 
 export function decodeEntities(text: string): string {
   let result = "";
+  let end = -1;
   for (let i = 0; i < text.length; i++) {
     if (text[i] !== "&") {
       result += text[i];
       continue;
     }
-    const end = text.indexOf(";", i + 1);
-    if (end < 0) {
-      result += "&";
-      continue;
-    }
-    const name = text.slice(i + 1, end);
+    if (end <= i) end = text.indexOf(";", i + 1);
+    if (end < 0) return result + text.slice(i);
+    // A nested ampersand starts the next candidate; never copy overlapping suffixes.
+    let next = i + 1;
+    while (next < end && text[next] !== "&") next++;
+    const name = text.slice(i + 1, next);
     const known: Record<string, string> = {
       amp: "&",
       lt: "<",
@@ -97,13 +98,16 @@ export function decodeEntities(text: string): string {
       apos: "'",
       nbsp: " "
     };
-    let value = known[name];
-    if (name.startsWith("#")) {
+    let value = next === end ? known[name] : undefined;
+    // Preserve parseInt's existing hexadecimal prefix handling, even before an ampersand.
+    if (name.startsWith("#x") || (next === end && name.startsWith("#"))) {
       const n = name.startsWith("#x") ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
       if (Number.isInteger(n) && n > 0 && n <= 0x10ffff) value = String.fromCodePoint(n);
     }
-    if (value === undefined) result += "&";
-    else {
+    if (value === undefined) {
+      result += text.slice(i, next);
+      i = next - 1;
+    } else {
       result += value;
       i = end;
     }

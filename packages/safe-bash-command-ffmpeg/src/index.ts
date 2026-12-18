@@ -8936,6 +8936,7 @@ export function evalSyncFfmpeg(
   const { astPlugins, registry } = getDefaultMediaRegistry();
   try {
     const budget = new MediaBudgetTracker();
+    const lastInputIndex = args.lastIndexOf("-i");
     const inputs: InputSpec[] = [];
     let pendingFormat: string | undefined;
     let pendingDecoder: string | undefined;
@@ -9174,9 +9175,9 @@ export function evalSyncFfmpeg(
       } else if (arg === "-start_number") {
         const val = parseFilterExpression(args[++i] ?? "", "start_number", {});
         if (!Number.isSafeInteger(val) || val < 0) return undefined;
-        if (args.slice(i + 1).includes("-i")) pendingStartNumber = val;
+        if (i < lastInputIndex) pendingStartNumber = val;
         else outputStartNumber = val;
-      } else if (arg === "-ar" || arg.startsWith("-ar:") || (arg === "-sample_rate" && args.slice(i + 1).includes("-i"))) {
+      } else if (arg === "-ar" || arg.startsWith("-ar:") || (arg === "-sample_rate" && i < lastInputIndex)) {
         const audioRate = parseAudioSampleRate(args[++i]);
         if (arg === "-sample_rate") pendingSampleRate = audioRate;
         else audioRateOptions.push([arg.startsWith("-ar:") ? arg.slice(4) : "", audioRate]);
@@ -9186,7 +9187,7 @@ export function evalSyncFfmpeg(
       }
       else if (arg === "-ac" || arg.startsWith("-ac:")) audioChannelOptions.push(parseAudioChannels(arg, args[++i]));
       else if ((arg === "-ch_layout" || arg.startsWith("-ch_layout:") ||
-          arg === "-channel_layout" || arg.startsWith("-channel_layout:")) && args.slice(i + 1).includes("-i")) {
+          arg === "-channel_layout" || arg.startsWith("-channel_layout:")) && i < lastInputIndex) {
         const layout = args[++i];
         if (layout !== "mono" && layout !== "stereo") return undefined;
         audioChannelOptions.push(["", layout === "mono" ? 1 : 2]);
@@ -9198,16 +9199,16 @@ export function evalSyncFfmpeg(
       else if (arg === "-hide_banner" || arg === "-nostdin" || arg === "-stats" || arg === "-nostats") continue;
       else if (arg === "-f") {
         const val = args[++i];
-        if (inputs.length === 0 || (i + 1 < args.length && args.slice(i + 1).includes("-i"))) pendingFormat = val;
+        if (inputs.length === 0 || i < lastInputIndex) pendingFormat = val;
         else outputFormat = val;
       } else if (arg === "-itsscale" || arg.startsWith("-itsscale:")) {
         const value = args[++i];
-        if (!args.slice(i + 1).includes("-i")) return undefined;
+        if (i >= lastInputIndex) return undefined;
         pendingTimestampScales.push(parseTimestampScale(arg, value));
       } else if (arg === "-isync") {
         const value = args[++i];
         const reference = value?.trim() ? Number(value) : NaN;
-        if (!Number.isInteger(reference) || reference < -1 || reference > 2147483647 || !args.slice(i + 1).includes("-i")) {
+        if (!Number.isInteger(reference) || reference < -1 || reference > 2147483647 || i >= lastInputIndex) {
           throw new Error("Invalid -isync reference input");
         }
         pendingSyncReference = reference;
@@ -9234,72 +9235,72 @@ export function evalSyncFfmpeg(
         startAtZero = true;
       } else if (arg === "-itsoffset" || arg === "-output_ts_offset") {
         const value = parseHlsDuration(args[++i] ?? "");
-        const beforeInput = args.slice(i + 1).includes("-i");
+        const beforeInput = i < lastInputIndex;
         if (!Number.isFinite(value) || (arg === "-itsoffset" ? !beforeInput : beforeInput)) return undefined;
         if (arg === "-itsoffset") pendingTimestampOffset = value;
         else outputTimestampOffset = value;
       } else if (arg === "-sseof") {
         const val = parseHlsDuration(args[++i] ?? "");
-        if (!Number.isFinite(val) || val >= 0 || !args.slice(i + 1).includes("-i")) return undefined;
+        if (!Number.isFinite(val) || val >= 0 || i >= lastInputIndex) return undefined;
         pendingSseof = val;
       } else if (arg === "-ss") {
         const val = parseHlsDuration(args[++i] ?? "");
         if (!Number.isFinite(val)) return undefined;
-        if (args.slice(i + 1).includes("-i")) pendingSs = val;
+        if (i < lastInputIndex) pendingSs = val;
         else outputSs = val;
       } else if (arg === "-to") {
         const val = parseHlsDuration(args[++i] ?? "");
         if (!Number.isFinite(val)) return undefined;
-        if (args.slice(i + 1).includes("-i")) pendingTo = val;
+        if (i < lastInputIndex) pendingTo = val;
         else outputTo = val;
       } else if (arg === "-t") {
         const val = parseHlsDuration(args[++i] ?? "");
         if (!Number.isFinite(val) || val < 0) return undefined;
-        if (args.slice(i + 1).includes("-i")) pendingDuration = val;
+        if (i < lastInputIndex) pendingDuration = val;
         else outputDuration = val;
       } else if (arg === "-accurate_seek" || arg === "-noaccurate_seek") {
-        if (!args.slice(i + 1).includes("-i")) return undefined;
+        if (i >= lastInputIndex) return undefined;
         pendingAccurateSeek = arg === "-accurate_seek";
       } else if (arg === "-stream_loop") pendingLoop = parseInt(args[++i] ?? "0", 10) || 0;
       else if (arg === "-kind") {
         pendingWebvttKind = args[++i];
-        if (!["subtitles", "captions", "descriptions", "metadata"].includes(pendingWebvttKind ?? "") || !args.slice(i + 1).includes("-i")) return undefined;
+        if (!["subtitles", "captions", "descriptions", "metadata"].includes(pendingWebvttKind ?? "") || i >= lastInputIndex) return undefined;
       } else if (arg === "-sub_charenc" || arg.startsWith("-sub_charenc:")) {
         const charset = args[++i];
-        if (!charset || !args.slice(i + 1).includes("-i")) return undefined;
+        if (!charset || i >= lastInputIndex) return undefined;
         pendingSubtitleCharsets.push([arg.slice("-sub_charenc:".length), charset]);
       } else if (arg === "-sub_charenc_mode" || arg.startsWith("-sub_charenc_mode:")) {
         let mode = args[++i];
         mode = subtitleCharencModeNames.get(mode ?? "") ?? mode;
-        if (!["ignore", "do_nothing", "auto", "pre_decoder"].includes(mode ?? "") || !args.slice(i + 1).includes("-i")) return undefined;
+        if (!["ignore", "do_nothing", "auto", "pre_decoder"].includes(mode ?? "") || i >= lastInputIndex) return undefined;
         pendingSubtitleCharencModes.push([arg.slice("-sub_charenc_mode:".length), mode!]);
       } else if (arg === "-subfps") {
         pendingSubtitleFrameRate = parseFrameRate(args[++i] ?? "");
-        if (pendingSubtitleFrameRate === undefined || !args.slice(i + 1).includes("-i")) return undefined;
+        if (pendingSubtitleFrameRate === undefined || i >= lastInputIndex) return undefined;
       } else if (arg === "-r" || arg === "-framerate") {
         const val = parseFrameRate(args[++i] ?? "");
         if (val === undefined) return undefined;
-        if (args.slice(i + 1).includes("-i")) pendingFps = val;
+        if (i < lastInputIndex) pendingFps = val;
         else outputFps = val;
       } else if (arg === "-s") outputSize = args[++i];
       else if (arg === "-fix_sub_duration") {
-        if (!args.slice(i + 1).includes("-i")) return undefined;
+        if (i >= lastInputIndex) return undefined;
         pendingFixSubDuration = true;
       } else if (arg === "-max_size") {
         const value = Number(args[++i]);
-        if (!Number.isInteger(value) || value < 0 || value > 0x7fffffff || !args.slice(i + 1).includes("-i")) {
+        if (!Number.isInteger(value) || value < 0 || value > 0x7fffffff || i >= lastInputIndex) {
           throw new Error("-max_size requires an integer from 0 to 2147483647 before an input");
         }
         pendingMaxSize = value;
       } else if (arg === "-ignore_length") {
         const value = args[++i];
-        if ((value !== "0" && value !== "1") || !args.slice(i + 1).includes("-i")) {
+        if ((value !== "0" && value !== "1") || i >= lastInputIndex) {
           throw new Error("-ignore_length requires 0 or 1 before an input");
         }
         pendingIgnoreLength = value === "1";
       } else if (arg === "-skip_initial_bytes") {
         const value = Number(args[++i]);
-        if (!Number.isSafeInteger(value) || value < 0 || !args.slice(i + 1).includes("-i")) return undefined;
+        if (!Number.isSafeInteger(value) || value < 0 || i >= lastInputIndex) return undefined;
         pendingSkipInitialBytes = value;
       } else if (arg === "-i") {
         if (pendingDecoder !== undefined && !astPlugins.some(plugin => plugin.canDemux &&
@@ -9358,7 +9359,7 @@ export function evalSyncFfmpeg(
         pendingFormat = undefined; pendingSs = undefined; pendingSseof = undefined; pendingTo = undefined; pendingDuration = undefined; pendingLoop = undefined; pendingAccurateSeek = true; pendingFps = undefined; pendingStartNumber = undefined;
       } else if (arg === "-c" || arg === "-codec") {
         const value = args[++i];
-        if (args.slice(i + 1).includes("-i")) {
+        if (i < lastInputIndex) {
           pendingDecoder = value;
           pendingAudioDecoder = undefined;
           pendingVideoDecoder = undefined;
@@ -9368,20 +9369,20 @@ export function evalSyncFfmpeg(
       } else if (arg === "-force_key_frames") return undefined;
       else if (arg === "-c:v" || arg === "-vcodec" || arg === "-codec:v") {
         const value = args[++i];
-        if (args.slice(i + 1).includes("-i")) pendingVideoDecoder = value;
+        if (i < lastInputIndex) pendingVideoDecoder = value;
         else videoCodec = value;
       }
       else if (arg.startsWith("-c:v:") || arg.startsWith("-codec:v:")) {
         const value = args[++i];
         const ordinal = parseVideoCodecOrdinal(arg, value);
         if (ordinal === 0) {
-          if (args.slice(i + 1).includes("-i")) pendingVideoDecoder = value;
+          if (i < lastInputIndex) pendingVideoDecoder = value;
           else videoCodec = value;
         }
       }
       else if (arg === "-c:a" || arg === "-acodec" || arg === "-codec:a") {
         const value = args[++i];
-        if (args.slice(i + 1).includes("-i")) pendingAudioDecoder = value;
+        if (i < lastInputIndex) pendingAudioDecoder = value;
         else audioCodec = value;
       }
       else if (arg === "-c:s" || arg === "-scodec" || arg === "-codec:s") subtitleCodec = args[++i];
@@ -9488,7 +9489,7 @@ export function evalSyncFfmpeg(
         rle = parseTargaRle(args[++i] ?? "");
       } else if (arg === "-flags" || arg === "-flags:v" || arg === "-flags:v:0") {
         const flags = parseVideoFlags(args[++i] ?? "", videoFlags);
-        if (!args.slice(i + 1).includes("-i")) videoFlags = flags;
+        if (i >= lastInputIndex) videoFlags = flags;
       } else if (arg === "-global_palette") {
         const value = args[++i];
         if (value !== "0" && value !== "1") throw new Error("global_palette must be 0 or 1");
@@ -9519,17 +9520,17 @@ export function evalSyncFfmpeg(
         if (!Number.isInteger(serialOffset) || serialOffset < 0 || serialOffset > 2147483647) throw new Error("Invalid serial_offset: expected an integer from 0 to 2147483647");
       } else if (arg === "-bitexact") {
         bitexact = true;
-        if (!args.slice(i + 1).includes("-i")) outputBitexact = true;
+        if (i >= lastInputIndex) outputBitexact = true;
       } else if (arg === "-fflags") {
         const value = args[++i];
         if (value === "autobsf" || value === "+autobsf" || value === "-autobsf") {
-          if (!args.slice(i + 1).includes("-i")) autobsf = value !== "-autobsf";
+          if (i >= lastInputIndex) autobsf = value !== "-autobsf";
         } else {
           if (value !== "bitexact" && value !== "+bitexact") throw new Error("Unsupported fflags: expected bitexact or autobsf");
           bitexact = true;
-          if (!args.slice(i + 1).includes("-i")) outputBitexact = true;
+          if (i >= lastInputIndex) outputBitexact = true;
           serialOffset ??= 0;
-          if (value === "bitexact" && !args.slice(i + 1).includes("-i")) autobsf = false;
+          if (value === "bitexact" && i >= lastInputIndex) autobsf = false;
         }
       } else if (arg === "-page_duration") {
         const value = args[++i];
@@ -9721,11 +9722,11 @@ export function evalSyncFfmpeg(
       } else if (arg === "-aspect" || arg.startsWith("-aspect:")) {
         displayAspects.push(parseDisplayAspect(arg, args[++i]));
       } else if (arg === "-noautorotate") {
-        if (!args.slice(i + 1).includes("-i")) return undefined;
+        if (i >= lastInputIndex) return undefined;
         pendingAutorotate = false;
       } else if (["-display_rotation", "-display_hflip", "-display_vflip"].some(option => arg === option || arg.startsWith(`${option}:`))) {
         pendingDisplayTransforms.push(parseDisplayTransform(arg, arg.split(":")[0] === "-display_rotation" ? args[++i] : undefined));
-        if (!args.slice(i + 1).includes("-i")) return undefined;
+        if (i >= lastInputIndex) return undefined;
       }
       else if (arg.startsWith("-") && arg !== "-") return undefined;
       else {
@@ -10228,8 +10229,20 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let silenceDetectorIndex = 0;
       const readSource = createInputReader(context, budget);
       try {
+      context.signal?.throwIfAborted();
+      budget.checkCpu();
       const argsObj = getCommandArguments(context);
       const args = argsObj.args;
+      let argumentWork = 0;
+      let lastInputIndex = args.length - 1;
+      while (lastInputIndex >= 0 && args[lastInputIndex] !== "-i") {
+        lastInputIndex--;
+        if (++argumentWork % 1024 === 0) {
+          await yieldTurn(context.signal);
+          context.signal?.throwIfAborted();
+          budget.checkCpu();
+        }
+      }
 
       if (args.length === 0) {
         await writeBytes(
@@ -10559,6 +10572,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let forceOutput = false;
 
         for (; i < args.length; i++) {
+          if (++argumentWork % 1024 === 0) {
+            await yieldTurn(context.signal);
+            context.signal?.throwIfAborted();
+            budget.checkCpu();
+          }
           const arg = args[i]!;
           if (arg === "--") {
             forceOutput = true;
@@ -10670,7 +10688,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
           } else if (arg === "-pix_fmt" || arg === "-pixel_format") {
             const value = args[++i];
-            if (args.slice(i + 1).includes("-i")) pendingPixelFormat = value;
+            if (i < lastInputIndex) pendingPixelFormat = value;
             else rawPixelFormat = value;
           } else if (arg === "-tag:a") {
             audioTag = args[++i];
@@ -11160,7 +11178,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           } else if (arg === "-start_number") {
             let val = NaN;
             try { val = parseFilterExpression(args[++i] ?? "", "start_number", {}); } catch { /* rejected below */ }
-            const isInput = args.slice(i + 1).includes("-i");
+            const isInput = i < lastInputIndex;
             if (!Number.isSafeInteger(val) || (isInput ? val < -2147483648 || val > 2147483647 : val < 0)) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: invalid start_number\n"), context.signal);
               return { exitCode: 1 };
@@ -11189,7 +11207,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 8 };
             }
             filterType = raw === "0" ? "cubic" : raw;
-          } else if (arg === "-ar" || arg.startsWith("-ar:") || (arg === "-sample_rate" && args.slice(i + 1).includes("-i"))) {
+          } else if (arg === "-ar" || arg.startsWith("-ar:") || (arg === "-sample_rate" && i < lastInputIndex)) {
             const value = args[++i];
             try {
               if (i < args.length) {
@@ -11305,7 +11323,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             const value = args[++i];
             const threshold = value?.trim() ? Number(value) : NaN;
             if (!Number.isInteger(threshold) || threshold < -2147483648 || threshold > 2147483647 ||
-                !args.slice(i + 1).includes("-i")) {
+                i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -guess_layout_max requires a signed 32-bit integer before an input\n"), context.signal);
               return { exitCode: 1 };
             }
@@ -11313,7 +11331,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           } else if (arg === "-ch_layout" || arg.startsWith("-ch_layout:") ||
               arg === "-channel_layout" || arg.startsWith("-channel_layout:")) {
             const layout = args[++i];
-            const beforeInput = args.slice(i + 1).includes("-i");
+            const beforeInput = i < lastInputIndex;
             const channels = parseAudioChannelLayout(layout ?? "");
             const count = parseAudioChannelCount(layout ?? "");
             if (count === undefined &&
@@ -11339,7 +11357,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -readrate must be a finite non-negative number\n"), context.signal);
               return { exitCode: 234 };
             }
-            if (!args.slice(i + 1).includes("-i")) {
+            if (i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${arg} must precede an input\n`), context.signal);
               return { exitCode: 234 };
             }
@@ -11348,7 +11366,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             // no-op
           } else if (arg === "-f") {
             const val = args[++i];
-            if (inputs.length === 0 || (i + 1 < args.length && args.slice(i + 1).includes("-i"))) {
+            if (inputs.length === 0 || i < lastInputIndex) {
               pendingFormat = val;
             } else {
               outputFormat = val;
@@ -11356,7 +11374,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           } else if (arg === "-itsscale" || arg.startsWith("-itsscale:")) {
             const value = args[++i];
             try {
-              if (!args.slice(i + 1).includes("-i")) throw new Error("-itsscale must precede an input");
+              if (i >= lastInputIndex) throw new Error("-itsscale must precede an input");
               pendingTimestampScales.push(parseTimestampScale(arg, value));
             } catch (error) {
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
@@ -11365,7 +11383,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           } else if (arg === "-isync") {
             const value = args[++i];
             const reference = value?.trim() ? Number(value) : NaN;
-            if (!Number.isInteger(reference) || reference < -1 || reference > 2147483647 || !args.slice(i + 1).includes("-i")) {
+            if (!Number.isInteger(reference) || reference < -1 || reference > 2147483647 || i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid -isync reference input\n"), context.signal);
               return { exitCode: 1 };
             }
@@ -11397,7 +11415,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             startAtZero = true;
           } else if (arg === "-itsoffset" || arg === "-output_ts_offset") {
             const value = parseHlsDuration(args[++i] ?? "");
-            const beforeInput = args.slice(i + 1).includes("-i");
+            const beforeInput = i < lastInputIndex;
             if (!Number.isFinite(value) || (arg === "-itsoffset" ? !beforeInput : beforeInput)) {
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: invalid ${arg} duration or placement\n`), context.signal);
               return { exitCode: 1 };
@@ -11406,7 +11424,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             else outputTimestampOffset = value;
           } else if (arg === "-sseof") {
             const val = parseHlsDuration(args[++i] ?? "");
-            if (!Number.isFinite(val) || val >= 0 || !args.slice(i + 1).includes("-i")) {
+            if (!Number.isFinite(val) || val >= 0 || i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -sseof requires a negative duration before an input\n"), context.signal);
               return { exitCode: i < args.length ? 234 : 1 };
             }
@@ -11417,7 +11435,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: invalid -ss duration\n"), context.signal);
               return { exitCode: 1 };
             }
-            if (args.slice(i + 1).includes("-i")) {
+            if (i < lastInputIndex) {
               pendingSs = val;
             } else {
               outputSs = val;
@@ -11428,7 +11446,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: invalid -to duration\n"), context.signal);
               return { exitCode: 1 };
             }
-            if (args.slice(i + 1).includes("-i")) {
+            if (i < lastInputIndex) {
               pendingTo = val;
             } else {
               outputTo = val;
@@ -11439,14 +11457,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -t duration must be nonnegative\n"), context.signal);
               return { exitCode: 1 };
             }
-            if (args.slice(i + 1).includes("-i")) {
+            if (i < lastInputIndex) {
               pendingDuration = val;
             } else {
               outputDuration = val;
             }
           } else if (arg === "-ts_from_file") {
             const value = args[++i];
-            if (!["0", "1", "2"].includes(value ?? "") || !args.slice(i + 1).includes("-i")) {
+            if (!["0", "1", "2"].includes(value ?? "") || i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -ts_from_file requires 0, 1 or 2 before an input\n"), context.signal);
               return { exitCode: 1 };
             }
@@ -11454,7 +11472,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           } else if (arg === "-export_path_metadata") {
             const value = args[++i];
             try {
-              if (value === undefined || !args.slice(i + 1).includes("-i")) {
+              if (value === undefined || i >= lastInputIndex) {
                 throw new Error("-export_path_metadata requires a boolean before an input");
               }
               pendingExportPathMetadata = parseFilterBoolean(value, "Invalid export_path_metadata boolean");
@@ -11473,7 +11491,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           } else if (arg === "-flags" || arg === "-flags:v" || arg === "-flags:v:0") {
             try {
               const flags = parseVideoFlags(args[++i] ?? "", videoFlags);
-              if (!args.slice(i + 1).includes("-i")) videoFlags = flags;
+              if (i >= lastInputIndex) videoFlags = flags;
             } catch (error) {
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
               return { exitCode: 1 };
@@ -11502,7 +11520,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             const value = args[++i];
             const delay = value?.trim() ? Number(value) : NaN;
             const max = arg === "-max_gif_delay" ? 65535 : 6000;
-            if (!Number.isInteger(delay) || delay < 0 || delay > max || !args.slice(i + 1).includes("-i")) {
+            if (!Number.isInteger(delay) || delay < 0 || delay > max || i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${arg} requires an integer from 0 to ${max} before an input\n`), context.signal);
               return { exitCode: 1 };
             }
@@ -11510,14 +11528,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             // these demuxer timing options. Keep the decoded frame timeline.
           } else if (arg === "-ignore_loop") {
             const value = args[++i];
-            if ((value !== "0" && value !== "1") || !args.slice(i + 1).includes("-i")) {
+            if ((value !== "0" && value !== "1") || i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -ignore_loop requires 0 or 1 before an input\n"), context.signal);
               return { exitCode: 1 };
             }
             pendingIgnoreLoop = value === "1";
           } else if (arg === "-loop") {
             const value = args[++i];
-            if (args.slice(i + 1).includes("-i")) {
+            if (i < lastInputIndex) {
               if (value !== "0" && value !== "1") {
                 await writeBytes(context.stderr, encodeUtf8("ffmpeg: input -loop must be 0 or 1\n"), context.signal);
                 return { exitCode: 1 };
@@ -11531,7 +11549,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               }
             }
           } else if (arg === "-accurate_seek" || arg === "-noaccurate_seek") {
-            if (!args.slice(i + 1).includes("-i")) {
+            if (i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Option ${arg.slice(1)} cannot be applied to an output file.\n`), context.signal);
               return { exitCode: 234 };
             }
@@ -11540,36 +11558,36 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             pendingLoop = parseInt(args[++i] ?? "0", 10) || 0;
           } else if (arg === "-kind") {
             pendingWebvttKind = args[++i];
-            if (!["subtitles", "captions", "descriptions", "metadata"].includes(pendingWebvttKind ?? "") || !args.slice(i + 1).includes("-i")) {
+            if (!["subtitles", "captions", "descriptions", "metadata"].includes(pendingWebvttKind ?? "") || i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -kind requires subtitles, captions, descriptions or metadata before an input\n"), context.signal);
               return { exitCode: 1 };
             }
           } else if (arg === "-sub_charenc" || arg.startsWith("-sub_charenc:")) {
             const charset = args[++i];
-            if (charset !== undefined && inputs.length > 0 && !args.slice(i + 1).includes("-i")) {
+            if (charset !== undefined && inputs.length > 0 && i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Codec AVOption sub_charenc is not an encoding option.\n"), context.signal);
               return { exitCode: 234 };
             }
-            if (!charset || !args.slice(i + 1).includes("-i")) {
+            if (!charset || i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -sub_charenc requires a charset before an input\n"), context.signal);
               return { exitCode: 1 };
             }
             pendingSubtitleCharsets.push([arg.slice("-sub_charenc:".length), charset]);
           } else if (arg === "-sub_charenc_mode" || arg.startsWith("-sub_charenc_mode:")) {
             let mode = args[++i];
-            if (mode !== undefined && inputs.length > 0 && !args.slice(i + 1).includes("-i")) {
+            if (mode !== undefined && inputs.length > 0 && i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Codec AVOption sub_charenc_mode is not an encoding option.\n"), context.signal);
               return { exitCode: 234 };
             }
             mode = subtitleCharencModeNames.get(mode ?? "") ?? mode;
-            if (mode === undefined || !args.slice(i + 1).includes("-i")) {
+            if (mode === undefined || i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -sub_charenc_mode requires ignore (2), do_nothing (-1), auto (0) or pre_decoder (1) before an input\n"), context.signal);
               return { exitCode: 1 };
             }
             pendingSubtitleCharencModes.push([arg.slice("-sub_charenc_mode:".length), mode!]);
           } else if (arg === "-subfps") {
             pendingSubtitleFrameRate = parseFrameRate(args[++i] ?? "");
-            if (pendingSubtitleFrameRate === undefined || !args.slice(i + 1).includes("-i")) {
+            if (pendingSubtitleFrameRate === undefined || i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -subfps requires a positive frame rate before an input\n"), context.signal);
               return { exitCode: 1 };
             }
@@ -11579,38 +11597,38 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid framerate\n"), context.signal);
               return { exitCode: 1 };
             }
-            if (args.slice(i + 1).includes("-i")) {
+            if (i < lastInputIndex) {
               pendingFps = val;
             } else {
               outputFps = val;
             }
           } else if (arg === "-s" || arg === "-video_size") {
             const value = args[++i];
-            if (args.slice(i + 1).includes("-i")) pendingVideoSize = value;
+            if (i < lastInputIndex) pendingVideoSize = value;
             else outputSize = value;
           } else if (arg === "-fix_sub_duration") {
-            if (!args.slice(i + 1).includes("-i")) {
+            if (i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -fix_sub_duration must precede an input\n"), context.signal);
               return { exitCode: 1 };
             }
             pendingFixSubDuration = true;
           } else if (arg === "-max_size") {
             const value = Number(args[++i]);
-            if (!Number.isInteger(value) || value < 0 || value > 0x7fffffff || !args.slice(i + 1).includes("-i")) {
+            if (!Number.isInteger(value) || value < 0 || value > 0x7fffffff || i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -max_size requires an integer from 0 to 2147483647 before an input\n"), context.signal);
               return { exitCode: 1 };
             }
             pendingMaxSize = value;
           } else if (arg === "-ignore_length") {
             const value = args[++i];
-            if ((value !== "0" && value !== "1") || !args.slice(i + 1).includes("-i")) {
+            if ((value !== "0" && value !== "1") || i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -ignore_length requires 0 or 1 before an input\n"), context.signal);
               return { exitCode: 1 };
             }
             pendingIgnoreLength = value === "1";
           } else if (arg === "-skip_initial_bytes") {
             const value = Number(args[++i]);
-            if (!Number.isSafeInteger(value) || value < 0 || !args.slice(i + 1).includes("-i")) {
+            if (!Number.isSafeInteger(value) || value < 0 || i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -skip_initial_bytes requires a nonnegative integer before an input\n"), context.signal);
               return { exitCode: 1 };
             }
@@ -11743,7 +11761,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             pendingExportPathMetadata = undefined;
           } else if (arg === "-c" || arg === "-codec") {
             const value = args[++i];
-            if (args.slice(i + 1).includes("-i")) {
+            if (i < lastInputIndex) {
               pendingDecoder = value;
               pendingAudioDecoder = undefined;
               pendingVideoDecoder = undefined;
@@ -11762,7 +11780,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
           } else if (arg === "-c:v" || arg === "-vcodec" || arg === "-codec:v") {
             const value = args[++i];
-            if (args.slice(i + 1).includes("-i")) pendingVideoDecoder = value;
+            if (i < lastInputIndex) pendingVideoDecoder = value;
             else {
               videoCodec = value;
               indexedVideoCodec = false;
@@ -11776,7 +11794,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
               return { exitCode: 1 };
             }
-            if (args.slice(i + 1).includes("-i")) {
+            if (i < lastInputIndex) {
               if (ordinal === 0) pendingVideoDecoder = value;
             } else {
               indexedVideoCodec = true;
@@ -11784,7 +11802,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
           } else if (arg === "-c:a" || arg === "-acodec" || arg === "-codec:a") {
             const value = args[++i];
-            if (args.slice(i + 1).includes("-i")) pendingAudioDecoder = value;
+            if (i < lastInputIndex) pendingAudioDecoder = value;
             else {
               audioCodec = value;
               indexedAudioCodecs.clear();
@@ -11990,17 +12008,17 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (!Number.isInteger(serialOffset) || serialOffset < 0 || serialOffset > 2147483647) throw new Error("Invalid serial_offset: expected an integer from 0 to 2147483647");
           } else if (arg === "-bitexact") {
             bitexact = true;
-            if (!args.slice(i + 1).includes("-i")) outputBitexact = true;
+            if (i >= lastInputIndex) outputBitexact = true;
           } else if (arg === "-fflags") {
             const value = args[++i];
             if (value === "autobsf" || value === "+autobsf" || value === "-autobsf") {
-              if (!args.slice(i + 1).includes("-i")) autobsf = value !== "-autobsf";
+              if (i >= lastInputIndex) autobsf = value !== "-autobsf";
             } else {
               if (value !== "bitexact" && value !== "+bitexact") throw new Error("Unsupported fflags: expected bitexact or autobsf");
               bitexact = true;
-              if (!args.slice(i + 1).includes("-i")) outputBitexact = true;
+              if (i >= lastInputIndex) outputBitexact = true;
               serialOffset ??= 0;
-              if (value === "bitexact" && !args.slice(i + 1).includes("-i")) autobsf = false;
+              if (value === "bitexact" && i >= lastInputIndex) autobsf = false;
             }
           } else if (arg === "-page_duration") {
             const value = args[++i];
@@ -12330,13 +12348,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 234 };
             }
           } else if (arg === "-noautoscale") {
-            if (args.slice(i + 1).includes("-i")) {
+            if (i < lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -noautoscale must follow the inputs\n"), context.signal);
               return { exitCode: 234 };
             }
             autoscale = false;
           } else if (arg === "-noautorotate") {
-            if (!args.slice(i + 1).includes("-i")) {
+            if (i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -noautorotate must precede an input\n"), context.signal);
               return { exitCode: 234 };
             }
@@ -12348,7 +12366,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
               return { exitCode: 234 };
             }
-            if (!args.slice(i + 1).includes("-i")) {
+            if (i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${arg.split(":")[0]} must precede an input\n`), context.signal);
               return { exitCode: 234 };
             }

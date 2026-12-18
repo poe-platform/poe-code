@@ -6,13 +6,14 @@ export {unfilterTiffRows} from "./tiff-predictor.js";
 export {RustQoiDecoder, RustQoiEncoder} from "./qoi.js";
 
 const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().lzw_destroy(pointer));
-const decodeCleanup = /* @__PURE__ */ new FinalizationRegistry<{pointer: number; release: (() => void) | undefined}>(state => {
+const decodeCleanup = /* @__PURE__ */ new FinalizationRegistry<{pointer: number; release: (() => void) | undefined; allocations: {bytes: number; release: (() => void) | undefined}[]}>(state => {
   byteCodecRuntime().codec_decode_destroy(state.pointer);
   state.release?.();
+  for (const allocation of state.allocations) allocation.release?.();
 });
 
-export enum CodecStatus { Input, Output, End, Invalid, InvalidHex, InvalidAscii85, MisplacedZero, SingleDigit, Finalize, TruncatedLiteral, TruncatedRepeat }
-export enum CodecFormat { Lzw, Hex, Ascii85, RunLength, Gif, PackBits, Base64, Base64Url, Base32, Base32Hex, Base16, Base2Msbf, Base2Lsbf, Z85, Base64Permissive }
+export enum CodecStatus { Input, Output, End, Invalid, InvalidHex, InvalidAscii85, MisplacedZero, SingleDigit, Finalize, TruncatedLiteral, TruncatedRepeat, Yield }
+export enum CodecFormat { Lzw, Hex, Ascii85, RunLength, Gif, PackBits, Base64, Base64Url, Base32, Base32Hex, Base16, Base2Msbf, Base2Lsbf, Z85, Base64Permissive, Base58 }
 
 /** Encode PackBits packets as owned chunks; repeatPairs preserves PDF RunLength choices. */
 export function* encodePackBits(input: Uint8Array, repeatPairs = false): Generator<Uint8Array> {
@@ -33,16 +34,21 @@ export class RustByteCodec {
   #wasm: Exports;
   #pointer: number;
   readonly #release: (() => void) | undefined;
+  readonly #memoryBudget: {reserve(bytes: number): () => void} | undefined;
+  readonly #allocations: {bytes: number; release: (() => void) | undefined}[] = [];
+  readonly #dynamic: boolean;
 
   constructor(format = CodecFormat.Lzw, parameter: number | boolean = format === CodecFormat.Gif ? 8 : format >= CodecFormat.Base64 ? false : 1, encode = false, memoryBudget?: {reserve(bytes: number): () => void}) {
-    if (!Number.isInteger(format) || format < 0 || format > CodecFormat.Base64Permissive) throw new RangeError("Invalid byte codec");
+    if (!Number.isInteger(format) || format < 0 || format > CodecFormat.Base58) throw new RangeError("Invalid byte codec");
     if (format === CodecFormat.Gif && (typeof parameter !== "number" || !Number.isInteger(parameter) || parameter < 0 || parameter > 8)) throw new RangeError("Invalid GIF LZW dictionary");
     if (encode && (format < CodecFormat.Base64 || format === CodecFormat.Base64Permissive || typeof parameter !== "number" || !Number.isInteger(parameter) || parameter < 0)) throw new RangeError("Invalid base encoding parameters");
     this.#wasm = byteCodecRuntime();
+    this.#memoryBudget = memoryBudget;
+    this.#dynamic = format === CodecFormat.Base58;
     this.#release = memoryBudget?.reserve(this.#wasm.codec_decode_memory_bytes(format, encode));
     try { this.#pointer = this.#wasm.codec_decode_create(format, parameter, encode); }
     catch (error) { this.#release?.(); throw error; }
-    decodeCleanup.register(this, {pointer: this.#pointer, release: this.#release}, this);
+    decodeCleanup.register(this, {pointer: this.#pointer, release: this.#release, allocations: this.#allocations}, this);
   }
 
   push(input: Uint8Array, output: Uint8Array, final = false): {read: number; written: number; status: CodecStatus} {
@@ -50,12 +56,30 @@ export class RustByteCodec {
     for (const bytes of [input, output]) {
       if (!ArrayBuffer.isView(bytes) || Object.prototype.toString.call(bytes) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
     }
-    const bytes = input.subarray(0, 65536);
-    new Uint8Array(this.#wasm.memory.buffer, this.#wasm.lzw_input(), bytes.length).set(bytes);
-    const status = this.#wasm.codec_decode_push(this.#pointer, bytes.length, Math.min(output.length, 65536), final && bytes.length === input.length);
-    const read = this.#wasm.codec_decode_read(this.#pointer), written = this.#wasm.codec_decode_written(this.#pointer);
-    output.set(new Uint8Array(this.#wasm.memory.buffer, this.#wasm.codec_decode_output(), written));
-    return {read, written, status};
+    try {
+      const bytes = input.subarray(0, 65536);
+      new Uint8Array(this.#wasm.memory.buffer, this.#wasm.lzw_input(), bytes.length).set(bytes);
+      const status = this.#wasm.codec_decode_push(this.#pointer, bytes.length, Math.min(output.length, 65536), final && bytes.length === input.length);
+      const read = this.#wasm.codec_decode_read(this.#pointer), written = this.#wasm.codec_decode_written(this.#pointer);
+      if (this.#dynamic) {
+        const live = this.#wasm.codec_decode_live_bytes(this.#pointer);
+        // There are at most two allocations: current digits and their replacement.
+        while (this.#allocations.length && (live === 0 || this.#allocations.length === 2 && live === this.#allocations[1]!.bytes)) {
+          this.#allocations.shift()!.release?.();
+        }
+        const growth = this.#wasm.codec_decode_growth(this.#pointer);
+        if (growth) {
+          const release = this.#memoryBudget?.reserve(growth);
+          this.#allocations.push({bytes: growth, release});
+          if (!this.#wasm.codec_decode_grow(this.#pointer)) throw new Error("Byte codec allocation failed");
+        }
+      }
+      output.set(new Uint8Array(this.#wasm.memory.buffer, this.#wasm.codec_decode_output(), written));
+      return {read, written, status};
+    } catch (error) {
+      this.close();
+      throw error;
+    }
   }
 
   close(): void {
@@ -64,6 +88,7 @@ export class RustByteCodec {
       this.#wasm.codec_decode_destroy(this.#pointer);
       this.#pointer = 0;
       this.#release?.();
+      for (const allocation of this.#allocations.splice(0)) allocation.release?.();
     }
   }
 }

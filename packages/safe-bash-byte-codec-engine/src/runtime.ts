@@ -52,6 +52,9 @@ export interface Exports {
   codec_decode_create(format: number, parameter: number | boolean, encode: boolean): number;
   codec_decode_memory_bytes(format: number, encode: boolean): number;
   codec_decode_push(pointer: number, length: number, capacity: number, final: boolean): number;
+  codec_decode_growth(pointer: number): number;
+  codec_decode_live_bytes(pointer: number): number;
+  codec_decode_grow(pointer: number): boolean;
   codec_decode_output(): number;
   codec_decode_read(pointer: number): number;
   codec_decode_written(pointer: number): number;

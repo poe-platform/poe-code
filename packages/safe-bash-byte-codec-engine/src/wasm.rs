@@ -485,6 +485,7 @@ enum DecodeState {
     Base(Box<base::Decoder>),
     BaseEncoder(base::Encoder),
     Z85(crate::z85::Codec),
+    Base58(crate::base58::Codec),
 }
 
 #[unsafe(no_mangle)]
@@ -541,6 +542,9 @@ pub extern "C" fn codec_decode_create(
                 assert!(!encode);
                 DecodeState::Base(Box::new(base::Decoder::base64_permissive()))
             }
+            15 => DecodeState::Base58(crate::base58::Codec::new(
+                !encode, parameter != 0.0, if encode { parameter as u64 } else { 0 },
+            )),
             _ => panic!("Invalid byte codec"),
         },
         step: Step {
@@ -568,8 +572,33 @@ pub unsafe extern "C" fn codec_decode_push(
         DecodeState::Base(decoder) => decoder.push(input, output, final_chunk),
         DecodeState::BaseEncoder(encoder) => encoder.push(input, output, final_chunk),
         DecodeState::Z85(codec) => codec.push(input, output, final_chunk),
+        DecodeState::Base58(codec) => codec.push(input, output, final_chunk),
     };
     session.step.status as u32
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_decode_growth(session: *const DecodeSession) -> usize {
+    match unsafe { &(*session).decoder } {
+        DecodeState::Base58(codec) => codec.growth(),
+        _ => 0,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_decode_live_bytes(session: *const DecodeSession) -> usize {
+    match unsafe { &(*session).decoder } {
+        DecodeState::Base58(codec) => codec.memory_bytes(),
+        _ => 0,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_decode_grow(session: *mut DecodeSession) -> bool {
+    match unsafe { &mut (*session).decoder } {
+        DecodeState::Base58(codec) => codec.grow(),
+        _ => false,
+    }
 }
 
 #[unsafe(no_mangle)]

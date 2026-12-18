@@ -3,6 +3,7 @@ use std::collections::HashMap;
 mod printable;
 pub mod quote;
 pub mod base;
+pub mod base58;
 pub mod escapes;
 pub mod case;
 pub mod ssh;
@@ -32,6 +33,8 @@ pub enum Status {
     Finalize,
     TruncatedLiteral,
     TruncatedRepeat,
+    /// A bounded work slice finished; yield to cancellation/budget checks.
+    Yield,
 }
 
 pub struct Step {

@@ -34,6 +34,10 @@
     "./rexml": {
       "types": "./dist/rexml.d.ts",
       "import": "./dist/rexml.js"
+    },
+    "./rouge": {
+      "types": "./dist/rouge.d.ts",
+      "import": "./dist/rouge.js"
     }
   },
   "files": [

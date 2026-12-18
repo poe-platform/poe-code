@@ -77,6 +77,20 @@ CSV.read('/table.csv')[0], [png.width, png.height], zip.read])
   assert.deepEqual(JSON.parse(result.stdout), ['Hello Ruby', '<p><strong>bold</strong></p>', '42', ['a,b', 'café'], [2,3], 'hello zip']);
 });
 
+test('baseline highlights Markdown code with Rouge and preserves plain Markdown', async () => {
+  const result = await execute(['-e', `require 'json'; require 'kramdown'
+puts JSON.generate([
+  Kramdown::Document.new("~~~~ ruby\\nputs 42\\n~~~~\\n", syntax_highlighter: :rouge).to_html,
+  Kramdown::Document.new('**bold**').to_html
+])`], { libraries: baseline });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.deepEqual(JSON.parse(result.stdout), [
+    '<div class="language-ruby highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">puts</span> <span class="mi">42</span>\n</code></pre></div></div>\n',
+    '<p><strong>bold</strong></p>\n',
+  ]);
+});
+
 test('unselected third-party gems are absent', async () => {
   const result = await execute(['-e', 'require "mustache"; begin; require "chunky_png"; rescue LoadError; puts "not selected"; end'], { libraries: [mustache] });
   assert.equal(result.exitCode, 0, result.stderr);

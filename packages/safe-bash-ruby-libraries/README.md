@@ -17,6 +17,7 @@ flowchart LR
 | `rubyzip`   | 3.7.1       | Create and read ZIP buffers and virtual files |
 | `mustache`  | 1.1.3       | Render templates                              |
 | `kramdown`  | 2.6.1       | Render Markdown as HTML                       |
+| `rouge`     | 4.6.1       | Highlight source code in Markdown             |
 | `rexml`     | 3.4.7       | Parse XML documents                           |
 
 ## Select gems for a shell
@@ -33,7 +34,7 @@ const result = await shell.exec(
 console.log(result.stdout);
 ```
 
-`libraries: baseline` selects the complete bundle. Each selection includes its runtime dependencies and shares dependency loaders. Default exports at gem-name subpaths such as `/csv`, `/chunky_png`, and `/rubyzip` let bundlers remove unused payloads. The command limits selected bytes and rejects conflicting versions.
+`libraries: baseline` selects the complete bundle, including Kramdown’s Rouge syntax highlighter. Select `[kramdown, rouge]` for highlighted Markdown alone; `[kramdown]` still supports plain Markdown without loading Rouge. Each selection includes its runtime dependencies and shares dependency loaders. Default exports at gem-name subpaths such as `/csv`, `/chunky_png`, and `/rubyzip` let bundlers remove unused payloads. The command limits selected bytes and rejects conflicting versions.
 
 ## Compatibility
 

@@ -8,7 +8,7 @@ import { csv, kramdown, rexml, baseline } from '../dist/index.js';
 test('all Ruby loaders preserve gem bytes and return independently mutable Uint8Arrays', async () => {
   const hash = createHash('sha256');
   const loaders = Object.assign({}, ...baseline);
-  assert.equal(Object.keys(loaders).length, 6);
+  assert.equal(Object.keys(loaders).length, 7);
   for (const load of Object.values(loaders)) {
     const first = await load();
     const second = await load();
@@ -28,7 +28,7 @@ test('all Ruby loaders preserve gem bytes and return independently mutable Uint8
     }
     assert.deepEqual(await load(), second);
   }
-  assert.equal(hash.digest('hex'), '85c4af04b9e1c798a01111c630b6ebd041578dbdd698cc6e43618c9ca8d976f1');
+  assert.equal(hash.digest('hex'), '7097d679c6a4dcb8c70c6b0e57488ef13054082b50c7b84860bb2805c9d6f235');
 });
 
 test('Ruby selections carry real gems and share dependency loaders', async () => {

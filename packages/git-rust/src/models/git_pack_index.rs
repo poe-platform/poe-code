@@ -110,6 +110,10 @@ impl GitPackIndex {
         let mut offsets = Vec::with_capacity(count);
         let mut crcs = BTreeMap::new();
         for _ in 0..count {
+            #[cfg(target_arch = "wasm32")]
+            if unsafe { crate::portable::check_budget() } == 0 {
+                return Err(GitError::internal("Git execution budget exceeded"));
+            }
             let start = cursor;
             let (kind, length, payload) = entry_header(&pack[..body_end], start)?;
             inflated_bytes = inflated_bytes.saturating_add(length);
@@ -151,6 +155,10 @@ impl GitPackIndex {
             let before = unresolved.len();
             let mut next = Vec::new();
             for offset in unresolved {
+                #[cfg(target_arch = "wasm32")]
+                if unsafe { crate::portable::check_budget() } == 0 {
+                    return Err(GitError::internal("Git execution budget exceeded"));
+                }
                 match index.read_slice(offset, external_ref_delta) {
                     Ok(object) => {
                         total_bytes = total_bytes.saturating_add(object.object.len());

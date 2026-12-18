@@ -3545,6 +3545,19 @@ export class Runtime {
         }
         await operation.ledger.checkpoint(this.signal, entry.value.parts.length + 2);
       }
+      // Associative appends publish each entry before expanding the next one.
+      // Keep pair-list syntax even when a later key looks like [key]=value.
+      const entryWidth = associativePairs ? 2 : 1;
+      if (isAssociative && assignment.kind === "compound" && assignment.append && assignment.entries.length > entryWidth) {
+        for (let index = 0; index < assignment.entries.length; index += entryWidth) {
+          operation.reserve({ metadata: 32 + entryWidth * 64, slots: entryWidth + 1, work: entryWidth + 1 });
+          const entries = assignment.entries.slice(index, index + entryWidth);
+          await this.arrayAssignment({ ...assignment, entries: associativePairs
+            ? entries.map(entry => ({ value: compoundEntryWords.get(entry) ?? entry.value })) : entries },
+          state, io, index + entryWidth >= assignment.entries.length ? declaration : undefined, origin, associative, true);
+        }
+        return;
+      }
       // Word expansion can mutate this binding. Finish it before taking the
       // publication snapshot, and choose the append cursor from the new maximum.
       const expandedEntries: Array<{ entry: import("./arrays/syntax.js").ArrayEntry; fields: ShellValue[] }> = [];

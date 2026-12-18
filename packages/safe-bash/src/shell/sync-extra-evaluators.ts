@@ -5599,6 +5599,9 @@ const syncExtraRuntimeMethods = {
     if (assignment.kind === "compound" && assignment.entries.length <= 32 && !assignment.entries.some(entry => entry.append)) {
       const isAssoc = Boolean(associative ?? current?.associative);
       if (isAssoc) {
+        // Dynamic append values must observe writes from earlier entries.
+        if (assignment.append && assignment.entries.length > 1
+          && assignment.entries.some(entry => entry.value.parts.some(part => part.kind !== "text"))) return false;
         const pairs: Array<{ key: string; id: string; val: string }> = [];
         const keepIds = new Set<string>();
         for (let i = 0; i < assignment.entries.length; i++) {

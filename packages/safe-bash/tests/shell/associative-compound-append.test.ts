@@ -32,3 +32,34 @@ for (const [label, declaration, assignment, expected, count, other] of [
     assert.equal(state.exitCode, 0);
   });
 }
+
+for (const [label, assignment, expected, count, other, dynamic] of [
+  ["later value", "a+=([key]=first [second]=${a[key]})", "first", "3", "kept", ""],
+  ["later key", "a+=([key]=first [${a[key]}]=value [second]=${a[first]})", "value", "4", "kept", "value"],
+  ["later pair value", "a+=(key first second ${a[key]})", "first", "3", "kept", ""],
+  ["later pair key", "a+=(key first ${a[key]} value second ${a[first]})", "value", "4", "kept", "value"],
+  ["assignment-shaped pair key", "a+=(key first [second]=literal ${a[key]})", "", "3", "kept", ""],
+  ["replacement value", "a=([key]=first [second]=${a[key]})", "old", "2", "", ""],
+  ["replacement key", "a=([key]=first [${a[key]}]=value [second]=${a[key]})", "old", "3", "", ""],
+  ["replacement pair value", "a=(key first second ${a[key]})", "old", "2", "", ""],
+  ["replacement pair key", "a=(key first ${a[key]} value second ${a[key]})", "old", "3", "", ""],
+] as const) {
+  test(`associative compound expansion order: ${label}`, async t => {
+    const { shell } = setup();
+    t.after(() => shell.dispose());
+    const session = shell.createSession();
+    t.after(() => session.dispose());
+    const result = await session.exec(`declare -A a=([key]=old [other]=kept); ${assignment}; say "\${a[key]}" "\${a[second]}"`);
+    assert.equal(result.stdout, `first ${expected}\n`);
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 0);
+    const state = await session.exec('args "${a[key]}" "${a[second]}" "${#a[@]}" "${a[other]}" "${a[first]}" "${a[old]}" "${a["[second]=literal"]}"');
+    assert.equal(state.stdout, JSON.stringify([
+      "first", expected, count, other, dynamic,
+      label === "replacement key" || label === "replacement pair key" ? "value" : "",
+      label === "assignment-shaped pair key" ? "first" : "",
+    ]));
+    assert.equal(state.stderr, "");
+    assert.equal(state.exitCode, 0);
+  });
+}

@@ -184,7 +184,7 @@ export function flags(args: readonly string[], allowSingleFile = false, env: Rea
     else if (arg === "--paginate") result.paginate = true;
     else if (arg === "--color" || arg.startsWith("--color=")) {
       const mode = arg === "--color" ? "auto" : arg.slice(8);
-      if (mode !== "auto" && mode !== "always" && mode !== "never") throw new ToolError(`invalid color: ${mode}`);
+      if (mode !== "auto" && mode !== "always" && mode !== "never" && mode !== "none") throw new ToolError(`invalid color: ${mode}`);
       // Command sinks are byte streams, with no terminal capability.
       result.color = mode === "always";
     }

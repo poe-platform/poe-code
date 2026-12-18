@@ -162,8 +162,8 @@ export async function equalStoredLines(a: StoredLine, b: StoredLine, options: Di
   if (a.terminated !== b.terminated || endA - a.start !== endB - b.start) return false;
   for (let offset = 0; offset < endA - a.start; offset += 16384) {
     const size = Math.min(16384, endA - a.start - offset);
-    const left = await a.document.data.read(8 + a.start + offset, size), right = await b.document.data.read(8 + b.start + offset, size);
     work.step(size);
+    const left = await a.document.data.read(8 + a.start + offset, size), right = await b.document.data.read(8 + b.start + offset, size);
     for (let i = 0; i < size; i++) if (left[i] !== right[i]) return false;
     const checkpoint = work.checkpoint(); if (checkpoint) await checkpoint;
   }

@@ -277,6 +277,27 @@ test('fragment and empty-chunk work quotas close hostile producers exactly once'
   }
 });
 
+test('token rejection stops stdin and publishes no stdout after earlier operands', async () => {
+  const f = await fixture();
+  let pulls = 0, retired = 0;
+  const context = { ...f.context, stdin: { async *[Symbol.asyncIterator]() {
+    try { for (let i = 0; i < 8; i++) { pulls++; yield encode('extra\n'); } }
+    finally { retired++; }
+  } } };
+  const result = await diff3(context, { files: ['ours', 'base', '-'], merge: true, limits: { tokens: 6 } });
+  assert.equal(result.exitCode, 2);
+  assert.ok(result.error instanceof Diff3Error);
+  assert.equal(result.error.resource, 'tokens');
+  assert.equal(pulls, 1);
+  assert.equal(retired, 1);
+  assert.deepEqual(f.stdout, []);
+  assert.equal(result.accounting.tokens, 0);
+  assert.equal(result.accounting.retainedBytes, 0);
+  assert.equal(f.returns(), f.reads());
+  await Promise.all(f.cleanups.map(cleanup => cleanup()));
+  assert.equal(retired, 1);
+});
+
 test('read failure and failing iterator cleanup are both preserved', async () => {
   const f = await fixture(), readFailure = new FsError('EIO'), closeFailure = new Error('close failed');
   let closed = 0;

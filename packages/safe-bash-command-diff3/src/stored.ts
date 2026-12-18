@@ -50,17 +50,29 @@ export class StoredWork extends Budget {
       const first = await iterator.next();
       if (!first.done) {
         this.reserve();
-        await document.load({ async *[Symbol.asyncIterator]() {
-          yield first.value;
+        await document.load((async function* (work: StoredWork) {
+          let bytes = first.value, lineStart = true;
           for (;;) {
+            if (bytes.length === 0) yield bytes;
+            for (let offset = 0; offset < bytes.length; offset += 16384) {
+              const block = bytes.subarray(offset, offset + 16384);
+              // Admit at the first byte, including an unterminated final line,
+              // before the document retains its payload or index record.
+              for (let position = 0; position < block.length;) {
+                if (lineStart) work.admit('tokens', 1);
+                const end = block.indexOf(10, position);
+                lineStart = end !== -1;
+                position = lineStart ? end + 1 : block.length;
+              }
+              yield block;
+            }
             const next = await iterator.next();
             if (next.done) break;
-            yield next.value;
+            bytes = next.value;
           }
-        } });
+        })(this));
       }
     } finally { await iterator.return?.(); }
-    this.admit('tokens', document.length);
     return document;
   }
   output(): StoredOutput {

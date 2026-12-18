@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { unzipSync } from 'fflate';
+import { wheelDependencies } from './wheel-metadata.mjs';
 
 const output = new URL('../dist/', import.meta.url);
 const catalog = JSON.parse(await readFile(new URL('../wheels.json', import.meta.url), 'utf8'));
@@ -14,21 +15,7 @@ for (const [name, pin] of Object.entries(catalog)) {
   const bytes = Buffer.from(await response.arrayBuffer());
   if (createHash('sha256').update(bytes).digest('hex') !== pin.sha256) throw new Error(`Wheel integrity mismatch: ${name}`);
   const files = unzipSync(bytes);
-  const metadata = Object.entries(files).find(([path]) => path.endsWith('.dist-info/METADATA'));
-  if (!metadata) throw new Error(`Missing wheel metadata: ${name}`);
-  const requirements = new TextDecoder().decode(metadata[1]).split('\n').filter(line => line.startsWith('Requires-Dist:'));
-  dependencies.set(name, requirements.flatMap(line => {
-    const [requirement, marker] = line.slice('Requires-Dist:'.length).trim().split(';');
-    // Optional extras are separate features. This bundle targets Python 3.14.
-    if (marker) {
-      if (marker.includes('extra ==') || marker.trim() === "python_version < '3.11'") return [];
-      throw new Error(`Unrecognized wheel dependency marker: ${line}`);
-    }
-    const end = [...requirement].findIndex(character => ' <>=!~[('.includes(character));
-    const dependency = (end < 0 ? requirement : requirement.slice(0, end)).toLowerCase().replaceAll('_', '-');
-    if (!Object.hasOwn(catalog, dependency)) throw new Error(`Unbundled dependency: ${name} requires ${dependency}`);
-    return [dependency];
-  }));
+  dependencies.set(name, wheelDependencies(name, pin, files, catalog));
   for (const [path, data] of Object.entries(files)) {
     const filename = path.split('/').at(-1).toLowerCase();
     if (['license', 'copying', 'notice', 'copyright'].some(prefix => filename.startsWith(prefix))) licenses.push(`${name}@${pin.version} — ${path}\n\n${new TextDecoder().decode(data)}`);

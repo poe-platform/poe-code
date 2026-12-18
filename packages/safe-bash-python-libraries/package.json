@@ -69,7 +69,9 @@
   "devDependencies": {
     "fflate": "0.8.2",
     "esbuild": "0.28.1",
-    "pyodide": "https://registry.npmjs.org/pyodide/-/pyodide-314.0.6.tgz"
+    "pyodide": "https://registry.npmjs.org/pyodide/-/pyodide-314.0.6.tgz",
+    "@renovatebot/pep440": "https://registry.npmjs.org/@renovatebot/pep440/-/pep440-6.0.1.tgz",
+    "memfs": "https://registry.npmjs.org/memfs/-/memfs-4.56.10.tgz"
   },
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"

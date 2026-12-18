@@ -44,6 +44,6 @@ Supply a Pyodide **314.0.6** worker or compatible executor through the Python co
 
 `maxLibraryBytes` defaults to 32 MiB of wheel data. Conflicting selections fail before execution. Wheels load into each interpreter's private bootstrap filesystem, so caller files are not used as an installation cache. Native wheels must match the pinned Pyodide ABI; missing native dependencies fail without a network fallback. Avoid provisioning a second version of a bundled distribution.
 
-Pinned wheels are verified with SHA-256 during package build, with upstream notices retained in `dist/LICENSES.txt`. Runtime permissions and filesystem capabilities belong to the configured executor.
+Pinned wheels are verified with SHA-256 during package build. Their filenames and identity metadata must match the catalog, and required dependency versions must satisfy the wheels' dependency constraints. Upstream notices are retained in `dist/LICENSES.txt`. Runtime permissions and filesystem capabilities belong to the configured executor.
 
 See [Python](../safe-bash-command-python/README.md) for runtime setup. [Node libraries](../safe-bash-node-libraries/README.md) and [Ruby libraries](../safe-bash-ruby-libraries/README.md) use the same selection pattern with their own runtime artifacts.

@@ -186,9 +186,59 @@ test("bounded-sequence-v1 flags, complements, classes and escaped literals have 
     );
   }
 });
-test("mixed-case and nonletter ignore-case ranges fail instead of folding endpoints inaccurately", () => {
-  for (const regex of ["(?i)[A-z]", "(?i)[@-C]", "(?i)[0-Z]", "(?i)[0-9]"])
-    assert.throws(() => createMatcher({ regex }, new Set(), budget()), { code: "UNSUPPORTED" });
+for (const [regex, text] of [["(?i)[0-9]", "7"], ["(?i)[A-z]", "_"]] as const)
+  test(`ignore-case range ${regex} matches ${text}`, () => {
+    assert.equal(createMatcher({ regex }, new Set(), budget())!(text), true);
+  });
+
+test("ignore-case ranges preserve code-point intervals and Python ASCII case equivalents", () => {
+  // Recorded Python re.search results; punctuation belongs to the original interval.
+  for (const [regex, text, expected] of [
+    ["(?i)[0-9]", "/", false], ["(?i)[0-9]", ":", false],
+    ["(?i)[0-9]", "١", false], ["(?i)[0-9]", "a", false],
+    ["(?i)[A-z]", "[", true], ["(?i)[A-z]", "`", true],
+    ["(?i)[A-z]", "@", false], ["(?i)[A-z]", "{", false],
+    ["(?i)[A-z]", "a", true], ["(?i)[A-z]", "Z", true],
+    ["(?i)[@-C]", "@", true], ["(?i)[@-C]", "b", true],
+    ["(?i)[@-C]", "`", false], ["(?i)[@-C]", "d", false],
+    ["(?i)[0-Z]", "z", true], ["(?i)[0-Z]", "_", false],
+    ["(?i)[Z-a]", "z", true], ["(?i)[Z-a]", "A", true],
+    ["(?i)[Z-a]", "_", true], ["(?i)[Z-a]", "b", false],
+    ["(?i)[^-a]", "B", true], ["(?i)[^0-9]", "7", false],
+    ["(?i)[^A-z]", "_", false], ["(?i)[^A-z]", "{", true],
+    ["(?i)[A-Z]", "İ", true], ["(?i)[A-z]", "ı", true],
+    ["(?i)[0-Z]", "ſ", true], ["(?i)[A-z]", "K", true],
+    ["(?ai)[A-z]", "İ", false], ["(?ai)[A-z]", "ı", false],
+    ["(?ai)[A-z]", "ſ", false], ["(?ai)[A-z]", "K", false],
+    ["[A-Z]", "a", false], ["[A-z]", "_", true]
+  ] as const) {
+    assert.equal(createMatcher({ regex }, new Set(), budget())!(text), expected,
+      JSON.stringify([regex, text]));
+  }
+  for (const regex of ["(?i)[a-Z]", "(?i)[9-0]"])
+    assert.throws(() => createMatcher({ regex }, new Set(), budget()), { code: "REGEX" });
+});
+
+test("ignore-case range width does not expand compiled state and each class test is charged", () => {
+  const small = budget(), wide = budget();
+  createMatcher({ regex: "(?i)[0-9]" }, new Set(), small);
+  createMatcher({ regex: "(?i)[0-z]" }, new Set(), wide);
+  assert.deepEqual(wide.accounting, small.accounting);
+
+  const regex = "(?i)[0-9A-z]", b = budget();
+  const match = createMatcher({ regex }, new Set(), b)!;
+  const compileWork = b.accounting.work;
+  const compileBytes = b.accounting.retainedBytes;
+  assert.equal(match("7"), true);
+  assert.equal(b.accounting.work - compileWork, 4); // cell, atom, both class tests
+  for (const limits of [
+    { patternBytes: regex.length - 1 },
+    { retainedBytes: compileBytes - 1 },
+    { work: b.accounting.work - 1 }
+  ]) {
+    assert.throws(() => createMatcher({ regex }, new Set(),
+      new CsvBudget(limits, new AbortController().signal))!("7"), { code: "LIMIT" });
+  }
 });
 
 test("regex fields are scanned without materializing a character array", () => {

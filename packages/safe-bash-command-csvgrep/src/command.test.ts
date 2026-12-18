@@ -995,3 +995,18 @@ test("csvgrep help lists supported dialect and common controls", async () => {
     assert.ok(f.text().includes(flag), `help is missing ${flag}`);
   }
 });
+test("ignore-case numeric and mixed-case ranges filter with CLI/SDK parity", async () => {
+  for (const [regex, input, expected] of [
+    ["(?i)[0-9]", "x\n7\n/\n:\na\n", "x\n7\n"],
+    ["(?i)[A-z]", "x\n_\n@\n{\na\nK\n", "x\n_\na\nK\n"]
+  ] as const) for (const sdk of [false, true]) {
+    const f = await fixture(["-cx", `-r${regex}`], input);
+    const result = await csvgrep(f.context, sdk ? { columns: "x", regex } : undefined);
+    assert.equal(result.exitCode, 0, f.error());
+    assert.equal(f.text(), expected);
+    assert.equal(f.error(), "");
+    assert.equal(result.accounting.retainedBytes, 0);
+    assert.equal(f.reads(), 0);
+    assert.equal(f.closed(), 1);
+  }
+});

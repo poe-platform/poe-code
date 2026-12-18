@@ -164,23 +164,13 @@ function compileSequence(pattern: string, b: CsvBudget): (text: string) => boole
             throw new CsvError("UNSUPPORTED", "Escaped range endpoints are unsupported");
           if (ignoreCase && (first.codePointAt(0)! > 127 || last.codePointAt(0)! > 127))
             throw new CsvError("UNSUPPORTED", "Non-ASCII ignore-case ranges are unqualified");
-          if (
-            ignoreCase &&
-            !(
-              (first >= "a" && first <= "z" && last >= "a" && last <= "z") ||
-              (first >= "A" && first <= "Z" && last >= "A" && last <= "Z")
-            )
-          )
-            throw new CsvError(
-              "UNSUPPORTED",
-              "Ignore-case ranges require same-case ASCII letter endpoints"
-            );
-          const start = fold(first).codePointAt(0)!,
-            end = fold(last).codePointAt(0)!;
+          const start = first.codePointAt(0)!,
+            end = last.codePointAt(0)!;
           if (end < start) throw new CsvError("REGEX", "bad character range");
           tests.push((cell) => {
             const code = fold(cell).codePointAt(0)!;
-            return code >= start && code <= end;
+            return (code >= start && code <= end) ||
+              (ignoreCase && code >= 97 && code <= 122 && code - 32 >= start && code - 32 <= end);
           });
         } else tests.push(literal(first));
       }

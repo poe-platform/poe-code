@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { createCommandArguments, type CommandContext } from "safe-bash-contracts";
+import { createCommandArguments, shellValueFromBytes, type CommandContext } from "safe-bash-contracts";
 import { command, encode, settings, type TableTextLimits } from "./table-text/internal.js";
 
 async function information(args: string[], limits: Partial<TableTextLimits> = {}) {
@@ -53,4 +53,19 @@ test("information counts UTF-8 argument bytes after the information option", asy
   exitCode: 1, stdout: "", stderr: "comm: EFBIG: table-text argument limit exceeded\n",
  });
  assert.equal((await information(["--version", "é"], { maxArgumentBytes: 11 })).exitCode, 0);
+});
+
+
+test("comm information defers raw-byte delimiter conflicts to the command handler", async () => {
+ const values = createCommandArguments(["--out", shellValueFromBytes(Uint8Array.of(0xfe)),
+  "--out", shellValueFromBytes(Uint8Array.of(0xff)), "--help"]);
+ const result = await command("comm", settings({}), () => ({ exitCode: 7 })).execute({
+  command: "comm", args: values.args, argumentValues: values, cwd: "/", env: {},
+  fs: createMemoryFuseFileSystem(),
+  stdin: (async function* () { yield assert.fail("must not read stdin"); })(),
+  stdout: { async write() { assert.fail("must not print information"); } },
+  stderr: { async write() { assert.fail("handler owns the diagnostic"); } },
+  signal: new AbortController().signal,
+ });
+ assert.deepEqual(result, { exitCode: 7 });
 });

@@ -50,7 +50,7 @@ export function command(name: string, limits: TableTextLimits, handler: (context
     let budget: Budget | undefined;
     try {
       budget = new Budget(context, limits);
-      const info = gnuInformationSync(name, context.args, false, context.env.POSIXLY_CORRECT !== undefined);
+      const info = gnuInformationSync(name, context.args, false, context.env.POSIXLY_CORRECT !== undefined, context.argumentValues);
       if (info !== undefined) {
         await budget.output([encode(info)]);
         await budget.flushOutput();

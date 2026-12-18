@@ -3,14 +3,15 @@ import { Builder, type Budget } from "./budget.js";
 import { htmlSpace } from "./text.js";
 
 export async function entities(text: string, budget: Budget, attribute = false): Promise<string> {
+  // Decoded input still contains whitespace the renderer may discard. Bound
+  // this buffer by its source fragment, not by the final Markdown byte limit.
+  const result = new Builder(budget, 3 * text.length);
   if (text.length < 4096 && !text.includes("&")) {
     budget.work(text.length);
-    const result = new Builder(budget);
     result.append(text);
     { const c = budget.checkpoint(); if (c) await c; }
     return result.finish();
   }
-  const result = new Builder(budget);
   const decoder = new EntityDecoder(htmlDecodeTree, codePoint => result.append(String.fromCodePoint(codePoint)));
   for (let offset = 0; offset < text.length;) {
     if (text.length < 4096) {

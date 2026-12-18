@@ -201,15 +201,26 @@ export class StoredRenderer {
         const nextAlternate = format(owner.tag) === "em" || format(child.tag) === "em" || format(afterFollowing?.tag ?? "") === "em";
         const left = format(previous?.tag ?? "") === "strong" && previousAlternate || await this.punctuationBoundary(previous?.id, true);
         const right = format(following?.tag ?? "") === "strong" && nextAlternate || await this.punctuationBoundary(following?.id, false);
-        if (blockTags.has(child.tag)) await result.separate();
+        if (blockTags.has(child.tag)) {
+          if (owner.tag === "root") frame.flags = 1;
+          else await result.separate();
+        }
         await push({ ...frame, kind: RenderTask.childDone, result: await result.snapshot() });
         await push({ kind: RenderTask.node, id: child.id, maximum, flags: Number(left) + 2 * Number(right) + 4 * Number(alternate) + 8 * Number(preceding !== undefined && preceding >= "0" && preceding <= "9") });
       } else if (kind === RenderTask.childDone) {
         const result = await resume(frame), entry = await this.tree.entry(frame.entry), child = await this.tree.read(entry.child), owner = await this.tree.read(frame.id);
-        if (child.tag === "text" && result.blockBoundary && (!result.empty || owner.tag === "root" || blockTags.has(owner.tag)) && await this.text.at(value, 0) === " ") value = await this.text.slice(value, 1);
+        if (child.tag === "text" && (result.blockBoundary || frame.flags) && (!result.empty || owner.tag === "root" || blockTags.has(owner.tag)) && await this.text.at(value, 0) === " ") value = await this.text.slice(value, 1);
         if (child.tag !== "br" && result.trailingSpace && await this.text.at(value, 0) === " ") value = await this.text.slice(value, 1);
-        await result.append(value);
-        if (blockTags.has(child.tag)) await result.separate();
+        if (value) {
+          // The document trims its final separator. Retain only the pending
+          // boundary until another nonempty child makes those bytes output.
+          if (frame.flags) { await result.separate(); frame.flags = 0; }
+          await result.append(value);
+        }
+        if (blockTags.has(child.tag)) {
+          if (owner.tag === "root") frame.flags = 1;
+          else await result.separate();
+        }
         await push({ ...frame, kind: RenderTask.childNext, entry: entry.next, result: await result.snapshot() });
       } else if (kind === RenderTask.node) {
         const node = await this.tree.read(frame.id);

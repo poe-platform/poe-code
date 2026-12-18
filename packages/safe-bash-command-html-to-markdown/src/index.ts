@@ -98,8 +98,8 @@ export function createHtmlToMarkdownCommand(options: HtmlToMarkdownCommandsOptio
           if (tree) {
             const markdown = await new StoredRenderer(tree, budget).document(root);
             if (markdown) {
+              budget.check((await tree.text.info(markdown)).bytes + Number(written), limits.maxOutputBytes - budget.output, "output");
               if (written) await budget.emit("\n");
-              budget.check((await tree.text.info(markdown)).bytes, limits.maxOutputBytes - budget.output, "output");
               for await (const chunk of tree.text.chunks(markdown)) await budget.emit(chunk);
               written = true;
             }

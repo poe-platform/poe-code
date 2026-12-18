@@ -82,3 +82,26 @@ test("decoded contexts follow parent links without changing operand decoding", a
     assert.deepEqual(await readFuseFile(decoded.fs, "/alias/data.gz"), new Uint8Array(plain));
   } finally { await decoded.fs.destroy(); await fs.destroy(); }
 });
+
+
+test("decoded seek storage rejects denied working memory before reading or publishing", async () => {
+  const core = createMemoryFuseFileSystem();
+  await writeFuseFile(core, "/a", new TextEncoder().encode("admission"));
+  await writeFuseFile(core, "/b", new TextEncoder().encode("admission"));
+  const reason = new Error("working memory denied");
+  let reads = 0, reserves = 0;
+  const fs = { ...core, async read(...args: Parameters<typeof core.read>) { reads++; return core.read(...args); } };
+  const decoded = decodedContext({
+    command: "zcmp", args: [], fs, cwd: "/", env: {}, stdin: toByteSource(""),
+    signal: new AbortController().signal,
+    stdout: { async write() {} }, stderr: { async write() {} },
+    memoryBudget: { reserve() { reserves++; throw reason; } },
+  }, {});
+  try {
+    for (const name of ["/a", "/a", "/b"]) {
+      await assert.rejects(readFuseFile(decoded.fs, name), error => error === reason);
+    }
+    assert.equal(reads, 0);
+    assert.equal(reserves, 2, "failed and concurrent same-path loads share their result");
+  } finally { await decoded.fs.destroy(); await core.destroy(); }
+});

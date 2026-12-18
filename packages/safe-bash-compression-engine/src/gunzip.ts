@@ -11,7 +11,7 @@ class Input {
   private pending: Uint8Array = new Uint8Array();
   private pulls = 0;
   private readonly reservations: (() => void)[] = [];
-  constructor(private readonly upstream: CodecInput, private readonly signal: AbortSignal, private readonly memoryBudget?: CommandContext["memoryBudget"]) {}
+  constructor(private readonly upstream: CodecInput, private readonly signal: AbortSignal, readonly memoryBudget?: CommandContext["memoryBudget"]) {}
   allocate(length: number): Uint8Array {
     const release = this.memoryBudget?.reserve(length);
     if (release) this.reservations.push(release);
@@ -187,7 +187,7 @@ async function* decodeZipMember(input: Input, signal: AbortSignal): ByteSource {
   let expectedSize = view.getUint32(18, true);
   let crc = 0;
   let size = 0;
-  for await (const chunk of codec(input, { mode: "inflate-raw" }, signal)) {
+  for await (const chunk of codec(input, { mode: "inflate-raw", ...(input.memoryBudget ? { memoryBudget: input.memoryBudget } : {}) }, signal)) {
     crc = crc32(chunk, crc);
     size += chunk.length;
     yield chunk;
@@ -213,7 +213,7 @@ async function* decodeMember(input: Input, signal: AbortSignal, magic: Uint8Arra
   if (statistics) statistics.gzipOverhead = metadata.size + 8;
   let crc = 0;
   let size = 0;
-  for await (const chunk of codec(input, { mode: "inflate-raw" }, signal)) {
+  for await (const chunk of codec(input, { mode: "inflate-raw", ...(input.memoryBudget ? { memoryBudget: input.memoryBudget } : {}) }, signal)) {
     crc = crc32(chunk, crc);
     size = (size + chunk.length) >>> 0;
     yield chunk;

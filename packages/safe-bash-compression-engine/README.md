@@ -32,7 +32,9 @@ Applications do not need to import this internal engine separately. The command 
 
 ## Behavior and limits
 
-Codec I/O uses 64 KiB windows, which do not cap total input or decoded output. Set command limits for total work and decoded bytes. The synchronous shell path accepts at most 64 KiB input per operand and 128 KiB total output; larger work uses the asynchronous path. When supplied, the caller’s working-memory budget admits transfer buffers and bzip2/XZ/Zstandard backing storage before allocation, including growth. Reservations remain live through awaited writes and are released on completion, failure, or cancellation. Gzip backend storage is managed by the compression dependency. Retained input ownership and staged-file cleanup remain part of the transfer contract.
+Codec I/O uses 64 KiB windows, which do not cap total input or decoded output. Set command limits for total work and decoded bytes. The synchronous shell path accepts at most 64 KiB input per operand and 128 KiB total output; larger work uses the asynchronous path. When supplied, the caller’s working-memory budget admits transfer buffers and bzip2/XZ/Zstandard backing storage before allocation, including growth. Reservations remain live through awaited writes and are released on completion, failure, or cancellation. Gzip decoder state and output windows use the same budget through the compression dependency. Retained input ownership and staged-file cleanup remain part of the transfer contract.
+
+Seekable decoded inputs for comparison tools and pagers stream into anonymous files in the caller’s filesystem, under `TMPDIR` or the current directory. Reads use bounded windows; completed paths reuse their decoded backing until command cleanup. The caller’s storage policy governs those files, including memory use when the caller supplies a RAM backend. Read-only filesystems use bounded streaming replay for seeks instead.
 
 Bzip2 stdout and integrity-test modes follow symbolic links to regular files inside the supplied filesystem, leaving the link and target intact. File-replacement mode refuses symbolic-link inputs.
 

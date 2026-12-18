@@ -41,7 +41,7 @@ function number(value: string, kind: "field" | "file" = "field"): bigint {
   return result;
 }
 
-function parse(context: CommandContext, budget: Budget, utf8: boolean): Options {
+async function parse(context: CommandContext, budget: Budget, utf8: boolean): Promise<Options> {
   const options: Options = { files: [], fields: [0, 0], unpaired: new Set(), paired: true, separator: 10, delimiter: undefined, whole: false, utf8, replacement: empty, format: undefined, fold: false, header: false, order: "default" };
   const optionError = (message: string): never => {
     throw new PublicDiagnostic(`${message}\nTry 'join --help' for more information.`);
@@ -60,7 +60,7 @@ function parse(context: CommandContext, budget: Budget, utf8: boolean): Options 
     // Keep exact identity above; indices beyond JS array lengths are always absent.
     options.fields[fileIndex] = Number(field);
   };
-  const apply = (flag: string, value: string, rawValue?: Uint8Array): void => {
+  const apply = async (flag: string, value: string, rawValue?: Uint8Array): Promise<void> => {
     if (flag === "1" || flag === "2" || flag === "j") {
       const field = number(value) - 1n;
       if (flag !== "2") setField(0, field);
@@ -97,33 +97,35 @@ function parse(context: CommandContext, budget: Budget, utf8: boolean): Options 
       if (options.format === "auto") throw new PublicDiagnostic("conflicting output format specifications");
       // UTF-8 locale blanks exclude non-breaking spaces and vertical whitespace.
       const separators = utf8 ? ", \t\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a\u205f\u3000" : ", \t";
-      const values: string[] = [];
+      options.format ??= [];
+      const fields = options.format;
       let start = 0;
-      for (let offset = 0; offset < value.length; offset++) {
-        if (separators.includes(value[offset]!)) {
-          values.push(value.slice(start, offset));
-          start = offset + 1;
+      do {
+        { const step = budget.step(); if (step) await step; }
+        budget.check(fields.length + 1, budget.limits.maxFields, "field");
+        let end = start;
+        while (end < value.length && !separators.includes(value[end]!)) {
+          const step = budget.step(); if (step) await step;
+          end++;
         }
-      }
-      values.push(value.slice(start));
-      // GNU 9.10 permits one final separator, but no empty field before it.
-      if (values.length > 1 && values.at(-1) === "") values.pop();
-      budget.check(values.length, budget.limits.maxFields, "field");
-      const fields = values.map(specification => {
-        if (specification === "0") return { file: 0, index: 0 };
-        if (specification[0] !== "0" && specification[0] !== "1" && specification[0] !== "2") {
-          throw new PublicDiagnostic(`invalid file number in field spec: '${specification}'`);
+        const specification = value.slice(start, end);
+        if (specification === "0") fields.push({ file: 0, index: 0 });
+        else {
+          if (specification[0] !== "0" && specification[0] !== "1" && specification[0] !== "2") {
+            throw new PublicDiagnostic(`invalid file number in field spec: '${specification}'`);
+          }
+          if (specification[0] === "0" || specification[1] !== ".") {
+            throw new PublicDiagnostic(`invalid field specifier: '${specification}'`);
+          }
+          fields.push({ file: Number(specification[0]), index: Number(number(specification.slice(2)) - 1n) });
         }
-        if (specification[0] === "0" || specification[1] !== ".") {
-          throw new PublicDiagnostic(`invalid field specifier: '${specification}'`);
-        }
-        return { file: Number(specification[0]), index: Number(number(specification.slice(2)) - 1n) };
-      });
-      options.format = [...(Array.isArray(options.format) ? options.format : []), ...fields];
-      budget.check(options.format.length, budget.limits.maxFields, "field");
+        // GNU 9.10 permits one final separator, but no empty field before it.
+        start = end + 1;
+      } while (start < value.length);
     }
   };
   for (let index = 0; index < context.args.length; index++) {
+    { const step = budget.step(); if (step) await step; }
     const token = context.args[index]!;
     const candidate = nextFieldCandidate;
     nextFieldCandidate = undefined;
@@ -133,7 +135,7 @@ function parse(context: CommandContext, budget: Budget, utf8: boolean): Options 
         const position = fieldCandidates.findIndex(field => field !== undefined);
         if (position < 0) throw new PublicDiagnostic(`extra operand ${quoteShellOperand(token, utf8)}\nTry 'join --help' for more information.`);
         const field = fieldCandidates[position]!;
-        apply(field, options.files[position]!);
+        await apply(field, options.files[position]!);
         if (field !== "o") pendingFields[field]--;
         options.files.splice(position, 1);
         fieldCandidates.splice(position, 1);
@@ -160,6 +162,7 @@ function parse(context: CommandContext, budget: Budget, utf8: boolean): Options 
       continue;
     }
     for (let offset = 1; offset < token.length; offset++) {
+      { const step = budget.step(); if (step) await step; }
       const flag = token[offset]!;
       if (flag === "i") options.fold = true;
       else if (flag === "z") options.separator = 0;
@@ -173,7 +176,7 @@ function parse(context: CommandContext, budget: Budget, utf8: boolean): Options 
         if (!rest && index + 1 === context.args.length) optionError(`option requires an argument -- '${flag}'`);
         let value: string;
         [value, index] = argument(context.args, index, rest || undefined, `-${flag}`);
-        apply(flag, value, flag === "t" || flag === "e" ? getCommandArguments(context).bytes(index)!.subarray(rest ? offset + 1 : 0) : undefined);
+        await apply(flag, value, flag === "t" || flag === "e" ? getCommandArguments(context).bytes(index)!.subarray(rest ? offset + 1 : 0) : undefined);
         if (flag === "o" && value !== "auto") nextFieldCandidate = "o";
         break;
       } else optionError(`invalid option -- '${flag}'`);
@@ -183,7 +186,7 @@ function parse(context: CommandContext, budget: Budget, utf8: boolean): Options 
     const after = options.files.length ? ` after '${escapeText(context.args.at(-1)!, "display").split("'").join("\\'")}'` : "";
     throw new PublicDiagnostic(`missing operand${after}\nTry 'join --help' for more information.`);
   }
-  for (const field of ["1", "2"] as const) if (pendingFields[field]) apply("j", field);
+  for (const field of ["1", "2"] as const) if (pendingFields[field]) await apply("j", field);
   if (options.files.every(file => file === "-")) throw new PublicDiagnostic("both files cannot be standard input");
   return options;
 }
@@ -304,7 +307,7 @@ export function createJoinCommand(factory: TableTextCommandsOptions = {}): Comma
   const limits = settings(factory);
   return command("join", limits, async (context, budget) => {
     const { utf8, compareKeys } = localeSettings(context.env);
-    const options = parse(context, budget, utf8);
+    const options = await parse(context, budget, utf8);
     const inputs = new Inputs(context, budget, options.separator);
     const terminator = Uint8Array.of(options.separator), delimiter = options.delimiter ?? Uint8Array.of(32);
     const orderFailure = Symbol("join order failure");

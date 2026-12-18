@@ -40,11 +40,11 @@
   "dependencies": {},
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.54",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
-    "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.36"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.288.tgz",
+    "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.38"
   },
   "overrides": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.54",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.288.tgz"
   }
 }

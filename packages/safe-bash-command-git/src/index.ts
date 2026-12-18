@@ -609,7 +609,10 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
             throw err;
           } finally {
             try {
-              if (ptr !== undefined && (executed || budgetFailed)) { exports.git_free(ptr,input.length); exports.git_clear_output?.(); }
+              if (ptr !== undefined && (executed || budgetFailed)) {
+                exports.git_free(ptr,input.length);
+                if (executed) exports.git_clear_output?.();
+              }
             } finally {
               discardedOversizedInstance ||= !customExports && exports.memory.buffer.byteLength > MAX_REUSABLE_GIT_WASM_MEMORY_BYTES;
               handle.release(wasmFailed);

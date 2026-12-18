@@ -25,5 +25,13 @@ for (const native of [true, false]) {
       assert.equal(encode(bytes), Buffer.from(bytes).toString('hex'));
     }
     assert.equal(calls > 0, native, 'use the native encoder when available');
+    const expired = { reason: 'encoding budget expired' };
+    let checks = 0, live = 0;
+    assert.throws(() => encode(new Uint8Array(3 * 8192), { reserve(bytes) {
+      live += bytes;
+      return () => { live -= bytes; };
+    } }, () => { if (++checks === 3) throw expired; }), error => error === expired);
+    assert.equal(checks, 3, 'encoding stops at the next chunk');
+    assert.equal(live, 0, 'temporary encoding storage is released');
   });
 }

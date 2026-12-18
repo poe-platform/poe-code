@@ -19,7 +19,7 @@ export function frequency(text: string | undefined): number {
 }
 
 export const effects = new Set([
-  "echos",
+  "phaser",
   "echo",
   "vol",
   "dcshift",

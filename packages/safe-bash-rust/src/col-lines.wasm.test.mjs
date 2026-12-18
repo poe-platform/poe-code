@@ -30,13 +30,33 @@ test("native WASM col releases retained bytes without resetting total limits", a
     const stdin = "abcdef\n".repeat(180000);
     const result = await shell.exec("col -l1", {stdin});
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, stdin, ""]);
-    const retained = await shell.exec("col -l200000", {stdin});
+    // Isolate the record cap from the independent working-memory allowance.
+    const retained = await shell.exec("col -l200000", {stdin, limits: {maxMemoryBytes: 1024 * 1024 * 1024}});
     assert.equal(retained.exitCode, 1);
     assert.match(retained.stderr, /record limit exceeded/u);
     await assert.rejects(shell.exec("col -l1", {stdin, limits: {maxOutputBytes: 1000}}),
       {name: "ShellLimitError", limit: "maxOutputBytes"});
     await assert.rejects(shell.exec("col -l1", {stdin, limits: {maxInputBytes: 1000}}),
       {name: "ShellLimitError", limit: "maxInputBytes"});
+    assert.equal(shell._companion, null);
+  } finally {await shell.dispose();}
+});
+
+test("native WASM col admits retained rows and overstrikes against working memory", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
+  try {
+    for (const [command, stdin, stdout] of [
+      ["col -bx", "a\n", "a\n"],
+      ["col -bx", "a".repeat(1024) + "\n", "a".repeat(1024) + "\n"],
+      ["col -x", "a\b".repeat(1024) + "z\n", "a\b".repeat(1024) + "z\n"],
+    ]) {
+      for (const maxMemoryBytes of [0, Buffer.byteLength(stdin), Buffer.byteLength(stdin) * 4 + 512]) {
+        await assert.rejects(shell.exec(command, {stdin, limits: {maxMemoryBytes}}),
+          {name: "ShellLimitError", limit: "maxMemoryBytes"});
+      }
+      const result = await shell.exec(command, {stdin, limits: {maxMemoryBytes: 4 * 1024 * 1024}});
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, stdout, ""]);
+    }
     assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

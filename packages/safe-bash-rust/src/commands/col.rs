@@ -28,8 +28,62 @@ fn advance_lines(
         )
 }
 
-struct LineBuffer {
-    rows: BTreeMap<i64, BTreeMap<usize, Vec<(char, i64, bool)>>>,
+// A BTreeMap node has up to 11 entries and 12 child pointers. Charge a
+// full internal node per entry, including padding/header space. This bounds
+// sparse nodes and splits without depending on the tree's private occupancy.
+fn tree_entry_bytes<K, V>() -> usize {
+    11 * (size_of::<K>() + size_of::<V>()) + 16 * size_of::<usize>()
+}
+
+struct WorkingMemory<'a> {
+    budget: &'a ExecutionBudget,
+    bytes: usize,
+}
+
+impl WorkingMemory<'_> {
+    fn reserve(&mut self, bytes: usize) -> Result<(), String> {
+        self.budget.alloc_guard.try_reserve(bytes).map_err(|_| {
+            self.budget.record_exceeded(ShellLimits::limit_error(
+                "maxMemoryBytes",
+                self.budget.limits.max_memory_bytes,
+            ))
+        })?;
+        self.bytes += bytes;
+        Ok(())
+    }
+
+    fn grow<T>(&mut self, values: &mut Vec<T>, required: usize) -> Result<(), String> {
+        if required <= values.capacity() {
+            return Ok(());
+        }
+        let capacity = required.max(values.capacity() * 2);
+        // The old and replacement buffers overlap until the move completes.
+        self.reserve(capacity * size_of::<T>())?;
+        let mut replacement = Vec::with_capacity(capacity);
+        replacement.append(values);
+        let old_bytes = values.capacity() * size_of::<T>();
+        *values = replacement;
+        self.bytes -= old_bytes;
+        self.budget.alloc_guard.release(old_bytes);
+        Ok(())
+    }
+}
+
+impl Drop for WorkingMemory<'_> {
+    fn drop(&mut self) {
+        self.budget.alloc_guard.release(self.bytes);
+    }
+}
+
+struct Row<'a> {
+    columns: BTreeMap<usize, Vec<(char, i64, bool)>>,
+    // Drop the allocations before returning their admission to the caller.
+    memory: WorkingMemory<'a>,
+}
+
+struct LineBuffer<'a> {
+    rows: BTreeMap<i64, Row<'a>>,
+    memory: WorkingMemory<'a>,
     retained: usize,
     first_line: i64,
     output_line: Option<i64>,
@@ -39,7 +93,38 @@ struct LineBuffer {
     no_backspaces: bool,
 }
 
-impl LineBuffer {
+impl LineBuffer<'_> {
+    fn cells(&mut self, row: i64, column: usize) -> Result<&mut Vec<(char, i64, bool)>, String> {
+        let row = match self.rows.entry(row) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                self.memory.reserve(tree_entry_bytes::<i64, Row<'_>>())?;
+                entry.insert(Row {
+                    columns: BTreeMap::new(),
+                    memory: WorkingMemory {
+                        budget: self.memory.budget,
+                        bytes: 0,
+                    },
+                })
+            }
+        };
+        let cells = match row.columns.entry(column) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                row.memory
+                    .reserve(tree_entry_bytes::<usize, Vec<(char, i64, bool)>>())?;
+                entry.insert(Vec::new())
+            }
+        };
+        let required = if self.no_backspaces {
+            1
+        } else {
+            cells.len() + 1
+        };
+        row.memory.grow(cells, required)?;
+        Ok(cells)
+    }
+
     fn flush(
         &mut self,
         before: i64,
@@ -53,6 +138,14 @@ impl LineBuffer {
             .is_some_and(|(&number, _)| number < before)
         {
             let (line_number, line) = self.rows.pop_first().unwrap();
+            if self.rows.is_empty() {
+                // pop_first can retain an empty root; free it before returning
+                // the last tree admission.
+                self.rows = BTreeMap::new();
+            }
+            let row_bytes = tree_entry_bytes::<i64, Row<'_>>();
+            self.memory.bytes -= row_bytes;
+            self.memory.budget.alloc_guard.release(row_bytes);
             if !advance_lines(
                 line_number - self.output_line.unwrap(),
                 self.fine,
@@ -64,11 +157,12 @@ impl LineBuffer {
             self.output_line = Some(line_number);
             let mut output_column = 0;
             self.retained -= line
+                .columns
                 .values()
                 .flatten()
                 .map(|(ch, _, _)| ch.len_utf8())
                 .sum::<usize>();
-            for (position, cells) in line {
+            for (&position, cells) in &line.columns {
                 if self.no_backspaces && position < output_column {
                     break;
                 }
@@ -81,8 +175,8 @@ impl LineBuffer {
                     output_column = if use_tab { next_tab } else { output_column + 1 };
                 }
                 let mut previous_width = 0i64;
-                for (character, width, alternate) in cells {
-                    if !write(1, &"\u{8}".repeat(previous_width.max(0) as usize), outcome) {
+                for &(character, width, alternate) in cells {
+                    if !write(1, &"\u{8}\u{8}"[..previous_width.max(0) as usize], outcome) {
                         return false;
                     }
                     if alternate != self.output_alternate {
@@ -239,6 +333,7 @@ pub(super) fn run(
     };
     let mut buffer = LineBuffer {
         rows: BTreeMap::new(),
+        memory: WorkingMemory { budget, bytes: 0 },
         retained: 0,
         first_line: 0,
         output_line: None,
@@ -376,27 +471,31 @@ pub(super) fn run(
                     return Err(String::new());
                 }
             }
-            let cells = buffer
-                .rows
-                .entry(position)
-                .or_default()
-                .entry(column)
-                .or_default();
-            if no_backspaces {
-                buffer.retained -= cells.iter().map(|(ch, _, _)| ch.len_utf8()).sum::<usize>();
-                cells.clear();
+            let mut retained = buffer.retained + character.len_utf8();
+            if no_backspaces
+                && let Some(cells) = buffer
+                    .rows
+                    .get(&position)
+                    .and_then(|row| row.columns.get(&column))
+            {
+                retained -= cells.iter().map(|(ch, _, _)| ch.len_utf8()).sum::<usize>();
             }
-            buffer.retained += character.len_utf8();
-            if buffer.retained > record_limit {
+            if retained > record_limit {
                 return Err("record limit exceeded".into());
             }
+            let cells = buffer.cells(position, column)?;
+            if no_backspaces {
+                cells.clear();
+            }
             cells.push((character, width, alternate));
+            buffer.retained = retained;
             last_width = width;
             column += width.max(0) as usize;
             last_line = last_line.max(position + 1);
         }
         Ok(())
     };
+    let mut pending_memory = WorkingMemory { budget, bytes: 0 };
     let mut pending = Vec::new();
     let mut input_bytes = 0usize;
     let mut result = Ok(());
@@ -405,6 +504,11 @@ pub(super) fn run(
         if input_bytes > input_limit {
             result =
                 Err(budget.record_exceeded(ShellLimits::limit_error("maxInputBytes", input_limit)));
+            return false;
+        }
+        let required = pending.len() + chunk.len();
+        if let Err(error) = pending_memory.grow(&mut pending, required) {
+            result = Err(error);
             return false;
         }
         pending.extend_from_slice(chunk);
@@ -460,6 +564,10 @@ pub(super) fn run(
     advance_lines(trailing, fine, write, &mut outcome);
     outcome
 }
+
+#[cfg(test)]
+#[path = "col_memory_tests.rs"]
+mod memory_tests;
 
 #[cfg(test)]
 #[path = "col_options_tests.rs"]

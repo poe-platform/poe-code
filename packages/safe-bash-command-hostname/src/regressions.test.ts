@@ -48,6 +48,36 @@ test("hostname mutation stays in its filesystem", async () => {
   assert.equal((await run(command, { ...ctx, args: createCommandArguments([]).args })).stdout, "changed\n");
   assert.equal((await run(command, context())).stdout, "sandbox\n");
 });
+for (const denied of [false, true]) {
+  test(`session hostname skips ${denied ? "unreadable" : "oversized"} stale files`, async () => {
+    const command = createHostnameCommand({ allowSet: true, limits: { maxFileBytes: 4 } });
+    const ctx = context();
+    await mkdirFusePath(ctx.fs, "/etc");
+    await writeFuseFile(ctx.fs, "/etc/hostname", new TextEncoder().encode("stale-too-long\n"));
+    let reads = 0;
+    const fs = createReadOnlyFuseFileSystem({ ...ctx.fs,
+      async read(...parameters: Parameters<typeof ctx.fs.read>) {
+        reads++;
+        if (denied) throw new FsError("EACCES");
+        return ctx.fs.read(...parameters);
+      },
+    });
+    const tenant = { ...ctx, fs };
+    assert.deepEqual(await run(command, { ...tenant, args: ["new"] }), { exitCode: 0, stdout: "", stderr: "" });
+    assert.deepEqual(await run(command, tenant), { exitCode: 0, stdout: "new\n", stderr: "" });
+    assert.deepEqual(await run(command, { ...tenant, args: ["--boot"] }), { exitCode: 0, stdout: "", stderr: "" });
+    const reason = new Error("cancelled");
+    await assert.rejects(run(command, { ...tenant, signal: AbortSignal.abort(reason) }), error => error === reason);
+    const outputError = Object.assign(new Error("output budget"), { name: "BudgetExceededError" });
+    await assert.rejects(async () => command.execute({ ...tenant, stdout: { async write() { throw outputError; } } }), error => error === outputError);
+    assert.equal(reads, 0);
+    const other = context();
+    await mkdirFusePath(other.fs, "/etc");
+    await writeFuseFile(other.fs, "/etc/hostname", new TextEncoder().encode("stale-too-long\n"));
+    assert.deepEqual(await run(command, other), { exitCode: 1, stdout: "", stderr: "hostname: hostname file exceeds size limit\n" });
+  });
+}
+
 test("hostname writes preserve budget and abort failures", async () => {
   for (const error of [new DOMException("cancelled", "AbortError"), Object.assign(new Error("budget"), { name: "BudgetExceededError" })]) {
     const ctx = { ...context(["changed"]), registerCleanup() {} };

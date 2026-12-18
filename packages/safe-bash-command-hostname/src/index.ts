@@ -248,9 +248,9 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
 
       let rawHost = "";
       if (newHost === undefined || (boot && !newHost)) {
-        let vfsHost: string | undefined;
+        let host = sessionHostnames.get(filesystem);
         try {
-          vfsHost = await readHostnameFile(context, "/etc/hostname", limits.maxFileBytes);
+          host ??= await readHostnameFile(context, "/etc/hostname", limits.maxFileBytes);
         } catch (error) {
           context.signal.throwIfAborted();
           if (!isFsError(error, "ENOENT")) {
@@ -258,7 +258,7 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
             return { exitCode: 1 };
           }
         }
-        rawHost = sessionHostnames.get(filesystem) ?? vfsHost ?? (context.env.HOSTNAME || options.hostname || "sandbox");
+        rawHost = host ?? (context.env.HOSTNAME || options.hostname || "sandbox");
         if (boot) {
           if (rawHost && rawHost !== "(none)") return { exitCode: 0 };
           newHost = "localhost";

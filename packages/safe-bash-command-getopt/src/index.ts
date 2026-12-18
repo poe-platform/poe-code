@@ -234,15 +234,15 @@ export function evalSyncGetopt(
       // GNU byte 1 is NON_OPT; let the full parser normalize its argument.
       if (mode === undefined || ch === "?" || ch === ";" || ch === "\x01") return undefined;
       out += ` -${ch}`;
-      if (mode === 1) {
-        const rest = param.slice(j + 1);
-        const val = rest.length > 0 ? rest : parameters[++pIdx];
-        if (val === undefined) return undefined;
-        out += quoteShell(val, quote, tcsh);
-        break;
-      } else if (mode === 2) {
-        const rest = param.slice(j + 1);
-        out += quoteShell(rest, quote, tcsh);
+      if (mode !== 0) {
+        const inline = j + 1 < param.length;
+        if (mode === 1 && !inline && parameters[++pIdx] === undefined) return undefined;
+        // Native formatting finds the ordering prefix before its later declaration.
+        // Consume the argument, but only slice and quote it when it will be emitted.
+        if (ch !== specification![0] || specification![1] === ":") {
+          const value = inline ? param.slice(j + 1) : mode === 1 ? parameters[pIdx]! : "";
+          out += quoteShell(value, quote, tcsh);
+        }
         break;
       }
     }

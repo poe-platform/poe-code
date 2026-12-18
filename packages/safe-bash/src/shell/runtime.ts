@@ -102,6 +102,7 @@ export function hasActiveExtensions(state: State): state is State & { extensions
 const memberPatternOperators = ["#", "##", "%", "%%", "/", "//", "/#", "/%", "^", "^^", ",", ",,"];
 const indirectArrayTarget = Symbol("indirectArrayTarget");
 const writtenArrayParameter = Symbol("writtenArrayParameter");
+const scalarNamerefTransform = Symbol("scalarNamerefTransform");
 export const defaultParameterOperators = ["-", "+", "=", "?", ":-", ":+", ":=", ":?"];
 async function signedLong(argument: string, budget: Budget, signal: AbortSignal): Promise<bigint | "overflow" | undefined> {
   const checkpoint = async (): Promise<void> => {
@@ -10391,6 +10392,9 @@ export class Runtime {
       copyArraySelector(part, resolved);
       if (!selector && (target.subscript === "@" || target.subscript === "*")) {
         setArraySelector(resolved, { kind: "members", separator: target.subscript });
+        if (part.transform && !["a", "A", "K", "k"].includes(part.transform)) {
+          Object.assign(resolved, { [scalarNamerefTransform]: true });
+        }
       } else if (!selector && target.subscript !== undefined) {
         setArraySelector(resolved, { kind: "element", index: stringIndex(target.subscript, this.budget.parsing, parseArraySubscript(target.subscript, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)) });
       }
@@ -10512,6 +10516,11 @@ export class Runtime {
         // GNU Bash passes assignment flags for replacement/case operators, but not pattern removal or transforms.
         const space = (selector?.kind === "members" ? selector.separator === "@" : part.name === "@") && (io.nameExpansionContext === "document" || this.ifs(state) === "" || !split && !part.quoted && !part.transform && !["#", "##", "%", "%%"].includes(part.operator ?? ""));
         const separator = space ? " " : this.ifsSeparator(state, io);
+        if (part.transform && scalarNamerefTransform in part) {
+          // A scalar nameref joins its target before applying a value transformation.
+          const value = await this.arrayJoin(requireArrays(state).owner, members, separator);
+          return members.length ? this.transformValue(value, part.transform, state, io) : "";
+        }
         const fragments: ShellValue[] = [];
         let bytes = 0;
         const patternScope = this.budget.values.scope();
@@ -11471,7 +11480,7 @@ export class Runtime {
       const selector = getArraySelector(part);
       const defaultMembers = part.kind === "variable" && defaultParameterOperators.includes(part.operator ?? "")
         ? selector?.kind === "members" ? await this.arrayMembers(part.name, state, partIO) : part.name === "@" ? this.positionalValues(state) : undefined : undefined;
-      const expandMembers = !defaultMembers || defaultMembers.length > 0 && !(part.kind === "variable" && part.operator!.endsWith("+"));
+      const expandMembers = !(scalarNamerefTransform in part) && (!defaultMembers || defaultMembers.length > 0 && !(part.kind === "variable" && part.operator!.endsWith("+")));
       if (part.kind === "variable" && ["-", "+", ":-", ":+"].includes(part.operator ?? "") && (part.name === "@" || /^\d+$/u.test(part.name) || /^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(part.name))) {
         let value: ShellValue | undefined = /^\d+$/u.test(part.name)
           ? Number(part.name) === 0 ? state.arg0 ?? "virtual-bash" : state.positional[Number(part.name) - 1]

@@ -2992,6 +2992,7 @@ export class Runtime {
       isSync: false, resolve: (variable, subscript) => {
         this.signal.throwIfAborted();
         const target = variableTarget(this.referenceName(state, variable))!;
+        if (subscript !== undefined && target.subscript !== undefined) throw new PublicDiagnostic(`\`${target.name}[${target.subscript}]': not a valid identifier`);
         const name = target.name;
         subscript ??= target.subscript;
         const binding = arrayStore(state)?.get(name);

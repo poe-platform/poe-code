@@ -36,3 +36,30 @@ for (const [expression, expected] of [
     assert.equal(result.exitCode, 0);
   });
 }
+
+for (const [declaration, expression] of [
+  ["declare -n ref='a[0]'", "((ref[1]++))"],
+  ["declare -n element='a[0]' ref=element", "((ref[1]++))"],
+  ["declare -n ref='a[0]'", 'let "ref[1]++"'],
+] as const) {
+  test(`arithmetic rejects a second element subscript: ${declaration}; ${expression}`, async context => {
+    const { shell, commands } = setup();
+    for (const command of basicCommands()) commands.register(command);
+    context.after(() => shell.dispose());
+    const result = await shell.exec(`a=(1 2); ${declaration}; ${expression}; echo "$? \${a[@]}"`);
+    assert.equal(result.stdout, "1 1 2\n");
+    assert.equal(result.exitCode, 0);
+    assert.ok(result.stderr.includes("not a valid identifier"), result.stderr);
+  });
+}
+
+for (const declaration of ["declare -n ref=a", "declare -n array=a ref=array"]) {
+  test(`arithmetic indexes a whole-array nameref: ${declaration}`, async context => {
+    const { shell } = setup();
+    context.after(() => shell.dispose());
+    const result = await shell.exec(`a=(1 2); ${declaration}; ((ref[1]++)); say "$? \${a[@]}"`);
+    assert.equal(result.stdout, "0 1 3\n");
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+  });
+}

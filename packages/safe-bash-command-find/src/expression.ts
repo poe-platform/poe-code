@@ -128,6 +128,8 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     let oneFileSystem = false;
     let explicitDepth = false;
     let ignoreReaddirRace = false;
+    let warnings = context.env.POSIXLY_CORRECT === undefined && context.shellPredicates?.terminal(0) === true;
+    let firstNonOption: string | undefined;
     let explicitAction = false;
     let dayStartOrigin: number | undefined;
     // Traversal supplies real metadata whenever any predicate or action needs it.
@@ -143,6 +145,17 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     const parsePrimary = async (): Promise<Expression> => {
       const token = args[offset++];
       if (token === undefined) throw new UsageError("missing expression");
+      if (token === "-warn" || token === "-nowarn") {
+        warnings = token === "-warn";
+        return () => true;
+      }
+      if (["-depth", "-maxdepth", "-mindepth", "-xdev", "-mount", "-noleaf", "-ignore_readdir_race", "-noignore_readdir_race", "-files0-from"].includes(token)) {
+        if (warnings && firstNonOption !== undefined) {
+          await writeDiagnostic(context.stderr, `find: warning: ${token} follows ${firstNonOption}, but global options are not positional; place them before tests and actions.\n`, context.signal);
+        }
+      } else if (!["-follow", "-daystart", "-regextype"].includes(token)) {
+        firstNonOption ??= token;
+      }
       // The walker never relies on Unix directory link counts.
       if (token === "-noleaf") return () => true;
       if (token === "-follow") {
@@ -162,8 +175,6 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           try {
             const fields = new TimeZone(context.env.TZ ?? "UTC").fields(millisecondsInstant(startedAt));
             // GNU find subtracts the current local time, even across a DST
-    let warnings = context.env.POSIXLY_CORRECT === undefined && context.shellPredicates?.terminal(0) === true;
-    let firstNonOption: string | undefined;
             // transition. Age predicates retain fixed 24-hour intervals.
             dayStartOrigin = Math.floor(startedAt / 1000) * 1000
               - (fields.hour * 3600 + fields.minute * 60 + fields.second) * 1000 + 86_400_000;
@@ -179,17 +190,6 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         if (value === undefined) throw new UsageError("-files0-from requires an argument");
         if (roots.length) throw new UsageError("starting points cannot be combined with -files0-from");
         files0From = typeof value === "string" ? value : decodeFindName(shellValueBytes(value));
-      if (token === "-warn" || token === "-nowarn") {
-        warnings = token === "-warn";
-        return () => true;
-      }
-      if (["-depth", "-maxdepth", "-mindepth", "-xdev", "-mount", "-noleaf", "-ignore_readdir_race", "-noignore_readdir_race", "-files0-from"].includes(token)) {
-        if (warnings && firstNonOption !== undefined) {
-          await writeDiagnostic(context.stderr, `find: warning: ${token} follows ${firstNonOption}, but global options are not positional; place them before tests and actions.\n`, context.signal);
-        }
-      } else if (!["-follow", "-daystart", "-regextype"].includes(token)) {
-        firstNonOption ??= token;
-      }
         return () => true;
       }
       if (token === "-depth" || token === "-d") {
@@ -358,7 +358,10 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         if (operand === undefined) throw new UsageError(`${token} requires an argument`);
         if (token === "-regex" || token === "-iregex") {
           regexBudget ??= new FindRegexBudget(context);
-          const matches = await regexBudget.compile(operand, values[offset - 1]!, token === "-iregex", regexType);
+          if (warnings && useName && operand !== "/" && operand.includes("/")) {
+          await writeDiagnostic(context.stderr, `find: warning: ${token} matches basenames only, but the pattern contains '/'; use -path to match a pathname.\n`, context.signal);
+        }
+        const matches = await regexBudget.compile(operand, values[offset - 1]!, token === "-iregex", regexType);
           return entry => matches(entry.display);
         }
         if (["-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {
@@ -527,9 +530,6 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         const mode = token === "-readable" ? 4 : token === "-writable" ? 2 : 1;
         return async entry => {
           try {
-        if (warnings && useName && operand !== "/" && operand.includes("/")) {
-          await writeDiagnostic(context.stderr, `find: warning: ${token} matches basenames only, but the pattern contains '/'; use -path to match a pathname.\n`, context.signal);
-        }
             await accessFusePath(context.fs, entry.path, mode, { signal: context.signal });
             context.signal.throwIfAborted();
             return true;
@@ -668,6 +668,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       const token = args[offset]!;
       if (expectingPrimary) {
         if (token === "!" || token === "-not" || token === "(") {
+          firstNonOption ??= token;
           operators.push(token === "(" ? "(" : "NOT");
           offset++;
           continue;
@@ -707,7 +708,6 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     // Reuse admitted frames across sequential directory entries, and clear them
     // on every outcome. No recursive closure calls, even for deeply nested input.
     const frames: number[] = [];
-          firstNonOption ??= token;
     const evaluate = async (entry: Entry): Promise<boolean> => {
       let current = root;
       let result = true;

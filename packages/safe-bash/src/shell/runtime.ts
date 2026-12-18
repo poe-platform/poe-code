@@ -14,7 +14,7 @@ import { latin1Bytes, latin1Text } from "../byte-encoding.js";
 import type { InternalErrorHandler } from "../contracts/command.js";
 import { PublicDiagnostic, publicDiagnosticMessage } from "../diagnostics.js";
 import { workerRuntimeContexts, shellDescriptorAdmissions } from "../worker/runtime-context.js";
-import { captureIgnoredTrapSignals, trapReturnStatuses } from "./trap.js";
+import { captureErrorExtensions, captureIgnoredTrapSignals, trapReturnStatuses } from "./trap.js";
 import { writeDiagnostic } from "../escaping.js";
 import { cancelTurn, hasYieldCheckpoint, inheritYieldCheckpoint, monotonicNow, registerInternalYieldCheckpoint, runInternalYieldCheckpoint, runYieldCheckpoint, scheduleTurn, yieldTurn, type TurnHandle } from "../contracts/yield.js";
 import {
@@ -1101,6 +1101,7 @@ export interface IO {
   readonly [invocationScope]: InvocationScope;
   readonly [valueScope]?: ValueScope;
   readonly parameterDepth?: number;
+  readonly errorExtensions?: ReturnType<typeof captureErrorExtensions>;
   readonly execution?: { readonly ignoreErrexit: boolean | "pipeline"; arithmeticDiagnostic?: boolean };
   readonly stdin: ByteSource;
   readonly stdinIsDefault?: boolean;
@@ -4390,6 +4391,7 @@ export class Runtime {
     try {
       for (const entry of state.extensions.entries) {
         this.signal.throwIfAborted();
+        if (event === "error" && io.errorExtensions && !io.errorExtensions.includes(entry)) continue;
         const result = await entry.instance.event?.(event, this.extensionContext(state, io, command));
         if (result !== undefined) {
           if (event !== "command" || !result || (result.action !== "skip" && result.action !== "return")) throw new TypeError("Invalid extension lifecycle control");
@@ -4822,6 +4824,7 @@ export class Runtime {
       if (!state.readonlyVariables?.has(`${record.name}_PID`) && this.variable(state, `${record.name}_PID`) === String(record.processId)) await this.unsetIndexed(state, `${record.name}_PID`);
     }
     io = this.persistentIO(state, io);
+    if (pipeline.commands.length > 1 && state.extensions) io = { ...io, errorExtensions: captureErrorExtensions(state.extensions) };
     const started = pipeline.timing ? performance.now() : undefined;
     try {
     const terminal = io.terminal?.target === pipeline ? io.terminal : undefined;
@@ -5230,6 +5233,8 @@ export class Runtime {
       const event = this.beforeCommand(command, state, io);
       if (event && await event) return state.status;
     }
+    // A newly installed ERR trap applies to later commands, not this invocation.
+    if (state.extensions) io = { ...io, errorExtensions: captureErrorExtensions(state.extensions) };
     const publishes = command.kind === "simple" || command.kind === "subshell" || command.kind === "arithmetic" || command.kind === "conditional";
     const terminal = io.terminal?.target === command ? io.terminal : undefined;
     if (terminal && publicationNegate) terminal.publicationNegate = true;

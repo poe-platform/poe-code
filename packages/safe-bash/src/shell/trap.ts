@@ -1,4 +1,4 @@
-import type { ShellExtension, ShellExtensionContext, ShellExtensionInstance, ShellExtensionOption, ShellExtensionScope, ShellExtensionSession } from "./extensions.js";
+import type { ShellExtension, ShellExtensionContext, ShellExtensionInstance, ShellExtensionOption, ShellExtensionScope, ShellExtensionSession, ShellExtensionState } from "./extensions.js";
 import { shellValueByteLength, shellValueBytes, shellValueText, type ShellValue } from "../contracts/value.js";
 import { commandRuntimeIdentity } from "../contracts/command.js";
 
@@ -18,6 +18,14 @@ export interface TrapExtensionOptions {
 interface Action { readonly source: ShellValue; readonly active: boolean }
 
 const idlePortableTrapInstances = new WeakMap<ShellExtensionInstance, () => boolean>();
+const portableErrorTrapActions = new WeakMap<ShellExtensionInstance, () => boolean>();
+const noErrorExtensions: ShellExtensionState["entries"] = [];
+
+export function captureErrorExtensions(state: ShellExtensionState): ShellExtensionState["entries"] {
+  if (state.isIdleTrapState) return noErrorExtensions;
+  return state.entries.filter(entry => portableErrorTrapActions.get(entry.instance)?.() ?? true);
+}
+
 const ignoredPortableTrapSignals = new WeakMap<ShellExtensionInstance, () => readonly number[]>();
 export const trapReturnStatuses = new WeakMap<object, number>();
 
@@ -211,6 +219,10 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
         if (name === "DEBUG" && extendedDebug && status) return status === 2 && (context.functionDepth > 0 || context.sourceDepth > 0) ? { action: "return", status } : { action: "skip" };
       },
     };
+    portableErrorTrapActions.set(created, () => {
+      const action = actions?.get(aliases.get("ERR")!);
+      return !!action?.active && shellValueByteLength(action.source) > 0;
+    });
     ignoredPortableTrapSignals.set(created, () => [...actions ?? []]
       .filter(([number, action]) => number > 0 && number < pseudoBase && action.active && !shellValueByteLength(action.source))
       .map(([number]) => number));

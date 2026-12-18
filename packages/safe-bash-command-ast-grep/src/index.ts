@@ -206,7 +206,13 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
         } else
           rules = [
             {
-              rule: opts.pattern!,
+              rule: opts.kind !== undefined ? { kind: opts.kind } : {
+                pattern: {
+                  context: opts.pattern!,
+                  ...(opts.selector !== undefined ? { selector: opts.selector } : {}),
+                  ...(opts.strictness !== undefined ? { strictness: opts.strictness } : {})
+                }
+              },
               ...(opts.language ? { language: opts.language } : {}),
               ...(opts.rewrite !== undefined ? { fix: opts.rewrite } : {})
             }

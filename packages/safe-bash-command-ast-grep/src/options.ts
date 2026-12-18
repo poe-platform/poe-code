@@ -1,7 +1,10 @@
-import { languageFor, type Language } from "@poe-code/ts-ast";
+import { languageFor, type Language, type Strictness } from "@poe-code/ts-ast";
 export interface Options {
   scan: boolean;
   pattern?: string;
+  selector?: string;
+  strictness?: Strictness;
+  kind?: string;
   rewrite?: string;
   language?: Language;
   ruleFile?: string;
@@ -45,7 +48,7 @@ export function parseOptions(args: readonly string[]): Options {
       continue;
     }
     const equal = arg.indexOf("=");
-    const attached = arg.length > 2 && ["-p", "-r", "-l", "-A", "-B", "-C"].includes(arg.slice(0, 2));
+    const attached = arg.length > 2 && ["-p", "-r", "-l", "-k", "-A", "-B", "-C"].includes(arg.slice(0, 2));
     const key = attached ? arg.slice(0, 2) : equal < 0 ? arg : arg.slice(0, equal);
     const value = () => {
       const v = attached
@@ -72,6 +75,14 @@ export function parseOptions(args: readonly string[]): Options {
       if (!["always", "never", "auto"].includes(v)) throw new Error("invalid heading mode");
       out.heading = v === "always";
     } else if (key === "-p" || key === "--pattern") out.pattern = value();
+    else if (key === "--selector") out.selector = value();
+    else if (key === "-k" || key === "--kind") out.kind = value();
+    else if (key === "--strictness") {
+      const v = value();
+      if (v !== "cst" && v !== "smart" && v !== "ast" && v !== "relaxed" && v !== "signature" && v !== "template")
+        throw new Error("invalid strictness");
+      out.strictness = v;
+    }
     else if (key === "-r" || key === "--rewrite" || key === "--rule") {
       if (out.scan) out.ruleFile = value();
       else out.rewrite = value();
@@ -100,10 +111,15 @@ export function parseOptions(args: readonly string[]): Options {
   if (out.help) return out;
   if (out.ruleFile !== undefined && out.inlineRules !== undefined)
     throw new Error("--rule cannot be combined with --inline-rules");
-  if (out.scan ? !out.ruleFile && !out.inlineRules : out.pattern === undefined)
-    throw new Error(out.scan ? "scan requires --rule or --inline-rules" : "run requires --pattern");
-  if (out.scan && (out.pattern !== undefined || out.language !== undefined))
+  if (out.scan && (out.pattern !== undefined || out.language !== undefined ||
+      out.kind !== undefined || out.selector !== undefined || out.strictness !== undefined))
     throw new Error("scan language and patterns belong in rules");
+  if (out.kind !== undefined && (out.pattern !== undefined || out.selector !== undefined || out.strictness !== undefined))
+    throw new Error("--kind cannot be combined with --pattern, --selector or --strictness");
+  if ((out.selector !== undefined || out.strictness !== undefined) && out.pattern === undefined)
+    throw new Error("--selector and --strictness require --pattern");
+  if (out.scan ? !out.ruleFile && !out.inlineRules : out.pattern === undefined && out.kind === undefined)
+    throw new Error(out.scan ? "scan requires --rule or --inline-rules" : "run requires --pattern or --kind");
   if (!out.scan && (out.ruleFile || out.inlineRules)) throw new Error("rule files require scan");
   if (out.stdin && out.paths.length) throw new Error("--stdin cannot be combined with paths");
   if (out.stdin && !out.scan && !out.language) throw new Error("--stdin requires --lang");
@@ -112,12 +128,15 @@ export function parseOptions(args: readonly string[]): Options {
     throw new Error("--update-all requires --rewrite");
   return out;
 }
-export const help = `Usage: ast-grep [run] -p PATTERN [-r REWRITE] [-l LANG] [PATH ...]
+export const help = `Usage: ast-grep [run] (-p PATTERN | -k KIND) [-r REWRITE] [-l LANG] [PATH ...]
        ast-grep scan [-r RULE.yml] [--inline-rules YAML] [PATH ...]
 Aliases: sg
 Languages: bash, c, cpp, csharp, css, dart, elixir, go, haskell, hcl, html,
            java, js, jsx, json, kotlin, lua, markdown, nix, php, python, ruby,
            rust, scala, solidity, swift, ts, tsx, yaml
+--selector KIND               Match a subtree of --pattern
+--strictness MODE             cst, smart, ast, relaxed, signature, template
+-k, --kind KIND               Match a syntax kind without --pattern
 --json[=pretty|compact|stream]  Emit structural matches as JSON
 -U, --update-all               Apply rewrites to virtual files
 --stdin                       Search stdin (run requires --lang)

@@ -95,9 +95,11 @@ function timestamp(source: string, now: number): bigint {
   }
   const elapsed = duration(source);
   if (elapsed !== undefined) return BigInt(now) * 1_000_000n - elapsed;
-  const value = Date.parse(source);
+  const fractional = /^(\d{4}-\d{2}-\d{2}[t ]\d{2}:\d{2}:\d{2})\.(\d+)(z|[+-]\d{2}:\d{2})$/iu.exec(source);
+  const value = Date.parse(fractional ? fractional[1]! + fractional[3]! : source);
   if (!Number.isFinite(value)) throw new FdUsageError(`invalid time '${source}'`);
-  return BigInt(value) * 1_000_000n;
+  // Parse the fraction separately: Date.parse only retains milliseconds.
+  return BigInt(value) * 1_000_000n + (fractional ? BigInt(fractional[2]!.slice(0, 9).padEnd(9, '0')) : 0n);
 }
 export function createFdCommandWithMatcher(scope: FdMatchingScope, options: FdCommandOptions = {}): CommandDefinition {
   const maxEntries=options.limits?.maxEntries ?? options.maxEntries ?? Infinity;

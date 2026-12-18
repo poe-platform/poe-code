@@ -12,6 +12,7 @@ import { StoredRenderer } from "./stored-render.js";
 import { TextStore } from "./stored-text.js";
 import { StoredTree } from "./stored-tree.js";
 import { StoredParser } from "./stored-parser.js";
+import { htmlSpace } from "./text.js";
 import type { HtmlToMarkdownLimits } from "./options.js";
 
 export type { HtmlToMarkdownCommandsOptions, HtmlToMarkdownLimits } from "./options.js";
@@ -275,6 +276,11 @@ async function renderPagedPlainDocument(storage: PagedStorage, sourceStart: numb
 function renderSingleHtmlDocumentSync(html: string): string | undefined {
   if (html === lastHtmlMdInput && lastHtmlMdOutput !== undefined) {
     return lastHtmlMdOutput;
+  }
+  // JavaScript trimming and block matching also consume non-HTML spaces.
+  // Defer those bounded inputs to the renderer that preserves them.
+  for (const character of html) {
+    if (!htmlSpace(character) && character.trim() === "") return undefined;
   }
   if (html.includes("<!--") || html.includes("<![")) return undefined;
   const trimmed = html.trim();

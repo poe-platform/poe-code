@@ -254,3 +254,22 @@ test.each(["-Tunknown", "-Kcirco"])(
     await expect(read(result, "out")).rejects.toThrow();
   }
 );
+
+test("dot honors graph layout over -K and CLI graph defaults", async () => {
+  const graph = "graph { layout=neato; a -- b; b -- c; c -- a }";
+  const result = await run(["-Tjson", "-Kdot", "-Glayout=dot"], {}, graph);
+  const expected = await run(["-Tjson", "-Kneato"], {}, graph);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(result.stdout).toBe(expected.stdout);
+});
+
+test("graph-selected neato rejects excess work without replacing output", async () => {
+  const result = await run(["-Tjson", "-o", "a.gv"], {},
+    "graph { layout=neato; maxiter=1000000000; a -- b }");
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("layout cost limit exceeded");
+  expect(result.stdout).toBe("");
+  expect(await read(result, "a.gv")).toBe(
+    "graph { layout=neato; maxiter=1000000000; a -- b }");
+});

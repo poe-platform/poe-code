@@ -16,7 +16,7 @@ import { positionedGraph } from "./positioned.js";
 import { neatoPositions } from "./neato.js";
 import { postscript, imageMap } from "./vector-output.js";
 import { structuredOutput } from "./structured-output.js";
-function admit(graph: DotGraph, limits: GraphvizLimits): number {
+function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string): number {
   const nodes = new Set<string>();
   let edges = 0,
     minlen = 1,
@@ -88,16 +88,22 @@ function admit(graph: DotGraph, limits: GraphvizLimits): number {
   visit(graph.statements, { nodes: new Set(), children: new Map(), labels: { headlabel: 0, taillabel: 0 } });
   const expanded = count + (edges + (extremal ? count * count : 0)) * count * minlen;
   // Each external label tries four positions against nodes and existing labels.
-  const cost = expanded * expanded + labelBytes + (externalLabels ? 16 * (nodes.size + edges) ** 2 : 0);
+  let cost = expanded * expanded + labelBytes + (externalLabels ? 16 * (nodes.size + edges) ** 2 : 0);
+  if (neatoIterations !== undefined) {
+    const iterations = Number(neatoIterations);
+    if (!Number.isSafeInteger(iterations) || iterations < 0)
+      throw new UsageError("invalid neato maxiter");
+    cost += 6 * nodes.size ** 3 + iterations * Math.max(1, nodes.size ** 2);
+  }
   if (!Number.isSafeInteger(cost) || cost > limits.maxLayoutCost)
     throw new UsageError("graph layout cost limit exceeded");
   return cost;
 }
 /** Deterministic bounded spring layout. All geometry remains in points. */
-function spring(graph: GraphLayout, limits: GraphvizLimits, noLayout: number, inputScale: number) {
+function spring(graph: GraphLayout, noLayout: number, inputScale: number) {
   const nodes = graph.nodes,
     n = nodes.length;
-  const { positions, preserve } = neatoPositions(graph, limits, noLayout, inputScale);
+  const { positions, preserve } = neatoPositions(graph, noLayout, inputScale);
   if (preserve) return positions;
   const occupied = new Set<string>();
   for (const position of positions) {
@@ -180,7 +186,16 @@ export async function renderGraph(
   for (const target of ["edge", "node", "graph"] as const)
     if (options[target])
       ast.statements.unshift({ kind: "attributes", target, attributes: options[target]! });
-  const layoutCost = admit(ast, limits);
+  const attributes: Record<string, string> = {};
+  for (const statement of ast.statements)
+    if (statement.kind === "attributes" && statement.target === "graph")
+      Object.assign(attributes, statement.attributes);
+  layout = attributes.layout || layout;
+  if (layout !== "dot" && layout !== "neato")
+    throw new UsageError(`unsupported layout: ${layout} (choose dot or neato)`);
+  const layoutCost = admit(ast, limits,
+    layout === "neato" && !noLayout && !["canon", "dot_json", "xdot_json"].includes(format)
+      ? attributes.maxiter ?? "200" : undefined);
   if (format === "canon")
     return output(new TextEncoder().encode(serializeDot(ast, limits.maxOutputBytes)));
   const layoutOptions = {
@@ -193,7 +208,7 @@ export async function renderGraph(
   if (format === "dot_json" || format === "xdot_json")
     return output(new TextEncoder().encode(structuredOutput(ast, graph, format)));
   if (layout === "neato") {
-    const positions = spring(graph, limits, noLayout, inputScale);
+    const positions = spring(graph, noLayout, inputScale);
     graph =
       noLayout === 2
         ? positionedGraph(ast, graph, positions, invertY)

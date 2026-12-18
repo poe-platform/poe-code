@@ -1,10 +1,9 @@
 import type { GraphLayout } from "@poe-code/graphviz-ast";
-import { UsageError, type GraphvizLimits } from "./index.js";
+import { UsageError } from "./index.js";
 
 /** Bounded stress layout in points; DOT input positions and lengths are inches. */
 export function neatoPositions(
   graph: GraphLayout,
-  limits: GraphvizLimits,
   noLayout = 0,
   inputScale = 1
 ) {
@@ -54,11 +53,6 @@ export function neatoPositions(
   if (!["shortpath", "subset", "circuit"].includes(model))
     throw new UsageError(`unsupported neato model: ${model}`);
   const iterations = Number(attributes.maxiter ?? 200);
-  if (!Number.isSafeInteger(iterations) || iterations < 0)
-    throw new UsageError("invalid neato maxiter");
-  const cost = 6 * n ** 3 + iterations * Math.max(1, n ** 2);
-  if (!Number.isSafeInteger(cost) || cost > limits.maxLayoutCost)
-    throw new UsageError("graph layout cost limit exceeded");
   const indices = new Map(nodes.map((node, i) => [node.id, i]));
   const distances = nodes.map((_, i) => nodes.map((__, j) => (i === j ? 0 : Infinity)));
   const neighbors = nodes.map(() => new Set<number>());

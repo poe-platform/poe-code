@@ -69,7 +69,8 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
     if (!options.frames?.length) return { exitCode: 1 };
     const terminated = context.args[0] === "--";
     const operand = context.args[terminated ? 1 : 0];
-    const invalid = async (value: string, reason: string) => {
+    const invalid = async (value: string, reason = value.startsWith("0x") ? "invalid hex number"
+      : value[0] === "0" && value.length > 1 && value.charCodeAt(1) >= 48 && value.charCodeAt(1) <= 57 ? "invalid octal number" : "invalid number") => {
       const suffix = `: ${reason}\ncaller: usage: caller [expr]\n`;
       if (8 + byteLength(value) + byteLength(suffix) > limits.maxOutputBytes) {
         throw new RangeError("caller output limit exceeded");
@@ -97,14 +98,13 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
       if (negative || operand[offset] === "+") offset++;
       let value = 0n;
       const maximum = negative ? 9223372036854775808n : 9223372036854775807n;
-      if (offset >= end) return invalid(operand, "invalid number");
+      if (offset >= end) return invalid(operand);
       for (; offset < end; offset++) {
         if (offset % 1024 === 0) checkBudget();
         const digit = operand.charCodeAt(offset) - 48;
-        if (digit < 0 || digit > 9) return invalid(operand, operand.startsWith("0x") ? "invalid hex number"
-          : operand[0] === "0" && operand.length > 1 && operand.charCodeAt(1) >= 48 && operand.charCodeAt(1) <= 57 ? "invalid octal number" : "invalid number");
+        if (digit < 0 || digit > 9) return invalid(operand);
         value = value * 10n + BigInt(digit);
-        if (value > maximum) return invalid(operand, "invalid number");
+        if (value > maximum) return invalid(operand);
       }
       if (negative && value !== 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) return { exitCode: 1 };
       index = Number(value);

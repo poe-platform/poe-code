@@ -21,7 +21,7 @@ interface DateArguments {
   readonly informational?: "help" | "version";
 }
 
-function parseArguments(args: readonly string[]): DateArguments {
+function parseArguments(args: readonly string[], posixlyCorrect: boolean): DateArguments {
   let input: string | undefined, reference: string | undefined, format: string | undefined, style: string | undefined;
   let utc = false, ended = false, rfcEmail = false, noSet = false;
   let shortFile: string | undefined, hasLongFile = false;
@@ -97,6 +97,7 @@ function parseArguments(args: readonly string[]): DateArguments {
         else throw new CommandFailure(`unsupported option: -${flag}`);
       }
     } else {
+      if (posixlyCorrect) ended = true;
       operands.push(argument);
     }
   }
@@ -124,7 +125,7 @@ function parseArguments(args: readonly string[]): DateArguments {
 export function createDateWithSettings(configuration: Settings) {
   new TimeZone(configuration.defaultTimeZone);
   return command("date", configuration, async context => {
-    const parsed = parseArguments(context.args);
+    const parsed = parseArguments(context.args, ownEnvironment(context, "POSIXLY_CORRECT") !== undefined);
     if (parsed.informational) {
       await emit(context, parsed.informational === "version" ? "date (safe-bash virtual command)\n"
         : "Usage: date [-uj] [-d DATE | -r FILE_OR_SECONDS | -f FILE] [-v[+|-]VALUE[ymwdHMS] | -v[+|-]NAME] [+FORMAT]\nBSD input: date -j -f INPUT_FORMAT INPUT [+FORMAT]\n-f, --file=FILE reads one date per line; FILE - reads stdin; -j makes short -f an input format.\nAlso: -I[date|hours|minutes|seconds|ns], -R, --rfc-3339=PRECISION\nDATE accepts @seconds, ISO calendar/time, RFC dates, now/today/yesterday/tomorrow, and integer seconds/minutes/hours relative to now.\nVirtual TZ defaults to UTC; no clock setting or host-locale parsing.\n", configuration.limits);
@@ -213,7 +214,8 @@ export function evalSyncDate(
     if (argBytes > limits.maxArgumentBytes) return undefined;
   }
   try {
-    const parsed = parseArguments(args);
+    // Without the command environment, only accept option order valid in both modes.
+    const parsed = parseArguments(args, true);
     if (parsed.informational) {
       return undefined;
     }

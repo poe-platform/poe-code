@@ -884,8 +884,23 @@ export function createBytePipe(options: BytePipeOptions = {}): BytePipe {
   return new BytePipeImpl(options);
 }
 
+// At most 48 KiB of UTF-8 scratch per write, including lone surrogates.
+const textChunkLength = 16_384;
+
 export function writeText(sink: ByteSink, text: string): Promise<void> {
+  if (text.length > textChunkLength) return writeLargeText(sink, text);
   return sink.write(sharedTextEncoder.encode(text));
+}
+
+async function writeLargeText(sink: ByteSink, text: string): Promise<void> {
+  for (let start = 0; start < text.length;) {
+    let end = Math.min(start + textChunkLength, text.length);
+    const last = text.charCodeAt(end - 1);
+    // Keep a possible surrogate pair together; TextEncoder replaces lone surrogates.
+    if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--;
+    await sink.write(sharedTextEncoder.encode(text.slice(start, end)));
+    start = end;
+  }
 }
 
 export function writeBytes(sink: ByteSink, chunk: Uint8Array, signal?: AbortSignal): Promise<void> {

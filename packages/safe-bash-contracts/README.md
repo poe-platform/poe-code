@@ -28,7 +28,7 @@ Applications use the public contracts exposed by [Safe Bash](../safe-bash/README
 
 ## Behavior and limits
 
-Writes must be awaited, and retained borrowed chunks must be copied. Missing filesystem methods are rejected with `ENOTSUP`; present methods do not guarantee permission for every inode or handle. Duplicate commands require explicit replacement, except that a dedicated command wins over a `fallback: true` definition. `context.argv0` can differ from the command used for lookup. Pending pipe observations can be capped with `createBytePipe({ maxObservationWaiters })`; its default is unlimited.
+Writes must be awaited, and retained borrowed chunks must be copied. `writeText(sink, text)` streams text longer than 16,384 UTF-16 code units with at most 48 KiB of UTF-8 scratch per write, awaiting each write before encoding more. Small text stays a single write; callers requiring one indivisible byte write can use `writeBytes` with their already-encoded record. Missing filesystem methods are rejected with `ENOTSUP`; present methods do not guarantee permission for every inode or handle. Duplicate commands require explicit replacement, except that a dedicated command wins over a `fallback: true` definition. `context.argv0` can differ from the command used for lookup. Pending pipe observations can be capped with `createBytePipe({ maxObservationWaiters })`; its default is unlimited.
 
 `CommandContext.memoryBudget` optionally supplies shared live allocation admission. Call `reserve(bytes)` before allocating and retire its release callback on success, failure, or cancellation. Forward the same budget through nested commands; this accounts participating allocations, not process RSS.
 

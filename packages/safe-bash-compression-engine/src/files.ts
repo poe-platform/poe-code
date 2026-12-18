@@ -225,7 +225,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
       }
       if (options.format === "gzip" && !options.decompress && !options.force && options.output === undefined) {
         const suffix = [(options.suffix ?? ".gz").toLowerCase(), ...gzipSuffixes, ".tgz", ".taz"].find(value => realSource!.toLowerCase().endsWith(value));
-        if (suffix) { if (!options.quiet) await diagnostic(context, new PublicDiagnostic(`${name} already has ${realSource!.slice(-suffix.length)} suffix -- unchanged`)); continue; }
+        if (suffix) { if (options.gzipVerbose || (!options.recursive && !options.quiet)) await diagnostic(context, new PublicDiagnostic(`${name} already has ${realSource!.slice(-suffix.length)} suffix -- unchanged`)); continue; }
       }
       let destination = options.output !== undefined ? pathOf(context, options.output)
         : options.decompress && gzipHeader?.name ? joinPath(dirname(realSource!), gzipHeader.name) : outputPath(realSource!, options);

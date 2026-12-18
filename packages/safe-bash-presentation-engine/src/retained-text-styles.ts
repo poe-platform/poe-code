@@ -1,3 +1,4 @@
+import { readDrawingColor, transformDrawingColor, drawingColorHex } from './drawing-color.js';
 import { PagedStorage } from '@poe-code/safe-fs/storage';
 import type { ByteSource } from './contracts.js';
 import { OfficeError } from './errors.js';
@@ -206,7 +207,6 @@ export async function openRetainedTextStyles(input: RetainedTextStyleContext, se
         return value && await nonempty(value) ? result(value) : result(null, 'theme-font-unavailable');
       }
       if (!color) return result(null, 'color-unavailable');
-      if (await hasChildren(color)) return result(null, 'color-transform');
       let resolved = color;
       if (await is(color, 'schemeClr')) {
         let slot = token, mapping: { part: Part; node: Node } | undefined;
@@ -221,10 +221,18 @@ export async function openRetainedTextStyles(input: RetainedTextStyleContext, se
         if (!selected || !candidate) return result(null, 'theme-color-unavailable');
         references.push(source(selected.part, 'theme', scalar('clrScheme/', slot))); resolved = candidate;
       }
-      if (await hasChildren(resolved)) return result(null, 'color-transform');
-      if (!await is(resolved, 'srgbClr')) return result(null, 'color-kind-unavailable');
-      const rgb = await small(await attr(resolved, 'val'), 6);
-      return rgb?.length === 6 && [...rgb.toUpperCase()].every(c => '0123456789ABCDEF'.includes(c)) ? result(scalar(rgb.toUpperCase())) : result(null, 'invalid-rgb');
+      const kind = await small(rawName(resolved)) ?? '';
+      const values: Record<string, string | undefined> = {};
+      for (const name of ['val', 'lastClr', 'r', 'g', 'b', 'hue', 'sat', 'lum']) values[name] = await small(await attr(resolved, name));
+      const rgb = readDrawingColor(kind, values);
+      if (!rgb) return result(null, kind === 'srgbClr' ? 'invalid-rgb' : 'color-kind-unavailable');
+      for (const owner of resolved === color ? [color] : [resolved, color]) {
+        for await (const transform of children(owner)) {
+          if (!await equal(transform.doc.namespace(transform.node), drawing()) || await hasChildren(transform) || !transformDrawingColor(rgb, await small(rawName(transform)) ?? '', await small(await attr(transform, 'val'))))
+            return result(null, 'color-transform');
+        }
+      }
+      return result(scalar(drawingColorHex(rgb)));
     }
     return Object.freeze({ ...absent, references: Object.freeze([]) });
   }

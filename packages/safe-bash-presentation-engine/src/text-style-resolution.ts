@@ -1,3 +1,4 @@
+import { readDrawingColor, transformDrawingColor, drawingColorHex } from "./drawing-color.js";
 import { OfficeError } from "./errors.js";
 import type { XmlElement } from "./xml.js";
 
@@ -256,7 +257,6 @@ function resolveProperty(
       return value ? result(value) : result(null, "theme-font-unavailable");
     }
     if (!color) return result(null, "color-unavailable");
-    if (color.children.length) return result(null, "color-transform");
     let resolvedColor = color;
     if (color.name.localName === "schemeClr") {
       let slot = token;
@@ -290,12 +290,17 @@ function resolveProperty(
       references.push({ part: selected.part.part, layer: "theme", path: `clrScheme/${slot}` });
       resolvedColor = candidate;
     }
-    if (resolvedColor.children.length) return result(null, "color-transform");
-    if (resolvedColor.name.localName !== "srgbClr") return result(null, "color-kind-unavailable");
-    const rgb = attr(resolvedColor, "val");
-    return rgb?.length === 6 && [...rgb.toUpperCase()].every((c) => "0123456789ABCDEF".includes(c))
-      ? result(rgb.toUpperCase())
-      : result(null, "invalid-rgb");
+    const rgb = readDrawingColor(resolvedColor.name.localName, Object.fromEntries(
+      resolvedColor.attributes.filter(attribute => attribute.name.namespace === "").map(attribute => [attribute.name.localName, attribute.value])
+    ));
+    if (!rgb) return result(null, resolvedColor.name.localName === "srgbClr" ? "invalid-rgb" : "color-kind-unavailable");
+    for (const owner of resolvedColor === color ? [color] : [resolvedColor, color]) {
+      for (const transform of owner.children) {
+        if (transform.name.namespace !== a || transform.children.length || !transformDrawingColor(rgb, transform.name.localName, attr(transform, "val")))
+          return result(null, "color-transform");
+      }
+    }
+    return result(drawingColorHex(rgb));
   }
   return absent;
 }

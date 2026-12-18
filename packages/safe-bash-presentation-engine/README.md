@@ -14,7 +14,7 @@ flowchart LR
 
 - Transitional (default) and Strict slide creation from scratch or a template of the same dialect, copying, ordering, and removal.
 - Slide import and merge with source or destination theme colors and fonts.
-- Text, tables, shapes, images, charts, and notes.
+- Text, tables, shapes, images, charts, and notes. Text-style inspection resolves sRGB, linear scRGB, HSL, preset, and saved system colors, including theme references and ordered color transforms. Translucent or unsupported colors remain explicitly unresolved.
 - Themes, layouts, masters, transitions, and supported animation edits.
 - Retained inspection and extraction of media and opaque objects.
 - Legacy and modern comment edits, including thread and reply selection.

@@ -128,15 +128,15 @@ describe("effective text styles", () => {
     expect(properties.latin).toMatchObject({ value: null, token: "+future", status: "unresolved" });
     expect(properties.color).toMatchObject({ value: null, token: "unknown", status: "unresolved" });
   });
-  it("retains transformed colors unresolved instead of reporting the base RGB", () => {
+  it("resolves luminance transforms instead of reporting the base RGB", () => {
     const input = fixture(
       '<a:rPr><a:solidFill><a:schemeClr val="tx1"><a:lumMod val="60000"/></a:schemeClr></a:solidFill></a:rPr>'
     );
     expect(resolveTextStyles(input)[0]!.properties.color).toMatchObject({
-      value: null,
+      value: "0B1F34",
       token: "tx1",
-      status: "unresolved",
-      reason: "color-transform"
+      status: "resolved",
+      reason: null
     });
   });
   it("uses layout overrides unless the slide explicitly restores the master map", () => {
@@ -245,16 +245,16 @@ describe("effective text styles", () => {
       expect(result).toMatchObject({ value: null, token, status: "unresolved" });
     }
   );
-  it("does not substitute a system fallback as a resolved theme color", () => {
+  it("uses the persisted system color without consulting the host palette", () => {
     const input = fixture();
     input.theme.root = root(
       `<a:theme xmlns:a="${a}"><a:themeElements><a:clrScheme><a:dk1><a:sysClr val="windowText" lastClr="123456"/></a:dk1></a:clrScheme></a:themeElements></a:theme>`
     );
     expect(resolveTextStyles(input)[0]!.properties.color).toMatchObject({
-      value: null,
+      value: "123456",
       token: "tx1",
-      status: "unresolved",
-      reason: "color-kind-unavailable"
+      status: "resolved",
+      reason: null
     });
   });
 });

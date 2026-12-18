@@ -32,6 +32,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Long options accept unambiguous prefixes, such as `--wid=40`, `--form=commas`, and `--sor=size`. `--numeric-uid-gid` selects the numeric long listing (`-n`); `--no-group` omits its group column (`-G`). Colors remain plain text, including with `--col=always`.
+
 `-F` or `--classify[=always]` marks executable files with `*`, directories with `/`, and symlinks with `@`. `--classify=none` and `--classify=auto` leave the current indicator style unchanged for the nonterminal output sink; use `--indicator-style=none` to clear earlier indicators. GNU mode aliases and unambiguous abbreviations are accepted.
 
 `--show-control-chars` preserves literal control characters in filenames (the default). It does not change quoting: `-b` still escapes tabs and newlines, and `--quoting-style=literal` prints them literally.

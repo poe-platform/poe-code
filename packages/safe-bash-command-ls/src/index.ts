@@ -83,7 +83,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     let indicator: "none" | "slash" | "file-type" | "classify" = "none";
     let quotingStyle: typeof quotingStyles[number] = "literal";
     let groupDirectoriesFirst = false;
-    let layout: "single-column" | "long" | "commas" | "vertical" | "horizontal" = "single-column";
+    let layout = "single-column" as "single-column" | "long" | "commas" | "vertical" | "horizontal";
     let showOwner = true;
     let showGroup = true;
     let width = 80;
@@ -94,112 +94,59 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
       width = Number(selection);
     };
-    let ended = false;
-    const args: string[] = [];
-    for (let index = 0; index < context.args.length; index++) {
+    const parsed = options(context.args, "aAl1dFprRLHhtSQcuiUfXvBbNngoGmxCw:I:", {
+      "show-control-chars": false, author: false, inode: "i", "quote-name": "Q", escape: "b", literal: "N", "quoting-style": "quoting-style:",
+      all: "a", "almost-all": "A", directory: "d", classify: "classify::", "file-type": false,
+      "indicator-style": "indicator-style:", reverse: "r", recursive: "R", dereference: "L",
+      "dereference-command-line": "H", "dereference-command-line-symlink-to-dir": false,
+      ignore: "I", hide: "hide:", "human-readable": "h", "ignore-backups": "B",
+      "numeric-uid-gid": "n", "no-group": "G", width: "w", format: "format:", time: "time:",
+      "time-style": "time-style:", "full-time": false, "group-directories-first": false,
+      sort: "sort:", color: "color::", colour: "color::",
+    }, false, () => context.checkBudget?.(), undefined, (key, selection) => {
       context.checkBudget?.();
-      const argument = context.args[index]!;
-      if (!ended && (argument === "--ignore" || argument === "--hide" || argument === "--indicator-style")) {
-        const pattern = context.args[++index];
-        if (pattern === undefined) throw new UsageError(`option '${argument}' requires an argument`);
-        args.push(`${argument}=${pattern}`);
-        continue;
-      }
-      if (!ended && (argument === "--time-style" || argument.startsWith("--time-style="))) {
-        const selection = argument === "--time-style" ? context.args[++index] : argument.slice(13);
-        if (selection === undefined) throw new UsageError("option '--time-style' requires an argument");
-        timeStyle = selection;
-        continue;
-      }
-      if (!ended && argument === "--full-time") {
-        timeStyle = "full-iso";
-        layout = "long";
-        continue;
-      }
-      if (!ended && argument === "--group-directories-first") {
-        groupDirectoriesFirst = true;
-        continue;
-      }
-      if (!ended && (argument === "--width" || argument.startsWith("--width="))) {
-        selectWidth(argument === "--width" ? context.args[++index] : argument.slice(8));
-        continue;
-      }
-      if (!ended && (argument === "--format" || argument.startsWith("--format="))) {
-        const selection = argument === "--format" ? context.args[++index] : argument.slice(9);
-        if (selection === undefined) throw new UsageError("option '--format' requires an argument");
+      if (key === "w") selectWidth(selection);
+      else if (key === "time-style") timeStyle = selection!;
+      else if (key === "full-time") { timeStyle = "full-iso"; layout = "long"; }
+      else if (key === "group-directories-first") groupDirectoriesFirst = true;
+      else if (key === "format") {
         const formats = { across: "horizontal", commas: "commas", horizontal: "horizontal", long: "long", "single-column": "single-column", verbose: "long", vertical: "vertical" } as const;
-        const matches = Object.keys(formats).filter(name => name.startsWith(selection));
-        const name = Object.hasOwn(formats, selection) ? selection : matches.length === 1 ? matches[0] : undefined;
+        const matches = Object.keys(formats).filter(name => name.startsWith(selection!));
+        const name = Object.hasOwn(formats, selection!) ? selection : matches.length === 1 ? matches[0] : undefined;
         if (name === undefined) throw new UsageError(`invalid argument '${selection}' for '--format'`);
         layout = formats[name as keyof typeof formats];
-        continue;
-      }
-      if (!ended && (argument === "--color" || argument === "--colour" || argument.startsWith("--color=") || argument.startsWith("--colour="))) {
-        const equals = argument.indexOf("=");
-        const selection = equals < 0 ? "always" : argument.slice(equals + 1);
-        if (selection !== "never" && selection !== "auto" && selection !== "always") {
+      } else if (key === "color") {
+        if (selection !== undefined && selection !== "never" && selection !== "auto" && selection !== "always") {
           throw new UsageError(`invalid argument '${selection}' for '--color'`);
         }
         // Listings use plain text even when callers request terminal colors.
-        continue;
-      }
-      if (!ended && (argument === "--time" || argument.startsWith("--time="))) {
-        const selection = argument === "--time" ? context.args[++index] : argument.slice(7);
-        if (selection === undefined) throw new UsageError("option '--time' requires an argument");
+      } else if (key === "time") {
         const aliases = { mtime: "mtimeNs", modification: "mtimeNs", atime: "atimeNs", access: "atimeNs", use: "atimeNs", ctime: "ctimeNs", status: "ctimeNs" } as const;
-        const matches = Object.keys(aliases).filter(alias => alias.startsWith(selection));
-        const alias = Object.hasOwn(aliases, selection) ? selection : matches.length === 1 ? matches[0] : undefined;
+        const matches = Object.keys(aliases).filter(alias => alias.startsWith(selection!));
+        const alias = Object.hasOwn(aliases, selection!) ? selection : matches.length === 1 ? matches[0] : undefined;
         if (alias === undefined) throw new UsageError(`invalid argument '${selection}' for '--time'`);
         timeKey = aliases[alias as keyof typeof aliases];
-        continue;
+      } else if (key === "sort") {
+        const sorts = ["name", "time", "size", "none", "extension", "version", "width"] as const;
+        const matches = sorts.filter(name => name.startsWith(selection!));
+        if (matches.length !== 1) throw new UsageError(`${matches.length ? "ambiguous" : "invalid"} argument '${selection}' for '--sort'\nValid arguments are:\n${sorts.map(name => `  - '${name}'`).join("\n")}`);
+        sort = matches[0]!;
       }
-      if (!ended && (argument === "--sort" || argument.startsWith("--sort="))) {
-        const selection = argument === "--sort" ? context.args[++index] : argument.slice(7);
-        if (selection !== "time" && selection !== "size" && selection !== "none" && selection !== "name" && selection !== "extension" && selection !== "version" && selection !== "width") {
-          throw new UsageError("--sort requires 'time' or 'size'");
-        }
-        sort = selection;
-        if (selection === "time") args.push("-t");
-        else if (selection === "size") args.push("-S");
-        else if (selection === "none") args.push("-U");
-        else if (selection === "extension") args.push("-X");
-        else if (selection === "version") args.push("-v");
-        continue;
-      }
-      if (!ended && argument === "--ignore-backups") { args.push("-B"); continue; }
-      if (argument === "--") ended = true;
-      if (!ended && argument.startsWith("-") && !argument.startsWith("--") && argument !== "-") {
-        for (let offset = 1; offset < argument.length; offset++) {
-          context.checkBudget?.();
-          const flag = argument[offset]!;
-          if (flag === "w") { selectWidth(argument.slice(offset + 1) || context.args[++index]); break; }
-          if (flag === "I") {
-            const pattern = argument.slice(offset + 1) || context.args[++index];
-            if (pattern === undefined) throw new UsageError("option requires an argument -- 'I'");
-            args.push(`--ignore=${pattern}`);
-            break;
-          }
-          if (flag === "l" || flag === "n") layout = "long";
-          else if (flag === "g") { layout = "long"; showOwner = false; }
-          else if (flag === "o") { layout = "long"; showGroup = false; }
-          else if (flag === "G") showGroup = false;
-          else if (flag === "1") { if (layout !== "long") layout = "single-column"; }
-          else if (flag === "m") layout = "commas";
-          else if (flag === "x") layout = "horizontal";
-          else if (flag === "C") layout = "vertical";
-          else args.push(`-${flag}`);
-          if (flag === "t") sort = "time";
-          else if (flag === "c") timeKey = "ctimeNs";
-          else if (flag === "u") timeKey = "atimeNs";
-          else if (flag === "S") sort = "size";
-          else if (flag === "U") sort = "none";
-          else if (flag === "f") { sort = "none"; hidden = "all"; }
-          else if (flag === "X") sort = "extension";
-          else if (flag === "v") sort = "version";
-        }
-      } else args.push(argument);
-    }
-    const parsed = options(args, "aAl1dFprRLHhtSQcuiUfXvBbN", { "show-control-chars": false, author: false, inode: "i", "quote-name": "Q", escape: "b", literal: "N", "quoting-style": "quoting-style:", all: "a", "almost-all": "A", directory: "d", classify: "classify::", "file-type": false, "indicator-style": "indicator-style:", reverse: "r", recursive: "R", dereference: "L", "dereference-command-line": "H", "dereference-command-line-symlink-to-dir": false, ignore: "ignore:", hide: "hide:", "human-readable": "h", "ignore-backups": "B" }, false, undefined, undefined, (key, selection) => {
+      if (key === "l" || key === "n") layout = "long";
+      else if (key === "g") { layout = "long"; showOwner = false; }
+      else if (key === "o") { layout = "long"; showGroup = false; }
+      else if (key === "G") showGroup = false;
+      else if (key === "1") { if (layout !== "long") layout = "single-column"; }
+      else if (key === "m") layout = "commas";
+      else if (key === "x") layout = "horizontal";
+      else if (key === "C") layout = "vertical";
+      if (key === "t") sort = "time";
+      else if (key === "c") timeKey = "ctimeNs";
+      else if (key === "u") timeKey = "atimeNs";
+      else if (key === "S") sort = "size";
+      else if (key === "U" || key === "f") sort = "none";
+      else if (key === "X") sort = "extension";
+      else if (key === "v") sort = "version";
       if (key === "classify") {
         const modes = { always: "always", yes: "always", force: "always", never: "never", no: "never", none: "never", auto: "auto", tty: "auto", "if-tty": "auto" } as const;
         const matches = Object.entries(modes).filter(([name]) => name.startsWith(selection ?? "always"));
@@ -237,11 +184,12 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     });
     const ignored: { match: Awaited<ReturnType<typeof compilePattern>>; dot: boolean }[] = [];
     const patternWork = { signal: context.signal, remaining: Infinity, exhausted(): never { throw new UsageError("pattern work limit exceeded"); } };
-    for (const pattern of [...parsed.values.get("ignore") ?? [], ...(hidden === "none" ? parsed.values.get("hide") ?? [] : [])]) {
+    for (const pattern of [...parsed.values.get("I") ?? [], ...(hidden === "none" ? parsed.values.get("hide") ?? [] : [])]) {
       context.checkBudget?.();
       ignored.push({ match: await compilePattern(pattern, patternWork), dot: pattern.startsWith(".") || pattern.startsWith("\\.") });
     }
     if (layout === "long") parsed.flags.add("l");
+    else parsed.flags.delete("l");
     let timeFormats = ["%b %e %_5Y", "%b %e %H:%M"];
     if (parsed.flags.has("l")) {
       if (timeStyle.startsWith("+")) {

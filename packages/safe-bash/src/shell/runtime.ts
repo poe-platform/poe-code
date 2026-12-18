@@ -13290,6 +13290,7 @@ export class Runtime {
                 const pending = stringCheckpoint(work);
                 if (pending) await pending;
                 if (entry.name === "." || entry.name === ".." || !state.dotglob && entry.name.startsWith(".")) continue;
+                if (!terminal && entry.type !== "directory" && !(entry.type === "symlink" && root.path !== "")) continue;
                 const bytes = (await scanString(entry.name, work)).bytes;
                 const child = make(directory, entry.name, bytes, entry.type === "directory", directory.depth + (entry.type === "directory" ? 1 : 0));
                 if (terminal || entry.type === "directory" || entry.type === "symlink" && root.path !== "") add(child);

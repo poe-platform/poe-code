@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "../../src/contracts/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { setup } from "./helpers.js";
@@ -71,5 +71,33 @@ for (const limit of ["components", "bytes"] as const) test(`relative glob descen
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /ENAMETOOLONG/u);
+  } finally { await shell.dispose(); }
+});
+
+test("nonterminal globstar skips regular files within its expansion allowance", async () => {
+  const directory = `/${"x".repeat(220)}`;
+  const { fs, shell } = setup({ cwd: "/" });
+  try {
+    await mkdirFusePath(fs, directory);
+    for (let index = 0; index < 100; index++) {
+      await writeFuseFile(fs, `${directory}/data${index}`, new Uint8Array());
+    }
+    const limits = { maxExpansionBytes: 32_000 };
+    for (const pattern of [`${directory}/absent*`, `${directory}/**/absent`]) {
+      const result = await shell.exec(`shopt -s globstar nullglob; args ${pattern}`, { limits });
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stdout, "[]");
+      assert.equal(result.stderr, "");
+    }
+    await assert.rejects(shell.exec(`shopt -s globstar nullglob; args ${directory}/**/absent`, {
+      limits: { ...limits, maxGlobstarEntries: 99 },
+    }), error => error instanceof FsError && error.code === "EFBIG");
+
+    await mkdirFusePath(fs, `${directory}/nested`);
+    await writeFuseFile(fs, `${directory}/nested/absent`, new Uint8Array());
+    const result = await shell.exec(`shopt -s globstar nullglob; args ${directory}/**/absent`, { limits });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, JSON.stringify([`${directory}/nested/absent`]));
+    assert.equal(result.stderr, "");
   } finally { await shell.dispose(); }
 });

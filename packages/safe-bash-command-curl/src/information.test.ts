@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { toByteSource } from "safe-bash-contracts";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { type NetworkLimits } from "safe-bash-network-engine/types";
+import { type HttpTransport, type NetworkLimits } from "safe-bash-network-engine/types";
 import { createCurlCommand } from "./curl.js";
 
 async function run(t: TestContext, args: string[], limits: Partial<NetworkLimits> = {}) {
@@ -32,6 +33,10 @@ async function run(t: TestContext, args: string[], limits: Partial<NetworkLimits
 // PARAM_VERSION_INFO_REQUESTED immediately; parse_args stops on either result.
 for (const [args, information] of [
   [["--help", "--not-real"], "help"],
+  [["--help", "--no-help", "https://example.test/a"], "help"],
+  [["--version", "--no-version", "https://example.test/a"], "version"],
+  [["--no-help", "--help", "https://example.test/a"], "help"],
+  [["--no-version", "--version", "https://example.test/a"], "version"],
   [["--version", "--not-real"], "version"],
   [["--help", "--version"], "help"],
   [["--version", "--help"], "version"],
@@ -79,4 +84,24 @@ test("curl help describes output controls and version identifies Fetch", async t
   const version = await run(t, ["--version"]);
   assert.match(version.stdout, /Fetch/);
   assert.ok(!version.stdout.includes("Node streaming"));
+});
+
+for (const flag of ["--no-help", "--no-version"]) test(`curl ${flag} continues the authorized transfer`, async t => {
+  const authorize = t.mock.fn(() => true);
+  const transport = t.mock.fn<HttpTransport>(async () => ({
+    status: 200, statusText: "OK", headers: [], body: toByteSource("ok"), async dispose() {},
+  }));
+  let stdout = "", stderr = "";
+  const result = await createCurlCommand({ authorize, transport }).execute({
+    command: "curl", args: [flag, "https://example.test/a"], cwd: "/", env: {},
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal, stdin: toByteSource(""),
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.deepEqual({ ...result, stdout, stderr }, { exitCode: 0, stdout: "ok", stderr: "" });
+  assert.equal(authorize.mock.callCount(), 1);
+  assert.equal(transport.mock.callCount(), 1);
+  const request = transport.mock.calls[0]!.arguments[0];
+  assert.equal(request.method, "GET");
+  assert.equal(request.url, "https://example.test/a");
 });

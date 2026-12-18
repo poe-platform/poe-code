@@ -16,6 +16,7 @@ export const longValues = new Set([...Object.values(values), "data-ascii", "data
   "json", "form-string", "url", "oauth2-bearer", "max-redirs", "max-filesize", "retry", "retry-delay", "retry-max-time", "connect-timeout", "output-dir", "cacert", "etag-save", "etag-compare", "parallel-max", "rate", "limit-rate", "speed-limit", "speed-time", "trace", "trace-ascii"]);
 
 const booleans: Readonly<Record<string, keyof CurlArguments>> = {
+  help: "help", version: "version",
   parallel: "parallel", "fail-early": "failEarly", post301: "post301", post302: "post302", post303: "post303",
   insecure: "insecure", "create-dirs": "createDirs", "retry-all-errors": "retryAllErrors", "retry-connrefused": "retryConnrefused",
   location: "location", head: "head", include: "include", "show-headers": "include", get: "get",
@@ -225,8 +226,6 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
       case "max-redirs": result.maxRedirects = Math.min(value === "-1" ? Infinity : number(value!, true), limits.maxRedirects); break;
       case "retry": result.retries = Math.min(number(value!, true), limits.maxRetries); break;
       case "retry-delay": result.retryDelayMs = Math.min(number(value!, true) * 1000, limits.maxTimeMs); break;
-      case "help": result.help = true; break;
-      case "version": result.version = true; break;
       case "disable": case "no-buffer": case "basic": break;
       default: throw new CurlError(2, "Unsupported curl option");
     }

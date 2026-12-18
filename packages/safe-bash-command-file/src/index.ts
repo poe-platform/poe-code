@@ -143,7 +143,7 @@ async function* fileBytes(context: CommandContext, name: string, budget: SharedB
       const remaining = Math.min(budget.remainingInputBytes, maximum - offset);
       // Reserve one separate byte to distinguish exact EOF from budget overflow.
       // It is never yielded or classified when the content allowance is exhausted.
-      const length = Math.min(16384, budget.limits.maxChunkBytes, remaining || 1);
+      const length = Math.min(offset === 0 ? 16384 : 256 * 1024, budget.limits.maxChunkBytes, remaining || 1);
       await budget.step();
       const bytes = await fs.read(file.ino, handle, BigInt(offset), length, { signal });
       signal.throwIfAborted();

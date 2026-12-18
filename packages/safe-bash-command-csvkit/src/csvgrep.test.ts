@@ -201,3 +201,14 @@ test("csvgrep argv and SDK accept Python captures, Unicode and scoped flags", as
     assert.deepEqual(await invoke("value\n" + input, [], { columns: "value", regex }), expected);
   }
 });
+
+test("csvgrep argv and SDK filter inline comments and preserve unterminated-comment refusal", async () => {
+  const regex = "a(?#hello)b";
+  const expected = { stdout: "x\nab\n", stderr: "", status: 0 };
+  assert.deepEqual(await invoke("x\nab\nac\n", ["-c1", "-r", regex]), expected);
+  assert.deepEqual(await invoke("x\nab\nac\n", [], { columns: "1", regex }), expected);
+  assert.deepEqual(await invoke("x\nab\n", ["-c1", "-r", "a(?#hello"]), {
+    stdout: "", status: 78,
+    stderr: "csvkit: unsupported or unqualified: Python regex syntax or diagnostic outside qualified subset\n"
+  });
+});

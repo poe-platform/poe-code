@@ -72,6 +72,7 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
       else if (flags.verbose && chars[index] === "#") {
         while (index < chars.length && chars[index] !== "\n") { tick(); index++; }
       } else if (chars[index] === "(" && chars[index + 1] === "?" && chars[index + 2] === "#") {
+        tick(); // Empty comments still consume compile work and observe cancellation.
         index += 3;
         while (index < chars.length && chars[index] !== ")") { tick(); index++; }
         if (chars[index++] !== ")") unsupported();

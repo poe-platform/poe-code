@@ -1,7 +1,28 @@
+import type { CommandContext } from "safe-bash-contracts";
 import { dateEra, dateLocale } from "./locale.js";
 import { utf8ByteLength } from "safe-bash-byte-engine";
 import { checkSize, CommandFailure, type TimeEnvLimits } from "./shared.js";
 import { floorDivide, monthNames, nanosecondsPerSecond, TimeZone, utcMilliseconds, weekdayNames } from "./calendar.js";
+
+/** Keeps returned date strings admitted until their consumer has finished. */
+export class DateFormatMemory {
+  private readonly releases = new Set<() => void>();
+
+  constructor(readonly budget: CommandContext["memoryBudget"]) {}
+
+  reserve(bytes: number): () => void {
+    const release = this.budget?.reserve(bytes);
+    if (release) this.releases.add(release);
+    return () => {
+      if (release && this.releases.delete(release)) release();
+    };
+  }
+
+  [Symbol.dispose](): void {
+    for (const release of this.releases) release();
+    this.releases.clear();
+  }
+}
 
 function offsetText(offset: number, colons: number, unknownZone: boolean): { value: string; width: number } {
   const sign = offset < 0 || unknownZone ? "-" : "+";
@@ -15,13 +36,14 @@ function offsetText(offset: number, colons: number, unknownZone: boolean): { val
   return { value: `${sign}${hours}`, width: 3 };
 }
 
-export function formatDate(format: string | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName = "C", clockResolutionNanoseconds = 1_000_000): string {
+export function formatDate(format: string | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName = "C", clockResolutionNanoseconds = 1_000_000, checkBudget?: () => void): string {
+  checkBudget?.();
   const fields = zone.fields(instant);
   const unknownZone = fields.offset === 0 && fields.zone.startsWith("-");
   const locale = dateLocale(localeName);
   format ??= locale?.date_fmt ?? "%a %b %e %T %Z %Y";
   const era = dateEra(locale, fields.year, fields.month, fields.day);
-  const expand = (pattern: string): string => formatDate(pattern, instant, zone, limits, localeName, clockResolutionNanoseconds).slice(0, -1);
+  const expand = (pattern: string): string => formatDate(pattern, instant, zone, limits, localeName, clockResolutionNanoseconds, checkBudget).slice(0, -1);
   // Gregorian weekdays repeat every 400 years. Keep helper dates inside the
   // Date range even when the actual year starts or ends outside that range.
   const calendarYear = 2000 + (fields.year % 400 + 400) % 400;
@@ -44,12 +66,14 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
     pieces.push(value);
   };
   for (let offset = 0; offset < format.length;) {
+    checkBudget?.();
     const next = format.indexOf("%", offset);
     if (next < 0) { append(format.slice(offset)); break; }
     append(format.slice(offset, next));
     offset = next + 1;
     let padding: string | undefined, plus = false, upper = false, swap = false;
     while (offset < format.length && "-_0+^#".includes(format[offset]!)) {
+      checkBudget?.();
       const flag = format[offset++]!;
       if (flag === "^") upper = true;
       else if (flag === "#") swap = true;
@@ -59,11 +83,11 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
       }
     }
     let widthText = "";
-    while (offset < format.length && /[0-9]/.test(format[offset]!)) widthText += format[offset++];
+    while (offset < format.length && /[0-9]/.test(format[offset]!)) { checkBudget?.(); widthText += format[offset++]; }
     const width = widthText ? Number(widthText) : undefined;
     if (width !== undefined) checkSize(width, limits.maxFormatWidth, "format width");
     let colons = 0;
-    while (format[offset] === ":") { colons++; offset++; }
+    while (format[offset] === ":") { checkBudget?.(); colons++; offset++; }
     const modifier = format[offset] === "E" || format[offset] === "O" ? format[offset++] : undefined;
     const code = format[offset++];
     if (!code) { append(format.slice(next)); break; }

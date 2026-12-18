@@ -75,16 +75,20 @@ export function checkSize(size: number, maximum: number, label: string): void {
 
 export async function emit(context: CommandContext, value: string | Uint8Array, limits: TimeEnvLimits,
   outputFailureExitCode?: number): Promise<void> {
+  context.signal.throwIfAborted();
+  context.checkBudget?.();
   checkSize(typeof value === "string" ? utf8ByteLength(value) : value.length, limits.maxOutputBytes, "output");
   const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
-  try {
-    for (let offset = 0; offset < bytes.length; offset += 16384) {
-      await writeBytes(context.stdout, bytes.slice(offset, offset + 16384), context.signal);
-    }
-  } catch (error) {
+  for (let offset = 0; offset < bytes.length; offset += 16384) {
     context.signal.throwIfAborted();
-    if (outputFailureExitCode === undefined || (isFsError(error) && error.code === "EFBIG")) throw error;
-    throw new CommandFailure(`write error: ${publicDiagnosticMessage(error, context.onInternalError)}`, outputFailureExitCode);
+    context.checkBudget?.();
+    try {
+      await writeBytes(context.stdout, bytes.slice(offset, offset + 16384), context.signal);
+    } catch (error) {
+      context.signal.throwIfAborted();
+      if (outputFailureExitCode === undefined || (isFsError(error) && error.code === "EFBIG")) throw error;
+      throw new CommandFailure(`write error: ${publicDiagnosticMessage(error, context.onInternalError)}`, outputFailureExitCode);
+    }
   }
 }
 
@@ -94,14 +98,32 @@ export function command(name: string, configuration: Settings,
   execute: (context: CommandContext) => Promise<number>): CommandDefinition {
   const def: CommandDefinition = { name, async execute(context) {
     context.signal.throwIfAborted();
+    context.checkBudget?.();
+    // Retain a denying hook's exact reason, even if a handler catches it as a
+    // CommandFailure or the hook would accept a later call.
+    let budgetFailure: { reason: unknown } | undefined;
+    if (context.checkBudget) {
+      const owner = context;
+      context = { ...context, checkBudget() {
+        if (budgetFailure) throw budgetFailure.reason;
+        try { owner.checkBudget!(); }
+        catch (reason) { budgetFailure = { reason }; throw reason; }
+      } };
+    }
     checkSize(context.args.length, configuration.limits.maxArguments, "argument count");
     let size = 0;
     for (const argument of context.args) {
+      context.checkBudget?.();
       size += utf8ByteLength(argument);
       checkSize(size, configuration.limits.maxArgumentBytes, "argument");
     }
-    try { return { exitCode: await execute(context) }; }
+    try {
+      const exitCode = await execute(context);
+      if (budgetFailure) throw budgetFailure.reason;
+      return { exitCode };
+    }
     catch (error) {
+      if (budgetFailure) throw budgetFailure.reason;
       context.signal.throwIfAborted();
       if (!(error instanceof CommandFailure)) throw error;
       await writeDiagnostic(context.stderr, `${name}: ${error.message}\n`, context.signal);

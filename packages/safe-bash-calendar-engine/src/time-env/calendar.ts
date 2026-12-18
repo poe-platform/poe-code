@@ -258,7 +258,8 @@ function parsedZone(text: string | undefined, fallback: TimeZone, daylight: bool
   return new TimeZone(offset, true);
 }
 
-export function parseDate(text: string, zone: TimeZone, now: () => bigint): bigint {
+export function parseDate(text: string, zone: TimeZone, now: () => bigint, checkBudget?: () => void): bigint {
+  checkBudget?.();
   let value = text.trim();
   if (value.startsWith('TZ="')) {
     const end = value.indexOf('"', 4);
@@ -272,6 +273,7 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint): bigi
     const parts: string[] = [];
     let depth = 0, start = 0;
     for (let index = 0; index < value.length; index++) {
+      checkBudget?.();
       if (value[index] === "(") {
         if (depth++ === 0) parts.push(value.slice(start, index));
       } else if (value[index] === ")" && depth > 0 && --depth === 0) start = index + 1;
@@ -292,6 +294,7 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint): bigi
   let end = 0;
   let years = 0n, months = 0n, days = 0n, seconds = 0n;
   for (const item of value.matchAll(relative)) {
+    checkBudget?.();
     absolute.push(value.slice(end, item.index));
     end = item.index + item[0].length;
     const keyword = item[3]?.toLowerCase();
@@ -311,7 +314,7 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint): bigi
   if (absolute.length) {
     absolute.push(value.slice(end));
     const remaining = absolute.join(" ").trim();
-    const base = remaining === "" ? { instant: now(), zone } : parseAbsoluteDate(remaining, zone, now);
+    const base = remaining === "" ? { instant: now(), zone } : parseAbsoluteDate(remaining, zone, now, checkBudget);
     let instant = base.instant;
     if (years || months || days) {
       const fields = base.zone.fields(instant);
@@ -322,7 +325,7 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint): bigi
     }
     return boundedInstant(instant + seconds * nanosecondsPerSecond);
   }
-  return parseAbsoluteDate(value, zone, now).instant;
+  return parseAbsoluteDate(value, zone, now, checkBudget).instant;
 }
 
 const weekdayOrdinals: Readonly<Record<string, number>> = {
@@ -330,7 +333,7 @@ const weekdayOrdinals: Readonly<Record<string, number>> = {
   sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12
 };
 
-function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint): { instant: bigint; zone: TimeZone } {
+function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint, checkBudget?: () => void): { instant: bigint; zone: TimeZone } {
   const epoch = decimalEpoch(value);
   if (epoch !== undefined) return { instant: epoch, zone };
   let date: { year: string | undefined; month: number; day: number } | undefined;
@@ -339,6 +342,7 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint): { 
   let timezone: RegExpExecArray | undefined;
   let remaining = value;
   while (remaining) {
+    checkBudget?.();
     const prefix = /^(?:(last|this|next|first|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|[+-]?\d+)\s+)?([A-Za-z]+)\.?,?(?=\s|$)/i.exec(remaining);
     const dayOfWeek = prefix ? weekdayNames.findIndex(name => name.toLowerCase() === prefix[2]!.toLowerCase()
       || name.slice(0, 3).toLowerCase() === prefix[2]!.toLowerCase()) : -1;

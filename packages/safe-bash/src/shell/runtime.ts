@@ -82,7 +82,7 @@ import type { ArrayAssignment } from "./arrays/syntax.js";
 import { ArrayFailure, ArrayOwner, exactSum } from "./arrays/ledger.js";
 import { controlNames, IndexedBinding, textToken, valueToken } from "./arrays/bindings.js";
 import { dynamicVariableNames, readDynamicVariable, writeDynamicVariable, type DynamicVariableState } from "./dynamic-variables.js";
-import { setOptionFlags, shellOptions } from "./options.js";
+import { setOptionFlags, shellOptionEnabled, shellOptions } from "./options.js";
 import { collectMapfile, mapfileOptions, MapfileUsageError } from "./mapfile.js";
 import { mapfileHelp } from "./mapfile-help.js";
 import { arrayStore, ensureStateMonitor, guestArrays, monitorSymbol, requireArrays, snapshotState, stateMonitor, trackState, trySnapshotStateSync } from "./arrays/state.js";
@@ -5861,7 +5861,7 @@ export class Runtime {
                 await this.diagnostic(io, `[[: ${error.message}`);
                 return undefined;
               }
-            }, regex: (subject, pattern, negated) => this.ere(subject, pattern, state, { ...io, nameExpansionContext: "conditional" }, negated), option: name => shellOptions(state, true).get(name)?.enabled ?? false, present: (name, operand) => this.variablePresent(state, name, io, operand), }, this.conditionalCollation);
+            }, regex: (subject, pattern, negated) => this.ere(subject, pattern, state, { ...io, nameExpansionContext: "conditional" }, negated), option: name => shellOptionEnabled(state, name, true), present: (name, operand) => this.variablePresent(state, name, io, operand), }, this.conditionalCollation);
         } catch (error) {
           this.signal.throwIfAborted();
           if (error instanceof NounsetDiagnosticFailure) { diagnosticFailure = error; throw error; }
@@ -7290,15 +7290,7 @@ export class Runtime {
     const getShellPredicates = (): NonNullable<CommandContext["shellPredicates"]> => {
       if (!cachedPredicates) {
         cachedPredicates = {
-          variable: name => this.variable(state, name) !== undefined, reference: name => state.variableAttributes?.get(name)?.includes("n") ?? false, option: name => {
-            const extension = state.extensions?.options.get(name);
-            if (extension) return extension.enabled;
-            if (name === "braceexpand") return state.braceexpand !== false;
-            if (name === "hashall") return state.hashall !== false;
-            if (name === "allexport") return !!state.allexport;
-            if (["errexit", "noclobber", "noglob", "noexec", "nounset", "physical", "pipefail", "xtrace"].includes(name)) return !!state[name as "nounset"];
-            return shellOptions(state, true).get(name)?.enabled ?? false;
-          }, terminal: () => false, sameFile: (left, right) => sameDescriptorFile(this.fs, io, left, right, getScopedSignal()), descriptorStat: async number => {
+          variable: name => this.variable(state, name) !== undefined, reference: name => state.variableAttributes?.get(name)?.includes("n") ?? false, option: name => shellOptionEnabled(state, name, true), terminal: () => false, sameFile: (left, right) => sameDescriptorFile(this.fs, io, left, right, getScopedSignal()), descriptorStat: async number => {
             const descriptor = io.descriptors?.get(number);
             if (!descriptor || descriptor.closed) return undefined;
             if (!descriptor.file) throw new FsError("ENOTSUP", { message: "descriptor metadata is unavailable" });
@@ -8034,7 +8026,7 @@ export class Runtime {
     let denied: CommandFailure | undefined;
     let nonExecutable: string | undefined;
     const matches: string[] = [];
-    for (const target of pathTargets(name, defaultPath ? defaultCommandPath : state.variables.PATH ?? (state.pathUnset ? undefined : defaultCommandPath), this.budget.limits, this.signal, limit => this.budget.fail(limit))) {
+    for (const target of pathTargets(name, defaultPath ? defaultCommandPath : state.variables.PATH ?? (state.pathUnset ? undefined : defaultCommandPath), this.budget.limits, this.signal, limit => this.budget.fail(limit), batch)) {
       const resolved = pathOf(state, target);
       if (this.virtualExecutable(resolved) !== undefined) {
         matches.push(target);
@@ -8046,6 +8038,7 @@ export class Runtime {
         const options = { signal: this.signal };
         if (batch) {
           const entry = await batch.resolve(resolved);
+          if (!entry) continue;
           try {
             if (entry.attr.type !== "file") continue;
             fileExists = true;
@@ -9102,10 +9095,26 @@ export class Runtime {
       this.signal.throwIfAborted();};
     if (!Array.isArray(context.args)) throw new CommandFailure("getopts: argument array required", 2);
     if (context.args.length + 1 > fields) this.budget.fail("maxExpansionFields");
+    const offset = context.args[0] === "--" ? 1 : 0;
+    const explicit = context.args.length > offset + 2;
+    const monitor = stateMonitor(state);
+    const carrier = getCommandArguments(context);
+    const cached = explicit ? monitor?.explicitGetoptsInput : undefined;
+    let unchanged = cached?.args.length === context.args.length - offset - 2;
+    let stringBytes = 0;
+    let allStrings = true;
     admit(context.command);
     for (let index = 0; index < context.args.length; index++) {
       this.signal.throwIfAborted();
-      admit(context.args[index]);
+      const value = carrier.values[index]!;
+      if (index < offset + 2 || !cached || cached.args[index - offset - 2] !== value) {
+        admit(context.args[index]);
+        if (index >= offset + 2) unchanged = false;
+      }
+      if (index >= offset + 2) {
+        if (typeof value === "string") stringBytes += value.length * 2;
+        else allStrings = false;
+      }
       if ((index + 1) % 128 === 0) await checkpoint();
     }
     if (context.args[0] === "--help") {
@@ -9152,7 +9161,6 @@ export class Runtime {
       ].join("\n"));
       return 2;
     }
-    const offset = context.args[0] === "--" ? 1 : 0;
     if (!offset && context.args[0]?.startsWith("-") && context.args[0] !== "-") {
       await this.diagnostic(context, `getopts: -${context.args[0][1]}: invalid option`);
       await writeDiagnostic(context.stderr, "getopts: usage: getopts optstring name [arg ...]\n");
@@ -9162,35 +9170,36 @@ export class Runtime {
       await writeDiagnostic(context.stderr, "getopts: usage: getopts optstring name [arg ...]\n");
       return 2;
     }
-    const optstring = getCommandArguments(context).values[offset]!;
+    const optstring = carrier.values[offset]!;
     const name = context.args[offset + 1]!;
-    const explicit = context.args.length > offset + 2;
-    const monitor = explicit ? undefined : stateMonitor(state);
-    const revision = monitor?.positionalRevision;
+    const revision = explicit ? undefined : monitor?.positionalRevision;
     const positionalOffset = explicit ? 0 : state.positionalOffset ?? 0;
-    const supplied = explicit ? context.args.slice(offset + 2) : state.positional;
-    const length = supplied.length - positionalOffset;
+    const supplied = explicit ? context.args : state.positional;
+    const length = supplied.length - (explicit ? offset + 2 : positionalOffset);
     if (length > fields) this.budget.fail("maxExpansionFields");
     const maxBytes = saturatedProduct(bytes, saturatedSum(length, 1));
     const maxSteps = saturatedSum(saturatedProduct(maxBytes, 2), saturatedSum(length, 2));
     const work = { maxArguments: length, maxBytes, maxSteps, yieldEvery: 128, signal: this.signal, checkpoint };
-    let input = monitor?.getoptsInput;
+    let input = explicit ? unchanged ? cached : undefined : monitor?.getoptsInput;
+    if (explicit && !input) monitor?.replaceExplicitGetoptsInput(undefined);
     let allocation: ValueScope | undefined;
     let result;
     try {
-      const values = input?.args ?? (explicit ? getCommandArguments(context).values.slice(offset + 2)
+      const values = input?.args ?? (explicit ? carrier.values
         : monitor?.positionals.hasObjectValues() ? this.positionalValues(state) : positionalOffset ? supplied.slice(positionalOffset) : supplied);
-      if (!input && monitor) {
+      if (!input && monitor && (!explicit || allStrings)) {
         const size = getoptsInputAllocationSize(length);
         const arena = this.budget.values;
         const usage = arena.usage;
-        if (size.bytes + 64 <= arena.maximumBytes - usage.bytes && size.slots + 1 <= arena.maximumSlots - usage.slots) {
+        const payload = explicit ? stringBytes : 0;
+        if (size.bytes + payload + 64 <= arena.maximumBytes - usage.bytes && size.slots + 1 <= arena.maximumSlots - usage.slots) {
           allocation = arena.scope();
-          input = await createGetoptsInput(values, allocation, work);
+          if (payload) allocation.reserveBytes(payload);
+          input = await createGetoptsInput(values, allocation, work, explicit ? offset + 2 : 0);
         }
       }
       const args = input?.args ?? values;
-      if (!input || allocation) for (let index = 0; index < args.length; index++) {
+      if (!explicit && (!input || allocation)) for (let index = 0; index < args.length; index++) {
         this.signal.throwIfAborted();
         admit(shellValueText(args[index]!));
         if ((index + 1) % 128 === 0) await checkpoint();
@@ -9198,6 +9207,7 @@ export class Runtime {
       state.getopts ??= cloneGetoptsBinding(state);
       try {
         result = await scanGetopts(state.getopts.cursor, optstring, input ?? args, {
+          argumentOffset: input ? 0 : explicit ? offset + 2 : 0,
           reportErrors: state.variables.OPTERR === undefined || state.variables.OPTERR === "" || decimalIndex(state.variables.OPTERR) !== 0, work, });
       } catch (error) {
         this.signal.throwIfAborted();
@@ -9205,8 +9215,13 @@ export class Runtime {
         throw error;
       }
       this.signal.throwIfAborted();
-      if (monitor && monitor.positionalRevision !== revision) throw new CommandFailure("getopts: positional arguments changed during validation", 2);
-      if (allocation && monitor!.retainGetoptsInput(revision!, input!, allocation)) allocation = undefined;
+      if (!explicit && monitor && monitor.positionalRevision !== revision) throw new CommandFailure("getopts: positional arguments changed during validation", 2);
+      if (allocation) {
+        if (explicit) {
+          monitor!.replaceExplicitGetoptsInput({ input: input!, allocation });
+          allocation = undefined;
+        } else if (monitor!.retainGetoptsInput(revision!, input!, allocation)) allocation = undefined;
+      }
     } finally { allocation?.close(); }
     this.signal.throwIfAborted();
     let argument: ShellValue | undefined;

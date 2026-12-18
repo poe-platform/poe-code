@@ -7,11 +7,38 @@ export const setOptionFlags = {
   H: "histexpand", P: "physical",
 } as const;
 
+const setOptionDefaults = {
+  allexport: false, braceexpand: true, emacs: false, errexit: false, hashall: true,
+  histexpand: false, history: false, ignoreeof: false, "interactive-comments": false,
+  keyword: false, monitor: false, noclobber: false, noexec: false, noglob: false,
+  nolog: false, notify: false, nounset: false, onecmd: false, physical: false,
+  pipefail: false, posix: false, privileged: false, verbose: false, vi: false, xtrace: false,
+};
+const shoptOptionDefaults = {
+  cdable_vars: false, checkhash: false, dotglob: false, expand_aliases: false,
+  extglob: false, failglob: false, globskipdots: true, globstar: false,
+  inherit_errexit: false, lastpipe: false, localvar_inherit: false, localvar_unset: false,
+  nocaseglob: false, nocasematch: false, nullglob: false, patsub_replacement: true,
+  shift_verbose: false, sourcepath: true, varredir_close: false, xpg_echo: false,
+};
+
+type OptionName = keyof typeof setOptionDefaults | keyof typeof shoptOptionDefaults;
+
+export function shellOptionEnabled(state: State, name: string, setNamespace: boolean): boolean {
+  const extension = (setNamespace ? state.extensions?.options : state.extensions?.shoptOptions)?.get(name);
+  if (extension) return extension.enabled;
+  const defaults: Partial<Record<OptionName, boolean>> = setNamespace ? setOptionDefaults : shoptOptionDefaults;
+  if (!Object.hasOwn(defaults, name)) return false;
+  const option = name as OptionName;
+  return defaults[option] ? state[option] !== false : !!state[option];
+}
+
 export function shellOptions(state: State, setNamespace: boolean): Map<string, { enabled: boolean }> {
   const options = new Map<string, { enabled: boolean }>();
-  for (const name of setNamespace ? ["allexport", "braceexpand", "emacs", "errexit", "hashall", "histexpand", "history", "ignoreeof", "interactive-comments", "keyword", "monitor", "noclobber", "noexec", "noglob", "nolog", "notify", "nounset", "onecmd", "physical", "pipefail", "posix", "privileged", "verbose", "vi", "xtrace"] as const : ["cdable_vars", "checkhash", "dotglob", "expand_aliases", "extglob", "failglob", "globskipdots", "globstar", "inherit_errexit", "lastpipe", "localvar_inherit", "localvar_unset", "nocaseglob", "nocasematch", "nullglob", "patsub_replacement", "shift_verbose", "sourcepath", "varredir_close", "xpg_echo"] as const) {
+  const defaults = setNamespace ? setOptionDefaults : shoptOptionDefaults;
+  for (const name of Object.keys(defaults) as OptionName[]) {
     options.set(name, {
-      get enabled() { return name === "braceexpand" || name === "hashall" || name === "globskipdots" || name === "patsub_replacement" || name === "sourcepath" ? state[name] !== false : !!state[name]; },
+      get enabled() { return shellOptionEnabled(state, name, setNamespace); },
       set enabled(value) {
         if (name === "posix" && value && !state.posix) {
           state.inherit_errexit = true;

@@ -1,6 +1,6 @@
 import { bytesToHex } from "../byte-encoding.js";
 import { dynamicVariableNames, initializeIdentityVariables } from "./dynamic-variables.js";
-import { shellOptions } from "./options.js";
+import { shellOptionEnabled } from "./options.js";
 import { createScalarVariables } from "./scalar-variables.js";
 import { sameDescriptorFile } from "./descriptor-filesystem.js";
 import type { ConditionalExpression } from "./conditional.js";
@@ -3186,15 +3186,7 @@ const syncExtraRuntimeMethods = {
   },
   createShellPredicatesForFast(state: State, io: IO, signal: AbortSignal): NonNullable<CommandContext["shellPredicates"]> {
     const predicates: NonNullable<CommandContext["shellPredicates"]> = {
-      variable: name => this.variable(state, name) !== undefined, reference: name => state.variableAttributes?.get(name)?.includes("n") ?? false, option: name => {
-        const extension = state.extensions?.options.get(name);
-        if (extension) return extension.enabled;
-        if (name === "braceexpand") return state.braceexpand !== false;
-        if (name === "hashall") return state.hashall !== false;
-        if (name === "allexport") return !!state.allexport;
-        if (["errexit", "noclobber", "noglob", "noexec", "nounset", "physical", "pipefail"].includes(name)) return !!state[name as "nounset"];
-        return shellOptions(state, true).get(name)?.enabled ?? false;
-      }, terminal: () => false, sameFile: (left, right) => sameDescriptorFile(this.fs, io, left, right, signal), };
+      variable: name => this.variable(state, name) !== undefined, reference: name => state.variableAttributes?.get(name)?.includes("n") ?? false, option: name => shellOptionEnabled(state, name, true), terminal: () => false, sameFile: (left, right) => sameDescriptorFile(this.fs, io, left, right, signal), };
     variablePresence.set(predicates, name => this.variablePresent(state, name, io));
     return predicates;
   },

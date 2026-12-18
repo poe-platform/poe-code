@@ -17,3 +17,14 @@ test("bundled colrm drops right padding at newline and EOF but retains it before
     assert.equal(result.stderr, "");
   }
 });
+
+test("bundled colrm admits reversed-range padding incrementally", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(colrmCommands({
+    limits: { maxOutputBytes: 128 },
+  }));
+  t.after(() => shell.dispose());
+  const result = await shell.exec("colrm 128 1", { stdin: "a".repeat(128) + "Z" });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "a".repeat(127) + " ");
+  assert.match(result.stderr, /output limit exceeded/u);
+});

@@ -3,13 +3,13 @@ import { FsError, joinPath, type CommandDefinition, type DirectoryEntry, type Fu
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
-import { codeOf, define, diagnostic, eachOperand, options, output, pathOf, UsageError } from "safe-bash-io-engine/internal";
+import { builtInDirectContextExecutors, codeOf, define, diagnostic, eachOperand, options, output, pathOf, UsageError } from "safe-bash-io-engine/internal";
 import { maybeStat, childOperand } from "safe-bash-io-engine/commands/filesystem-operands";
 import { admitFilesystemModes, filesystemCommandRequirements } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { createDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
 import { compilePattern } from "safe-bash-io-engine/shell/pattern";
 import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
-import { formatDate } from "safe-bash-calendar-engine/time-env/format";
+import { DateFormatMemory, formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { settings, type TimeEnvLimits } from "safe-bash-calendar-engine/time-env/shared";
 
 export interface LsLimits extends Pick<TimeEnvLimits, "maxOutputBytes" | "maxFormatWidth"> {
@@ -365,8 +365,9 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         // GNU ls uses half an average Gregorian year to classify recent times.
         if (stat[timeKey] === undefined) throw new FsError("ENOTSUP", { path, message: "timestamp unavailable" });
         const recent = stat[timeKey]! > BigInt(now - 15_778_476_000) * 1_000_000n && stat[timeKey]! <= BigInt(now) * 1_000_000n;
+        using memory = new DateFormatMemory(context.memoryBudget);
         const date = formatDate(timeFormats[recent && timeFormats.length === 2 ? 1 : 0]!,
-          stat[timeKey]!, timeZone!, timeLimits).slice(0, -1);
+          stat[timeKey]!, timeZone!, timeLimits, "C", undefined, context.checkBudget, memory).slice(0, -1);
         let target = "";
         if (stat.type === "symlink") {
           admitFilesystemModes(context, "ls", ["link"]);
@@ -567,7 +568,30 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     }
     return result;
   });
-  return { ...definition, filesystemRequirements: filesystemCommandRequirements.ls };
+  const command: CommandDefinition = { ...definition, filesystemRequirements: filesystemCommandRequirements.ls,
+    async execute(context) {
+      const budget = context.memoryBudget;
+      if (!budget) return definition.execute(context);
+      // Admission denial terminates the invocation, not just the current operand.
+      const termination = new AbortController();
+      let denied: { reason: unknown } | undefined;
+      try {
+        return await definition.execute({ ...context,
+          signal: AbortSignal.any([context.signal, termination.signal]),
+          memoryBudget: { reserve(bytes) {
+            try { return budget.reserve(bytes); }
+            catch (reason) { denied = { reason }; termination.abort(reason); throw reason; }
+          } },
+        });
+      } catch (error) {
+        // AbortController supplies its own reason for undefined; retain the caller's.
+        if (denied) throw denied.reason;
+        throw error;
+      }
+    },
+  };
+  builtInDirectContextExecutors.add(command.execute);
+  return command;
 }
 
 export function createLsCommands(options: LsCommandsOptions = {}): readonly CommandDefinition[] {

@@ -5,7 +5,7 @@ import { FsError, statFusePath } from "safe-bash-contracts";
 import { input as fileInput, lines, pathOf } from "safe-bash-io-engine/internal";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
 import { TimeZone, boundedInstant, millisecondsInstant, parseDate } from "safe-bash-calendar-engine/time-env/calendar";
-import { formatDate } from "safe-bash-calendar-engine/time-env/format";
+import { DateFormatMemory, formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { checkSize, command, CommandFailure, emit, ownEnvironment, timeEnvExecutorSettings, type Settings, type TimeEnvLimits } from "safe-bash-calendar-engine/time-env/shared";
 
 interface DateArguments {
@@ -167,11 +167,15 @@ export function createDateWithSettings(configuration: Settings) {
     const print = async (instant: bigint): Promise<void> => {
       instant = adjustDate(instant, parsed.adjustments ?? [], zone, context.checkBudget);
       if (parsed.debug) {
-        await diagnostic(`final: ${formatDate("%s.%N", instant, zone, configuration.limits, "C", undefined, context.checkBudget).trimEnd()} (epoch-seconds)`);
-        await diagnostic(`final: ${formatDate("%F %T %:z", instant, zone, configuration.limits, "C", undefined, context.checkBudget).trimEnd()}`);
+        for (const [format, suffix] of [["%s.%N", " (epoch-seconds)"], ["%F %T %:z", ""]]) {
+          using memory = new DateFormatMemory(context.memoryBudget);
+          const value = formatDate(format, instant, zone, configuration.limits, "C", undefined, context.checkBudget, memory);
+          await diagnostic(`final: ${value.trimEnd()}${suffix}`);
+        }
         await diagnostic(`output format: ${JSON.stringify(parsed.format ?? "%a %b %e %H:%M:%S %Z %Y")}`);
       }
-      const value = formatDate(parsed.format, instant, zone, configuration.limits, locale, configuration.clockResolutionNanoseconds, context.checkBudget);
+      using memory = new DateFormatMemory(context.memoryBudget);
+      const value = formatDate(parsed.format, instant, zone, configuration.limits, locale, configuration.clockResolutionNanoseconds, context.checkBudget, memory);
       outputBytes += utf8ByteLength(value);
       checkSize(outputBytes, configuration.limits.maxOutputBytes, "output");
       await emit(context, value, configuration.limits);

@@ -51,17 +51,19 @@ for (const input of ["@0\n@1\n", "invalid\n@1\n", "é🙂\n@1\n", "@0\0ignored s
   test(`date admits decoded storage and retires each line: ${JSON.stringify(input)}`, async t => {
     const run = fixture(input);
     const original = TextDecoder.prototype.decode;
+    const decodedStorage: number[] = [];
     t.mock.method(TextDecoder.prototype, "decode", function (this: TextDecoder, ...args: Parameters<typeof original>) {
       const value = original.apply(this, args);
       assert.ok(run.live >= value.length * 2, "UTF-16 line storage is already admitted");
+      assert.equal(run.live, run.reservations.at(-1), "previous line and formatter storage have retired");
+      decodedStorage.push(run.live);
       return value;
     });
     const result = await createDateCommand().execute(run.context);
     assert.equal(result.exitCode, input.startsWith("@") ? 0 : 1);
     assert.equal(run.stdout, input.startsWith("@") ? "0\n1\n" : "1\n");
-    assert.equal(run.reservations.length, 2);
+    assert.equal(decodedStorage.length, 2);
     assert.equal(run.live, 0);
-    assert.equal(run.peak, Math.max(...run.reservations), "only one decoded line stays live");
     if (input.includes("\0")) assert.equal(run.reservations[0], 4, "ignored NUL suffix is not decoded");
   });
 }
@@ -90,18 +92,21 @@ for (const outcome of ["cancel during decode", "cancel at stdout", "stdout failu
     }
     await assert.rejects(async () => createDateCommand().execute(context), error => error === reason);
     assert.equal(triggered, true);
-    assert.equal(run.reservations.length, 1);
+    assert.ok(run.reservations.length >= 1);
     assert.equal(run.live, 0);
   });
 }
 
 test("date live decoded storage stays constant as record count increases", async () => {
+  let peak = 0, reservations = 0;
   for (const count of [1, 32, 128]) {
     const run = fixture("@0\n".repeat(count));
     assert.equal((await createDateCommand().execute(run.context)).exitCode, 0);
     assert.equal(run.stdout, "0\n".repeat(count));
-    assert.equal(run.reservations.length, count);
-    assert.equal(run.peak, 4);
+    peak ||= run.peak;
+    reservations ||= run.reservations.length;
+    assert.equal(run.reservations.length, reservations * count);
+    assert.equal(run.peak, peak);
     assert.equal(run.live, 0);
   }
 });

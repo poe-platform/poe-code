@@ -41,21 +41,40 @@ export async function parseDocument(source: string, budget: MdqBudget): Promise<
     if (!empty) break;
     beginning = end; at = end;
   }
-  const leading = source.slice(beginning + (source[beginning] === "\uFEFF" ? 1 : 0));
-  source = leading;
-  const firstEnd = leading.indexOf("\n"), marker = leading.slice(0, firstEnd).trimEnd();
-  if (marker === "---" || marker === "+++") {
-    let at = firstEnd + 1;
-    while (at < leading.length) {
-      const next = leading.indexOf("\n", at), end = next < 0 ? leading.length : next;
-      if (leading.slice(at, end).trimEnd() === marker) {
-        const body = leading.slice(firstEnd + 1, at);
-        roots.push(node("frontmatter", { variant: marker === "---" ? "yaml" : "toml", text: body.endsWith("\r\n") ? body.slice(0, -2) : body.endsWith("\n") ? body.slice(0, -1) : body }));
-        source = leading.slice(next < 0 ? end : end + 1); break;
+  if (source[beginning] === "\uFEFF") beginning++;
+  let markdownStart = beginning;
+  const marker = source.startsWith("---", beginning) ? "---" : source.startsWith("+++", beginning) ? "+++" : undefined;
+  if (marker) {
+    let bodyStart: number | undefined;
+    for (let at = beginning; at < source.length;) {
+      await budget.cooperate();
+      let end = at, trimmedEnd = at;
+      for (; end < source.length && source[end] !== "\n"; end++) {
+        budget.checkpoint();
+        if ((end - at + 1) % 256 === 0) await budget.cooperate(0);
+        if (source[end]!.trimEnd() !== "") trimmedEnd = end + 1;
+      }
+      const matches = trimmedEnd - at === marker.length && source.startsWith(marker, at);
+      if (bodyStart === undefined) {
+        if (!matches || end === source.length) break;
+        bodyStart = end + 1;
+      } else if (matches) {
+        let bodyEnd = at;
+        if (bodyEnd > bodyStart && source[bodyEnd - 1] === "\n") {
+          bodyEnd--;
+          if (bodyEnd > bodyStart && source[bodyEnd - 1] === "\r") bodyEnd--;
+        }
+        budget.charge("nodes", 1);
+        budget.charge("text", bodyEnd - bodyStart);
+        budget.charge("retainedBytes", 128 + (bodyEnd - bodyStart) * 2);
+        roots.push(node("frontmatter", { variant: marker === "---" ? "yaml" : "toml", text: source.slice(bodyStart, bodyEnd) }));
+        markdownStart = end < source.length ? end + 1 : end;
+        break;
       }
       at = end + 1;
     }
   }
+  source = source.slice(markdownStart);
   const extensions = { pipe_tables: true, preserve_table_columns: true, strikeout: true, single_tilde: true, autolink_bare_uris: true, footnotes: true };
   const parsed = await parseCommonMarkBlocks(source, ctx, "input", extensions);
   const stack = [...parsed.blocks].reverse();

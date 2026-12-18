@@ -7,7 +7,7 @@ import type { CommandContext, InvocationCleanup } from "safe-bash-contracts/comm
 import { toByteSource, type ByteSource } from "safe-bash-contracts/io";
 import { createMdqCommand, mdq, parseMdqArguments, type MdqLimits, type MdqOptions } from "./index.js";
 import { admitLimits, MdqBudget } from "./budget.js";
-import { inline, node } from "./document.js";
+import { inline, node, parseDocument } from "./document.js";
 import { render } from "./render.js";
 
 const encoder = new TextEncoder();
@@ -106,6 +106,95 @@ for (const { limits, input, args, resource } of boundedCases) {
     assert.equal(result.exitCode, 1);
     assert.equal(f.text(), "");
     assert.equal(f.error(), `mdq: ${resource} limit exceeded\n`);
+  });
+}
+
+for (const marker of ["---", "+++"]) {
+  for (const resource of ["nodes", "text"] as const) {
+    test(`mdq frontmatter ${marker} enforces ${resource} before output`, async () => {
+      const f = fixture([], `${marker}\nx\n${marker}\n`);
+      assert.equal((await mdq(f.context, { limits: { [resource]: 0 } })).exitCode, 1);
+      assert.equal(f.text(), "");
+      assert.equal(f.error(), `mdq: ${resource} limit exceeded\n`);
+    });
+  }
+
+  for (const newline of ["\n", "\r\n"]) {
+    test(`mdq frontmatter ${marker} admits exact parser storage with ${JSON.stringify(newline)}`, async () => {
+      const body = `é😀${newline}x`, source = `${marker}${newline}${body}${newline}${marker}${newline}`;
+      const retainedBytes = 128 + body.length * 2;
+      const budget = new MdqBudget(fixture().context, admitLimits({ nodes: 1, text: body.length, retainedBytes }));
+      const document = await parseDocument(source, budget);
+      assert.deepEqual(document.roots, [node("frontmatter", { variant: marker === "---" ? "yaml" : "toml", text: body })]);
+      assert.equal(budget.counts.nodes, 1);
+      assert.equal(budget.counts.text, body.length);
+      assert.equal(budget.counts.retainedBytes, retainedBytes);
+      for (const limit of [0, retainedBytes - 1]) {
+        await assert.rejects(parseDocument(source, new MdqBudget(fixture().context, admitLimits({ retainedBytes: limit }))),
+          { message: "mdq: retainedBytes limit exceeded\n" });
+      }
+      await assert.rejects(parseDocument(source, new MdqBudget(fixture().context, admitLimits({ text: body.length - 1 }))),
+        { message: "mdq: text limit exceeded\n" });
+    });
+  }
+
+  test(`mdq frontmatter ${marker} preserves output and shares limits with neighboring Markdown`, async () => {
+    const source = `${marker}\nx\n${marker}\n\nparagraph\n`, f = fixture([], source);
+    assert.equal((await mdq(f.context)).exitCode, 0, f.error());
+    assert.equal(f.text(), source);
+    assert.equal(f.error(), "");
+    for (const limits of [{ nodes: 1 }, { text: 1 }]) {
+      const limited = fixture([], source);
+      assert.equal((await mdq(limited.context, { limits })).exitCode, 1);
+      assert.equal(limited.text(), "");
+      assert.equal(limited.error(), `mdq: ${Object.keys(limits)[0]} limit exceeded\n`);
+    }
+  });
+
+  test(`mdq unterminated ${marker} remains ordinary Markdown`, async () => {
+    const source = `${marker}\nx\n`, budget = new MdqBudget(fixture().context, admitLimits());
+    const document = await parseDocument(source, budget);
+    assert.ok(document.roots.every(root => root.kind !== "frontmatter"));
+    assert.equal(budget.counts.text, source.length);
+    const f = fixture([], source);
+    assert.equal((await mdq(f.context)).exitCode, 0, f.error());
+    assert.equal(f.text(), marker === "---" ? "   -----\n\nx\n" : "+++\nx\n");
+  });
+
+  test(`mdq accounts for each scanned ${marker} frontmatter line`, async () => {
+    const counts: number[] = [];
+    for (const lines of [1, 16]) {
+      const budget = new MdqBudget(fixture().context, admitLimits());
+      await parseDocument(`${marker}\n${"x\n".repeat(lines)}${marker}\n`, budget);
+      counts.push(budget.counts.work ?? 0);
+    }
+    assert.ok(counts[1]! >= counts[0]! + 30, `scanning work: ${counts}`);
+    await assert.rejects(parseDocument(`${marker}\n${"x\n".repeat(16)}${marker}\n`,
+      new MdqBudget(fixture().context, admitLimits({ work: counts[0]! }))), { message: "mdq: work limit exceeded\n" });
+  });
+
+  for (const body of ["x\n".repeat(16), "x".repeat(300) + "\n"]) {
+    test(`mdq cooperates during ${marker} frontmatter scanning (${body.length} characters) before admission`, async t => {
+      const f = fixture(), budget = new MdqBudget(f.context, admitLimits()), reason = new Error("scan cancelled");
+      const checkpoint = budget.regex.checkpoint.bind(budget.regex);
+      t.mock.method(budget.regex, "checkpoint", async () => {
+        if ((budget.counts.work ?? 0) > 8) f.caller.abort(reason);
+        await checkpoint();
+      });
+      await assert.rejects(parseDocument(`${marker}\n${body}${marker}\n`, budget), error => error === reason);
+      assert.equal(budget.counts.nodes ?? 0, 0);
+      assert.equal(budget.counts.text ?? 0, 0);
+      assert.equal(budget.counts.retainedBytes ?? 0, 0);
+    });
+  }
+
+  test(`mdq frontmatter ${marker} preserves empty bodies, marker whitespace and EOF closures`, async () => {
+    for (const body of ["", "x\n"]) {
+      const budget = new MdqBudget(fixture().context, admitLimits());
+      const document = await parseDocument(`\n\uFEFF${marker} \t\n${body}${marker} \t`, budget);
+      assert.deepEqual(document.roots, [node("frontmatter", { variant: marker === "---" ? "yaml" : "toml", text: body.trimEnd() })]);
+      assert.equal(budget.counts.nodes, 1);
+    }
   });
 }
 

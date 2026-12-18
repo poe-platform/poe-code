@@ -22,7 +22,6 @@ import {
   type CsvLimits,
   type CsvRow
 } from "safe-bash-csv-engine";
-import { parsePythonInteger } from "./integer.js";
 import { decimalDigit, parsePythonInteger } from "./integer.js";
 import { openCsvInput } from "./compressed-input.js";
 import { createMatcher, matchesRow, pythonRstrip, type MatchOptions } from "./match.js";

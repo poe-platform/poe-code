@@ -587,9 +587,13 @@ export async function* decodeZipEntry(entry: ZipEntry, limits: ArchiveLimits, si
   }
   // Budget ciphertext's authentication copy, compressed plaintext and verified
   // decompressed output together. The archive input is separately bounded.
-  const available = limits.maxBufferedFileBytes - entry.data.length * 2;
+  const wireSize = entry.compressedSource ? entry.compressedSize! : entry.data.length;
+  number(wireSize, limits.maxArchiveBytes, "compressed byte");
+  const available = limits.maxBufferedFileBytes - wireSize * 2;
   if (available < entry.size * 2) fail("ZIP AES authenticated staging limit exceeded");
-  const plaintext = await decryptAesPayload(entry.data, password, entry.aes, available, signal);
+  const wire = entry.compressedSource ? await collectBytes(entry.compressedSource(), { maxBytes: wireSize, signal }) : entry.data;
+  if (wire.length !== wireSize) fail("ZIP truncated AES payload");
+  const plaintext = await decryptAesPayload(wire, password, entry.aes, available, signal);
   let verified: Uint8Array | undefined;
   try {
     verified = await collectBytes(decodeZipContent(entry, limits, signal, password, plaintext), { ...(Number.isFinite(Math.floor((available - plaintext.length) / 2)) ? { maxBytes: Math.floor((available - plaintext.length) / 2) } : {}), signal });

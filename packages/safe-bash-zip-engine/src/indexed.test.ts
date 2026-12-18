@@ -184,3 +184,44 @@ for (const [identifier, payload] of [[1, [0, 0, 0, 0, 0, 0, 0, 0]], [0x9901, [1,
   }
   await assert.rejects(readZipArchive(bytes, limits, signal), /duplicate extra field/);
 });
+
+for (const method of [0, 8]) for (const reader of ["buffered", "ranged", "indexed"]) test(`AES ${method} decodes ${reader} entries without a staging callback`, async () => {
+  const body = new TextEncoder().encode("retained AES payload\n".repeat(40));
+  const password = new TextEncoder().encode("secret");
+  const entry = await makeZipEntry("payload", body, {
+    modified: new Date(2026, 0, 1), mode: 0o100644, directory: false, symlink: false,
+  }, limits, signal, method === 0 ? 0 : 6, true);
+  entry.encryption = { aes: { strength: 256, version: 2 }, password, entropy: size => new Uint8Array(size).fill(17) };
+  const bytes = await writeZipArchive({ entries: [entry], comment: new Uint8Array() }, limits, signal);
+  const original = bytes.slice(), storage = backing();
+  const source = { size: bytes.length, async read(offset: number, length: number) {
+    assert.ok(length <= limits.chunkSize);
+    return bytes.slice(offset, offset + Math.min(length, 7));
+  } };
+  const archive = reader === "indexed"
+    ? await readZipIndexedArchive(source, limits, signal, storage.create)
+    : await readZipArchive(reader === "ranged" ? source : bytes, limits, signal);
+  try {
+    const retained = "get" in archive.entries ? await archive.entries.get(0) : archive.entries[0]!;
+    assert.equal(retained.aes?.method, method);
+    if (reader !== "buffered") {
+      assert.equal(retained.data.length, 0);
+      assert.equal(typeof retained.compressedSource, "function");
+    }
+    assert.deepEqual(await collectBytes(decodeZipEntry(retained, limits, signal, password), { signal }), body);
+    assert.deepEqual(bytes, original);
+    const bounded = { ...limits, maxBufferedFileBytes: (retained.compressedSize ?? retained.data.length) * 2 + body.length * 2 - 1 };
+    await assert.rejects(decodeZipEntry(retained, bounded, signal, password)[Symbol.asyncIterator]().next(), /authenticated staging limit/);
+    await assert.rejects(decodeZipEntry(retained, limits, signal, new TextEncoder().encode("wrong"))[Symbol.asyncIterator]().next(), /incorrect password/);
+    await assert.rejects(decodeZipEntry({ ...retained, size: body.length + 1 }, limits, signal, password)[Symbol.asyncIterator]().next(), /uncompressed size mismatch/);
+    const corrupt = bytes.slice();
+    const view = new DataView(corrupt.buffer);
+    const payload = 30 + view.getUint16(26, true) + view.getUint16(28, true);
+    corrupt[payload + (retained.compressedSize ?? retained.data.length) - 1]! ^= 1;
+    const damaged = await readZipArchive(reader === "buffered" ? corrupt : {
+      size: corrupt.length, read: async (offset, length) => corrupt.slice(offset, offset + length),
+    }, limits, signal);
+    await assert.rejects(decodeZipEntry(damaged.entries[0]!, limits, signal, password)[Symbol.asyncIterator]().next(), /authentication failed/);
+  } finally { if ("close" in archive) await archive.close(); }
+  assert.equal(storage.active.size, 0);
+});

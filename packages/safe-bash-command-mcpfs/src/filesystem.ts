@@ -438,7 +438,14 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
       if (offset < 0n || offset > 0x7fffffffffffffffn || !Number.isSafeInteger(size) || size < 0) fail("EINVAL");
       return offset >= BigInt(held.bytes.length) ? new Uint8Array() : held.bytes.slice(Number(offset), Number(offset) + size);
     }),
-    release: (ino, fh) => run(undefined, async () => { const held = handle(ino, fh); held.closed = true; await Promise.allSettled([...held.pending]); handles.delete(fh); held.node.opens--; openUsed -= held.bytes.length; }),
+    release: (ino, fh) => run(undefined, () => {
+      const held = handle(ino, fh); held.closed = true;
+      // A borrower may await release itself. Transfer cleanup to the filesystem.
+      const cleanup = Promise.allSettled([...held.pending]).then(() => {
+        handles.delete(fh); held.node.opens--; openUsed -= held.bytes.length;
+      });
+      pending.add(cleanup); void cleanup.then(() => pending.delete(cleanup));
+    }),
     readlink: (_ino, controls) => run(controls, () => fail("EINVAL")),
     opendir: (ino, controls) => run(controls, async signal => {
       const node = inode(ino); if (!node.children) fail("ENOTDIR"); await node.load?.(signal); signal.throwIfAborted();

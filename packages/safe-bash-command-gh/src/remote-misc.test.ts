@@ -136,6 +136,40 @@ test("extension search uses live repository search with native JSON fields", asy
   assert.ok(new URL(h.requests[0]!.url).searchParams.get("q")!.includes("topic:gh-extension"));
 });
 
+test("ext search matches extension requests, output and status", async () => {
+  for (const items of [[], [{ full_name: "acme/gh-needle", description: "Needle", stargazers_count: 1 }]]) {
+    const h = harness(() => json({ items }));
+    const signal = new AbortController().signal;
+    const args = ["search", "needle", "--limit", "1"];
+    const full = await h.run(["extension", ...args], "", signal);
+    const alias = await h.run(["ext", ...args], "", signal);
+    assert.equal(full.exitCode, 0, full.stderr);
+    assert.equal(full.stdout, items.length ? "acme/gh-needle\tNeedle\t1\n" : "");
+    assert.deepEqual(alias, full);
+    assert.equal(h.requests.length, 2);
+    assert.deepEqual(h.requests[1], h.requests[0]);
+    const request = h.requests[0]!;
+    assert.equal(request.method, "GET");
+    const url = new URL(request.url);
+    assert.equal(url.pathname, "/search/repositories");
+    assert.equal(url.searchParams.get("q"), "needle topic:gh-extension");
+    assert.equal(url.searchParams.get("per_page"), "1");
+  }
+});
+
+test("extension aliases reject unknown subcommands and native execution in HTTP mode", async () => {
+  const h = harness(() => { throw new Error("unexpected HTTP request"); });
+  for (const command of ["extension", "ext"]) {
+    for (const args of [["unknown"], ["exec", "needle"]]) {
+      const result = await h.run([command, ...args]);
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout, "");
+      assert.ok(result.stderr.includes("not supported with injected HTTP"), result.stderr);
+    }
+  }
+  assert.equal(h.requests.length, 0);
+});
+
 test("browse no-browser returns truthful repository, issue, branch and file URLs", async () => {
   const h = harness(request => path(request).includes("/issues/") ? json({ html_url: "https://github.com/owner/repo/pull/7" }) : json({ html_url: "https://github.com/owner/repo", default_branch: "trunk" }), { openBrowser: async () => { throw new Error("must not open browser"); } });
   for (const [args, expected] of [

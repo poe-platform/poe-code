@@ -89,6 +89,7 @@ export async function handleRemoteCommand(
   command: string,
   rawArgs: readonly string[],
 ): Promise<number> {
+  if (command === "ext") command = "extension";
   const createResult = await handleRemoteCreateMetadataCommand(env, command, rawArgs);
   if (createResult !== undefined) return createResult;
   const cryptoResult = await handleRemoteCryptoCommand(env, command, rawArgs);

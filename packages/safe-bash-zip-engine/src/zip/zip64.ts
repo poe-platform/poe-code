@@ -77,7 +77,7 @@ function* directoryFields(view: { byteLength: number }, end: number, limits: Arc
     if (length < 44 || length - 44 > limits.maxPaxBytes || length !== end - 32 - centralEnd) fail("ZIP64 invalid end-record length");
     zipDiskRecord(disks, centralEnd, centralEnd + 12 + length);
     const version = (yield [centralEnd + 14, 2]);
-    if (version < 45 || version > 46) fail("ZIP64 unsupported end-record extraction version");
+    if (version !== 45 && version !== 46 && version !== 51 && version !== 63) fail("ZIP64 unsupported end-record extraction version");
     if ((yield [centralEnd + 16, 4]) !== recordDisk || (yield [centralEnd + 20, 4]) !== centralDisk) fail("ZIP64 inconsistent disk numbers");
     const count = (yield [centralEnd + 32, 8]);
     const wideDiskMembers = (yield [centralEnd + 24, 8]);

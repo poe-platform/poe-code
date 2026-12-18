@@ -5,15 +5,20 @@ import type { DocxInspectionCommandRequest } from "./inspection-command.js";
 import { PublicationError, type PublicationInput } from "safe-bash-docx-engine/publication";
 import { executeDocumentBatch, type DocumentBatchOptions } from "safe-bash-docx-engine/batch";
 import { DocumentIo } from "safe-bash-docx-engine/io";
+import { docxOperationSchemas } from "safe-bash-docx-engine/operation-schema";
 
 export async function executeBatchCommand(invocation: DocxInvocation, bytes: Uint8Array, input: PublicationInput | undefined, request: DocxInspectionCommandRequest, context: ArchiveContext): Promise<Uint8Array> {
   const options = invocation.options;
   const settings = archiveSettings(context);
-  const operations = (options.operations as readonly { operation: string; arguments: Record<string, unknown> }[]).map(item => {
-    const descriptor = item.arguments.imageDescriptor;
-    if (item.operation !== "model.image.image.Image.from_file.call" || !descriptor || typeof descriptor !== "object" || !("path" in descriptor) || !("capability" in descriptor) || descriptor.capability !== "command") return item;
-    return { ...item, arguments: { ...item.arguments, imageDescriptor: { ...descriptor, path: resolvePath(request.cwd, descriptor.path as string) } } };
-  });
+  const operations = (options.operations as readonly { operation: string; arguments: Record<string, unknown> }[]).map(item => ({
+    ...item,
+    arguments: Object.fromEntries(Object.entries(item.arguments).map(([name, descriptor]) => {
+      const binary = docxOperationSchemas[item.operation]?.batchFields?.[name]?.type === "BinaryInput";
+      const image = item.operation === "model.image.image.Image.from_file.call" && name === "imageDescriptor";
+      if ((!binary && !image) || !descriptor || typeof descriptor !== "object" || !("path" in descriptor) || !("capability" in descriptor) || descriptor.capability !== "command") return [name, descriptor];
+      return [name, { ...descriptor, path: resolvePath(request.cwd, descriptor.path as string) }];
+    }))
+  }));
   const output = options.output === undefined ? undefined : options.output === "-" ? "-" : resolvePath(request.cwd, options.output as string);
   if ((options.inPlace || output !== undefined && output !== "-") && invocation.inputs[0] !== "-" && !input)
     throw new PublicationError("unsupported-publication", "File publication requires admitted input identity.");

@@ -43,6 +43,16 @@ export function evalSyncGetopt(
   env: { GETOPT_COMPATIBLE?: string | undefined; POSIXLY_CORRECT?: string | undefined }
 ): string | undefined {
   if (args.length === 0 || args.length > 128) return undefined;
+  for (const argument of args) {
+    for (let offset = 0; offset < argument.length; offset++) {
+      const unit = argument.charCodeAt(offset);
+      if (unit === 0) return undefined;
+      if (unit >= 0xd800 && unit <= 0xdbff) {
+        const next = argument.charCodeAt(++offset);
+        if (!(next >= 0xdc00 && next <= 0xdfff)) return undefined;
+      } else if (unit >= 0xdc00 && unit <= 0xdfff) return undefined;
+    }
+  }
   const compatible = env.GETOPT_COMPATIBLE !== undefined;
   const posix = env.POSIXLY_CORRECT !== undefined;
   let specification: string | undefined;

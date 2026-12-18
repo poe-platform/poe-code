@@ -24,8 +24,10 @@ test('command aliases dispatch their upstream CLI and preserve comparison status
       ['convert', ['-size', '1x1', 'xc:blue', '/blue.png'], 0],
       ['compare', ['/red.png', '/blue.png', 'null:'], 1],
     ] as const) {
+      stderr.length = 0;
       const result = await commands.get(name)!.execute({ ...context, command: name, args });
       assert.equal(result.exitCode, expected, name + ': ' + Buffer.concat(stderr).toString());
+      if (name === 'convert') assert.equal(Buffer.concat(stderr).toString(), '');
     }
   } finally { await fs.destroy(); }
 });

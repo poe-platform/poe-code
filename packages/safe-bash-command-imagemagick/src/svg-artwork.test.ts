@@ -61,3 +61,10 @@ test("convert alias keeps the neighboring flat-color SVG unchanged", async () =>
   })).toEqual({ exitCode: 0 });
   expect([...decodeImage(await readFuseFile(fs, "/out.png")).data]).toEqual(Array.from({ length: 12 }, () => [255, 0, 0, 255]).flat());
 });
+
+test("keeps translucent SVG paint bright in PNG output", () => {
+  const input = new TextEncoder().encode('<svg width="2" height="1"><defs><linearGradient id="p"><stop stop-color="red"/><stop offset="1" stop-color="red"/></linearGradient></defs><rect width="2" height="1" fill="url(#p)" opacity="0.5"/></svg>');
+  const files = new Map([["/input.svg", input]]);
+  expect(runMagickCliSync(["/input.svg", "/out.png"], files)).toMatchObject({ exitCode: 0 });
+  expect([...decodeImage(files.get("/out.png")!).data.slice(0, 4)]).toEqual([255, 0, 0, 128]);
+});

@@ -436,10 +436,14 @@ function inputs(
     },
   });
 }
+function runtimeDiagnostic(location: InputLocation, message: string): string {
+  const place = location.name === null ? "<unknown>" : `${escapeText(location.name, "diagnostic")}:${location.line}`;
+  return `jq: error (at ${place}): ${message}\n`;
+}
 export async function executeJq(context: CommandContext, limits: JqLimits, convert?: FilterInput): Promise<{ exitCode: number }> {
   const budget = new Budget(limits, context.signal);
   context.signal.throwIfAborted();
-  const diagnostics: { location: InputLocation; message: string }[] = [];
+  const diagnostics: { location: InputLocation; message: string; bytes: number }[] = [];
   let fileInputFailed = false;
   const onFileError: FileInputErrorHandler = async (file, error) => {
     fileInputFailed = true;
@@ -449,7 +453,6 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
     if (budget.outputBytes > limits.maxOutputBytes) throw new JqLimitError("maxOutputBytes");
     await budget.writeDiagnostic!(message);
   };
-  let diagnosticBytes = 0;
   let diagnosticWriteFailed = false;
   let stdoutWriteFailed = false;
   let outBuf: Uint8Array | null = null;
@@ -485,13 +488,18 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
     let written = 0;
     try {
       while (written < diagnostics.length && (force || diagnostics[written]!.location.complete)) {
-        const { location, message } = diagnostics[written++]!;
-        const place = location.name === null ? "<unknown>" : `${escapeText(location.name, "diagnostic")}:${location.line}`;
-        await writeBytes(context.stderr, bytesFrom(`jq: error (at ${place}): ${message}\n`), context.signal);
+        const { location, message, bytes } = diagnostics[written++]!;
+        const text = runtimeDiagnostic(location, message);
+        // Deferred locations can gain line-number digits after admission.
+        const additionalBytes = utf8ByteLength(text) - bytes;
+        if (additionalBytes > limits.maxOutputBytes - budget.outputBytes) {
+          diagnostics.length = 0;
+          throw new JqLimitError("maxOutputBytes");
+        }
+        budget.outputBytes += additionalBytes;
+        try { await writeBytes(context.stderr, bytesFrom(text), context.signal); }
+        catch (error) { diagnosticWriteFailed = true; throw error; }
       }
-    } catch (error) {
-      diagnosticWriteFailed = true;
-      throw error;
     } finally {
       diagnostics.splice(0, written);
     }
@@ -638,9 +646,10 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
             context.signal.throwIfAborted();
             if (!(error instanceof JqError) || error instanceof JqLimitError) throw error;
             const message = escapeText(error.message.slice(0, 1000), "diagnostic");
-            diagnosticBytes += utf8ByteLength(message) + utf8ByteLength(escapeText(budget.inputLocation.name ?? "<unknown>", "diagnostic")) + 64;
-            if (diagnosticBytes > limits.maxOutputBytes) throw new JqLimitError("maxOutputBytes");
-            diagnostics.push({ location: budget.inputLocation, message });
+            const bytes = utf8ByteLength(runtimeDiagnostic(budget.inputLocation, message));
+            if (bytes > limits.maxOutputBytes - budget.outputBytes) throw new JqLimitError("maxOutputBytes");
+            budget.outputBytes += bytes;
+            diagnostics.push({ location: budget.inputLocation, message, bytes });
             status = error.exitCode;
             break;
           }
@@ -715,9 +724,14 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
     }
     if (!(error instanceof JqError) && !(error instanceof FsError)) throw error;
     if (error instanceof FsError && error.code === "EPIPE") throw error;
-    await flush(true);
-    await writeDiagnostic(context.stderr, `jq: ${error.message.slice(0, 1000)}\n`, context.signal);
-    return { exitCode: error instanceof JqError ? error.exitCode : 2 };
+    let failure = error;
+    try { await flush(true); }
+    catch (flushError) {
+      if (!(flushError instanceof JqLimitError) || diagnosticWriteFailed) throw flushError;
+      failure = flushError;
+    }
+    await writeDiagnostic(context.stderr, `jq: ${failure.message.slice(0, 1000)}\n`, context.signal);
+    return { exitCode: failure instanceof JqError ? failure.exitCode : 2 };
   } finally {
     releaseOutBuf();
   }

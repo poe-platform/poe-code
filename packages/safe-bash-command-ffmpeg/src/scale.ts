@@ -1,11 +1,16 @@
+import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 
-export function scaleWeights(source: number, target: number, algorithm: "bicubic" | "bilinear" | "area" | "lanczos") {
-  const step = Math.round(source * 65536 / target);
+function scaleKernelSize(source: number, target: number, algorithm: "bicubic" | "bilinear" | "area" | "lanczos") {
   // swscale limits kernel support on small inputs rather than extending a
   // full kernel beyond both edges.
   const support = algorithm === "lanczos" ? 6 : algorithm === "bicubic" ? 4 : 2;
-  const size = source === target ? 1 : Math.max(1, Math.min(source - 2, 1 + Math.ceil(support * Math.max(1, source / target))));
+  return source === target ? 1 : Math.max(1, Math.min(source - 2, 1 + Math.ceil(support * Math.max(1, source / target))));
+}
+
+export function scaleWeights(source: number, target: number, algorithm: "bicubic" | "bilinear" | "area" | "lanczos") {
+  const step = Math.round(source * 65536 / target);
+  const size = scaleKernelSize(source, target, algorithm);
   return Array.from({ length: target }, (_, destination) => {
     const center = (destination + 0.5) * step / 65536 - 0.5;
     if (algorithm === "area" && source > target) {
@@ -36,28 +41,54 @@ export function scaleWeights(source: number, target: number, algorithm: "bicubic
 
 export async function scaleFrame(
   data: Uint8Array, width: number, height: number,
-  targetWidth: number, targetHeight: number, signal?: AbortSignal, algorithm: "bicubic" | "bilinear" | "area" | "lanczos" = "bicubic"
+  targetWidth: number, targetHeight: number, budget: MediaBudgetTracker, signal?: AbortSignal, algorithm: "bicubic" | "bilinear" | "area" | "lanczos" = "bicubic"
 ): Promise<Uint8Array> {
+  signal?.throwIfAborted();
+  budget.checkCpu();
   if (width === targetWidth && height === targetHeight) return data;
-  const horizontal = scaleWeights(width, targetWidth, algorithm);
-  const vertical = scaleWeights(height, targetHeight, algorithm);
-  const output = new Uint8Array(targetWidth * targetHeight * 4);
-  let work = 0;
-  for (let y = 0; y < targetHeight; y++) {
-    for (let x = 0; x < targetWidth; x++) {
-      const pixel = [0, 0, 0, 0];
-      for (const row of vertical[y]!) {
-        for (const column of horizontal[x]!) {
-          if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); }
-          const offset = (row.index * width + column.index) * 4;
-          const weight = row.weight * column.weight;
-          for (let channel = 0; channel < 4; channel++) pixel[channel]! += data[offset + channel]! * weight;
+  const outputBytes = targetWidth * targetHeight * 4;
+  // Conservative JS storage: outer/row arrays and references, tap objects,
+  // and one reusable four-channel accumulator. Area rows can span an extra tap.
+  const horizontalSize = algorithm === "area" && width > targetWidth
+    ? Math.ceil(width / targetWidth) + 1 : scaleKernelSize(width, targetWidth, algorithm);
+  const verticalSize = algorithm === "area" && height > targetHeight
+    ? Math.ceil(height / targetHeight) + 1 : scaleKernelSize(height, targetHeight, algorithm);
+  const workingBytes = 192 + (targetWidth + targetHeight) * 64
+    + (targetWidth * horizontalSize + targetHeight * verticalSize) * 48;
+  let completed = false;
+  try {
+    // allocateMemory records the charge even when it rejects the reservation.
+    budget.allocateMemory(outputBytes + workingBytes);
+    const horizontal = scaleWeights(width, targetWidth, algorithm);
+    const vertical = scaleWeights(height, targetHeight, algorithm);
+    signal?.throwIfAborted();
+    budget.checkCpu();
+    const output = new Uint8Array(outputBytes);
+    const pixel = [0, 0, 0, 0];
+    let work = 0;
+    for (let y = 0; y < targetHeight; y++) {
+      for (let x = 0; x < targetWidth; x++) {
+        pixel.fill(0);
+        for (const row of vertical[y]!) {
+          for (const column of horizontal[x]!) {
+            if (++work % 1024 === 0) {
+              await yieldTurn(signal);
+              signal?.throwIfAborted();
+              budget.checkCpu();
+            }
+            const offset = (row.index * width + column.index) * 4;
+            const weight = row.weight * column.weight;
+            for (let channel = 0; channel < 4; channel++) pixel[channel]! += data[offset + channel]! * weight;
+          }
+        }
+        for (let channel = 0; channel < 4; channel++) {
+          output[(y * targetWidth + x) * 4 + channel] = Math.max(0, Math.min(255, Math.round(pixel[channel]!)));
         }
       }
-      for (let channel = 0; channel < 4; channel++) {
-        output[(y * targetWidth + x) * 4 + channel] = Math.max(0, Math.min(255, Math.round(pixel[channel]!)));
-      }
     }
+    completed = true;
+    return output;
+  } finally {
+    budget.releaseMemory(workingBytes + (completed ? 0 : outputBytes));
   }
-  return output;
 }

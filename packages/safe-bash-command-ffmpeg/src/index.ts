@@ -3515,13 +3515,13 @@ async function applyVideoFilterChain(
             ...f,
             width: targetW,
             height: targetH,
-            data: scaleVideoPicture(f, targetW, targetH) ?? await scaleFrame(f.data, f.width, f.height, targetW, targetH, signal)
+            data: scaleVideoPicture(f, targetW, targetH) ?? await scaleFrame(f.data, f.width, f.height, targetW, targetH, budget, signal)
           };
         }
         if (named.flags === "bilinear" || named.flags === "area" || named.flags === "lanczos") {
           return {
             ...f, width: targetW, height: targetH,
-            data: await scaleFrame(f.data, f.width, f.height, targetW, targetH, signal, named.flags)
+            data: await scaleFrame(f.data, f.width, f.height, targetW, targetH, budget, signal, named.flags)
           };
         }
         const resized = resizeImage(makeRgbaImg(f.width, f.height, f.data), {

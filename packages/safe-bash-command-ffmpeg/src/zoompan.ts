@@ -68,15 +68,15 @@ export async function zoompan(
       const left = Math.trunc(variables.x);
       const top = Math.trunc(variables.y);
       const cropBytes = cropWidth * cropHeight * 4;
-      budget.allocateMemory(cropBytes + width * height * 4 + 128);
+      budget.allocateMemory(cropBytes + 128);
       const cropped = new Uint8Array(cropBytes);
       for (let row = 0; row < cropHeight; row++) {
         if (row % 256 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
         const start = ((top + row) * source.width + left) * 4;
         cropped.set(source.data.subarray(start, start + cropWidth * 4), row * cropWidth * 4);
       }
-      const data = await scaleFrame(cropped, cropWidth, cropHeight, width, height, signal);
-      budget.releaseMemory(cropBytes);
+      const data = await scaleFrame(cropped, cropWidth, cropHeight, width, height, budget, signal);
+      if (data !== cropped) budget.releaseMemory(cropBytes);
       output.push({ width, height, data, ptsSeconds: output.length / fps, durationSeconds: 1 / fps, keyframe: true });
     }
     variables.pzoom = variables.zoom!;

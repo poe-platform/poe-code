@@ -178,8 +178,11 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
       if (autoscale && first && (frame.width !== first.width || frame.height !== first.height)) {
         budget.recordFrame(first.width, first.height);
         budget.allocateMemory(first.width * first.height * 4);
-        const data = scaleVideoPicture(frame, first.width, first.height)
-          ?? await scaleFrame(frame.data, frame.width, frame.height, first.width, first.height, signal);
+        let data = scaleVideoPicture(frame, first.width, first.height);
+        if (!data) {
+          budget.releaseMemory(first.width * first.height * 4);
+          data = await scaleFrame(frame.data, frame.width, frame.height, first.width, first.height, budget, signal);
+        }
         frame = { ...frame, width: first.width, height: first.height, data };
       }
       if (format === "yuv422p" || format === "yuv444p" || format === "yuv444p10le" || format === "yuv444p16le" || format === "yuv420p16le") {

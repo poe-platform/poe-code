@@ -137,7 +137,7 @@ async function copy(
   if (physicalSource === physicalTarget || comparison === "same") {
     throw sameFile();
   }
-  if (flags.has("n") && await maybeStat(context, target, false)) return 0;
+  if (flags.has("n") && sourceStat.type !== "directory" && await maybeStat(context, target, false)) return 0;
   if (targetEntry && comparison === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy requires authoritative distinctness" });
   if (settings.update === "older" && sourceStat.type !== "directory" && targetStat && targetStat.type !== "directory"
     && sourceStat.mtimeNs !== undefined && targetStat.mtimeNs !== undefined && sourceStat.mtimeNs <= targetStat.mtimeNs) return 0;

@@ -30,6 +30,8 @@ it.each([
   { argv: ["--engine=oxlint"], native: true },
   { argv: ["src", "--engine=eslint"], native: false },
   { argv: ["src", "--engine=oxlint"], native: true },
+  { argv: ["src/current.js", "--engine=eslint"], native: false },
+  { argv: ["src/current.js", "--engine=oxlint"], native: true },
   { argv: ["src"], native: true },
   { argv: [], native: true }
 ])("routes $argv to the selected backend", async ({ argv, native }) => {

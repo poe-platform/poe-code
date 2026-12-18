@@ -14,7 +14,7 @@ const eslintPackage = require.resolve('eslint/package.json');
 function selectDirectories(directories) {
   for (const directory of directories) {
     assert.ok(typeof directory === 'string' && directory.split('/').every(part => part && part !== '.' && part !== '..')
-      && !directory.includes('\\'), 'Lint directories must be literal paths relative to the repository: ' + directory);
+      && !directory.includes('\\'), 'Lint scopes must be literal paths relative to the repository: ' + directory);
   }
   return [...new Set(directories)].filter(directory => !directories.some(parent => directory.startsWith(parent + '/')));
 }
@@ -56,50 +56,56 @@ export async function lintRoot({ root, config, fileSystem = fs, maxWarnings = -1
         else await visit(child);
         continue;
       }
-      const classification = await selection.classify(absolute);
-      if (classification !== 'configured') {
-        scope[classification]++;
-        continue;
-      }
-      assert.ok(entry.isFile(), 'Lint input must be a regular file: ' + child);
-      const stat = fileSystem.lstatSync(absolute);
-      assert.ok(stat.isFile() && !stat.isSymbolicLink() && stat.size <= 16 * 1024 * 1024, 'Lint input must be a regular file below 16 MiB: ' + child);
-      const bytes = fileSystem.readFileSync(absolute);
-      scope.configured++;
-      const subject = diagnosticsCache || nativeBackend ? { filename: absolute, bytes, configuration: await selection.eslint.calculateConfigForFile(absolute) } : undefined;
-      const cached = subject && diagnosticsCache?.read(subject);
-      if (!cached && nativeBackend?.admit(subject)) {
-        nativeSubjects.push(subject);
-        continue;
-      }
-      const started = performance.now();
-      const linted = cached ? [cached] : await selection.eslint.lintText(bytes.toString('utf8'), { filePath: absolute, warnIgnored: false });
-      parsingMs += performance.now() - started;
-      assert.ok(linted.length === 1 && linted[0].filePath === absolute, 'Lint result path changed');
-      if (cached) cacheHits++;
-      else if (subject) diagnosticsCache?.save(subject, linted[0]);
-      results.push(linted[0]);
-      scope.linted++;
+      await lintFile(child);
     }
+  }
+  async function lintFile(child) {
+    const absolute = root + '/' + child;
+    const classification = await selection.classify(absolute);
+    if (classification !== 'configured') {
+      scope[classification]++;
+      return;
+    }
+    const stat = fileSystem.lstatSync(absolute);
+    assert.ok(stat.isFile() && !stat.isSymbolicLink() && stat.size <= 16 * 1024 * 1024, 'Lint input must be a regular file below 16 MiB: ' + child);
+    const bytes = fileSystem.readFileSync(absolute);
+    scope.configured++;
+    const subject = diagnosticsCache || nativeBackend ? { filename: absolute, bytes, configuration: await selection.eslint.calculateConfigForFile(absolute) } : undefined;
+    const cached = subject && diagnosticsCache?.read(subject);
+    if (!cached && nativeBackend?.admit(subject)) {
+      nativeSubjects.push(subject);
+      return;
+    }
+    const started = performance.now();
+    const linted = cached ? [cached] : await selection.eslint.lintText(bytes.toString('utf8'), { filePath: absolute, warnIgnored: false });
+    parsingMs += performance.now() - started;
+    assert.ok(linted.length === 1 && linted[0].filePath === absolute, 'Lint result path changed');
+    if (cached) cacheHits++;
+    else if (subject) diagnosticsCache?.save(subject, linted[0]);
+    results.push(linted[0]);
+    scope.linted++;
   }
   try {
     assert.ok(Number.isSafeInteger(maxWarnings) && maxWarnings >= -1, 'invalid max-warnings');
     const selected = selectDirectories(directories);
     if (!selected.length) await visit('');
     for (const directory of selected) {
-      let ancestor = '', ignored = false;
+      let ancestor = '', ignored = false, stat;
       for (const part of directory.split('/')) {
         ancestor = ancestor ? ancestor + '/' + part : part;
         activePath = ancestor;
-        const stat = fileSystem.lstatSync(root + '/' + ancestor);
-        assert.ok(stat.isDirectory() && !stat.isSymbolicLink(), 'Lint scope must be a directory without symlink ancestors: ' + directory);
-        if (selection.directoryIgnored(root + '/' + ancestor)) {
+        stat = fileSystem.lstatSync(root + '/' + ancestor);
+        assert.ok(!stat.isSymbolicLink() && (stat.isDirectory() || (ancestor === directory && stat.isFile())), 'Lint scope must be a file or directory without symlink ancestors: ' + directory);
+        if (stat.isDirectory() && selection.directoryIgnored(root + '/' + ancestor)) {
           scope.ignoredDirectories++;
           ignored = true;
           break;
         }
       }
-      if (!ignored) await visit(directory);
+      if (!ignored) {
+        if (stat.isDirectory()) await visit(directory);
+        else await lintFile(directory);
+      }
     }
     if (nativeSubjects.length) {
       const started = performance.now();

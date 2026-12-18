@@ -1,3 +1,4 @@
+import { checkSvgElements, takeSvgBytes } from "./limits.js";
 import { prepareSvg } from "./document-options.js";
 import { length } from "./length.js";
 import { attributes, inheritedStyle, svgStyles, validateStyle } from "./style.js";
@@ -12,10 +13,11 @@ import { drainCooperativeSteps, yieldTurn } from "safe-bash-contracts/yield";
 import { svgLayout, svgLength, type SvgRenderOptions } from "./layout.js";
 export type { SvgRenderOptions } from "./layout.js";
 
-function tokens(source: string): (string | number)[] {
+async function tokens(source: string, signal: AbortSignal): Promise<(string | number)[]> {
   const result: (string | number)[] = [];
   let i = 0;
   while (i < source.length) {
+    if (result.length % 256 === 0) await yieldTurn(signal);
     const char = source[i]!;
     if (char.trim() === "" || char === ",") { i++; continue; }
     if (!"0123456789.+-".includes(char)) { result.push(char); i++; continue; }
@@ -37,18 +39,19 @@ function tokens(source: string): (string | number)[] {
   return result;
 }
 
-function numbers(source: string): number[] {
-  return tokens(source).map(value => { if (typeof value !== "number") throw new SyntaxError("Expected SVG number"); return value; });
+async function numbers(source: string, signal: AbortSignal): Promise<number[]> {
+  return (await tokens(source, signal)).map(value => { if (typeof value !== "number") throw new SyntaxError("Expected SVG number"); return value; });
 }
 
-function path(source: string): PdfPathSegment[] {
-  const input = tokens(source);
+async function path(source: string, signal: AbortSignal): Promise<PdfPathSegment[]> {
+  const input = await tokens(source, signal);
   if (input.length && input[0] !== "M" && input[0] !== "m") throw new SyntaxError("SVG path must begin with moveto");
   const output: PdfPathSegment[] = [];
   let i = 0; let command = ""; let x = 0; let y = 0; let startX = 0; let startY = 0;
   let controlX = 0; let controlY = 0; let previous = "";
   const number = () => { const value = input[i++]; if (typeof value !== "number") throw new SyntaxError("Invalid SVG path"); return value; };
   while (i < input.length) {
+    if (output.length % 256 === 0) await yieldTurn(signal);
     if (typeof input[i] === "string") command = input[i++] as string;
     const upper = command.toUpperCase(); const relative = command !== upper;
     const px = () => number() + (relative ? x : 0); const py = () => number() + (relative ? y : 0);
@@ -80,14 +83,14 @@ function path(source: string): PdfPathSegment[] {
 function matrix(values: number[]): PdfContentNode {
   return { kind: "state-op", operator: "cm", operands: values.map(value => cosNumber(value)) };
 }
-function transforms(source: string): PdfContentNode[] {
+async function transforms(source: string, signal: AbortSignal): Promise<PdfContentNode[]> {
   const result: PdfContentNode[] = []; let offset = 0;
   while (offset < source.length) {
     while (source[offset]?.trim() === "" || source[offset] === ",") offset++;
     if (offset === source.length) break;
     const open = source.indexOf("(", offset); const close = source.indexOf(")", open);
     if (open < 0 || close < 0) throw new SyntaxError("Invalid SVG transform");
-    const name = source.slice(offset, open).trim(); const args = numbers(source.slice(open + 1, close));
+    const name = source.slice(offset, open).trim(); const args = await numbers(source.slice(open + 1, close), signal);
     const a = args[0] ?? 0; const b = args[1] ?? 0;
     if (name === "matrix" && args.length === 6) result.push(matrix(args));
     else if (name === "translate" && args.length >= 1 && args.length <= 2) result.push(matrix([1, 0, 0, 1, a, b]));
@@ -107,11 +110,13 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   const parser = parseXmlSteps(source, { maxNodes: options.maxNodes ?? 10_000, maxDepth: 128, retainContent: true });
   let parsed = parser.next();
   while (!parsed.done) { await yieldTurn(signal); parsed = parser.next(); }
+  await checkSvgElements(parsed.value, options.maxElementBytes ?? 65_536, signal);
   const root = await prepareSvg(parsed.value, options, signal);
+  await checkSvgElements(root, options.maxElementBytes ?? 65_536, signal);
   if (root.localName !== "svg") throw new SyntaxError("Expected SVG document");
   const style = svgStyles(root);
   const rootAttrs = attributes(root);
-  const box = options.exportId === undefined && rootAttrs.viewBox ? numbers(rootAttrs.viewBox) : undefined;
+  const box = options.exportId === undefined && rootAttrs.viewBox ? await numbers(rootAttrs.viewBox, signal) : undefined;
   if (box && (box.length !== 4 || box[2]! <= 0 || box[3]! <= 0)) throw new SyntaxError("Invalid SVG viewBox");
   const dpiX = options.dpiX ?? options.dpi ?? 96, dpiY = options.dpiY ?? options.dpi ?? 96;
   if (![dpiX, dpiY].every(value => Number.isFinite(value) && value > 0)) throw new RangeError("Invalid SVG DPI");
@@ -157,9 +162,9 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
     if (["defs", "title", "desc", "metadata", "style"].includes(node.localName)) return [];
     validateStyle(a);
     if (node !== root && node.localName === "svg") throw new SyntaxError("Unsupported nested SVG viewport");
-    const ops: PdfContentNode[] = own.transform ? transforms(own.transform) : [];
+    const ops: PdfContentNode[] = own.transform ? await transforms(own.transform, signal) : [];
     if (a["stroke-dasharray"]) {
-      let dash = a["stroke-dasharray"] === "none" ? [] : numbers(a["stroke-dasharray"]);
+      let dash = a["stroke-dasharray"] === "none" ? [] : await numbers(a["stroke-dasharray"], signal);
       if ((!dash.length && a["stroke-dasharray"] !== "none") || dash.some(value => value < 0)) throw new SyntaxError("Invalid SVG dash array");
       if (dash.length % 2) dash = [...dash, ...dash];
       ops.push({ kind: "state-op", operator: "d", operands: [cosArray(dash.map(value => cosNumber(value))), cosNumber(svgLength(a["stroke-dashoffset"], 0, dpiX))] });
@@ -207,9 +212,9 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
         break;
       }
       case "line": segments = [{ kind: "move", x: n("x1"), y: n("y1") }, { kind: "line", x: n("x2"), y: n("y2") }]; break;
-      case "path": segments = path(a.d ?? ""); break;
+      case "path": segments = await path(a.d ?? "", signal); break;
       case "polygon": case "polyline": {
-        const points = numbers(a.points ?? ""); if (points.length % 2) throw new SyntaxError("Invalid SVG points");
+        const points = await numbers(a.points ?? "", signal); if (points.length % 2) throw new SyntaxError("Invalid SVG points");
         segments = []; for (let i = 0; i < points.length; i += 2) segments.push({ kind: i ? "line" : "move", x: points[i]!, y: points[i + 1]! });
         if (node.localName === "polygon") segments.push({ kind: "close" }); break;
       }
@@ -239,7 +244,8 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
       }
       case "text": {
         const glyphs = await layoutSvgText(node, a, style, doc, signal);
-        for (const glyph of glyphs) {
+        for (const [index, glyph] of glyphs.entries()) {
+          if (index % 256 === 0) await yieldTurn(signal);
           const a = glyph.style;
           const fill = a.fill !== "none";
           const stroke = !!a.stroke && a.stroke !== "none";
@@ -308,6 +314,15 @@ export async function renderSvgDocument(source: string | readonly string[], form
   if (!sources.length) throw new SyntaxError("Expected SVG input");
   if (sources.length > 1 && (format === "png" || format === "svg")) throw new SyntaxError(`Multiple inputs are not supported for ${format}`);
   const signal = options.signal ?? new AbortController().signal;
+  let remaining = options.maxInputBytes ?? 4 * 1024 * 1024;
+  for (const limit of [remaining, options.maxElementBytes ?? 65_536]) {
+    if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError("Invalid SVG byte limit");
+  }
+  for (const input of sources) {
+    await yieldTurn(signal);
+    remaining = takeSvgBytes(input, remaining, "input");
+  }
+  if (options.stylesheet !== undefined) takeSvgBytes(options.stylesheet, remaining, "input");
   const doc = PdfDocument.create();
   if (format === "pdf" && options.sourceDateEpoch !== undefined) {
     const epoch = options.sourceDateEpoch;
@@ -331,7 +346,7 @@ export async function renderSvgDocument(source: string | readonly string[], form
       dictDelete(stream.dict, "Filter"); dictDelete(stream.dict, "DecodeParms");
       doc.cos.setObject(number, cosStream(pixels, { dict: stream.dict, compress: false }));
     }
-    return doc.save();
+    return drainCooperativeSteps(doc.saveSteps(), signal);
   }
   const encoder = new TextEncoder();
   if (format === "svg") return encoder.encode(await drainCooperativeSteps(renderDisplayListToSvgSteps(doc.getPage(0).evaluateDisplayList(), { dimensionUnit: "pt", transparent: true }), signal));

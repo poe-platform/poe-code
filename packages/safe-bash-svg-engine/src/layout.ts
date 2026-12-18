@@ -5,6 +5,10 @@ export interface SvgRenderOptions {
   readonly acceptLanguage?: string;
   readonly sourceDateEpoch?: string;
   readonly keepImageData?: boolean;
+  /** Total UTF-8 source and user stylesheet bytes; defaults to 4 MiB. */
+  readonly maxInputBytes?: number;
+  /** Decoded attribute values and direct text per element; defaults to 64 KiB. */
+  readonly maxElementBytes?: number;
   readonly maxNodes?: number;
   readonly maxPixels?: number;
   readonly dpi?: number;

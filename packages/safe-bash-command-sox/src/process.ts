@@ -188,7 +188,10 @@ export function processAudio(
       } else if (effect === "pad") {
         const lead = time(next()),
           trail = optional() ? time(next()) : 0;
-        check(frames() + Math.round((lead + trail) * pcm.sampleRate));
+        const length =
+          frames() + Math.round(lead * pcm.sampleRate) + Math.round(trail * pcm.sampleRate);
+        check(length);
+        charge(length * pcm.channels.length);
         pcm = pad(pcm, lead, trail);
       } else if (effect === "norm" || effect === "gain") {
         const normalized = effect === "norm" || args[i + 1] === "-n";

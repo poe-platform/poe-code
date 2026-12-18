@@ -4,6 +4,8 @@ import { frequency, numeric } from "./parameters.js";
 // RBJ audio-EQ cookbook biquads, with SoX's one-pole alternatives and widths.
 export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string[]): PcmAudio {
   let index = 0;
+  const constantSkirt = effect === "bandpass" && args[0] === "-c";
+  if (constantSkirt) index++;
   const poles = args[0] === "-1" ? 1 : 2;
   if (["highpass", "lowpass"].includes(effect) && ["-1", "-2"].includes(args[0] ?? "")) index++;
   const hz = frequency(args[index++]);
@@ -21,8 +23,8 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
     b0 = effect === "lowpass" ? 1 + a1 : (1 - a1) / 2;
     b1 = effect === "lowpass" ? 0 : -b0;
   } else {
-    const width = args[index++] ?? (["bandreject", "allpass", "equalizer"].includes(effect) ? "" : "0.7071067811865476q");
-    const unit = ["h", "k", "o", "q"].includes(width.slice(-1)) ? width.slice(-1) : effect === "bandreject" ? "h" : "q";
+    const width = args[index++] ?? (["bandreject", "bandpass", "allpass", "equalizer"].includes(effect) ? "" : "0.7071067811865476q");
+    const unit = ["h", "k", "o", "q"].includes(width.slice(-1)) ? width.slice(-1) : effect === "bandreject" ? "h" : effect === "bandpass" ? "h" : "q";
     const amount = numeric(unit === width.slice(-1) ? width.slice(0, -1) : width, "filter width");
     if (amount <= 0) throw new Error("Filter width must be positive");
     const sine = Math.sin(omega),
@@ -45,6 +47,12 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
       b0 = 1;
       b1 = -2 * cosine;
       b2 = 1;
+      a0 = 1 + alpha;
+      a2 = 1 - alpha;
+    } else if (effect === "bandpass") {
+      b0 = constantSkirt ? sine / 2 : alpha;
+      b1 = 0;
+      b2 = -b0;
       a0 = 1 + alpha;
       a2 = 1 - alpha;
     } else if (effect === "allpass") {

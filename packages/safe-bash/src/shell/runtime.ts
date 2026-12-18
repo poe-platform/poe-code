@@ -4400,6 +4400,12 @@ export class Runtime {
         }
       }
       return false;
+    } catch (error) {
+      // Loop control leaving a substitution's ERR action must retain the failed status.
+      if (event === "error" && !state.loopDepth && error instanceof Flow && (error.kind === "break" || error.kind === "continue")) {
+        throw completedExit(status, error.kind, error.levels);
+      }
+      throw error;
     } finally {
       state.extensions.eventDepth!--;
       if (!this.signal.aborted) state.status = previous;

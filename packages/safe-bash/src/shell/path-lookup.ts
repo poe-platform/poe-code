@@ -1,4 +1,4 @@
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, statFusePath, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileSystem } from "../contracts/index.js";
 import type { InvocationScope } from "./cleanup.js";
 import type { ShellLimits } from "./types.js";
@@ -12,6 +12,10 @@ export class PathLookup {
   #bytes = 0;
   #pending = 0;
   #generation = 0;
+
+  get revision(): number | undefined {
+    return this.#pending ? undefined : this.#generation;
+  }
 
   invalidateSync(): void {
     if (this.#entries.size > 0) {
@@ -77,6 +81,70 @@ export class PathLookup {
       this.#bytes += bytes;
     }
     return file;
+  }
+}
+
+// Retain directories only during one discovery batch. Mutation generations and
+// opaque invocations disable reuse; symlink walks retain the full resolver path.
+export class PathLookupBatch {
+  readonly #directories = new Map<string, ResolvedFusePath>();
+  #bytes = 0;
+  #revision: number | undefined;
+
+  constructor(readonly lookup: PathLookup, readonly fs: FuseFileSystem, readonly signal: AbortSignal) {
+    this.#revision = lookup.revision;
+  }
+
+  async close(): Promise<void> {
+    const directories = [...this.#directories.values()];
+    this.#directories.clear();
+    this.#bytes = 0;
+    const results = await Promise.allSettled(directories.map(directory => directory.forget()));
+    const failure = results.find(result => result.status === "rejected");
+    if (failure?.status === "rejected") throw failure.reason;
+  }
+
+  async resolve(path: string): Promise<ResolvedFusePath> {
+    const { fs, signal } = this;
+    signal.throwIfAborted();
+    const revision = this.lookup.revision;
+    if (revision !== this.#revision) {
+      await this.close();
+      this.#revision = revision;
+    }
+    const options = { signal };
+    // Admit the complete operand before resolving a child relative to its parent.
+    // The full resolver reports invalid operands and preserves their diagnostics.
+    const bytes = shellValueByteLength(path);
+    if (revision === undefined || !path.startsWith("/") || path.endsWith("/")
+      || bytes > (fs.pathLimits?.maxPathBytes ?? Infinity)
+      || path.split("/").filter(Boolean).length > (fs.pathLimits?.maxPathComponents ?? Infinity)) {
+      return resolveFusePath(fs, path, options);
+    }
+    const separator = path.lastIndexOf("/");
+    const directory = path.slice(0, separator) || "/";
+    const name = path.slice(separator + 1);
+    const directoryBytes = shellValueByteLength(directory) + 64;
+    if (directoryBytes > maxCacheBytes || name === "." || name === "..") return resolveFusePath(fs, path, options);
+    let parent = this.#directories.get(directory);
+    if (!parent) {
+      parent = await resolveFusePath(fs, directory, options);
+      if (parent.attr.type !== "directory" || new TextDecoder().decode(parent.canonicalPath.bytes()) !== directory
+        || revision !== this.lookup.revision) {
+        await parent.forget();
+        return resolveFusePath(fs, path, options);
+      }
+      if (this.#directories.size >= maxCacheEntries || this.#bytes + directoryBytes > maxCacheBytes) {
+        try { await this.close(); }
+        catch (error) { await parent.forget(); throw error; }
+      }
+      this.#directories.set(directory, parent);
+      this.#bytes += directoryBytes;
+    }
+    const entry = await resolveFusePath(fs, name, { ...options, root: parent.ino, followFinal: false });
+    if (entry.attr.type !== "symlink") return entry;
+    await entry.forget();
+    return resolveFusePath(fs, path, options);
   }
 }
 

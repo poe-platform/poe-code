@@ -91,7 +91,7 @@ import { EreLedger } from "../commands/regex-execution/ere/limits.js";
 import { compileEre } from "../commands/regex-execution/ere/syntax.js";
 import { matchEre } from "../commands/regex-execution/ere/matcher.js";
 import type { EreFragment } from "../commands/regex-execution/ere/types.js";
-import { PathLookup, pathTargets } from "./path-lookup.js";
+import { PathLookup, PathLookupBatch, pathTargets } from "./path-lookup.js";
 import { transformParameter } from "./parameter-transforms.js";
 import { umaskBuiltin } from "./umask.js";
 export function hasActiveExtensions(state: State): state is State & { extensions: ShellExtensionState } {
@@ -7426,51 +7426,57 @@ export class Runtime {
         else restore();
       }
     }
-    let found = 0;
-    for (const name of args) {
-      this.signal.throwIfAborted();
-      let matches = forcePath || all && mode === "path" ? [] : this.internalDiscovery(name, state, skipFunctions);
-      if (!forcePath && !(all && mode === "path") && shellKeywords.has(name)) matches.unshift({ kind: "keyword", name });
-      const alias = state.expand_aliases ? state.aliases?.get(name) : undefined;
-      if (!forcePath && !(all && mode === "path") && alias !== undefined) matches.unshift({ kind: "alias", name: alias });
-      if (!all) matches = matches.slice(0, 1);
-      if (mode === "path" && (matches[0]?.kind === "command" && !shellBuiltinNames.has(name)
-        || matches[0]?.kind === "interpreter")) matches = [];
-      if (all || !matches.length) {
-        const cached = !all ? await this.cachedCommandPath(name, state) : undefined;
-        const paths = cached ? [cached] : await this.searchPaths(name, state, all, true, defaultPath, true);
-        matches.push(...paths.map(path => {
-          const absolute = command && mode === "describe";
-          if ((absolute || state.profile === "sh") && !name.includes("/") && !path.startsWith("/")) {
-            const relative = absolute && path.startsWith("./") ? path.slice(2) : path;
-            const cwd = state.logicalCwd ?? state.cwd;
-            path = `${cwd === "/" ? "" : cwd}/${relative}`;
-          }
-          return { kind: "file" as const, name: path };
-        }));
+    let batch: PathLookupBatch | undefined;
+    try {
+      let found = 0;
+      for (const name of args) {
+        this.signal.throwIfAborted();
+        let matches = forcePath || all && mode === "path" ? [] : this.internalDiscovery(name, state, skipFunctions);
+        if (!forcePath && !(all && mode === "path") && shellKeywords.has(name)) matches.unshift({ kind: "keyword", name });
+        const alias = state.expand_aliases ? state.aliases?.get(name) : undefined;
+        if (!forcePath && !(all && mode === "path") && alias !== undefined) matches.unshift({ kind: "alias", name: alias });
+        if (!all) matches = matches.slice(0, 1);
+        if (mode === "path" && (matches[0]?.kind === "command" && !shellBuiltinNames.has(name)
+          || matches[0]?.kind === "interpreter")) matches = [];
+        if (all || !matches.length) {
+          const cached = !all ? await this.cachedCommandPath(name, state) : undefined;
+          if (!cached && args.length > 1) batch ??= new PathLookupBatch(this.budget.pathLookup, this.fs, this.signal);
+          const paths = cached ? [cached] : await this.searchPaths(name, state, all, true, defaultPath, true, batch);
+          matches.push(...paths.map(path => {
+            const absolute = command && mode === "describe";
+            if ((absolute || state.profile === "sh") && !name.includes("/") && !path.startsWith("/")) {
+              const relative = absolute && path.startsWith("./") ? path.slice(2) : path;
+              const cwd = state.logicalCwd ?? state.cwd;
+              path = `${cwd === "/" ? "" : cwd}/${relative}`;
+            }
+            return { kind: "file" as const, name: path };
+          }));
+        }
+        if (!matches.length) {
+          if (mode === "describe") await writeDiagnostic(context.stderr, `${io.scriptName ?? "shell"}: line ${io.diagnosticLine ?? 1}: ${context.command}: ${name}: not found\n`);
+          continue;
+        }
+        found++;
+        for (const match of matches) {
+          if (mode === "path" && match.kind !== "file") continue;
+          let text: string;
+          if (mode === "kind") {
+            const kind = match.kind === "command" ? (shellBuiltinNames.has(name) ? "builtin" : "file")
+              : match.kind === "interpreter" ? "file" : match.kind;
+            text = `${kind}\n`;
+          } else if (match.kind === "alias") text = mode === "name"
+            ? `alias ${name}='${match.name.split("'").join("'\\''")}'\n`
+            : `${name} is aliased to \`${match.name}'\n`;
+          else if (mode === "name" || mode === "path") text = `${match.name}\n`;
+          else if (match.kind === "function") text = `${name} is a function\n${functionDisplay(name, state.functions.get(name)!)}`;
+          else text = `${name} is ${match.kind === "keyword" ? "a shell keyword" : match.kind === "builtin" ? "a shell builtin" : match.kind === "command" ? "a registered command" : match.kind === "interpreter" ? "a virtual shell interpreter" : match.name}\n`;
+          await writeText(context.stdout, text);
+        }
       }
-      if (!matches.length) {
-        if (mode === "describe") await writeDiagnostic(context.stderr, `${io.scriptName ?? "shell"}: line ${io.diagnosticLine ?? 1}: ${context.command}: ${name}: not found\n`);
-        continue;
-      }
-      found++;
-      for (const match of matches) {
-        if (mode === "path" && match.kind !== "file") continue;
-        let text: string;
-        if (mode === "kind") {
-          const kind = match.kind === "command" ? (shellBuiltinNames.has(name) ? "builtin" : "file")
-            : match.kind === "interpreter" ? "file" : match.kind;
-          text = `${kind}\n`;
-        } else if (match.kind === "alias") text = mode === "name"
-          ? `alias ${name}='${match.name.split("'").join("'\\''")}'\n`
-          : `${name} is aliased to \`${match.name}'\n`;
-        else if (mode === "name" || mode === "path") text = `${match.name}\n`;
-        else if (match.kind === "function") text = `${name} is a function\n${functionDisplay(name, state.functions.get(name)!)}`;
-        else text = `${name} is ${match.kind === "keyword" ? "a shell keyword" : match.kind === "builtin" ? "a shell builtin" : match.kind === "command" ? "a registered command" : match.kind === "interpreter" ? "a virtual shell interpreter" : match.name}\n`;
-        await writeText(context.stdout, text);
-      }
+      return (command ? found > 0 || args.length === 0 : found === args.length) ? 0 : 1;
+    } finally {
+      await batch?.close();
     }
-    return (command ? found > 0 || args.length === 0 : found === args.length) ? 0 : 1;
   }
   async cachedCommandPath(name: string, state: State): Promise<string | undefined> {
     const entry = state.hashall !== false ? state.hashedCommands?.get(name) : undefined;
@@ -7500,7 +7506,7 @@ export class Runtime {
     }
     return false;
   }
-  async searchPaths(name: string, state: State, all = false, discovery = false, defaultPath = false, preferExecutable = false): Promise<string[]> {
+  async searchPaths(name: string, state: State, all = false, discovery = false, defaultPath = false, preferExecutable = false, batch?: PathLookupBatch): Promise<string[]> {
     if (!name) return [];
     let denied: CommandFailure | undefined;
     let nonExecutable: string | undefined;
@@ -7515,9 +7521,20 @@ export class Runtime {
       let fileExists = false;
       try {
         const options = { signal: this.signal };
-        if (!await interruptible(this.budget.pathLookup.isFile(this.fs, resolved, this.signal), this.signal)) continue;
-        fileExists = true;
-        await interruptible(accessFusePath(this.fs, resolved, ACCESS_MODES.X_OK, options), this.signal);
+        if (batch) {
+          const entry = await batch.resolve(resolved);
+          try {
+            if (entry.attr.type !== "file") continue;
+            fileExists = true;
+            await interruptible(this.fs.access(entry.ino, ACCESS_MODES.X_OK, options), this.signal);
+          } finally {
+            await entry.forget();
+          }
+        } else {
+          if (!await interruptible(this.budget.pathLookup.isFile(this.fs, resolved, this.signal), this.signal)) continue;
+          fileExists = true;
+          await interruptible(accessFusePath(this.fs, resolved, ACCESS_MODES.X_OK, options), this.signal);
+        }
         matches.push(target);
         if (!all) return matches;
       } catch (error) {

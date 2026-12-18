@@ -71,6 +71,27 @@ async function evaluate(
   return { exitCode: result.exitCode, stdout: await read(stdout.readable), stderr: await read(stderr.readable) };
 }
 
+// GNU bc names start with a lowercase letter; underscores and digits may follow.
+for (const name of ["_x", "_"]) {
+  test(`bc rejects leading underscores without assigning variables: ${name}`, async () => {
+    assert.deepEqual(await evaluate(`${name}=7;${name}\n2`), {
+      exitCode: 0, stdout: "2\n",
+      stderr: "(standard_in) 1: illegal character: _\n(standard_in) 1: illegal character: _\n",
+    });
+    assert.deepEqual(await evaluate(`x=3\n${name}=7; x=9\nx`), {
+      exitCode: 0, stdout: "3\n", stderr: "(standard_in) 2: illegal character: _\n",
+    });
+  });
+}
+
+for (const name of ["x_", "x_1", "longname"]) {
+  test(`bc retains valid identifier characters: ${name}`, async () => {
+    assert.deepEqual(await evaluate(`${name}=7;${name}\n2`), {
+      exitCode: 0, stdout: "7\n2\n", stderr: "",
+    });
+  });
+}
+
 // GNU bc relational operators share one precedence and associate left to right.
 for (const [program, stdout] of [
   ["3<2<1\n", "1\n"],

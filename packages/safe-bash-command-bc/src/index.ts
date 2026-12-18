@@ -407,7 +407,7 @@ function* tokenizeBc(source: string, standard: boolean, tokens: Token[]): Genera
       }
       continue;
     }
-    if ((ch >= "a" && ch <= "z") || ch === "_") {
+    if (ch >= "a" && ch <= "z") {
       let name = "";
       while (i < clean.length && ((clean[i]! >= "a" && clean[i]! <= "z") || (clean[i]! >= "0" && clean[i]! <= "9") || clean[i] === "_")) {
         name += clean[i++]!;

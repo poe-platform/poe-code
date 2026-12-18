@@ -109,7 +109,7 @@ function inflateMetadata(input: Uint8Array, resources: Resources): Uint8Array {
   } finally { codec.close(); }
 }
 
-function parse(input: Uint8Array, resources: Resources, stripMetadata = false, composite = true): { chunks: Chunk[]; tags: MetadataTag[] } {
+function parse(input: Uint8Array, resources: Resources, stripMetadata = false, composite = true, fast = false): { chunks: Chunk[]; tags: MetadataTag[] } {
   resources.admit("retained", input.length);
   resources.admit("work", input.length * 10);
   const bytes = new Uint8Array(input);
@@ -128,14 +128,16 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false, c
       chunks.push({ type: "Trailer", bytes: bytes.subarray(offset) });
       break;
     }
+    if (bytes.length - offset < 8) throw new Error("PNG truncated chunk");
+    const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
+    if (offset === 8 && type !== "IHDR") throw new Error("PNG missing initial IHDR");
+    if (fast && type === "IDAT") return { chunks, tags };
     if (bytes.length - offset < 12) throw new Error("PNG truncated chunk");
     const size = view.getUint32(offset);
     if (size > bytes.length - offset - 12) throw new Error("PNG truncated chunk data");
     const end = offset + size + 12;
-    const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
     if (checksum(bytes.subarray(offset + 4, end - 4)) !== view.getUint32(end - 4)) throw new Error("PNG CRC mismatch");
     const data = bytes.subarray(offset + 8, end - 4);
-    if (offset === 8 && type !== "IHDR") throw new Error("PNG missing initial IHDR");
     if (type === "IHDR") {
       if (offset !== 8 || size !== 13) throw new Error("Invalid PNG IHDR");
       const header = new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -254,11 +256,11 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false, c
   return { chunks, tags };
 }
 
-export function inspectPng(input: Uint8Array, options: EngineOptions | Resources, composite = true): { readonly tags: readonly MetadataTag[] } {
+export function inspectPng(input: Uint8Array, options: EngineOptions | Resources, composite = true, fast = false): { readonly tags: readonly MetadataTag[] } {
   const resources = options instanceof Resources ? options : new Resources(options);
   // Command acquisition already admits input into shared resources.
   if (!(options instanceof Resources)) resources.admit("input", input.length);
-  return Object.freeze({ tags: Object.freeze(parse(input, resources, false, composite).tags) });
+  return Object.freeze({ tags: Object.freeze(parse(input, resources, false, composite, fast).tags) });
 }
 
 /** Selected scalar writes only. Unknown metadata and every other chunk stay exact. */

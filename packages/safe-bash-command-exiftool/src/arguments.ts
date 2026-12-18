@@ -3,6 +3,7 @@ import type { TagAssignment } from "./png.js";
 import type { ResourceLimits } from "./resources.js";
 export interface Invocation {
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
+  fast?: 2;
   quiet: number;
   listFormats?: boolean;
   listItem?: number;
@@ -34,6 +35,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     const value = (): string => { if (++index >= args.length) throw new Error("Missing argument for " + arg); return args[index]!; };
     if (literal || !arg.startsWith("-") || arg === "-") { result.files.push(arg); continue; }
     if (arg === "--") { literal = true; continue; }
+    if (option === "-fast2") { result.fast = 2; continue; }
     if (option === "-listf") { result.listFormats = true; continue; }
     if (option === "-q" || option === "-quiet") { result.quiet++; continue; }
     if (option === "-config") { if (value() !== "") throw new Error("User configuration modules are not supported"); continue; }

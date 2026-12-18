@@ -36,6 +36,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`-fast2` (SDK: `fast: 2`) reads PNG metadata only before the first `IDAT` chunk. Later metadata and image payload validation are skipped; ordinary extraction reads the full file. Acquisition limits still apply to the entire input. This profile supports fast extraction only for PNG and ignores the option when writing.
+
 `-listf` lists this package’s supported extensions without opening input files. Add `-l` or `-long` for descriptions. The SDK exposes the same operation with `{ files: [], listFormats: true, long: true }`. The list includes only admitted metadata readers; it does not imply full upstream format or tag support.
 
 Use `-q` (or `-quiet`; SDK: `quiet: 1`) to suppress informational summaries while retaining metadata output and errors. Repeat `-q` (SDK: `quiet: 2`) to suppress warnings too. Edits, backups and exit status keep their ordinary behavior.

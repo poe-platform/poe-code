@@ -7,6 +7,8 @@ import { Resources, type EngineOptions } from "./resources.js";
 /** Typed options for the currently admitted CLI profile, not the full native catalog. */
 export interface ExiftoolInvocationOptions {
   readonly files: readonly string[];
+  /** PNG extraction stops at IDAT; ignored when writing (-fast2). */
+  readonly fast?: 2;
   /** List admitted file extensions without opening operands (-listf). */
   readonly listFormats?: boolean;
   /** 1 suppresses informational messages; 2 also suppresses warnings. */
@@ -51,7 +53,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -84,6 +86,10 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
       throw new Error("ExifTool option/tag not yet supported: " + name);
     }
   };
+  if (options.fast !== undefined) {
+    if (options.fast !== 2) throw new TypeError("Unsupported ExifTool fast level");
+    append("-fast2");
+  }
   if (options.quiet !== undefined) {
     if (options.quiet !== 0 && options.quiet !== 1 && options.quiet !== 2) throw new TypeError("Unsupported ExifTool quiet level");
     for (let level = 0; level < options.quiet; level++) append("-q");

@@ -137,10 +137,11 @@ function printConverted(tags: readonly MetadataTag[], invocation: Invocation, re
       ...(tag.listValues ? { listValues: tag.listValues.map(value => escapeValue(value, invocation.escape!, resources)) } : {}) };
   });
 }
-function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources, composite: boolean): readonly MetadataTag[] {
+function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources, composite: boolean, fast = false): readonly MetadataTag[] {
   const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
+  if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return inspectPng(bytes, resources, composite, fast).tags;
+  if (fast) throw new Error("Fast extraction is currently supported only for PNG");
   if (bytes[0] === 255 && bytes[1] === 216) return inspectJpeg(bytes, resources, composite).tags;
-  if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return inspectPng(bytes, resources, composite).tags;
   if (extension === "PDF" || (bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70 && bytes[4] === 45)) return getPdf().inspectPdf(bytes, resources).tags;
   if ((bytes[0] === 73 && bytes[1] === 73 && bytes[2] === 42 && bytes[3] === 0) || (bytes[0] === 77 && bytes[1] === 77 && bytes[2] === 0 && bytes[3] === 42)) return inspectTiff(bytes, resources).tags;
   if (extension === "XMP") return inspectXmpFile(bytes, resources).tags;
@@ -374,7 +375,7 @@ Limits:
               }
               continue;
             }
-            tags = inspectMetadata(bytes, file, resources, invocation.composite);
+            tags = inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast === 2);
             tags = [...systemTags(file, bytes.length, tags, invocation, resources), ...tags];
           } catch (error) {
             context.signal.throwIfAborted();
@@ -595,7 +596,8 @@ export function evalSyncExiftool(
         }
         continue;
       }
-      const metadata = jpeg ? inspectJpeg(bytes, resources, invocation.composite).tags : png ? inspectPng(bytes, resources, invocation.composite).tags : getPdf().inspectPdf(bytes, resources).tags;
+      if (invocation.fast === 2 && !png) return undefined;
+      const metadata = jpeg ? inspectJpeg(bytes, resources, invocation.composite).tags : png ? inspectPng(bytes, resources, invocation.composite, invocation.fast === 2).tags : getPdf().inspectPdf(bytes, resources).tags;
       const tags = [...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata];
       const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources, invocation.listItem);
       sortTags(rawChosen, invocation, resources);

@@ -192,6 +192,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         const old = await words(inputs[0]!, context.signal);
         const next = await words(inputs[1]!, context.signal);
         const a = old.words; const b = next.words;
+        context.checkBudget?.();
         // One LCS row plus one insertion bit per word pair preserves deletion-first ties.
         const decisionBytes = Math.ceil(a.length * b.length / 8);
         const release = context.memoryBudget?.reserve(decisionBytes + width * Uint32Array.BYTES_PER_ELEMENT);
@@ -210,9 +211,15 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
                 insert[Math.floor(cell / 8)]! |= 1 << (cell & 7);
               }
               diagonal = below;
-              if (++operations % 32768 === 0) await yieldTurn(context.signal);
+              if (++operations % 32768 === 0) {
+                await yieldTurn(context.signal);
+                context.checkBudget?.();
+              }
             }
-            if (i % 32 === 0) await yieldTurn(context.signal);
+            if (i % 32 === 0) {
+              await yieldTurn(context.signal);
+              context.checkBudget?.();
+            }
           }
           let output = "";
           const separator = "\n" + "=".repeat(70) + "\n";
@@ -230,7 +237,10 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
                 // Word text contains no whitespace or newlines. Preserve work checkpoints.
                 if (!whitespace && !(emphasis && printer)) {
                   for (let offset = 0; offset < text.length; offset++) {
-                    if (++operations % 16384 === 0) await yieldTurn(context.signal);
+                    if (++operations % 16384 === 0) {
+                      await yieldTurn(context.signal);
+                      context.checkBudget?.();
+                    }
                   }
                   output += text;
                   continue;
@@ -241,7 +251,10 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
                   else if (emphasis && printer && (!whitespace || less)) {
                     output += deleted ? (char === "_" && !whitespace ? "_" : "_\b" + char) : char + "\b" + char;
                   } else output += char;
-                  if (++operations % 16384 === 0) await yieldTurn(context.signal);
+                  if (++operations % 16384 === 0) {
+                    await yieldTurn(context.signal);
+                    context.checkBudget?.();
+                  }
                 }
               }
             }
@@ -250,7 +263,10 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
           let i = 0; let j = 0; let changed = false;
           let changedLeft = 0; let changedRight = 0;
           while (i < a.length || j < b.length) {
-            if (++operations % 16384 === 0) await yieldTurn(context.signal);
+            if (++operations % 16384 === 0) {
+              await yieldTurn(context.signal);
+              context.checkBudget?.();
+            }
             if (i < a.length && j < b.length && a[i]!.key === b[j]!.key) {
               if (!hidden.has("3")) {
                 const word = hidden.has("2") && !hidden.has("1") ? a[i]! : b[j]!;
@@ -261,7 +277,10 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
             changed = true;
             const removed: Word[] = []; const added: Word[] = [];
             while ((i < a.length || j < b.length) && !(i < a.length && j < b.length && a[i]!.key === b[j]!.key)) {
-              if (++operations % 16384 === 0) await yieldTurn(context.signal);
+              if (++operations % 16384 === 0) {
+                await yieldTurn(context.signal);
+                context.checkBudget?.();
+              }
               const cell = i * b.length + j;
               if (i < a.length && (j === b.length || !(insert[Math.floor(cell / 8)]! & (1 << (cell & 7))))) removed.push(a[i++]!);
               else added.push(b[j++]!);
@@ -274,6 +293,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
             if (!hidden.has("1")) await appendChange(removed, true);
             if (!hidden.has("2")) await appendChange(added, false);
             await yieldTurn(context.signal);
+            context.checkBudget?.();
           }
           if (hidden.has("3")) {
             if (!hidden.has("1") || !hidden.has("2")) output += separator;
@@ -281,8 +301,12 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
           const outputBytes = new Uint8Array(output.length);
           for (let offset = 0; offset < output.length; offset++) {
             outputBytes[offset] = output.charCodeAt(offset);
-            if (++operations % 16384 === 0) await yieldTurn(context.signal);
+            if (++operations % 16384 === 0) {
+              await yieldTurn(context.signal);
+              context.checkBudget?.();
+            }
           }
+          context.checkBudget?.();
           await writeBytes(context.stdout, outputBytes, context.signal);
           if (statistics) {
             const common = row[0]!;
@@ -299,6 +323,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
                   summary += `  ${count} ${rounded}% ${category}`;
                 }
               }
+              context.checkBudget?.();
               await writeBytes(context.stdout, new TextEncoder().encode(summary + "\n"), context.signal);
             }
           }

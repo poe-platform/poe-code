@@ -116,3 +116,55 @@ test("retains the common-word count and reservation through statistics output", 
   );
   expect(release).toHaveBeenCalledOnce();
 });
+
+test("checks the owning execution budget before comparing words", async () => {
+  const { context, reserve, release, stdout } = await comparison("a ".repeat(182));
+  const reason = new Error("execution budget exhausted");
+  const checkBudget = vi.fn(() => { throw reason; });
+  await expect(createWdiffCommand({ limits: { maxMatrixCells: 33489 } })
+    .execute({ ...context, checkBudget })).rejects.toBe(reason);
+  expect(checkBudget).toHaveBeenCalledOnce();
+  expect(reserve).not.toHaveBeenCalled();
+  expect(release).not.toHaveBeenCalled();
+  expect(stdout).not.toHaveBeenCalled();
+});
+
+test.each([
+  [182, 182],
+  [1, 65537],
+  [0, 32769],
+])("checks the execution budget at cooperative comparison checkpoints (%s by %s words)", async (left, right) => {
+  const { context, controller, reserve, release, stdout } = await comparison("a ".repeat(left), "a ".repeat(right));
+  const reason = new Error("execution budget exhausted during comparison");
+  let comparisonYields = 0;
+  registerYieldCheckpoint(controller.signal, () => {
+    if (reserve.mock.calls.length) comparisonYields++;
+  });
+  const checkBudget = vi.fn(() => { if (comparisonYields) throw reason; });
+  await expect(createWdiffCommand().execute({ ...context, checkBudget })).rejects.toBe(reason);
+  expect(comparisonYields).toBe(1);
+  expect(checkBudget.mock.calls.length).toBeGreaterThan(1);
+  expect(stdout).not.toHaveBeenCalled();
+  expect(release).toHaveBeenCalledOnce();
+});
+
+test("preserves successful comparison output with an owning execution budget", async () => {
+  const input = "a ".repeat(182);
+  const { context, release, stdout } = await comparison(input);
+  const checkBudget = vi.fn();
+  expect(await createWdiffCommand({ limits: { maxMatrixCells: 33489 } })
+    .execute({ ...context, checkBudget })).toEqual({ exitCode: 0 });
+  expect(checkBudget.mock.calls.length).toBeGreaterThan(1);
+  expect(stdout.mock.calls).toEqual([[new TextEncoder().encode(input)]]);
+  expect(release).toHaveBeenCalledOnce();
+});
+
+
+test("checks the budget before publishing even when there are no words", async () => {
+  const { context, release, stdout } = await comparison(" ", "\t");
+  const reason = new Error("execution budget exhausted before output");
+  const checkBudget = vi.fn().mockImplementationOnce(() => {}).mockImplementation(() => { throw reason; });
+  await expect(createWdiffCommand().execute({ ...context, checkBudget })).rejects.toBe(reason);
+  expect(stdout).not.toHaveBeenCalled();
+  expect(release).toHaveBeenCalledOnce();
+});

@@ -1,3 +1,4 @@
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { FsError, type ByteSource, type CommandContext, type FuseFileSystem, type FuseStat } from "safe-bash-contracts";
 import { resolveFusePath, resolveFuseParent, readFuseDirectory, readFuseFileStream, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { ResolvedFusePath } from "@poe-code/safe-fs";
@@ -109,24 +110,62 @@ export async function planOperands(context: CommandContext, options: Compression
   } catch (error) { await operation.close().catch(() => {}); throw error; }
 }
 
-export async function verifyOperandDestinations(_context: CommandContext, plans: readonly Operand[]): Promise<void> {
+export async function verifyOperandDestinations(context: CommandContext, plans: readonly Operand[]): Promise<void> {
+  const check = () => {
+    context.signal.throwIfAborted();
+    context.checkBudget?.();
+    context.signal.throwIfAborted();
+  };
+  check();
+  let bytes = 0;
   for (let index = 0; index < plans.length; index++) {
-    const plan = plans[index]!;
-    if (!plan.destinationParent) continue;
-    const parent = plan.destinationParent;
-    for (const other of plans) {
-      if (other.sourceEntry && plan.destinationEntry?.ino === other.sourceEntry.ino
-        || other.realSource === joinPath(spelling(parent), new TextDecoder("utf-8", { fatal: true }).decode(parent.name))) {
+    if (index % 256 === 0) { if (index) await yieldTurn(context.signal); check(); }
+    const parent = plans[index]!.destinationParent;
+    // Allow for a parent Map entry, a singleton Set, its entry and string header,
+    // including old/new hash tables during growth. UTF-16 uses at most 2 bytes
+    // per UTF-8 input byte; source strings and inode tokens remain borrowed.
+    if (parent) bytes += 512 + 2 * parent.name.byteLength;
+  }
+  check();
+  if (!bytes) return;
+  // Two source Sets, including simultaneous old/new backing tables on rehash.
+  const release = context.memoryBudget?.reserve(bytes + plans.length * 256);
+  try {
+    const sources = new Set<ResolvedFusePath["ino"]>();
+    const paths = new Set<string>();
+    const destinations = new Map<Parent["ino"], Set<string>>();
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    for (let index = 0; index < plans.length; index++) {
+      if (index % 256 === 0) { if (index) await yieldTurn(context.signal); check(); }
+      const plan = plans[index]!;
+      if (plan.sourceEntry) sources.add(plan.sourceEntry.ino);
+      if (plan.realSource !== undefined) paths.add(plan.realSource);
+    }
+    for (let index = 0; index < plans.length; index++) {
+      if (index % 256 === 0) { if (index) await yieldTurn(context.signal); check(); }
+      const plan = plans[index]!;
+      const parent = plan.destinationParent;
+      if (!parent) continue;
+      // Preserve the first source's inode short circuit even for malformed paths.
+      if (plan.destinationEntry && plan.destinationEntry.ino === plans[0]?.sourceEntry?.ino) {
         throw new FsError("EINVAL", { path: plan.destination!, message: "overlapping input/output operands" });
       }
-    }
-    for (const other of plans.slice(0, index)) {
-      if (other.destinationParent?.ino === parent.ino && other.destinationParent.name.length === parent.name.length
-        && parent.name.every((byte, index) => byte === other.destinationParent!.name[index])) {
+      const directory = spelling(parent);
+      const name = decoder.decode(parent.name);
+      // Path comparison historically consumed a leading BOM; leaf identity did not.
+      const leaf = name.charCodeAt(0) === 0xfeff ? name.slice(1) : name;
+      if ((plan.destinationEntry && sources.has(plan.destinationEntry.ino)) || paths.has(joinPath(directory, leaf))) {
+        throw new FsError("EINVAL", { path: plan.destination!, message: "overlapping input/output operands" });
+      }
+      let names = destinations.get(parent.ino);
+      if (!names) destinations.set(parent.ino, names = new Set());
+      if (names.has(name)) {
         throw new FsError("EINVAL", { path: plan.destination!, message: "multiple operands share a destination path" });
       }
+      names.add(name);
     }
-  }
+    check();
+  } finally { release?.(); }
 }
 
 async function collectOperands(context: CommandContext, options: CompressionOptions, onError?: (error: unknown) => Promise<void>): Promise<Operand[] | PublicDiagnostic> {

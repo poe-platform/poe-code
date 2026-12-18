@@ -23,10 +23,12 @@ for (const format of ["gzip", "bzip2", "xz", "zstd"]) {
       memoryBudget: { reserve() { throw reason; } },
     };
     const options = parse(format, args);
-    const [plan] = await planOperands(context, options);
-    await assert.rejects(runOperand(context, plan!, options, new DecodedBudget()), error => error === reason);
+    await assert.rejects(async () => {
+      const [plan] = await planOperands(context, options);
+      await runOperand(context, plan!, options, new DecodedBudget());
+    }, error => error === reason);
     assert.deepEqual(await readFuseFile(fs, "/input"), Uint8Array.of(65));
-    if (file) await assert.rejects(statFusePath(fs, plan!.destination!), { code: "ENOENT" });
+    if (file) await assert.rejects(statFusePath(fs, `/input${formats[options.format].suffix}`), { code: "ENOENT" });
   });
 }
 

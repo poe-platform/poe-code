@@ -118,3 +118,85 @@ test("csvstat real C locale rejects output beyond the finite byte budget", async
   assert.ok(new TextEncoder().encode(result.stdout + result.stderr).byteLength <= maxOutputBytes);
   assert.notEqual(result.stdout, item.stdout);
 });
+
+test.each([
+  ["bad", "bad\n"],
+  ["", "\n"],
+  ["literal text 😀", "literal text 😀\n"],
+  ["literal.00", "literal\n"],
+  ["%.3f", "2.5\n"]
+])("csvstat real portable locale accepts decimal format %j", async (format, stdout) => {
+  assert.deepEqual(await invokeStat("n\n2.5\n", ["-y0", "--max", "--decimal-format", format], {
+    locale: portableLocale
+  }), { status: 0, stdout, stderr: "" });
+});
+
+test("csvstat replays frozen literal format case 158 with the real portable locale", async () => {
+  const item = reference.cases[158]!;
+  assert.deepEqual(await invokeStat(item.stdin, item.argv, {
+    locale: portableLocale,
+    limits: { ...defaultLimits, maxWork: 100_000, maxOutputBytes: new TextEncoder().encode(item.stdout).length }
+  }), { status: item.status, stdout: item.stdout, stderr: item.stderr });
+});
+
+test.each(["%q", "%.xf", "%.3f %.3f"])("csvstat retains conversion validation for %s", async format => {
+  const result = await invokeStat("n\n2.5\n", ["-y0", "--max", "--decimal-format", format], { locale: portableLocale });
+  assert.equal(result.status, 78);
+  assert.equal(result.stdout, "");
+  assert.ok(result.stderr.startsWith("csvkit: unsupported or unqualified:"));
+});
+
+test.each(["bad", "😀"])("csvstat admits literal %s by UTF-8 output bytes", async format => {
+  const outputBytes = new TextEncoder().encode(format + "\n").length;
+  for (const maxOutputBytes of [outputBytes - 1, outputBytes]) {
+    const result = await invokeStat("n\n2.5\n", ["-y0", "--max", "--decimal-format", format], {
+      locale: portableLocale, limits: { ...defaultLimits, maxOutputBytes }
+    });
+    assert.equal(result.status, maxOutputBytes === outputBytes ? 0 : 78);
+    assert.equal(result.stdout, maxOutputBytes === outputBytes ? format + "\n" : "");
+    assert.ok(new TextEncoder().encode(result.stdout + result.stderr).length <= maxOutputBytes);
+  }
+});
+
+test("csvstat does not publish a literal beyond the remaining output budget", async () => {
+  const first = "  1. a: bad\n";
+  const result = await invokeStat("a,b\n2.5,3.5\n", ["-y0", "--max", "--decimal-format", "bad"], {
+    locale: portableLocale, limits: { ...defaultLimits, maxOutputBytes: first.length + 2 }
+  });
+  assert.equal(result.status, 78);
+  assert.equal(result.stdout, first);
+  assert.ok(new TextEncoder().encode(result.stdout + result.stderr).length <= first.length + 2);
+});
+
+test("csvstat charges literal output against the work budget", async () => {
+  const result = await invokeStat("n\n2.5\n", ["-y0", "--max", "--decimal-format", "x".repeat(2000)], {
+    locale: portableLocale, limits: { ...defaultLimits, maxWork: 1000 }
+  });
+  assert.equal(result.status, 78);
+  assert.equal(result.stdout, "");
+});
+
+test("csvstat awaits literal output sink backpressure", async () => {
+  let entered!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const writes: string[] = [];
+  let completed = false;
+  const pending = invokeStat("a,b\n2.5,3.5\n", ["-y0", "--max", "--decimal-format", "bad"], {
+    locale: portableLocale,
+    stdout: { write: async bytes => {
+      writes.push(new TextDecoder().decode(bytes));
+      entered();
+      await blocked;
+    } }
+  }).then(result => { completed = true; return result; });
+  try {
+    await started;
+    await Promise.resolve();
+    assert.deepEqual(writes, ["  1. a: bad\n"]);
+    assert.equal(completed, false);
+  } finally { release(); }
+  assert.equal((await pending).status, 0);
+  assert.deepEqual(writes, ["  1. a: bad\n", "  2. b: bad\n"]);
+});

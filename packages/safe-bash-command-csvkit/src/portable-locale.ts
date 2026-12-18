@@ -37,6 +37,7 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
       while (fraction.endsWith("0")) fraction = fraction.slice(0, -1);
       return (decimal.negative ? "-" : "") + groupInteger(whole, grouping) + (fraction ? "." + fraction : "");
     }
+    if (!format.includes("%")) return format;
     // Decimal patterns request grouping explicitly; printf uses the locale.
     if (locale === "C" || locale === "POSIX" || locale.startsWith("C.")) grouping = false;
     if (format === "%s") return value;

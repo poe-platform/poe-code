@@ -74,7 +74,7 @@ export async function* streamElevenLabs(transport: HttpTransport, request: HttpR
       return response;
     }, signal);
     signal.throwIfAborted();
-    if (acquired.status < 200 || acquired.status >= 300) throw new Error(`ElevenLabs HTTP ${acquired.status}: ${acquired.statusText}`);
+    if (!Number.isInteger(acquired.status) || acquired.status < 200 || acquired.status >= 300) throw new Error(`ElevenLabs HTTP ${acquired.status}: ${acquired.statusText}`);
     iterator = acquired.body[Symbol.asyncIterator]();
     while (true) {
       const next = await abortable(() => iterator!.next(), signal);

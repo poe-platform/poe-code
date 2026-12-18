@@ -104,10 +104,10 @@ export function decodeBase64(input: string | Uint8Array): Uint8Array {
 /** Standard padded Base64 text; wrapping never adds a trailing newline. */
 export function encodeBase64(input: Uint8Array, wrap = 0): string {
   const encoder = new RustByteCodec(CodecFormat.Base64, wrap, true);
-  const output = new Uint8Array(65536);
-  const text = new TextDecoder();
-  let offset = 0, result = "";
   try {
+    const output = new Uint8Array(65536);
+    const text = new TextDecoder();
+    let offset = 0, result = "";
     for (;;) {
       const step = encoder.push(input.subarray(offset), output, true);
       offset += step.read;
@@ -121,18 +121,18 @@ export function encodeBase64(input: Uint8Array, wrap = 0): string {
 export async function* encodeBase64Chunks(input: AsyncIterable<Uint8Array>, signal: AbortSignal): AsyncGenerator<string> {
   signal.throwIfAborted();
   const codec = new RustByteCodec(CodecFormat.Base64, 0, true);
-  const output = new Uint8Array(4096), decoder = new TextDecoder();
-  function* encode(bytes: Uint8Array, final = false) {
-    let offset = 0;
-    for (;;) {
-      signal.throwIfAborted();
-      const step = codec.push(bytes.subarray(offset), output, final);
-      offset += step.read;
-      if (step.written) yield decoder.decode(output.subarray(0, step.written));
-      if (step.status === CodecStatus.End || step.status === CodecStatus.Input && offset === bytes.length) return;
-    }
-  }
   try {
+    const output = new Uint8Array(4096), decoder = new TextDecoder();
+    function* encode(bytes: Uint8Array, final = false) {
+      let offset = 0;
+      for (;;) {
+        signal.throwIfAborted();
+        const step = codec.push(bytes.subarray(offset), output, final);
+        offset += step.read;
+        if (step.written) yield decoder.decode(output.subarray(0, step.written));
+        if (step.status === CodecStatus.End || step.status === CodecStatus.Input && offset === bytes.length) return;
+      }
+    }
     for await (const bytes of input) yield* encode(bytes);
     yield* encode(new Uint8Array(), true);
   } finally { codec.close(); }

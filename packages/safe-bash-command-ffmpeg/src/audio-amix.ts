@@ -75,7 +75,6 @@ export async function mixAudio(
     const length = Math.ceil(input.channelData[0]!.length * a.sampleRate / input.sampleRate);
     budget.checkSamples(length);
     budget.checkDuration(length / a.sampleRate);
-    budget.allocateMemory(length * input.channels * Float32Array.BYTES_PER_ELEMENT);
     const ends: number[] = [];
     const track = tracks[index]!;
     const frameSize = 2 ** Math.floor(Math.log2(Math.max(1, Math.floor(input.sampleRate / 10))));

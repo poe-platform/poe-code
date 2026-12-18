@@ -82,7 +82,6 @@ export async function acrossfadeAudio(
     const resampledLength = Math.ceil(b.channelData[0]!.length * ratio);
     budget.checkSamples(resampledLength);
     budget.checkDuration(resampledLength / a.sampleRate);
-    budget.allocateMemory(resampledLength * b.channels * Float32Array.BYTES_PER_ELEMENT);
     secondChannels = await resampleAudio(b.channelData, resampledLength, b.sampleRate, a.sampleRate, budget, signal);
     // Automatic S16 conversion rounds resampled floats to nearest even, just
     // like an explicit aresample=osf=s16, before the fade consumes them.

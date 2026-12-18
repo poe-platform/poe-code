@@ -83,7 +83,6 @@ export async function joinAudio(
       const length = Math.ceil(input.channelData[0]!.length * sampleRate / input.sampleRate);
       budget.checkSamples(length);
       budget.checkDuration(length / sampleRate);
-      budget.allocateMemory(length * input.channels * Float32Array.BYTES_PER_ELEMENT);
       input = { ...input, sampleRate,
         channelData: await resampleAudio(input.channelData, length, input.sampleRate, sampleRate, budget, signal) };
       sourceFormat = "flt";

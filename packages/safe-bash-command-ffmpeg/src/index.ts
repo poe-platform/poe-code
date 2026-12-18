@@ -2369,7 +2369,6 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
           const resampledLength = Math.ceil(b.channelData[0]!.length * a.sampleRate / b.sampleRate);
           budget.checkSamples(resampledLength);
           budget.checkDuration(resampledLength / a.sampleRate);
-          budget.allocateMemory(resampledLength * b.channels * Float32Array.BYTES_PER_ELEMENT);
           const ends: number[] = [];
           const track = sources[1]!.track;
           for (let end = 0, n = 0; end < b.channelData[0]!.length; n++) {
@@ -2474,7 +2473,6 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
           const length = Math.ceil(b.channelData[0]!.length * a.sampleRate / b.sampleRate);
           budget.checkSamples(length);
           budget.checkDuration(length / a.sampleRate);
-          budget.allocateMemory(length * b.channels * Float32Array.BYTES_PER_ELEMENT);
           const ends = controlEnds;
           controlEnds = [];
           control = await resampleAudio(b.channelData, length, b.sampleRate, a.sampleRate, budget, signal,
@@ -2500,7 +2498,6 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
           const length = Math.ceil(b.channelData[0]!.length * a.sampleRate / b.sampleRate);
           budget.checkSamples(length);
           budget.checkDuration(length / a.sampleRate);
-          budget.allocateMemory(length * b.channels * Float32Array.BYTES_PER_ELEMENT);
           detector = await resampleAudio(b.channelData, length, b.sampleRate, a.sampleRate, budget, signal);
         }
         const channelData = await compressAudio(a.channelData, a.sampleRate, filters[0]!, budget, signal, detector);
@@ -2759,7 +2756,6 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
           const length = Math.ceil(input.channelData[0]!.length * a.sampleRate / input.sampleRate);
           budget.checkSamples(length);
           budget.checkDuration(length / a.sampleRate);
-          budget.allocateMemory(length * input.channels * Float32Array.BYTES_PER_ELEMENT);
           audio[index] = { ...input, sampleRate: a.sampleRate,
             channelData: await resampleAudio(input.channelData, length, input.sampleRate, a.sampleRate, budget, signal) };
         }
@@ -15171,7 +15167,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         const length = Math.ceil((stretched[0]?.length ?? 0) * targetRate / origRate);
                         if (!Number.isSafeInteger(length)) throw new Error("aformat: output sample count is too large");
                         budget.checkDuration(length / targetRate);
-                        budget.allocateMemory(length * stretched.length * Float32Array.BYTES_PER_ELEMENT);
                         stretched = await resampleAudio(stretched, length, origRate, targetRate, budget, context.signal);
                         // Keep fractional samples through a simultaneous channel-layout conversion.
                         panSampleFormat = "flt";
@@ -16840,7 +16835,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         if (origRate !== 192000 && filteredSampleFormat !== "dbl" && filteredSampleFormat !== "dblp") {
                           const length = Math.ceil((stretched[0]?.length ?? 0) * 192000 / origRate);
                           budget.checkSamples(length);
-                          budget.allocateMemory(length * stretched.length * Float32Array.BYTES_PER_ELEMENT);
                           stretched = await convertAudioSampleFormat(stretched, filteredSampleFormat, "flt", budget, context.signal);
                           stretched = await resampleAudio(stretched, length, origRate, 192000, budget, context.signal);
                           origRate = 192000;
@@ -17955,8 +17949,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             if (!Number.isSafeInteger(length)) throw new Error("aresample: output sample count is too large");
                             budget.checkDuration(length / targetRate);
                             internalFormat ??= filteredSampleFormat === "dbl" || filteredSampleFormat === "dblp" ? "dblp" : "fltp";
-                            budget.allocateMemory(length * stretched.length * (internalFormat === "dblp"
-                              ? Float64Array.BYTES_PER_ELEMENT : Float32Array.BYTES_PER_ELEMENT));
                             const ends = audioTimestamps?.map(frame => frame.end) ??
                               t.samples.map(sample => (sample.dts + sample.duration - (t.samples[0]?.dts ?? 0)) * origRate / t.timescale);
                             const firstPts = audioTimestamps ? 0 : Math.round(audioStartSample * targetRate / origRate);
@@ -19475,7 +19467,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           const length = Math.ceil((stretched[0]?.length ?? 0) * 44100 / origRate);
                           if (!Number.isSafeInteger(length)) throw new Error("earwax: output sample count is too large");
                           budget.checkDuration(length / 44100);
-                          budget.allocateMemory(length * stretched.length * Float32Array.BYTES_PER_ELEMENT);
                           const ends = audioTimestamps?.map(frame => frame.end) ??
                             t.samples.map(sample => (sample.dts + sample.duration - (t.samples[0]?.dts ?? 0)) * origRate / t.timescale);
                           const firstPts = Math.round((audioTimestamps?.[0]?.pts ?? audioStartSample) * 44100 / origRate);

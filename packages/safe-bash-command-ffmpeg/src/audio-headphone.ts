@@ -98,7 +98,6 @@ export async function headphoneAudio(
     const length = Math.ceil(response.channelData[0]!.length * source.sampleRate / response.sampleRate);
     budget.checkSamples(length);
     budget.checkDuration(length / source.sampleRate);
-    budget.allocateMemory(length * response.channels * Float32Array.BYTES_PER_ELEMENT);
     audio[index] = { ...response, sampleRate: source.sampleRate,
       channelData: await resampleAudio(response.channelData, length, response.sampleRate, source.sampleRate, budget, signal) };
   }

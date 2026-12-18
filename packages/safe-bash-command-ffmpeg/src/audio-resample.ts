@@ -70,113 +70,126 @@ export async function resampleAudio(
     }
   }
   const SampleArray = internalFormat === "dblp" ? Float64Array : Float32Array;
-  const output = channels.map(() => new SampleArray(outputLength));
-  if (length === 0 || outputLength === 0) return output;
-  // Startup reflects around the first sample; flushing repeats the last sample.
-  const period = Math.max(1, 2 * length - 1);
-  const sums = new SampleArray(channels.length * 2);
   const laneCount = internalFormat === "dblp" ? 4 : 8;
-  budget.allocateMemory(channels.length * laneCount * SampleArray.BYTES_PER_ELEMENT);
-  const lanes = new SampleArray(channels.length * laneCount);
-  let phaseCount = 2 ** phaseShift;
-  if (exactRational) {
-    let divisor = inputRate;
-    let remainder = outputRate;
-    while (remainder) [divisor, remainder] = [remainder, divisor % remainder];
-    const exactPhases = outputRate / divisor;
-    if (exactPhases <= phaseCount) phaseCount = exactPhases;
-  }
-  function filterWeight(distance: number): number {
-    if (filterType === "cubic") {
-      const x = Math.abs(distance * cutoff);
-      // SWR evaluates this cubic over the full filter support, including x > 2.
-      return x < 1
-        ? 1 - 3 * x * x + 2 * x * x * x - 0.5 * (-x * x + x * x * x)
-        : -0.5 * (-4 + 8 * x - 5 * x * x + x * x * x);
+  const outputBytes = channels.length * outputLength * SampleArray.BYTES_PER_ELEMENT;
+  const scratchBytes = length === 0 || outputLength === 0 ? 0
+    : channels.length * (2 + laneCount) * SampleArray.BYTES_PER_ELEMENT;
+  // Own all resampling storage here, after the actual output length is known.
+  try {
+    budget.allocateMemory(outputBytes + scratchBytes);
+    const output = channels.map(() => new SampleArray(outputLength));
+    if (length === 0 || outputLength === 0) return output;
+    // Startup reflects around the first sample; flushing repeats the last sample.
+    const period = Math.max(1, 2 * length - 1);
+    const sums = new SampleArray(channels.length * 2);
+    const lanes = new SampleArray(channels.length * laneCount);
+    let phaseCount = 2 ** phaseShift;
+    if (exactRational) {
+      let divisor = inputRate;
+      let remainder = outputRate;
+      while (remainder) [divisor, remainder] = [remainder, divisor % remainder];
+      const exactPhases = outputRate / divisor;
+      if (exactPhases <= phaseCount) phaseCount = exactPhases;
     }
-    const phase = Math.PI * distance * cutoff;
-    const w = 2 * phase / (cutoff * filterLength * Math.PI);
-    let window: number;
-    if (filterType === "blackman_nuttall") {
-      const angle = Math.PI * w;
-      window = 0.3635819 + 0.4891775 * Math.cos(angle)
-        + 0.1365995 * Math.cos(2 * angle) + 0.0106411 * Math.cos(3 * angle);
-    } else {
-      window = besselI0(kaiserBeta * Math.sqrt(Math.max(1 - w * w, 0)));
+    function filterWeight(distance: number): number {
+      if (filterType === "cubic") {
+        const x = Math.abs(distance * cutoff);
+        // SWR evaluates this cubic over the full filter support, including x > 2.
+        return x < 1
+          ? 1 - 3 * x * x + 2 * x * x * x - 0.5 * (-x * x + x * x * x)
+          : -0.5 * (-4 + 8 * x - 5 * x * x + x * x * x);
+      }
+      const phase = Math.PI * distance * cutoff;
+      const w = 2 * phase / (cutoff * filterLength * Math.PI);
+      let window: number;
+      if (filterType === "blackman_nuttall") {
+        const angle = Math.PI * w;
+        window = 0.3635819 + 0.4891775 * Math.cos(angle)
+          + 0.1365995 * Math.cos(2 * angle) + 0.0106411 * Math.cos(3 * angle);
+      } else {
+        window = besselI0(kaiserBeta * Math.sqrt(Math.max(1 - w * w, 0)));
+      }
+      // At unit cutoff SWR alternates a shared phase sine, making integer
+      // phase taps exactly zero away from the center.
+      const offset = Math.ceil(distance) - distance;
+      const sine = cutoff === 1
+        ? Math.sin(Math.PI * offset) * (Math.abs(Math.ceil(distance)) % 2 === 0 ? -1 : 1)
+        : Math.sin(phase);
+      return (phase === 0 ? 1 : sine / phase) * window;
     }
-    // At unit cutoff SWR alternates a shared phase sine, making integer
-    // phase taps exactly zero away from the center.
-    const offset = Math.ceil(distance) - distance;
-    const sine = cutoff === 1
-      ? Math.sin(Math.PI * offset) * (Math.abs(Math.ceil(distance)) % 2 === 0 ? -1 : 1)
-      : Math.sin(phase);
-    return (phase === 0 ? 1 : sine / phase) * window;
-  }
-  let work = 0;
-  // All phases use the integer-phase coefficient sum for normalization.
-  let normalization = 0;
-  for (let j = -center; j < filterLength - center; j++) {
-    normalization += filterWeight(j);
-    if (++work % 16384 === 0) {
-      await yieldTurn(signal);
-      signal?.throwIfAborted();
-      budget.checkCpu();
-    }
-  }
-  // FFmpeg's x86 paths accumulate eight float or four double lanes, then sum halves.
-  // Keep adjacent-phase interpolation on its separate scalar path.
-  const interpolate = linearInterp !== 0 && inputRate * phaseCount % outputRate !== 0;
-  for (let i = 0; i < outputLength; i++) {
-    sums.fill(0);
-    lanes.fill(0);
-    const phasePosition = i * (inputRate * phaseCount) / outputRate;
-    const fraction = linearInterp ? phasePosition - Math.floor(phasePosition) : 0;
-    // Default linear interpolation blends adjacent polyphase filter responses.
-    // Evaluate only those phases, without allocating a potentially huge bank.
-    for (let side = 0; side < (fraction === 0 ? 1 : 2); side++) {
-      const samplePosition = (Math.floor(phasePosition) + side) / phaseCount;
-      for (let j = Math.floor(samplePosition) - center; j < Math.floor(samplePosition) - center + filterLength; j++) {
-        const distance = j - samplePosition;
-        const weight = filterWeight(distance);
-        // Reflect at both ends, including clips shorter than the filter support.
-        const wrapped = ((j % period) + period) % period;
-        const index = wrapped < length ? wrapped : period - wrapped;
-        const coefficient = internalFormat === "dblp" ? weight / normalization : Math.fround(weight / normalization);
-        const lane = (j - Math.floor(samplePosition) + center) % laneCount;
-        for (let c = 0; c < channels.length; c++) {
-          if (interpolate) {
-            const sum = c * 2 + side;
-            const product = channels[c]![index]! * coefficient;
-            sums[sum] = sums[sum]! + (internalFormat === "dblp" ? product : Math.fround(product));
-          } else lanes[c * laneCount + lane] = internalFormat === "dblp"
-            ? resampleMultiplyAdd(channels[c]![index]!, coefficient, lanes[c * laneCount + lane]!)
-            : lanes[c * laneCount + lane]! + channels[c]![index]! * coefficient;
-        }
-        if (++work % 16384 === 0) {
-          await yieldTurn(signal);
-          signal?.throwIfAborted();
-          budget.checkCpu();
-        }
+    let work = 0;
+    // All phases use the integer-phase coefficient sum for normalization.
+    let normalization = 0;
+    for (let j = -center; j < filterLength - center; j++) {
+      normalization += filterWeight(j);
+      if (++work % 16384 === 0) {
+        await yieldTurn(signal);
+        signal?.throwIfAborted();
+        budget.checkCpu();
       }
     }
-    for (let c = 0; c < channels.length; c++) {
-      if (interpolate) {
-        // SWR rounds each phase response before interpolating their difference.
-        const first = sums[c * 2]!;
-        const difference = sums[c * 2 + 1]! - first;
-        output[c]![i] = first + (internalFormat === "dblp" ? difference : Math.fround(difference)) * fraction;
-      } else {
-        const base = c * laneCount;
-        for (let step = laneCount / 2; step >= 1; step /= 2) {
-          for (let lane = 0; lane < step; lane++) {
-            lanes[base + lane] = lanes[base + lane]! + lanes[base + lane + step]!;
+    // FFmpeg's x86 paths accumulate eight float or four double lanes, then sum halves.
+    // Keep adjacent-phase interpolation on its separate scalar path.
+    const interpolate = linearInterp !== 0 && inputRate * phaseCount % outputRate !== 0;
+    for (let i = 0; i < outputLength; i++) {
+      sums.fill(0);
+      lanes.fill(0);
+      const phasePosition = i * (inputRate * phaseCount) / outputRate;
+      const fraction = linearInterp ? phasePosition - Math.floor(phasePosition) : 0;
+      // Default linear interpolation blends adjacent polyphase filter responses.
+      // Evaluate only those phases, without allocating a potentially huge bank.
+      for (let side = 0; side < (fraction === 0 ? 1 : 2); side++) {
+        const samplePosition = (Math.floor(phasePosition) + side) / phaseCount;
+        for (let j = Math.floor(samplePosition) - center; j < Math.floor(samplePosition) - center + filterLength; j++) {
+          const distance = j - samplePosition;
+          const weight = filterWeight(distance);
+          // Reflect at both ends, including clips shorter than the filter support.
+          const wrapped = ((j % period) + period) % period;
+          const index = wrapped < length ? wrapped : period - wrapped;
+          const coefficient = internalFormat === "dblp" ? weight / normalization : Math.fround(weight / normalization);
+          const lane = (j - Math.floor(samplePosition) + center) % laneCount;
+          for (let c = 0; c < channels.length; c++) {
+            if (interpolate) {
+              const sum = c * 2 + side;
+              const product = channels[c]![index]! * coefficient;
+              sums[sum] = sums[sum]! + (internalFormat === "dblp" ? product : Math.fround(product));
+            } else lanes[c * laneCount + lane] = internalFormat === "dblp"
+              ? resampleMultiplyAdd(channels[c]![index]!, coefficient, lanes[c * laneCount + lane]!)
+              : lanes[c * laneCount + lane]! + channels[c]![index]! * coefficient;
+          }
+          if (++work % 16384 === 0) {
+            await yieldTurn(signal);
+            signal?.throwIfAborted();
+            budget.checkCpu();
           }
         }
-        output[c]![i] = lanes[base]!;
+      }
+      for (let c = 0; c < channels.length; c++) {
+        if (interpolate) {
+          // SWR rounds each phase response before interpolating their difference.
+          const first = sums[c * 2]!;
+          const difference = sums[c * 2 + 1]! - first;
+          output[c]![i] = first + (internalFormat === "dblp" ? difference : Math.fround(difference)) * fraction;
+        } else {
+          const base = c * laneCount;
+          for (let step = laneCount / 2; step >= 1; step /= 2) {
+            for (let lane = 0; lane < step; lane++) {
+              lanes[base + lane] = lanes[base + lane]! + lanes[base + lane + step]!;
+            }
+          }
+          output[c]![i] = lanes[base]!;
+        }
       }
     }
+    signal?.throwIfAborted();
+    budget.checkCpu();
+    return output;
+  } catch (error) {
+    budget.releaseMemory(outputBytes);
+    throw error;
+  } finally {
+    budget.releaseMemory(scratchBytes);
   }
-  return output;
 }
 
 export async function convertAudioSampleFormat(

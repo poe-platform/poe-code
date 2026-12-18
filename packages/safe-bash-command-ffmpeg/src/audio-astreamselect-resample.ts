@@ -11,7 +11,6 @@ export async function resampleStreamselectInput(
   const outputLength = Math.ceil(length / ratio);
   budget.checkSamples(outputLength);
   budget.checkDuration(outputLength / sampleRate);
-  budget.allocateMemory(outputLength * audio.channels * Float32Array.BYTES_PER_ELEMENT);
   const channelData = await resampleAudio(audio.channelData, outputLength, audio.sampleRate, sampleRate, budget, signal);
   const resampledLength = channelData[0]!.length;
   const samples: MediaSample[] = [];

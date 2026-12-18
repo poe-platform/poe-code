@@ -50,7 +50,6 @@ export async function correlateAudio(
     const length = Math.ceil(b.channelData[0]!.length * a.sampleRate / b.sampleRate);
     budget.checkSamples(length);
     budget.checkDuration(length / a.sampleRate);
-    budget.allocateMemory(length * b.channels * Float32Array.BYTES_PER_ELEMENT);
     const ends: number[] = [];
     const inputLength = b.channelData[0]!.length;
     for (let end = 0, index = 0; end < inputLength; index++) {

@@ -1,9 +1,10 @@
+import { bytesToHex } from "../byte-encoding.js";
 import { VariableAttributes } from "./variable-attributes.js";
 import { numericIndex } from "./arrays/syntax.js";
-import { shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueText, type ShellValue } from "../contracts/value.js";
+import { shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueRetainedBytes, shellValueText, type ShellValue } from "../contracts/value.js";
 import { resolvePath } from "../contracts/index.js";
 import { ArrayOwner } from "./arrays/ledger.js";
-import { IndexedBinding, valueToken } from "./arrays/bindings.js";
+import { IndexedBinding, OwnedText, valueToken } from "./arrays/bindings.js";
 import { arrayStore, requireArrays, stateMonitor, trackState } from "./arrays/state.js";
 import type { InvocationScope } from "./cleanup.js";
 import { functionDisplay } from "./display.js";
@@ -16,6 +17,54 @@ import type {
   ShellSessionState,
   ShellSessionValue,
 } from "./types.js";
+
+const cachedArraySnapshots = new WeakMap<IndexedBinding, { snapshot: ShellSessionArraySnapshot; version: number; assigned: boolean }>();
+const capturedArraySnapshots = new WeakSet<ShellSessionArraySnapshot>();
+
+// Only our immutable snapshots can be reused without revalidating their contents.
+// Finite budgets use the eager restore path, including its per-element admissions.
+function deferArrayRestore(binding: IndexedBinding, snapshot: ShellSessionArraySnapshot, signal: AbortSignal): void {
+  const materialize = (): void => {
+    signal.throwIfAborted();
+    binding.owner.assertOpen();
+    const assigned = binding.assigned;
+    Object.defineProperties(binding, {
+      values: { value: new Map(), writable: true, configurable: true, enumerable: true },
+      keys: { value: new Map(), writable: true, configurable: true, enumerable: true },
+      keyByIndex: { value: new Map(), writable: true, configurable: true, enumerable: true },
+      maximum: { value: -1, writable: true, configurable: true, enumerable: true },
+    });
+    for (const key of snapshot.keyOrder ?? Object.keys(snapshot.elements)) {
+      signal.throwIfAborted();
+      const value = snapshot.elements[key];
+      if (value === undefined) continue;
+      const index = binding.associative
+        ? binding.resolveOrInsertKeySync(bytesToHex(shellValueBytes(key)), key, shellValueByteLength(key))
+        : numericIndex({ source: key, decimal: key });
+      if (index === undefined || index < 0) continue;
+      let token: OwnedText | undefined;
+      if (value !== null) {
+        const restored = typeof value === "string" ? value : shellValueFromBytes(Uint8Array.from(value));
+        const bytes = shellValueByteLength(restored);
+        token = new OwnedText(restored, bytes, binding.owner.reserve({
+          payload: bytes,
+          metadata: 32 + (typeof restored === "string" ? 0 : shellValueRetainedBytes(restored) - bytes),
+          work: bytes + 4,
+        }));
+      }
+      try { binding.insert(index, token); }
+      catch (error) { token?.release(); throw error; }
+    }
+    binding.assigned = assigned;
+  };
+  for (const field of ["values", "keys", "keyByIndex", "maximum"] as const) {
+    Object.defineProperty(binding, field, {
+      configurable: true,
+      enumerable: true,
+      get() { materialize(); return binding[field]; },
+    });
+  }
+}
 
 const cachedFunctionAsts = new WeakMap<ShellSessionState, ReadonlyMap<string, Command>>();
 
@@ -43,6 +92,11 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   const arrays: Record<string, ShellSessionArraySnapshot> = {};
   if (store) {
     for (const [name, { binding }] of store.bindings.entries()) {
+      const cached = cachedArraySnapshots.get(binding);
+      if (cached && cached.version === binding.version && cached.assigned === binding.assigned) {
+        arrays[name] = cached.snapshot;
+        continue;
+      }
       const elements: Record<string, ShellSessionValue | null> = {};
       const keyOrder: string[] = [];
       if (binding.associative) {
@@ -58,12 +112,16 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
           elements[String(idx)] = val.text === undefined ? null : captureValue(val.text.shellValue);
         }
       }
-      arrays[name] = {
+      for (const value of Object.values(elements)) if (Array.isArray(value)) Object.freeze(value);
+      const snapshot: ShellSessionArraySnapshot = Object.freeze({
         kind: binding.associative ? "associative" : "indexed",
-        elements,
-        ...(binding.associative ? { keyOrder } : {}),
+        elements: Object.freeze(elements),
+        ...(binding.associative ? { keyOrder: Object.freeze(keyOrder) } : {}),
         assigned: binding.assigned,
-      };
+      });
+      capturedArraySnapshots.add(snapshot);
+      cachedArraySnapshots.set(binding, { snapshot, version: binding.version, assigned: binding.assigned });
+      arrays[name] = snapshot;
     }
   }
 
@@ -412,7 +470,9 @@ export async function restoreShellSessionState(
         const tickets = operation.reserve({ generation: true, version: true, epoch: true, work: 8 });
         const binding = IndexedBinding.create(store.owner, isAssoc);
         binding.assigned = arr.assigned !== false;
-        if (isAssoc) {
+        if (capturedArraySnapshots.has(arr) && budget.limits.maxExpansionBytes === Infinity && budget.limits.maxExpansionFields === Infinity) {
+          deferArrayRestore(binding, arr, budget.signal);
+        } else if (isAssoc) {
           for (const key of arr.keyOrder ?? Object.keys(arr.elements)) {
             const val = arr.elements[key];
             if (val === undefined) continue;
@@ -442,6 +502,9 @@ export async function restoreShellSessionState(
           }
         }
         await store.publish(name, binding, tickets, prepared);
+        if (capturedArraySnapshots.has(arr)) {
+          cachedArraySnapshots.set(binding, { snapshot: arr, version: binding.version, assigned: arr.assigned !== false });
+        }
       }
     } finally {
       try {

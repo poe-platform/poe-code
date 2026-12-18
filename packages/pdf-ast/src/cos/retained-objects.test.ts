@@ -205,3 +205,16 @@ it.each([512, 2048])("validates a growing %i-member compressed PDF with bounded 
     expect(requested).toBeLessThan(count * 1024);
   } finally { spy.mockRestore(); await document.close(); await source.close(); await fs.destroy(); }
 });
+
+it("does not timer-delay short cached object copying", async () => {
+  const pdf = PdfDocument.create(); pdf.addPage();
+  for (let i = 0; i < 64; i++) pdf.cos.allocateObject(cosNumber(i));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input", serializeCosDocument({ objects: [...pdf.cos.objects.values()], rootRef: pdf.cos.rootRef! }));
+  const source = await PdfFileSource.open(fs, "/input"), storage = { fs, directory: "/" };
+  const document = await PdfRetainedDocument.open(source, storage);
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0), timer = vi.spyOn(globalThis, "setTimeout");
+  try {
+    let count = 0; for await (const object of retainedCosObjects(document, storage)) { count++; expect(object.objectNumber).toBeGreaterThan(0); }
+    expect(count).toBeGreaterThan(64); expect(timer).not.toHaveBeenCalled();
+  } finally { timer.mockRestore(); clock.mockRestore(); await document.close(); await source.close(); }
+});

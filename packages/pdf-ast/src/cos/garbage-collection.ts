@@ -47,7 +47,7 @@ export async function discardUnreachableRetainedObjects(
   const reachable = new IntegerTable(membership);
   const queue = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const base = queue.allocate(0);
-  let count = 0, failed = false;
+  let count = 0, failed = false, yieldedAt = performance.now();
   async function enqueue(value: PdfCosNode) {
     const pending = [value];
     while (pending.length) {
@@ -73,7 +73,7 @@ export async function discardUnreachableRetainedObjects(
     if (roots.idArray) await enqueue(roots.idArray);
     for (let index = 0; index < count; index++) {
       signal.throwIfAborted();
-      if (index % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      if (index > 0 && index % 64 === 0 && (index % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
       const bytes = await queue.read(base + index * 16, 16), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       const number = view.getFloat64(0);
       if (await reachable.get(BigInt(number)) !== undefined) continue;

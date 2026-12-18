@@ -63,3 +63,16 @@ it.each([512, 2048])("sweeps %i scattered reachable objects without rebuilding m
     expect(requested).toBeLessThan(count * 16384);
   } finally { await store.close(); await fs.destroy(); }
 });
+
+it("does not timer-delay a small cached reachability sweep", async () => {
+  const fs = createMemoryFuseFileSystem(), storage = { fs, directory: "/" }, store = new PdfMutableObjectStore(storage);
+  try {
+    const rootRef = await store.allocate(cosNumber(1));
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0), timer = vi.spyOn(globalThis, "setTimeout");
+    try {
+      await discardUnreachableRetainedObjects(store, storage, { rootRef }, new AbortController().signal);
+      expect((await store.get(1))!.value).toMatchObject({ value: 1 });
+      expect(timer).not.toHaveBeenCalled();
+    } finally { timer.mockRestore(); clock.mockRestore(); }
+  } finally { await store.close(); }
+});

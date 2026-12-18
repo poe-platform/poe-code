@@ -139,3 +139,14 @@ vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
     constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
   } };
 });
+
+it("does not timer-delay small cached object and xref writes", async () => {
+  const fs = createMemoryFuseFileSystem(), clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const timer = vi.spyOn(globalThis, "setTimeout");
+  async function* objects() { for (let i = 1; i <= 64; i++) yield { objectNumber: i, generationNumber: 0, value: cosNumber(i) }; }
+  try {
+    for await (const chunk of serializeRetainedCosDocumentChunks({ objects: objects(), rootRef: cosRef(1) }, { fs, directory: "/" })) expect(chunk.length).toBeGreaterThan(0);
+    expect(timer).not.toHaveBeenCalled();
+  } finally { timer.mockRestore(); clock.mockRestore(); }
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
+});

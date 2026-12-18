@@ -253,9 +253,9 @@ export class PdfMutableObjectStore {
   /** Enumerate live identities without parsing values or reading payloads. */
   async *identities(): AsyncGenerator<{ objectNumber: number; generationNumber: number }, void, void> {
     await this.pending; this.signal.throwIfAborted();
-    let work = 0;
+    let work = 0, yieldedAt = performance.now();
     for await (const [number, position] of this.index.entries()) {
-      if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      if (++work % 64 === 0 && (position === DELETED_OBJECT || work % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
       this.signal.throwIfAborted();
       if (position === DELETED_OBJECT) continue;
       const bytes = await this.backing.read(Number(position), 8);
@@ -264,9 +264,9 @@ export class PdfMutableObjectStore {
   }
   async *objects(): AsyncGenerator<PdfRetainedOutputObject, void, void> {
     await this.pending; this.signal.throwIfAborted();
-    let work = 0;
+    let work = 0, yieldedAt = performance.now();
     for await (const [number, position] of this.index.entries()) {
-      if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      if (++work % 64 === 0 && (position === DELETED_OBJECT || work % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
       this.signal.throwIfAborted();
       if (position !== DELETED_OBJECT) yield await this.load(Number(number), Number(position));
     }
@@ -282,9 +282,9 @@ export class PdfMutableObjectStore {
         signal.throwIfAborted(); yield await backing.read(at + offset, Math.min(16384, length - offset));
       }
     }
-    let work = 0;
+    let work = 0, yieldedAt = performance.now();
     for await (const [number, position] of this.index.entries()) {
-      if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      if (++work % 64 === 0 && (position === DELETED_OBJECT || work % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
       this.signal.throwIfAborted();
       if (position === DELETED_OBJECT) continue;
       const bytes = await backing.read(Number(position), 64), record = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);

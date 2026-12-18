@@ -37,7 +37,7 @@ function limit(value: number | undefined): number {
  * The caller keeps the document/source open and owns their lifetime. */
 export async function* retainedCosObjects(document: PdfRetainedDocument, storage: PdfIndexStorage, options: PdfRetainedObjectsOptions = {}): AsyncGenerator<PdfRetainedOutputObject, void, void> {
   const maxObjects = limit(options.maxObjects), maxStreamBytes = limit(options.maxStreamBytes), signal = options.signal;
-  let count = 0, failed = false;
+  let count = 0, failed = false, yieldedAt = performance.now();
   const contents = new PdfReferenceSet(storage, Infinity, signal);
   try {
     if (options.normalizeContent) for await (const page of document.pages()) {
@@ -58,7 +58,7 @@ export async function* retainedCosObjects(document: PdfRetainedDocument, storage
     for await (const entry of document.crossReference.index.entries(signal)) {
       signal?.throwIfAborted(); if (entry.type === "free") continue;
       if (++count > maxObjects) throw new PdfError("E_LIMIT", "PDF retained object count limit exceeded");
-      if (count % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      if (count % 64 === 0 && (count % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
       signal?.throwIfAborted();
       const generationNumber = entry.generationNumber ?? 0, object = await document.objects.get(entry.objectNumber, generationNumber);
       signal?.throwIfAborted();

@@ -1,5 +1,5 @@
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosDict, cosNumber, cosString, decodePdfString, dictGet, dictSet } from "../ast.js";
 import { PdfMutableObjectStore } from "./mutable-object-store.js";
@@ -299,4 +299,18 @@ it("bounds unknown serialized body sizes before storing oversized chunks", async
     expect(closed).toBe(true); expect(await store.get(1)).toBeUndefined();
   } finally { await store.close(); }
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
+});
+
+it("does not timer-delay short cached object traversals", async () => {
+  const fs = createMemoryFuseFileSystem(), store = new PdfMutableObjectStore({ fs, directory: "/" });
+  try {
+    for (let i = 1; i <= 64; i++) await store.set({ objectNumber: i, generationNumber: 0, value: cosNumber(i) });
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0), timer = vi.spyOn(globalThis, "setTimeout");
+    try {
+      for await (const object of store.identities()) expect(object.objectNumber).toBeGreaterThan(0);
+      for await (const object of store.objects()) expect(object.value.kind).toBe("number");
+      for await (const object of store.outputObjects()) expect(object.body.length).toBeGreaterThan(0);
+      expect(timer).not.toHaveBeenCalled();
+    } finally { timer.mockRestore(); clock.mockRestore(); }
+  } finally { await store.close(); }
 });

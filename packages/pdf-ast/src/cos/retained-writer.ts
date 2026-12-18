@@ -66,7 +66,7 @@ export async function* serializeRetainedCosDocumentChunks(options: SerializeReta
   const maxOutput = maximum(options.maxOutputBytes, "maxOutputBytes"), maxObjects = maximum(options.maxObjects, "maxObjects"), maxIndex = maximum(options.maxIndexBytes, "maxIndexBytes");
   const offsets = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const base = offsets.allocate(0), encoder = new TextEncoder();
-  let offset = 0, lastObject = 0, reserved = 0, failed = false, work = 0;
+  let offset = 0, lastObject = 0, reserved = 0, failed = false, work = 0, yieldedAt = performance.now();
   let releaseWorking: (() => void) | undefined;
   function* emit(bytes: Uint8Array): Generator<Uint8Array, void, void> {
     if (bytes.length > maxOutput - offset) throw new PdfError("E_LIMIT", "PDF output byte limit exceeded");
@@ -82,7 +82,7 @@ export async function* serializeRetainedCosDocumentChunks(options: SerializeReta
     releaseWorking = storage.memoryBudget?.reserve(3 * chunkBytes + 32768);
     yield* emit(encoder.encode(`%PDF-${options.version ?? "1.7"}\n%\x81\x81\x81\x81\n\n`));
     for await (const object of options.objects) {
-      signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      signal.throwIfAborted(); if (++work % 64 === 0 && (work % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
       const number = object.objectNumber, generation = object.generationNumber;
       if (!Number.isSafeInteger(number) || (number < 1 || (options.objectOrder !== "provided" && number <= lastObject)) || !Number.isSafeInteger(generation) || generation < 0 || generation > 65535) throw new PdfError("E_PARSE", "Invalid or unordered PDF output identity");
       if (number > maxObjects) throw new PdfError("E_LIMIT", "PDF largest object number exceeds limit");
@@ -108,9 +108,9 @@ export async function* serializeRetainedCosDocumentChunks(options: SerializeReta
           written += bytes.length;
           for (const chunk of emit(bytes)) {
             yield chunk;
-            if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+            if (++work % 64 === 0 && (work % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
           }
-          if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          if (++work % 64 === 0 && (work % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
         }
         if (written !== length) throw new PdfError("E_PARSE", "Incomplete serialized PDF body bytes");
       } else if (object.stream) {
@@ -125,9 +125,9 @@ export async function* serializeRetainedCosDocumentChunks(options: SerializeReta
           written += bytes.length;
           for (const chunk of emit(bytes)) {
             yield chunk;
-            if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+            if (++work % 64 === 0 && (work % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
           }
-          if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          if (++work % 64 === 0 && (work % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
         }
         if (written !== length) throw new PdfError("E_PARSE", "Incomplete PDF stream bytes");
         yield* emit(encoder.encode("\nendstream"));
@@ -151,13 +151,13 @@ export async function* serializeRetainedCosDocumentChunks(options: SerializeReta
         if (new DataView(previous.buffer, previous.byteOffset, previous.length).getFloat64(0)) throw new PdfError("E_PARSE", "Duplicate PDF output identity");
         const bytes = new Uint8Array(16), view = new DataView(bytes.buffer); view.setFloat64(0, -entry.objectStreamNumber); view.setFloat64(8, entry.index);
         await offsets.write(base + entry.objectNumber * 16, bytes);
-        if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+        if (++work % 64 === 0 && (work % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
       }
       const xrefOffset = offset, size = xrefObjectNumber + 1;
       async function* rawEntries() {
         let buffer = new Uint8Array(14336), used = 0;
         for (let number = 0; number < size; number++) {
-          signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          signal.throwIfAborted(); if (++work % 64 === 0 && (work % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
           const record = await offsets.read(base + number * 16, 16), view = new DataView(record.buffer, record.byteOffset, record.length);
           const position = number === xrefObjectNumber ? xrefOffset : view.getFloat64(0), generation = view.getFloat64(8);
           const type = position < 0 ? 2 : position ? 1 : 0, first = Math.abs(position), second = position ? generation : 65535;
@@ -183,7 +183,7 @@ export async function* serializeRetainedCosDocumentChunks(options: SerializeReta
     const xrefOffset = offset, size = lastObject + 1;
     yield* emit(encoder.encode(`xref\n0 ${size}\n0000000000 65535 f \n`));
     for (let number = 1; number < size; number++) {
-      signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      signal.throwIfAborted(); if (++work % 64 === 0 && (work % 512 === 0 || performance.now() - yieldedAt >= 8)) { await new Promise<void>(resolve => setTimeout(resolve, 0)); yieldedAt = performance.now(); }
       const record = await offsets.read(base + number * 16, 16), view = new DataView(record.buffer, record.byteOffset, record.length);
       const position = view.getFloat64(0), generation = view.getFloat64(8);
       yield* emit(encoder.encode(position ? `${String(position).padStart(10, "0")} ${String(generation).padStart(5, "0")} n \n` : "0000000000 65535 f \n"));

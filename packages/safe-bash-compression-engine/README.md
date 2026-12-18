@@ -36,6 +36,8 @@ Codec I/O uses 64 KiB windows, which do not cap total input or decoded output. S
 
 Bzip2 stdout and integrity-test modes follow symbolic links to regular files inside the supplied filesystem, leaving the link and target intact. File-replacement mode refuses symbolic-link inputs.
 
-File output preserves source access and modification timestamps and all permission bits where the filesystem supports them. Ownership is restored through the retained output inode when permitted; unsupported or denied ownership changes leave the filesystem-assigned owner intact. Other metadata failures retain the source.
+XZ follows symbolic links for stdout, integrity testing, keep, and force modes. Forced replacement removes the link while retaining its target. Decompression maps `.txz` and `.tlz` to `.tar`; compression skips suffixes for the selected format even with force. XZ skips setuid, setgid, and sticky inputs by default and clears these bits from file output.
+
+File output preserves source access and modification timestamps and permission bits where the filesystem supports them, except for the special bits cleared by XZ. Ownership is restored through the retained output inode when permitted; unsupported or denied ownership changes leave the filesystem-assigned owner intact. Other metadata failures retain the source.
 
 See [gzip](../safe-bash-command-gzip/README.md), [xz](../safe-bash-command-xz/README.md), and [zstd](../safe-bash-command-zstd/README.md).

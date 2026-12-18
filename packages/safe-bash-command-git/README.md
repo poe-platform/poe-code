@@ -30,6 +30,10 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Use `git init --initial-branch=topic` (or `-b topic`) to choose the initial branch. Initialization accepts `--bare`, `--quiet`, and `--object-format=sha1`; unknown options and unsupported object formats, including SHA-256, fail before creating files. `git help init` and `git help blame` describe the available options.
+
+`git blame --line-porcelain file` provides original/final line numbers and author/committer metadata for each line; `-p` emits compact porcelain output. Add `-w` to ignore whitespace, `-M[score]` to trace moved blocks, or `-C[score]` to trace copied blocks. Repeating `-C` broadens the search to unchanged source files. Full IDs, numeric line ranges, explicit revisions, working-tree changes, and exact renames are supported; other blame options return errors.
+
 The Rust/WASM engine operates on the supplied filesystem and supports Node and portable Worker profiles without starting a host Git process. External remote operations require the configured HTTP transport and credentials. Set repository identity before creating commits. SSH-signed tags (`git tag -s -u key -m message v1`, or `tag.gpgSign` with `user.signingkey`) load their key from the virtual filesystem; use `gpg.format=ssh`. Tag listing does not read signing keys.
 
 SSH-shaped URLs (`git@host:path` and `ssh://host/path`) can resolve to repositories already present in the supplied virtual filesystem, including under `/remotes`, `/ssh`, and `/srv/git`. This is virtual repository exchange, not an external SSH connection. Virtual host-key and identity checks do not establish authentication with a real SSH server. When no virtual repository matches, supported SSH URLs can fall back to HTTPS through the host's configured HTTP transport. Native SSH transport belongs to the standalone `git-rust` CLI, not this WASM command.

@@ -6,7 +6,7 @@ import type { CommandContext, FuseFileSystem } from "../contracts/index.js";
 import { isFsError } from "../contracts/index.js";
 import { pathOf } from "../commands/internal.js";
 import type { Word } from "./parser.js";
-import { matchesPattern } from "./pattern.js";
+import { matchesPattern, patternText } from "./pattern.js";
 import { cCollation, utf8Locale } from "./locale.js";
 import type { StringWork } from "./string-operations.js";
 import { filePredicateMetadata, evaluateFilePredicate, type PredicateIdentity } from "../commands/file-predicates.js";
@@ -157,8 +157,9 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
   if (pattern) {
     let match: boolean;
     try {
-      match = await matchesPattern(right, left, context.work, context.ignoreCase, !!context.extglob,
-        { collate: context.locale, ctype: context.characterLocale ?? context.locale });
+      const byteMode = ["C", "POSIX"].includes(context.characterLocale ?? context.locale);
+      match = await matchesPattern(await patternText(right, byteMode, context.work), await patternText(left, byteMode, context.work), context.work, context.ignoreCase, !!context.extglob,
+        { collate: context.locale, ctype: context.characterLocale || context.locale });
     } catch (error) {
       if (error instanceof RangeError) unsupported("collation locale");
       throw error;

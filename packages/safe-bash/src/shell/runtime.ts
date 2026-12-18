@@ -5542,7 +5542,7 @@ export class Runtime {
               if (!descriptor.file) throw new FsError("ENOTSUP", { message: "descriptor metadata is unavailable" });
               return descriptor.file.getattr({ signal: this.signal });
             } },
-            fs: this.fs, cwd: state.cwd, signal: this.signal, predicateIdentity: io.capabilities?.predicateIdentity, reference: name => state.variableAttributes?.get(name)?.includes("n") ?? false, locale: state.variables.LC_ALL || state.variables.LC_COLLATE || state.variables.LANG || "C", characterLocale: state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG || "C", ignoreCase: !!state.nocasematch, extglob: true, work: { remaining: this.budget.limits.maxExpansionBytes, signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation }, expand: async (word, pattern = false) => {
+            fs: this.fs, cwd: state.cwd, signal: this.signal, predicateIdentity: io.capabilities?.predicateIdentity, reference: name => state.variableAttributes?.get(name)?.includes("n") ?? false, locale: state.variables.LC_ALL || state.variables.LC_COLLATE || state.variables.LANG || "C", characterLocale: state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG || "", ignoreCase: !!state.nocasematch, extglob: true, work: { remaining: this.budget.limits.maxExpansionBytes, signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation }, expand: async (word, pattern = false) => {
               const fast = !pattern ? this.fastValueWord(word, state, { ...io, nameExpansionContext: "conditional" }, false, false, false, false) : undefined;
               if (fast !== undefined) return fast;
               return concatShellValues(await this.valueWord(word, state, { ...io, nameExpansionContext: "conditional" }, false, pattern, false, pattern), allocation);
@@ -5630,6 +5630,7 @@ export class Runtime {
           else {
             const subject = (await this.word(command.subject, state, { ...io, nameExpansionContext: "case" }, false)).join(" ");
             const work = { remaining: this.budget.limits.maxExpansionBytes, signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation };
+            const matchSubject = await patternText(subject, byteLocale(state.variables), work);
             let fallthrough = false;
             let patterns = 0;
             for (const clause of command.clauses) {
@@ -5637,7 +5638,7 @@ export class Runtime {
               if (!matched) for (const word of clause.patterns) {
                 if (++patterns % 128 === 0) await yieldTurn(this.signal);
                 const pattern = (await this.word(word, state, { ...io, nameExpansionContext: "case" }, false, true))[0] ?? "";
-                if (await matchesPattern(pattern, subject, work, !!state.nocasematch, !!state.extglob)) { matched = true; break; }
+                if (await matchesPattern(await patternText(pattern, byteLocale(state.variables), work), matchSubject, work, !!state.nocasematch, !!state.extglob)) { matched = true; break; }
               }
               if (!matched) continue;
               status = clause.body.lists.length ? await this.script(clause.body, state, io) : 0;
@@ -5648,6 +5649,7 @@ export class Runtime {
         } else {
           const subject = (await this.word(command.subject, state, { ...io, nameExpansionContext: "case" }, false)).join(" ");
           const work = { remaining: this.budget.limits.maxExpansionBytes, signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation };
+          const matchSubject = await patternText(subject, byteLocale(state.variables), work);
           let fallthrough = false;
           let patterns = 0;
           for (const clause of command.clauses) {
@@ -5655,7 +5657,7 @@ export class Runtime {
             if (!matched) for (const word of clause.patterns) {
               if (++patterns % 128 === 0) await yieldTurn(this.signal);
               const pattern = (await this.word(word, state, { ...io, nameExpansionContext: "case" }, false, true))[0] ?? "";
-              if (await matchesPattern(pattern, subject, work, !!state.nocasematch, !!state.extglob)) { matched = true; break; }
+              if (await matchesPattern(await patternText(pattern, byteLocale(state.variables), work), matchSubject, work, !!state.nocasematch, !!state.extglob)) { matched = true; break; }
             }
             if (!matched) continue;
             status = clause.body.lists.length ? await this.script(clause.body, state, io) : 0;
@@ -12447,13 +12449,14 @@ export class Runtime {
         const allocation = work.allocation;
         work.allocation = scratch;
         try {
-          const matchers = await Promise.all(ignorePats.map(p => compilePattern(p, work, !!state.nocaseglob, !!state.extglob, true)));
+          const matchers = await Promise.all(ignorePats.map(async p => compilePattern(await patternText(p, byteLocale(state.variables), work), work, !!state.nocaseglob, !!state.extglob, true)));
           let writeIdx = 0;
           for (let fi = 0; fi < found.length; fi++) {
             const cand = found[fi]!;
+            const matchCandidate = await patternText(cand, byteLocale(state.variables), work);
             let ignored = false;
             for (let mi = 0; mi < matchers.length; mi++) {
-              if (await matchers[mi]!(cand)) { ignored = true; break; }
+              if (await matchers[mi]!(matchCandidate)) { ignored = true; break; }
             }
             if (!ignored) found[writeIdx++] = cand;
           }
@@ -12587,8 +12590,9 @@ export class Runtime {
           const bytes = (await scanString(literal, work)).bytes;
           for (const candidate of candidates) add(make(candidate, literal, bytes, true, candidate.depth));
         } else {
-          const matches = await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob);
-          const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
+          const matchSegment = await patternText(segment, byteLocale(state.variables), work);
+          const matches = await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob);
+          const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
           for (const candidate of candidates) {
             let entries;
             try { entries = await read(candidate); }
@@ -12601,7 +12605,7 @@ export class Runtime {
               const pending = stringCheckpoint(work);
               if (pending) await pending;
               if ((!terminal || pattern.endsWith("/")) && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
-              if (entry.name !== "." && entry.name !== ".." && await (state.dotglob || !entry.name.startsWith(".") ? matches : matchesDot!)(entry.name)) add(make(candidate, entry.name, (await scanString(entry.name, work)).bytes, true, candidate.depth));
+              if (entry.name !== "." && entry.name !== ".." && await (state.dotglob || !entry.name.startsWith(".") ? matches : matchesDot!)(await patternText(entry.name, byteLocale(state.variables), work))) add(make(candidate, entry.name, (await scanString(entry.name, work)).bytes, true, candidate.depth));
             }
           }
           wildcardPrefix = true;
@@ -12672,8 +12676,9 @@ export class Runtime {
         const scratch = this.budget.values.scope();
         work.allocation = scratch;
         try {
-          const matches = await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob);
-          const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
+          const matchSegment = await patternText(segment, byteLocale(state.variables), work);
+          const matches = await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob);
+          const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
           for (const candidate of candidates) {
             let entries;
             let cached = false;
@@ -12712,7 +12717,7 @@ export class Runtime {
                 for (const name of [".", ".."]) if (await matchesDot(name)) addCandidate(`${candidate}${separator}${name}`);
               }
               for (const entry of entries) {
-                if (entry.name !== "." && entry.name !== ".." && await (state.dotglob || !entry.name.startsWith(".") ? matches : matchesDot!)(entry.name)) {
+                if (entry.name !== "." && entry.name !== ".." && await (state.dotglob || !entry.name.startsWith(".") ? matches : matchesDot!)(await patternText(entry.name, byteLocale(state.variables), work))) {
                   if (index < segments.length - 1 && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
                   addCandidate(`${candidate}${separator}${entry.name}`);
                 }

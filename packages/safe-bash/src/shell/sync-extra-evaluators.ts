@@ -3975,7 +3975,7 @@ const syncExtraRuntimeMethods = {
         (command as { _resumeSyncScript?: undefined })._resumeSyncScript = undefined;
         return this.script(caseResume.script, state, originalIO, caseResume.listIndex, caseResume.pipelineIndex, true);
       }
-      if (!state.nocasematch && !state.extglob) {
+      if (!state.nocasematch && !state.extglob && !byteLocale(state.variables)) {
         let fastSubject: ShellValue | undefined;
         let subjectFailed = false;
         try {

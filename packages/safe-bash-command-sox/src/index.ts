@@ -1,3 +1,4 @@
+import { environmentArguments } from "./environment-options.js";
 import { effectFileArguments } from "./effects-file.js";
 import { audioAnnotations } from "./annotations.js";
 import { effects, formatNames, numeric } from "./parameters.js";
@@ -277,7 +278,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
     description: "Transform audio in the virtual filesystem",
     async execute(context) {
       context.signal.throwIfAborted();
-      const args = getCommandArguments(context).args;
+      let args = getCommandArguments(context).args;
       try {
         if (args[0] === "--version") {
           await writeBytes(
@@ -298,6 +299,18 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (args[0] === "--i" || args[0] === "--info") {
           return { exitCode: await audioInfo(context, args.slice(1), limits) };
         }
+        const environment = context.env.SOX_OPTS ?? "";
+        // Bound the text before allocating UTF-8 or token buffers.
+        if (environment.length > 64 * 1024) throw new Error("SOX_OPTS byte limit exceeded");
+        const environmentBytes = new TextEncoder().encode(environment).length;
+        if (environmentBytes > 64 * 1024) throw new Error("SOX_OPTS byte limit exceeded");
+        if (environmentBytes > limits.maxInputBytes) throw new Error("Input byte limit exceeded");
+        if (environmentBytes > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
+        if (environmentBytes) context.inputBudget?.check(environmentBytes);
+        const environmentArgs = environmentArguments(environment);
+        const environmentWork = environmentBytes + environmentArgs.length;
+        if (environmentWork > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
+        args = [...environmentArgs, ...args];
         const files: { name: string; options: FormatOptions }[] = [];
         const commentFiles: string[] = [];
         let noClobber = false;
@@ -414,10 +427,10 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
               context.signal.throwIfAborted();
               const point = character.codePointAt(0)!;
               commentBytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
-              if (commentBytes > limits.maxInputBytes) throw new Error("Input byte limit exceeded");
-              if (commentBytes > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
+              if (environmentBytes + commentBytes > limits.maxInputBytes) throw new Error("Input byte limit exceeded");
+              if (environmentWork + commentBytes > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
             }
-            context.inputBudget?.check(commentBytes);
+            context.inputBudget?.check(environmentBytes + commentBytes);
             pending.comment = value;
             continue;
           }
@@ -516,8 +529,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (output.options.comment !== undefined && output.options.type !== "wav")
           throw new Error("Comments are supported only for WAV output");
         let effectArgs = args.slice(index);
-        let total = commentBytes;
-        let effectWork = commentBytes;
+        let total = environmentBytes + commentBytes;
+        let effectWork = environmentWork + commentBytes;
         const inputFiles = files.length + commentFiles.length + Number(effectsFile !== undefined);
         if (inputFiles > limits.maxFiles) throw new Error("Input file limit exceeded");
         for (const file of commentFiles) {
@@ -544,7 +557,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           // tokens (including chain separators) before reading or processing audio.
           if (total > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
           effectArgs = effectFileArguments(new TextDecoder().decode(data));
-          effectWork = total + effectArgs.length;
+          effectWork = total + environmentArgs.length + effectArgs.length;
           if (effectWork > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
           context.signal.throwIfAborted();
         }

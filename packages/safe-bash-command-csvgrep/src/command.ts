@@ -289,10 +289,12 @@ export async function csvgrep(
         outBatchUsed += bytes.byteLength;
       }
     };
+    let stdin = context.stdin;
+    let closeStdin: (() => Promise<IteratorResult<Uint8Array>>) | undefined;
     const source = (path: string): ByteSource => {
       signal.throwIfAborted();
       if (path.includes("\0")) throw new CsvError("ARGUMENT", "NUL is unavailable in VFS paths");
-      if (path === "-") return context.stdin;
+      if (path === "-") return stdin;
       const resolved = path.startsWith("/") ? path : `${context.cwd}/${path}`;
       return readFuseFileStream(context.fs, resolved, { signal, chunkSize: Math.max(1, Math.min(65536, b.limits.inputBytes - b.accounting.inputBytes, b.limits.retainedBytes - b.accounting.retainedBytes)) });
     };
@@ -460,6 +462,45 @@ export async function csvgrep(
             "One of -r, -m or -f must be specified, unless using the -n option."
           );
       } else if (options.headerless) throw new CsvError("ARGUMENT", "Names requires a header row");
+      let headers: readonly string[] | undefined;
+      if (!options.names && !options.regex && options.file === "-" &&
+          (options.filePath ?? "-") === "-") {
+        // Both readers share one cursor. Keep only the current producer chunk;
+        // hand its unread tail to the match reader as soon as the header ends.
+        const producer = context.stdin[Symbol.asyncIterator]();
+        let pending = new Uint8Array(), offset = 0, done = false;
+        let returned: Promise<IteratorResult<Uint8Array>> | undefined;
+        closeStdin = () => returned ??= Promise.resolve().then(() => {
+          pending = new Uint8Array();
+          done = true;
+          return producer.return ? producer.return() : { done: true, value: undefined };
+        });
+        const cursor: AsyncIterator<Uint8Array> = {
+          async next() {
+            signal.throwIfAborted();
+            while (!done && offset === pending.length) {
+              b.charge("work", 1);
+              const next = await producer.next();
+              signal.throwIfAborted();
+              if (next.done) { done = true; break; }
+              const length = byteExtent.call(next.value) as number;
+              context.inputBudget?.check(b.getUsage("inputBytes") + length);
+              if (length > b.remaining("inputBytes"))
+                throw new CsvError("LIMIT", "inputBytes limit exceeded");
+              pending = new Uint8Array(byteBuffer.call(next.value) as ArrayBuffer,
+                byteOffset.call(next.value) as number, length);
+              offset = 0;
+            }
+            if (done) return { done: true, value: undefined };
+            const end = headers === undefined ? offset + 1 : pending.length;
+            const value = pending.subarray(offset, end);
+            offset = end;
+            return { done: false, value };
+          },
+          return: closeStdin
+        };
+        stdin = { [Symbol.asyncIterator]: () => cursor };
+      }
       const parser = new CsvParser(options.dialect ?? {}, b),
         set = new Set<string>();
       const prepareMatcher = async (): Promise<ReturnType<typeof createMatcher>> => {
@@ -496,7 +537,7 @@ export async function csvgrep(
               }
             }
           };
-          await consume(options.file === "-" ? context.stdin : matchSource(), async (bytes) => {
+          await consume(options.file === "-" ? stdin : matchSource(), async (bytes) => {
             b.charge("inputBytes", bytes.length);
             b.charge("work", bytes.length);
             b.charge("retainedBytes", bytes.length * 2 + 8);
@@ -516,12 +557,12 @@ export async function csvgrep(
           }
           await decoded(tail);
           if (line) put(line);
+          await closeStdin?.();
         }
         return createMatcher(options, set, b);
       };
       let matcher: ReturnType<typeof createMatcher>;
-      let headers: readonly string[] | undefined,
-        columns: readonly number[] = [];
+      let columns: readonly number[] = [];
       const deliver = async (rows: readonly CsvRow[]): Promise<void> => {
         for (const row of rows) {
           signal.throwIfAborted();
@@ -574,6 +615,7 @@ export async function csvgrep(
         await prepareMatcher();
         await write(serializeRow([], b));
       }
+      if (closeStdin) throw new CsvError("INPUT", "I/O operation on closed file");
       await flushStdout();
       return { exitCode: 0, accounting: Object.freeze({ ...b.accounting, retainedBytes: 0 }) };
     } catch (error) {
@@ -586,8 +628,11 @@ export async function csvgrep(
         accounting: Object.freeze({ ...b.accounting, retainedBytes: 0 })
       };
     } finally {
-      try { await matchFile?.release(); }
-      finally { b.dispose(); }
+      try { await closeStdin?.(); }
+      finally {
+        try { await matchFile?.release(); }
+        finally { b.dispose(); }
+      }
     }
   });
   try {

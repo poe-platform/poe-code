@@ -5544,8 +5544,8 @@ export class Runtime {
             } },
             fs: this.fs, cwd: state.cwd, signal: this.signal, predicateIdentity: io.capabilities?.predicateIdentity, reference: name => state.variableAttributes?.get(name)?.includes("n") ?? false, locale: state.variables.LC_ALL || state.variables.LC_COLLATE || state.variables.LANG || "C", characterLocale: state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG || "C", ignoreCase: !!state.nocasematch, extglob: true, work: { remaining: this.budget.limits.maxExpansionBytes, signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation }, expand: async (word, pattern = false) => {
               const fast = !pattern ? this.fastValueWord(word, state, { ...io, nameExpansionContext: "conditional" }, false, false, false, false) : undefined;
-              if (typeof fast === "string") return fast;
-              return (await this.word(word, state, { ...io, nameExpansionContext: "conditional" }, false, pattern, false, pattern)).join("");
+              if (fast !== undefined) return fast;
+              return concatShellValues(await this.valueWord(word, state, { ...io, nameExpansionContext: "conditional" }, false, pattern, false, pattern), allocation);
             }, arithmetic: async value => {
               try { return await this.arithmeticValue(prepareArithmetic(value || "0", this.budget.parsing), state, io); }
               catch (error) {

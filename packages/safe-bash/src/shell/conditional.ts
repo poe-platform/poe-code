@@ -1,6 +1,6 @@
 import { accessFusePath } from "@poe-code/safe-fs/runtime-core";
-import { compareUtf8 } from "../byte-encoding.js";
-import { shellValueByteLength } from "../contracts/value.js";
+import { compareUtf8, equalBytes } from "../byte-encoding.js";
+import { shellValueByteLength, shellValueBytes, shellValueText, type ShellValue } from "../contracts/value.js";
 import { yieldTurn } from "../contracts/yield.js";
 import type { CommandContext, FuseFileSystem } from "../contracts/index.js";
 import { isFsError } from "../contracts/index.js";
@@ -55,7 +55,7 @@ interface ConditionalContext {
   readonly ignoreCase?: boolean;
   readonly extglob?: boolean;
   readonly predicateIdentity?: PredicateIdentity | undefined;
-  expand(word: Word, pattern?: boolean): Promise<string>;
+  expand(word: Word, pattern?: boolean): Promise<ShellValue>;
   arithmetic(value: string): bigint | undefined | Promise<bigint | undefined>;
   regex?(subject: string, pattern: Word, negated: boolean): Promise<number>;
   present(name: string, operand: Word): Promise<boolean>;
@@ -124,16 +124,19 @@ async function unary(operator: string, value: string, operand: Word, context: Co
 async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "unary" | "binary" }>, context: ConditionalContext, negated: boolean): Promise<boolean | number> {
   const prefix = negated ? "! " : "";
   if (node.kind === "nonempty" || node.kind === "unary") {
-    const value = await context.expand(node.operand);
+    const value = shellValueText(await context.expand(node.operand));
     const operator = node.kind === "unary" ? node.operator : "-n";
     await context.trace?.(`${prefix}${operator} ${value || "''"}`);
     return node.kind === "nonempty" ? value.length > 0 : unary(operator, value, node.operand, context);
   }
-  const left = await context.expand(node.left);
+  const leftValue = await context.expand(node.left);
+  const left = shellValueText(leftValue);
   if (node.operator === "=~" && context.regex) return context.regex(left, node.right, negated);
   const pattern = ["=", "==", "!="].includes(node.operator);
-  const right = await context.expand(node.right, pattern);
-  await context.trace?.(`${prefix}${left || "''"} ${node.operator} ${right || "''"}`);
+  const literal = pattern && !context.ignoreCase && node.right.parts.every(part => part.quoted);
+  const rightValue = await context.expand(node.right, pattern && !literal);
+  const right = shellValueText(rightValue);
+  await context.trace?.(`${prefix}${left || "''"} ${node.operator} ${(literal ? right.replace(/./gsu, "\\$&") : right) || "''"}`);
   if (node.operator === "=~") unsupported(node.operator);
   if (["-nt", "-ot", "-ef"].includes(node.operator)) {
     try { return await evaluateFilePredicate(context, node.operator, left, right); }
@@ -142,6 +145,14 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
       if (isFsError(error) && ["ENOTSUP", "EOPNOTSUPP", "ENOSYS"].includes(error.code)) unsupported("filesystem capability");
       throw error;
     }
+  }
+  if (literal) {
+    // Decoding invalid UTF-8 would collapse distinct quoted operands to U+FFFD.
+    await charge(context, shellValueByteLength(leftValue) + shellValueByteLength(rightValue));
+    const match = typeof leftValue === "string" && typeof rightValue === "string"
+      ? leftValue === rightValue
+      : equalBytes(shellValueBytes(leftValue, context.work.allocation), shellValueBytes(rightValue, context.work.allocation));
+    return node.operator === "!=" ? !match : match;
   }
   if (pattern) {
     let match: boolean;

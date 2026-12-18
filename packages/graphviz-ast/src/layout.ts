@@ -2,6 +2,7 @@ import { isHtmlId, type Attributes, type DotGraph, type NodeRef } from "./dot.js
 import { resolveGraph } from "./model.js";
 import { htmlLabel } from "./html-label.js";
 import { polygonVertices } from "./polygons.js";
+import { placeExternalLabels, type ExternalLabel } from "./xlabel.js";
 import { finite, formatNumber as fmt } from "./numbers.js";
 import {
   nodeSize,
@@ -31,6 +32,7 @@ export interface LayoutNode extends Point {
   rank: number;
   attributes: Attributes;
   ports: Record<string, Point & { width: number; height: number }>;
+  xlabel?: ExternalLabel;
 }
 export interface LayoutEdge {
   tail: NodeRef;
@@ -40,6 +42,7 @@ export interface LayoutEdge {
   points: Point[];
   path: string;
   label: Point;
+  xlabel?: ExternalLabel;
 }
 export interface LayoutCluster {
   id: string;
@@ -63,6 +66,7 @@ export interface GraphLayout {
   clusters: LayoutCluster[];
 }
 export interface LayoutOptions {
+  maxOutputBytes?: number;
   positions?: readonly Point[];
   graph?: Attributes;
   node?: Attributes;
@@ -568,9 +572,20 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
       }
     }
   });
+  const externalLabels = placeExternalLabels(
+    nodes,
+    edges,
+    [...nodes, ...edges.flatMap((edge, i) => edge.attributes.label
+      ? [{ ...edge.label, ...labelSizes[i]! }] : [])],
+    options.maxOutputBytes ?? 16777216
+  );
   const [mx, my] = pair(attributes.margin, 0);
   const [px, py] = pair(attributes.pad, 0.0555);
   const all = [
+    ...externalLabels.flatMap((label) => [
+      { x: label.x - label.width / 2, y: label.y - label.height / 2 },
+      { x: label.x + label.width / 2, y: label.y + label.height / 2 }
+    ]),
     ...nodes.flatMap((n) => [
       { x: n.x - n.width / 2, y: n.y - n.height / 2 },
       { x: n.x + n.width / 2, y: n.y + n.height / 2 }
@@ -651,6 +666,10 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     }
     n.x = finite(n.x * sx);
     n.y = finite(n.y * sy);
+  }
+  for (const label of externalLabels) {
+    label.x = finite((label.x + dx) * sx);
+    label.y = finite((label.y + dy) * sy);
   }
   for (const c of clusters) {
     c.x = finite(c.x * sx);

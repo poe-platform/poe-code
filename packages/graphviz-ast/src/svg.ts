@@ -17,8 +17,8 @@ function style(a: Attributes, filled = false): string {
   if (a.style?.includes("dotted")) parts.push('stroke-dasharray="1,3"');
   return parts.join(" ");
 }
-function text(label: string, x: number, y: number, a: Attributes, id = ""): string {
-  if (isHtmlId(a, "label", label)) {
+function text(label: string, x: number, y: number, a: Attributes, id = "", key = "label"): string {
+  if (isHtmlId(a, key, label)) {
     const box = htmlLabel(label, a);
     return box.render(x - box.width / 2, y - box.height / 2);
   }
@@ -189,12 +189,14 @@ export function renderSvg(layout: GraphLayout): string {
       content.push(
         hyperlink(text(e.attributes.label, e.label.x, e.label.y, e.attributes), e.attributes)
       );
+    if (e.xlabel)
+      content.push(hyperlink(text(e.attributes.xlabel!, e.xlabel.x, e.xlabel.y, e.attributes, "", "xlabel"), e.attributes));
     content.push("</g>");
   }
   for (const n of layout.nodes) {
     if (n.attributes.style?.includes("invis")) continue;
     content.push(
-      `<g class="node"><title>${escape(n.id)}</title>${hyperlink(shape(n), n.attributes)}${hyperlink(n.attributes.shape === "record" || n.attributes.shape === "Mrecord" ? record(n) : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id), n.attributes)}</g>`
+      `<g class="node"><title>${escape(n.id)}</title>${hyperlink(shape(n), n.attributes)}${hyperlink(n.attributes.shape === "record" || n.attributes.shape === "Mrecord" ? record(n) : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id), n.attributes)}${n.xlabel ? hyperlink(text(n.attributes.xlabel!, n.xlabel.x, n.xlabel.y, n.attributes, n.id, "xlabel"), n.attributes) : ""}</g>`
     );
   }
   if (layout.attributes.label)

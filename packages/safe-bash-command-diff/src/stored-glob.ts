@@ -41,7 +41,7 @@ class RegexWriter {
   }
 }
 
-/** Preserve the established byte-glob translation, including its awk escapes. */
+/** Translate shell patterns, quoting escaped bytes as literals. */
 async function translate(source: GlobText, ignoreCase: boolean, output: RegexWriter): Promise<void> {
   const opposite = (ch: string) => !ignoreCase ? "" : ch >= "A" && ch <= "Z" ? ch.toLowerCase() : ch >= "a" && ch <= "z" ? ch.toUpperCase() : "";
   await output.add("^");
@@ -49,7 +49,7 @@ async function translate(source: GlobText, ignoreCase: boolean, output: RegexWri
     const ch = await source.at(index);
     if (ch === "\\" && index + 1 < source.length) {
       const literal = await source.at(++index);
-      await output.add(opposite(literal) ? `[${literal}${opposite(literal)}]` : `\\${literal}`);
+      await output.add(opposite(literal) ? `[${literal}${opposite(literal)}]` : "\\.^$*+?()[]{}|".includes(literal) ? `\\${literal}` : literal);
     } else if (ch === "[") {
       let end = index + 1;
       const negated = "!^".includes(await source.at(end)) && end < source.length;

@@ -28,7 +28,7 @@ test("diff stages exclusion files without whole-file reads or a compiled-pattern
 
 for (const failure of ["none", "write", "cancel"]) test(`stored exclusions spill and clean up: ${failure}`, async t => {
   storageBudget(t, 16);
-  const fs = await filesystem({ patterns: `${"z".repeat(8192)}\n[[:upper:]]*\n` });
+  const fs = await filesystem({ patterns: `q${"\\z".repeat(8192)}\n[[:upper:]]*\n` });
   const controller = new AbortController(), reason = new Error("exclusion storage stopped");
   const context: CommandContext = { fs: fs, cwd: "/work", env: {}, command: "diff", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
@@ -56,7 +56,7 @@ for (const failure of ["none", "write", "cancel"]) test(`stored exclusions spill
       await pending;
       assert.equal(await exclusions.matches("Zebra"), true);
       assert.equal(await exclusions.matches("zebra"), false);
-      assert.equal(await exclusions.matches("z".repeat(8192)), true);
+      assert.equal(await exclusions.matches("q" + "z".repeat(8192)), true);
     }
   } finally { await exclusions.close(); }
   assert.ok(writes > 0); assert.equal(opened, closed);
@@ -64,10 +64,10 @@ for (const failure of ["none", "write", "cancel"]) test(`stored exclusions spill
 });
 
 for (const [pattern, name, matches] of [
-  ["\\141", "a", true], ["\\x61", "a", true], ["\\d", "5", true], ["\\B*", "-", true],
-  ["\\y*", "word", true], ["\\<a\\>", "a", true], ["foo\\", "foo$tail", true],
+  ["\\141", "a", false], ["\\x61", "a", false], ["\\d", "5", false], ["\\B*", "-", false],
+  ["\\y*", "word", false], ["\\<a\\>", "a", false], ["foo\\", "foo$tail", true],
   ["[!a-c]x", "dx", true], ["[!a-c]x", "ax", false],
-] as const) test(`stored exclusion preserves byte escape semantics: ${pattern}`, async () => {
+] as const) test(`stored exclusion preserves shell-pattern semantics: ${pattern}`, async () => {
   const fs = await filesystem(), context: CommandContext = { fs: fs, cwd: "/work", env: {}, command: "diff", args: [], signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const exclusions = new StoredExclusions(new Budget(context, {}));

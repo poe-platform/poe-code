@@ -460,12 +460,12 @@ for (const [name, input, expected, raw] of [
   ["standalone escape", "5c", "313432000100", false, ["313432000100"]],
   ["continuation", "615c0a62", "31343200616200", false, ["31343200616200"]],
   ["incomplete UTF8 unit", "f09f", "31343200f000", true, ["31343200f000"]],
-] as const) test(`timeout assignment projection: ${name}`, async () => {
+] as const) for (const trackEscapes of [true, false]) test(`timeout assignment projection: ${name}, trackEscapes=${trackEscapes}`, async () => {
   const bytes = Buffer.from(input, "hex");
   const clock = new Clock();
   const subject = fixture({ provenance: "stream", clock });
   try {
-    const pending = subject.input.line(raw, { timeoutMs: 2 });
+    const pending = subject.input.line(raw, { timeoutMs: 2, trackEscapes });
     await turn();
     subject.producer.send(bytes);
     await turn();

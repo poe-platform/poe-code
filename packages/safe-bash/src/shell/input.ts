@@ -858,6 +858,8 @@ export interface ReadLineOptions {
   readonly byteCount?: boolean;
   readonly exact?: boolean;
   readonly timeoutMs?: number;
+  /** Set false to omit field escapes; deadlines still retain them for timeout projection. */
+  readonly trackEscapes?: boolean;
 }
 
 export interface ReadField {
@@ -1443,7 +1445,7 @@ export class ShellInput implements ByteSource, CommandInput {
   }
 
   async line(raw: boolean, options: ReadLineOptions = {}): Promise<ReadLine> {
-    const { count, delimiter = 10, byteCount = false, exact = false, timeoutMs } = options;
+    const { count, delimiter = 10, byteCount = false, exact = false, timeoutMs, trackEscapes = true } = options;
     this.signal.throwIfAborted();
     if (count !== undefined && (!Number.isSafeInteger(count) || count < 0)) throw new RangeError("Invalid read count");
     if (!Number.isInteger(delimiter) || delimiter < 0 || delimiter > 255) throw new RangeError("Invalid read delimiter");
@@ -1551,7 +1553,7 @@ export class ShellInput implements ByteSource, CommandInput {
           if (!quoted && !exact && first === delimiter) { terminated = true; outcome.reason = "delimiter"; break; }
           account();
           if (first === 0) continue;
-          if (quoted && visible) {
+          if (quoted && visible && (trackEscapes || deadline !== undefined)) {
             scope.reserve(64, 2);
             escapedByteOffsets.push(buffer.length);
           }
@@ -1628,7 +1630,14 @@ export class ShellInput implements ByteSource, CommandInput {
             active++;
             try {
             if (maximum !== undefined && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("Invalid read field count");
-            if (asciiStringValue !== undefined && asciiStringValue.length <= 512 && (maximum === undefined || maximum > 0) && escapedByteOffsets.length === 0 && typeof ifs === "string") {
+            if (shellValueByteLength(ifs) === 0) {
+              scope.reserve(128, 2);
+              if (bytes.length === 0 || maximum === 0) return Object.freeze([]);
+              scope.reserve(64, 1);
+              return Object.freeze([Object.freeze({ start: 0, end: bytes.length, value: shellValue })]);
+            }
+            // Direct comparisons stay bounded for common IFS sets; larger sets use indexed membership below.
+            if (asciiStringValue !== undefined && asciiStringValue.length <= 512 && (maximum === undefined || maximum > 0) && escapedByteOffsets.length === 0 && typeof ifs === "string" && ifs.length <= 3) {
               let asciiIfs = true;
               for (let i = 0; i < ifs.length; i++) {
                 if (ifs.charCodeAt(i) >= 128) { asciiIfs = false; break; }
@@ -1671,17 +1680,11 @@ export class ShellInput implements ByteSource, CommandInput {
             const separators = shellValueBytes(ifs, scope);
             scope.reserve(128, 2);
             const keys = new Set<number>();
+            let escapeIndex = 0;
             const escapedStart = (start: number): boolean => {
-              let lower = 0;
-              let upper = escapedByteOffsets.length;
-              while (lower < upper) {
-                const middle = lower + Math.floor((upper - lower) / 2);
-                const offset = escapedByteOffsets[middle]!;
-                if (offset === start) return true;
-                if (offset < start) lower = middle + 1;
-                else upper = middle;
-              }
-              return false;
+              // Keep equal offsets available for repeated probes of the same byte.
+              while (escapeIndex < escapedByteOffsets.length && escapedByteOffsets[escapeIndex]! < start) escapeIndex++;
+              return escapedByteOffsets[escapeIndex] === start;
             };
             const width = (input: Uint8Array, start: number): number => {
               if (input === bytes && reason === "timeout" && bytes[start] === 1 && escapedStart(start + 1)) return 2;
@@ -1712,6 +1715,8 @@ export class ShellInput implements ByteSource, CommandInput {
               if (!whitespace(start)) end = start + width(bytes, start);
               if (++steps % 1024 === 0) { await yieldTurn(this.signal); assertOpen(); }
             }
+            // Field splitting starts a second forward pass over the record.
+            escapeIndex = 0;
             let position = 0;
             const advance = (): Promise<void> | undefined => {
               assertOpen();

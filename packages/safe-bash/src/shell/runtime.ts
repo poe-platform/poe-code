@@ -7090,7 +7090,7 @@ export class Runtime {
             if (state.readonlyVariables?.has("REPLY") || arrayStore(state)?.get("REPLY") || state.variableAttributes?.get("REPLY")) simpleRead = false;
           }
           if (simpleRead) {
-            const line = await io.stdin.line(raw, { byteCount: byteLocale(state.variables) });
+            const line = await io.stdin.line(raw, { byteCount: byteLocale(state.variables), trackEscapes: varNames.length > 0 });
             try {
               if (varNames.length === 0) {
                 publishVariable(state, "REPLY", line.shellValue);
@@ -11029,7 +11029,7 @@ export class Runtime {
       const input = context.stdin instanceof ShellInput ? context.stdin : new ShellInput(context.stdin, this.budget, this.signal);
       const line = count === 0 && context.stdin === closedSource ? undefined
         : await input.line(raw, {
-          ...(count === undefined ? {} : { count }), ...(delimiter === undefined ? {} : { delimiter }), byteCount: byteLocale(state.variables), exact, });
+          ...(count === undefined ? {} : { count }), ...(delimiter === undefined ? {} : { delimiter }), byteCount: byteLocale(state.variables), exact, trackEscapes: array !== undefined || names.length > 0, });
       try {
       if (array !== undefined) {
         if (!isShellIdentifier(array)) {

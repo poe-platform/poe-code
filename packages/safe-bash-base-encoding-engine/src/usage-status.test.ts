@@ -32,7 +32,7 @@ for (const [args, message] of [
   [[], "missing encoding type\nTry 'basenc --help' for more information."],
   [["--base64", "-x"], "invalid option -- 'x'\nTry 'basenc --help' for more information."],
   [["--base64", "-wno"], "invalid wrap size: 'no'"],
-  [["--base"], "option '--base' is ambiguous; possibilities: '--base64' '--base64url' '--base32' '--base32hex' '--base16' '--base2msbf' '--base2lsbf'\nTry 'basenc --help' for more information."],
+  [["--base"], "option '--base' is ambiguous; possibilities: '--base64' '--base64url' '--base32' '--base32hex' '--base16' '--base2msbf' '--base2lsbf' '--base58'\nTry 'basenc --help' for more information."],
   [["--base64", "--base6"], "option '--base6' is ambiguous; possibilities: '--base64' '--base64url'\nTry 'basenc --help' for more information."],
 ] as const) test(`basenc diagnostic: ${args.join(" ")}`, async () => {
   let stderr = "";

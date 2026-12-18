@@ -1,4 +1,5 @@
 import {RustByteCodec, CodecFormat, CodecStatus} from "safe-bash-byte-codec-engine";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import type { ByteSource, CommandContext, CommandDefinition } from "safe-bash-contracts";
 import { define, options, output, requireOperands, UsageError } from "safe-bash-io-engine/internal";
@@ -14,6 +15,7 @@ const formats: Record<string, CodecFormat> = {
   base2msbf: CodecFormat.Base2Msbf,
   base2lsbf: CodecFormat.Base2Lsbf,
   z85: CodecFormat.Z85,
+  base58: CodecFormat.Base58,
 };
 
 /** GNU fills a 5600-byte Base64url block after optional garbage filtering. */
@@ -64,18 +66,22 @@ async function convert(context: CommandContext, files: readonly string[], format
       if (z85 && chunk.length % 4) throw new PublicDiagnostic("invalid input (length must be multiple of 4 characters)");
       let at = 0;
       for (;;) {
+        context.signal.throwIfAborted();
         const step = codec.push(chunk.subarray(at), buffer);
         at += step.read;
         if (step.written) await write(step.written);
         if (step.status === CodecStatus.Invalid) throw new PublicDiagnostic("invalid input");
         if (step.status === CodecStatus.Input) break;
+        if (step.status === CodecStatus.Yield) await yieldTurn(context.signal);
       }
     }
     for (;;) {
+      context.signal.throwIfAborted();
       const step = codec.push(new Uint8Array(), buffer, true);
       if (step.written) await write(step.written);
       if (step.status === CodecStatus.Invalid) throw new PublicDiagnostic("invalid input");
       if (step.status === CodecStatus.End) break;
+      if (step.status === CodecStatus.Yield) await yieldTurn(context.signal);
     }
   } finally {
     releaseBuffer?.();

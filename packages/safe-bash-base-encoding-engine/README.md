@@ -7,7 +7,7 @@ Native and WebAssembly consumers use the same Rust codec. An application that ac
 ```mermaid
 flowchart LR
     A["Bytes or encoded text"]
-    B["Base64, Base32, hex, binary, or Z85"]
+    B["Base64, Base58, Base32, hex, binary, or Z85"]
     C["Encoded text or decoded bytes"]
     A --> B --> C
 ```
@@ -32,6 +32,6 @@ This internal engine is consumed by the command packages; applications register 
 
 ## Behavior and limits
 
-Commands preserve wrapping, ignored-character options, cancellation, and input-byte budgets. The codec and its transfer, row, and output buffers share the caller’s live working-memory budget, releasing reservations on completion, failure, and cancellation. Configure command limits when total input must be capped. Z85 requires complete input groups.
+Commands preserve wrapping, ignored-character options, cancellation, and input-byte budgets. The codec and its transfer, row, and output buffers share the caller’s live working-memory budget, releasing reservations on completion, failure, and cancellation. Configure command limits when total input must be capped. Base58 uses the GNU 9.11 Bitcoin alphabet, retaining leading zeros and publishing only at EOF. Its whole-number conversion uses O(n²) work and O(n) storage, with cancellation and budget checkpoints during conversion and final output. Z85 requires complete input groups.
 
 See [base64](../safe-bash-command-base64/README.md), [base32](../safe-bash-command-base32/README.md), and [basenc](../safe-bash-command-basenc/README.md).

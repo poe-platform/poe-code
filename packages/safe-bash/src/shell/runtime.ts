@@ -6298,7 +6298,8 @@ export class Runtime {
     const assign = async () => {
       try {
       for (const original of assignments) {
-        const refName = this.referenceName(state, original.name);
+        // A command's scalar prefix shadows the supplied name, including namerefs.
+        const refName = words.length && !original.kind ? original.name : this.referenceName(state, original.name);
         const assignment = refName === original.name ? original : { ...original, name: refName };
         const target = !assignment.kind && !assignment.name.includes("[") ? { name: assignment.name } : variableTarget(assignment.name)!;
         if (assignment.kind && target.subscript !== undefined) throw new ExpansionFailure(`\`${assignment.name}': not a valid identifier`);

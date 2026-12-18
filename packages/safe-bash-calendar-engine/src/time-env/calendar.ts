@@ -264,7 +264,9 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint): bigi
   }
   const epoch = decimalEpoch(value);
   if (epoch !== undefined) return epoch;
-  const relative = /(?:^|\s|(?<=[a-z])(?=[+-]))(?:(?:([+-]?\s*\d+|next|last|this)\s*)?(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|fortnights?|months?|years?)|(now|today|yesterday|tomorrow))(?:\s+(ago))?(?=\s|[+-]|\d|$)/gi;
+  // Only a sign may consume whitespace inside an amount; otherwise each separator
+  // would retry the entire remaining whitespace run before failing to find digits.
+  const relative = /(?:^|\s|(?<=[a-z])(?=[+-]))(?:(?:((?:[+-]\s*)?\d+|next|last|this)\s*)?(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|fortnights?|months?|years?)|(now|today|yesterday|tomorrow))(?:\s+(ago))?(?=\s|[+-]|\d|$)/gi;
   let base: { instant: bigint; zone: TimeZone } | undefined;
   let end = 0;
   let years = 0n, months = 0n, days = 0n, seconds = 0n;

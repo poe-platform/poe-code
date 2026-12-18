@@ -36,3 +36,18 @@ for (const input of ["1 day garbage 2 hours", "1 minuteish", "1 day ago ago", "1
     assert.throws(() => parseDate(input, new TimeZone("UTC"), now));
   });
 }
+
+for (const length of [1024, 2048, 4096]) {
+  test(`relative dates reject ${length} internal whitespace characters`, () => {
+    const whitespace = " \t\n\u2003".repeat(length / 4);
+    const zone = new TimeZone("UTC");
+    assert.throws(() => parseDate(`x${" ".repeat(length)}x`, zone, now), /unsupported or invalid date/);
+    for (const prefix of ["x", "x +", "x -", "1 day x"]) {
+      assert.throws(() => parseDate(`${prefix}${whitespace}x`, zone, now), /unsupported or invalid date/);
+    }
+    assert.equal(parseDate(`2024-01-05${whitespace}+${whitespace}3 days 2 hours`, zone, now),
+      BigInt(Date.parse("2024-01-08T02:00:00Z")) * 1000000n);
+    assert.equal(parseDate(`2024-01-05${whitespace}3 days`, zone, now),
+      BigInt(Date.parse("2024-01-08T00:00:00Z")) * 1000000n);
+  });
+}

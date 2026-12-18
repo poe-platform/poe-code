@@ -445,6 +445,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
                 pending.channels = number;
               } else pending.bits = number;
             }
+          } else if (arg === "-N") {
+            pending.reverseNibbles = true;
           } else if (arg === "-x") {
             // Typed arrays use native byte order; -x selects its opposite.
             pending.endian = new Uint8Array(Uint16Array.of(1).buffer)[0] === 1 ? "be" : "le";

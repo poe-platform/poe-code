@@ -40,6 +40,7 @@ export interface FormatOptions {
   endian?: "le" | "be";
   volume?: number;
   ignoreLength?: boolean;
+  reverseNibbles?: boolean;
   comment?: string;
 }
 export interface ProcessingOptions {
@@ -112,6 +113,7 @@ export function processAudio(
   let total = 0;
   let firstInput: ReturnType<typeof readFormat> | undefined;
   const buffers = inputs.map((data, index) => {
+    if (inputOptions[index]?.reverseNibbles) throw new Error("-N is supported only for PCM WAV output");
     const input = readFormat(data, inputOptions[index] ?? {}, limits.maxSamples - total, charge);
     if (index === 0) firstInput = input;
     inputPrecision = Math.max(inputPrecision, Math.min(32, input.bits ?? 32));
@@ -169,6 +171,8 @@ export function processAudio(
   const wav =
     (output.type === undefined || output.type === "wav") &&
     !["mu-law", "a-law", "ima-adpcm", "ms-adpcm"].includes(output.encoding ?? "");
+  if (output.reverseNibbles && (!wav || floating))
+    throw new Error("-N is supported only for PCM WAV output");
   // SoX accepts --comment for WAV but does not serialize output comments.
   const tags = output.comment === undefined ? firstInput?.tags ?? {} : {};
   const tagValues = Object.values(tags);
@@ -797,6 +801,8 @@ export function processAudio(
       };
       clip(pcm, "gain");
     }
+    const payloadBytes = pcm.channels[0]!.length * pcm.channels.length * bits / 8;
+    if (output.reverseNibbles) charge(payloadBytes);
     const bytes =
       !wav
         ? writeFormat(pcm, output, tags, bits, floating)
@@ -806,6 +812,14 @@ export function processAudio(
             ...(tagValues.length && { tags })
           });
     if (wav && output.endian === "be") wavToRifx(bytes, bits / 8);
+    if (output.reverseNibbles) {
+      // encodeWav places its data payload after the admitted header and before padding.
+      for (let offset = wavHeaderBytes; offset < wavHeaderBytes + payloadBytes; offset++) {
+        if ((offset - wavHeaderBytes) % 4096 === 0) options.signal?.throwIfAborted();
+        const byte = bytes[offset]!;
+        bytes[offset] = (byte << 4) | (byte >>> 4);
+      }
+    }
     outputBytes += bytes.length;
     if (outputBytes > (limits.maxOutputBytes ?? 32 * 1024 * 1024))
       throw new Error("Output byte limit exceeded");

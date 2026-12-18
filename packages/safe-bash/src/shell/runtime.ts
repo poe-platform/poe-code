@@ -3498,7 +3498,9 @@ export class Runtime {
   }
 
   tryFastArrayAssignmentSync(..._args: any[]): boolean { return false; }
-  async arrayAssignment(assignment: ArrayAssignment, state: State, io: IO, declaration?: "readonly", origin: "assignment" | "declaration" | "printf" = "assignment", associative?: boolean, skipSyncFastPath = false): Promise<void> {
+  async arrayAssignment(assignment: ArrayAssignment, state: State, io: IO, declaration?: "readonly", origin: "assignment" | "declaration" | "local" | "printf" = "assignment", associative?: boolean, skipSyncFastPath = false): Promise<void> {
+    const local = origin === "local";
+    if (origin === "local") { origin = "declaration"; skipSyncFastPath = true; }
     const printf = origin === "printf";
     if (origin === "printf") origin = "assignment";
     if (!skipSyncFastPath && this.tryFastArrayAssignmentSync(assignment, state, io, io.diagnosticLine, declaration, associative, false)) return;
@@ -3545,11 +3547,13 @@ export class Runtime {
         } finally { await work.flushWork(); }
         return;
       }
-      let current = store.get(name);
+      // A new local chooses its own kind, while initializer words still read
+      // the caller until the local binding is published.
+      let current = local ? undefined : store.get(name);
       if (associative !== undefined && current && current.associative !== associative) throw new ArrayFailure("cannot convert array kind");
       const isAssociative = associative ?? current?.associative;
       const associativePairs = isAssociative && assignment.kind === "compound" && assignment.entries.length > 0 && !assignment.entries[0]!.index;
-      let initialMaximum = current?.maximum ?? (state.variables[name] === undefined ? -1 : 0);
+      let initialMaximum = local ? -1 : current?.maximum ?? (state.variables[name] === undefined ? -1 : 0);
       let selectedIndex: ArrayIndex | undefined;
       let planned: ArrayIndex | null = assignment.append && assignment.kind === "compound" ? arrayIndexValue(BigInt(initialMaximum) + 1n) : 0;
       if (assignment.kind === "element") {
@@ -3644,8 +3648,8 @@ export class Runtime {
         operation.reserve({ metadata: 32, slots: 1, work: 1 });
         expandedEntries.push({ entry, fields });
       }
-      current = store.get(name);
-      initialMaximum = current?.maximum ?? (state.variables[name] === undefined ? -1 : 0);
+      current = local ? undefined : store.get(name);
+      initialMaximum = local ? -1 : current?.maximum ?? (state.variables[name] === undefined ? -1 : 0);
       const replacingAssociative = isAssociative && assignment.kind === "compound" && !assignment.append;
       // Indexed replacements and appends observe each preceding arithmetic write.
       // Associative replacements evaluate against the original binding.
@@ -3655,7 +3659,7 @@ export class Runtime {
         && (state.variableAttributes?.get(name)?.includes("i")
           || !isAssociative && expandedEntries.some(({ entry }) => entry.index && numericIndex(entry.index) === undefined))) {
         let cursor = assignment.append ? arrayIndexValue(BigInt(initialMaximum) + 1n) : 0;
-        if (!assignment.append) await this.arrayAssignment({ ...assignment, entries: [] }, state, io, undefined, origin, associative, true);
+        if (!assignment.append) await this.arrayAssignment({ ...assignment, entries: [] }, state, io, undefined, local ? "local" : origin, associative, true);
         for (const { entry, fields } of expandedEntries) {
           const values = entry.index ? [concatShellValues(fields, io[valueScope])] : fields;
           for (const value of values) {
@@ -9948,7 +9952,7 @@ export class Runtime {
             this.declareAttributes(state, targetName, enabled, disabled);
             if (compound) {
               if (saved) locals!.set(targetName, saved);
-              await this.arrayAssignment({ ...compound, name: targetName, append: compound.append && (!saved || inheritLocal) }, state, context, enabled.has("r") ? "readonly" : undefined, "declaration", indexedLocal ? associativeDeclaration : undefined);
+              await this.arrayAssignment({ ...compound, name: targetName, append: compound.append && (!saved || inheritLocal) }, state, context, enabled.has("r") ? "readonly" : undefined, saved && !inheritLocal ? "local" : "declaration", indexedLocal ? associativeDeclaration : undefined);
               published = true;
               assignments.delete(targetName);
             } else {

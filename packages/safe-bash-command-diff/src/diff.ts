@@ -10,6 +10,7 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { indexedDiff, type StdinDocument } from "./indexed.js";
 import { compareBrief } from "./brief.js";
 import { contextual,fileHeader,normal,type Edit } from "./diff-format.js";
+import { parsePalette } from "./diff-palette.js";
 import { flags,type DiffFlags } from "./diff-options.js";
 import { expandTabs,ifdef,quoteDiffArgument,quoteDiffName,script,sideBySide } from "./diff-output.js";
 import { createPrCommand } from "safe-bash-command-pr";
@@ -133,6 +134,20 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
 
 async function runStored(context: CommandContext, budget: Budget, storage: PagedStorage, stdinDocument: StdinDocument, exclusions: StoredExclusions, pending: StoredPairs): Promise<number> {
   const options = flags(context.args, false, context.env);
+  if (options.information !== undefined) {
+    const bytes = encodeBytes(options.information);
+    budget.outputLength(bytes.length);
+    await writeBytes(context.stdout, bytes, context.signal);
+    return 0;
+  }
+  if (options.color && options.palette !== undefined) {
+    budget.step(options.palette.length);
+    const colors = parsePalette(options.palette);
+    if (typeof colors === "string") {
+      options.color = false;
+      await writeDiagnostic(context.stderr, colors, context.signal);
+    } else options.colors = colors;
+  }
   await exclusions.load(options);
   const active: (() => void | Promise<void>)[] = [];
   context.registerCleanup?.(async () => {

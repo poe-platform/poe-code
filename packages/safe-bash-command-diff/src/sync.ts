@@ -50,6 +50,7 @@ export function evalSyncDiff(
   } catch {
     return undefined;
   }
+  if (opts.information !== undefined) return opts.information;
   const pairFiles =
     opts.fromFile !== undefined && opts.toFile === undefined && opts.files.length === 1
       ? [opts.fromFile, opts.files[0]!]
@@ -60,6 +61,7 @@ export function evalSyncDiff(
           : undefined;
   if (
     !pairFiles ||
+    (opts.color && opts.palette !== undefined) ||
     opts.recursive ||
     opts.paginate ||
     opts.noDereference ||

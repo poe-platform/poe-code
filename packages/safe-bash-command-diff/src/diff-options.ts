@@ -1,9 +1,13 @@
+import packageMetadata from "../package.json" with { type: "json" };
+import { diffHelp } from "./diff-information.js";
 import type { CustomFormats } from "./custom-format.js";
 import type { DisplayOptions } from "./diff-output.js";
 import { ToolError } from "safe-bash-diff-engine/shared";
 import { Pattern } from "safe-bash-regex-engine/text/regex";
 
 export interface DiffFlags extends DisplayOptions {
+  information?: string;
+  palette?: string;
   format: "normal" | "unified" | "context" | "side" | "ed" | "forward-ed" | "rcs" | "ifdef" | "custom";
   lineFormats: Partial<Record<"old" | "new" | "unchanged", string>>;
   groupFormats: CustomFormats;
@@ -36,6 +40,9 @@ export interface DiffFlags extends DisplayOptions {
 }
 
 const longOptions = [
+  "--help",
+  "--version",
+  "--palette",
   "--line-format",
   "--old-line-format",
   "--new-line-format",
@@ -155,6 +162,11 @@ export function flags(args: readonly string[], allowSingleFile = false, env: Rea
         formats[kind] = parameter;
       }
     }
+    else if (arg === "--help" || arg === "--version") {
+      result.information = arg === "--help" ? diffHelp : `diff (Safe Bash) ${packageMetadata.version}\n`;
+      return result;
+    }
+    else if (arg === "--palette" || arg.startsWith("--palette=")) result.palette = value(arg === "--palette" ? undefined : arg.slice(10), "--palette");
     else if (arg === "--brief") result.brief = true;
     else if (arg === "--recursive") result.recursive = true;
     else if (arg === "--new-file") result.newFile = true;
@@ -229,7 +241,8 @@ export function flags(args: readonly string[], allowSingleFile = false, env: Rea
           continue;
         }
         previousDigit = false;
-        if (flag === "u") selectContext("unified", 3, false);
+        if (flag === "v") { result.information = `diff (Safe Bash) ${packageMetadata.version}\n`; return result; }
+        else if (flag === "u") selectContext("unified", 3, false);
         else if (flag === "c") selectContext("context", 3, false);
         else if (flag === "q") result.brief = true;
         else if (flag === "r") result.recursive = true;

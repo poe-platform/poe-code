@@ -11,7 +11,7 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { IndexedDocument, closeDocumentResources, type DocumentBudget } from "safe-bash-diff-engine/document";
 import { Budget, ToolError } from "safe-bash-diff-engine/shared";
 import type { DiffFlags } from "./diff-options.js";
-import { colorText, quoteDiffArgument, quoteDiffName } from "./diff-output.js";
+import { colorCode, colorText, quoteDiffArgument, quoteDiffName } from "./diff-output.js";
 
 export interface StdinDocument { document?: IndexedDocument; loading?: Promise<void> }
 
@@ -112,12 +112,12 @@ async function line(document: IndexedDocument, position: number, prefix: string,
   const terminated = (await document.data.read(8 + bounds.end - 1, 1))[0] === 10;
   if (options.initialTab) prefix = (prefix.length === 2 ? prefix.slice(0, -1) : prefix.trimEnd()) + "\t";
   if (options.suppressBlankEmpty && terminated && bounds.end - bounds.start === 1) prefix = prefix.trimEnd();
-  if (options.color && color !== undefined) await append(encoder.encode(`\u001b[${color}m`));
+  if (options.color && color !== undefined) await append(encoder.encode(colorCode(color, options)));
   await append(encoder.encode(prefix));
   const end = bounds.end - Number(terminated);
   const source = options.expand ? expandedSource(document, bounds.start, end, utf8, options.format === "unified" ? "" : prefix, options.tabsize) : document.range(bounds.start, end);
   for await (const bytes of source) await append(bytes);
-  if (options.color && color !== undefined) await append(encoder.encode("\u001b[0m"));
+  if (options.color && color !== undefined) await append(encoder.encode(colorCode(0, options)));
   await append(encoder.encode("\n"));
   if (!terminated) await append(encoder.encode("\\ No newline at end of file\n"));
 }

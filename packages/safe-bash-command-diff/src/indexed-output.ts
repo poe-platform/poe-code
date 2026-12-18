@@ -1,3 +1,4 @@
+import { colorCode } from "./diff-output.js";
 import { portableWidth } from "safe-bash-command-fold";
 import type { IndexedDocument } from "safe-bash-diff-engine/document";
 import { ToolError, type Budget } from "safe-bash-diff-engine/shared";
@@ -93,7 +94,7 @@ export async function renderSideBySide(old: IndexedDocument, next: IndexedDocume
     const marker = common ? left === undefined ? ")" : right === undefined ? "(" : " "
       : left === undefined ? ">" : right === undefined ? "<" : !leftLf && rightLf ? "\\" : leftLf && !rightLf ? "/" : "|";
     const colored = options.color && (marker === "<" || marker === ">");
-    if (colored) await append(encodeBytes(`\u001b[${marker === "<" ? 31 : 32}m`));
+    if (colored) await append(encodeBytes(colorCode(marker === "<" ? 31 : 32, options)));
     const column = left === undefined ? 0 : await clipped(old, left, half, options.expand, utf8, append, tabsize);
     if (marker === " " && options.leftColumn) {
       await padding(column, markerColumn);
@@ -110,7 +111,7 @@ export async function renderSideBySide(old: IndexedDocument, next: IndexedDocume
       }
     }
     if (leftLf || rightLf) await append(encodeBytes("\n"));
-    if (colored) await append(encodeBytes("\u001b[0m"));
+    if (colored) await append(encodeBytes(colorCode(0, options)));
   };
   let oldPosition = 0, newPosition = 0;
   for (let index = 0; index <= count;) {

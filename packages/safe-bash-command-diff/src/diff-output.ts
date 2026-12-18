@@ -1,11 +1,13 @@
 import { BytePath } from "@poe-code/safe-fs/contracts";
 import { portableWidth } from "safe-bash-command-fold";
+import type { DiffColors } from "./diff-palette.js";
 import type { Edit } from "./diff-format.js";
 import { ToolError,type Budget } from "safe-bash-diff-engine/shared";
 import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
 
 export interface DisplayOptions {
   color?: boolean;
+  colors?: DiffColors;
   width: number;
   tabsize?: number;
   suppressBlankEmpty?: boolean;
@@ -16,10 +18,14 @@ export interface DisplayOptions {
   symbol: string;
 }
 
+export function colorCode(code: keyof DiffColors, options?: DisplayOptions): string {
+  return options?.color ? options.colors?.[code] ?? `\u001b[${code}m` : "";
+}
+
 export function colorText(text: string, code: 1 | 31 | 32 | 36, options?: DisplayOptions): string {
   if (!options?.color) return text;
   const newline = text.endsWith("\n");
-  return `\u001b[${code}m${newline ? text.slice(0, -1) : text}\u001b[0m${newline ? "\n" : ""}`;
+  return `${colorCode(code, options)}${newline ? text.slice(0, -1) : text}${colorCode(0, options)}${newline ? "\n" : ""}`;
 }
 
 /** GNU C-locale filename quoting, also used for labels in directory sections. */
@@ -127,7 +133,7 @@ export async function sideBySide(changes: readonly Edit[], options: DisplayOptio
     }
     text += left?.endsWith("\n") || right?.endsWith("\n") ? "\n" : "";
     await append(options.color && (marker === "<" || marker === ">")
-      ? `\u001b[${marker === "<" ? 31 : 32}m${text}\u001b[0m` : text);
+      ? `${colorCode(marker === "<" ? 31 : 32, options)}${text}${colorCode(0, options)}` : text);
   };
   let scan = 0;
   while (scan < changes.length) {

@@ -3661,7 +3661,7 @@ export class Runtime {
         elementFields = await this.valueWord(assignment.value, state, io, false, false, false, false, undefined, false, false, 0);
         // Expand the value before evaluating a potentially side-effecting subscript.
         current = store.get(name);
-        if (!current?.associative) selectedIndex = await this.arrayIndex(current, assignment.index, state, io, operation, true, current?.maximum ?? (state.variables[name] === undefined ? -1 : 0));
+        if (!(associative ?? current?.associative)) selectedIndex = await this.arrayIndex(current, assignment.index, state, io, operation, true, current?.maximum ?? (state.variables[name] === undefined ? -1 : 0));
         if (selectedIndex !== undefined && state.variableAttributes?.get(name)?.includes("i")) {
           const previous = assignment.append ? store.get(name)?.getValue(selectedIndex)
             ?? (selectedIndex === 0 ? state.variables[name] : undefined) ?? "" : undefined;
@@ -3765,7 +3765,10 @@ export class Runtime {
         staged = canReviseInPlace ? undefined : preserve && current ? await current.copy(this.signal) : IndexedBinding.create(store.owner, isAssociative);
         if (preserve && !current && state.variables[name] !== undefined) {
           const token = await textToken(staged!.owner, stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name]!, this.signal);
-          try { staged!.insert(0, token); } catch (error) { token.release(); throw error; }
+          try {
+            const index = isAssociative ? (await staged!.keyIndex("0", operation, this.signal, true))! : 0;
+            staged!.insert(index, token);
+          } catch (error) { token.release(); throw error; }
         }
         let writes = 0;
         let cursor = assignment.append && assignment.kind === "compound" ? arrayIndexValue(BigInt(initialMaximum) + 1n) : 0;
@@ -9948,7 +9951,7 @@ export class Runtime {
       let indexedLocal = false;
       let namerefDeclaration = false;
       const readonlySyntax = state.extensions?.syntax.indexedDeclarations?.includes("readonly") === true
-        || command === "readonly" && args.some(arg => arg.startsWith("-") && arg.includes("a"));
+        || command === "readonly" && args.some(arg => arg.startsWith("-") && (arg.includes("a") || arg.includes("A")));
       let indexedReadonly = false;
       let functionReadonly = false;
       if (command === "export") {
@@ -10027,7 +10030,10 @@ export class Runtime {
           for (const flag of option.slice(1)) {
             if (flag === "f") functionReadonly = true;
             else if (flag === "p") continue;
-            else if (flag === "a" && readonlySyntax) indexedReadonly = true;
+            else if ((flag === "a" || flag === "A") && readonlySyntax) {
+              indexedReadonly = true;
+              if (flag === "A") associativeDeclaration = true;
+            }
             else {
               await this.diagnostic(context, `readonly: -${flag}: invalid option`);
               await writeText(stderr, "readonly: usage: readonly [-aAf] [name[=value] ...] or readonly -p\n");
@@ -10080,7 +10086,7 @@ export class Runtime {
             }
             const attributes = state.variableAttributes?.get(name) ?? "";
             const flags = [..."aAinrxlu"].filter(flag => flag === "a" ? binding && !binding.associative : flag === "A" ? binding?.associative : flag === "r" ? state.readonlyVariables?.has(name) : flag === "x" ? state.exported.has(name) : attributes.includes(flag)).join("");
-            if (!declarationArgs.length && (indexedReadonly && (!binding || binding.associative)
+            if (!declarationArgs.length && (indexedReadonly && (!binding || binding.associative !== associativeDeclaration)
               || !attributeListing && (enabled.has("a") && !flags.includes("a") || enabled.has("A") && !flags.includes("A")
                 || filters.length > 0 && !filters.some(flag => flags.includes(flag))))) continue;
             const header = attributeListing && state.profile === "sh"
@@ -10210,16 +10216,17 @@ export class Runtime {
         }
         if (command === "readonly" && readonlySyntax && (indexedReadonly || assignedText?.startsWith("("))) {
           const assigned = assignedText !== undefined ? assignedValue() : undefined;
+          const associative = indexedReadonly ? associativeDeclaration : undefined;
           if (assignedText?.startsWith("(")) {
             this.budget.source(shellValueByteLength(assigned!));
             const source = typeof assigned === "string" ? assigned : latin1Text(shellValueBytes(assigned!, context[valueScope]));
             const entries = parseCompoundArrayValue(source, byteLocale(state.variables), typeof assigned !== "string", state.extensions?.syntax, this.budget.parsing, !!state.extglob);
-            await this.arrayAssignment({ kind: "compound", name, append, entries }, state, context, "readonly");
+            await this.arrayAssignment({ kind: "compound", name, append, entries }, state, context, "readonly", "declaration", associative);
           } else if (assigned !== undefined) {
             await this.arrayAssignment({ kind: "element", name, append, index: { decimal: "0" }, value: {
-              offset: 0, parts: [{ kind: "text", value: shellValueText(assigned), quoted: true, ...(typeof assigned === "string" ? {} : { byteValue: assigned }) }], } }, state, context, "readonly");
-          } else if (!arrayStore(state)?.get(name) && Object.hasOwn(state.variables, name) && !state.readonlyVariables?.has(name)) {
-            await this.arrayAssignment({ kind: "compound", name, append: true, entries: [] }, state, context, "readonly");
+              offset: 0, parts: [{ kind: "text", value: shellValueText(assigned), quoted: true, ...(typeof assigned === "string" ? {} : { byteValue: assigned }) }], } }, state, context, "readonly", "declaration", associative);
+          } else if (!state.readonlyVariables?.has(name) && (associativeDeclaration || !arrayStore(state)?.get(name) && Object.hasOwn(state.variables, name))) {
+            await this.arrayAssignment({ kind: "compound", name, append: true, entries: [] }, state, context, "readonly", "declaration", associative);
           } else {
             state.readonlyVariables ??= new Set();
             state.readonlyVariables.add(name);
@@ -10843,7 +10850,18 @@ export class Runtime {
       const assignment = indexedDeclaration ? getArrayAssignment(word) : undefined;
       if (assignment) {
         if (compounds) compounds.set(fields.length - argumentOffset, assignment);
-        else await this.arrayAssignment(assignment, state, io, undefined, "declaration");
+        else {
+          let associative: boolean | undefined;
+          if (fields[argumentOffset - 1] === "readonly") {
+            for (const field of fields.slice(argumentOffset)) {
+              const option = shellValueText(field);
+              if (!option.startsWith("-") || option === "--") break;
+              if (option.includes("A")) associative = true;
+              else if (option.includes("a") && associative === undefined) associative = false;
+            }
+          }
+          await this.arrayAssignment(assignment, state, io, undefined, "declaration", associative);
+        }
         fields.push(assignment.name);
       } else {
         const scalarAssignment = declaration || state.profile !== "sh" ? this.assignment(word) : undefined;

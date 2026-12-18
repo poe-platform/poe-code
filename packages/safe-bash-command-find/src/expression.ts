@@ -85,9 +85,10 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     let offset = 0;
     let follow = "-P";
     let debugTree = false;
-    while (["-P", "-L", "-H", "-D"].includes(args[offset] ?? "")) {
+    while (["-P", "-L", "-H", "-D", "-O0"].includes(args[offset] ?? "")) {
       { const pending = step(); if (pending) await pending; }
       const option = args[offset++]!;
+      if (option === "-O0") continue;
       if (option !== "-D") { follow = option; continue; }
       const debug = args[offset++];
       if (debug === undefined) throw new UsageError("-D requires a debug option");

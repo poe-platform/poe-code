@@ -33,6 +33,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`-O0` is accepted before starting paths (for example, `find -O0 /work -print`); expressions retain left-to-right lazy evaluation and action order.
+
 `-fprint FILE` writes matching paths with newlines, `-fprint0 FILE` uses NUL separators, and `-fprintf FILE FORMAT` writes the same formats as `-printf`. Targets are virtual files, created or truncated during setup even when no paths match. Actions sharing a file write in expression order; none adds an implicit stdout print. Output streams in bounded chunks under the shell's output and filesystem limits, and descriptors close on completion or failure.
 
 `-follow` follows root and nested symbolic links like `-L`, including type and link-name tests anywhere in the expression. Reference tests (`-newer`, `-anewer`, `-cnewer`, `-newerXY`, and `-samefile`) retain the policy at their position: references before `-follow` use link metadata under the default `-P`, and references after it use target metadata. Leading `-L` or `-H` follows references throughout. Dangling links retain their own metadata, and traversal detects directory cycles.

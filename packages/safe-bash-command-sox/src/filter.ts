@@ -31,9 +31,10 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
     if (constantSkirt) index++;
     const poles = ["highpass", "lowpass"].includes(effect) && args[0] === "-1" ? 1 : 2;
     if (["highpass", "lowpass"].includes(effect) && ["-1", "-2"].includes(args[0] ?? "")) index++;
-    const bassGain = effect === "bass" ? 10 ** (numeric(args[index++], "bass gain") / 40) : 1;
-    if (!Number.isFinite(bassGain) || bassGain === 0) throw new Error("Invalid bass gain");
-    const hz = frequency(args[index++] ?? (effect === "bass" ? "100" : undefined));
+    const shelf = effect === "bass" || effect === "treble";
+    const shelfGain = shelf ? 10 ** (numeric(args[index++], "shelf gain") / 40) : 1;
+    if (!Number.isFinite(shelfGain) || shelfGain === 0) throw new Error("Invalid shelf gain");
+    const hz = frequency(args[index++] ?? (shelf ? effect === "bass" ? "100" : "3000" : undefined));
     if (hz <= 0 || hz >= pcm.sampleRate / 2)
       throw new Error("Filter frequency must be below Nyquist");
     const omega = (2 * Math.PI * hz) / pcm.sampleRate;
@@ -60,15 +61,15 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
       b0 = effect === "lowpass" ? 1 + a1 : (1 - a1) / 2;
       b1 = effect === "lowpass" ? 0 : -b0;
     } else {
-      const width = args[index++] ?? (effect === "bass" ? "0.5s" : ["bandreject", "bandpass", "allpass", "equalizer"].includes(effect) ? "" : "0.7071067811865476q");
-      const unit = (effect === "bass" ? ["s", "h", "k", "o", "q"] : ["h", "k", "o", "q"]).includes(width.slice(-1)) ? width.slice(-1) : ["bandpass", "bandreject"].includes(effect) ? "h" : effect === "bass" ? "s" : "q";
+      const width = args[index++] ?? (shelf ? "0.5s" : ["bandreject", "bandpass", "allpass", "equalizer"].includes(effect) ? "" : "0.7071067811865476q");
+      const unit = (shelf ? ["s", "h", "k", "o", "q"] : ["h", "k", "o", "q"]).includes(width.slice(-1)) ? width.slice(-1) : ["bandpass", "bandreject"].includes(effect) ? "h" : shelf ? "s" : "q";
       const amount = numeric(unit === width.slice(-1) ? width.slice(0, -1) : width, "filter width");
       if (amount <= 0 || (unit === "s" && amount > 1)) throw new Error("Invalid filter width");
       const sine = Math.sin(omega),
         cosine = Math.cos(omega);
       const alpha =
         unit === "s"
-          ? (sine / 2) * Math.sqrt((bassGain + 1 / bassGain) * (1 / amount - 1) + 2)
+          ? (sine / 2) * Math.sqrt((shelfGain + 1 / shelfGain) * (1 / amount - 1) + 2)
           : unit === "o"
           ? sine * Math.sinh(((Math.LN2 / 2) * amount * omega) / sine)
           : (sine / 2) *
@@ -77,15 +78,26 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
       a1 = -2 * cosine;
       if (effect === "bass") {
         // SoX 14.4.2 low-shelf biquad; four history samples per channel, no tail.
-        const beta = 2 * Math.sqrt(bassGain) * alpha;
-        b0 = bassGain * (bassGain + 1 - (bassGain - 1) * cosine + beta);
-        b1 = 2 * bassGain * (bassGain - 1 - (bassGain + 1) * cosine);
-        b2 = bassGain * (bassGain + 1 - (bassGain - 1) * cosine - beta);
-        a0 = bassGain + 1 + (bassGain - 1) * cosine + beta;
-        a1 = -2 * (bassGain - 1 + (bassGain + 1) * cosine);
-        a2 = bassGain + 1 + (bassGain - 1) * cosine - beta;
+        const beta = 2 * Math.sqrt(shelfGain) * alpha;
+        b0 = shelfGain * (shelfGain + 1 - (shelfGain - 1) * cosine + beta);
+        b1 = 2 * shelfGain * (shelfGain - 1 - (shelfGain + 1) * cosine);
+        b2 = shelfGain * (shelfGain + 1 - (shelfGain - 1) * cosine - beta);
+        a0 = shelfGain + 1 + (shelfGain - 1) * cosine + beta;
+        a1 = -2 * (shelfGain - 1 + (shelfGain + 1) * cosine);
+        a2 = shelfGain + 1 + (shelfGain - 1) * cosine - beta;
         if (a0 === 0 || !Number.isFinite(a0) || [b0, b1, b2, a1, a2].some((value) => !Number.isFinite(value / a0)))
           throw new Error("Invalid bass coefficients");
+      } else if (effect === "treble") {
+        // SoX 14.4.2 high-shelf biquad; fixed state per channel, no tail.
+        const beta = 2 * Math.sqrt(shelfGain) * alpha;
+        b0 = shelfGain * (shelfGain + 1 + (shelfGain - 1) * cosine + beta);
+        b1 = -2 * shelfGain * (shelfGain - 1 + (shelfGain + 1) * cosine);
+        b2 = shelfGain * (shelfGain + 1 + (shelfGain - 1) * cosine - beta);
+        a0 = shelfGain + 1 - (shelfGain - 1) * cosine + beta;
+        a1 = 2 * (shelfGain - 1 - (shelfGain + 1) * cosine);
+        a2 = shelfGain + 1 - (shelfGain - 1) * cosine - beta;
+        if (a0 === 0 || !Number.isFinite(a0) || [b0, b1, b2, a1, a2].some((value) => !Number.isFinite(value / a0)))
+          throw new Error("Invalid treble coefficients");
       } else if (effect === "equalizer") {
         const gain = 10 ** (numeric(args[index++], "equalizer gain") / 40);
         if (!Number.isFinite(gain) || gain === 0) throw new Error("Invalid equalizer gain");

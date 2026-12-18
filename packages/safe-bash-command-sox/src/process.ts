@@ -210,7 +210,7 @@ export function processAudio(
         while (optional()) values.push(next()!);
         return values;
       };
-      if (["bass", "band", "bandpass", "allpass", "bandreject", "biquad", "equalizer", "highpass", "lowpass"].includes(effect)) {
+      if (["treble", "bass", "band", "bandpass", "allpass", "bandreject", "biquad", "equalizer", "highpass", "lowpass"].includes(effect)) {
         charge(frames() * pcm.channels.length * 5);
         pcm = filterAudio(pcm, effect, effectArgs());
       } else if (effect === "tempo" || effect === "pitch") {

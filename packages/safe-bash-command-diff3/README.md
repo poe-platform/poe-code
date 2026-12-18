@@ -34,6 +34,6 @@ CLI operand order is left, base, right. `-m` writes a merge; conflicts are surfa
 
 Following GNU diffutils 3.12, `-X` and `-x` select overlapping changes without conflict markers; `-mX` merges those changes with status 0. Labels (`-L`) require a flagging mode (`-A`, `-E`, or plain `-m`).
 
-For nonempty VFS processing, `retainedBytes` must admit the fixed reserve of `9 * defaultStorageCacheBytes + 1 MiB`, plus invocation metadata. Smaller quotas reject processing rather than shrink the caches. This is resource admission, not a whole-process memory guarantee.
+For nonempty VFS processing, `retainedBytes` must admit the fixed reserve of `9 * defaultStorageCacheBytes + 1 MiB`, plus invocation metadata. Smaller quotas reject processing rather than shrink the caches. This is resource admission, not a whole-process memory guarantee. A supplied `memoryBudget` also admits both comparison buffers before reading and holds their reservation through comparison, releasing it on success, failure, or cancellation. Storage reads may need additional transient allowance.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

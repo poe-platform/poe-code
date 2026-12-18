@@ -176,14 +176,19 @@ export function evalSyncDd(
       for (let i = 0; i < slice.byteLength; i++) {
         const b = slice[i]!;
         if (b === 10) {
+          if (out.length + Math.max(0, cbsNum - col) > 16384) return undefined;
           while (col < cbsNum) { out.push(32); col++; }
           col = 0;
         } else {
-          if (col < cbsNum) out.push(b);
+          if (col < cbsNum) {
+            if (out.length === 16384) return undefined;
+            out.push(b);
+          }
           col = Math.min(cbsNum + 1, col + 1);
         }
       }
       if (col > 0) {
+        if (out.length + Math.max(0, cbsNum - col) > 16384) return undefined;
         while (col < cbsNum) { out.push(32); col++; }
       }
       slice = new Uint8Array(out);
@@ -194,6 +199,7 @@ export function evalSyncDd(
       for (let i = 0; i < slice.byteLength; i++) {
         const b = slice[i]!;
         if (col === cbsNum) {
+          if (out.length === 16384) return undefined;
           out.push(10);
           col = 0;
           spaces = 0;
@@ -202,11 +208,15 @@ export function evalSyncDd(
         if (b === 32) {
           spaces++;
         } else {
+          if (out.length + spaces + 1 > 16384) return undefined;
           while (spaces > 0) { out.push(32); spaces--; }
           out.push(b);
         }
       }
-      if (col > 0) out.push(10);
+      if (col > 0) {
+        if (out.length === 16384) return undefined;
+        out.push(10);
+      }
       slice = new Uint8Array(out);
     }
     if (output === "/dev/null") return "";

@@ -14,7 +14,7 @@ test("replay storage uses anonymous caller files, bounded writes and reads, and 
       return core.write!(ino, fh, position, bytes, options);
     }
   };
-  const file = await createReplayFile(adapter, "/", new AbortController().signal);
+  const file = await createReplayFile(adapter, "/", new AbortController().signal, () => {});
   const chunk = new Uint8Array(70000).fill(42);
   await file.write(chunk);
   chunk.fill(0);
@@ -32,7 +32,7 @@ test("replay storage uses anonymous caller files, bounded writes and reads, and 
 test("replay cancellation retains cleanup authority", async () => {
   const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
-  const file = await createReplayFile(fs, "/", controller.signal);
+  const file = await createReplayFile(fs, "/", controller.signal, () => {});
   await file.write(new Uint8Array(70000));
   controller.abort(new Error("cancelled"));
   await expect(file.seal()).rejects.toThrow("cancelled");
@@ -49,7 +49,7 @@ test("spill write failure keeps its identity and releases owned storage", async 
     async write() { throw failure; },
     async release(...args) { releases++; await core.release(...args); }
   };
-  const file = await createReplayFile(adapter, "/", new AbortController().signal);
+  const file = await createReplayFile(adapter, "/", new AbortController().signal, () => {});
   await expect(file.write(new Uint8Array(70000))).rejects.toBe(failure);
   await file.close();
   expect(releases).toBe(1);
@@ -63,7 +63,7 @@ test("retained replay refuses content mutation and releases only its anonymous i
   const adapter: FuseFileSystem = { ...core,
     async createAnonymous(...args) { return retained = await core.createAnonymous!(...args); }
   };
-  const file = await createReplayFile(adapter, "/", new AbortController().signal);
+  const file = await createReplayFile(adapter, "/", new AbortController().signal, () => {});
   await file.write(new Uint8Array(70000));
   await file.seal();
   await core.write!(retained!.ino, retained!.fh, 0n, new Uint8Array([1, 2, 3]));

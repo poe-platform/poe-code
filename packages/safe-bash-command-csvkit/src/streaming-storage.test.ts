@@ -45,7 +45,7 @@ function instrumentedStorage() {
 function context(stdin: CsvkitContext["stdin"], stdout: CsvkitContext["stdout"], fs: FuseFileSystem, signal: AbortSignal): CsvkitContext {
   return {
     argv: { length: 0, byteLength: 0, bytes: () => undefined! }, cwd: "/",
-    fs: { readFile: async () => { throw new Error("payload read"); }, writeFile: async () => { throw new Error("payload write"); }, createReplayFile: options => createReplayFile(fs, "/", options.signal) },
+    fs: { readFile: async () => { throw new Error("payload read"); }, writeFile: async () => { throw new Error("payload write"); }, createReplayFile: options => createReplayFile(fs, "/", options.signal, options.retain) },
     stdin, stdinIsDefault: false, stdout, stderr: { write: async bytes => { throw new Error(new TextDecoder().decode(bytes)); } },
     terminal: { stdinIsTTY: false, stdoutIsTTY: false, stderrIsTTY: false, columns: 80, lines: 24 },
     env: {}, codecs: [utf8Codec], compression: [], databases: [], locale: { profile: "C", timezone: "UTC", formatNumber: value => value },
@@ -162,20 +162,19 @@ test("join spills duplicate groups and restores left and right-match input order
   expect(await readFuseDirectory(backing, "/")).toEqual([]);
 });
 
-for (const budget of [8191, 8192]) test(`external sort reserves its pending buffer once under a finite budget (${budget})`, async () => {
+for (const budget of [8192, 1_000_000]) test(`external sort admits replay allocations beyond its bounded write buffer (${budget})`, async () => {
   const { fs, metrics } = instrumentedStorage();
   const invocation = context((async function* () {})(), { async write() {} }, fs, new AbortController().signal);
-  const runtime = new Runtime({ ...invocation, limits: { ...defaultLimits, maxRetainedBytes: budget, maxWork: 10000 } }, csvsort, {});
+  const runtime = new Runtime({ ...invocation, limits: { ...defaultLimits, maxRetainedBytes: budget, maxWork: 1_000_000 } }, csvsort, {});
   async function* rows() { for (let n = 0; n < 100; n++) yield n; }
   try {
     const pending = externalSort(runtime.storage!, rows(), (a, b) => b - a, runtime.step, 1000);
-    if (budget < 8192) await expect(pending).rejects.toThrow("retained byte budget exceeded");
+    if (budget === 8192) await expect(pending).rejects.toThrow("retained byte budget exceeded");
     else {
       const result = await pending;
       const values = [];
       for await (const row of result.read()) values.push(row);
       expect(values).toEqual(Array.from({ length: 100 }, (_, n) => 99 - n));
-      expect(() => runtime.retain(1)).toThrow("retained byte budget exceeded");
     }
   } finally { await runtime.close(); }
   expect(metrics.live).toBe(0);

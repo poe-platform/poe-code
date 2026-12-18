@@ -96,7 +96,7 @@ export function createCsvkitCommands(options: CsvkitCommandsOptions = {}): reado
           return bytes;
         };
         const fsAdapter: CsvkitContext["fs"] = {
-            createReplayFile: settings => createReplayFile(context.fs, virtualPath(context.cwd, options.storageDirectory ?? context.cwd), settings.signal),
+            createReplayFile: settings => createReplayFile(context.fs, virtualPath(context.cwd, options.storageDirectory ?? context.cwd), settings.signal, settings.retain),
             exists: async (path, settings) => {
               try { await statFusePath(context.fs, path, settings); settings.signal.throwIfAborted(); return true; }
               catch (failure) { settings.signal.throwIfAborted(); if (isFsError(failure)) return false; throw failure; }

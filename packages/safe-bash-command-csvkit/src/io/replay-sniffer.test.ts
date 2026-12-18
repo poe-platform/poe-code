@@ -15,7 +15,7 @@ test("external dialect inference preserves quote patterns and frequency modes", 
     samples.push(text);
   }
   const backing = createMemoryFuseFileSystem();
-  const storage = new RowStorage(() => createReplayFile(backing, "/", new AbortController().signal));
+  const storage = new RowStorage(() => createReplayFile(backing, "/", new AbortController().signal, () => {}));
   try {
     for (const sample of samples) {
       const source = async function* () { for (const char of sample) yield char; };

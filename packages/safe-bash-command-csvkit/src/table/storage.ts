@@ -10,7 +10,7 @@ export interface ReplayFile {
 }
 
 /** Caller storage owns the anonymous inode and its retained handle. */
-async function createRetainedReplayFile(core: FuseFileSystem, directory: string, signal: AbortSignal): Promise<ReplayFile> {
+async function createRetainedReplayFile(core: FuseFileSystem, directory: string, signal: AbortSignal, retain: (bytes: number) => void): Promise<ReplayFile> {
   const fs = scopeFuseFileSystem(core, () => {}, signal);
   let file;
   try {
@@ -68,6 +68,7 @@ async function createRetainedReplayFile(core: FuseFileSystem, directory: string,
           const count = Number(size - position > 16384n ? 16384n : size - position);
           const bytes = await fs.read(ino, fh, position, count, { signal });
           if (!bytes.length || bytes.length > count) throw new CsvkitBlocked("invalid replay range");
+          retain(bytes.length);
           const owned = new Uint8Array(bytes);
           await verify();
           return owned;
@@ -82,7 +83,7 @@ async function createRetainedReplayFile(core: FuseFileSystem, directory: string,
 
 /** A fixed 64 KiB cache avoids filesystem acquisition for tiny tables. It never
  * grows into a RAM spool: overflow migrates to the caller's retained backend. */
-export async function createReplayFile(fs: FuseFileSystem, directory: string, signal: AbortSignal): Promise<ReplayFile> {
+export async function createReplayFile(fs: FuseFileSystem, directory: string, signal: AbortSignal, retain: (bytes: number) => void): Promise<ReplayFile> {
   const pages: Uint8Array[] = [];
   let size = 0, sealed = false, closed = false;
   let backing: ReplayFile | undefined;
@@ -99,7 +100,7 @@ export async function createReplayFile(fs: FuseFileSystem, directory: string, si
       return serialize(async () => {
         if (sealed) throw new CsvkitBlocked("replay storage sealed");
         if (!backing && size + bytes.length > 65536) {
-          backing = await createRetainedReplayFile(fs, directory, signal);
+          backing = await createRetainedReplayFile(fs, directory, signal, retain);
           for (let index = 0; index < pages.length; index++) await backing.write(pages[index]!.subarray(0, Math.min(16384, size - index * 16384)));
           pages.length = 0;
         }
@@ -107,7 +108,10 @@ export async function createReplayFile(fs: FuseFileSystem, directory: string, si
         let offset = 0;
         while (offset < bytes.length) {
           const index = Math.floor(size / 16384), position = size % 16384;
-          pages[index] ??= new Uint8Array(16384);
+          if (!pages[index]) {
+            retain(16384);
+            pages[index] = new Uint8Array(16384);
+          }
           const count = Math.min(16384 - position, bytes.length - offset);
           pages[index]!.set(bytes.subarray(offset, offset + count), position);
           size += count; offset += count;
@@ -122,7 +126,9 @@ export async function createReplayFile(fs: FuseFileSystem, directory: string, si
       for (let index = 0; index < pages.length; index++) {
         signal.throwIfAborted();
         if (closed) throw new CsvkitBlocked("replay storage closed");
-        yield new Uint8Array(pages[index]!.subarray(0, Math.min(16384, size - index * 16384)));
+        const count = Math.min(16384, size - index * 16384);
+        retain(count);
+        yield new Uint8Array(pages[index]!.subarray(0, count));
       }
     },
     close() {

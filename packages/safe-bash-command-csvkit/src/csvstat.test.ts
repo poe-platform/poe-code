@@ -17,7 +17,7 @@ async function invokeStat(input: string, argv: readonly string[], overrides: Par
   const cleanups: (() => Promise<void>)[] = [];
   const context: CsvkitContext = {
     argv: new OwnedArguments(argv.map(value => new TextEncoder().encode(value)), defaultLimits), cwd: "/",
-    fs: { createReplayFile: ({ signal }) => createReplayFile(backing, "/", signal), readFile: async () => { throw new Error("unexpected read"); }, writeFile: async () => { throw new Error("unexpected write"); } },
+    fs: { createReplayFile: ({ signal, retain }) => createReplayFile(backing, "/", signal, retain), readFile: async () => { throw new Error("unexpected read"); }, writeFile: async () => { throw new Error("unexpected write"); } },
     stdin: (async function* () { yield new TextEncoder().encode(input); })(), stdinIsDefault: false,
     stdout: { write: async bytes => { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } },
     stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
@@ -102,7 +102,7 @@ for (const item of reference.cases.filter(item => item.stdin === reference.cases
     const argv = noGrouping ? [...item.argv, "-G"] : item.argv;
     assert.deepEqual(await invokeStat(item.stdin, argv, {
       locale: portableLocale,
-      limits: { ...defaultLimits, maxWork: 100_000, maxRetainedBytes: 64_000, maxOutputBytes: item.stdout.length }
+      limits: { ...defaultLimits, maxWork: 100_000, maxRetainedBytes: 256_000, maxOutputBytes: item.stdout.length }
     }), { stdout: item.stdout, stderr: item.stderr, status: item.status });
   });
 }
@@ -112,7 +112,7 @@ test("csvstat real C locale rejects output beyond the finite byte budget", async
   const maxOutputBytes = item.stdout.length - 1;
   const result = await invokeStat(item.stdin, item.argv, {
     locale: portableLocale,
-    limits: { ...defaultLimits, maxWork: 100_000, maxRetainedBytes: 64_000, maxOutputBytes }
+    limits: { ...defaultLimits, maxWork: 100_000, maxRetainedBytes: 256_000, maxOutputBytes }
   });
   assert.equal(result.status, 78);
   assert.ok(new TextEncoder().encode(result.stdout + result.stderr).byteLength <= maxOutputBytes);

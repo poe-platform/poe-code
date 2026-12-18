@@ -50,7 +50,7 @@ for (const failure of ["work", "abort"] as const) {
       matching = true;
       await assert.rejects(async () => expression.evaluate(entry), error => error === reason);
       assert.equal(checks, 8);
-    } finally { expression[Symbol.dispose](); }
+    } finally { await expression[Symbol.asyncDispose](); }
   });
 }
 
@@ -72,7 +72,7 @@ for (const failure of ["success", "syntax", "work", "memory", "abort", "action"]
     });
     await mkdirFusePath(ctx.fs, "/aaa");
     if (["work", "memory", "abort"].includes(failure)) {
-      using expression = await compile(ctx);
+      await using expression = await compile(ctx);
       assert.ok(held > 0);
       const compiled = held;
       assert.equal(await expression.evaluate(entry), true);
@@ -122,7 +122,7 @@ for (const [predicate, pattern, display, expected] of [
   ["-regex", "/é😀", "/é😀", true],
   ["-regex", "/.*", Uint8Array.of(47, 255), true],
 ] as const) test(`bounded regex preserves whole paths: ${predicate} ${pattern}`, async () => {
-  using expression = await compile(context(["/", "-regextype", "posix-extended", predicate, pattern]));
+  await using expression = await compile(context(["/", "-regextype", "posix-extended", predicate, pattern]));
   assert.equal(await expression.evaluate({ ...entry, display }), expected);
 });
 

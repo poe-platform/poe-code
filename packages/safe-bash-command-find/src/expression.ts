@@ -1,7 +1,8 @@
-import type { FusePath } from "@poe-code/safe-fs";
+import type { FuseInode, FusePath } from "@poe-code/safe-fs";
 import { decodeFindName, findPath } from "./find-path.js";
 import { statFusePath, accessFusePath, resolveFuseParent, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { basename, FsError, getCommandArguments, type CommandContext, type CommandHandler } from "safe-bash-contracts";
+import { openFileOutput, type FileOutput } from "safe-bash-contracts/filesystem-output";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { shellValueByteLength, shellValueBytes } from "safe-bash-contracts/value";
 import { decodeBytes } from "safe-bash-io-engine/byte-encoding";
@@ -53,6 +54,17 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       bytes += (typeof value === "string" ? value.length * 3 : shellValueByteLength(value)) * 16;
     }
     if (!Number.isSafeInteger(bytes)) throw new RangeError("find expression allocation is too large");
+    const formatContext = { ...context };
+    const files = new Map<FuseInode, FileOutput>();
+    const closeFiles = async (failure?: { reason: unknown }) => {
+      let failed = failure;
+      for (const file of files.values()) {
+        try { if (failure) await file.abort(failure.reason); else await file.finish(); }
+        catch (reason) { failed ??= { reason }; }
+      }
+      files.clear();
+      if (failed && !failure) throw failed.reason;
+    };
     let formatBudget: FindFormatBudget | undefined;
     let regexBudget: FindRegexBudget | undefined;
     let release = context.memoryBudget?.reserve(bytes);
@@ -490,17 +502,33 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           return true;
         };
       }
-      if (token === "-printf") {
-        if (args[offset] === undefined) throw new UsageError("-printf requires a format");
-        const operand = values[offset++]!;
+      if (token === "-printf" || token === "-fprintf" || token === "-fprint" || token === "-fprint0") {
+        let sink = context.stdout;
+        if (token !== "-printf") {
+          const target = values[offset++];
+          if (target === undefined) throw new UsageError(`${token} requires a file`);
+          const path = findPath(context, typeof target === "string" ? target : decodeFindName(shellValueBytes(target)));
+          const opened = await openFileOutput(context, path, { flag: "w" });
+          let file = files.get(opened.descriptor.ino);
+          if (file) await opened.finish();
+          else { file = opened; files.set(file.descriptor.ino, file); }
+          sink = file.sink;
+        }
+        const operand = token === "-fprint" ? "%p\n" : token === "-fprint0" ? "%p\0" : values[offset++];
+        if (operand === undefined) throw new UsageError(`${token} requires a format`);
         let render: ((entry: FindFormatEntry) => Promise<void>) | undefined;
         formats.push(async () => {
-          const format = await compileFindFormat(operand, formatBudget ??= new FindFormatBudget(context));
+          const format = await compileFindFormat(operand, formatBudget ??= new FindFormatBudget(formatContext));
           needsStat ||= format.needsStat;
           render = format;
         });
         explicitAction = true;
-        return async entry => { await render!(entry); return true; };
+        return async entry => {
+          // Every action flushes before switching sinks; all targets share one buffer.
+          formatContext.stdout = sink;
+          await render!(entry);
+          return true;
+        };
       }
       if (token === "-exec" || token === "-execdir") {
         execs = true;
@@ -679,6 +707,6 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         metadata.stat = stat;
       }
       if (!roots.length && files0From === undefined) roots.push(".");
-      return { roots, files0From, follow, maxDepth, minDepth, depthFirst, oneFileSystem, ignoreReaddirRace, explicitAction, needsStat, canScan: !oneFileSystem && follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status, [Symbol.dispose]: dispose };
-      } catch (error) { dispose(); throw error; }
+      return { roots, files0From, follow, maxDepth, minDepth, depthFirst, oneFileSystem, ignoreReaddirRace, explicitAction, needsStat, canScan: !oneFileSystem && follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status, [Symbol.asyncDispose]: async () => { try { await closeFiles(); } finally { dispose(); } } };
+      } catch (error) { try { await closeFiles({ reason: error }); } finally { dispose(); } throw error; }
 }

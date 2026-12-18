@@ -13,7 +13,7 @@ test("expression compilation preserves lazy boolean actions independently of tra
     cwd: "/", env: {}, fs: fs, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} },
   };
-  using expression = await compileFindExpression(context, async child => {
+  await using expression = await compileFindExpression(context, async child => {
     calls.push([...child.args]);
     return { exitCode: 0 };
   }, createByteDirectoryReader());

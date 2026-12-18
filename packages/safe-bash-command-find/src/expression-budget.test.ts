@@ -41,7 +41,7 @@ for (const failure of ["success", "syntax", "reference", "action", "abort"] as c
       stdout: { async write() { if (failure === "action") throw new Error("write failed"); } },
     });
     if (failure === "abort") {
-      using expression = await compile(ctx);
+      await using expression = await compile(ctx);
       assert.ok(held > 0);
       abort.abort(new Error("stopped"));
       await assert.rejects(async () => expression.evaluate(entry), /stopped/);
@@ -57,7 +57,7 @@ for (const failure of ["success", "syntax", "reference", "action", "abort"] as c
 test("evaluation checks owning work budget before actions", async () => {
   let denied = false;
   const reason = new Error("work denied");
-  using expression = await compile(context(["/", "-true", "-print"], {
+  await using expression = await compile(context(["/", "-true", "-print"], {
     checkBudget() { if (denied) throw reason; },
   }));
   denied = true;
@@ -70,14 +70,14 @@ for (const shape of ["and", "not", "group"] as const) {
     const args = shape === "and" ? Array<string>(count).fill("-true")
       : shape === "not" ? [...Array<string>(count).fill("!"), "-true"]
       : [...Array<string>(count).fill("("), "-true", ...Array<string>(count).fill(")")];
-    using expression = await compile(context(["/", ...args]));
+    await using expression = await compile(context(["/", ...args]));
     assert.equal(await expression.evaluate(entry), true);
   });
 }
 
 test("large expression evaluation yields for cancellation", async () => {
   const abort = new AbortController();
-  using expression = await compile(context(["/", ...Array<string>(12000).fill("-true")], { signal: abort.signal }));
+  await using expression = await compile(context(["/", ...Array<string>(12000).fill("-true")], { signal: abort.signal }));
   const timer = setImmediate(() => abort.abort(new Error("cancel evaluation")));
   try { await assert.rejects(async () => expression.evaluate(entry), /cancel evaluation/); }
   finally { clearImmediate(timer); }
@@ -95,7 +95,7 @@ test("root parsing uses linear indexed work without shifting arrays", async () =
   for (const count of [4, 8]) {
     let checks = 0;
     const args = Array.from({ length: count }, (_, i) => `/root${i}`);
-    using expression = await compile(context(args, { checkBudget() { checks++; } }));
+    await using expression = await compile(context(args, { checkBudget() { checks++; } }));
     assert.deepEqual(expression.roots, args);
     work.push(checks);
   }
@@ -140,7 +140,7 @@ test("compilation yields and releases admitted state on cancellation", async () 
 
 test("debug tree streams the same precedence and short-circuit structure", async () => {
   let debug = "";
-  using expression = await compile(context(["-D", "tree", "/", "!", "(", "-true", "-o", "-false", ")", ",", "-true"], {
+  await using expression = await compile(context(["-D", "tree", "/", "!", "(", "-true", "-o", "-false", ")", ",", "-true"], {
     stderr: { async write(bytes) { debug += new TextDecoder().decode(bytes); } },
   }));
   assert.equal(debug, 'find: virtual expression tree (evaluation order; no optimizer)\nAND(LIST(NOT(OR(["-true"], ["-false"])), ["-true"]), implicit -print)\n');
@@ -151,7 +151,7 @@ test("deep debug trees use bounded writes and release all state", async () => {
   let bytes = 0, held = 0;
   const count = 6000;
   {
-    using expression = await compile(context(["-D", "tree", "/", ...Array<string>(count).fill("-true")], {
+    await using expression = await compile(context(["-D", "tree", "/", ...Array<string>(count).fill("-true")], {
       memoryBudget: { reserve(size) { held += size; return () => { held -= size; }; } },
       stderr: { async write(chunk) { assert.ok(chunk.length <= 4096); bytes += chunk.length; } },
     }));
@@ -178,7 +178,7 @@ test("debug token chunks preserve JSON escaping across surrogate boundaries", as
   const argument = 'x'.repeat(1023) + '😀\n\t"\\' + '\ud800' + 'é'.repeat(5000);
   const decoder = new TextDecoder();
   let debug = "";
-  using ignoredExpression = await compile(context(["-D", "tree", "/", "-exec", "probe", argument, ";"], {
+  await using ignoredExpression = await compile(context(["-D", "tree", "/", "-exec", "probe", argument, ";"], {
     stderr: { async write(bytes) { assert.ok(bytes.length <= 4096); debug += decoder.decode(bytes, { stream: true }); } },
   }));
   debug += decoder.decode();

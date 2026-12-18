@@ -72,30 +72,42 @@ export async function* range(source: ByteSource, skip: number, count: number): B
 }
 
 /** Split input into rows of a positive integer width, retaining a final partial row. */
-export async function* rows(source: ByteSource, width: number): ByteSource {
+export async function* rows(source: ByteSource, width: number, memoryBudget?: CommandContext["memoryBudget"]): ByteSource {
   if (!Number.isInteger(width) || width <= 0) throw new RangeError("row width must be a positive integer");
-  const row = new Uint8Array(width);
-  let used = 0;
-  for await (const chunk of source) {
-    let offset = 0;
-    if (used > 0) {
-      const length = Math.min(width - used, chunk.length);
-      row.set(chunk.subarray(0, length), used);
-      offset += length;
-      used += length;
-      if (used === width) { yield row.slice(); used = 0; }
+  const releaseRow = memoryBudget?.reserve(width);
+  try {
+    const row = new Uint8Array(width);
+    let used = 0;
+    for await (const chunk of source) {
+      let offset = 0;
+      if (used > 0) {
+        const length = Math.min(width - used, chunk.length);
+        row.set(chunk.subarray(0, length), used);
+        offset += length;
+        used += length;
+        if (used === width) {
+          const release = memoryBudget?.reserve(width);
+          try { yield row.slice(); }
+          finally { release?.(); }
+          used = 0;
+        }
+      }
+      while (offset + width <= chunk.length) {
+        yield chunk.subarray(offset, offset + width);
+        offset += width;
+      }
+      if (offset < chunk.length) {
+        const rem = chunk.length - offset;
+        row.set(chunk.subarray(offset), 0);
+        used = rem;
+      }
     }
-    while (offset + width <= chunk.length) {
-      yield chunk.subarray(offset, offset + width);
-      offset += width;
+    if (used) {
+      const release = memoryBudget?.reserve(used);
+      try { yield row.slice(0, used); }
+      finally { release?.(); }
     }
-    if (offset < chunk.length) {
-      const rem = chunk.length - offset;
-      row.set(chunk.subarray(offset), 0);
-      used = rem;
-    }
-  }
-  if (used) yield row.slice(0, used);
+  } finally { releaseRow?.(); }
 }
 
 export function numeric(text: string, suffixes = false): number {

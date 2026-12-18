@@ -17,29 +17,40 @@ const formats: Record<string, CodecFormat> = {
 };
 
 async function convert(context: CommandContext, files: readonly string[], format: CodecFormat, decode: boolean, parameter: number | boolean, maxInputBytes: number): Promise<void> {
-  const codec = new RustByteCodec(format, parameter, !decode), buffer = new Uint8Array(16384);
+  const codec = new RustByteCodec(format, parameter, !decode, context.memoryBudget);
+  let releaseBuffer: (() => void) | undefined;
   try {
+    releaseBuffer = context.memoryBudget?.reserve(16384);
+    const buffer = new Uint8Array(16384);
+    const write = async (length: number): Promise<void> => {
+      const release = context.memoryBudget?.reserve(length);
+      try { await output(context, buffer.slice(0, length)); }
+      finally { release?.(); }
+    };
     const source = sources(context, files, maxInputBytes);
     const z85 = format === CodecFormat.Z85 && !decode;
     // GNU validates each complete 30 KiB Z85 input block before publishing it.
-    for await (const chunk of z85 ? rows(source, 30720) : source) {
+    for await (const chunk of z85 ? rows(source, 30720, context.memoryBudget) : source) {
       if (z85 && chunk.length % 4) throw new PublicDiagnostic("invalid input (length must be multiple of 4 characters)");
       let at = 0;
       for (;;) {
         const step = codec.push(chunk.subarray(at), buffer);
         at += step.read;
-        if (step.written) await output(context, buffer.slice(0, step.written));
+        if (step.written) await write(step.written);
         if (step.status === CodecStatus.Invalid) throw new PublicDiagnostic("invalid input");
         if (step.status === CodecStatus.Input) break;
       }
     }
     for (;;) {
       const step = codec.push(new Uint8Array(), buffer, true);
-      if (step.written) await output(context, buffer.slice(0, step.written));
+      if (step.written) await write(step.written);
       if (step.status === CodecStatus.Invalid) throw new PublicDiagnostic("invalid input");
       if (step.status === CodecStatus.End) break;
     }
-  } finally {codec.close();}
+  } finally {
+    releaseBuffer?.();
+    codec.close();
+  }
 }
 
 function wrapWidth(text: string): number {

@@ -32,6 +32,6 @@ This internal engine is consumed by the command packages; applications register 
 
 ## Behavior and limits
 
-Commands preserve wrapping, ignored-character options, cancellation, and input-byte budgets. The codec uses bounded transfer buffers; configure command limits when total input must be capped. Z85 requires complete input groups.
+Commands preserve wrapping, ignored-character options, cancellation, and input-byte budgets. The codec and its transfer, row, and output buffers share the caller’s live working-memory budget, releasing reservations on completion, failure, and cancellation. Configure command limits when total input must be capped. Z85 requires complete input groups.
 
 See [base64](../safe-bash-command-base64/README.md), [base32](../safe-bash-command-base32/README.md), and [basenc](../safe-bash-command-basenc/README.md).

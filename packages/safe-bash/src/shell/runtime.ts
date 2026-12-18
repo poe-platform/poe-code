@@ -7727,6 +7727,8 @@ export class Runtime {
       }
     }
     let batch: PathLookupBatch | undefined;
+    const output = this.bufferedFileOutput(forwardedIO);
+    const stdout = output ?? context.stdout;
     try {
       let found = 0;
       for (const name of args) {
@@ -7753,7 +7755,10 @@ export class Runtime {
           }));
         }
         if (!matches.length) {
-          if (mode === "describe") await writeDiagnostic(context.stderr, `${io.scriptName ?? "shell"}: line ${io.diagnosticLine ?? 1}: ${context.command}: ${name}: not found\n`);
+          if (mode === "describe") {
+            await output?.flush();
+            await writeDiagnostic(context.stderr, `${io.scriptName ?? "shell"}: line ${io.diagnosticLine ?? 1}: ${context.command}: ${name}: not found\n`);
+          }
           continue;
         }
         found++;
@@ -7770,12 +7775,13 @@ export class Runtime {
           else if (mode === "name" || mode === "path") text = `${match.name}\n`;
           else if (match.kind === "function") text = `${name} is a function\n${functionDisplay(name, state.functions.get(name)!)}`;
           else text = `${name} is ${match.kind === "keyword" ? "a shell keyword" : match.kind === "builtin" ? "a shell builtin" : match.kind === "command" ? "a registered command" : match.kind === "interpreter" ? "a virtual shell interpreter" : match.name}\n`;
-          await writeText(context.stdout, text);
+          await writeText(stdout, text);
         }
       }
       return (command ? found > 0 || args.length === 0 : found === args.length) ? 0 : 1;
     } finally {
-      await batch?.close();
+      try { if (!this.signal.aborted) await output?.flush(); }
+      finally { await batch?.close(); }
     }
   }
   async cachedCommandPath(name: string, state: State): Promise<string | undefined> {
@@ -9437,7 +9443,7 @@ export class Runtime {
     }
     return status;
   }
-  private declarationOutput(io: IO): (ByteSink & { flush(): Promise<void> }) | undefined {
+  private bufferedFileOutput(io: IO): (ByteSink & { flush(): Promise<void> }) | undefined {
     const ownership = budgetedSinks.get(io.stdout);
     if (ownership?.budget !== this.budget || ownership.write !== io.stdout.write
       || !ownership.file || io.descriptors?.get(1)?.file?.attr.type !== "file") return undefined;
@@ -9862,46 +9868,54 @@ export class Runtime {
         await this.diagnostic(context, "hash: -t: option requires arguments");
         return 1;
       }
-      if (hashArgs.length === 0) {
-        if (!reset && state.hashedCommands?.size) {
-          if (!listMode) await writeText(stdout, "hits\tcommand\n");
-          for (const [name, target] of state.hashedCommands) {
-            await writeText(stdout, listMode ? `builtin hash -p '${target.path.replaceAll("'", "'\\''")}' '${name.replaceAll("'", "'\\''")}'\n` : `${String(target.hits).padStart(4)}\t${target.path}\n`);
+      const output = printTarget || hashArgs.length === 0 ? this.bufferedFileOutput(context) : undefined;
+      const stdout = output ?? context.stdout;
+      try {
+        if (hashArgs.length === 0) {
+          if (!reset && state.hashedCommands?.size) {
+            if (!listMode) await writeText(stdout, "hits\tcommand\n");
+            for (const [name, target] of state.hashedCommands) {
+              this.signal.throwIfAborted();
+              await writeText(stdout, listMode ? `builtin hash -p '${target.path.replaceAll("'", "'\\''")}' '${name.replaceAll("'", "'\\''")}'\n` : `${String(target.hits).padStart(4)}\t${target.path}\n`);
+            }
           }
+          return 0;
         }
-        return 0;
-      }
-      let status = 0;
-      const table = (state.hashedCommands ??= new Map());
-      for (const name of hashArgs) {
-        if (deleteMode) {
-          if (!table.delete(name)) {
+        let status = 0;
+        const table = (state.hashedCommands ??= new Map());
+        for (const name of hashArgs) {
+          this.signal.throwIfAborted();
+          if (deleteMode) {
+            if (!table.delete(name)) {
+              await output?.flush();
+              await this.diagnostic(context, `hash: ${name}: not found`);
+              status = 1;
+            }
+            continue;
+          }
+          if (customPath !== undefined) {
+            table.set(name, { path: customPath, hits: 0 });
+            continue;
+          }
+          if (printTarget) {
+            const existing = await this.cachedCommandPath(name, state);
+            if (existing === undefined) {
+              await output?.flush();
+              await this.diagnostic(context, `hash: ${name}: not found`);
+              status = 1;
+            } else {
+              await writeText(stdout, hashArgs.length > 1 ? `${name}\t${existing}\n` : `${existing}\n`);
+            }
+            continue;
+          }
+          const [resolved] = await this.searchPaths(name, state, false, true, false);
+          if (resolved !== undefined) table.set(name, { path: resolved, hits: 0, checkDot: this.pathSearchChecksCwd(name, resolved, state) }); else if (!shellBuiltinNames.has(name) && !this.commands.has(name) && name !== "bash" && name !== "sh" && name !== "zsh") {
             await this.diagnostic(context, `hash: ${name}: not found`);
             status = 1;
           }
-          continue;
         }
-        if (customPath !== undefined) {
-          table.set(name, { path: customPath, hits: 0 });
-          continue;
-        }
-        if (printTarget) {
-          const existing = await this.cachedCommandPath(name, state);
-          if (existing === undefined) {
-            await this.diagnostic(context, `hash: ${name}: not found`);
-            status = 1;
-          } else {
-            await writeText(stdout, hashArgs.length > 1 ? `${name}\t${existing}\n` : `${existing}\n`);
-          }
-          continue;
-        }
-        const [resolved] = await this.searchPaths(name, state, false, true, false);
-        if (resolved !== undefined) table.set(name, { path: resolved, hits: 0, checkDot: this.pathSearchChecksCwd(name, resolved, state) }); else if (!shellBuiltinNames.has(name) && !this.commands.has(name) && name !== "bash" && name !== "sh" && name !== "zsh") {
-          await this.diagnostic(context, `hash: ${name}: not found`);
-          status = 1;
-        }
-      }
-      return status;
+        return status;
+      } finally { if (!this.signal.aborted) await output?.flush(); }
     }
     if (command === "shopt") return this.shoptBuiltin(context, state);
     if (command === "enable") {
@@ -10041,7 +10055,7 @@ export class Runtime {
       }
       if (positionals) { this.replacePositionals(state, getCommandArguments(context).values.slice(index)); state.positionalSetVersion = (state.positionalSetVersion ?? 0) + 1; }
       if (args.length) return 0;
-      const output = this.declarationOutput(context);
+      const output = this.bufferedFileOutput(context);
       const stdout = output ?? context.stdout;
       try {
       const store = arrayStore(state);
@@ -10255,7 +10269,7 @@ export class Runtime {
       const attributeListing = !declarationArgs.length && (command === "readonly" || command === "export");
       if ((command === "declare" || command === "local") && (enabled.has("p") || disabled.has("p") || indexedLocal && !declarationArgs.length) || attributeListing) {
         const allocation = this.budget.values.scope();
-        const output = this.declarationOutput(context);
+        const output = this.bufferedFileOutput(context);
         const stdout = output ?? context.stdout;
         try {
           let status = 0;

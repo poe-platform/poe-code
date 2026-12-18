@@ -4435,7 +4435,7 @@ export class Runtime {
     frame.exitStatus = status;
     try {
       try { await this.extensionEvent("exit", state, io, status); }
-      catch (error) { if (error instanceof Flow && error.kind === "exit" && !(error instanceof ExtensionCheckpointFailure)) { if (!error.expansionFailure) status = error.status; } else throw error; }
+      catch (error) { if (error instanceof Flow && (error.kind === "exit" || error.kind === "return") && !(error instanceof ExtensionCheckpointFailure)) { if (!error.expansionFailure) status = error.status; } else throw error; }
       this.signal.throwIfAborted();
     } catch (reason) { extensionExitFailures.set(frame, { reason }); }
     finally { frame.exiting = false; }

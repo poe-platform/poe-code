@@ -55,9 +55,23 @@ export function createAliasCommand(options: AliasCommandsOptions = {}): CommandD
       const prefix = options.posix && !print ? "" : `alias ${name.startsWith("-") ? "-- " : ""}`;
       await writeText(context.stdout, `${prefix}${name}='${aliases.get(name)!.split("'").join("'\\''")}'\n`);
     };
-    if (print || index === context.args.length) for (const name of [...aliases.keys()].sort()) {
-      context.signal.throwIfAborted();
-      await emit(name);
+    if (print || index === context.args.length) {
+      // Encode once per name: Bash orders UTF-8 bytes, not UTF-16 code units.
+      const names = Array.from(aliases.keys(), name => {
+        context.signal.throwIfAborted();
+        return { name, bytes: encoder.encode(name) };
+      });
+      names.sort((a, b) => {
+        for (let i = 0; i < Math.min(a.bytes.length, b.bytes.length); i++) {
+          const difference = a.bytes[i]! - b.bytes[i]!;
+          if (difference !== 0) return difference;
+        }
+        return a.bytes.length - b.bytes.length;
+      });
+      for (const { name } of names) {
+        context.signal.throwIfAborted();
+        await emit(name);
+      }
     }
     let exitCode = 0;
     let aliasBytes: number | undefined;

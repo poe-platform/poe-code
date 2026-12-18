@@ -220,28 +220,24 @@ export class IndexedBinding {
       const emptyVals = this._spareEmptyValues ?? new Map<ArrayIndex, Element>();
       if (emptyVals.size > 0) emptyVals.clear();
       (this as { values: Map<ArrayIndex, Element> }).values = emptyVals;
-    } else if (!this._stashValues || this._stashValues.size === 0) {
+    } else {
+      // Keep only the latest cleared generation; unused older cells cannot accumulate.
       const emptyVals = this._stashValues ?? new Map<ArrayIndex, Element>();
+      for (const element of emptyVals.values()) element.slot.release();
+      emptyVals.clear();
       this._stashValues = this.values;
       (this as { values: Map<ArrayIndex, Element> }).values = emptyVals;
-    } else {
-      for (const [k, v] of this.values) this._stashValues.set(k, v);
-      this.values.clear();
     }
     if (this.associative) {
-      if (!this._stashKeys || this._stashKeys.size === 0) {
-        const emptyKeys = this._stashKeys ?? new Map<string, { index: ArrayIndex; text: OwnedText; admission: Admission }>();
-        const emptyKeyByIdx = this._stashKeyByIndex ?? new Map<ArrayIndex, string>();
-        this._stashKeys = this.keys;
-        this._stashKeyByIndex = this.keyByIndex;
-        (this as { keys: typeof emptyKeys }).keys = emptyKeys;
-        (this as { keyByIndex: typeof emptyKeyByIdx }).keyByIndex = emptyKeyByIdx;
-      } else {
-        for (const [k, v] of this.keys) this._stashKeys.set(k, v);
-        for (const [k, v] of this.keyByIndex) this._stashKeyByIndex!.set(k, v);
-        this.keys.clear();
-        this.keyByIndex.clear();
-      }
+      const emptyKeys = this._stashKeys ?? new Map<string, { index: ArrayIndex; text: OwnedText; admission: Admission }>();
+      const emptyKeyByIdx = this._stashKeyByIndex ?? new Map<ArrayIndex, string>();
+      for (const entry of emptyKeys.values()) entry.admission.release();
+      emptyKeys.clear();
+      emptyKeyByIdx.clear();
+      this._stashKeys = this.keys;
+      this._stashKeyByIndex = this.keyByIndex;
+      (this as { keys: typeof emptyKeys }).keys = emptyKeys;
+      (this as { keyByIndex: typeof emptyKeyByIdx }).keyByIndex = emptyKeyByIdx;
     }
     this.maximum = -1;
   }

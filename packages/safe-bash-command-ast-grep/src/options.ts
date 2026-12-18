@@ -16,6 +16,8 @@ export interface Options {
   before: number;
   after: number;
   globs: string[];
+  noIgnore: string[];
+  follow: boolean;
   paths: string[];
   help: boolean;
 }
@@ -28,6 +30,8 @@ export function parseOptions(args: readonly string[]): Options {
     before: 0,
     after: 0,
     globs: [],
+    noIgnore: [],
+    follow: false,
     paths: [],
     help: false
   };
@@ -59,6 +63,13 @@ export function parseOptions(args: readonly string[]): Options {
     };
     if (key === "-h" || key === "--help") out.help = true;
     else if (key === "-U" || key === "--update-all") out.update = true;
+    else if (key === "--follow") out.follow = true;
+    else if (key === "--no-ignore") {
+      const category = value();
+      if (!["hidden", "dot", "exclude", "global", "parent", "vcs"].includes(category))
+        throw new Error(`invalid ignore category: ${category}`);
+      out.noIgnore.push(category);
+    }
     else if (key === "--stdin") out.stdin = true;
     else if (key === "--json") {
       const v = equal >= 0 ? value() : "pretty";
@@ -140,6 +151,8 @@ Languages: bash, c, cpp, csharp, css, dart, elixir, go, haskell, hcl, html,
 --json[=pretty|compact|stream]  Emit structural matches as JSON
 -U, --update-all               Apply rewrites to virtual files
 --stdin                       Search stdin (run requires --lang)
+--follow                      Follow virtual symlinks, reporting broken links and loops
+--no-ignore TYPE              Disable hidden, dot, exclude, global, parent or vcs filtering (repeatable)
 --globs GLOB                  Include glob, or !GLOB to exclude (repeatable)
 --heading[=always|never|auto]   Group text matches by file
 -A N / -B N / -C N             Lines after / before / around matches

@@ -10,13 +10,12 @@ import {
   type Position
 } from "@poe-code/ts-ast";
 import picomatch from "picomatch";
-import {scopeFuseFileSystem, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile} from "@poe-code/safe-fs/core";
+import {scopeFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {
   commandRuntimeIdentity,
   getCommandArguments,
   collectBytes,
   pathOf,
-  normalizePath,
   relativePath,
   writeBytes,
   writeText,
@@ -27,6 +26,7 @@ import {
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
+import { walkPaths } from "./walk.js";
 import { parseOptions, help, type Options } from "./options.js";
 import { parseRules, type SearchRule } from "./rules.js";
 import { diagnosticOutput, diagnosticTitle, diffOutput } from "./output.js";
@@ -170,7 +170,6 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
         let inputBytes = 0,
           outputBytes = 0,
           files = 0,
-          entries = 0,
           count = 0,
           errors = 0,
           applied = 0;
@@ -217,52 +216,11 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
               ...(opts.rewrite !== undefined ? { fix: opts.rewrite } : {})
             }
           ];
-        const globs = opts.globs.map((glob) => ({
-          include: !glob.startsWith("!"),
-          matches: picomatch(glob.startsWith("!") ? glob.slice(1) : glob, {
-            dot: true, basename: !glob.includes("/")
-          })
-        })).reverse();
-        const includeByDefault = !globs.some((glob) => glob.include);
-        const seen = new Set<string>();
-        async function* paths(): AsyncGenerator<string | undefined> {
-          if (opts.stdin) {
-            yield undefined;
-            return;
-          }
-          const pending = (opts.paths.length ? opts.paths : ["."])
-            .map((p) => normalizePath(pathOf(context, p)))
-            .reverse();
-          while (pending.length) {
-            await yieldTurn(context.signal);
-            const path = pending.pop()!;
-            if (seen.has(path)) continue;
-            seen.add(path);
-            if (++entries > limits.maxDirectoryEntries)
-              throw new Error("directory entry limit exceeded");
-            const stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
-            const relative = relativePath(context.cwd, path);
-            const match = globs.find((glob) => glob.matches(relative));
-            if (stat.type === "directory") {
-              if (match?.include === false) continue;
-              const children = (await readFuseDirectory(context.fs, path, {
-                signal: context.signal,
-                maxEntries: limits.maxDirectoryEntries - entries
-              })).map(child => new TextDecoder("utf-8", {fatal: true}).decode(child.name));
-              if (entries + pending.length + children.length > limits.maxDirectoryEntries)
-                throw new Error("directory entry limit exceeded");
-              for (const child of children.sort((a, b) => b.localeCompare(a)))
-                pending.push(normalizePath(path + "/" + child));
-            } else if (stat.type === "file") {
-              if (match?.include ?? includeByDefault) yield path;
-            }
-          }
-        }
         const jsonEnd = !opts.json || opts.json === "stream" ? "" : opts.json === "pretty" ? "\n]\n" : "]\n";
         // Reserve the closing delimiter before any file can be updated.
         outputBytes += jsonEnd.length;
         if (opts.json && opts.json !== "stream") await output(opts.json === "pretty" ? "[\n" : "[");
-        for await (const path of paths()) {
+        for await (const path of walkPaths(context, opts, limits, read)) {
           let language: Language | undefined = opts.language;
           // File selection uses its own language; --lang only selects matching rules.
           if (path) {

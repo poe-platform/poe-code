@@ -56,3 +56,17 @@ test('bundled BSD date supports named adjustments and formatted input through sh
   assert.equal(invalid.stdout, '');
   assert.notEqual(invalid.stderr, '');
 });
+
+test('bundled date preserves a DST fold instant through zero adjustments and substitution', async context => {
+  const {shell,commands} = setup();
+  context.after(() => shell.dispose());
+  for (const command of [...basicCommands(),...createTimeEnvCommands()]) commands.register(command);
+  const result = await shell.exec(`
+    TZ=EST5EDT,M3.2.0,M11.1.0 date -d @1730615400.123456789 -v+0w '+%s.%N %z'
+    value=$(TZ=EST5EDT,M3.2.0,M11.1.0 date -d @1730615400.123456789 -v-0d '+%s.%N %z')
+    echo "$value"
+  `);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.equal(result.stdout, '1730615400.123456789 -0500\n1730615400.123456789 -0500\n');
+});

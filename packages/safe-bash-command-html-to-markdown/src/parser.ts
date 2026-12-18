@@ -114,6 +114,8 @@ export class Parser {
 
   private async pop(name: string): Promise<void> {
     for (let index = this.stack.length - 1; index > 0; index--) {
+      this.budget.work(1);
+      { const checkpoint = this.budget.checkpoint(); if (checkpoint) await checkpoint; }
       if (this.stack[index]!.tag === name) { await this.closeTo(index); return; }
     }
   }

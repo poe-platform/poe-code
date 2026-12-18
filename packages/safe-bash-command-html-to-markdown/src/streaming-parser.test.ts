@@ -161,3 +161,74 @@ test("input cursor closes once when the event writer rejects", async () => {
   finally { await inputs.close(); }
   assert.equal(closed, 1);
 });
+
+for (const mode of ["tree", "event"] as const) {
+  for (const depth of [8, 16, 32]) test(`${mode}: unmatched closes charge every ancestor visit at depth ${depth}`, async t => {
+    const allowance = budget();
+    const parser = new Parser(allowance, mode === "event" ? () => {} : undefined);
+    await parser.feed("<div>".repeat(depth));
+    let visits = 0, charged = 0;
+    for (const node of parser["stack"].slice(1)) {
+      Object.defineProperty(node, "tag", { get() { visits++; return "div"; } });
+    }
+    const work = allowance.work.bind(allowance);
+    t.mock.method(allowance, "work", (amount: number) => { work(amount); charged += amount; });
+    const checkpoints = t.mock.method(allowance, "checkpoint");
+    await parser.feed("</x>".repeat(depth));
+    assert.equal(visits, depth * depth);
+    assert.equal(charged, 8 * depth + visits);
+    assert.equal(checkpoints.mock.callCount(), visits);
+  });
+
+  test(`${mode}: a finite work budget stops before excess ancestor visits`, async t => {
+    const allowance = new Budget(commandContext(), settings({ limits: { maxWorkUnits: 10000 } }));
+    let used = 0, visits = 0;
+    const work = allowance.work.bind(allowance);
+    t.mock.method(allowance, "work", (amount: number) => { work(amount); used += amount; });
+    const parser = new Parser(allowance, mode === "event" ? () => {} : undefined);
+    await parser.feed("<div>".repeat(8));
+    for (const node of parser["stack"].slice(1)) {
+      Object.defineProperty(node, "tag", { get() { visits++; return "div"; } });
+    }
+    allowance.work(10000 - used - 8 - 3);
+    await assert.rejects(parser.feed("</x>"), { code: "EFBIG", message: "EFBIG: html-to-markdown work limit exceeded" });
+    assert.equal(visits, 3);
+    assert.equal(used, 10000);
+  });
+
+  test(`${mode}: ancestor lookup awaits cancellation checkpoints and preserves the abort reason`, async t => {
+    const controller = new AbortController(), reason = new Error("stop ancestor lookup");
+    const allowance = budget(controller.signal);
+    const parser = new Parser(allowance, mode === "event" ? () => {} : undefined);
+    await parser.feed("<div>".repeat(8));
+    let visits = 0;
+    for (const node of parser["stack"].slice(1)) {
+      Object.defineProperty(node, "tag", { get() { visits++; return "div"; } });
+    }
+    const checkpoint = allowance.checkpoint.bind(allowance);
+    t.mock.method(allowance, "checkpoint", async () => {
+      if (visits === 2) { await Promise.resolve(); controller.abort(reason); }
+      await checkpoint();
+    });
+    await assert.rejects(parser.feed("</x>"), error => error === reason);
+    assert.equal(visits, 2);
+  });
+
+  test(`${mode}: matched and mismatched closes preserve repaired nesting`, async () => {
+    const sink = treeSink();
+    const parser = new Parser(budget(), mode === "event" ? sink.write : undefined);
+    await parser.feed("<div><b>one</x></b><i>two</div>three</i>");
+    const root = await parser.finish();
+    const expected = {
+      tag: "root", attributes: new Map(), children: [
+        { tag: "div", attributes: new Map(), children: [
+          { tag: "b", attributes: new Map(), children: [{ tag: "text", attributes: new Map(), children: [], text: "one" }] },
+          { tag: "i", attributes: new Map(), children: [{ tag: "text", attributes: new Map(), children: [], text: "two" }] },
+        ] },
+        { tag: "text", attributes: new Map(), children: [], text: "three" },
+      ],
+    };
+    assert.deepEqual(mode === "event" ? sink.root : root, expected);
+    if (mode === "event") assert.deepEqual(root.children, []);
+  });
+}

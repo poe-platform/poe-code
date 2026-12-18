@@ -9967,9 +9967,18 @@ export class Runtime {
           }
         }
         const attributeName = namerefDeclaration || disabled.has("n") && !removedReference ? name : variableTarget(this.referenceName(state, name))!.name;
-        if (command === "declare" || command === "local") this.declareAttributes(state, attributeName, enabled, disabled);
+        const integerReference = namerefDeclaration && enabled.has("i") && assignedText !== undefined;
+        const declared = Object.hasOwn(state.variables, name) || state.variableAttributes?.has(name);
+        if (command === "declare" || command === "local") this.declareAttributes(state, attributeName,
+          integerReference ? new Set([...enabled].filter(flag => flag !== "n")) : enabled, disabled);
         if (disabled.has("x")) state.exported.delete(attributeName);
-        if (assignedText !== undefined && arrayStore(state)?.get(name)) {
+        if (integerReference) {
+          // Evaluate arithmetic effects, but an integer cannot name a reference target.
+          // Keep existing attributes and values without introducing a new nameref.
+          await this.attributeValue(state, name, assignedValue(), context, "assignment", append ? state.variables[name] : undefined);
+          status = 1;
+          if (!declared) { state.variableAttributes?.delete(name); continue; }
+        } else if (assignedText !== undefined && arrayStore(state)?.get(name)) {
           await this.arrayZero(state, name, context, async () => assignedValue(), append, command === "readonly");
         } else if (assignedText !== undefined) {
           if ((command === "declare" || command === "local") && enabled.has("n")) publishVariable(state, name, assignedValue());

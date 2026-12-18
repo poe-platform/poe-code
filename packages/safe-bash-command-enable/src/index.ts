@@ -1,4 +1,4 @@
-import { writeText, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { writeBytes, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 
 const specialBuiltins = new Set([
   ".", ":", "break", "continue", "eval", "exec", "exit", "export",
@@ -53,7 +53,8 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
         outputBytes += byteLength(part, limits.maxOutputBytes - outputBytes);
         if (outputBytes > limits.maxOutputBytes) throw new RangeError("enable output limit exceeded");
       }
-      await writeText(diagnostic ? context.stderr : context.stdout, parts.join(""));
+      await writeBytes(diagnostic ? context.stderr : context.stdout, new TextEncoder().encode(parts.join("")), context.signal);
+      context.signal.throwIfAborted();
     };
     let disable = false;
     let all = false;

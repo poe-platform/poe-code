@@ -294,6 +294,15 @@ export function processAudio(
             })
           };
         }
+      } else if (effect === "dcshift") {
+        const values = effectArgs();
+        const shift = numeric(values[0], "dcshift");
+        if (values.length !== 1) throw new Error("dcshift accepts one shift; limiter gain is unsupported");
+        // The effect traversal is charged above before allocating these channels.
+        pcm = {
+          ...pcm,
+          channels: pcm.channels.map((channel) => channel.map((sample) => sample + shift))
+        };
       } else if (effect === "contrast") {
         const values = effectArgs();
         const enhancement = values.length ? numeric(values[0], "contrast enhancement") : 75;

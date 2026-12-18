@@ -91,7 +91,7 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
       else {
         const endpoints = statement.endpoints
           .map((endpoint) => ("kind" in endpoint ? subgraph(endpoint) : node(endpoint)))
-          .map((endpoint) =>
+          .map<NodeRef[]>((endpoint) =>
             "ids" in endpoint ? [...endpoint.ids].map((id) => ({ id })) : [endpoint]
           );
         for (let i = 1; i < endpoints.length; i++)
@@ -102,6 +102,11 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
               const key = JSON.stringify(pair);
               const existing = strictEdges.get(key);
               if (graph.strict && existing) {
+                const reversed = existing.tail.id !== tail.id;
+                if (tail.port !== undefined || tail.compass !== undefined)
+                  existing[reversed ? "head" : "tail"] = { ...tail };
+                if (head.port !== undefined || head.compass !== undefined)
+                  existing[reversed ? "tail" : "head"] = { ...head };
                 assignAttributes(existing.attributes, statement.attributes);
                 continue;
               }

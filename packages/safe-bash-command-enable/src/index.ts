@@ -18,10 +18,15 @@ export interface EnableCommandsOptions {
 }
 
 // Return as soon as the remaining budget is exceeded, without an encoded copy.
-function byteLength(text: string, remaining: number): number {
+function byteLength(text: string, remaining: number, checkpoint: () => void): number {
   if (text.length > remaining) return text.length;
   let bytes = 0;
+  let nextCheckpoint = 0;
   for (let index = 0; index < text.length; index++) {
+    if (index >= nextCheckpoint) {
+      checkpoint();
+      nextCheckpoint = index + 1024;
+    }
     const point = text.codePointAt(index)!;
     bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
     if (bytes > remaining) return bytes;
@@ -38,23 +43,27 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
     if (value !== Infinity && (!Number.isSafeInteger(value) || value < 0)) throw new RangeError("Invalid enable limit");
   }
   return { name: "enable", async execute(context) {
-    context.signal.throwIfAborted();
+    const checkpoint = () => {
+      context.signal.throwIfAborted();
+      context.checkBudget?.();
+    };
+    checkpoint();
     if (builtins.size > limits.maxBuiltins) throw new RangeError("enable builtin limit exceeded");
     let argumentBytes = 0;
     for (const arg of context.args) {
-      context.signal.throwIfAborted();
-      argumentBytes += byteLength(arg, limits.maxArgumentBytes - argumentBytes);
+      checkpoint();
+      argumentBytes += byteLength(arg, limits.maxArgumentBytes - argumentBytes, checkpoint);
       if (argumentBytes > limits.maxArgumentBytes) throw new RangeError("enable argument limit exceeded");
     }
     let outputBytes = 0;
     const emit = async (parts: readonly string[], diagnostic = false) => {
-      context.signal.throwIfAborted();
+      checkpoint();
       for (const part of parts) {
-        outputBytes += byteLength(part, limits.maxOutputBytes - outputBytes);
+        outputBytes += byteLength(part, limits.maxOutputBytes - outputBytes, checkpoint);
         if (outputBytes > limits.maxOutputBytes) throw new RangeError("enable output limit exceeded");
       }
       await writeBytes(diagnostic ? context.stderr : context.stdout, new TextEncoder().encode(parts.join("")), context.signal);
-      context.signal.throwIfAborted();
+      checkpoint();
     };
     let disable = false;
     let all = false;
@@ -62,6 +71,7 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
     let special = false;
     let index = 0;
     for (; index < context.args.length; index++) {
+      checkpoint();
       const arg = context.args[index]!;
       if (arg === "--") { index++; break; }
       if (!arg.startsWith("-") || arg === "-") break;
@@ -87,6 +97,7 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
         return { exitCode: 2 };
       }
       for (const flag of arg.slice(1)) {
+        checkpoint();
         if (flag === "n") disable = true;
         else if (flag === "a") all = true;
         else if (flag === "p") print = true;
@@ -98,8 +109,17 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
       }
     }
     if (print || index === context.args.length) {
-      for (const name of [...builtins].sort()) {
-        context.signal.throwIfAborted();
+      const names: string[] = [];
+      for (const name of builtins) {
+        checkpoint();
+        names.push(name);
+      }
+      names.sort((a, b) => {
+        checkpoint();
+        return a < b ? -1 : a > b ? 1 : 0;
+      });
+      for (const name of names) {
+        checkpoint();
         if (special && !specialBuiltins.has(name)) continue;
         const off = disabled.has(name);
         if (all || off === disable) await emit(["enable ", off ? "-n " : "", name, "\n"]);
@@ -108,7 +128,7 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
     }
     let exitCode = 0;
     for (; index < context.args.length; index++) {
-      context.signal.throwIfAborted();
+      checkpoint();
       const name = context.args[index]!;
       if (!builtins.has(name)) {
         await emit(["enable: ", name, ": not a shell builtin\n"], true);

@@ -46,12 +46,33 @@ it.each([
   }
 );
 
-it("checks separately rounded padding against maxSamples before allocation", () => {
-  expect(() =>
-    processAudio([], ["pad", "0.0625", "0.0625"], { rate: 8 }, { maxSamples: 1 })
-  ).toThrow("Audio sample limit exceeded");
-  expect(pad).not.toHaveBeenCalled();
-});
+it.each([
+  { padding: ["0.0625", "0.0625"], expected: [0, 0.5, 0] },
+  { padding: ["0.0625"], expected: [0, 0.5] },
+  { padding: ["0", "0.0625"], expected: [0.5, 0] }
+])(
+  "checks separately rounded $padding against maxSamples before allocation",
+  ({ padding, expected }) => {
+    for (const channels of [1, 2]) {
+      vi.mocked(pad).mockClear();
+      const input = encodeWav({
+        sampleRate: 8,
+        channels: Array.from({ length: channels }, () => Float64Array.of(0.5))
+      });
+      const samples = expected.length * channels;
+      expect(() =>
+        processAudio([input], ["pad", ...padding], {}, { maxSamples: samples - 1 })
+      ).toThrow("Audio sample limit exceeded");
+      expect(pad).not.toHaveBeenCalled();
+
+      const result = processAudio([input], ["pad", ...padding], {}, { maxSamples: samples });
+      expect(pad).toHaveBeenCalledTimes(1);
+      expect(decodePcm(result.outputs[0]!).channels).toEqual(
+        Array.from({ length: channels }, () => Float64Array.from(expected))
+      );
+    }
+  }
+);
 
 it("charges repeated padding cumulatively before the next allocation", () => {
   const args = ["pad", "1", "pad", "0", "1"];

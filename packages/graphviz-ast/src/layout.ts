@@ -574,20 +574,9 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
       }
     }
   });
-  const externalLabels = placeExternalLabels(
-    nodes,
-    edges,
-    [...nodes, ...edges.flatMap((edge, i) => edge.attributes.label
-      ? [{ ...edge.label, ...labelSizes[i]! }] : [])],
-    options.maxOutputBytes ?? 16777216
-  );
   const [mx, my] = pair(attributes.margin, 0);
   const [px, py] = pair(attributes.pad, 0.0555);
   const all = [
-    ...externalLabels.flatMap((label) => [
-      { x: label.x - label.width / 2, y: label.y - label.height / 2 },
-      { x: label.x + label.width / 2, y: label.y + label.height / 2 }
-    ]),
     ...nodes.flatMap((n) => [
       { x: n.x - n.width / 2, y: n.y - n.height / 2 },
       { x: n.x + n.width / 2, y: n.y + n.height / 2 }
@@ -669,10 +658,6 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     n.x = finite(n.x * sx);
     n.y = finite(n.y * sy);
   }
-  for (const label of externalLabels) {
-    label.x = finite((label.x + dx) * sx);
-    label.y = finite((label.y + dy) * sy);
-  }
   for (const c of clusters) {
     c.x = finite(c.x * sx);
     c.y = finite(c.y * sy);
@@ -717,17 +702,24 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     }
     e.endpointLabels = endpointLabels(e, horizontal, splines);
   }
-  // Endpoint labels follow final routing, including ratio scaling and compound clipping.
-  // Extend the canvas without changing their distance from the edge endpoints.
-  const endLabels = edges.flatMap((e) => e.endpointLabels ?? []);
-  const left = Math.min(0, ...endLabels.map((l) => finite(l.x - l.width / 2 - (mx + px) * 72)));
-  const top = Math.min(0, ...endLabels.map((l) => finite(l.y - l.height / 2 - (my + py) * 72)));
-  width = finite(Math.max(width, ...endLabels.map((l) => finite(l.x + l.width / 2 + (mx + px) * 72))) - left);
-  height = finite(Math.max(height, ...endLabels.map((l) => finite(l.y + l.height / 2 + (my + py) * 72 + labelHeight))) - top);
+  // Place external labels after final routing and scaling, then extend the canvas.
+  // Label bounds must not change node spacing or endpoint distances.
+  const labels: ExternalLabel[] = edges.flatMap((e) => e.endpointLabels ?? []);
+  labels.push(...placeExternalLabels(
+    nodes,
+    edges,
+    [...nodes, ...labels, ...edges.flatMap((edge, i) => edge.attributes.label
+      ? [{ ...edge.label, ...labelSizes[i]! }] : [])],
+    options.maxOutputBytes ?? 16777216
+  ));
+  const left = Math.min(0, ...labels.map((l) => finite(l.x - l.width / 2 - (mx + px) * 72)));
+  const top = Math.min(0, ...labels.map((l) => finite(l.y - l.height / 2 - (my + py) * 72)));
+  width = finite(Math.max(width, ...labels.map((l) => finite(l.x + l.width / 2 + (mx + px) * 72))) - left);
+  height = finite(Math.max(height, ...labels.map((l) => finite(l.y + l.height / 2 + (my + py) * 72 + labelHeight))) - top);
   if (left || top) {
     const points = new Set<Point>([
       ...nodes, ...nodes.flatMap((n) => Object.values(n.ports)), ...clusters,
-      ...edges.flatMap((e) => [...e.points, e.label]), ...externalLabels, ...endLabels
+      ...edges.flatMap((e) => [...e.points, e.label]), ...labels
     ]);
     for (const p of points) {
       p.x = finite(p.x - left);

@@ -75,3 +75,15 @@ test("absent, empty and invisible external labels do not add bounds", () => {
     expect(renderSvg(graph)).not.toContain("HIDDEN</text>");
   }
 });
+
+test("external labels are placed after ratio scaling without changing node spacing", () => {
+  const plain = layoutGraph(parseDot("digraph { ratio=2; a -> b }"));
+  const labeled = layoutGraph(
+    parseDot('digraph { ratio=2; a [xlabel="A very long external label"]; a -> b }')
+  );
+  for (const axis of ["x", "y"] as const) {
+    expect(labeled.nodes[0]![axis] - labeled.nodes[1]![axis]).toBeCloseTo(
+      plain.nodes[0]![axis] - plain.nodes[1]![axis]
+    );
+  }
+});

@@ -40,7 +40,7 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
       + invocation.tags.reduce((sum, name) => sum + name.length * 2 + 64, 0);
     // Reserve descriptions, scalar scans, rows, their join and UTF-8 encoding
     // before allocation. Explicit escapes additionally reserve their expansion.
-    resources.admit("work", extent * 16 + invocation.tags.length * tags.length);
+    resources.admit("work", extent * 16);
     resources.admit("decoded", extent * 2);
     resources.admit("retained", extent * 32);
     resources.admit("output", extent * 3);
@@ -54,14 +54,13 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
         + (invocation.tagIds === undefined ? "" : (id === undefined ? "-" : invocation.tagIds === "hex" ? "0x" + id.toString(16).padStart(4, "0") : String(id)) + "\t")
         + label + "\t" + text);
     };
-    if (invocation.missing && invocation.tags.length) {
+    for (const tag of tags) row(tag.name, tag.value, tag.group, tag.id);
+    if (invocation.missing) {
+      const present = new Set(tags.map(tag => tag.name));
       for (const name of invocation.tags) {
-        if (invocation.excludedTags.has(name.toLowerCase())) continue;
-        let present = false;
-        for (const tag of tags) if (tag.name === name) { row(tag.name, tag.value, tag.group, tag.id); present = true; }
-        if (!present) row(name, "-");
+        if (!invocation.excludedTags.has(name.toLowerCase()) && !present.has(name)) row(name, "-");
       }
-    } else for (const tag of tags) row(tag.name, tag.value, tag.group, tag.id);
+    }
     return rows.length ? rows.join(valuesOnly ? "\t" : "\n") + "\n" : "";
   }
   if (invocation.html) {

@@ -45,6 +45,7 @@ for (const [args, stdout] of [
   [["-t", "-f", "-MissingTag"], "Missing Tag\t-\n"],
   [["-t", "-s", "-f", "-Title", "-MissingTag"], "Title\tHello\nMissingTag\t-\n"],
   [["-t", "-S", "-f", "-Title", "-MissingTag"], "Hello\t-\n"],
+  [["-t", "-s", "-f", "-Title", "-Title"], "Title\tHello\nTitle\tHello\n"],
   [["-t", "-s", "-Title", "-x", "Title"], ""],
   [["-t", "-G1", "-s", "-Title"], "PNG\tTitle\tHello\n"],
 ] as const) {

@@ -1,4 +1,4 @@
-import { readFuseDirectory, statFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
+import { iterateFuseDirectory, statFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { isFsError } from "safe-bash-contracts/errors";
 import { quote } from "safe-bash-command-fmt/quoting";
 import { portableWidth } from "safe-bash-command-fold";
@@ -268,8 +268,11 @@ async function computeVfsUsage(
       if (usedInodes !== null) usedInodes++;
       usedBytes = usedBytes === null || stat.allocatedBytes === undefined ? null : usedBytes + stat.allocatedBytes;
       if (stat.type !== "directory") continue;
-      const entries = await readFuseDirectory(context.fs, current, { signal: context.signal });
-      for (const entry of entries) {
+      // Leave room for excluded mount entries and one over-budget entry.
+      const capacity = budget.remaining - (queue.length - index - 1);
+      const maxEntries = capacity === Infinity ? Infinity
+        : Math.min(Number.MAX_SAFE_INTEGER, capacity + mountTargets.length + 1);
+      for await (const entry of iterateFuseDirectory(context.fs, current, { signal: context.signal, maxEntries })) {
         const name = new TextDecoder().decode(entry.name);
         const child = current === "/" ? `/${name}` : `${current}/${name}`;
         if (mountTargets.includes(child)) continue;

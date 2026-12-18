@@ -1,0 +1,99 @@
+[
+  {
+    "directory": "ImageMagick-7.1.2-38",
+    "url": "https://codeload.github.com/ImageMagick/ImageMagick/tar.gz/refs/tags/7.1.2-38",
+    "archive": "ImageMagick-7.1.2-38.tar.gz",
+    "sha256": "87b7fa4c3190143d77acf1ecf0006f2ac8b492bccbab018f7189ed0cc82e1605"
+  },
+  {
+    "directory": "zlib-1.3.1",
+    "url": "https://zlib.net/fossils/zlib-1.3.1.tar.gz",
+    "archive": "zlib-1.3.1.tar.gz",
+    "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
+  },
+  {
+    "directory": "libpng-1.6.53",
+    "url": "https://download.sourceforge.net/libpng/libpng-1.6.53.tar.xz",
+    "archive": "libpng-1.6.53.tar.xz",
+    "sha256": "1d3fb8ccc2932d04aa3663e22ef5ef490244370f4e568d7850165068778d98d4"
+  },
+  {
+    "directory": "jpeg-9f",
+    "url": "https://ijg.org/files/jpegsrc.v9f.tar.gz",
+    "archive": "jpegsrc.v9f.tar.gz",
+    "sha256": "04705c110cb2469caa79fb71fba3d7bf834914706e9641a4589485c1f832565b"
+  },
+  {
+    "directory": "freetype-2.14.1",
+    "url": "https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.xz",
+    "archive": "freetype-2.14.1.tar.xz",
+    "sha256": "32427e8c471ac095853212a37aef816c60b42052d4d9e48230bab3bdf2936ccc"
+  },
+  {
+    "directory": "lcms2-2.17",
+    "url": "https://github.com/mm2/Little-CMS/releases/download/lcms2.17/lcms2-2.17.tar.gz",
+    "archive": "lcms2-2.17.tar.gz",
+    "sha256": "d11af569e42a1baa1650d20ad61d12e41af4fead4aa7964a01f93b08b53ab074"
+  },
+  {
+    "directory": "libwebp-1.6.0",
+    "url": "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz",
+    "archive": "libwebp-1.6.0.tar.gz",
+    "sha256": "e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564"
+  },
+  {
+    "directory": "tiff-4.7.1",
+    "url": "https://download.osgeo.org/libtiff/tiff-4.7.1.tar.xz",
+    "archive": "tiff-4.7.1.tar.xz",
+    "sha256": "b92017489bdc1db3a4c97191aa4b75366673cb746de0dce5d7a749d5954681ba"
+  },
+  {
+    "directory": "libde265-1.0.16",
+    "url": "https://github.com/strukturag/libde265/releases/download/v1.0.16/libde265-1.0.16.tar.gz",
+    "archive": "libde265-1.0.16.tar.gz",
+    "sha256": "b92beb6b53c346db9a8fae968d686ab706240099cdd5aff87777362d668b0de7"
+  },
+  {
+    "directory": "kvazaar-2.3.1",
+    "url": "https://github.com/ultravideo/kvazaar/releases/download/v2.3.1/kvazaar-2.3.1.tar.xz",
+    "archive": "kvazaar-2.3.1.tar.xz",
+    "sha256": "ca30575026d2f1a1201af4b94697bb0fcd05913388008631dc3332bae94122bd"
+  },
+  {
+    "directory": "libaom-3.12.1",
+    "url": "https://storage.googleapis.com/aom-releases/libaom-3.12.1.tar.gz",
+    "archive": "libaom-3.12.1.tar.gz",
+    "sha256": "9e9775180dec7dfd61a79e00bda3809d43891aee6b2e331ff7f26986207ea22e"
+  },
+  {
+    "directory": "libheif-1.23.7",
+    "url": "https://github.com/strukturag/libheif/releases/download/v1.23.7/libheif-1.23.7.tar.gz",
+    "archive": "libheif-1.23.7.tar.gz",
+    "sha256": "f7483e818503ea6224c8863e4a56ac02c7089021a98472c811c12aa19faf2475"
+  },
+  {
+    "directory": "ghostscript-10.08.1",
+    "url": "https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10081/ghostscript-10.08.1.tar.xz",
+    "sha256": "d0fd005b1c4bdefdc7f4810c944854475579cd0d64dfdb4aca45203d8744eca8"
+  },
+  {
+    "directory": "openexr-3.5.5",
+    "url": "https://codeload.github.com/AcademySoftwareFoundation/openexr/tar.gz/refs/tags/v3.5.5",
+    "sha256": "c31d62f76cec06f738d4521f4062b51977e3cf6fb2644a1d505de3d291d78e2d"
+  },
+  {
+    "directory": "Imath-3.2.3",
+    "url": "https://codeload.github.com/AcademySoftwareFoundation/Imath/tar.gz/refs/tags/v3.2.3",
+    "sha256": "e10c12b3f21f45bf08e09d4215d9c7691368d747beebd840de0b6fefed2df9f8"
+  },
+  {
+    "directory": "libxml2-2.15.4",
+    "url": "https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz",
+    "sha256": "98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821"
+  },
+  {
+    "directory": "libdeflate-1.25",
+    "url": "https://codeload.github.com/ebiggers/libdeflate/tar.gz/refs/tags/v1.25",
+    "sha256": "d11473c1ad4c57d874695e8026865e38b47116bbcb872bfc622ec8f37a86017d"
+  }
+]

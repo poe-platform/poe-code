@@ -382,43 +382,48 @@ async function copy(
     }
     if (backup && await maybeStat(context, target, false)) displacement = await prepareBackup("backup");
     if (!preflight) {
-    try {
-      if (removeDestination && targetStat && !backup) await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
-      await copyCheckedSource(context, physicalSource, target, sourceEntry, exclusive, creationMode, displacement);
-    }
-    catch (error) {
-      context.signal.throwIfAborted();
-      if (!targetEntry && codeOf(error) === "EEXIST") {
-        if (settings.update === "none-fail") throw new PublicDiagnostic(`not replacing ${quoteShellOperand(displayTarget)}`);
-        if (flags.has("n") || settings.update === "none") return 0;
+      try {
+        if (removeDestination && targetStat && !backup) await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
+        await copyCheckedSource(context, physicalSource, target, sourceEntry, exclusive, creationMode, displacement);
       }
-      if (backup || removeDestination || !replace || codeOf(error) !== "EACCES") throw error;
-      const existing = await maybeStat(context, target, false);
-      if (existing) {
-        const currentTarget = await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal });
-        retained.add(currentTarget);
-        if (await compareCopyIdentity(context.fs, linkEntry, currentTarget, { signal: context.signal }) === "same" || await compareCopyIdentity(context.fs, sourceEntry, currentTarget, { signal: context.signal }) === "same") throw sameFile();
-        await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
+      catch (error) {
+        context.signal.throwIfAborted();
+        if (!targetEntry && codeOf(error) === "EEXIST") {
+          if (settings.update === "none-fail") throw new PublicDiagnostic(`not replacing ${quoteShellOperand(displayTarget)}`);
+          if (flags.has("n") || settings.update === "none") return 0;
+        }
+        if (backup || removeDestination || !replace || codeOf(error) !== "EACCES") throw error;
+        const existing = await maybeStat(context, target, false);
+        if (existing) {
+          const currentTarget = await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal });
+          retained.add(currentTarget);
+          if (await compareCopyIdentity(context.fs, linkEntry, currentTarget, { signal: context.signal }) === "same" || await compareCopyIdentity(context.fs, sourceEntry, currentTarget, { signal: context.signal }) === "same") throw sameFile();
+          await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
+        }
+        await copyCheckedSource(context, physicalSource, target, sourceEntry, true, creationMode);
       }
-      await copyCheckedSource(context, physicalSource, target, sourceEntry, true, creationMode);
-    }
-    copiedContents = true;
+      copiedContents = true;
     }
   }
   if (!preflight) await preserveCopyMetadata(context, preserve, metadata, target);
   context.signal.throwIfAborted();
   if ((links || !preflight && top && sourceStat.type !== "directory") && !previousSource) {
     // Retained lookup ownership includes its stat and canonical source path.
-    const release = context.memoryBudget?.reserve(768 + 2 * (physicalTarget.length + physicalSource.length));
+    const release = context.memoryBudget?.reserve(768 + 2 * physicalTarget.length + 3 * physicalSource.length
+      + sourceEntry.ancestors.reduce((bytes, ancestor) => bytes + 128 + ancestor.name.byteLength, 0));
     if (release) settings.memory.identities.push(release);
     settings.copiedTargets.set(physicalTarget, sourceEntry);
     retained.delete(sourceEntry);
   }
   if (links && !previous) {
-    // Reserve the link record and destination lookup before resolving or retaining it.
-    const release = context.memoryBudget?.reserve(768 + 2 * target.length);
+    const entry = preflight ? undefined : await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal });
+    if (entry) retained.add(entry);
+    // Include the link record and the destination lookup's retained ancestor bindings.
+    const release = context.memoryBudget?.reserve(768 + 2 * target.length + (entry ? 3 * physicalTarget.length
+      + entry.ancestors.reduce((bytes, ancestor) => bytes + 128 + ancestor.name.byteLength, 0) : 0));
     if (release) settings.memory.identities.push(release);
-    links.set(identity, { source: previousSource ?? sourceEntry, path: target, ...preflight ? {} : { entry: await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal }) } });
+    links.set(identity, { source: previousSource ?? sourceEntry, path: target, ...entry ? { entry } : {} });
+    if (entry) retained.delete(entry);
   }
   if (!preflight && flags.has("v")) await output(context, `'${escapeText(displaySource, "display")}' -> '${escapeText(displayTarget, "display")}'\n`);
   if (!preflight && flags.has("debug") && copiedContents) await output(context, "copy offload: unsupported, reflink: unsupported, sparse detection: unsupported\n");
@@ -545,7 +550,17 @@ export function createCpCommand(configuration: CpCommandsOptions = {}): CommandD
           throw reason;
         }
         signal.throwIfAborted();
-      } };
+      }, ...originalContext.memoryBudget ? { memoryBudget: {
+        reserve(bytes: number) {
+          signal.throwIfAborted();
+          try { return originalContext.memoryBudget!.reserve(bytes); }
+          catch (reason) {
+            failure = { reason };
+            stopped.abort(reason);
+            throw reason;
+          }
+        },
+      } } : {} };
       try {
         context.checkBudget!();
         return await definition.execute(context);

@@ -120,7 +120,7 @@ pub(super) fn run(
         stderr: format!("col: {message}\n"),
         exit_code: 1,
     };
-    let mut tabs = true;
+    let mut tabs = None;
     let mut no_backspaces = false;
     let mut fine = false;
     let mut pass = false;
@@ -173,8 +173,13 @@ pub(super) fn run(
             match flag {
                 'b' => no_backspaces = true,
                 'f' => fine = true,
-                'h' => tabs = true,
-                'x' => tabs = false,
+                'h' | 'x' => {
+                    let requested_tabs = flag == 'h';
+                    if tabs.is_some_and(|tabs| tabs != requested_tabs) {
+                        return fail("mutually exclusive arguments: --tabs --spaces");
+                    }
+                    tabs = Some(requested_tabs);
+                }
                 'p' => pass = true,
                 'H' => help = true,
                 'V' => version = true,
@@ -239,7 +244,7 @@ pub(super) fn run(
         output_line: None,
         output_alternate: false,
         fine,
-        tabs,
+        tabs: tabs.unwrap_or(true),
         no_backspaces,
     };
     let mut flushed_half_lines = 0;
@@ -441,3 +446,7 @@ pub(super) fn run(
     advance_lines(trailing, fine, write, &mut outcome);
     outcome
 }
+
+#[cfg(test)]
+#[path = "col_options_tests.rs"]
+mod options_tests;

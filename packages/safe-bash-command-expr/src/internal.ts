@@ -79,9 +79,9 @@ export class Budget {
       const argument = this.context.args[index]!;
       this.charge();
       this.check(argument.length, this.limits.maxArgumentBytes - total, "aggregate argument bytes");
+      this.charge(argument.length);
       total += shellValueByteLength(this.argv.values[index]!);
       this.check(total, this.limits.maxArgumentBytes, "aggregate argument bytes");
-      this.charge(argument.length);
       if (argument.includes("\0")) throw new ExprError("NUL is not supported in argv");
       for (let offset = 0; offset < argument.length; offset++) {
         const unit = argument.charCodeAt(offset);

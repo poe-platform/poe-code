@@ -50,16 +50,21 @@ export function awkCommand(options: TextProgramOptions = {}): CommandDefinition 
     const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
     context.registerCleanup?.(() => fs.destroy());
     const work = Object.create(context, { fs: { value: fs } }) as typeof context;
+    const programReleases: (() => void)[] = [];
     try {
       const fastRes = tryExecuteAwkFastSync(work, options);
-      return fastRes !== undefined ? await fastRes : await executeAwkSlow(work, options);
-    } finally { await fs.destroy(); }
+      return fastRes !== undefined ? await fastRes : await executeAwkSlow(work, options, programReleases);
+    } finally {
+      for (const release of programReleases) release();
+      await fs.destroy();
+    }
   });
 }
 
 async function executeAwkSlow(
   context: Parameters<CommandDefinition["execute"]>[0],
   options: TextProgramOptions,
+  programReleases: (() => void)[],
 ): Promise<number> {
   const budget = new Budget(context, options);
   const programs: string[] = [];
@@ -81,6 +86,11 @@ async function executeAwkSlow(
     if (sourceBytes > budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
     programs.push(source);
   };
+  const loadFile = async (file: string): Promise<string> => {
+    const program = await readProgram(context, file);
+    programReleases.push(program.release);
+    return budget.check(program.text);
+  };
   const load = async (file: string): Promise<string> => {
     budget.check(file);
     if (file === "-") {
@@ -91,13 +101,13 @@ async function executeAwkSlow(
       }
       return source;
     }
-    if (file.includes("/")) { budget.step(); return budget.check(await readProgram(context, file)); }
+    if (file.includes("/")) { budget.step(); return await loadFile(file); }
     const search = budget.check(context.env.AWKPATH || ".").split(":");
     let missing: unknown;
     for (const name of file.endsWith(".awk") ? [file] : [file, file + ".awk"]) {
       for (const directory of search) {
         budget.step(directory.length + 1);
-        try { return budget.check(await readProgram(context, directory ? directory + "/" + name : name)); }
+        try { return await loadFile(directory ? directory + "/" + name : name); }
         catch (error) {
           if ((error as { code?: string }).code !== "ENOENT") throw error;
           missing = error;
@@ -169,6 +179,10 @@ async function executeAwkSlow(
     if (program === undefined) throw new ProgramError("missing awk program");
     append(byteString(program));
   }
+  if (programs.length > 1) {
+    const release = context.memoryBudget?.reserve(2 * sourceBytes);
+    if (release) programReleases.push(release);
+  }
   const source = programs.length === 1 ? programs[0]! : programs.join("\n");
   const arities = ordchr ? ordchrArities : builtinArities;
   const includes = new Map<string, string>();
@@ -196,7 +210,7 @@ async function executeAwkSlow(
   let debuggerSession: AwkDebugger | undefined;
   if (debug !== undefined) {
     if (!hasProgramFile) throw new ProgramError("debugging requires a program supplied with -f");
-    debuggerSession = new AwkDebugger(context, budget, source, budget.check(await readProgram(context, debug)), program.locations!);
+    debuggerSession = new AwkDebugger(context, budget, source, await loadFile(debug), program.locations!);
     if (!await debuggerSession.resume(new Map())) return 0;
   }
   if (pretty !== undefined) {

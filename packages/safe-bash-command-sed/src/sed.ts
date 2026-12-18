@@ -1239,7 +1239,11 @@ export function sedCommand(options: TextProgramOptions = {}): CommandDefinition 
     const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
     context.registerCleanup?.(() => fs.destroy());
     const work = Object.create(context, { fs: { value: fs } }) as CommandContext;
-    return executeSedGeneral(work, options, maxProgramInstructions).finally(() => fs.destroy());
+    const programReleases: (() => void)[] = [];
+    return executeSedGeneral(work, options, maxProgramInstructions, programReleases).finally(async () => {
+      for (const release of programReleases) release();
+      await fs.destroy();
+    });
   }, error => error instanceof ProgramError ? 1 : 4);
   return { ...definition, filesystemRequirements: sedRequirements };
 }
@@ -1248,6 +1252,7 @@ async function executeSedGeneral(
   context: CommandContext,
   options: TextProgramOptions,
   maxProgramInstructions: number,
+  programReleases: (() => void)[],
 ): Promise<number> {
     if ((maxProgramInstructions !== Infinity && !Number.isSafeInteger(maxProgramInstructions)) || maxProgramInstructions < 1) throw new ProgramError("maxProgramInstructions must be a positive safe integer");
     const budget = new Budget(context, options);
@@ -1325,7 +1330,9 @@ Apply a sed program to standard input or virtual files.
         const source = argument === "--file" ? context.args[++index] : argument.slice("--file=".length);
         if (source === undefined) throw new ProgramError("--file requires an argument");
         await assertPathRequirements(context, sedRequirements, ["script-file"], [source]);
-        sources.push(await readProgram(context, source));
+        const program = await readProgram(context, source);
+        programReleases.push(program.release);
+        sources.push(program.text);
         continue;
       }
       if (argument.startsWith("--")) throw new ProgramError(`unsupported option '${argument}'`);
@@ -1349,7 +1356,11 @@ Apply a sed program to standard input or virtual files.
           const source = argument.slice(position + 1) || context.args[++index];
           if (source === undefined) throw new ProgramError(`-${flag} requires an argument`);
           if (flag === "f") await assertPathRequirements(context, sedRequirements, ["script-file"], [source]);
-          sources.push(flag === "f" ? await readProgram(context, source) : byteString(source));
+          if (flag === "f") {
+            const program = await readProgram(context, source);
+            programReleases.push(program.release);
+            sources.push(program.text);
+          } else sources.push(byteString(source));
           position = argument.length;
         } else throw new ProgramError(`unsupported option '-${flag}'`);
       }
@@ -1359,11 +1370,17 @@ Apply a sed program to standard input or virtual files.
       sources.push(byteString(files.shift()!));
     }
     if (sources[0]?.startsWith("#n")) quiet = true;
+    if (sources.length > 1) {
+      const length = sources.reduce((sum, source) => sum + source.length, sources.length - 1);
+      const release = context.memoryBudget?.reserve(2 * length);
+      if (release) programReleases.push(release);
+    }
     const sourceText = sources.length === 1 ? sources[0]! : sources.join("\n");
     const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG;
     const unicode = locale !== "C" && locale !== "POSIX";
     const collate = context.env.LC_ALL || context.env.LC_COLLATE || context.env.LANG;
-    const canCache = sourceText.length <= 8192;
+    // File text belongs to this invocation, including slices retained by the AST.
+    const canCache = programReleases.length === 0 && sourceText.length <= 8192;
     const cacheKey = canCache ? `${JSON.stringify(collate ?? "")}:${debug ? 1 : 0}:${posix ? 1 : 0}:${unicode ? 1 : 0}:${extended ? 1 : 0}:${separator}:${maxProgramInstructions}:${sourceText}` : "";
     let cached = canCache ? sedProgramCache.get(cacheKey) : undefined;
     if (cached) {

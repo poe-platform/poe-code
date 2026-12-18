@@ -1992,19 +1992,23 @@ class CdLookup {
       const operand = resolvePhysical ? raw : path;
       if (!resolvePhysical) {
         const components: string[] = [];
+        let validated = 0;
         let inherited = absolute || component.startsWith("/") ? 0 : cwd.split("/").filter(Boolean).length;
         for (const component of raw.split("/")) {
           await this.charge(1);
           if (component === "..") {
-            await this.charge(rawBytes);
             // Logical .. can leave a removed cwd; only validate components added by the operand.
-            if (components.length > inherited) {
+            if (components.length > inherited && components.length > validated) {
+              await this.charge(rawBytes);
               const parent = `/${components.join("/")}`;
               const stat = await statFusePath(fs, parent, { signal: this.signal });
               this.signal.throwIfAborted();
               if (stat.type !== "directory") throw new FsError("ENOTDIR", { path: parent });
+              // Resolving this directory also validates every logical ancestor.
+              validated = components.length;
             }
             components.pop();
+            validated = Math.min(validated, components.length);
             inherited = Math.min(inherited, components.length);
           } else if (component && component !== ".") components.push(component);
         }

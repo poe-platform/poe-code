@@ -54,9 +54,11 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   }
 
   const functions: Record<string, string> = {};
+  const functionSources: Record<string, { sourceName?: string | undefined; sourceFile?: string | undefined }> = {};
   const astMap = new Map<string, Command>();
   for (const [name, body] of state.functions.entries()) {
     functions[name] = functionDisplay(name, body);
+    functionSources[name] = { sourceName: body.sourceName, sourceFile: body.sourceFile };
     astMap.set(name, body);
   }
 
@@ -141,6 +143,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     variableAttributes,
     arrays,
     functions,
+    functionSources,
     exportedFunctions: state.exportedFunctions ? [...state.exportedFunctions] : [],
     readonlyFunctions: state.readonlyFunctions ? [...state.readonlyFunctions] : [],
     directoryStack: state.directoryStack ? [...state.directoryStack.entries] : [],
@@ -280,6 +283,9 @@ export async function restoreShellSessionState(
           const parsed = parseShell(sourceText, 0, { ...parseOpts, extglob: true }, syntax);
           const cmd = parsed.lists[0]?.pipelines[0]?.commands[0];
           if (cmd && cmd.kind === "function") {
+            const source = snapshot.functionSources?.[name];
+            if (source?.sourceName !== undefined) cmd.body.sourceName = source.sourceName;
+            if (source?.sourceFile !== undefined) cmd.body.sourceFile = source.sourceFile;
             state.functions.set(name, cmd.body);
           }
         } catch {

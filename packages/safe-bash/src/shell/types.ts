@@ -191,6 +191,11 @@ export interface ShellSessionState {
   readonly variableAttributes?: Readonly<Record<string, string>> | undefined;
   readonly arrays?: Readonly<Record<string, ShellSessionArraySnapshot>> | undefined;
   readonly functions?: Readonly<Record<string, string>> | undefined;
+  /** Defining script names for diagnostics and BASH_SOURCE after JSON persistence. */
+  readonly functionSources?: Readonly<Record<string, {
+    readonly sourceName?: string | undefined;
+    readonly sourceFile?: string | undefined;
+  }>> | undefined;
   readonly exportedFunctions?: readonly string[] | undefined;
   readonly readonlyFunctions?: readonly string[] | undefined;
   readonly directoryStack?: readonly string[] | undefined;

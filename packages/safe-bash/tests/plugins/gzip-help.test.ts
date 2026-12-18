@@ -17,10 +17,10 @@ test("bundled gzip aliases print help without accessing input, files, or codecs"
   const instantiate = t.mock.method(WebAssembly, "instantiate", async () => { throw new Error("unexpected codec construction"); });
   for (const command of createGzipCommands()) {
     const outputs: string[] = [];
-    for (const flag of ["-h", "-H"]) {
+    for (const flags of [["-hQ"], ["-HQ"], ["--help", "--bad"]]) {
       const chunks: Uint8Array[] = [];
       const context: CommandContext = {
-        command: command.name, args: createCommandArguments([flag, "-", "/missing"]).args,
+        command: command.name, args: createCommandArguments([...flags, "-", "/missing"]).args,
         cwd: "/", env: {}, fs, stdin, signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write() { assert.fail("unexpected diagnostic"); } },
@@ -32,6 +32,7 @@ test("bundled gzip aliases print help without accessing input, files, or codecs"
       outputs.push(output);
     }
     assert.equal(outputs[1], outputs[0]);
+    assert.equal(outputs[2], outputs[0]);
   }
   assert.equal(inputPulls, 0);
   assert.equal(fileAccesses, 0);

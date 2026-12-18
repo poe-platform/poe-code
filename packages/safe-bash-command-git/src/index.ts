@@ -34,16 +34,60 @@ function decode(hex: string, check?: () => void): Uint8Array {
 
 interface GitCommandMeta { readonly limits: GitLimits; readonly hasHttp: boolean; readonly wasmModule?: object | undefined }
 const gitCommandMeta = new WeakMap<CommandDefinition["execute"], GitCommandMeta>();
-let cachedDefaultGitExports: GitExports | undefined;
+let cachedDefaultGitInstance: ReturnType<typeof createGitInstance> | undefined;
 let defaultGitExportsBusy = false;
 let defaultGitExportsIdleTimer: ReturnType<typeof setTimeout> | undefined;
 let defaultGitExportsMicrotaskGeneration = 0;
 const MAX_REUSABLE_GIT_WASM_MEMORY_BYTES = 24 * 1024 * 1024;
 
-function createDefaultGitExports(): GitExports {
-  const module = gitModule();
-  const wasm = (globalThis as unknown as { WebAssembly: { Instance: new (module: object) => { exports: GitExports } } }).WebAssembly;
-  return new wasm.Instance(module).exports;
+function createGitInstance(module = gitModule(), check?: () => void, owner?: GitMemory) {
+  const budget = { check };
+  const memory = new GitMemory(owner, () => budget.check?.());
+  const allocations = new Map<number, Array<() => void>>();
+  const wasm = (globalThis as unknown as { WebAssembly: {
+    Module: { new (bytes: Uint8Array): object; customSections(module: object, name: string): ArrayBuffer[] };
+    Instance: new (module: object, imports: object) => { exports: GitExports & { memory: WebAssembly.Memory } };
+  } }).WebAssembly;
+  try {
+    if (owner && module instanceof wasm.Module) {
+      const section = wasm.Module.customSections(module, 'git.memory')[0];
+      const initial = section && Number(decoder.decode(section));
+      if (!initial || !Number.isSafeInteger(initial) || initial < 0) throw new Error('Git engine lacks memory admission metadata');
+      memory.reserve(initial);
+    }
+    const { exports } = new wasm.Instance(module, { git_host: {
+      check_budget() {
+        try { budget.check?.(); return 1; }
+        catch { return 0; }
+      },
+      reserve_memory(bytes: number) {
+        bytes >>>= 0; // WASM i32 parameters carry unsigned allocation sizes.
+        if (!owner) return;
+        const release = memory.reserve(bytes);
+        const pending = allocations.get(bytes);
+        if (pending) pending.push(release);
+        else allocations.set(bytes, [release]);
+      },
+      release_memory(bytes: number) {
+        bytes >>>= 0;
+        const pending = allocations.get(bytes);
+        pending?.pop()?.();
+        if (pending?.length === 0) allocations.delete(bytes);
+      },
+      grow_memory(pages: number) {
+        // Linear pages cannot shrink. Keep their reservation until disposal,
+        // separately from live Rust buffers that retire throughout execution.
+        const release = memory.reserve(pages * 65536);
+        try { return exports.memory.grow(pages); }
+        catch (error) { release(); throw error; }
+      },
+    } });
+    return { exports, budget, release(_failed = false) {
+      budget.check = undefined;
+      allocations.clear();
+      memory.close();
+    } };
+  } catch (error) { memory.close(); throw error; }
 }
 
 function scheduleGitExportsIdleEviction(_microtask = false): void {
@@ -54,13 +98,13 @@ function scheduleGitExportsIdleEviction(_microtask = false): void {
   const gen = ++defaultGitExportsMicrotaskGeneration;
   queueMicrotask(() => {
     if (defaultGitExportsMicrotaskGeneration === gen && !defaultGitExportsBusy) {
-      cachedDefaultGitExports = undefined;
+      cachedDefaultGitInstance = undefined;
       readOnlyGitResultCache.clear();
     }
   });
 }
 
-function acquireDefaultGitExports(syncMode = false): { exports: GitExports; release(failed?: boolean): void } {
+function acquireDefaultGitExports(check?: () => void, syncMode = false): { exports: GitExports; budget: { check: (() => void) | undefined }; release(failed?: boolean): void } {
   if (defaultGitExportsIdleTimer !== undefined) {
     clearTimeout(defaultGitExportsIdleTimer);
     defaultGitExportsIdleTimer = undefined;
@@ -68,13 +112,17 @@ function acquireDefaultGitExports(syncMode = false): { exports: GitExports; rele
   defaultGitExportsMicrotaskGeneration++;
   if (!defaultGitExportsBusy) {
     defaultGitExportsBusy = true;
-    const exports = cachedDefaultGitExports ?? (cachedDefaultGitExports = createDefaultGitExports());
+    const instance = cachedDefaultGitInstance ?? (cachedDefaultGitInstance = createGitInstance());
+    instance.budget.check = check;
+    const { exports } = instance;
     return {
       exports,
+      budget: instance.budget,
       release(failed = false) {
+        instance.budget.check = undefined;
         if (failed || exports.memory.buffer.byteLength > MAX_REUSABLE_GIT_WASM_MEMORY_BYTES) {
-          if (cachedDefaultGitExports === exports) {
-            cachedDefaultGitExports = undefined;
+          if (cachedDefaultGitInstance === instance) {
+            cachedDefaultGitInstance = undefined;
           }
         } else {
           scheduleGitExportsIdleEviction(syncMode);
@@ -83,10 +131,10 @@ function acquireDefaultGitExports(syncMode = false): { exports: GitExports; rele
       },
     };
   }
-  const exports = createDefaultGitExports();
+  const instance = createGitInstance(gitModule(), check);
   return {
-    exports,
-    release() {},
+    ...instance,
+    release() { instance.budget.check = undefined; },
   };
 }
 
@@ -542,8 +590,7 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
     let budgetReason: unknown;
     const check = () => {
       if (budgetFailed) throw budgetReason;
-      context.signal.throwIfAborted();
-      try { context.checkBudget?.(); }
+      try { context.signal.throwIfAborted(); context.checkBudget?.(); }
       catch (error) { budgetFailed = true; budgetReason = error; throw error; }
     };
     const memory = new GitMemory(context.memoryBudget, check);
@@ -568,7 +615,6 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
       let configQuery: string | undefined = signingPending && signing?.enabled === undefined ? "tag.gpgSign"
         : signingPending && signing?.key === undefined ? "user.signingkey" : undefined;
       check();
-      const customExports = options.wasmModule ? new ((globalThis as unknown as {WebAssembly:{Instance:new(mod:object)=>{exports:GitExports}}}).WebAssembly.Instance)(options.wasmModule).exports : undefined;
       const responses: {status:number;headers:Readonly<Record<string,string>>;body:string}[]=[];
       let httpBytes=0;
       let result:Result | undefined;
@@ -584,25 +630,33 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
         const requestMemory = new GitMemory(memory, check);
         try {
           const request = {cwd:context.cwd,args,env,entries:before,responses,stdin};
-          // JSON UTF-16 text, encoded bytes, and the WASM input copy coexist.
-          requestMemory.reserve(jsonBytes(request, check) * 4);
+          // JSON UTF-16 text and encoded bytes; Rust admits its own input copy.
+          requestMemory.reserve(jsonBytes(request, check) * 3);
           check();
           const input=encoder.encode(JSON.stringify(request));
           check();
-          const handle = customExports ? { exports: customExports, release(_failed = false) {} } : acquireDefaultGitExports();
+          const handle = createGitInstance(options.wasmModule ?? gitModule(), check, context.memoryBudget ? memory : undefined);
+          handle.budget.check = check;
           const { exports } = handle;
           let ptr: number | undefined;
           let wasmFailed=false;
           let executed=false;
+          let inWasm=false;
           try {
             check();
+            inWasm=true;
             ptr=exports.git_alloc(input.length);
+            inWasm=false;
             new Uint8Array(exports.memory.buffer,ptr,input.length).set(input);
             check();
+            inWasm=true;
             const output=exports.git_execute(ptr,input.length);
+            inWasm=false;
             executed=true;
             check();
+            inWasm=true;
             const length=exports.git_output_len();
+            inWasm=false;
             if(length>limits.maxBytes*3+limits.maxEntries*1024+limits.maxHttpBytes*2) throw new Error('Git output byte limit exceeded');
             // Decoded UTF-16, parsed strings/entries, and the engine output view.
             resultMemory.reserve(length * 16 + 128);
@@ -612,12 +666,15 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
             throw err;
           } finally {
             try {
-              if (ptr !== undefined && (executed || budgetFailed)) {
+              // A trap leaves Rust stacks/locks interrupted. Drop the instance
+              // instead of re-entering it, even to free its request buffer.
+              handle.budget.check = undefined;
+              if (ptr !== undefined && !inWasm) {
                 exports.git_free(ptr,input.length);
                 if (executed) exports.git_clear_output?.();
               }
             } finally {
-              discardedOversizedInstance ||= !customExports && exports.memory.buffer.byteLength > MAX_REUSABLE_GIT_WASM_MEMORY_BYTES;
+              discardedOversizedInstance ||= !options.wasmModule && exports.memory.buffer.byteLength > MAX_REUSABLE_GIT_WASM_MEMORY_BYTES;
               handle.release(wasmFailed);
             }
           }
@@ -711,7 +768,7 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
       resultMemory.close();
       memory.close();
       if (!defaultGitExportsBusy) {
-        cachedDefaultGitExports = undefined;
+        cachedDefaultGitInstance = undefined;
       }
       readOnlyGitResultCache.clear();
       const gc = (globalThis as { gc?: () => void }).gc;

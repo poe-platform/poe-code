@@ -186,3 +186,41 @@ test('expiry while consuming stdin closes the source without another engine repl
   assert.equal(state.frees, state.allocations);
   assert.equal(state.clears, state.executions);
 });
+
+test('alias expansion consults the owning budget and releases reservations on expiry', async t => {
+  let aliasChecks = 0;
+  let insideAlias = false;
+  let live = 0;
+  let frees = 0;
+  const fs = await fixture();
+  t.mock.method(WebAssembly, 'Instance', function (_module: object, imports: WebAssembly.Imports) {
+    const buffer = new ArrayBuffer(65536);
+    let length = 0;
+    return { exports: {
+      memory: { buffer },
+      git_alloc() { return 0; },
+      git_execute() {
+        insideAlias = true;
+        try {
+          const check = imports.git_host!.check_budget as () => number;
+          assert.equal(check(), 1);
+          assert.equal(check(), 0);
+        } finally { insideAlias = false; }
+        const bytes = encoder.encode(JSON.stringify(done));
+        new Uint8Array(buffer, 32768, bytes.length).set(bytes);
+        length = bytes.length;
+        return 32768;
+      },
+      git_output_len: () => length,
+      git_free() { frees++; },
+      git_clear_output() {},
+    } };
+  });
+  const ctx = context(fs, () => { if (insideAlias && ++aliasChecks === 2) throw expired; });
+  await assert.rejects(createGitCommand({ wasmModule: {} }).execute({ ...ctx, memoryBudget: {
+    reserve(bytes) { live += bytes; return () => { live -= bytes; }; },
+  } }), error => error === expired);
+  assert.equal(aliasChecks, 2);
+  assert.equal(frees, 1);
+  assert.equal(live, 0);
+});

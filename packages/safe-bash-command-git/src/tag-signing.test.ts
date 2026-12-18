@@ -32,8 +32,8 @@ for (const fixture of [
     // Capture the real bridge input while retaining the real signing engine.
     const Instance = WebAssembly.Instance;
     let tagEntries: { path: string; data: string }[] = [];
-    t.mock.method(WebAssembly, 'Instance', function (module: WebAssembly.Module) {
-      const instance = new Instance(module);
+    t.mock.method(WebAssembly, 'Instance', function (module: WebAssembly.Module, imports: WebAssembly.Imports) {
+      const instance = new Instance(module, imports);
       const exports = instance.exports as unknown as {
         memory: WebAssembly.Memory; git_execute(ptr: number, length: number): number;
       };

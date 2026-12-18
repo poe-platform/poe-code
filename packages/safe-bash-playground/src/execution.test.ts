@@ -20,6 +20,9 @@ vi.mock("./engine/index.js", async () => {
   );
 });
 
+const { buildBrowserEngine } = await import("./engine/build-plugin.mjs");
+const executionSource = (await buildBrowserEngine({ entry: "../execution-worker.ts", minify: true })).code;
+
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -62,6 +65,85 @@ function controlledWorkers() {
 }
 
 describe("dedicated playground execution", () => {
+  it.each(["timeout", "error", "messageerror"])("retains streamed output on %s", async termination => {
+    const workers = controlledWorkers();
+    vi.useFakeTimers();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    const running = executeInWorker(filesystem, "controlled", "/", "help", vi.fn());
+    const worker = workers[0]!;
+    worker.emit({ kind: "ready" });
+    const bytes = new TextEncoder().encode("progress 🌍");
+    worker.emit({ kind: "output", stream: "stdout", bytes: bytes.slice(0, -2) });
+    worker.emit({ kind: "output", stream: "stdout", bytes: bytes.slice(-2) });
+    worker.emit({ kind: "output", stream: "stderr", bytes: new TextEncoder().encode("warning") });
+    if (termination === "timeout") await vi.advanceTimersByTimeAsync(5000);
+    else worker.dispatchEvent(Object.assign(new Event(termination, { cancelable: true }), { message: "worker crashed" }));
+    expect(await running).toEqual({
+      stdout: "progress 🌍",
+      stderr: `warning\n${termination === "timeout" ? "Shell worker exceeded the 5-second deadline" : termination === "error" ? "worker crashed" : "Execution worker message could not be decoded"}\n`,
+      exitCode: termination === "timeout" ? 124 : 1
+    });
+    expect(worker.terminate).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not duplicate streamed output on normal completion", async () => {
+    const workers = controlledWorkers();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    const running = executeInWorker(filesystem, "controlled", "/", "help", vi.fn());
+    workers[0]!.emit({ kind: "ready" });
+    workers[0]!.emit({ kind: "output", stream: "stdout", bytes: new TextEncoder().encode("kept") });
+    workers[0]!.emit({ kind: "result", result: { stdout: "kept", stderr: "", exitCode: 0 } });
+    expect(await running).toEqual({ stdout: "kept", stderr: "", exitCode: 0 });
+  });
+
+  it("preserves output when execution reports failure and rejects excessive output", async () => {
+    const workers = controlledWorkers();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    for (const oversized of [false, true]) {
+      const running = executeInWorker(filesystem, "controlled", "/", "help", vi.fn());
+      const worker = workers.at(-1)!;
+      worker.emit({ kind: "ready" });
+      worker.emit({ kind: "output", stream: "stdout", bytes: new TextEncoder().encode("kept") });
+      if (oversized) worker.emit({ kind: "output", stream: "stderr", bytes: new Uint8Array(64 * 1024) });
+      else worker.emit({ kind: "failure", error: "execution failed" });
+      expect(await running).toEqual({ stdout: "kept", stderr: `${oversized ? "Worker output limit exceeded" : "execution failed"}\n`, exitCode: 1 });
+    }
+  });
+
+  it("streams real shell output before hard termination and completes normally without duplication", async () => {
+    const fixture = browserWorkerFixture(`${executionSource}
+      const post = globalThis.postMessage;
+      globalThis.postMessage = message => {
+        post(message);
+        if (message.kind === "output" && message.stream === "stderr" && message.bytes.byteLength > 0) {
+          post({kind: "state", cwd: "/blocked"});
+          while (true) {}
+        }
+      };
+    `);
+    vi.stubGlobal("Worker", fixture.Worker);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    let blocked!: () => void;
+    const ready = new Promise<void>(resolve => { blocked = resolve; });
+    try {
+      const running = executeInWorker(filesystem, "printf 'progress 🌍'; printf warning >&2", "/", "help", cwd => {
+        if (cwd === "/blocked") blocked();
+      });
+      await Promise.race([ready, running.then(result => { throw new Error(`Exited before blocking: ${result.stderr}`); })]);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await running).toEqual({ stdout: "progress 🌍", stderr: "warning\nShell worker exceeded the 5-second deadline\n", exitCode: 124 });
+      expect(await executeInWorker(filesystem, "printf recovered", "/", "help", vi.fn())).toEqual({ stdout: "recovered", stderr: "", exitCode: 0 });
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it.each([0, 7])("settles result %s only after all retained cleanup drains despite close rejection", async exitCode => {
     const workers = controlledWorkers();
     vi.useFakeTimers();

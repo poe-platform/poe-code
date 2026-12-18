@@ -9,6 +9,8 @@ export type PageMessage =
 
 export type ExecutionMessage =
   | { kind: "ready" }
+  | { kind: "output"; stream: "stdout" | "stderr"; bytes: Uint8Array }
+  | { kind: "failure"; error: string }
   | { kind: "state"; cwd: string }
   | { kind: "result"; result: RunResult }
   | { kind: "fs"; identity: number; method: string; args: unknown[]; scope?: number }

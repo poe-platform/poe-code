@@ -93,3 +93,5 @@ Effects share a cumulative work budget (128 Mi sample operations by default). Ou
 Inspection reports each successful file immediately and counts failed file operands in its exit status. Local M3U and PLS playlists expand relative paths and nested playlists inside the virtual filesystem. Playlist reads and entries share the input byte and file limits; output limits apply across all reports. As in SoX, a failed audio entry stops its playlist, while later command-line operands still run.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.
+
+`echos GAIN-IN GAIN-OUT DELAY DECAY [DELAY DECAY ...]` adds up to seven delays in milliseconds and appends their combined drain length. Input gain and decay are between zero and one; output gain is nonnegative. Processing uses independent channel state and SoX’s 24-bit output quantization. The exact 1000 Hz one-frame fixture with `echos 1 1 1 .5` produces `[0.25, 0.125]`; this establishes the single-delay fixture, not full effect parity. Delay state, tap work, and output share the audio budgets.

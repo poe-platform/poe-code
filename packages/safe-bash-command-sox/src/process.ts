@@ -1,3 +1,4 @@
+import { echosAudio } from "./echos.js";
 import { readFormat, writeFormat } from "./formats.js";
 import { combineAudio, type CombineMode } from "./combine.js";
 import { synthAudio } from "./synth.js";
@@ -285,6 +286,15 @@ export function processAudio(
           })
         };
         if (clipped) stderr += `sox WARN echo: echo clipped ${clipped} samples; decrease volume?\n`;
+      } else if (effect === "echos") {
+        const result = echosAudio(pcm, effectArgs(), (length, count) => {
+          check(length, count);
+          bound(outputSamples + length * count, 1);
+          checkWavOutput(length * count, 0);
+        }, charge, options.signal);
+        pcm = result.pcm;
+        if (result.clipped)
+          stderr += `sox WARN echos: echos clipped ${result.clipped} samples; decrease volume?\n`;
       } else if (effect === "repeat") {
         const text = optional() ? next()! : "1";
         const count = numeric(text, "repeat count");

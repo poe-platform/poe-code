@@ -77,18 +77,35 @@ export async function emit(context: CommandContext, value: string | Uint8Array, 
   outputFailureExitCode?: number): Promise<void> {
   context.signal.throwIfAborted();
   context.checkBudget?.();
-  checkSize(typeof value === "string" ? utf8ByteLength(value) : value.length, limits.maxOutputBytes, "output");
-  const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
-  for (let offset = 0; offset < bytes.length; offset += 16384) {
-    context.signal.throwIfAborted();
-    context.checkBudget?.();
-    try {
-      await writeBytes(context.stdout, bytes.slice(offset, offset + 16384), context.signal);
-    } catch (error) {
+  const size = typeof value === "string" ? utf8ByteLength(value) : value.length;
+  checkSize(size, limits.maxOutputBytes, "output");
+  const releaseBytes = typeof value === "string" ? context.memoryBudget?.reserve(size) : undefined;
+  try {
+    const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
+    for (let offset = 0; offset < bytes.length; offset += 16384) {
       context.signal.throwIfAborted();
-      if (outputFailureExitCode === undefined || (isFsError(error) && error.code === "EFBIG")) throw error;
-      throw new CommandFailure(`write error: ${publicDiagnosticMessage(error, context.onInternalError)}`, outputFailureExitCode);
+      context.checkBudget?.();
+      const end = Math.min(offset + 16384, bytes.length);
+      let releaseChunk = context.memoryBudget?.reserve(end - offset);
+      try {
+        const chunk = bytes.slice(offset, end);
+        await writeBytes({ async write(chunk) {
+          // The sink owns this copy until its write settles, even if emit aborts first.
+          const release = releaseChunk;
+          releaseChunk = undefined;
+          try { await context.stdout.write(chunk); }
+          finally { release?.(); }
+        } }, chunk, context.signal);
+      } catch (error) {
+        context.signal.throwIfAborted();
+        if (outputFailureExitCode === undefined || (isFsError(error) && error.code === "EFBIG")) throw error;
+        throw new CommandFailure(`write error: ${publicDiagnosticMessage(error, context.onInternalError)}`, outputFailureExitCode);
+      } finally {
+        releaseChunk?.();
+      }
     }
+  } finally {
+    releaseBytes?.();
   }
 }
 

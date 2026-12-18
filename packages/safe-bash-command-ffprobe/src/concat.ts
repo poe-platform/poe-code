@@ -33,15 +33,21 @@ export function parseHlsDuration(spec: string): number {
   return negative ? -seconds : seconds;
 }
 
-export function parseConcatManifest(listText: string, directory: string, safe: boolean) {
+export function parseConcatManifest(listText: string, directory: string, safe: boolean, budget?: MediaBudgetTracker) {
   const streamIds: number[] = [];
   const streamTags: Record<string, string>[] = [];
   const chapters: NonNullable<MediaDocument["chapters"]>[number][] = [];
   const segments: { path: string; inpoint: number | undefined; outpoint: number | undefined; duration: number | undefined; ignoreEditList?: boolean; tags?: Record<string, string> }[] = [];
 
-  const lines = listText.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n");
-  for (let l = 0; l < lines.length; l++) {
-    let line = lines[l]!;
+  for (let offset = 0, l = 0; offset < listText.length; l++) {
+    budget?.checkCpu();
+    const lineStart = offset;
+    while (offset < listText.length && listText[offset] !== "\r" && listText[offset] !== "\n") {
+      if ((offset & 4095) === 0) budget?.checkCpu();
+      offset++;
+    }
+    let line = listText.slice(lineStart, offset);
+    offset += listText[offset] === "\r" && listText[offset + 1] === "\n" ? 2 : 1;
     let start = 0;
     while (line[start] === " " || line[start] === "\t") start++;
     line = line.slice(start);
@@ -152,6 +158,7 @@ export function parseConcatManifest(listText: string, directory: string, safe: b
       else if (keyword === "outpoint") segment!.outpoint = seconds;
       else segment!.duration = seconds;
     } else if (keyword === "file") {
+      budget?.checkConcatInputs(segments.length + 1);
       const target = readToken();
       if (safe && target.split("/").some(component =>
         !component || component.startsWith(".") || Array.from(component).some(char =>
@@ -178,7 +185,7 @@ export async function probeConcat(
   safe: boolean, segmentTimeMetadata: boolean, showPackets: boolean, showFrames: boolean
 ): Promise<MediaProbeResult> {
   const path = resolvePath(cwd, filename);
-  const { segments, streamIds, chapters } = parseConcatManifest(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes), path.slice(0, path.lastIndexOf("/")) || "/", safe);
+  const { segments, streamIds, chapters } = parseConcatManifest(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes), path.slice(0, path.lastIndexOf("/")) || "/", safe, budget);
   if (streamIds.length) throw new Error("Concat stream declarations are not supported by ffprobe");
   budget.checkConcatInputs(segments.length);
   let first: MediaProbeResult | undefined;

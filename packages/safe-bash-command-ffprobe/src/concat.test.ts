@@ -29,7 +29,7 @@ async function run(text: string, extra: string[] = [], limits = {}, packets = tr
 // FFmpeg 7.0.2 / ffprobe N-66595 reference: two one-second, 8 kHz PCM16 WAVs.
 for (const explicit of [false, true]) {
   it(`matches all concat reference packets with explicit format ${explicit}`, async () => {
-    const result = await run(manifest, explicit ? ["-f", "concat"] : []);
+    const result = await run(manifest, explicit ? ["-f", "concat"] : [], { maxConcatInputs: 2 });
     expect(result.exitCode, result.diagnostic).toBe(0);
     expect(JSON.parse(result.output)).toEqual(reference);
 

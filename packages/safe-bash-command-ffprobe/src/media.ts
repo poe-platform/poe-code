@@ -103,13 +103,24 @@ export function createInputReader(context: CommandContext, budget: MediaBudgetTr
       try { list = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes).split("\0", 1)[0]!; }
       finally { budget.releaseMemory(bytes.length); }
     }
-    const paths = concat ? path.slice(7).split("|").filter(Boolean) : [];
+    const paths: string[] = [];
+    if (concat) for (let cursor = 7; cursor < path.length;) {
+      budget.checkCpu();
+      context.signal.throwIfAborted();
+      if (path[cursor] === "|") { cursor++; continue; }
+      budget.checkConcatInputs(paths.length + 1);
+      const delimiter = path.indexOf("|", cursor);
+      const end = delimiter < 0 ? path.length : delimiter;
+      paths.push(path.slice(cursor, end));
+      cursor = end + 1;
+    }
     for (let cursor = 0; cursor < list.length;) {
       budget.checkCpu();
       context.signal.throwIfAborted();
       // concatf uses av_get_token with CR/LF delimiters, including quoting and escapes.
       while (cursor < list.length && " \t\r\n".includes(list[cursor]!)) cursor++;
       if (cursor === list.length) break;
+      budget.checkConcatInputs(paths.length + 1);
       let name = "", protectedEnd = 0;
       while (cursor < list.length && !"\r\n".includes(list[cursor]!)) {
         const char = list[cursor++]!;
@@ -122,7 +133,6 @@ export function createInputReader(context: CommandContext, budget: MediaBudgetTr
         } else name += char;
       }
       while (name.length > protectedEnd && " \t\r\n".includes(name.at(-1)!)) name = name.slice(0, -1);
-      budget.checkConcatInputs(paths.length + 1);
       paths.push(name);
     }
     budget.checkConcatInputs(paths.length);

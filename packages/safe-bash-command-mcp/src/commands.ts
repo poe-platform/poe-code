@@ -1,7 +1,7 @@
 import { snapshotRemoteMcpSchemaOptions } from "./schema-options.js";
 import { interruptible } from "safe-bash-contracts/runtime-control";
 import {
-  collectBytes, readBytes, commandRuntimeIdentity, createOutputOperation, getCommandArguments,
+  readBytes, commandRuntimeIdentity, createOutputOperation, getCommandArguments,
   type CommandContext, type CommandDefinition, type OutputOperation, type VirtualShellPlugin
 } from "safe-bash-contracts";
 import { OAuthAuthorizationError, OAuthError } from "mcp-oauth";
@@ -206,27 +206,76 @@ export function argumentText(context: CommandContext, maxBytes: number): string[
   });
 }
 
-async function stdinArguments(context: CommandContext, args: readonly string[], signal: AbortSignal, maxBytes: number): Promise<readonly string[]> {
+async function stdinArguments(
+  context: CommandContext, args: readonly string[], signal: AbortSignal,
+  parser: ToolArgumentParser, options: ToolArgumentParseOptions,
+  reserve: (bytes: number) => (() => void) | undefined,
+  retainArguments: (bytes: number) => void
+): Promise<Record<string, unknown>> {
   const meaningful = args.filter(arg => arg !== "--yes");
   const inline = meaningful.length === 1 && meaningful[0] === "--raw=-";
   const separated = meaningful.length === 2 && meaningful[0] === "--raw" && meaningful[1] === "-";
-  if (!inline && !separated) return args;
-  const source = (async function* () {
-    let totalBytes = 0;
+  if (!inline && !separated) return parser.parse(args, options);
+  const maxBytes = options.maxInputBytes ?? Infinity;
+  let buffer: Uint8Array | undefined;
+  let size = 0, pulls = 0, pendingBytes = 0;
+  let releaseInput: (() => void) | undefined;
+  let releaseBuffer: (() => void) | undefined;
+  let releaseText: (() => void) | undefined;
+  try {
     for await (const chunk of readBytes(context.stdin, signal)) {
-      totalBytes += chunk.byteLength;
-      context.inputBudget?.check(totalBytes);
-      yield chunk;
+      releaseInput?.();
+      releaseInput = undefined;
+      const nextSize = size + chunk.byteLength;
+      context.inputBudget?.check(nextSize);
+      if (nextSize > maxBytes) throw new Error("MCP JSON stdin byte limit exceeded");
+      // A short view still retains its whole backing buffer while the source waits.
+      releaseInput = reserve(chunk.buffer.byteLength);
+      if (nextSize > (buffer?.byteLength ?? 0)) {
+        const capacity = Math.min(maxBytes, Math.max(nextSize, (buffer?.byteLength ?? 0) * 2));
+        // Both generations coexist during the copy. Admit before allocating.
+        const releaseReplacement = reserve(capacity);
+        try {
+          const replacement = new Uint8Array(capacity);
+          if (buffer !== undefined) replacement.set(buffer.subarray(0, size));
+          buffer = replacement;
+        } catch (error) { releaseReplacement?.(); throw error; }
+        releaseBuffer?.();
+        releaseBuffer = releaseReplacement;
+      }
+      buffer?.set(chunk, size);
+      size = nextSize;
+      pendingBytes += chunk.byteLength;
+      if (++pulls >= 64 || pendingBytes >= 65536) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        signal.throwIfAborted();
+        pulls = pendingBytes = 0;
+      }
     }
-  })();
-  const bytes = await collectBytes(source, { signal, maxBytes });
-  let json: string;
-  try { json = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
-  catch (cause) { throw new Error("MCP JSON stdin must be valid UTF-8", { cause }); }
-  const normalized = [...args];
-  const index = normalized.indexOf(inline ? "--raw=-" : "--raw");
-  normalized[inline ? index : index + 1] = inline ? `--raw=${json}` : json;
-  return normalized;
+    releaseInput?.();
+    releaseInput = undefined;
+    signal.throwIfAborted();
+    // UTF-16 text, the inline --raw copy/slice and the parser's UTF-8 size check.
+    releaseText = reserve(size * 7 + 128);
+    let json: string;
+    try { json = new TextDecoder("utf-8", { fatal: true }).decode(buffer?.subarray(0, size)); }
+    catch (cause) { throw new Error("MCP JSON stdin must be valid UTF-8", { cause }); }
+    buffer = undefined;
+    releaseBuffer?.();
+    releaseBuffer = undefined;
+    // Conservative pre-parse storage for JSON nodes, properties, decoded strings,
+    // the copied root and validation traversal. Even dense [{}] arrays are covered.
+    retainArguments(json.length * 64 + 128);
+    signal.throwIfAborted();
+    const normalized = [...args];
+    const index = normalized.indexOf(inline ? "--raw=-" : "--raw");
+    normalized[inline ? index : index + 1] = inline ? `--raw=${json}` : json;
+    return parser.parse(normalized, options);
+  } finally {
+    releaseInput?.();
+    releaseBuffer?.();
+    releaseText?.();
+  }
 }
 
 /** Generate a safe-bash command for each server, discovering only absent schemas. */
@@ -271,6 +320,13 @@ export async function createRemoteMcpCommands(
         const operation = createOutputOperation({ signal, ...(context.registerCleanup === undefined ? {} : { registerCleanup: context.registerCleanup }) }, context.stdout);
         const errors = operation.child(context.stderr);
         let outputLimit = maxOutputBytes;
+        let releaseArguments: (() => void) | undefined;
+        let memoryRefused = false;
+        let memoryError: unknown;
+        const reserve = (bytes: number) => {
+          try { return context.memoryBudget?.reserve(bytes); }
+          catch (error) { memoryRefused = true; memoryError = error; throw error; }
+        };
         try {
           operation.signal.throwIfAborted();
           let entry: PreparedTool | undefined;
@@ -299,11 +355,14 @@ export async function createRemoteMcpCommands(
               if (inspection !== undefined) {
                 help = inspection === "help" ? toolHelp(server.name, entry.parser, entry.tool.description, schema.instructions)
                   : `${JSON.stringify(entry.tool)}\n`;
-              } else argumentsValue = entry.parser.parse(await stdinArguments(context, inputs, operation.signal, inputLimit), {
+              } else argumentsValue = await stdinArguments(context, inputs, operation.signal, entry.parser, {
                 yes: settings.yes, maxInputBytes: inputLimit
-              });
+              }, reserve, bytes => { releaseArguments = reserve(bytes); });
             }
           } catch (error) {
+            releaseArguments?.();
+            releaseArguments = undefined;
+            if (memoryRefused) throw memoryError;
             operation.signal.throwIfAborted();
             if (typeof error === "object" && error !== null &&
               (("code" in error && error.code === "ERR_BUDGET_EXCEEDED") ||
@@ -326,6 +385,10 @@ export async function createRemoteMcpCommands(
             operation.signal.throwIfAborted();
             await emit(errors, `${JSON.stringify({ error: errorDetails(error) })}\n`, outputLimit);
             return { exitCode: 1 };
+          } finally {
+            argumentsValue = undefined;
+            releaseArguments?.();
+            releaseArguments = undefined;
           }
           // Capture the provider outcome before a trusted host can transform or mutate the result.
           const failed = Boolean(result.isError);
@@ -352,7 +415,10 @@ export async function createRemoteMcpCommands(
           return { exitCode: failed ? 1 : 0 };
         } catch (error) {
           return await outputLimitFailure(error, errors, outputLimit);
-        } finally { await operation.close(); }
+        } finally {
+          releaseArguments?.();
+          await operation.close();
+        }
       }
     };
   });

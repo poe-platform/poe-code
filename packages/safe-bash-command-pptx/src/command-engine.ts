@@ -4594,7 +4594,7 @@ async function executeRequest(
           validation: { level: "read", operations: ["validate"], subset: "Bounded semantic package and presentation validation. XML schema validation is not checked." },
           diff: { level: "read", operations: ["diff"], subset: "Ordered slide, text, property, geometry, hashed media, relationship and opaque changes with stable IDs and explicit raw formatting; no visual comparison." },
           effectiveFormattingDiff: { level: "reject", operations: ["diff"], subset: "Inherited effective formatting cannot yet be resolved; effective-formatting mode fails explicitly." },
-          templates: { level: "edit", operations: ["template.apply"], subset: "Explicit slide-scoped literal text, fixed-grid tables and embedded image bindings. Repeat designated slides in record order with shared-media or isolated-instance policy; notes, charts and timings follow graph-aware duplication. Aggregate limits and atomic publication apply." },
+          templates: { level: "edit", operations: ["template.apply"], subset: "Explicit slide-scoped literal text, growing tables with retained merged spans and embedded image bindings. Repeat designated slides in record order with shared-media or isolated-instance policy; notes, charts and timings follow graph-aware duplication. Aggregate limits and atomic publication apply." },
           diagrams: {
             level: "preserve",
             operations: ["inspect", "slides.import"],

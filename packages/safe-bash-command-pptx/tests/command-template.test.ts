@@ -2,6 +2,9 @@ import { Volume } from "memfs";
 import { describe, expect, it, vi } from "vitest";
 import { createPptxCommandEngine, type PptxPublicationRequest } from "../src/command-engine.js";
 import { createPresentation } from "safe-bash-presentation-engine/creation";
+import { addTable, readTables } from "safe-bash-presentation-engine/table-operations";
+import { writePackageArchive } from "safe-bash-presentation-engine/package-writer";
+import { readPackage } from "safe-bash-presentation-engine/package-reader";
 import { compileJsonSchema } from "toolcraft-schema";
 import { templateSchema } from "../src/template-schema.js";
 
@@ -167,6 +170,7 @@ describe("typed template commands", () => {
     const capabilities = await f.run(["capabilities", "--json"]);
     expect(capabilities.exitCode).toBe(0);
     expect(decode(capabilities.stdout)).toContain("template.apply");
+    expect(decode(capabilities.stdout)).toContain("growing tables with retained merged spans");
     expect(decode(capabilities.stdout)).toContain("isolated-instance");
     expect(f.readInput).not.toHaveBeenCalled();
   });
@@ -179,4 +183,77 @@ describe("typed template commands", () => {
     expect(JSON.stringify(schema)).toContain('"records"');
     expect(JSON.stringify(schema)).not.toContain('"maxItems":1000');
   });
+});
+
+it("publishes a grown merged table and preserves files on invalid covered-cell data", async () => {
+  const f = await fixture();
+  const deck = await createPresentation({ slides: [{}] }, context);
+  const added = await addTable(
+    deck,
+    {
+      slide: 1,
+      update: {
+        rows: 1,
+        columns: 2,
+        left: { value: 0, unit: "emu" },
+        top: { value: 0, unit: "emu" },
+        width: { value: 500, unit: "emu" },
+        height: { value: 300, unit: "emu" },
+        data: [["heading", ""]]
+      }
+    },
+    context
+  );
+  const archive = await readPackage(added.bytes, context);
+  const entries = archive.names.map((name) => ({ name: name.slice(1), bytes: archive.get(name) }));
+  const slide = entries.find((part) => part.name === "ppt/slides/slide1.xml")!;
+  slide.bytes = encode(
+    decode(slide.bytes)
+      .replace('name="Table 2"', 'name="{{grid}}"')
+      .replace("<a:tc>", '<a:tc gridSpan="2">')
+      .replace("<a:tc>", '<a:tc hMerge="1">')
+  );
+  const source = await writePackageArchive(entries, context, { compression: "store" });
+  f.volume.writeFileSync("/deck.pptx", source);
+  const binding = {
+    kind: "table",
+    name: "grid",
+    scope: "slides",
+    slide: 1,
+    cardinality: "one",
+    table: [
+      ["new heading", ""],
+      ["a", "b"]
+    ]
+  };
+  const run = () =>
+    f.run([
+      "template",
+      "apply",
+      "/deck.pptx",
+      "--data-json",
+      JSON.stringify([binding]),
+      "--output",
+      "/out.pptx",
+      "--json"
+    ]);
+  const result = await run();
+  expect(result.exitCode, decode(result.stdout) + decode(result.stderr)).toBe(0);
+  expect(JSON.parse(decode(result.stdout))).toMatchObject({ ok: true, affected: 1 });
+  const output = new Uint8Array(f.volume.readFileSync("/out.pptx") as Buffer);
+  const [table] = await readTables(output, { slide: 1 }, context);
+  expect(table!.cells.map((cell) => cell.text)).toEqual(["new heading", "", "a", "b"]);
+  expect(table!.cells[0]).toMatchObject({ isMergeOrigin: true, spanWidth: 2 });
+  f.publishOutput.mockClear();
+  binding.table[0]![1] = "hidden";
+  const rejected = await run();
+  expect(rejected.exitCode).not.toBe(0);
+  expect(JSON.parse(decode(rejected.stdout))).toMatchObject({
+    ok: false,
+    affected: 0,
+    errors: [{ code: "unsupported-edit" }]
+  });
+  expect(f.publishOutput).not.toHaveBeenCalled();
+  expect(new Uint8Array(f.volume.readFileSync("/deck.pptx") as Buffer)).toEqual(source);
+  expect(new Uint8Array(f.volume.readFileSync("/out.pptx") as Buffer)).toEqual(output);
 });

@@ -107,11 +107,15 @@ export function enableColors(format: CustomFormat, budget: Budget): void {
 }
 
 const controls = ['nul', 'soh', 'stx', 'etx', 'eot', 'enq', 'ack', 'bel', 'bs', 'ht', 'lf', 'vt', 'ff', 'cr', 'so', 'si', 'dle', 'dc1', 'dc2', 'dc3', 'dc4', 'nak', 'syn', 'etb', 'can', 'em', 'sub', 'esc', 'fs', 'gs', 'rs', 'us'];
-function converted(part: Conversion, block: Uint8Array, offset: number, used: number, address: number, budget: Budget, characters: readonly string[], decimalPoint: string): string {
+function converted(part: Conversion, block: Uint8Array, offset: number, used: number, address: number, budget: Budget, characters: readonly string[], decimalPoint: string, pending: number): string {
   const { flags, width, precision, bytes } = part;
   let { code } = part;
-  budget.buffered(width * 6);
-  budget.outputCapacity(width);
+  const capacity = (length: number): void => {
+    const total = pending + Math.max(width, length);
+    budget.buffered(total * 6);
+    budget.outputCapacity(total);
+  };
+  capacity(0);
   budget.charge(width);
   if (bytes && offset >= used) return ' '.repeat(width);
   let value = 0n;
@@ -125,33 +129,34 @@ function converted(part: Conversion, block: Uint8Array, offset: number, used: nu
     const character = characters[byte]!;
     const printable = character !== '.' || byte === 46;
     label = code === '_u' ? controls[byte] ?? (byte === 127 ? 'del' : undefined)
-      : ({ 0: '\\0', 7: '\\a', 8: '\\b', 9: '\\t', 10: '\\n', 11: '\\v', 12: '\\f', 13: '\\r' } as Record<number, string>)[byte]
-        ?? (printable ? undefined : byte.toString(8).padStart(3, '0'));
+      : ({ 0: '\\0', 7: '\\a', 8: '\\b', 9: '\\t', 10: '\\n', 11: '\\v', 12: '\\f', 13: '\\r' } as Record<number, string>)[byte];
+    if (code === '_c' && label === undefined && !printable) {
+      capacity(Math.min(3, precision ?? 3));
+      label = byte.toString(8).padStart(3, '0');
+    }
     code = label !== undefined ? 's' : printable ? '_p' : 'x';
   }
   let text: string;
   if (label !== undefined) {
     const length = Math.min(label.length, precision ?? label.length);
-    budget.buffered(Math.max(width, length) * 6);
-    budget.outputCapacity(Math.max(width, length));
+    capacity(length);
     text = label.slice(0, length);
   } else if (code === 's') {
     let end = Math.min(used, offset + bytes, offset + (precision ?? bytes));
     for (let i = offset; i < end; i++) if (block[i] === 0) { end = i; break; }
-    budget.buffered(Math.max(width, end - offset) * 6);
-    budget.outputCapacity(Math.max(width, end - offset));
+    capacity(end - offset);
     text = raw(block.subarray(offset, end));
   } else if (code === 'c' || code === '_p') {
+    capacity(1);
     const byte = Number(value);
     text = code === 'c' ? String.fromCharCode(byte) : characters[byte]!;
   } else if (['e', 'E', 'f', 'g', 'G'].includes(code)) {
     const copy = new Uint8Array(bytes); copy.set(block.subarray(offset, Math.min(used, offset + bytes)));
     const view = new DataView(copy.buffer), number = bytes === 4 ? view.getFloat32(0, LITTLE_ENDIAN) : view.getFloat64(0, LITTLE_ENDIAN);
-    text = formatFloat(number, code, flags, precision, budget).replace(".", decimalPoint);
+    text = formatFloat(number, code, flags, precision, budget, capacity).replace(".", decimalPoint);
     if (flags.includes('0') && !flags.includes('-') && Number.isFinite(number)) {
       const signed = text.startsWith('-') || text.startsWith('+') || text.startsWith(' ');
-      budget.buffered(Math.max(width, text.length) * 6);
-      budget.outputCapacity(Math.max(width, text.length));
+      capacity(text.length);
       text = signed ? text[0]! + text.slice(1).padStart(Math.max(0, width - 1), '0') : text.padStart(width, '0');
     }
   } else {
@@ -164,14 +169,14 @@ function converted(part: Conversion, block: Uint8Array, offset: number, used: nu
     const unpadded = value === 0n && precision === 0 ? '' : (value < 0n ? -value : value).toString(radix);
     const prefix = flags.includes('#') ? radix === 16 && value !== 0n ? '0x' : radix === 8 && !unpadded.startsWith('0') && (precision ?? 0) <= unpadded.length ? '0' : '' : '';
     const length = Math.max(width, sign.length + prefix.length + Math.max(unpadded.length, precision ?? 0));
-    budget.buffered(length * 6);
-    budget.outputCapacity(length);
+    capacity(length);
     budget.charge(precision ?? 0);
     const digits = unpadded.padStart(precision ?? 0, '0');
     text = sign + prefix + digits;
     if (flags.includes('0') && !flags.includes('-') && precision === undefined) text = sign + prefix + digits.padStart(Math.max(0, width - sign.length - prefix.length), '0');
     if (kind === 'X') text = text.toUpperCase();
   }
+  capacity(text.length);
   return flags.includes('-') ? text.padEnd(width, ' ') : text.padStart(width, ' ');
 }
 
@@ -200,7 +205,8 @@ export async function formatCustom(format: CustomFormat, block: Uint8Array, used
           append(part.slice(0, end));
         } else {
           const sequence = part.colors ? colorSequence(part.colors, block, position, used, address, part.bytes, budget) : '';
-          const text = part.prefix + converted(part, block, position, used, address, budget, characters, decimalPoint);
+          const pending = result.length + part.prefix.length + (sequence ? sequence.length + 4 : 0);
+          const text = part.prefix + converted(part, block, position, used, address, budget, characters, decimalPoint, pending);
           append(sequence ? sequence + text + '\x1b[0m' : text);
           position += part.bytes;
         }

@@ -2,10 +2,11 @@ import { Budget } from './internal.js';
 
 // A binary64 value has an exact, finite decimal expansion. Round that expansion
 // directly so printf precision is not limited by JavaScript's toFixed API.
-export function formatFloat(number: number, code: string, flags: string, precision: number | undefined, budget: Budget): string {
+export function formatFloat(number: number, code: string, flags: string, precision: number | undefined, budget: Budget, admit: (length: number) => void): string {
   const sign = number < 0 || Object.is(number, -0) ? '-' : flags.includes('+') ? '+' : flags.includes(' ') ? ' ' : '';
   if (!Number.isFinite(number)) {
     const special = Number.isNaN(number) ? 'nan' : 'inf';
+    admit(sign.length + special.length);
     return sign + (code === code.toUpperCase() ? special.toUpperCase() : special);
   }
   const view = new DataView(new ArrayBuffer(8));
@@ -19,7 +20,7 @@ export function formatFloat(number: number, code: string, flags: string, precisi
   budget.charge(scale + 64);
   const decimal = (binaryExponent < 0 ? coefficient * 5n ** BigInt(scale) : coefficient << BigInt(binaryExponent)).toString();
   const capacity = (length: number): void => {
-    budget.outputCapacity(length + sign.length);
+    admit(length + sign.length);
     budget.buffered((length + decimal.length + sign.length) * 6);
     budget.charge(length);
   };

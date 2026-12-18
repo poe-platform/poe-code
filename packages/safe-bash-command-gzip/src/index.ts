@@ -1,4 +1,4 @@
-import { commandRuntimeIdentity, withInputByteBudget } from "safe-bash-contracts";
+import { FsError, commandRuntimeIdentity, withInputByteBudget } from "safe-bash-contracts";
 import { planOperands } from "safe-bash-compression-engine/files";
 import { MultipleZipEntriesError } from "safe-bash-compression-engine/errors";
 import { runOperand } from "safe-bash-compression-engine/operand";
@@ -72,6 +72,7 @@ export function createGzipCommands(config: GzipCommandsOptions = {}): readonly C
         }
       } catch (error) {
         context.signal.throwIfAborted();
+        if (error instanceof FsError && error.code === "EPIPE") throw error;
         if (error instanceof MultipleZipEntriesError) {
           if (plan.destination || !options.quiet) await diagnostic(context, new PublicDiagnostic(
             `${source} ${error.message}${plan.destination ? " -- unchanged" : "--rest ignored"}`));
@@ -86,7 +87,7 @@ export function createGzipCommands(config: GzipCommandsOptions = {}): readonly C
         if (decodedBudget.exceeded) break;
       }
     }
-    if (listed > 1 && !options.quiet) await printGzipListEntry(context, totals, "(totals)", options.gzipVerbose);
+    if (options.operands.length > 1 && totals.compressed > 0 && totals.uncompressed > 0 && !options.quiet) await printGzipListEntry(context, totals, "(totals)", options.gzipVerbose);
     return { exitCode };
     } finally { await Promise.all(plans.map(plan => plan.release())); }
   });

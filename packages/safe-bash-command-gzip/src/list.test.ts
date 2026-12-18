@@ -38,6 +38,33 @@ test("gzip list prints a single header and totals for multiple operands", async 
     + "                 46                   6 -366.7% (totals)\n");
 });
 
+test("gzip list omits totals when all operands are empty", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.gz", emptyMember);
+  await writeFuseFile(fs, "/b.gz", emptyMember);
+  const result = await run("gzip", ["-l", "a.gz", "b.gz"], undefined, { fs });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout.toString(), header
+    + "                 20                   0   0.0% a\n"
+    + "                 20                   0   0.0% b\n");
+});
+
+for (const flag of ["-l", "-ql"]) {
+  test(`gzip ${flag} retains known totals when another requested operand is missing`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/f.gz", helloMember);
+    for (const operands of [["f.gz", "missing.gz"], ["missing.gz", "f.gz"]]) {
+      const result = await run("gzip", [flag, ...operands], undefined, { fs });
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stderr, "gzip: ENOENT: no such file or directory '/missing.gz'\n");
+      assert.equal(result.stdout.toString(), flag === "-ql" ? hello : header + hello
+        + "                 26                   6 -33.3% (totals)\n");
+      assert.deepEqual(await readFuseFile(fs, "/f.gz"), new Uint8Array(helloMember));
+    }
+  });
+}
+
 test("gzip list rejects invalid and truncated input while continuing other operands", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/invalid.gz", Buffer.from("not gzip"));

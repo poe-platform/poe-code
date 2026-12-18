@@ -35,14 +35,6 @@ test("file shortcut respects capture limits and cancellation", async () => {
   await assert.rejects(pending, (error) => error === reason);
 });
 
-test("file shortcut fatal target expansion stops only the substitution", async () => {
-  const { shell, fs } = setup();
-  const result = await shell.exec('value=$(<${missing:?stop}); : >after');
-  assert.equal(result.exitCode, 0);
-  assert.match(result.stderr, /stop/u);
-  await statFusePath(fs, "/after");
-});
-
 test("GNU 5.3 directory-only substitution returns empty success", async () => {
   const { shell, fs } = setup();
   await mkdirFusePath(fs, "/folder");

@@ -116,7 +116,7 @@ for (const action of ["-fprint", "-fprint0", "-fprintf"]) test(`${action} preser
   assert.equal(run.live, 0);
 });
 
-for (const args of [["-fprint"], ["-fprint0"], ["-fprintf"], ["-fprintf", "/out"], ["-fprintf", "/out", "%Q"]]) {
+for (const args of [["-fprint"], ["-fprint0"], ["-fprintf"], ["-fprintf", "/out"], ["-fprintf", "/out", "%T"]]) {
   test(`file action validates operands: ${args.join(" ")}`, async t => {
     const run = fixture(["/", ...args]);
     t.after(() => run.fs.destroy());

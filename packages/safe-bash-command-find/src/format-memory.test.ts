@@ -86,7 +86,7 @@ for (const outcome of ["success", "invalid directive", "sink failure", "compile 
     const run = fixture();
     const reason = { outcome };
     let context = run.context;
-    if (outcome === "invalid directive") context = { ...context, args: [...context.args, "-printf", "prefix%Q"] };
+    if (outcome === "invalid directive") context = { ...context, args: [...context.args, "-printf", "prefix%T"] };
     if (outcome === "compile abort") context = { ...context, memoryBudget: { reserve(bytes) {
       const release = run.context.memoryBudget!.reserve(bytes);
       queueMicrotask(() => run.controller.abort(reason));

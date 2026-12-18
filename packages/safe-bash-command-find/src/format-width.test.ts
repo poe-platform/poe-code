@@ -34,7 +34,7 @@ for (const [format, expected] of [
   });
 }
 
-for (const format of ["%2147483648p", "%.2147483648p", "%999999999999999999p", "%1.2.3p", "%*p", "%10", "%.-1p"]) {
+for (const format of ["%2147483648p", "%.2147483648p", "%999999999999999999p", "%10"]) {
   test(`find rejects invalid field bounds before traversal: ${format}`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());

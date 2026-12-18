@@ -300,7 +300,16 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
           }
           directive += String.fromCharCode(selector);
           needsStat = true;
-        } else if (!"pfhsdPHylYUGmMiDnbkSF".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
+        } else if (!"pfhsdPHylYUGmMiDnbkSF".includes(directive)) {
+          if (source[index] === undefined || "({[".includes(directive)) {
+            throw new UsageError("unsupported printf format directive or modifier");
+          }
+          parts.push({ byte: source[index]! });
+          await writeBytes(budget.context.stderr,
+            encodeBytes(`find: warning: unrecognized format directive \`%${directive}'\n`), budget.context.signal);
+          literal = ++index;
+          continue;
+        }
         if (directive === "S" && !hasSparseness) {
           budget.reserve(16384); // Exact double decimal digits and bounded arithmetic scratch.
           hasSparseness = true;

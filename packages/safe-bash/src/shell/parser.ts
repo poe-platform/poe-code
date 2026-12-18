@@ -983,11 +983,12 @@ class Lexer {
     }
     if (alternateSingleQuoted) this.error("Unterminated single quote", { quote: "'", line: this.lineAt(offset) });
     if (conditionalPattern === "regex" && patternParentheses > 0) this.error("Unterminated conditional regular expression group");
+    const raw = this.source.slice(offset, this.position);
     let rawNewlines = 0;
-    let nlPos = this.source.indexOf("\n", offset);
-    while (nlPos !== -1 && nlPos < this.position) {
+    let nlPos = raw.indexOf("\n");
+    while (nlPos !== -1) {
       rawNewlines++;
-      nlPos = this.source.indexOf("\n", nlPos + 1);
+      nlPos = raw.indexOf("\n", nlPos + 1);
     }
     const printedNewlines = rawNewlines - (this.printedNewlineReduction - reduction);
     const plainStr = plain

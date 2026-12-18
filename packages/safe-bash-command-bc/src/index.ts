@@ -763,11 +763,10 @@ class BcParser {
 
   private parseRel(): Expr {
     let left = this.parseAdd();
-    const t = this.peek();
-    if (t?.type === "op" && ["==", "!=", "<=", ">=", "<", ">"].includes((t.value ?? ""))) {
-      this.next();
+    while (this.peek()?.type === "op" && ["==", "!=", "<=", ">=", "<", ">"].includes(this.peek()?.value ?? "")) {
+      const op = this.next()!.value as string;
       this.comparisons++;
-      left = { kind: "binary", op: (t.value ?? ""), left, right: this.parseAdd() };
+      left = { kind: "binary", op, left, right: this.parseAdd() };
     }
     return left;
   }

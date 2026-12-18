@@ -71,6 +71,31 @@ async function evaluate(
   return { exitCode: result.exitCode, stdout: await read(stdout.readable), stderr: await read(stderr.readable) };
 }
 
+// GNU bc relational operators share one precedence and associate left to right.
+for (const [program, stdout] of [
+  ["3<2<1\n", "1\n"],
+  ["2==2==1\n", "1\n"],
+  ["2==3<1\n", "1\n"],
+  ["3<2==0\n", "1\n"],
+  ["(3<2)<1\n", "1\n"],
+  ["3>=2>0!=0<=1\n", "1\n"],
+  ["i=0; ++i<++i<++i; i\n", "1\n3\n"],
+] as const) {
+  test(`bc evaluates relational chains left to right: ${program.trim()}`, async () => {
+    assert.deepEqual(await evaluate(program), { exitCode: 0, stdout, stderr: "" });
+  });
+}
+
+test("bc charges every relational chain operand to the step budget", async () => {
+  const program = "3<2<1\n";
+  assert.deepEqual(await evaluate(program, { maxSteps: 6 }), {
+    exitCode: 0, stdout: "1\n", stderr: "",
+  });
+  assert.deepEqual(await evaluate(program, { maxSteps: 5 }), {
+    exitCode: 1, stdout: "", stderr: "bc: bc execution exceeded maximum step limit (5)\n",
+  });
+});
+
 // GNU bc: function constants use ibase at call entry, after argument evaluation.
 for (const [program, stdout] of [
   ["define f() { ibase=2; return 10; }; f(); ibase; 10; f()", "10\n2\n2\n2\n"],

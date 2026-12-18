@@ -156,13 +156,13 @@ for (const [name, initialization, expression, expected] of [
   }
 }
 
-for (const index of [-5, 2147483648]) {
+for (const index of [-5n, 9223372036854775808n]) {
   test(`invalid array index ${index} preserves earlier effects exactly once`, async context => {
     const { shell } = setup();
     context.after(() => shell.dispose());
     const result = await shell.exec(`arr=(10 20); i=${index}; x=0; (( x++, arr[i] )); say "$?:$x"`);
     assert.equal(result.stdout, "1:1\n");
-    assert.match(result.stderr, /index outside 0\.\.2147483647/);
+    assert.match(result.stderr, /index outside 0\.\.9223372036854775807/);
     assert.equal(result.exitCode, 0);
   });
 }

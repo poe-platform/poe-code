@@ -51,7 +51,7 @@ export interface DdPlan {
   warnings: string[];
 }
 
-function numberValue(text: string, warnings: string[]): bigint {
+export function numberValue(text: string, warnings: string[]): bigint {
   let product = 1n;
   let overflow = false;
   const invalid = (): never => { throw new DdError(`invalid number: ${quote(text)}`, false, warnings); };

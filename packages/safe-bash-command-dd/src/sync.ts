@@ -1,34 +1,6 @@
-const syncDdUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+import { numberValue } from "./options.js";
 
-function parseSyncDdSize(raw: string): bigint | undefined {
-  if (!raw) return undefined;
-  const factors = raw.split("x");
-  if (factors.slice(0, -1).includes("0")) return undefined;
-  let product = 1n;
-  for (const factor of factors) {
-    const trimmedLeading = factor.replace(/^[ \t\r\n\v\f]+/u, "");
-    const m = /^(\+?\d*)([cwbkKMGTPEZY]?i?B?)$/u.exec(trimmedLeading);
-    if (!m || (!m[1] && !m[2])) return undefined;
-    const base = m[1] && m[1] !== "+" ? BigInt(m[1]) : 1n;
-    const suf = m[2]!;
-    let mult = 1n;
-    if (!suf || suf === "c" || suf === "cB" || suf === "B") mult = 1n;
-    else if (suf === "w" || suf === "wB") mult = 2n;
-    else if (suf === "b" || suf === "bB") mult = 512n;
-    else {
-      const mults: Record<string, bigint> = {
-        k: 1024n, K: 1024n, KiB: 1024n, kB: 1000n, KB: 1000n,
-        M: 1048576n, MiB: 1048576n, MB: 1000000n,
-        G: 1073741824n, GiB: 1073741824n, GB: 1000000000n,
-      };
-      const factorMult = mults[suf];
-      if (factorMult === undefined) return undefined;
-      mult = factorMult;
-    }
-    product *= base * mult;
-  }
-  return product;
-}
+const syncDdUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export function evalSyncDd(
   inBytes: Uint8Array | undefined,
@@ -38,6 +10,7 @@ export function evalSyncDd(
   inPipeline = false,
 ): string | undefined {
   try {
+    const warnings: string[] = [];
     let input: string | undefined;
     let output: string | undefined;
     let status = "default";
@@ -68,34 +41,34 @@ export function evalSyncDd(
         }
       }
       else if (k === "bs") {
-        const p = parseSyncDdSize(v);
-        if (p === undefined || p <= 0n) return undefined;
+        const p = numberValue(v, warnings);
+        if (p <= 0n) return undefined;
         blockSize = p;
       } else if (k === "ibs") {
-        const p = parseSyncDdSize(v);
-        if (p === undefined || p <= 0n) return undefined;
+        const p = numberValue(v, warnings);
+        if (p <= 0n) return undefined;
         ibs = p;
       } else if (k === "obs") {
-        const p = parseSyncDdSize(v);
-        if (p === undefined || p <= 0n) return undefined;
+        const p = numberValue(v, warnings);
+        if (p <= 0n) return undefined;
         obs = p;
       } else if (k === "cbs") {
-        const p = parseSyncDdSize(v);
-        if (p === undefined || p <= 0n) return undefined;
+        const p = numberValue(v, warnings);
+        if (p <= 0n) return undefined;
         cbs = p;
       } else if (k === "skip" || k === "iseek") {
-        const p = parseSyncDdSize(v);
-        if (p === undefined || p < 0n) return undefined;
+        const p = numberValue(v, warnings);
+        if (p < 0n) return undefined;
         skip = p;
         skipBytes = v.includes("B");
       } else if (k === "seek" || k === "oseek") {
-        const p = parseSyncDdSize(v);
-        if (p === undefined || p < 0n) return undefined;
+        const p = numberValue(v, warnings);
+        if (p < 0n) return undefined;
         seek = p;
         seekBytes = v.includes("B");
       } else if (k === "count") {
-        const p = parseSyncDdSize(v);
-        if (p === undefined || p < 0n) return undefined;
+        const p = numberValue(v, warnings);
+        if (p < 0n) return undefined;
         count = p;
         countBytes = v.includes("B");
       } else if (k === "conv") {
@@ -121,6 +94,7 @@ export function evalSyncDd(
         return undefined;
       }
     }
+    if (warnings.length > 0) return undefined;
     if (status !== "none") return undefined;
     if (output === undefined && seek > 0n) return undefined;
     // Snapshot callbacks cannot preserve open/truncate/read order or file aliases.

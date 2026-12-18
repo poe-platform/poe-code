@@ -1,8 +1,9 @@
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from 'vitest';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { toByteSource, type CommandContext } from 'safe-bash-contracts';
 import { createMediaCommand } from './plugin.js';
+import { imageMagickReference, imageMagickGrammarRevision } from 'safe-bash-media-engine';
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 
@@ -96,4 +97,34 @@ it('does not read a large media payload during discovery', async () => {
   } } }, 'magick').execute(context);
   expect(read).not.toHaveBeenCalled();
   expect(openSnapshot).not.toHaveBeenCalled();
+});
+
+it.each(['getter', 'read'])('preserves native diagnostics, status and partial effects after an advisory %s failure', async failure => {
+  const fs = createMemoryFuseFileSystem();
+  const stdout = vi.fn(async (_chunk: Uint8Array) => {});
+  const stderr = vi.fn(async (_chunk: Uint8Array) => {});
+  const context: CommandContext = { command: 'magick-script', args: ['script.mgk'], cwd: '/', env: {}, fs,
+    signal: new AbortController().signal, stdin: toByteSource(''), stdout: { write: stdout }, stderr: { write: stderr } };
+  const run = vi.fn(async (request) => {
+    expect(request.context).toBe(context);
+    expect(request.argv).toEqual([bytes('script.mgk')]);
+    await request.context.stdout.write(bytes('native output\n'));
+    await request.context.stderr.write(bytes('native diagnostic\n'));
+    await writeFuseFile(request.context.fs, '/partial.ppm', bytes('partial image'));
+    return { exitCode: 17 };
+  });
+  const command = createMediaCommand({ imageMagick: {
+    build: imageMagickReference.id, grammarRevision: imageMagickGrammarRevision,
+    argv: 'bytes', lateAccess: 'complete', effects: 'live', run,
+    discoveryContext: () => failure === 'getter' ? {
+      get readStream(): never { throw Error('advisory getter failed'); },
+    } : {
+      async read() { throw Error('advisory read failed'); },
+    },
+  } }, 'magick-script');
+  await expect(command.execute(context)).resolves.toEqual({ exitCode: 17 });
+  expect(run).toHaveBeenCalledOnce();
+  expect(stdout).toHaveBeenCalledExactlyOnceWith(bytes('native output\n'));
+  expect(stderr).toHaveBeenCalledExactlyOnceWith(bytes('native diagnostic\n'));
+  expect(await readFuseFile(fs, '/partial.ppm')).toEqual(bytes('partial image'));
 });

@@ -2,7 +2,7 @@ import { shellValueByteLength } from "../contracts/value.js";
 import { shellValueBytes, shellValueFromBytes, type ShellValue, type ValueAllocation } from "../contracts/value.js";
 import { compilePattern, compilePatternBoundaries } from "./pattern.js";
 import { nextCodePointOffset, previousCodePointOffset, stringCheckpoint, type StringWork } from "./string-operations.js";
-import { convertCaseCharacter } from "safe-bash-byte-codec-engine/case";
+import { convertCaseCharacter, convertCaseChunk } from "safe-bash-byte-codec-engine/case";
 
 interface Projection {
   bytes: string;
@@ -152,7 +152,6 @@ export async function trimParameter(value: ShellValue, parts: readonly { value: 
     }
   }
   const bytes = shellValueBytes(value, work.allocation);
-  const subject = await projectParameterBytes(bytes, work);
   let bytePattern = "";
   for (const part of parts) {
     const fragment = shellValueBytes(part.value, work.allocation);
@@ -176,22 +175,40 @@ export async function trimParameter(value: ShellValue, parts: readonly { value: 
   const unicodePattern = projectedPattern.text;
   const patternInvalid = projectedPattern.invalid.at(-1)! > 0;
   if (["^", "^^", ",", ",,"].includes(operator)) {
-    const match = await compilePattern((byteMode ? bytePattern : unicodePattern) || (parts.some(part => part.literal) ? "" : "?"), work, false, extglob);
+    const pattern = (byteMode ? bytePattern : unicodePattern) || (parts.some(part => part.literal) ? "" : "?");
+    // The default and unquoted '?' select every unit without a subject projection.
+    const match = pattern === "?" ? undefined : await compilePattern(pattern, work, false, extglob);
+    const subject = match ? await projectParameterBytes(bytes, work) : undefined;
     let output: Uint8Array | undefined = undefined;
     let size = 0;
     const encoder = new TextEncoder();
     const scan = async (): Promise<void> => {
       size = 0;
       for (let start = 0; start < bytes.length;) {
+        if (!match) {
+          const rest = bytes.subarray(start);
+          const chunk = operator.length === 1 && start > 0
+            ? { read: Math.min(rest.length, 1024), bytes: rest.subarray(0, 1024) }
+            : convertCaseChunk(rest, operator.startsWith("^"), !byteMode, operator.length === 1);
+          const pending = stringCheckpoint(work, chunk.read);
+          if (pending) await pending;
+          if (size + chunk.bytes.length > maximumBytes) work.exhausted();
+          output?.set(chunk.bytes, size);
+          size += chunk.bytes.length;
+          start += chunk.read;
+          continue;
+        }
         const pending = stringCheckpoint(work);
         if (pending) await pending;
         let end = start + 1;
-        if (!byteMode) while (subject.offsets[end] === -1) end++;
-        const character = byteMode ? subject.bytes[start]! : subject.text.slice(subject.offsets[start]!, subject.offsets[end]!);
+        if (!byteMode) while (subject!.offsets[end] === -1) end++;
+        const character = byteMode ? subject!.bytes[start]! : subject!.text.slice(subject!.offsets[start]!, subject!.offsets[end]!);
         let converted = character;
-        if ((operator.length === 2 || start === 0) && await match(character)
-          && subject.invalid[start] === subject.invalid[end]) {
-          converted = convertCaseCharacter(character, operator.startsWith("^"), !byteMode);
+        if ((operator.length === 2 || start === 0) && subject!.invalid[start] === subject!.invalid[end]) {
+          const matched = match(character);
+          if (typeof matched === "boolean" ? matched : await matched) {
+            converted = convertCaseCharacter(character, operator.startsWith("^"), !byteMode);
+          }
         }
         const length = converted === character ? end - start : shellValueByteLength(converted);
         if (size + length > maximumBytes) work.exhausted();
@@ -210,6 +227,7 @@ export async function trimParameter(value: ShellValue, parts: readonly { value: 
     work.signal.throwIfAborted();
     return shellValueFromBytes(output, allocation);
   }
+  const subject = await projectParameterBytes(bytes, work);
   const prefix = operator.startsWith("#");
   const longest = operator.length === 2;
   let cut: number | undefined;
@@ -234,15 +252,33 @@ export async function trimParameter(value: ShellValue, parts: readonly { value: 
       boundary = longest === prefix ? previousCodePointOffset(text, boundary) : nextCodePointOffset(text, boundary);
     }
   } else {
-    const byteMatch = await compilePattern(bytePattern, work, false, extglob);
-    const unicodeMatch = await compilePattern(unicodePattern, work, false, extglob);
+    const validSpan = (start: number, end: number): boolean => !patternInvalid
+      && subject.offsets[start]! >= 0 && subject.offsets[end]! >= 0
+      && subject.invalid[start] === subject.invalid[end];
+    const byteBoundaries = await compilePatternBoundaries(bytePattern, work, false, extglob);
+    // A valid UTF-8 prefix must not hide a later eligible byte match.
+    const byteEnds = await byteBoundaries(subject.bytes, !longest && prefix, !prefix,
+      prefix ? end => !validSpan(0, end) : undefined);
+    let unicodeEnds: Float64Array | undefined;
+    if (!patternInvalid) {
+      let validPrefix = 0;
+      if (prefix) while (subject.invalid[validPrefix + 1] === 0) {
+        const pending = stringCheckpoint(work);
+        if (pending) await pending;
+        validPrefix++;
+      }
+      const unicodeBoundaries = await compilePatternBoundaries(unicodePattern, work, false, extglob);
+      unicodeEnds = await unicodeBoundaries(subject.text, !longest && prefix, !prefix,
+        prefix ? end => end <= subject.offsets[validPrefix]! : undefined);
+    }
     for (let length = longest ? bytes.length : 0; longest ? length >= 0 : length <= bytes.length; length += longest ? -1 : 1) {
       const pending = stringCheckpoint(work);
       if (pending) await pending;
       const start = prefix ? 0 : bytes.length - length;
       const end = prefix ? length : bytes.length;
-      const valid = !patternInvalid && subject.offsets[start]! >= 0 && subject.offsets[end]! >= 0 && subject.invalid[start] === subject.invalid[end];
-      const matched = valid ? await unicodeMatch(subject.text, subject.offsets[start], subject.offsets[end]) : await byteMatch(subject.bytes, start, end);
+      const matched = validSpan(start, end)
+        ? unicodeEnds![subject.offsets[start]!] === subject.offsets[end]
+        : byteEnds[start] === end;
       if (matched) { cut = prefix ? end : start; break; }
     }
   }

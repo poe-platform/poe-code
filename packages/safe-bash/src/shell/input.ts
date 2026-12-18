@@ -141,6 +141,9 @@ export async function prepareFileInput(
   let buffer: InputBufferLease | undefined;
   let size = 0;
   let descriptorPosition = 0n;
+  let bufferPosition = 0n;
+  let bufferLength = 0;
+  let bufferStat: FuseStat | undefined;
   let pendingReads = 0;
   let work: Promise<void> = Promise.resolve();
   let admitted!: () => void;
@@ -194,6 +197,10 @@ export async function prepareFileInput(
     const info = await descriptor.fileInfo({ signal });
     check();
     const provenance = info?.seekable && stat.type === "file" ? "regular" : info?.seekable === false || stat.type === "character" ? "stream" : "unknown";
+    const immutable = provenance === "regular" && !context.readwrite
+      && (info?.publication === "conditional" || info?.publication === "staged");
+    const versioned = provenance === "regular" && stat.identityDomain !== undefined
+      && stat.dev !== undefined && stat.ino !== undefined && stat.changeVersion !== undefined;
     const source = {
       [Symbol.asyncIterator](): AsyncIterableIterator<Uint8Array> { return this; },
       next(maximum = 64 * 1024): Promise<IteratorResult<Uint8Array>> {
@@ -209,9 +216,31 @@ export async function prepareFileInput(
           signal.throwIfAborted();
           if (ended) return { done: true, value: undefined };
           check();
+          const maximumChunk = Math.min(maximum, 65536, budget.limits.maxInputBytes - size + 1);
+          // Validate the retained descriptor, never the pathname. A version from
+          // before the backend read cannot certify stale bytes with a newer version.
+          const offset = descriptorPosition - bufferPosition;
+          const buffered = buffer?.bytes && offset >= 0n && offset < BigInt(bufferLength);
+          const currentStat = buffered && versioned && !immutable
+            ? await descriptor!.getattr({ signal: readSignal }) : bufferStat ?? stat;
+          check();
+          if (buffered
+            && (immutable || versioned && bufferStat && currentStat
+              && currentStat.identityDomain !== undefined && currentStat.identityDomain === bufferStat.identityDomain
+              && currentStat.dev !== undefined && currentStat.dev === bufferStat.dev
+              && currentStat.ino !== undefined && currentStat.ino === bufferStat.ino
+              && currentStat.changeVersion !== undefined && currentStat.changeVersion === bufferStat.changeVersion)) {
+            const length = Math.min(maximumChunk, bufferLength - Number(offset));
+            if (length > budget.limits.maxInputBytes - size) throw new FsError("EFBIG", { syscall: "read", path });
+            size += length;
+            descriptorPosition += BigInt(length);
+            return { done: false, value: buffer!.bytes!.subarray(Number(offset), Number(offset) + length) };
+          }
           buffer?.release();
           buffer = undefined;
-          const maximumChunk = Math.min(maximum, 65536, budget.limits.maxInputBytes - size + 1);
+          bufferStat = currentStat;
+          bufferPosition = descriptorPosition;
+          bufferLength = 0;
           const capacity = Math.min(maximumChunk, Math.max(1, budget.limits.maxInputBytes - size));
           buffer = new InputBufferLease(budget, capacity, () => new Uint8Array(capacity));
           check();
@@ -223,6 +252,7 @@ export async function prepareFileInput(
           if (length > budget.limits.maxInputBytes - size) throw new FsError("EFBIG", { syscall: "read", path });
           if (length) buffer.bytes!.set(bytes);
           else { buffer.release(); buffer = undefined; }
+          bufferLength = length;
           size += length;
           descriptorPosition += BigInt(length);
           const done = length === 0;
@@ -259,6 +289,8 @@ export async function prepareFileInput(
         if (!Number.isSafeInteger(position) || position < 0) throw new RangeError("Input position must be a nonnegative safe integer");
         descriptorPosition = BigInt(position);
         size -= unreadBytes;
+        // With no unread tail to preserve, a seek discards the source buffer.
+        if (!unreadBytes) { buffer?.release(); buffer = undefined; }
         check();
         ended = false;
       } } : {}),
@@ -1712,8 +1744,8 @@ export class ShellInput implements ByteSource, CommandInput {
         return Object.freeze(result);
         } finally {
           if (offset < chunk.length) this._cursor.remainder = chunk.subarray(offset);
-          // Regular-file read-ahead must not survive a read: the file may change
-          // before the next reader. Pipes must keep their unread bytes.
+          // Rewind to the consumed offset. The file source validates any retained
+          // read-ahead before reuse; pipes keep their unread bytes in the cursor.
           if (this._cursor.stat?.type === "file" && this._cursor.seek && this._cursor.remainder) {
             await this._cursor.seek(this._cursor.position, this.signal);
           }

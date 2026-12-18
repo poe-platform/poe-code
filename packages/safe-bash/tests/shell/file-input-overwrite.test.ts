@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
 
@@ -54,3 +54,87 @@ test("pipe input preserves unread buffered bytes between readers", async context
   assert.equal(result.stderr, "");
   assert.equal(result.exitCode, 0);
 });
+
+for (const read of ["read -r x", "read -N 1 x"]) {
+  test(`unchanged regular-file ${read} transfers each byte once`, async context => {
+    const { shell, fs } = setup({ limits: { maxInputBytes: 2000 } });
+    context.after(() => shell.dispose());
+    for (const command of basicCommands()) shell.commands.register(command);
+    await writeFuseFile(fs, "/rows", new TextEncoder().encode("x\n".repeat(1000)));
+    const backendRead = fs.read.bind(fs);
+    let reads = 0;
+    let bytes = 0;
+    context.mock.method(fs, "read", async (...args: Parameters<typeof fs.read>) => {
+      const chunk = await backendRead(...args);
+      reads++;
+      bytes += chunk.length;
+      return chunk;
+    });
+    const result = await shell.exec(`i=0; while ${read}; do ((++i)); done < rows; echo "$i"`);
+    assert.equal(result.stdout, read === "read -r x" ? "1000\n" : "2000\n");
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual({ reads, bytes }, { reads: 2, bytes: 2000 });
+  });
+}
+
+for (const field of ["identityDomain", "dev", "ino"] as const) {
+  test(`file input stops reusing read-ahead when ${field} becomes unknown`, async context => {
+    const { shell, fs } = setup();
+    context.after(() => shell.dispose());
+    for (const command of basicCommands()) shell.commands.register(command);
+    await writeFuseFile(fs, "/rows", new TextEncoder().encode("abcdef\n"));
+    const getattr = fs.getattr.bind(fs);
+    let unknown = false;
+    context.mock.method(fs, "getattr", async (...args: Parameters<typeof fs.getattr>) => {
+      const stat = await getattr(...args);
+      if (!unknown) return stat;
+      const { [field]: omitted, ...rest } = stat;
+      void omitted;
+      // Versions cannot be compared without their identity qualification.
+      return { ...rest, changeVersion: 1n };
+    });
+    shell.register({ name: "unknown", execute() { unknown = true; return { exitCode: 0 }; } });
+    shell.register({ name: "change", async execute() {
+      await writeFuseFile(fs, "/rows", new TextEncoder().encode("abfresh\n"));
+      return { exitCode: 0 };
+    } });
+    const result = await shell.exec('{ read -N1 a; unknown; read -N1 b; change; read c; echo "$a/$b/$c"; } <rows');
+    assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "a/b/fresh\n", ""]);
+  });
+}
+
+test("file input records its version before a read that races with an overwrite", async context => {
+  const { shell, fs } = setup();
+  context.after(() => shell.dispose());
+  for (const command of basicCommands()) shell.commands.register(command);
+  await writeFuseFile(fs, "/rows", new TextEncoder().encode("old\n"));
+  const backendRead = fs.read.bind(fs);
+  let changed = false;
+  context.mock.method(fs, "read", async (...args: Parameters<typeof fs.read>) => {
+    const bytes = await backendRead(...args);
+    if (!changed) {
+      changed = true;
+      await writeFuseFile(fs, "/rows", new TextEncoder().encode("new\n"));
+    }
+    return bytes;
+  });
+  const result = await shell.exec('{ read -N1 a; read b; echo "$a/$b"; } <rows');
+  assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "o/ew\n", ""]);
+});
+
+for (const publication of ["conditional", "staged"] as const) {
+  test(`immutable ${publication} input reuses read-ahead without metadata polling`, async context => {
+    const { shell, fs } = setup();
+    context.after(() => shell.dispose());
+    for (const command of basicCommands()) shell.commands.register(command);
+    await writeFuseFile(fs, "/rows", new TextEncoder().encode("x\n".repeat(100)));
+    context.mock.method(fs, "fileInfo", async () => ({ seekable: true, publication }));
+    const read = context.mock.method(fs, "read");
+    const getattr = context.mock.method(fs, "getattr");
+    const result = await shell.exec('i=0; while read -r x; do ((++i)); done <rows; echo "$i"');
+    assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "100\n", ""]);
+    assert.equal(read.mock.callCount(), 2);
+    assert.ok(getattr.mock.callCount() <= 3, `${getattr.mock.callCount()} metadata reads`);
+  });
+}

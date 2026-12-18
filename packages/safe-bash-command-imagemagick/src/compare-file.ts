@@ -1,5 +1,5 @@
 import { PixelStorage } from "./pixel-storage.js";
-import {writeFuseFile,statFusePath} from "@poe-code/safe-fs/runtime-core";
+import {resolveFusePublicationTarget,statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { isMpc, mpcCachePath, mpcHeader, mpcStoredPixels, mpcSource } from "./mpc.js";
 import { rawPartitionPaths } from "./raw-rgb.js";
 import { decodeMagickImage as decodeImage } from "./image-raster.js";
@@ -77,8 +77,33 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                 })() : encodeStoredImage(image, storage, signal, encoding), chunks: Uint8Array[] = [];
                 let size = 0;
                 try {
+                    if (path !== "-" || snapshot) {
+                        const output = resolvePath(cwd, path);
+                        if (!budgetedFs.publish) throw new FsError("ENOTSUP", { path });
+                        const original = await resolveFusePublicationTarget(fs, output, { ...io, followFinal: false });
+                        const preserveIdentity = original.entry?.attr.type === "symlink";
+                        const target = preserveIdentity ? await resolveFusePublicationTarget(fs, output, io) : original;
+                        const expected = target.entry;
+                        if (expected && expected.attr.type !== "file") throw new FsError("EINVAL", { path });
+                        if (expected && expected.attr.revision === undefined) throw new FsError("ENOTSUP", { path });
+                        let complete = false;
+                        const stream = (async function* () {
+                            yield* encoded;
+                            if (retire) { await storage.close(); await read.close(); }
+                            complete = true;
+                        })();
+                        try {
+                            await budgetedFs.publish(target.parent, target.name, stream, {
+                                expected: expected?.attr.revision ?? null, ancestors: target.ancestors,
+                                ...(expected?.attr.mode === undefined ? {} : { mode: expected.attr.mode & 0o7777 }),
+                                preserveIdentity: preserveIdentity && expected !== undefined, signal
+                            });
+                            if (!complete) throw new FsError("EIO", { path, message: "Image publisher returned before consuming output" });
+                        } finally { await stream.return(undefined); }
+                        return;
+                    }
                     for await (const chunk of encoded) {
-                        if (path === "-" && !snapshot && stdout)
+                        if (stdout)
                             await writeBytes(stdout, chunk, signal);
                         else {
                             chunks.push(chunk);
@@ -89,7 +114,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                 finally {
                     await encoded.return(undefined);
                 }
-                if (path === "-" && !snapshot && stdout)
+                if (stdout)
                     return;
                 const bytes = new Uint8Array(size);
                 let offset = 0;
@@ -97,9 +122,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                     bytes.set(chunk, offset);
                     offset += chunk.length;
                 }
-                if (path === "-" && !snapshot)
-                    return bytes;
-                await writeFileOutput(context, bytes, admitted => writeFuseFile(fs, resolvePath(cwd, path), admitted, io));
+                return bytes;
                 } catch (error) {
                     signal.throwIfAborted();
                     if (error instanceof FsError && ["ENOENT", "ENOTDIR"].includes(error.code))

@@ -638,6 +638,10 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
                 await adopt("a");
             if (formatting.has(name))
                 await reconstruct();
+            if (name === "nobr" && await inScope(["nobr"]) > 0) {
+                await adopt("nobr");
+                await reconstruct();
+            }
         }
         const node = await make("element", ns === "svg" ? (svgNames[name] ?? t.name) : t.name, "", ns);
         const attributes = t.attributes;

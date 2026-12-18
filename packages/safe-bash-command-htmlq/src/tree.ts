@@ -875,6 +875,10 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
       )
         adopt("a");
       if (formatting.has(name)) reconstruct();
+      if (name === "nobr" && inScope(["nobr"]) > 0) {
+        adopt("nobr");
+        reconstruct();
+      }
     }
     const node = make("element", ns === "svg" ? (svgNames[name] ?? name) : name, "", ns);
     node.attributes = t.attributes;

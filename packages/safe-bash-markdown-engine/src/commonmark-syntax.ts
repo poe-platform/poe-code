@@ -70,13 +70,15 @@ export function decodeSyntax(text: string, context: AdapterContext): string {
   }
   return parts.join("");
 }
-/** Preserve existing percent escapes and URI punctuation; encode Unicode and spaces. */
+/** Preserve percent escapes and URI punctuation; replace lone surrogates before encoding. */
 export function normalizeUri(text: string, context: AdapterContext): string {
   context.charge("retainedBytes", text.length * 24);
   const parts: string[] = [];
   for (const char of text) {
     context.checkpoint();
-    parts.push(letter(char) || digit(char) || ";/?:@&=+$,-_.!~*'()#%".includes(char) ? char : encodeURIComponent(char));
+    const code = char.codePointAt(0)!;
+    parts.push(code >= 0xd800 && code <= 0xdfff ? "%EF%BF%BD"
+      : letter(char) || digit(char) || ";/?:@&=+$,-_.!~*'()#%".includes(char) ? char : encodeURIComponent(char));
   }
   return parts.join("");
 }

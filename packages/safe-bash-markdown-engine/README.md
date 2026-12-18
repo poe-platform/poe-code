@@ -37,4 +37,6 @@ The context supplies checkpoints, allocation charges, bounds, cooperative yieldi
 
 Raw HTML remains source text; parsing does not sanitize it. The engine performs no host-file reads, subprocess execution, or URL fetching. Callers own resource limits and cancellation through [AdapterContext](src/types.ts).
 
+Link and image destinations replace unpaired UTF-16 surrogates with U+FFFD before URI encoding. Valid Unicode, existing percent escapes, and URI punctuation retain their normal encoding.
+
 See [mdq](../safe-bash-command-mdq/README.md) for Markdown queries and [pandoc](../safe-bash-command-pandoc/README.md) for conversion.

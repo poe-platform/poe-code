@@ -217,12 +217,12 @@ async function sameContent(operation: Operation, source: FusePath, sourceStat: F
     if (!await settings.securityContext.matches(source, destination, context)) return false;
   }
   try {
-    const left = readFuseFileStream(context.fs, source, { signal: context.signal, maxBytes: maxFileBytes });
-    const right = readFuseFileStream(context.fs, destination, { signal: context.signal, maxBytes: maxFileBytes });
+    const left = readFuseFileStream(context.fs, source, { signal: context.signal, maxBytes: maxFileBytes, chunkSize: 65536 });
+    const right = readFuseFileStream(context.fs, destination, { signal: context.signal, maxBytes: maxFileBytes, chunkSize: 65536 });
     let failed = false;
     try {
       let a: Uint8Array = new Uint8Array(), b: Uint8Array = new Uint8Array(), ai = 0, bi = 0;
-      let aDone = false, bDone = false;
+      let aDone = false, bDone = false, untilYield = 65536;
       while (true) {
         if (ai === a.length && !aDone) {
           const next = await left.next(); aDone = next.done === true;
@@ -238,6 +238,8 @@ async function sameContent(operation: Operation, source: FusePath, sourceStat: F
         const count = Math.min(a.length - ai, b.length - bi);
         for (let i = 0; i < count; i++) if (a[ai + i] !== b[bi + i]) return false;
         ai += count; bi += count;
+        untilYield -= Math.max(64, count);
+        if (untilYield <= 0) { await yieldTurn(context.signal); untilYield = 65536; }
       }
     } catch (error) { failed = true; throw error; }
     finally {

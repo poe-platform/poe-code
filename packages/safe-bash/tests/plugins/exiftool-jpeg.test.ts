@@ -18,3 +18,19 @@ test("bundled exiftool reads JPEG GPS directories through the shell", async t =>
   assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "/photo.jpg", Make: "Camera", GPSLatitude: 12.5, GPSLongitude: 42.25 }]);
   assert.deepEqual(await readFuseFile(fs, "/photo.jpg"), new Uint8Array(bytes));
 });
+
+test("bundled exiftool -all= preserves Adobe color transforms and image bytes", async t => {
+  const adobe = [255,238,0,14,65,100,111,98,101,0,100,0,0,0,0,2];
+  const comment = [255,254,0,9,99,111,109,109,101,110,116];
+  const image = [255,192,0,11,8,0,32,0,64,1,1,17,0,
+    255,218,0,8,1,1,0,0,63,0,7,255,0,8,255,208,9,255,217];
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/photo.jpg", new Uint8Array([255,216,...adobe,...comment,...image]));
+  const shell = new Shell({ fs }).use(exiftoolCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec("exiftool -all= -overwrite_original /photo.jpg");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "    1 image files updated\n");
+  assert.equal(result.stderr, "");
+  assert.deepEqual(await readFuseFile(fs, "/photo.jpg"), new Uint8Array([255,216,...adobe,...image]));
+});

@@ -59,7 +59,7 @@ function hasControl(value: string): boolean {
 }
 
 function resolvePath(cwd: string, input: string): string {
-  if (!input || hasControl(input)) throw new Error("Invalid file path");
+  if (!input || input.includes("\0")) throw new Error("Invalid file path");
   const expanded =
     input === "~" ? "/home" : input.startsWith("~/") ? `/home/${input.slice(2)}` : input;
   const parts: string[] = [];

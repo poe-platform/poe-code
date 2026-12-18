@@ -39,6 +39,27 @@ afterEach(async () => {
 afterAll(() => vi.unstubAllGlobals());
 
 describe("PlaygroundSession browser compatibility", () => {
+  it("previews, edits, downloads, and removes shell-created control-character paths", async () => {
+    const session = await createSession();
+    const before = await session.entries();
+    const names = ["plain.txt", "line\nbreak.txt", "tab\tname.txt", "ascii\x01\x1f\x7f.txt", "c1\u0080\u009f.txt"];
+    expect(await session.run(names.map(name => `printf original > '${name}'`).join("; ")))
+      .toEqual({ stdout: "", stderr: "", exitCode: 0 });
+    const entries = await session.entries();
+    for (const name of names) {
+      const path = `/home/${name}`;
+      expect(entries).toContainEqual({ path, name, kind: "file", size: 8 });
+      expect(await session.isBinary(path)).toBe(false);
+      expect(await session.readFile(path)).toBe("original");
+      expect(await session.readBytes(path)).toEqual(new TextEncoder().encode("original"));
+      await session.writeFile(name, "edited");
+      expect(await session.run(`cat '${name}'`)).toEqual({ stdout: "edited", stderr: "", exitCode: 0 });
+      await session.remove(path);
+      await expect(session.readFile(path)).rejects.toThrow();
+    }
+    expect(await session.entries()).toEqual(before);
+  });
+
   it("keeps listings and edits usable after an ANSI-C filename escape", async () => {
     const session = await createSession();
     const before = await session.entries();

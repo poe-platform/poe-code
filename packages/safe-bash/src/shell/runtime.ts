@@ -2650,6 +2650,7 @@ export class Runtime {
   declare private readonly _rawFs: FuseFileSystem;
   private readonly conditionalCollation: ConditionalCollationCache = {};
   private directoryReferences = new WeakMap<State, { path: string; entry: ResolvedFusePath; fs: ReturnType<typeof scopeFuseFileSystem>; lifetime: DescriptorLifetime; release(): Promise<void> }>();
+  private missingCwds = new WeakMap<State, string>();
   private directoryFileSystem: ReturnType<typeof scopeFuseFileSystem> | undefined;
   declare private _fs: FuseFileSystem | undefined;
   declare private _contextFsMask: number;
@@ -2712,6 +2713,7 @@ export class Runtime {
   releaseAnchorResources(): void {
     // The invocation's FUSE scope releases these retained lookup references.
     this.directoryReferences = new WeakMap();
+    this.missingCwds = new WeakMap();
     this.directoryFileSystem = undefined;
     this._fs = undefined;
     this._contextFs = undefined;
@@ -5424,6 +5426,7 @@ export class Runtime {
     const raw = stateMonitor(state)?.raw ?? state;
     const held = this.directoryReferences.get(raw);
     this.directoryReferences.delete(raw);
+    this.missingCwds.delete(raw);
     await held?.release();
   }
   private async refreshCwd(state: State): Promise<void> {
@@ -5444,6 +5447,7 @@ export class Runtime {
         await this.releaseCwd(state);
         held = undefined;
       }
+      this.missingCwds.delete(raw);
       try {
         if (!held) {
           const entry = await resolveFusePath(directoryFs, state.cwd, { signal: this.signal });
@@ -5466,6 +5470,7 @@ export class Runtime {
         // An absent initial cwd is allowed. An acquired cwd cannot silently
         // retarget a new directory that reuses its old pathname.
         if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
+        if (!held) this.missingCwds.set(raw, state.cwd);
         if (held) {
           let replacement: ResolvedFusePath | undefined;
           try { replacement = await resolveFusePath(directoryFs, held.path, { signal: this.signal }); }
@@ -5476,10 +5481,11 @@ export class Runtime {
     }
   }
   async executeCommand(command: Command, state: State, originalIO: IO, fileShortcut = false): Promise<number> {
-    const retainedCwd = this.directoryReferences.get(stateMonitor(state)?.raw ?? state)?.path === state.cwd;
-    // Pin cwd before any command can rename it. Pure computations can then use
-    // shell state without asking the backend for the same directory path again.
-    if (!retainedCwd) await this.refreshCwd(state);
+    const raw = stateMonitor(state)?.raw ?? state;
+    const checkedCwd = this.directoryReferences.get(raw)?.path === state.cwd || this.missingCwds.get(raw) === state.cwd;
+    // Pin cwd before any command can rename it. Pure computations can reuse
+    // both retained directories and an absent initial cwd; path users retry below.
+    if (!checkedCwd) await this.refreshCwd(state);
     originalIO = this.persistentIO(state, originalIO);
     const terminal = originalIO.terminal?.target === command ? originalIO.terminal : undefined;
     if (!state._readOnlyStage) state = trackState(state, this.budget, originalIO[invocationScope]);
@@ -5502,7 +5508,7 @@ export class Runtime {
     this.signal.throwIfAborted();
     const fastCmdRes = this.tryFastExecuteCommandSync(command, state, originalIO, fileShortcut, terminal, diagnosticLine);
     if (fastCmdRes !== undefined) return await fastCmdRes;
-    if (retainedCwd && !((command.kind === "arithmetic" || command.kind === "subshell" || command.kind === "conditional" && isLiteralStringConditional(command.expression))
+    if (checkedCwd && !((command.kind === "arithmetic" || command.kind === "subshell" || command.kind === "conditional" && isLiteralStringConditional(command.expression))
       && command.redirects.length === 0 && !fileShortcut
       && this.middleware.length === 0 && !state.xtrace && !hasActiveExtensions(state))) await this.refreshCwd(state);
     const hasRedirects = command.redirects.length > 0 || fileShortcut || command.kind === "subshell";

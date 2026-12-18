@@ -13086,6 +13086,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               ? (registry.findById(outputFormat) ?? registry.findByFormatName(outputFormat))
               : registry.findByFilename(outputTarget);
 
+            const imagePipe = outputFormat === "image2pipe";
+            const imageOutput = imagePipe || outPlugin?.id === "image2";
+            const numberedImageOutput = !imagePipe && formatImageSequence(outputTarget, outputStartNumber ?? 1) !== undefined;
+            if ((imageOutput || numberedImageOutput) && videoCodec !== "copy" && features.videoTranscode === false) {
+              throw new Error("Video transcoding is disabled by consumer feature configuration");
+            }
+
             const segmentPlugin = outputFormat === "segment"
               ? segmentFormat === undefined ? registry.findByFilename(outputTarget)
                 : (registry.findById(segmentFormat) ?? registry.findByFormatName(segmentFormat))
@@ -13433,8 +13440,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               throw new Error("invalid start_number: expected an integer from 0 to 2147483647");
             }
             // Combine inputs according to `-filter_complex`, `-map`, or default mux
-            const imagePipe = outputFormat === "image2pipe";
-            const imageOutput = imagePipe || (outputFormat ? (registry.findById(outputFormat) ?? registry.findByFormatName(outputFormat)) : registry.findByFilename(outputTarget))?.id === "image2";
             let workingDoc: MediaDocument;
             const videoAutoscale = new Map<number, boolean>();
             let videoEndTimeSeconds: number | undefined;
@@ -14414,7 +14419,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
 
             const planeOutput = imageOutput && !imagePipe && outputTarget.endsWith(".Y") && (videoCodec === undefined || videoCodec === "rawvideo");
-            const numberedImageOutput = !imagePipe && formatImageSequence(outputTarget, outputStartNumber ?? 1) !== undefined;
             if ((imageOutput || numberedImageOutput) && !planeOutput && videoCodec !== undefined && videoCodec !== "copy" && !imageEncoders.includes(videoCodec)) {
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Unknown encoder '${videoCodec}'\n`), context.signal);
               return { exitCode: 8 };

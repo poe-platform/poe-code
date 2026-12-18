@@ -23,7 +23,9 @@ test("bundled bzip2 stops before later operands after an opened input fails", as
     stderr: { async write(chunk) { errors.push(chunk.slice()); } },
   });
   assert.equal(result.exitCode, 1);
-  assert.equal(Buffer.concat(errors).toString(), "bzip2: /a: EIO: input/output error\n");
+  assert.equal(Buffer.concat(errors).toString(),
+    "\nbzip2: I/O or other error, bailing out.  Possible reason follows.\n" +
+    "bzip2: Input/output error\n\tInput file = /a, output file = /a.bz2\n");
   assert.equal(opens, 1);
   assert.equal(reads, 1);
   assert.equal(releases, 1);

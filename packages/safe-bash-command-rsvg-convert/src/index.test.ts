@@ -199,3 +199,15 @@ test("restores a visible child of a hidden group through the pinned engine", asy
   expect([...image.data.slice(36, 40)]).toEqual([0, 0, 0, 0]);
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/-drawing.svg"))).toBe(source);
 });
+
+test("converts font-relative geometry with the pinned SVG engine", async () => {
+  const source = '<svg width="4em" height="2em" font-size="8"><rect x="25%" y="25%" width="2em" height="1em" fill="red"/></svg>';
+  const result = await run(source, ["-o", "relative.png"]);
+  expect(result).toMatchObject({ exitCode: 0, chunks: [], stderr: "" });
+  const image = decodePng(await readFuseFile(result.fs, "/relative.png"));
+  expect([image.width, image.height]).toEqual([32, 16]);
+  expect([...image.data.slice(0, 4)]).toEqual([0, 0, 0, 0]);
+  const offset = (6 * image.width + 12) * 4;
+  expect([...image.data.slice(offset, offset + 4)]).toEqual([255, 0, 0, 255]);
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/-drawing.svg"))).toBe(source);
+});

@@ -15,3 +15,19 @@ test("published xmllint selects comments, instructions, grouped paths and Unicod
     assert.equal(result.stderr, "");
   } finally { await shell.dispose(); }
 });
+
+for (const [query, expected] of [
+  ["/r/item + 1", "2"],
+  ["/r/item = 1", "true"],
+  ["/r/item * 2", "2"],
+] as const) test(`published xmllint composes location paths: ${query}`, async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(xmllintCommands());
+  try {
+    const result = await shell.exec(`xmllint --xpath '${query}' -`, {
+      stdin: Buffer.from("<r><item>1</item><item>2</item></r>")
+    });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, expected + "\n");
+    assert.equal(result.stderr, "");
+  } finally { await shell.dispose(); }
+});

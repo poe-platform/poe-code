@@ -19,6 +19,13 @@ export type HtmlEventSink = (event: HtmlEvent) => void | Promise<void>;
 const voidTags = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
 export const blockTags = new Set(["address", "article", "aside", "blockquote", "dd", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav", "ol", "p", "pre", "section", "table", "ul"]);
 
+/** Only these element attributes contribute to Markdown. */
+export const renderedAttributes: ReadonlyMap<string, readonly string[]> = new Map([
+  ["a", ["href", "title"]], ["img", ["src", "alt", "title"]], ["base", ["href"]],
+  ["code", ["class"]], ["ol", ["start", "reversed"]], ["li", ["value"]],
+  ["td", ["rowspan", "colspan", "align"]], ["th", ["rowspan", "colspan", "align"]],
+]);
+
 export class Parser {
   readonly root: HtmlNode = { tag: "root", attributes: new Map(), children: [] };
   private readonly stack: HtmlNode[] = [this.root];
@@ -130,7 +137,7 @@ export class Parser {
     if (!match || match[3] && !/^[\t\n\r\f /]/u.test(match[3])) { await this.appendText(raw); return; }
     const name = match[2]!.toLowerCase();
     if (match[1]) { await this.pop(name); return; }
-    const tail = match[3]!, attributes = new Map<string, string>();
+    const tail = match[3]!, attributes = new Map<string, string>(), retained = renderedAttributes.get(name);
     let lastContent = tail.length - 1;
     while (lastContent >= 0 && /\s/u.test(tail[lastContent]!)) { this.budget.work(1); lastContent--; { const c = this.budget.checkpoint(); if (c) await c; } }
     let position = 0, count = 0, selfClosing = false;
@@ -144,6 +151,7 @@ export class Parser {
       while (position < tail.length && !/[\s=/>]/u.test(tail[position]!)) { this.budget.work(1); position++; { const c = this.budget.checkpoint(); if (c) await c; } }
       if (position === start) { position++; continue; }
       const key = tail.slice(start, position).toLowerCase();
+      const keep = retained?.includes(key) && !attributes.has(key);
       while (position < tail.length && /\s/u.test(tail[position]!)) { this.budget.work(1); position++; { const c = this.budget.checkpoint(); if (c) await c; } }
       let value = "";
       if (tail[position] === "=") {
@@ -152,10 +160,10 @@ export class Parser {
         const quote = tail[position] === '"' || tail[position] === "'" ? tail[position++]! : "";
         const startValue = position;
         while (position < tail.length && (quote ? tail[position] !== quote : !/\s/u.test(tail[position]!))) { this.budget.work(1); position++; { const c = this.budget.checkpoint(); if (c) await c; } }
-        value = tail.slice(startValue, position);
+        if (keep && key !== "reversed") value = tail.slice(startValue, position);
         if (quote && tail[position] === quote) position++;
       }
-      if (!attributes.has(key)) attributes.set(key, await entities(value, this.budget, true));
+      if (keep) attributes.set(key, key === "reversed" ? "" : await entities(value, this.budget, true));
     }
     if (name === "script" || name === "style") { this.mode = "raw"; this.rawName = name; this.rawText = "drop"; return; }
     if (name === "a") await this.pop("a");

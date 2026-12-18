@@ -2,7 +2,7 @@ import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { utf8ByteLength } from "safe-bash-byte-engine";
 import { entities } from "./entities.js";
 import type { Budget } from "./budget.js";
-import { blockTags, type HtmlNode } from "./parser.js";
+import { blockTags, renderedAttributes, type HtmlNode } from "./parser.js";
 import { TextStore, type TextBuilder } from "./stored-text.js";
 import { StoredNames } from "./stored-names.js";
 import type { StoredTree, StoredNode } from "./stored-tree.js";
@@ -136,28 +136,6 @@ export class StoredParser {
     return result.finish();
   }
 
-  /** Default Unicode lowercase has one contextual mapping: final sigma. Keep
-   * intervening case-ignorable characters in storage while deciding its form. */
-  private async lowerName(root: number): Promise<number> {
-    const result = this.text.builder();
-    let casedBefore = false, sigma = false, delayed = this.text.builder();
-    for await (const character of this.text.characters(root)) {
-      this.budget.work(character.length);
-      const ignorable = /\p{Case_Ignorable}/u.test(character), cased = /\p{Cased}/u.test(character);
-      if (sigma && !ignorable) {
-        await result.write(cased ? "σ" : "ς");
-        await result.append(await delayed.finish());
-        delayed = this.text.builder(); sigma = false;
-      }
-      if (sigma) await delayed.write(character.toLowerCase());
-      else if (character === "Σ" && casedBefore) sigma = true;
-      else await result.write(character.toLowerCase());
-      if (!ignorable) casedBefore = cased;
-    }
-    if (sigma) { await result.write("ς"); await result.append(await delayed.finish()); }
-    return result.finish();
-  }
-
   private async literal(root: number): Promise<void> {
     if (!root) return;
     this.budget.add("tokens"); this.budget.add("nodes");
@@ -238,7 +216,7 @@ export class StoredParser {
     if (cursor.current && !"\t\n\r\f /".includes(cursor.current)) { await this.literal(root); return; }
     const nameRoot = await name.finish();
     if (closing) { await this.closeThrough(await this.names.value((await this.names.find(nameRoot)).entry)); return; }
-    const attributes = new StoredNames(this.storage, this.text, work => { this.budget.work(work); return this.budget.checkpoint(); }), values: Partial<StoredNode> = { parent: this.parent };
+    const retained = renderedAttributes.get(shortName), attributes = new Set<string>(), values: Partial<StoredNode> = { parent: this.parent };
     let lastContent = length - 2;
     outer: for await (const chunk of this.text.chunks(await this.text.slice(root, 0, length - 1), true)) for (let index = chunk.length - 1; index >= 0; index--) {
       if (!space(chunk[index]!)) break outer;
@@ -251,14 +229,15 @@ export class StoredParser {
       if (!cursor.current) break;
       if (cursor.current === "/" && cursor.offset === lastContent) { selfClosing = true; break; }
       this.budget.check(++count, this.budget.limits.maxAttributes, "attributes");
-      const key = this.text.builder(); let keyLength = 0, smallKey = "";
+      let keyLength = 0, smallKey = "";
       while (cursor.current && !space(cursor.current) && !"=/>".includes(cursor.current)) {
         this.budget.work(1);
-        const lower = cursor.current.toLowerCase(); await key.write(cursor.current); keyLength++;
+        const lower = cursor.current.toLowerCase(); keyLength++;
         if (smallKey.length < 16) smallKey += lower;
         await cursor.next();
       }
       if (!keyLength) { await cursor.next(); continue; }
+      const keep = retained?.includes(smallKey) && !attributes.has(smallKey);
       while (space(cursor.current)) { this.budget.work(1); await cursor.next(); }
       let value = 0;
       if (String(cursor.current) === "=") {
@@ -269,13 +248,13 @@ export class StoredParser {
         if (quote) await cursor.next();
         const start = cursor.offset;
         while (cursor.current && (quote ? cursor.current !== quote : !space(cursor.current))) { this.budget.work(1); await cursor.next(); }
-        value = await this.text.slice(root, start, cursor.offset);
+        if (keep && smallKey !== "reversed") value = await this.text.slice(root, start, cursor.offset);
         if (quote && cursor.current === quote) await cursor.next();
       }
-      if ((await attributes.find(await this.lowerName(await key.finish()), true)).fresh) {
-        const decoded = await this.decoded(value);
+      if (keep) {
+        attributes.add(smallKey);
         if (smallKey === "reversed") values.reversed = 1;
-        if (["href", "src", "alt", "title", "class", "start", "value", "rowspan", "colspan", "align"].includes(smallKey)) values[smallKey === "class" ? "className" : smallKey as "href" | "src" | "alt" | "title" | "start" | "value" | "rowspan" | "colspan" | "align"] = decoded;
+        else values[smallKey === "class" ? "className" : smallKey as "href" | "src" | "alt" | "title" | "start" | "value" | "rowspan" | "colspan" | "align"] = await this.decoded(value);
       }
     }
     if (shortName === "script" || shortName === "style") { this.mode = "raw"; this.rawName = shortName; this.rawText = "drop"; return; }

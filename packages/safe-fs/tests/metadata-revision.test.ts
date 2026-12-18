@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { mkdirFusePath, openFuseFile, readFuseFile, renameFusePath, setattrFusePath, statFusePath, writeFuseFile } from "../src/runtime-core.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
+import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 
 it("certifies stable pathname metadata and invalidates it for external mutations", async () => {
   const fs = createMemoryFuseFileSystem();
@@ -66,4 +67,24 @@ it("invalidates reads through existing handles and deferred mode restoration", a
     expect(fs.metadataRevision).not.toBe(revision);
     await fs.forget(directory.ino, 1);
   } finally { await fs.destroy(); }
+});
+
+it("forwards revisions through static device views but not live descriptor views", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const devices = createDeviceFuseFileSystem(fs);
+  const descriptors = createDeviceFuseFileSystem(fs, { get: () => undefined, keys: () => [] });
+  try {
+    expect(devices.metadataRevision).toBe(fs.metadataRevision);
+    expect(descriptors.metadataRevision).toBeUndefined();
+    const revision = devices.metadataRevision;
+    await writeFuseFile(fs, "/file", new Uint8Array([1]));
+    expect(devices.metadataRevision).not.toBe(revision);
+    expect(devices.metadataRevision).toBe(fs.metadataRevision);
+    expect({ ...devices }.metadataRevision).toBeUndefined();
+  } finally {
+    await descriptors.destroy();
+    await devices.destroy();
+    expect(devices.metadataRevision).toBeUndefined();
+    await fs.destroy();
+  }
 });

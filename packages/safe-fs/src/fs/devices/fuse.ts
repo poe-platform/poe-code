@@ -1275,5 +1275,6 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     inheritFuseRuntimeIdentity(core, backing);
     if (!descriptors) deviceOverlays.set(core, selection);
   }
+  Object.defineProperty(core, "metadataRevision", { get: () => closed || descriptors ? undefined : backing?.metadataRevision });
   return core;
 }

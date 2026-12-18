@@ -83,22 +83,44 @@ function structural(pattern: CodeNode, node: CodeNode, captures: Captures, stric
   };
   const ps = selected(pattern), ns = selected(node);
   if (!ps.length && !ns.length) return strictness === 'signature' || pattern.text === node.text ? captures : undefined;
+  const failed: (Set<number> | undefined)[] = [];
+  if (ps.some(p => variable(p)?.many)) {
+    const names = ps.map(p => new Set([...walk(p)].map(n => variable(n)?.name).filter((name): name is string => name !== undefined && name !== '' && name !== '_')));
+    const last = new Map<string, number>();
+    names.forEach((group, i) => group.forEach(name => last.set(name, i)));
+    let boundThrough = -1;
+    names.forEach((group, i) => {
+      // Position alone is sufficient only when the suffix cannot read a name
+      // bound by this sequence's prefix, including inside nested patterns.
+      if (boundThrough < i) failed[i] = new Set();
+      group.forEach(name => { boundThrough = Math.max(boundThrough, last.get(name)!); });
+    });
+    failed[ps.length] = new Set();
+  }
   function sequence(pi: number, ni: number, state: Captures): Captures | undefined {
-    if (pi === ps.length) return ni === ns.length ? state : undefined;
+    if (failed[pi]?.has(ni)) return undefined;
+    if (pi === ps.length) {
+      if (ni === ns.length) return state;
+      failed[pi]?.add(ni);
+      return undefined;
+    }
     const p = ps[pi]!;
     const v = variable(p);
     if (v?.many) {
       // Reluctant matching permits fixed suffixes and multiple variadics.
       for (let end = ni; end <= ns.length; end++) {
+        if (failed[pi + 1]?.has(end)) continue;
         const next = capture(v.name, ns.slice(ni, end), node, state, true);
         const result = next && sequence(pi + 1, end, next);
         if (result) return result;
       }
-      return undefined;
+    } else if (ni < ns.length) {
+      const next = structural(p, ns[ni]!, state, strictness);
+      const result = next && sequence(pi + 1, ni + 1, next);
+      if (result) return result;
     }
-    if (ni === ns.length) return undefined;
-    const next = structural(p, ns[ni]!, state, strictness);
-    return next && sequence(pi + 1, ni + 1, next);
+    failed[pi]?.add(ni);
+    return undefined;
   }
   return sequence(0, 0, captures);
 }

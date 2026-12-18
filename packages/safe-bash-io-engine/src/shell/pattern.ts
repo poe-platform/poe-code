@@ -63,129 +63,134 @@ async function tokens(pattern: string, work: StringWork, ignoreCase = false, ext
   const admission = stringCheckpoint(work, pattern.length);
   if (admission) await admission;
   const reservation = reserveTop ? work.allocation?.reserve(128 + pattern.length * 64, 0) : undefined;
-  const result: PatternToken[] = [];
-  const characters = Array.from(pattern);
-  const lastClosingBracket = characters.lastIndexOf("]");
-  let steps = 0;
-  const tick = (): Promise<void> | undefined => {
-    if (--work.remaining < 0) work.exhausted();
-    if (++steps % 1024 === 0) return yieldTurn(work.signal);
-    return undefined;
-  };
-  for (let index = 0; index < characters.length; index++) {
-    const pending = tick();
-    if (pending) await pending;
-    const character = characters[index]!;
-    if (character === "\\" && index + 1 < characters.length) result.push({ kind: "literal", value: characters[++index]! });
-    else if (extglob && "?*+@!".includes(character) && characters[index + 1] === "(") {
-      const closed = findExtglobClose(characters, index + 1);
-      if (closed) {
-        const branches: PatternToken[][] = [];
-        let start = index + 2;
-        for (const splitIndex of [...closed.splits, closed.closeIndex]) {
-          const subPattern = characters.slice(start, splitIndex).join("");
-          const sub = await tokens(subPattern, work, ignoreCase, true, false, locale);
-          branches.push(sub.patternTokens);
-          start = splitIndex + 1;
+  try {
+    const result: PatternToken[] = [];
+    const characters = Array.from(pattern);
+    const lastClosingBracket = characters.lastIndexOf("]");
+    let steps = 0;
+    const tick = (): Promise<void> | undefined => {
+      if (--work.remaining < 0) work.exhausted();
+      if (++steps % 1024 === 0) return yieldTurn(work.signal);
+      return undefined;
+    };
+    for (let index = 0; index < characters.length; index++) {
+      const pending = tick();
+      if (pending) await pending;
+      const character = characters[index]!;
+      if (character === "\\" && index + 1 < characters.length) result.push({ kind: "literal", value: characters[++index]! });
+      else if (extglob && "?*+@!".includes(character) && characters[index + 1] === "(") {
+        const closed = findExtglobClose(characters, index + 1);
+        if (closed) {
+          const branches: PatternToken[][] = [];
+          let start = index + 2;
+          for (const splitIndex of [...closed.splits, closed.closeIndex]) {
+            const subPattern = characters.slice(start, splitIndex).join("");
+            const sub = await tokens(subPattern, work, ignoreCase, true, false, locale);
+            branches.push(sub.patternTokens);
+            start = splitIndex + 1;
+          }
+          result.push({ kind: "extglob", operator: character as ExtglobOperator, branches });
+          index = closed.closeIndex;
+          continue;
         }
-        result.push({ kind: "extglob", operator: character as ExtglobOperator, branches });
-        index = closed.closeIndex;
-        continue;
+        if (character === "*") {
+          if (result.at(-1)?.kind !== "star") result.push({ kind: "star" });
+        } else if (character === "?") result.push({ kind: "any" });
+        else result.push({ kind: "literal", value: character });
       }
-      if (character === "*") {
+      else if (character === "*") {
         if (result.at(-1)?.kind !== "star") result.push({ kind: "star" });
       } else if (character === "?") result.push({ kind: "any" });
-      else result.push({ kind: "literal", value: character });
-    }
-    else if (character === "*") {
-      if (result.at(-1)?.kind !== "star") result.push({ kind: "star" });
-    } else if (character === "?") result.push({ kind: "any" });
-    else if (character === "[" && index < lastClosingBracket) {
-      let cursor = index + 1;
-      const negated = ["!", "^"].includes(characters[cursor] ?? "");
-      if (negated) cursor++;
-      let contents = "";
-      const predicates: ((character: string) => boolean)[] = [];
-      let valid = true;
-      const startIndex = cursor;
-      for (; cursor < characters.length && (cursor === startIndex || characters[cursor] !== "]"); cursor++) {
-        const pending = tick();
-        if (pending) await pending;
-        const member = characters[cursor]!;
-        if (member === "[" && characters[cursor + 1] === ":") {
-          let end = cursor + 2;
-          while (end < characters.length && characters[end] !== ":" && characters[end] !== "]") {
-            const pending = tick();
-            if (pending) await pending;
-            end++;
-          }
-          if (characters[end] === ":" && characters[end + 1] === "]") {
-            const name = characters.slice(cursor + 2, end).join("");
-            valid &&= characterClasses[name] !== undefined;
-            if (locale?.unicode && unicodeClasses[name]) predicates.push(unicodeClasses[name]!);
-            else contents += characterClasses[name] ?? "";
-            cursor = end + 1;
-            continue;
-          }
-        }
-        let firstChar = member === "\\" && cursor + 1 < characters.length ? characters[++cursor]! : member;
-        if (member === "[" && [".", "="].includes(characters[cursor + 1] ?? "")) {
-          const marker = characters[cursor + 1]!;
-          const element = characters[cursor + 2];
-          if (element !== undefined && characters[cursor + 3] === marker && characters[cursor + 4] === "]") {
-            firstChar = element;
-            cursor += 4;
-            if (marker === "=" && locale?.equivalent) {
-              predicates.push(character => locale.equivalent!(character, element) === 0);
+      else if (character === "[" && index < lastClosingBracket) {
+        let cursor = index + 1;
+        const negated = ["!", "^"].includes(characters[cursor] ?? "");
+        if (negated) cursor++;
+        let contents = "";
+        const predicates: ((character: string) => boolean)[] = [];
+        let valid = true;
+        const startIndex = cursor;
+        for (; cursor < characters.length && (cursor === startIndex || characters[cursor] !== "]"); cursor++) {
+          const pending = tick();
+          if (pending) await pending;
+          const member = characters[cursor]!;
+          if (member === "[" && characters[cursor + 1] === ":") {
+            let end = cursor + 2;
+            while (end < characters.length && characters[end] !== ":" && characters[end] !== "]") {
+              const pending = tick();
+              if (pending) await pending;
+              end++;
+            }
+            if (characters[end] === ":" && characters[end + 1] === "]") {
+              const name = characters.slice(cursor + 2, end).join("");
+              valid &&= characterClasses[name] !== undefined;
+              if (locale?.unicode && unicodeClasses[name]) predicates.push(unicodeClasses[name]!);
+              else contents += characterClasses[name] ?? "";
+              cursor = end + 1;
               continue;
             }
-          } else valid = false;
-        }
-        if (
-          characters[cursor + 1] === "-" &&
-          cursor + 2 < characters.length &&
-          characters[cursor + 2] !== "]" &&
-          !(characters[cursor + 2] === "[" && characters[cursor + 3] === ":")
-        ) {
-          cursor += 2;
-          let secondChar = characters[cursor] === "\\" && cursor + 1 < characters.length ? characters[++cursor]! : characters[cursor]!;
-          if (secondChar === "[" && characters[cursor + 1] === "." && characters[cursor + 3] === "." && characters[cursor + 4] === "]") {
-            secondChar = characters[cursor + 2]!;
-            cursor += 4;
           }
-          const startCp = firstChar.codePointAt(0)!;
-          const endCp = secondChar.codePointAt(0)!;
-          if (startCp <= endCp) {
-            contents += `\\u{${startCp.toString(16)}}-\\u{${endCp.toString(16)}}`;
+          let firstChar = member === "\\" && cursor + 1 < characters.length ? characters[++cursor]! : member;
+          if (member === "[" && [".", "="].includes(characters[cursor + 1] ?? "")) {
+            const marker = characters[cursor + 1]!;
+            const element = characters[cursor + 2];
+            if (element !== undefined && characters[cursor + 3] === marker && characters[cursor + 4] === "]") {
+              firstChar = element;
+              cursor += 4;
+              if (marker === "=" && locale?.equivalent) {
+                predicates.push(character => locale.equivalent!(character, element) === 0);
+                continue;
+              }
+            } else valid = false;
           }
-        } else {
-          contents += `\\u{${firstChar.codePointAt(0)!.toString(16)}}`;
+          if (
+            characters[cursor + 1] === "-" &&
+            cursor + 2 < characters.length &&
+            characters[cursor + 2] !== "]" &&
+            !(characters[cursor + 2] === "[" && characters[cursor + 3] === ":")
+          ) {
+            cursor += 2;
+            let secondChar = characters[cursor] === "\\" && cursor + 1 < characters.length ? characters[++cursor]! : characters[cursor]!;
+            if (secondChar === "[" && characters[cursor + 1] === "." && characters[cursor + 3] === "." && characters[cursor + 4] === "]") {
+              secondChar = characters[cursor + 2]!;
+              cursor += 4;
+            }
+            const startCp = firstChar.codePointAt(0)!;
+            const endCp = secondChar.codePointAt(0)!;
+            if (startCp <= endCp) {
+              contents += `\\u{${startCp.toString(16)}}-\\u{${endCp.toString(16)}}`;
+            }
+          } else {
+            contents += `\\u{${firstChar.codePointAt(0)!.toString(16)}}`;
+          }
         }
-      }
-      if (cursor < characters.length && cursor > startIndex) {
-        let expression: RegExp;
-        if (!valid) {
-          expression = /(?!)/u;
-        } else if (contents === "") {
-          expression = negated ? /^[\s\S](?![\s\S])/u : /(?!)/u;
-        } else {
-          try { expression = new RegExp(`^[${negated ? "^" : ""}${contents}](?![\\s\\S])`, ignoreCase ? "iu" : "u"); }
-          catch { expression = /(?!)/u; }
-        }
-        if (valid && predicates.length) {
-          const literals = contents ? new RegExp(`^[${contents}]$`, ignoreCase ? "iu" : "u") : undefined;
-          result.push({ kind: "class", expression: { test(character) {
-            work.signal.throwIfAborted();
-            work.remaining -= predicates.length;
-            if (work.remaining < 0) work.exhausted();
-            return (Boolean(literals?.test(character)) || predicates.some(test => test(character))) !== negated;
-          } } });
-        } else result.push({ kind: "class", expression });
-        index = cursor;
+        if (cursor < characters.length && cursor > startIndex) {
+          let expression: RegExp;
+          if (!valid) {
+            expression = /(?!)/u;
+          } else if (contents === "") {
+            expression = negated ? /^[\s\S](?![\s\S])/u : /(?!)/u;
+          } else {
+            try { expression = new RegExp(`^[${negated ? "^" : ""}${contents}](?![\\s\\S])`, ignoreCase ? "iu" : "u"); }
+            catch { expression = /(?!)/u; }
+          }
+          if (valid && predicates.length) {
+            const literals = contents ? new RegExp(`^[${contents}]$`, ignoreCase ? "iu" : "u") : undefined;
+            result.push({ kind: "class", expression: { test(character) {
+              work.signal.throwIfAborted();
+              work.remaining -= predicates.length;
+              if (work.remaining < 0) work.exhausted();
+              return (Boolean(literals?.test(character)) || predicates.some(test => test(character))) !== negated;
+            } } });
+          } else result.push({ kind: "class", expression });
+          index = cursor;
+        } else result.push({ kind: "literal", value: character });
       } else result.push({ kind: "literal", value: character });
-    } else result.push({ kind: "literal", value: character });
+    }
+    return { patternTokens: result, reservation };
+  } catch (error) {
+    reservation?.release();
+    throw error;
   }
-  return { patternTokens: result, reservation };
 }
 
 function acceptsSingleChar(token: Exclude<PatternToken, { kind: "star" | "extglob" }>, ch: string, ignoreCase: boolean, pathname = false): boolean {
@@ -196,8 +201,28 @@ function acceptsSingleChar(token: Exclude<PatternToken, { kind: "star" | "extglo
   return token.expression.test(ch);
 }
 
-function createExtglobEvaluator(chars: readonly string[], work: StringWork, ignoreCase: boolean, pathname = false, explicitPeriod = false) {
+function createExtglobEvaluator(value: string, work: StringWork, ignoreCase: boolean, pathname = false, explicitPeriod = false, start = 0, end = value.length) {
+  work.signal.throwIfAborted();
+  // Upper bound per UTF-16 unit: array slot, character string and sliced input.
+  const characterReservation = work.allocation?.reserve(64 + (end - start) * 48, 0);
+  let chars: string[];
+  try { chars = Array.from(value.slice(start, end)); }
+  catch (error) { characterReservation?.release(); throw error; }
   const N = chars.length;
+  const rows = new Map<Uint8Array, ValueReservation | undefined>();
+  const allocateRow = (): Uint8Array => {
+    // Include row and ownership/memo map entries as well as the payload.
+    const reservation = work.allocation?.reserve(128 + N + 1, 0);
+    try {
+      const row = new Uint8Array(N + 1);
+      rows.set(row, reservation);
+      return row;
+    } catch (error) { reservation?.release(); throw error; }
+  };
+  const releaseRow = (row: Uint8Array): void => {
+    rows.get(row)?.release();
+    rows.delete(row);
+  };
   const branchMemo = new Map<PatternToken, Map<number, Uint8Array>>();
 
   const chargeStep = (amount = 1): void => {
@@ -214,12 +239,13 @@ function createExtglobEvaluator(chars: readonly string[], work: StringWork, igno
     }
     const cached = byPos.get(p);
     if (cached) return cached;
-    const union = new Uint8Array(N + 1);
+    const union = allocateRow();
     for (const branch of token.branches) {
       const branchReach = allEnds(branch, p);
       for (let q = p; q <= N; q++) {
         if (branchReach[q]) union[q] = 1;
       }
+      releaseRow(branchReach);
     }
     byPos.set(p, union);
     return union;
@@ -227,11 +253,11 @@ function createExtglobEvaluator(chars: readonly string[], work: StringWork, igno
 
   const allEnds = (seq: readonly PatternToken[], startCp: number): Uint8Array => {
     chargeStep(seq.length + 1);
-    let cur = new Uint8Array(N + 1);
+    let cur = allocateRow();
     cur[startCp] = 1;
     for (let tIdx = 0; tIdx < seq.length; tIdx++) {
       const token = seq[tIdx]!;
-      const next = new Uint8Array(N + 1);
+      const next = allocateRow();
       if (token.kind === "star") {
         let seen = 0;
         for (let p = startCp; p <= N; p++) {
@@ -251,7 +277,8 @@ function createExtglobEvaluator(chars: readonly string[], work: StringWork, igno
             next[p] = 1;
             for (let q = p; q <= N; q++) if (u[q]) next[q] = 1;
           } else if (token.operator === "+" || token.operator === "*") {
-            const plus = u.slice();
+            const plus = allocateRow();
+            plus.set(u);
             for (let q = p + 1; q <= N; q++) {
               if (!plus[q]) continue;
               const more = unionBranchesAt(token, q);
@@ -259,6 +286,7 @@ function createExtglobEvaluator(chars: readonly string[], work: StringWork, igno
             }
             if (token.operator === "*") next[p] = 1;
             for (let q = p; q <= N; q++) if (plus[q]) next[q] = 1;
+            releaseRow(plus);
           } else if (token.operator === "!") {
             for (let q = p; q <= N; q++) if (!u[q]) next[q] = 1;
           }
@@ -270,12 +298,23 @@ function createExtglobEvaluator(chars: readonly string[], work: StringWork, igno
           }
         }
       }
+      releaseRow(cur);
       cur = next;
     }
+    work.signal.throwIfAborted();
     return cur;
   };
 
-  return { allEnds, N };
+  return {
+    allEnds, releaseRow, chars, N,
+    dispose() {
+      branchMemo.clear();
+      for (const reservation of rows.values()) reservation?.release();
+      rows.clear();
+      chars.length = 0;
+      characterReservation?.release();
+    },
+  };
 }
 
 export async function compilePattern(pattern: string, work: StringWork, ignoreCase = false, extglob = false, pathname = false, explicitPeriod = false): Promise<(value: string, start?: number, end?: number) => boolean | Promise<boolean>> {
@@ -283,9 +322,9 @@ export async function compilePattern(pattern: string, work: StringWork, ignoreCa
   const { patternTokens } = await tokens(pattern, work, ignoreCase, extglob);
   if (hasExtglobTokens(patternTokens)) {
     return (value, start = 0, end = value.length) => {
-      const chars = Array.from(value.slice(start, end));
-      const evaluator = createExtglobEvaluator(chars, work, ignoreCase, pathname, explicitPeriod);
-      return evaluator.allEnds(patternTokens, 0)[evaluator.N] === 1;
+      const evaluator = createExtglobEvaluator(value, work, ignoreCase, pathname, explicitPeriod, start, end);
+      try { return evaluator.allEnds(patternTokens, 0)[evaluator.N] === 1; }
+      finally { evaluator.dispose(); }
     };
   }
   if (explicitPeriod && (patternTokens[0]?.kind !== "literal" || patternTokens[0].value !== ".")) return () => false;
@@ -444,9 +483,9 @@ export async function matchesPattern(pattern: string, value: string, work: Strin
     { unicode, ...(equivalent ? { equivalent } : {}) });
   try {
     if (hasExtglobTokens(patternTokens)) {
-      const chars = Array.from(value);
-      const evaluator = createExtglobEvaluator(chars, work, ignoreCase);
-      return evaluator.allEnds(patternTokens, 0)[evaluator.N] === 1;
+      const evaluator = createExtglobEvaluator(value, work, ignoreCase);
+      try { return evaluator.allEnds(patternTokens, 0)[evaluator.N] === 1; }
+      finally { evaluator.dispose(); }
     }
     return await matchTokens(patternTokens, value, work, 0, value.length, ignoreCase);
   }
@@ -461,43 +500,51 @@ export async function compilePatternBoundaries(pattern: string, work: StringWork
       const resultSize = value.length + 1;
       const initialized = stringCheckpoint(work, resultSize);
       if (initialized) await initialized;
-      const ends = new Float64Array(resultSize).fill(-1);
-      const chars: string[] = [];
-      const utf16Offsets: number[] = [];
-      for (let pos = 0; pos < value.length;) {
-        utf16Offsets.push(pos);
-        const cp = value.codePointAt(pos)!;
-        const ch = String.fromCodePoint(cp);
-        chars.push(ch);
-        pos += ch.length;
-      }
-      utf16Offsets.push(value.length);
-      const evaluator = createExtglobEvaluator(chars, work, ignoreCase);
-      const N = evaluator.N;
-      for (let startCp = 0; startCp <= N; startCp++) {
-        const pending = stringCheckpoint(work);
-        if (pending) await pending;
-        const reach = evaluator.allEnds(patternTokens, startCp);
-        const startOffset = utf16Offsets[startCp]!;
-        if (suffix) {
-          ends[startOffset] = reach[N] === 1 ? value.length : -1;
-        } else if (shortest) {
-          for (let endCp = startCp; endCp <= N; endCp++) {
-            if (reach[endCp] === 1) {
-              ends[startOffset] = utf16Offsets[endCp]!;
-              break;
-            }
-          }
-        } else {
-          for (let endCp = N; endCp >= startCp; endCp--) {
-            if (reach[endCp] === 1) {
-              ends[startOffset] = utf16Offsets[endCp]!;
-              break;
-            }
-          }
+      const evaluator = createExtglobEvaluator(value, work, ignoreCase);
+      let resultReservation: ValueReservation | undefined;
+      let offsetReservation: ValueReservation | undefined;
+      try {
+        const N = evaluator.N;
+        resultReservation = work.allocation?.reserve(64 + resultSize * 8, 0);
+        const ends = new Float64Array(resultSize).fill(-1);
+        offsetReservation = work.allocation?.reserve(64 + (N + 1) * 8, 0);
+        const utf16Offsets = new Float64Array(N + 1);
+        for (let cp = 0; cp < N; cp++) {
+          utf16Offsets[cp + 1] = utf16Offsets[cp]! + evaluator.chars[cp]!.length;
         }
+        for (let startCp = 0; startCp <= N; startCp++) {
+          const pending = stringCheckpoint(work);
+          if (pending) await pending;
+          const reach = evaluator.allEnds(patternTokens, startCp);
+          const startOffset = utf16Offsets[startCp]!;
+          if (suffix) {
+            ends[startOffset] = reach[N] === 1 ? value.length : -1;
+          } else if (shortest) {
+            for (let endCp = startCp; endCp <= N; endCp++) {
+              if (reach[endCp] === 1) {
+                ends[startOffset] = utf16Offsets[endCp]!;
+                break;
+              }
+            }
+          } else {
+            for (let endCp = N; endCp >= startCp; endCp--) {
+              if (reach[endCp] === 1) {
+                ends[startOffset] = utf16Offsets[endCp]!;
+                break;
+              }
+            }
+          }
+          evaluator.releaseRow(reach);
+        }
+        work.signal.throwIfAborted();
+        return ends;
+      } catch (error) {
+        resultReservation?.release();
+        throw error;
+      } finally {
+        offsetReservation?.release();
+        evaluator.dispose();
       }
-      return ends;
     };
   }
   return async (value, shortest = false, suffix = false) => {

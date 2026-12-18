@@ -240,3 +240,36 @@ test("date localizes default output and streamed date files", async () => {
   assert.equal(evalSyncDate(args, undefined, undefined, () => new TextEncoder().encode("2024-01-05\n2019-05-01\n"), undefined, undefined, env.LC_TIME), "令和06年 五\n令和元年 一\n");
   assert.equal(evalSyncDate(["-u", "-d", "2024-01-05", "-R"], undefined, undefined, undefined, undefined, undefined, env.LC_TIME), "Fri, 05 Jan 2024 00:00:00 +0000\n");
 });
+
+for (const option of ["-u", "--utc", "--universal", "--uct"]) {
+  test(`date ${option} overrides virtual TZ in async execution`, async () => {
+    const env = { TZ: "XXX-2" };
+    const fs = createMemoryFuseFileSystem();
+    assert.deepEqual(await run(["-d", "@0", "+%z"], fs, env), {
+      exitCode: 0, stdout: "+0200\n", stderr: "",
+    });
+    assert.deepEqual(await run([option, "-d", "@0", "+%z"], fs, env), {
+      exitCode: 0, stdout: "+0000\n", stderr: "",
+    });
+    assert.deepEqual(env, { TZ: "XXX-2" });
+  });
+
+  test(`date ${option} overrides virtual TZ in sync execution`, () => {
+    assert.equal(evalSyncDate([option, "-d", "@0", "+%z"], "XXX-2"), "+0000\n");
+  });
+}
+
+for (const [args, diagnostic] of [
+  [["--uct=value", "-d", "@0", "+%z"], "option does not allow an argument: --uct"],
+  [["--uct=", "-d", "@0", "+%z"], "option does not allow an argument: --uct"],
+  [["--uct", "-d", "@0", "-R", "+%z"], "multiple output formats specified"],
+  [["--uct", "-d", "@0", "+%z", "+%s"], "extra format operand"],
+  [["--uct", "-d", "@0", "--reference=/stamp"], "--date and --reference are mutually exclusive"],
+] as [string[], string][]) {
+  test(`date rejects ${args.join(" ")}`, async () => {
+    assert.deepEqual(await run(args, createMemoryFuseFileSystem(), { TZ: "XXX-2" }), {
+      exitCode: 1, stdout: "", stderr: `date: ${diagnostic}\n`,
+    });
+    assert.equal(evalSyncDate(args, "XXX-2"), undefined);
+  });
+}

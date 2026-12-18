@@ -55,13 +55,13 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean): DateA
         if (value === undefined) throw new CommandFailure(`option requires an argument: ${name}`);
         return value;
       };
-      if (["--help", "--version", "--utc", "--universal", "--rfc-email", "--rfc-2822", "--rfc-822"].includes(name) && attached !== undefined) {
+      if (["--help", "--version", "--utc", "--uct", "--universal", "--rfc-email", "--rfc-2822", "--rfc-822"].includes(name) && attached !== undefined) {
         throw new CommandFailure(`option does not allow an argument: ${name}`);
       }
       switch (name) {
         case "--help": return { utc, format: "", informational: "help" };
         case "--version": return { utc, format: "", informational: "version" };
-        case "--utc": case "--universal": utc = true; break;
+        case "--utc": case "--uct": case "--universal": utc = true; break;
         case "--date": input = required(); break;
         case "--reference": reference = required(); epochReference = false; break;
         case "--file": file = required(); hasLongFile = true; break;

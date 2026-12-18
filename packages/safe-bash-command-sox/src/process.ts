@@ -239,9 +239,23 @@ export function processAudio(
       } else if (effect === "reverb") {
         defaultChannels ??= pcm.channels.length;
         pcm = reverbAudio(pcm, effectArgs(), check, charge);
-      } else if (effect === "compand") {
+      } else if (effect === "compand" || effect === "mcompand") {
         checkWavOutput(frames() * pcm.channels.length, 0);
-        pcm = compandAudio(pcm, effectArgs(), check, charge, options.signal);
+        let parameters = effectArgs();
+        if (effect === "mcompand") {
+          if (parameters.length !== 1)
+            throw new Error("mcompand supports one quoted band without crossover");
+          const band = parameters[0]!;
+          // Bound the quoted parameter storage and parsing before splitting it.
+          charge(band.length);
+          check(2 * frames() * pcm.channels.length + band.length, 1);
+          parameters = band.trim().split(/[ \t]+/);
+          if (parameters.length < 2 || parameters.length > 5)
+            throw new Error("Expected mcompand times, transfer points, and optional gain/volume");
+          if (parameters[4] !== undefined && numeric(parameters[4], "mcompand delay") !== 0)
+            throw new Error("mcompand lookahead delay is unsupported");
+        }
+        pcm = compandAudio(pcm, parameters, check, charge, options.signal);
       } else if (effect === "silence") {
         const result = silenceAudio(pcm, effectArgs(), check);
         pcm = result.pcm;

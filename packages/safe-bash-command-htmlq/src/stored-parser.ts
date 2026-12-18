@@ -430,12 +430,12 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             if (name === "body" || name === "html") {
                 if (await inScope(["body"]) >= 0) mode = name === "body" ? "afterBody" : "afterHtml";
                 continue;
+            }
             if (tableCloseElements.has(name)) {
                 if (await find(name) >= 0) {
                     await closeCell();
                     if (name !== "td" && name !== "th")
                         await pop(name);
-            }
                 }
                 continue;
             }

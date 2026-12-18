@@ -273,7 +273,8 @@ export async function restoreShellSessionState(
           const parseOpts = Number.isFinite(budget.limits.maxParseUnits)
             ? { maxParseUnits: budget.limits.maxParseUnits }
             : {};
-          const parsed = parseShell(sourceText, 0, parseOpts, syntax);
+          // Definitions may use extglob even if it was disabled after they were parsed.
+          const parsed = parseShell(sourceText, 0, { ...parseOpts, extglob: true }, syntax);
           const cmd = parsed.lists[0]?.pipelines[0]?.commands[0];
           if (cmd && cmd.kind === "function") {
             state.functions.set(name, cmd.body);

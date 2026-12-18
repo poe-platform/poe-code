@@ -136,7 +136,11 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
           const symlink = (stat?.type ?? knownType) === "symlink";
           if ((follow === "-L" || follow === "-H" && depth === 0) && symlink) {
             try { stat = await statFusePath(context.fs, path, { signal: context.signal }); }
-            catch (error) { if (codeOf(error) !== "ENOENT" && codeOf(error) !== "ENOTDIR") throw error; }
+            catch (error) {
+              context.signal.throwIfAborted();
+              const code = codeOf(error);
+              if (code !== "ENOENT" && code !== "ENOTDIR" && code !== "EACCES" && code !== "EPERM") throw error;
+            }
           }
           const type = stat?.type ?? knownType!;
           let crossesDevice = false;

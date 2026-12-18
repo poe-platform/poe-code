@@ -5,6 +5,27 @@ import type { SvgRenderOptions } from "./layout.js";
 
 /** Resolve language and user styling once for both vector and raster renderers. */
 export async function prepareSvg(root: XmlElement, options: SvgRenderOptions, signal: AbortSignal): Promise<XmlElement> {
+  const svgNamespace = "http://www.w3.org/2000/svg";
+  if (root.localName !== "svg" || root.namespace !== "" && root.namespace !== svgNamespace) throw new SyntaxError("Expected SVG document");
+  // Accept legacy namespace-free documents, but not xmlns="" islands in SVG XML.
+  const namespaceFree = root.namespace === "";
+  const resolveNamespaces = async (node: XmlElement): Promise<XmlElement> => {
+    await yieldTurn(signal);
+    const content: XmlElement["content"][number][] = [];
+    const children: XmlElement[] = [];
+    for (const item of node.content) {
+      if (item.kind !== "element") { content.push(item); continue; }
+      if (item.namespace !== svgNamespace && !(namespaceFree && item.namespace === "")) continue;
+      const child = await resolveNamespaces(item);
+      children.push(child); content.push(child);
+    }
+    const ordinary = node.attributes.filter(attribute => attribute.namespace === "");
+    const qualified = node.attributes.filter(attribute => attribute.namespace === "http://www.w3.org/XML/1998/namespace" && attribute.localName === "space");
+    const href = node.attributes.find(attribute => attribute.namespace === "http://www.w3.org/1999/xlink" && attribute.localName === "href");
+    if (href && !ordinary.some(attribute => attribute.localName === "href")) ordinary.push({ ...href, name: "href", namespace: "" });
+    return { ...node, name: node.localName, namespace: svgNamespace, attributes: [...ordinary, ...qualified], children, content };
+  };
+  root = await resolveNamespaces(root);
   const languages = (options.acceptLanguage ?? "en").split(",").flatMap(entry => {
     const [tag, ...parameters] = entry.trim().split(";");
     if (!tag || tag !== "*" && !tag.split("-").every((part, index) => part.length > 0 && part.length <= 8 && [...part].every(char => index === 0 ? char.toLowerCase() >= "a" && char.toLowerCase() <= "z" : "abcdefghijklmnopqrstuvwxyz0123456789".includes(char.toLowerCase())))) throw new SyntaxError("Invalid accept-language");

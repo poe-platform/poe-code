@@ -37,6 +37,16 @@ test("PNG output contains drawn pixels, not an empty placeholder", async () => {
   expect([...image.data.slice(0, 4)]).toEqual([255, 0, 0, 255]);
 });
 
+test("namespace errors do not create output and foreign attributes do not alter pixels", async () => {
+  const invalid = await run('<svg xmlns="urn:foreign" width="8" height="8"/>', ["-o", "invalid.png"]);
+  expect(invalid).toMatchObject({ exitCode: 1, chunks: [] });
+  expect(invalid.stderr).toContain("Expected SVG document");
+  await expect(readFuseFile(invalid.fs, "/invalid.png")).rejects.toThrow();
+  const result = await run('<svg xmlns:f="urn:foreign" width="8" height="8"><rect width="8" height="8" fill="red" f:fill="blue"/><f:rect width="8" height="8" fill="green"/></svg>');
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.chunks).toEqual((await run(svg)).chunks);
+});
+
 test.each(["red", "white"])("PNG preserves uncovered transparency and painted %s pixels", async fill => {
   const result = await run(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect x="4" y="4" width="8" height="8" fill="${fill}"/></svg>`);
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
@@ -200,6 +210,7 @@ test("restores a visible child of a hidden group through the pinned engine", asy
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/-drawing.svg"))).toBe(source);
 });
 
+<<<<<<< Updated upstream
 test("converts font-relative geometry with the pinned SVG engine", async () => {
   const source = '<svg width="4em" height="2em" font-size="8"><rect x="25%" y="25%" width="2em" height="1em" fill="red"/></svg>';
   const result = await run(source, ["-o", "relative.png"]);
@@ -209,5 +220,11 @@ test("converts font-relative geometry with the pinned SVG engine", async () => {
   expect([...image.data.slice(0, 4)]).toEqual([0, 0, 0, 0]);
   const offset = (6 * image.width + 12) * 4;
   expect([...image.data.slice(offset, offset + 4)]).toEqual([255, 0, 0, 255]);
+=======
+test("rejects oversized single elements without replacing the output file", async () => {
+  const source = '<svg width="8" height="8"><text>' + 'x'.repeat(65_537) + '</text></svg>';
+  const result = await run(source, ["-f", "pdf", "-o", "/-drawing.svg"]);
+  expect(result).toMatchObject({ exitCode: 1, chunks: [], stderr: "rsvg-convert: SVG element byte limit exceeded\n" });
+>>>>>>> Stashed changes
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/-drawing.svg"))).toBe(source);
 });

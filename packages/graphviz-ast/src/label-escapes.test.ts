@@ -68,3 +68,8 @@ test("keeps escaped quote and backslash labels through serialization", () => {
     expect(parseDot(serializeDot(ast))).toEqual(ast);
   }
 });
+
+test("plain labels do not allocate an expansion or consume its budget", () => {
+  const ast = parseDot('digraph { a [label="é🦋"] }');
+  expect(() => layoutGraph(ast, { maxOutputBytes: 0, maxLayoutCost: 0 })).not.toThrow();
+});

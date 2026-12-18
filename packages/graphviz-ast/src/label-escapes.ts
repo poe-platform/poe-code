@@ -24,7 +24,7 @@ export function expandLabels(graph: DotGraph, model: GraphModel, options: Layout
   const expand = (attributes: Attributes, names: Record<string, string>) => {
     for (const key of ["label", "xlabel", "headlabel", "taillabel"]) {
       const label = attributes[key];
-      if (label === undefined || isHtmlId(attributes, key, label)) continue;
+      if (label === undefined || !label.includes("\\") || isHtmlId(attributes, key, label)) continue;
       let result = "";
       for (let i = 0; i < label.length; i++) {
         const c = label[i]!;

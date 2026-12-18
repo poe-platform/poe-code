@@ -1,3 +1,4 @@
+import { applyBitexact } from "./bitexact.js";
 import { parseStreamOrdinal } from "./stream-ordinal.js";
 import { parseEntrySelections } from "./sections.js";
 import { parseProbeLogOptions } from "./loglevel.js";
@@ -38,6 +39,7 @@ export function parseArguments(args: readonly string[]) {
     prefix = false,
     byteBinaryPrefix = false,
     streamEntries = false;
+  let bitexact = false;
   let printFilename: string | undefined;
   let showOptionalFields: "auto" | "always" | "never" = "auto";
   const sections = new Map<string, string[] | undefined>();
@@ -54,6 +56,7 @@ export function parseArguments(args: readonly string[]) {
     else if (arg === "-f") {
       if (value() !== "ogg") throw new Error("Only explicit Ogg audio probing is supported");
     }
+    else if (arg === "-bitexact" || arg === "-nobitexact") bitexact = arg === "-bitexact";
     else if (arg === "-show_optional_fields") showOptionalFields = parseOptionalFields(value());
     else if (arg === "-sexagesimal") sexagesimal = true;
     else if (arg === "-prefix") prefix = true;
@@ -104,7 +107,7 @@ export function parseArguments(args: readonly string[]) {
     if ((format === "compact" || format === "csv") && key === "item_sep" && new TextEncoder().encode(value).length !== 1)
       throw new Error("Item separator must be a single byte");
   }
-  return { filename, printFilename, writer, format: format!, sections, settings, selector, streamEntries, sexagesimal, prefix, byteBinaryPrefix, showOptionalFields };
+  return { bitexact, filename, printFilename, writer, format: format!, sections, settings, selector, streamEntries, sexagesimal, prefix, byteBinaryPrefix, showOptionalFields };
 }
 
 type Row = Record<string, string | number | Record<string, string>>;
@@ -139,6 +142,7 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
   const filter = (name: string, row: Row): Row => {
     if (!sections.has(name)) return {};
     row = optionalFields(row, name, parsed.showOptionalFields, parsed.format);
+    if (parsed.bitexact) applyBitexact(row, name);
     const fields = sections.get(name);
     return fields === undefined
       ? row

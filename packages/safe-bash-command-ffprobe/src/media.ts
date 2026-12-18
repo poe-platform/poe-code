@@ -1,4 +1,5 @@
 import { formatProbeSections, includesEntries, parseEntryFilter, parseEntrySelections, probeSections } from "./sections.js";
+import { applyBitexact } from "./bitexact.js";
 import { parseProbeLogOptions } from "./loglevel.js";
 import { programVersion, pixelFormats } from "./reports.js";
 import { formatIntrospectionOutput } from "./introspection.js";
@@ -272,6 +273,7 @@ type AudioProbeInput = { bytes: Uint8Array; args: readonly string[] } | { audio:
 
 export type FfprobeFormatOptions = {
     printFormat: string;
+    bitexact?: boolean;
     printFilename?: string | undefined;
     sexagesimal?: boolean;
     prefix?: boolean;
@@ -386,7 +388,8 @@ function formatQualifiedAudio(probe: ProbeSourceRows, opts: FfprobeFormatOptions
   if (audioInput && !opts.showPackets && !opts.showFrames && !opts.showChapters && !opts.showPrograms && !opts.countFrames && !opts.countPackets &&
       Array.isArray(probe.streams) && probe.streams.length > 0 && probe.streams.every(stream => stream.codec_type === "audio")) {
     let formatted: string | undefined;
-    try { formatted = "bytes" in audioInput ? probeAudio(audioInput.bytes, audioInput.args) : formatAudioProbe({ ...audioInput.audio, nodes: audioInput.audio.nodes ?? [] }, audioInput.size, parseAudioArguments(audioInput.args)); } catch { /* Other containers and extended options use the media formatter. */ }
+    const args = opts.bitexact === undefined ? audioInput.args : [...audioInput.args, opts.bitexact ? "-bitexact" : "-nobitexact"];
+    try { formatted = "bytes" in audioInput ? probeAudio(audioInput.bytes, args) : formatAudioProbe({ ...audioInput.audio, nodes: audioInput.audio.nodes ?? [] }, audioInput.size, parseAudioArguments(args)); } catch { /* Other containers and extended options use the media formatter. */ }
     return formatted;
   }
 }
@@ -518,6 +521,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     ...nestedSections: string[]
   ): Record<string, unknown> => {
     obj = optionalFields(obj, sectionName, opts.showOptionalFields, opts.printFormat);
+    if (opts.bitexact) applyBitexact(obj, sectionName);
     if (opts.sexagesimal) obj = sexagesimalRow(obj, sectionName);
     if (opts.unit && !opts.prefix && (sectionName === "stream" || sectionName === "format")) {
       obj = { ...obj };
@@ -958,6 +962,7 @@ function parseProbeArguments(args: readonly string[]) {
   let printFilename: string | undefined;
   let showLog = 0;
   let showPrivateData = true;
+  let bitexact = false;
   let webvttKind: string | undefined;
   let ignoreLength = false, exportPathMetadata = false, segmentTimeMetadata = false, safe = true;
   let tsFromFile = 0;
@@ -1014,6 +1019,7 @@ function parseProbeArguments(args: readonly string[]) {
       outputTarget = target;
     }
     else if (arg === "-print_filename") printFilename = value();
+    else if (booleanArg === "-bitexact") bitexact = enabled;
     else if (arg === "-show_optional_fields") showOptionalFields = parseOptionalFields(value());
     else if (booleanArg === "-prefix") prefix = enabled;
     else if (booleanArg === "-byte_binary_prefix") byteBinaryPrefix = enabled;
@@ -1132,8 +1138,10 @@ You need to disable such option with '-no${option}'`);
   showProgramVersion ||= includesEntries(entryFilter, "program_version");
   showLibraryVersions ||= includesEntries(entryFilter, "library_versions");
   showPixelFormats ||= includesEntries(entryFilter, "pixel_formats");
+  if (bitexact && (showProgramVersion || showLibraryVersions))
+    throw new Error("-bitexact and -show_program_version or -show_library_versions options are incompatible");
   if (!inputTarget && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats) throw new Error("must specify an input file");
-  return { showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
+  return { bitexact, showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
     selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe };
 }
 

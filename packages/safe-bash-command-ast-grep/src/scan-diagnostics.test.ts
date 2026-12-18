@@ -91,8 +91,9 @@ it("bounds diagnostic output before applying fixes", async () => {
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/input.ts"))).toBe("f(a);");
 });
 
-it("keeps unknown rewrite captures invalid", async () => {
-  const result = await run(["-p", "f($X)", "-r", "g($MISSING)", "-U", "input.ts"], files);
+it("keeps unknown YAML rewrite captures invalid", async () => {
+  const result = await run(["scan", "--inline-rules", JSON.stringify({ ...rule, fix: "g($MISSING)" }),
+    "-U", "input.ts"], files);
   expect(result.exitCode).toBe(2);
   expect(result.stderr).toContain("Unknown rewrite capture");
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/input.ts"))).toBe("f(a);");

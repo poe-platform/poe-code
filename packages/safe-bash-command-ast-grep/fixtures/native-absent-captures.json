@@ -1,0 +1,130 @@
+{
+  "version": "ast-grep 0.45.3",
+  "recordedWith": "run -l ts -p <pattern> -r <rewrite> --json=stream --stdin; run -l ts -p <pattern> -r <rewrite> -U input.ts",
+  "cases": [
+    {
+      "name": "missing-single",
+      "source": "/* keep */ x;\n",
+      "pattern": "x",
+      "rewrite": "$B",
+      "matches": [
+        {
+          "text": "x",
+          "range": {
+            "byteOffset": {
+              "start": 11,
+              "end": 12
+            },
+            "start": {
+              "line": 0,
+              "column": 11
+            },
+            "end": {
+              "line": 0,
+              "column": 12
+            }
+          },
+          "replacement": "",
+          "replacementOffsets": {
+            "start": 11,
+            "end": 12
+          }
+        }
+      ],
+      "updated": "/* keep */ ;\n"
+    },
+    {
+      "name": "missing-variadic",
+      "source": "/* keep */ x;\n",
+      "pattern": "x",
+      "rewrite": "$$$B",
+      "matches": [
+        {
+          "text": "x",
+          "range": {
+            "byteOffset": {
+              "start": 11,
+              "end": 12
+            },
+            "start": {
+              "line": 0,
+              "column": 11
+            },
+            "end": {
+              "line": 0,
+              "column": 12
+            }
+          },
+          "replacement": "",
+          "replacementOffsets": {
+            "start": 11,
+            "end": 12
+          }
+        }
+      ],
+      "updated": "/* keep */ ;\n"
+    },
+    {
+      "name": "defined-single",
+      "source": "f(a);\n",
+      "pattern": "f($A)",
+      "rewrite": "g($A$B)",
+      "matches": [
+        {
+          "text": "f(a)",
+          "range": {
+            "byteOffset": {
+              "start": 0,
+              "end": 4
+            },
+            "start": {
+              "line": 0,
+              "column": 0
+            },
+            "end": {
+              "line": 0,
+              "column": 4
+            }
+          },
+          "replacement": "g(a)",
+          "replacementOffsets": {
+            "start": 0,
+            "end": 4
+          }
+        }
+      ],
+      "updated": "g(a);\n"
+    },
+    {
+      "name": "defined-variadic",
+      "source": "f(a, b);\n",
+      "pattern": "f($$$A)",
+      "rewrite": "g($$$A$$$B)",
+      "matches": [
+        {
+          "text": "f(a, b)",
+          "range": {
+            "byteOffset": {
+              "start": 0,
+              "end": 7
+            },
+            "start": {
+              "line": 0,
+              "column": 0
+            },
+            "end": {
+              "line": 0,
+              "column": 7
+            }
+          },
+          "replacement": "g(a, b)",
+          "replacementOffsets": {
+            "start": 0,
+            "end": 7
+          }
+        }
+      ],
+      "updated": "g(a, b);\n"
+    }
+  ]
+}

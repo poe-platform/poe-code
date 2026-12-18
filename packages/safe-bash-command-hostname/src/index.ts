@@ -153,14 +153,6 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
           }
           arg = `-${option[1]}`;
         }
-        if (!endOfOptions && (arg === "-h" || arg === "-?")) {
-          await writeText(context.stdout, HELP_TEXT);
-          return { exitCode: 0 };
-        }
-        if (!endOfOptions && arg === "-V") {
-          await writeText(context.stdout, VERSION_TEXT);
-          return { exitCode: 0 };
-        }
         if (!endOfOptions && arg === "-F") {
           const next = context.args[++i];
           if (next === undefined) {
@@ -174,6 +166,13 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
           for (let j = 1; j < arg.length; j++) {
             const ch = arg[j]!;
             switch (ch) {
+              case "h":
+              case "?":
+                await writeText(context.stdout, HELP_TEXT);
+                return { exitCode: 0 };
+              case "V":
+                await writeText(context.stdout, VERSION_TEXT);
+                return { exitCode: 0 };
               case "b":
                 boot = true;
                 break;

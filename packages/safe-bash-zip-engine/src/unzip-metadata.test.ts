@@ -29,6 +29,7 @@ test("ZIP reads legacy Unix ownership and rejects malformed new ownership", asyn
     [Uint8Array.from([0x55, 0x58, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 56, 0, 78, 0]), 56, 78],
   ] as const) {
     const entry = await makeZipEntry("file", new Uint8Array(), { modified: new Date(2024, 0, 2), mode: 0o100644, directory: false, symlink: false }, limits, signal, 0);
+    if (extra[1] === 0x58) entry.modified = new Date(0);
     entry.localExtra = extra; entry.centralExtra = new Uint8Array();
     const bytes = await writeZipArchive({ entries: [entry], comment: new Uint8Array() }, limits, signal);
     const actual = (await readZipArchive(bytes, limits, signal)).entries[0]!;

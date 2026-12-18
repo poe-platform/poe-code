@@ -37,7 +37,7 @@ export interface ZipEntry {
   accessed?: Date;
   uid?: number;
   gid?: number;
-  /** Parsed modification time came from a second-precision extra field. */
+  /** Parsed modification time came from an absolute timestamp extra field. */
   extendedTimestamp?: boolean;
   mode: number;
   directory: boolean;
@@ -114,11 +114,13 @@ function equal(first: Uint8Array, second: Uint8Array): boolean {
   return first.length === second.length && first.every((byte, index) => byte === second[index]);
 }
 
-interface ExtraMetadata { uid?: number; gid?: number; name?: string; modified?: number; accessed?: number; zip64?: Uint8Array; aes?: ZipAes & { readonly method: number } }
+interface ExtraMetadata { uid?: number; gid?: number; name?: string; modified?: number; accessed?: number; timestampResolution?: number; zip64?: Uint8Array; aes?: ZipAes & { readonly method: number } }
 
 function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, central: boolean, limits: ArchiveLimits, ignoreUnicode = false, onUnicodeMismatch?: (name: string) => void, retain = false): ExtraMetadata {
   number(bytes.length, Math.min(limits.maxPaxBytes, 65535), "extra field");
   const result: ExtraMetadata = {};
+  const ntfs: ExtraMetadata = {};
+  const unix: ExtraMetadata = {};
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const seen = new Set<number>();
   let offset = 0;
@@ -178,18 +180,46 @@ function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, cen
         result.gid = view.getUint16(offset + start + 2, true);
       }
     }
+    if (identifier === 0x000a) {
+      if (length < 4) fail("ZIP truncated NTFS reserved field");
+      for (let cursor = offset + 4; cursor < offset + length;) {
+        if (cursor + 4 > offset + length) fail("ZIP truncated NTFS attribute");
+        const tag = view.getUint16(cursor, true);
+        const size = view.getUint16(cursor + 2, true);
+        cursor += 4;
+        if (cursor + size > offset + length) fail("ZIP truncated NTFS attribute payload");
+        if (tag === 1) {
+          if (size !== 24) fail("ZIP invalid NTFS timestamp length");
+          // FILETIME is in 100ns ticks since 1601; Date retains milliseconds.
+          ntfs.modified ??= Number(view.getBigUint64(cursor, true) / 10000n - 11644473600000n);
+          ntfs.accessed ??= Number(view.getBigUint64(cursor + 8, true) / 10000n - 11644473600000n);
+          ntfs.timestampResolution = 1;
+        }
+        cursor += size;
+      }
+    }
+    if (identifier === 0x5855 || identifier === 0x000d) {
+      if (length < 8) fail("ZIP truncated Unix timestamp extra field");
+      unix.accessed ??= view.getInt32(offset, true) * 1000;
+      unix.modified ??= view.getInt32(offset + 4, true) * 1000;
+      unix.timestampResolution = 1000;
+    }
     if (identifier === 0x5455) {
       if (!length) fail("ZIP truncated timestamp extra field");
       const flags = bytes[offset]!;
       if (flags & ~7) fail("ZIP unsupported timestamp flags");
       const count = (flags & 1) + (central ? 0 : ((flags >>> 1) & 1) + ((flags >>> 2) & 1));
       if (length !== 1 + count * 4) fail("ZIP truncated or inconsistent timestamp extra field");
-      if (flags & 1) result.modified = view.getInt32(offset + 1, true) * 1000;
+      if (flags & 1) {
+        result.modified = view.getInt32(offset + 1, true) * 1000;
+        result.timestampResolution = 1000;
+      }
       if (!central && flags & 2) result.accessed = view.getInt32(offset + 1 + (flags & 1) * 4, true) * 1000;
     }
     offset += length;
   }
-  return result;
+  // Prefer explicit UT fields, then NTFS, then legacy Unix timestamps.
+  return { ...unix, ...ntfs, ...result };
 }
 
 /** Fields were structurally validated by extras before reaching this filter. */
@@ -417,7 +447,9 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     if (aes ? !localMetadata.aes || aes.version !== localMetadata.aes.version || aes.strength !== localMetadata.aes.strength || aes.method !== localMetadata.aes.method : localMetadata.aes !== undefined) fail("ZIP central/local AES metadata mismatch");
     const localEffective = nameFrom(localName, flags, localMetadata, limits, versionMadeBy, profile.unicode);
     if (localMetadata.name !== undefined && localEffective !== name) fail("ZIP central/local Unicode name mismatch");
-    if (centralMetadata.modified !== undefined && localMetadata.modified !== undefined && centralMetadata.modified !== localMetadata.modified) fail("ZIP central/local timestamp mismatch");
+    const timestampResolution = Math.max(centralMetadata.timestampResolution ?? 1, localMetadata.timestampResolution ?? 1);
+    if (centralMetadata.modified !== undefined && localMetadata.modified !== undefined
+      && Math.floor(centralMetadata.modified / timestampResolution) !== Math.floor(localMetadata.modified / timestampResolution)) fail("ZIP central/local timestamp mismatch");
     const rawLocalSize = (await view.getUint32(local + 22, true));
     const rawLocalCompressed = (await view.getUint32(local + 18, true));
     if (version < 45 && (rawLocalSize === 0xffffffff || rawLocalCompressed === 0xffffffff)) fail("ZIP64 unsupported member extraction version");
@@ -454,7 +486,8 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     if (localMetadata.gid !== undefined) entry.gid = localMetadata.gid;
     if (aes) entry.aes = aes;
     entry.extendedTimestamp = timestamp !== undefined;
-    if (localMetadata.accessed !== undefined) entry.accessed = new Date(localMetadata.accessed);
+    const accessed = localMetadata.accessed ?? centralMetadata.accessed;
+    if (accessed !== undefined) entry.accessed = new Date(accessed);
     if (profile.retain) entry.versionNeeded = versionNeeded;
     entryBounds(entry, limits, profile.retain);
     if ((profile.grow || !buffered) && (centralMetadata.zip64 || localMetadata.zip64)) entry.zip64 = true;
@@ -963,20 +996,24 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
     const centralMetadata = extras(centralExtra, rawName, comment, true, limits, false, undefined, retain);
     if (entry.aes ? !localMetadata.aes || !centralMetadata.aes || [localMetadata.aes, centralMetadata.aes].some(aes => aes.version !== entry.aes!.version || aes.strength !== entry.aes!.strength || aes.method !== entry.aes!.method) : localMetadata.aes || centralMetadata.aes) fail("ZIP retained AES metadata mismatch");
     if (nameFrom(rawName, flags, centralMetadata, limits, entry.versionMadeBy ?? 0x314) !== entry.name || localMetadata.name !== undefined && nameFrom(rawName, flags, localMetadata, limits, entry.versionMadeBy ?? 0x314) !== entry.name || entry.localName && !equal(rawName, entry.localName)) fail("ZIP retained filename metadata mismatch");
-    if (localMetadata.modified !== undefined && centralMetadata.modified !== undefined && localMetadata.modified !== centralMetadata.modified) fail("ZIP retained timestamp metadata mismatch");
+    const timestampResolution = Math.max(centralMetadata.timestampResolution ?? 1, localMetadata.timestampResolution ?? 1);
+    if (localMetadata.modified !== undefined && centralMetadata.modified !== undefined
+      && Math.floor(localMetadata.modified / timestampResolution) !== Math.floor(centralMetadata.modified / timestampResolution)) fail("ZIP retained timestamp metadata mismatch");
     const rounded = zipCalendar(entry);
     const year = Math.max(1980, Math.min(2107, rounded.year));
     const date = entry.dosDate ?? (((year - 1980) << 9) | (rounded.month << 5) | rounded.day);
     const time = entry.dosTime ?? ((rounded.hour << 11) | (rounded.minute << 5) | (rounded.second >>> 1));
     number(date, 65535, "DOS date");
     number(time, 65535, "DOS time");
-    const extendedTimestamp = centralMetadata.modified ?? localMetadata.modified;
+    const timestampMetadata = centralMetadata.modified !== undefined ? centralMetadata : localMetadata;
+    const extendedTimestamp = timestampMetadata.modified;
+    const resolution = timestampMetadata.timestampResolution ?? 1000;
     // DOS stores local calendar fields, so it cannot distinguish the two
     // occurrences of a repeated DST hour. UT still binds the absolute instant.
     const timestampMatches = extendedTimestamp === undefined
       ? (date >>> 9) + 1980 === rounded.year && ((date >>> 5) & 15) === rounded.month && (date & 31) === rounded.day
         && (time >>> 11) === rounded.hour && ((time >>> 5) & 63) === rounded.minute && (time & 31) * 2 === rounded.second
-      : Math.floor(extendedTimestamp / 1000) === Math.floor(entry.modified.getTime() / 1000);
+      : Math.floor(extendedTimestamp / resolution) === Math.floor(entry.modified.getTime() / resolution);
     if (!timestampMatches) fail("ZIP retained or unrepresentable timestamp metadata mismatch");
     for (const [value, maximum, label] of [[entry.versionMadeBy ?? 0x31e, 65535, "creator version"], [entry.internalAttributes ?? 0, 65535, "internal attributes"], [entry.externalAttributes ?? 0, 0xffffffff, "external attributes"]] as const) number(value, maximum, label);
     if (!retain && (entry.internalAttributes ?? 0) & ~1) fail("ZIP unsupported internal attributes");

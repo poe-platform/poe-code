@@ -59,7 +59,7 @@ import { diagnosticCommandName } from "./diagnostic-name.js";
 import { isWellFormedString, projectParameterBytes, trimParameter } from "./parameter-trim.js";
 import { ownedShellSource, type OwnedShellSource } from "./source-value.js";
 import { commandText, exportedFunctionText, functionDisplay, scriptText } from "./display.js";
-import { ConditionalUnsupported, evaluateConditional, isLiteralStringConditional } from "./conditional.js";
+import { ConditionalUnsupported, evaluateConditional, isLiteralStringConditional, type ConditionalCollationCache } from "./conditional.js";
 import { invocationScope, throwCleanupFailures, InvocationScope } from "./cleanup.js";
 import { bindFileOutputBudget, openFileOutput } from "../contracts/filesystem-output.js";
 import type { CommandFileDescriptor } from "../contracts/filesystem-descriptor.js";
@@ -2643,6 +2643,7 @@ export class Runtime {
   declare readonly outcomeFrame: RuntimeOutcomeFrame | undefined;
   declare readonly sourceFs: FuseFileSystem;
   declare private readonly _rawFs: FuseFileSystem;
+  private readonly conditionalCollation: ConditionalCollationCache = {};
   private directoryReferences = new WeakMap<State, { path: string; entry: ResolvedFusePath; fs: ReturnType<typeof scopeFuseFileSystem>; lifetime: DescriptorLifetime; release(): Promise<void> }>();
   private directoryFileSystem: ReturnType<typeof scopeFuseFileSystem> | undefined;
   declare private _fs: FuseFileSystem | undefined;
@@ -5699,7 +5700,7 @@ export class Runtime {
                 await this.diagnostic(io, `[[: ${error.message}`);
                 return undefined;
               }
-            }, regex: (subject, pattern, negated) => this.ere(subject, pattern, state, { ...io, nameExpansionContext: "conditional" }, negated), option: name => shellOptions(state, true).get(name)?.enabled ?? false, present: (name, operand) => this.variablePresent(state, name, io, operand), });
+            }, regex: (subject, pattern, negated) => this.ere(subject, pattern, state, { ...io, nameExpansionContext: "conditional" }, negated), option: name => shellOptions(state, true).get(name)?.enabled ?? false, present: (name, operand) => this.variablePresent(state, name, io, operand), }, this.conditionalCollation);
         } catch (error) {
           this.signal.throwIfAborted();
           if (error instanceof NounsetDiagnosticFailure) { diagnosticFailure = error; throw error; }

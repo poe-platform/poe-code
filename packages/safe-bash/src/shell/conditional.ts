@@ -44,6 +44,10 @@ export function isLiteralStringConditional(expression: ConditionalExpression): b
 
 export class ConditionalUnsupported extends Error {}
 
+export interface ConditionalCollationCache {
+  current?: { locale: string; collator: Intl.Collator };
+}
+
 interface ConditionalContext {
   readonly fs: FuseFileSystem;
   readonly shellPredicates?: Pick<NonNullable<CommandContext["shellPredicates"]>, "descriptorStat" | "sameFile">;
@@ -121,7 +125,7 @@ async function unary(operator: string, value: string, operand: Word, context: Co
   }
 }
 
-async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "unary" | "binary" }>, context: ConditionalContext, negated: boolean): Promise<boolean | number> {
+async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "unary" | "binary" }>, context: ConditionalContext, negated: boolean, collation: ConditionalCollationCache): Promise<boolean | number> {
   const prefix = negated ? "! " : "";
   if (node.kind === "nonempty" || node.kind === "unary") {
     const value = shellValueText(await context.expand(node.operand));
@@ -175,8 +179,13 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
       if (!utf8Locale(context.locale)) unsupported("collation locale");
       const locale = context.locale.split(".")[0]!.split("_").join("-");
       try {
-        if (Intl.Collator.supportedLocalesOf([locale]).length === 0) unsupported("collation locale");
-        order = new Intl.Collator(locale).compare(left, right);
+        let cached = collation.current;
+        if (cached?.locale !== locale) {
+          if (Intl.Collator.supportedLocalesOf([locale]).length === 0) unsupported("collation locale");
+          cached = { locale, collator: new Intl.Collator(locale) };
+          collation.current = cached;
+        }
+        order = cached.collator.compare(left, right);
       } catch { unsupported("collation locale"); }
     }
     return node.operator === "<" ? order < 0 : order > 0;
@@ -197,7 +206,7 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
   }
 }
 
-export async function evaluateConditional(expression: ConditionalExpression, context: ConditionalContext): Promise<number> {
+export async function evaluateConditional(expression: ConditionalExpression, context: ConditionalContext, collation: ConditionalCollationCache = {}): Promise<number> {
   const stack: { node: ConditionalExpression; stage: number }[] = [{ node: expression, stage: 0 }];
   let result = 1;
   let negated = false;
@@ -212,7 +221,7 @@ export async function evaluateConditional(expression: ConditionalExpression, con
       if (frame.stage === 0) { frame.stage = 1; stack.push({ node: node.left, stage: 0 }); }
       else if (frame.stage === 1 && (node.kind === "and" ? result === 0 : result !== 0)) { frame.stage = 2; stack.push({ node: node.right, stage: 0 }); }
       else stack.pop();
-    } else { const value = await leaf(node, context, !!context.trace && negated); result = typeof value === "number" ? value : Number(!value); stack.pop(); }
+    } else { const value = await leaf(node, context, !!context.trace && negated, collation); result = typeof value === "number" ? value : Number(!value); stack.pop(); }
   }
   context.signal.throwIfAborted();
   return result;

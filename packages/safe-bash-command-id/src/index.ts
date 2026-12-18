@@ -381,10 +381,6 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
         await writeText(context.stderr, "id: cannot print only names or real IDs in default format\n");
         return { exitCode: 1 };
       }
-      if (optContext && (optName || optReal)) {
-        await writeText(context.stderr, "id: cannot print only names or real IDs in default format\n");
-        return { exitCode: 1 };
-      }
       if (optZero && modeCount === 0) {
         await writeText(context.stderr, "id: option --zero not permitted in default format\n");
         return { exitCode: 1 };

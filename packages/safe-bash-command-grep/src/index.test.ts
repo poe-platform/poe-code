@@ -26,7 +26,7 @@ for (const name of ["grep", "egrep", "fgrep", "rgrep"]) {
   }
 }
 
-for (const option of ["--color", "--colour"]) {
+for (const option of ["--color", "--colour", "--colou"]) {
   for (const [args, expected] of [
     [[option, "a"], "a\n"],
     [[option, "-c", "a"], "1\n"],
@@ -174,11 +174,18 @@ for (const [args, input, expected] of [
   [["-F", "-e", "-5"], "x -5 y\n", "x -5 y\n"],
   [["-m", "-1", "a"], "a\na\n", "a\na\n"],
   [["--regexp", "-1"], "a-1\nb\n", "a-1\n"],
+  [["--regex", "-1"], "-1\n-C1\n", "-1\n"],
+  [["--regexp", "-1"], "-1\n-C1\n", "-1\n"],
+  [["--regex=-1"], "-1\n-C1\n", "-1\n"],
+  [["--max-c", "-1", "a"], "a\na\n", "a\na\n"],
+  [["--max-count", "-1", "a"], "a\na\n", "a\na\n"],
+  [["--max-c=-1", "a"], "a\na\n", "a\na\n"],
   [["-Fe", "-5"], "x -5 y\n", "x -5 y\n"],
   [["--max-count=-1", "a"], "a\na\n", "a\na\n"],
   [["-1", "-e", "-1"], "before\na-1\nafter\nother\n", "before\na-1\nafter\n"],
   [["-e", "-1", "-1"], "before\na-1\nafter\nother\n", "before\na-1\nafter\n"],
   [["--", "-1"], "a-1\nb\n", "a-1\n"],
+  [["-1", "^a$"], "before\na\nafter\nother\n", "before\na\nafter\n"],
 ] as const) test(`grep preserves option values in ${args.join(" ")}`, async () => {
   let stdout = "", stderr = "";
   const result = await createGrepCommands()[0]!.execute({
@@ -189,6 +196,23 @@ for (const [args, input, expected] of [
     signal: new AbortController().signal,
   });
   assert.deepEqual({ ...result, stdout, stderr }, { exitCode: 0, stdout: expected, stderr: "" });
+});
+
+for (const [args, message] of [
+  [["--re", "-1"], "option '--re' is ambiguous; possibilities: '--regexp' '--recursive'"],
+  [["--regex"], "option '--regexp' requires an argument"],
+  [["--max-c"], "option '--max-count' requires an argument"],
+] as const) test(`grep rejects ${args.join(" ")} before reading input`, async () => {
+  let stderr = "";
+  const result = await createGrepCommands()[0]!.execute({
+    command: "grep", args, cwd: "/work", env: {},
+    fs: createMemoryFuseFileSystem(),
+    stdin: { [Symbol.asyncIterator]() { assert.fail("invalid options must not read stdin"); } },
+    stdout: { async write() { assert.fail("invalid options must not produce output"); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    signal: new AbortController().signal,
+  });
+  assert.deepEqual({ ...result, stderr }, { exitCode: 2, stderr: `grep: ${message}\n` });
 });
 
 for (const [args, input, expected] of [

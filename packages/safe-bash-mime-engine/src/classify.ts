@@ -9,6 +9,12 @@ export interface Classification {
   readonly encoding: string;
 }
 
+export interface ClassificationOptions {
+  readonly exclude?: ReadonlySet<string>;
+  readonly keepGoing?: boolean;
+  readonly parameters?: Partial<Record<"bytes" | "encoding" | "regex" | "elf_phnum" | "elf_shnum" | "elf_shsize" | "elf_notes" | "indir" | "name", number>>;
+}
+
 export const binary: Classification = { description: "data", mime: "application/octet-stream", encoding: "binary" };
 
 function result(description: string, mime: string, encoding = "binary"): Classification {
@@ -88,91 +94,98 @@ function mpegAudio(bytes: Uint8Array): boolean {
     && (bytes[offset + 3]! & 3) !== 2;
 }
 
-function magic(bytes: Uint8Array): Classification | undefined {
+function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Classification> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.length >= 33 && matches(bytes, [137, 80, 78, 71, 13, 10, 26, 10]) && view.getUint32(8) === 13 && ascii(bytes, 12, 4) === "IHDR"
-    && view.getUint32(16) > 0 && view.getUint32(20) > 0 && bytes[26] === 0 && bytes[27] === 0 && bytes[28]! <= 1) {
-    const allowed: Record<number, readonly number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
-    if (allowed[bytes[25]!]?.includes(bytes[24]!)) {
-      const colors: Record<number, string> = { 0: "grayscale", 2: "RGB", 3: "colormap", 4: "gray+alpha", 6: "RGBA" };
-      return result(`PNG image data, ${view.getUint32(16)} x ${view.getUint32(20)}, ${bytes[24]}-bit${bytes[25] === 2 || bytes[25] === 6 ? "/color" : ""} ${colors[bytes[25]!]}, ${bytes[28] ? "interlaced" : "non-interlaced"}`, "image/png");
+  if (!options.exclude?.has("soft")) {
+    if (bytes.length >= 33 && matches(bytes, [137, 80, 78, 71, 13, 10, 26, 10]) && view.getUint32(8) === 13 && ascii(bytes, 12, 4) === "IHDR"
+      && view.getUint32(16) > 0 && view.getUint32(20) > 0 && bytes[26] === 0 && bytes[27] === 0 && bytes[28]! <= 1) {
+      const allowed: Record<number, readonly number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
+      if (allowed[bytes[25]!]?.includes(bytes[24]!)) {
+        const colors: Record<number, string> = { 0: "grayscale", 2: "RGB", 3: "colormap", 4: "gray+alpha", 6: "RGBA" };
+        yield result(`PNG image data, ${view.getUint32(16)} x ${view.getUint32(20)}, ${bytes[24]}-bit${bytes[25] === 2 || bytes[25] === 6 ? "/color" : ""} ${colors[bytes[25]!]}, ${bytes[28] ? "interlaced" : "non-interlaced"}`, "image/png");
+      }
     }
-  }
-  if (bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(ascii(bytes, 0, 6)) && view.getUint16(6, true) > 0 && view.getUint16(8, true) > 0) return result("GIF image data", "image/gif");
-  if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) return result("JPEG image data", "image/jpeg");
-  if (bytes.length >= 16 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(ascii(bytes, 12, 4)) && view.getUint32(4, true) >= 12) return result("WebP image data", "image/webp");
-  if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WAVE" && view.getUint32(4, true) >= 4) return result("RIFF WAVE audio", "audio/x-wav");
-  if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "AVI " && view.getUint32(4, true) >= 4) return result("RIFF AVI video", "video/x-msvideo");
-  if (bytes.length >= 12 && ascii(bytes, 0, 4) === "FORM" && view.getUint32(4) >= 4) {
-    if (ascii(bytes, 8, 4) === "AIFF") return result("AIFF audio", "audio/aiff");
-    if (ascii(bytes, 8, 4) === "AIFC") return result("AIFF-C audio", "audio/aiff");
-  }
-  if (bytes.length >= 7 && bytes[0] === 255 && (bytes[1]! & 246) === 240 && (bytes[2]! & 60) < 52) {
-    const headerLength = bytes[1]! & 1 ? 7 : 9;
-    const frameLength = (bytes[3]! & 3) * 2048 + bytes[4]! * 8 + (bytes[5]! >> 5);
-    if (bytes.length >= headerLength && frameLength >= headerLength) return result("AAC audio", "audio/aac");
-  }
-  if (matches(bytes, [0x1a, 0x45, 0xdf, 0xa3])) {
-    const mime = ebmlMimeType(bytes);
-    if (mime) return result(mime === "video/webm" ? "WebM video" : "Matroska video", mime);
-  }
-  if (ascii(bytes, 0, 4) === "fLaC") return result("FLAC audio bitstream data", "audio/flac");
-  if (bytes.length >= 27 && ascii(bytes, 0, 4) === "OggS" && bytes[4] === 0 && (bytes[5]! & ~4) === 2 && bytes[26]! > 0) {
-    const packet = 27 + bytes[26]!;
-    for (const [signature, description, mime] of [
-      ["\x01vorbis", "Vorbis audio", "audio/ogg"], ["OpusHead", "Opus audio", "audio/ogg"],
-      ["Speex   ", "Speex audio", "audio/ogg"], ["\x7fFLAC", "FLAC audio", "audio/ogg"],
-      ["\x80theora", "Theora video", "video/ogg"],
-    ] as const) {
-      if (bytes[27]! >= signature.length && ascii(bytes, packet, signature.length) === signature) return result(`Ogg data, ${description}`, mime);
+    if (bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(ascii(bytes, 0, 6)) && view.getUint16(6, true) > 0 && view.getUint16(8, true) > 0) yield result("GIF image data", "image/gif");
+    if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) yield result("JPEG image data", "image/jpeg");
+    if (bytes.length >= 16 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(ascii(bytes, 12, 4)) && view.getUint32(4, true) >= 12) yield result("WebP image data", "image/webp");
+    if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WAVE" && view.getUint32(4, true) >= 4) yield result("RIFF WAVE audio", "audio/x-wav");
+    if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "AVI " && view.getUint32(4, true) >= 4) yield result("RIFF AVI video", "video/x-msvideo");
+    if (bytes.length >= 12 && ascii(bytes, 0, 4) === "FORM" && view.getUint32(4) >= 4) {
+      if (ascii(bytes, 8, 4) === "AIFF") yield result("AIFF audio", "audio/aiff");
+      if (ascii(bytes, 8, 4) === "AIFC") yield result("AIFF-C audio", "audio/aiff");
     }
+    if (bytes.length >= 7 && bytes[0] === 255 && (bytes[1]! & 246) === 240 && (bytes[2]! & 60) < 52) {
+      const headerLength = bytes[1]! & 1 ? 7 : 9;
+      const frameLength = (bytes[3]! & 3) * 2048 + bytes[4]! * 8 + (bytes[5]! >> 5);
+      if (bytes.length >= headerLength && frameLength >= headerLength) yield result("AAC audio", "audio/aac");
+    }
+    if (matches(bytes, [0x1a, 0x45, 0xdf, 0xa3])) {
+      const mime = ebmlMimeType(bytes);
+      if (mime) yield result(mime === "video/webm" ? "WebM video" : "Matroska video", mime);
+    }
+    if (ascii(bytes, 0, 4) === "fLaC") yield result("FLAC audio bitstream data", "audio/flac");
+    if (bytes.length >= 27 && ascii(bytes, 0, 4) === "OggS" && bytes[4] === 0 && (bytes[5]! & ~4) === 2 && bytes[26]! > 0) {
+      const packet = 27 + bytes[26]!;
+      for (const [signature, description, mime] of [
+        ["\x01vorbis", "Vorbis audio", "audio/ogg"], ["OpusHead", "Opus audio", "audio/ogg"],
+        ["Speex   ", "Speex audio", "audio/ogg"], ["\x7fFLAC", "FLAC audio", "audio/ogg"],
+        ["\x80theora", "Theora video", "video/ogg"],
+      ] as const) {
+        if (bytes[27]! >= signature.length && ascii(bytes, packet, signature.length) === signature) yield result(`Ogg data, ${description}`, mime);
+      }
+    }
+    if (mpegAudio(bytes)) yield result("MPEG audio", "audio/mpeg");
+    if (bytes.length >= 16 && ascii(bytes, 4, 4) === "ftyp" && view.getUint32(0) >= 16
+      && ["isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V "].includes(ascii(bytes, 8, 4))) yield result("ISO Media, MP4 video", "video/mp4");
+    if (bytes.length >= 8 && (matches(bytes, [73, 73, 42, 0]) || matches(bytes, [77, 77, 0, 42]))) yield result("TIFF image data", "image/tiff");
+    if (bytes.length >= 18 && ascii(bytes, 0, 2) === "BM" && [12, 40, 52, 56, 108, 124].includes(view.getUint32(14, true))) yield result("PC bitmap image data", "image/bmp");
+    if (bytes.length >= 22 && matches(bytes, [0, 0, 1, 0]) && view.getUint16(4, true) > 0) yield result("MS Windows icon resource", "image/vnd.microsoft.icon");
+    if (/^%PDF-[12]\.[0-9](?:\r|\n|\s)/u.test(ascii(bytes, 0, 16))) yield result("PDF document", "application/pdf");
+    if (bytes.length >= 10 && matches(bytes, [31, 139, 8]) && (bytes[3]! & 224) === 0) yield result("gzip compressed data", "application/gzip");
+    if (bytes.length >= 10 && ascii(bytes, 0, 3) === "BZh" && bytes[3]! >= 49 && bytes[3]! <= 57 && (ascii(bytes, 4, 6) === "1AY&SY" || matches(bytes, [23, 114, 69, 56, 80, 144], 4))) yield result("bzip2 compressed data", "application/x-bzip2");
+    if (bytes.length >= 12 && matches(bytes, [253, 55, 122, 88, 90, 0]) && bytes[6] === 0 && bytes[7]! <= 15) yield result("XZ compressed data", "application/x-xz");
+    if (bytes.length >= 6 && matches(bytes, [40, 181, 47, 253]) && (bytes[4]! & 24) === 0) yield result("Zstandard compressed data", "application/zstd");
+    if ((bytes.length >= 30 && matches(bytes, [80, 75, 3, 4])) || (bytes.length >= 22 && matches(bytes, [80, 75, 5, 6]))) {
+      const office = officeZip(bytes);
+      if (office) yield office;
+      yield result("Zip archive data", "application/zip");
+    }
+    if (bytes.length >= 8 && matches(bytes, [55, 122, 188, 175, 39, 28])) yield result("7-zip archive data", "application/x-7z-compressed");
+    if (matches(bytes, [82, 97, 114, 33, 26, 7, 0]) || matches(bytes, [82, 97, 114, 33, 26, 7, 1, 0])) yield result("RAR archive data", "application/vnd.rar");
   }
-  if (mpegAudio(bytes)) return result("MPEG audio", "audio/mpeg");
-  if (bytes.length >= 16 && ascii(bytes, 4, 4) === "ftyp" && view.getUint32(0) >= 16
-    && ["isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V "].includes(ascii(bytes, 8, 4))) return result("ISO Media, MP4 video", "video/mp4");
-  if (bytes.length >= 8 && (matches(bytes, [73, 73, 42, 0]) || matches(bytes, [77, 77, 0, 42]))) return result("TIFF image data", "image/tiff");
-  if (bytes.length >= 18 && ascii(bytes, 0, 2) === "BM" && [12, 40, 52, 56, 108, 124].includes(view.getUint32(14, true))) return result("PC bitmap image data", "image/bmp");
-  if (bytes.length >= 22 && matches(bytes, [0, 0, 1, 0]) && view.getUint16(4, true) > 0) return result("MS Windows icon resource", "image/vnd.microsoft.icon");
-  if (/^%PDF-[12]\.[0-9](?:\r|\n|\s)/u.test(ascii(bytes, 0, 16))) return result("PDF document", "application/pdf");
-  if (bytes.length >= 10 && matches(bytes, [31, 139, 8]) && (bytes[3]! & 224) === 0) return result("gzip compressed data", "application/gzip");
-  if (bytes.length >= 10 && ascii(bytes, 0, 3) === "BZh" && bytes[3]! >= 49 && bytes[3]! <= 57 && (ascii(bytes, 4, 6) === "1AY&SY" || matches(bytes, [23, 114, 69, 56, 80, 144], 4))) return result("bzip2 compressed data", "application/x-bzip2");
-  if (bytes.length >= 12 && matches(bytes, [253, 55, 122, 88, 90, 0]) && bytes[6] === 0 && bytes[7]! <= 15) return result("XZ compressed data", "application/x-xz");
-  if (bytes.length >= 6 && matches(bytes, [40, 181, 47, 253]) && (bytes[4]! & 24) === 0) return result("Zstandard compressed data", "application/zstd");
-  if ((bytes.length >= 30 && matches(bytes, [80, 75, 3, 4])) || (bytes.length >= 22 && matches(bytes, [80, 75, 5, 6]))) return officeZip(bytes) ?? result("Zip archive data", "application/zip");
-  if (bytes.length >= 8 && matches(bytes, [55, 122, 188, 175, 39, 28])) return result("7-zip archive data", "application/x-7z-compressed");
-  if (matches(bytes, [82, 97, 114, 33, 26, 7, 0]) || matches(bytes, [82, 97, 114, 33, 26, 7, 1, 0])) return result("RAR archive data", "application/vnd.rar");
-  if (bytes.length >= 512 && ascii(bytes, 257, 5) === "ustar") {
+  if (!options.exclude?.has("tar") && bytes.length >= 512 && ascii(bytes, 257, 5) === "ustar") {
     const checksum = ascii(bytes, 148, 8).replace(/\0.*$/u, "").trim();
     if (/^[0-7]+$/u.test(checksum)) {
       let total = 0;
       for (let index = 0; index < 512; index++) total += index >= 148 && index < 156 ? 32 : bytes[index]!;
-      if (parseInt(checksum, 8) === total) return result("POSIX tar archive", "application/x-tar");
+      if (parseInt(checksum, 8) === total) yield result("POSIX tar archive", "application/x-tar");
     }
   }
-  if (bytes.length >= 18 && matches(bytes, [127, 69, 76, 70]) && [1, 2].includes(bytes[4]!) && [1, 2].includes(bytes[5]!) && bytes[6] === 1) {
-    const type = view.getUint16(16, bytes[5] === 1);
-    const mime = type === 1 ? "application/x-object" : type === 2 ? "application/x-executable" : type === 3 ? "application/x-sharedlib" : "application/octet-stream";
-    return result(elfDescription(bytes), mime);
+  if (!options.exclude?.has("soft")) {
+    if (bytes.length >= 18 && matches(bytes, [127, 69, 76, 70]) && [1, 2].includes(bytes[4]!) && [1, 2].includes(bytes[5]!) && bytes[6] === 1) {
+      const type = view.getUint16(16, bytes[5] === 1);
+      const mime = type === 1 ? "application/x-object" : type === 2 ? "application/x-executable" : type === 3 ? "application/x-sharedlib" : "application/octet-stream";
+      yield result(elfDescription(bytes, options.exclude?.has("elf") ? { elf_phnum: 0, elf_shnum: 0 } : options.parameters), mime);
+    }
+    if (bytes.length >= 4 && [0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe].includes(view.getUint32(0))) yield result("Mach-O binary", "application/x-mach-binary");
+    if (bytes.length >= 8 && view.getUint32(0) === 0xcafebabe) {
+      // Universal Mach-O counts architectures where Java stores its class version.
+      const version = view.getUint32(4);
+      if (version > 30) yield result(`compiled Java class data, version ${view.getUint16(6)}.${view.getUint16(4)}`, "application/x-java-applet");
+      if (version > 0 && version < 20) yield result("Mach-O universal binary", "application/x-mach-binary");
+    }
+    if (bytes.length >= 64 && ascii(bytes, 0, 2) === "MZ") {
+      const offset = view.getUint32(60, true);
+      if (offset >= 64 && offset <= bytes.length - 24 && matches(bytes, [80, 69, 0, 0], offset)) yield result("PE executable", "application/vnd.microsoft.portable-executable");
+      else yield result("DOS executable", "application/x-dosexec");
+    }
+    if (bytes.length >= 8 && matches(bytes, [0, 97, 115, 109, 1, 0, 0, 0])) yield result("WebAssembly binary module", "application/wasm");
+    if (bytes.length >= 100 && ascii(bytes, 0, 16) === "SQLite format 3\0") {
+      const size = view.getUint16(16);
+      if ((size === 1 || (size >= 512 && size <= 32768 && (size & (size - 1)) === 0)) && [1, 2].includes(bytes[18]!) && [1, 2].includes(bytes[19]!) && matches(bytes, [64, 32, 32], 21)) yield result("SQLite 3.x database", "application/vnd.sqlite3");
+    }
+    if (!options.exclude?.has("cdf") && bytes.length >= 512 && matches(bytes, [208, 207, 17, 224, 161, 177, 26, 225]) && matches(bytes, [254, 255], 28)) yield result("OLE Compound Document", "application/x-ole-storage");
   }
-  if (bytes.length >= 4 && [0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe].includes(view.getUint32(0))) return result("Mach-O binary", "application/x-mach-binary");
-  if (bytes.length >= 8 && view.getUint32(0) === 0xcafebabe) {
-    // Universal Mach-O counts architectures where Java stores its class version.
-    const version = view.getUint32(4);
-    if (version > 30) return result(`compiled Java class data, version ${view.getUint16(6)}.${view.getUint16(4)}`, "application/x-java-applet");
-    if (version > 0 && version < 20) return result("Mach-O universal binary", "application/x-mach-binary");
-  }
-  if (bytes.length >= 64 && ascii(bytes, 0, 2) === "MZ") {
-    const offset = view.getUint32(60, true);
-    if (offset >= 64 && offset <= bytes.length - 24 && matches(bytes, [80, 69, 0, 0], offset)) return result("PE executable", "application/vnd.microsoft.portable-executable");
-    return result("DOS executable", "application/x-dosexec");
-  }
-  if (bytes.length >= 8 && matches(bytes, [0, 97, 115, 109, 1, 0, 0, 0])) return result("WebAssembly binary module", "application/wasm");
-  if (bytes.length >= 100 && ascii(bytes, 0, 16) === "SQLite format 3\0") {
-    const size = view.getUint16(16);
-    if ((size === 1 || (size >= 512 && size <= 32768 && (size & (size - 1)) === 0)) && [1, 2].includes(bytes[18]!) && [1, 2].includes(bytes[19]!) && matches(bytes, [64, 32, 32], 21)) return result("SQLite 3.x database", "application/vnd.sqlite3");
-  }
-  if (bytes.length >= 512 && matches(bytes, [208, 207, 17, 224, 161, 177, 26, 225]) && matches(bytes, [254, 255], 28)) return result("OLE Compound Document", "application/x-ole-storage");
-  return undefined;
 }
 
 function csv(text: string, complete: boolean): boolean {
@@ -211,7 +224,9 @@ function csv(text: string, complete: boolean): boolean {
   return records >= 2;
 }
 
-function textFormat(text: string, complete: boolean): readonly [string, string] | undefined {
+function textFormat(text: string, options: ClassificationOptions): readonly [string, string] | undefined {
+  if (options.exclude?.has("soft")) return undefined;
+  text = text.slice(0, options.parameters?.regex);
   const source = sourceFormat(text);
   if (source) return source;
   const lower = text.toLowerCase();
@@ -225,12 +240,11 @@ function textFormat(text: string, complete: boolean): readonly [string, string] 
       offset = lower.indexOf(marker, offset + marker.length);
     }
   }
-  if (csv(text, complete)) return ["CSV text", "text/csv"];
   return undefined;
 }
 
-export function classify(bytes: Uint8Array, complete: boolean): Classification {
-  if (!bytes.length) return complete ? result("empty", "inode/x-empty") : binary;
+function* classifications(bytes: Uint8Array, complete: boolean, options: ClassificationOptions): Generator<Classification> {
+  if (!bytes.length) { yield complete ? result("empty", "inode/x-empty") : binary; return; }
   let encoding = "utf-8";
   let bom = 0;
   if (matches(bytes, [255, 254, 0, 0])) { encoding = "utf-32le"; bom = 4; }
@@ -240,45 +254,56 @@ export function classify(bytes: Uint8Array, complete: boolean): Classification {
   else if (matches(bytes, [254, 255])) { encoding = "utf-16be"; bom = 2; }
   // A Unicode BOM takes precedence over overlapping binary signatures.
   if (!bom) {
-    const recognized = magic(bytes);
-    if (recognized) return recognized;
+    yield* magic(bytes, options);
   }
   let text = "";
   if (bom === 4) {
-    if (complete && bytes.length % 4 !== 0) return binary;
+    if (complete && bytes.length % 4 !== 0) return;
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     for (let offset = 4; offset + 4 <= bytes.length; offset += 4) {
       const code = view.getUint32(offset, encoding === "utf-32le");
-      if (code > 0x10ffff || code >= 0xd800 && code <= 0xdfff) return binary;
+      if (code > 0x10ffff || code >= 0xd800 && code <= 0xdfff) return;
       text += String.fromCodePoint(code);
     }
   } else {
     try { text = new TextDecoder(encoding, { fatal: true }).decode(bytes, { stream: !complete }); }
     catch {
-      if (bom) return binary;
+      if (bom) return;
       // WHATWG TextDecoder maps Latin-1 labels to Windows-1252. Preserve the
       // actual ISO-8859-1 code points so C1 bytes remain disallowed controls.
       encoding = "iso-8859-1";
       text = Array.from(bytes, value => String.fromCharCode(value)).join("");
     }
   }
-  if (!text.length && bytes.length > bom) return binary;
+  if (!text.length && bytes.length > bom) return;
   if (!isText(text)) {
     const ebcdic = bom ? undefined : decodeEbcdic(bytes);
-    if (ebcdic === undefined) return binary;
+    if (ebcdic === undefined) return;
     text = ebcdic;
     encoding = "ebcdic";
   }
   if (!bom && encoding === "utf-8" && bytes.every(value => value < 128)) encoding = "us-ascii";
-  if (complete) {
-    try { JSON.parse(text); return result("JSON text data", "application/json", encoding); } catch { /* Preserve the primary failure. */ }
+  const outputEncoding = options.exclude?.has("encoding") ? "binary" : encoding;
+  if (complete && !options.exclude?.has("json")) {
+    try { JSON.parse(text); yield result("JSON text data", "application/json", outputEncoding); } catch { /* Not JSON. */ }
+  }
+  if (!options.exclude?.has("csv") && !options.exclude?.has("encoding") && csv(text, complete)) {
+    yield result(`CSV text, ${encoding === "us-ascii" ? "ASCII text" : "Unicode text, UTF-8"}`, "text/csv", outputEncoding);
+  }
+  if (options.exclude?.has("text") || options.exclude?.has("ascii")) return;
+  if (options.parameters?.encoding !== undefined && bytes.length > options.parameters.encoding) {
+    // Text classification uses its own bounded sample; JSON/CSV already used the full sample.
+    yield* classifications(bytes.subarray(0, options.parameters.encoding), false, {
+      ...options, exclude: new Set([...options.exclude ?? [], "json", "csv", "soft", "tar"]),
+    });
+    return;
   }
   const description = encoding === "us-ascii" ? "ASCII text"
     : encoding === "iso-8859-1" ? "ISO-8859 text"
     : encoding === "ebcdic" ? `${[...text].some(character => character.charCodeAt(0) > 127) ? "International " : ""}EBCDIC text`
     : encoding === "utf-8" ? "Unicode text, UTF-8"
     : `Unicode text, ${encoding.startsWith("utf-32") ? "UTF-32" : "UTF-16"}, ${encoding.endsWith("le") ? "little" : "big"}-endian`;
-  const format = textFormat(text, complete);
+  const format = textFormat(text, options);
   let crlf = false, cr = false, lf = false;
   for (let index = 0; index < text.length; index++) {
     if (text[index] === "\n") {
@@ -288,5 +313,25 @@ export function classify(bytes: Uint8Array, complete: boolean): Classification {
   }
   const endings = [crlf && "CRLF", cr && "CR", lf && "LF"].filter(Boolean);
   const suffix = crlf || cr || !lf ? `, with ${endings.length ? endings.join(", ") : "no"} line terminators` : "";
-  return result((format ? `${format[0]}, ${description}` : description) + suffix, format?.[1] ?? "text/plain", encoding);
+  if (format) yield result(`${format[0]}, ${description}${suffix}`, format[1], outputEncoding);
+  yield result(description + suffix, "text/plain", outputEncoding);
+}
+
+export function classify(bytes: Uint8Array, complete: boolean, options: ClassificationOptions = {}): Classification {
+  if (options.parameters?.bytes !== undefined && bytes.length > options.parameters.bytes) {
+    bytes = bytes.subarray(0, options.parameters.bytes);
+    complete = false;
+  }
+  const matches: Classification[] = [];
+  for (const match of classifications(bytes, complete, options)) {
+    if (!options.keepGoing) return match;
+    matches.push(match);
+  }
+  if (!matches.length) return binary;
+  const last = matches.at(-1)!;
+  return {
+    description: matches.map((match, index) => `${index && match.mime === "text/plain" ? ", " : ""}${match.description}`).join("\n- "),
+    mime: matches.map(match => match.mime).join("\n- "),
+    encoding: last.encoding,
+  };
 }

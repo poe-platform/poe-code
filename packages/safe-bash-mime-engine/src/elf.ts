@@ -1,6 +1,8 @@
+import type { ClassificationOptions } from "./classify.js";
+
 // Read only tables wholly contained in the supplied sample. ELF offsets are
 // untrusted and may exceed JavaScript's exact integer range.
-export function elfDescription(bytes: Uint8Array): string {
+export function elfDescription(bytes: Uint8Array, parameters: ClassificationOptions["parameters"] = {}): string {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const wide = bytes[4] === 2, little = bytes[5] === 1;
   const type = view.getUint16(16, little);
@@ -20,7 +22,7 @@ export function elfDescription(bytes: Uint8Array): string {
   const word = (offset: number): number => wide ? Number(view.getBigUint64(offset, little)) : view.getUint32(offset, little);
   const phoff = word(wide ? 32 : 28), shoff = word(wide ? 40 : 32);
   const phsize = view.getUint16(wide ? 54 : 42, little), phnum = view.getUint16(wide ? 56 : 44, little);
-  if ((type === 2 || type === 3) && phnum && phsize >= (wide ? 56 : 32)
+  if ((type === 2 || type === 3) && phnum && phnum <= (parameters.elf_phnum ?? Infinity) && phsize >= (wide ? 56 : 32)
     && phoff >= (wide ? 64 : 52) && phoff <= bytes.length - phsize * phnum) {
     let dynamic = false;
     let interpreter = "";
@@ -47,9 +49,10 @@ export function elfDescription(bytes: Uint8Array): string {
     if (!shoff) description += ", no section header";
   }
   const shsize = view.getUint16(wide ? 58 : 46, little), shnum = view.getUint16(wide ? 60 : 48, little);
-  if (shnum && shsize >= (wide ? 64 : 40) && shoff >= (wide ? 64 : 52) && shoff <= bytes.length - shsize * shnum) {
+  if (shnum && shnum <= (parameters.elf_shnum ?? Infinity) && shsize >= (wide ? 64 : 40) && shoff >= (wide ? 64 : 52) && shoff <= bytes.length - shsize * shnum) {
     let symbols = false;
     for (let index = 0; index < shnum; index++) {
+      if (word(shoff + index * shsize + (wide ? 32 : 20)) > (parameters.elf_shsize ?? Infinity)) continue;
       if (view.getUint32(shoff + index * shsize + 4, little) === 2) { symbols = true; break; }
     }
     description += symbols ? ", not stripped" : ", stripped";

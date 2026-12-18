@@ -64,7 +64,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
     let exitCode = 0;
     const ancestors = new Set<FuseEntry["ino"]>();
     const visit = async (path: FusePath, display: string, depth: number, top: boolean, retained?: FuseEntry): Promise<void> => {
-      await budget.step(depth);
+      if (!retained) await budget.step(depth);
       const resolved = retained ? undefined : await resolveFusePath(fs, path, { followFinal: false, signal: context.signal });
       const link = retained ?? resolved!;
       let followed: Awaited<ReturnType<typeof resolveFusePath>> | undefined, failed = false;
@@ -126,6 +126,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
             const page = await fs.readdir(directory.ino, handle, offset, Math.min(128, budget.remainingEntries + 1), { signal: context.signal });
             if (page.entries.length > budget.remainingEntries) throw new FsError("EFBIG", { message: "metadata traversal limit exceeded" });
             for (const child of page.entries) {
+              await budget.step(depth + 1);
               let name: string;
               try { name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(child.name); }
               catch { name = Array.from(child.name, byte => `\\${byte.toString(8).padStart(3, "0")}`).join(""); }

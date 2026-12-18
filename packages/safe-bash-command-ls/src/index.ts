@@ -8,6 +8,7 @@ import { maybeStat, childOperand } from "safe-bash-io-engine/commands/filesystem
 import { admitFilesystemModes, filesystemCommandRequirements } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { createDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
 import { compilePattern } from "safe-bash-io-engine/shell/pattern";
+import { portableWidth } from "safe-bash-command-fold";
 import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { DateFormatMemory, formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { settings, type TimeEnvLimits } from "safe-bash-calendar-engine/time-env/shared";
@@ -63,7 +64,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     const now = Date.now();
     let hidden: "none" | "all" | "almost-all" = "none";
     let dereference: "default" | "all" | "operands" | "operand-directories" = "default";
-    let sort: "name" | "time" | "size" | "none" | "extension" | "version" | undefined;
+    let sort: "name" | "time" | "size" | "none" | "extension" | "version" | "width" | undefined;
     let timeKey: "mtimeNs" | "atimeNs" | "ctimeNs" = "mtimeNs";
     let timeStyle = "locale";
     let indicator: "none" | "slash" | "file-type" | "classify" = "none";
@@ -140,7 +141,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
       if (!ended && (argument === "--sort" || argument.startsWith("--sort="))) {
         const selection = argument === "--sort" ? context.args[++index] : argument.slice(7);
-        if (selection !== "time" && selection !== "size" && selection !== "none" && selection !== "name" && selection !== "extension" && selection !== "version") {
+        if (selection !== "time" && selection !== "size" && selection !== "none" && selection !== "name" && selection !== "extension" && selection !== "version" && selection !== "width") {
           throw new UsageError("--sort requires 'time' or 'size'");
         }
         sort = selection;
@@ -274,7 +275,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       return quoted + close;
     };
     const operands = parsed.operands.length ? parsed.operands : ["."];
-    interface ListingEntry { path: string; display: string; stat: FuseStat | Pick<DirectoryEntry, "type"> }
+    interface ListingEntry { path: string; display: string; stat: FuseStat | Pick<DirectoryEntry, "type">; width?: number }
     let outputWritten = false;
     const inspect = async (path: string, display: string, operand = false, parent?: FuseInode): Promise<ListingEntry> => {
       admitFilesystemModes(context, "ls", ["entry"]);
@@ -309,9 +310,32 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     const order = async (entries: ListingEntry[], lexical = false): Promise<void> => {
       await yieldTurn(context.signal);
       if (sort === "none") return;
+      if (sort === "width") {
+        let characters = 0;
+        for (const entry of entries) {
+          context.checkBudget?.();
+          context.signal.throwIfAborted();
+          let cells = 0;
+          for (const character of formatName(entry.display)) {
+            if (characters++ % 128 === 0) {
+              await yieldTurn(context.signal);
+              if (characters > 1) context.checkBudget?.();
+            }
+            const point = character.codePointAt(0)!;
+            // C treats non-ASCII UTF-8 bytes as individual invalid characters.
+            cells += utf8 ? Math.max(0, portableWidth(point))
+              : point < 32 || point === 127 ? 0 : point < 128 ? 1 : encoder.encode(character).length;
+          }
+          entry.width = cells;
+        }
+      }
       if (sort !== "name" || !lexical) entries.sort((left, right) => {
         context.signal.throwIfAborted();
-        if (sort === "time" || sort === "size") {
+        context.checkBudget?.();
+        if (sort === "width") {
+          const difference = left.width! - right.width!;
+          if (difference !== 0) return difference;
+        } else if (sort === "time" || sort === "size") {
           const key = sort === "time" ? timeKey : "size";
           const leftValue = "size" in left.stat ? left.stat[key] : 0n;
           const rightValue = "size" in right.stat ? right.stat[key] : 0n;

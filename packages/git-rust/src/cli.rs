@@ -3084,20 +3084,29 @@ pub fn execute_git_cli_with_input(
             let Some(&ref_name) = positionals.first() else {
                 return CliResult::err(128, "fatal: missing ref\n");
             };
-            if delete {
-                match crate::delete_ref(fs, &gitdir, ref_name) {
-                    Ok(()) => CliResult::ok(""),
-                    Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
-                }
+            let new_oid = if delete {
+                None
             } else if let Some(&new_val) = positionals.get(1) {
-                match crate::cli_history::resolve(fs, &gitdir, new_val)
-                    .and_then(|oid| crate::write_ref(fs, &gitdir, ref_name, &oid, true, false))
-                {
-                    Ok(()) => CliResult::ok(""),
-                    Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
+                match crate::cli_history::resolve(fs, &gitdir, new_val) {
+                    Ok(oid) => Some(oid),
+                    Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
                 }
             } else {
-                CliResult::err(128, "fatal: missing new value\n")
+                return CliResult::err(128, "fatal: missing new value\n");
+            };
+            let expected_old = match positionals.get(if delete { 1 } else { 2 }) {
+                Some(&"") => Some("0".repeat(40)),
+                Some(&old) => match crate::cli_history::resolve(fs, &gitdir, old) {
+                    Ok(oid) => Some(oid),
+                    Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                },
+                None => None,
+            };
+            match crate::GitRefManager::update_ref(
+                fs, &gitdir, ref_name, new_oid.as_deref(), expected_old.as_deref(),
+            ) {
+                Ok(()) => CliResult::ok(""),
+                Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
             }
         }
         "rev-list" => {

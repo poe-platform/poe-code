@@ -2902,11 +2902,11 @@ export class Runtime {
       await io.stderr.write(shellValueBytes(value, allocation));
     } finally { allocation.close(); }
   }
-  async writeVariable(state: State, name: string, value: ShellValue, io: IO, origin: "assignment" | "arithmetic" | "getopts" = "assignment", dereference = true): Promise<void> {
+  async writeVariable(state: State, name: string, value: ShellValue, io: IO, origin: "assignment" | "arithmetic" | "getopts" | "read" = "assignment", dereference = true): Promise<void> {
     if (dereference) name = this.referenceName(state, name);
     const target = name.includes("[") ? variableTarget(name) : undefined;
     if (target?.subscript !== undefined) {
-      await this.arrayAssignment({ kind: "element", name: target.name, append: false, index: stringIndex(target.subscript, this.budget.parsing, parseArraySubscript(target.subscript, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)), value: { offset: 0, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }] } }, state, io);
+      await this.arrayAssignment({ kind: "element", name: target.name, append: false, index: stringIndex(target.subscript, this.budget.parsing, parseArraySubscript(target.subscript, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)), value: { offset: 0, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }] } }, state, io, undefined, origin === "read" ? "read" : "assignment");
       return;
     }
     if (arrayStore(state)?.get(name)) throw new ArrayFailure(origin === "arithmetic" ? "indexed arithmetic is unsupported" : "indexed write requires prepared publication");
@@ -3242,7 +3242,7 @@ export class Runtime {
   private requireParameter(value: string | undefined, name: string, state: State, io: IO, line?: number): void {
     if (value === undefined && state.nounset) throw new NounsetFailure(`${name}: unbound variable`, io.diagnosticLine ?? line);
   }
-  async assignVariable(state: State, name: string, value: ShellValue, io: IO, origin: "assignment" | "getopts" = "assignment"): Promise<void> {
+  async assignVariable(state: State, name: string, value: ShellValue, io: IO, origin: "assignment" | "getopts" | "read" = "assignment"): Promise<void> {
     const resolved = this.referenceName(state, name);
     if (resolved !== name && !name.includes("[")) {
       const target = variableTarget(resolved)!;
@@ -3252,7 +3252,7 @@ export class Runtime {
     }
     name = resolved;
     if (!arrayStore(state)?.get(name)) { await this.writeVariable(state, name, value, io, origin); return; }
-    await this.arrayZero(state, name, io, async () => value, false, false, origin);
+    await this.arrayZero(state, name, io, async () => value, false, false, origin === "read" ? "assignment" : origin);
     if (state.allexport) state.exported.add(name);
   }
   async prepareVariable(state: State, name: string, saved: SavedVariable, scalarLegacy = false): Promise<void> {
@@ -3468,7 +3468,7 @@ export class Runtime {
       return result;
     } finally { allocation?.close(); }
   }
-  private async arrayIndex(binding: IndexedBinding | undefined, index: { decimal: string; source?: string; word?: Word }, state: State, io: IO, owner: ArrayOwner, create: boolean | "printf" = false, relativeMaximum = binding?.maximum ?? -1): Promise<ArrayIndex | undefined> {
+  private async arrayIndex(binding: IndexedBinding | undefined, index: { decimal: string; source?: string; word?: Word }, state: State, io: IO, owner: ArrayOwner, create: boolean | "builtin" = false, relativeMaximum = binding?.maximum ?? -1): Promise<ArrayIndex | undefined> {
     if (!binding?.associative) {
       if (index.source === "") throw new ArrayFailure("bad array subscript");
       const word = index.word ?? parseArraySubscript(index.source ?? index.decimal, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob);
@@ -3495,7 +3495,7 @@ export class Runtime {
       return fields.length === 1 ? fields[0]! : concatShellValues(fields, io[valueScope]);
     })();
     if (shellValueByteLength(resolvedValue) === 0) {
-      if (create === "printf") throw new ArrayFailure("empty associative subscript");
+      if (create === "builtin") throw new ArrayFailure("empty associative subscript");
       await this.diagnostic(io, "associative array: bad array subscript");
       if (create) throw completedExit(1);
       return undefined;
@@ -3504,11 +3504,12 @@ export class Runtime {
   }
 
   tryFastArrayAssignmentSync(..._args: any[]): boolean { return false; }
-  async arrayAssignment(assignment: ArrayAssignment, state: State, io: IO, declaration?: "readonly", origin: "assignment" | "declaration" | "local" | "printf" = "assignment", associative?: boolean, skipSyncFastPath = false): Promise<void> {
+  async arrayAssignment(assignment: ArrayAssignment, state: State, io: IO, declaration?: "readonly", origin: "assignment" | "declaration" | "local" | "printf" | "read" = "assignment", associative?: boolean, skipSyncFastPath = false): Promise<void> {
     const local = origin === "local";
     if (origin === "local") { origin = "declaration"; skipSyncFastPath = true; }
     const printf = origin === "printf";
-    if (origin === "printf") origin = "assignment";
+    const builtin = printf || origin === "read";
+    if (origin === "printf" || origin === "read") origin = "assignment";
     if (!skipSyncFastPath && this.tryFastArrayAssignmentSync(assignment, state, io, io.diagnosticLine, declaration, associative, false)) return;
     if (!declaration && !skipSyncFastPath) {
       const m = stateMonitor(state);
@@ -3749,14 +3750,14 @@ export class Runtime {
               return keyFields.length === 1 ? keyFields[0]! : concatShellValues(keyFields, io[valueScope]);
             })();
             if (shellValueByteLength(keyValue) === 0) {
-              if (printf) throw new ArrayFailure("empty associative subscript");
+              if (builtin) throw new ArrayFailure("empty associative subscript");
               await this.diagnostic(io, "associative array: bad array subscript");
               throw completedExit(1);
             }
             const stagedKey = await targetBinding.stageKeyIndex(keyValue, operation, this.signal);
             if (stagedKey.pendingKey) pendingKeys.push(stagedKey.pendingKey);
             index = stagedKey.index;
-          } else index = (await this.arrayIndex(targetBinding, assignment.index, state, io, operation, printf ? "printf" : true))!;
+          } else index = (await this.arrayIndex(targetBinding, assignment.index, state, io, operation, builtin ? "builtin" : true))!;
           const value = await join(elementFields!);
           // Expansion can initialize the unset target as a scalar. Preserve that
           // value when promoting it to an indexed binding.
@@ -10507,7 +10508,14 @@ export class Runtime {
             await this.diagnostic(context, `${target.name}: readonly variable`);
             return index === names.length - 1 ? 1 : 2;
           }
-          await this.assignVariable(state, names[index]!, fields[index]?.value ?? "", context);
+          try {
+            await this.assignVariable(state, names[index]!, fields[index]?.value ?? "", context, "read");
+          } catch (error) {
+            this.signal.throwIfAborted();
+            if (!(error instanceof ArrayFailure) || error.message !== "indexed array: empty associative subscript") throw error;
+            await this.diagnostic(context, `${target.name}[${target.subscript}]: bad array subscript`);
+            return 1;
+          }
         }
       }
       return line?.terminated ? 0 : 1;

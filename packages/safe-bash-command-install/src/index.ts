@@ -302,7 +302,7 @@ async function installFile(operation: Operation, sourceDisplay: Uint8Array, dest
   const returnSource = (): Promise<IteratorResult<Uint8Array>> => returned ??= Promise.resolve().then(() => iterator?.return ? iterator.return() : { done: true as const, value: undefined });
   const sourceBytes = (async function* () {
     if (closed) throw new FsError("EBADF");
-    opening = context.fs.open(sourceEntry.ino, { ...fsOptions, access: "read" });
+    opening = context.fs.open(sourceEntry.ino, { ...fsOptions, access: "read", ...(sourceStat.type === "character" ? { special: sourceStat.type } : {}) });
     const descriptor = await opening;
     context.signal.throwIfAborted();
     if (closed) throw new FsError("EBADF");

@@ -3201,7 +3201,14 @@ export class Runtime {
     if (value === undefined && state.nounset) throw new NounsetFailure(`${name}: unbound variable`, io.diagnosticLine ?? line);
   }
   async assignVariable(state: State, name: string, value: ShellValue, io: IO, origin: "assignment" | "getopts" = "assignment"): Promise<void> {
-    name = this.referenceName(state, name);
+    const resolved = this.referenceName(state, name);
+    if (resolved !== name && !name.includes("[")) {
+      const target = variableTarget(resolved)!;
+      if ((target.subscript === "@" || target.subscript === "*") && arrayStore(state)?.get(target.name)?.associative) {
+        throw new PublicDiagnostic(`${resolved}: bad array subscript`);
+      }
+    }
+    name = resolved;
     if (!arrayStore(state)?.get(name)) { await this.writeVariable(state, name, value, io, origin); return; }
     await this.arrayZero(state, name, io, async () => value, false, false, origin);
     if (state.allexport) state.exported.add(name);
@@ -9031,7 +9038,7 @@ export class Runtime {
           await this.diagnostic(context, `${destination}[${index.source ?? index.decimal}]: bad array subscript`);
           return 1;
         }
-      } else await this.assignVariable(state, name, value, context);
+      } else await this.assignVariable(state, suppliedName, value, context);
       if (previous && suppliedName === name) {
         if (!previous.exported) state.exported.delete(name);
         await this.discardVariable(previous);

@@ -288,7 +288,7 @@ describe("standalone public npm artifacts", () => {
     expect((new WebAssembly.Instance(module).exports.ans as () => number)()).toBe(42);
     expect(fs.readFileSync(root + "/dist/other.wasm")).toEqual(original);
   });
-  it.each([["0.0.1", true], ["0.0.13", true], ["0.0.14", true], ["0.0.2", false], ["0.0.15", false]] as const)("keeps corresponding media sources available for %s", (version, pinnedSources) => {
+  it.each([["0.0.1", true], ["0.0.13", true], ["0.0.14", true], ["0.0.30", true], ["0.0.2", false], ["0.0.15", false], ["0.0.31", false]] as const)("keeps corresponding media sources available for %s", (version, pinnedSources) => {
     const root = "/package";
     const media = root + "/dist/node_modules/@poe-code/media-codecs";
     vol.reset();
@@ -300,6 +300,11 @@ describe("standalone public npm artifacts", () => {
       [media + "/vendor/NOTICE.md"]: "sources are included in `sources/`; license texts are beside this notice.\nhttps://github.com/poe-platform/poe-code/tree/main/packages/media-codecs\nIts complete corresponding source is `sources/x264-c24e06c.tar.gz`;",
       [media + "/vendor/sources/ffmpeg.tar.xz"]: "corresponding source",
       [media + "/vendor/runtime.js"]: "runtime",
+      [media + "/dist/index.d.ts"]: "public declarations",
+      [media + "/vendor/codec.wasm"]: "compiled codec",
+      [media + "/scripts/codec.c"]: "native source",
+      [media + "/scripts/codec.patch"]: "build patch",
+      [media + "/scripts/README.md"]: "build instructions",
       [media + "/vendor/LICENSE.x264"]: "license",
       [media + "/vendor/LICENSE.ffmpeg"]: "license",
       [media + "/scripts/sources.json"]: "build hashes",
@@ -307,6 +312,7 @@ describe("standalone public npm artifacts", () => {
       [media + "/scripts/build.mjs"]: "build recipe",
       [media + "/scripts/build-x264.mjs"]: "encoder build recipe"
     });
+    const before = vol.toJSON();
     const memory = fs;
     removeDevelopmentArtifacts(root);
     expect(memory.existsSync(root + "/dist/node_modules/@formatjs/intl-numberformat/locale-data")).toBe(false);
@@ -314,16 +320,24 @@ describe("standalone public npm artifacts", () => {
     expect(memory.existsSync(media + "/vendor/sources/ffmpeg.tar.xz")).toBe(!pinnedSources);
     if (pinnedSources) {
       const notice = memory.readFileSync(media + "/vendor/NOTICE.md", "utf8").toString();
-      expect(notice).toContain(version === "0.0.14"
+      expect(notice).toContain(version === "0.0.30"
+        ? "78b0658e4f53a210cfa082d13b929a116c75b85d"
+        : version === "0.0.14"
         ? "b3e2d8ca7247ef3b4136df1ea0f1fc73befc48d1"
         : "2997749814b9bbb0f5d09e33a48a49249c502718");
       expect(notice).toContain("Download the archives");
       expect(notice).not.toContain("sources are included");
       expect(notice).toContain("`vendor/sources/x264-c24e06c.tar.gz` at the pinned source location above");
     }
-    for (const filename of ["vendor/runtime.js", "vendor/LICENSE.x264", "vendor/LICENSE.ffmpeg", "scripts/sources.json", "scripts/x264-sources.json", "scripts/build.mjs", "scripts/build-x264.mjs"]) {
-      expect(memory.existsSync(media + "/" + filename)).toBe(true);
+    const expected = { ...before };
+    delete expected[root + "/dist/node_modules/@formatjs/intl-numberformat/locale-data/en.js"];
+    if (pinnedSources) {
+      delete expected[media + "/vendor/sources/ffmpeg.tar.xz"];
+      expected[media + "/vendor/NOTICE.md"] = memory.readFileSync(media + "/vendor/NOTICE.md", "utf8").toString();
     }
+    expect(vol.toJSON()).toEqual(expected);
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(expected);
   });
   it("stages the npm runtime closure before packing without unrelated peers", () => {
     const root = "/package";

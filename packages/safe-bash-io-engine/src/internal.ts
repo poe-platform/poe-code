@@ -1,6 +1,7 @@
 import { openCommandFile, type CommandFileDescriptor } from "safe-bash-contracts/filesystem-descriptor";
 import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
 import { pathOf } from "safe-bash-query-engine/path";
+import { utf8ByteLength } from "safe-bash-byte-engine";
 import { UsageError, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { assertCommandRequirements } from "safe-bash-contracts/command-requirements";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
@@ -191,16 +192,25 @@ export function outputRange(context: CommandContext, src: Uint8Array, len: numbe
 export function output(context: CommandContext, text: string | Uint8Array): Promise<void> {
   context.signal.throwIfAborted();
   const stdout = context.stdout as { isPipeStage?: boolean; writeSync?: (chunk: Uint8Array) => boolean; writeRangeSync?: (src: Uint8Array, len: number) => boolean };
-  const bytes = typeof text === "string" ? encoder.encode(text) : text;
-  if (typeof text === "string" && !stdout.isPipeStage && typeof stdout.writeRangeSync === "function" && stdout.writeRangeSync(bytes, bytes.length) !== false) {
-    context.signal.throwIfAborted();
-    return resolvedVoid;
+  let release = typeof text === "string" ? context.memoryBudget?.reserve(utf8ByteLength(text)) : undefined;
+  try {
+    const bytes = typeof text === "string" ? encoder.encode(text) : text;
+    if (typeof text === "string" && !stdout.isPipeStage && typeof stdout.writeRangeSync === "function" && stdout.writeRangeSync(bytes, bytes.length) !== false) {
+      context.signal.throwIfAborted();
+      return resolvedVoid;
+    }
+    if (!stdout.isPipeStage && typeof stdout.writeSync === "function" && stdout.writeSync(bytes) !== false) {
+      context.signal.throwIfAborted();
+      return resolvedVoid;
+    }
+    const pending = writeBytes(context.stdout, bytes, context.signal);
+    if (!release) return pending;
+    const completion = pending.finally(release);
+    release = undefined;
+    return completion;
+  } finally {
+    release?.();
   }
-  if (!stdout.isPipeStage && typeof stdout.writeSync === "function" && stdout.writeSync(bytes) !== false) {
-    context.signal.throwIfAborted();
-    return resolvedVoid;
-  }
-  return writeBytes(context.stdout, bytes, context.signal);
 }
 
 export async function diagnostic(context: CommandContext, error: unknown, operand?: string): Promise<void> {

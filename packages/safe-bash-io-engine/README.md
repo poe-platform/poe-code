@@ -25,6 +25,8 @@ Applications use these facilities through [Safe Bash commands](../safe-bash/READ
 
 ## Behavior and limits
 
+String output reserves its exact UTF-8 byte length before encoding and releases that working storage after the write completes, fails, or is cancelled. Existing byte arrays retain their caller-owned accounting; sinks account for any storage they retain.
+
 `lines(source, separator, admit, checkSize)` checks each growing record with `checkSize` before retaining or finalizing its bytes. Use it for caller line-size limits; `admit` remains a once-per-completed-record callback for accounting. Neither callback counts the separator.
 
 Directory listings reserve shared memory before retaining names and entries, and before allocating sort storage. Callers own returned listings with `using` so memory stays reserved until the last use and is released on errors and early returns. Entry-count limits remain independent.

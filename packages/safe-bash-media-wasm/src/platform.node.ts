@@ -1,9 +1,10 @@
 import { Worker } from 'node:worker_threads';
 import { readFile } from 'node:fs/promises';
 
-export async function loadMediaAssets(directory: URL, name: string): Promise<{ source: string; module: WebAssembly.Module }> {
+export async function loadMediaAssets(directory: URL, name: string): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
   const [source, bytes] = await Promise.all([readFile(new URL(name + '.cjs', directory), 'utf8'), readFile(new URL(name + '.wasm', directory))]);
-  return { source, module: await WebAssembly.compile(bytes) };
+  let compiled: Promise<WebAssembly.Module> | undefined;
+  return { source, get module() { return compiled ??= WebAssembly.compile(bytes); } };
 }
 
 export function createMediaWorker(source: string, start: unknown, message: (value: any) => void, error: (reason: unknown) => void): () => Promise<void> {

@@ -2,11 +2,17 @@
 
 The playground's `help` command describes its upload, workspace, output, source,
 command, and loop budgets. These are application-level limits, not a browser
-process memory quota. The engine is built from the current SafeBash workspace.
+process memory quota. The browser engine bundles the installed
+`@poe-platform/safe-bash` package selected by the playground's `package.json`
+pin, with the local browser adapters in `src/engine`. SafeFS is resolved from
+that installed Safe Bash package. The build does not use sibling workspace
+engine sources. To include a local engine fix, publish the affected package,
+update the playground's dependency pins and lockfile, install those dependencies,
+and rebuild the playground.
 
 ## Regex and ERE workers
 
-Regex searches and `[[ =~ ]]` execute in Web Workers. The workspace engine's
+Regex searches and `[[ =~ ]]` execute in Web Workers. The installed engine's
 protocol enforces work and byte budgets and request/startup/idle timeouts. Its
 Node `resourceLimits` options are not enforced by the browser adapter in
 `src/engine/workers.mjs`; that adapter forwards worker data and gives the native

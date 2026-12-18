@@ -32,7 +32,11 @@ export class StoredBuilder {
     const last = await this.text.at(root, -1);
     this.tail = info.length === 1 ? (this.tail + last).slice(-2) : (await this.text.at(root, -2))! + last;
   }
-  async separate(): Promise<void> {
+  async separate(singleLine = false): Promise<void> {
+    if (singleLine) {
+      if (!this.empty && !this.trailingSpace) await this.write(" ");
+      return;
+    }
     if (!this.empty) await this.write(this.tail.endsWith("\n\n") ? "" : this.tail.endsWith("\n") ? "\n" : "\n\n");
   }
   /** Suspend/resume without charging already-appended output a second time. */

@@ -12,7 +12,8 @@ const format = (tag: string): string | undefined => tag === "em" || tag === "i" 
 const atoms = new Set(["a", "img", "code", "br"]);
 
 enum RenderTask { children, childNext, childDone, node, formatted, listNext, listDone, tableRowScan, tableCellScan, tableExtra, tableOutput, tableCell, tableCellDone }
-const frameFields = ["kind", "id", "maximum", "entry", "result", "rows", "rowCursor", "width", "cells", "first", "header", "flags", "phase", "columns"] as const;
+// Single-line containers flatten layout during traversal, never rendered code.
+const frameFields = ["kind", "id", "maximum", "entry", "result", "rows", "rowCursor", "width", "cells", "first", "header", "flags", "phase", "columns", "singleLine"] as const;
 type RenderFrame = Record<typeof frameFields[number], number>;
 
 export class StoredRenderer {
@@ -184,7 +185,7 @@ export class StoredRenderer {
     for (let record = await pending.pop(); record; record = await pending.pop()) {
       await this.work();
       const frame = Object.fromEntries(frameFields.map((key, index) => [key, record![index]!])) as RenderFrame;
-      const { kind, maximum } = frame;
+      const { kind, maximum, singleLine } = frame;
       if (kind === RenderTask.children) {
         const normalized = await this.normalized(frame.id);
         await push({ ...frame, kind: RenderTask.childNext, entry: (await this.tree.read(normalized)).first });
@@ -203,28 +204,28 @@ export class StoredRenderer {
         const right = format(following?.tag ?? "") === "strong" && nextAlternate || await this.punctuationBoundary(following?.id, false);
         if (blockTags.has(child.tag)) {
           if (owner.tag === "root") frame.flags = 1;
-          else await result.separate();
+          else await result.separate(Boolean(singleLine));
         }
         await push({ ...frame, kind: RenderTask.childDone, result: await result.snapshot() });
-        await push({ kind: RenderTask.node, id: child.id, maximum, flags: Number(left) + 2 * Number(right) + 4 * Number(alternate) + 8 * Number(preceding !== undefined && preceding >= "0" && preceding <= "9") });
+        await push({ kind: RenderTask.node, id: child.id, maximum, singleLine, flags: Number(left) + 2 * Number(right) + 4 * Number(alternate) + 8 * Number(preceding !== undefined && preceding >= "0" && preceding <= "9") });
       } else if (kind === RenderTask.childDone) {
         const result = await resume(frame), entry = await this.tree.entry(frame.entry), child = await this.tree.read(entry.child), owner = await this.tree.read(frame.id);
         if (child.tag === "text" && (result.blockBoundary || frame.flags) && (!result.empty || owner.tag === "root" || blockTags.has(owner.tag)) && await this.text.at(value, 0) === " ") value = await this.text.slice(value, 1);
-        if (child.tag !== "br" && result.trailingSpace && await this.text.at(value, 0) === " ") value = await this.text.slice(value, 1);
+        if ((singleLine || child.tag !== "br") && result.trailingSpace && await this.text.at(value, 0) === " ") value = await this.text.slice(value, 1);
         if (value) {
           // The document trims its final separator. Retain only the pending
           // boundary until another nonempty child makes those bytes output.
-          if (frame.flags) { await result.separate(); frame.flags = 0; }
+          if (frame.flags) { await result.separate(Boolean(singleLine)); frame.flags = 0; }
           await result.append(value);
         }
         if (blockTags.has(child.tag)) {
           if (owner.tag === "root") frame.flags = 1;
-          else await result.separate();
+          else await result.separate(Boolean(singleLine));
         }
         await push({ ...frame, kind: RenderTask.childNext, entry: entry.next, result: await result.snapshot() });
       } else if (kind === RenderTask.node) {
         const node = await this.tree.read(frame.id);
-        if (["text", "br", "hr", "pre", "code"].includes(node.tag)) value = await this.formatted(node, maximum, 0, frame.flags);
+        if (["text", "br", "hr", "pre", "code"].includes(node.tag)) value = await this.formatted(node, maximum, 0, frame.flags, Boolean(singleLine));
         else if (node.tag === "ul" || node.tag === "ol") {
           await push({ ...frame, kind: RenderTask.listNext, entry: node.first, flags: Number(await this.list(node)) });
         } else if (node.tag === "table") {
@@ -232,19 +233,19 @@ export class StoredRenderer {
           await push({ ...frame, kind: RenderTask.tableRowScan, rows, columns, rowCursor: (await this.tree.read(rows)).first });
         } else {
           await push({ ...frame, kind: RenderTask.formatted });
-          await push({ kind: RenderTask.children, id: frame.id, maximum });
+          await push({ kind: RenderTask.children, id: frame.id, maximum, singleLine: singleLine || Number(/^h[1-6]$/u.test(node.tag)) });
         }
-      } else if (kind === RenderTask.formatted) value = await this.formatted(await this.tree.read(frame.id), maximum, value, frame.flags);
+      } else if (kind === RenderTask.formatted) value = await this.formatted(await this.tree.read(frame.id), maximum, value, frame.flags, Boolean(singleLine));
       else if (kind === RenderTask.listNext) {
         const result = await resume(frame);
         if (!frame.entry) {
           const root = await result.finish();
-          value = await this.text.at(root, -1) === "\n" ? await this.text.slice(root, 0, (await this.text.info(root)).length - 1) : root;
+          value = await this.text.at(root, -1) === (singleLine ? " " : "\n") ? await this.text.slice(root, 0, (await this.text.info(root)).length - 1) : root;
           continue;
         }
         const child = await sibling(frame.entry);
         await push({ ...frame, kind: RenderTask.listDone });
-        await push({ kind: child!.tag === "li" ? RenderTask.children : RenderTask.node, id: child!.id, maximum });
+        await push({ kind: child!.tag === "li" ? RenderTask.children : RenderTask.node, id: child!.id, maximum, singleLine });
       } else if (kind === RenderTask.listDone) {
         const result = await resume(frame), entry = await this.tree.entry(frame.entry), child = await this.tree.read(entry.child);
         const content = await this.text.trim(value);
@@ -257,13 +258,13 @@ export class StoredRenderer {
           const prefix = await marker.finish(), length = (await this.text.info(prefix)).length;
           this.budget.check(length, maximum, "list indentation");
           await result.append(await this.indented(content, await this.text.repeat(await this.text.from(" "), frame.flags ? 2 : length), prefix, maximum));
-          await result.write("\n");
-        } else if (content) { await result.append(content); await result.write("\n"); }
+          await result.write(singleLine ? " " : "\n");
+        } else if (content) { await result.append(content); await result.write(singleLine ? " " : "\n"); }
         await push({ ...frame, kind: RenderTask.listNext, entry: entry.next, result: await result.snapshot() });
       } else if (kind === RenderTask.tableRowScan) {
         if (!frame.rowCursor) {
           const extra = await resume(frame), loose = await this.text.trim(await extra.finish()), result = this.builder(maximum);
-          if (loose) { await result.append(loose); await result.separate(); }
+          if (loose) { await result.append(loose); await result.separate(Boolean(singleLine)); }
           if (!frame.first) { value = await result.finish(); continue; }
           await push({ ...frame, kind: RenderTask.tableOutput, result: await result.snapshot(), rowCursor: (await this.tree.read(frame.rows)).first, phase: 0 });
           continue;
@@ -284,7 +285,7 @@ export class StoredRenderer {
           await push({ ...frame, entry: entry.next, cells: frame.cells + 1, flags: frame.flags || Number(cell.tag === "th") });
         } else {
           await push({ ...frame, kind: RenderTask.tableExtra, entry: entry.next });
-          await push({ kind: RenderTask.node, id: cell.id, maximum });
+          await push({ kind: RenderTask.node, id: cell.id, maximum, singleLine });
         }
       } else if (kind === RenderTask.tableExtra) {
         const extra = await resume(frame), content = await this.text.trim(value);
@@ -301,7 +302,7 @@ export class StoredRenderer {
             if ((await this.text.info(align)).length <= 6) for await (const chunk of this.text.chunks(align)) alignment += chunk.toLowerCase();
             await result.write(alignment === "left" ? " :--- |" : alignment === "center" ? " :---: |" : alignment === "right" ? " ---: |" : " --- |");
           }
-          await result.write("\n");
+          await result.write(singleLine ? " " : "\n");
         }
         let row = frame.phase === 0 && frame.header ? frame.first : 0;
         if (frame.phase) {
@@ -328,15 +329,15 @@ export class StoredRenderer {
         if (!frame.entry) {
           this.budget.add("cells", frame.width - frame.cells);
           for (let index = frame.cells; index < frame.width; index++) if (index) await result.write(" | ");
-          await result.write(" |\n"); value = await result.snapshot(); continue;
+          await result.write(singleLine ? " | " : " |\n"); value = await result.snapshot(); continue;
         }
         const entry = await this.tree.entry(frame.entry), cell = await this.tree.read(entry.child);
         if (cell.tag !== "td" && cell.tag !== "th") { await push({ ...frame, entry: entry.next }); continue; }
         if (frame.cells) await result.write(" | ");
         await push({ ...frame, kind: RenderTask.tableCellDone, entry: entry.next, cells: frame.cells + 1, result: await result.snapshot() });
-        await push({ kind: RenderTask.children, id: cell.id, maximum: Math.min(maximum, this.budget.limits.maxTableCellBytes) });
+        await push({ kind: RenderTask.children, id: cell.id, maximum: Math.min(maximum, this.budget.limits.maxTableCellBytes), singleLine: 1 });
       } else if (kind === RenderTask.tableCellDone) {
-        const result = await resume(frame), content = await this.text.trim(await this.text.normalize(value, "space")), escaped = this.builder(this.budget.limits.maxTableCellBytes);
+        const result = await resume(frame), content = await this.text.trim(value), escaped = this.builder(this.budget.limits.maxTableCellBytes);
         let backslashes = 0;
         for await (const character of this.text.characters(content)) {
           await escaped.write(character === "|" && backslashes % 2 === 0 ? "\\|" : character);
@@ -392,15 +393,15 @@ export class StoredRenderer {
     return result.finish();
   }
 
-  private async formatted(node: StoredNode, maximum: number, content: number, flags: number): Promise<number> {
+  private async formatted(node: StoredNode, maximum: number, content: number, flags: number, singleLine: boolean): Promise<number> {
     const edges: readonly [boolean, boolean] = [Boolean(flags & 1), Boolean(flags & 2)], alternateStrong = Boolean(flags & 4), precedingDigit = Boolean(flags & 8);
     if (node.tag === "text") return this.escape(await this.text.normalize(node.text, "space"), maximum, edges, precedingDigit);
-    if (node.tag === "br") return this.text.from("  \n");
+    if (node.tag === "br") return this.text.from(singleLine ? " " : "  \n");
     if (node.tag === "hr") return this.text.from("---");
     const result = this.builder(maximum);
     if (node.tag === "pre" || node.tag === "code") {
       const raw = await this.text.normalize(await this.raw(node.id, maximum), "lines");
-      if (node.tag === "pre") {
+      if (node.tag === "pre" && !singleLine) {
         const fence = await this.fence(raw, 3);
         let language = "";
         for await (const child of this.tree.children(node.id)) { const code = await this.tree.read(child); if (code.tag === "code") { language = await this.language(code.className); break; } }
@@ -419,7 +420,7 @@ export class StoredRenderer {
       return result.finish();
     }
     if (/^h[1-6]$/u.test(node.tag)) {
-      await result.write("#".repeat(Number(node.tag[1])) + " "); await result.append(await this.text.trim(await this.text.normalize(content, "space")));
+      await result.write("#".repeat(Number(node.tag[1])) + " "); await result.append(await this.text.trim(content));
     } else if (format(node.tag)) {
       const trimmed = await this.text.trim(content);
       const marker = format(node.tag) === "em" ? "*" : format(node.tag) === "del" ? "~~" : alternateStrong && trimmed === content ? "__" : "**";

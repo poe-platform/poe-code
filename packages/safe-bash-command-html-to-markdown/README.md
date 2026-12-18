@@ -33,6 +33,8 @@ console.log(result.exitCode, result.stdout);
 
 Ordered lists preserve signed decimal starts, `reversed`, and item `value` resets. Lists whose numbering cannot be expressed by Markdown use bullets with explicit number labels, including negative and long integers. Ordinary ascending lists keep Markdown numbering.
 
+Headings and table cells stay on one line while preserving spaces inside code spans. Preformatted blocks inside these containers become inline code; surrounding prose whitespace is normalized.
+
 Tables expand `colspan` and `rowspan` into empty covered slots, keeping content in the top-left slot and later cells in their correct columns. `rowspan="0"` covers the remaining rows of its row group. The first cell `align` attribute in each column supplies its Markdown alignment (`left`, `center`, or `right`); CSS is not evaluated. Expanded and padded slots count toward `maxTableCells`.
 
 Large documents made of plain paragraphs and headings use paged conversion without building a document tree. Unsupported markup falls back to the full parser before any output for that document is written.

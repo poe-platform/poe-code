@@ -387,6 +387,9 @@ export function validateDocumentArchive(archive: DocumentArchive, options: Valid
   for (const node of nodes) {
     const name = node.element.source.localName;
     const namespace = node.element.source.namespace;
+    const sectionReference = namespace === w && ["headerReference", "footerReference"].includes(name);
+    if (sectionReference && !attr(node, "id", r))
+      issue(node, "relationship-reference", "Header and footer references require an ID in the relationship namespace.");
     for (const a of node.element.attributes) {
       if (a.namespace !== r || !["id", "embed", "link"].includes(a.localName)) continue;
       const edge = relationships.get(node.part)?.get(a.value);
@@ -394,6 +397,8 @@ export function validateDocumentArchive(archive: DocumentArchive, options: Valid
       const expected = namespace === w ? ({ hyperlink: "hyperlink", headerReference: "header", footerReference: "footer" } as Record<string, string>)[name]
         : namespace === documentDialects[dialect].a && name === "blip" ? "image" : undefined;
       if (edge && expected && edge.reltype !== `${r}/${expected}`) issue(node, "relationship-type", "Relationship type disagrees with the referring element.");
+      if (edge && sectionReference && a.localName === "id" && (edge.is_external || edge.fragment !== null))
+        issue(node, "relationship-target", "Header and footer references require an internal part target without a fragment.");
       if (edge && expected === "image" && !edge.is_external && !edge.target_part.content_type.toLowerCase().startsWith("image/"))
         issue(node, "relationship-content-type", "Image relationship target has a non-image content type.");
     }

@@ -374,9 +374,9 @@ export class AwkRuntime {
     }
     return array;
   }
-  private set(name: string, value: Scalar): void {
+  private set(name: string, value: Scalar, store = this.store(name)): void {
     if (name === "FUNCTAB" && this.store(name) === this.variables) throw new ProgramError("cannot assign a scalar to FUNCTAB");
-    if (this.get(name) instanceof AwkArray) throw new ProgramError(`cannot assign a scalar to array '${name}'`);
+    if (name === "SYMTAB" || (store === this.store(name) ? this.get(name) : store.get(name)) instanceof AwkArray) throw new ProgramError(`cannot assign a scalar to array '${name}'`);
     if (name === "NF" && store === this.variables) {
       const length = Math.trunc(number(value));
       if (!Number.isSafeInteger(length) || length < 0 || length > (this.budget.options.maxFields ?? Infinity)) throw new ProgramError("invalid or excessive NF");

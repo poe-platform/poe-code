@@ -223,7 +223,7 @@ test("jq queued errors account for escaped messages and source names", async () 
   assert.equal(expected.startsWith(prefix), true, JSON.stringify(expected));
   const message = expected.slice(prefix.length, -1);
   assert.equal(message.includes("\\033"), true, JSON.stringify(message));
-  const maximum = Buffer.byteLength(message) + Buffer.byteLength("/input-\\033") + 64;
+  const maximum = Buffer.byteLength(expected);
   for (const limit of [maximum, maximum - 1]) {
     const probe = context({ fs: fs, args: ["tonumber", name], stdin: toByteSource("") });
     const result = await jqCommand({ limits: { maxOutputBytes: limit } }).execute(probe.value);

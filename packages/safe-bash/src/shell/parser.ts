@@ -1057,8 +1057,20 @@ class Lexer {
         this.position++;
         continue;
       }
-      const character = String.fromCodePoint(this.source.codePointAt(this.position)!);
-      this.position += character.length;
+      const character = this.source[this.position]!;
+      if (character !== "'" && character !== "\\") {
+        const start = this.position;
+        // Bound temporary bytes and spread arguments without splitting a surrogate pair.
+        do {
+          this.position += this.source.codePointAt(this.position)! > 0xffff ? 2 : 1;
+        } while (this.position < this.source.length && this.position - start < 4096
+          && this.source[this.position] !== "'" && this.source[this.position] !== "\\"
+          && !this.sourceValues?.has(this.sourceOffset + this.position));
+        const literal = this.source.slice(start, this.position);
+        bytes.push(...(this.byteSource ? latin1Bytes(literal) : encoder.encode(literal)));
+        continue;
+      }
+      this.position++;
       if (character === "'") {
         const nul = bytes.indexOf(0);
         const raw = Uint8Array.from(nul < 0 ? bytes : bytes.slice(0, nul));
@@ -1072,7 +1084,6 @@ class Lexer {
           return shellValueFromBytes(raw);
         }
       }
-      if (character !== "\\") { bytes.push(...(this.byteSource ? latin1Bytes(character) : encoder.encode(character))); continue; }
       const escape = this.source[this.position++];
       if (escape === undefined) this.error("Unterminated ANSI-C quote", { quote: "'", line: quoteLine });
       if (escapes[escape] !== undefined) { bytes.push(escapes[escape]!); continue; }
@@ -1949,7 +1960,7 @@ class Parser {
       if (!["{", "(", "if", "case", "while", "until", "for", "select", "[["].includes(this.current.value)) this.error("Expected function body");
       this.hasFunction = true; command = { kind: "function", name, body: this.command(), redirects: [] };
     // Bracketed words must reach assignment scanning before interpreting a following parenthesis.
-    } else if (this.current.kind === "word" && !this.current.value.includes("[") && (this.lookahead !== undefined || this.lexer.source.includes("(", this.current.end)) && this.peek().value === "(" && !compoundHead(this.current.word!, this.budget)) {
+    } else if (this.current.kind === "word" && !this.current.value.includes("[") && this.peek().value === "(" && !compoundHead(this.current.word!, this.budget)) {
       const name = this.advance().value;
       if (!name) this.error("Invalid function name");
       this.expect("(");

@@ -11074,11 +11074,8 @@ export class Runtime {
       const names: string[] = [];
       const seen = new Set<string>();
       let bytes = 0;
-      const consider = async (name: string, assigned: boolean): Promise<void> => {
+      const collect = async (name: string): Promise<void> => {
         const scanned = await scanString(name, work);
-        const pending = stringCheckpoint(work, name.length + 1);
-        if (pending) await pending;
-        if (!assigned || !name.startsWith(prefix) || seen.has(name)) return;
         for (let index = 0; index < name.length; index++) {
           const pending = stringCheckpoint(work);
           if (pending) await pending;
@@ -11090,15 +11087,28 @@ export class Runtime {
         bytes += scanned.bytes;
         allocation.reserveBytes(name.length * 2 + 64);
         seen.add(name);
-        names.push(name);};
+        names.push(name);
+      };
+      const consider = (name: string, assigned: boolean): Promise<void> | undefined => {
+        const pending = stringCheckpoint(work, name.length + 1);
+        if (!assigned || !name.startsWith(prefix) || seen.has(name)) return pending;
+        return pending ? pending.then(() => collect(name)) : collect(name);
+      };
       await consider("DIRSTACK", !state.dirstackDisabled);
       if (state.functionNames?.length) await consider("FUNCNAME", true);
       await consider("BASH_SOURCE", true);
       await consider("BASH_LINENO", true);
-      for (const name in state.variables) if (Object.hasOwn(state.variables, name)) await consider(name, state.variables[name] !== undefined);
-      if (store) for (const [name, entry] of store.bindings) await consider(name, entry.binding.assigned);
+      for (const name in state.variables) if (Object.hasOwn(state.variables, name)) {
+        const pending = consider(name, state.variables[name] !== undefined);
+        if (pending) await pending;
+      }
+      if (store) for (const [name, entry] of store.bindings) {
+        const pending = consider(name, entry.binding.assigned);
+        if (pending) await pending;
+      }
       for (const frame of state.locals) for (const [name, saved] of frame) {
-        await consider(name, saved.value !== undefined || typedSavedVariables.get(saved)?.binding?.assigned === true);
+        const pending = consider(name, saved.value !== undefined || typedSavedVariables.get(saved)?.binding?.assigned === true);
+        if (pending) await pending;
       }
       await sortExpansionStrings(names, work);
       for (const name of names) {

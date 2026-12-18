@@ -9563,7 +9563,13 @@ export class Runtime {
     }
     if (command === "cd") return this.changeDirectory(context, state, args, diagnose, undefined, assignments);
     if (command === "set") {
-      if (state.profile === "bash" && args.length) return this.setOptions(context, state);
+      if (state.profile === "bash" && args.length) {
+        const special = state.posix && !suppressSpecial && !context.execution?.ignoreErrexit;
+        const status = await this.setOptions(context, state);
+        // Enabling or disabling POSIX mode in this call does not make its error fatal.
+        if (special && state.posix && status === 2) throw new Flow("exit", status);
+        return status;
+      }
       let index = 0;
       let positionals = false;
       while (index < args.length) {

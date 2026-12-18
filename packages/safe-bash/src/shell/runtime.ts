@@ -3433,7 +3433,10 @@ export class Runtime {
           if (name === "DIRSTACK") state.dirstackDisabled = true;
           delete state.variables[name];
           state.exported.delete(name);
-        } else if (index === 0 || index === "members") delete state.variables[name];});
+        } else if (index === 0 || index === "members") {
+          delete state.variables[name];
+          if (name === "OPTIND") this.syncGetopts(state);
+        }});
       staged = undefined;
       watch.close();
       await released;

@@ -115,7 +115,7 @@ export async function expandArgfiles(args: readonly string[], context: CommandCo
     }
     if (!literal && !takesValue && arg === "--") literal = true;
     const wasValue: boolean = takesValue;
-    takesValue = !literal && !wasValue && (arg === "-x" || arg === "-p" || ["-echo", "-echo1", "-echo2", "-echo3", "-echo4", "-listitem", "-csvdelim", "-exclude", "-config", "-charset", "-api", "-o", "-out", "-if", "-printformat", "-stay_open", "-tagsfromfile"].includes(option));
+    takesValue = !literal && !wasValue && (arg === "-x" || arg === "-p" || arg === "-d" || ["-dateformat", "-sep", "-separator", "-echo", "-echo1", "-echo2", "-echo3", "-echo4", "-listitem", "-csvdelim", "-exclude", "-config", "-charset", "-api", "-o", "-out", "-if", "-printformat", "-stay_open", "-tagsfromfile"].includes(option));
     resources.admit("retained", arg.length * 2 + 128);
     if (result.length >= resources.limits.maxArguments) throw new Error("ExifTool argument count exceeded");
     result.push(arg);

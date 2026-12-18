@@ -1,3 +1,4 @@
+import { selectorName } from "./selectors.js";
 import { createCommandArguments, type CommandArguments } from "safe-bash-contracts/command";
 import { parseArguments, type EchoMessage } from "./arguments.js";
 import type { TagAssignment } from "./png.js";
@@ -33,6 +34,10 @@ export interface ExiftoolInvocationOptions {
   readonly format?: "text" | "json" | "csv" | "binary" | "xml" | "tab" | "tabular" | "args" | "html";
   /** CSV separator; accepts the same backslash escapes as -csvDelim. */
   readonly csvDelimiter?: string;
+  readonly separator?: string;
+  readonly dateFormat?: string;
+  /** Supported non-executable ExifTool API settings, as NAME=VALUE strings. */
+  readonly api?: readonly string[];
   /** Zero-based list item; negative indices count from the end. */
   readonly listItem?: number;
   readonly escape?: "html" | "xml" | "c";
@@ -52,7 +57,10 @@ export interface ExiftoolInvocationOptions {
   readonly template?: string;
   readonly overwrite?: "backup" | "replace" | "in-place";
   readonly destination?: string;
-  readonly tagsFromFile?: string;
+  readonly tagsFromFile?: string | readonly { readonly file: string; readonly tags?: readonly string[]; readonly copies?: Readonly<Record<string, string>> }[];
+  /** Copy destination tag names from source tags or literal $Tag templates. */
+  readonly tagCopies?: Readonly<Record<string, string>>;
+  readonly importFile?: { readonly format: "json" | "csv"; readonly file: string };
 }
 
 /** Build bounded, branded argv for direct CommandDefinition SDK invocation.
@@ -61,7 +69,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -90,7 +98,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     resources.admit("work", name.length * 4 + 32);
     resources.admit("retained", name.length * 4 + 64);
     const selector = name.endsWith("#") ? name.slice(0, -1) : name;
-    if (!metadataTagName(selector) && selector !== "MissingTag" && !(assignment && selector === "all")) {
+    if (!(assignment ? metadataTagName(selector) : selectorName(selector)) && selector !== "MissingTag" && !(assignment && selector === "all")) {
       throw new Error("ExifTool option/tag not yet supported: " + name);
     }
   };
@@ -131,6 +139,9 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     if (!Number.isSafeInteger(options.listItem)) throw new TypeError("Invalid list item index");
     append("-listItem"); append(String(options.listItem));
   }
+  if (options.separator !== undefined) { append("-sep"); append(options.separator); }
+  if (options.dateFormat !== undefined) { append("-d"); append(options.dateFormat); }
+  for (const setting of options.api ?? []) { append("-api"); append(setting); }
   if (options.csvDelimiter !== undefined) { append("-csvDelim"); append(options.csvDelimiter); }
   if (options.preserve) append("-P");
   if (options.template !== undefined) { append("-p"); append(options.template); }
@@ -156,7 +167,19 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     append(flag);
   }
   if (options.destination !== undefined) { append("-o"); append(options.destination); }
-  if (options.tagsFromFile !== undefined) { append("-tagsFromFile"); append(options.tagsFromFile); }
+  if (options.importFile !== undefined) {
+    if (options.importFile.format !== "json" && options.importFile.format !== "csv") throw new TypeError("Unsupported ExifTool import format");
+    append("-", options.importFile.format, "=", options.importFile.file);
+  }
+  if (options.tagsFromFile !== undefined) {
+    if (typeof options.tagsFromFile === "string") { append("-tagsFromFile"); append(options.tagsFromFile); }
+    else for (const source of options.tagsFromFile) {
+      append("-tagsFromFile"); append(source.file);
+      for (const tag of source.tags ?? []) { tagName(tag, false); append("-", tag); }
+      for (const [name, value] of Object.entries(source.copies ?? {})) { tagName(name, true); append("-", name, "<", value); }
+    }
+  }
+  for (const [name, value] of Object.entries(options.tagCopies ?? {})) { tagName(name, true); append("-", name, "<", value); }
   for (const tag of options.tags ?? []) { tagName(tag, false); append("-", tag); }
   for (const tag of options.excludedTags ?? []) { tagName(tag, false); append("-x"); append(tag); }
   for (const assignment of options.assignments ?? []) {

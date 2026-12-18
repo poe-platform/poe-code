@@ -141,7 +141,7 @@ export function editXmp(input: Uint8Array, assignments: readonly TagAssignment[]
   const resources = options instanceof Resources ? options : new Resources(options);
   const { root, descriptions } = parse(input, resources);
   if (!descriptions.length) throw new Error("XMP has no writable RDF description");
-  const changes = new Map<string, string>();
+  const changes = new Map<string, string[]>();
   const escape = (value: string): string => {
     resources.admit("work", value.length * 8);
     resources.admit("retained", value.length * 24);
@@ -151,7 +151,10 @@ export function editXmp(input: Uint8Array, assignments: readonly TagAssignment[]
     resources.admit("work", assignment.name.length * 32 + assignment.value.length);
     const name = Object.keys(xmpWriteTags).find(name => name.toLowerCase() === assignment.name.toLowerCase());
     if (!name || assignment.operation !== "set") throw new Error("Tag write not yet supported: " + assignment.name);
-    changes.set(name, assignment.value);
+    resources.admit("retained", 64);
+    const list = ["Seq", "Bag"].includes(xmpWriteTags[name]?.[2] ?? "");
+    if (list && assignment.value && changes.has(name)) changes.get(name)!.push(assignment.value);
+    else changes.set(name, assignment.value ? [assignment.value] : []);
   }
   const targets = new Map<string, (readonly [string, string, string?])[]>();
   for (const name of changes.keys()) {
@@ -196,11 +199,11 @@ export function editXmp(input: Uint8Array, assignments: readonly TagAssignment[]
     append(">");
     pending.push("</" + item.name + ">");
     if (item === descriptions[0]) {
-      for (const [name, value] of changes) {
-        if (!value) continue;
+      for (const [name, values] of changes) {
+        if (!values.length) continue;
         for (const [namespace, localName, container] of targets.get(name)!) {
-          const text = escape(value);
-          const content = container ? '<r:' + container + ' xmlns:r="' + rdf + '"><r:li' + (container === "Alt" ? ' xml:lang="x-default"' : "") + ">" + text + "</r:li></r:" + container + ">" : text;
+          const text = values.map(value => escape(value));
+          const content = container ? '<r:' + container + ' xmlns:r="' + rdf + '">' + text.map(value => '<r:li' + (container === "Alt" ? ' xml:lang="x-default"' : "") + ">" + value + "</r:li>").join("") + '</r:' + container + '>' : text[0]!;
           pending.push('<p:' + localName + ' xmlns:p="' + namespace + '">' + content + '</p:' + localName + '>');
         }
       }

@@ -79,7 +79,6 @@ test("typed metadata copying preserves source value authority and write admissio
   for (const options of [
     { files: ["input.png"], tagsFromFile: "-" },
     { files: ["input.png"], tagsFromFile: "source.png", format: "csv" as const },
-    { files: ["input.png"], tagsFromFile: "source.png", assignments: [{ name: "Title", operation: "set" as const, value: "new" }] },
   ]) assert.throws(() => createExiftoolArguments(options, { signal }));
 });
 

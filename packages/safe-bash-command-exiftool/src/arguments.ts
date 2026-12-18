@@ -1,11 +1,23 @@
-import { exiftoolRegistry, metadataTagName } from "./registry.js";
+import { selectorName } from "./selectors.js";
+import { validateDateFormat } from "./date-format.js";
+import { metadataTagName } from "./registry.js";
 import type { TagAssignment } from "./png.js";
 import type { ResourceLimits } from "./resources.js";
 export interface EchoMessage { readonly number: 1 | 2 | 3 | 4; readonly text: string }
+export interface MetadataSource {
+  readonly format: "copy" | "json" | "csv";
+  readonly file: string;
+  readonly tags: string[];
+  readonly mappings: { name: string; template: string }[];
+  after: number;
+}
 export interface Invocation {
   readonly echo: EchoMessage[];
   readonly extensionFilters: { extension: string; include: boolean }[];
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
+  separator?: string;
+  listJoin?: string;
+  dateFormat?: string;
   preserve?: boolean;
   fast?: 2;
   quiet: number;
@@ -20,7 +32,7 @@ export interface Invocation {
   style: "description" | "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
   escape: "html" | "xml" | undefined; escapeC: boolean;
   destination: string | undefined;
-  tagsFromFile: string | undefined;
+  readonly sources: MetadataSource[];
   groupFamily: 1 | 4 | undefined;
   argFormat: boolean; html: boolean; xml: boolean; tab: boolean; tabular: boolean; template: string | undefined;
 }
@@ -29,7 +41,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
   const result: Invocation = { echo, extensionFilters: [], quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
-    binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, tagsFromFile: undefined, groupFamily: undefined, argFormat: false, html: false, xml: false, tab: false, tabular: false, template: undefined };
+    binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, sources: [], groupFamily: undefined, argFormat: false, html: false, xml: false, tab: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
   let valueConvSelector = false;
@@ -65,6 +77,12 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (option === "-ex" || option === "-escapexml") { result.escape ??= "xml"; continue; }
     if (option === "-ec" || option === "-escapec") { result.escapeC = true; continue; }
     if (option === "-l" || option === "-long") { result.long = true; continue; }
+    if (option.startsWith("-json=") || option.startsWith("-j=") || option.startsWith("-csv=")) {
+      const file = arg.slice(arg.indexOf("=") + 1);
+      if (!file || file === "-") throw new Error("Metadata imports require an explicit VFS file");
+      result.sources.push({ format: option.startsWith("-csv=") ? "csv" : "json", file, tags: [], mappings: [], after: result.assignments.length });
+      continue;
+    }
     if (option === "-j" || option === "-json") { result.json = true; continue; }
     if (option === "-fileorder") {
       const key = value().toLowerCase();
@@ -85,6 +103,8 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
       if (!Number.isSafeInteger(result.listItem)) throw new Error("Invalid list item index: " + input);
       continue;
     }
+    if (arg === "-d" || option === "-dateformat") { result.dateFormat = value(); validateDateFormat(result.dateFormat); continue; }
+    if (option === "-sep" || option === "-separator") { result.separator = value(); continue; }
     if (option === "-csv") { result.csv = true; continue; }
     if (option === "-csvdelim") {
       result.csvDelimiter = value();
@@ -97,7 +117,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (arg === "-x" || option === "-exclude") {
       const name = value();
       if (!name || name.startsWith("-")) throw new Error("Invalid exclusion for " + arg);
-      const known = metadataTagName(name);
+      const known = selectorName(name);
       if (!known && name !== "MissingTag") throw new Error("ExifTool exclusion tag not yet supported: " + name);
       result.excludedTags.add((known ?? name).toLowerCase());
       continue;
@@ -106,7 +126,20 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (arg === "-P" || option === "-preserve") { result.preserve = true; continue; }
     if (arg === "-p" || option === "-printformat") { result.template = value(); continue; }
     if (arg === "-G4") { result.groupFamily = 4; continue; }
-    if (option === "-api") { if (value().toLowerCase() !== "structformat=jsonq") throw new Error("API option not yet supported"); result.quoteScalars = true; continue; }
+    if (option === "-api") {
+      const setting = value(), equals = setting.indexOf("=");
+      const key = (equals < 0 ? setting : setting.slice(0, equals)).toLowerCase();
+      const content = equals < 0 ? "1" : setting.slice(equals + 1);
+      if (key === "dateformat") { validateDateFormat(content); result.dateFormat = content; }
+      else if (key === "listjoin") result.listJoin = content;
+      else if (key === "structformat" && ["json", "jsonq"].includes(content.toLowerCase())) result.quoteScalars = content.toLowerCase() === "jsonq";
+      else if (["printconv", "duplicates", "composite"].includes(key) && ["0", "1"].includes(content)) {
+        if (key === "printconv") result.numeric = content === "0";
+        else if (key === "duplicates") result.duplicates = content === "1";
+        else result.composite = content === "1";
+      } else throw new Error("API option not yet supported: " + setting);
+      continue;
+    }
     if (arg === "-t" || option === "-tab") { result.tab = true; continue; }
     if (option === "-a" || option === "-duplicates") { result.duplicates = true; continue; }
     if (option === "-b" || option === "-binary") { result.binary = true; continue; }
@@ -120,13 +153,26 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (option === "-overwrite_original") { result.overwrite = "replace"; continue; }
     if (option === "-overwrite_original_in_place") { result.overwrite = "in-place"; continue; }
     if (option === "-tagsfromfile") {
-      if (result.tagsFromFile !== undefined) throw new Error("Multiple tagsFromFile sources are not yet supported");
-      result.tagsFromFile = value();
-      if (result.tagsFromFile === "-" || result.tagsFromFile.includes("%")) throw new Error("tagsFromFile stdin and path templates are not yet supported");
+      const file = value();
+      if (file === "-") throw new Error("tagsFromFile stdin is not supported");
+      result.sources.push({ format: "copy", file, tags: [], mappings: [], after: result.assignments.length });
       continue;
     }
     if (option === "-o" || option === "-out") { result.destination = value(); continue; }
     if (["-if", "-stay_open", "-@", "-common_args"].includes(option) || option.startsWith("-execute")) throw new Error("ExifTool option not yet supported (no code evaluation or ambient polling): " + arg);
+    const redirect = arg.indexOf("<");
+    if (redirect > 1 && arg.indexOf("=") < 0) {
+      const name = metadataTagName(arg.slice(1, redirect));
+      const expression = arg.slice(redirect + 1);
+      if (!name || !expression) throw new Error("Invalid tag copy expression");
+      const template = expression.includes("$") ? expression : "${" + expression + "}";
+      for (const part of parseTemplate(template)) void part;
+      let source = result.sources.at(-1);
+      if (!source) { source = { format: "copy", file: "@", tags: [], mappings: [], after: result.assignments.length }; result.sources.push(source); }
+      if (source.format !== "copy") throw new Error("Tag copy expressions require tagsFromFile");
+      source.mappings.push({ name, template });
+      continue;
+    }
     const equals = arg.indexOf("=");
     let name = arg.slice(1, equals < 0 ? undefined : equals);
     const operation = name.endsWith("+") ? "add" : name.endsWith("-") ? "remove" : "set";
@@ -135,11 +181,10 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (numeric) { if (equals < 0) { valueConvSelector = true; result.valueConvTags.push(name.slice(0, -1).toLowerCase()); } name = name.slice(0, -1); }
     const known = metadataTagName(name);
     if (equals >= 0) result.assignments.push({ name: known ?? name, operation, value: arg.slice(equals + 1), ...(numeric ? { numeric: true } : {}) });
-    else if (known || name === "MissingTag") result.tags.push(known ?? name);
+    else if (selectorName(name)) (result.sources.at(-1)?.tags ?? result.tags).push(selectorName(name)!);
     else throw new Error("ExifTool option/tag not yet supported: " + arg);
   }
-  if (result.tagsFromFile !== undefined && result.assignments.length) throw new Error("Combining tagsFromFile with assignments is not yet supported");
-  const writing = result.assignments.length > 0 || result.tagsFromFile !== undefined || result.destination !== undefined;
+  const writing = result.assignments.length > 0 || result.sources.length > 0 || result.destination !== undefined;
   if (result.listFormats && writing) throw new Error("Listing formats cannot be combined with metadata writes");
   if (!result.files.length && !result.listFormats) throw new Error("No file specified");
   if (result.fileOrder && result.files.includes("-")) throw new Error("ExifTool file ordering requires explicit files");
@@ -150,7 +195,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   if (result.csv && (result.json || result.binary || writing)) throw new Error("CSV combined output/import policy not yet supported");
   if (result.csv && valueConvSelector) throw new Error("CSV ValueConv-qualified headers not yet supported");
   if (result.groupFamily === 4 && (!result.json || writing)) throw new Error("Group-family qualification outside JSON not yet supported");
-  if (result.groupFamily === 1 && (result.json || result.csv || result.binary || result.xml || result.tabular || result.template !== undefined || writing)) throw new Error("-G1 requires text extraction in this profile");
+  if (result.groupFamily === 1 && (result.csv || result.binary || result.xml || result.tabular || result.template !== undefined || writing)) throw new Error("-G1 requires text extraction in this profile");
   if ([result.html, result.argFormat, result.json, result.csv, result.binary, result.xml, result.tab || result.tabular, result.template !== undefined].filter(Boolean).length > 1) throw new Error("Conflicting ExifTool output modes");
   if ((result.html || result.argFormat || result.xml || result.tab || result.tabular || result.template !== undefined) && writing) throw new Error("Presentation modes require extraction");
   if (result.template !== undefined) {
@@ -166,11 +211,14 @@ export function* parseTemplate(template: string): Generator<{ literal?: string; 
   for (let index = 0; index < template.length; index++) {
     if (template[index] !== "$") continue;
     if (index > start) yield { literal: template.slice(start, index) };
+    const braced = template[index + 1] === "{";
+    if (braced) index++;
     const begin = ++index;
-    while (index < template.length && ((template[index]! >= "A" && template[index]! <= "Z") || (template[index]! >= "a" && template[index]! <= "z"))) index++;
+    while (index < template.length && ((template[index]! >= "A" && template[index]! <= "Z") || (template[index]! >= "a" && template[index]! <= "z") || (template[index]! >= "0" && template[index]! <= "9") || template[index] === "_" || braced && ":-".includes(template[index]!))) index++;
     const name = template.slice(begin, index);
-    const tag = exiftoolRegistry.tags.find(tag => tag.toLowerCase() === name.toLowerCase());
-    if (!tag) throw new Error("Only literal $Tag template substitutions are supported");
+    const tag = selectorName(name);
+    if (!tag || name.includes("*") || name.includes("?") || name.toLowerCase() === "all" || (braced && template[index] !== "}")) throw new Error("Only literal $Tag template substitutions are supported");
+    if (braced) index++;
     yield { tag }; start = index; index--;
   }
   if (start < template.length) yield { literal: template.slice(start) };

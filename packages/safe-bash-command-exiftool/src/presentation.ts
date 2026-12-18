@@ -1,3 +1,4 @@
+import { matchesTag } from "./selectors.js";
 import { parseTemplate, type Invocation } from "./arguments.js";
 import type { MetadataTag } from "./png.js";
 import type { Resources } from "./resources.js";
@@ -154,7 +155,7 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
     const result: string[] = [];
     for (const part of parts) {
       resources.admit("work", tags.length * 32);
-      const value = part.literal ?? tags.find(tag => tag.name === part.tag)?.value ?? "-";
+      const value = part.literal ?? tags.find(tag => part.tag !== undefined && matchesTag(part.tag, tag, resources))?.value ?? "-";
       resources.admit("retained", value.length * 8 + 64);
       resources.admit("work", value.length * 4);
       result.push(part.literal !== undefined ? value : text(value));

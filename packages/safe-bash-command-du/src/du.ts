@@ -1,4 +1,4 @@
-import { readFuseDirectory, readFuseFile, readFuseFileStream, statFuseChildren, statFusePath, scopeFuseFileSystem, BytePath, type FuseDirectoryEntry, type FuseStat } from "@poe-code/safe-fs/core";
+import { readFuseFile, readFuseFileStream, statFuseChildren, statFusePath, scopeFuseFileSystem, BytePath, type FuseDirectoryEntry, type FuseStat } from "@poe-code/safe-fs/core";
 import { FsError, collectBytes, readBytes, createOutputOperation, type CommandContext, type CommandDefinition, type OutputOperation } from "safe-bash-contracts";
 import { compareBytes, concatBytes, latin1Text, utf8ByteLength } from "safe-bash-byte-engine";
 import { pathOf } from "safe-bash-io-engine/internal";
@@ -10,7 +10,7 @@ import { Budget, DuLimitError } from "./budget.js";
 import { formatSize, numericFormat } from "./format.js";
 import { settings, type DuCommandsOptions } from "./options.js";
 import { excluded } from "./exclude.js";
-import { readFuseTree, resolveFusePath, type FuseTreeNode } from "@poe-code/safe-fs/runtime-core";
+import { iterateFuseDirectory, readFuseTree, resolveFusePath, type FuseTreeNode } from "@poe-code/safe-fs/runtime-core";
 
 interface Amount { readonly bytes: bigint; readonly complete: boolean; readonly directory?: boolean; readonly time?: bigint | undefined }
 
@@ -74,31 +74,36 @@ class Walker {
 
   private async children(path: Uint8Array, display: Uint8Array, observed?: readonly FuseTreeNode[]): Promise<(FuseDirectoryEntry | FuseTreeNode)[] | undefined> {
     const { context, limits } = this.budget;
-    let entries: readonly (FuseDirectoryEntry | FuseTreeNode)[];
+    const entries: (FuseDirectoryEntry | FuseTreeNode)[] = [];
     const maxEntries = Math.min(limits.maxDirectoryEntries, this.budget.remainingEntries);
-    try { entries = observed ?? await this.budget.fs(() => readFuseDirectory(context.fs, new BytePath(path), { signal: context.signal,
-      ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) })); }
-    catch (error) {
-      if (error instanceof FsError && error.code === "EFBIG") {
-        await this.failure(new DuLimitError(maxEntries === limits.maxDirectoryEntries ? "directory entry" : "entry"), display);
+    const names = new Set<string>();
+    try {
+      await this.budget.fs(async () => {
+        const source = observed ?? iterateFuseDirectory(context.fs, new BytePath(path), { signal: context.signal,
+          maxBytes: this.budget.remainingMetadataBytes,
+          ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) });
+        for await (const entry of source) {
+          this.budget.check(entries.length + 1, limits.maxDirectoryEntries, "directory entry");
+          this.budget.check(entries.length + 1, this.budget.remainingEntries, "entry");
+          this.budget.step();
+          if (!entry || !(entry.name instanceof Uint8Array)) throw new PublicDiagnostic("invalid directory entry");
+          this.budget.text(entry.name);
+          const name = latin1Text(entry.name);
+          if (!name || name === "." || name === ".." || name.includes("/") || name.includes("\0") || names.has(name)) {
+            throw new PublicDiagnostic("invalid or duplicate directory entry name");
+          }
+          names.add(name);
+          entries.push(entry);
+        }
+      });
+    } catch (error) {
+      if (error instanceof FsError && error.code === "EFBIG" && !(error instanceof DuLimitError)) {
+        await this.failure(new DuLimitError(entries.length < maxEntries ? "metadata"
+          : maxEntries === limits.maxDirectoryEntries ? "directory entry" : "entry"), display);
       }
       await this.failure(error, display); return undefined;
     }
-    if (!Array.isArray(entries)) { await this.failure(new PublicDiagnostic("invalid directory listing"), display); return undefined; }
-    this.budget.check(entries.length, limits.maxDirectoryEntries, "directory entry");
-    this.budget.check(entries.length, this.budget.remainingEntries, "entry");
-    const names = new Set<string>();
-    for (const entry of entries) {
-      this.budget.step();
-      if (!entry || !(entry.name instanceof Uint8Array)) { await this.failure(new PublicDiagnostic("invalid directory entry"), display); return undefined; }
-      this.budget.text(entry.name);
-      const name = latin1Text(entry.name);
-      if (!name || name === "." || name === ".." || name.includes("/") || name.includes("\0") || names.has(name)) {
-        await this.failure(new PublicDiagnostic("invalid or duplicate directory entry name"), display); return undefined;
-      }
-      names.add(name);
-    }
-    return entries.slice().sort((left, right) => {
+    return entries.sort((left, right) => {
       this.budget.step(1 + Math.min(left.name.length, right.name.length));
       return compareBytes(left.name, right.name);
     });
@@ -158,7 +163,8 @@ class Walker {
       let scanned = tree;
       let entries: (FuseDirectoryEntry | FuseTreeNode)[] | undefined;
       try {
-        if (!scanned && this.args.dereference === "none" && context.fs.scanTree) {
+        if (!scanned && this.args.dereference === "none" && context.fs.scanTree
+          && limits.maxPathBytes === Infinity && limits.maxMetadataBytes === Infinity) {
           const retained = await this.budget.fs(() => resolveFusePath(context.fs, new BytePath(path), { signal: context.signal, followFinal: false }));
           try {
             scanned = await this.budget.fs(() => readFuseTree(context.fs, retained.ino, new BytePath(path), Infinity,

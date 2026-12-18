@@ -3991,7 +3991,7 @@ const syncExtraRuntimeMethods = {
         (command as { _resumeSyncScript?: undefined })._resumeSyncScript = undefined;
         return this.script(caseResume.script, state, originalIO, caseResume.listIndex, caseResume.pipelineIndex, true);
       }
-      if (!state.nocasematch && !state.extglob && !byteLocale(state.variables)) {
+      if (!byteLocale(state.variables)) {
         let fastSubject: ShellValue | undefined;
         let subjectFailed = false;
         try {
@@ -4001,6 +4001,14 @@ const syncExtraRuntimeMethods = {
         }
         if (!subjectFailed && typeof fastSubject === "string") {
           const work = { remaining: this.budget.limits.maxExpansionBytes, signal: this.signal, exhausted: (): never => (this.budget as Budget).fail("maxExpansionBytes") };
+          let foldedSubject: string | undefined;
+          if (state.nocasematch && fastSubject.length < 128) {
+            let ascii = true;
+            for (let i = 0; i < fastSubject.length; i++) {
+              if (fastSubject.charCodeAt(i) >= 128) { ascii = false; break; }
+            }
+            if (ascii) foldedSubject = fastSubject.toLowerCase();
+          }
           let allFast = true;
           let matchedClauseIndex = -1;
           for (let cIdx = 0; cIdx < command.clauses.length; cIdx++) {
@@ -4022,7 +4030,22 @@ const syncExtraRuntimeMethods = {
               }
               const pStr = this.tryBuildSyncPatternWord(pw, state, originalIO, diagnosticLine);
               if (pStr === undefined) { allFast = false; break; }
-              const m = tryMatchesPatternSync(pStr, fastSubject, work, false, false);
+              let pattern = pStr;
+              let subject = fastSubject;
+              let ignoreCase = !!state.nocasematch && pStr !== "*";
+              // Fold only short ASCII literals; general patterns retain their matcher.
+              if (ignoreCase && foldedSubject !== undefined && pStr !== undefined && pStr.length < 128 && !hasGlobOrEscape(pStr, !!state.extglob)) {
+                let ascii = true;
+                for (let i = 0; i < pStr.length; i++) {
+                  if (pStr.charCodeAt(i) >= 128) { ascii = false; break; }
+                }
+                if (ascii) {
+                  pattern = pStr.toLowerCase();
+                  subject = foldedSubject;
+                  ignoreCase = false;
+                }
+              }
+              const m = pattern === undefined ? undefined : tryMatchesPatternSync(pattern, subject, work, ignoreCase, !!state.extglob);
               if (m === undefined) { allFast = false; break; }
               if (m) { matchedClauseIndex = cIdx; break; }
             }

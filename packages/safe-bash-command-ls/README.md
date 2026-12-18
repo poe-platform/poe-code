@@ -32,6 +32,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`-F` or `--classify[=always]` marks executable files with `*`, directories with `/`, and symlinks with `@`. `--classify=none` and `--classify=auto` leave the current indicator style unchanged for the nonterminal output sink; use `--indicator-style=none` to clear earlier indicators. GNU mode aliases and unambiguous abbreviations are accepted.
+
 Paths resolve within the supplied filesystem. Sorting, long listings, colors, and layout follow the supported virtual ls options; available metadata depends on the filesystem adapter. If a child’s metadata cannot be read, its name remains in the listing with `?` for unavailable fields. Readable entries and recursive sibling directories are still listed, with diagnostics and a nonzero exit status. Use output and traversal limits when listing large directories. `limits.maxOutputBytes` bounds the total UTF-8 listing per execution, including names, metadata, separators, and recursive directory headers. A write that would exceed it is rejected with a nonzero exit status; earlier output is retained. The default is unlimited. The plugin can be installed individually when a larger command preset is unnecessary.
 
 `-I`/`--ignore` and `--hide` omit directory entries matching shell patterns, including during recursive listings. Repeat them to exclude multiple patterns. Explicit path operands are always listed. `-a` and `-A` disable `--hide`, but keep `--ignore`; matching a leading dot requires a literal dot in the pattern. `-H`/`--dereference-command-line` follows operand symlinks, while `--dereference-command-line-symlink-to-dir` follows only operand links to directories. `-L` also follows links within listings. The last dereference option wins.

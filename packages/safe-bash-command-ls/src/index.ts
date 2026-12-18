@@ -183,8 +183,16 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         }
       } else args.push(argument);
     }
-    const parsed = options(args, "aAl1dFprRLHhtSQcuiUfXvBbN", { inode: "i", "quote-name": "Q", escape: "b", literal: "N", "quoting-style": "quoting-style:", all: "a", "almost-all": "A", directory: "d", classify: "F", "file-type": false, "indicator-style": "indicator-style:", reverse: "r", recursive: "R", dereference: "L", "dereference-command-line": "H", "dereference-command-line-symlink-to-dir": false, ignore: "ignore:", hide: "hide:", "human-readable": "h", "ignore-backups": "B" }, false, undefined, undefined, (key, selection) => {
-      if (key === "F") indicator = "classify";
+    const parsed = options(args, "aAl1dFprRLHhtSQcuiUfXvBbN", { inode: "i", "quote-name": "Q", escape: "b", literal: "N", "quoting-style": "quoting-style:", all: "a", "almost-all": "A", directory: "d", classify: "classify::", "file-type": false, "indicator-style": "indicator-style:", reverse: "r", recursive: "R", dereference: "L", "dereference-command-line": "H", "dereference-command-line-symlink-to-dir": false, ignore: "ignore:", hide: "hide:", "human-readable": "h", "ignore-backups": "B" }, false, undefined, undefined, (key, selection) => {
+      if (key === "classify") {
+        const modes = { always: "always", yes: "always", force: "always", never: "never", no: "never", none: "never", auto: "auto", tty: "auto", "if-tty": "auto" } as const;
+        const matches = Object.entries(modes).filter(([name]) => name.startsWith(selection ?? "always"));
+        const kinds = new Set(matches.map(([, mode]) => mode));
+        if (kinds.size !== 1) throw new UsageError(`${kinds.size ? "ambiguous" : "invalid"} argument '${selection}' for '--classify'`);
+        // A nonterminal auto/never leaves any earlier indicator selection intact.
+        if (kinds.has("always")) indicator = "classify";
+      }
+      else if (key === "F") indicator = "classify";
       else if (key === "p") indicator = "slash";
       else if (key === "file-type") indicator = "file-type";
       else if (key === "indicator-style") {

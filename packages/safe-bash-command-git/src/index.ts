@@ -185,11 +185,83 @@ function canScopeGitToGitDirOnly(args: readonly string[], env?: Readonly<Record<
   return false;
 }
 
+// Only tag creation can need a signing key. Preserve Git's option ordering and
+// let the engine parse configuration instead of duplicating its config grammar.
+function tagSigningOptions(args: readonly string[]): { prefix: string[]; enabled: boolean | undefined; key: string | undefined } | undefined {
+  let i = 0;
+  for (; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "-c") { i++; continue; }
+    if (arg === "--no-pager" || arg === "-p" || arg === "--paginate") continue;
+    break;
+  }
+  if (args[i] !== "tag" || i + 1 === args.length) return undefined;
+  const prefix = args.slice(0, i);
+  let enabled: boolean | undefined;
+  let key: string | undefined;
+  for (i++; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--") break;
+    if (arg === "-m" || arg === "--message") { i++; continue; }
+    if (["-l", "--list", "-n", "-n1", "--contains", "--points-at", "-d", "--delete", "-v", "--verify"].includes(arg)
+      || arg.startsWith("--contains=") || arg.startsWith("--points-at=")) return undefined;
+    if (arg === "--no-sign") enabled = false;
+    else if (arg === "-s" || arg === "--sign") enabled = true;
+    else if (arg === "-u" || arg === "--local-user") { enabled = true; key = args[++i]; }
+    else if (arg.startsWith("--local-user=") || arg.startsWith("-u")) {
+      enabled = true;
+      key = arg.startsWith("--local-user=") ? arg.slice(13) : arg.slice(2);
+    }
+  }
+  return enabled === false ? undefined : { prefix, enabled, key };
+}
+
+async function includeSigningKey(fs: FuseFileSystem, entries: Entry[], root: string, key: string, signal: AbortSignal): Promise<void> {
+  key = key.trim();
+  if (key.includes("-----BEGIN ")) return; // Inline key material is already in the invocation/config.
+  const paths = key.startsWith("/") ? [key]
+    : key.startsWith("~/") ? [`/home/user/${key.slice(2)}`, `/root/${key.slice(2)}`, `${root}/${key.slice(2)}`]
+    : key ? [`${root}/${key}`, `/${key}`] : [];
+  paths.push(`${root}/.ssh/id_ed25519`, "/home/user/.ssh/id_ed25519", "/root/.ssh/id_ed25519");
+  const seen = new Set(entries.map(entry => entry.path));
+  for (const candidate of paths) {
+    signal.throwIfAborted();
+    const parts: string[] = [];
+    for (const part of candidate.split("/")) {
+      if (part === "..") parts.pop();
+      else if (part && part !== ".") parts.push(part);
+    }
+    const path = `/${parts.join("/")}`;
+    if (seen.has(path)) continue;
+    let bytes: Uint8Array;
+    let mode: number;
+    try {
+      const stat = await statFusePath(fs, path, { signal });
+      if (stat.type !== "file") continue;
+      mode = stat.mode ?? 0o600;
+      bytes = await readFuseFile(fs, path, { signal });
+    } catch (error) {
+      signal.throwIfAborted();
+      if ((error as { code?: string }).code === "ENOENT") continue;
+      throw error;
+    }
+    for (const dir of ancestorDirs(path.slice(0, path.lastIndexOf("/")) || "/")) {
+      if (!seen.has(dir)) {
+        seen.add(dir);
+        entries.push({ path: dir, kind: "directory", mode: 0o755, data: "" });
+      }
+    }
+    seen.add(path);
+    entries.push({ path, kind: "file", mode, data: encode(bytes) });
+  }
+}
+
 function canScopeGitToRepoRoot(args: readonly string[], env?: Readonly<Record<string, string | undefined>>): boolean {
   if (env && (env.GIT_DIR || env.GIT_WORK_TREE || env.GIT_COMMON_DIR || env.GIT_OBJECT_DIRECTORY || env.GIT_INDEX_FILE || env.GIT_CONFIG_GLOBAL || env.GIT_CONFIG_SYSTEM)) {
     return false;
   }
   if (args.length === 0) return false;
+  if (tagSigningOptions(args)) return true;
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
     if (CROSS_REPO_COMMANDS.has(a)) return false;
@@ -423,13 +495,26 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
         if (root && await isCleanDiff(context.fs, root, context.args, context.signal)) return { exitCode: 0 };
       }
       const before = isVersionOnly ? [] : await snapshot(context.fs,limits,context.signal,context.cwd,context.args,env);
+      // Finite budgets already take the complete, admitted snapshot. Only the
+      // unbounded scoped path needs these individually selected dependencies.
+      const signing = limits.maxEntries === Infinity && limits.maxBytes === Infinity && limits.maxDepth === Infinity
+        ? tagSigningOptions(context.args) : undefined;
+      const signingRoot = signing ? await resolveAsyncScopedRepoRoot(context.fs, context.cwd, context.args, env, context.signal) : undefined;
+      let signingPending = signingRoot !== undefined;
+      let configQuery: string | undefined = signingPending && signing?.enabled === undefined ? "tag.gpgSign"
+        : signingPending && signing?.key === undefined ? "user.signingkey" : undefined;
       const customExports = options.wasmModule ? new ((globalThis as unknown as {WebAssembly:{Instance:new(mod:object)=>{exports:GitExports}}}).WebAssembly.Instance)(options.wasmModule).exports : undefined;
       const responses: {status:number;headers:Readonly<Record<string,string>>;body:string}[]=[];
       let httpBytes=0;
       let result:Result;
       for(;;) {
         context.signal.throwIfAborted();
-        const input=encoder.encode(JSON.stringify({cwd:context.cwd,args:context.args,env,entries:before,responses,stdin}));
+        if (signingPending && !configQuery) {
+          await includeSigningKey(context.fs, before, signingRoot!, signing!.key ?? "", context.signal);
+          signingPending = false;
+        }
+        const args = configQuery ? [...signing!.prefix, "config", "--get", configQuery] : context.args;
+        const input=encoder.encode(JSON.stringify({cwd:context.cwd,args,env,entries:before,responses,stdin}));
         const handle = customExports ? { exports: customExports, release() {} } : acquireDefaultGitExports();
         const { exports } = handle;
         const ptr=exports.git_alloc(input.length);
@@ -450,6 +535,19 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
             discardedOversizedInstance ||= !customExports && exports.memory.buffer.byteLength > MAX_REUSABLE_GIT_WASM_MEMORY_BYTES;
             handle.release(wasmFailed);
           }
+        }
+        if (configQuery) {
+          if (result.exitCode !== 0 && result.exitCode !== 1) break;
+          const value = result.exitCode === 0 ? result.stdout.trim() : "";
+          if (configQuery === "tag.gpgSign") {
+            signing!.enabled = ["true", "1", "yes"].includes(value.toLowerCase());
+            signingPending = signing!.enabled;
+            configQuery = signingPending && signing!.key === undefined ? "user.signingkey" : undefined;
+          } else {
+            signing!.key = value;
+            configQuery = undefined;
+          }
+          continue;
         }
         if(result.needsStdin) {
           if(stdin!==undefined) throw new Error('Git requested stdin more than once');
@@ -637,6 +735,9 @@ export function evalSyncGit(
       }
     }
   }
+  // Signing dependencies are loaded by the async bridge without scanning the
+  // rest of the virtual filesystem.
+  if (tagSigningOptions(args)) return undefined;
   const readOnly = isReadOnlyGitArgs(args);
   if (!readOnly && (!writeFileSync || !mkdirSync || !rmSync)) return undefined;
   if (args.length === 1 && (args[0] === "--version" || args[0] === "-v" || args[0] === "version")) {

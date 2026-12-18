@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-The Rust/WASM engine operates on the supplied filesystem and supports Node and portable Worker profiles without starting a host Git process. External remote operations require the configured HTTP transport and credentials. Set repository identity before creating commits.
+The Rust/WASM engine operates on the supplied filesystem and supports Node and portable Worker profiles without starting a host Git process. External remote operations require the configured HTTP transport and credentials. Set repository identity before creating commits. SSH-signed tags (`git tag -s -u key -m message v1`, or `tag.gpgSign` with `user.signingkey`) load their key from the virtual filesystem; use `gpg.format=ssh`. Tag listing does not read signing keys.
 
 SSH-shaped URLs (`git@host:path` and `ssh://host/path`) can resolve to repositories already present in the supplied virtual filesystem, including under `/remotes`, `/ssh`, and `/srv/git`. This is virtual repository exchange, not an external SSH connection. Virtual host-key and identity checks do not establish authentication with a real SSH server. When no virtual repository matches, supported SSH URLs can fall back to HTTPS through the host's configured HTTP transport. Native SSH transport belongs to the standalone `git-rust` CLI, not this WASM command.
 

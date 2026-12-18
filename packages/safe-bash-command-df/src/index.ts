@@ -201,6 +201,7 @@ function parseBlockSize(spec: string): { size: number; label: string } | undefin
   if (!Number.isSafeInteger(count) || count < 1) return undefined;
   const unit = (m[2] ?? "").toUpperCase();
   const suffix = (m[3] ?? "").toLowerCase();
+  if (suffix === "i" || (!unit && suffix === "ib")) return undefined;
   const base = suffix === "b" ? 1000 : 1024;
   const powers: Record<string, number> = {
     "": 0, K: 1, M: 2, G: 3, T: 4, P: 5, E: 6,

@@ -17,7 +17,7 @@ function asciiLower(s: string): string {
 }
 export type Test =
   | { kind: "type" | "id" | "class"; value: string; namespace?: "any" | "none" }
-  | { kind: "attribute"; namespace: "any" | "none"; value: string; operator: string; expected: string; insensitive: boolean }
+  | { kind: "attribute"; namespace: "any" | "none"; value: string; operator: string; expected: string; insensitive: boolean | "html" }
   | { kind: "pseudo"; value: string; a: number; b: number; negated?: Program };
 export type Part = { tests: Test[]; relation: "" | " " | ">" | "+" | "~" };
 export type Program = Part[][];
@@ -166,7 +166,7 @@ export class SelectorParser {
             this.spaces();
             let operator = "",
               expected = "",
-              insensitive = asciiLower(value) === "lang";
+              insensitive: boolean | "html" = asciiLower(value) === "lang" ? "html" : false;
             if (this.peek() !== "]") {
               operator = this.take();
               if (operator !== "=") {
@@ -332,10 +332,10 @@ function hasWord(value: string, word: string, budget: HtmlBudget): boolean {
   }
   return false;
 }
-function matchesAttribute(value: string, test: Extract<Test, { kind: "attribute" }>, budget: HtmlBudget): boolean {
+function matchesAttribute(value: string, namespace: HtmlNode["namespace"], test: Extract<Test, { kind: "attribute" }>, budget: HtmlBudget): boolean {
   let expected = test.expected;
   budget.charge("work", value.length + expected.length);
-  if (test.insensitive) {
+  if (test.insensitive === true || test.insensitive === "html" && namespace === "html") {
     budget.charge("retainedBytes", (value.length + expected.length) * 4);
     value = asciiLower(value);
     expected = asciiLower(expected);
@@ -387,7 +387,7 @@ function matchesTest(node: HtmlNode, test: Test, budget: HtmlBudget): boolean {
       if (test.namespace === "none" && a.namespace !== "none") continue;
       const localName = a.namespace === "none" ? a.name : a.name.slice(a.name.indexOf(":") + 1);
       if (a.namespace !== "none") budget.charge("retainedBytes", localName.length * 2);
-      if (localName === name && matchesAttribute(a.value, test, budget)) return true;
+      if (localName === name && matchesAttribute(a.value, node.namespace, test, budget)) return true;
     }
     return false;
   }

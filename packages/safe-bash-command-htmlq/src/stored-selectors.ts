@@ -169,19 +169,20 @@ export class StoredQueries {
     return 0;
   }
 
-  private async matchesAttribute(value: number, test: Extract<Test, { kind: "attribute" }>): Promise<boolean> {
+  private async matchesAttribute(value: number, namespace: StoredHtmlNode["namespace"], test: Extract<Test, { kind: "attribute" }>): Promise<boolean> {
     const expected = test.expected;
+    const insensitive = test.insensitive === true || test.insensitive === "html" && namespace === "html";
     switch (test.operator) {
       case "": return true;
-      case "=": return this.literal(value, expected, test.insensitive);
-      case "^=": return !!expected && this.literal(value, expected, test.insensitive, true);
+      case "=": return this.literal(value, expected, insensitive);
+      case "^=": return !!expected && this.literal(value, expected, insensitive, true);
       case "$=": {
         const length = (await this.text.info(value)).length;
-        return !!expected && length >= expected.length && this.literal(await this.text.slice(value, length - expected.length), expected, test.insensitive);
+        return !!expected && length >= expected.length && this.literal(await this.text.slice(value, length - expected.length), expected, insensitive);
       }
-      case "*=": return this.contains(value, expected, test.insensitive);
-      case "|=": return await this.literal(value, expected, test.insensitive) || this.literal(value, expected + "-", test.insensitive, true);
-      case "~=": return this.word(value, expected, test.insensitive);
+      case "*=": return this.contains(value, expected, insensitive);
+      case "|=": return await this.literal(value, expected, insensitive) || this.literal(value, expected + "-", insensitive, true);
+      case "~=": return this.word(value, expected, insensitive);
       default: return false;
     }
   }
@@ -206,7 +207,7 @@ export class StoredQueries {
         budget.charge("retainedBytes", qualified.length * 2);
         const matches = await this.literal(a.name, qualified) ||
           a.namespace === "xmlns" && name === "xmlns" && await this.literal(a.name, name);
-        if (matches && await this.matchesAttribute(a.value, test)) return true;
+        if (matches && await this.matchesAttribute(a.value, node.namespace, test)) return true;
       }
       return false;
     }

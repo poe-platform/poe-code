@@ -30,3 +30,34 @@ test("published SoX mixes a pipeline and splits its result through effect chains
     await fs.destroy();
   }
 });
+
+test("published SoX scopes input volume while merging and preserves output on invalid gain", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: "/" }).use(soxCommands());
+  try {
+    const first = encodeWav({ sampleRate: 8000, channels: [Float64Array.of(0.25, -0.25, 0.5)] });
+    const second = encodeWav({ sampleRate: 8000, channels: [Float64Array.of(0.5, 0.25)] });
+    await writeFuseFile(fs, "/a.wav", first);
+    await writeFuseFile(fs, "/b.wav", second);
+    const result = await shell.exec("sox -D -M -v -0.5 a.wav b.wav merged.wav");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "");
+    const merged = await readFuseFile(fs, "/merged.wav");
+    assert.deepEqual(decodePcm(merged), {
+      sampleRate: 8000,
+      channels: [Float64Array.of(-0.125, 0.125, -0.25), Float64Array.of(0.5, 0.25, 0)]
+    });
+
+    const rejected = await shell.exec("sox -D -M -v NaN a.wav b.wav merged.wav");
+    assert.equal(rejected.exitCode, 1);
+    assert.equal(rejected.stdout, "");
+    assert.match(rejected.stderr, /Invalid volume/);
+    assert.deepEqual(await readFuseFile(fs, "/merged.wav"), merged);
+    assert.deepEqual(await readFuseFile(fs, "/a.wav"), first);
+    assert.deepEqual(await readFuseFile(fs, "/b.wav"), second);
+  } finally {
+    await shell.dispose();
+    await fs.destroy();
+  }
+});

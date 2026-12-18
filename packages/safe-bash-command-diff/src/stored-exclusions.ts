@@ -32,6 +32,8 @@ export class StoredExclusions {
   }
   async load(options: DiffFlags): Promise<void> {
     for (const { pattern, ignoreCase } of options.excludes) {
+      if (this.count >= this.budget.limits.maxExcludePatterns) throw new ToolError("exclusion pattern count limit exceeded");
+      let remaining = this.budget.limits.maxExcludePatternBytes - this.bytes;
       const document = this.document();
       try {
         await document.load({ async *[Symbol.asyncIterator]() {
@@ -39,7 +41,10 @@ export class StoredExclusions {
             let end = Math.min(start + 4096, pattern.length);
             const last = pattern.charCodeAt(end - 1);
             if (end < pattern.length && last >= 0xd800 && last <= 0xdbff) end--;
-            yield new TextEncoder().encode(pattern.slice(start, end)); start = end;
+            const bytes = new TextEncoder().encode(pattern.slice(start, end));
+            if (bytes.length > remaining) throw new ToolError("exclusion pattern byte limit exceeded");
+            remaining -= bytes.length;
+            yield bytes; start = end;
           }
         } });
         await this.append(document, 0, document.size, ignoreCase);

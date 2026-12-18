@@ -9,6 +9,9 @@ for (const [pattern, input, expected] of [
   [String.raw`(ab|a)b\1`, "aba", ["aba"]],
   [String.raw`(🦊)\1`, "🦊🦊", ["🦊🦊"]],
   [String.raw`(?i)(ab)\1`, "abAB", ["abAB"]],
+  [String.raw`(?i)(é)\1`, "Éé Éa", ["Éé"]],
+  [String.raw`(a)(?=\1)`, "aa ab", ["a"]],
+  [String.raw`(a)(?!\1)`, "aa ab", ["a", "a"]],
   [String.raw`(a)?b\1`, "b", []],
   [String.raw`()\1a`, "a", ["a"]],
   [String.raw`(a)\1(?=b)`, "aab", ["aa"]],
@@ -26,6 +29,17 @@ for (const [pattern, input, expected] of [
     assert.deepEqual(matches.map(match => new TextDecoder().decode(bytes.subarray(match.start, match.end))), expected);
   });
 }
+
+test("Perl backreferences are numbered within each pattern", () => {
+  const prepared = prepareErgonomicRegex([String.raw`(a)\1`, String.raw`(b)\1`], {
+    kind: "rg", perl: true, fixed: false, caseMode: "sensitive",
+    whole: false, word: false, nullData: false,
+  });
+  if (prepared.mode !== "vm") assert.fail("expected capture VM");
+  assert.deepEqual(prepared.vm.matchBytes(new TextEncoder().encode("aa bb ab"), true).map(({ start, end }) => ({ start, end })), [
+    { start: 0, end: 2 }, { start: 3, end: 5 },
+  ]);
+});
 
 test("backreference searches enforce an execution budget", () => {
   const prepared = prepareErgonomicRegex([String.raw`(a+)b\1`], {

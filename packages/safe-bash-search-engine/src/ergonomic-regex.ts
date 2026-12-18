@@ -724,7 +724,7 @@ function parsePattern(
         if (kind === "rg" && "dDwWsS".includes(esc)) needsVm = true;
         if (esc >= "1" && esc <= "9") {
           if (!perl && !grepEre && !bre) throw new SearchError("unsupported ERE backreference");
-          const index = Number(esc) + (grepEre || bre ? captureOffset : 0);
+          const index = Number(esc) + captureOffset;
           if (index > captureCount || (grepEre || bre) && !closedCaptures.has(index)) throw new SearchError("invalid backreference");
           needsVm = true;
           atomNode = { type: "backref", index, insensitive };

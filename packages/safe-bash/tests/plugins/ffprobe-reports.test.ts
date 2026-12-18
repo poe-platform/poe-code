@@ -10,6 +10,12 @@ test("bundled ffprobe exposes structured discovery and media report switches", a
   const fs = await fixture({ "input.raw": bytes });
   const shell = new Shell({ fs, cwd: "/work" }).use(ffprobeCommands());
   try {
+    const sections = await shell.exec("ffprobe -v error -sections");
+    assert.equal(sections.exitCode, 0, sections.stderr);
+    assert.equal(sections.stderr, "");
+    assert.ok(sections.stdout.includes("FLAGS NAME/UNIQUE_NAME\n----\nW...   root\n"));
+    assert.ok(sections.stdout.includes(".A..      streams\n....          stream\n"));
+    assert.ok(sections.stdout.includes(".A..      packets\n....          packet\n"));
     const discovery = await shell.exec("ffprobe -show_versions -show_entries program_version=version -of json");
     assert.equal(discovery.exitCode, 0, discovery.stderr);
     assert.equal(discovery.stderr, "");

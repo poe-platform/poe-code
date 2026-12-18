@@ -193,9 +193,15 @@ function resolveVfsPath(cwd: string, target: string, checkBudget?: CommandContex
   return "/" + stack.join("/");
 }
 
-function parseBlockSize(spec: string): { size: number; label: string } | undefined {
+function parseBlockSize(spec: string): {
+  size: bigint; label: string; mode: "blocks" | "human-1024" | "human-1000"; grouping: boolean;
+} | undefined {
   let cleaned = spec.trim();
-  if (cleaned.startsWith("'")) cleaned = cleaned.slice(1);
+  const grouping = cleaned.startsWith("'");
+  if (grouping) cleaned = cleaned.slice(1);
+  if (cleaned === "human-readable" || cleaned === "si") {
+    return { size: 1n, label: "Size", mode: cleaned === "si" ? "human-1000" : "human-1024", grouping };
+  }
   let start = cleaned.startsWith("+") ? 1 : 0;
   let radix = 10;
   if (cleaned[start] === "0") {
@@ -206,44 +212,69 @@ function parseBlockSize(spec: string): { size: number; label: string } | undefin
     }
   }
   let end = start;
+  let count = 0n;
   while (end < cleaned.length) {
     const digit = "0123456789abcdef".indexOf(cleaned[end]!.toLowerCase());
     if (digit < 0 || digit >= radix) break;
+    count = count * BigInt(radix) + BigInt(digit);
+    if (count > 0xffffffffffffffffn) return undefined;
     end++;
   }
   const hasCount = end > start;
   if (!hasCount && start > 0) return undefined;
-  const count = hasCount ? Number.parseInt(cleaned.slice(start, end), radix) : 1;
-  if (!Number.isSafeInteger(count) || count < 1) return undefined;
+  if (!hasCount) count = 1n;
+  if (count < 1n) return undefined;
   const unit = cleaned[end]?.toUpperCase() ?? "";
   const hasUnit = unit !== "" && "KMGTPEZYRQ".includes(unit);
   const suffix = cleaned.slice(end + (hasUnit ? 1 : 0)).toLowerCase();
   if ((!hasCount && !hasUnit) || (suffix !== "" && suffix !== "b" && suffix !== "ib")) return undefined;
   if (!hasUnit && suffix === "ib") return undefined;
   const base = suffix === "b" ? 1000 : 1024;
-  const powers: Record<string, number> = {
-    "": 0, K: 1, M: 2, G: 3, T: 4, P: 5, E: 6,
-  };
-  const exp = powers[hasUnit ? unit : ""];
-  if (exp === undefined) return undefined;
-  const size = count * Math.pow(base, exp);
-  if (!Number.isSafeInteger(size) || size < 1) return undefined;
+  const exp = hasUnit ? "KMGTPEZYRQ".indexOf(unit) + 1 : 0;
+  const size = count * BigInt(base) ** BigInt(exp);
+  if (size > 0xffffffffffffffffn) return undefined;
   const label = hasUnit ? `${count}${unit}${suffix === "b" ? "B" : ""}-blocks` : `${size}-blocks`;
-  return { size, label };
+  return { size, label, mode: "blocks", grouping };
 }
 
-function formatHuman(bytes: number, base: 1000 | 1024): string {
-  if (bytes < 0) return `-${formatHuman(-bytes, base)}`;
-  if (bytes === 0) return "0";
-  const units = base === 1024 ? ["B", "K", "M", "G", "T", "P"] : ["B", "k", "M", "G", "T", "P"];
-  let val = bytes;
-  let u = 0;
-  while (val >= base && u < units.length - 1) {
-    val /= base;
-    u++;
+function numericFormat(env: Readonly<Record<string, string | undefined>>, grouping: boolean): Intl.NumberFormat | undefined {
+  const selected = env.LC_ALL || env.LC_NUMERIC || env.LANG || "C";
+  const language = selected.split(".")[0]!.split("@")[0]!.split("_").join("-");
+  if (language === "C" || language === "POSIX") return undefined;
+  try {
+    if (!Intl.NumberFormat.supportedLocalesOf(language).length) return undefined;
+    return new Intl.NumberFormat(language, { useGrouping: grouping, numberingSystem: "latn" });
+  } catch { return undefined; }
+}
+
+function formatBlocks(bytes: number | null, size: bigint, numeric: Intl.NumberFormat | undefined): string {
+  if (bytes === null) return "-";
+  const magnitude = BigInt(Math.ceil(Math.abs(bytes)));
+  const count = (magnitude + size - 1n) / size * (bytes < 0 ? -1n : 1n);
+  return numeric ? numeric.format(count) : String(count);
+}
+
+function formatHuman(bytes: number, base: 1000 | 1024, numeric: Intl.NumberFormat | undefined): string {
+  if (bytes < 0) return `-${formatHuman(-bytes, base, numeric)}`;
+  const units = base === 1024 ? " KMGTPEZYRQ" : " kMGTPEZYRQ";
+  let unit = 1;
+  let exponent = 0;
+  while (bytes >= unit * base && exponent < units.length - 1) {
+    unit *= base;
+    exponent++;
   }
-  if (u === 0) return `${Math.ceil(val)}`;
-  return val < 10 ? `${val.toFixed(1)}${units[u]}` : `${Math.ceil(val)}${units[u]}`;
+  // Rounding can promote a value just below the next unit (1023.99K -> 1.0M).
+  if (Math.ceil(bytes / unit) >= base && exponent < units.length - 1) {
+    unit *= base;
+    exponent++;
+  }
+  const tenths = Math.ceil(bytes * 10 / unit);
+  if (exponent > 0 && tenths < 100) {
+    const decimal = numeric?.formatToParts(1.1).find(part => part.type === "decimal")?.value ?? ".";
+    return `${Math.floor(tenths / 10)}${decimal}${tenths % 10}${units[exponent]}`;
+  }
+  const count = Math.ceil(bytes / unit);
+  return `${numeric ? numeric.format(count) : count}${exponent ? units[exponent] : ""}`;
 }
 
 function available(total: number | null, used: number | null, supplied: number | null | undefined): number | null {
@@ -351,7 +382,8 @@ export function evalSyncDf(
   if (!withinArgumentBudget(args, limits.maxArgumentBytes)) return undefined;
   let showAll = false;
   let scaleMode: "blocks" | "human-1024" | "human-1000" | undefined;
-  let blockSize = env.POSIXLY_CORRECT !== undefined ? 512 : 1024;
+  let grouping = false;
+  let blockSize = env.POSIXLY_CORRECT !== undefined ? 512n : 1024n;
   let blockHeader = env.POSIXLY_CORRECT !== undefined ? "512-blocks" : "1K-blocks";
   let showInodes = false;
   let portability = false;
@@ -371,8 +403,8 @@ export function evalSyncDf(
     if (!endOfOptions && arg === "--version") return VERSION_TEXT;
     if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
       if (arg === "--all") showAll = true;
-      else if (arg === "--human-readable") scaleMode = "human-1024";
-      else if (arg === "--si") scaleMode = "human-1000";
+      else if (arg === "--human-readable") { scaleMode = "human-1024"; grouping = false; }
+      else if (arg === "--si") { scaleMode = "human-1000"; grouping = false; }
       else if (arg === "--local" || arg === "--sync" || arg === "--no-sync") { /* VFS mounts are local and need no host sync. */ }
       else if (arg === "--total") showTotal = true;
       else if (arg === "--output" || arg.startsWith("--output=")) {
@@ -388,7 +420,7 @@ export function evalSyncDf(
         const val = arg === "--block-size" ? args[++i] : arg.slice("--block-size=".length);
         const parsed = val ? parseBlockSize(val) : undefined;
         if (!parsed) return undefined;
-        scaleMode = "blocks"; blockSize = parsed.size; blockHeader = parsed.label;
+        scaleMode = parsed.mode; grouping = parsed.grouping; blockSize = parsed.size; blockHeader = parsed.label;
       } else if (arg === "--type" || arg.startsWith("--type=")) {
         const val = arg === "--type" ? args[++i] : arg.slice("--type=".length);
         if (!val) return undefined;
@@ -405,19 +437,19 @@ export function evalSyncDf(
         const ch = arg[j]!;
         if (outputFields && "iPT".includes(ch)) return undefined;
         if (ch === "a") showAll = true;
-        else if (ch === "h") scaleMode = "human-1024";
-        else if (ch === "H") scaleMode = "human-1000";
+        else if (ch === "h") { scaleMode = "human-1024"; grouping = false; }
+        else if (ch === "H") { scaleMode = "human-1000"; grouping = false; }
         else if (ch === "i") showInodes = true;
-        else if (ch === "k") { scaleMode = "blocks"; blockSize = 1024; blockHeader = portability ? "1024-blocks" : "1K-blocks"; }
-        else if (ch === "m") { scaleMode = "blocks"; blockSize = 1048576; blockHeader = "1M-blocks"; }
+        else if (ch === "k") { scaleMode = "blocks"; grouping = false; blockSize = 1024n; blockHeader = portability ? "1024-blocks" : "1K-blocks"; }
+        else if (ch === "m") { scaleMode = "blocks"; grouping = false; blockSize = 1048576n; blockHeader = "1M-blocks"; }
         else if (ch === "l" || ch === "v") { /* VFS mounts are local; -v is ignored for SysV compatibility. */ }
-        else if (ch === "P") { portability = true; if (blockSize === 1024 && env.POSIXLY_CORRECT === undefined) blockHeader = "1024-blocks"; }
+        else if (ch === "P") { portability = true; if (blockSize === 1024n && env.POSIXLY_CORRECT === undefined) blockHeader = "1024-blocks"; }
         else if (ch === "T") printType = true;
         else if (ch === "B") {
           const val = arg.slice(j + 1) || args[++i];
           const parsed = val ? parseBlockSize(val) : undefined;
           if (!parsed) return undefined;
-          scaleMode = "blocks"; blockSize = parsed.size; blockHeader = parsed.label; j = arg.length;
+          scaleMode = parsed.mode; grouping = parsed.grouping; blockSize = parsed.size; blockHeader = parsed.label; j = arg.length;
         } else if (ch === "t" || ch === "F") {
           const val = arg.slice(j + 1) || args[++i];
           if (!val) return undefined;
@@ -435,16 +467,12 @@ export function evalSyncDf(
   }
   const envBlock = env.DF_BLOCK_SIZE ?? env.BLOCK_SIZE ?? env.BLOCKSIZE;
   if (scaleMode === undefined && !portability && envBlock) {
-    if (envBlock === "human-readable") {
-      scaleMode = "human-1024";
-    } else if (envBlock === "si") {
-      scaleMode = "human-1000";
-    } else {
-      const parsed = parseBlockSize(envBlock);
-      if (parsed) {
-        blockSize = parsed.size;
-        blockHeader = parsed.label;
-      }
+    const parsed = parseBlockSize(envBlock);
+    if (parsed) {
+      scaleMode = parsed.mode;
+      grouping = parsed.grouping;
+      blockSize = parsed.size;
+      blockHeader = parsed.label;
     }
   }
   scaleMode ??= "blocks";
@@ -488,11 +516,12 @@ export function evalSyncDf(
   });
   if (filtered.length === 0) return undefined;
 
+  const numeric = numericFormat(env, grouping);
   const formatSizeVal = (bytes: number | null): string => {
     if (bytes === null) return "-";
-    if (scaleMode === "human-1024") return formatHuman(bytes, 1024);
-    if (scaleMode === "human-1000") return formatHuman(bytes, 1000);
-    return String(Math.sign(bytes) * Math.ceil(Math.abs(bytes) / blockSize));
+    if (scaleMode === "human-1024") return formatHuman(bytes, 1024, numeric);
+    if (scaleMode === "human-1000") return formatHuman(bytes, 1000, numeric);
+    return formatBlocks(bytes, blockSize, numeric);
   };
   const activeFields = outputFields
     ? (outputFields.length ? outputFields : DEFAULT_OUTPUT_FIELDS)
@@ -518,9 +547,9 @@ export function evalSyncDf(
       switch (f) {
         case "source": return mount.source;
         case "fstype": return mount.fstype;
-        case "itotal": return scaleMode === "blocks" ? String(mount.totalInodes ?? "-") : formatSizeVal(mount.totalInodes);
-        case "iused": return scaleMode === "blocks" ? String(usedI ?? "-") : formatSizeVal(usedI);
-        case "iavail": return scaleMode === "blocks" ? String(availI ?? "-") : formatSizeVal(availI);
+        case "itotal": return scaleMode === "blocks" ? formatBlocks(mount.totalInodes, 1n, numeric) : formatSizeVal(mount.totalInodes);
+        case "iused": return scaleMode === "blocks" ? formatBlocks(usedI, 1n, numeric) : formatSizeVal(usedI);
+        case "iavail": return scaleMode === "blocks" ? formatBlocks(availI, 1n, numeric) : formatSizeVal(availI);
         case "ipcent": return formatPct(usedI, availI);
         case "size": return formatSizeVal(mount.totalBytes);
         case "used": return formatSizeVal(usedB);
@@ -538,9 +567,9 @@ export function evalSyncDf(
         case "source": return "total";
         case "target": return activeFields.includes("source") ? "-" : "total";
         case "fstype": return "-";
-        case "itotal": return scaleMode === "blocks" ? String(sumTotalInodes) : formatSizeVal(sumTotalInodes);
-        case "iused": return scaleMode === "blocks" ? String(sumUsedInodes) : formatSizeVal(sumUsedInodes);
-        case "iavail": return scaleMode === "blocks" ? String(sumAvailInodes) : formatSizeVal(sumAvailInodes);
+        case "itotal": return scaleMode === "blocks" ? formatBlocks(sumTotalInodes, 1n, numeric) : formatSizeVal(sumTotalInodes);
+        case "iused": return scaleMode === "blocks" ? formatBlocks(sumUsedInodes, 1n, numeric) : formatSizeVal(sumUsedInodes);
+        case "iavail": return scaleMode === "blocks" ? formatBlocks(sumAvailInodes, 1n, numeric) : formatSizeVal(sumAvailInodes);
         case "ipcent": return formatPct(sumUsedInodes, sumAvailInodes);
         case "size": return formatSizeVal(sumTotalBytes);
         case "used": return formatSizeVal(sumUsedBytes);
@@ -645,7 +674,8 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
 
       let showAll = false;
       let scaleMode: "blocks" | "human-1024" | "human-1000" | undefined;
-      let blockSize = context.env.POSIXLY_CORRECT !== undefined ? 512 : 1024;
+      let grouping = false;
+      let blockSize = context.env.POSIXLY_CORRECT !== undefined ? 512n : 1024n;
       let blockHeader = context.env.POSIXLY_CORRECT !== undefined ? "512-blocks" : "1K-blocks";
       let showInodes = false;
       let portability = false;
@@ -683,8 +713,8 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         }
         if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
           if (arg === "--all") showAll = true;
-          else if (arg === "--human-readable") scaleMode = "human-1024";
-          else if (arg === "--si") scaleMode = "human-1000";
+          else if (arg === "--human-readable") { scaleMode = "human-1024"; grouping = false; }
+          else if (arg === "--si") { scaleMode = "human-1000"; grouping = false; }
           else if (arg === "--local" || arg === "--sync" || arg === "--no-sync") {
             // accepted
           } else if (arg === "--total") showTotal = true;
@@ -715,7 +745,8 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
               await writeText(context.stderr, `df: invalid --block-size argument '${val ?? ""}'\n`);
               return { exitCode: 1 };
             }
-            scaleMode = "blocks";
+            scaleMode = parsed.mode;
+            grouping = parsed.grouping;
             blockSize = parsed.size;
             blockHeader = parsed.label;
           } else if (arg === "--type" || arg.startsWith("--type=")) {
@@ -749,21 +780,25 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
                 break;
               case "h":
                 scaleMode = "human-1024";
+                grouping = false;
                 break;
               case "H":
                 scaleMode = "human-1000";
+                grouping = false;
                 break;
               case "i":
                 showInodes = true;
                 break;
               case "k":
                 scaleMode = "blocks";
-                blockSize = 1024;
+                grouping = false;
+                blockSize = 1024n;
                 blockHeader = portability ? "1024-blocks" : "1K-blocks";
                 break;
               case "m":
                 scaleMode = "blocks";
-                blockSize = 1024 * 1024;
+                grouping = false;
+                blockSize = 1048576n;
                 blockHeader = "1M-blocks";
                 break;
               case "l":
@@ -771,7 +806,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
                 break;
               case "P":
                 portability = true;
-                if (blockSize === 1024 && context.env.POSIXLY_CORRECT === undefined) {
+                if (blockSize === 1024n && context.env.POSIXLY_CORRECT === undefined) {
                   blockHeader = "1024-blocks";
                 }
                 break;
@@ -786,7 +821,8 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
                   await writeText(context.stderr, `df: invalid -B argument '${val ?? ""}'\n`);
                   return { exitCode: 1 };
                 }
-                scaleMode = "blocks";
+                scaleMode = parsed.mode;
+                grouping = parsed.grouping;
                 blockSize = parsed.size;
                 blockHeader = parsed.label;
                 j = arg.length;
@@ -828,16 +864,12 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
 
       const envBlock = context.env.DF_BLOCK_SIZE ?? context.env.BLOCK_SIZE ?? context.env.BLOCKSIZE;
       if (scaleMode === undefined && !portability && envBlock) {
-        if (envBlock === "human-readable") {
-          scaleMode = "human-1024";
-        } else if (envBlock === "si") {
-          scaleMode = "human-1000";
-        } else {
-          const parsed = parseBlockSize(envBlock);
-          if (parsed) {
-            blockSize = parsed.size;
-            blockHeader = parsed.label;
-          }
+        const parsed = parseBlockSize(envBlock);
+        if (parsed) {
+          scaleMode = parsed.mode;
+          grouping = parsed.grouping;
+          blockSize = parsed.size;
+          blockHeader = parsed.label;
         }
       }
       scaleMode ??= "blocks";
@@ -980,11 +1012,12 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
           return { exitCode };
         }
 
+        const numeric = numericFormat(context.env, grouping);
         const formatSize = (bytes: number | null): string => {
           if (bytes === null) return "-";
-          if (scaleMode === "human-1024") return formatHuman(bytes, 1024);
-          if (scaleMode === "human-1000") return formatHuman(bytes, 1000);
-          return String(Math.sign(bytes) * Math.ceil(Math.abs(bytes) / blockSize));
+          if (scaleMode === "human-1024") return formatHuman(bytes, 1024, numeric);
+          if (scaleMode === "human-1000") return formatHuman(bytes, 1000, numeric);
+          return formatBlocks(bytes, blockSize, numeric);
         };
 
         let activeFields: string[];
@@ -1000,7 +1033,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
             : ["source", "size", "used", "avail", "pcent", "target"];
         }
 
-        // Numeric cells need at most 25 UTF-16 code units; names remain borrowed.
+        // Include locale grouping in numeric cells; names remain borrowed.
         // Include row arrays, cell slots and temporary numeric formatting strings.
         reserve((filtered.length + 2) * (32 + activeFields.length * 128));
         const headerRow = activeFields.map(f => {
@@ -1042,11 +1075,11 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
               case "fstype":
                 return mount.fstype;
               case "itotal":
-                return scaleMode === "blocks" ? String(mount.totalInodes ?? "-") : formatSize(mount.totalInodes);
+                return scaleMode === "blocks" ? formatBlocks(mount.totalInodes, 1n, numeric) : formatSize(mount.totalInodes);
               case "iused":
-                return scaleMode === "blocks" ? String(usedI ?? "-") : formatSize(usedI);
+                return scaleMode === "blocks" ? formatBlocks(usedI, 1n, numeric) : formatSize(usedI);
               case "iavail":
-                return scaleMode === "blocks" ? String(availI ?? "-") : formatSize(availI);
+                return scaleMode === "blocks" ? formatBlocks(availI, 1n, numeric) : formatSize(availI);
               case "ipcent":
                 return formatPct(usedI, availI);
               case "size":
@@ -1076,11 +1109,11 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
               case "fstype":
                 return "-";
               case "itotal":
-                return scaleMode === "blocks" ? String(sumTotalInodes) : formatSize(sumTotalInodes);
+                return scaleMode === "blocks" ? formatBlocks(sumTotalInodes, 1n, numeric) : formatSize(sumTotalInodes);
               case "iused":
-                return scaleMode === "blocks" ? String(sumUsedInodes) : formatSize(sumUsedInodes);
+                return scaleMode === "blocks" ? formatBlocks(sumUsedInodes, 1n, numeric) : formatSize(sumUsedInodes);
               case "iavail":
-                return scaleMode === "blocks" ? String(sumAvailInodes) : formatSize(sumAvailInodes);
+                return scaleMode === "blocks" ? formatBlocks(sumAvailInodes, 1n, numeric) : formatSize(sumAvailInodes);
               case "ipcent":
                 return formatPct(sumUsedInodes, sumAvailInodes);
               case "size":

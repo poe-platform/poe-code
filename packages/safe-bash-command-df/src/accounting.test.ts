@@ -56,7 +56,7 @@ test("df totals sum independent availability and round signed block magnitudes u
   assert.equal(evalSyncDf(args, "/", {}, () => undefined, createDfCommand(options).execute), result.stdout);
   for (const flag of ["-h", "-H"]) {
     const human = await run([flag, "--output=avail"], { mounts: [{ ...mount, availableBytes: -2048 }] });
-    assert.deepEqual(rows(human.stdout), [[flag === "-h" ? "-2.0K" : "-2.0k"]]);
+    assert.deepEqual(rows(human.stdout), [[flag === "-h" ? "-2.0K" : "-2.1k"]]);
   }
 });
 

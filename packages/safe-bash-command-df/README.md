@@ -30,6 +30,10 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Human sizes round upward, including fractional units (`1025` bytes becomes `1.1K`) and transitions to the next unit. `-Bhuman-readable` and `-Bsi` select the same formats as `-h` and `-H`. Numeric block sizes accept decimal, octal, and hexadecimal integers up to the unsigned 64-bit limit after scaling (`1E` is valid; `1Z` overflows).
+
+Numeric output follows `LC_ALL`, `LC_NUMERIC`, then `LANG`. Prefix a block size with an apostrophe to group digits, for example `df -B"'1"` or `DF_BLOCK_SIZE="'human-readable"`. C/POSIX and unavailable locales use ungrouped numbers and a decimal point.
+
 Tables align Unicode names by terminal display width and replace control characters with `?`. Long filesystem names stay on one line in both default and POSIX output, matching GNU coreutils 9.7.
 
 Capacity and inode values come from configured virtual mount data. Mounts accept `availableBytes` and `availableInodes` independently of total and used values; omitted availability is total minus used. Use `null` for an unknown counter, displayed as `-`. Percentages use `used / (used + available)`, so reserved space affects the percentage and negative availability can exceed 100%. Totals sum known counters.

@@ -20,7 +20,7 @@ const cases: { name: string; args: string[]; env: Record<string, string>; header
   ...[["-hP"], ["-P", "--human-readable"]].map(args => ({ name: `explicit human size ${args.join(" ")}`, args, env: { DF_BLOCK_SIZE: "1M" }, header: "Size", counts: ["8.0K", "2.0K", "6.0K"] })),
   { name: "explicit kilobytes", args: ["-Pk"], env: { DF_BLOCK_SIZE: "1M" }, header: "1024-blocks", counts: ["8", "2", "6"] },
   { name: "explicit megabytes", args: ["-mP"], env: { DF_BLOCK_SIZE: "2K" }, header: "1M-blocks", counts: ["1", "1", "1"] },
-  { name: "explicit SI", args: ["-PH"], env: { DF_BLOCK_SIZE: "1M" }, header: "Size", counts: ["8.2k", "2.0k", "6.1k"] },
+  { name: "explicit SI", args: ["-PH"], env: { DF_BLOCK_SIZE: "1M" }, header: "Size", counts: ["8.2k", "2.1k", "6.2k"] },
 ];
 
 for (const { name, args, env, header, counts } of cases) {

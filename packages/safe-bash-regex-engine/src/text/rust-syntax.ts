@@ -117,10 +117,10 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     }
     if (char === undefined || !"dDsSwWhH".includes(char)) return;
     at++;
-    const unicode = flags.has("u"), lower = char.toLowerCase();
+    const unicode = dialect !== "yq" && flags.has("u"), lower = char.toLowerCase();
     const accepts = lower === "h" ? (value: string) => /^[0-9A-Fa-f]$/u.test(value) : lower === "w" ? unicode ? word : asciiWord
       : lower === "d" ? unicode ? (value: string) => /^\p{Nd}$/u.test(value) : (value: string) => value >= "0" && value <= "9"
-      : unicode ? (value: string) => /^\p{White_Space}$/u.test(value) : (value: string) => " \t\n\r\f\v".includes(value);
+      : unicode ? (value: string) => /^\p{White_Space}$/u.test(value) : (value: string) => (dialect === "yq" ? " \t\n\r\f" : " \t\n\r\f\v").includes(value);
     return char === lower ? accepts : value => !accepts(value);
   };
   const yqEscape = (inClass: boolean): string | undefined => {
@@ -338,7 +338,7 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
       if (dialect === "rust-regex" && escapedChar !== undefined && "0123456789kgGKZ<>".includes(escapedChar)) {
         fail("unsupported Rust regular expression escape", at - 1);
       }
-      if (escapedChar === "b" || escapedChar === "B" || escapedChar === "<" || escapedChar === ">") { at++; return { type: "boundary", accepts: word, positive: escapedChar !== "B", ...(escapedChar === "<" ? { edge: "start" } : escapedChar === ">" ? { edge: "end" } : {}) }; }
+      if (escapedChar === "b" || escapedChar === "B" || escapedChar === "<" || escapedChar === ">") { at++; return { type: "boundary", accepts: dialect === "yq" ? asciiWord : word, positive: escapedChar !== "B", ...(escapedChar === "<" ? { edge: "start" } : escapedChar === ">" ? { edge: "end" } : {}) }; }
       if (escapedChar === "A" || escapedChar === "z" || escapedChar === "Z") { at++; return { type: escapedChar === "A" ? "begin" : "end", strict: true, ...(escapedChar === "Z" ? { trailingNewlines: true } : {}) }; }
       if (escapedChar === "G" || escapedChar === "K") { at++; return { type: escapedChar === "G" ? "continue" : "reset" }; }
       if (escapedChar && escapedChar >= "0" && escapedChar <= "9") {

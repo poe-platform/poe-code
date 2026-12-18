@@ -1,6 +1,6 @@
 import { defaultStorageCacheBytes, PagedStorage } from '@poe-code/safe-fs/storage';
 import { IndexedDocument, closeDocumentResources } from 'safe-bash-diff-engine/document';
-import { monotonicNow, yieldTurn } from 'safe-bash-contracts/yield';
+import { yieldTurn } from 'safe-bash-contracts/yield';
 import type { ByteSource, CommandContext } from 'safe-bash-contracts';
 import { Budget } from './budget.js';
 import { type Diff3Limits, type Diff3Edit, type Diff3Options, type Diff3Region } from './contracts.js';
@@ -11,7 +11,6 @@ export class StoredWork extends Budget {
   readonly storage: PagedStorage;
   private readonly resources: { close(): Promise<void> }[] = [];
   private nextYield = 4096;
-  private nextTime = 0;
   private reserved = false;
   constructor(readonly context: CommandContext, readonly behaviorLimits: Diff3BehaviorLimits, private readonly charge?: (amount: number) => void, private readonly retain?: (amount: number) => void) {
     super(behaviorLimits, context.signal);
@@ -27,9 +26,7 @@ export class StoredWork extends Budget {
     this.context.signal.throwIfAborted();
     if (this.work < this.nextYield) return;
     this.nextYield = this.work + 4096;
-    const now = monotonicNow();
-    if (now < this.nextTime) return;
-    this.nextTime = now + 16;
+    // Work bounds must permit host turns even when the clock only advances on I/O.
     return yieldTurn(this.context.signal);
   }
   reserve(): void {

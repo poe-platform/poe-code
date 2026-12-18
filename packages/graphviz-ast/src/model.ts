@@ -38,18 +38,13 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
     graph: Attributes;
     node: Attributes;
     edge: Attributes;
+    ids: Set<string>;
+    children: Map<string, Scope>;
+    cluster?: string;
   }
-  function walk(
-    statements: Statement[],
-    inherited: Scope,
-    cluster?: string
-  ): { ids: string[]; attributes: Attributes } {
-    const scope: Scope = {
-      graph: { ...inherited.graph },
-      node: { ...inherited.node },
-      edge: { ...inherited.edge }
-    };
-    const ids = new Set<string>();
+  const resolved: { sub: Subgraph; scope: Scope; parent?: string }[] = [];
+  function walk(statements: Statement[], scope: Scope): void {
+    const ids = scope.ids;
     const node = (ref: NodeRef, attributes: Attributes = {}) => {
       let existing = nodes.get(ref.id);
       if (!existing) {
@@ -60,19 +55,28 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
       ids.add(ref.id);
       return ref;
     };
-    const subgraph = (sub: Subgraph): NodeRef[] => {
-      const isCluster = sub.id?.startsWith("cluster") ?? false;
-      const nested = walk(sub.statements, scope, isCluster ? sub.id : cluster);
-      for (const id of nested.ids) ids.add(id);
-      if (isCluster)
-        clusters.push({
-          id: sub.id!,
-          attributes: nested.attributes,
-          nodes: nested.ids,
-          ...(cluster !== undefined ? { parent: cluster } : {})
+    const subgraph = (sub: Subgraph): Scope => {
+      let nested = sub.id === undefined ? undefined : scope.children.get(sub.id);
+      if (!nested) {
+        const cluster = sub.id?.startsWith("cluster") ? sub.id : scope.cluster;
+        nested = {
+          graph: { ...scope.graph },
+          node: { ...scope.node },
+          edge: { ...scope.edge },
+          ids: new Set(),
+          children: new Map(),
+          ...(cluster !== undefined ? { cluster } : {})
+        };
+        if (sub.id !== undefined) scope.children.set(sub.id, nested);
+        walk(sub.statements, nested);
+        resolved.push({
+          sub,
+          scope: nested,
+          ...(scope.cluster !== undefined ? { parent: scope.cluster } : {})
         });
-      if (nested.attributes.rank) ranks.push({ rank: nested.attributes.rank, nodes: nested.ids });
-      return nested.ids.map((id) => ({ id }));
+      } else walk(sub.statements, nested);
+      for (const id of nested.ids) ids.add(id);
+      return nested;
     };
     for (const statement of statements) {
       if (statement.kind === "attributes")
@@ -80,9 +84,11 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
       else if (statement.kind === "node") node(statement.node, statement.attributes);
       else if (statement.kind === "subgraph") subgraph(statement);
       else {
-        const endpoints = statement.endpoints.map((endpoint) =>
-          "kind" in endpoint ? subgraph(endpoint) : [node(endpoint)]
-        );
+        const endpoints = statement.endpoints
+          .map((endpoint) => ("kind" in endpoint ? subgraph(endpoint) : node(endpoint)))
+          .map((endpoint) =>
+            "ids" in endpoint ? [...endpoint.ids].map((id) => ({ id })) : [endpoint]
+          );
         for (let i = 1; i < endpoints.length; i++)
           for (const tail of endpoints[i - 1]!)
             for (const head of endpoints[i]!) {
@@ -104,12 +110,25 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
             }
       }
     }
-    return { ids: [...ids], attributes: scope.graph };
   }
-  const root = walk(graph.statements, {
+  const root: Scope = {
     graph: { bgcolor: "#ffffff", ...options.graph },
     node: { ...options.node },
-    edge: { ...options.edge }
-  });
-  return { attributes: root.attributes, nodes: [...nodes.values()], edges, clusters, ranks };
+    edge: { ...options.edge },
+    ids: new Set(),
+    children: new Map()
+  };
+  walk(graph.statements, root);
+  for (const { sub, scope, parent } of resolved) {
+    const ids = [...scope.ids];
+    if (sub.id?.startsWith("cluster"))
+      clusters.push({
+        id: sub.id,
+        attributes: scope.graph,
+        nodes: ids,
+        ...(parent !== undefined ? { parent } : {})
+      });
+    if (scope.graph.rank) ranks.push({ rank: scope.graph.rank, nodes: ids });
+  }
+  return { attributes: root.graph, nodes: [...nodes.values()], edges, clusters, ranks };
 }

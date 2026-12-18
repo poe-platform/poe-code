@@ -43,7 +43,9 @@ a Graphviz executable, DOM, or network access. SVG optimization bundles the SVGO
 browser runtime, retains the 256-level XML nesting limit, and does not expand DTD entities. This private
 package supplies the graph engine for safe-bash Graphviz commands. Nodes default
 to unfilled ellipses with black outlines and 14-point Times text. Set DOT
-attributes or `layoutGraph` options to customize their appearance. Pass
+attributes or `layoutGraph` options to customize their appearance. Reopening a named
+subgraph retains its defaults, attributes and combined node membership; anonymous
+subgraphs keep independent scopes. Pass
 `positions` in resolved node order to route edges around supplied point coordinates;
 compass and record ports, shape clipping, spline modes, parallel edges and labels
 use the same routing as the layered layout.
@@ -60,3 +62,11 @@ node and edge hyperlinks. HTML labels are measured with their cells and padding 
 layout reserves space for the rendered label. Labels never load external resources;
 unsupported shapes and HTML tags return an error instead of silently substituting
 content. HTML nesting, table spans and polygon sides are bounded.
+
+Quoted angle brackets stay literal: `label="<B>Hello</B>"` displays the tags,
+while `label=<<B>Hello</B>>` displays bold text. Parsing retains HTML token
+metadata through object spreads and unrelated AST edits. New string values are
+literal; to author HTML in an AST, import `htmlIds` and set
+`attributes[htmlIds] = { label: attributes.label }`. Serialization accepts a
+UTF-8 byte limit as its second argument (16 MiB by default) and checks it before
+growing the output.

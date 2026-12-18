@@ -51,6 +51,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`--clobber` explicitly allows replacing an existing output file in the virtual workspace without prompting or reading stdin. This is also the default behavior.
+
 `noisered [PROFILE [AMOUNT]]` supports silent mono audio, with a 1025-bin `Channel 0:` profile from a virtual file (or stdin) and an amount from 0 to 1, defaulting to `.5`. It follows SoX 14.4.2's half-window drainage: 1280 silent frames at 8000 Hz produce 256 silent frames, preserving the sample rate. Profile reads, parsing, live samples, and output obey the command budgets. Nonzero audio and multiple channels are rejected; noise-gate smoothing and overlapping nonzero windows remain unsupported.
 
 `sinc -FREQUENCY` applies a linear-phase Kaiser-windowed low-pass filter with the default 120 dB attenuation and 5% Nyquist transition width. Frequencies accept Hz or `k` (for example, `sinc -2k`) and must be positive and below Nyquist. Channels are independent; zero-padded edges retain the original frame count and sample rate. The exact eight-frame silent 8000 Hz case with `sinc -2000` and the one-frame half-Nyquist gain are verified. High-pass/band filters and custom tap, phase, or attenuation options are unsupported; general passband/stopband parity remains unverified. Tap setup, input/output storage, convolution work, and output bytes are bounded before filter allocation, with cancellation during setup and processing.

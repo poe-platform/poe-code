@@ -1154,8 +1154,10 @@ impl PageSource<'_> {
         self.draw_page(&page, !opt.hide_annotations, !opt.hide_text, |event, objects| {
             let (op, args, ctm) = match event {
                 Draw::Pattern(id, stroke) => {
-                    if stroke || fill_space != 0 { return None; }
-                    pattern = Some(std::rc::Rc::new(pdf_tiling_pattern::Pattern::read(objects, id?)?));
+                    if stroke || fill_space > 0 { return None; }
+                    let [a,b] = axis(1.,0.);
+                    let [c,d] = axis(0.,1.);
+                    pattern = Some(std::rc::Rc::new(pdf_tiling_pattern::Pattern::read(objects, id?, (fill_space < 0).then_some(fill), super::concat(pattern_base, [a,b,c,d,tx,ty]))?));
                     return Some(());
                 }
                 Draw::Shading(value, [a, b, c, d, e, f]) => {
@@ -1257,7 +1259,7 @@ impl PageSource<'_> {
                 Draw::Image(stream, matrix, colors) => {
                     let mode = super::ImageRead::Raster;
                     if let Some(mut image) = Image::read(objects, stream, matrix, opt.limit, mode, colors)? {
-                        if image.stencil && fill_space == 0 { return None; }
+                        if image.stencil && fill_space <= 0 { return None; }
                         if image.stencil {
                             // Convert PDF 16.16 color components to device bytes.
                             let [r, g, b] = fill.map(|c: f64| ((((c.clamp(0., 1.) * 65536.) as u32) * 255 + 32768) >> 16) as u8);
@@ -1309,7 +1311,7 @@ impl PageSource<'_> {
                     mode,
                     ..
                 } => {
-                    if fill_space == 0 || stroke_space == 0 { return None; }
+                    if fill_space <= 0 || stroke_space <= 0 { return None; }
                     if !opt.hide_text && !matches!(program, super::pdf_text_layout::Program::Type3(_)) && matches!(mode, 0 | 1 | 2 | 4 | 5 | 6 | 7) {
                         let outline = pdf_glyph::outline(
                             &mut faces,
@@ -1369,13 +1371,21 @@ impl PageSource<'_> {
                     }
                 }
                 b"cs" | b"CS" => {
-                    let space = match args.first()?.word()? {
+                    let space = if let Value::Array(values) = args.first()? {
+                        if values.len() != 2 || values[0].word()? != b"/Pattern" { return None; }
+                        match values[1].word()? {
+                            b"/DeviceGray" => -1,
+                            b"/DeviceRGB" => -3,
+                            b"/DeviceCMYK" => -4,
+                            _ => return None,
+                        }
+                    } else { match args.first()?.word()? {
                         b"/Pattern" => 0,
                         b"/DeviceGray" => 1,
                         b"/DeviceRGB" => 3,
                         b"/DeviceCMYK" => 4,
                         _ => return Some(()),
-                    };
+                    }};
                     let color = if space == 4 { device_cmyk([0., 0., 0., 1.]) } else { [0.; 3] };
                     if op == b"cs" {
                         pattern = None;
@@ -1395,6 +1405,18 @@ impl PageSource<'_> {
                     if space == 0 {
                         return (matches!(op, b"scn" | b"SCN") && args.len() == 1
                             && args[0].word()?.starts_with(b"/")).then_some(());
+                    }
+                    if space < 0 {
+                        if !matches!(op, b"scn" | b"SCN") || args.len() != (-space) as usize + 1
+                            || !args.last()?.word()?.starts_with(b"/") { return None; }
+                        let color = match -space {
+                            1 => [n(0)?; 3],
+                            3 => [n(0)?, n(1)?, n(2)?],
+                            4 => device_cmyk([n(0)?, n(1)?, n(2)?, n(3)?]),
+                            _ => return None,
+                        };
+                        if lower { fill = color; } else { stroke = color; }
+                        return Some(());
                     }
                     let component = |i| if opt.backend == RasterBackend::Splash { n(i) } else { cairo_component(args.get(i)?) };
                     let c = match space {
@@ -1446,7 +1468,7 @@ impl PageSource<'_> {
                         path.push(*path.first()?);
                     }
                     if op != b"S" && op != b"s" {
-                        if fill_space == 0 {
+                        if fill_space <= 0 {
                             let [a,b] = axis(1.,0.);
                             let [c,d] = axis(0.,1.);
                             pattern.as_ref()?.paint(&mut bitmap, &paths, op.ends_with(b"*"), super::concat(pattern_base, [a,b,c,d,tx,ty]), fill_alpha, objects)?;
@@ -1456,7 +1478,7 @@ impl PageSource<'_> {
                         }
                     }
                     if !matches!(op, b"f" | b"F" | b"f*") {
-                        if stroke_space == 0 { return None; }
+                        if stroke_space <= 0 { return None; }
                         let [xx, yx] = axis(ctm[0], ctm[1]);
                         let [xy, yy] = axis(ctm[2], ctm[3]);
                         let outlines = style.outlines(&paths, [xx, yx, xy, yy], opt.backend == RasterBackend::Cairo, &mut bitmap.work)?;

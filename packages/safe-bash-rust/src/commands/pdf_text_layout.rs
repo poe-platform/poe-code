@@ -629,6 +629,12 @@ impl<'a> PageSource<'a> {
                 {
                     args[1] = self.objects.resolve(value)?.into_owned();
                 }
+                if matches!(op, b"cs" | b"CS") && args.len() == 1 {
+                    let colors = scopes.iter().rev().find_map(|scope| scope.colors.as_ref());
+                    if let Some(color) = super::pdf_bitmap::color_space(&mut self.objects, args[0].clone().into_owned(), colors) {
+                        args[0] = color;
+                    }
+                }
                 let num = |i: usize| args.get(i)?.poppler_number();
                 if scopes.iter().any(|scope| scope.charproc) {
                     if !glyph_metrics {

@@ -1,4 +1,4 @@
-//! Bounded colored rectangle cells. Complex cell operators stay unsupported.
+//! Bounded colored and uncolored tiling cells with filled paths.
 use super::super::{ID, Matrix, ObjectId, Objects, Value, concat};
 use super::{Bitmap, Point};
 use crate::commands::archive::pdf_reader::Cursor;
@@ -21,11 +21,16 @@ fn point([a, b, c, d, e, f]: Matrix, [x, y]: Point) -> Point {
 }
 
 impl Pattern {
-    pub(super) fn read<'a>(objects: &mut Objects<'a>, id: ObjectId) -> Option<Self> {
+    pub(super) fn read<'a>(
+        objects: &mut Objects<'a>,
+        id: ObjectId,
+        inherited: Option<[f64; 3]>,
+        page: Matrix,
+    ) -> Option<Self> {
         let (dict, _) = objects.object(id)?;
         let number = |objects: &mut Objects<'a>, key| objects.resolve(dict.get(key)?)?.number();
         if number(objects, b"PatternType")? != 1.
-            || number(objects, b"PaintType")? != 1.
+            || number(objects, b"PaintType")? != if inherited.is_some() { 2. } else { 1. }
             || !matches!(number(objects, b"TilingType")?, 1. | 2. | 3.)
         {
             return None;
@@ -58,12 +63,17 @@ impl Pattern {
         if dict.get(b"Matrix").is_some() {
             array(objects, b"Matrix", &mut matrix)?;
         }
+        let [a, b, c, d, _, _] = concat(matrix, page);
+        let scale = a.hypot(b).hypot(c.hypot(d)).max(1.);
+        if !scale.is_finite() {
+            return None;
+        }
         let bytes = objects.decoded_stream(id)?;
         let mut cursor = Cursor(&bytes);
         let mut args = Vec::new();
         let mut paths = Vec::new();
         let mut fills = Vec::new();
-        let (mut ctm, mut color) = (ID, [0.; 3]);
+        let (mut ctm, mut color) = (ID, inherited.unwrap_or([0.; 3]));
         let mut stack = Vec::new();
         loop {
             cursor.skip();
@@ -80,14 +90,15 @@ impl Pattern {
             }
             let op = value.word()?;
             let count = match op {
-                b"q" | b"Q" | b"f" | b"F" | b"f*" | b"n" => 0,
+                b"q" | b"Q" | b"f" | b"F" | b"f*" | b"n" | b"h" => 0,
+                b"m" | b"l" => 2,
                 b"g" => 1,
                 b"rg" => 3,
-                b"k" | b"re" => 4,
-                b"cm" => 6,
+                b"k" | b"re" | b"v" | b"y" => 4,
+                b"cm" | b"c" => 6,
                 _ => return None,
             };
-            if args.len() != count {
+            if args.len() != count || inherited.is_some() && matches!(op, b"g" | b"rg" | b"k") {
                 return None;
             }
             match op {
@@ -116,6 +127,71 @@ impl Pattern {
                         return None;
                     }
                     paths.push(rect.to_vec());
+                }
+                b"m" | b"l" => {
+                    objects.tokens.reserve(64)?;
+                    let p = point(ctm, [args[0], args[1]]);
+                    if !p.iter().all(|v| v.is_finite()) {
+                        return None;
+                    }
+                    if op == b"m" {
+                        paths.push(vec![p]);
+                    } else {
+                        paths.last_mut()?.push(p);
+                    }
+                }
+                b"h" => {
+                    objects.tokens.reserve(64)?;
+                    let path = paths.last_mut()?;
+                    path.push(*path.first()?);
+                }
+                b"c" | b"v" | b"y" => {
+                    let path = paths.last_mut()?;
+                    let start = *path.last()?;
+                    let pt = |i| point(ctm, [args[i], args[i + 1]]);
+                    let (a, b, end) = match op {
+                        b"c" => (pt(0), pt(2), pt(4)),
+                        b"v" => (start, pt(0), pt(2)),
+                        _ => (pt(0), pt(2), pt(2)),
+                    };
+                    if ![a, b, end].iter().flatten().all(|v| v.is_finite()) {
+                        return None;
+                    }
+                    // Bound subdivision by both remaining parser work and memory.
+                    // Each consumed token retains 256 bytes; points need 64 more.
+                    let memory = objects.tokens.memory.clone();
+                    let initial = memory.as_ref().map_or(objects.tokens.remaining, |m| {
+                        objects.tokens.remaining.min(m.remaining_bytes() / 320)
+                    });
+                    let mut work = initial;
+                    let scratch = initial.checked_mul(64)?;
+                    let _scratch = memory
+                        .as_ref()
+                        .map(|m| m.reserve_temporary(scratch))
+                        .transpose()
+                        .ok()?;
+                    let before = path.len();
+                    // Flatten at device resolution, including the pattern matrix.
+                    let scaled = |p: Point| p.map(|v| v * scale);
+                    let controls = [start, a, b, end].map(scaled);
+                    if !controls.iter().flatten().all(|v| v.is_finite()) {
+                        return None;
+                    }
+                    super::pdf_glyph::cubic(
+                        path,
+                        controls[0],
+                        controls[1],
+                        controls[2],
+                        controls[3],
+                        &mut work,
+                    )?;
+                    for p in &mut path[before..] {
+                        *p = p.map(|v| v / scale);
+                    }
+                    objects.tokens.consume(initial - work)?;
+                    objects
+                        .tokens
+                        .reserve((path.len() - before).checked_mul(64)?)?;
                 }
                 b"n" => paths.clear(),
                 _ => {
@@ -213,7 +289,9 @@ impl Pattern {
         // evade the shared work limit by producing no visible pixels.
         bitmap.work = bitmap.work.checked_sub(tiles.checked_mul(256)?)?;
         let points = self.fills.iter().try_fold(0usize, |n, fill| {
-            n.checked_add(fill.paths.len().checked_mul(4)?)
+            fill.paths
+                .iter()
+                .try_fold(n, |n, path| n.checked_add(path.len()))
         })?;
         bitmap.work = bitmap.work.checked_sub(
             tiles.checked_mul(points.checked_mul(16)?.checked_add(self.fills.len())?)?,

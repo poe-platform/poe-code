@@ -13,7 +13,7 @@ fn pdf(content: &str, settings: &str, cell: &str) -> Vec<u8> {
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 32 32] /Resources << /Pattern << /P 5 0 R >> >> /Contents 4 0 R >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 32 32] /Resources << /ColorSpace << /Color [/Pattern /DeviceRGB] >> /Pattern << /P 5 0 R >> >> /Contents 4 0 R >>".to_owned(),
         format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
         format!("<< /Type /Pattern {settings} /Resources << >> /Length {} >>\nstream\n{cell}\nendstream", cell.len()),
     ];
@@ -269,5 +269,35 @@ fn caller_work_memory_parser_output_and_cancellation_limits_preserve_output() {
         budget.cancel_token.cancel();
         render(command, INPUT, &budget, false);
         render(command, INPUT, &ExecutionBudget::default(), true);
+    }
+}
+
+#[test]
+fn uncolored_patterns_and_nonrectangular_cells_render() {
+    let settings = SETTINGS.replace("/PaintType 1", "/PaintType 2");
+    for (content, settings, cell) in [
+        (
+            "/Color cs 1 0 0 /P scn 0 0 32 32 re f",
+            settings.as_str(),
+            "2 2 10 10 re f",
+        ),
+        (
+            CONTENT,
+            SETTINGS,
+            "1 0 0 rg 2 2 m 12 2 l 12 12 l 2 12 l h f",
+        ),
+        (
+            CONTENT,
+            SETTINGS,
+            "1 0 0 rg 2 2 m 12 2 l 12 12 l 2 12 2 12 2 2 c h f",
+        ),
+    ] {
+        let bytes = pdf(content, settings, cell);
+        for command in ["pdftoppm", "pdftocairo"] {
+            let output = render(command, &bytes, &ExecutionBudget::default(), true);
+            let image = terminal_png_rust::png::decode(&output, 100_000).unwrap();
+            assert_eq!(image.pixels[24 * 32 + 8], [255, 0, 0, 255]);
+            assert_eq!(image.pixels[16 * 32 + 16], [255; 4]);
+        }
     }
 }

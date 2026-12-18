@@ -36,6 +36,6 @@ Symbolic links are identified without following them by default. Setting `POSIXL
 
 Missing or unreadable file operands produce a diagnostic on stdout with exit status 0, and inspection continues with later operands. Input-list failures, stdin failures, and resource limits still fail the command.
 
-PNG and PDF inspection stops after a conclusive prefix, reading at most 16 KiB from a file with default limits regardless of its size. Other formats continue reading as needed, including text and Office ZIP documents. Streams are closed when inspection ends.
+PNG and PDF inspection stops after a conclusive prefix, reading at most 16 KiB from a file with default limits regardless of its size. Other formats continue reading as needed, including text and Office ZIP documents. Streams are closed when inspection ends. File reads are sized to the remaining input and filename-list byte allowances, as well as the chunk and inspection caps. An exhausted input or filename-list allowance permits only a separate one-byte EOF probe: empty means an exact fit, while any data fails the limit without being classified. Reaching the inspection cap stops immediately without probing for EOF.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

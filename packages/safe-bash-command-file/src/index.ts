@@ -1,6 +1,6 @@
-import { statFusePath, readFuseFileStream, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, resolveFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { utf8ByteLength } from "safe-bash-byte-engine";
-import { FsError, readBytes, type ByteSource, type CommandContext, type CommandDefinition, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
+import { FsError, readBytes, type ByteSource, type CommandContext, type CommandDefinition, type FuseStat, type FuseFileHandle, type VirtualShellPlugin } from "safe-bash-contracts";
 import { pathOf, registerDefaultExecutor } from "safe-bash-io-engine/internal";
 import { classify, type Classification } from "./classify.js";
 import { filenameWidth, limitMessage, FileFailure, FileLimitError, settings, SharedBudget, type FileCommandsOptions } from "./shared.js";
@@ -86,14 +86,53 @@ async function parse(context: CommandContext, budget: SharedBudget): Promise<Arg
   return result;
 }
 
-async function readNames(context: CommandContext, name: string, budget: SharedBudget, maximum: number): Promise<{ names: string[]; bytes: number }> {
-  let source: ByteSource;
-  if (name === "-") source = context.stdin;
-  else {
-    const path = pathOf(context, name);
-    const fs = context.fs;
-    source = readFuseFileStream(fs, path, { signal: budget.signal, chunkSize: Math.min(16384, budget.limits.maxChunkBytes) });
+async function* fileBytes(context: CommandContext, name: string, budget: SharedBudget, controller: AbortController,
+  maximum: number, limit: "argument" | "sniff"): AsyncGenerator<Uint8Array> {
+  const signal = AbortSignal.any([budget.signal, controller.signal]);
+  const fs = context.fs;
+  const path = pathOf(context, name);
+  const file = await resolveFusePath(fs, path, { signal });
+  let handle: FuseFileHandle | undefined;
+  let complete = false, failed = false;
+  try {
+    if (file.attr.type === "file" && fs.openSnapshot) {
+      try { handle = await fs.openSnapshot(file.ino, { signal }); }
+      catch (error) {
+        signal.throwIfAborted();
+        if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+      }
+    }
+    signal.throwIfAborted();
+    handle ??= await fs.open(file.ino, { access: "read", ...(file.attr.type === "character" ? { special: "character" } : {}), signal });
+    for (let offset = 0; limit === "argument" || offset < maximum;) {
+      signal.throwIfAborted();
+      const remaining = Math.min(budget.remainingInputBytes, maximum - offset);
+      // Reserve one separate byte to distinguish exact EOF from budget overflow.
+      // It is never yielded or classified when the content allowance is exhausted.
+      const length = Math.min(16384, budget.limits.maxChunkBytes, remaining || 1);
+      const bytes = await fs.read(file.ino, handle, BigInt(offset), length, { signal });
+      signal.throwIfAborted();
+      if (!(bytes instanceof Uint8Array) || bytes.length > length) throw new FsError("EIO", { path, syscall: "read" });
+      if (!bytes.length) { complete = true; return; }
+      budget.check(bytes.length, budget.remainingInputBytes, "input");
+      if (limit === "argument") budget.check(bytes.length, maximum - offset, "argument");
+      offset += bytes.length;
+      yield bytes;
+    }
+  } catch (error) { failed = true; throw error; }
+  finally {
+    if (!complete && !failed) controller.abort(new FsError("EPIPE", { message: "file inspection ended" }));
+    try {
+      if (handle !== undefined) await fs.release(file.ino, handle).catch(error => {
+        if (!failed) { failed = true; throw error; }
+      });
+    } finally { await file.forget().catch(error => { if (!failed) throw error; }); }
   }
+}
+
+async function readNames(context: CommandContext, name: string, budget: SharedBudget, maximum: number): Promise<{ names: string[]; bytes: number }> {
+  const source = name === "-" ? context.stdin
+    : fileBytes(context, name, budget, new AbortController(), maximum, "argument");
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of readBytes(source, budget.signal)) {
@@ -201,11 +240,8 @@ async function inspect(context: CommandContext, name: string, follow: boolean, d
   let sample: { bytes: Uint8Array; complete: boolean };
   const inputBytes = budget.inputBytes;
   const controller = new AbortController();
-  const signal = AbortSignal.any([budget.signal, controller.signal]);
   try {
-    sample = await prefix(readFuseFileStream(fs, path, { signal, start: 0,
-      ...(Number.isFinite(budget.limits.maxSniffBytes) ? { endExclusive: budget.limits.maxSniffBytes } : {}),
-      chunkSize: Math.min(16384, budget.limits.maxChunkBytes, budget.limits.maxSniffBytes) }), budget, budget.signal, controller);
+    sample = await prefix(fileBytes(context, name, budget, controller, budget.limits.maxSniffBytes, "sniff"), budget, budget.signal, controller);
   } catch (error) {
     budget.signal.throwIfAborted();
     if (!(error instanceof FsError) || error.code !== "EACCES" || budget.inputBytes !== inputBytes || controller.signal.aborted) throw error;

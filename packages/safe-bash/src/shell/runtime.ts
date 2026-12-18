@@ -12055,18 +12055,34 @@ export class Runtime {
     await scanString(text, work);
     const result: ShellValue[] = [];
     let resultBytes = 0;
-    const append = async (fragment: string | Uint8Array, start = 0, end = fragment.length, positions?: Int32Array): Promise<void> => {
+    const append = (fragment: string | Uint8Array, start = 0, end = fragment.length, positions?: Int32Array): Promise<void> | undefined => {
       start = positions?.[start] ?? start;
       end = positions?.[end] ?? end;
-      resultBytes += typeof fragment === "string" ? (await scanString(fragment, work, start, end)).bytes : end - start;
-      if (resultBytes > limit) this.budget.fail("maxExpansionBytes");
       if (start === end) return;
-      if (typeof fragment !== "string") {
-        const pending = stringCheckpoint(work, end - start + 1);
-        if (pending) await pending;
-      }
-      scratch.reserve(32 + (typeof fragment === "string" ? (end - start) * 2 : 0), 0);
-      result.push(typeof fragment === "string" ? fragment.slice(start, end) : shellValueFromBytes(fragment.subarray(start, end), scratch));
+      let cursor = start;
+      // Most fragments are tiny. Resume only at a work checkpoint, without
+      // allocating promises for every gap and replacement in a dense match.
+      const scan = (): Promise<void> | undefined => {
+        work.signal.throwIfAborted();
+        while (cursor < end) {
+          let units = 1;
+          if (typeof fragment === "string") {
+            const point = cursor + 1 < end ? fragment.codePointAt(cursor)! : fragment.charCodeAt(cursor);
+            cursor += point > 0xffff ? 2 : 1;
+            resultBytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+          } else {
+            resultBytes += end - start;
+            units = end - start + 1;
+            cursor = end;
+          }
+          if (resultBytes > limit) this.budget.fail("maxExpansionBytes");
+          const pending = stringCheckpoint(work, units);
+          if (pending) return pending.then(scan);
+        }
+        scratch.reserve(32 + (typeof fragment === "string" ? (end - start) * 2 : 0), 0);
+        result.push(typeof fragment === "string" ? fragment.slice(start, end) : shellValueFromBytes(fragment.subarray(start, end), scratch));
+      };
+      return scan();
     };
     const ends = prefixEnd === undefined
       ? await (await compilePatternBoundaries(matchPattern, work, !!state.nocasematch, !!state.extglob))(text, false, operator === "/%")
@@ -12076,49 +12092,64 @@ export class Runtime {
       let found = false;
       for (let start = position; start <= text.length; start = nextCodePointOffset(text, start)) {
         if (operator === "/#" && start !== 0) break;
-        const pending = stringCheckpoint(work);
+        let pending = stringCheckpoint(work);
         if (pending) await pending;
         const end = prefixEnd ?? ends![start]!;
         if (end < 0) {
           if (start === text.length) break;
           continue;
         }
-        await append(bytes ?? text, position, start, offsets);
+        pending = append(bytes ?? text, position, start, offsets);
+        if (pending) await pending;
         for (const replacement of replacements) {
-          if (replacement.quoted || state.patsub_replacement === false) await append(replacement.value);
+          if (replacement.quoted || state.patsub_replacement === false) {
+            pending = append(replacement.value);
+            if (pending) await pending;
+          }
           else {
             let fragment = 0;
             for (let cursor = 0; cursor < replacement.value.length; cursor++) {
-              const pending = stringCheckpoint(work);
+              pending = stringCheckpoint(work);
               if (pending) await pending;
               if (replacement.value[cursor] === "\\" && ["&", "\\"].includes(replacement.value[cursor + 1] ?? "")) {
-                await append(replacement.value, fragment, cursor);
-                await append(replacement.value, cursor + 1, cursor + 2);
+                pending = append(replacement.value, fragment, cursor);
+                if (pending) await pending;
+                pending = append(replacement.value, cursor + 1, cursor + 2);
+                if (pending) await pending;
                 cursor++;
                 fragment = cursor + 1;
                 continue;
               }
               if (replacement.value[cursor] !== "&") continue;
-              await append(replacement.value, fragment, cursor);
-              await append(bytes ?? text, start, end, offsets);
+              pending = append(replacement.value, fragment, cursor);
+              if (pending) await pending;
+              pending = append(bytes ?? text, start, end, offsets);
+              if (pending) await pending;
               fragment = cursor + 1;
             }
-            await append(replacement.value, fragment);
+            pending = append(replacement.value, fragment);
+            if (pending) await pending;
           }
         }
         position = end;
         found = true;
-        if (operator !== "//" || end === text.length) { await append(bytes ?? text, end, text.length, offsets); break search; }
+        if (operator !== "//" || end === text.length) {
+          pending = append(bytes ?? text, end, text.length, offsets);
+          if (pending) await pending;
+          break search;
+        }
         if (end === start) {
           position = nextCodePointOffset(text, end);
-          await append(bytes ?? text, end, position, offsets);
+          pending = append(bytes ?? text, end, position, offsets);
+          if (pending) await pending;
           if (position === text.length) break search;
         }
         break;
       }
       if (!found) {
         if (position === 0) return value;
-        await append(bytes ?? text, position, text.length, offsets);
+        const pending = append(bytes ?? text, position, text.length, offsets);
+        if (pending) await pending;
         break;
       }
     }

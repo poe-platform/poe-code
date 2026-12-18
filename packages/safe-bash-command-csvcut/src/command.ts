@@ -166,7 +166,8 @@ export async function csvcut(context: CommandContext, invocation?: CsvcutInvocat
         encoding = context.env.PYTHONIOENCODING;
         chargeText(encoding);
       }
-      options = { ...options, dialect: { ...options.dialect, ...(encoding === undefined ? {} : { encoding }), textFile: options.filePath !== undefined && options.filePath !== '-' } };
+      const path = options.filePath || '-';
+      options = { ...options, dialect: { ...options.dialect, ...(encoding === undefined ? {} : { encoding }), textFile: path !== '-' } };
       if (options.help || options.version) {
         const text = options.help ? help : 'csvcut 2.2.0 (utf8-sig-permissive-v1 candidate)\n';
         budget.charge('work', text.length); budget.charge('retainedBytes', text.length * 3);
@@ -175,7 +176,6 @@ export async function csvcut(context: CommandContext, invocation?: CsvcutInvocat
       }
       stream = cutCsv((readSignal) => {
         readSignal.throwIfAborted();
-        const path = options.filePath ?? '-';
         if (path.includes('\0')) throw new CsvError('ARGUMENT', 'NUL is unavailable in VFS paths');
         let input: ByteSource;
         if (path === '-') input = context.stdin;

@@ -26,6 +26,59 @@ function fixture(args: string[], input: string | Uint8Array, chunks = 1) {
   } as unknown as CommandContext;
   return { context, cleanups, output: () => decoder.decode(new Uint8Array(output)), errors: () => decoder.decode(new Uint8Array(errors)), retired: () => retired, acquired: () => acquired };
 }
+test('empty, omitted and dash operands read stdin in CLI and SDK calls', async () => {
+  // csvkit 2.2.0 opens stdin when the path is falsey or '-'.
+  for (const input of ['a,b\nx,y\n', 'a,b\nx\0y,z\n']) {
+    for (const args of [[], ['-'], ['']]) {
+      const run = fixture(args, input);
+      const context = { ...run.context, get fs(): CommandContext['fs'] { return assert.fail('stdin must not access the VFS'); } };
+      assert.equal((await csvcutCommand.execute(context)).exitCode, 0);
+      assert.equal(run.output(), input);
+      assert.equal(run.errors(), '');
+      assert.equal(run.acquired(), 1);
+      await Promise.all(run.cleanups.map(cleanup => cleanup()));
+      assert.equal(run.retired(), 1);
+    }
+  }
+  const run = fixture([], 'a,b\nx,y\n');
+  const context = { ...run.context, get fs(): CommandContext['fs'] { return assert.fail('stdin must not access the VFS'); } };
+  assert.equal((await csvcut(context, { filePath: '' })).exitCode, 0);
+  assert.equal(run.output(), 'a,b\nx,y\n');
+  assert.equal(run.errors(), '');
+  assert.equal(run.acquired(), 1);
+  await Promise.all(run.cleanups.map(cleanup => cleanup()));
+  assert.equal(run.retired(), 1);
+});
+
+test('empty operands retain stdin input, output and work limits', async () => {
+  for (const limits of [{ inputBytes: 0 }, { outputBytes: 0 }, { work: 0 }]) {
+    for (const sdk of [false, true]) {
+      const run = fixture([''], 'a,b\nx,y\n');
+      const context = { ...run.context, get fs(): CommandContext['fs'] { return assert.fail('stdin must not access the VFS'); } };
+      assert.equal((await csvcut(context, sdk ? { filePath: '' } : undefined, { limits })).exitCode, 1);
+      assert.equal(run.output(), '');
+      await Promise.all(run.cleanups.map(cleanup => cleanup()));
+      assert.equal(run.retired(), run.acquired());
+    }
+  }
+});
+
+test('empty operands preserve cancellation and retire stdin once', async () => {
+  for (const sdk of [false, true]) {
+    const run = fixture([''], 'a,b\nx,y\n'), controller = new AbortController();
+    const reason = new Error('stop csvcut');
+    const context = { ...run.context, signal: controller.signal,
+      get fs(): CommandContext['fs'] { return assert.fail('stdin must not access the VFS'); },
+      stdout: { async write() { controller.abort(reason); controller.signal.throwIfAborted(); } }
+    };
+    await assert.rejects(csvcut(context, sdk ? { filePath: '' } : undefined), error => error === reason);
+    await Promise.all(run.cleanups.map(cleanup => cleanup()));
+    assert.equal(run.acquired(), 1);
+    assert.equal(run.retired(), 1);
+    assert.equal(run.errors(), '');
+  }
+});
+
 test('blocked output cancellation preserves its reason, emits only the admitted header and drains cleanup', async () => {
   for (const reason of [false, 0, '', null]) {
     const run = fixture([], 'a\nx\n'), controller = new AbortController();

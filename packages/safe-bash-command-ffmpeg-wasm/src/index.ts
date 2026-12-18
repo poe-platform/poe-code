@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises';
-import { commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
+import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 
 export type FfmpegLimits = MediaWasmLimits;
@@ -11,14 +10,9 @@ let runtimes: Promise<readonly [MediaWasmRuntime, MediaWasmRuntime]> | undefined
 
 /** Load trusted runtime assets before a host seals filesystem access. */
 export function preloadFfmpegWasm(directory = new URL('./runtime/', import.meta.url)): Promise<readonly [MediaWasmRuntime, MediaWasmRuntime]> {
-  return runtimes ??= Promise.all(['ffmpeg', 'ffprobe'].map(async name => {
-    const [source, bytes] = await Promise.all([
-      readFile(new URL(`${name}.cjs`, directory), 'utf8'),
-      readFile(new URL(`${name}.wasm`, directory)),
-    ]);
-    let compiled: Promise<WebAssembly.Module> | undefined;
-    return { source, get module() { return compiled ??= WebAssembly.compile(bytes); }, threaded: true };
-  })) as Promise<[MediaWasmRuntime, MediaWasmRuntime]>;
+  return runtimes ??= Promise.all(['ffmpeg', 'ffprobe'].map(async name =>
+    Object.assign(await loadMediaAssets(directory, name), { threaded: true })
+  )) as Promise<[MediaWasmRuntime, MediaWasmRuntime]>;
 }
 
 export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): CommandDefinition {

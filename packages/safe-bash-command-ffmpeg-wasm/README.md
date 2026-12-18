@@ -27,3 +27,7 @@ once per process; each engine compiles only on its first command. This package r
 
 The JavaScript integration is MIT licensed. The bundled FFmpeg/x264 runtime is
 GPLv2-or-later; runtime license texts are included in `dist/runtime/`.
+
+Browser hosts must serve the runtime assets, enable cross-origin isolation
+(`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`),
+and permit `blob:` workers in their content security policy.

@@ -191,7 +191,7 @@ async function parse(context: CommandContext, budget: Budget, utf8: boolean): Pr
   return options;
 }
 
-function split(bytes: Uint8Array, options: Options, budget: Budget): readonly Uint8Array[] {
+async function split(bytes: Uint8Array, options: Options, budget: Budget): Promise<readonly Uint8Array[]> {
   if (bytes.length === 0) return [];
   if (options.whole) return [bytes];
   const fields: Uint8Array[] = [];
@@ -208,6 +208,7 @@ function split(bytes: Uint8Array, options: Options, budget: Budget): readonly Ui
     const delimiter = options.delimiter;
     let start = 0;
     for (let offset = 0; offset <= bytes.length - delimiter.length; offset++) {
+      { const step = budget.step(); if (step) await step; }
       if (bytes[offset] === delimiter[0] && delimiter.every((byte, index) => bytes[offset + index] === byte)) {
         add(start, offset);
         start = offset + delimiter.length;
@@ -231,9 +232,15 @@ function split(bytes: Uint8Array, options: Options, budget: Budget): readonly Ui
     let offset = 0;
     while (offset < bytes.length) {
       let width: number;
-      while (offset < bytes.length && (width = blankWidth(offset)) > 0) offset += width;
+      while (offset < bytes.length && (width = blankWidth(offset)) > 0) {
+        const step = budget.step(); if (step) await step;
+        offset += width;
+      }
       const start = offset;
-      while (offset < bytes.length && blankWidth(offset) === 0) offset++;
+      while (offset < bytes.length && blankWidth(offset) === 0) {
+        const step = budget.step(); if (step) await step;
+        offset++;
+      }
       if (offset > start) add(start, offset);
     }
   }
@@ -351,37 +358,25 @@ export function createJoinCommand(factory: TableTextCommandsOptions = {}): Comma
         if (options.order === "check") throw orderFailure;
         warned.add(file);
       };
-      const finishRow = (bytes: Uint8Array | undefined, file: number, reset: boolean): Row | undefined | Promise<Row | undefined> => {
+      const next = async (file: number, reset = false): Promise<Row | undefined> => {
+        const bytes = await readers[file]!.next();
         if (bytes === undefined) {
           if (previous[file]) budget.releaseBytes(previous[file]!);
           previous[file] = undefined;
           return undefined;
         }
         lines[file]!++;
-        const fields = split(bytes, options, budget), key = fields[options.fields[file]!] ?? empty;
+        const fields = await split(bytes, options, budget), key = fields[options.fields[file]!] ?? empty;
         const prior = previous[file];
         if (!reset && options.order !== "none" && (options.order === "check" || seenUnpaired)
           && !warned.has(file) && prior !== undefined && compareKeys(prior, key, options.fold) > 0) {
-          return reportOrder(file, bytes).then(() => {
-            budget.releaseBytes(prior);
-            previous[file] = budget.retainBytes(key);
-            return { bytes, fields, key };
-          });
+          await reportOrder(file, bytes);
         }
         if (prior) budget.releaseBytes(prior);
         previous[file] = budget.retainBytes(key);
         return { bytes, fields, key };
       };
-      const next = (file: number, reset = false): Row | undefined | Promise<Row | undefined> => {
-        const b = readers[file]!.next();
-        if (b instanceof Promise) return b.then(bytes => finishRow(bytes, file, reset));
-        return finishRow(b, file, reset);
-      };
-      const r0 = next(0);
-      const row0 = r0 instanceof Promise ? await r0 : r0;
-      const r1 = next(1);
-      const row1 = r1 instanceof Promise ? await r1 : r1;
-      const rows: (Row | undefined)[] = [row0, row1];
+      const rows: (Row | undefined)[] = [await next(0), await next(1)];
       const counts = rows.map(row => row?.fields.length ?? 0);
       const outputPartsSlow = async (left: Row | undefined, right: Row | undefined): Promise<Uint8Array[]> => {
         const pair = [left, right], fields: Uint8Array[] = [];
@@ -462,7 +457,7 @@ export function createJoinCommand(factory: TableTextCommandsOptions = {}): Comma
           const file = comparison < 0 ? 0 : 1;
           if (options.unpaired.has(file)) await emit(file === 0 ? rows[file] : undefined, file === 1 ? rows[file] : undefined);
           const row = rows[file]!;
-          { const nr = next(file); rows[file] = nr instanceof Promise ? await nr : nr; }
+          rows[file] = await next(file);
           budget.releaseBytes(row.bytes);
           // GNU starts default checking after reading past the first unpaired row.
           seenUnpaired = true;
@@ -476,7 +471,7 @@ export function createJoinCommand(factory: TableTextCommandsOptions = {}): Comma
             groupBytes += row.bytes.length;
             budget.check(groupBytes, limits.maxGroupBytes, "join group byte");
             budget.check(++groupRecords, limits.maxGroupRecords, "join group record");
-            groups[file]!.push(row); { const nr = next(file); rows[file] = nr instanceof Promise ? await nr : nr; }
+            groups[file]!.push(row); rows[file] = await next(file);
           }
         }
         if (options.paired) {

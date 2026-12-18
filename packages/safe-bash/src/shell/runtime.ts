@@ -1109,6 +1109,7 @@ export interface IO {
   readonly processSubstitutions?: ProcessSubstitutionFinalizer[] | undefined;
   readonly substitutionDiagnosticLines?: ReadonlyMap<Command, number> | undefined;
   readonly scriptName?: string;
+  readonly pipelineCommand?: { readonly command: Command; readonly skip: boolean };
   readonly terminal?: {
     readonly target: Command | Pipeline;
     readonly frame: PreparedDescriptorFrame;
@@ -4729,11 +4730,6 @@ export class Runtime {
       let statuses: number[];
       let unsealScope: (() => void) | undefined;
       try {
-        if (hasActiveExtensions(state) && !state.extensions!.eventDepth) {
-          for (const command of pipeline.commands) {
-            if (command.kind === "simple" || command.kind === "arithmetic" || command.kind === "conditional") publishCommandSpelling(state, commandSpelling(command));
-          }
-        }
         for (let index = 1; index < pipeline.commands.length; index++) pipes.push(createBytePipe({
           highWaterMark: this.budget.limits.pipeHighWaterMark, signal: this.signal, admitWrite: this.budget.pipelineInput, }));
         for (let index = 0; index < pipeline.commands.length; index++) {
@@ -4769,7 +4765,16 @@ export class Runtime {
         const tasks = pipeline.commands.map(async (command, index) => {
           const inCurrentShell = !!state.lastpipe && index === pipeline.commands.length - 1;
           let admitted = false;
+        const serialPreparation = hasActiveExtensions(state);
+        let preparation: Promise<void> | undefined;
           const admit = (): void => {
+          const previousPreparation = preparation;
+          let finishPreparation: (() => void) | undefined;
+          let failPreparation: ((reason: unknown) => void) | undefined;
+          if (serialPreparation) {
+            preparation = new Promise<void>((resolve, reject) => { finishPreparation = resolve; failPreparation = reject; });
+            void preparation.catch(() => undefined);
+          }
             if (admitted) return;
             admitted = true;
             if (--pendingTransfers === 0) transferred?.();};
@@ -4819,6 +4824,12 @@ export class Runtime {
                 const isFastPure = isPureStage || runtime.isPureExternalStageCommand(command, rawStateForChild);
                 const forkedExt = isFastPure ? forkExtensions(state.extensions, "pipeline") : undefined;
                 const child: State = inCurrentShell ? state : isFastPure
+                // Run DEBUG in the parent, then copy that stage's state before the
+                // next event mutates it. Only stage preparation is serialized.
+                if (previousPreparation) await previousPreparation;
+                if (state.extensions && !state.extensions.eventDepth && (command.kind === "arithmetic" || command.kind === "conditional")) publishCommandSpelling(state, commandSpelling(command));
+                const event = command.kind === "simple" ? this.beforeCommand(command, state, io) : false;
+                const skip = event ? await event : false;
                   ? Object.assign(cloneRawState(rawStateForChild, false), {
                         extensions: forkedExt, isolated: true, commandString: false, _readOnlyStage: true, }, )
                   : (tryCloneStateSync(state) ?? await cloneState(state, this.signal));
@@ -4837,6 +4848,7 @@ export class Runtime {
                 let childIO: IO;
                 if (isPureStage) {
                   childIO = {
+                finishPreparation?.();
                     ...io, nameExpansionContext: undefined, descriptors: undefined, terminal: undefined, stdin: input, ...(incoming ? { asyncDefaultInput: undefined, stdinIsDefault: false } : {}), stdout: outgoing ? new BudgetedPipeStageSink(this.budget, writable!, signal, written, index, controllers[index]!) : signalSink(io.stdout, signal), stderr: signalSink(io.stderr, signal), } as unknown as IO;
                 } else {
                   const inherited = isolateIO(io, references!);
@@ -4852,6 +4864,7 @@ export class Runtime {
                 admit();
                 acceptPreparation?.();
                 if (retireBaseline) await retireBaseline;
+                if (command.kind === "simple") childIO = { ...childIO, pipelineCommand: { command, skip } };
                 if (installation) {
                   await installation;
                   signal.throwIfAborted();
@@ -4958,6 +4971,7 @@ export class Runtime {
             throw reason;
           } finally { admit(); }});
         for (const task of tasks) retain(task);
+            failPreparation?.(reason);
         statuses = await interruptible(Promise.all(tasks), this.signal);
       } finally {
         unsealScope?.();
@@ -5064,15 +5078,24 @@ export class Runtime {
       [0, { input: io.stdin, ...(io.stdinIsDefault === undefined ? {} : { stdinIsDefault: io.stdinIsDefault }) }], [1, { output: io.stdout }], [2, { output: io.stderr }], ]);
     io[invocationScope].assertOpen();
     if (command.kind === "subshell" && state.extensions && !state.extensions.eventDepth) {
-      publishCommandSpelling(state, commandText(command, ""));
-    }
+  private beforeCommand(command: Command, state: State, io: IO): false | Promise<boolean> {
     if (state.extensions && (command.kind === "simple" || command.kind === "arithmetic" || command.kind === "conditional")) {
       const description = commandSpelling(command);
       if (!state.extensions.eventDepth) publishCommandSpelling(state, description);
       if (hasActiveExtensions(state)) {
         io = { ...io, diagnosticLine: io.diagnosticCommandLines?.get(command) ?? (command.line ?? 1) + (io.diagnosticOffset ?? 0) };
-        if (await this.extensionEvent("command", state, io, state.status, description)) return state.status;
+        return this.extensionEvent("command", state, io, state.status, description);
       }
+    }
+    return false;
+  }
+      publishCommandSpelling(state, commandText(command, ""));
+    }
+    if (io.pipelineCommand?.command === command) {
+      if (io.pipelineCommand.skip) return state.status;
+    } else {
+      const event = this.beforeCommand(command, state, io);
+      if (event && await event) return state.status;
     }
     const publishes = command.kind === "simple" || command.kind === "subshell" || command.kind === "arithmetic" || command.kind === "conditional";
     const terminal = io.terminal?.target === command ? io.terminal : undefined;

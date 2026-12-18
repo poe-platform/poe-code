@@ -24,7 +24,7 @@ flowchart LR
 
 Applications use the public contracts exposed by [Safe Bash](../safe-bash/README.md). Internal command packages share `safe-bash-contracts`. Read the [command definitions](src/index.ts) when implementing a handler.
 
-`getEnvironmentValue(context.env, name)` preserves raw shell-value bytes. `setEnvironmentValue(env, name, value)` publishes a value without discarding its byte identity; spreading the environment or assigning a plain string creates text bindings.
+`getEnvironmentValue(context.env, name)` preserves raw shell-value bytes. `setEnvironmentValue(env, name, value)` publishes a value without discarding its byte identity; spreading the environment or assigning a plain string creates text bindings. `shellValueByteSlice(value, start, end)` copies a range of a raw byte value so commands can process large replacements between cancellation checkpoints.
 
 ## Behavior and limits
 

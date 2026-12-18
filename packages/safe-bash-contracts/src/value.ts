@@ -123,6 +123,11 @@ export function shellValueBytes(value: ShellValue, allocation?: ValueAllocation)
   return allocate(allocationSize(length, 1), allocation, () => typeof value === "string" ? encoder.encode(value) : new Uint8Array(record(value).bytes));
 }
 
+/** Copy a bounded range without exposing the owned value's backing storage. */
+export function shellValueByteSlice(value: ByteShellValue, start: number, end: number): Uint8Array {
+  return new Uint8Array(record(value).bytes.subarray(start, end));
+}
+
 export function concatShellValues(values: readonly ShellValue[], allocation?: ValueAllocation): ShellValue {
   allocation?.assertOpen();
   if (!Array.isArray(values)) throw new TypeError("Shell value concatenation requires an array");

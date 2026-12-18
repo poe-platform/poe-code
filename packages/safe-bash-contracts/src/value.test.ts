@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { concatShellValues, getEnvironmentValue, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueRetainedBytes, shellValueText } from "./value.js";
+import { concatShellValues, getEnvironmentValue, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueByteSlice, shellValueFromBytes, shellValueRetainedBytes, shellValueText } from "./value.js";
 import type { ValueAllocation } from "./value.js";
 
 test("environment reads ignore inherited bindings without invoking their getters", () => {
@@ -413,4 +413,15 @@ test("text-only concat checks lifetime but leaves text accounting to the caller"
   assert.equal(checks, 1);
   const reason = Object.freeze({ closed: true });
   assert.throws(() => concatShellValues(["a", "b"], { ...allocation, assertOpen() { throw reason; } }), error => error === reason);
+});
+
+
+test("shell byte slices copy only the requested range and preserve owned bytes", () => {
+  const value = shellValueFromBytes(Uint8Array.of(0, 255, 128, 65));
+  const slice = shellValueByteSlice(value, 1, 3);
+  assert.deepEqual(slice, Uint8Array.of(255, 128));
+  slice.fill(0);
+  assert.deepEqual(shellValueBytes(value), Uint8Array.of(0, 255, 128, 65));
+  assert.deepEqual(shellValueByteSlice(value, 3, 10), Uint8Array.of(65));
+  assert.deepEqual(shellValueByteSlice(value, 4, 4), new Uint8Array());
 });

@@ -10414,36 +10414,41 @@ export class Runtime {
               const current = store.get(targetName);
               const associative = indexedLocal ? associativeDeclaration : (!saved || inheritLocal) && current?.associative === true;
               if ((!saved || inheritLocal) && current && current.associative !== associative) throw new ArrayFailure("cannot convert array kind");
-              shadow = (!saved || inheritLocal) && current ? await current.copy(this.signal) : IndexedBinding.create(store.owner, associative);
-              if ((indexed || append) && assignedText !== undefined && (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName)) {
-                const initial = stateMonitor(state)?.values.get(targetName, state.variables[targetName]!) ?? state.variables[targetName]!;
-                const index = associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
-                const token = await textToken(shadow.owner, initial, this.signal);
-                try { shadow.insert(index, token); } catch (error) { token.release(); throw error; }
-              }
-              let assigned = assignedText !== undefined ? assignedValue() : (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName) ? stateMonitor(state)?.values.get(targetName, state.variables[targetName]!) ?? state.variables[targetName] : undefined;
-              if (assigned !== undefined) {
-                const index = indexed && assignedText !== undefined ? (await this.arrayIndex(shadow, indexed.index, state, context, operation, true))!
-                  : associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
-                if (append) {
-                  const previous = shadow.getValue(index) ?? "";
-                  assigned = state.variableAttributes?.get(targetName)?.includes("i")
-                    ? concatShellValues([`(${shellValueText(previous) || "0"})+(`, assigned, ")"], context[valueScope])
-                    : concatShellValues([previous, assigned], context[valueScope]);
+              // Reasserting the type or attributes does not change existing elements.
+              if (saved || !current || assignedText !== undefined) {
+                shadow = (!saved || inheritLocal) && current ? await current.copy(this.signal) : IndexedBinding.create(store.owner, associative);
+                if ((indexed || append) && assignedText !== undefined && (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName)) {
+                  const initial = stateMonitor(state)?.values.get(targetName, state.variables[targetName]!) ?? state.variables[targetName]!;
+                  const index = associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
+                  const token = await textToken(shadow.owner, initial, this.signal);
+                  try { shadow.insert(index, token); } catch (error) { token.release(); throw error; }
                 }
-                const token = await textToken(shadow.owner, assignedText === undefined ? assigned : await this.attributeValue(state, targetName, assigned, context), this.signal);
-                try { shadow.insert(index, token); } catch (error) { token.release(); throw error; }
+                let assigned = assignedText !== undefined ? assignedValue() : (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName) ? stateMonitor(state)?.values.get(targetName, state.variables[targetName]!) ?? state.variables[targetName] : undefined;
+                if (assigned !== undefined) {
+                  const index = indexed && assignedText !== undefined ? (await this.arrayIndex(shadow, indexed.index, state, context, operation, true))!
+                    : associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
+                  if (append) {
+                    const previous = shadow.getValue(index) ?? "";
+                    assigned = state.variableAttributes?.get(targetName)?.includes("i")
+                      ? concatShellValues([`(${shellValueText(previous) || "0"})+(`, assigned, ")"], context[valueScope])
+                      : concatShellValues([previous, assigned], context[valueScope]);
+                  }
+                  const token = await textToken(shadow.owner, assignedText === undefined ? assigned : await this.attributeValue(state, targetName, assigned, context), this.signal);
+                  try { shadow.insert(index, token); } catch (error) { token.release(); throw error; }
+                }
               }
               this.signal.throwIfAborted();
               if (state.readonlyVariables?.has(targetName) && !shadowReadonly) throw new ArrayFailure("readonly binding");
               if (!watch.valid()) throw new ArrayFailure("stale binding");
               let released: Promise<void> | undefined;
-              stateMonitor(state)!.publish(tickets, targetName, () => {
-                if (saved) locals!.set(targetName, saved);
-                if (shadowReadonly) state.readonlyVariables?.delete(targetName);
-                delete state.variables[targetName];
-                released = store.publish(targetName, shadow!, tickets, prepared);});
-              shadow = undefined;
+              if (shadow) {
+                stateMonitor(state)!.publish(tickets, targetName, () => {
+                  if (saved) locals!.set(targetName, saved);
+                  if (shadowReadonly) state.readonlyVariables?.delete(targetName);
+                  delete state.variables[targetName];
+                  released = store.publish(targetName, shadow!, tickets, prepared);});
+                shadow = undefined;
+              }
               published = true;
               watch.close();
               await released;

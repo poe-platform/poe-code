@@ -4,7 +4,7 @@ import type { ResourceLimits } from "./resources.js";
 export interface Invocation {
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
   numeric: boolean; readonly valueConvTags: string[]; readonly excludedTags: Set<string>;
-  json: boolean; csv: boolean; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
+  json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
   style: "description" | "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
   destination: string | undefined;
   tagsFromFile: string | undefined;
@@ -15,7 +15,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
-  const result: Invocation = { files: [], tags: [], assignments: [], numeric: false, valueConvTags: [], excludedTags: new Set(), json: false, csv: false, quoteScalars: false, duplicates: false,
+  const result: Invocation = { files: [], tags: [], assignments: [], numeric: false, valueConvTags: [], excludedTags: new Set(), json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
     binary: false, missing: false, style: "description", overwrite: "backup", destination: undefined, tagsFromFile: undefined, groupFamily: undefined, argFormat: false, xml: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
@@ -31,6 +31,11 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     if (option === "-j" || option === "-json") { result.json = true; continue; }
     if (option === "-args" || option === "-argformat") { result.argFormat = true; continue; }
     if (option === "-csv") { result.csv = true; continue; }
+    if (option === "-csvdelim") {
+      result.csvDelimiter = value();
+      if (result.csvDelimiter.includes('"')) throw new Error("CSV delimiter must not contain a double quote");
+      continue;
+    }
     if (arg === "-G1") { result.groupFamily = 1; continue; }
     if (arg === "-X" || option === "-xmlformat") { result.xml = true; continue; }
     if (arg === "-x" || option === "-exclude") {

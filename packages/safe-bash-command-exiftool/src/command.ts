@@ -229,7 +229,7 @@ Limits:
         }
         const json: string[] = [];
         const xml: string[] = [];
-        const csv = invocation.csv ? new CsvTable(resources, invocation.missing, invocation.tags.filter(name => !invocation.excludedTags.has(name.toLowerCase()))) : undefined;
+        const csv = invocation.csv ? new CsvTable(resources, invocation.missing, invocation.tags.filter(name => !invocation.excludedTags.has(name.toLowerCase())), invocation.csvDelimiter) : undefined;
         const assignment = invocation.assignments.length === 1 ? invocation.assignments[0] : undefined;
         if (assignment?.operation === "add" && Object.hasOwn(exiftoolRegistry.scalarShiftErrorGroups, assignment.name) && !isNumericShift(assignment.value)) {
           await output("Warning: Shift value for " + exiftoolRegistry.scalarShiftErrorGroups[assignment.name] + ":" + assignment.name + " is not a number\nNothing to do.\n", true);
@@ -430,7 +430,7 @@ Limits:
           await writeBytes(stdout!.output, new TextEncoder().encode(xmlHeader + xml.join("") + footer), context.signal);
         }
         if (csv) {
-          await output(csv.render());
+          await writeBytes(stdout!.output, new TextEncoder().encode(csv.render()), context.signal);
           if (invocation.files.length > 1) await output(String(read).padStart(5) + " image files read\n", true);
         }
         if (directories) await output(String(directories).padStart(5) + " directories created\n", binaryOutput);
@@ -497,7 +497,7 @@ export function evalSyncExiftool(
     };
     const json: string[] = [];
     const xml: string[] = [];
-    const csv = invocation.csv ? new CsvTable(resources, invocation.missing, invocation.tags.filter(name => !invocation.excludedTags.has(name.toLowerCase()))) : undefined;
+    const csv = invocation.csv ? new CsvTable(resources, invocation.missing, invocation.tags.filter(name => !invocation.excludedTags.has(name.toLowerCase())), invocation.csvDelimiter) : undefined;
     let updated = 0, created = 0, unchanged = 0;
     const pendingWrites: Array<{ path: string; bytes: Uint8Array }> = [];
 

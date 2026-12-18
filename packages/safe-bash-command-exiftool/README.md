@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                | Use                                      |
 | ------------------- | ---------------------------------------- |
+| Choose a CSV separator | `exiftool -csv -csvDelim ";" -Title /image.png` |
 | Read JSON metadata  | `exiftool -j /image.png`                 |
 | Read a single value | `exiftool -n -s3 -ImageWidth /image.png` |
 | Set a title         | `exiftool -Title=Example /image.png`     |
@@ -29,6 +30,8 @@ console.log(result.exitCode, result.stdout);
 ```
 
 ## Behavior and limits
+
+CSV defaults to commas. `-csvDelim STR` (SDK: `csvDelimiter`) selects another separator and accepts `\t`, `\n`, `\r` and `\\` escapes. Values containing the separator, quotes or line breaks are quoted; double quotes are forbidden in the separator.
 
 Extraction accepts the long aliases `-binary`, `-forcePrint`, `-duplicates`, `-short`, `-veryShort`, `-table`, `-xmlFormat`, and `--printConv` for `-b`, `-f`, `-a`, `-s`, `-S`, `-T`, `-X`, and `-n`. Long names are case-insensitive; repeated `-short` behaves like repeated `-s`. `-printFormat` and `-out` accept the same value as `-p` and `-o`.
 

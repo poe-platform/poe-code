@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { StoredTree } from "./stored-tree.js";
+import { TextStore } from "./stored-text.js";
 import { Inputs } from "./input.js";
 import { Budget } from "./budget.js";
 import { settings } from "./options.js";
@@ -177,7 +180,7 @@ for (const mode of ["tree", "event"] as const) {
     await parser.feed("</x>".repeat(depth));
     assert.equal(visits, depth * depth);
     assert.equal(charged, 8 * depth + visits);
-    assert.equal(checkpoints.mock.callCount(), visits);
+    assert.ok(checkpoints.mock.callCount() >= visits);
   });
 
   test(`${mode}: a finite work budget stops before excess ancestor visits`, async t => {
@@ -232,3 +235,76 @@ for (const mode of ["tree", "event"] as const) {
     if (mode === "event") assert.deepEqual(root.children, []);
   });
 }
+
+const yieldingInputs = [
+  ["comment", "<!--" + "x".repeat(4096) + "-->"],
+  ["discarded script", "<script>" + "x".repeat(4096) + "</script>"],
+  ["clean tags", "<br>".repeat(4096 / 4)],
+  ["ordinary text", "x".repeat(4096)],
+] as const;
+
+for (const mode of ["tree", "event"] as const) {
+  for (const [name, html] of yieldingInputs) {
+    test(`${mode}: ${name} yields to scheduled cancellation within one work interval`, async t => {
+      const controller = new AbortController(), reason = new Error("stop parsing");
+      const allowance = budget(controller.signal);
+      let charged = 0, chargedAtAbort = 0, events = 0, eventsAtAbort = 0;
+      const work = allowance.work.bind(allowance);
+      t.mock.method(allowance, "work", (amount: number) => { work(amount); charged += amount; });
+      const parser = new Parser(allowance, mode === "event" ? () => { events++; } : undefined);
+      const pending = setImmediate(() => {
+        chargedAtAbort = charged; eventsAtAbort = events; controller.abort(reason);
+      });
+      try {
+        await assert.rejects(parser.feed(html), error => error === reason);
+        assert.ok(chargedAtAbort >= 4096 && chargedAtAbort <= 4098, `charged ${chargedAtAbort} work units before yielding`);
+        assert.equal(charged, chargedAtAbort);
+        assert.equal(events, eventsAtAbort);
+        if (mode === "event" || name === "comment" || name === "discarded script") {
+          assert.deepEqual(parser.root.children, []);
+        }
+      } finally { clearImmediate(pending); }
+    });
+
+    test(`${mode}: ${name} respects a finite work budget`, async () => {
+      const allowance = new Budget(commandContext(), settings({ limits: { maxWorkUnits: 4095 } }));
+      const parser = new Parser(allowance, mode === "event" ? () => {} : undefined);
+      await assert.rejects(parser.feed(html), { code: "EFBIG", message: "EFBIG: html-to-markdown work limit exceeded" });
+    });
+  }
+}
+
+test("Inputs preserves parser cancellation while input and event storage are cleaned up", async t => {
+  const controller = new AbortController(), reason = new Error("cancel input parser");
+  let reads = 0, closed = 0;
+  const stdin = { [Symbol.asyncIterator]() { return {
+    async next() {
+      if (++reads > 1) throw new Error("read after cancellation");
+      return { done: false, value: new TextEncoder().encode("<!--" + "x".repeat(4096) + "-->") };
+    },
+    async return(): Promise<IteratorResult<Uint8Array>> { closed++; throw new Error("source cleanup failed"); },
+  }; } };
+  const context = commandContext({ stdin, signal: controller.signal });
+  const allowance = new Budget(context, settings({}));
+  const inputs = new Inputs(context, allowance), storage = new PagedStorage(context, 1);
+  const tree = new StoredTree(storage, new TextStore(storage));
+  const root = await tree.create("root");
+  await storage.prepare();
+  const release = t.mock.method(context.fs, "release");
+  const parser = new Parser(allowance, tree.sink(root));
+  const pending = setImmediate(() => controller.abort(reason));
+  try {
+    await assert.rejects(inputs.document("-", parser), error => error === reason);
+  } finally {
+    clearImmediate(pending);
+    inputs.preservePrimaryFailure();
+    await inputs.close();
+    await inputs.close();
+    await storage.close();
+    await storage.close();
+  }
+  assert.equal(release.mock.callCount(), 1);
+  assert.equal(controller.signal.reason, reason);
+  assert.equal(reads, 1);
+  assert.equal(closed, 1);
+});

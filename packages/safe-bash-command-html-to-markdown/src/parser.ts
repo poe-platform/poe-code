@@ -240,6 +240,7 @@ export class Parser {
                 this.budget.check(raw.length, this.budget.limits.maxTokenBytes, "token bytes");
                 offset = gt + 1;
                 await this.tag(raw);
+                { const checkpoint = this.budget.checkpoint(); if (checkpoint) await checkpoint; }
                 continue;
               }
             }
@@ -250,6 +251,7 @@ export class Parser {
       const character = cp > 0xffff ? String.fromCodePoint(cp) : text[offset]!;
       offset += character.length;
       this.budget.work(character.length);
+      { const checkpoint = this.budget.checkpoint(); if (checkpoint) await checkpoint; }
       if (this.mode === "raw") {
         await this.rawCharacter(character);
         continue;

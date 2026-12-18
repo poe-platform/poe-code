@@ -3765,7 +3765,7 @@ export class Runtime {
     const frame = state.extensions!;
     let bindings: ShellExtensionBindings | undefined;
     let input: ShellExtensionInput | undefined;
-    const createBindings = this.extensionBindings.bind(this, state, io);
+    const createBindings = this.extensionBindings.bind(this, state, io, command);
     const createInput = this.extensionInput.bind(this, state, io);
     const signal = AbortSignal.any([this.signal, this.budget.executionCleanup.controller.signal]);
     return {
@@ -3822,7 +3822,7 @@ export class Runtime {
         } finally { close(); }
       }, };
   }
-  private extensionBindings(state: State, io: IO): ShellExtensionBindings {
+  private extensionBindings(state: State, io: IO, command: string): ShellExtensionBindings {
     const scope = io[invocationScope];
     scope.assertOpen();
     const allocation = this.budget.values.scope();
@@ -3927,6 +3927,7 @@ export class Runtime {
       }, openIndexed: async (name: string, options: { readonly clear?: boolean } = {}) => {
         checkName(name);
         name = this.referenceName(state, name);
+        if (!isShellIdentifier(name)) throw new PublicDiagnostic(`${command}: \`${name}': not a valid identifier`);
         const clear = options.clear;
         if (clear !== undefined && typeof clear !== "boolean") throw new TypeError("Invalid indexed writer options");
         return this.incrementalIndexed(state, io, name, clear === true);
@@ -4578,7 +4579,7 @@ export class Runtime {
             ...io, stdin: childInput.input!, stdinIsDefault: false, stdout: childOutput.output!, descriptors: inherited,
           }, { ...options, stdin: "inherit" }, release);
           prepared = true;
-          const binding = await this.extensionBindings(state, io).prepare(command.name, { kind: "indexed", clear: true });
+          const binding = await this.extensionBindings(state, io, "coproc").prepare(command.name, { kind: "indexed", clear: true });
           try {
             await binding.set(0, String(readNumber));
             await binding.set(1, String(writeNumber));
@@ -9055,6 +9056,7 @@ export class Runtime {
       }
       const source = selectDescriptor(options.descriptor);
       options.name = this.referenceName(state, options.name);
+      if (!isShellIdentifier(options.name)) throw new MapfileUsageError(`\`${options.name}': not a valid identifier`, 1);
       if (arrayStore(state)?.get(options.name)?.associative) throw new MapfileUsageError(`${options.name}: not an indexed array`, 1);
       if (state.readonlyVariables?.has(options.name)) throw new MapfileUsageError(`${options.name}: readonly variable`, 1);
       if (protectedReadArrays.has(options.name)) return 1;
@@ -10153,6 +10155,10 @@ export class Runtime {
           return 1;
         }
         array = this.referenceName(state, array);
+        if (!isShellIdentifier(array)) {
+          await this.diagnostic(context, `read: \`${array}': not a valid identifier`);
+          return 1;
+        }
         if (protectedReadArrays.has(array)) return 1;
         if (state.readonlyVariables?.has(array)) { await this.diagnostic(context, `${array}: readonly variable`); return 1; }
         if (arrayStore(state)?.get(array)?.associative) {

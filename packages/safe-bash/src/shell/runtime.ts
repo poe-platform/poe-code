@@ -3456,24 +3456,39 @@ export class Runtime {
       const watch = await store.watch(name, operation, this.signal);
       const tickets = operation.reserve({ generation: true, version: true, epoch: true, work: 8 });
       const current = store.get(name);
+      let maximum = current?.maximum ?? -1;
       if (index !== undefined && current) {
-        staged = index === "members" ? IndexedBinding.create(store.owner) : await current.copy(this.signal);
-        staged.assigned = current.assigned;
-        let maximum: ArrayIndex = -1;
-        for (const key of staged.values.keys()) {
-          operation.reserve({ work: 2 }).release();
-          if (key !== index && key > maximum) maximum = key;
-          await operation.ledger.checkpoint(this.signal, 2);
+        if (index === "members") {
+          staged = IndexedBinding.create(store.owner);
+          staged.assigned = current.assigned;
+        } else {
+          this.signal.throwIfAborted();
+          if (!watch.valid()) throw new ArrayFailure("stale binding");
+          if (!current.values.has(index)) return;
+          await this.prepareArrayObservers(state, operation);
+          if (index === current.maximum) {
+            maximum = -1;
+            for (const key of current.values.keys()) {
+              operation.reserve({ work: 2 }).release();
+              if (key !== index && key > maximum) maximum = key;
+              await operation.ledger.checkpoint(this.signal, 2);
+            }
+          }
+          if (current.references !== 1) staged = await current.copy(this.signal);
         }
-        if (index !== "members") staged.remove(index);
-        staged.maximum = maximum;
       }
       this.signal.throwIfAborted();
       if (state.readonlyVariables?.has(name)) throw new ArrayFailure("readonly binding");
       if (!watch.valid()) throw new ArrayFailure("stale binding");
       let released: Promise<void> | undefined;
       stateMonitor(state)!.publish(tickets, name, () => {
-        if (staged) released = store.publish(name, staged, tickets);
+        if (current && index !== undefined && index !== "members") {
+          const target = staged ?? current;
+          target.remove(index);
+          target.maximum = maximum;
+          if (staged) released = store.publish(name, staged, tickets);
+          else store.revise(name, current, tickets);
+        } else if (staged) released = store.publish(name, staged, tickets);
         else if (index === undefined) {
           released = store.remove(name, tickets);
           if (name === "DIRSTACK") state.dirstackDisabled = true;

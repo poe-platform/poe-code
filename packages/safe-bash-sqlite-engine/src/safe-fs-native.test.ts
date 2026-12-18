@@ -4,6 +4,31 @@ import test from 'node:test';
 
 import {createSqliteRuntime, FacadeVFS} from './index.js';
 import {createSqliteVfs} from './safe-fs.js';
+import {withSqliteDatabase} from './sqlite-native.js';
+
+test('SafeFS keeps DELETE journaling after WAL requests and preserves committed writes', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/private');
+  const {module} = await createSqliteRuntime();
+  const signal = new AbortController().signal;
+  const vfs = createSqliteVfs({fs, directory: '/private', signal, maxOpenFiles: 4, maxFileBytes: 1024 * 1024});
+  assert.equal(module.vfs_register(Object.assign(new FacadeVFS('no-wal', module), vfs), true), 0);
+  try {
+    for (const sql of [
+      "CREATE TABLE entries(value); INSERT INTO entries VALUES('committed'); PRAGMA journal_mode=WAL; BEGIN; INSERT INTO entries VALUES('rolled back'); ROLLBACK;",
+      "CREATE TABLE verified(ok INTEGER CHECK(ok=1)); INSERT INTO verified SELECT count(*)=1 AND min(value)='committed' FROM entries;",
+    ]) {
+      await withSqliteDatabase(module, {path: '/private/data.db', vfs: 'no-wal', signal, check: () => vfs.throwIfFailed()}, async ({execute}) => {
+        await execute(sql);
+        // A CHECK makes the assertion inside SQLite without a separate callback ABI.
+        await execute("CREATE TEMP TABLE mode_check(ok INTEGER CHECK(ok=1)); INSERT INTO mode_check SELECT journal_mode='delete' FROM pragma_journal_mode;");
+        assert.deepEqual((await readFuseDirectory(fs, '/private')).map(entry => new TextDecoder().decode(entry.name)), ['data.db']);
+      });
+    }
+  } finally {
+    await vfs.dispose();
+  }
+});
 
 test('native SQLite commits and rolls back on caller-owned files and reopens the database', async () => {
   const fs = createMemoryFuseFileSystem();

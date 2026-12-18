@@ -3099,7 +3099,8 @@ export class SqliteDatabase {
       return { columns: ["foreign_keys"], rows: [[this.foreignKeys ? 1 : 0]] };
     }
     if (name === "journal_mode") {
-      if (arg !== undefined) {
+      // SafeFS has no shared-memory WAL protocol. Keep the current journal mode.
+      if (arg !== undefined && arg.toLowerCase() !== "wal") {
         this.journalMode = arg.toLowerCase();
       }
       return { columns: ["journal_mode"], rows: [[this.journalMode]] };

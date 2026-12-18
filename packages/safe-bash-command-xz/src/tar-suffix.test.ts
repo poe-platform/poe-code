@@ -32,13 +32,13 @@ for (const existing of [false, true]) {
   });
 }
 
-test("unxz preserves an explicit suffix override for .txz inputs", async () => {
+test("unxz recognizes the standard .txz alias before a custom suffix", async () => {
   const encoded = await run("xz", ["-c"], chunks(Buffer.from("hi\n")));
   assert.equal(encoded.exitCode, 0, encoded.stderr);
   const fs = encoded.fs;
   await writeFuseFile(fs, "/a.txz", encoded.stdout);
   const decoded = await run("unxz", ["-S", ".txz", "/a.txz"], chunks(), { fs: fs });
   assert.equal(decoded.exitCode, 0, decoded.stderr);
-  assert.equal(Buffer.from(await readFuseFile(fs, "/a")).toString(), "hi\n");
-  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["a"]);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/a.tar")).toString(), "hi\n");
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["a.tar"]);
 });

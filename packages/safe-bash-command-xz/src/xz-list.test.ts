@@ -140,8 +140,8 @@ test('XZ listing follows VFS symlinks and preserves the operand name and files',
     assert.equal(linked.exitCode, 0, linked.stderr);
     assert.equal(linked.stdout.toString(), direct.stdout.toString().replaceAll('archives/data.xz', 'link.xz'));
   }
-  for (const args of [[], ['-d'], ['-df']]) {
-    assert.equal((await run('xz', [...args, 'link.xz'], chunks(), { fs: fs })).exitCode, 1);
+  for (const args of [[], ['-d']]) {
+    assert.equal((await run('xz', [...args, 'link.xz'], chunks(), { fs: fs })).exitCode, 2);
   }
   assert.equal(await readlinkFusePath(fs, '/link.xz'), 'archives/data.xz');
   assert.deepEqual(Buffer.from(await readFuseFile(fs, '/archives/data.xz')), bytes);

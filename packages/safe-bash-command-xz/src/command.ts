@@ -40,6 +40,7 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
     context.signal.throwIfAborted();
     try {
       const options = parseOptions(name, context.args, context.env);
+      options.xzWarnings = [];
       options.onXzAdjust = async dictionary => {
         if (!options.quiet) await diagnostic(context, new PublicDiagnostic(`Adjusted LZMA${options.xzFormat === "lzma" ? "1" : "2"} dictionary size to ${dictionary / 1024 ** 2} MiB to not exceed the memory usage limit`));
       };
@@ -91,7 +92,7 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
       const verbosity = options.xzVerbose ?? 0;
       if (verbosity > 1) totals.details = { streams: [], memory: 0, allSizes: true, minVersion: 50000002 };
       let listed = 0;
-      let exitCode = planningFailed ? 1 : 0;
+      let exitCode = planningFailed ? 1 : options.xzWarnings.length ? 2 : 0;
       for (const plan of plans) {
         try {
           if (options.xzList) {

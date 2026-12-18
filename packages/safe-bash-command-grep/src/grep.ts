@@ -8,7 +8,7 @@ import { FsError, type ByteSource, type CommandDefinition } from "safe-bash-cont
 import { builtInDirectContextExecutors, bufferLimit as internalBufferLimit, diagnostic, encoder, input, integer, lines, options as parseOptions, output, UsageError, value, type Line } from "safe-bash-io-engine/internal";
 import { RecordBuffer } from "safe-bash-io-engine/record-buffer";
 import { RegexExecutor, RegexExecutionError, withRegexSession } from "safe-bash-regex-engine/execution/portable";
-import { inProcessRegexProviders, trustedInputRows, type GrepDescriptor } from "safe-bash-regex-engine/execution/protocol";
+import { unlimitedRegexProviders, trustedInputRows, type GrepDescriptor } from "safe-bash-regex-engine/execution/protocol";
 import { prepareErgonomicRegex, type ErgonomicRegexConfig, type ErgonomicVmMatcher } from "safe-bash-search-engine/ergonomic-regex";
 import { SearchError } from "safe-bash-search-engine/options";
 import { grepRequirements, requiredFileInput } from "safe-bash-io-engine/commands/search/requirements";
@@ -1037,7 +1037,7 @@ export function createGrepCommands(executor: RegexExecutor, limits: GrepLimits =
   }
   const maxPatternCount = limits.maxPatterns ?? Infinity;
   const bufferLimit = limits.maxPatternBytes ?? Infinity;
-  const canFastAscii = inProcessRegexProviders.has(executor.provider);
+  const canFastAscii = unlimitedRegexProviders.has(executor.provider);
   const defs: CommandDefinition[] = [{
     name: "grep",
     filesystemRequirements: grepRequirements,

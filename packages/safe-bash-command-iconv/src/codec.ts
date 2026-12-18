@@ -3,15 +3,24 @@ import { Lifecycle } from "./lifecycle.js";
 import type { Encoding, Parsed } from "./options.js";
 import { cTransliterations, germanTransliterations } from "./transliterations.js";
 import { windows1252, latin2, latin9, jis0208, jis0212 } from "./encoding-tables.js";
+import * as extended from "./extended-tables.js";
+import { multibyteTables, decodeMultibyte, encodeGb18030, type MultibyteEncoding } from "./multibyte.js";
+import { decodeShift, encodeShift, finishShift, type ShiftState } from "./stateful.js";
 
-type Decoded = { readonly count: number; readonly value: number } | { readonly count: number; readonly error: "illegal" | "incomplete" };
+type Decoded = { readonly count: number; readonly value?: number } | { readonly count: number; readonly error: "illegal" | "incomplete" };
 export interface ConversionState { swap: boolean }
 
 const LATIN1_DECODED: readonly Decoded[] = Array.from({ length: 256 }, (_, value) => ({ count: 1, value }));
 const BYTE_ENCODED: readonly (readonly number[])[] = Array.from({ length: 256 }, (_, value) => [value]);
-const singleByteTables: Partial<Record<Encoding, string>> = { windows1252, latin2, latin9 };
+const singleByteTables: Partial<Record<Encoding, string>> = {
+  windows1252, latin2, latin9, cp1251: extended.cp1251, koi8r: extended.koi8r,
+  iso8859_3: extended.iso8859_3, iso8859_4: extended.iso8859_4, iso8859_5: extended.iso8859_5,
+  iso8859_6: extended.iso8859_6, iso8859_7: extended.iso8859_7, iso8859_8: extended.iso8859_8,
+  iso8859_9: extended.iso8859_9, iso8859_10: extended.iso8859_10, iso8859_11: extended.iso8859_11,
+  iso8859_13: extended.iso8859_13, iso8859_14: extended.iso8859_14, iso8859_16: extended.iso8859_16,
+};
 // Fixed-size reverse indexes keep conversion work constant per input character.
-const reverseTables = new Map([windows1252, latin2, latin9, jis0208, jis0212].map(table => {
+const reverseTables = new Map([...Object.values(singleByteTables), ...Object.values(multibyteTables), jis0208, jis0212].map(table => {
   const reverse = new Map<number, number>();
   for (let index = 0; index < table.length; index++) {
     const value = table.charCodeAt(index);
@@ -19,8 +28,13 @@ const reverseTables = new Map([windows1252, latin2, latin9, jis0208, jis0212].ma
   }
   return [table, reverse] as const;
 }));
+// Big5 has duplicate byte mappings; GNU uses the ideograph rows when encoding.
+reverseTables.get(multibyteTables.big5)!.set(0x5341, (0xa4 - 0x81) * 191 + 0x51 - 0x40);
+reverseTables.get(multibyteTables.big5)!.set(0x5345, (0xa4 - 0x81) * 191 + 0xca - 0x40);
 
-export function decode(input: Uint8Array, offset: number, encoding: Encoding, swap: boolean): Decoded {
+export function decode(input: Uint8Array, offset: number, encoding: Encoding, swap: boolean, shift?: ShiftState): Decoded {
+  if (encoding === "utf7" || encoding === "iso2022jp") return decodeShift(input, offset, encoding === "utf7", shift ?? { mode: 0, bits: 0, carry: 0, high: 0 });
+  if (Object.hasOwn(multibyteTables, encoding)) return decodeMultibyte(input, offset, encoding as MultibyteEncoding);
   const first = input[offset]!;
   if (encoding === "ascii") return first < 128 ? LATIN1_DECODED[first]! : { count: 1, error: "illegal" };
   if (encoding === "latin1") return LATIN1_DECODED[first]!;
@@ -95,8 +109,17 @@ export function decode(input: Uint8Array, offset: number, encoding: Encoding, sw
   return { count: 4, value: 0x10000 + (word - 0xd800) * 1024 + next - 0xdc00 };
 }
 
-export function encode(value: number, encoding: Encoding): readonly number[] | undefined {
+export function encode(value: number, encoding: Encoding, shift?: ShiftState): readonly number[] | undefined {
   if (value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff)) return undefined;
+  if (encoding === "utf7" || encoding === "iso2022jp") return encodeShift(value, encoding === "utf7", shift ?? { mode: 0, bits: 0, carry: 0, high: 0 });
+  if (Object.hasOwn(multibyteTables, encoding)) {
+    if (value < (encoding === "euckr" ? 0xa0 : encoding === "big5" ? 0x81 : 128)) return BYTE_ENCODED[value]!;
+    if (encoding === "gbk" && value === 0x20ac) return [0x80];
+    const table = multibyteTables[encoding as MultibyteEncoding];
+    const index = reverseTables.get(table)!.get(value);
+    if (index !== undefined) return [Math.floor(index / 191) + 0x81, index % 191 + 0x40];
+    return encoding === "gb18030" ? encodeGb18030(value) : undefined;
+  }
   const table = singleByteTables[encoding];
   if (table) {
     if (value < 128) return BYTE_ENCODED[value]!;
@@ -146,6 +169,8 @@ export function encode(value: number, encoding: Encoding): readonly number[] | u
 
 export async function convert(reader: Reader, options: Parsed, state: ConversionState, lifecycle: Lifecycle): Promise<{ status: number; fatal: boolean }> {
   const { budget } = lifecycle;
+  const sourceShift: ShiftState = { mode: 0, bits: 0, carry: 0, high: 0 };
+  const targetShift: ShiftState = { mode: 0, bits: 0, carry: 0, high: 0 };
   budget.retain(32_768 + 256);
   const buffer = new Uint8Array(32_768);
   let used = 0, offset = 0, position = 0, status = 0, batchCount = 0;
@@ -221,19 +246,19 @@ export async function convert(reader: Reader, options: Parsed, state: Conversion
       }
       budget.charge(16);
       { const cp = budget.checkpointWork(); if (cp) await cp; }
-      const decoded = decode(input, offset, options.from, state.swap);
+      const decoded = decode(input, offset, options.from, state.swap, sourceShift);
       let error: "illegal" | "incomplete" | undefined;
       if ("error" in decoded) {
         if (decoded.error === "incomplete" && !reader.ended) { await refill(); continue; }
         error = decoded.error;
       }
-      else {
+      else if (decoded.value !== undefined) {
         batchCount++;
         if (buffer.length - used < (options.to.startsWith("utf16") ? 2 : 1)) await flushFullOutput();
         if (!started && options.to === "utf16") { const a = append([0xff, 0xfe]); if (a) await a; }
         if (!started && options.to === "utf32") { const a = append([0xff, 0xfe, 0, 0]); if (a) await a; }
         started = true;
-        let bytes = encode(decoded.value, options.to);
+        let bytes = encode(decoded.value, options.to, targetShift);
         const transliterated = bytes === undefined && options.transliterate !== false;
         if (transliterated) {
           let replacement = Object.hasOwn(cTransliterations, decoded.value) ? cTransliterations[decoded.value]! : "?";
@@ -253,7 +278,7 @@ export async function convert(reader: Reader, options: Parsed, state: Conversion
           }
           budget.charge(replacement.length + 1);
           const mutableBytes: number[] = [];
-          for (const character of replacement) mutableBytes.push(...encode(character.charCodeAt(0), options.to)!);
+          for (const character of replacement) mutableBytes.push(...encode(character.charCodeAt(0), options.to, targetShift)!);
           bytes = mutableBytes;
         }
         if (bytes === undefined) { error = "illegal"; targetSuppressed = true; }
@@ -273,6 +298,9 @@ export async function convert(reader: Reader, options: Parsed, state: Conversion
           status = 1; await flush(); targetSuppressed = false;
         }
       }
+    }
+    if (options.to === "utf7" || options.to === "iso2022jp") {
+      const a = append(finishShift(options.to === "utf7", targetShift)); if (a) await a;
     }
     await flush();
     return { status, fatal: false };

@@ -1,7 +1,9 @@
 import { Budget, IconvError } from "./internal.js";
 
 export type Encoding = "ascii" | "latin1" | "utf8" | "utf16" | "utf16le" | "utf16be"
-  | "windows1252" | "latin2" | "latin9" | "utf32" | "utf32le" | "utf32be" | "sjis" | "eucjp";
+  | "windows1252" | "latin2" | "latin9" | "utf32" | "utf32le" | "utf32be" | "sjis" | "eucjp"
+  | "gbk" | "gb18030" | "big5" | "euckr" | "cp1251" | "koi8r" | "utf7" | "iso2022jp"
+  | "iso8859_3" | "iso8859_4" | "iso8859_5" | "iso8859_6" | "iso8859_7" | "iso8859_8" | "iso8859_9" | "iso8859_10" | "iso8859_11" | "iso8859_13" | "iso8859_14" | "iso8859_16" ;
 export interface Parsed {
   readonly from: Encoding;
   readonly to: Encoding;
@@ -24,6 +26,25 @@ const aliases: Record<string, Encoding> = {
   UTF32: "utf32", "UTF-32": "utf32", UTF32LE: "utf32le", "UTF-32LE": "utf32le", UTF32BE: "utf32be", "UTF-32BE": "utf32be",
   SHIFT_JIS: "sjis", "SHIFT-JIS": "sjis", SJIS: "sjis", MS_KANJI: "sjis",
   "EUC-JP": "eucjp", EUCJP: "eucjp", UJIS: "eucjp",
+  GB18030: "gb18030", GBK: "gbk", CP936: "gbk", MS936: "gbk", "WINDOWS-936": "gbk",
+  BIG5: "big5", "BIG-5": "big5", BIGFIVE: "big5", CP950: "big5", CSBIG5: "big5",
+  "EUC-KR": "euckr", EUCKR: "euckr", CSEUCKR: "euckr",
+  "KOI8-R": "koi8r", KOI8R: "koi8r", CSKOI8R: "koi8r",
+  CP1251: "cp1251", "WINDOWS-1251": "cp1251",
+  UTF7: "utf7", "UTF-7": "utf7", CSUNICODE11UTF7: "utf7",
+  "ISO-2022-JP": "iso2022jp", ISO2022JP: "iso2022jp", CSISO2022JP: "iso2022jp",
+  "ISO-8859-3": "iso8859_3", "ISO8859-3": "iso8859_3", "ISO_8859-3": "iso8859_3",
+  "ISO-8859-4": "iso8859_4", "ISO8859-4": "iso8859_4", "ISO_8859-4": "iso8859_4",
+  "ISO-8859-5": "iso8859_5", "ISO8859-5": "iso8859_5", "ISO_8859-5": "iso8859_5",
+  "ISO-8859-6": "iso8859_6", "ISO8859-6": "iso8859_6", "ISO_8859-6": "iso8859_6",
+  "ISO-8859-7": "iso8859_7", "ISO8859-7": "iso8859_7", "ISO_8859-7": "iso8859_7",
+  "ISO-8859-8": "iso8859_8", "ISO8859-8": "iso8859_8", "ISO_8859-8": "iso8859_8",
+  "ISO-8859-9": "iso8859_9", "ISO8859-9": "iso8859_9", "ISO_8859-9": "iso8859_9",
+  "ISO-8859-10": "iso8859_10", "ISO8859-10": "iso8859_10", "ISO_8859-10": "iso8859_10",
+  "ISO-8859-11": "iso8859_11", "ISO8859-11": "iso8859_11", "ISO_8859-11": "iso8859_11",
+  "ISO-8859-13": "iso8859_13", "ISO8859-13": "iso8859_13", "ISO_8859-13": "iso8859_13",
+  "ISO-8859-14": "iso8859_14", "ISO8859-14": "iso8859_14", "ISO_8859-14": "iso8859_14",
+  "ISO-8859-16": "iso8859_16", "ISO8859-16": "iso8859_16", "ISO_8859-16": "iso8859_16",
 };
 
 export function encoding(value: string): Encoding {

@@ -132,5 +132,5 @@ async function execute(context: CommandContext, limits: IconvLimits): Promise<{ 
 
 export function createIconvCommand(options: IconvCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
-  return { name: "iconv", description: "Convert bytes between bounded ASCII, Latin-1, UTF-8 and UTF-16 encodings", execute: context => execute(context, limits) };
+  return { name: "iconv", description: "Convert bytes between Unicode and legacy encodings with bounded resources", execute: context => execute(context, limits) };
 }

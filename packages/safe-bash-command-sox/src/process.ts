@@ -1,5 +1,7 @@
+import { spectrogram } from "./spectrogram.js";
 import { chorusAudio } from "./chorus.js";
 import { sincAudio } from "./sinc.js";
+import { reduceSilentNoise } from "./noisered.js";
 import { noiseProfile } from "./noiseprof.js";
 import { flangerAudio } from "./flanger.js";
 import { echosAudio } from "./echos.js";
@@ -38,6 +40,7 @@ export interface FormatOptions {
   volume?: number;
 }
 export interface ProcessingOptions {
+  noiseProfiles?: Map<string, Uint8Array>;
   signal?: AbortSignal;
   combine?: CombineMode;
   guard?: boolean;
@@ -249,6 +252,21 @@ export function processAudio(
       } else if (effect === "fir") {
         checkWavOutput(frames() * pcm.channels.length, 0);
         pcm = firAudio(pcm, effectArgs(), bound, charge, options.signal);
+      } else if (effect === "noisered") {
+        const values = effectArgs();
+        if (values.length > 2) throw new Error("Invalid noisered arguments");
+        const amount = numeric(values[1] ?? ".5", "noisered amount");
+        if (amount < 0 || amount > 1) throw new Error("Invalid noisered amount");
+        const profile = options.noiseProfiles?.get(values[0] ?? "-");
+        if (!profile) throw new Error("Missing noisered profile");
+        checkWavOutput(Math.max(0, frames() - 1024) * pcm.channels.length, outputBytes);
+        pcm = reduceSilentNoise(pcm, profile, bound, charge, options.signal);
+      } else if (effect === "spectrogram") {
+        if (profiles.length >= (limits.maxFiles ?? 64)) throw new Error("Output file limit exceeded");
+        const image = spectrogram(pcm, effectArgs(), bound, charge,
+          (limits.maxOutputBytes ?? 32 * 1024 * 1024) - outputBytes, options.signal);
+        outputBytes += image.bytes.length;
+        profiles.push(image);
       } else if (effect === "noiseprof") {
         const values = effectArgs();
         if (values.length > 1) throw new Error("noiseprof accepts at most one profile filename");

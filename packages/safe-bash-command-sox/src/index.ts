@@ -414,6 +414,23 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           inputs.push(data);
           inputOptions.push(input.options);
         }
+        for (let position = index; position < args.length; position++) {
+          if (args[position] !== "noisered") continue;
+          const next = args[position + 1];
+          const name = next && !effects.has(next) && ![":", "newfile", "restart"].includes(next)
+            ? args[++position]! : "-";
+          if (name === "-" && files.some((file) => file.name === "-"))
+            throw new Error("stdin already in use by audio input");
+          processing.noiseProfiles ??= new Map();
+          if (processing.noiseProfiles.has(name)) continue;
+          if (files.length + processing.noiseProfiles.size >= limits.maxFiles)
+            throw new Error("Input file limit exceeded");
+          const data = await readAudio(context, name, limits.maxInputBytes - total);
+          total += data.length;
+          context.inputBudget?.check(total);
+          // Keep the original bytes; processing charges parsing before decoding.
+          processing.noiseProfiles.set(name, data);
+        }
         if (output.name === "-n") output.options.type = "null";
         const nullOptions = files[0]?.name === "-n" ? files[0].options : {};
         const { processAudio } = await import("./process.js");

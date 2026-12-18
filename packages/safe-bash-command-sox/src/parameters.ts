@@ -19,6 +19,8 @@ export function frequency(text: string | undefined): number {
 }
 
 export const effects = new Set([
+  "spectrogram",
+  "noisered",
   "chorus",
   "sinc",
   "noiseprof",

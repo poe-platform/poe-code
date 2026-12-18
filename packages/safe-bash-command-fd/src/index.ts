@@ -46,6 +46,8 @@ function compileSimpleFdMatcher(pattern: string, mode: "regex" | "glob" | "fixed
     return (s: string) => (isSensitive ? s : s.toLowerCase()).includes(needle);
   }
   if (mode === "glob") {
+    // Multiple stars allow native backtracking to try unaccounted decompositions.
+    if (pattern.indexOf("*") !== pattern.lastIndexOf("*")) return undefined;
     // Character classes, brace alternatives, and escapes use the shared glob parser.
     if (["[", "]", "{", "}", "\\"].some(character => pattern.includes(character))) return undefined;
     let rx = "^";

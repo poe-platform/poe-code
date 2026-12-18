@@ -41,7 +41,10 @@ export function* svgArtworkPixels(text: string, metadata: ImageMetadata): Genera
     yield undefined;
     for (let x = 0; x < image.width; x++) {
       const at = (y * image.width + x) * 4;
-      yield [x, y, image.data[at]!, image.data[at + 1]!, image.data[at + 2]!, image.data[at + 3]!];
+      const alpha = image.data[at + 3]!;
+      // resvg exposes premultiplied bytes; the image surface blends straight RGBA.
+      const scale = alpha === 0 ? 0 : 255 / alpha;
+      yield [x, y, Math.round(image.data[at]! * scale), Math.round(image.data[at + 1]! * scale), Math.round(image.data[at + 2]! * scale), alpha];
     }
   }
 }

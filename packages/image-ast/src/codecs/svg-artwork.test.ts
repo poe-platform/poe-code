@@ -54,3 +54,17 @@ test("preserves cancellation and backing failures for retained artwork", async (
   await expect(decodeSvgToStorage(bytes, storage, AbortSignal.abort(reason))).rejects.toBe(reason);
   await expect(decodeSvgToStorage(bytes, storage, new AbortController().signal)).rejects.toBe(reason);
 });
+
+test("unpremultiplies translucent paint before image compositing", async () => {
+  const bytes = new TextEncoder().encode(source.replace('stop-color="blue"', 'stop-color="red"').replace('fill="url(#paint)"', 'fill="url(#paint)" opacity="0.5"'));
+  const expected = [255, 0, 0, 128];
+  expect([...decodeImage(bytes).data.slice(0, 4)]).toEqual(expected);
+  const pages = new Map<number, Uint8Array>();
+  const storage: ImageByteStorage = {
+    allocate() { return 0; },
+    async read(position, length) { return pages.get(position)?.slice(0, length) ?? new Uint8Array(length); },
+    async write(position, bytes) { pages.set(position, bytes.slice()); }
+  };
+  await decodeSvgSourceToStorage({ size: bytes.length, async read(position, length) { return bytes.subarray(position, position + length); } }, storage, new AbortController().signal);
+  expect([...pages.get(0)!.slice(0, 4)]).toEqual(expected);
+});

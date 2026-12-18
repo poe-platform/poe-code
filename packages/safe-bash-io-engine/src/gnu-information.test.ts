@@ -150,6 +150,7 @@ for (const name of ["base64", "base32", "basenc"]) {
         }
         if (name === "basenc") {
           assert.equal(gnuInformationSync(name, ["--base64u", prefix]), information);
+          assert.equal(gnuInformationSync(name, ["--base58", prefix]), information);
           assert.equal(gnuInformationSync(name, ["--base", prefix]), undefined);
         }
       }
@@ -274,4 +275,8 @@ test("seq information stops at numeric and nonnumeric operands", () => {
       assert.equal(gnuInformationSync("seq", [operand, option]), undefined);
     }
   }
+});
+
+test("basenc help lists Base58", () => {
+  assert.ok(gnuInformationSync("basenc", ["--help"])!.includes("--base58"));
 });

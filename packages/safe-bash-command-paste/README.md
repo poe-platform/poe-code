@@ -39,3 +39,5 @@ With `POSIXLY_CORRECT`, options must precede operands. Filename bytes are preser
 Diagnostics use English text; `LC_MESSAGES` and `LANGUAGE` do not load host GNU translation catalogs. Locale names and encodings are recognized through the runtime's ICU and `TextDecoder` support, not the host's installed `setlocale` database. `LC_ALL` overrides category settings, which override `LANG`; an unsupported category falls back to C diagnostics. Printable delimiter bytes retain their original encoding, including Latin-1 and EUC-JP; invalid or nonprintable bytes are escaped.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.
+
+Input records and output buffers share the owning invocation’s memory budget. Consumed byte records release their reservations during streaming, including on failure or cancellation.

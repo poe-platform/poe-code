@@ -35,3 +35,5 @@ Both inputs must be sorted on their join fields with compatible collation. `-1`,
 Use `--check-order` or `--nocheck-order` to select order validation. Byte, record, and output limits are configurable; locale-dependent ordering uses the runtime’s ICU collation and decodes keys with the `LC_COLLATE` codeset (UTF-8 when omitted, ISO-8859-15 for `@euro`). The `@latin` and `@cyrillic` modifiers select the script. `-i` folds individual bytes using `LC_CTYPE`, including accented letters in single-byte codesets; it does not fold multibyte UTF-8 characters. Output retains the original bytes. Unsupported locales fall back to C; ICU ordering can differ from host libc locales. Diagnostics use English/C-profile text; `LC_MESSAGES` and `LANGUAGE` do not load host GNU message catalogs.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.
+
+Input records and output buffers share the owning invocation’s memory budget. Consumed byte records release their reservations during streaming, including on failure or cancellation.

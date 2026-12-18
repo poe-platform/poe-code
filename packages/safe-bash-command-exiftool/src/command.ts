@@ -142,7 +142,7 @@ function printConverted(tags: readonly MetadataTag[], invocation: Invocation, re
       else {
         const conversions: Readonly<Record<string, string>> | undefined = tag.group === "JFIF" && tag.name === "ResolutionUnit"
           ? { "0": "None", "1": "inches", "2": "cm" }
-          : ["JPEG", "TIFF"].includes(tag.chunkType) && tag.group === "IFD0" ? jpegPrintConversions[tag.name] : undefined;
+          : tag.group === "IFD0" ? jpegPrintConversions[tag.name] : undefined;
         if (conversions) tag = { ...tag, value: conversions[tag.value] ?? "Unknown (" + tag.value + ")" };
       }
     }

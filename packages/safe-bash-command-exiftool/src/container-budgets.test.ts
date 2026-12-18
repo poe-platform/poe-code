@@ -37,7 +37,7 @@ test("ZIP identification skips compressed document bodies and unrelated XML", ()
   assert.equal(resources.usage.decoded, 0);
 });
 
-for (const name of ["docProps/core.xml", "docProps/app.xml", "meta.xml", "book.opf", "META-INF/container.xml", "mimetype"]) {
+for (const name of ["docProps/core.xml", "docProps/app.xml", "docProps/custom.xml", "meta.xml", "book.opf", "META-INF/container.xml", "mimetype"]) {
   for (const kind of ["decoded", "retained", "work"] as const) {
     test(`${name} inflation obeys ${kind} admission despite a forged size`, () => {
       const manifest = name === "book.opf" ? [{ name: "META-INF/container.xml", stored: true,

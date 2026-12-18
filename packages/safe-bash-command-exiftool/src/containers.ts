@@ -1,4 +1,5 @@
 import { parseXmlSteps } from "@poe-code/safe-fs/xml";
+import { inspectWebp } from "./webp.js";
 import { xmlMetadataTags } from "./registry.js";
 import { ByteCodecError, createByteCodec } from "@poe-code/compression";
 import type { MetadataTag } from "./png.js";
@@ -194,47 +195,7 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
     bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
     bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
   ) {
-    resources.admit("work", bytes.byteLength);
-    tags.push(makeTag("FileType", "WEBP", "File", idx++));
-    tags.push(makeTag("MIMEType", "image/webp", "File", idx++));
-    let width = 0;
-    let height = 0;
-    const chunkFourCC = String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!);
-    if (chunkFourCC === "VP8 " && bytes.byteLength >= 30) {
-      width = ((bytes[26]! | (bytes[27]! << 8)) & 0x3fff);
-      height = ((bytes[28]! | (bytes[29]! << 8)) & 0x3fff);
-    } else if (chunkFourCC === "VP8L" && bytes.byteLength >= 25) {
-      const b0 = bytes[21]!, b1 = bytes[22]!, b2 = bytes[23]!, b3 = bytes[24]!;
-      width = 1 + (((b1 & 0x3f) << 8) | b0);
-      height = 1 + (((b3 & 0x0f) << 10) | (b2 << 2) | ((b1 & 0xc0) >> 6));
-    } else if (chunkFourCC === "VP8X") {
-      if (bytes.byteLength < 30) throw new Error("Invalid or truncated WebP VP8X header");
-      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      const riffEnd = 8 + view.getUint32(4, true);
-      const chunkLength = view.getUint32(16, true);
-      if (chunkLength < 10 || 20 + chunkLength + (chunkLength & 1) > riffEnd || riffEnd > bytes.byteLength) {
-        throw new Error("Invalid or truncated WebP VP8X chunk");
-      }
-      // Bound the 32-bit print conversion and tag storage before allocating them.
-      resources.admit("work", 32);
-      resources.admit("decoded", 512);
-      resources.admit("retained", 4096);
-      const flags = view.getUint32(20, true);
-      const names = ["[0]", "Animation", "XMP", "EXIF", "Alpha", "ICC Profile"];
-      const values: string[] = [];
-      for (let bit = 0; bit < 32; bit++) {
-        if (flags & (1 << bit)) values.push(names[bit] ?? `[${bit}]`);
-      }
-      tags.push({ ...makeTag("WebP_Flags", String(flags), "RIFF", idx++), printValue: values.join(", ") || "(none)" });
-      width = 1 + (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16));
-      height = 1 + (bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16));
-    }
-    if (width > 0 && height > 0) {
-      tags.push(makeTag("ImageWidth", String(width), "RIFF", idx++));
-      tags.push(makeTag("ImageHeight", String(height), "RIFF", idx++));
-      if (composite) tags.push(makeTag("ImageSize", `${width}x${height}`, "Composite", idx++));
-    }
-    return { tags };
+    return inspectWebp(bytes, resources, composite);
   }
 
   // 2. ZIP-based Document Containers (DOCX, PPTX, XLSX, ODT, ODS, ODP, EPUB)
@@ -274,17 +235,34 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
     tags.push(makeTag("MIMEType", mimeType, "File", idx++));
 
     const metadataNames = fileType === "EPUB" ? [epubRootfile(entries, resources)]
-      : ["docProps/core.xml", "docProps/app.xml", "meta.xml"];
+      : ["docProps/core.xml", "docProps/app.xml", "docProps/custom.xml", "meta.xml"];
     for (const name of metadataNames) {
       if (!name) continue;
       const data = readZipMetadata(entries.get(name), resources);
       if (!data) continue;
-      const office = fileType !== "EPUB" && (name === "docProps/core.xml" || name === "docProps/app.xml");
-      const elements = [parseMetadataXml(data, resources)];
+      const office = fileType !== "EPUB" && name.startsWith("docProps/");
+      const elements = [parseMetadataXml(data, resources, name === "docProps/custom.xml")];
       for (const element of elements) {
         resources.admit("work", element.localName.length + element.children.length + 1);
         for (const child of element.children) elements.push(child);
-        const names = Object.hasOwn(xmlMetadataTags, element.localName) ? xmlMetadataTags[element.localName] : undefined;
+        let names = Object.hasOwn(xmlMetadataTags, element.localName) ? xmlMetadataTags[element.localName] : undefined;
+        if (name === "docProps/custom.xml" && element.localName === "property"
+          && element.namespace === "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties") {
+          resources.admit("work", element.attributes.length);
+          const label = element.attributes.find(attribute => attribute.name === "name")?.value;
+          if (!label) continue;
+          resources.admit("work", label.length * 2);
+          resources.admit("decoded", label.length * 2);
+          resources.admit("retained", label.length * 4);
+          let customName = "", wordStart = true;
+          for (const char of label) {
+            if (char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char >= "0" && char <= "9" || char === "-" || char === "_") {
+              customName += wordStart ? char.toUpperCase() : char;
+            }
+            wordStart = char === " ";
+          }
+          names = customName ? [customName] : undefined;
+        }
         if (!names) continue;
         let listValues: string[] | undefined;
         const vector = element.children.find(child => child.localName === "vector");
@@ -302,7 +280,8 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
             }
           }
         }
-        const text = element.text.trim();
+        const custom = name === "docProps/custom.xml" && element.localName === "property";
+        const text = (custom ? element.children[0]?.text ?? "" : element.text).trim();
         const value = listValues ? listValues.join(", ") : office ? decodeOfficeText(text, resources) : text;
         if (!value) continue;
         for (const tagName of names) {

@@ -11,7 +11,8 @@ export function selectorName(input: string): string | undefined {
   }
   const name = parts.at(-1)!;
   const known = metadataTagName(name);
-  if (!known && name.toLowerCase() !== "all" && !name.includes("*") && !name.includes("?") && name !== "MissingTag") return undefined;
+  // Custom Office property names are discovered from the document.
+  if (!known && !(parts.length === 2 && parts[0]!.toLowerCase() === "xml") && name.toLowerCase() !== "all" && !name.includes("*") && !name.includes("?") && name !== "MissingTag") return undefined;
   return (parts.length === 2 ? parts[0] + ":" : "") + (known ?? name);
 }
 

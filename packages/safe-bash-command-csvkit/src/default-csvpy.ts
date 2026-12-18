@@ -1,5 +1,6 @@
 import type {ByteSource, InterpreterProvider, CsvpyConvertedInput, InterpreterWorkBudget} from './contracts.js';
 import {CsvkitBlocked, CsvkitDiagnostic} from './errors.js';
+import {csvpyPayload} from './csvpy-payload.js';
 
 export interface CsvpyWasiOptions {
   readonly stdin?: ByteSource;
@@ -19,9 +20,10 @@ export function createDefaultCsvpyInterpreter(options: CsvpyWasiOptions = {}): I
       if (input.mode === 'dict' && input.settings.no_header_row) throw new CsvkitDiagnostic("TypeError: 'header' is an invalid keyword argument for this function");
       const table = input.mode === 'agate' ? await input.table() : undefined;
       signal.throwIfAborted();
-      const payload = JSON.stringify({mode: input.mode, settings: input.settings, ...(table ? {table: {headers: table.headers, columns: table.columns, rows: table.rows}} : {})}, (_, value: unknown) => typeof value === 'bigint' ? value.toString() : value);
       if (typeof SharedArrayBuffer !== 'function') throw new CsvkitBlocked('csvpy requires shared memory');
-      input.retainOutput(payload.length * 4 + 65544);
+      input.retainOutput(65544);
+      const payload = await csvpyPayload({mode: input.mode, settings: input.settings, ...(table ? {table: {headers: table.headers, columns: table.columns, rows: table.rows}} : {})}, input, signal, work);
+      signal.throwIfAborted();
       let endpoint: Endpoint | undefined;
       let iterator: AsyncIterator<Uint8Array> | undefined;
       let closing: Promise<void> | undefined;

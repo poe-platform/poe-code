@@ -26,7 +26,18 @@ const booleans: Readonly<Record<string, keyof CurlArguments>> = {
 };
 
 function number(value: string, integral = false): number {
-  if (!(integral ? /^\d+$/ : /^\d+(?:\.\d+)?$/).test(value)) throw new CurlError(2, "Invalid numeric option");
+  let index = 0;
+  while (index < value.length && " \t\n\r\v\f".includes(value[index]!)) index++;
+  if (value[index] === "+") index++;
+  const start = index;
+  while (index < value.length && "0123456789".includes(value[index]!)) index++;
+  if (index === start) throw new CurlError(2, "Invalid numeric option");
+  if (!integral && value[index] === ".") {
+    const fraction = ++index;
+    while (index < value.length && "0123456789".includes(value[index]!)) index++;
+    if (index === fraction) throw new CurlError(2, "Invalid numeric option");
+  }
+  if (index !== value.length) throw new CurlError(2, "Invalid numeric option");
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed < 0 || parsed > Number.MAX_SAFE_INTEGER) throw new CurlError(2, "Invalid numeric option");
   return parsed;
@@ -140,10 +151,8 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
       case "continue-at": {
         if (value === "-") result.continueAt = "auto";
         else {
-          if (!value || [...value].some(character => !"0123456789".includes(character)) || !Number.isSafeInteger(Number(value))) {
-            throw new CurlError(2, "Invalid resume offset");
-          }
-          result.continueAt = Number(value);
+          try { result.continueAt = number(value!, true); }
+          catch { throw new CurlError(2, "Invalid resume offset"); }
         }
         break;
       }

@@ -36,7 +36,7 @@ import { resolvePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
 import { escapeTerminalText } from "@poe-code/terminal-text";
 import { archiveSettings, type ArchiveLimits, ResourceLimitError, CancellationError } from "safe-bash-docx-engine/archive";
 import { DocumentBudget, documentLimitDefaults, type DocumentLimits } from "safe-bash-docx-engine/budget";
-import { createDocxCommandEngine, commandDiagnostic, docxInvocationBudgets, type DocxCommandRequest } from "./command.js";
+import { createDocxCommandEngine, commandDiagnostic, serializeCommandFailure, docxInvocationBudgets, type DocxCommandRequest } from "./command.js";
 import { DocumentIo } from "safe-bash-docx-engine/io";
 import { inspectDocument, inspectionLocationView, selectInspectionLocations, validateDocument } from "safe-bash-docx-engine/inspection";
 import type { DocumentLocations } from "safe-bash-docx-engine/locations";
@@ -329,9 +329,13 @@ export function createDocxInspectionCommandEngine(options: { readonly limits?: P
         if (error instanceof ArchiveExtractionError) {
           archiveReceipt = error.data;
           const diagnostic = commandDiagnostic(error.message, error.code, budget.limits.diagnosticBytes);
-          const envelope = { version: 1, operation: "extract", ok: false, data: error.data, affected: 0, locations: [], warnings: [], errors: [{ code: error.code, message: error.message }] };
+          const envelope = { version: 1, operation: "extract", ok: false, data: error.data, affected: 0, locations: [], warnings: [], errors: [{ code: error.code, message: diagnostic.message }] };
           try {
-            if (invocation.options.json) await request.stdout.write(new TextEncoder().encode(JSON.stringify(envelope) + "\n"));
+            if (invocation.options.json) {
+              const response = serializeCommandFailure(envelope, budget);
+              if (response.length) await request.stdout.write(response);
+            }
+            if (request.signal.aborted) return sinkFailure(request.signal.reason);
             await request.stderr.write(new TextEncoder().encode(diagnostic.human));
           } catch (cause) { return sinkFailure(cause); }
           if (error.code === "cancelled") throw error;
@@ -366,10 +370,11 @@ export function createDocxInspectionCommandEngine(options: { readonly limits?: P
         if (imageFailure) imageReceipt = imageFailure.data;
         output = imageFailure ? imageFailure.responseBytes : locatedFailure && invocation.options.json === true
           ? serializeDiagramMutationFailure(invocation.operation, locatedFailure, code, message, budget)
-          : new TextEncoder().encode(invocation.options.json === true ? JSON.stringify({ version: 1, operation: invocation.operation, ok: false, data: null, warnings: [], errors: [{ code, message, ...batchFailure }], affected: 0, locations: [] }) + "\n" : "");
+          : invocation.options.json === true ? serializeCommandFailure({ version: 1, operation: invocation.operation, ok: false, data: null, warnings: [], errors: [{ code, message, ...batchFailure }], affected: 0, locations: [] }, budget) : new Uint8Array();
         try { await request.stderr.write(imageFailure ? imageFailure.diagnosticBytes : new TextEncoder().encode(diagnostic.human)); }
         catch (cause) { return sinkFailure(cause); }
       } finally { await io.cleanup(); }
+      if (request.signal.aborted) return sinkFailure(request.signal.reason);
       try { if (output.length) await request.stdout.write(output); }
       catch (cause) { return sinkFailure(cause); }
       if (request.signal.aborted) return sinkFailure(request.signal.reason);

@@ -4,7 +4,8 @@ import { BoundsError } from "safe-bash-docx-engine/model-errors";
 import { escapeTerminalText } from "@poe-code/terminal-text";
 import { getDocxCommandGroup, getDocxDiscovery } from "./discovery.js";
 import { DocumentBudget, type DocumentLimits } from "safe-bash-docx-engine/budget";
-import { ResourceLimitError } from "safe-bash-docx-engine/archive";
+import { CancellationError, ResourceLimitError } from "safe-bash-docx-engine/archive";
+import { measurePackageResourceSerialization } from "safe-bash-docx-engine/ancillary-resources";
 import { PermissionError, asPermissionError } from "safe-bash-docx-engine/io-errors";
 
 import { normalizeDocxPropertyOptions } from "safe-bash-docx-engine/command-properties";
@@ -331,7 +332,10 @@ export function createDocxCommandEngine<Request extends DocxCommandRequest, Resu
         const code = error instanceof BoundsError ? error.code : error instanceof ResourceLimitError ? "limit-exceeded" : error instanceof PermissionError ? "permission" : error instanceof SourceError ? "source-failure" : "usage";
         const diagnostic = commandDiagnostic(error.message, code, context.budget.limits.diagnosticBytes);
         try {
-          if (context.json || context.operation === "schema") await request.stdout.write(new TextEncoder().encode(JSON.stringify({ version: 1, operation: context.operation, ok: false, data: null, warnings: [], errors: [{ code, message: diagnostic.message, ...("operationIndex" in error ? { operationIndex: error.operationIndex } : {}) }], affected: 0, locations: [] }) + "\n"));
+          if (context.json || context.operation === "schema") {
+            const output = serializeCommandFailure({ version: 1, operation: context.operation, ok: false, data: null, warnings: [], errors: [{ code, message: diagnostic.message, ...("operationIndex" in error ? { operationIndex: error.operationIndex } : {}) }], affected: 0, locations: [] }, context.budget);
+            if (output.length) await request.stdout.write(output);
+          }
           if (request.signal.aborted) return { exitCode: 130 } as DocxCommandEngineResult<Result>;
           await request.stderr.write(new TextEncoder().encode(diagnostic.human));
         } catch (transportError) {
@@ -353,6 +357,22 @@ export function createDocxCommandEngine<Request extends DocxCommandRequest, Resu
       return handler.execute(invocation, request);
     }
   };
+}
+
+/** Failure reporting must not recursively fail when the invocation budget is exhausted. */
+export function serializeCommandFailure(envelope: Readonly<Record<string, unknown>>, budget: DocumentBudget): Uint8Array {
+  try {
+    budget.check("diagnosticBytes", measurePackageResourceSerialization(envelope.errors, budget));
+    const size = measurePackageResourceSerialization(envelope, budget) + 1;
+    budget.check("serializedOutput", size);
+    budget.charge("retainedBytes", size * 12);
+    budget.charge("work", size * 12);
+    return new TextEncoder().encode(JSON.stringify(envelope) + "\n");
+  } catch (error) {
+    // An unrepresentable failure has no stdout; stderr and the original status remain available.
+    if (error instanceof ResourceLimitError || error instanceof CancellationError) return new Uint8Array();
+    throw error;
+  }
 }
 
 export function commandDiagnostic(source: string, code: string, limit: number): { message: string; human: string } {

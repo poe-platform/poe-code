@@ -142,6 +142,8 @@ export interface ShellSessionOptionsSnapshot {
   readonly physical?: boolean | undefined;
   readonly pipefail?: boolean | undefined;
   readonly errexit?: boolean | undefined;
+  readonly errtrace?: boolean | undefined;
+  readonly functrace?: boolean | undefined;
   readonly nounset?: boolean | undefined;
   readonly emacs?: boolean | undefined;
   readonly histexpand?: boolean | undefined;

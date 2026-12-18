@@ -788,6 +788,7 @@ export class Shell implements PluginHost {
           : undefined;
         let unit: ReturnType<typeof parseShellUnit>;
         let currentState: State;
+        let restoredSnapshot: ShellSessionState | undefined;
         if (warm) {
           currentState = warm.currentState;
           currentState.shellStartedAt = Date.now();
@@ -830,7 +831,7 @@ export class Shell implements PluginHost {
         );
         state = currentState;
         const beforeExecHook = options.hooks?.beforeExec ?? this._options.hooks?.beforeExec;
-        const restoredSnapshot = options.state ?? (beforeExecHook ? await beforeExecHook({ source, options }) : undefined);
+        restoredSnapshot = options.state ?? (beforeExecHook ? await beforeExecHook({ source, options }) : undefined);
         if (restoredSnapshot) {
           currentState = await restoreShellSessionState(
             currentState,
@@ -885,7 +886,18 @@ export class Shell implements PluginHost {
           currentCachedUnit = parseState.currentCachedUnit;
         }
         // Capture syntax before parsing, but defer host extension getters and factories.
-        if (!warm) currentState.extensions = extensionState(extensions.definitions, undefined, undefined, defaultPortableTrapExtension, budget.session);
+        if (!warm) {
+          currentState.extensions = extensionState(extensions.definitions, undefined, undefined, defaultPortableTrapExtension, budget.session);
+          if (restoredSnapshot?.options?.extdebug !== undefined) {
+            if (extdebug) extdebug.enabled = restoredSnapshot.options.extdebug;
+          }
+          for (const name of ["errtrace", "functrace"] as const) {
+            const enabled = restoredSnapshot?.options?.[name];
+            if (enabled === undefined) continue;
+            const option = currentState.extensions.options.get(name);
+            if (option) option.enabled = enabled;
+          }
+        }
         if (!warm) {
           if (options.stdin === undefined || typeof options.stdin === "string" || options.stdin instanceof Uint8Array) {
             const value = options.stdin ?? "";

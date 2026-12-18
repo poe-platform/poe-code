@@ -97,6 +97,8 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     physical: Boolean(state.physical),
     pipefail: Boolean(state.pipefail),
     errexit: Boolean(state.errexit),
+    errtrace: Boolean(state.extensions?.options.get("errtrace")?.enabled),
+    functrace: Boolean(state.extensions?.options.get("functrace")?.enabled),
     nounset: Boolean(state.nounset),
     emacs: Boolean(state.emacs),
     histexpand: Boolean(state.histexpand),

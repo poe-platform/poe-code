@@ -39,6 +39,7 @@ export interface FormatOptions {
   endian?: "le" | "be";
   volume?: number;
   ignoreLength?: boolean;
+  comment?: string;
 }
 export interface ProcessingOptions {
   progress?: boolean;
@@ -167,7 +168,8 @@ export function processAudio(
   const wav =
     (output.type === undefined || output.type === "wav") &&
     !["mu-law", "a-law", "ima-adpcm", "ms-adpcm"].includes(output.encoding ?? "");
-  const tags = firstInput?.tags ?? {};
+  // SoX accepts --comment for WAV but does not serialize output comments.
+  const tags = output.comment === undefined ? firstInput?.tags ?? {} : {};
   const tagValues = Object.values(tags);
   // RIFF/WAVE, fmt, data headers, and the floating-point fact chunk.
   let wavHeaderBytes = 44 + (floating ? 12 : 0);
@@ -794,7 +796,7 @@ export function processAudio(
     }
     const bytes =
       !wav
-        ? writeFormat(pcm, output, firstInput?.tags ?? {}, bits, floating)
+        ? writeFormat(pcm, output, tags, bits, floating)
         : encodeWav(pcm, {
             bitsPerSample: bits as WavOptions["bitsPerSample"] & number,
             float: floating,

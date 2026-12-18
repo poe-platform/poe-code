@@ -301,6 +301,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         const files: { name: string; options: FormatOptions }[] = [];
         let noClobber = false;
         let pending: FormatOptions = {};
+        let commentBytes = 0;
         let bufferSize: number | undefined;
         let effectsFile: string | undefined;
         let inputBufferSize: number | undefined;
@@ -371,6 +372,21 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           }
           const separator = arg.startsWith("--") ? arg.indexOf("=") : -1;
           const option = separator < 0 ? arg : arg.slice(0, separator);
+          if (option === "--comment") {
+            const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
+            if (value === undefined) throw new Error("Missing --comment");
+            // Count UTF-8 without allocating an encoded copy of discarded WAV metadata.
+            for (const character of value) {
+              context.signal.throwIfAborted();
+              const point = character.codePointAt(0)!;
+              commentBytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+              if (commentBytes > limits.maxInputBytes) throw new Error("Input byte limit exceeded");
+              if (commentBytes > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
+            }
+            context.inputBudget?.check(commentBytes);
+            pending.comment = value;
+            continue;
+          }
           if (option === "--effects-file") {
             effectsFile = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (!effectsFile) throw new Error("Missing --effects-file filename");
@@ -440,17 +456,21 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (!output.options.type && output.name !== "-" && output.name !== "-n")
           throw new Error("Unknown output format; specify -t TYPE");
         if (output.options.volume !== undefined) throw new Error("Volume is an input-only option");
+        if (files.some((file) => file.options.comment !== undefined))
+          throw new Error("Comment is an output-only option");
+        if (output.options.comment !== undefined && output.options.type !== "wav")
+          throw new Error("Comments are supported only for WAV output");
         let effectArgs = args.slice(index);
-        let total = 0;
-        let effectWork = 0;
+        let total = commentBytes;
+        let effectWork = commentBytes;
         if (effectsFile !== undefined) {
           if (files.length + 1 > limits.maxFiles) throw new Error("Input file limit exceeded");
           const path = effectsFile.startsWith("/") ? effectsFile : context.cwd + "/" + effectsFile;
           const data = await readFuseFile(context.fs, path, {
             signal: context.signal,
-            maxBytes: Math.min(64 * 1024, limits.maxInputBytes)
+            maxBytes: Math.min(64 * 1024, limits.maxInputBytes - total)
           });
-          total = data.length;
+          total += data.length;
           context.inputBudget?.check(total);
           // Admit text scanning before decoding/tokenizing, then charge all expanded
           // tokens (including chain separators) before reading or processing audio.

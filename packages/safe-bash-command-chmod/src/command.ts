@@ -94,8 +94,14 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
       const apply = async () => {
         try { await fs.setattr!(entry.ino, { mode }, undefined, { signal: context.signal }); }
         catch (error) {
-          if (stat.type !== "symlink" || codeOf(error) !== "ENOTSUP") throw error;
-          if (parsed.flags.has("v")) await budget.output(`neither symbolic link '${display}' nor referent has been changed\n`);
+          context.signal.throwIfAborted();
+          if (codeOf(error) === "EFBIG") throw error;
+          if (stat.type === "symlink" && codeOf(error) === "ENOTSUP") {
+            if (parsed.flags.has("v")) await budget.output(`neither symbolic link '${display}' nor referent has been changed\n`);
+          } else {
+            exitCode = 1;
+            if (!parsed.flags.has("f")) await diagnostic(context, error);
+          }
           return;
         }
         if (parsed.flags.has("v") || parsed.flags.has("c") && mode !== (oldMode & 0o7777)) {

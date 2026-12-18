@@ -72,7 +72,16 @@ function integralTokenUnchanged(token: string, value: number): boolean {
 }
 
 export function parseDocxJson(input: string | Uint8Array, budget = new DocumentBudget()): unknown {
-  budget.check("xmlPartBytes", typeof input === "string" ? new TextEncoder().encode(input).length : docxByteLength(input));
+  if (typeof input === "string") {
+    budget.check("xmlPartBytes", 0);
+    let bytes = 0;
+    for (let index = 0; index < input.length; index++) {
+      const code = input.codePointAt(index)!;
+      bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+      budget.check("xmlPartBytes", bytes);
+      if (code >= 0x10000) index++;
+    }
+  } else budget.check("xmlPartBytes", docxByteLength(input));
   let source = typeof input === "string" ? input : decodeDocxText(input);
   if (!validText(source)) throw new DocxUsageError("JSON contains invalid Unicode.");
   if (source.startsWith("\uFEFF")) source = source.slice(1);

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { DocumentBudget } from "./budget.js";
 import { ResourceLimitError } from "./archive.js";
 import { decodeDocxText, docxByteLength, copyDocxBytes, DocxUsageError, parseDocxJson, validateOriginalDocumentContent, validateTemplateData } from "./argument-json.js";
@@ -43,6 +43,48 @@ it("bounds JSON bytes, values, nesting and retained strings", () => {
     ['"🌷"', { xmlPartBytes: 5 }], ['[1,2]', { xmlNodes: 2 }], ['[[0]]', { xmlDepth: 2 }],
     ['{"a":"🌷"}', { retainedBytes: 4 }]
   ] as const) expect(() => parseDocxJson(input, new DocumentBudget(limits))).toThrow(ResourceLimitError);
+});
+
+it("rejects oversized JSON strings at the first excess without encoding a copy", () => {
+  const input = '"' + "é".repeat(256) + '"';
+  const encode = vi.spyOn(TextEncoder.prototype, "encode");
+  const check = vi.spyOn(DocumentBudget.prototype, "check");
+  try {
+    expect(() => parseDocxJson(input, new DocumentBudget({ xmlPartBytes: 8 }))).toThrow(ResourceLimitError);
+    expect(encode).not.toHaveBeenCalled();
+    expect(check).toHaveBeenLastCalledWith("xmlPartBytes", 9);
+  } finally {
+    encode.mockRestore();
+    check.mockRestore();
+  }
+});
+
+it.each([
+  ['""', "", 2], ['"a"', "a", 3], ['"é"', "é", 4], ['"海"', "海", 5],
+  ['"🌷"', "🌷", 6], ['"aé海🌷"', "aé海🌷", 12], ['\uFEFF"é"', "é", 7],
+  ['"\\ud83c\\udf37"', "🌷", 14]
+])("admits exact UTF-8 JSON byte counts for %j", (input, value, bytes) => {
+  expect(parseDocxJson(input, new DocumentBudget({ xmlPartBytes: bytes }))).toBe(value);
+  expect(() => parseDocxJson(input, new DocumentBudget({ xmlPartBytes: bytes - 1 }))).toThrow(ResourceLimitError);
+});
+
+it.each(["\ud800", "\udfff", "\ud800a", "\ud800\ud800", "\udfff\ud800"])(
+  "retains Unicode rejection after byte admission for %j", value => {
+    const input = '"' + value + '"';
+    const bytes = new TextEncoder().encode(input).length;
+    expect(() => parseDocxJson(input, new DocumentBudget({ xmlPartBytes: bytes }))).toThrow(DocxUsageError);
+    expect(() => parseDocxJson(input, new DocumentBudget({ xmlPartBytes: bytes - 1 }))).toThrow(ResourceLimitError);
+  }
+);
+
+it("honors cancellation before scanning JSON strings, including empty input", () => {
+  const encode = vi.spyOn(TextEncoder.prototype, "encode");
+  try {
+    const budget = new DocumentBudget({}, AbortSignal.abort());
+    for (const input of ["", '"' + "é".repeat(256) + '"'])
+      expect(() => parseDocxJson(input, budget)).toThrowError(expect.objectContaining({ code: "cancelled" }));
+    expect(encode).not.toHaveBeenCalled();
+  } finally { encode.mockRestore(); }
 });
 
 it("validates closed original content recursively with exclusive paragraph fields", () => {

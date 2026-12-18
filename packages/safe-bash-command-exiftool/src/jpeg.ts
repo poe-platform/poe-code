@@ -92,7 +92,13 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
       add("ImageWidth", String(width), "JPEG", part.start); add("ImageHeight", String(height), "JPEG", part.start);
       add("BitsPerSample", String(part.payload[0]), "JPEG", part.start); add("ImageSize", width + "x" + height, "Composite", part.start);
     }
-    if (part.marker === 254) add("Comment", new TextDecoder().decode(part.payload), "JPEG", part.start);
+    if (part.marker === 254) {
+      // UTF-8 can produce one UTF-16 code unit per byte, including invalid bytes.
+      resources.admit("decoded", part.payload.length * 2);
+      resources.admit("retained", part.payload.length * 2);
+      resources.admit("work", part.payload.length);
+      add("Comment", new TextDecoder().decode(part.payload), "JPEG", part.start);
+    }
     if (!isExif(part)) continue;
     inspectExif(part.payload.subarray(6), resources, add, part.start + 10);
   }

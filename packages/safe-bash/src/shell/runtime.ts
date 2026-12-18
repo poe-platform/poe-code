@@ -3607,10 +3607,12 @@ export class Runtime {
       }
       current = store.get(name);
       initialMaximum = current?.maximum ?? (state.variables[name] === undefined ? -1 : 0);
-      // Arithmetic attributes and computed indices observe each preceding write.
+      const replacingAssociative = isAssociative && assignment.kind === "compound" && !assignment.append;
+      // Indexed replacements and appends observe each preceding arithmetic write.
+      // Associative replacements evaluate against the original binding.
       // Expand words against the original binding first, then use ordinary element
       // assignment publication so arithmetic reads the current array, not a draft.
-      if (assignment.kind === "compound" && expandedEntries.length > 0
+      if (assignment.kind === "compound" && !replacingAssociative && expandedEntries.length > 0
         && (state.variableAttributes?.get(name)?.includes("i")
           || !isAssociative && expandedEntries.some(({ entry }) => entry.index && numericIndex(entry.index) === undefined))) {
         let cursor = assignment.append ? arrayIndexValue(BigInt(initialMaximum) + 1n) : 0;
@@ -3663,7 +3665,10 @@ export class Runtime {
         const targetBinding = canReviseInPlace ? current! : staged!;
         const insert = async (index: ArrayIndex, value: ShellValue, append = false) => {
           if (index > maximumArrayIndex) throw new ArrayFailure("index outside 0..9223372036854775807");
-          const previous = append ? targetBinding.getValue(index) ?? "" : undefined;
+          const previousBinding = replacingAssociative ? current : targetBinding;
+          const previousIndex = replacingAssociative
+            ? current?.keys.get(targetBinding.keyByIndex.get(index)!)?.index : index;
+          const previous = append ? previousBinding?.getValue(previousIndex ?? -1) ?? "" : undefined;
           if (append && !state.variableAttributes?.get(name)?.includes("i")) value = await join([previous!, value]);
           if (attributedElement !== undefined) value = attributedElement;
           else if (state.variableAttributes?.get(name)) value = await this.attributeValue(state, name, value, io, "assignment", previous); else if (shellValueByteLength(value) > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");

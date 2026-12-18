@@ -361,7 +361,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
   const stack: HtmlNode[] = [html];
   const active: (HtmlNode | null)[] = [];
   let form: HtmlNode | null = null;
-  let mode: "beforeHead" | "head" | "body" = "beforeHead";
+  let mode: "beforeHead" | "head" | "body" | "afterBody" | "afterHtml" = "beforeHead";
   const current = (): HtmlNode => stack[stack.length - 1]!;
   const target = (node = current()): HtmlNode => node.templateContents ?? node;
   const push = (node: HtmlNode): void => {
@@ -559,13 +559,14 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
     }
     if (token.kind === "comment") {
       append(
-        mode === "beforeHead" ? document : target(),
+        mode === "beforeHead" || mode === "afterHtml" ? document : mode === "afterBody" ? html : target(),
         make("comment", "", token.data),
         mode === "beforeHead" ? html : undefined
       );
       continue;
     }
     if (token.kind === "text") {
+      if ((mode === "afterBody" || mode === "afterHtml") && !allSpace(token.data)) mode = "body";
       if (mode === "beforeHead") {
         if (allSpace(token.data)) continue;
         mode = "body";
@@ -602,6 +603,12 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
     }
     let t = token as Extract<HtmlToken, { name: string }>;
     const name = t.name;
+    if (mode === "afterBody" && t.kind === "end" && name === "html") {
+      mode = "afterHtml";
+      continue;
+    }
+    if ((mode === "afterBody" || mode === "afterHtml") && !(t.kind === "start" && name === "html"))
+      mode = "body";
     if (current().namespace === "html" && current().name === "colgroup" &&
       name !== "col" && name !== "template" && name !== "colgroup") stack.pop();
     if (t.kind === "start" && captionBreakingElements.has(name)) {
@@ -660,7 +667,10 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
     if (t.kind === "end" && name === "br" && current().namespace === "html")
       t = { ...t, kind: "start" };
     if (t.kind === "end") {
-      if (name === "body" || name === "html") continue;
+      if (name === "body" || name === "html") {
+        if (inScope(["body"]) >= 0) mode = name === "body" ? "afterBody" : "afterHtml";
+        continue;
+      }
       if (tableCloseElements.has(name)) {
         if (find(name) >= 0) {
           closeCell();

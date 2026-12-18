@@ -113,7 +113,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
     const stack = new StoredSequence(storage), active = new StoredSequence(storage);
     await stack.push(html);
     let form = 0;
-    let mode: "beforeHead" | "head" | "body" = "beforeHead";
+    let mode: "beforeHead" | "head" | "body" | "afterBody" | "afterHtml" = "beforeHead";
     const current = async (): Promise<number> => (await stack.get(stack.length - 1))!;
     const target = async (node?: number): Promise<number> => { node ??= await current(); return (await tree.read(node)).templateContents || node; };
     const push = async (node: number): Promise<void> => { budget.bound("depth", stack.length + 1); await stack.push(node); };
@@ -319,10 +319,11 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             continue;
         }
         if (token.kind === "comment") {
-            await append(mode === "beforeHead" ? document : await target(), await make("comment", "", token.data), mode === "beforeHead" ? html : undefined);
+            await append(mode === "beforeHead" || mode === "afterHtml" ? document : mode === "afterBody" ? html : await target(), await make("comment", "", token.data), mode === "beforeHead" ? html : undefined);
             continue;
         }
         if (token.kind === "text") {
+            if ((mode === "afterBody" || mode === "afterHtml") && !await allSpace(token.data)) mode = "body";
             if (mode === "beforeHead") {
                 if (await allSpace(token.data))
                     continue;
@@ -354,6 +355,12 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             name: number;
         }>;
         const name = await value(t.name);
+        if (mode === "afterBody" && t.kind === "end" && name === "html") {
+            mode = "afterHtml";
+            continue;
+        }
+        if ((mode === "afterBody" || mode === "afterHtml") && !(t.kind === "start" && name === "html"))
+            mode = "body";
         if ((await meta(await current())).namespace === "html" && (await meta(await current())).name === "colgroup" &&
             name !== "col" && name !== "template" && name !== "colgroup")
             await stack.pop();
@@ -415,13 +422,15 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
         if (t.kind === "end" && name === "br" && (await meta(await current())).namespace === "html")
             t = { ...t, kind: "start" };
         if (t.kind === "end") {
-            if (name === "body" || name === "html")
+            if (name === "body" || name === "html") {
+                if (await inScope(["body"]) >= 0) mode = name === "body" ? "afterBody" : "afterHtml";
                 continue;
             if (tableCloseElements.has(name)) {
                 if (await find(name) >= 0) {
                     await closeCell();
                     if (name !== "td" && name !== "th")
                         await pop(name);
+            }
                 }
                 continue;
             }

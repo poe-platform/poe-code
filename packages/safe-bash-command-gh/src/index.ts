@@ -706,13 +706,16 @@ export function evalSyncGh(
   const { backend, hasCustomHttp, limits } = meta;
 
   let argsToRun: readonly string[] = rawArgs;
-  for (let depth = 0; depth <= 8; depth++) {
+  const visitedAliases = new Set<string>();
+  for (;;) {
     const { command, subArgs, version, help } = normalizeTopLevelArgs(argsToRun);
     if (version || command === "version") return GH_VERSION_OUTPUT;
     if (!command || (command === "help" && !subArgs.length)) return GH_ROOT_HELP;
     const aliasExpansion = backend.config.aliases[command];
-    if (aliasExpansion !== undefined) {
+    if (aliasExpansion) {
+      if (visitedAliases.has(command) || visitedAliases.size >= limits.maxAliasDepth) return undefined;
       if (aliasExpansion.startsWith("!")) return undefined;
+      visitedAliases.add(command);
       argsToRun = [...splitAliasExpansion(aliasExpansion), ...subArgs];
       continue;
     }
@@ -1665,7 +1668,6 @@ export function evalSyncGh(
 
     return undefined;
   }
-  return undefined;
 }
 
 export function createGhCommands(options: GhCommandsOptions = {}): readonly CommandDefinition[] {

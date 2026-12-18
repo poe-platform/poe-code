@@ -16,13 +16,14 @@ import { positionedGraph } from "./positioned.js";
 import { neatoPositions } from "./neato.js";
 import { postscript, imageMap } from "./vector-output.js";
 import { structuredOutput } from "./structured-output.js";
-function admit(graph: DotGraph, limits: GraphvizLimits): void {
+function admit(graph: DotGraph, limits: GraphvizLimits): number {
   const nodes = new Set<string>();
   let edges = 0,
     minlen = 1,
     count = 0,
     labelBytes = 0,
-    extremal = false;
+    extremal = false,
+    externalLabels = false;
   interface Scope {
     nodes: Set<string>;
     children: Map<string, Scope>;
@@ -41,6 +42,7 @@ function admit(graph: DotGraph, limits: GraphvizLimits): void {
     for (const s of statements) {
       count++;
       if ("attributes" in s) {
+        externalLabels ||= Boolean(s.attributes.xlabel);
         if (Number.isFinite(Number(s.attributes.minlen)))
           minlen = Math.max(minlen, Math.round(Number(s.attributes.minlen)));
         if (["min", "max", "source", "sink"].includes(s.attributes.rank ?? "")) extremal = true;
@@ -84,9 +86,11 @@ function admit(graph: DotGraph, limits: GraphvizLimits): void {
   };
   visit(graph.statements, { nodes: new Set(), children: new Map(), labels: { headlabel: 0, taillabel: 0 } });
   const expanded = count + (edges + (extremal ? count * count : 0)) * count * minlen;
-  const cost = expanded * expanded + labelBytes;
+  // Each external label tries four positions against nodes and existing labels.
+  const cost = expanded * expanded + (externalLabels ? 16 * (nodes.size + edges) ** 2 : 0);
   if (!Number.isSafeInteger(cost) || cost > limits.maxLayoutCost)
     throw new UsageError("graph layout cost limit exceeded");
+  return cost;
 }
 /** Deterministic bounded spring layout. All geometry remains in points. */
 function spring(graph: GraphLayout, limits: GraphvizLimits, noLayout: number, inputScale: number) {
@@ -175,10 +179,16 @@ export async function renderGraph(
   for (const target of ["edge", "node", "graph"] as const)
     if (options[target])
       ast.statements.unshift({ kind: "attributes", target, attributes: options[target]! });
-  admit(ast, limits);
+  const layoutCost = admit(ast, limits);
   if (format === "canon")
     return output(new TextEncoder().encode(serializeDot(ast, limits.maxOutputBytes)));
-  let graph = layoutGraph(ast);
+  const layoutOptions = {
+    // Image maps omit label text; their small output is not its allocation budget.
+    maxOutputBytes: ["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"].includes(format)
+      ? limits.maxInputBytes : limits.maxOutputBytes,
+    maxLayoutCost: limits.maxLayoutCost - layoutCost
+  };
+  let graph = layoutGraph(ast, layoutOptions);
   if (format === "dot_json" || format === "xdot_json")
     return output(new TextEncoder().encode(structuredOutput(ast, graph, format)));
   if (layout === "neato") {
@@ -186,7 +196,7 @@ export async function renderGraph(
     graph =
       noLayout === 2
         ? positionedGraph(ast, graph, positions, invertY)
-        : layoutGraph(ast, { positions });
+        : layoutGraph(ast, { ...layoutOptions, positions });
   }
   if (format === "json" || format === "json0" || format === "dot" || format === "xdot")
     return output(

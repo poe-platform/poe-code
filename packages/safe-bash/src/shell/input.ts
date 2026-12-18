@@ -1391,8 +1391,11 @@ export class ShellInput implements ByteSource, CommandInput {
           await yieldTurn(this.signal);
           if (length >= this.budget.limits.maxOutputBytes) this.budget.fail("maxOutputBytes");
           const end = Math.min(offset + 1024, chunk.length, offset + this.budget.limits.maxOutputBytes - length);
-          allocation.reserve(end - offset + 64, 0);
-          const output = new Uint8Array(end - offset);
+          let output: Uint8Array | undefined;
+          if (!truncated) {
+            allocation.reserve(end - offset + 64, 0);
+            output = new Uint8Array(end - offset);
+          }
           let used = 0;
           let terminated = false;
           while (offset < end) {
@@ -1400,14 +1403,14 @@ export class ShellInput implements ByteSource, CommandInput {
             this._cursor.position++;
             if (++length > this.budget.limits.maxOutputBytes) this.budget.fail("maxOutputBytes");
             if (byte === delimiter) {
-              if (!strip && byte !== 0 && !truncated) output[used++] = byte;
+              if (!strip && byte !== 0 && !truncated && output) output[used++] = byte;
               terminated = true;
               break;
             }
             if (byte === 0) truncated = true;
-            if (!truncated) output[used++] = byte;
+            if (!truncated && output) output[used++] = byte;
           }
-          if (used) {
+          if (used && output) {
             allocation.reserve(32, 0);
             parts.push(shellValueFromBytes(output.subarray(0, used), allocation));
           }

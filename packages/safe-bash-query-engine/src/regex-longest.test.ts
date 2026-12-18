@@ -14,6 +14,11 @@ for (const [filter, expected] of [
   ['split("a|aa"; "")', ["", "", ""]],
   ['[splits("a|aa"; "l")]', ["", ""]],
   ['match("A|AA"; "il") | .string', "aa"],
+  ['capture("(?<value>a|aa)"; "l") | .value', "aa"],
+  ['capture("(?<value>a|aa)") | .value', "a"],
+  ['[capture("(?<value>a|aa)"; "gl") | .value]', ["aa"]],
+  ['capture("(?<value>A|AA)"; "il") | .value', "aa"],
+  ['[capture("(?<value>z)"; "l")]', []],
 ] as const) {
   test(`regex modifiers: ${filter}`, async () => {
     const session = createYqQuerySession({ signal: new AbortController().signal });

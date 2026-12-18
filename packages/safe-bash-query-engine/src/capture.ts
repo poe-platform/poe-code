@@ -10,7 +10,7 @@ export async function* capture(input: Json, pattern: Json, modifiers: Json, budg
   const flags = modifiers ?? "";
   for (const flag of flags) {
     { const _p = budget.tickSync(); if (_p) await _p; }
-    if (!"gimnpsx".includes(flag)) throw new JqError(`${flags} is not a valid modifier string`);
+    if (!"gimnpsxl".includes(flag)) throw new JqError(`${flags} is not a valid modifier string`);
   }
   { const _p = budget.tickSync(input.length + pattern.length); if (_p) await _p; }
   const work = { step: (count = 1) => budget.step(count), checkpoint: () => budget.tick(0), maxBufferBytes: budget.limits.maxValueBytes };

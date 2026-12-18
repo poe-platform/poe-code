@@ -1,3 +1,5 @@
+import { quoteCsvDiagnostic } from "./diagnostics.js";
+export { quoteCsvDiagnostic } from "./diagnostics.js";
 import { decimalZeroes, integerWhitespace } from "./numeric-unicode.js";
 import { PythonTextDecoder } from "./text-decoder.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -522,10 +524,23 @@ export function selectColumns(
     budget.charge("work", typeof token === "string" ? token.length + 1 : 1);
     if (typeof token === "string" && !digitOnly.test(token) && names.has(token)) return names.get(token)!;
     const numeric = typeof token === "bigint" ? token : decimalPosition(token);
-    if (numeric === undefined) throw new CsvError("INPUT", `Column ${token} does not exist`);
+    if (numeric === undefined) {
+      if (!policy) throw new CsvError("INPUT", `Column ${token} does not exist`);
+      let listed = "";
+      for (const header of headers) {
+        const quoted = quoteCsvDiagnostic(header, budget);
+        budget.charge("retainedBytes", quoted.length * 2 + 4);
+        listed += (listed ? ", " : "") + quoted;
+      }
+      throw new CsvError("INPUT", `ColumnIdentifierError: Column '${token}' is invalid. It is neither an integer nor a column name. Column names are: ${listed}`);
+    }
     const index = numeric - (zero ? 0n : 1n) + BigInt(numericOffset);
-    if (index < numericOffset || index >= headers.length)
-      throw new CsvError("INPUT", `Column ${token} does not exist`);
+    if (index < numericOffset || index >= headers.length) {
+      if (!policy) throw new CsvError("INPUT", `Column ${token} does not exist`);
+      throw new CsvError("INPUT", index < numericOffset
+        ? `ColumnIdentifierError: Column ${numeric} is invalid. Columns are 1-based.`
+        : `ColumnIdentifierError: Column ${numeric} is invalid. The last column is '${headers.at(-1)}' at index ${headers.length - numericOffset - (zero ? 1 : 0)}.`);
+    }
     return Number(index);
   };
   budget.charge("retainedBytes", selector.length * 40 + 32);
@@ -550,7 +565,7 @@ export function selectColumns(
       const endToken = token.slice(separator + 1) || String(headers.length - numericOffset + (policy.exclude ? -1 : 0));
       const first = decimalPosition(startToken), last = decimalPosition(endToken);
       if (first === undefined || last === undefined)
-        throw new CsvError("INPUT", "Column range endpoints must be integers");
+        throw new CsvError("INPUT", "ColumnIdentifierError: Invalid range %s. Ranges must be two integers separated by a - or : character.");
       if (first > last) continue;
       const start = position(first), end = position(last);
       for (let index = start; index <= end; index++) {

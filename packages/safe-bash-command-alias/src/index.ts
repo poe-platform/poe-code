@@ -17,8 +17,12 @@ export function createAliasCommand(options: AliasCommandsOptions = {}): CommandD
     let argumentBytes = 0;
     for (const arg of context.args) {
       context.signal.throwIfAborted();
-      argumentBytes += encoder.encode(arg).length;
-      if (argumentBytes > limits.maxArgumentBytes) throw new RangeError("alias argument limit exceeded");
+      for (const char of arg) {
+        const code = char.codePointAt(0)!;
+        // Lone surrogates become U+FFFD, which also takes three UTF-8 bytes.
+        argumentBytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+        if (argumentBytes > limits.maxArgumentBytes) throw new RangeError("alias argument limit exceeded");
+      }
     }
     let index = 0;
     let print = false;

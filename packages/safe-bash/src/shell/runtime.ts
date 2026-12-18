@@ -73,7 +73,7 @@ import {
 import type {
   CancellationAdmissionSnapshot, CancellationBoundary, CancellationControlOriginInput, CancellationOrigin, CancellationOwnerSubscriber, CancellationReport, CancellationSelection, CapturedCancellationOutcome, PreparedChildCancellation, } from "./cancellation.js";
 import { variablePresence } from "../commands/variable-presence.js";
-import { getArrayAssignment, getArraySelector, copyArraySelector, numericIndex, arrayIndexValue, maximumArrayIndex, type ArrayIndex, literalIndex, stringIndex, isQuoteMarker, prefixNameQuoteGroups, setArraySelector } from "./arrays/syntax.js";
+import { getArrayAssignment, getArraySelector, copyArraySelector, numericIndex, arrayIndexValue, maximumArrayIndex, type ArrayIndex, type LiteralIndex, literalIndex, stringIndex, isQuoteMarker, prefixNameQuoteGroups, setArraySelector } from "./arrays/syntax.js";
 import type { ArrayAssignment } from "./arrays/syntax.js";
 import { ArrayFailure, ArrayOwner, exactSum } from "./arrays/ledger.js";
 import { controlNames, IndexedBinding, textToken, valueToken } from "./arrays/bindings.js";
@@ -102,6 +102,7 @@ export function hasActiveExtensions(state: State): state is State & { extensions
 const memberPatternOperators = ["#", "##", "%", "%%", "/", "//", "/#", "/%", "^", "^^", ",", ",,"];
 const indirectArrayTarget = Symbol("indirectArrayTarget");
 const writtenArrayParameter = Symbol("writtenArrayParameter");
+const scalarAssignmentIndices = new WeakMap<WordPart, LiteralIndex>();
 const scalarNamerefTransform = Symbol("scalarNamerefTransform");
 export const defaultParameterOperators = ["-", "+", "=", "?", ":-", ":+", ":=", ":?"];
 async function signedLong(argument: string, budget: Budget, signal: AbortSignal): Promise<bigint | "overflow" | undefined> {
@@ -10471,17 +10472,20 @@ export class Runtime {
       setArraySelector(resolved, { kind: "element", index: { decimal: shellValueText(value), word: { offset: word.offset, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }] } } });
       return resolved;
     }
-    const maximum = binding?.maximum ?? ((this.presenceArrayEntries(state, part.name)?.length ?? (state.variables[part.name] === undefined ? 0 : 1)) - 1);
+    const entries = this.presenceArrayEntries(state, part.name);
+    const maximum = binding?.maximum ?? (entries?.length ?? 0) - 1;
+    const resolved = { ...part, [writtenArrayParameter]: parameterName };
     let index: ArrayIndex | undefined;
     try { index = await this.arrayIndex(binding, selector.index, state, io, store.owner, false, maximum); }
     catch (error) {
       if (!(error instanceof NegativeArrayIndexFailure)) throw error;
       if (part.length) throw new ExpansionFailure(`${part.name}: bad array subscript`, io.diagnosticLine ?? part.line);
       await this.diagnostic(io, `${part.name}: bad array subscript`);
+      // Scalar reads have no relative indices; assignment can convert the scalar to an array.
+      if (!binding && !entries) scalarAssignmentIndices.set(resolved, selector.index);
       // Retain a resolved missing index so later reads cannot evaluate it again.
       index = -1;
     }
-    const resolved = { ...part, [writtenArrayParameter]: parameterName };
     copyArraySelector(part, resolved);
     setArraySelector(resolved, { kind: "element", index: { decimal: String(index) } });
     return resolved;
@@ -10510,7 +10514,7 @@ export class Runtime {
     if (part.kind === "variable" && element?.kind === "element") {
       const store = requireArrays(state);
       const binding = store.get(part.name);
-      const index = binding?.associative
+      let index = binding?.associative
         ? await this.arrayIndex(binding, element.index, state, io, store.owner)
         : numericIndex(element.index);
       const entries = this.presenceArrayEntries(state, part.name);
@@ -10524,13 +10528,23 @@ export class Runtime {
         if (operator === "+" ? !missing : missing) {
           const operandIO = this.parameterOperandIO(part.alternate!, state, io);
           if (operator === "=") {
+            let assignmentIndex = element.index;
+            const scalarIndex = scalarAssignmentIndices.get(part);
+            if (scalarIndex) {
+              try {
+                index = await this.arrayIndex(binding, scalarIndex, state, io, store.owner, true, state.variables[part.name] === undefined ? -1 : 0);
+                assignmentIndex = { decimal: String(index) };
+              } catch (error) {
+                if (!(error instanceof NegativeArrayIndexFailure)) throw error;
+              }
+            }
             if (index !== undefined && index < 0) throw new ExpansionFailure(`${writtenArrayParameter in part ? String(part[writtenArrayParameter]) : part.name}: bad array subscript`, io.diagnosticLine ?? part.line);
             if (indirectArrayTarget in part) {
               await this.valueWord(part.alternate!, state, operandIO, false, false, hereString, false, undefined, hereDocument || part.quoted);
               throw new ExpansionFailure(`${part[indirectArrayTarget]}: invalid variable name`, io.diagnosticLine ?? part.line);
             }
             const elemAlt = part.quoted ? { ...part.alternate!, parts: part.alternate!.parts.map(p => ({ ...p, quoted: true })) } : part.alternate!;
-            await this.arrayAssignment({ kind: "element", name: part.name, index: element.index, append: false, value: elemAlt }, state, operandIO);
+            await this.arrayAssignment({ kind: "element", name: part.name, index: assignmentIndex, append: false, value: elemAlt }, state, operandIO);
             const assigned = store.get(part.name)!;
             const assignedIndex = assigned.associative ? await this.arrayIndex(assigned, element.index, state, io, store.owner) : index;
             return assignedIndex === undefined ? "" : assigned.getValue(assignedIndex) ?? "";

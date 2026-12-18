@@ -108,12 +108,19 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
       const filesystem = getFuseRuntimeIdentity(context.fs);
-      let argBytes = 0;
-      for (const arg of context.args) {
-        argBytes += new TextEncoder().encode(arg).byteLength;
-        if (argBytes > limits.maxArgumentBytes) {
-          await writeText(context.stderr, "hostname: argument budget exceeded\n");
-          return { exitCode: 1 };
+      if (limits.maxArgumentBytes !== Infinity) {
+        let argBytes = 0;
+        for (const arg of context.args) {
+          for (let i = 0; i < arg.length; i++) {
+            context.signal.throwIfAborted();
+            const code = arg.codePointAt(i)!;
+            argBytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+            if (argBytes > limits.maxArgumentBytes) {
+              await writeText(context.stderr, "hostname: argument budget exceeded\n");
+              return { exitCode: 1 };
+            }
+            if (code >= 0x10000) i++;
+          }
         }
       }
 

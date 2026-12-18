@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises';
-import { commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
+import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 
 export type QpdfLimits = MediaWasmLimits;
@@ -11,9 +10,7 @@ let runtime: Promise<MediaWasmRuntime> | undefined;
 
 /** Load trusted upstream assets before sealing host filesystem access. */
 export function preloadQpdfWasm(directory = new URL('./runtime/', import.meta.url)): Promise<MediaWasmRuntime> {
-  return runtime ??= Promise.all([
-    readFile(new URL('qpdf.cjs', directory), 'utf8'), readFile(new URL('qpdf.wasm', directory)),
-  ]).then(async ([source, bytes]) => ({ source, module: await WebAssembly.compile(bytes), threaded: false }));
+  return runtime ??= loadMediaAssets(directory, 'qpdf').then(assets => Object.assign(assets, { threaded: false }));
 }
 
 export function createQpdfCommand(options: QpdfCommandsOptions = {}): CommandDefinition {

@@ -11758,7 +11758,12 @@ export class Runtime {
         }
       }
       return fields;
-      } finally { directories?.scope.close(); }
+      } finally {
+        if (directories) {
+          for (const entries of directories.entries.values()) entries[Symbol.dispose]();
+          directories.scope.close();
+        }
+      }
     }
     const arrayOwned = word.parts.some(part => part.kind === "variable" && !part.prefixNames && (getArraySelector(part) !== undefined || arrayStore(state)?.get(part.name) !== undefined || (part.indirect || state.variableAttributes?.get(part.name)?.includes("n")) && state.variables[part.name]?.includes("[") === true));
     const prefixOwned = word.parts.some(part => part.kind === "variable" && (part.prefixNames === "@" || (part.transform || memberPatternOperators.includes(part.operator ?? "")) && part.name === "@"));
@@ -12380,14 +12385,14 @@ export class Runtime {
       const read = async (candidate: Candidate) => {
         const maxEntries = this.budget.limits.maxGlobstarEntries - this.budget.globstarEntries;
         let entries;
-        try { entries = await interruptible(readDirectory(this.fs, pathOf(state, candidate.path || "."), { signal: this.signal, ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) }), this.signal); }
+        const pending = readDirectory(this.fs, pathOf(state, candidate.path || "."), { signal: this.signal, memoryBudget: this.budget.memoryBudget, ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) });
+        try { entries = await interruptible(pending, this.signal); }
         catch (error) {
+          void pending.then(entries => entries[Symbol.dispose](), () => {});
           this.signal.throwIfAborted();
           if (errorCode(error) === "EFBIG") this.budget.abort(error);
           throw error;
         }
-        this.signal.throwIfAborted();
-        if (entries.length > maxEntries) failWalk("globstar directory entry limit exceeded");
         this.budget.globstarEntries += entries.length;
         return entries;};
       let wildcardPrefix = false;
@@ -12416,7 +12421,8 @@ export class Runtime {
               let entries;
               try { entries = await read(directory); }
               catch (error) { if (ignored(error)) continue; throw error; }
-              for (const entry of entries) {
+              using listing = entries;
+              for (const entry of listing) {
                 const pending = stringCheckpoint(work);
                 if (pending) await pending;
                 if (entry.name === "." || entry.name === ".." || !state.dotglob && entry.name.startsWith(".")) continue;
@@ -12439,10 +12445,11 @@ export class Runtime {
             let entries;
             try { entries = await read(candidate); }
             catch (error) { if (ignored(error)) continue; throw error; }
+            using listing = entries;
             if (matchesDot) {
               for (const name of [".", ".."]) if (await matchesDot(name)) add(make(candidate, name, name.length, true, candidate.depth));
             }
-            for (const entry of entries) {
+            for (const entry of listing) {
               const pending = stringCheckpoint(work);
               if (pending) await pending;
               if ((!terminal || pattern.endsWith("/")) && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
@@ -12521,42 +12528,48 @@ export class Runtime {
           const matchesDot = state.globskipdots === false && !state.variables.GLOBIGNORE ? await compilePattern(segment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
           for (const candidate of candidates) {
             let entries;
+            let cached = false;
             try {
-              this.signal.throwIfAborted();
-              const path = pathOf(state, candidate || (separator ? "/" : "."));
-              entries = directories?.entries.get(path);
-              if (!entries) {
-                const pending = readDirectory(this.fs, path, { signal: this.signal });
-                entries = stateMonitor(state)?.store ? await interruptible(pending, this.signal) : await pending;
-                if (directories) {
-                  let bytes = 64 + path.length * 2;
-                  for (const entry of entries) {
-                    bytes += 64 + entry.name.length * 2;
-                    if (bytes > directories.remainingBytes) break;
-                  }
-                  const usage = this.budget.values.usage;
-                  if (bytes <= directories.remainingBytes && bytes + 64 <= this.budget.values.maximumBytes - usage.bytes && usage.slots < this.budget.values.maximumSlots) {
-                    directories.scope.reserveBytes(bytes);
-                    directories.remainingBytes -= bytes;
-                    directories.entries.set(path, entries);
+              try {
+                this.signal.throwIfAborted();
+                const path = pathOf(state, candidate || (separator ? "/" : "."));
+                entries = directories?.entries.get(path);
+                cached = entries !== undefined;
+                if (!entries) {
+                  const pending = readDirectory(this.fs, path, { signal: this.signal, memoryBudget: this.budget.memoryBudget });
+                  try { entries = stateMonitor(state)?.store ? await interruptible(pending, this.signal) : await pending; }
+                  catch (error) { void pending.then(entries => entries[Symbol.dispose](), () => {}); throw error; }
+                  if (directories) {
+                    let bytes = 64 + path.length * 2;
+                    for (const entry of entries) {
+                      bytes += 64 + entry.name.length * 2;
+                      if (bytes > directories.remainingBytes) break;
+                    }
+                    const usage = this.budget.values.usage;
+                    if (bytes <= directories.remainingBytes && bytes + 64 <= this.budget.values.maximumBytes - usage.bytes && usage.slots < this.budget.values.maximumSlots) {
+                      directories.scope.reserveBytes(bytes);
+                      directories.remainingBytes -= bytes;
+                      directories.entries.set(path, entries);
+                      cached = true;
+                    }
                   }
                 }
               }
-            }
-            catch (error) {
-              this.signal.throwIfAborted();
-              if (["ENOENT", "ENOTDIR", "EACCES", "EINVAL"].includes(errorCode(error) ?? "")) continue;
-              throw error;
-            }
-            if (matchesDot) {
-              for (const name of [".", ".."]) if (await matchesDot(name)) addCandidate(`${candidate}${separator}${name}`);
-            }
-            for (const entry of entries) {
-              if (entry.name !== "." && entry.name !== ".." && (state.dotglob || !entry.name.startsWith(".") || segment.startsWith(".") || segment.startsWith("\\.")) && await matches(entry.name)) {
-                if (index < segments.length - 1 && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
-                addCandidate(`${candidate}${separator}${entry.name}`);
+              catch (error) {
+                this.signal.throwIfAborted();
+                if (["ENOENT", "ENOTDIR", "EACCES", "EINVAL"].includes(errorCode(error) ?? "")) continue;
+                throw error;
               }
-            }
+              if (matchesDot) {
+                for (const name of [".", ".."]) if (await matchesDot(name)) addCandidate(`${candidate}${separator}${name}`);
+              }
+              for (const entry of entries) {
+                if (entry.name !== "." && entry.name !== ".." && (state.dotglob || !entry.name.startsWith(".") || segment.startsWith(".") || segment.startsWith("\\.")) && await matches(entry.name)) {
+                  if (index < segments.length - 1 && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
+                  addCandidate(`${candidate}${separator}${entry.name}`);
+                }
+              }
+            } finally { if (!cached) entries?.[Symbol.dispose](); }
           }
         } finally { scratch.close(); }
       }

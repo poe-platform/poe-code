@@ -153,8 +153,10 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         }
         const srcName = basename(source), dstName = basename(target);
         if (srcName === dstName) return false;
-        const names = await readDirectory(context, a);
-        return names.some(entry => entry.name === srcName) && (a === b ? names : await readDirectory(context, b)).some(entry => entry.name === dstName);
+        using names = await readDirectory(context, a);
+        if (!names.some(entry => entry.name === srcName)) return false;
+        using targetNames = a === b ? undefined : await readDirectory(context, b);
+        return (targetNames ?? names).some(entry => entry.name === dstName);
       };
       const entryIdentity = (source: string, target: string, _from: FuseStat, _to: FuseStat) =>
         compareObservedEntries(context.fs, source, context.fs, target, { followFinal: false, signal: context.signal });
@@ -214,7 +216,8 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
               let largest = 0n;
               if (backupMode !== "simple") {
                 const prefix = `${basename(target)}.~`;
-                for (const entry of await readDirectory(context, dirname(target))) {
+                using entries = await readDirectory(context, dirname(target));
+                for (const entry of entries) {
                   if (!entry.name.startsWith(prefix) || !entry.name.endsWith("~")) continue;
                   const digits = entry.name.slice(prefix.length, -1);
                   if (!digits || digits[0] === "0" || !Array.from(digits).every(char => char >= "0" && char <= "9")) continue;
@@ -334,7 +337,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
             const display = escapeText(operand, "display");
             if (stat.type === "directory" && recursive) {
               if (depth > maxRecursiveDirectoryDepth) throw new FsError("ELOOP", { path });
-              const entries = await readDirectory(context, path, true);
+              using entries = await readDirectory(context, path, true);
               if (entries.length) {
                 if (interactive === "always" && !await confirm(`descend into directory '${display}'`)) return false;
                 let removed = true;

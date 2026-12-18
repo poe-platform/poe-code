@@ -12000,7 +12000,7 @@ export class Runtime {
       : part.name === "?" ? String(state.status)
       : part.name === "-" ? Object.entries(setOptionFlags).filter(([, name]) => name === "braceexpand" || name === "hashall" ? state[name] !== false : state[name]).map(([flag]) => flag).join("")
       : part.name === "#" ? String(state.positional.length - (state.positionalOffset ?? 0))
-      : part.name === "@" || part.name === "*" ? state.positional.slice(state.positionalOffset ?? 0).join(io.nameExpansionContext === "document" || part.name === "@" && (!split || hereString) ? " " : Array.from(this.ifs(state) ?? " ")[0] ?? "")
+      : part.name === "@" || part.name === "*" ? part.operator === "+" ? state.positional.length > (state.positionalOffset ?? 0) ? "set" : undefined : state.positional.slice(state.positionalOffset ?? 0).join(io.nameExpansionContext === "document" || part.name === "@" && (!split || hereString) ? " " : Array.from(this.ifs(state) ?? " ")[0] ?? "")
       : /^0+$/u.test(part.name) ? state.arg0 ?? "virtual-bash"
       : /^\d+$/u.test(part.name) ? state.positional[(state.positionalOffset ?? 0) + Number(part.name) - 1]
       : part.name === "LINENO" ? (state.extensions ? String(io.diagnosticLine ?? part.line ?? 1) : state.variables.LINENO ?? String(io.diagnosticLine ?? part.line ?? 1)) : this.variable(state, part.name);
@@ -12015,7 +12015,7 @@ export class Runtime {
         if (part.length && !part.operator && !part.specialParameter && !binding && !dynamicVariableNames.has(name) && name !== "LINENO") lengthName = name;
       } else if (/^0+$/u.test(part.name)) retained = stateMonitor(state)?.positionals.get(zeroPositionKey, value) ?? value;
       else if (/^[0-9]+$/u.test(part.name)) retained = stateMonitor(state)?.positionals.get(String((state.positionalOffset ?? 0) + Number(part.name) - 1), value) ?? value;
-      else if (part.name === "@" || part.name === "*") {
+      else if ((part.name === "@" || part.name === "*") && part.operator !== "+") {
         const separator = io.nameExpansionContext === "document" || part.name === "@" && (!split || hereString) ? " " : this.ifsSeparator(state, io);
         const values = this.positionalValues(state);
         retained = concatShellValues(values.flatMap((entry, index) => index ? [separator, entry] : [entry]), io[valueScope]);
@@ -12639,11 +12639,11 @@ export class Runtime {
       const selector = getArraySelector(part);
       const defaultMembers = part.kind === "variable" && defaultParameterOperators.includes(part.operator ?? "") && (selector?.kind === "members" || part.name === "@");
       const positionalCount = state.positional.length - (state.positionalOffset ?? 0);
-      const defaultValue = defaultMembers ? selector?.kind === "members" ? this.arrayDefaultValue(part.name, state)
+      const defaultValue = defaultMembers && part.kind === "variable" ? selector?.kind === "members" ? this.arrayDefaultValue(part.name, state)
         : positionalCount > 1 ? "set" : positionalCount === 1 ? state.positional[state.positionalOffset ?? 0] : undefined : undefined;
       const expandMembers = !(scalarNamerefTransform in part) && (!defaultMembers || defaultValue !== undefined && !(part.kind === "variable" && (part.operator!.endsWith("+") || (part.operator === ":?" || selector?.kind === "members" && part.operator === ":=") && defaultValue === "")));
-      if (part.kind === "variable" && ["-", "+", ":-", ":+"].includes(part.operator ?? "") && (part.name === "@" || /^\d+$/u.test(part.name) || /^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(part.name))) {
-        let value: ShellValue | undefined = /^\d+$/u.test(part.name)
+      if (part.kind === "variable" && ["-", "+", ":-", ":+"].includes(part.operator ?? "") && (part.name === "@" || part.name === "*" && part.operator === "+" || /^\d+$/u.test(part.name) || /^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(part.name))) {
+        let value: ShellValue | undefined = part.name === "*" ? positionalCount ? "set" : undefined : /^\d+$/u.test(part.name)
           ? Number(part.name) === 0 ? state.arg0 ?? "virtual-bash" : state.positional[(state.positionalOffset ?? 0) + Number(part.name) - 1]
           : part.indirect && state.variableAttributes?.get(part.name)?.includes("n")
           ? state.variables[part.name] === undefined ? undefined : this.referenceName(state, part.name)

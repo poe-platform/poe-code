@@ -8894,6 +8894,29 @@ function parseVideoFlags(value: string, current: number): number {
   return enabled;
 }
 
+function parseFormatFlags(value: string, bitexact: boolean, autobsf: boolean) {
+  if (!value) throw new Error("Missing -fflags value");
+  if (value[0] !== "+" && value[0] !== "-") bitexact = autobsf = false;
+  let position = 0;
+  while (position < value.length) {
+    const enabled = value[position] !== "-";
+    if (value[position] === "+" || value[position] === "-") position++;
+    if (value.startsWith("bitexact", position)) {
+      bitexact = enabled;
+      position += "bitexact".length;
+    } else if (value.startsWith("autobsf", position)) {
+      autobsf = enabled;
+      position += "autobsf".length;
+    } else {
+      throw new Error("Unsupported fflags: expected bitexact or autobsf");
+    }
+    if (position < value.length && value[position] !== "+" && value[position] !== "-") {
+      throw new Error("Unsupported fflags: expected bitexact or autobsf");
+    }
+  }
+  return { bitexact, autobsf };
+}
+
 function parseMpegtsFlags(value: string, current: number): number {
   let enabled = value.startsWith("+") || value.startsWith("-") ? current : 0;
   if (!value) throw new Error("Missing -mpegts_flags value");
@@ -9059,7 +9082,6 @@ export function evalSyncFfmpeg(
     let globalPalette: boolean | undefined;
     let mpegtsServiceId: number | undefined;
     let serialOffset: number | undefined;
-    let bitexact = false;
     let outputBitexact = false;
     let autobsf = true;
     let maxVideoFrames: number | undefined;
@@ -9513,19 +9535,10 @@ export function evalSyncFfmpeg(
         serialOffset = value?.trim() ? Number(value) : NaN;
         if (!Number.isInteger(serialOffset) || serialOffset < 0 || serialOffset > 2147483647) throw new Error("Invalid serial_offset: expected an integer from 0 to 2147483647");
       } else if (arg === "-bitexact") {
-        bitexact = true;
         if (i >= lastInputIndex) outputBitexact = true;
       } else if (arg === "-fflags") {
-        const value = args[++i];
-        if (value === "autobsf" || value === "+autobsf" || value === "-autobsf") {
-          if (i >= lastInputIndex) autobsf = value !== "-autobsf";
-        } else {
-          if (value !== "bitexact" && value !== "+bitexact") throw new Error("Unsupported fflags: expected bitexact or autobsf");
-          bitexact = true;
-          if (i >= lastInputIndex) outputBitexact = true;
-          serialOffset ??= 0;
-          if (value === "bitexact" && i >= lastInputIndex) autobsf = false;
-        }
+        const flags = parseFormatFlags(args[++i] ?? "", outputBitexact, autobsf);
+        if (i >= lastInputIndex) ({ bitexact: outputBitexact, autobsf } = flags);
       } else if (arg === "-page_duration") {
         const value = args[++i];
         pageDuration = value?.trim() ? Number(value) : NaN;
@@ -9899,7 +9912,7 @@ export function evalSyncFfmpeg(
       genre: metadata.genre ?? sourceMetadata.genre,
       trackNumber: metadata.track ?? (outPlugin?.id === "flac" ? metadata.tracknumber : undefined) ?? sourceMetadata.trackNumber,
       discNumber: metadata.disc ?? (outPlugin?.id === "flac" ? metadata.discnumber : undefined) ?? sourceMetadata.discNumber,
-      encoder: (outPlugin?.id === "ffmetadata" || outPlugin?.id === "wav" || outPlugin?.id === "flac" || outPlugin?.id === "caf" || outPlugin?.id === "lrc") ? ((outPlugin.id === "ffmetadata" || outPlugin.id === "lrc" ? outputBitexact : bitexact) ? undefined : "Lavf61.7.100") : metadata.encoder ?? sourceMetadata.encoder,
+      encoder: (outPlugin?.id === "ffmetadata" || outPlugin?.id === "wav" || outPlugin?.id === "flac" || outPlugin?.id === "caf" || outPlugin?.id === "lrc") ? (outputBitexact ? undefined : "Lavf61.7.100") : metadata.encoder ?? sourceMetadata.encoder,
     };
     if (outPlugin?.id === "flac") {
       metaTags = { ...metaTags, custom: {
@@ -9988,7 +10001,7 @@ export function evalSyncFfmpeg(
     if (videoTrackTimescale && (outPlugin.id === "mp4" || outPlugin.id === "mov")) {
       workingDoc = rescaleVideoTracks(workingDoc, videoTrackTimescale, budget);
     }
-    const serializedBytes = serializeLimitedWav(workingDoc, outPlugin, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, muxDelay, pesPayloadSize, omitVideoPesLength, mpegtsTablesVersion, mpegtsServiceType, mpegtsLatm: !!(mpegtsFlags & 8), initialDiscontinuity: !!(mpegtsFlags & 32), mpegtsOmitRai: !!(mpegtsFlags & 64), live, writeHeader, writeBext, writeCrc32, muxRate, pcrPeriod, rf64, writePeak, peakBlockSize, peakFormat, peakPpv, audioCodec, videoCodec, audioBitrate, format: outputFormat ?? outExt, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset, mpegtsServiceId, writeXing, faststart, useMetadataTags, disableChpl, writeColr, majorBrand, skipTrailer, defaultBaseMoof, segmentIndex, fragmented, fragmentKeyframes: fragmentKeyframes || (fragmented && !fragmentEveryFrame && !fragmentDuration && segmentIndex !== undefined), fragmentEveryFrame, fragmentDuration, fragmentIndex, emptyMoov, id3v2Version, writeApetag, writeId3v2, writeMpeg2, mpegtsStartPid, writeId3v1, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, finalDelay, globalPalette, rle, metadata: metaTags, budget }, fileSize);
+    const serializedBytes = serializeLimitedWav(workingDoc, outPlugin, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, muxDelay, pesPayloadSize, omitVideoPesLength, mpegtsTablesVersion, mpegtsServiceType, mpegtsLatm: !!(mpegtsFlags & 8), initialDiscontinuity: !!(mpegtsFlags & 32), mpegtsOmitRai: !!(mpegtsFlags & 64), live, writeHeader, writeBext, writeCrc32, muxRate, pcrPeriod, rf64, writePeak, peakBlockSize, peakFormat, peakPpv, audioCodec, videoCodec, audioBitrate, format: outputFormat ?? outExt, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined), mpegtsServiceId, writeXing, faststart, useMetadataTags, disableChpl, writeColr, majorBrand, skipTrailer, defaultBaseMoof, segmentIndex, fragmented, fragmentKeyframes: fragmentKeyframes || (fragmented && !fragmentEveryFrame && !fragmentDuration && segmentIndex !== undefined), fragmentEveryFrame, fragmentDuration, fragmentIndex, emptyMoov, id3v2Version, writeApetag, writeId3v2, writeMpeg2, mpegtsStartPid, writeId3v1, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, finalDelay, globalPalette, rle, metadata: metaTags, budget }, fileSize);
     if (outputTarget === "/dev/null") return "";
     if (isStdout(outputTarget)) return undefined;
     if (!writeFileSync!(outputTarget, serializedBytes)) return undefined;
@@ -10506,7 +10519,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let globalPalette: boolean | undefined;
         let mpegtsServiceId: number | undefined;
         let serialOffset: number | undefined;
-        let bitexact = false;
         let outputBitexact = false;
         let autobsf = true;
         let maxVideoFrames: number | undefined;
@@ -11978,19 +11990,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             serialOffset = value?.trim() ? Number(value) : NaN;
             if (!Number.isInteger(serialOffset) || serialOffset < 0 || serialOffset > 2147483647) throw new Error("Invalid serial_offset: expected an integer from 0 to 2147483647");
           } else if (arg === "-bitexact") {
-            bitexact = true;
             if (i >= lastInputIndex) outputBitexact = true;
           } else if (arg === "-fflags") {
-            const value = args[++i];
-            if (value === "autobsf" || value === "+autobsf" || value === "-autobsf") {
-              if (i >= lastInputIndex) autobsf = value !== "-autobsf";
-            } else {
-              if (value !== "bitexact" && value !== "+bitexact") throw new Error("Unsupported fflags: expected bitexact or autobsf");
-              bitexact = true;
-              if (i >= lastInputIndex) outputBitexact = true;
-              serialOffset ??= 0;
-              if (value === "bitexact" && i >= lastInputIndex) autobsf = false;
-            }
+            const flags = parseFormatFlags(args[++i] ?? "", outputBitexact, autobsf);
+            if (i >= lastInputIndex) ({ bitexact: outputBitexact, autobsf } = flags);
           } else if (arg === "-page_duration") {
             const value = args[++i];
             pageDuration = value?.trim() ? Number(value) : NaN;
@@ -21150,7 +21153,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               genre: metadata.genre ?? sourceMetadata.genre,
               trackNumber: metadata.track ?? (outPlugin?.id === "flac" ? metadata.tracknumber : undefined) ?? sourceMetadata.trackNumber,
               discNumber: metadata.disc ?? (outPlugin?.id === "flac" ? metadata.discnumber : undefined) ?? sourceMetadata.discNumber,
-              encoder: (outPlugin?.id === "ffmetadata" || outPlugin?.id === "wav" || outPlugin?.id === "flac" || outPlugin?.id === "caf" || outPlugin?.id === "lrc") ? ((outPlugin.id === "ffmetadata" || outPlugin.id === "lrc" ? outputBitexact : bitexact) ? undefined : "Lavf61.7.100") : metadata.encoder ?? sourceMetadata.encoder
+              encoder: (outPlugin?.id === "ffmetadata" || outPlugin?.id === "wav" || outPlugin?.id === "flac" || outPlugin?.id === "caf" || outPlugin?.id === "lrc") ? (outputBitexact ? undefined : "Lavf61.7.100") : metadata.encoder ?? sourceMetadata.encoder
             };
             if (outPlugin?.id === "flac") {
               metaTags = { ...metaTags, custom: {
@@ -21414,7 +21417,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       (index === paths.length - 1 || (sample.dts - audioOffset) / track.timescale < end))
                   })) };
                 let bytes = segmentPlugin.serialize(!audioSegment
-                  ? shiftTimestamps(segment, initialOffset - (resetTimestamps ? start : 0), budget) : segment, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, writeHeader: headerPath !== undefined || (writeHeader && (segmentPlugin.id !== "wav" || writeHeaderTrailer && (individualHeaderTrailer || index === 0))), writeBext, writeCrc32, muxRate, rf64, writePeak, peakBlockSize, peakFormat, peakPpv, audioCodec, audioBitrate, audioQuality, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset, mpegtsServiceId, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, budget, limits: options.limits });
+                  ? shiftTimestamps(segment, initialOffset - (resetTimestamps ? start : 0), budget) : segment, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, writeHeader: headerPath !== undefined || (writeHeader && (segmentPlugin.id !== "wav" || writeHeaderTrailer && (individualHeaderTrailer || index === 0))), writeBext, writeCrc32, muxRate, rf64, writePeak, peakBlockSize, peakFormat, peakPpv, audioCodec, audioBitrate, audioQuality, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined), mpegtsServiceId, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, budget, limits: options.limits });
                 if (headerPath !== undefined) {
                   // A separate WAV header is nonseekable: sizes stay unknown and
                   // media files contain data only, without RIFF padding or trailers.
@@ -22317,7 +22320,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               globalPalette,
               rle,
               pageDuration,
-              serialOffset,
+              serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined),
               mpegtsServiceId,
               metadata: metaTags,
               limits: options.limits,

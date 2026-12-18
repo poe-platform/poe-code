@@ -73,3 +73,22 @@ it("resets autobsf between output files", async () => {
       name === "disabled" ? expected.disabled : expected.enabled);
   }
 });
+
+for (const sync of [false, true]) {
+  for (const [flags, enabled] of [
+    [["+bitexact+autobsf"], true],
+    [["+bitexact-autobsf"], false],
+    [["bitexact+autobsf-bitexact"], true],
+    [["-autobsf", "+bitexact"], false],
+    [["-autobsf", "-bitexact"], false],
+    [["+bitexact", "-bitexact"], true],
+    [["bitexact", "-bitexact"], false],
+    [["bitexact", "autobsf"], true]
+  ] as const) {
+    it(`composes VP9 autobsf independently with ${flags.join(" ")} (${sync ? "sync" : "async"})`, async () => {
+      const volume = await copy(["-y", "-i", "/in.mkv", "-c", "copy",
+        ...flags.flatMap(flag => ["-fflags", flag]), "/out.mkv"], sync);
+      assert.deepEqual(packets(volume.readFileSync("/out.mkv") as Buffer), enabled ? expected.enabled : expected.disabled);
+    });
+  }
+}

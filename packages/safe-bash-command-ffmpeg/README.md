@@ -52,6 +52,8 @@ Audio codec tags (`-tag:a`) accept FourCC names and decimal, hexadecimal or octa
 
 Packet dropping accepts deterministic expressions such as `-bsf:v "noise=drop='gte(n,2)'"` and negative probabilistic intervals such as `-bsf:v noise=drop=-2`. Negative values use FFmpeg’s repeatable packet-byte state; retained payloads and timestamps stay unchanged. Negative intervals must truncate to a nonzero signed 32-bit integer.
 
+`-fflags` accepts `bitexact` and `autobsf` together: `+bitexact+autobsf` enables both, `-bitexact` restores normal output tags, and an unsigned value replaces the flag set. Signed flags preserve the other flag. Input flags do not change output flags, and each output starts with automatic bitstream filtering enabled.
+
 Files and streams stay in the supplied virtual filesystem. Configure resource limits for input/output bytes, pixels, frames, samples, and processing work. Use [ffprobe](../safe-bash-command-ffprobe/README.md) to inspect input streams before choosing a conversion. For an explicit external media engine, see [media](../safe-bash-command-media/README.md).
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

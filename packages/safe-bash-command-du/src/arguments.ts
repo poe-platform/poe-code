@@ -12,7 +12,7 @@ export interface Arguments {
   readonly nullOutput: boolean;
   readonly depth: number;
   readonly format: Format;
-  readonly help: boolean;
+  readonly help: false;
   readonly inodes: boolean;
   readonly exclusions: readonly string[];
   readonly excludeFiles: readonly string[];
@@ -25,7 +25,7 @@ export interface Arguments {
   readonly timeFormat: string;
 }
 
-export function parse(budget: Budget): Arguments {
+export function parse(budget: Budget): Arguments | { readonly help: true } {
   const { args, env } = budget.context;
   budget.check(args.length, budget.limits.maxArguments, "argument count");
   let bytes = 0;
@@ -48,7 +48,7 @@ export function parse(budget: Budget): Arguments {
   let inodes = false, separate = false, oneFileSystem = false;
   let threshold = 0n;
   let dereference: Arguments["dereference"] = "none";
-  let all = false, summarize = false, total = false, apparent = false, countLinks = false, nullOutput = false, help = false;
+  let all = false, summarize = false, total = false, apparent = false, countLinks = false, nullOutput = false;
   let depth: number | undefined;
   let format: Format | undefined;
   let options = true;
@@ -98,7 +98,6 @@ export function parse(budget: Budget): Arguments {
       case "apparent-size": apparent = true; break;
       case "l": case "count-links": countLinks = true; break;
       case "0": case "null": nullOutput = true; break;
-      case "help": help = true; break;
       case "inodes": inodes = true; break;
       case "D": case "H": case "dereference-args": dereference = "args"; break;
       case "L": case "dereference": dereference = "all"; break;
@@ -128,6 +127,7 @@ export function parse(budget: Budget): Arguments {
         valueOption(flag, value);
       } else {
         if (equals >= 0) throw new UsageError(`option '--${flag}' does not accept an argument`);
+        if (flag === "help") return { help: true };
         flagOption(flag);
       }
     } else {
@@ -178,7 +178,7 @@ export function parse(budget: Budget): Arguments {
   }
   if (operands.length === 0 && files0From === undefined) operands.push(".");
   for (const operand of operands) budget.text(operand);
-  return { operands, all, summarize, total, apparent, countLinks, nullOutput, depth: summarize ? 0 : depth ?? Number.MAX_SAFE_INTEGER, format, help, inodes, exclusions, excludeFiles, dereference, separate, oneFileSystem, threshold, files0From, time, timeFormat };
+  return { operands, all, summarize, total, apparent, countLinks, nullOutput, depth: summarize ? 0 : depth ?? Number.MAX_SAFE_INTEGER, format, help: false, inodes, exclusions, excludeFiles, dereference, separate, oneFileSystem, threshold, files0From, time, timeFormat };
 }
 
 export const helpText = `Usage: du [OPTION]... [--] [FILE]...

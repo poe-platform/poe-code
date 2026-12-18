@@ -9,15 +9,15 @@ import { binary, chunks, emptyMember, helloMember, run } from "./test-helpers.js
 
 test("gzip quiet suppresses warnings but preserves errors even when repeated", async () => {
   for (const command of ["gzip", "gunzip", "zcat"]) {
-    for (const flag of ["-q", "--quiet", "-qq"]) {
-      const warning = await run(command, [flag, "-dc"], chunks(Buffer.concat([helloMember, Buffer.from("garbage")])));
+    for (const flags of [["-q"], ["--quiet"], ["-qq"], ["--silent"], ["--silent", "--silent"]]) {
+      const warning = await run(command, [...flags, "-dc"], chunks(Buffer.concat([helloMember, Buffer.from("garbage")])));
       assert.equal(warning.exitCode, 2);
       assert.equal(warning.stderr, "");
       assert.deepEqual(warning.stdout, gunzipSync(helloMember));
-      const error = await run(command, [flag, "-dc"], chunks(Buffer.from("plain")));
+      const error = await run(command, [...flags, "-dc"], chunks(Buffer.from("plain")));
       assert.equal(error.exitCode, 1);
       assert.notEqual(error.stderr, "");
-      const missing = await run(command, [flag, "-dc", "missing"]);
+      const missing = await run(command, [...flags, "-dc", "missing"]);
       assert.equal(missing.exitCode, 1);
       assert.notEqual(missing.stderr, "");
     }

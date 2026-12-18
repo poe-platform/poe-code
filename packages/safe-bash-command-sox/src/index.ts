@@ -265,7 +265,7 @@ export async function audioInfo(
     return errors;
   } catch (error) {
     context.signal.throwIfAborted();
-    if (verbosity !== 0) throw error;
+    if (verbosity !== 0 || (error instanceof Error && "code" in error && error.code === "EPIPE")) throw error;
     return 1;
   }
 }
@@ -427,6 +427,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         return { exitCode: 0 };
       } catch (error) {
         context.signal.throwIfAborted();
+        if (error instanceof Error && "code" in error && error.code === "EPIPE") throw error;
         await writeBytes(
           context.stderr,
           new TextEncoder().encode(`sox: ${error instanceof Error ? error.message : String(error)}\n`),

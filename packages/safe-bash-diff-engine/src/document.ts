@@ -22,7 +22,7 @@ export class IndexedDocument {
   private readonly index: PagedStorage;
   private readonly cache = new Map<number, DocumentLine>();
   // Bound retained comparison payloads to 64 KiB, plus 512 line records.
-  private readonly comparisons = new Map<number, { line: DocumentLine; bytes: Uint8Array }>();
+  private readonly comparisons = new Map<number, { line: DocumentLine; bytes: Uint8Array; release: (() => void) | undefined }>();
   size = 0;
   length = 0;
   binary = false;
@@ -127,10 +127,16 @@ export class IndexedDocument {
   }
 
   private retainComparison(position: number, line: DocumentLine, bytes: Uint8Array): void {
-    if (this.budget.documentCache) return;
+    if (this.budget.documentCache || this.closing) return;
     if (this.comparisons.has(position)) return;
-    if (this.comparisons.size === 512) this.comparisons.delete(this.comparisons.keys().next().value!);
-    this.comparisons.set(position, { line, bytes });
+    if (this.comparisons.size === 512) {
+      const oldest = this.comparisons.keys().next().value!;
+      const evicted = this.comparisons.get(oldest)!;
+      this.comparisons.delete(oldest);
+      evicted.release?.();
+    }
+    const release = this.budget.context.memoryBudget?.reserve(bytes.byteLength);
+    this.comparisons.set(position, { line, bytes, release });
   }
 
   async *range(start: number, end: number): ByteSource {
@@ -147,6 +153,7 @@ export class IndexedDocument {
   close(): Promise<void> {
     return this.closing ??= (async () => {
       this.cache.clear();
+      for (const entry of this.comparisons.values()) entry.release?.();
       this.comparisons.clear();
       await closeDocumentResources([this.data, this.index]);
     })();

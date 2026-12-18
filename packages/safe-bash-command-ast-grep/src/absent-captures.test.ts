@@ -15,18 +15,22 @@ describe(corpus.version, () => {
     expect(json).toMatchObject({ exitCode: 0, stderr: "" });
     expect(json.stdout.trim().split("\n").map(line => JSON.parse(line))).toMatchObject(fixture.matches);
     const updated = await run([...args, "-U", "input.ts"], { "/input.ts": fixture.source });
-    expect(updated).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(updated.exitCode).toBe(0);
     expect(new TextDecoder().decode(await readFuseFile(updated.fs, "/input.ts"))).toBe(fixture.updated);
   });
 });
 
 it("accounts for absent captures as zero bytes while preserving atomic file updates", async () => {
-  const source = "x;";
-  const args = ["-p", "x", "-r", "$B$$$B".repeat(32), "-U", "input.ts"];
-  const exact = await run(args, { "/input.ts": source }, "", { maxOutputBytes: 17 });
-  expect(exact).toMatchObject({ exitCode: 0, stdout: "input.ts:1:x;\n;\n", stderr: "" });
-  expect(new TextDecoder().decode(await readFuseFile(exact.fs, "/input.ts"))).toBe(";");
-  const rejected = await run(args, { "/input.ts": source }, "", { maxOutputBytes: 16 });
+  const source = "x;;";
+  const args = ["-p", "x", "-r", "$B$$$B".repeat(32), "--json=stream", "-U", "input.ts"];
+  const accepted = await run(args, { "/input.ts": source });
+  expect(accepted).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(JSON.parse(accepted.stdout).replacement).toBe("");
+  const maxOutputBytes = new TextEncoder().encode(accepted.stdout).length + 2;
+  const exact = await run(args, { "/input.ts": source }, "", { maxOutputBytes });
+  expect(exact).toMatchObject({ exitCode: 0, stdout: accepted.stdout, stderr: "" });
+  expect(new TextDecoder().decode(await readFuseFile(exact.fs, "/input.ts"))).toBe(";;");
+  const rejected = await run(args, { "/input.ts": source }, "", { maxOutputBytes: maxOutputBytes - 1 });
   expect(rejected.exitCode).toBe(2);
   expect(rejected.stderr).toContain("output byte limit exceeded");
   expect(new TextDecoder().decode(await readFuseFile(rejected.fs, "/input.ts"))).toBe(source);

@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { Shell } from "../../src/shell/shell.js";
+import { exiftoolCommands } from "../../src/commands/exiftool/index.js";
+
+test("bundled exiftool writes exposure tags and shifts PNG values and dates", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const jpeg = new Uint8Array([255,216,255,217]);
+  await writeFuseFile(fs, "/photo.jpg", jpeg);
+  await writeFuseFile(fs, "/image.png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=", "base64"));
+  const shell = new Shell({ fs }).use(exiftoolCommands());
+  t.after(() => shell.dispose());
+  const written = await shell.exec("exiftool -ExposureTime=1/125 -FNumber=2.8 -ISO=100 -LensModel=Prime /photo.jpg");
+  assert.equal(written.exitCode, 0, written.stderr);
+  assert.equal(written.stdout, "    1 image files updated\n");
+  assert.equal(written.stderr, "");
+  assert.deepEqual(await readFuseFile(fs, "/photo.jpg_original"), jpeg);
+  const read = await shell.exec("exiftool -n -s3 -ExposureTime -FNumber -ISO -LensModel /photo.jpg");
+  assert.equal(read.exitCode, 0, read.stderr);
+  assert.equal(read.stdout, "0.008\n2.8\n100\nPrime\n");
+  const seeded = await shell.exec("exiftool -overwrite_original -Title=10 '-ModifyDate=2024:02:29 23:30:00' /image.png");
+  assert.equal(seeded.exitCode, 0, seeded.stderr);
+  const shifted = await shell.exec("exiftool -overwrite_original -Title+=2 -ModifyDate+=1:30 /image.png");
+  assert.equal(shifted.exitCode, 0, shifted.stderr);
+  assert.equal((await shell.exec("exiftool -s3 -Title -ModifyDate /image.png")).stdout, "12\n2024:03:01 01:00:00\n");
+});
+
+test("bundled exiftool synchronizes PDF XMP and deletes active metadata", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const xml = '<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:Description xmlns:d="http://purl.org/dc/elements/1.1/" xmlns:p="http://ns.adobe.com/pdf/1.3/" d:title="Old" d:creator="Keep creator" p:Author="Old author"/></r:RDF>';
+  const original = new TextEncoder().encode(`%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n3 0 obj << /Title (Old) >> endobj\n4 0 obj << /Type /Metadata /Subtype /XML /Length ${xml.length} >> stream\n${xml}\nendstream\nendobj\ntrailer << /Root 1 0 R /Info 3 0 R >>\n%%EOF`);
+  await writeFuseFile(fs, "/input.pdf", original);
+  const shell = new Shell({ fs }).use(exiftoolCommands());
+  t.after(() => shell.dispose());
+  const write = await shell.exec("exiftool -Title=Changed -Author=Changed /input.pdf");
+  assert.equal(write.exitCode, 0, write.stderr);
+  assert.equal(write.stdout, "    1 image files updated\n");
+  const read = await shell.exec("exiftool -a -G1 -s -Title /input.pdf");
+  assert.equal(read.exitCode, 0, read.stderr);
+  assert.ok(read.stdout.includes("[PDF]"), read.stdout);
+  assert.ok(read.stdout.includes("[XMP-dc]"), read.stdout);
+  assert.equal(read.stdout.split("Changed").length - 1, 2);
+  const author = await shell.exec("exiftool -j -Author -Creator /input.pdf");
+  assert.equal(author.exitCode, 0, author.stderr);
+  assert.deepEqual(JSON.parse(author.stdout), [{ SourceFile: "/input.pdf", Author: "Changed", Creator: "Keep creator" }]);
+  assert.deepEqual(await readFuseFile(fs, "/input.pdf_original"), original);
+  const removed = await shell.exec("exiftool -overwrite_original -all= /input.pdf");
+  assert.equal(removed.exitCode, 0, removed.stderr);
+  assert.deepEqual(JSON.parse((await shell.exec("exiftool -j -Title /input.pdf")).stdout), [{ SourceFile: "/input.pdf" }]);
+  assert.deepEqual((await readFuseFile(fs, "/input.pdf")).subarray(0, original.length), original);
+});

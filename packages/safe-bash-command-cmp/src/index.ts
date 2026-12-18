@@ -504,7 +504,8 @@ async function compare(context: CommandContext, parsed: CmpOptions, requestedBlo
 
 function buildCmpCommand(legacy: boolean, options: CmpCommandsOptions = {}): CommandDefinition {
   const limits = limitsFor(options);
-  const blockBytes = options.comparisonBlockBytes ?? (legacy ? defaultBlockBytes : 65536);
+  const requestedBlockBytes = options.comparisonBlockBytes;
+  const blockBytes = requestedBlockBytes ?? (legacy ? defaultBlockBytes : 65536);
   if (!Number.isSafeInteger(blockBytes) || blockBytes < 1) throw new RangeError("cmp comparisonBlockBytes must be positive");
   const definition: CommandDefinition = { name: "cmp", runtimeIdentity: commandRuntimeIdentity, filesystemRequirements: inputRequirements, async execute(context) {
     context.signal.throwIfAborted();
@@ -544,7 +545,7 @@ General help using GNU software: <https://www.gnu.org/gethelp/>
         return { exitCode: 0 };
       }
       silent = parsed.silent;
-      return { exitCode: await compare(context, parsed, options.comparisonBlockBytes, limits, legacy, budget, options.inputLabels) };
+      return { exitCode: await compare(context, parsed, requestedBlockBytes, limits, legacy, budget, options.inputLabels) };
     } catch (error) {
       context.signal.throwIfAborted();
       budget.assertOpen();

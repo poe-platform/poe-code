@@ -373,7 +373,12 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
         }
         if (await find("select") >= 0 &&
             !["option", "optgroup", "select", "script", "template"].includes(name)) {
-            if (["input", "keygen", "textarea"].includes(name) && t.kind === "start")
+            if (tableCloseElements.has(name) || name === "caption") {
+                const table = await find("table");
+                // In select in table: unmatched end tags leave the select open.
+                if (table <= await find("template") || (t.kind === "end" && await find(name) < table)) continue;
+                await pop("select");
+            } else if (["input", "keygen", "textarea"].includes(name) && t.kind === "start")
                 await pop("select");
             else
                 continue;

@@ -622,7 +622,12 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
       find("select") >= 0 &&
       !["option", "optgroup", "select", "script", "template"].includes(name)
     ) {
-      if (["input", "keygen", "textarea"].includes(name) && t.kind === "start") pop("select");
+      if (tableCloseElements.has(name) || name === "caption") {
+        const table = find("table");
+        // In select in table: unmatched end tags leave the select open.
+        if (table <= find("template") || (t.kind === "end" && find(name) < table)) continue;
+        pop("select");
+      } else if (["input", "keygen", "textarea"].includes(name) && t.kind === "start") pop("select");
       else continue;
     }
     if (t.kind === "start" && name === "select" && find("select") >= 0) {

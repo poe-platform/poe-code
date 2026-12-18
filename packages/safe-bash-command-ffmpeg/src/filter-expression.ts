@@ -1,3 +1,5 @@
+import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
+
 export function parseFilterExpression(...args: Parameters<typeof parseFilterExpressionSteps>): number {
   const work = parseFilterExpressionSteps(...args);
   let step = work.next();
@@ -5,7 +7,7 @@ export function parseFilterExpression(...args: Parameters<typeof parseFilterExpr
   return step.value;
 }
 
-export function* parseFilterExpressionSteps(expression: string, filter: string, variables: Record<string, number>, sampleValue?: (channel: number) => number, registers?: Float64Array, randomStates?: BigUint64Array[], print?: (value: number, level: number) => void, spectrumValue?: (component: "real" | "imag", bin: number, channel: number) => number, pixelValue?: (input: number, plane: number, x: number, y: number) => number): Generator<void, number> {
+export function* parseFilterExpressionSteps(expression: string, filter: string, variables: Record<string, number>, sampleValue?: (channel: number) => number, registers?: Float64Array, randomStates?: BigUint64Array[], print?: (value: number, level: number) => void, spectrumValue?: (component: "real" | "imag", bin: number, channel: number) => number, pixelValue?: (input: number, plane: number, x: number, y: number) => number, budget?: MediaBudgetTracker): Generator<void, number> {
   let offset = 0;
   let work = 0;
   let rootEvaluations = 0;
@@ -71,7 +73,11 @@ export function* parseFilterExpressionSteps(expression: string, filter: string, 
           const index = Math.max(0, Math.min(9, Math.trunc(args[0]!) || 0));
           if (name === "st" && evaluate) {
             registers[index] = args[1]!;
-            if (randomStates) delete randomStates[index];
+            if (randomStates) {
+              const state = randomStates[index];
+              if (state) budget?.releaseMemory(state.byteLength);
+              delete randomStates[index];
+            }
           }
           value = name === "st" ? args[1]! : registers[index]!;
         }
@@ -155,7 +161,14 @@ export function* parseFilterExpressionSteps(expression: string, filter: string, 
             let state = randomStates[index];
             if (!state) {
               const seed = BigInt(Math.trunc(registers[index]!) || 0);
-              state = randomStates[index] = new BigUint64Array([seed, seed, seed, 1n]);
+              const bytes = 4 * BigUint64Array.BYTES_PER_ELEMENT;
+              try {
+                budget?.allocateMemory(bytes);
+                state = randomStates[index] = new BigUint64Array([seed, seed, seed, 1n]);
+              } catch (error) {
+                budget?.releaseMemory(bytes);
+                throw error;
+              }
               // FFmpeg 7 initializes SFC64 with twelve discarded draws.
               for (let i = 0; i < 12; i++) nextRandom(state);
             }

@@ -14666,6 +14666,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   let panSampleFormat = inputCodec === "pcm_s16be" ? "s16" : filteredSampleFormat;
                   const volFactor = t.volume ?? 1.0;
                   let stretched: typeof audio.channelData = audio.channelData;
+                  const aevalBuffers = new Set<ArrayBufferLike>();
+                  try {
                   let replayGainAvailable = true;
                   let audioStartSample = 0;
                   let audioInitialFrameUnavailable = false;
@@ -15034,6 +15036,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       audioLogEvents.length = 0;
                     };
                     for (const [filterIndex, item] of audioFilters.entries()) {
+                      try {
                       if (++work % 1024 === 0) { await yieldTurn(context.signal); context.signal?.throwIfAborted(); }
 
                       let trimmed = item.trim();
@@ -18933,70 +18936,83 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         if (!count || count > 64 || !exprs.length || exprs.length > count || exprs.some(expr => !expr.trim())) {
                           throw new Error("aeval: unsupported channel layout or invalid expressions");
                         }
-                        const output = Array.from({ length: count }, () => new Float64Array(stretched[0]!.length));
-                        const registers = Array.from({ length: count }, () => new Float64Array(10));
+                        const outputBytes = count * stretched[0]!.length * Float64Array.BYTES_PER_ELEMENT;
+                        const registerBytes = count * 10 * Float64Array.BYTES_PER_ELEMENT;
                         const randomStates = Array.from({ length: count }, () => new Array<BigUint64Array>(10));
-                        const variables = { PI: Math.PI, ch: 0, n: 0, t: 0, s: origRate, nb_in_channels: stretched.length, nb_out_channels: count };
-                        let sampleIndex = 0;
-                        const sampleValue = (channel: number) => {
-                          const index = Math.min(stretched.length - 1, Math.trunc(channel));
-                          return index < 0 ? 0 : stretched[index]![sampleIndex]!;
-                        };
-                        let frameStart = 0;
-                        let framePts = 0;
-                        let frameEnd = 0;
-                        let frameIndex = 0;
-                        let enabled = true;
-                        for (let i = 0; i < stretched[0]!.length; i++) {
-                          if (i >= frameEnd) {
-                            const packet = t.samples[frameIndex];
-                            const timestamp = audioTimestamps?.[frameIndex];
-                            const frameLength = timestamp ? timestamp.end - timestamp.start
-                              : packet ? Math.max(1, Math.round(packet.duration * origRate / t.timescale)) : 1024;
-                            const pts = timestamp?.pts ?? (packet ? packet.pts * origRate / t.timescale : audioStartSample + i);
-                            frameStart = i;
-                            framePts = pts;
-                            if (enable !== undefined) {
-                              enabled = Math.abs(parseFilterExpression(enable, "aeval enable", {
-                                n: frameIndex, t: pts / origRate
-                              })) >= 0.5;
+                        let completed = false;
+                        try {
+                          budget.allocateMemory(outputBytes + registerBytes);
+                          const output = Array.from({ length: count }, () => new Float64Array(stretched[0]!.length));
+                          const registers = Array.from({ length: count }, () => new Float64Array(10));
+                          const variables = { PI: Math.PI, ch: 0, n: 0, t: 0, s: origRate, nb_in_channels: stretched.length, nb_out_channels: count };
+                          let sampleIndex = 0;
+                          const sampleValue = (channel: number) => {
+                            const index = Math.min(stretched.length - 1, Math.trunc(channel));
+                            return index < 0 ? 0 : stretched[index]![sampleIndex]!;
+                          };
+                          let frameStart = 0;
+                          let framePts = 0;
+                          let frameEnd = 0;
+                          let frameIndex = 0;
+                          let enabled = true;
+                          for (let i = 0; i < stretched[0]!.length; i++) {
+                            if (i >= frameEnd) {
+                              const packet = t.samples[frameIndex];
+                              const timestamp = audioTimestamps?.[frameIndex];
+                              const frameLength = timestamp ? timestamp.end - timestamp.start
+                                : packet ? Math.max(1, Math.round(packet.duration * origRate / t.timescale)) : 1024;
+                              const pts = timestamp?.pts ?? (packet ? packet.pts * origRate / t.timescale : audioStartSample + i);
+                              frameStart = i;
+                              framePts = pts;
+                              if (enable !== undefined) {
+                                enabled = Math.abs(parseFilterExpression(enable, "aeval enable", {
+                                  n: frameIndex, t: pts / origRate
+                                })) >= 0.5;
+                              }
+                              // Without c=same, native aeval negotiates an unspecified input
+                              // layout; a bypassed frame cannot satisfy its named output layout.
+                              if (!enabled && layout !== "same") throw new Error("aeval: Channel layout change is not supported");
+                              frameEnd = i + frameLength;
+                              frameIndex++;
                             }
-                            // Without c=same, native aeval negotiates an unspecified input
-                            // layout; a bypassed frame cannot satisfy its named output layout.
-                            if (!enabled && layout !== "same") throw new Error("aeval: Channel layout change is not supported");
-                            frameEnd = i + frameLength;
-                            frameIndex++;
-                          }
-                          if (i % 4096 === 0) {
-                            await yieldTurn(context.signal);
-                            context.signal?.throwIfAborted();
-                            budget.checkCpu();
-                          }
-                          sampleIndex = i;
-                          variables.t = framePts / origRate + (i - frameStart) / origRate;
-                          for (let c = 0; c < count; c++) {
-                            variables.ch = c;
-                            if (!enabled) output[c]![i] = sampleValue(c);
-                            else {
-                              const expression = parseFilterExpressionSteps(exprs[Math.min(c, exprs.length - 1)]!, "aeval", variables, sampleValue, registers[c], randomStates[c]);
-                              try {
-                                let step = expression.next();
-                                while (!step.done) {
-                                  budget.checkCpu();
-                                  await yieldTurn(context.signal);
-                                  context.signal?.throwIfAborted();
-                                  budget.checkCpu();
-                                  step = expression.next();
-                                }
-                                output[c]![i] = step.value;
-                              } finally { expression.return(0); }
+                            if (i % 4096 === 0) {
+                              await yieldTurn(context.signal);
+                              context.signal?.throwIfAborted();
+                              budget.checkCpu();
                             }
+                            sampleIndex = i;
+                            variables.t = framePts / origRate + (i - frameStart) / origRate;
+                            for (let c = 0; c < count; c++) {
+                              variables.ch = c;
+                              if (!enabled) output[c]![i] = sampleValue(c);
+                              else {
+                                const expression = parseFilterExpressionSteps(exprs[Math.min(c, exprs.length - 1)]!, "aeval", variables, sampleValue, registers[c], randomStates[c], undefined, undefined, undefined, budget);
+                                try {
+                                  let step = expression.next();
+                                  while (!step.done) {
+                                    budget.checkCpu();
+                                    await yieldTurn(context.signal);
+                                    context.signal?.throwIfAborted();
+                                    budget.checkCpu();
+                                    step = expression.next();
+                                  }
+                                  output[c]![i] = step.value;
+                                } finally { expression.return(0); }
+                              }
+                            }
+                            if (enabled) variables.n++;
                           }
-                          if (enabled) variables.n++;
+                          for (const channel of output) aevalBuffers.add(channel.buffer);
+                          stretched = output;
+                          completed = true;
+                          filteredChannelMask = outputMask;
+                          filteredChannelNames = undefined;
+                        } finally {
+                          budget.releaseMemory(registerBytes + (completed ? 0 : outputBytes));
+                          for (const states of randomStates) {
+                            for (const state of states) if (state) budget.releaseMemory(state.byteLength);
+                          }
                         }
-                        stretched = output;
-                        filteredChannelMask = outputMask;
-                        filteredChannelNames = undefined;
                       } else if (trimmed === "aformat" || trimmed.startsWith("aformat=")) {
                         const argument = trimmed.slice("aformat=".length);
                         const options = argument ? argument.split(":") : [];
@@ -20429,6 +20445,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       } else {
                         throw new Error(`Unsupported audio filter: ${trimmed}`);
                       }
+                      } finally {
+                        // Views retain their entire backing buffer, even after trimming.
+                        for (const buffer of aevalBuffers) {
+                          if (stretched.some(channel => channel.buffer === buffer)) continue;
+                          budget.releaseMemory(buffer.byteLength);
+                          aevalBuffers.delete(buffer);
+                        }
+                      }
                     }
                     await flushAudioLogs();
                     for (const report of volumeReports) {
@@ -20462,6 +20486,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     if (paddingEof !== undefined) audioPaddingEof.set(result, paddingEof);
                     if (delayTails.size) audioDelayTails.set(result, delayTails);
                     if (passthroughFormats.size) audioPassthroughFormats.set(result, passthroughFormats);
+                    // The graph now owns these channels; keep their memory charged.
+                    aevalBuffers.clear();
                     return result;
                   }
 
@@ -20965,6 +20991,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       ...(targetCh === origCh && (audioChannels === undefined || audioChannels < 0) ? { channelMask } : {})
                     }
                   };
+                  } finally {
+                    for (const buffer of aevalBuffers) budget.releaseMemory(buffer.byteLength);
+                  }
             }
 
             if ((!autoConversionFilters || audioRateOptions.length > 0 || audioChannelOptions.length > 0 || rematrixVolume !== 1 || afFilters.length > 0 || maxAudioFrames !== undefined || outputSs !== undefined || outputTo !== undefined || outputDuration !== undefined || (audioCodec === "adpcm_ima_wav" || audioCodec === "adpcm_ms")) && audioCodec !== "copy") {

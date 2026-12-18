@@ -289,7 +289,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (args[0] === "--help" || args[0] === "-h") {
           await writeBytes(
             context.stdout,
-            new TextEncoder().encode("Usage: sox [GLOBAL] [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nGLOBAL: --combine concatenate|sequence|mix|mix-power|merge|multiply\n        -m mix, -M merge, -T multiply, --norm[=DB], -G, -D, -R\n        -S, --show-progress reports input details and completion\nINPUT:  -v FACTOR adjusts the next input volume\nFORMAT: -t|--type TYPE -r|--rate RATE -c|--channels CHANNELS\n        -b|--bits BITS -e|--encoding ENCODING -L|-B\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  sinc -FREQUENCY (default low-pass only)\n  trim pad delay echo echos norm gain vol rate speed channels remix oops fade reverse swap repeat\n  allpass band bandreject bandpass bass biquad deemph equalizer fir hilbert highpass lowpass riaa treble tempo pitch silence vad reverb compand\n  mcompand contrast tremolo dcshift chorus flanger earwax overdrive phaser stat stats synth\n  noiseprof [FILE] (silent audio only)\n  spectrogram -r [-x WIDTH] [-y HEIGHT] [-o PNG] (silent mono only)\n  stretch (factor 1 only)\n  bend (no arguments only)\n  loudness (gain 0 only)\nChains: EFFECT ... : EFFECT ... ; : newfile : restart splits output\n"),
+            new TextEncoder().encode("Usage: sox [GLOBAL] [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nGLOBAL: --combine concatenate|sequence|mix|mix-power|merge|multiply\n        -m mix, -M merge, -T multiply, --norm[=DB], -G, -D, -R\n        -S, --show-progress reports input details and completion\nINPUT:  -v FACTOR adjusts the next input volume\n        --ignore-length reads WAV audio through EOF\nFORMAT: -t|--type TYPE -r|--rate RATE -c|--channels CHANNELS\n        -b|--bits BITS -e|--encoding ENCODING -L|-B\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  sinc -FREQUENCY (default low-pass only)\n  trim pad delay echo echos norm gain vol rate speed channels remix oops fade reverse swap repeat\n  allpass band bandreject bandpass bass biquad deemph equalizer fir hilbert highpass lowpass riaa treble tempo pitch silence vad reverb compand\n  mcompand contrast tremolo dcshift chorus flanger earwax overdrive phaser stat stats synth\n  noiseprof [FILE] (silent audio only)\n  spectrogram -r [-x WIDTH] [-y HEIGHT] [-o PNG] (silent mono only)\n  stretch (factor 1 only)\n  bend (no arguments only)\n  loudness (gain 0 only)\nChains: EFFECT ... : EFFECT ... ; : newfile : restart splits output\n"),
             context.signal
           );
           return { exitCode: 0 };
@@ -333,6 +333,10 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             )
               throw new Error("Invalid combine method");
             processing.combine = mode as CombineMode;
+            continue;
+          }
+          if (arg === "--ignore-length") {
+            pending.ignoreLength = true;
             continue;
           }
           if (arg === "-v" || arg === "--volume" || arg.startsWith("--volume=")) {

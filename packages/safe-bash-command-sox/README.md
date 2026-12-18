@@ -55,6 +55,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`--ignore-length` applies to the next input: `sox --ignore-length in.wav out.wav` reads WAV audio through the actual EOF, ignoring the declared data length. It also works with chunked stdin (`--ignore-length -t wav -`). Only complete sample frames are emitted; an incomplete final frame is discarded. Input bytes, decoded samples, processing work, and output remain bounded by the usual limits.
+
 `-S` (or `--show-progress`) reports each input’s sample rate and channel count, then the final output sample count and completion on stderr. Reporting happens once after virtual output writes complete; file output leaves stdout empty.
 
 `--clobber` explicitly allows replacing an existing output file in the virtual workspace without prompting or reading stdin. This is also the default behavior.

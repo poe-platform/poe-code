@@ -38,6 +38,7 @@ export interface FormatOptions {
   type?: string;
   endian?: "le" | "be";
   volume?: number;
+  ignoreLength?: boolean;
 }
 export interface ProcessingOptions {
   progress?: boolean;

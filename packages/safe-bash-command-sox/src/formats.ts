@@ -54,7 +54,7 @@ export function readFormat(
     maxStreams: 1,
     maxBoxDepth: 64
   });
-  const parseOptions = { budget, sampleRate: options.rate, channels: options.channels };
+  const parseOptions = { budget, sampleRate: options.rate, channels: options.channels, ignoreLength: options.ignoreLength };
   const doc = format.parse(data, { ...parseOptions, decodeAudio: false });
   const track = doc.tracks.find((track) => track.type === "audio");
   const description = track?.codecDescriptions[0];

@@ -8,15 +8,17 @@ import { filenameWidth, limitMessage, FileFailure, FileLimitError, settings, Sha
 export type { FileCommandsOptions, FileLimits } from "./shared.js";
 
 const profile = "virtual-bash-file-v1";
-const help = "Usage: file [-bihL0] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default unless POSIXLY_CORRECT is set.\nOptions: --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --help, --version\nNo decompression, external magic database, or complete format validation.\n";
+const help = "Usage: file [-bihLns0] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default unless POSIXLY_CORRECT is set.\nOptions: --brief, --mime, --dereference, --no-dereference, --no-buffer, --special-files, --separator, --print0, --files-from, --help, --version\nNo decompression, external magic database, or complete format validation.\n";
 
 interface Arguments {
   brief: boolean;
   follow: boolean;
+  specialFiles: boolean;
   mimeType: boolean;
   mimeEncoding: boolean;
   separator: string;
   print0: number;
+  noBuffer: boolean;
   action?: "help" | "version";
   names: string[];
   stdinUsed: boolean;
@@ -24,7 +26,7 @@ interface Arguments {
 
 async function parse(context: CommandContext, budget: SharedBudget, process: (names: string[], format: Arguments) => Promise<void>): Promise<Arguments> {
   const args = context.args;
-  const result: Arguments = { brief: false, follow: context.env.POSIXLY_CORRECT !== undefined, mimeType: false, mimeEncoding: false, separator: ":", print0: 0, names: [], stdinUsed: false };
+  const result: Arguments = { brief: false, follow: context.env.POSIXLY_CORRECT !== undefined, specialFiles: false, mimeType: false, mimeEncoding: false, separator: ":", print0: 0, noBuffer: false, names: [], stdinUsed: false };
   let argumentBytes = 0;
   budget.check(args.length, budget.limits.maxArgumentBytes, "argument");
   for (const argument of args) {
@@ -53,25 +55,30 @@ async function parse(context: CommandContext, budget: SharedBudget, process: (na
         if (flag === "-F" || flag === "--separator") result.separator = value;
         else {
           hasList = true;
-          const names = value === "-" && result.stdinUsed ? { names: [], bytes: 0 }
-            : await readNames(context, value, budget, budget.limits.maxArgumentBytes - argumentBytes,
-              budget.limits.maxEntries - result.names.length - listedEntries);
-          argumentBytes += names.bytes;
-          listedEntries += names.names.length;
-          if (value === "-") result.stdinUsed = true;
-          await process(names.names, result);
+          if (value !== "-" || !result.stdinUsed) {
+            if (value === "-") result.stdinUsed = true;
+            const names: string[] = [];
+            argumentBytes += await readNames(context, value, budget, budget.limits.maxArgumentBytes - argumentBytes, async name => {
+              budget.check(++listedEntries + result.names.length, budget.limits.maxEntries, "entry");
+              if (result.noBuffer) await process([name], result);
+              else names.push(name);
+            });
+            if (!result.noBuffer) await process(names, result);
+          }
         }
         break;
       }
       if (long && equals >= 0) throw new FileFailure(`unsupported option '${await budget.escapeName(argument)}'`);
       switch (flag) {
         case "-b": case "--brief": result.brief = true; break;
+        case "-s": case "--special-files": result.specialFiles = true; break;
         case "-L": case "--dereference": result.follow = true; break;
         case "-h": case "--no-dereference": result.follow = false; break;
         case "-i": case "--mime": result.mimeType = result.mimeEncoding = true; break;
         case "--mime-type": result.mimeType = true; break;
         case "--mime-encoding": result.mimeEncoding = true; break;
         case "-0": case "--print0": result.print0 = Math.min(2, result.print0 + 1); break;
+        case "-n": case "--no-buffer": result.noBuffer = true; break;
         case "--help": result.action = "help"; return result;
         case "--version": result.action = "version"; return result;
         default: throw new FileFailure(`unsupported option '${await budget.escapeName(flag)}'`);
@@ -107,6 +114,7 @@ async function* fileBytes(context: CommandContext, name: string, budget: SharedB
       // Reserve one separate byte to distinguish exact EOF from budget overflow.
       // It is never yielded or classified when the content allowance is exhausted.
       const length = Math.min(16384, budget.limits.maxChunkBytes, remaining || 1);
+      await budget.step();
       const bytes = await fs.read(file.ino, handle, BigInt(offset), length, { signal });
       signal.throwIfAborted();
       if (!(bytes instanceof Uint8Array) || bytes.length > length) throw new FsError("EIO", { path, syscall: "read" });
@@ -127,11 +135,10 @@ async function* fileBytes(context: CommandContext, name: string, budget: SharedB
   }
 }
 
-async function readNames(context: CommandContext, name: string, budget: SharedBudget, maximum: number, maxEntries: number): Promise<{ names: string[]; bytes: number }> {
+async function readNames(context: CommandContext, name: string, budget: SharedBudget, maximum: number, process: (name: string) => Promise<void>): Promise<number> {
   const source = name === "-" ? context.stdin
     : fileBytes(context, name, budget, new AbortController(), maximum, "argument");
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  const names: string[] = [];
   let pending = "";
   let size = 0;
   for await (const chunk of readBytes(source, budget.signal)) {
@@ -143,12 +150,11 @@ async function readNames(context: CommandContext, name: string, budget: SharedBu
     while (start < chunk.length) {
       await budget.step();
       const newline = chunk.indexOf(10, start);
-      if (newline >= 0) budget.check(names.length + 1, maxEntries, "entry");
       const end = newline < 0 ? chunk.length : newline;
       try { pending += decoder.decode(chunk.subarray(start, end), { stream: newline < 0 }); }
       catch { throw new FileFailure("filename list must contain UTF-8 names"); }
       if (newline >= 0) {
-        names.push(pending);
+        await process(pending);
         pending = "";
       }
       start = end + 1;
@@ -156,8 +162,8 @@ async function readNames(context: CommandContext, name: string, budget: SharedBu
   }
   try { pending += decoder.decode(); }
   catch { throw new FileFailure("filename list must contain UTF-8 names"); }
-  if (pending.length) { budget.check(names.length + 1, maxEntries, "entry"); names.push(pending); }
-  return { names, bytes: size };
+  if (pending.length) await process(pending);
+  return size;
 }
 
 async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSignal, controller?: AbortController): Promise<{ bytes: Uint8Array; complete: boolean }> {
@@ -206,7 +212,7 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
   return { bytes, complete };
 }
 
-async function inspect(context: CommandContext, name: string, follow: boolean, describe: boolean, budget: SharedBudget, stdinUsed: boolean): Promise<Classification | string> {
+async function inspect(context: CommandContext, name: string, follow: boolean, specialFiles: boolean, describe: boolean, budget: SharedBudget, stdinUsed: boolean): Promise<Classification | string> {
   if (name === "-") {
     if (stdinUsed) return classify(new Uint8Array(), true);
     const sample = await prefix(context.stdin, budget, budget.signal);
@@ -228,14 +234,14 @@ async function inspect(context: CommandContext, name: string, follow: boolean, d
     return `cannot open \`${await budget.escapeName(name)}' (${error.code === "EACCES" ? "Permission denied" : "No such file or directory"})`;
   }
   if (stat.type === "directory") return { description: "directory", mime: "inode/directory", encoding: "binary" };
-  if (stat.type === "character") return { description: "character special", mime: "inode/chardevice", encoding: "binary" };
+  if (stat.type === "character" && !specialFiles) return { description: "character special", mime: "inode/chardevice", encoding: "binary" };
   if (stat.type === "symlink") {
     if (follow) throw new FsError("ENOTSUP", { path, message: "followed stat returned a symbolic link" });
     const target = await budget.host(() => readlinkFusePath(fs, path, { signal: budget.signal }));
     const rendered = target === undefined ? undefined : await budget.escapeName(target, true, describe);
     return { description: rendered === undefined || !describe ? "symbolic link" : `symbolic link to ${rendered}`, mime: "inode/symlink", encoding: "binary" };
   }
-  if (stat.type !== "file") throw new FsError("ENOTSUP", { path, message: "unsupported filesystem entry type" });
+  if (stat.type !== "file" && stat.type !== "character") throw new FsError("ENOTSUP", { path, message: "unsupported filesystem entry type" });
   let sample: { bytes: Uint8Array; complete: boolean };
   const inputBytes = budget.inputBytes;
   const controller = new AbortController();
@@ -243,7 +249,7 @@ async function inspect(context: CommandContext, name: string, follow: boolean, d
     sample = await prefix(fileBytes(context, name, budget, controller, budget.limits.maxSniffBytes, "sniff"), budget, budget.signal, controller);
   } catch (error) {
     budget.signal.throwIfAborted();
-    if (!(error instanceof FsError) || error.code !== "EACCES" || budget.inputBytes !== inputBytes || controller.signal.aborted) throw error;
+    if (stat.type !== "file" || !(error instanceof FsError) || error.code !== "EACCES" || budget.inputBytes !== inputBytes || controller.signal.aborted) throw error;
     return `${(stat.mode ?? 0) & 0o222 ? "writable, " : ""}${(stat.mode ?? 0) & 0o111 ? "executable, " : ""}regular file, no read permission`;
   } finally { controller.abort(new FsError("EPIPE", { message: "file prefix inspection ended" })); }
   await budget.step(sample.bytes.length);
@@ -273,7 +279,7 @@ export function createFileCommand(options: FileCommandsOptions = {}): CommandDef
         for (const { name, label: escaped, width } of entries) {
           await budget.step();
           let detected: Classification | string;
-          try { detected = await inspect(context, name, format.follow, !format.mimeType && !format.mimeEncoding, budget, format.stdinUsed); }
+          try { detected = await inspect(context, name, format.follow, format.specialFiles, !format.mimeType && !format.mimeEncoding, budget, format.stdinUsed); }
           catch (error) {
             budget.signal.throwIfAborted();
             if (!(error instanceof FsError)) throw error;

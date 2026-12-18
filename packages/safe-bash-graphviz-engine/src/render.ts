@@ -213,7 +213,8 @@ export async function renderGraph(
     return output(new TextEncoder().encode(imageMap(graph, format)));
   // PDF page dimensions are physical points; dpi only affects SVG and bitmap devices.
   if (format === "pdf") graph.attributes.dpi = "96";
-  const svg = new TextEncoder().encode(renderSvg(graph));
+  // Converted devices enforce their byte limit on the encoded output.
+  const svg = new TextEncoder().encode(renderSvg(graph, format === "svg" ? limits.maxOutputBytes : undefined));
   if (format === "svg") return output(svg);
   if (format === "pdf")
     return output(

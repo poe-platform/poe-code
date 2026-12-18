@@ -80,6 +80,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     let maxDepth = Infinity;
     let minDepth = 0;
     let depthFirst = false;
+    let oneFileSystem = false;
     let explicitDepth = false;
     let explicitAction = false;
     // Traversal supplies real metadata whenever any predicate or action needs it.
@@ -94,6 +95,10 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     const parsePrimary = async (): Promise<Expression> => {
       const token = args[offset++];
       if (token === undefined) throw new UsageError("missing expression");
+      if (token === "-xdev" || token === "-mount") {
+        oneFileSystem = true;
+        return () => true;
+      }
       if (token === "-depth") {
         depthFirst = true;
         explicitDepth = true;
@@ -600,6 +605,6 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         }
         metadata.stat = stat;
       }
-      return { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, canScan: follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status, [Symbol.dispose]: dispose };
+      return { roots, follow, maxDepth, minDepth, depthFirst, oneFileSystem, explicitAction, needsStat, canScan: !oneFileSystem && follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status, [Symbol.dispose]: dispose };
       } catch (error) { dispose(); throw error; }
 }

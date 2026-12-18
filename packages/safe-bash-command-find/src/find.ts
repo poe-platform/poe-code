@@ -57,7 +57,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
   return [command];
   async function executeFindSlow(context: Parameters<Parameters<typeof define>[1]>[0]) {
     using expression = await compileFindExpression(context, execute, readDirectory);
-    const { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, canScan, evaluate, flushes, status } = expression;
+    const { roots, follow, maxDepth, minDepth, depthFirst, oneFileSystem, explicitAction, needsStat, canScan, evaluate, flushes, status } = expression;
     const useSharedPrintBuf = !sharedFindPrintBufInUse;
     if (useSharedPrintBuf) sharedFindPrintBufInUse = true;
     const printBuf = useSharedPrintBuf ? sharedFindPrintBuf : new Uint8Array(8192);
@@ -86,6 +86,8 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
       printBuf[printPos++] = 10;
     };
     const ancestors = new Set<string>();
+    let rootDevice: FuseStat["dev"];
+    let rootIdentityDomain: FuseStat["identityDomain"];
     const visit = async (display: string | Uint8Array, depth: number, root: string | Uint8Array, relative: string | Uint8Array, knownName?: string | Uint8Array, known?: FuseStat, knownType?: FuseStat["type"], parent?: ResolvedFusePath, tree?: FindTree): Promise<void> => {
       if (status.quitRequested) return;
       context.signal.throwIfAborted();
@@ -128,6 +130,17 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
             catch (error) { if (codeOf(error) !== "ENOENT" && codeOf(error) !== "ENOTDIR") throw error; }
           }
           const type = stat?.type ?? knownType!;
+          let crossesDevice = false;
+          if (oneFileSystem && type === "directory") {
+            if (stat?.dev === undefined || stat.identityDomain === undefined) {
+              throw new FsError("ENOTSUP", { ...(typeof path === "string" ? { path } : {}), message: "device identity unavailable" });
+            }
+            if (depth === 0) {
+              rootDevice = stat.dev;
+              rootIdentityDomain = stat.identityDomain;
+            }
+            crossesDevice = stat.dev !== rootDevice || stat.identityDomain !== rootIdentityDomain;
+          }
           let name = knownName;
           if (name === undefined) {
             if (typeof display === "string") name = basename(display) || "/";
@@ -144,7 +157,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
             if (ok && !explicitAction) await appendPrintLine(display);
             if (status.quitRequested) return;
           }
-          if (type === "directory" && depth < maxDepth && (!entry.prune || depthFirst)) {
+          if (type === "directory" && !crossesDevice && depth < maxDepth && (!entry.prune || depthFirst)) {
             const resolved = tree ? undefined : retained ?? await resolveFusePath(context.fs, path, { signal: context.signal });
             let physical: string;
             try {

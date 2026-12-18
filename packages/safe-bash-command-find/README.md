@@ -15,6 +15,7 @@ flowchart LR
 | List a tree           | `find /work`              |
 | Find TypeScript files | `find /work -name '*.ts'` |
 | Select regular files  | `find /work -type f`      |
+| Stay on one filesystem | `find /work -xdev` |
 | Match link targets    | `find /work -lname '../assets/*'` |
 
 ## Use it in Safe Bash
@@ -30,6 +31,8 @@ console.log(result.exitCode, result.stdout);
 ```
 
 ## Behavior and limits
+
+`-xdev` (also `-mount`) visits directories on other filesystems but does not descend into them. Each starting path sets its own device boundary, using the target metadata when links are followed. Device numbers are qualified by their filesystem identity domain; unavailable directory identity reports an error and prevents descent.
 
 Name/type-only searches use directory listings for regular-file leaves without fetching their metadata. Size, timestamp, permission, and mutation operations retain real metadata checks.
 

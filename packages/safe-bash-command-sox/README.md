@@ -65,6 +65,8 @@ Effect syntax follows SoX 14.4.2. `repeat [COUNT]` appends COUNT copies of the i
 
 `treble GAIN [FREQUENCY [WIDTH]]` applies a high-shelf filter independently to each channel without adding a tail. Frequency defaults to 3000 Hz and width to `0.5s`; widths accept slope (`s`, or no suffix), Q (`q`), Hz (`h`/`k`), and octaves (`o`). The four-frame 8 kHz impulse for `treble 6 2000 1q` is verified against SoX 14.4.2; broader spectral parity remains unverified.
 
+`fir COEFFICIENT COEFFICIENT ...` applies finite inline FIR taps independently to each channel, with centered alignment, zero-padded edges, and the original frame count. For example, `fir 0 .5 0` halves every sample. Coefficient files and stdin coefficients are unsupported. Tap storage and convolution work share the audio budgets. Exact short power-of-two cases are verified; broader spectral parity remains unverified.
+
 `biquad b0 b1 b2 a0 a1 a2` applies custom second-order filter coefficients independently to each channel, normalized by nonzero `a0`. Coefficients must be finite. It preserves the frame count without adding a tail; exact gain and short recursive impulse cases are verified, not full spectral parity.
 
 `bass GAIN [FREQUENCY [WIDTH]]` boosts or cuts low frequencies in dB, with a default frequency of 100 Hz and width of 0.5 slope. Widths accept slope (`s`, the default), Q (`q`), Hz (`h`/`k`), or octaves (`o`). Each channel uses fixed filter state and retains its frame count. The four-sample 8000 Hz impulse is verified against SoX 14.4.2; broader spectral parity remains unverified.

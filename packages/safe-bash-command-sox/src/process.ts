@@ -12,6 +12,7 @@ import { rateAudio, rateOptions } from "./rate.js";
 import { effects, numeric, seconds } from "./parameters.js";
 import { earwaxAudio } from "./earwax.js";
 import { filterAudio } from "./filter.js";
+import { firAudio } from "./fir.js";
 import { trimAudio, padAudio, remixMatrix } from "./selection.js";
 import {
   encodeWav,
@@ -219,6 +220,9 @@ export function processAudio(
       if (["deemph", "riaa", "treble", "bass", "band", "bandpass", "allpass", "bandreject", "biquad", "equalizer", "highpass", "lowpass"].includes(effect)) {
         charge(frames() * pcm.channels.length * 5);
         pcm = filterAudio(pcm, effect, effectArgs());
+      } else if (effect === "fir") {
+        checkWavOutput(frames() * pcm.channels.length, 0);
+        pcm = firAudio(pcm, effectArgs(), bound, charge, options.signal);
       } else if (effect === "earwax") {
         if (effectArgs().length) throw new Error("earwax takes no arguments");
         checkWavOutput(frames() * pcm.channels.length, 0);

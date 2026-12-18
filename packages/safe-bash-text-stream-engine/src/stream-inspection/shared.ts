@@ -1,7 +1,7 @@
 import { readFuseFileStream } from "safe-bash-contracts/filesystem";
-import { utf8ByteLength } from "safe-bash-byte-engine";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
-import { createBufferedOutput, FsError, readBytes, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
+import { createBufferedOutput, FsError, getCommandArguments, readBytes, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
+import { shellValueByteLength } from "safe-bash-contracts/value";
 import { diagnostic, pathOf } from "safe-bash-io-engine/internal";
 import { gnuInformation } from "safe-bash-io-engine/gnu-information";
 
@@ -60,7 +60,7 @@ export class Session {
     } else if (!this.pollSignal) {
       this.signal.addEventListener("abort", () => { this.signalAborted = true; }, { once: true });
     }
-    this.check(context.args.reduce((size, value) => size + utf8ByteLength(value), 0), limits.maxArgumentBytes, "argument");
+    this.check(getCommandArguments(context).values.reduce((size, argument) => size + shellValueByteLength(argument), 0), limits.maxArgumentBytes, "argument");
   }
 
   check(size: number, maximum: number, label: string): void {

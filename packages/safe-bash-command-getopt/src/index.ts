@@ -69,7 +69,9 @@ export function evalSyncGetopt(
         if (name.endsWith("::")) { argMode = 2; name = name.slice(0, -2); }
         else if (name.endsWith(":")) { argMode = 1; name = name.slice(0, -1); }
         if (!name) return false;
-        if (!longSpecs.has(name)) longSpecs.set(name, argMode);
+        // Repeated declarations make abbreviations ambiguous in the full parser.
+        if (longSpecs.has(name)) return false;
+        longSpecs.set(name, argMode);
       }
       return true;
     };

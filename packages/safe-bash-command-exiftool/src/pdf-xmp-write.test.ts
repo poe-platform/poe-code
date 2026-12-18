@@ -72,7 +72,7 @@ for (const name of ["Title", "Author", "Producer"]) {
           assert.equal(metadata.kind, "stream");
           if (metadata.kind !== "stream") continue;
           const tags = inspectXmpFile(doc.decodeStream(metadata), { signal: new AbortController().signal }).tags;
-          assert.equal(tags.find(tag => tag.name === (name === "Author" ? "Creator" : name))?.value, value || undefined);
+          assert.equal(tags.find(tag => tag.name === name)?.value, value || undefined);
           const read = JSON.parse(evalSyncExiftool(undefined, ["-j", "-" + name, "input.pdf"], () => edited)!)[0];
           assert.equal(read[name], value || undefined);
         }

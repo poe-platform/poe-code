@@ -557,8 +557,7 @@ export function editPdf(
     // Synchronize even when Info already matches: XMP may still contain stale values.
     const xmpAssignments = assignments.flatMap(assignment => {
       const canonical = exiftoolRegistry.tags.find(t => t.toLowerCase() === assignment.name.toLowerCase()) ?? assignment.name;
-      const name = canonical === "Author" ? "Creator" : canonical === "Creator" ? "CreatorTool" : canonical;
-      return ["Title", "Author", "Producer"].includes(canonical) ? [{ name, operation: "set" as const, value: changes.get(canonical) ?? info.get(canonical) ?? "" }] : [];
+      return ["Title", "Author", "Producer"].includes(canonical) ? [{ name: canonical, operation: "set" as const, value: changes.get(canonical) ?? info.get(canonical) ?? "" }] : [];
     });
     if (metadataRef && xmpAssignments.length) {
       if (metadata?.kind !== "stream") throw new Error("PDF Metadata reference is not a stream");

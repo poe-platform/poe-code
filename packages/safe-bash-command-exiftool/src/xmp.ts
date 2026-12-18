@@ -12,7 +12,12 @@ export const xmpWriteTags: Readonly<Record<string, readonly [string, string, str
   Creator: [dc, "creator", "Seq"], Subject: [dc, "subject", "Bag"],
   Copyright: [dc, "rights", "Alt"], CreatorTool: [xmp, "CreatorTool"],
   CreateDate: [xmp, "CreateDate"], ModifyDate: [xmp, "ModifyDate"],
-  Keywords: [pdf, "Keywords"], Producer: [pdf, "Producer"],
+  Keywords: [pdf, "Keywords"], Producer: [pdf, "Producer"], Author: [pdf, "Author"],
+};
+
+// Nonstandard Adobe aliases are updated only when already present.
+const xmpWriteAliases: Readonly<Record<string, readonly (readonly [string, string, string?])[]>> = {
+  Title: [[pdf, "Title"], [xmp, "Title", "Alt"]], Author: [[xmp, "Author"]],
 };
 
 function parse(input: Uint8Array, resources: Resources) {
@@ -45,7 +50,7 @@ function normalizeXmpDate(raw: string): string {
 function readXmp(root: XmlElement, resources: Resources): MetadataTag[] {
   const xmp: MetadataTag[] = [];
   const properties = new Map([
-    ["http://ns.adobe.com/pdf/1.3/", new Map([["PDFVersion", "PDFVersion"], ["Keywords", "Keywords"], ["Producer", "Producer"]])],
+    ["http://ns.adobe.com/pdf/1.3/", new Map([["PDFVersion", "PDFVersion"], ["Keywords", "Keywords"], ["Producer", "Producer"], ["Author", "Author"]])],
     ["http://ns.adobe.com/xap/1.0/", new Map([["CreatorTool", "CreatorTool"], ["CreateDate", "CreateDate"], ["ModifyDate", "ModifyDate"], ["MetadataDate", "MetadataDate"], ["Rating", "Rating"], ["Label", "Label"]])],
     ["http://purl.org/dc/elements/1.1/", new Map(Object.entries(xmpTags))],
     ["http://ns.adobe.com/photoshop/1.0/", new Map([...Object.values(iptcTags), "AuthorsPosition", "CaptionWriter", "Instructions"].map(name => [name, name]))],
@@ -148,9 +153,23 @@ export function editXmp(input: Uint8Array, assignments: readonly TagAssignment[]
     if (!name || assignment.operation !== "set") throw new Error("Tag write not yet supported: " + assignment.name);
     changes.set(name, assignment.value);
   }
+  const targets = new Map<string, (readonly [string, string, string?])[]>();
+  for (const name of changes.keys()) {
+    const definitions = [xmpWriteTags[name]!];
+    for (const alias of xmpWriteAliases[name] ?? []) {
+      let present = false;
+      for (const description of descriptions) {
+        resources.admit("work", description.attributes.length + description.children.length + 1);
+        present ||= description.attributes.some(item => item.namespace === alias[0] && item.localName === alias[1])
+          || description.children.some(item => item.namespace === alias[0] && item.localName === alias[1]);
+      }
+      if (present) definitions.push(alias);
+    }
+    targets.set(name, definitions);
+  }
   const matches = (element: { namespace: string; localName: string }): boolean => {
-    resources.admit("work", changes.size * 64);
-    return [...changes.keys()].some(name => xmpWriteTags[name]![0] === element.namespace && xmpWriteTags[name]![1] === element.localName);
+    resources.admit("work", changes.size * 192);
+    return [...targets.values()].some(definitions => definitions.some(([namespace, localName]) => namespace === element.namespace && localName === element.localName));
   };
   const chunks: string[] = [];
   const append = (text: string): void => { resources.admit("retained", text.length * 2 + 32); chunks.push(text); };
@@ -179,10 +198,11 @@ export function editXmp(input: Uint8Array, assignments: readonly TagAssignment[]
     if (item === descriptions[0]) {
       for (const [name, value] of changes) {
         if (!value) continue;
-        const [namespace, localName, container] = xmpWriteTags[name]!;
-        const text = escape(value);
-        const content = container ? '<r:' + container + ' xmlns:r="' + rdf + '"><r:li' + (container === "Alt" ? ' xml:lang="x-default"' : "") + ">" + text + "</r:li></r:" + container + ">" : text;
-        pending.push('<p:' + localName + ' xmlns:p="' + namespace + '">' + content + '</p:' + localName + '>');
+        for (const [namespace, localName, container] of targets.get(name)!) {
+          const text = escape(value);
+          const content = container ? '<r:' + container + ' xmlns:r="' + rdf + '"><r:li' + (container === "Alt" ? ' xml:lang="x-default"' : "") + ">" + text + "</r:li></r:" + container + ">" : text;
+          pending.push('<p:' + localName + ' xmlns:p="' + namespace + '">' + content + '</p:' + localName + '>');
+        }
       }
     }
     for (let i = item.content.length - 1; i >= 0; i--) {

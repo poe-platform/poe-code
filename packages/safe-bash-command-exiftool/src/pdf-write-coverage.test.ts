@@ -7,7 +7,7 @@ import { Resources } from "./resources.js";
 
 const signal = new AbortController().signal;
 const encoder = new TextEncoder();
-const xmp = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:Description xmlns:d="http://purl.org/dc/elements/1.1/" xmlns:p="http://ns.adobe.com/pdf/1.3/" xmlns:c="urn:custom" p:Producer="Old producer" c:keep="preserved"><d:title><r:Alt><r:li xml:lang="x-default">Old title</r:li></r:Alt></d:title><d:creator><r:Seq><r:li>Old author</r:li></r:Seq></d:creator></r:Description></r:RDF></x:xmpmeta>';
+const xmp = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:Description xmlns:d="http://purl.org/dc/elements/1.1/" xmlns:p="http://ns.adobe.com/pdf/1.3/" xmlns:c="urn:custom" p:Producer="Old producer" p:Author="Old author" p:Title="Old alias title" c:keep="preserved"><d:title><r:Alt><r:li xml:lang="x-default">Old title</r:li></r:Alt></d:title><d:creator><r:Seq><r:li>Old author</r:li></r:Seq></d:creator></r:Description></r:RDF></x:xmpmeta>';
 function fixture(compressed = false) {
   return serializeCosDocument({ version: "1.7", rootRef: cosRef(1), infoRef: cosRef(3), objectStreams: compressed ? "generate" : "disable", objects: [
     { objectNumber: 1, generationNumber: 0, value: cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), Metadata: cosRef(4) }) },
@@ -37,8 +37,10 @@ for (const compressed of [false, true]) {
     if (metadata.kind !== "stream") return;
     const xml = doc.decodeStream(metadata);
     assert.ok(new TextDecoder().decode(xml).includes('c:keep="preserved"'));
+    assert.ok(!new TextDecoder().decode(xml).includes("Old alias title"));
     const tags = inspectXmpFile(xml, { signal }).tags;
-    for (const name of ["Title", "Creator", "Producer"]) assert.equal(tags.find(tag => tag.name === name)?.value, "New & Unicode — value");
+    for (const name of ["Title", "Author", "Producer"]) assert.equal(tags.find(tag => tag.name === name)?.value, "New & Unicode — value");
+    assert.equal(tags.find(tag => tag.name === "Creator")?.value, "Old author");
     const removed = editPdf(output, [{ name: "all", operation: "set", value: "" }], new Resources({ signal }));
     const cleared = parseCosDocument(removed);
     assert.equal(cleared.resolveDict(cleared.infoRef)?.entries.length ?? 0, 0);

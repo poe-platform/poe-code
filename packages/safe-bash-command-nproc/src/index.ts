@@ -54,7 +54,8 @@ const ULONG_MAX = 18446744073709551615n;
 
 function parseOmpPositiveInt(raw: string | undefined): bigint | undefined {
   if (!raw) return undefined;
-  const first = raw.split(",")[0]?.trim() ?? "";
+  const comma = raw.indexOf(",");
+  const first = (comma === -1 ? raw : raw.slice(0, comma)).trim();
   if (!/^\d+$/.test(first)) return undefined;
   const val = BigInt(first);
   if (val === 0n) return undefined;

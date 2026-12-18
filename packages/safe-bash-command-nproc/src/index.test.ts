@@ -205,3 +205,29 @@ test("nproc counts UTF-8 argument bytes exactly across arguments", async () => {
     exitCode: 1, stdout: "", stderr: "nproc: argument budget exceeded\n",
   });
 });
+
+test("nproc uses only the first environment list value", async () => {
+  const suffix = ",2".repeat(64);
+  for (const name of ["OMP_NUM_THREADS", "OMP_THREAD_LIMIT", "NPROC"]) {
+    for (const [first, stdout] of [["3", "3\n"], [" \t3 \t", "3\n"], ["", "4\n"], [" \t", "4\n"]]) {
+      assert.deepEqual(await runNproc([], { [name]: first + suffix }), {
+        exitCode: 0, stdout, stderr: "",
+      });
+    }
+  }
+  assert.deepEqual(await runNproc(["--ignore=10"], { OMP_NUM_THREADS: "3" + suffix }), {
+    exitCode: 0, stdout: "1\n", stderr: "",
+  });
+});
+
+test("nproc does not allocate entries for ignored environment list suffixes", async (t) => {
+  const split = t.mock.method(String.prototype, "split");
+  for (const entries of [64, 128, 256]) {
+    const value = "3" + ",2".repeat(entries);
+    assert.deepEqual(await runNproc([], { OMP_NUM_THREADS: value }), {
+      exitCode: 0, stdout: "3\n", stderr: "",
+    });
+    assert.ok(split.mock.calls.filter(call => call.this === value).every(call => call.result !== undefined && call.result.length <= 1),
+      `allocated unused entries for a suffix of ${entries} values`);
+  }
+});

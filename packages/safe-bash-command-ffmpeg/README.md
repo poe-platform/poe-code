@@ -42,6 +42,8 @@ MP3 output accepts `-q:a` (or `-qscale:a`) for libmp3lame variable bitrate quali
 
 For a single video output stream, `-c:v:0` and `-codec:v:0` select its codec, including `copy` to preserve packets. The last matching codec option wins; unmatched video ordinals leave the selection unchanged. Indexed codec options with multiple mapped video outputs fail explicitly.
 
+For a single audio output stream, `-c:a:0` and `-codec:a:0` select its codec, including `copy` for exact packet preservation in WAV and other containers. The last matching codec option wins; unmatched audio ordinals leave the selection unchanged. Multiple indexed audio outputs remain supported for checksum formats.
+
 Before `-i`, `-c` and `-codec` select the next input decoder without changing output encoding. Use `copy` only after the input to preserve encoded streams.
 
 Audio codec tags (`-tag:a`) accept FourCC names and decimal, hexadecimal or octal values. Tagged containers validate the tag against the output codec; incompatible tags fail before writing media. For example, PCM16 WAV accepts `-tag:a 1`, while MOV accepts `-tag:a sowt`.

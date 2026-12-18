@@ -12439,16 +12439,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           return { exitCode: 234 };
         }
         if (pendingDumpAttachments.length) throw new Error("-dump_attachment must precede its input file");
-        if (fileSize !== undefined && (audioCodec !== "copy" ||
-          (outputFormat ? registry.findByFormatName(outputFormat) : registry.findByFilename(outputTarget))?.id !== "wav")) {
-          throw new Error("-fs currently requires WAV output with audio stream copy");
-        }
         const frameHashOutput = outputFormat === "framemd5" || outputFormat === "framehash";
         const frameChecksumOutput = frameHashOutput || outputFormat === "framecrc";
         const checksumOutput = frameChecksumOutput || outputFormat === "streamhash" || outputFormat === "hash" || outputFormat === "md5" || outputFormat === "crc";
-        if (indexedAudioCodecs.size && !checksumOutput) {
-          await writeBytes(context.stderr, encodeUtf8("ffmpeg: Indexed audio encoders currently require checksum output\n"), context.signal);
-          return { exitCode: 1 };
+        if (!checksumOutput) audioCodec = indexedAudioCodecs.get(0) ?? audioCodec;
+        if (fileSize !== undefined && (audioCodec !== "copy" ||
+          (outputFormat ? registry.findByFormatName(outputFormat) : registry.findByFilename(outputTarget))?.id !== "wav")) {
+          throw new Error("-fs currently requires WAV output with audio stream copy");
         }
         const target = outputTarget;
         const protocolTargets = target.startsWith("tee:") ? target.slice(4).split("|") : [target];
@@ -14356,6 +14353,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
 
             if (indexedVideoCodec && workingDoc.tracks.filter(track => track.type === "video").length > 1) {
               throw new Error("Indexed video codecs require a single video output stream");
+            }
+
+            if (!checksumOutput && indexedAudioCodecs.size && workingDoc.tracks.filter(track => track.type === "audio").length > 1) {
+              throw new Error("Indexed audio codecs require a single audio output stream outside checksum output");
             }
 
             if (shortest) workingDoc = limitCopyPackets(workingDoc, [], { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec }, true);

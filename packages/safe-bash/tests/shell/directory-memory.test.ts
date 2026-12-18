@@ -7,9 +7,9 @@ import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 for (const pattern of ["*", "{a,b}*", "**/*"]) {
   test(`glob ${pattern} admits listings and retires them before invoking the command`, async t => {
     const fs = createMemoryFuseFileSystem();
-    await mkdirFusePath(fs, "/sub");
-    for (const path of ["/a", "/b", "/sub/c"]) await writeFuseFile(fs, path, new Uint8Array());
-    const { shell, commands } = setup({ fs });
+    await mkdirFusePath(fs, "/work/sub", { recursive: true });
+    for (const path of ["/work/a", "/work/b", "/work/sub/c"]) await writeFuseFile(fs, path, new Uint8Array());
+    const { shell, commands } = setup({ fs, cwd: "/work" });
     t.after(() => shell.dispose());
     let calls = 0;
     commands.register({ name: "available", async execute(context) {

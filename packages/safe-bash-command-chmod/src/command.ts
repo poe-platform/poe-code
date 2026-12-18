@@ -130,7 +130,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
                 try { await visit(`${path.endsWith("/") ? path.slice(0, -1) : path}/${name}`, `${display.endsWith("/") ? display.slice(0, -1) : display}/${name}`, depth + 1, false, retained); }
                 catch (error) { failed = true; throw error; }
                 finally { await fs.forget(retained.ino, 1).catch(error => { if (!failed) throw error; }); }
-              } catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "EFBIG") throw error; exitCode = 1; if (!parsed.flags.has("f")) await diagnostic(context, error); }
+              } catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "EFBIG" || codeOf(error) === "EPIPE") throw error; exitCode = 1; if (!parsed.flags.has("f")) await diagnostic(context, error); }
               offset = child.nextOffset;
             }
             if (page.eof) break;
@@ -148,7 +148,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
     };
     for (const operand of paths) {
       try { await visit(pathOf(context, operand), operand, 0, true); }
-      catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "EFBIG") throw error; exitCode = 1; if (!parsed.flags.has("f")) await diagnostic(context, error); }
+      catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "EPIPE") return { exitCode: 141 }; if (codeOf(error) === "EFBIG") throw error; exitCode = 1; if (!parsed.flags.has("f")) await diagnostic(context, error); }
     }
     return { exitCode };
     } finally { await fs.destroy(); }

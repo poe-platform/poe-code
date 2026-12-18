@@ -10656,6 +10656,12 @@ export class Runtime {
     return { ...io, parameterDepth };
   }
   private async variableMetaTransform(part: Extract<WordPart, { kind: "variable" }> & { zshType?: boolean }, state: State, io: IO): Promise<ShellValue | [prefix: string, value: string]> {
+    if (state.nounset && !part.zshType && getArraySelector(part)?.kind !== "members") {
+      const parameter = { ...part };
+      delete parameter.transform;
+      copyArraySelector(part, parameter);
+      await this.valuePart(parameter, state, io);
+    }
     const baseName = this.referenceName(state, part.name);
     const name = part.indirect ? shellValueText(state.variables[baseName] ?? "") : baseName;
     const binding = arrayStore(state)?.get(name);

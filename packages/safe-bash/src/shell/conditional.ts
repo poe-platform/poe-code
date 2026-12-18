@@ -1,8 +1,8 @@
-import { accessFusePath } from "@poe-code/safe-fs/runtime-core";
+import { accessFusePath, type FuseFileSystem, type FuseStat } from "@poe-code/safe-fs/runtime-core";
 import { compareUtf8, equalBytes } from "../byte-encoding.js";
 import { shellValueByteLength, shellValueBytes, shellValueText, type ShellValue } from "../contracts/value.js";
 import { yieldTurn } from "../contracts/yield.js";
-import type { CommandContext, FuseFileSystem } from "../contracts/index.js";
+import type { CommandContext } from "../contracts/index.js";
 import { isFsError } from "../contracts/index.js";
 import { pathOf } from "../commands/internal.js";
 import type { Word } from "./parser.js";
@@ -81,7 +81,11 @@ async function charge(context: ConditionalContext, amount = 1): Promise<void> {
   }
 }
 
-async function unary(operator: string, value: string, operand: Word, context: ConditionalContext): Promise<boolean> {
+interface ConditionalMetadata {
+  current?: { path: string; link: boolean; revision: object; stat: FuseStat | undefined };
+}
+
+async function unary(operator: string, value: string, operand: Word, context: ConditionalContext, files: ConditionalMetadata): Promise<boolean> {
   if (operator === "-n") return value.length > 0;
   if (operator === "-z") return value.length === 0;
   if (operator === "-v") return context.present(value, operand);
@@ -105,8 +109,16 @@ async function unary(operator: string, value: string, operand: Word, context: Co
       await accessFusePath(context.fs, pathOf(context, value), operator === "-r" ? 4 : operator === "-w" ? 2 : 1, { signal: context.signal });
       context.signal.throwIfAborted(); return true;
     }
-    const metadata = await filePredicateMetadata(context, value, operator === "-L" || operator === "-h");
+    const link = operator === "-L" || operator === "-h";
+    // Descriptor bindings can change independently of filesystem metadata.
+    const revision = value.startsWith("/dev/") ? undefined : context.fs.metadataRevision;
+    const cached = files.current;
+    const reuse = revision !== undefined && cached?.revision === revision && cached.path === value && cached.link === link;
+    const metadata = reuse ? cached.stat : await filePredicateMetadata(context, value, link);
     context.signal.throwIfAborted();
+    if (!reuse && revision !== undefined && revision === context.fs.metadataRevision) {
+      files.current = { path: value, link, revision, stat: metadata };
+    }
     if (!metadata) return false;
     if (operator === "-f") return metadata.type === "file";
     if (operator === "-c") return metadata.type === "character";
@@ -125,13 +137,13 @@ async function unary(operator: string, value: string, operand: Word, context: Co
   }
 }
 
-async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "unary" | "binary" }>, context: ConditionalContext, negated: boolean, collation: ConditionalCollationCache): Promise<boolean | number> {
+async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "unary" | "binary" }>, context: ConditionalContext, negated: boolean, collation: ConditionalCollationCache, files: ConditionalMetadata): Promise<boolean | number> {
   const prefix = negated ? "! " : "";
   if (node.kind === "nonempty" || node.kind === "unary") {
     const value = shellValueText(await context.expand(node.operand));
     const operator = node.kind === "unary" ? node.operator : "-n";
     await context.trace?.(`${prefix}${operator} ${value || "''"}`);
-    return node.kind === "nonempty" ? value.length > 0 : unary(operator, value, node.operand, context);
+    return node.kind === "nonempty" ? value.length > 0 : unary(operator, value, node.operand, context, files);
   }
   const leftValue = await context.expand(node.left);
   const left = shellValueText(leftValue);
@@ -207,6 +219,8 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
 }
 
 export async function evaluateConditional(expression: ConditionalExpression, context: ConditionalContext, collation: ConditionalCollationCache = {}): Promise<number> {
+  // One retained result bounds memory regardless of expression length.
+  const files: ConditionalMetadata = {};
   const stack: { node: ConditionalExpression; stage: number }[] = [{ node: expression, stage: 0 }];
   let result = 1;
   let negated = false;
@@ -221,7 +235,7 @@ export async function evaluateConditional(expression: ConditionalExpression, con
       if (frame.stage === 0) { frame.stage = 1; stack.push({ node: node.left, stage: 0 }); }
       else if (frame.stage === 1 && (node.kind === "and" ? result === 0 : result !== 0)) { frame.stage = 2; stack.push({ node: node.right, stage: 0 }); }
       else stack.pop();
-    } else { const value = await leaf(node, context, !!context.trace && negated, collation); result = typeof value === "number" ? value : Number(!value); stack.pop(); }
+    } else { const value = await leaf(node, context, !!context.trace && negated, collation, files); result = typeof value === "number" ? value : Number(!value); stack.pop(); }
   }
   context.signal.throwIfAborted();
   return result;

@@ -2950,17 +2950,17 @@
           "portable": true
         },
         "safe-bash-command-rsvg-convert": {
-          "version": "0.0.27",
+          "version": "0.0.28",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-            "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.45"
+            "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.46"
           },
           "devDependencies": {
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.75",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-            "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.45"
+            "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.46"
           },
           "portable": true
         },
@@ -5313,7 +5313,7 @@
     "safe-bash-command-wdiff": "npm:@poe-platform/safe-bash-command-wdiff@0.0.34",
     "safe-bash-command-diffpdf": "npm:@poe-platform/safe-bash-command-diffpdf@0.0.27",
     "safe-bash-command-dot": "npm:@poe-platform/safe-bash-command-dot@0.0.24",
-    "safe-bash-command-rsvg-convert": "npm:@poe-platform/safe-bash-command-rsvg-convert@0.0.27",
+    "safe-bash-command-rsvg-convert": "npm:@poe-platform/safe-bash-command-rsvg-convert@0.0.28",
     "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.46",
     "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.50",
     "safe-bash-command-neato": "npm:@poe-platform/safe-bash-command-neato@0.0.19",

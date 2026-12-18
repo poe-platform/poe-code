@@ -8910,28 +8910,6 @@ export function evalSyncFfmpeg(
   const args = (Array.isArray(inBytesOrArgs) ? inBytesOrArgs : (maybeArgs ?? [])) as readonly string[];
   if (args.length === 0) return undefined;
   const { astPlugins, registry } = getDefaultMediaRegistry();
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (
-      arg === "-version" ||
-      arg === "--version" ||
-      arg === "-h" ||
-      arg === "-help" ||
-      arg === "--help" ||
-      arg === "-formats" ||
-      arg === "-demuxers" ||
-      arg === "-muxers" ||
-      arg === "-codecs" ||
-      arg === "-decoders" ||
-      arg === "-encoders" ||
-      arg === "-protocols" ||
-      arg === "-filters"
-    ) {
-      if ((arg === "-h" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo")
-        return tempoHelp;
-      return formatIntrospectionOutput(arg, astPlugins);
-    }
-  }
   try {
     const budget = new MediaBudgetTracker();
     const inputs: InputSpec[] = [];
@@ -9089,6 +9067,25 @@ export function evalSyncFfmpeg(
 
     for (let i = 0; i < args.length; i++) {
       const arg = args[i]!;
+      if (
+        arg === "-version" ||
+        arg === "--version" ||
+        arg === "-h" ||
+        arg === "-help" ||
+        arg === "--help" ||
+        arg === "-formats" ||
+        arg === "-demuxers" ||
+        arg === "-muxers" ||
+        arg === "-codecs" ||
+        arg === "-decoders" ||
+        arg === "-encoders" ||
+        arg === "-protocols" ||
+        arg === "-filters"
+      ) {
+        if ((arg === "-h" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo")
+          return tempoHelp;
+        return formatIntrospectionOutput(arg, astPlugins);
+      }
       if (arg === "-y" || arg === "-n") {
         if (noOverwrite !== undefined && noOverwrite !== (arg === "-n")) return undefined;
         noOverwrite = arg === "-n";
@@ -10183,32 +10180,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         return { exitCode: 1 };
       }
 
-      for (const [i, arg] of args.entries()) {
-        if (
-          arg === "-version" ||
-          arg === "--version" ||
-          arg === "-h" ||
-          arg === "-help" ||
-          arg === "--help" ||
-          arg === "-formats" ||
-          arg === "-demuxers" ||
-          arg === "-muxers" ||
-          arg === "-codecs" ||
-          arg === "-decoders" ||
-          arg === "-encoders" ||
-          arg === "-protocols" ||
-          arg === "-filters"
-        ) {
-          await writeBytes(
-            context.stdout,
-            encodeUtf8((arg === "-h" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo"
-              ? tempoHelp : formatIntrospectionOutput(arg, astPlugins)),
-            context.signal
-          );
-          return { exitCode: 0 };
-        }
-      }
-
       const inputs: InputSpec[] = [];
       let pendingDumpAttachments: [string, string][] = [];
       const dumpedInputs = new Set<InputSpec>();
@@ -10525,6 +10496,29 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
 
         for (; i < args.length; i++) {
           const arg = args[i]!;
+          if (
+            arg === "-version" ||
+            arg === "--version" ||
+            arg === "-h" ||
+            arg === "-help" ||
+            arg === "--help" ||
+            arg === "-formats" ||
+            arg === "-demuxers" ||
+            arg === "-muxers" ||
+            arg === "-codecs" ||
+            arg === "-decoders" ||
+            arg === "-encoders" ||
+            arg === "-protocols" ||
+            arg === "-filters"
+          ) {
+            await writeBytes(
+              context.stdout,
+              encodeUtf8((arg === "-h" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo"
+                ? tempoHelp : formatIntrospectionOutput(arg, astPlugins)),
+              context.signal
+            );
+            return { exitCode: 0 };
+          }
           if (arg === "-y" || arg === "-n") {
             if (overwrite !== undefined && overwrite !== (arg === "-y")) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: both -y and -n supplied\n"), context.signal);

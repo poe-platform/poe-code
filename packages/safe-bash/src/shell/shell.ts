@@ -889,6 +889,7 @@ export class Shell implements PluginHost {
         if (!warm) {
           currentState.extensions = extensionState(extensions.definitions, undefined, undefined, defaultPortableTrapExtension, budget.session);
           if (restoredSnapshot?.options?.extdebug !== undefined) {
+            const extdebug = currentState.extensions.shoptOptions.get("extdebug");
             if (extdebug) extdebug.enabled = restoredSnapshot.options.extdebug;
           }
           for (const name of ["errtrace", "functrace"] as const) {

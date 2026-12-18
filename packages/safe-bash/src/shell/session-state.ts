@@ -90,6 +90,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     xpg_echo: Boolean(state.xpg_echo),
     varredir_close: Boolean(state.varredir_close),
     extglob: Boolean((state as { extglob?: boolean }).extglob),
+    extdebug: state.extensions?.shoptOptions.get("extdebug")?.enabled ?? false,
     braceexpand: state.braceexpand !== false,
     hashall: state.hashall !== false,
     noglob: Boolean(state.noglob),

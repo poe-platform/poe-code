@@ -133,6 +133,7 @@ export interface ShellSessionOptionsSnapshot {
   readonly xpg_echo?: boolean | undefined;
   readonly varredir_close?: boolean | undefined;
   readonly extglob?: boolean | undefined;
+  readonly extdebug?: boolean | undefined;
   readonly braceexpand?: boolean | undefined;
   readonly hashall?: boolean | undefined;
   readonly noglob?: boolean | undefined;

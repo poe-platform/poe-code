@@ -9987,8 +9987,11 @@ export class Runtime {
         } else if (assignedText !== undefined && arrayStore(state)?.get(name)) {
           await this.arrayZero(state, name, context, async () => assignedValue(), append, command === "readonly");
         } else if (assignedText !== undefined) {
-          if ((command === "declare" || command === "local") && enabled.has("n")) publishVariable(state, name, assignedValue());
-          else {
+          if ((command === "declare" || command === "local") && enabled.has("n")) {
+            const value = assignedValue();
+            publishVariable(state, name, enabled.has("u") || enabled.has("l")
+              ? await this.transformValue(value, enabled.has("u") ? "U" : "L", state, context) : value);
+          } else {
             let value = assignedValue();
             const target = this.referenceName(state, name);
             const element = variableTarget(target)!;

@@ -42,6 +42,7 @@ export const effects = new Set([
   "highpass",
   "lowpass",
   "tempo",
+  "speed",
   "pitch",
   "silence",
   "reverb",

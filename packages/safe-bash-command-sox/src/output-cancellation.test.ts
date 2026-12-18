@@ -6,6 +6,7 @@ import type { CommandContext } from "safe-bash-contracts";
 import { createSoxCommand } from "./index.js";
 
 it.each([
+  { name: "speed audio", args: ["in.wav", "-r", "16000", "-t", "wav", "-", "speed", "2"], stream: "stdout" },
   { name: "tempo audio", args: ["in.wav", "-t", "wav", "-", "tempo", "2"], stream: "stdout" },
   { name: "mcompand audio", args: ["in.wav", "-t", "wav", "-", "mcompand", "0,0 -60,-60,0,0"], stream: "stdout" },
   { name: "compand audio", args: ["in.wav", "-t", "wav", "-", "compand", "0,0", "-60,-60,0,0"], stream: "stdout" },

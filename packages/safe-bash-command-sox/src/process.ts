@@ -178,6 +178,7 @@ export function processAudio(
     let consumed = source.channels[0]!.length;
     let stopped = false;
     let defaultChannels: number | undefined;
+    let defaultRate: number | undefined;
     const frames = () => pcm.channels[0]!.length;
     const time = (v: string | undefined) => {
       const n = seconds(v, pcm.sampleRate);
@@ -450,8 +451,22 @@ export function processAudio(
         pcm = normalized
           ? normalize(pcm, db + 20 * Math.log10(1 - 2 ** -31))
           : { ...pcm, channels: pcm.channels.map((ch) => ch.map((value) => value * gain)) };
+      } else if (effect === "speed") {
+        const values = effectArgs();
+        if (values.length !== 1) throw new Error("Expected speed factor[c]");
+        const value = values[0]!;
+        const cents = value.endsWith("c");
+        const amount = numeric(cents ? value.slice(0, -1) : value, "speed");
+        const factor = cents ? 2 ** (amount / 1200) : amount;
+        const sampleRate = pcm.sampleRate * factor;
+        if (!Number.isFinite(sampleRate) || sampleRate < 1 || sampleRate > 0xffffffff)
+          throw new Error("Invalid speed sample rate");
+        // Speed relabels samples; the existing rate effect handles any resampling.
+        defaultRate ??= source.sampleRate;
+        pcm = { ...pcm, sampleRate };
       } else if (effect === "rate") {
         pcm = rateAudio(pcm, rateOptions(effectArgs(), output.rate ?? pcm.sampleRate), check, charge);
+        defaultRate = pcm.sampleRate;
       } else if (effect === "channels") {
         const count = numeric(next(), "channels");
         channels(count);
@@ -554,8 +569,9 @@ export function processAudio(
       if (!(options.guard || options.norm !== undefined) || effect === "gain" || effect === "norm")
         clip(pcm, effect);
     }
-    if (output.rate !== undefined && output.rate !== pcm.sampleRate) {
-      pcm = rateAudio(pcm, { rate: output.rate }, check, charge);
+    const finalRate = output.rate ?? defaultRate;
+    if (finalRate !== undefined && finalRate !== pcm.sampleRate) {
+      pcm = rateAudio(pcm, { rate: finalRate }, check, charge);
     }
     const finalChannels = output.channels ?? defaultChannels;
     if (finalChannels !== undefined && finalChannels !== pcm.channels.length) {

@@ -157,10 +157,6 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
       };
       try {
         const opts = parseOptions(getCommandArguments(context).args);
-        if (opts.help) {
-          await writeText(context.stdout, help);
-          return { exitCode: 0 };
-        }
         let inputBytes = 0,
           outputBytes = 0,
           files = 0,
@@ -173,6 +169,10 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
           if (outputBytes > limits.maxOutputBytes) throw new Error("output byte limit exceeded");
           await writeBytes(context.stdout, bytes, context.signal);
         };
+        if (opts.help) {
+          await output(help);
+          return { exitCode: 0 };
+        }
         const read = async (path?: string) => {
           const remaining = limits.maxInputBytes - inputBytes;
           const bytes =

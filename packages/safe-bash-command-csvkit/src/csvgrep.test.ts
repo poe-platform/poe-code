@@ -233,3 +233,18 @@ test("csvgrep conditional participation agrees in CLI and SDK", async () => {
     stdout: "x\nab\nc\n", stderr: "", status: 0
   });
 });
+
+// Atomic syntax was introduced in Python 3.11. The Python 3.9 profile rejects
+// (?>...) as an unknown extension; these results follow the primary 3.14 profile.
+test("csvgrep argv and SDK commit atomic alternatives and repetitions", async () => {
+  for (const [regex, input, stdout] of [
+    ["(?>a|ab)c", "a\nabc\nac\n", "a\nac\n"],
+    ["(?:a|ab)c", "a\nabc\nac\n", "a\nabc\nac\n"],
+    ["^(?>a*)a$", "a\na\naa\n", "a\n"],
+    ["^(?>a*?)a$", "a\na\naa\n", "a\na\n"]
+  ] as const) {
+    const expected = { stdout, stderr: "", status: 0 };
+    assert.deepEqual(await invoke(input, ["-c", "1", "-r", regex]), expected);
+    assert.deepEqual(await invoke(input, [], { columns: "1", regex }), expected);
+  }
+});

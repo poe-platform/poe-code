@@ -13,7 +13,7 @@ type Flags = { ascii: boolean; insensitive: boolean; dotall: boolean; multiline:
 type Node = { kind: "char"; test: (char: string) => boolean } | { kind: "anchor"; test: (chars: readonly string[], position: number) => boolean } |
   { kind: "sequence"; nodes: Node[] } | { kind: "alternative"; nodes: Node[] } |
   { kind: "repeat"; node: Node; min: number; max: number; lazy: boolean } |
-  { kind: "capture"; node: Node; group: number } |
+  { kind: "capture"; node: Node; group: number } | { kind: "atomic"; node: Node } |
   { kind: "conditional"; nodes: [Node, Node]; group: number } |
   { kind: "reference"; group: number; width: number | undefined; flags: Flags } |
   { kind: "assertion"; node: Node; negative: boolean; behind: number | undefined };
@@ -43,7 +43,7 @@ function word(char: string, ascii: boolean): boolean {
 function fixedWidth(node: Node): number | undefined {
   if (node.kind === "char") return 1;
   if (node.kind === "reference") return node.width;
-  if (node.kind === "capture") return fixedWidth(node.node);
+  if (node.kind === "capture" || node.kind === "atomic") return fixedWidth(node.node);
   if (node.kind === "anchor" || node.kind === "assertion") return 0;
   if (node.kind === "repeat") {
     const width = fixedWidth(node.node);
@@ -202,7 +202,7 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
     if (value === "$") return { kind: "anchor", test: (text, position) => position === text.length || (text[position] === "\n" && (mode.multiline || position === text.length - 1)) };
     if (value === "(") {
       let assertion: { negative: boolean; behind: boolean } | undefined;
-      let capture = true, groupName: string | undefined;
+      let capture = true, atomic = false, groupName: string | undefined;
       if (chars[index] === "?") {
         const modifier = chars[index + 1];
         capture = false;
@@ -225,6 +225,7 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
           if (chars[index++] !== ")") return unsupported();
           return { kind: "conditional", group, nodes: [yes, no] };
         } else if (modifier === ":") index += 2;
+        else if (modifier === ">") { atomic = true; index += 2; }
         else if (modifier === "P" && chars[index + 2] === "=") {
           index += 3;
           const group = names.get(name());
@@ -258,6 +259,7 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
         if (assertion.behind && behind === undefined) return unsupported();
         return { kind: "assertion", node, negative: assertion.negative, behind };
       }
+      if (atomic) return { kind: "atomic", node };
       if (group !== undefined) { groups.set(group, node); return { kind: "capture", node, group }; }
       return node;
     }
@@ -370,14 +372,17 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
   const root = expression();
   if (index !== chars.length) unsupported();
   for (const group of referencedGroups) if (!groups.has(group)) unsupported();
-  function* evaluate(node: Node, text: readonly string[], state: State): Generator<State> {
+  function* evaluate(node: Node, text: readonly string[], state: State, ordered = false): Generator<State> {
     tick();
     const { position, captures } = state;
     if (node.kind === "char") { if (position < text.length && node.test(text[position]!)) yield { position: position + 1, captures }; }
     else if (node.kind === "anchor") { if (node.test(text, position)) yield state; }
-    else if (node.kind === "capture") {
-      if (!referencedGroups.has(node.group)) { yield* evaluate(node.node, text, state); return; }
-      for (const next of evaluate(node.node, text, state)) {
+    else if (node.kind === "atomic") {
+      // Commit the first complete match, closing the child iterator on exit.
+      for (const next of evaluate(node.node, text, state, true)) { yield next; break; }
+    } else if (node.kind === "capture") {
+      if (!referencedGroups.has(node.group)) { yield* evaluate(node.node, text, state, ordered); return; }
+      for (const next of evaluate(node.node, text, state, ordered)) {
         retain(64 + next.captures.length * 16);
         const updated = [...next.captures];
         updated[node.group] = [position, next.position];
@@ -394,26 +399,27 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
       }
       yield { position: at, captures };
     } else if (node.kind === "conditional") {
-      yield* evaluate(node.nodes[captures[node.group] === undefined ? 1 : 0], text, state);
+      yield* evaluate(node.nodes[captures[node.group] === undefined ? 1 : 0], text, state, ordered);
     } else if (node.kind === "assertion") {
       const start = node.behind === undefined ? position : position - node.behind;
       let match: State | undefined;
-      if (start >= 0) for (const next of evaluate(node.node, text, { position: start, captures })) {
+      if (start >= 0) for (const next of evaluate(node.node, text, { position: start, captures }, ordered)) {
         if (node.behind === undefined || next.position === position) { match = next; break; }
       }
       if (node.negative ? !match : match) yield { position, captures: node.negative ? captures : match!.captures };
-    } else if (node.kind === "alternative") { for (const child of node.nodes) yield* evaluate(child, text, state); }
+    } else if (node.kind === "alternative") { for (const child of node.nodes) yield* evaluate(child, text, state, ordered); }
     else if (node.kind === "sequence") {
       const nodes = node.nodes;
       function* sequence(index: number, current: State): Generator<State> {
         tick();
         if (index === nodes.length) yield current;
-        else for (const next of evaluate(nodes[index]!, text, current)) yield* sequence(index + 1, next);
+        else for (const next of evaluate(nodes[index]!, text, current, ordered)) yield* sequence(index + 1, next);
       }
       yield* sequence(0, state);
-    } else if (!referencedGroups.size) {
+    } else if (!ordered && !referencedGroups.size) {
       // Without observable captures, merge equal endpoints instead of exploring
       // every partition of nested repetitions (for example, (a+)+$).
+      // Atomic groups need greedy/lazy traversal order and use the frames below.
       let positions = new Set([position]);
       for (let count = 0; count <= node.max && positions.size; count++) {
         tick();
@@ -431,15 +437,15 @@ export function compilePythonSearch(pattern: string, step: () => void, maxWork: 
       // Explicit backtracking frames keep long repeats off the JS call stack.
       // Each branch owns its capture state; greedy/lazy order matters in assertions.
       type Frame = { state: State; count: number; stalled: boolean; children?: Generator<State>; entered: boolean };
-      const stack: Frame[] = [{ state, count: 0, stalled: false, entered: false }];
       retain(96);
+      const stack: Frame[] = [{ state, count: 0, stalled: false, entered: false }];
       while (stack.length) {
         tick();
         const frame = stack[stack.length - 1]!;
         if (!frame.entered) {
           frame.entered = true;
           if (node.lazy && frame.count >= node.min) yield frame.state;
-          if (frame.count < node.max && (!frame.stalled || frame.count < node.min)) frame.children = evaluate(node.node, text, frame.state);
+          if (frame.count < node.max && (!frame.stalled || frame.count < node.min)) frame.children = evaluate(node.node, text, frame.state, ordered);
         }
         const next = frame.children?.next();
         if (next && !next.done) {

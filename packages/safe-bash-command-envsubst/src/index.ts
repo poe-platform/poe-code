@@ -85,8 +85,9 @@ function isIdentPart(byte: number): boolean {
 const sharedEncoder = new TextEncoder();
 const sharedDecoder = new TextDecoder();
 
-export function extractVariablesFromBytes(bytes: Uint8Array): string[] {
+export function extractVariablesFromBytes(bytes: Uint8Array, maxOutputBytes = Infinity): string[] {
   const vars: string[] = [];
+  let outputBytes = 0;
   let i = 0;
   while (i < bytes.byteLength) {
     if (bytes[i] !== 36) { // '$'
@@ -104,6 +105,9 @@ export function extractVariablesFromBytes(bytes: Uint8Array): string[] {
         j++;
         while (j < bytes.byteLength && isIdentPart(bytes[j]!)) j++;
         if (j < bytes.byteLength && bytes[j] === 125) { // '}'
+          const lineBytes = j - (i + 2) + 1; // ASCII name plus newline.
+          if (lineBytes > maxOutputBytes - outputBytes) throw new Error("envsubst: output byte budget exceeded");
+          outputBytes += lineBytes;
           vars.push(sharedDecoder.decode(bytes.subarray(i + 2, j)));
           i = j + 1;
           continue;
@@ -115,6 +119,9 @@ export function extractVariablesFromBytes(bytes: Uint8Array): string[] {
     if (isIdentStart(next)) {
       let j = i + 2;
       while (j < bytes.byteLength && isIdentPart(bytes[j]!)) j++;
+      const lineBytes = j - (i + 1) + 1; // ASCII name plus newline.
+      if (lineBytes > maxOutputBytes - outputBytes) throw new Error("envsubst: output byte budget exceeded");
+      outputBytes += lineBytes;
       vars.push(sharedDecoder.decode(bytes.subarray(i + 1, j)));
       i = j;
       continue;
@@ -293,23 +300,22 @@ export function createEnvsubstCommand(options: EnvsubstCommandsOptions = {}): Co
         return { exitCode: 1 };
       }
 
-      if (variablesMode) {
-        if (operands.length === 0) {
-          await writeText(context.stderr, "envsubst: missing arguments\n");
-          return { exitCode: 1 };
-        }
-        const vars = extractVariablesFromBytes(sharedEncoder.encode(operands[0]!));
-        if (vars.length > 0) {
-          await writeText(context.stdout, `${vars.join("\n")}\n`);
-        }
-        return { exitCode: 0 };
-      }
-
-      const allowedVars = operands.length === 1
-        ? new Set(extractVariablesFromBytes(sharedEncoder.encode(operands[0]!)))
-        : undefined;
-
       try {
+        if (variablesMode) {
+          if (operands.length === 0) {
+            await writeText(context.stderr, "envsubst: missing arguments\n");
+            return { exitCode: 1 };
+          }
+          const vars = extractVariablesFromBytes(sharedEncoder.encode(operands[0]!), limits.maxOutputBytes);
+          if (vars.length > 0) {
+            await writeText(context.stdout, `${vars.join("\n")}\n`);
+          }
+          return { exitCode: 0 };
+        }
+
+        const allowedVars = operands.length === 1
+          ? new Set(extractVariablesFromBytes(sharedEncoder.encode(operands[0]!)))
+          : undefined;
         const substitution = new Substitution(context.env, allowedVars, limits.maxOutputBytes);
         let inputBytes = 0;
         for await (const input of readBytes(context.stdin, context.signal)) {

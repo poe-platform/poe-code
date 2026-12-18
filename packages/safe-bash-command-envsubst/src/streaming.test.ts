@@ -170,3 +170,43 @@ test("envsubst carries a long variable name across input and cooperation boundar
   assert.equal(Buffer.concat(run.stdout).toString(), "$NAME!");
   assert.equal(Buffer.concat(run.stderr).length, 0);
 });
+
+for (const [flag, format, maxOutputBytes, expected] of [
+  ["-v", "$A", 1, undefined],
+  ["-v", "$A", 2, "A\n"],
+  ["--variables", "${A}", 1, undefined],
+  ["--variables", "${A}", 2, "A\n"],
+  ["-v", "$A ${A}", 3, undefined],
+  ["--variables", "$A ${A}", 4, "A\nA\n"],
+  ["-v", "", 1, ""],
+  ["--variables", "é $1 ${A:-x}", 1, ""],
+  ["--variables", "$A ${B} $A", Infinity, "A\nB\nA\n"],
+] as const) {
+  test(`envsubst ${flag} ${JSON.stringify(format)} enforces output budget ${maxOutputBytes} without reading stdin`, async () => {
+    let reads = 0;
+    const run = invocation({ async *[Symbol.asyncIterator]() { reads++; yield Buffer.from("unread"); } }, [flag, format]);
+    const result = await createEnvsubstCommand({ maxOutputBytes }).execute(run.context);
+    assert.equal(reads, 0);
+    assert.equal(result.exitCode, expected === undefined ? 1 : 0);
+    assert.ok(Buffer.concat(run.stdout).length <= maxOutputBytes);
+    assert.equal(Buffer.concat(run.stdout).toString(), expected ?? "");
+    assert.equal(Buffer.concat(run.stderr).toString(), expected === undefined ? "envsubst: output byte budget exceeded\n" : "");
+  });
+}
+
+test("envsubst checks variable-list bytes before decoding an over-budget name", async (t) => {
+  const decode = t.mock.method(TextDecoder.prototype, "decode");
+  const run = invocation({ [Symbol.asyncIterator]() { assert.fail("stdin must remain unread"); } }, ["-v", "$A ${LONG_NAME}"]);
+  assert.equal((await createEnvsubstCommand({ maxOutputBytes: 3 }).execute(run.context)).exitCode, 1);
+  assert.deepEqual(decode.mock.calls.map(call => call.arguments[0]?.byteLength), [1]);
+  assert.equal(Buffer.concat(run.stdout).length, 0);
+});
+
+test("envsubst budgets selected substitution output independently of the selected names", async () => {
+  for (const maxOutputBytes of [1, 2]) {
+    const run = invocation({ async *[Symbol.asyncIterator]() { yield Buffer.from("$LONG_NAME"); } }, ["$LONG_NAME"]);
+    run.context.env.LONG_NAME = "ok";
+    assert.equal((await createEnvsubstCommand({ maxOutputBytes }).execute(run.context)).exitCode, maxOutputBytes === 2 ? 0 : 1);
+    assert.equal(Buffer.concat(run.stdout).toString(), maxOutputBytes === 2 ? "ok" : "");
+  }
+});

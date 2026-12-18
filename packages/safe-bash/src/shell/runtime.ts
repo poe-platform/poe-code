@@ -8889,6 +8889,18 @@ export class Runtime {
           state.readonlyVariables?.delete("OPTARG");
           if (arrayStore(state)?.get("OPTARG")) await this.unsetIndexed(state, "OPTARG");
           this.unsetVariable(state, "OPTARG", true, false);
+          // Removing a function prefix exposes its caller binding immediately.
+          // An explicit local still shadows any prefix beneath it.
+          for (let index = state.locals.length - 1; index >= 0; index--) {
+            const frame = state.locals[index]!;
+            const saved = frame.get("OPTARG");
+            if (!saved) continue;
+            if (saved.functionPrefix) {
+              frame.delete("OPTARG");
+              await restoreVariable(state, "OPTARG", saved);
+            }
+            break;
+          }
         }
       } catch (error) {
         if (!(error instanceof PublicDiagnostic)) throw error;

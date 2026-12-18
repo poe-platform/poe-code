@@ -171,7 +171,11 @@ export function* serializeCosNodeChunks(node: PdfCosNode, options: SerializeCosN
   if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("maxOutputBytes must be a nonnegative safe integer or Infinity");
   if (maxDepth !== Infinity && (!Number.isSafeInteger(maxDepth) || maxDepth < 1)) throw new RangeError("maxRecursionDepth must be a positive safe integer or Infinity");
   options.signal?.throwIfAborted();
-  const capacity = Math.min(chunkBytes, maximum, options.memory ? 4096 : Infinity);
+  const scalarBytes = node.kind === "name" ? node.rawBytes.length * 3 + 1
+    : node.kind === "string" ? node.bytes.length * 4 + 2
+    : node.kind === "number" ? Math.max(64, node.raw.length)
+    : node.kind === "ref" || node.kind === "boolean" || node.kind === "null" ? 64 : Infinity;
+  const capacity = Math.min(chunkBytes, maximum, scalarBytes, options.memory ? 4096 : Infinity);
   if (capacity === 0) throw new PdfError("E_LIMIT", "PDF output byte limit exceeded");
   let total = 0;
   let output: Uint8Array | undefined;

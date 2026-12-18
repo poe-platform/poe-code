@@ -102,3 +102,11 @@ describe("streamed COS serialization", () => {
     expect(visited).toBe(false);
   });
 });
+
+it("does not allocate a full output block for small scalar values", () => {
+  for (const value of [cosNumber(42), cosRef(12, 0), cosName("Type"), cosString("text"), { kind: "null" } as const]) {
+    const chunks = [...serializeCosNodeChunks(value)];
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]!.buffer.byteLength).toBeLessThanOrEqual(64);
+  }
+});

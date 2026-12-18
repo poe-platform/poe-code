@@ -142,9 +142,10 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
   }
   if (used) { const p = emit(); if (p) await p; }
   await lifecycle.flush();
+  if (address === 0) return exitCode;
   const finalFormat = options.ordered.findLast(format => typeof format === "string" || format.finalUnit !== undefined);
   if (finalFormat && typeof finalFormat !== "string") await lifecycle.write(await formatCustom(finalFormat, block, 0, address, true, budget, locale.characters, locale.decimalPoint));
-  else if (address > 0 && finalFormat) await lifecycle.write(address.toString(16).padStart(finalFormat === "C" ? 8 : 7, "0") + "\n");
+  else if (finalFormat) await lifecycle.write(address.toString(16).padStart(finalFormat === "C" ? 8 : 7, "0") + "\n");
   return exitCode;
 }
 

@@ -4,6 +4,8 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { output,UsageError } from "safe-bash-io-engine/internal";
 
+import { symbolicMode } from "./find-mode.js";
+
 export interface FindFormatEntry {
   readonly display: string | Uint8Array;
   readonly root: string | Uint8Array;
@@ -19,6 +21,7 @@ interface Directive {
   readonly precision: number | undefined;
   readonly left: boolean;
   readonly zero: boolean;
+  readonly alternate: boolean;
   readonly sign: string;
 }
 type Part = { readonly start: number; readonly end: number } | Directive | { readonly byte: number };
@@ -105,13 +108,16 @@ export class FindFormatBudget {
 
 async function field(entry: FindFormatEntry, part: Directive, budget: FindFormatBudget): Promise<void> {
   const code = part.directive;
-  if (code === "d") {
-    const digits = part.precision === 0 && entry.depth === 0 ? "" : String(entry.depth);
-    const zeros = Math.max(0, (part.precision ?? 0) - digits.length);
-    const padding = Math.max(0, part.width - part.sign.length - zeros - digits.length);
+  if (code === "d" || code === "m") {
+    const number = code === "m" ? (entry.stat!.mode ?? 0) & 0o7777 : entry.depth;
+    const digits = part.precision === 0 && number === 0 ? "" : number.toString(code === "m" ? 8 : 10);
+    const sign = code === "d" ? part.sign : "";
+    const zeros = Math.max(0, (part.precision ?? 0) - digits.length,
+      code === "m" && part.alternate && !digits.startsWith("0") ? 1 : 0);
+    const padding = Math.max(0, part.width - sign.length - zeros - digits.length);
     const zero = part.zero && !part.left && part.precision === undefined;
     if (!part.left && !zero) await budget.pad(padding);
-    await budget.text(part.sign);
+    await budget.text(sign);
     await budget.pad(zeros + (zero ? padding : 0), 48);
     await budget.text(digits);
     if (part.left) await budget.pad(padding);
@@ -119,6 +125,7 @@ async function field(entry: FindFormatEntry, part: Directive, budget: FindFormat
   }
   let value = code === "P" ? entry.relative : code === "H" ? entry.root
     : code === "s" ? String(entry.stat!.size)
+    : code === "M" ? symbolicMode(entry.stat!)
     : code === "y" ? ({ file: "f", directory: "d", symlink: "l", character: "c", fifo: "p", socket: "s" })[entry.type ?? entry.stat!.type]
     : entry.display;
   let start = 0, finish = value.length;
@@ -178,12 +185,13 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
     if (byte === 37) {
       if (next === 37) parts.push({ byte: 37 });
       else {
-        let left = false, zero = false, sign = "";
+        let left = false, zero = false, alternate = false, sign = "";
         while (index < source.length && "-+ #0".includes(String.fromCharCode(source[index]!))) {
           { const s = budget.step(); if (s) await s; }
           const flag = source[index++]!;
           if (flag === 45) left = true;
           if (flag === 48) zero = true;
+          if (flag === 35) alternate = true;
           if (flag === 43) sign = "+";
           if (flag === 32 && !sign) sign = " ";
         }
@@ -200,9 +208,9 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
         let precision: number | undefined;
         if (source[index] === 46) { index++; precision = await bound(); }
         const directive = String.fromCharCode(source[index] ?? 0);
-        if (!"pfhsdPHy".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
-        parts.push({ directive, width, precision, left, zero, sign });
-        if (directive === "s") needsStat = true;
+        if (!"pfhsdPHymM".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
+        parts.push({ directive, width, precision, left, zero, alternate, sign });
+        if ("smM".includes(directive)) needsStat = true;
       }
       index++;
     } else {

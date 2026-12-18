@@ -88,7 +88,7 @@ test("ls directory rejection releases shared listing reservations and handles", 
   const reason = { directory: true };
   await assert.rejects(async () => createLsCommand().execute({ ...context, args: ["-C", "/d"],
     memoryBudget: { reserve(bytes) { live += bytes; return () => { live -= bytes; }; } },
-    checkBudget() { if (live) throw reason; },
+    checkBudget() { if (opened && live) throw reason; },
   }), error => error === reason);
   assert.equal(live, 0);
   assert.equal(opened, 1);

@@ -31,7 +31,7 @@ for (const outcome of ["success", "denied", "undefined denial", "output failure"
         if (outcome === "output failure") throw reason;
         if (outcome === "cancelled") controller.abort(reason);
       } },
-      stderr: { async write() { assert.equal(denied, false, "admission denial bypasses diagnostics"); assert.equal(live, 0); } },
+      stderr: { async write() { assert.equal(denied, false, "admission denial bypasses diagnostics"); assert.ok(live > 0, "operand storage remains live during diagnostics"); } },
     };
     const execute = async () => createLsCommand().execute(context);
     if (outcome === "success") {

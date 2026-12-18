@@ -12,6 +12,7 @@ import { portableWidth } from "safe-bash-command-fold";
 import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { DateFormatMemory, formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { settings, type TimeEnvLimits } from "safe-bash-calendar-engine/time-env/shared";
+import { ListingMemory } from "./listing-memory.js";
 
 export interface LsLimits extends Pick<TimeEnvLimits, "maxOutputBytes" | "maxFormatWidth"> {
   readonly maxDirectoryEntries: number;
@@ -50,17 +51,28 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     maxFormatWidth: Math.min(configuration.limits?.maxFormatWidth ?? Infinity, configuration.limits?.maxOutputBytes ?? Infinity),
   } }).limits;
   const definition = define("ls", async context => {
+    using operandMemory = new ListingMemory(context.memoryBudget);
+    // Normalized short flags, parsed operands/options, and their array/map slots.
+    let argumentBytes = 0;
+    for (const argument of context.args) {
+      context.checkBudget?.();
+      argumentBytes += 128 + argument.length * 128;
+    }
+    operandMemory.reserve(argumentBytes);
     const encoder = new TextEncoder();
     let outputBytes = 0;
-    const emit = (text: string): Promise<void> => {
+    const emit = async (text: string): Promise<void> => {
       context.signal.throwIfAborted();
       context.checkBudget?.();
+      using memory = new ListingMemory(context.memoryBudget);
+      // UTF-8 needs at most three bytes per UTF-16 code unit.
+      memory.reserve(text.length * 3);
       const bytes = encoder.encode(text);
       outputBytes += bytes.length;
       if (outputBytes > timeLimits.maxOutputBytes) {
         throw new FsError("EFBIG", { message: `ls output limit exceeded (${timeLimits.maxOutputBytes})` });
       }
-      return output(context, bytes);
+      await output(context, bytes);
     };
     const now = Date.now();
     let hidden: "none" | "all" | "almost-all" = "none";
@@ -252,7 +264,10 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       const point = character.codePointAt(0)!;
       return point < 32 || point >= 127 && (!utf8 || point <= 159 || point === 0x2028 || point === 0x2029);
     };
-    const formatName = (name: string): string => {
+    const formatName = (name: string, memory: ListingMemory): string => {
+      // Octal UTF-8 escapes need at most 12 characters per code unit. Include
+      // overlapping quote transforms, character arrays, and string headers.
+      memory.reserve(128 + name.length * 64);
       context.checkBudget?.();
       if (quotingStyle === "literal") return name;
       if (quotingStyle.startsWith("shell")) {
@@ -273,6 +288,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
       let quoted = open;
       for (const character of name) {
+          using memory = new ListingMemory(context.memoryBudget);
         context.checkBudget?.();
         if (character === "\\" || character === close || quotingStyle === "escape" && character === " ") quoted += "\\" + character;
         else if (character === "\x07") quoted += "\\a";
@@ -324,7 +340,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           context.checkBudget?.();
           context.signal.throwIfAborted();
           let cells = 0;
-          for (const character of formatName(entry.display)) {
+          for (const character of formatName(entry.display, memory)) {
             if (characters++ % 128 === 0) {
               await yieldTurn(context.signal);
               if (characters > 1) context.checkBudget?.();
@@ -344,6 +360,9 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           const difference = left.width! - right.width!;
           if (difference !== 0) return difference;
         } else if (sort === "time" || sort === "size") {
+      using rendering = new ListingMemory(context.memoryBudget);
+      // Name/metadata fields and the assembled UTF-16 output line coexist.
+      rendering.reserve(512 + display.length * 32);
           const key = sort === "time" ? timeKey : "size";
           const leftValue = "size" in left.stat ? left.stat[key] : 0n;
           const rightValue = "size" in right.stat ? right.stat[key] : 0n;
@@ -356,6 +375,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           if (le !== re) return le < re ? -1 : 1;
         } else if (sort === "version") {
           const cmp = left.display.localeCompare(right.display, undefined, { numeric: true });
+        rendering.reserve(date.length * 2);
           if (cmp !== 0) return cmp;
         }
         return left.display < right.display ? -1 : left.display > right.display ? 1 : 0;
@@ -397,7 +417,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       let suffix = suffixFor(stat);
       const inode = parsed.flags.has("i") ? `${"ino" in stat ? stat.ino ?? "?" : "?"} ` : "";
       if (parsed.flags.has("l") && !("size" in stat)) {
-        await emit(`${inode}${modeText(stat)} ?${showOwner ? " ?" : ""}${showGroup ? " ?" : ""}${parsed.flags.has("author") ? " ?" : ""} ? ? ${formatName(display)}${suffix}\n`);
+        await emit(`${inode}${modeText(stat)} ?${showOwner ? " ?" : ""}${showGroup ? " ?" : ""}${parsed.flags.has("author") ? " ?" : ""} ? ? ${formatName(display, rendering)}${suffix}\n`);
       } else if (parsed.flags.has("l") && "size" in stat) {
         let size = parsed.flags.has("h") ? humanSize(stat.size, path) : String(stat.size);
         // GNU ls uses half an average Gregorian year to classify recent times.
@@ -416,7 +436,8 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
             throw error;
           });
           suffix = "";
-          target = ` -> ${formatName(link)}${targetStat ? suffixFor(targetStat) : ""}`;
+          rendering.reserve(64 + link.length * 32);
+          target = ` -> ${formatName(link, rendering)}${targetStat ? suffixFor(targetStat) : ""}`;
         }
         if (stat.type === "character") {
           for (const number of [stat.rdevMajor, stat.rdevMinor]) {
@@ -426,8 +447,8 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           }
           size = `${stat.rdevMajor ?? "?"}, ${stat.rdevMinor ?? "?"}`;
         }
-        await emit(`${inode}${modeText(stat)} ${stat.nlink ?? 1}${showOwner ? ` ${stat.uid ?? 0}` : ""}${showGroup ? ` ${stat.gid ?? 0}` : ""}${parsed.flags.has("author") ? ` ${stat.uid ?? 0}` : ""} ${size} ${date} ${formatName(display)}${suffix}${target}\n`);
-      } else await emit(`${inode}${formatName(display)}${suffix}\n`);
+        await emit(`${inode}${modeText(stat)} ${stat.nlink ?? 1}${showOwner ? ` ${stat.uid ?? 0}` : ""}${showGroup ? ` ${stat.gid ?? 0}` : ""}${parsed.flags.has("author") ? ` ${stat.uid ?? 0}` : ""} ${size} ${date} ${formatName(display, rendering)}${suffix}${target}\n`);
+      } else await emit(`${inode}${formatName(display, rendering)}${suffix}\n`);
       outputWritten = true;
     };
     const renderEntries = async (entries: ListingEntry[]): Promise<void> => {
@@ -436,7 +457,16 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         for (const entry of entries) await render(entry);
         return;
       }
-      const names = entries.map(({ display, stat }) => `${parsed.flags.has("i") ? `${"ino" in stat ? stat.ino ?? "?" : "?"} ` : ""}${formatName(display)}${suffixFor(stat)}`);
+      using rendering = new ListingMemory(context.memoryBudget);
+      // Names, sorting/column slots, and worst-case line assembly. Padding is
+      // bounded by the sum of column maxima, never the requested terminal width.
+      let renderBytes = 0;
+      for (const entry of entries) {
+        context.checkBudget?.();
+        renderBytes += 256 + entry.display.length * 64;
+      }
+      rendering.reserve(renderBytes);
+      const names = entries.map(({ display, stat }) => `${parsed.flags.has("i") ? `${"ino" in stat ? stat.ino ?? "?" : "?"} ` : ""}${formatName(display, rendering)}${suffixFor(stat)}`);
       if (layout === "commas") {
         let line = "";
         for (const [index, name] of names.entries()) {
@@ -447,22 +477,33 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
             await emit(line + "\n");
             line = "";
           }
+      using memory = new ListingMemory(context.memoryBudget);
+      memory.reserve(128 + 2 * (physical.length + display.length));
           line += (line ? " " : "") + next;
         }
         if (line) await emit(line + "\n");
       } else if (names.length) {
         let columns = width ? Math.min(names.length, Math.max(1, Math.floor((width + 2) / 3))) : names.length;
-        let widths: number[] = [];
+        const widths = Array<number>(columns).fill(0);
         let rows = 0;
         for (; columns > 0; columns--) {
           await yieldTurn(context.signal);
           context.checkBudget?.();
           rows = Math.ceil(names.length / columns);
-          widths = Array<number>(columns).fill(0);
+          widths.length = columns;
+          widths.fill(0);
           for (let index = 0; index < names.length; index++) {
             if (index % 128 === 0) await yieldTurn(context.signal);
             context.checkBudget?.();
             const column = layout === "vertical" ? Math.floor(index / rows) : index % columns;
+        // Maps, filtered name copies, batched metadata, child records, sort
+        // workspace, and joined UTF-16 paths remain live through recursion.
+        let listingBytes = hidden === "all" ? 2 * (768 + 2 * (path.length + 3)) : 0;
+        for (const entry of entries) {
+          context.checkBudget?.();
+          listingBytes += 768 + 2 * (path.length + entry.name.length + 1);
+        }
+        memory.reserve(listingBytes);
             widths[column] = Math.max(widths[column]!, names[index]!.length);
           }
           if (!width || columns === 1 || widths.reduce((sum, size) => { context.checkBudget?.(); return sum + size; }, 0) + 2 * (columns - 1) <= width) break;
@@ -498,8 +539,13 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
       ancestors.add(physical);
       try {
-        if (header) { await emit(`${outputWritten ? "\n" : ""}${formatName(display)}:\n`); outputWritten = true; }
-        if (!tree && parsed.flags.has("R") && sort !== "none" && dereference !== "all" && path === physical && context.fs.scanTree) {
+        if (header) {
+          using rendering = new ListingMemory(context.memoryBudget);
+          rendering.reserve(32 + display.length * 32);
+          await emit(`${outputWritten ? "\n" : ""}${formatName(display, rendering)}:\n`);
+          outputWritten = true;
+        }
+        if (!context.memoryBudget && !tree && parsed.flags.has("R") && sort !== "none" && dereference !== "all" && path === physical && context.fs.scanTree) {
           const root = await resolveFusePath(context.fs, path, { signal: context.signal });
           try { tree = await readFuseTree(context.fs, root.ino, path, Infinity, { signal: context.signal, stat: true,
             ...(configuration.limits?.maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries: configuration.limits.maxDirectoryEntries }) }); }
@@ -547,6 +593,13 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
             try {
               const known = batched?.get(name);
               if (known && !(dereference === "all" && known.type === "symlink")) {
+    // Entry records and both partitions coexist; paths can expand relative to cwd.
+    let entryBytes = 0;
+    for (const operand of operands) {
+      context.checkBudget?.();
+      entryBytes += 512 + 4 * (context.cwd.length + operand.length);
+    }
+    operandMemory.reserve(entryBytes);
                 validatePath(childPath, context.fs.pathLimits);
                 children.push({ path: childPath, display: name, stat: known });
               } else if (needsStat || (dereference === "all" && entryType === "symlink") || (indicator === "classify" && entryType === "file")) {

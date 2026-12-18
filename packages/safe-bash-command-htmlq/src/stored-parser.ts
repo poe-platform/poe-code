@@ -659,8 +659,11 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
         }
         const node = await make("element", ns === "svg" ? (svgNames[name] ?? t.name) : t.name, "", ns);
         const attributes = t.attributes;
+        let hiddenInput = false;
         for await (const a of tree.attributes(attributes)) {
             budget.charge("retainedBytes", 64 + ((await strings.info(a.name)).length + (await strings.info(a.value)).length) * 2);
+            if (ns === "html" && name === "input" && a.namespace === "none" && await queries.literal(a.name, "type"))
+                hiddenInput = await queries.literal(a.value, "hidden", true);
             if (ns !== "html") {
                 const label = await value(a.name);
                 const adjusted = ns === "svg" ? svgAttributes[label] : label === "definitionurl" ? "definitionURL" : undefined;
@@ -672,7 +675,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             }
         }
         await setAttributes(node, attributes);
-        const [parent, before] = ns === "html" && !tableAllowedElements.has(name) ? await location() : [await target(), undefined];
+        const [parent, before] = ns === "html" && !hiddenInput && !tableAllowedElements.has(name) ? await location() : [await target(), undefined];
         await append(parent, node, before);
         if (name === "form" && ns === "html" && await find("template") < 0)
             form = node;

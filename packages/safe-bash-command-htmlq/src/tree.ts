@@ -10,7 +10,7 @@ import {
 } from "./contracts.js";
 import { HtmlTokenizer, rawElements, voidElements, type HtmlToken } from "./tokenizer.js";
 import { StreamingHtmlTokenizer } from "./streaming-tokenizer.js";
-import { htmlSpace } from "./entities.js";
+import { asciiLower, htmlSpace } from "./entities.js";
 import { formatting, blocks, headElements, tableAllowedElements, headingElements, htmlScopeBarriers, mathmlScopeBarriers, svgScopeBarriers, specialHtmlElements, captionBreakingElements, tableCloseElements, endScopeExtraElements, svgNames, svgAttributes } from "./tree-rules.js";
 function allSpace(data: string): boolean {
   for (const c of data) if (!htmlSpace(c)) return false;
@@ -912,7 +912,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
         else if (a.name === "xmlns") a.namespace = "xmlns";
       }
     const [parent, before] =
-      ns === "html" && !tableAllowedElements.has(name) ? location() : [target(), undefined];
+      ns === "html" && !hiddenInput && !tableAllowedElements.has(name) ? location() : [target(), undefined];
     append(parent, node, before);
     if (name === "form" && ns === "html" && find("template") < 0) form = node;
     if (["object", "applet", "marquee"].includes(name) && ns === "html") {

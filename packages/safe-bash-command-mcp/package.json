@@ -44,7 +44,7 @@
     "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.15",
     "toolcraft-schema": "https://registry.npmjs.org/toolcraft-schema/-/toolcraft-schema-1.0.15.tgz",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
     "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",
     "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },

@@ -144,16 +144,22 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
             bytes = bytes.subarray(start, end); break;
           }
           case "json": {
-            requireSpace(bytes.length * 6);
-            bytes = encodeBytes(JSON.stringify(new TextDecoder("utf-8", { fatal: true }).decode(bytes)).slice(1, -1)); break;
+            const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+            let length = 0;
+            for (const character of text) {
+              length += '\b\t\n\f\r"\\'.includes(character) ? 2
+                : character.charCodeAt(0) < 32 ? 6 : byteLength(character);
+              requireSpace(length);
+            }
+            bytes = encodeBytes(JSON.stringify(text).slice(1, -1)); break;
           }
           case "url": {
-            requireSpace(bytes.length * 3);
             let encoded = "";
             for (const byte of bytes) {
               const character = String.fromCharCode(byte);
-              encoded += "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~".includes(character)
-                ? character : `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
+              const unreserved = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~".includes(character);
+              requireSpace(encoded.length + (unreserved ? 1 : 3));
+              encoded += unreserved ? character : `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
             }
             bytes = encodeBytes(encoded); break;
           }

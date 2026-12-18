@@ -55,7 +55,7 @@ type AstNode =
   | { readonly type: "literal"; readonly unicode?: boolean; readonly cp: number; readonly insensitive: boolean }
   | { readonly type: "dot"; readonly unicode?: boolean; readonly crlf?: boolean; readonly dotall: boolean; readonly nullData: boolean }
   | { readonly type: "class"; readonly unicode?: boolean; readonly negated: boolean; readonly items: readonly ClassItem[]; readonly insensitive: boolean; readonly multiline: boolean }
-  | { readonly type: "assert"; readonly unicode?: boolean | undefined; readonly crlf?: boolean | undefined; readonly multiline?: boolean | undefined; readonly kind: "bol" | "eol" | "wb" | "nwb" | "bow" | "eow" }
+  | { readonly type: "assert"; readonly unicode?: boolean | undefined; readonly crlf?: boolean | undefined; readonly multiline?: boolean | undefined; readonly kind: "bol" | "eol" | "wb" | "nwb" | "bow" | "eow" | "nonword-before" | "nonword-after" }
   | { readonly type: "seq"; readonly children: readonly AstNode[] }
   | { readonly type: "alt"; readonly branches: readonly AstNode[] }
   | { readonly type: "capture"; readonly child: AstNode; readonly index: number }
@@ -979,7 +979,7 @@ type NfaInst =
   | { readonly op: "jump"; readonly out: number }
   | { readonly op: "split"; readonly out1: number; readonly out2: number }
   | { readonly op: "save"; readonly slot: number; readonly out: number }
-  | { readonly op: "assert"; readonly unicode?: boolean | undefined; readonly crlf?: boolean | undefined; readonly multiline?: boolean | undefined; readonly kind: "bol" | "eol" | "wb" | "nwb" | "bow" | "eow"; readonly out: number }
+  | { readonly op: "assert"; readonly unicode?: boolean | undefined; readonly crlf?: boolean | undefined; readonly multiline?: boolean | undefined; readonly kind: "bol" | "eol" | "wb" | "nwb" | "bow" | "eow" | "nonword-before" | "nonword-after"; readonly out: number }
   | { readonly op: "literal"; readonly unicode?: boolean | undefined; readonly cp: number; readonly insensitive: boolean; readonly out: number }
   | { readonly op: "dot"; readonly unicode?: boolean | undefined; readonly crlf?: boolean | undefined; readonly dotall: boolean; readonly nullData: boolean; readonly out: number }
   | { readonly op: "class"; readonly node: Extract<AstNode, { type: "class" }>; readonly out: number };
@@ -1209,7 +1209,7 @@ export class ErgonomicVmMatcher {
   }
 
   private evalAssertion(
-    kind: "bol" | "eol" | "wb" | "nwb" | "bow" | "eow",
+    kind: "bol" | "eol" | "wb" | "nwb" | "bow" | "eow" | "nonword-before" | "nonword-after",
     subject: DecodedSubject,
     pos: number,
     multiline = this.multiline,
@@ -1232,6 +1232,8 @@ export class ErgonomicVmMatcher {
       case "nwb": {
         return prevW === nextW;
       }
+      case "nonword-before": return !prevW;
+      case "nonword-after": return !nextW;
       case "bow": {
         return !prevW && nextW;
       }
@@ -1622,7 +1624,7 @@ export function prepareErgonomicRegex(
       });
       let root: AstNode = branches.length === 1 ? branches[0]! : { type: "alt", branches };
       if (config.whole) root = { type: "seq", children: [{ type: "assert", kind: "bol" }, root, { type: "assert", kind: "eol" }] };
-      else if (config.word) root = { type: "seq", children: [{ type: "assert", kind: "bow" }, root, { type: "assert", kind: "eow" }] };
+      else if (config.word) root = { type: "seq", children: [{ type: "assert", kind: "nonword-before" }, root, { type: "assert", kind: "nonword-after" }] };
       return { mode: "vm", vm: new ErgonomicVmMatcher(root, Boolean(multiline && hasNewline), 0, new Map(), Boolean(config.binaryText), config.kind === "rg", config.kind === "grep" && !config.perl), crossLine: Boolean(multiline && hasNewline) };
     }
     return { mode: "delegated", patterns, extended: Boolean(config.extended) };
@@ -1668,7 +1670,7 @@ export function prepareErgonomicRegex(
     if (config.whole) {
       root = { type: "seq", children: [{ type: "assert", kind: "bol" }, root, { type: "assert", kind: "eol" }] };
     } else if (config.word) {
-      root = { type: "seq", children: [{ type: "assert", kind: "bow" }, root, { type: "assert", kind: "eow" }] };
+      root = { type: "seq", children: [{ type: "assert", kind: "nonword-before" }, root, { type: "assert", kind: "nonword-after" }] };
     }
     result = {
       mode: "vm",

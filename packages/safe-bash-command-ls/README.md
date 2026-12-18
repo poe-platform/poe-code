@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 `-F` or `--classify[=always]` marks executable files with `*`, directories with `/`, and symlinks with `@`. `--classify=none` and `--classify=auto` leave the current indicator style unchanged for the nonterminal output sink; use `--indicator-style=none` to clear earlier indicators. GNU mode aliases and unambiguous abbreviations are accepted.
 
+`--show-control-chars` preserves literal control characters in filenames (the default). It does not change quoting: `-b` still escapes tabs and newlines, and `--quoting-style=literal` prints them literally.
+
 `--author` adds the owner identity after the group in long listings, including `-n`; it remains visible with `-g` or `-o` and has no effect on other listing formats.
 
 `--sort=width` lists the shortest printed filenames first, breaking ties by name. Quoting affects the measured width; `-r` reverses the order and `-C` retains columns. C/POSIX counts non-ASCII bytes individually; UTF-8 uses portable Unicode display cells. Other locale collation is not implemented.

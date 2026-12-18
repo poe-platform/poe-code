@@ -56,3 +56,21 @@ test("ls quoting options use the last selection and preserve -- operands", async
     assert.ok(result.stderr.includes("quoting-style"));
   }
 });
+
+// GNU --show-control-chars controls substitution independently of quoting.
+test("ls accepts --show-control-chars without changing literal names or escaping", async () => {
+  const name = "a\tb\nc";
+  const literal = { exitCode: 0, stdout: name + "\n", stderr: "" };
+  assert.deepEqual(await list(["--quoting-style=literal"], name), literal);
+  for (const args of [
+    ["--show-control-chars"],
+    ["--show-control-chars", "--quoting-style=literal"],
+    ["--quoting-style=literal", "--show-control-chars"],
+  ]) assert.deepEqual(await list(args, name), literal);
+  for (const args of [["-b", "--show-control-chars"], ["--show-control-chars", "-b"]]) {
+    assert.deepEqual(await list(args, name), { exitCode: 0, stdout: "a\\tb\\nc\n", stderr: "" });
+  }
+  assert.deepEqual(await list(["--", "--show-control-chars"], "--show-control-chars"), {
+    exitCode: 0, stdout: "--show-control-chars\n", stderr: "",
+  });
+});

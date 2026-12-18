@@ -8,6 +8,7 @@ import { createLsCommand } from "./index.js";
 // formatting and directory headers. Reject the whole write that would exceed it.
 for (const [args, expected, prefix, failureCode = 1] of [
   [["a", "é"], "a\né\n", "a\n"],
+  [["--show-control-chars", "a", "é"], "a\né\n", "a\n"],
   [["-Q", "a", "é"], '"a"\n"é"\n', '"a"\n'],
   [["-m", "a", "é"], "a, é\n", ""],
   [["-C", "a", "é"], "a  é\n", ""],

@@ -53,6 +53,9 @@ export function readerSettings(limits: ColumnLimits): TableTextLimits {
 
 export interface ParsedOptions {
   readonly table: boolean;
+  readonly tree: string;
+  readonly treeId: string;
+  readonly treeParent: string;
   readonly json: boolean;
   readonly names: readonly string[];
   readonly tableName: string;
@@ -97,13 +100,19 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
   }
   let table = false, json = false, across = false, literal = false, help = false, version = false;
   let names: string[] = [], tableName = "table";
+  let tree = "", treeId = "", treeParent = "";
   let noHeadings = false, keepEmpty = false, maxout = false, headerRepeat = false, columnLimit = 0, order = "";
   const selectors = { hide: "", right: "", truncate: "", wrap: "", noextreme: "" };
   const definitions: ColumnDefinition[] = [];
   let separator: Set<string> | undefined, outputSeparator = "  ", width = 80;
   const files: string[] = [];
   const setValue = (option: string, value: string): void => {
-    if (option === "s") {
+    if (option === "r" || option === "i" || option === "p") {
+      if (!value) usage("tree column must be nonempty");
+      if (option === "r") { tree = value; table = true; }
+      else if (option === "i") treeId = value;
+      else treeParent = value;
+    } else if (option === "s") {
       separator = new Set(value);
     } else if (option === "o") { outputSeparator = value; }
     else if (option === "N") {
@@ -183,6 +192,7 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
         : name === "--table-order" ? "O" : name === "--table-hide" ? "H"
         : name === "--table-right" ? "R" : name === "--table-truncate" ? "T"
         : name === "--table-wrap" ? "W" : name === "--table-noextreme" ? "E"
+        : name === "--tree" ? "r" : name === "--tree-id" ? "i" : name === "--tree-parent" ? "p"
         : name === "--table-columns-limit" ? "l" : name === "--table-column" ? "C" : undefined;
       if (!option) usage(`unsupported option: ${token}`);
       let value: string;
@@ -201,7 +211,7 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
       else if (option === "L") keepEmpty = true;
       else if (option === "m") maxout = true;
       else if (option === "e") headerRepeat = true;
-      else if (["s", "o", "c", "N", "n", "O", "H", "R", "T", "W", "E", "l", "C"].includes(option)) {
+      else if (["s", "o", "c", "N", "n", "O", "H", "R", "T", "W", "E", "l", "C", "r", "i", "p"].includes(option)) {
         let value: string;
         [value, index] = argument(args, index, offset + 1 < token.length ? token.slice(offset + 1) : undefined, `-${option}`);
         setValue(option, value);
@@ -209,6 +219,7 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
       } else usage(`unsupported option: -${option}`);
     }
   }
+  if (tree && (!treeId || !treeParent) && !help && !version) usage("options --tree-id and --tree-parent are required for tree formatting");
   if (!help) {
     if (table && across) usage("-x/--fillrows cannot be combined with table mode");
     if (!version && definitions.length && names.length) usage("--table-columns and --table-column are mutually exclusive");
@@ -217,7 +228,7 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
     if (json && (!names.length || (definitions.length && !definitions.some(definition => definition.named && definition.name))) && !version) usage("JSON output requires --table-columns");
     if (!table && width > limits.maxWidth) width = limits.maxWidth;
   }
-  return { table, json, names, tableName, across, separator, outputSeparator, width, files: files.length ? files : ["-"], help, version,
+  return { table, tree, treeId, treeParent, json, names, tableName, across, separator, outputSeparator, width, files: files.length ? files : ["-"], help, version,
     noHeadings, keepEmpty, maxout, headerRepeat, columnLimit, order, selectors, definitions };
 }
 
@@ -244,10 +255,13 @@ export const helpText = `Usage: column [-t] [-s characters] [-o string] [-c widt
   -o, --output-separator   table output separator (default two spaces)
   -c, --output-width       layout width (default 80); 0 or unlimited removes restriction
       --columns           deprecated alias for --output-width
+  -r, --tree              render a column as an ASCII tree; implies table mode
+  -i, --tree-id           column containing row IDs (required with --tree)
+  -p, --tree-parent       column containing parent IDs (required with --tree)
   -x, --fillrows           fill across rows instead of down columns
   -h, --help              show this supported profile
   -V, --version           show implementation version information
   --                      end options; - reads shared stdin
 Invalid UTF-8 bytes are escaped; deterministic scalar widths; retained tabs expand at 8-column stops.
-No terminal/locale detection, ANSI controls, colors, or tree mode.
+No terminal/locale detection, ANSI controls, or colors.
 `;

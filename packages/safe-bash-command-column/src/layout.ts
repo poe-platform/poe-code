@@ -1,6 +1,7 @@
 import { cell, widthOf, type Cell } from "./display.js";
 import type { ColumnBudget } from "./internal.js";
 import { usage, type ParsedOptions } from "./options.js";
+import { treeRows } from "./tree.js";
 import { jsonOutput, tableOutput } from "./table.js";
 
 async function selected(list: string, count: number, names: readonly string[], budget: ColumnBudget, flags: readonly Set<string>[], named: readonly boolean[], flag?: string): Promise<number[]> {
@@ -143,7 +144,7 @@ async function fragments(entry: Cell | undefined, width: number, wrap: boolean, 
 }
 
 export function simpleTable(options: ParsedOptions): boolean {
-  return !options.order && !options.maxout && !options.headerRepeat && Object.values(options.selectors).every(value => !value) && !options.definitions.some(definition => definition.flags.length || definition.width);
+  return !options.tree && !options.order && !options.maxout && !options.headerRepeat && Object.values(options.selectors).every(value => !value) && !options.definitions.some(definition => definition.flags.length || definition.width);
 }
 
 export async function configuredTable(rows: readonly Cell[][], naturalWidths: readonly number[], options: ParsedOptions, budget: ColumnBudget, remainingCells: number): Promise<void> {
@@ -173,6 +174,22 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
     if (options.names.length && !options.noHeadings) await budget.text("\n");
     for (let index = 0; index < rows.length; index++) await budget.text("\n");
     return;
+  }
+  if (options.tree) {
+    const indices: number[] = [];
+    for (const selector of [options.tree, options.treeId, options.treeParent]) {
+      const resolved = await selected(selector, count, options.names, budget, flags, named);
+      if (resolved.length !== 1) usage("tree options require a single column");
+      indices.push(resolved[0]!);
+    }
+    const treeColumn = indices[0]!;
+    rows = await treeRows(rows, indices[1]!, indices[2]!, treeColumn, !flags[treeColumn]!.has("hide"), budget, remainingCells - options.names.length);
+    const widths = [...naturalWidths];
+    for (const row of rows) {
+      { const s = budget.step(); if (s) await s; }
+      widths[treeColumn] = Math.max(widths[treeColumn] ?? 0, row[treeColumn]?.width ?? 0);
+    }
+    naturalWidths = widths;
   }
   budget.check(options.names.length, remainingCells, "cells");
   const headings: Cell[] = [];

@@ -106,7 +106,10 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
               if (empty) {
                 if (parsed.keepEmpty) {
                   if (separatorBytes !== undefined) budget.project(1);
-                  if (parsed.table) (packed ?? rows).push([]);
+                  if (parsed.table) {
+                    budget.retain(0);
+                    (packed ?? rows).push([]);
+                  }
                   else {
                     budget.check(++cellCount, limits.maxCells, "cells");
                     budget.retain(0);
@@ -117,10 +120,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
               }
               const rValues = parsed.table ? fields(text, parsed.separator, budget, limits.maxCells - cellCount, parsed.columnLimit, separatorBytes) : [text];
               const values = rValues instanceof Promise ? await rValues : rValues;
-              if (parsed.table && !values.length) {
-                if (parsed.keepEmpty) (packed ?? rows).push([]);
-                continue;
-              }
+              if (parsed.table && !values.length) continue;
               if (!parsed.table) {
                 let blank = true;
                 for (const character of text) { { const s = budget.step(); if (s) await s; } if (character !== " " && character !== "\t") blank = false; }

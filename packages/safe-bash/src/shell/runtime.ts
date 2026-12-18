@@ -7128,7 +7128,7 @@ export class Runtime {
           }
           if (context.command === "eval") {
             for (const saved of assignments.values()) saved.evalLocalDepth = state.locals.length;
-            const exitCode = await this.evalBuiltin(context, state, { ...io, ...context }, special);
+            const exitCode = await this.evalBuiltin(context, state, { ...io, ...context }, special || (!!state.posix && (!bypassFunctions || forceBuiltin)));
             state.lastArgument = context.args.at(-1) ?? context.command;
             return { exitCode };
           }

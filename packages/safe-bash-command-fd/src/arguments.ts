@@ -16,6 +16,7 @@ const values = new Set(['owner','threads','batch-size','search-path','ignore-fil
 export function parseFdArguments(argv: readonly string[]): FdArguments {
   const a: FdArguments = { owner:undefined, oneFileSystem:false, patterns:[], roots:[], showErrors:false, prune:false, ignoreFiles:[], mode:'regex', caseMode:'smart', hidden:false, ignore:true, ignoreVcs:true, ignoreGlobal:true, requireGit:true, ignoreParent:true, follow:false, fullPath:false, absolute:false, print0:false, quiet:false, details:false, minDepth:1, maxDepth:Infinity, maxResults:Infinity, extensions:[], types:[], excludes:[], sizes:[], within:undefined, before:undefined, format:undefined, baseDirectory:undefined, pathSeparator:undefined, stripCwdPrefix:false, color:'auto', hyperlink:'never', exec:[], batch:false, batchSize:0, threads:globalThis.navigator?.hardwareConcurrency ?? 2, help:false, version:false };
   let stripCwd: 'always' | 'auto' | 'never' = 'auto';
+  let exactDepthSet = false; let depthRangeSet = false;
   const operands: string[] = []; let ended = false; let unrestricted = 0; let batchSizeSet = false; let resultLimitSet = false;
   const number = (value: string): number => { if (!value || [...value].some(c => c < '0' || c > '9') || !Number.isSafeInteger(Number(value))) throw new FdUsageError(`invalid count '${value}'`); return Number(value); };
   for (let i=0;i<argv.length;i++) {
@@ -90,9 +91,9 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
         case 'quiet': case 'has-results': a.quiet=true; break;
         case 'list-details': a.details=true; break;
         case 'one': a.maxResults=1; resultLimitSet=true; break;
-        case 'max-depth': a.maxDepth=number(value); break;
-        case 'min-depth': a.minDepth=number(value); break;
-        case 'exact-depth': a.minDepth=a.maxDepth=number(value); break;
+        case 'max-depth': a.maxDepth=number(value); depthRangeSet=true; break;
+        case 'min-depth': a.minDepth=number(value); depthRangeSet=true; break;
+        case 'exact-depth': a.minDepth=a.maxDepth=number(value); exactDepthSet=true; break;
         case 'max-results':
           a.maxResults=number(value) || Infinity;
           resultLimitSet=true;
@@ -124,6 +125,8 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
       }
     }
   }
+  if (exactDepthSet && depthRangeSet) throw new FdUsageError('--exact-depth cannot be combined with --min-depth or --max-depth');
+  if (a.prune && (a.sizes.length || exactDepthSet)) throw new FdUsageError('--prune cannot be combined with --size or --exact-depth');
   if (unrestricted) { a.hidden ||= unrestricted >= 2; a.ignore=false; }
   a.patterns.unshift(operands.shift() ?? '');
   if (a.roots.length && operands.length) throw new FdUsageError('search-path cannot be combined with positional roots');

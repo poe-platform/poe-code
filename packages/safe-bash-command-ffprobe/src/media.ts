@@ -1437,6 +1437,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             const sniffed = await sniffMediaStream(source, context.signal, total => {
               context.inputBudget?.check(total); budget.checkInputBytes(total);
             });
+            retain(sniffed.close);
             const automaticPlugin = explicitPlugin ?? streamPlugins.find(plugin => plugin.detect(sniffed.prefix, inputTarget));
             if (id3HeaderSize(sniffed.prefix) && (!explicitPlugin || explicitPlugin.formatName === "mp3")) {
               probeResult = await withStagedProbeSource(context, sniffed.stream, async source => {

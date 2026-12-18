@@ -65,6 +65,11 @@ export async function sniffMediaStream(source: AsyncIterable<Uint8Array>, signal
     try { await iterator.return?.(); } catch { /* Preserve admission failure. */ }
     throw error;
   }
+  async function close() {
+    if (ended) return;
+    ended = true;
+    await iterator.return?.();
+  }
   async function* replay() {
     let failed = false;
     try {
@@ -82,13 +87,11 @@ export async function sniffMediaStream(source: AsyncIterable<Uint8Array>, signal
       }
     } catch (error) { failed = true; throw error; }
     finally {
-      if (!ended) {
-        if (failed) { try { await iterator.return?.(); } catch { /* Preserve the primary failure. */ } }
-        else await iterator.return?.();
-      }
+      if (failed) { try { await close(); } catch { /* Preserve the primary failure. */ } }
+      else await close();
     }
   }
-  return { prefix: prefix.subarray(0, size), stream: replay() };
+  return { prefix: prefix.subarray(0, size), stream: replay(), close };
 }
 
 /** Replay through the caller's backing, so strict and fallback probes see one admitted input. */

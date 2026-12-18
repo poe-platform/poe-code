@@ -70,7 +70,7 @@ import { getExpectedNumberDescription, isValidNumberSchemaValue } from "./number
 import { findEntrypointPackageMetadata } from "./package-metadata.js";
 import { redactHttpBody, redactHttpHeaderValue } from "./redaction.js";
 import { createRuntimeLogger, isLogLevel, LOG_LEVELS } from "./runtime-logging.js";
-import { summarizeHttpError } from "./api-error-summary.js";
+import { createHttpErrorEnvelope, summarizeHttpError } from "./api-error-summary.js";
 import { renderResult, type RenderResultStatus } from "./renderer.js";
 import type { OutputMode } from "./renderer.js";
 import { renderSourceSnippet } from "./source-snippet.js";
@@ -6768,7 +6768,10 @@ export async function executeCLICommand<TServices extends object>(
       if (invocation.signal.aborted) throw invocation.signal.reason;
       invocation.exitCode = error instanceof CommanderError ? error.exitCode : 1;
       if (!(error instanceof CommanderError && error.exitCode === 0)) {
-        invocation.write(`${error instanceof Error ? error.message : String(error)}\n`, "stderr");
+        const message = isHttpErrorLike(error)
+          ? JSON.stringify(createHttpErrorEnvelope(error))
+          : error instanceof Error ? error.message : String(error);
+        invocation.write(`${message}\n`, "stderr");
       }
       return;
     }

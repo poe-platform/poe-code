@@ -28,6 +28,18 @@ function createError(overrides: Partial<HttpErrorLike> = {}): HttpErrorLike {
 }
 
 describe("summarizeHttpError", () => {
+  it("preserves FastAPI validation locations and messages without echoing inputs", () => {
+    const error = createError({ response: {
+      status: 422, statusText: "Unprocessable Entity", headers: {},
+      body: { detail: [{ type: "union_tag_not_found", loc: ["body", "api_bot_settings"],
+        msg: "Unable to extract tag using discriminator 'api_type'", input: { api_key: "secret" } }] }
+    } });
+    expect(createHttpErrorEnvelope(error).fieldErrors).toEqual([
+      { path: "body.api_bot_settings", message: "Unable to extract tag using discriminator 'api_type'" }
+    ]);
+    expect(JSON.stringify(createHttpErrorEnvelope(error))).not.toContain("secret");
+  });
+
   it("extracts common REST fields and nested field errors", () => {
     expect(summarizeHttpError(createError())).toMatchObject({
       status: 422,

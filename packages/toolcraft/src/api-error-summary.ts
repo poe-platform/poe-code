@@ -178,6 +178,14 @@ function extractFieldErrors(body: unknown): Array<{ path: string; message: strin
 
   const candidates = [body.field_errors, body.fieldErrors, body.errors, body.non_field_errors];
   const flattened = candidates.flatMap((candidate) => flattenFieldErrors(candidate, []));
+  if (Array.isArray(body.detail)) {
+    for (const detail of body.detail) {
+      if (isPlainObject(detail) && typeof detail.msg === "string" && Array.isArray(detail.loc)
+        && detail.loc.every((part) => typeof part === "string" || typeof part === "number")) {
+        flattened.push({ path: detail.loc.join(".") || "error", message: detail.msg });
+      }
+    }
+  }
   return flattened.length === 0 ? undefined : flattened;
 }
 

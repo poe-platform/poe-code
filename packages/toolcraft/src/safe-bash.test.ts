@@ -6,6 +6,7 @@ import { S, defineCommand, defineGroup, defineStreamCommand } from "./index.js";
 import { createToolcraftCommandExecutor, toolcraftCommands, type ToolcraftInvocation } from "toolcraft/safe-bash";
 import { createHumanInLoop } from "./human-in-loop/index.js";
 import { withJsonSchema } from "toolcraft-schema";
+import { HttpError } from "./http-errors.js";
 
 const library = defineGroup({
   name: "tools",
@@ -22,6 +23,31 @@ async function withShell(run: (shell: Shell) => Promise<void>) {
 }
 
 describe("native toolcraft commands", () => {
+  it("returns HTTP validation details on invocation stderr without host output or credentials", async () => {
+    const root = defineGroup({ name: "api", children: [defineCommand({
+      name: "patch", params: S.Object({}), handler() {
+        throw new HttpError({
+          request: { method: "PATCH", url: "https://example.test/settings", headers: { authorization: "Bearer secret" } },
+          response: { status: 422, statusText: "Unprocessable Entity", headers: {}, body: {
+            detail: [{ loc: ["body", "api_bot_settings"], msg: "Missing api_type", input: { api_key: "secret" } }]
+          } }
+        });
+      }
+    })] });
+    const call = await invocation();
+    const hostOutput = vi.spyOn(process.stderr, "write");
+    try {
+      expect(await createToolcraftCommandExecutor(root).execute(["patch"], call)).toEqual({ exitCode: 1 });
+      expect(call.output).toEqual([]);
+      expect(JSON.parse(call.errors.join(""))).toMatchObject({
+        kind: "http", http: { status: 422 },
+        fieldErrors: [{ path: "body.api_bot_settings", message: "Missing api_type" }]
+      });
+      expect(call.errors.join("")).not.toContain("secret");
+      expect(hostOutput).not.toHaveBeenCalled();
+    } finally { hostOutput.mockRestore(); }
+  });
+
   it("registers the whole library and preserves quoted argv through a pipeline", async () => {
     await withShell(async shell => {
       const result = await shell.exec("t say --message 'hello world' --output json | jq .message");

@@ -60,10 +60,9 @@ for (const route of ["typed-api", "cli"] as const) it.each([false, true])(`adds 
 });
 
 for (const inPlace of [false, true]) it.each([
-  { name: "row requiring grid widths", command: ["rows", "add", "--width", "1in"] },
-  { name: "column requiring inferred geometry", command: ["columns", "add"] },
+  { name: "row width inconsistent with an unspecified grid", command: ["rows", "add", "--width", "1in"], code: "usage", status: 2 },
   { name: "invalid grid width", command: ["columns", "add", "--width", "1in"], body: '<w:tbl><w:tblGrid><w:gridCol w:w="bad"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>' }
-])(`keeps source and destination on CLI rejection: $name, inPlace=${inPlace}`, async ({ command, body }) => {
+])(`keeps source and destination on CLI rejection: $name, inPlace=${inPlace}`, async ({ command, body, code = "unsupported-edit", status = 1 }) => {
   const input = body ? await textFixture(body) : original, filesystem = createMemoryFuseFileSystem();
   const volume = Volume.fromJSON({ "/stdout": "", "/stderr": "" });
   try {
@@ -74,8 +73,8 @@ for (const inPlace of [false, true]) it.each([
       cwd: "/", signal: textContext.signal, filesystem, stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { volume.appendFileSync("/stdout", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/stderr", bytes); } }
     });
-    expect(result.exitCode).toBe(1);
-    expect(volume.readFileSync("/stderr", "utf8")).toContain("unsupported-edit");
+    expect(result.exitCode).toBe(status);
+    expect(volume.readFileSync("/stderr", "utf8")).toContain(code);
     expect(await readFuseFile(filesystem, "/input.docx")).toEqual(input);
     expect(await readFuseFile(filesystem, "/output.docx")).toEqual(encode("existing destination"));
   } finally { await filesystem.destroy(); }

@@ -356,13 +356,12 @@ export class Inputs {
     return reader;
   }
   async close(): Promise<void> {
-    let flushError: unknown;
-    if (!this.signal.aborted && this.budget.hasPendingOutput()) {
-      try { await this.budget.flushOutput(); } catch (err) { flushError = err; }
+    try {
+      if (!this.signal.aborted && this.budget.hasPendingOutput()) await this.budget.flushOutput();
+    } finally {
+      this.controller.abort(new FsError("EPIPE", { message: "table-text input transfer ended" }));
+      await Promise.all(this.readers.map(reader => reader.close()));
     }
-    this.controller.abort(new FsError("EPIPE", { message: "table-text input transfer ended" }));
-    if (flushError) { await Promise.all(this.readers.map(reader => reader.close())); throw flushError; }
-    await Promise.all(this.readers.map(reader => reader.close()));
   }
 }
 

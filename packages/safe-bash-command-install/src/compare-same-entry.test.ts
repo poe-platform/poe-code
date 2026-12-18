@@ -53,7 +53,12 @@ for (const mismatch of [false, true]) test(`same-entry comparison stops at ${mis
     if (mismatch && read.mock.callCount() === 1) return Uint8Array.of(0);
     return bytes.subarray(0, 1);
   });
-  const host = { ...fs, read };
+  const host = { ...fs, read, async lookup(...args: Parameters<typeof fs.lookup>) {
+    const entry = await fs.lookup(...args);
+    return { ...entry, attr: { ...entry.attr, size: 0n } };
+  }, async getattr(...args: Parameters<typeof fs.getattr>) {
+    return { ...await fs.getattr(...args), size: 0n };
+  } };
   delete host.openReadRange;
   delete host.openSnapshot;
   assert.deepEqual(await run(["-C", "source", "source"], host, { limits: { maxFileBytes: 1 } }), {
@@ -63,6 +68,6 @@ for (const mismatch of [false, true]) test(`same-entry comparison stops at ${mis
   });
   assert.equal(open.mock.callCount(), 2);
   assert.equal(release.mock.callCount(), 2);
-  assert.equal(read.mock.callCount(), mismatch ? 2 : 4);
+  assert.equal(read.mock.callCount(), mismatch ? 2 : 3);
   assert.deepEqual(await readFuseFile(fs, "/source"), Uint8Array.of(42, 43));
 });

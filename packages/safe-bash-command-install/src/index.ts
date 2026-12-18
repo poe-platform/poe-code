@@ -217,27 +217,25 @@ async function sameContent(operation: Operation, source: FusePath, sourceStat: F
     if (!await settings.securityContext.matches(source, destination, context)) return false;
   }
   try {
-    const left = readFuseFileStream(context.fs, source, { signal: context.signal });
-    const right = readFuseFileStream(context.fs, destination, { signal: context.signal });
+    const left = readFuseFileStream(context.fs, source, { signal: context.signal, maxBytes: maxFileBytes });
+    const right = readFuseFileStream(context.fs, destination, { signal: context.signal, maxBytes: maxFileBytes });
     let failed = false;
     try {
-      let a = new Uint8Array(), b = new Uint8Array(), ai = 0, bi = 0, total = 0;
+      let a: Uint8Array = new Uint8Array(), b: Uint8Array = new Uint8Array(), ai = 0, bi = 0;
       let aDone = false, bDone = false;
       while (true) {
         if (ai === a.length && !aDone) {
           const next = await left.next(); aDone = next.done === true;
-          a = next.done ? new Uint8Array() : new Uint8Array(next.value); ai = 0;
+          a = next.done ? new Uint8Array() : next.value; ai = 0;
         }
         if (bi === b.length && !bDone) {
           const next = await right.next(); bDone = next.done === true;
-          b = next.done ? new Uint8Array() : new Uint8Array(next.value); bi = 0;
+          b = next.done ? new Uint8Array() : next.value; bi = 0;
         }
         if (aDone && bDone) return true;
         if (aDone && bi < b.length || bDone && ai < a.length) return false;
         if (ai === a.length || bi === b.length) continue;
         const count = Math.min(a.length - ai, b.length - bi);
-        total += count;
-        if (total > maxFileBytes) throw new FsError("EFBIG");
         for (let i = 0; i < count; i++) if (a[ai + i] !== b[bi + i]) return false;
         ai += count; bi += count;
       }
@@ -264,6 +262,7 @@ async function installFile(operation: Operation, sourceDisplay: Uint8Array, dest
   if (!destinationDisplay.length) throw new InstallError(`cannot overwrite directory ${quote(destinationDisplay)} with non-directory ${quote(sourceDisplay)}`);
   try { destination = pathOf(context, destinationDisplay); }
   catch (error) { throw failure(`cannot create regular file ${quote(destinationDisplay)}`, error); }
+  if (sourceStat.type === "file" && maxFileBytes !== Infinity && sourceStat.size > BigInt(maxFileBytes)) throw failure(`cannot copy ${quote(sourceDisplay)}`, new FsError("EFBIG"));
   let target: FuseStat | undefined;
   try {
     target = await maybeStat(context, destination);
@@ -280,7 +279,6 @@ async function installFile(operation: Operation, sourceDisplay: Uint8Array, dest
     if (error instanceof InstallError || codeOf(error) === "ENOTSUP" || codeOf(error) === "EROFS") throw error;
     throw failure(`cannot create regular file ${quote(destinationDisplay)}`, error);
   }
-  if (sourceStat.type === "file" && maxFileBytes !== Infinity && sourceStat.size > BigInt(maxFileBytes)) throw failure(`cannot copy ${quote(sourceDisplay)}`, new FsError("EFBIG"));
   let backupDisplay: Uint8Array | undefined;
   if (target) {
     if (args.backup !== "none") backupDisplay = await backup(operation, destinationDisplay, sourceEntry, sourceDisplay);

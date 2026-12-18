@@ -4503,7 +4503,7 @@ export class Runtime {
       try { await this.extensionEvent(event, state, io, previous); return status; }
       catch (error) {
         if (error instanceof ExtensionCheckpointFailure) throw error;
-        if (error instanceof Flow && error.kind === "return") { status = error.status; previous = error.previousStatus ?? status; continue; }
+        if (error instanceof Flow && error.kind === "return" && event === "function-return") { status = error.status; previous = error.previousStatus ?? status; continue; }
         if (error instanceof Flow && error.kind === "exit") throw new Flow("exit", await this.beginShellExit(state, io, error.status), 1, error.previousStatus);
         throw error;
       }
@@ -8452,14 +8452,19 @@ export class Runtime {
     let outcome: CapturedCancellationOutcome<number>;
     let leaveFailure: { reason: unknown } | undefined;
     try {
+      let status: number;
+      let previous: number | undefined;
       try {
         await this.extensionEvent("source-enter", state, io, state.status);
-        const status = await this.runCurrentText(source, state, { ...io, scriptName: target, diagnosticOffset: 0, diagnosticLine: 1, assignmentDiagnosticContext: undefined }, special);
-        outcome = { kind: "return", value: await this.finishReturn("source-return", state, io, status) };
+        status = await this.runCurrentText(source, state, { ...io, scriptName: target, diagnosticOffset: 0, diagnosticLine: 1, assignmentDiagnosticContext: undefined }, special);
       } catch (error) {
-        if (error instanceof Flow && error.kind === "return") outcome = { kind: "return", value: await this.finishReturn("source-return", state, io, error.status, error.previousStatus) };
-        else throw error;
+        if (!(error instanceof Flow) || error.kind !== "return") throw error;
+        status = error.status;
+        previous = error.previousStatus;
       }
+      // RETURN runs after the file's return scope ends, but still sees its arguments.
+      state.sourceDepth = sourceDepth;
+      outcome = { kind: "return", value: await this.finishReturn("source-return", state, io, status, previous) };
     } catch (error) {
       primaryFailure = !(error instanceof Flow) || error instanceof NounsetDiagnosticFailure;
       outcome = { kind: "throw", reason: error instanceof Flow ? error : new NounsetDiagnosticFailure(error) };

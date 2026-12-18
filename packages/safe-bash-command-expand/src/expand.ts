@@ -161,6 +161,7 @@ export function createExpandWithSettings(limits: StreamInspectionLimits): Comman
           if (byte < 128 && pending.length) {
             // An ASCII byte terminates any malformed UTF-8 prefix.
             column += pending.length;
+            initial = false;
             pending.length = 0;
           }
           if (byte === 9 && (initial || !initialOnly)) {
@@ -188,11 +189,15 @@ export function createExpandWithSettings(limits: StreamInspectionLimits): Comman
                   if (!unit) break;
                   const width = unit.valid ? portableWidth(unit.cp) : -1;
                   column += width < 0 ? 1 : width;
+                  // GNU c32issep excludes nonbreaking spaces from locale blanks.
+                  const blank = unit.cp === 0x1680 || unit.cp === 0x205f || unit.cp === 0x3000
+                    || (unit.cp >= 0x2000 && unit.cp <= 0x200a && unit.cp !== 0x2007);
+                  if (!unit.valid || !blank) initial = false;
                   pending.splice(0, unit.length);
                 }
               } else if (byte !== 0) column++;
               session.check(column, Number.MAX_SAFE_INTEGER, "column");
-              if (byte !== 32 && byte !== 9) initial = false;
+              if ((!utf8 || byte < 128) && byte !== 32 && byte !== 9) initial = false;
             }
           }
         }
@@ -200,6 +205,7 @@ export function createExpandWithSettings(limits: StreamInspectionLimits): Comman
       }
       // GNU decodes each file separately, but retains its display column.
       column += pending.length;
+      if (pending.length) initial = false;
       session.check(column, Number.MAX_SAFE_INTEGER, "column");
     });
     await output.flush();

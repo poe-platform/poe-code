@@ -1,6 +1,6 @@
 import { appendIncrementalRevision, cosDict, cosString, decodePdfString, dictDelete, dictGet, dictSet, parseCosDocument, PdfError, type PdfCosDict, type PdfCosString } from "@poe-code/pdf-ast";
 import { inspectXmp } from "./xmp.js";
-import { transformBytes } from "@poe-code/compression";
+import { RustInflater } from "safe-bash-byte-codec-engine";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { exiftoolRegistry } from "./registry.js";
 import type { Resources } from "./resources.js";
@@ -9,19 +9,47 @@ import { editPdfKeywords } from "./pdf-keywords.js";
 const encoder = new TextEncoder();
 const latin1Decoder = new TextDecoder("latin1");
 
-function tryInflatePdfStream(rawSlice: Uint8Array): Uint8Array | undefined {
-  if (rawSlice.length >= 2 && (rawSlice[0]! & 0x0f) === 8 && ((rawSlice[0]! << 8) + rawSlice[1]!) % 31 === 0) {
-    try {
-      return transformBytes(rawSlice.subarray(2), {direction: "decode", format: "raw"});
-    } catch {
-      // Fall through to raw deflate
-    }
-  }
+function tryInflatePdfStream(input: Uint8Array, resources: Resources): Uint8Array | undefined {
+  const zlib = input.length >= 2 && (input[0]! & 0x0f) === 8 && ((input[0]! << 8) + input[1]!) % 31 === 0;
+  const codec = new RustInflater(zlib ? 15 : -15, {
+    reserve(bytes) {
+      resources.admit("retained", bytes);
+      // Retained admission is cumulative for the operation, not live memory.
+      return () => {};
+    },
+  });
+  const chunks: Uint8Array[] = [];
+  let offset = 0;
+  let size = 0;
   try {
-    return transformBytes(rawSlice, {direction: "decode", format: "raw"});
-  } catch {
-    return undefined;
-  }
+    for (;;) {
+      const capacity = Math.min(4096, resources.limits.maxDecodedBytes - resources.usage.decoded);
+      const compressed = input.subarray(offset, offset + 4096);
+      resources.admit("work", compressed.length + capacity + 1);
+      resources.admit("retained", capacity + 64);
+      resources.admit("decoded", capacity);
+      const output = new Uint8Array(capacity);
+      const step = codec.push(compressed, output);
+      // Reserve before inflation, then settle unused capacity. Actual expanded
+      // bytes remain charged even if a later block or checksum is malformed.
+      resources.usage.decoded -= capacity - step.written;
+      offset += step.read;
+      if (step.written) {
+        chunks.push(output.subarray(0, step.written));
+        size += step.written;
+      }
+      if (step.status === 1) break;
+      if (step.status !== 0 && step.status !== -5) return undefined;
+      if (!capacity) resources.admit("decoded", 1);
+      if (!step.read && !step.written) return undefined;
+    }
+    resources.admit("retained", size);
+    resources.admit("work", size);
+    const result = new Uint8Array(size);
+    let at = 0;
+    for (const chunk of chunks) { result.set(chunk, at); at += chunk.length; }
+    return result;
+  } finally { codec.close(); }
 }
 
 export const pdfWriteTags = new Set([
@@ -370,8 +398,10 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
     : rootRef === undefined ? objects.values() : [metadataRef ? objects.get(metadataRef) : undefined];
   for (const candidate of candidates) {
     if (!candidate?.stream || (encrypted && candidate.flate)) continue;
-    const data = candidate.flate ? tryInflatePdfStream(candidate.stream) : candidate.stream;
+    const data = candidate.flate ? tryInflatePdfStream(candidate.stream, resources) : candidate.stream;
     if (!data) continue;
+    resources.admit("retained", data.length * 4);
+    resources.admit("work", data.length);
     const xml = new TextDecoder().decode(data).trim();
     if (xml.startsWith("<")) xmlStreams.push(xml);
   }

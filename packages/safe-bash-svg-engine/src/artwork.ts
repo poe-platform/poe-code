@@ -34,6 +34,8 @@ export async function needsArtwork(root: XmlElement, signal: AbortSignal, maxPix
         || name === "d" && (value.includes("a") || value.includes("A"))
         || name === "preserveAspectRatio" && !["xMidYMid", "xMidYMid meet"].includes(value)
         || name === "transform" && value.includes("skew")
+        || (["text", "tspan"].includes(node.localName) && ["x", "y", "dx", "dy", "textLength", "letter-spacing", "word-spacing", "baseline-shift", "stroke-width"].includes(name)
+          || ["stroke-dasharray", "stroke-dashoffset"].includes(name)) && ["%", "em", "ex"].some(unit => value.includes(unit))
         || ["fill", "stroke"].includes(name) && value.includes("url(")
         || name === "style" && ["opacity", "clip-path", "mask", "filter", "marker", "url("].some(property => value.includes(property))) artwork = true;
     }

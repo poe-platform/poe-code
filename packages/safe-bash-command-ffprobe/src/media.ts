@@ -507,6 +507,9 @@ function parseEntryFilter(showEntries: string | undefined): Map<string, Set<stri
 
 function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): Generator<FormatStep> {
   const entryFilter = parseEntryFilter(opts.showEntries);
+  const { format: fmt, settings } = parseWriterOptions(opts.printFormat);
+  const paramMap = Object.fromEntries(settings);
+
   const inlineInput = probe.format?.filename.startsWith("data:") ?? false;
   const stdinAudio = !!probe.format && ["wav", "mp3"].includes(probe.format.format_name) && (isStdin(probe.format.filename) || inlineInput);
   let audioBitrate = 0;
@@ -520,6 +523,13 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     } };
     probe = { ...probe, streams };
   }
+
+  const projectSideData = (row: Record<string, unknown>, parent: string): Record<string, unknown> => {
+    const fields = entryFilter.get(`${parent}_side_data`), allowed = entryFilter.get(parent);
+    if (fields === null || fields === undefined &&
+        (entryFilter.size === 0 || allowed === undefined && !entryFilter.has(`${parent}_tags`) && !entryFilter.has(`${parent}_disposition`) || allowed === null || allowed?.has("side_data_list"))) return row;
+    return Object.fromEntries(Object.entries(row).filter(([key]) => fields?.has(key)));
+  };
 
   const filterObject = (
     obj: Record<string, unknown>,
@@ -546,7 +556,10 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       if (k === "side_data_list" && Array.isArray(v)) {
         const fields = entryFilter.get(`${sectionName}_side_data`);
         if (fields === null || (fields === undefined && (allowed === null || allowed?.has(k)))) out[k] = v;
-        else if (fields?.size || sectionName === "packet") out[k] = v.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => fields?.has(key))));
+        else if (fields?.size || sectionName === "packet") {
+          // Text writers project each child only when they reach it, before output admission.
+          out[k] = ["json", "ini", "xml"].includes(fmt) ? v.map(row => projectSideData(row, sectionName)) : v;
+        }
         continue;
       }
       if (nestedSections.includes(`${sectionName}_${k}`) && v && typeof v === "object") {
@@ -698,8 +711,6 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   const finalFormat = includeFormat && probe.format
     ? filterObject(format, "format", "format_tags")
     : undefined;
-  const { format: fmt, settings } = parseWriterOptions(opts.printFormat);
-  const paramMap = Object.fromEntries(settings);
 
   if (fmt === "json") {
     const sections: { name: string; rows?: Iterable<unknown> | AsyncIterable<unknown>; value?: unknown }[] = [];
@@ -820,13 +831,22 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       const sep = paramMap.item_sep ?? (fmt === "csv" ? "," : "|");
       const printSection = parseWriterBoolean(paramMap.print_section ?? "1");
       let first = true;
-      if (printSection) { yield name; first = false; }
+      if (printSection && name !== "side_data") { yield name; first = false; }
       for (const [key, value] of probeEntries(section, "tag:", "disposition:")) {
         if (value === undefined || typeof value === "object" && !isProbeText(value)) continue;
         if (!first) yield sep;
         first = false;
-        if (!noKey) yield `${key}=`;
+        if (!noKey) yield `${name === "side_data" ? parentPath : ""}${key}=`;
         yield probeText(value, sep);
+      }
+      if (Array.isArray(section.side_data_list)) for (const [i, row] of section.side_data_list.entries()) {
+        if (!first || i > 0) yield sep;
+        first = false;
+        let type = "";
+        for (const char of String(row.side_data_type)) {
+          type += char >= "0" && char <= "9" || char >= "a" && char <= "z" || char >= "A" && char <= "Z" ? char.toLowerCase() : "_";
+        }
+        yield* render(projectSideData(row, name), "side_data", i, `side_datum/${type}:`);
       }
       if (Array.isArray(section.streams)) for (const [i, member] of section.streams.entries()) {
         if (i === 0 && !first) yield sep;
@@ -841,18 +861,20 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
           yield probeText(value, sep);
         }
       }
-      yield "\n";
+      if (name !== "side_data") yield "\n";
     } else if (fmt === "flat") {
       const sep = paramMap.sep_char ?? ".";
       const hierarchical = parseWriterBoolean(paramMap.hierarchical ?? "1");
-      const parent = includePackets && includeFrames && (name === "packet" || name === "frame") ? "packets_and_frames" : name + "s";
-      const prefix = parentPath + (["program", "stream", "packet", "frame", "chapter", "pixel_format", "component"].includes(name)
+      const parent = name === "side_data" ? "side_data_list" : includePackets && includeFrames && (name === "packet" || name === "frame") ? "packets_and_frames" : name + "s";
+      const prefix = parentPath + (["program", "stream", "packet", "frame", "chapter", "pixel_format", "component", "side_data"].includes(name)
         ? `${hierarchical ? parent + sep : ""}${name}${sep}${index}${sep}`
         : `${name}${sep}`);
       for (const [key, value] of probeEntries(section, `tags${sep}`, `disposition${sep}`)) {
         if (value === undefined || typeof value === "object" && !isProbeText(value)) continue;
         yield `${prefix}${key}=`; yield probeText(value); yield "\n";
       }
+      if (Array.isArray(section.side_data_list)) for (const [i, row] of section.side_data_list.entries())
+        yield* render(projectSideData(row, name), "side_data", i, prefix);
       if (Array.isArray(section.streams)) for (const [i, member] of section.streams.entries()) yield* render(member, "stream", i, prefix);
       if (name === "pixel_format" && Array.isArray(section.components)) for (const [i, component] of section.components.entries()) yield* render(component, "component", i, prefix);
     } else {
@@ -867,6 +889,8 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
           }
         } else if (typeof value !== "object") yield (noKey ? String(value) : `${key}=${String(value)}`) + "\n";
       }
+      if (Array.isArray(section.side_data_list)) for (const [i, row] of section.side_data_list.entries())
+        yield* render(projectSideData(row, name), "side_data", i);
       if (Array.isArray(section.streams)) for (const [i, member] of section.streams.entries()) yield* render(member, "stream", i);
       if (name === "pixel_format") {
         if (section.flags) yield* render(section.flags as Record<string, unknown>, "flags");

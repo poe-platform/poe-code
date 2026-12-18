@@ -49,6 +49,10 @@ class ShellDisplay {
         this.script(command.body, indent);
         this.text += " )";
         break;
+      case "coproc":
+        this.text += command.body.kind === "simple" ? "coproc " : `coproc ${command.name} `;
+        this.command(command.body, indent);
+        break;
       case "function":
         this.text += `${command.name} () `;
         this.newline(indent);

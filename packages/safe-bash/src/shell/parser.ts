@@ -163,13 +163,14 @@ export type Command = (
   | { kind: "select"; name: string; words?: Word[]; body: Script }
   | { kind: "arithmetic-for"; expressions: readonly [ArithmeticProgram | undefined, ArithmeticProgram | undefined, ArithmeticProgram | undefined]; body: Script }
   | { kind: "function"; name: string; body: Command }
+  | { kind: "coproc"; name: string; body: Command }
   | { kind: "arithmetic"; expression: ArithmeticProgram; source: string }
   | { kind: "conditional"; expression: ConditionalExpression; source: string }
 ) & { redirects: Redirect[]; line?: number; sourceName?: string; sourceFile?: string };
 
 function isSelfDelimitingCompound(command: Command | undefined): boolean {
   if (!command || command.redirects.length > 0) return false;
-  if (command.kind === "function") return isSelfDelimitingCompound(command.body);
+  if (command.kind === "function" || command.kind === "coproc") return isSelfDelimitingCompound(command.body);
   return command.kind !== "simple" && command.kind !== "arithmetic" && command.kind !== "conditional";
 }
 
@@ -1581,7 +1582,16 @@ class Parser {
     const arithmeticCommandEnd = arithmeticSecondOpen !== -1 && this.lexer.source[arithmeticSecondOpen] === "("
       ? arithmeticEnd(this.lexer.source, arithmeticSecondOpen + 1, true, this.lexer.budget.maxSyntaxDepth) : -1;
     let command: Command;
-    if (this.is("[[")) {
+    if (this.is("coproc")) {
+      if (!this.lexer.syntax.listTerminators.length) this.error("coproc requires background jobs");
+      this.advance();
+      let name = "COPROC";
+      if (this.current.kind === "word" && isShellIdentifier(this.current.value)
+        && ["{", "(", "if", "case", "while", "until", "for", "select", "[["].includes(this.peek().value)) {
+        name = this.advance().value;
+      }
+      command = { kind: "coproc", name, body: this.command(), redirects: [] };
+    } else if (this.is("[[")) {
       const start = this.current.end;
       this.lexer.conditional = true;
       this.advance();

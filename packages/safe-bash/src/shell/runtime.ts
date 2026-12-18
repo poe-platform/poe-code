@@ -35,7 +35,7 @@ import { resolveCommandLimits } from "../commands/limits.js";
 import { forkExtensions } from "./extensions.js";
 import type { PreparedShellChild, ShellBindingReference, ShellBindingResult, ShellChildPreparation, ShellExecutionCheckpoint, ShellExtensionBindings, ShellExtensionContext, ShellExtensionEvent, ShellExtensionInput, ShellExtensionSession, ShellExtensionState, ShellIndexedWriter } from "./extensions.js";
 import { prepareBytesInput, prepareFileInput, ShellInput } from "./input.js";
-import { observeDescriptor, PipeDescriptorFrame, pipeObservation, type PipeDescriptorReference } from "./descriptors.js";
+import { observeDescriptor, ownPipeDescriptor, PipeDescriptorFrame, pipeObservation, type PipeDescriptorReference } from "./descriptors.js";
 import { SourceLineIndex } from "./source-line-index.js";
 import { scopeFuseFileSystem, resolveFusePath, statFusePath, realpathFusePath, accessFusePath, readFuseFile, mkdirFusePath, type FsOptions, type ResolvedFusePath, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import { evaluateArithmeticReferences, prepareArithmetic, type ArithmeticProgram, type ArithmeticReferences } from "./arithmetic.js";
@@ -1061,6 +1061,10 @@ interface ExecDescriptorFrame {
   releases: Map<number, () => Promise<void>>;
 }
 const execDescriptorFrames = new WeakMap<State, ExecDescriptorFrame>();
+const coprocesses = new WeakMap<State, Set<{
+  name: string; processId: number; done: boolean;
+  descriptors: Map<number, Descriptor>; binding: IndexedBinding | undefined;
+}>>();
 const launchFailures = new WeakSet<State>();
 const launchFailureHandlers = new WeakMap<State, NonNullable<ShellInvokeOptions["onLaunchFailure"]>>();
 async function closeExecDescriptors(state: State): Promise<void> {
@@ -1115,6 +1119,7 @@ export interface IO {
 }
 export interface Descriptor {
   closed?: boolean;
+  coprocess?: boolean;
   readonly input?: ByteSource;
   readonly stdinIsDefault?: boolean;
   readonly output?: ByteSink;
@@ -1245,6 +1250,7 @@ class PreparedDescriptorFrame {
 function isolateIO(io: IO, references: PipeDescriptorFrame): IO {
   const descriptors = new Map<number, Descriptor>();
   for (const [number, descriptor] of io.descriptors ?? []) {
+    if (descriptor.coprocess) continue;
     if (number === 0 && descriptor.input !== io.stdin || number === 1 && descriptor.output !== io.stdout || number === 2 && descriptor.output !== io.stderr) continue;
     if (descriptor.closed || !descriptor.pipe) descriptors.set(number, { ...descriptor });
     else {
@@ -4517,13 +4523,90 @@ export class Runtime {
     for (const entry of entries) await entry.instance.processSubstitution!(child);
     return { resolve, reject };
   }
-  private async prepareListChild(list: AndOr, script: Script, state: State, io: IO, options: ShellChildPreparation): Promise<PreparedShellChild> {
+  private async coprocess(command: Extract<Command, { kind: "coproc" }>, state: State, io: IO): Promise<number> {
+    const hook = state.extensions?.listTerminators.get("&");
+    if (!hook) throw new TypeError("Missing captured shell list terminator handler");
+    const numbers: number[] = [];
+    for (let number = 63; number >= 10 && numbers.length < 2; number--) {
+      if (!io.descriptors?.has(number) || io.descriptors.get(number)!.closed) numbers.push(number);
+    }
+    if (numbers.length !== 2) throw new PublicDiagnostic("Too many open file descriptors");
+    const [readNumber, writeNumber] = numbers as [number, number];
+    const list: AndOr = { pipelines: [{ commands: [command.body], negate: false }], operators: [] };
+    const script: Script = { lists: [list] };
+    return validateExitCode(await hook.execute({
+      ...this.extensionContext(state, io), commandText: commandText(command, ""),
+      prepareChild: async options => {
+        const release = this.budget.reserveBackgroundJob();
+        const lifetimes: DescriptorLifetime[] = [];
+        const pipes: ReturnType<typeof createBytePipe>[] = [];
+        let prepared = false;
+        let installed = false;
+        try {
+          const signal = AbortSignal.any([this.commandSignal, this.budget.executionCleanup.controller.signal]);
+          const childSignal = AbortSignal.any([signal, options.signal]);
+          const incoming = createBytePipe({ highWaterMark: this.budget.limits.pipeHighWaterMark, signal, admitWrite: this.budget.pipelineInput });
+          pipes.push(incoming);
+          const outgoing = createBytePipe({ highWaterMark: this.budget.limits.pipeHighWaterMark, signal, admitWrite: this.budget.pipelineInput });
+          pipes.push(outgoing);
+          const descriptors: Descriptor[] = [];
+          for (const endpoint of [incoming.endpoints!.read, incoming.endpoints!.write, outgoing.endpoints!.read, outgoing.endpoints!.write]) {
+            const pipe = ownPipeDescriptor(endpoint, this.budget);
+            let input: ShellInput | undefined;
+            const lifetime = new DescriptorLifetime(async () => {
+              try { await input?.close(); }
+              catch (reason) { if (!childSignal.aborted || !Object.is(reason, childSignal.reason)) throw reason; }
+              finally { await pipe.close(); }
+            });
+            lifetimes.push(lifetime);
+            if (endpoint.direction === "read") input = new ShellInput(endpoint.readable, this.budget, endpoint === incoming.endpoints!.read ? childSignal : signal);
+            descriptors.push(endpoint.direction === "read" ? { input: input!, stdinIsDefault: false, pipe, lifetime }
+              : { output: this.budget.sink(endpoint.writable, endpoint === outgoing.endpoints!.write ? childSignal : signal), pipe, lifetime });
+          }
+          const [childInput, writer, reader, childOutput] = descriptors as [Descriptor, Descriptor, Descriptor, Descriptor];
+          const inherited = new Map(io.descriptors);
+          inherited.set(0, childInput);
+          inherited.set(1, childOutput);
+          const child = await this.prepareListChild(list, script, state, {
+            ...io, stdin: childInput.input!, stdinIsDefault: false, stdout: childOutput.output!, descriptors: inherited,
+          }, { ...options, stdin: "inherit" }, release);
+          prepared = true;
+          const binding = await this.extensionBindings(state, io).prepare(command.name, { kind: "indexed", clear: true });
+          try {
+            await binding.set(0, String(readNumber));
+            await binding.set(1, String(writeNumber));
+            await this.assignVariable(state, `${command.name}_PID`, String(child.processId), io);
+            await binding.commit();
+          } finally { await binding.close(); }
+          reader.coprocess = writer.coprocess = true;
+          await this.persistDescriptor(state, readNumber, reader);
+          await this.persistDescriptor(state, writeNumber, writer);
+          const record = { name: command.name, processId: child.processId, done: false,
+            descriptors: new Map([[readNumber, reader], [writeNumber, writer]]), binding: arrayStore(state)?.get(command.name) };
+          const raw = stateMonitor(state)?.raw ?? state;
+          let active = coprocesses.get(raw);
+          if (!active) coprocesses.set(raw, active = new Set());
+          active.add(record);
+          options.registerCleanup(() => { record.done = true; });
+          installed = true;
+          return child;
+        } finally {
+          try { await Promise.all(lifetimes.map(lifetime => lifetime.release())); }
+          finally {
+            if (!prepared) release();
+            if (!installed) await Promise.all(pipes.map(pipe => pipe.abort()));
+          }
+        }
+      },
+    }));
+  }
+  private async prepareListChild(list: AndOr, script: Script, state: State, io: IO, options: ShellChildPreparation, reservedRelease?: () => void): Promise<PreparedShellChild> {
     this.signal.throwIfAborted();
     if (!options || !(options.signal instanceof AbortSignal) || typeof options.registerCleanup !== "function"
       || options.stdin !== "inherit" && options.stdin !== "async-default") throw new TypeError("Invalid shell child preparation");
     const signal = AbortSignal.any([this.commandSignal, options.signal, this.budget.executionCleanup.controller.signal]);
     signal.throwIfAborted();
-    const release = this.budget.reserveBackgroundJob();
+    const release = reservedRelease ?? this.budget.reserveBackgroundJob();
     const scope = new InvocationScope(signal);
     const references = new PipeDescriptorFrame(scope);
     const descriptors = new PreparedDescriptorFrame(references, this.budget);
@@ -4592,6 +4675,19 @@ export class Runtime {
   }
   async pipeline(pipeline: Pipeline, state: State, io: IO): Promise<number> {
     this.signal.throwIfAborted();
+    const raw = stateMonitor(state)?.raw ?? state;
+    const active = coprocesses.get(raw);
+    if (active) for (const record of active) {
+      if (!record.done) continue;
+      active.delete(record);
+      const frame = execDescriptorFrames.get(raw);
+      for (const [number, descriptor] of record.descriptors) {
+        if (frame?.descriptors.get(number)?.lifetime === descriptor.lifetime) await this.persistDescriptor(state, number);
+      }
+      if (!state.readonlyVariables?.has(record.name) && arrayStore(state)?.get(record.name) === record.binding) await this.unsetIndexed(state, record.name);
+      if (!state.readonlyVariables?.has(`${record.name}_PID`) && this.variable(state, `${record.name}_PID`) === String(record.processId)) await this.unsetIndexed(state, `${record.name}_PID`);
+    }
+    io = this.persistentIO(state, io);
     const started = pipeline.timing ? performance.now() : undefined;
     try {
     const terminal = io.terminal?.target === pipeline ? io.terminal : undefined;
@@ -5183,6 +5279,10 @@ export class Runtime {
   private async executeCompoundCommand( command: Exclude<Command, { kind: "simple" }>, state: State, io: IO, inputs: Set<{ close(): void | Promise<void> }>, outputs: Set<OutputFinalizer>, allocation: ReturnType<Runtime["budget"]["values"]["scope"]>, terminal: IO["terminal"], ): Promise<{ status: number; io: IO; diagnosticFailure: NounsetDiagnosticFailure | undefined }> {
     let status = 0;
     let diagnosticFailure: NounsetDiagnosticFailure | undefined;
+    if (command.kind === "coproc") {
+      status = await this.coprocess(command, state, io);
+      return { status, io, diagnosticFailure };
+    }
     if (command.kind === "function") {
       if (state.readonlyFunctions?.has(command.name)) {
         await this.diagnostic(io, `${command.name}: readonly function`);
@@ -5708,7 +5808,12 @@ export class Runtime {
       execDescriptorFrames.set(raw, frame);
       this.budget.executionCleanup.register(() => closeExecDescriptors(raw));
     }
-    const release = descriptor.lifetime?.acquire();
+    const lifetimeRelease = descriptor.lifetime?.acquire();
+    let pipe: PipeDescriptorReference | undefined;
+    try { pipe = descriptor.pipe?.acquire(); }
+    catch (reason) { await lifetimeRelease?.(); throw reason; }
+    if (pipe) descriptor = { ...descriptor, pipe };
+    const release = pipe ? async () => { try { await pipe.close(); } finally { await lifetimeRelease?.(); } } : lifetimeRelease;
     const previousRelease = frame.releases.get(number);
     if (release) frame.releases.set(number, release); else frame.releases.delete(number);
     frame.descriptors.set(number, descriptor);
@@ -5814,7 +5919,7 @@ export class Runtime {
           const descriptor = descriptors.get(sourceDescriptor);
           if (!descriptor || descriptor.closed || (!move && (redirect.operator === "<&" ? !descriptor.input : !descriptor.output))) throw new PublicDiagnostic(`${move ? sourceDescriptor : target}: Bad file descriptor`);
           const pipe = descriptor.pipe && references.acquire(descriptor.pipe);
-          await replaceDescriptor(number, { ...descriptor, ...(pipe ? { pipe } : {}) });
+          await replaceDescriptor(number, { ...descriptor, coprocess: false, ...(pipe ? { pipe } : {}) });
           if (move && sourceDescriptor !== number) {
             descriptors.delete(sourceDescriptor);
             if (descriptor.pipe && (references.references.has(descriptor.pipe) || persistMoves && !replaced.has(sourceDescriptor))) await descriptor.pipe.close();
@@ -5827,7 +5932,7 @@ export class Runtime {
           const descriptor = descriptors.get(sourceDescriptor);
           if (!descriptor || descriptor.closed) throw new PublicDiagnostic(`${target}: Bad file descriptor`);
           const pipe = descriptor.pipe && references.acquire(descriptor.pipe);
-          await replaceDescriptor(number, { ...descriptor, ...(pipe ? { pipe } : {}) });
+          await replaceDescriptor(number, { ...descriptor, coprocess: false, ...(pipe ? { pipe } : {}) });
           if (bothOutput) {
             replaced.add(2);
             const errorPipe = descriptor.pipe && references.acquire(descriptor.pipe);

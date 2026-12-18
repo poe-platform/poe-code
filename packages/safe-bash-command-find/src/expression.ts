@@ -126,7 +126,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         references.set(operand, reference);
         return entry => entry.stat![field] !== undefined && entry.stat![field]! > reference.stat![referenceField]!;
       }
-      if (["-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex", "-type", "-perm", "-links", "-size", "-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {
+      if (["-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex", "-type", "-xtype", "-perm", "-links", "-size", "-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {
         const operand = args[offset++];
         if (operand === undefined) throw new UsageError(`${token} requires an argument`);
         if (token === "-regex" || token === "-iregex") {
@@ -162,18 +162,30 @@ export async function compileFindExpression(context: CommandContext, execute: Co
             return match[1] === "+" ? delta < 0 : match[1] === "-" ? delta > 0 : delta > 0 && delta <= BigInt(unit) * 1_000_000n;
           };
         }
-        if (token === "-type") {
-          const types: Record<string, string> = { f: "file", d: "directory", l: "symlink", c: "character" };
-          const specialModes: Record<string, number> = { b: 0o060000, p: 0o010000, s: 0o140000 };
+        if (token === "-type" || token === "-xtype") {
+          const types: Record<string, string> = { f: "file", d: "directory", l: "symlink", c: "character", p: "fifo", s: "socket" };
           const requested = operand.split(",");
-          if (requested.some(type => !types[type] && !specialModes[type])) throw new UsageError(`unsupported file type '${operand}'`);
-          if (requested.length === 1 && types[requested[0]!]) {
-            const expectedType = types[requested[0]!]!;
-            return entry => entry.type === expectedType;
-          }
+          if (requested.some(type => !types[type] && type !== "b")) throw new UsageError(`unsupported file type '${operand}'`);
           if (requested.includes("b")) needsStat = true;
-          return entry => requested.some(type => type === "p" ? entry.type === "fifo" : type === "s" ? entry.type === "socket" : specialModes[type]
-            ? entry.stat!.mode !== undefined && (entry.stat!.mode & 0o170000) === specialModes[type] : entry.type === types[type]);
+          const matches = (type: FuseStat["type"], mode?: number) => requested.some(request => request === "b"
+            ? mode !== undefined && (mode & 0o170000) === 0o060000 : type === types[request]);
+          if (token === "-type") return entry => matches(entry.type, entry.stat?.mode);
+          return async entry => {
+            if (!entry.symlink) return matches(entry.type, entry.stat?.mode);
+            if (follow === "-L" || follow === "-H" && entry.depth === 0) return matches("symlink");
+            context.signal.throwIfAborted();
+            context.checkBudget?.();
+            try {
+              const target = await statFusePath(context.fs, entry.path, { signal: context.signal });
+              context.signal.throwIfAborted();
+              context.checkBudget?.();
+              return matches(target.type, target.mode);
+            } catch (error) {
+              context.signal.throwIfAborted();
+              if (codeOf(error) !== "ENOENT" && codeOf(error) !== "ENOTDIR") throw error;
+              return matches("symlink");
+            }
+          };
         }
         if (token === "-perm") {
           needsStat = true;

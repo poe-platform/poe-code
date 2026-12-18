@@ -1,6 +1,6 @@
 import { statFusePath, resolveFuseParent, resolveFusePath, scopeFuseFileSystem, realpathFusePath, readlinkFusePath, mkdirFusePath, removeFusePath, symlinkFusePath, linkFusePath, writeFuseFile, type FuseEntry, type FuseDirectoryCreation, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import { basename, dirname, FsError, isPathWithin, joinPath, readBytes, writeBytes, commandRuntimeIdentity, type CommandContext, type CommandDefinition, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
-import { codeOf, define, diagnostic, eachOperand, lines, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
+import { codeOf, define, diagnostic, eachOperand, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
 import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
 import { compareCopyIdentity, compareObservedEntries } from "safe-bash-contracts/filesystem-identity";
 import { copyCheckedSource } from "safe-bash-io-engine/commands/copy-source";
@@ -12,6 +12,23 @@ import { builtInDirectContextExecutors, creationUmask } from "safe-bash-contract
 import { prepareCopyBackup } from "safe-bash-io-engine/commands/copy-backup";
 import { copyOptions } from "./copy-options.js";
 import { admitCopyPreservation, preserveCopyMetadata, type CopyOptions } from "./copy-preserve.js";
+
+async function* overwriteAnswers(context: CommandContext): AsyncGenerator<number | undefined> {
+  let first: number | undefined;
+  for await (const chunk of readBytes(context.stdin, context.signal)) {
+    let start = 0;
+    while (start < chunk.length) {
+      const end = chunk.indexOf(10, start);
+      if (start !== end) first ??= chunk[start];
+      if (end < 0) break;
+      // Drain the whole reply before allowing an overwrite or the next prompt.
+      yield first;
+      first = undefined;
+      start = end + 1;
+    }
+  }
+  if (first !== undefined) yield first;
+}
 
 async function canonicalMissing(
   context: CommandContext, path: string, _mode: "copy" | "preflight" = "copy",
@@ -498,7 +515,7 @@ export function createCpCommand(configuration: CpCommandsOptions = {}): CommandD
       parsed.copiedLinks.clear();
       parsed.copiedTargets.clear();
       while (memory.identities.length) memory.identities.pop()!();
-      const answers = lines(readBytes(context.stdin, context.signal));
+      const answers = overwriteAnswers(context);
       const messagesLocale = context.env.LC_ALL || context.env.LC_MESSAGES || context.env.LANG || "C";
       const englishLocale = messagesLocale === "en_US.UTF-8" || messagesLocale === "en_US.utf8";
       let declined = false;
@@ -507,7 +524,7 @@ export function createCpCommand(configuration: CpCommandsOptions = {}): CommandD
         ...parsed.flags.has("i") ? { confirmOverwrite: async (operand: string): Promise<boolean> => {
           await writeBytes(context.stderr, new TextEncoder().encode(`cp: overwrite ${quoteShellOperand(operand)}? `), context.signal);
           const answer = await answers.next();
-          const first = answer.done ? undefined : answer.value.bytes[0];
+          const first = answer.value;
           const accepted = first === 0x79 || first === 0x59 || englishLocale && (first === 0x2b || first === 0x31);
           if (!accepted) declined = true;
           return accepted;

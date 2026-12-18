@@ -103,12 +103,21 @@ export function tryFastExpandBraceRange(
   }
   const inner = text.slice(open + 1, close);
   const dot = inner.indexOf("..");
-  if (dot <= 0 || inner.indexOf("..", dot + 2) >= 0) {
+  if (dot <= 0) {
     braceRangeWordCache.set(word, null);
     return undefined;
   }
+  const stepDot = inner.indexOf("..", dot + 2);
+  if (stepDot >= 0) {
+    const stride = inner.slice(stepDot + 2);
+    // Range direction comes from the endpoints, including for signed strides.
+    if (stride !== "1" && stride !== "-1" && stride !== "+1") {
+      braceRangeWordCache.set(word, null);
+      return undefined;
+    }
+  }
   const startStr = inner.slice(0, dot);
-  const endStr = inner.slice(dot + 2);
+  const endStr = inner.slice(dot + 2, stepDot < 0 ? undefined : stepDot);
   if (!isSimpleUnpaddedInt(startStr) || !isSimpleUnpaddedInt(endStr)) {
     braceRangeWordCache.set(word, null);
     return undefined;

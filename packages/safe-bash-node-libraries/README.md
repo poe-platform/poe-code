@@ -47,8 +47,24 @@ fs.writeFileSync("/report.pdf", await pdf.save());
 
 Use `libraries: baseline` to select all bundles. Individual subpaths such as `/pdf-lib` or `/react-icons/fa` let bundlers omit unused payloads.
 
+PDF.js standard fonts and binary CMaps are available as ready virtual-file bytes from the optional asset subpath. Copy the files you need into your SafeFS instance; no separate PDF.js installation or host file reads are required:
+
+```ts
+import assets from "@poe-platform/safe-bash-node-libraries/pdfjs-dist/assets";
+import { mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
+
+for (const folder of ["standard_fonts", "cmaps"]) {
+  await mkdirFusePath(fs, `/pdfjs/${folder}`, { recursive: true });
+}
+for (const [path, bytes] of Object.entries(assets)) {
+  await writeFuseFile(fs, `/pdfjs/${path}`, bytes);
+}
+```
+
+In the virtual script, pass `standardFontDataUrl: "/pdfjs/standard_fonts/"`, `cMapUrl: "/pdfjs/cmaps/"`, and `cMapPacked: true` to `getDocument`. The asset export contains only font and CMap bytes and stays out of ordinary library imports. PDF.js reads these files through the same virtual filesystem and file limits as other script input.
+
 ## Behavior and limits
 
-Scripts do not install packages or load host modules. Unselected names fail with `MODULE_NOT_FOUND`, and every invocation gets fresh library instances. The Node command’s memory, source, file, output, operation, and time limits still apply. PDF.js canvas/guest-Wasm rendering, React DOM rendering, Node `renderToPipeableStream`, and native Sharp are unsupported. Supply PDF.js fonts and CMaps as virtual files when needed. React uses production builds; compile JSX for production.
+Scripts do not install packages or load host modules. Unselected names fail with `MODULE_NOT_FOUND`, and every invocation gets fresh library instances. The Node command’s memory, source, file, output, operation, and time limits still apply. PDF.js canvas/guest-Wasm rendering, React DOM rendering, Node `renderToPipeableStream`, and native Sharp are unsupported. Select the optional PDF.js assets above when fonts or CMaps are needed. React uses production builds; compile JSX for production.
 
 See [the Node command](../safe-bash-command-node/README.md) for runtime setup.

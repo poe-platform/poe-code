@@ -46,6 +46,10 @@
     "./react-icons/*": {
       "types": "./dist/react-icons/*.d.ts",
       "import": "./dist/react-icons/*.js"
+    },
+    "./pdfjs-dist/assets": {
+      "types": "./dist/pdfjs-assets.d.ts",
+      "import": "./dist/pdfjs-assets.js"
     }
   },
   "files": [

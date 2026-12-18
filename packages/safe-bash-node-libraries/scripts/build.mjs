@@ -78,6 +78,25 @@ const imports = Object.entries(selections).map(([name, file]) => `import ${name}
 const exports = `export { ${Object.keys(selections).join(', ')} };\n`;
 await writeFile(new URL('index.js', directory), `${imports}\n${exports}export const baseline = [${Object.keys(selections).join(', ')}];\n`);
 await writeFile(new URL('index.d.ts', directory), `${imports}\n${exports}export declare const baseline: readonly ${type}[];\n`);
+const pdfRoot = resolve(require.resolve('pdfjs-dist/package.json'), '..');
+const assets = [];
+for (const folder of ['standard_fonts', 'cmaps']) {
+  for (const name of (await readdir(resolve(pdfRoot, folder))).sort()) {
+    if (name.endsWith('.ttf') || name.endsWith('.pfb') || name.endsWith('.bcmap')) assets.push(`${folder}/${name}`);
+    else if (name.toLowerCase().startsWith('license')) notices.push(`pdfjs-dist/${folder}/${name}\n\n${await readFile(resolve(pdfRoot, folder, name), 'utf8')}`);
+  }
+}
+await build({
+  stdin: {
+    contents: assets.map((path, index) => `import asset${index} from ${JSON.stringify('./' + path)};`).join('\n') +
+      `\nexport default {${assets.map((path, index) => `${JSON.stringify(path)}: asset${index}`).join(',')}};\n`,
+    resolveDir: pdfRoot,
+  },
+  bundle: true, platform: 'browser', format: 'esm', target: 'es2022', minify: true,
+  loader: { '.ttf': 'binary', '.pfb': 'binary', '.bcmap': 'binary' },
+  outfile: fileURLToPath(new URL('pdfjs-assets.js', directory)),
+});
+await writeFile(new URL('pdfjs-assets.d.ts', directory), 'declare const assets: Readonly<Record<string, Uint8Array>>;\nexport default assets;\n');
 for (const root of [...packageRoots].sort()) {
   const manifest = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
   for (const file of (await readdir(root)).sort()) {

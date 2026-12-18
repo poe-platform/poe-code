@@ -1,4 +1,4 @@
-import { latin1Text } from "safe-bash-byte-engine";
+import { latin1Text, utf8ByteLength } from "safe-bash-byte-engine";
 import type { Budget } from "./budget.js";
 
 // Character classes use the C/POSIX character repertoire.
@@ -22,6 +22,9 @@ const unicodeClasses: Readonly<Record<string, RegExp>> = {
 
 /** Iterative fnmatch-style matching, with every transition charged to the walk. */
 export function excluded(patternText: string, pathBytes: Uint8Array, budget: Budget): boolean {
+  // UTF-8 encoding, decoded character arrays, class members and two live
+  // state sets. Borrowed path bytes are not charged as an owned buffer.
+  using ignoredMemory = budget.memory(256 + utf8ByteLength(patternText) * 96 + (pathBytes.length + 1) * 80);
   const { env } = budget.context;
   const ctype = (env.LC_ALL || env.LC_CTYPE || env.LANG || "C").toLowerCase().split("-").join("");
   let unicode = ctype.includes("utf8");

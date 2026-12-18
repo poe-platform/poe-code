@@ -35,11 +35,14 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
     budget.step(argument.length + 1);
     if (argument.includes("\0")) throw new UsageError("NUL in argument");
   }
+  // Parsed references, option slices and bounded parser scratch; arguments stay borrowed.
+  const memory = budget.memory(2048 + args.length * 32 + bytes * 4);
   for (const selected of new Set([env.LC_ALL || env.LC_NUMERIC || env.LANG, env.LC_ALL || env.LC_CTYPE || env.LANG, env.LC_ALL || env.LC_COLLATE || env.LANG])) {
     if (selected === undefined) continue;
     budget.check(selected.length, budget.limits.maxArgumentBytes - bytes, "environment bytes");
     bytes += utf8ByteLength(selected);
     budget.check(bytes, budget.limits.maxArgumentBytes, "environment bytes");
+    memory.reserve(selected.length * 8);
     budget.step(selected.length + 1);
   }
   const operands: string[] = [];
@@ -149,6 +152,7 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
     if (selected !== undefined) {
       budget.check(selected.length, budget.limits.maxArgumentBytes - bytes, "environment bytes");
       budget.check(utf8ByteLength(selected), budget.limits.maxArgumentBytes - bytes, "environment bytes");
+      memory.reserve(selected.length * 8);
       budget.step(selected.length + 1);
       try { format = blockSize(selected); }
       catch (error) {
@@ -163,6 +167,7 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
     const style = timeStyle ?? env.TIME_STYLE ?? "long-iso";
     budget.check(style.length, budget.limits.maxArgumentBytes, "time style bytes");
     budget.check(utf8ByteLength(style), budget.limits.maxArgumentBytes, "time style bytes");
+    memory.reserve(style.length * 4);
     budget.step(style.length + 1);
     if (style.startsWith("+")) timeFormat = style.slice(1);
     else {

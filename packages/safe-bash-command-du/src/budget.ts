@@ -21,6 +21,7 @@ export class Budget {
   private operations = 0;
   private closed = false;
   private completion: Promise<void> | undefined;
+  private readonly memoryScopes = new Set<Disposable>();
   private readonly cancellation = new AbortController();
   private readonly ioSignal: AbortSignal;
   private outputSignal: AbortSignal | undefined;
@@ -55,7 +56,9 @@ export class Budget {
       cancel();
     }
     this.pending.clear();
-    this.completion = Promise.allSettled([...this.work]).then(() => {});
+    this.completion = Promise.allSettled([...this.work]).then(() => {
+      for (const memory of this.memoryScopes) memory[Symbol.dispose]();
+    });
     return this.completion;
   };
 
@@ -71,6 +74,34 @@ export class Budget {
     try { this.caller.checkBudget?.(); }
     catch (reason) { this.exhaustion = { reason }; throw reason; }
     if (this.closed) throw new Error("du invocation closed");
+  }
+
+  memory(bytes = 0) {
+    const releases = new Set<() => void>();
+    const memory = {
+      reserve: (size: number): (() => void) | undefined => {
+        this.active();
+        if (size === 0 || !this.context.memoryBudget) return undefined;
+        this.check(size, Number.MAX_SAFE_INTEGER, "memory");
+        let release: () => void;
+        // Include the release closure and set slots retained for this admission.
+        this.check(size + 96, Number.MAX_SAFE_INTEGER, "memory");
+        try { release = this.context.memoryBudget.reserve(size + 96); }
+        catch (reason) { this.exhaustion = { reason }; throw reason; }
+        const retire = (): void => { if (releases.delete(retire)) release(); };
+        releases.add(retire);
+        this.active();
+        return retire;
+      },
+      [Symbol.dispose]: (): void => {
+        for (const release of releases) release();
+        this.memoryScopes.delete(memory);
+      },
+    };
+    this.memoryScopes.add(memory);
+    try { memory.reserve(bytes); }
+    catch (error) { memory[Symbol.dispose](); throw error; }
+    return memory;
   }
 
   check(value: number, maximum: number, label: string, signal = this.context.signal): void {
@@ -136,16 +167,19 @@ export class Budget {
     const size = typeof text === "string" ? utf8ByteLength(text) : text.length;
     this.check(size, this.limits.maxOutputBytes - this.output, "output", signal);
     this.output += size;
+    using ignoredMemory = this.memory(typeof text === "string" ? size : 0);
     const bytes = typeof text === "string" ? utf8Encoder.encode(text) : text;
     const ioSignal = signal === this.caller.signal ? this.ioSignal : (this.outputSignal ??= AbortSignal.any([signal, this.cancellation.signal]));
     for (let offset = 0; offset < bytes.length; offset += 16384) {
       this.active(signal);
+      using ignoredChunk = this.memory(Math.min(16384, bytes.length - offset));
       await this.track(writeBytes(sink, bytes.slice(offset, offset + 16384), ioSignal));
     }
   }
 
   async diagnostic(error: unknown, path?: string | Uint8Array): Promise<void> {
     this.active(this.caller.signal);
+    using ignoredMemory = this.memory(65536 + (path?.length ?? 0) * 24);
     const raw = error instanceof UsageError ? error.message : publicDiagnosticMessage(error, this.context.onInternalError);
     const maximum = 4096;
     const short = raw.length > maximum ? raw.slice(0, maximum) + " [diagnostic truncated]" : raw;

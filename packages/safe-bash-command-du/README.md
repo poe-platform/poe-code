@@ -42,6 +42,6 @@ Prefix a block size with an apostrophe to group digits, for example `du --appare
 
 `--files0-from=-` reads paths from stdin and cannot be combined with command-line paths. Empty input reports nothing. `--time=access` and `--time=status` select access and change timestamps; directory timestamps reflect the newest included entry. `--time-style` accepts `full-iso`, `long-iso`, `iso`, or `+` followed by a date format. `TZ` and `TIME_STYLE` configure timezone and default formatting. Unambiguous long-option abbreviations are accepted.
 
-Optional limits cover arguments (including operand lists), entries, depth, paths, metadata, output, and work steps. Omitted limits are unbounded.
+Optional limits cover arguments (including operand lists), entries, depth, paths, metadata, output, and work steps. Omitted limits are unbounded. When a shared memory budget is supplied, traversal metadata, exclusion matching, input lists, and output buffers reserve memory before allocation and release it after use, including cancellation.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

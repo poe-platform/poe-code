@@ -1,10 +1,10 @@
-import { readFuseFile, readFuseFileStream, statFuseChildren, statFusePath, scopeFuseFileSystem, BytePath, type FuseDirectoryEntry, type FuseStat } from "@poe-code/safe-fs/core";
-import { FsError, collectBytes, readBytes, createOutputOperation, type CommandContext, type CommandDefinition, type OutputOperation } from "safe-bash-contracts";
+import { readFuseFileStream, statFuseChildren, statFusePath, scopeFuseFileSystem, BytePath, type FuseDirectoryEntry, type FuseStat } from "@poe-code/safe-fs/core";
+import { FsError, readBytes, createOutputOperation, type CommandContext, type CommandDefinition, type OutputOperation } from "safe-bash-contracts";
 import { compareBytes, concatBytes, latin1Text, utf8ByteLength } from "safe-bash-byte-engine";
 import { pathOf } from "safe-bash-io-engine/internal";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
-import { formatDate } from "safe-bash-calendar-engine/time-env/format";
+import { DateFormatMemory, formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { parse, type Arguments } from "./arguments.js";
 import { Budget, DuLimitError } from "./budget.js";
 import { formatSize, numericFormat } from "./format.js";
@@ -15,6 +15,7 @@ import { iterateFuseDirectory, readFuseTree, resolveFusePath, type FuseTreeNode 
 interface Amount { readonly bytes: bigint; readonly complete: boolean; readonly directory?: boolean; readonly time?: bigint | undefined }
 
 class Walker {
+  private readonly memory: ReturnType<Budget["memory"]>;
   private readonly seen = new Map<object, Map<bigint, Set<bigint>>>();
   private readonly ancestors: FuseStat[] = [];
   private readonly exclusions: string[];
@@ -24,12 +25,14 @@ class Walker {
   failed = false;
 
   constructor(private readonly budget: Budget, private readonly args: Arguments) {
+    this.memory = budget.memory(512 + args.exclusions.length * 16);
     this.exclusions = [...args.exclusions];
     this.numeric = numericFormat(budget.context.env, args.format.grouping);
     if (args.time) {
       const zone = budget.context.env.TZ ?? "UTC";
       budget.check(zone.length, budget.limits.maxArgumentBytes, "timezone bytes");
       budget.step(zone.length + 1);
+      this.memory.reserve(512 + zone.length * 8);
       this.timeZone = new TimeZone(zone);
     }
   }
@@ -40,10 +43,11 @@ class Walker {
     if (scope === undefined) return false;
     if (dev === undefined || ino === undefined || dev < 0n || ino < 0n) return false;
     let devices = this.seen.get(scope);
-    if (!devices) { devices = new Map(); this.seen.set(scope, devices); }
+    if (!devices) { this.memory.reserve(128); devices = new Map(); this.seen.set(scope, devices); }
     let inodes = devices.get(dev);
-    if (!inodes) { inodes = new Set(); devices.set(dev, inodes); }
+    if (!inodes) { this.memory.reserve(128); inodes = new Set(); devices.set(dev, inodes); }
     if (inodes.has(ino)) return true;
+    this.memory.reserve(64);
     inodes.add(ino);
     return false;
   }
@@ -65,17 +69,23 @@ class Walker {
     if (!amount.complete) return;
     if (this.args.threshold >= 0 ? amount.bytes < this.args.threshold : amount.bytes > -this.args.threshold) return;
     this.budget.step(display.length + 1);
-    const timestamp = this.timeZone ? formatDate(this.args.timeFormat, amount.time ?? 0n, this.timeZone,
-      { ...this.budget.limits, maxEnvironmentEntries: Infinity, maxFormatWidth: this.budget.limits.maxOutputBytes }).slice(0, -1) + "\t" : "";
+    using memory = this.budget.memory(512);
+    using dateMemory = new DateFormatMemory(this.budget.context.memoryBudget ? { reserve: size => memory.reserve(size)! } : undefined);
+    const formattedTime = this.timeZone ? formatDate(this.args.timeFormat, amount.time ?? 0n, this.timeZone,
+      { ...this.budget.limits, maxEnvironmentEntries: Infinity, maxFormatWidth: this.budget.limits.maxOutputBytes }, "C", undefined, () => this.budget.active(), dateMemory) : "";
+    memory.reserve(formattedTime.length * 8 + 512);
+    const timestamp = this.timeZone ? formattedTime.slice(0, -1) + "\t" : "";
     const prefix = new TextEncoder().encode(`${this.args.inodes && !this.args.format.human ? amount.bytes : formatSize(amount.bytes, this.args.format, this.numeric)}\t${timestamp}`);
     this.budget.check(prefix.length + display.length + 1, this.budget.limits.maxOutputBytes, "output");
+    memory.reserve(prefix.length + display.length + 1);
     await this.budget.emit(this.budget.context.stdout, concatBytes([prefix, display, Uint8Array.of(this.args.nullOutput ? 0 : 10)]));
   }
 
-  private async children(path: Uint8Array, display: Uint8Array, observed?: readonly FuseTreeNode[]): Promise<(FuseDirectoryEntry | FuseTreeNode)[] | undefined> {
+  private async children(path: Uint8Array, display: Uint8Array, memory: ReturnType<Budget["memory"]>, observed?: readonly FuseTreeNode[]): Promise<(FuseDirectoryEntry | FuseTreeNode)[] | undefined> {
     const { context, limits } = this.budget;
     const entries: (FuseDirectoryEntry | FuseTreeNode)[] = [];
     const maxEntries = Math.min(limits.maxDirectoryEntries, this.budget.remainingEntries);
+    using namesMemory = this.budget.memory(128);
     const names = new Set<string>();
     try {
       await this.budget.fs(async () => {
@@ -88,6 +98,10 @@ class Walker {
           this.budget.step();
           if (!entry || !(entry.name instanceof Uint8Array)) throw new PublicDiagnostic("invalid directory entry");
           this.budget.text(entry.name);
+          // Retain provider entries by reference; only the index and decoded
+          // validation names are command-owned allocations.
+          memory.reserve(32);
+          namesMemory.reserve(128 + entry.name.length * 2);
           const name = latin1Text(entry.name);
           if (!name || name === "." || name === ".." || name.includes("/") || name.includes("\0") || names.has(name)) {
             throw new PublicDiagnostic("invalid or duplicate directory entry name");
@@ -103,6 +117,7 @@ class Walker {
       }
       await this.failure(error, display); return undefined;
     }
+    using ignoredSorting = this.budget.memory(entries.length * 16);
     return entries.sort((left, right) => {
       this.budget.step(1 + Math.min(left.name.length, right.name.length));
       return compareBytes(left.name, right.name);
@@ -111,6 +126,7 @@ class Walker {
 
   async walk(path: Uint8Array, display: Uint8Array, depth: number, known?: FuseStat, tree?: FuseTreeNode): Promise<Amount> {
     const { context, limits } = this.budget;
+    using ignoredFrame = this.budget.memory(256);
     this.budget.check(depth, limits.maxDepth, "depth");
     this.budget.entry();
     this.budget.text(path);
@@ -159,46 +175,54 @@ class Walker {
     }
     let own = amount;
     if (stat.type === "directory") {
+      using memory = this.budget.memory(64);
       this.ancestors.push(stat);
-      let scanned = tree;
-      let entries: (FuseDirectoryEntry | FuseTreeNode)[] | undefined;
       try {
-        if (!scanned && this.args.dereference === "none" && context.fs.scanTree
-          && limits.maxPathBytes === Infinity && limits.maxMetadataBytes === Infinity) {
-          const retained = await this.budget.fs(() => resolveFusePath(context.fs, new BytePath(path), { signal: context.signal, followFinal: false }));
-          try {
-            scanned = await this.budget.fs(() => readFuseTree(context.fs, retained.ino, new BytePath(path), Infinity,
-              { signal: context.signal, stat: true, maxDirectoryEntries: limits.maxDirectoryEntries }));
-          } finally { await retained.forget(); }
+        let scanned = tree;
+        let entries: (FuseDirectoryEntry | FuseTreeNode)[] | undefined;
+        try {
+          if (!scanned && !context.memoryBudget && this.args.dereference === "none" && context.fs.scanTree
+            && limits.maxPathBytes === Infinity && limits.maxMetadataBytes === Infinity) {
+            const retained = await this.budget.fs(() => resolveFusePath(context.fs, new BytePath(path), { signal: context.signal, followFinal: false }));
+            try {
+              scanned = await this.budget.fs(() => readFuseTree(context.fs, retained.ino, new BytePath(path), Infinity,
+                { signal: context.signal, stat: true, maxDirectoryEntries: limits.maxDirectoryEntries }));
+            } finally { await retained.forget(); }
+          }
+          entries = await this.children(path, display, memory, scanned?.children);
+        } catch (error) {
+          await this.failure(error, display);
         }
-        entries = await this.children(path, display, scanned?.children);
-      } catch (error) {
-        await this.failure(error, display);
-      }
-      if (entries === undefined) {
-        amount = { ...amount, complete: false };
-        own = { ...own, complete: false };
-      }
-      else {
-        // The batch helper accepts UTF-8 names; raw names and failed batches use
-        // per-path metadata, preserving their bytes and individual errors.
-        const stats = scanned ? [] : await this.budget.fs(() => statFuseChildren(context.fs, new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(path),
-          entries.map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)), { signal: context.signal }))
-          .catch(() => { this.budget.active(); return []; });
-        for (const [index, entry] of entries.entries()) {
-          this.budget.step();
-          const suffix = display.at(-1) === 47 ? new Uint8Array() : Uint8Array.of(47);
-          this.budget.check(path.length + entry.name.length + 1, limits.maxPathBytes, "path/name");
-          this.budget.check(display.length + suffix.length + entry.name.length, limits.maxPathBytes, "path/name");
-          const childPath = concatBytes([path, path.at(-1) === 47 ? new Uint8Array() : Uint8Array.of(47), entry.name]);
-          const observation = scanned?.children[index];
-          const child = await this.walk(childPath, concatBytes([display, suffix, entry.name]), depth + 1,
-            observation?.fallback ? undefined : observation?.attr ?? stats[index], observation?.fallback ? undefined : observation);
-          amount = await this.add(amount, child);
-          if (this.args.separate && !child.directory) own = await this.add(own, child);
+        if (entries === undefined) {
+          amount = { ...amount, complete: false };
+          own = { ...own, complete: false };
         }
-      }
-      this.ancestors.pop();
+        else {
+          // The batch helper accepts UTF-8 names; raw names and failed batches use
+          // per-path metadata, preserving their bytes and individual errors.
+          memory.reserve(entries.length * 16);
+          const stats = scanned ? [] : await this.budget.fs(async () => {
+            let nameBytes = path.length;
+            for (const entry of entries) nameBytes += entry.name.length;
+            using ignoredNames = this.budget.memory(nameBytes * 2 + entries.length * 48);
+            return await statFuseChildren(context.fs, new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(path),
+              entries.map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)), { signal: context.signal });
+          }).catch(() => { this.budget.active(); return []; });
+          for (const [index, entry] of entries.entries()) {
+            this.budget.step();
+            using ignoredPaths = this.budget.memory(path.length + display.length + entry.name.length * 2 + 4);
+            const suffix = display.at(-1) === 47 ? new Uint8Array() : Uint8Array.of(47);
+            this.budget.check(path.length + entry.name.length + 1, limits.maxPathBytes, "path/name");
+            this.budget.check(display.length + suffix.length + entry.name.length, limits.maxPathBytes, "path/name");
+            const childPath = concatBytes([path, path.at(-1) === 47 ? new Uint8Array() : Uint8Array.of(47), entry.name]);
+            const observation = scanned?.children[index];
+            const child = await this.walk(childPath, concatBytes([display, suffix, entry.name]), depth + 1,
+              observation?.fallback ? undefined : observation?.attr ?? stats[index], observation?.fallback ? undefined : observation);
+            amount = await this.add(amount, child);
+            if (this.args.separate && !child.directory) own = await this.add(own, child);
+          }
+        }
+      } finally { this.ancestors.pop(); }
     }
     if (depth === 0 || (depth <= this.args.depth && (stat.type === "directory" || this.args.all))) await this.report(this.args.separate ? own : amount, display);
     return { ...amount, directory: stat.type === "directory" };
@@ -209,6 +233,7 @@ class Walker {
     const { context } = this.budget;
     for (const file of this.args.excludeFiles) {
       const { limits } = this.budget;
+      using ignoredFileMemory = this.budget.memory(256 + (context.cwd.length + file.length + 1) * 8);
       let source = context.stdin;
       if (file !== "-") {
         const path = pathOf(context, file);
@@ -224,10 +249,12 @@ class Walker {
         while (start < text.length) {
           const newline = text.indexOf("\n", start);
           const end = newline < 0 ? text.length : newline;
+          this.memory.reserve((end - start) * 2 + (newline < 0 ? 0 : 64));
           const fragment = text.slice(start, end);
           patternBytes += utf8ByteLength(fragment);
           this.budget.check(patternBytes, limits.maxPathBytes, "path/name");
           this.budget.text(fragment);
+          using ignoredJoined = this.budget.memory((pattern.length + fragment.length) * 2);
           pattern += fragment;
           if (newline < 0) break;
           this.exclusions.push(pattern);
@@ -250,12 +277,14 @@ class Walker {
               this.budget.remainingMetadataBytes + 1, limits.maxPathBytes - patternBytes + 1,
               this.budget.remainingSteps));
             this.budget.step(size);
+            using ignoredDecoded = this.budget.memory(size * 2 + 8);
             retain(decoder.decode(item.value.subarray(offset, offset + size), { stream: true }));
             offset += size;
           }
         }
+        using ignoredTail = this.budget.memory(8);
         retain(decoder.decode());
-        if (pattern !== "") this.exclusions.push(pattern);
+        if (pattern !== "") { this.memory.reserve(64); this.exclusions.push(pattern); }
       } finally { await reader.return(undefined); }
     }
     this.budget.text(context.cwd);
@@ -263,15 +292,32 @@ class Walker {
     if (this.args.files0From !== undefined) {
       const source = this.args.files0From;
       const maxBytes = this.budget.limits.maxArgumentBytes;
-      let bytes: Uint8Array;
-      if (source === "-") bytes = await this.budget.wait(() => collectBytes(context.stdin, { signal: context.signal, maxBytes }));
-      else {
+      using input = this.budget.memory(256 + (context.cwd.length + source.length + 1) * 8);
+      const chunks: Uint8Array[] = [];
+      let stream = context.stdin;
+      if (source !== "-") {
         const path = pathOf(context, source);
         this.budget.text(path);
-        bytes = await this.budget.fs(() => readFuseFile(context.fs, path, { signal: context.signal, ...(Number.isFinite(maxBytes) ? { maxBytes } : {}) }));
+        stream = readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: Math.max(1, Math.min(16384, maxBytes + 1)) });
       }
-      this.budget.check(bytes.length, maxBytes, "operand file bytes");
-      this.budget.step(bytes.length + 1);
+      let length = 0;
+      const reader = readBytes(stream, context.signal);
+      try {
+        for (;;) {
+          const item = await this.budget.fs(() => reader.next());
+          if (item.done) break;
+          length += item.value.length;
+          this.budget.check(length, maxBytes, "operand file bytes");
+          input.reserve(item.value.length + 64);
+          chunks.push(item.value.slice());
+        }
+      } finally { await reader.return(undefined); }
+      this.budget.step(length + 1);
+      input.reserve(length * 3);
+      const bytes = concatBytes(chunks);
+      // Decoded names, split strings and the selected operand array remain live
+      // through traversal; raw input and decode scratch retire at the block end.
+      this.memory.reserve(length * 36 + 64);
       const names = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes).split("\0");
       if (names.at(-1) === "") names.pop();
       this.budget.check(names.length, this.budget.limits.maxArguments, "operand count");
@@ -285,13 +331,11 @@ class Walker {
       }
       operands = valid;
     }
-    const paths = operands.map(operand => {
+    for (const operand of operands) {
+      using ignoredMemory = this.budget.memory(128 + (context.cwd.length + operand.length + 1) * 8);
       const path = pathOf(context, operand === "" ? "." : operand);
       this.budget.text(path);
-      return path;
-    });
-    for (let index = 0; index < paths.length; index++) {
-      const amount = await this.walk(new TextEncoder().encode(paths[index]!), new TextEncoder().encode(operands[index]!), 0);
+      const amount = await this.walk(new TextEncoder().encode(path), new TextEncoder().encode(operand), 0);
       if (this.args.total) total = await this.add(total, amount);
     }
     if (this.args.total) await this.report(total, new TextEncoder().encode("total"));

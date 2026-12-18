@@ -60,8 +60,11 @@ function configArguments(text: string): string[] {
         value += character;
       }
       if (!closed) throw new CurlError(2, "Unterminated config string");
-      if (line.slice(offset).trim()) throw new CurlError(2, "Unexpected config string suffix");
-    } else value = line.slice(offset).trimEnd();
+    } else {
+      const start = offset;
+      while (offset < line.length && !whitespace(line[offset]!)) offset++;
+      value = line.slice(start, offset);
+    }
     args.push(value);
   }
   return args;

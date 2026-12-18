@@ -140,6 +140,46 @@ test("curl sends only the final user-agent and omits an explicitly empty agent",
   }
 });
 
+// Recorded curl 8.10.1 config token boundaries (tool_parsecfg.c).
+for (const [value, agent] of [
+  ["agent # comment", "agent"],
+  ['"agent" # comment', "agent"],
+  ["agent\t# comment", "agent"],
+  ['"agent with spaces" # comment', "agent with spaces"],
+  [String.raw`"agent \"quoted\"" # comment`, 'agent "quoted"'],
+  ["agent#literal", "agent#literal"],
+  ['"agent # literal" # comment', "agent # literal"],
+  ['"" # comment', ""],
+  ['"agent"ignored suffix', "agent"],
+] as const) test(`curl config user-agent token ${JSON.stringify(value)}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/config", new TextEncoder().encode(`# full-line comment\n \t# indented comment\nuser-agent ${value}\n`));
+  const requests: string[][] = [];
+  const command = createCurlCommand({ authorize: () => true, transport: async request => {
+    requests.push(request.headers.filter(([name]) => name.toLowerCase() === "user-agent").map(([, value]) => value));
+    return { status: 200, statusText: "OK", headers: [], body: toByteSource(""), dispose: async () => {} };
+  } });
+  const result = await run(command, ["-K", "/config", "https://example.test/a"], "", fs);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(requests, [agent ? [agent] : []]);
+});
+
+test("curl counts ignored config comments toward the input buffer cap", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const config = new TextEncoder().encode(`user-agent agent # ${"x".repeat(128)}\n`);
+  await writeFuseFile(fs, "/config", config);
+  for (const maxBufferBytes of [config.length - 1, config.length]) {
+    let calls = 0;
+    const command = createCurlCommand({ limits: { maxBufferBytes }, authorize: () => true, transport: async () => {
+      calls++;
+      return { status: 200, statusText: "OK", headers: [], body: toByteSource(""), dispose: async () => {} };
+    } });
+    const result = await run(command, ["-K", "/config", "https://example.test/a"], "", fs);
+    assert.equal(result.exitCode === 0, maxBufferBytes === config.length, result.stderr);
+    assert.equal(calls, maxBufferBytes === config.length ? 1 : 0);
+  }
+});
+
 for (const exact of [false, true]) test(`curl selects ${exact ? "exact connection" : "response-header"} deadline capability`, async () => {
   let calls = 0;
   const transport = Object.assign(async (request: import("safe-bash-contracts/http").HttpRequest) => {

@@ -322,7 +322,7 @@ export async function writeFileOperand(context: CommandContext, plan: Operand, o
         await unchangedSource({ ...context, signal }, plan);
       };
       const source = plan.sourceStat;
-      const mode = parent.attr.permissions !== true || source?.mode === undefined ? {} : { mode: source.mode & 0o7777 };
+      const mode = parent.attr.permissions !== true || source?.mode === undefined ? {} : { mode: source.mode & (options.format === "xz" ? 0o777 : 0o7777) };
       const entry = await plan.fs.publish!(parent.ino, parent.name, checked(), {
         expected: plan.destinationEntry?.attr.revision ?? null, ancestors: parent.ancestors, maxBytes: stagingLimit,
         ...mode,

@@ -94,7 +94,10 @@ for (const mode of [0o4640, 0o2640, 0o1640]) {
     await setattrFusePath(fs, "/input", { mode });
     assert.match((await run(fs, ["/input"])).errors, /bit set, skipping/);
     await assert.rejects(statFusePath(fs, "/input.xz"), { code: "ENOENT" });
-    for (const flag of ["-c", "-k", "-f"]) assert.equal((await run(fs, [flag, "/input"])).errors, "");
+    for (const flag of ["-c", "-k", "-f"]) {
+      assert.equal((await run(fs, [flag, "/input"])).errors, "");
+      if (flag !== "-c") assert.equal((await statFusePath(fs, "/input.xz")).mode! & 0o7777, mode & 0o777);
+    }
   });
 }
 

@@ -315,20 +315,43 @@ export async function select(doc: Document, selectors: Selector[], budget: MdqBu
           hit = language.matched && content.matched;
           if (hit) { n.text = content.text; if (n.kind === "code" && (language.text || n.language !== undefined)) n.language = language.text; }
         } else if (n.kind === "table") {
-          const width = Math.max(...n.rows!.map(r => r.length), n.alignments!.length);
-          for (const row of n.rows!) while (row.length < width) row.push([]);
-          while (n.alignments!.length < width) n.alignments!.push("none");
+          let width = n.alignments!.length;
+          for (const row of n.rows!) { await budget.cooperate(); width = Math.max(width, row.length); }
+          for (const row of n.rows!) {
+            await budget.cooperate();
+            while (row.length < width) {
+              await budget.cooperate();
+              budget.charge("tableCells", 1);
+              budget.charge("retainedBytes", 40); // Empty cell array and its row slot.
+              row.push([]);
+            }
+          }
+          while (n.alignments!.length < width) {
+            await budget.cooperate(); budget.charge("retainedBytes", 8);
+            n.alignments!.push("none");
+          }
+          budget.charge("retainedBytes", 64);
           const allowed: number[] = [], rows: Inline[][][] = [];
-          for (let i = 0; i < n.rows![0]!.length; i++) if (await replaceInline(s.matcher, n.rows![0]![i]!, budget, "table")) allowed.push(i);
+          for (let i = 0; i < n.rows![0]!.length; i++) if (await replaceInline(s.matcher, n.rows![0]![i]!, budget, "table")) {
+            budget.charge("retainedBytes", 8); allowed.push(i);
+          }
           if (allowed.length) {
+            budget.charge("retainedBytes", 40 + allowed.length * 8);
             rows.push(allowed.map(i => n.rows![0]![i]!));
-            for (const row of n.rows!.slice(1)) {
+            for (let i = 1; i < n.rows!.length; i++) {
+              const row = n.rows![i]!;
               let found = false;
               for (const cell of row) { const r = await replaceInline(s.second!, cell, budget, "table"); found ||= r; }
-              if (found) rows.push(allowed.map(i => row[i]!));
+              if (found) {
+                budget.charge("retainedBytes", 40 + allowed.length * 8);
+                rows.push(allowed.map(i => row[i]!));
+              }
             }
             hit = rows.length > 1 || n.rows!.length === 1;
-            if (hit) { n.rows = rows; n.alignments = allowed.map(i => n.alignments![i]!); }
+            if (hit) {
+              budget.charge("retainedBytes", 32 + allowed.length * 8);
+              n.rows = rows; n.alignments = allowed.map(i => n.alignments![i]!);
+            }
           }
         }
       }

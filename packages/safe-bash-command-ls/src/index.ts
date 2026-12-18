@@ -54,6 +54,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     let outputBytes = 0;
     const emit = (text: string): Promise<void> => {
       context.signal.throwIfAborted();
+      context.checkBudget?.();
       const bytes = encoder.encode(text);
       outputBytes += bytes.length;
       if (outputBytes > timeLimits.maxOutputBytes) {
@@ -76,7 +77,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     let width = 80;
     const selectWidth = (selection: string | undefined): void => {
       if (selection === undefined) throw new UsageError("option requires an argument -- 'w'");
-      if (!selection || !Array.from(selection).every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(Number(selection))) {
+      if (!selection || !Array.from(selection).every(char => { context.checkBudget?.(); return char >= "0" && char <= "9"; }) || !Number.isSafeInteger(Number(selection))) {
         throw new UsageError(`invalid line width: '${selection}'`);
       }
       width = Number(selection);
@@ -84,6 +85,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     let ended = false;
     const args: string[] = [];
     for (let index = 0; index < context.args.length; index++) {
+      context.checkBudget?.();
       const argument = context.args[index]!;
       if (!ended && (argument === "--ignore" || argument === "--hide" || argument === "--indicator-style")) {
         const pattern = context.args[++index];
@@ -156,6 +158,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       if (argument === "--") ended = true;
       if (!ended && argument.startsWith("-") && !argument.startsWith("--") && argument !== "-") {
         for (let offset = 1; offset < argument.length; offset++) {
+          context.checkBudget?.();
           const flag = argument[offset]!;
           if (flag === "w") { selectWidth(argument.slice(offset + 1) || context.args[++index]); break; }
           if (flag === "I") {
@@ -184,7 +187,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         }
       } else args.push(argument);
     }
-    const parsed = options(args, "aAl1dFprRLHhtSQcuiUfXvBbN", { author: false, inode: "i", "quote-name": "Q", escape: "b", literal: "N", "quoting-style": "quoting-style:", all: "a", "almost-all": "A", directory: "d", classify: "classify::", "file-type": false, "indicator-style": "indicator-style:", reverse: "r", recursive: "R", dereference: "L", "dereference-command-line": "H", "dereference-command-line-symlink-to-dir": false, ignore: "ignore:", hide: "hide:", "human-readable": "h", "ignore-backups": "B" }, false, undefined, undefined, (key, selection) => {
+    const parsed = options(args, "aAl1dFprRLHhtSQcuiUfXvBbN", { "show-control-chars": false, author: false, inode: "i", "quote-name": "Q", escape: "b", literal: "N", "quoting-style": "quoting-style:", all: "a", "almost-all": "A", directory: "d", classify: "classify::", "file-type": false, "indicator-style": "indicator-style:", reverse: "r", recursive: "R", dereference: "L", "dereference-command-line": "H", "dereference-command-line-symlink-to-dir": false, ignore: "ignore:", hide: "hide:", "human-readable": "h", "ignore-backups": "B" }, false, undefined, undefined, (key, selection) => {
       if (key === "classify") {
         const modes = { always: "always", yes: "always", force: "always", never: "never", no: "never", none: "never", auto: "auto", tty: "auto", "if-tty": "auto" } as const;
         const matches = Object.entries(modes).filter(([name]) => name.startsWith(selection ?? "always"));
@@ -223,6 +226,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     const ignored: { match: Awaited<ReturnType<typeof compilePattern>>; dot: boolean }[] = [];
     const patternWork = { signal: context.signal, remaining: Infinity, exhausted(): never { throw new UsageError("pattern work limit exceeded"); } };
     for (const pattern of [...parsed.values.get("ignore") ?? [], ...(hidden === "none" ? parsed.values.get("hide") ?? [] : [])]) {
+      context.checkBudget?.();
       ignored.push({ match: await compilePattern(pattern, patternWork), dot: pattern.startsWith(".") || pattern.startsWith("\\.") });
     }
     if (layout === "long") parsed.flags.add("l");
@@ -249,6 +253,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       return point < 32 || point >= 127 && (!utf8 || point <= 159 || point === 0x2028 || point === 0x2029);
     };
     const formatName = (name: string): string => {
+      context.checkBudget?.();
       if (quotingStyle === "literal") return name;
       if (quotingStyle.startsWith("shell")) {
         const escaped = quotingStyle.startsWith("shell-escape");
@@ -268,6 +273,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
       let quoted = open;
       for (const character of name) {
+        context.checkBudget?.();
         if (character === "\\" || character === close || quotingStyle === "escape" && character === " ") quoted += "\\" + character;
         else if (character === "\x07") quoted += "\\a";
         else quoted += nonprintable(character) ? escapeText(character, "display") : character;
@@ -278,6 +284,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     interface ListingEntry { path: string; display: string; stat: FuseStat | Pick<DirectoryEntry, "type">; width?: number }
     let outputWritten = false;
     const inspect = async (path: string, display: string, operand = false, parent?: FuseInode): Promise<ListingEntry> => {
+      context.checkBudget?.();
       admitFilesystemModes(context, "ls", ["entry"]);
       if (parent !== undefined) validatePath(path, context.fs.pathLimits);
       // Parent-relative inspection never follows links: absolute targets and ..
@@ -309,6 +316,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     };
     const order = async (entries: ListingEntry[], lexical = false): Promise<void> => {
       await yieldTurn(context.signal);
+      context.checkBudget?.();
       if (sort === "none") return;
       if (sort === "width") {
         let characters = 0;
@@ -355,6 +363,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       if (parsed.flags.has("r")) entries.reverse();
       if (groupDirectoriesFirst) entries.sort((left, right) => {
         context.signal.throwIfAborted();
+        context.checkBudget?.();
         return left.stat.type === "directory" ? (right.stat.type === "directory" ? 0 : -1) : right.stat.type === "directory" ? 1 : 0;
       });
       await yieldTurn(context.signal);
@@ -384,6 +393,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       return "";
     };
     const render = async ({ path, display, stat }: ListingEntry): Promise<void> => {
+      context.checkBudget?.();
       let suffix = suffixFor(stat);
       const inode = parsed.flags.has("i") ? `${"ino" in stat ? stat.ino ?? "?" : "?"} ` : "";
       if (parsed.flags.has("l") && !("size" in stat)) {
@@ -421,6 +431,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       outputWritten = true;
     };
     const renderEntries = async (entries: ListingEntry[]): Promise<void> => {
+      context.checkBudget?.();
       if (layout === "long" || layout === "single-column") {
         for (const entry of entries) await render(entry);
         return;
@@ -430,6 +441,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         let line = "";
         for (const [index, name] of names.entries()) {
           if (index % 128 === 0) await yieldTurn(context.signal);
+          context.checkBudget?.();
           const next = name + (index < names.length - 1 ? "," : "");
           if (line && width && line.length + 1 + next.length > width) {
             await emit(line + "\n");
@@ -444,18 +456,21 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         let rows = 0;
         for (; columns > 0; columns--) {
           await yieldTurn(context.signal);
+          context.checkBudget?.();
           rows = Math.ceil(names.length / columns);
           widths = Array<number>(columns).fill(0);
           for (let index = 0; index < names.length; index++) {
             if (index % 128 === 0) await yieldTurn(context.signal);
+            context.checkBudget?.();
             const column = layout === "vertical" ? Math.floor(index / rows) : index % columns;
             widths[column] = Math.max(widths[column]!, names[index]!.length);
           }
-          if (!width || columns === 1 || widths.reduce((sum, size) => sum + size, 0) + 2 * (columns - 1) <= width) break;
+          if (!width || columns === 1 || widths.reduce((sum, size) => { context.checkBudget?.(); return sum + size; }, 0) + 2 * (columns - 1) <= width) break;
         }
         for (let row = 0; row < rows; row++) {
           let line = "";
           for (let column = 0; column < columns; column++) {
+            context.checkBudget?.();
             const index = layout === "vertical" ? column * rows + row : row * columns + column;
             if (index >= names.length) break;
             const name = names[index]!;
@@ -470,6 +485,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     };
     const list = async ({ path, display, stat }: ListingEntry, header: boolean, ancestors = new Set<string>(), tree?: FuseTreeNode): Promise<void> => {
       context.signal.throwIfAborted();
+      context.checkBudget?.();
       admitFilesystemModes(context, "ls", ["directory"]);
       const physical = tree ? path : await realpathFusePath(context.fs, path, { signal: context.signal });
       if (ancestors.has(physical)) {
@@ -489,20 +505,23 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
             ...(configuration.limits?.maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries: configuration.limits.maxDirectoryEntries }) }); }
           finally { await root.forget(); }
         }
-        const scanned = tree ? new Map(tree.children.map(child => [new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(child.name), child])) : undefined;
+        const scanned = tree ? new Map(tree.children.map(child => { context.checkBudget?.(); return [new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(child.name), child] as const; })) : undefined;
         using listing = scanned ? undefined : await readDirectory(context, path, sort !== "none");
-        const entries = scanned ? [...scanned].map(([name, child]) => ({ name, type: child.type })) : listing!;
-        const byName = new Map(entries.map(entry => [entry.name, entry.type] as const));
-        let names = entries.map(entry => entry.name).filter(name => (hidden !== "none" || !name.startsWith(".")) && (!parsed.flags.has("B") || !name.endsWith("~")));
+        const entries = scanned ? [...scanned].map(([name, child]) => { context.checkBudget?.(); return { name, type: child.type }; }) : listing!;
+        const byName = new Map(entries.map(entry => { context.checkBudget?.(); return [entry.name, entry.type] as const; }));
+        let names = entries.map(entry => { context.checkBudget?.(); return entry.name; }).filter(name => (hidden !== "none" || !name.startsWith(".")) && (!parsed.flags.has("B") || !name.endsWith("~")));
         if (hidden === "all") for (const name of [".", ".."]) {
-          const index = names.findIndex(entry => entry > name);
+          const index = names.findIndex(entry => { context.checkBudget?.(); return entry > name; });
           names.splice(index < 0 ? names.length : index, 0, name);
         }
         if (ignored.length) {
           const selected: string[] = [];
           selection: for (const [index, name] of names.entries()) {
             if (index % 128 === 0) await yieldTurn(context.signal);
-            for (const { match, dot } of ignored) if ((!name.startsWith(".") || dot) && await match(name)) continue selection;
+            for (const { match, dot } of ignored) {
+              context.checkBudget?.();
+              if ((!name.startsWith(".") || dot) && await match(name)) continue selection;
+            }
             selected.push(name);
           }
           names = selected;
@@ -514,13 +533,15 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         let batched: Map<string, FuseStat | undefined> | undefined;
         try {
           if (needsStat) {
+            context.checkBudget?.();
             admitFilesystemModes(context, "ls", ["entry"]);
-            const statNames = names.filter(name => name !== "." && name !== "..");
-            const stats = scanned ? statNames.map(name => scanned.get(name)?.attr) : await statFuseChildren(context.fs, path, statNames, { signal: context.signal });
-            batched = new Map(statNames.map((name, index) => [name, stats[index]]));
+            const statNames = names.filter(name => { context.checkBudget?.(); return name !== "." && name !== ".."; });
+            const stats = scanned ? statNames.map(name => { context.checkBudget?.(); return scanned.get(name)?.attr; }) : await statFuseChildren(context.fs, path, statNames, { signal: context.signal });
+            batched = new Map(statNames.map((name, index) => { context.checkBudget?.(); return [name, stats[index]]; }));
           }
           for (const [index, name] of names.entries()) {
             if (index % 128 === 0) await yieldTurn(context.signal);
+            context.checkBudget?.();
             const childPath = joinPath(path, name);
             const entryType = byName.get(name) ?? "directory";
             try {
@@ -553,6 +574,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         if (parsed.flags.has("l")) {
           let totalBytes = 0n;
           for (const child of children) {
+            context.checkBudget?.();
             if (!("size" in child.stat)) continue;
             // Virtual filesystems may omit allocation; estimate only the display,
             // without presenting logical size as provider-reported allocation.
@@ -563,6 +585,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         }
         await renderEntries(children);
         if (parsed.flags.has("R")) for (const child of children) {
+          context.checkBudget?.();
           if (child.display === "." || child.display === "..") continue;
           if (child.stat.type === "directory") {
             const rendered = await eachOperand(context, [child.display], async () => {
@@ -578,11 +601,12 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     let admitted = 0;
     const result = await eachOperand(context, operands, async operand => {
       if (admitted++ % 128 === 0) await yieldTurn(context.signal);
+      context.checkBudget?.();
       entries.push(await inspect(pathOf(context, operand), operand, true));
     });
     if (result.exitCode !== 0) result.exitCode = 2;
-    const files = entries.filter(entry => parsed.flags.has("d") || entry.stat.type !== "directory");
-    const directories = entries.filter(entry => !parsed.flags.has("d") && entry.stat.type === "directory");
+    const files = entries.filter(entry => { context.checkBudget?.(); return parsed.flags.has("d") || entry.stat.type !== "directory"; });
+    const directories = entries.filter(entry => { context.checkBudget?.(); return !parsed.flags.has("d") && entry.stat.type === "directory"; });
     await order(files);
     await order(directories);
     if (layout === "single-column" || layout === "long") {
@@ -601,18 +625,24 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
   });
   const command: CommandDefinition = { ...definition, filesystemRequirements: filesystemCommandRequirements.ls,
     async execute(context) {
-      const budget = context.memoryBudget;
-      if (!budget) return definition.execute(context);
-      // Admission denial terminates the invocation, not just the current operand.
+      context.signal.throwIfAborted();
+      const budget = context.memoryBudget, checkBudget = context.checkBudget;
+      checkBudget?.();
+      if (!budget && !checkBudget) return definition.execute(context);
+      // Budget denial terminates the invocation, not just the current operand.
       const termination = new AbortController();
       let denied: { reason: unknown } | undefined;
       try {
         return await definition.execute({ ...context,
           signal: AbortSignal.any([context.signal, termination.signal]),
-          memoryBudget: { reserve(bytes) {
+          ...(checkBudget ? { checkBudget() {
+            try { checkBudget(); }
+            catch (reason) { denied = { reason }; termination.abort(reason); throw reason; }
+          } } : {}),
+          ...(budget ? { memoryBudget: { reserve(bytes: number) {
             try { return budget.reserve(bytes); }
             catch (reason) { denied = { reason }; termination.abort(reason); throw reason; }
-          } },
+          } } } : {}),
         });
       } catch (error) {
         // AbortController supplies its own reason for undefined; retain the caller's.

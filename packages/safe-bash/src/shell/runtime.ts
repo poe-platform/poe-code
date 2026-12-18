@@ -10211,7 +10211,10 @@ export class Runtime {
               await this.assignVariable(state, name, value, context);
             }
           }
-        } else if ((command === "local" || command === "declare") && name === "OPTIND") this.syncGetopts(state);
+        } else if (command === "local" || command === "declare") {
+          if (name === "OPTIND") this.syncGetopts(state);
+          if (name === "PATH") state.hashedCommands?.clear();
+        }
         if (removedReference) state.variableAttributes!.set(removedReference, state.variableAttributes!.get(removedReference)!.split("n").join(""));
         if (command === "export" && !enabled.has("n") || enabled.has("x")) {
           state.exported.add(attributeName);

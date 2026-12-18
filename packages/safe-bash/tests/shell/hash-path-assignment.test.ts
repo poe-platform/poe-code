@@ -43,6 +43,33 @@ test("PATH assignment in a subshell clears only the child hash table", async () 
   assert.equal(result.exitCode, 0);
 });
 
+for (const [declaration, expected] of [
+  ["declare PATH", "selected\n"],
+  ["declare -x PATH", "selected\n"],
+  ["typeset PATH", "selected\n"],
+  ["readonly PATH; declare PATH", "selected\n"],
+  ["f() { local -I PATH; job; }; f", "selected\nselected\n"],
+  ["export PATH", "alternate\n"],
+  ["declare -p PATH >/dev/null", "alternate\n"],
+  ["declare -n pathref=PATH; declare pathref", "alternate\n"],
+] as const) {
+  test(`PATH declaration selects the expected executable: ${declaration}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/job", new TextEncoder().encode("#!/bin/bash\necho selected\n"), { mode: 0o755 });
+    await writeFuseFile(fs, "/work/alt", new TextEncoder().encode("#!/bin/bash\necho alternate\n"), { mode: 0o755 });
+    const shell = new Shell({ fs, cwd: "/work", env: { PATH: ".:/bin" } }).use(standardCommands());
+    try {
+      const result = await shell.exec(`hash -p ./alt job; ${declaration}; job`);
+      assert.equal(result.stdout, expected);
+      assert.equal(result.stderr, "");
+      assert.equal(result.exitCode, 0);
+    } finally {
+      await shell.dispose();
+    }
+  });
+}
+
 test("unrelated assignments and export without assignment preserve pinned commands", async () => {
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { PATH: "/a" } });
   const result = await shell.exec("hash -p /b/tool tool; other=value; export PATH; hash -t tool");

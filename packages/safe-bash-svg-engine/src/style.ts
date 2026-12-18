@@ -6,7 +6,7 @@ import { length } from "./length.js";
 import type { XmlElement } from "@poe-code/xml-ast";
 
 export const attributes = (node: XmlElement): Record<string, string> => Object.fromEntries(node.attributes.map(a => [a.localName, a.value]));
-const inheritedProperties = ["color", "fill", "stroke", "stroke-width", "fill-rule", "font-size", "font-family", "font-weight", "font-style", "text-anchor", "visibility", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin", "letter-spacing", "word-spacing", "dominant-baseline", "space"];
+const inheritedProperties = ["color", "fill", "stroke", "stroke-width", "fill-rule", "font-size", "font-family", "font-weight", "font-style", "text-anchor", "visibility", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "letter-spacing", "word-spacing", "dominant-baseline", "space"];
 export function inheritedStyle(style: Record<string, string>): Record<string, string> {
   return Object.fromEntries(inheritedProperties.filter(key => style[key] !== undefined).map(key => [key, style[key]!]));
 }

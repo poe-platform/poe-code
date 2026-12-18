@@ -116,8 +116,9 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   const dpiX = options.dpiX ?? options.dpi ?? 96, dpiY = options.dpiY ?? options.dpi ?? 96;
   if (![dpiX, dpiY].every(value => Number.isFinite(value) && value > 0)) throw new RangeError("Invalid SVG DPI");
   const artwork = await needsArtwork(root, signal, options.maxPixels ?? 16_000_000, style, format === "pdf" && options.keepImageData !== false);
-  const intrinsicWidth = rootAttrs.width === undefined || rootAttrs.width.endsWith("%") ? undefined : svgLength(rootAttrs.width, 0, dpiX);
-  const intrinsicHeight = rootAttrs.height === undefined || rootAttrs.height.endsWith("%") ? undefined : svgLength(rootAttrs.height, 0, dpiY);
+  const rootFontSize = svgLength(rootAttrs["font-size"], 16, dpiY);
+  const intrinsicWidth = rootAttrs.width === undefined || rootAttrs.width.endsWith("%") ? undefined : svgLength(rootAttrs.width, 0, dpiX, undefined, rootFontSize);
+  const intrinsicHeight = rootAttrs.height === undefined || rootAttrs.height.endsWith("%") ? undefined : svgLength(rootAttrs.height, 0, dpiY, undefined, rootFontSize);
   const bounds = options.exportId !== undefined || !box && (intrinsicWidth === undefined || intrinsicHeight === undefined) ? await measureArtwork(root, dpiX, dpiY, signal) : undefined;
   const width = bounds?.width ?? intrinsicWidth ?? (box ? intrinsicHeight === undefined ? box[2]! : intrinsicHeight * box[2]! / box[3]! : bounds!.width);
   const height = bounds?.height ?? intrinsicHeight ?? (box ? intrinsicWidth === undefined ? box[3]! : intrinsicWidth * box[3]! / box[2]! : bounds!.height);
@@ -147,6 +148,8 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
     dictSet(page.getResourcesDict(), "ExtGState", alphaStates);
     return [{ kind: "state-op", operator: "gs", operands: [cosName(name)] }];
   };
+  const viewportWidth = box?.[2] ?? width, viewportHeight = box?.[3] ?? height;
+  const diagonal = Math.hypot(viewportWidth, viewportHeight) / Math.SQRT2;
   const visit = async (node: XmlElement, inherited: Record<string, string>): Promise<PdfContentNode[]> => {
     await yieldTurn(signal);
     const own = attributes(node); const a = style(node, inherited);
@@ -155,11 +158,16 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
     validateStyle(a);
     if (node !== root && node.localName === "svg") throw new SyntaxError("Unsupported nested SVG viewport");
     const ops: PdfContentNode[] = own.transform ? transforms(own.transform) : [];
-    if (a["stroke-dasharray"] && a["stroke-dasharray"] !== "none") {
-      let dash = numbers(a["stroke-dasharray"]);
-      if (!dash.length || dash.some(value => value < 0)) throw new SyntaxError("Invalid SVG dash array");
+    if (a["stroke-dasharray"]) {
+      let dash = a["stroke-dasharray"] === "none" ? [] : numbers(a["stroke-dasharray"]);
+      if ((!dash.length && a["stroke-dasharray"] !== "none") || dash.some(value => value < 0)) throw new SyntaxError("Invalid SVG dash array");
       if (dash.length % 2) dash = [...dash, ...dash];
       ops.push({ kind: "state-op", operator: "d", operands: [cosArray(dash.map(value => cosNumber(value))), cosNumber(svgLength(a["stroke-dashoffset"], 0, dpiX))] });
+    }
+    if (a["stroke-miterlimit"] !== undefined || node === root) {
+      const limit = Number(a["stroke-miterlimit"] ?? 4);
+      if (!Number.isFinite(limit) || limit < 1) throw new SyntaxError("Invalid SVG stroke-miterlimit");
+      ops.push({ kind: "state-op", operator: "M", operands: [cosNumber(limit)] });
     }
     for (const [attribute, operator, choices] of [["stroke-linecap", "J", ["butt", "round", "square"]], ["stroke-linejoin", "j", ["miter", "round", "bevel"]]] as const) {
       if (a[attribute]) {
@@ -170,7 +178,8 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
     }
     const n = (key: string, fallback = 0) => {
       const vertical = ["y", "y1", "y2", "cy", "ry", "height"].includes(key);
-      return svgLength(a[key], fallback, vertical ? dpiY : dpiX, vertical ? box?.[3] ?? height : box?.[2] ?? width);
+      const relative = ["r", "stroke-width"].includes(key) ? diagonal : vertical ? viewportHeight : viewportWidth;
+      return svgLength(a[key], fallback, vertical ? dpiY : dpiX, relative, svgLength(a["font-size"], 16, dpiY));
     };
     let segments: PdfPathSegment[] | undefined;
     switch (node.localName) {

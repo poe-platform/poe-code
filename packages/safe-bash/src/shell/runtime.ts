@@ -3498,6 +3498,8 @@ export class Runtime {
     const holding = store.owner.hold();
     const valueAllocation = this.budget.values.scope();
     let staged: IndexedBinding | undefined;
+    let retained: IndexedBinding | undefined;
+    let token: OwnedText | undefined;
     try {
       const watch = await store.watch(name, operation, this.signal);
       const tickets = operation.reserve({ generation: true, version: true, epoch: true, work: 8 });
@@ -3512,8 +3514,9 @@ export class Runtime {
       if (!watch.valid()) throw new ArrayFailure("stale binding");
       const current = store.get(name);
       if (!current) throw new ArrayFailure("stale binding");
-      staged = await current.copy(this.signal);
-      const index = staged.associative ? (await staged.keyIndex("0", operation, this.signal, true))! : 0;
+      retained = current.retain();
+      if (current.associative) staged = await current.copy(this.signal);
+      const index = staged ? (await staged.keyIndex("0", operation, this.signal, true))! : 0;
       const previous = current.getValue(index) ?? "";
       const integer = state.variableAttributes?.get(name)?.includes("i");
       let value = expanded;
@@ -3522,16 +3525,22 @@ export class Runtime {
           ? await this.arrayJoin(operation, [previous, value], "") : concatShellValues([previous, value], valueAllocation);
         value = await this.attributeValue(state, name, value, io, "assignment", append ? previous : undefined);
       }
-      const token = value === undefined ? undefined : await textToken(staged.owner, value, this.signal);
-      try { staged.insert(index, token); } catch (error) { token?.release(); throw error; }
+      token = value === undefined ? undefined : await textToken(operation, value, this.signal);
       const supersede = await stateMonitor(state)!.prepareTypedPublication(name, operation, this.signal);
+      await this.prepareArrayObservers(state, operation);
+      if (!watch.valid()) throw new ArrayFailure("stale binding");
+      // The store and this operation own two references; any others need a snapshot.
+      if (!staged && current.references > 2) staged = await current.copy(this.signal);
       this.signal.throwIfAborted();
       this.assertArrayWritable(state, name);
       if (!watch.valid()) throw new ArrayFailure("stale binding");
       let released: Promise<void> | undefined;
       stateMonitor(state)!.publish(tickets, name, () => {
+        (staged ?? current).insert(index, token);
+        token = undefined;
         supersede();
-        released = store.publish(name, staged!, tickets);
+        if (staged) released = store.publish(name, staged, tickets);
+        else store.revise(name, current, tickets);
         if (name === "OPTIND" && value !== undefined) publishVariable(state, name, value);
         if (name === "OPTIND" && origin !== "getopts") this.syncGetopts(state);
         if (state.allexport) state.exported.add(name);
@@ -3539,7 +3548,14 @@ export class Runtime {
       staged = undefined;
       watch.close();
       await released;
-    } finally { try { await staged?.release(); await operation.close(); } finally { valueAllocation.close(); holding.release(); } }
+    } finally {
+      token?.release();
+      try { await staged?.release(); }
+      finally {
+        try { await retained?.release(); }
+        finally { try { await operation.close(); } finally { valueAllocation.close(); holding.release(); } }
+      }
+    }
   }
   async arrayJoin(owner: ArrayOwner, values: readonly string[], separator: string): Promise<string>;
   async arrayJoin(owner: ArrayOwner, values: readonly ShellValue[], separator: ShellValue): Promise<ShellValue>;

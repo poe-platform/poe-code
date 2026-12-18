@@ -401,6 +401,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           inputs.push(data);
           inputOptions.push(input.options);
         }
+        if (output.name === "-n") output.options.type = "null";
         const nullOptions = files[0]?.name === "-n" ? files[0].options : {};
         const { processAudio } = await import("./process.js");
         context.signal.throwIfAborted();

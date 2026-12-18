@@ -357,12 +357,13 @@ export function processAudio(
       const result = runChain(source, chain);
       outputSamples += result.pcm.channels[0]!.length * result.pcm.channels.length;
       bound(outputSamples, 1);
-      parts.push(result.pcm);
+      if (output.type !== "null") parts.push(result.pcm);
       offset += result.consumed;
       if (offset >= stream.channels[0]!.length && !result.stopped) break;
     }
     finish();
   }
+  if (output.type === "null") return { outputs: [], stderr };
   const floating =
     output.encoding === "floating-point" ||
     (output.encoding === undefined &&

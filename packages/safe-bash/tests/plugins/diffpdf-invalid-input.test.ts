@@ -20,7 +20,7 @@ test("bundled diffpdf returns status 2 for unreadable and unextractable inputs",
     await writeFuseFile(fs, "/invalid.pdf", invalid);
     for (const [command, diagnostic] of [
       ["diffpdf /missing.pdf /valid.pdf", "diffpdf: /missing.pdf: ENOENT:"],
-      ["pdfdiff /valid.pdf /invalid.pdf", "diffpdf: /invalid.pdf: Unsupported PDF filter: Unsupported\n"],
+      ["pdfdiff /valid.pdf /invalid.pdf", "diffpdf: /invalid.pdf: Unsupported streaming PDF filter: Unsupported\n"],
     ] as const) {
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 2);

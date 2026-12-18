@@ -61,6 +61,9 @@ async function main() {
     stream.node = FS.createNode(null, op, stat.mode, stat.rdev);
     FS.destroyNode(stream.node);
     stream.seekable = false;
+    // Shell byte streams are pipes; inherited Emscripten TTY metadata would
+    // make tools emit terminal colors and interactive progress into pipelines.
+    stream.tty = undefined;
     stream.stream_ops = {
       getattr() { return stat; },
       read(_stream: any, buffer: Uint8Array, offset: number, length: number) {

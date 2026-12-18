@@ -4547,6 +4547,7 @@ export class Runtime {
       const list = script.lists[listIndex]!;
       if (state.noexec) throw new Flow("discard", 0);
       if (list.terminator) {
+        io = this.persistentIO(state, io);
         const hook = state.extensions?.listTerminators.get(list.terminator.operator);
         if (!hook) throw new TypeError("Missing captured shell list terminator handler");
         let admissionOpen = true;

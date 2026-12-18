@@ -13,7 +13,7 @@ import { rateAudio, rateOptions } from "./rate.js";
 import { effects, numeric, seconds } from "./parameters.js";
 import { earwaxAudio } from "./earwax.js";
 import { filterAudio } from "./filter.js";
-import { firAudio } from "./fir.js";
+import { firAudio, hilbertAudio } from "./fir.js";
 import { vadAudio } from "./vad.js";
 import { trimAudio, padAudio, remixMatrix } from "./selection.js";
 import {
@@ -238,6 +238,9 @@ export function processAudio(
         if (!wav || (bits <= 24 && precision > bits))
           throw new Error("dither supports only non-reducing PCM precision");
         // SoX 14.4.2 dither.c:start skips noise/filter setup at this precision.
+      } else if (effect === "hilbert") {
+        checkWavOutput(frames() * pcm.channels.length, 0);
+        pcm = hilbertAudio(pcm, effectArgs(), bound, charge, options.signal);
       } else if (effect === "fir") {
         checkWavOutput(frames() * pcm.channels.length, 0);
         pcm = firAudio(pcm, effectArgs(), bound, charge, options.signal);

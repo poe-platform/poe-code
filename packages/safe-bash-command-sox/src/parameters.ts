@@ -23,6 +23,7 @@ export const effects = new Set([
   "dither",
   "loudness",
   "fir",
+  "hilbert",
   "overdrive",
   "flanger",
   "echos",

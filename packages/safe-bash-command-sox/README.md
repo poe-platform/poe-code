@@ -51,6 +51,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`hilbert [-n TAPS]` applies a centered Blackman-windowed Hilbert FIR, preserving sample rate and frame count with zero-padded edges. Explicit tap counts must be odd, from 3 to 32767; the default follows the input sample rate. For example, `sox in.wav -b 32 out.wav trim 0 5s hilbert -n 5` maps the five-frame impulse `[0, 0, .25, 0, 0]` to `[0, -.05411268065124442, 0, .05411268065124442, 0]`. Filter setup and convolution share the sample/work budgets and cancellation checks. This exact fixture does not establish full spectral parity.
+
 `noiseprof [FILE]` passes digital silence through unchanged and writes a SoX profile with 1,025 zero-valued bins per channel to a virtual file (or stdout when FILE is omitted or `-`). For example, `sox silence.wav -b 32 out.wav noiseprof profile.txt`. Non-silent input is explicitly unsupported; this bounded subset does not establish general spectral profiling parity. Profile storage, scanning, and formatting share the sample/work limits, and profile and audio outputs share the byte/file limits. Both outputs are prepared before any file is written.
 
 `sox --version` reports the Safe Bash implementation's SoX 14.4.2 compatibility subset without reading audio or accessing files. `sox --help` lists supported options and effects.

@@ -10,17 +10,53 @@ export function firAudio(
 ): PcmAudio {
   // SoX treats zero/one operand as stdin/a coefficient file, not inline taps.
   if (args.length < 2) throw new Error("fir requires at least two inline coefficients; coefficient files and stdin are unsupported");
+  return convolve(pcm, args.length, (tap) => numeric(args[tap], "fir coefficient"), check, charge, signal);
+}
+
+export function hilbertAudio(
+  pcm: PcmAudio,
+  args: readonly string[],
+  check: (frames: number, channels: number) => void,
+  charge: (work: number) => void,
+  signal?: AbortSignal
+): PcmAudio {
+  let count = Math.floor(pcm.sampleRate / 76.5 + 2);
+  count += 1 - count % 2;
+  if (args.length) {
+    if (args.length !== 2 || args[0] !== "-n") throw new Error("hilbert accepts only -n TAPS");
+    count = numeric(args[1], "hilbert taps");
+    if (!Number.isInteger(count) || count < 3 || count > 32767 || count % 2 !== 1)
+      throw new Error("hilbert requires an odd tap count from 3 to 32767");
+  }
+  return convolve(pcm, count, (tap) => {
+    const offset = tap - Math.floor(count / 2);
+    if (offset % 2 === 0) return 0;
+    // SoX 14.4.2 hilbert.c: ideal Hilbert impulse under a Blackman window.
+    const phase = 2 * Math.PI * tap / (count - 1);
+    const window = .42 - .5 * Math.cos(phase) + .08 * Math.cos(2 * phase);
+    return 2 / (Math.PI * offset) * window;
+  }, check, charge, signal);
+}
+
+function convolve(
+  pcm: PcmAudio,
+  count: number,
+  coefficient: (tap: number) => number,
+  check: (frames: number, channels: number) => void,
+  charge: (work: number) => void,
+  signal?: AbortSignal
+): PcmAudio {
   const frames = pcm.channels[0]!.length;
   check(frames, pcm.channels.length);
-  check(args.length, 1);
+  check(count, 1);
   // Direct convolution reuses the input as history and computes only retained
   // output frames, including their zero-padded drain. No separate delay buffer.
-  charge(args.length + frames * pcm.channels.length * args.length);
+  charge(count + frames * pcm.channels.length * count);
   signal?.throwIfAborted();
-  const taps = new Float64Array(args.length);
+  const taps = new Float64Array(count);
   for (let tap = 0; tap < taps.length; tap++) {
     if (tap % 1024 === 0) signal?.throwIfAborted();
-    taps[tap] = numeric(args[tap], "fir coefficient");
+    taps[tap] = coefficient(tap);
   }
   // SoX 14.4.2 fir.c sets post_peak=floor(N/2); dft_filter.c shifts
   // coefficients by -(N-1), giving this lookahead, including even tap counts.

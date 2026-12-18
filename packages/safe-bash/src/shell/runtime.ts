@@ -10494,7 +10494,7 @@ export class Runtime {
       const missing = members.length === 0 || part.operator.startsWith(":") && members.length === 1 && shellValueByteLength(members[0]!) === 0;
       const operator = part.operator.at(-1)!;
       if (operator === "+" ? !missing : missing) {
-        if (operator === "=" && !(indirectArrayTarget in part)) throw new ArrayFailure(`${part.name}[${memberSelector.separator}]: bad array subscript`);
+        if (operator === "=" && !(indirectArrayTarget in part)) throw new ExpansionFailure(`indexed array: ${part.name}[${memberSelector.separator}]: bad array subscript`, io.diagnosticLine ?? part.line);
         const alternate = concatShellValues(await this.valueWord(part.alternate!, state, this.parameterOperandIO(part.alternate!, state, io), false, false, hereString, false, undefined, hereDocument || part.quoted), io[valueScope]);
         if (operator === "=" && indirectArrayTarget in part) throw new ExpansionFailure(`${part[indirectArrayTarget]}: invalid variable name`, io.diagnosticLine ?? part.line);
         if (operator === "?") throw new ParameterExpansionFailure(`${part.name}: ${shellValueText(alternate) || "parameter not set"}`, io.diagnosticLine ?? part.line);

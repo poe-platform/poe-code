@@ -422,7 +422,7 @@ async function compare(context: CommandContext, parsed: CmpOptions, requestedBlo
     const noStdout = !silent && await discardsOutput(context);
     if ((silent || noStdout) && left.size !== undefined && right.size !== undefined && left.size !== right.size && (limit === Infinity || (left.size < right.size ? left.size : right.size) < BigInt(limit))) return 1;
     for (const cursor of cursors) if (cursor.stat?.type === "directory") throw inputError(new FsError("EISDIR"), cursor.name);
-    let known = limit === Infinity ? undefined : BigInt(limit);
+    let known = parsed.limit >= maxCount ? undefined : parsed.limit;
     for (const size of [left.size, right.size]) if (size !== undefined && (known === undefined || size < known)) known = size;
     const width = known === undefined ? 19 : String(known).length;
     duplicateStdinClose = sharedStdin;

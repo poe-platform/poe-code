@@ -287,19 +287,27 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
     const prior = assignment.operation === "set" ? [] : operations.get(name) ?? [];
     prior.push(assignment); operations.set(name, prior);
   }
-  const replacements = new Map<string, string[]>();
+  const replacements = new Map<string, (string | Uint8Array)[]>();
   const removed = new Set<Chunk>();
   for (const [name, ops] of operations) {
     const existing = chunks.filter(chunk => chunk.tag?.name === name && exiftoolRegistry.writeChunks[name]?.includes(chunk.type));
-    const values: string[] = [];
+    resources.admit("retained", (existing.length + 1) * 16);
+    const values: (string | Uint8Array)[] = [];
+    let changed = false;
     for (const chunk of existing.length ? existing : [undefined]) {
       let value = chunk?.tag?.value;
       for (const op of ops) value = editScalar(value, { ...op, name });
-      if (!ops.some(op => op.operation === "set") && value === chunk?.tag?.value) continue;
-      if (chunk) removed.add(chunk);
+      if (!ops.some(op => op.operation === "set") && value === chunk?.tag?.value) {
+        if (chunk) values.push(chunk.bytes);
+        continue;
+      }
+      changed = true;
       if (value !== undefined) values.push(value);
     }
-    replacements.set(name, values);
+    if (changed) {
+      for (const chunk of existing) removed.add(chunk);
+      replacements.set(name, values);
+    }
   }
   const output: Uint8Array[] = [signature];
   let outputSize = 8;
@@ -312,6 +320,7 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
     if (chunk.type === "IDAT" && !inserted) {
       inserted = true;
       for (const [name, values] of replacements) for (const value of values) {
+        if (typeof value !== "string") { append(value); continue; }
         if (name === "ModifyDate") {
           const data = encodePngTime(value, resources);
           resources.admit("work", 128);
@@ -349,7 +358,6 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
         data.set(new TextEncoder().encode(value), prefix.length);
         outputSize += size;
         output.push(pngChunk(international ? "iTXt" : "tEXt", data, size));
-
       }
     }
     append(chunk.bytes);

@@ -55,6 +55,12 @@ test("PNG numeric shifts edit each text instance and preserve conditional deleti
   assert.deepEqual(values(editPng(shifted, [{ name: "Title", operation: "remove", value: "12" }], options)), ["22"]);
 });
 
+test("PNG shifting mixed text instances retains their order and unchanged bytes", () => {
+  const input = fixture("10", "not a number");
+  const output = editPng(input, [{ name: "Title", operation: "add", value: "2" }], options);
+  assert.deepEqual(inspectPng(output, options).tags.filter(tag => tag.name === "Title").map(tag => tag.value), ["12", "not a number"]);
+});
+
 for (const format of ["PNG", "JPEG"]) {
   test(`${format} date shifts cross leap-day boundaries and keep neighboring metadata`, () => {
     const edit = format === "PNG" ? editPng : editJpeg;

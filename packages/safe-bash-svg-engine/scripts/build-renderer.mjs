@@ -53,25 +53,25 @@ const decoder = `function decodeAsset(text) {
   return bytes;
 }
 `;
-await writeFile(new URL("dist/module.js", root), `${decoder}let module;\nexport async function loadWasm() { return module ??= WebAssembly.compile(decodeAsset(${JSON.stringify(wasm.toString("base64"))})); }\n`);
-await writeFile(new URL("dist/module.workerd.js", root), 'import module from "./renderer.wasm";\nexport async function loadWasm() { return module; }\n');
+await writeFile(new URL("dist/module.js", root), `${decoder}const asset = ${JSON.stringify(wasm.toString("base64"))};\nlet module, compiled;\nexport async function loadWasm() { return compiled ?? (module ??= WebAssembly.compile(decodeAsset(asset)).then(value => compiled = value)); }\nexport function loadWasmSync() { return compiled ??= new WebAssembly.Module(decodeAsset(asset)); }\n`);
+await writeFile(new URL("dist/module.workerd.js", root), 'import module from "./renderer.wasm";\nexport async function loadWasm() { return module; }\nexport function loadWasmSync() { return module; }\n');
 const glue = await readFile(new URL("index.mjs", new URL("file://" + require.resolve("@resvg/resvg-wasm"))), "utf8");
 const parsed = ts.createSourceFile("resvg.mjs", glue, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
 const exports = parsed.statements.filter(ts.isExportDeclaration);
 if (exports.length !== 1) throw new Error("Unexpected resvg exports");
 const body = glue.slice(0, exports[0].getStart()) + glue.slice(exports[0].end);
 // Each render owns its glue heap and WASM instance, including after a budget trap.
-await writeFile(new URL("dist/renderer.js", root), `// resvg-wasm 2.6.2, MPL-2.0. See LICENSE.resvg and NOTICE.resvg.\nexport async function createRenderer(module) {\n${body}\nawait initWasm(module);\nreturn { Resvg: Resvg2, budget(value) { wasm.svgFuel.value = value; } };\n}\n`);
-await writeFile(new URL("dist/renderer.d.ts", root), `export declare function createRenderer(module: WebAssembly.Module): Promise<{
+await writeFile(new URL("dist/renderer.js", root), `// resvg-wasm 2.6.2, MPL-2.0. See LICENSE.resvg and NOTICE.resvg.\nexport function createRenderer(module) {\n${body}\n__wbg_finalize_init(new WebAssembly.Instance(module, __wbg_get_imports()), module);\ninitialized = true;\nreturn { Resvg: Resvg2, budget(value) { wasm.svgFuel.value = value; } };\n}\n`);
+await writeFile(new URL("dist/renderer.d.ts", root), `export declare function createRenderer(module: WebAssembly.Module): {
   Resvg: new (source: string, options?: { dpi: number; fitTo?: { mode: "zoom"; value: number }; font: { fontBuffers: Uint8Array[]; defaultFontSize: number; defaultFontFamily: string; sansSerifFamily: string } }) => {
     width: number; height: number; imagesToResolve(): unknown[];
     free(): void;
     getBBox(): { x: number; y: number; width: number; height: number; free(): void } | undefined;
-    render(): { width: number; height: number; asPng(): Uint8Array };
+    render(): { width: number; height: number; pixels: Uint8Array; free(): void; asPng(): Uint8Array };
   };
   budget(value: number): void;
-}>;\n`);
-await writeFile(new URL("dist/module.d.ts", root), "export declare function loadWasm(): Promise<WebAssembly.Module>;\n");
+};\n`);
+await writeFile(new URL("dist/module.d.ts", root), "export declare function loadWasm(): Promise<WebAssembly.Module>;\nexport declare function loadWasmSync(): WebAssembly.Module;\n");
 const font = await readFile(new URL("assets/LiberationSans-Regular.ttf", root));
 await writeFile(new URL("dist/font.js", root), `${decoder}export const font = decodeAsset(${JSON.stringify(font.toString("base64"))});\n`);
 await writeFile(new URL("dist/font.d.ts", root), "export declare const font: Uint8Array;\n");

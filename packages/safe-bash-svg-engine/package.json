@@ -12,6 +12,12 @@
       "workerd": "./dist/index.js",
       "browser": "./dist/index.js",
       "import": "./dist/index.js"
+    },
+    "./rasterizer": {
+      "types": "./dist/rasterizer.d.ts",
+      "workerd": "./dist/rasterizer.js",
+      "browser": "./dist/rasterizer.js",
+      "import": "./dist/rasterizer.js"
     }
   },
   "files": [

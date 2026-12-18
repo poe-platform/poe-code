@@ -32,11 +32,19 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
     if (value !== Infinity && (!Number.isSafeInteger(value) || value < 0)) throw new RangeError("Invalid caller limit");
   }
   return { name: "caller", async execute(context) {
-    context.signal.throwIfAborted();
+    const checkBudget = () => {
+      context.signal.throwIfAborted();
+      context.checkBudget?.();
+    };
+    checkBudget();
     const byteLength = (text: string): number => {
       let length = 0;
+      let nextCheck = 0;
       for (let offset = 0; offset < text.length; offset++) {
-        if (offset % 1024 === 0) context.signal.throwIfAborted();
+        if (offset >= nextCheck) {
+          checkBudget();
+          nextCheck = offset + 1024;
+        }
         const code = text.charCodeAt(offset);
         if (code < 128) length++;
         else if (code < 2048) length += 2;
@@ -49,7 +57,7 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
     };
     let bytes = 0;
     for (const arg of context.args) {
-      context.signal.throwIfAborted();
+      checkBudget();
       bytes += byteLength(arg);
       if (bytes > limits.maxArgumentBytes) throw new RangeError("caller argument limit exceeded");
     }
@@ -77,12 +85,12 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
       let offset = 0;
       // strtoimax skips C-locale whitespace; legal_number only allows trailing blanks.
       while (offset < operand.length && " \t\n\r\v\f".includes(operand[offset]!)) {
-        if (offset % 1024 === 0) context.signal.throwIfAborted();
+        if (offset % 1024 === 0) checkBudget();
         offset++;
       }
       let end = operand.length;
       while (end > offset && (operand[end - 1] === " " || operand[end - 1] === "\t")) {
-        if (end % 1024 === 0) context.signal.throwIfAborted();
+        if (end % 1024 === 0) checkBudget();
         end--;
       }
       const negative = operand[offset] === "-";
@@ -91,7 +99,7 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
       const maximum = negative ? 9223372036854775808n : 9223372036854775807n;
       if (offset >= end) return invalid(operand, "invalid number");
       for (; offset < end; offset++) {
-        if (offset % 1024 === 0) context.signal.throwIfAborted();
+        if (offset % 1024 === 0) checkBudget();
         const digit = operand.charCodeAt(offset) - 48;
         if (digit < 0 || digit > 9) return invalid(operand, operand.startsWith("0x") ? "invalid hex number"
           : operand[0] === "0" && operand.length > 1 && operand.charCodeAt(1) >= 48 && operand.charCodeAt(1) <= 57 ? "invalid octal number" : "invalid number");

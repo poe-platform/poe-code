@@ -8832,13 +8832,21 @@ function rescaleVideoTracks(doc: MediaDocument, timescale: number, budget: Media
   }) };
 }
 
-function validateMovflags(value: string): void {
-  const flags = value.split("-").join("+").split("+").filter(Boolean);
-  if (flags.length === 0) throw new Error("Invalid movflags: expected a flag name");
-  for (const flag of flags) {
+function parseMovflags(value: string, enabled: Set<string>): void {
+  if (!value) throw new Error("Invalid movflags: expected a flag name");
+  if (!value.startsWith("+") && !value.startsWith("-")) enabled.clear();
+  let position = 0;
+  while (position < value.length) {
+    const remove = value[position] === "-";
+    if (remove || value[position] === "+") position++;
+    const start = position;
+    while (position < value.length && value[position] !== "+" && value[position] !== "-") position++;
+    const flag = value.slice(start, position);
     if (!["disable_chpl", "use_metadata_tags", "faststart", "frag_keyframe", "frag_every_frame", "empty_moov", "default_base_moof", "write_colr", "skip_trailer", "global_sidx", "dash"].includes(flag)) {
       throw new Error(`Unsupported movflags: ${flag}`);
     }
+    if (remove) enabled.delete(flag);
+    else enabled.add(flag);
   }
 }
 
@@ -9019,26 +9027,16 @@ export function evalSyncFfmpeg(
     let peakPpv: number | undefined;
     let writePeak: "off" | "on" | "only" | undefined;
     let rf64: "always" | "auto" | "never" | undefined;
-    let writeColr = false;
-    let useMetadataTags = false;
-    let disableChpl = false;
-    let faststart = false;
     let majorBrand: string | undefined;
     let movieTimescale: number | undefined;
     let videoTrackTimescale = 0;
-    let skipTrailer = false;
-    let defaultBaseMoof = false;
-    let segmentIndex: "global" | "fragment" | undefined;
+    const movflags = new Set<string>();
     let mpegtsFlags = 0;
     let mpegtsTablesVersion: number | undefined;
     let omitVideoPesLength = true;
     let mpegtsServiceType: number | undefined;
-    let fragmented = false;
-    let fragmentKeyframes = false;
-    let fragmentEveryFrame = false;
     let fragmentDuration: number | undefined;
     let fragmentIndex: number | undefined;
-    let emptyMoov = false;
     let writeApetag: boolean | undefined;
     let writeId3v2: boolean | undefined;
     let mpegtsStartPid: number | undefined;
@@ -9641,7 +9639,6 @@ export function evalSyncFfmpeg(
         if (!Number.isInteger(fragmentDuration) || fragmentDuration < 0 || fragmentDuration > 2147483647) {
           throw new Error("-frag_duration requires an integer from 0 to 2147483647 microseconds");
         }
-        if (fragmentDuration > 0) fragmented = true;
       } else if (arg === "-default_mode") {
         defaultMode = args[++i] ?? "";
         if (!["passthrough", "infer", "infer_no_subs"].includes(defaultMode)) {
@@ -9658,31 +9655,7 @@ export function evalSyncFfmpeg(
       } else if (arg === "-mpegts_flags") {
         mpegtsFlags = parseMpegtsFlags(args[++i] ?? "", mpegtsFlags);
       } else if (arg === "-movflags") {
-        const flags = args[++i] ?? "";
-        validateMovflags(flags);
-        if (flags.includes("skip_trailer")) skipTrailer = true;
-        if (flags.includes("write_colr")) writeColr = true;
-        if (flags.includes("dash")) {
-          segmentIndex ??= "fragment";
-          emptyMoov = true;
-          defaultBaseMoof = true;
-          fragmented = true;
-        }
-        if (flags.includes("global_sidx")) segmentIndex = "global";
-        if (flags.includes("default_base_moof")) defaultBaseMoof = true;
-        if (!flags.startsWith("+") && !flags.startsWith("-")) { faststart = false; useMetadataTags = false; disableChpl = false; }
-        for (const flag of flags.split("-").join("+-").split("+")) {
-          if (flag === "disable_chpl") disableChpl = true;
-          if (flag === "-disable_chpl") disableChpl = false;
-          if (flag === "use_metadata_tags") useMetadataTags = true;
-          if (flag === "-use_metadata_tags") useMetadataTags = false;
-          if (flag === "faststart") faststart = true;
-          if (flag === "-faststart") faststart = false;
-        }
-        if (flags.includes("empty_moov")) emptyMoov = true;
-        if (flags.includes("frag_every_frame")) fragmentEveryFrame = true;
-        if (flags.includes("frag_keyframe")) fragmentKeyframes = true;
-        if (flags.includes("frag_keyframe") || flags.includes("frag_every_frame") || flags.includes("empty_moov")) fragmented = true;
+        parseMovflags(args[++i] ?? "", movflags);
       } else if (arg === "-vf" || arg === "-filter:v") {
         const f = args[++i]; if (f) vfFilters.push(f);
       } else if (arg === "-af" || arg === "-filter:a" || arg.startsWith("-af:") || arg.startsWith("-filter:a:")) {
@@ -9731,6 +9704,18 @@ export function evalSyncFfmpeg(
         outputTarget = arg;
       }
     }
+
+    const writeColr = movflags.has("write_colr");
+    const useMetadataTags = movflags.has("use_metadata_tags");
+    const disableChpl = movflags.has("disable_chpl");
+    const faststart = movflags.has("faststart");
+    const skipTrailer = movflags.has("skip_trailer");
+    const defaultBaseMoof = movflags.has("default_base_moof") || movflags.has("dash");
+    const segmentIndex = movflags.has("global_sidx") ? "global" : movflags.has("dash") ? "fragment" : undefined;
+    const emptyMoov = movflags.has("empty_moov") || movflags.has("dash");
+    const fragmentKeyframes = movflags.has("frag_keyframe");
+    const fragmentEveryFrame = movflags.has("frag_every_frame");
+    const fragmented = emptyMoov || fragmentKeyframes || fragmentEveryFrame || (fragmentDuration ?? 0) > 0;
 
     if (inputs.length === 0 || !outputTarget || outputTarget.startsWith("md5:") || inputs.some(input => input.path.startsWith("concat:"))) return undefined;
     if (fileSize !== undefined && (audioCodec !== "copy" ||
@@ -10488,27 +10473,17 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
     let peakPpv: number | undefined;
     let writePeak: "off" | "on" | "only" | undefined;
         let rf64: "always" | "auto" | "never" | undefined;
-        let writeColr = false;
-        let useMetadataTags = false;
-        let disableChpl = false;
-        let faststart = false;
         let majorBrand: string | undefined;
         let movieTimescale: number | undefined;
         let videoTrackTimescale = 0;
-        let skipTrailer = false;
-        let defaultBaseMoof = false;
-        let segmentIndex: "global" | "fragment" | undefined;
+        const movflags = new Set<string>();
         let mpegtsFlags = 0;
         let mpegtsTablesVersion: number | undefined;
         let omitVideoPesLength = true;
         let mpegtsServiceType: number | undefined;
-        let fragmented = false;
-        let fragmentKeyframes = false;
-        let fragmentEveryFrame = false;
         let fragmentDuration: number | undefined;
         let fragmentDurationArg: string | undefined;
         let fragmentIndex: number | undefined;
-        let emptyMoov = false;
         let writeApetag: boolean | undefined;
         let writeId3v2: boolean | undefined;
         let mpegtsStartPid: number | undefined;
@@ -12196,37 +12171,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 1 };
             }
           } else if (arg === "-movflags") {
-            const flags = args[++i] ?? "";
             try {
-              validateMovflags(flags);
+              parseMovflags(args[++i] ?? "", movflags);
             } catch (error) {
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
               return { exitCode: 1 };
-            }
-            if (flags.includes("skip_trailer")) skipTrailer = true;
-            if (flags.includes("write_colr")) writeColr = true;
-            if (flags.includes("dash")) {
-              segmentIndex ??= "fragment";
-              emptyMoov = true;
-              defaultBaseMoof = true;
-              fragmented = true;
-            }
-            if (flags.includes("global_sidx")) segmentIndex = "global";
-            if (flags.includes("default_base_moof")) defaultBaseMoof = true;
-            if (!flags.startsWith("+") && !flags.startsWith("-")) { faststart = false; useMetadataTags = false; disableChpl = false; }
-            for (const flag of flags.split("-").join("+-").split("+")) {
-              if (flag === "disable_chpl") disableChpl = true;
-              if (flag === "-disable_chpl") disableChpl = false;
-              if (flag === "use_metadata_tags") useMetadataTags = true;
-              if (flag === "-use_metadata_tags") useMetadataTags = false;
-              if (flag === "faststart") faststart = true;
-              if (flag === "-faststart") faststart = false;
-            }
-            if (flags.includes("empty_moov")) emptyMoov = true;
-            if (flags.includes("frag_every_frame")) fragmentEveryFrame = true;
-            if (flags.includes("frag_keyframe")) fragmentKeyframes = true;
-            if (flags.includes("frag_keyframe") || flags.includes("frag_every_frame") || flags.includes("empty_moov")) {
-              fragmented = true;
             }
           } else if (arg === "-streamid") {
             const value = args[++i];
@@ -12469,8 +12418,19 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               : "ffmpeg: -frag_duration requires an integer from 0 to 2147483647 microseconds\n"), context.signal);
             return { exitCode: 1 };
           }
-          if (!dash && fragmentDuration > 0) fragmented = true;
         }
+        const writeColr = movflags.has("write_colr");
+        const useMetadataTags = movflags.has("use_metadata_tags");
+        const disableChpl = movflags.has("disable_chpl");
+        const faststart = movflags.has("faststart");
+        const skipTrailer = movflags.has("skip_trailer");
+        const defaultBaseMoof = movflags.has("default_base_moof") || movflags.has("dash");
+        const segmentIndex = movflags.has("global_sidx") ? "global" : movflags.has("dash") ? "fragment" : undefined;
+        const emptyMoov = movflags.has("empty_moov") || movflags.has("dash");
+        const fragmentKeyframes = movflags.has("frag_keyframe");
+        const fragmentEveryFrame = movflags.has("frag_every_frame");
+        const fragmented = emptyMoov || fragmentKeyframes || fragmentEveryFrame || (fragmentDuration ?? 0) > 0;
+
         if (pendingDumpAttachments.length) throw new Error("-dump_attachment must precede its input file");
         const frameHashOutput = outputFormat === "framemd5" || outputFormat === "framehash";
         const frameChecksumOutput = frameHashOutput || outputFormat === "framecrc";

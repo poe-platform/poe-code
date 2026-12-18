@@ -216,20 +216,14 @@ export function evalSyncDd(
       const seekBytesBig = seekBytes ? seek : seek * obs;
       if (seekBytesBig > 65536n) return undefined;
       const seekOffset = Number(seekBytesBig);
-      const existing = (convert.has("notrunc") || oflags.has("append") || seekOffset > 0) ? (readFileSync?.(output) ?? new Uint8Array(0)) : new Uint8Array(0);
-      let outBuf: Uint8Array;
-      if (oflags.has("append")) {
-        outBuf = new Uint8Array(existing.byteLength + slice.byteLength);
-        outBuf.set(existing, 0);
-        outBuf.set(slice, existing.byteLength);
-      } else {
-        const finalLen = convert.has("notrunc") ? Math.max(existing.byteLength, seekOffset + slice.byteLength) : seekOffset + slice.byteLength;
-        outBuf = new Uint8Array(finalLen);
-        if (existing.byteLength > 0) {
-          outBuf.set(existing.subarray(0, Math.min(existing.byteLength, finalLen)), 0);
-        }
-        outBuf.set(slice, seekOffset);
+      const existing = (convert.has("notrunc") || seekOffset > 0) ? (readFileSync?.(output) ?? new Uint8Array(0)) : new Uint8Array(0);
+      const finalLen = convert.has("notrunc") ? Math.max(existing.byteLength, seekOffset + slice.byteLength) : seekOffset + slice.byteLength;
+      if (finalLen > 16384) return undefined;
+      const outBuf = new Uint8Array(finalLen);
+      if (existing.byteLength > 0) {
+        outBuf.set(existing.subarray(0, Math.min(existing.byteLength, finalLen)), 0);
       }
+      outBuf.set(slice, seekOffset);
       if (!writeFileSync(output, outBuf)) return undefined;
       return "";
     }

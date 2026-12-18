@@ -11,8 +11,10 @@ test("native Wasm background work overlaps foreground and wait retains its statu
     assert.deepEqual([killed.stdout, killed.stderr, killed.exitCode], ["143", "", 0]);
     const ordinary = await shell.exec("printf before; false; printf ':%s' \"$?\"");
     assert.deepEqual([ordinary.stdout, ordinary.stderr, ordinary.exitCode], ["before:1", "", 0]);
-    const shared = await shell.exec("{ exec 3<&0; { read -r first; printf '%s;' \"$first\"; } <&3 & wait $!; read -r second; printf '%s' \"$second\"; } <<< $'one\\ntwo'");
-    assert.deepEqual([shared.stdout, shared.stderr, shared.exitCode], ["one;two", "", 0]);
+    for (const [setup, fd] of [["", "0"], ["exec 3<&0;", "3"]]) {
+      const shared = await shell.exec(`{ ${setup} { read -r first; printf '%s;' "$first"; } <&${fd} & wait $!; read -r second; printf '%s' "$second"; } <<< $'one\\ntwo'`);
+      assert.deepEqual([shared.stdout, shared.stderr, shared.exitCode], ["one;two", "", 0]);
+    }
     const saved = await shell.exec("(exit 17) & saved=$!; wait $saved; { while [ ! -e /again ]; do :; done; } & active=$!; wait -n $saved $active; printf '%s' \"$?\"; touch /again; wait $active", {limits: {maxLoopIterations: 32}});
     assert.deepEqual([saved.stdout, saved.stderr, saved.exitCode], ["17", "", 0]);
     assert.equal(shell._companion, null);

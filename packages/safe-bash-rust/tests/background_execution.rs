@@ -239,3 +239,18 @@ fn reused_evaluators_restore_their_output_after_background_work() {
         ("next", "error", 0)
     );
 }
+
+#[test]
+fn background_readers_share_default_input_with_their_parent() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    for script in [
+        r#"{ { read -r first; printf '%s;' "$first"; } <&0 & wait $!; read -r second; printf '%s' "$second"; } <<< $'one\ntwo'"#,
+        r#"{ ( { read -r first; printf '%s;' "$first"; } <&0 & wait $! ); read -r second; printf '%s' "$second"; } <<< $'one\ntwo'"#,
+    ] {
+        let out = shell.exec(script).unwrap();
+        assert_eq!(
+            (out.stdout.as_str(), out.stderr.as_str(), out.exit_code),
+            ("one;two", "", 0)
+        );
+    }
+}

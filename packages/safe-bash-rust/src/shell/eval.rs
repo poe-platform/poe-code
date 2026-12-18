@@ -536,7 +536,7 @@ impl CommandContext<'_> {
                     DispatchMode::Shell
                 },
             )?;
-            child.close_child_outputs(&mut out);
+            child.close_child_outputs(&mut out, stdin);
             child.account_forwarded_output(
                 &out.stdout,
                 &out.stderr,
@@ -942,6 +942,7 @@ pub struct EvalState<'a> {
     background_jobs: BTreeMap<u32, BackgroundJob>,
     background_stdout: Option<Rc<RefCell<String>>>,
     background_stderr: Option<Rc<RefCell<String>>>,
+    background_inputs: Vec<InputCursor>,
     pub(crate) integration_states: Arc<IntegrationStates>,
     pub(crate) gh_state_owner: u32,
     pub cwd: &'a mut String,
@@ -1185,6 +1186,7 @@ impl<'a> EvalState<'a> {
             background_jobs: BTreeMap::new(),
             background_stdout: None,
             background_stderr: None,
+            background_inputs: Vec::new(),
             pending_stdout: String::new(),
             pending_stderr: String::new(),
             exit_requested: None,
@@ -1357,6 +1359,7 @@ impl<'a> EvalState<'a> {
             background_jobs: BTreeMap::new(),
             background_stdout: None,
             background_stderr: None,
+            background_inputs: Vec::new(),
             pending_stdout: String::new(),
             pending_stderr: String::new(),
             exit_requested: None,
@@ -1556,7 +1559,7 @@ impl<'a> EvalState<'a> {
             out.exit_code = self.exit_requested.unwrap_or(out.exit_code);
             self.last_exit = out.exit_code;
             self.run_exit_trap_if_needed(&mut out);
-            self.drain_background(&mut out)?;
+            self.drain_background(&mut out, &mut stdin_buf)?;
             self.close_shell_outputs(&mut out)?;
             let final_code = out.exit_code;
             Ok(CommandResult {
@@ -2074,6 +2077,21 @@ impl<'a> EvalState<'a> {
                     }
                 }
 
+                // Promote the plain input buffer to a shared descriptor before
+                // children can duplicate fd 0. Default asynchronous stdin is
+                // still replaced with /dev/null by eval_command_node.
+                if !self.fd_table.contains_key(&0) && !self.in_fd_aliases.contains_key(&0) {
+                    let input = FdTarget::input_stream(false, |_| None);
+                    if let FdTarget::InputStream { unread, position, .. } = &input {
+                        unread.borrow_mut().clone_from(stdin);
+                        let len = stream_byte_len(stdin);
+                        position.borrow_mut().remaining = len;
+                        position.borrow_mut().buffered = len;
+                        self.background_inputs.push(unread.clone());
+                    }
+                    self.fd_table.insert(0, input);
+                }
+
                 // Give foreground and background commands the same live output sinks.
                 // Captured pipelines and redirects already own their own destinations.
                 self.fd_table.entry(1).or_insert(FdTarget::Stdout);
@@ -2150,8 +2168,8 @@ impl<'a> EvalState<'a> {
                         };
                         if let Some(code) = sub.exit_requested { out.exit_code = code; }
                         sub.run_exit_trap_if_needed(&mut out);
-                        sub.drain_background(&mut out)?;
-                        sub.close_child_outputs(&mut out);
+                        sub.drain_background(&mut out, &mut child_stdin)?;
+                        sub.close_child_outputs(&mut out, &mut child_stdin);
                         Ok(out)
                     })();
                     *completed.borrow_mut() = Some(result);
@@ -2552,7 +2570,7 @@ impl<'a> EvalState<'a> {
             }
             pipeline_reader = sub.pipeline_reader.take().flatten();
             sub.run_exit_trap_if_needed(&mut stage_out);
-            sub.close_child_outputs(&mut stage_out);
+            sub.close_child_outputs(&mut stage_out, if idx == 0 { stdin } else { &mut cur_stdin });
             if !is_last {
                 // The next stage consumes stdout. Only stderr flows out of the pipeline.
                 let (stdout, stderr) = self.forwarded_output.get();
@@ -2678,8 +2696,8 @@ impl<'a> EvalState<'a> {
         Ok(())
     }
 
-    fn close_child_outputs(&mut self, out: &mut BuiltinOutcome) {
-        if let Err(error) = self.drain_background(out) {
+    fn close_child_outputs(&mut self, out: &mut BuiltinOutcome, stdin: &mut String) {
+        if let Err(error) = self.drain_background(out, stdin) {
             let message = match error { EvalError::Budget(message) | EvalError::Syntax(message) | EvalError::OutputClose(message) | EvalError::UnportedCommand(message) => message };
             self.budget.record_exceeded(message);
             out.exit_code = 1;
@@ -2854,6 +2872,9 @@ impl<'a> EvalState<'a> {
         // A background task may have consumed an inherited descriptor while
         // this command yielded. Its shared cursor owns the current position.
         self.sync_shared_stdin(self.resolve_in_fd(0), stdin, false);
+        if let Some(cursor) = self.fd_table.get(&0).and_then(FdTarget::cursor) {
+            stdin.clone_from(&cursor.borrow());
+        }
         match node {
             CommandNode::Simple(simple) => self.eval_simple_command(simple, stdin, standalone),
             CommandNode::Subshell { body, redirects } => {
@@ -2909,7 +2930,7 @@ impl<'a> EvalState<'a> {
                     out.exit_code = code;
                 }
                 sub.run_exit_trap_if_needed(&mut out);
-                sub.close_child_outputs(&mut out);
+                sub.close_child_outputs(&mut out, eff_stdin);
                 if let Some(dfd) = dup_fd {
                     self.in_fds.entry(dfd).or_default().replace(local_stdin);
                 }
@@ -5119,7 +5140,16 @@ impl<'a> EvalState<'a> {
             &mut *stdin
         };
         self.retained_prefix_vars.clear();
+        let input_len = eff_stdin.len();
         let dispatch_res = self.dispatch_words(&expanded_words, eff_stdin, DispatchMode::Shell);
+        // A command that consumed no input (notably wait) must not overwrite
+        // bytes consumed by a background reader while the command suspended.
+        if eff_stdin.len() == input_len {
+            self.sync_shared_stdin(self.resolve_in_fd(0), eff_stdin, false);
+            if let Some(cursor) = self.fd_table.get(&0).and_then(FdTarget::cursor) {
+                eff_stdin.clone_from(&cursor.borrow());
+            }
+        }
         if stashed_outer_stdin {
             *stdin = self
                 .in_fds
@@ -6963,6 +6993,7 @@ impl<'a> EvalState<'a> {
                     background_jobs: BTreeMap::new(),
             background_stdout: None,
             background_stderr: None,
+            background_inputs: Vec::new(),
                     pending_stdout: String::new(),
                     pending_stderr: String::new(),
                     exit_requested: None,
@@ -7097,7 +7128,7 @@ impl<'a> EvalState<'a> {
                         .forwarded_output
                         .set((outer_out + a, outer_err + b));
                 }
-                sub_eval.close_child_outputs(&mut out);
+                sub_eval.close_child_outputs(&mut out, sub_stdin);
                 out.stdout.insert_str(0, &prefix.stdout);
                 out.stderr.insert_str(0, &prefix.stderr);
                 if sub_eval.launch_failed { Err(out) } else { Ok(out) }
@@ -8006,7 +8037,7 @@ impl<'a> EvalState<'a> {
                     out.exit_code = sub.exit_requested.unwrap_or(out.exit_code);
                     sub.last_exit = out.exit_code;
                     sub.run_exit_trap_if_needed(&mut out);
-                    sub.close_child_outputs(&mut out);
+                    sub.close_child_outputs(&mut out, stdin);
                     out.exit_code = sub.exit_requested.unwrap_or(out.exit_code);
                     Ok(out)
                 }
@@ -8024,7 +8055,7 @@ impl<'a> EvalState<'a> {
                     sub.last_exit = code;
                     sub.exit_requested = Some(code);
                     sub.run_exit_trap_if_needed(&mut out);
-                    sub.close_child_outputs(&mut out);
+                    sub.close_child_outputs(&mut out, stdin);
                     Ok(out)
                 }
                 Err(other) => Err(other),
@@ -8032,7 +8063,7 @@ impl<'a> EvalState<'a> {
         } else {
             let mut res = sub.eval_stdin_stream(stdin, &arg0, &self.diag_prefix());
             if let Ok(out) = &mut res {
-                sub.close_child_outputs(out);
+                sub.close_child_outputs(out, stdin);
             }
             self.budget.leave_substitution();
             res
@@ -8557,7 +8588,7 @@ impl<'a> EvalState<'a> {
                 out.exit_code = sub.exit_requested.unwrap_or(out.exit_code);
                 sub.last_exit = out.exit_code;
                 sub.run_exit_trap_if_needed(&mut out);
-                sub.close_child_outputs(&mut out);
+                sub.close_child_outputs(&mut out, stdin);
                 out.exit_code = sub.exit_requested.unwrap_or(out.exit_code);
                 Ok(out)
             }
@@ -14537,9 +14568,6 @@ impl<'a> EvalState<'a> {
         let mut saved_stdout = None;
         sub.redirect_child_stdout(FdTarget::Stdout, &mut saved_stdout);
         let res = sub.eval_script_units(cmd_str, &mut sub_in);
-        if !sub_in.is_empty() {
-            self.in_fds.insert(0, Rc::new(sub_in.into()));
-        }
         self.budget.leave_recursion();
         self.budget.leave_substitution();
         let mut out = match res {
@@ -14566,7 +14594,10 @@ impl<'a> EvalState<'a> {
             out.exit_code = code;
         }
         sub.run_exit_trap_if_needed(&mut out);
-        sub.close_child_outputs(&mut out);
+        sub.close_child_outputs(&mut out, &mut sub_in);
+        if !sub_in.is_empty() {
+            self.in_fds.insert(0, Rc::new(sub_in.into()));
+        }
         sub.account_forwarded_output(&out.stdout, &out.stderr, sub.forwarded_output.take())?;
         if let Some(saved) = saved_stdout {
             let data = saved.take();
@@ -14668,10 +14699,16 @@ impl<'a> EvalState<'a> {
         Ok(())
     }
 
-    fn drain_background(&mut self, out: &mut BuiltinOutcome) -> Result<(), EvalError> {
+    fn drain_background(&mut self, out: &mut BuiltinOutcome, stdin: &mut String) -> Result<(), EvalError> {
         for pid in self.background_jobs.keys().copied().collect::<Vec<_>>() {
             self.collect_background(pid, true)?;
         }
+        if let Some(cursor) = self.fd_table.get(&0).and_then(FdTarget::cursor)
+            && self.background_inputs.iter().any(|input| Rc::ptr_eq(input, cursor)) {
+            stdin.clone_from(&cursor.borrow());
+            self.fd_table.remove(&0);
+        }
+        self.background_inputs.clear();
         let (stdout, stderr) = self.take_pending_output()?;
         out.stdout.push_str(&stdout);
         out.stderr.push_str(&stderr);

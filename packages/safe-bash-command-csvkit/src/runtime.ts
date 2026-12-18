@@ -46,7 +46,7 @@ export class Runtime {
   readonly #abort = (): void => { this.#aborted = true; void this.close().catch(() => {}); };
   constructor(readonly context: Omit<CsvkitContext, "argv">, readonly descriptor: CommandDescriptor, readonly options: Settings, readonly matchFiles?: MatchFileScope) {
     this.#usesPythonOutput = Boolean(context.env.PYTHONIOENCODING && context.env.PYTHONIOENCODING !== "utf-8");
-    this.storage = context.fs.createReplayFile ? new RowStorage(() => context.fs.createReplayFile!({ signal: context.signal, retain: bytes => this.retain(bytes) }), bytes => this.retain(bytes)) : undefined;
+    this.storage = context.fs.createReplayFile ? new RowStorage(() => context.fs.createReplayFile!({ signal: context.signal, retain: bytes => this.retain(bytes) }), bytes => this.retain(bytes), this.step, () => this.checkpoint()) : undefined;
     context.registerCleanup(this.close, "invocation");
     this.#pollSignal = Boolean(
       context.signal &&

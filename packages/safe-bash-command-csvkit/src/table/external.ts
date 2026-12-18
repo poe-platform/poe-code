@@ -1,4 +1,5 @@
 import type { ReplayFile } from "./storage.js";
+import { replaySize } from "./replay-size.js";
 
 const encoder = new TextEncoder();
 function serializeRow(value: unknown): string {
@@ -9,25 +10,67 @@ export interface ReplayRows<T> { read(): AsyncIterable<T>; close(): Promise<void
 
 /** At most one record plus a bounded I/O chunk is decoded at a time. */
 export class RowFile<T> implements ReplayRows<T> {
-  constructor(readonly file: ReplayFile, readonly release: () => Promise<void>) {}
+  constructor(readonly file: ReplayFile, readonly release: () => Promise<void>, readonly storage: RowStorage) {}
   async write(value: T): Promise<void> {
-    await this.file.write(encoder.encode(serializeRow(value)));
+    const text = await this.storage.serialize(value);
+    await this.file.write(encoder.encode(text));
+    this.storage.step();
   }
   async *read(): AsyncGenerator<T> {
+    this.storage.retain(64);
     const decoder = new TextDecoder("utf-8", { fatal: true });
-    let pending = "";
+    let parts: string[] = [], length = 0;
     for await (const bytes of this.file.read()) {
-      pending += decoder.decode(bytes, { stream: true });
-      let start = 0;
-      for (let end = pending.indexOf("\n"); end >= 0; end = pending.indexOf("\n", start)) {
-        const line = pending.slice(start, end);
-        yield JSON.parse(line, (_key, value: unknown) => value !== null && typeof value === "object" && "csvkitBigint" in value ? BigInt(String(value.csvkitBigint)) : value) as T;
-        start = end + 1;
+      for (let offset = 0; offset < bytes.length; offset += 4096) {
+        const end = Math.min(bytes.length, offset + 4096);
+        // Decoder scratch, decoded UTF-16, and sliced fragments. The source
+        // chunk belongs to ReplayFile; never decode an unbounded host chunk.
+        this.storage.retain(64 + (end - offset) * 6);
+        await this.storage.work(end - offset);
+        const text = decoder.decode(bytes.subarray(offset, end), { stream: true });
+        let start = 0;
+        for (let index = 0; index < text.length; index++) {
+          if (text.charCodeAt(index) !== 10) continue;
+          this.storage.retain(32);
+          parts.push(text.slice(start, index));
+          length += index - start;
+          this.storage.retain(64 + length * 2);
+          await this.storage.work(length);
+          const line = parts.join("");
+          // Admit parsed containers/slots and string/BigInt scratch from the
+          // lexical record before JSON.parse constructs any of those values.
+          let quoted = false, escaped = false;
+          for (let start = 0; start < line.length; start += 4096) {
+            const end = Math.min(line.length, start + 4096);
+            await this.storage.work((end - start) * 2);
+            for (let index = start; index < end; index++) {
+              const code = line.charCodeAt(index);
+              if (quoted) {
+                this.storage.retain(4);
+                if (escaped) escaped = false;
+                else if (code === 92) escaped = true;
+                else if (code === 34) quoted = false;
+              } else if (code === 34) {
+                this.storage.retain(32); quoted = true;
+              } else if (code === 91 || code === 123) this.storage.retain(96);
+              else if (code === 44 || code === 58) this.storage.retain(64);
+            }
+          }
+          parts = []; length = 0;
+          yield JSON.parse(line, (_key, value: unknown) => value !== null && typeof value === "object" && "csvkitBigint" in value ? BigInt(String(value.csvkitBigint)) : value) as T;
+          this.storage.step();
+          start = index + 1;
+        }
+        if (start < text.length) {
+          this.storage.retain(32);
+          parts.push(text.slice(start));
+          length += text.length - start;
+        }
       }
-      pending = pending.slice(start);
     }
-    pending += decoder.decode();
-    if (pending) throw new Error("Incomplete replay record");
+    this.storage.step();
+    this.storage.retain(8);
+    if (decoder.decode() || length) throw new Error("Incomplete replay record");
   }
   close(): Promise<void> { return this.release(); }
 }
@@ -37,7 +80,21 @@ export class RowStorage {
   readonly #files = new Set<ReplayFile>();
   readonly #pending = new Set<Promise<ReplayFile>>();
   #closing: Promise<void> | undefined;
-  constructor(readonly create: () => Promise<ReplayFile>, readonly retain: (bytes: number) => void = () => {}) {}
+  constructor(readonly create: () => Promise<ReplayFile>, readonly retain: (bytes: number) => void = () => {},
+    readonly step: (units?: number) => void = () => {}, readonly checkpoint: () => Promise<void> = async () => {}) {}
+  async work(units: number): Promise<void> {
+    for (let remaining = units; remaining > 0; remaining -= 4096) {
+      this.step(Math.min(remaining, 4096));
+      await this.checkpoint();
+    }
+  }
+  async serialize(value: unknown): Promise<string> {
+    const size = await replaySize(value, this) + 1;
+    // JSON text, newline concatenation, and worst-case UTF-8 encoding.
+    this.retain(64 + size * 7);
+    await this.work(size * 3);
+    return serializeRow(value);
+  }
   async file<T>(): Promise<RowFile<T>> {
     if (this.#closing) throw new Error("Row storage closed");
     const pending = this.create().then(file => { this.#files.add(file); return file; });
@@ -45,7 +102,7 @@ export class RowStorage {
     try {
       const file = await pending;
       if (this.#closing) throw new Error("Row storage closed");
-      return new RowFile<T>(file, async () => { try { await file.close(); } finally { this.#files.delete(file); } });
+      return new RowFile<T>(file, async () => { try { await file.close(); } finally { this.#files.delete(file); } }, this);
     } finally { this.#pending.delete(pending); }
   }
   close = (): Promise<void> => this.#closing ??= (async () => {
@@ -60,22 +117,24 @@ export class RowStorage {
 /** Balanced two-way merge tapes keep run metadata constant, even for huge inputs.
  * Initial runs retain at most runBytes plus one indivisible record. */
 export async function externalSort<T>(storage: RowStorage, rows: AsyncIterable<T>, compare: (a: T, b: T) => number,
-  step: () => void, runBytes = 256 * 1024): Promise<ReplayRows<T>> {
+  step: (units?: number) => void, runBytes = 256 * 1024): Promise<ReplayRows<T>> {
   type Frame = [] | [T];
   let pending = "", pendingTarget: RowFile<Frame> | undefined;
-  let reserved = false;
   const flushWrites = async (): Promise<void> => {
     if (!pending) return;
     const text = pending;
     pending = "";
+    storage.retain(text.length * 3);
+    await storage.work(text.length);
     await pendingTarget!.file.write(encoder.encode(text));
+    storage.step();
   };
   const write = async (target: RowFile<Frame>, frame: Frame): Promise<void> => {
-    const text = serializeRow(frame);
+    const text = await storage.serialize(frame);
     if (target !== pendingTarget || pending.length + text.length > 4096) await flushWrites();
-    if (text.length > 4096) { await target.file.write(encoder.encode(text)); return; }
-    // Reserve the bounded UTF-16 buffer once, across all tapes and merge passes.
-    if (!reserved) { storage.retain(4096 * 2); reserved = true; }
+    if (text.length > 4096) { await target.file.write(encoder.encode(text)); storage.step(); return; }
+    storage.retain((pending.length + text.length) * 2);
+    await storage.work(pending.length + text.length);
     pendingTarget = target;
     pending += text;
     // A run boundary also precedes every seal, readback and tape close.
@@ -95,7 +154,7 @@ export async function externalSort<T>(storage: RowStorage, rows: AsyncIterable<T
   };
   for await (const row of rows) {
     step();
-    const size = JSON.stringify(row, (_key, value: unknown) => typeof value === "bigint" ? String(value) : value).length * 2 + 128;
+    const size = (await replaySize(row, storage, step)) * 2 + 128;
     if (bytes + size > runBytes) await flush();
     block.push(row); bytes += size;
   }

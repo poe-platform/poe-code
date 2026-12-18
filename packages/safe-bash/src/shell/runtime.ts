@@ -1114,6 +1114,11 @@ export interface IO {
   readonly stdinIsDefault?: boolean;
   readonly asyncDefaultInput?: ByteSource | undefined;
   readonly compoundInputRedirected?: boolean;
+  readonly functionErrexitIO?: IO | undefined;
+  readonly functionBodyExit?: {
+    readonly target: Command;
+    readonly run: (error: Flow, io: IO) => Promise<never>;
+  } | undefined;
   readonly stdout: ByteSink;
   readonly stderr: ByteSink;
   readonly diagnosticLine?: number;
@@ -5498,6 +5503,7 @@ export class Runtime {
       }
       return { status, io, diagnosticFailure };
     }
+    const functionExit = io.functionBodyExit?.target === command ? io.functionBodyExit : undefined;
     // Compound redirections keep background readers on the inherited cursor.
     // A redirection on a simple function call does not establish this scope.
     if (command.redirects.length) io = { ...io, compoundInputRedirected: command.redirects.some(redirect =>
@@ -5542,7 +5548,7 @@ export class Runtime {
       }
       return { status, io, diagnosticFailure };
     }
-    {
+    try {
       io = await this.redirect(command.redirects, state, io, inputs, outputs, false, true);
       if (terminal) {
         terminal.io = io;
@@ -5861,8 +5867,13 @@ export class Runtime {
         else state.loopDepth--;
       }
       }
-      }
       return { status, io, diagnosticFailure };
+    } catch (error) {
+      if (error instanceof Flow && !(error instanceof NounsetDiagnosticFailure) && error.kind === "exit" && !error.expansionFailure && functionExit) {
+        await functionExit.run(error, io);
+      }
+      throw error;
+    }
   }
   private async handleExecuteCommandError( caught: unknown, command: Command, state: State, io: IO, terminal: IO["terminal"], outputs: Set<OutputFinalizer>, inputs: Set<{ close(): void | Promise<void> }>, processSubstitutions: (() => Promise<void>)[], outputTracker: OutputFailureTracker = {}, ): Promise<{ status: number; diagnosticFailure: NounsetDiagnosticFailure | undefined }> {
       let diagnosticFailure: NounsetDiagnosticFailure | undefined;
@@ -6110,6 +6121,7 @@ export class Runtime {
         ...(io.compoundInputRedirected === undefined ? {} : { compoundInputRedirected: io.compoundInputRedirected }),
         ...(io.execVersion === undefined ? {} : { execVersion: io.execVersion }),
         ...(io.execFrame === undefined ? {} : { execFrame: io.execFrame }),
+        functionErrexitIO: io.functionErrexitIO,
         capabilities: io.capabilities, ...(io.argv0 === undefined ? {} : { argv0: io.argv0 }), [invocationScope]: io[invocationScope], ...(io.admittedHandles === undefined ? {} : { admittedHandles: io.admittedHandles }), ...(io.processSignals === undefined ? {} : { processSignals: io.processSignals }), ...(io[valueScope] === undefined ? {} : { [valueScope]: io[valueScope] }), ...(io.execution === undefined ? {} : { execution: io.execution }), ...(io.diagnosticLine === undefined ? {} : { diagnosticLine: io.diagnosticLine }), ...(io.diagnosticOffset === undefined ? {} : { diagnosticOffset: io.diagnosticOffset }), ...(io.assignmentDiagnosticContext === undefined ? {} : { assignmentDiagnosticContext: io.assignmentDiagnosticContext }), ...(io.functionCommandLines === undefined ? {} : { functionCommandLines: io.functionCommandLines }), ...(io.diagnosticCommandLines === undefined ? {} : { diagnosticCommandLines: io.diagnosticCommandLines }), ...(io.scriptName === undefined ? {} : { scriptName: io.scriptName }), ...(io.substitutionDiagnosticLine === undefined ? {} : { substitutionDiagnosticLine: io.substitutionDiagnosticLine }), ...(io.substitutionDiagnosticLines === undefined ? {} : { substitutionDiagnosticLines: io.substitutionDiagnosticLines }), ...(io.processSubstitutions === undefined ? {} : { processSubstitutions: io.processSubstitutions }), stdin: descriptor?.input ?? closedSource, ...(stdinIsDefault === undefined ? {} : { stdinIsDefault }), stdout: descriptors.get(1)?.closed ? closedSink : descriptors.get(1)?.output ?? closedSink, stderr: descriptors.get(2)?.closed ? closedSink : descriptors.get(2)?.output ?? closedSink, descriptors, };};
     try { for (const redirect of redirects) {
       variable = typeof redirect.descriptor === "string" ? redirect.descriptor : undefined;
@@ -6753,7 +6765,9 @@ export class Runtime {
       }
       const args = words.slice(1);
       const argValues = allStrings ? args : wordValues.slice(1);
-      const dispatchIO = compounds ? { ...io, [declarationArrays]: compounds } : io;
+      const dispatchIO = compounds || functionCommand
+        ? { ...io, ...(compounds ? { [declarationArrays]: compounds } : {}), ...(functionCommand && command.redirects.length ? { functionErrexitIO: originalIO } : {}) }
+        : io;
       const status = await this.dispatch(wordValues[0]!, args, state, dispatchIO, previous!, false, argValues, previous!);
       acknowledgeOutputStatus(dispatchIO, status);
       return status;
@@ -7172,6 +7186,18 @@ export class Runtime {
               if (!typed && !previous.readOnly) state.readonlyVariables?.delete(name);});};
           const localFrame = state.locals.at(-1)!;
           localRestorations.set(localFrame, restoreLocals);
+          const exitFunction = async (error: Flow, bodyIO: IO): Promise<never> => {
+            const implicit = error.previousStatus === undefined;
+            if (implicit) {
+              // Errexit restores locals while retaining the failing function's arguments.
+              for (let index = state.locals.length - 1; index >= 0; index--) {
+                await localRestorations.get(state.locals[index]!)?.();
+              }
+            }
+            // Restore the nearest call redirect on errexit; otherwise retain body redirects.
+            const exitIO = implicit ? io.functionErrexitIO ?? bodyIO : bodyIO;
+            throw new Flow("exit", await this.beginShellExit(state, exitIO, error.status), 1, error.previousStatus);
+          };
           let primaryFailure = false;
           const activeExt = hasActiveExtensions(state);
           let outcome: CapturedCancellationOutcome<CommandResult>;
@@ -7183,7 +7209,7 @@ export class Runtime {
               else {
                 const diagnostic = functionDiagnostics.get(body);
                 const status = await this.command(body, state, {
-                  ...io, ...context, scriptName: body.sourceName ?? io.scriptName ?? "shell", diagnosticOffset: diagnostic?.offset ?? 0, assignmentDiagnosticContext: { name: context.command }, functionCommandLines: diagnostic?.lines, diagnosticCommandLines: diagnostic?.lines, });
+                  ...io, ...context, functionBodyExit: { target: body, run: exitFunction }, scriptName: body.sourceName ?? io.scriptName ?? "shell", diagnosticOffset: diagnostic?.offset ?? 0, assignmentDiagnosticContext: { name: context.command }, functionCommandLines: diagnostic?.lines, diagnosticCommandLines: diagnostic?.lines, });
                 outcome = { kind: "return", value: { exitCode: hasActiveExtensions(state) ? await this.finishReturn("function-return", state, { ...io, ...context }, status) : status } };
               }
             }
@@ -7194,13 +7220,7 @@ export class Runtime {
               } else {
                 // Fatal expansions unwind every function frame before EXIT sees the caller arguments.
                 if (error instanceof Flow && error.kind === "exit" && !error.expansionFailure && state.extensions) {
-                  if (error.previousStatus === undefined) {
-                    // Errexit unwinds active locals before EXIT, but keeps the failing function's arguments.
-                    for (let index = state.locals.length - 1; index >= 0; index--) {
-                      await localRestorations.get(state.locals[index]!)?.();
-                    }
-                  }
-                  throw new Flow("exit", await this.beginShellExit(state, { ...io, ...context }, error.status));
+                  await exitFunction(error, { ...io, ...context });
                 }
                 throw error;
               }

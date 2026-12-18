@@ -1,0 +1,56 @@
+import { readFile } from 'node:fs/promises';
+import { commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
+import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
+
+export type FfmpegLimits = MediaWasmLimits;
+export interface FfmpegCommandsOptions {
+  readonly limits?: Partial<FfmpegLimits>;
+  readonly replace?: boolean;
+}
+let runtimes: Promise<readonly [MediaWasmRuntime, MediaWasmRuntime]> | undefined;
+
+/** Load trusted runtime assets before a host seals filesystem access. */
+export function preloadFfmpegWasm(directory = new URL('./runtime/', import.meta.url)): Promise<readonly [MediaWasmRuntime, MediaWasmRuntime]> {
+  return runtimes ??= Promise.all(['ffmpeg', 'ffprobe'].map(async name => {
+    const [source, bytes] = await Promise.all([
+      readFile(new URL(`${name}.cjs`, directory), 'utf8'),
+      readFile(new URL(`${name}.wasm`, directory)),
+    ]);
+    return { source, module: await WebAssembly.compile(bytes), threaded: true };
+  })) as Promise<[MediaWasmRuntime, MediaWasmRuntime]>;
+}
+
+export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): CommandDefinition {
+  const limits = mediaWasmLimits(options.limits);
+  return { name: 'ffmpeg', runtimeIdentity: commandRuntimeIdentity, description: 'Process media with upstream FFmpeg WebAssembly',
+    async execute(context) {
+      context.signal.throwIfAborted();
+      const [runtime] = await preloadFfmpegWasm();
+      return runMediaWasm(context, runtime, limits);
+    } };
+}
+
+export function createFfprobeCommand(options: FfmpegCommandsOptions = {}): CommandDefinition {
+  const limits = mediaWasmLimits(options.limits);
+  return { name: 'ffprobe', runtimeIdentity: commandRuntimeIdentity, description: 'Inspect media with upstream FFprobe WebAssembly',
+    async execute(context) {
+      context.signal.throwIfAborted();
+      const [, runtime] = await preloadFfmpegWasm();
+      return runMediaWasm(context, runtime, limits);
+    } };
+}
+
+export type FfmpegCommandPair = readonly [CommandDefinition, CommandDefinition] & {
+  readonly ffmpeg: CommandDefinition;
+  readonly ffprobe: CommandDefinition;
+};
+export function createFfmpegCommands(options: FfmpegCommandsOptions = {}): FfmpegCommandPair {
+  const ffmpeg = createFfmpegCommand(options), ffprobe = createFfprobeCommand(options);
+  return Object.assign([ffmpeg, ffprobe] as const, { ffmpeg, ffprobe });
+}
+export function ffmpegCommands(options: FfmpegCommandsOptions = {}): VirtualShellPlugin {
+  const commands = createFfmpegCommands(options);
+  return { name: 'ffmpeg-commands', setup(host) {
+    for (const command of commands) host.commands.register(command, { replace: options.replace ?? false });
+  } };
+}

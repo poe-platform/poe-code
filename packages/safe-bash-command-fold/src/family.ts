@@ -3,7 +3,7 @@ import { foldLineBytes } from "./contracts.js";
 import { decodeFoldUnit, portableWidth, type FoldUnit } from "./index.js";
 import type { CommandDefinition } from "safe-bash-contracts";
 import { parseFoldArgumentSteps } from "./arguments.js";
-import { command, RecordBuffer, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
+import { command, InputFailure, RecordBuffer, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
 
 export function createFoldCommand(limits: StreamInspectionLimits): CommandDefinition {
   return command("fold", limits, async session => {
@@ -107,32 +107,43 @@ export function createFoldCommand(limits: StreamInspectionLimits): CommandDefini
           await processUnit(unit, unitBytes, 0, unitBytes.length);
         }
       };
-      for await (const chunk of source) {
-        for (let i = 0; i < chunk.length; i++) {
-          const byte = chunk[i]!;
-          const s = session.step();
-          if (s) await s;
-          if (!utf8 || (pending.length === 0 && byte < 128)) {
-            if (byte !== 10) {
-              const nextCol = adjust(column, byte, 1, true);
-              if ((nextCol <= width || !record.size) && record.size + 1 < foldLineBytes) {
-                column = nextCol;
-                record.push(byte);
-                if (byte === 32 || byte === 9) lastBlank = record.size - 1;
-                continue;
+      let inputFailure: InputFailure | undefined;
+      try {
+        for await (const chunk of source) {
+          for (let i = 0; i < chunk.length; i++) {
+            const byte = chunk[i]!;
+            const s = session.step();
+            if (s) await s;
+            if (!utf8 || (pending.length === 0 && byte < 128)) {
+              if (byte !== 10) {
+                const nextCol = adjust(column, byte, 1, true);
+                if ((nextCol <= width || !record.size) && record.size + 1 < foldLineBytes) {
+                  column = nextCol;
+                  record.push(byte);
+                  if (byte === 32 || byte === 9) lastBlank = record.size - 1;
+                  continue;
+                }
               }
+              await processUnit({ cp: byte, length: 1, valid: true }, chunk as unknown as readonly number[], i, 1);
+            } else {
+              pending.push(byte);
+              await drain(false);
             }
-            await processUnit({ cp: byte, length: 1, valid: true }, chunk as unknown as readonly number[], i, 1);
-          } else {
-            pending.push(byte);
-            await drain(false);
           }
+          await flushOut();
         }
-        await flushOut();
+      } catch (error) {
+        session.signal.throwIfAborted();
+        if (!(error instanceof InputFailure)) throw error;
+        inputFailure = error;
       }
       await drain(true);
       await flushOut();
       await session.output(record.view());
+      if (inputFailure) {
+        await session.buffered.flush();
+        throw inputFailure;
+      }
     });
   });
 }

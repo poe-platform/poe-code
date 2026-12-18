@@ -245,6 +245,11 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
         }
       }
 
+      if (mode !== "default" && mode !== "nis") {
+        newHost = undefined;
+        boot = false;
+      }
+
       if (newHost === undefined && mode === "nis" && !boot) {
         await writeText(context.stdout, `${sessionNisDomains.get(filesystem) ?? "(none)"}\n`);
         return { exitCode: 0 };

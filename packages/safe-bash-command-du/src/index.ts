@@ -1,5 +1,5 @@
 import { registerDefaultExecutor } from "safe-bash-io-engine/internal";
-import { blockSize, formatSize, numericFormat, type Format } from "./format.js";
+import { blockSize, thresholdSize, formatSize, numericFormat, type Format } from "./format.js";
 import type { CommandDefinition, VirtualShellPlugin } from "safe-bash-contracts";
 import { createDuCommand } from "./du.js";
 import type { DuCommandsOptions } from "./options.js";
@@ -60,19 +60,6 @@ export function evalSyncDu(
   let fmt: Format | undefined;
   const operands: string[] = [];
   let endOpts = false;
-  const parseThresholdArg = (val: string): bigint | undefined => {
-    const neg = val.startsWith("-");
-    const pos = val.startsWith("+");
-    const raw = neg || pos ? val.slice(1) : val;
-    if (!raw || raw.startsWith("+") || raw.startsWith("-")) return undefined;
-    try {
-      const parsed = blockSize(raw, true);
-      if (parsed.human || (neg && parsed.unit === 0n)) return undefined;
-      return neg ? -parsed.unit : parsed.unit;
-    } catch {
-      return undefined;
-    }
-  };
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
     if (a.includes("\0")) return undefined;
@@ -104,9 +91,7 @@ export function evalSyncDu(
       } else if (a === "--threshold" || a.startsWith("--threshold=")) {
         const val = a === "--threshold" ? args[++i] : a.slice("--threshold=".length);
         if (!val) return undefined;
-        const parsed = parseThresholdArg(val);
-        if (parsed === undefined) return undefined;
-        threshold = parsed;
+        try { threshold = thresholdSize(val); } catch { return undefined; }
       } else return undefined;
       continue;
     }
@@ -137,9 +122,7 @@ export function evalSyncDu(
         } else if (ch === "t") {
           const val = a.slice(j + 1) || args[++i];
           if (!val) return undefined;
-          const parsed = parseThresholdArg(val);
-          if (parsed === undefined) return undefined;
-          threshold = parsed;
+          try { threshold = thresholdSize(val); } catch { return undefined; }
           j = a.length;
         } else return undefined;
       }

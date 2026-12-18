@@ -36,7 +36,7 @@ console.log(result.exitCode, result.stdout);
 
 `--inodes -h` formats entry counts in base 1024; `--inodes --si` uses base 1000. Fixed block sizes (`-k`, `-m`, `-B`) do not scale inode counts.
 
-Byte totals, block sizes, and thresholds remain exact beyond JavaScript's safe integer range. Block sizes accept up to 18446744073709551615 bytes, including `E`, `EB`, and `EiB` units. `--threshold` filters every output row, including the `--total` row, using the unrounded byte or inode count.
+Byte totals, block sizes, and thresholds remain exact beyond JavaScript's safe integer range. Block sizes accept up to 18446744073709551615 bytes, including `E`, `EB`, and `EiB` units. `--threshold` filters every output row, including the `--total` row, using the unrounded byte or inode count. Thresholds accept decimal, leading-zero octal (`010` = 8), and hexadecimal (`0x10` = 16), with optional signs and size suffixes.
 
 Prefix a block size with an apostrophe to group digits, for example `du --apparent-size --block-size="'1" /payload`. Numeric output honors `LC_ALL`, `LC_NUMERIC`, then `LANG`. Exclusions use byte matching in the C/POSIX locale and whole characters and Unicode classes in UTF-8 locales; range collation honors `LC_ALL`, `LC_COLLATE`, then `LANG`. Named numeric and collation locales use the runtime’s Intl locale data, with C behavior when unavailable.
 

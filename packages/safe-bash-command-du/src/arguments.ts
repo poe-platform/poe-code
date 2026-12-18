@@ -1,5 +1,5 @@
 import { utf8ByteLength } from "safe-bash-byte-engine";
-import { blockSize, UsageError, type Format } from "./format.js";
+import { blockSize, thresholdSize, UsageError, type Format } from "./format.js";
 import type { Budget } from "./budget.js";
 
 export interface Arguments {
@@ -72,13 +72,7 @@ export function parse(budget: Budget): Arguments | { readonly help: true } {
     if (flag === "exclude") { exclusions.push(value); return; }
     if (flag === "X" || flag === "exclude-from") { excludeFiles.push(value); return; }
     if (flag === "t" || flag === "threshold") {
-      const negative = value.startsWith("-");
-      const positive = value.startsWith("+");
-      const size = negative || positive ? value.slice(1) : value;
-      if (size.startsWith("+") || size.startsWith("-")) throw new UsageError(`invalid --threshold argument '${value}'`);
-      const parsed = blockSize(size, true);
-      if (parsed.human || negative && parsed.unit === 0n) throw new UsageError(`invalid --threshold argument '${value}'`);
-      threshold = negative ? -parsed.unit : parsed.unit;
+      threshold = thresholdSize(value);
       return;
     }
     if (flag === "B" || flag === "block-size") { format = blockSize(value); return; }

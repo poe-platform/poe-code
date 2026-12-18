@@ -31,6 +31,21 @@ export function blockSize(value: string, allowZero = false): Format {
   return { unit, suffix, grouping };
 }
 
+export function thresholdSize(value: string): bigint {
+  const match = /^([+-]?)(0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)?([kKmMGTPEZYRQ]?(?:iB|B)?)$/u.exec(value);
+  if (!match || (!match[2] && !match[3])) throw new UsageError(`invalid --threshold argument '${value}'`);
+  const number = match[2] ?? "1";
+  const hex = number.startsWith("0x") || number.startsWith("0X");
+  const octal = !hex && number.startsWith("0");
+  const digits = number.slice(hex ? 2 : octal ? 1 : 0).replace(/^0+/u, "");
+  // Bound conversion independently of argument limits, including the sync path.
+  if (digits.length > (hex ? 16 : octal ? 22 : 20)) throw new UsageError(`invalid --threshold argument '${value}'`);
+  const magnitude = BigInt((hex ? "0x" : octal ? "0o" : "") + (digits || "0"));
+  const unit = blockSize(`${magnitude}${match[3]}`, true).unit;
+  if (match[1] === "-" && unit === 0n) throw new UsageError(`invalid --threshold argument '${value}'`);
+  return match[1] === "-" ? -unit : unit;
+}
+
 function ceiling(value: bigint, divisor: bigint): bigint {
   return (value + divisor - 1n) / divisor;
 }

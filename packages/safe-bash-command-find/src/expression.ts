@@ -17,6 +17,7 @@ import { compileFindFormat, FindFormatBudget, type FindFormatEntry } from "./fin
 import type { FuseStat } from "safe-bash-contracts";
 import { createFindInvocation } from "./invocation.js";
 import { FindRegexBudget } from "./regex.js";
+import { findRegexTypes } from "./regex-syntax.js";
 export interface Entry extends FindFormatEntry { path: FusePath; name: string | Uint8Array; type: FuseStat["type"]; symlink: boolean; prune: boolean }
 type Expression = (entry: Entry) => boolean | Promise<boolean>;
 type Operator = "NOT" | "AND" | "OR" | "LIST";
@@ -79,6 +80,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       roots.push(typeof root === "string" ? root : decodeFindName(shellValueBytes(root)));
     }
     let files0From: string | Uint8Array | undefined;
+    let regexType = "findutils-default";
     let maxDepth = Infinity;
     let minDepth = 0;
     let depthFirst = false;
@@ -142,7 +144,8 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       if (token === "-regextype") {
         const operand = args[offset++];
         if (operand === undefined) throw new UsageError("-regextype requires an argument");
-        if (operand !== "posix-extended") throw new UsageError(`unsupported -regextype '${operand}' (supported: posix-extended)`);
+        if (!findRegexTypes.includes(operand)) throw new UsageError(`unsupported -regextype '${operand}' (supported: ${findRegexTypes.join(", ")})`);
+        regexType = operand;
         return () => true;
       }
       if (token === "-maxdepth" || token === "-mindepth") {
@@ -254,7 +257,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         if (operand === undefined) throw new UsageError(`${token} requires an argument`);
         if (token === "-regex" || token === "-iregex") {
           regexBudget ??= new FindRegexBudget(context);
-          const matches = await regexBudget.compile(operand, values[offset - 1]!, token === "-iregex");
+          const matches = await regexBudget.compile(operand, values[offset - 1]!, token === "-iregex", regexType);
           return entry => matches(entry.display);
         }
         if (["-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {

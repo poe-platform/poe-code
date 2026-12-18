@@ -1,6 +1,6 @@
 import type { LocaleServices } from "./contracts.js";
 import { Decimal } from "./types/decimal.js";
-import { CsvkitBlocked } from "./errors.js";
+import { CsvkitBlocked, CsvkitOutputBudgetError } from "./errors.js";
 
 function groupInteger(value: string, grouping: boolean): string {
   if (!grouping) return value;
@@ -17,7 +17,8 @@ function groupInteger(value: string, grouping: boolean): string {
 export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
   profile: "C",
   timezone: "UTC",
-  formatNumber(value, locale, format, grouping) {
+  formatNumber(value, locale, format, grouping, budget) {
+    budget?.step();
     if (format === "#,##0.###") {
       const decimal = Decimal.parse(value);
       if (decimal.special) return decimal.toString();
@@ -47,30 +48,68 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
       if (!Number.isFinite(number)) throw new CsvkitBlocked("non-finite integer formatting");
       return groupInteger(BigInt(Math.trunc(number)).toString(), grouping);
     }
-    if (format === "%f") format = "%.6f";
+    if (format === "%f" || format === "%e") format = "%.6" + format.slice(-1);
+    const scientific = format.endsWith("e");
     const precisionText = format.slice(2, -1);
     const precision = Number(precisionText);
-    if (!format.startsWith("%.") || !format.endsWith("f") || !precisionText ||
-        !Array.from(precisionText).every(character => character >= "0" && character <= "9") ||
+    let validPrecision = precisionText.length > 0;
+    for (const character of precisionText) {
+      budget?.step();
+      if (character < "0" || character > "9") validPrecision = false;
+    }
+    if (!format.startsWith("%.") || (!format.endsWith("f") && !scientific) || !validPrecision ||
         !Number.isSafeInteger(precision))
-      throw new CsvkitBlocked("portable locale supports %.Nf decimal formatting; bind locale for other formats");
+      throw new CsvkitBlocked("portable locale supports %.Nf and %.Ne decimal formatting; bind locale for other formats");
     if (!Number.isFinite(number)) return Number.isNaN(number) ? "nan" : number < 0 ? "-inf" : "inf";
+    let decimalExponent = number === 0 ? 0 : Math.floor(Math.log10(Math.abs(number)));
+    const integerDigits = scientific ? 1 : Math.max(1, decimalExponent + 1);
+    const sign = number < 0 || Object.is(number, -0) ? "-" : "";
+    const characters = sign.length + integerDigits + (precision ? precision + 1 : 0) +
+      (scientific ? 2 + Math.max(2, String(Math.abs(decimalExponent)).length) : grouping ? Math.floor((integerDigits - 1) / 3) : 0);
+    // csvstat strips terminal zeroes, including exponent zeroes. Bound only
+    // the unavoidable output here; Runtime checks the exact emitted byte count.
+    const minimumOutput = scientific ? characters - (precision ? Math.max(2, String(Math.abs(decimalExponent)).length) : 0) : sign.length + integerDigits;
+    if (minimumOutput > (budget?.limits.maxOutputBytes ?? Infinity)) throw new CsvkitOutputBudgetError();
+    // Admit expansion before constructing powers, BigInts or padded output.
+    const expandedDigits = integerDigits + precision;
+    const expansion = scientific ? Math.max(Math.abs(precision - decimalExponent), Math.abs(decimalExponent)) : precision;
+    if (!Number.isSafeInteger(expandedDigits) || !Number.isSafeInteger(characters) ||
+        expandedDigits > (budget?.limits.maxDecimalDigits ?? Infinity) ||
+        expansion > (budget?.limits.maxDecimalExponent ?? Infinity))
+      throw new CsvkitBlocked("Decimal formatting budget exceeded");
+    if (budget) {
+      budget.retain(characters * 2 + expandedDigits);
+      for (let index = 0; index < characters; index++) budget.step();
+    }
     const bytes = new DataView(new ArrayBuffer(8));
     bytes.setFloat64(0, Math.abs(number));
     const bits = bytes.getBigUint64(0);
     const encodedExponent = Number(bits >> 52n);
     const significand = (bits & ((1n << 52n) - 1n)) + (encodedExponent ? 1n << 52n : 0n);
     const exponent = encodedExponent ? encodedExponent - 1075 : -1074;
-    let scaled = significand * 10n ** BigInt(precision);
-    if (exponent >= 0) scaled <<= BigInt(exponent);
-    else {
-      const divisor = 1n << BigInt(-exponent);
-      const remainder = scaled % divisor;
-      scaled /= divisor;
-      if (remainder * 2n > divisor || remainder * 2n === divisor && scaled % 2n !== 0n) scaled++;
+    let numerator = exponent >= 0 ? significand << BigInt(exponent) : significand;
+    let denominator = exponent < 0 ? 1n << BigInt(-exponent) : 1n;
+    if (scientific && significand !== 0n) {
+      // log10 can round across a power of ten. Compare the exact binary64 ratio.
+      const power = 10n ** BigInt(Math.abs(decimalExponent));
+      const below = decimalExponent >= 0 ? numerator < denominator * power : numerator * power < denominator;
+      if (below) decimalExponent--;
+      else if (decimalExponent >= 0 ? numerator >= denominator * power * 10n : numerator * power >= denominator * 10n) decimalExponent++;
     }
-    const digits = scaled.toString().padStart(precision + 1, "0");
+    const shift = scientific ? precision - decimalExponent : precision;
+    if (Math.abs(shift) > (budget?.limits.maxDecimalExponent ?? Infinity)) throw new CsvkitBlocked("Decimal formatting budget exceeded");
+    if (shift >= 0) numerator *= 10n ** BigInt(shift);
+    else denominator *= 10n ** BigInt(-shift);
+    let scaled = numerator / denominator;
+    const remainder = numerator % denominator;
+    if (remainder * 2n > denominator || remainder * 2n === denominator && scaled % 2n !== 0n) scaled++;
+    let digits = scaled.toString().padStart(precision + 1, "0");
+    if (scientific) {
+      if (digits.length > precision + 1) { digits = digits.slice(0, -1); decimalExponent++; }
+      return sign + digits[0] + (precision ? "." + digits.slice(1) : "") +
+        "e" + (decimalExponent < 0 ? "-" : "+") + String(Math.abs(decimalExponent)).padStart(2, "0");
+    }
     const fixed = precision ? groupInteger(digits.slice(0, -precision), grouping) + "." + digits.slice(-precision) : groupInteger(digits, grouping);
-    return (number < 0 || Object.is(number, -0) ? "-" : "") + fixed;
+    return sign + fixed;
   }
 });

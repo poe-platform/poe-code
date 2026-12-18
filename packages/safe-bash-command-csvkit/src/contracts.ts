@@ -56,7 +56,11 @@ export interface CompressionProvider {
 export interface LocaleServices {
   readonly profile: string;
   readonly timezone: string;
-  formatNumber(value: string, locale: string, format: string, grouping: boolean): string;
+  formatNumber(value: string, locale: string, format: string, grouping: boolean, budget?: {
+    readonly limits: CsvkitLimits;
+    readonly step: () => void;
+    readonly retain: (bytes: number) => void;
+  }): string;
 }
 
 export interface CsvkitLimits extends ArgumentLimits {

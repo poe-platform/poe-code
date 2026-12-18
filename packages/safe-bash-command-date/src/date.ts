@@ -199,7 +199,7 @@ export function evalSyncDate(
   tzEnv: string | undefined,
   execFn?: unknown,
   readFileSync?: (filePath: string) => Uint8Array | undefined,
-  statMtimeMsSync?: (filePath: string) => number | undefined,
+  _statMtimeMsSync?: (filePath: string) => number | undefined,
   stdinBytes?: Uint8Array,
   locale = "C",
 ): string | undefined {
@@ -217,6 +217,9 @@ export function evalSyncDate(
     if (parsed.informational) {
       return undefined;
     }
+    // Millisecond metadata cannot preserve reference-file nanoseconds. Async
+    // stat also distinguishes missing files from permission and provider errors.
+    if (parsed.reference !== undefined) return undefined;
     const zone = new TimeZone(parsed.utc ? "UTC" : tzEnv ?? cfg?.defaultTimeZone ?? "UTC");
     const clock = cfg?.clock ?? Date.now;
     let current: bigint | undefined;
@@ -237,18 +240,8 @@ export function evalSyncDate(
       }
       return out.includes("\0") ? undefined : out;
     }
-    let instant: bigint;
-    if (parsed.reference !== undefined) {
-      if (!parsed.reference || !statMtimeMsSync) return undefined;
-      const mtimeMs = statMtimeMsSync(parsed.reference);
-      // An unavailable synchronous stat is not proof of ENOENT. Let async stat
-      // distinguish missing files from permission, symlink and provider errors.
-      if (mtimeMs === undefined) return undefined;
-      instant = millisecondsInstant(mtimeMs);
-    } else {
-      instant = parsed.input === undefined ? now() : parsed.inputFormat === undefined ? parseDate(parsed.input, zone, now)
+    const instant = parsed.input === undefined ? now() : parsed.inputFormat === undefined ? parseDate(parsed.input, zone, now)
       : parseFormattedDate(parsed.input, parsed.inputFormat, zone, now);
-    }
     const out = formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, limits, parsed.rfcEmail ? "C" : locale, cfg?.clockResolutionNanoseconds);
     if (utf8ByteLength(out) > limits.maxOutputBytes || out.includes("\0")) return undefined;
     return out;

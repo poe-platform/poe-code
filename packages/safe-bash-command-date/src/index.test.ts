@@ -175,15 +175,36 @@ for (const [input, format, expected] of [
 }
 
 
-test("reference dates retain exact nanoseconds from native metadata", async () => {
-  const memory = createMemoryFuseFileSystem();
-  await writeFuseFile(memory, "/stamp", new Uint8Array());
-  const core = memory;
-  const fs = { ...core, async lookup(...args: Parameters<typeof core.lookup>) {
-    const entry = await core.lookup(...args);
-    return { ...entry, attr: { ...entry.attr, mtimeNs: 1700000000123456789n } };
-  } };
-  assert.equal((await run(["-u", "-r", "/stamp", "+%s.%N"], fs)).stdout, "1700000000.123456789\n");
+for (const [mtimeNs, expected] of [
+  [1700000000123456789n, "1700000000.123456789\n"],
+  [-1700000000123456789n, "-1700000001.876543211\n"],
+  [1700000000123000000n, "1700000000.123000000\n"],
+] as const) {
+  test(`reference dates retain exact metadata ${mtimeNs} through async fallback`, async () => {
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/stamp", new Uint8Array());
+    const core = memory;
+    const fs = { ...core, async lookup(...args: Parameters<typeof core.lookup>) {
+      const entry = await core.lookup(...args);
+      return { ...entry, attr: { ...entry.attr, mtimeNs } };
+    } };
+    const args = ["-u", "-r", "/stamp", "+%s.%N"];
+    assert.deepEqual(await run(args, fs), { exitCode: 0, stdout: expected, stderr: "" });
+    assert.equal(evalSyncDate(args, undefined, undefined, undefined, () => Number(mtimeNs) / 1e6), undefined);
+  });
+}
+
+test("reference sync fallback preserves missing-file and permission behavior", async () => {
+  const args = ["-u", "-r", "-0.25", "+%s.%N"];
+  const fs = createMemoryFuseFileSystem();
+  assert.equal(evalSyncDate(args, undefined, undefined, undefined, () => undefined), undefined);
+  assert.deepEqual(await run(args, fs), { exitCode: 0, stdout: "-1.750000000\n", stderr: "" });
+  const denied = { ...fs, async lookup() { throw new FsError("EACCES"); } };
+  assert.equal(evalSyncDate(args, undefined, undefined, undefined, () => { throw new FsError("EACCES"); }), undefined);
+  const result = await run(args, denied);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.ok(result.stderr.includes("EACCES"), result.stderr);
 });
 
 for (const [env, expected] of [

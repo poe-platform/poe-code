@@ -31,4 +31,6 @@ strings program.bin
 
 Internal consumers use the `stream-format/shared` and `stream-inspection` subpaths; the engine root has no direct application API. Limits are set by each command. Byte streaming does not remove the need to bound individual records and retained working data.
 
+Help and version output obey the same argument and output byte limits without reading stdin or files. Limits default to `Infinity`.
+
 See [nl](../safe-bash-command-nl/README.md), [fold](../safe-bash-command-fold/README.md), and [strings](../safe-bash-command-strings/README.md).

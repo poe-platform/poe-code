@@ -160,13 +160,17 @@ export function command(name: string, limits: StreamInspectionLimits, run: (sess
     context.signal.throwIfAborted();
     let session: Session | undefined;
     try {
-      const infoPromise = gnuInformation(name, context);
-      if (infoPromise) {
-        const info = await infoPromise;
-        if (info) return info;
-      }
       session = new Session(context, limits);
-      try { await run(session); }
+      try {
+        const infoPromise = gnuInformation(name, {
+          ...context, stdout: { write: session.output.bind(session) },
+        });
+        if (infoPromise) {
+          const info = await infoPromise;
+          if (info) return info;
+        }
+        await run(session);
+      }
       finally { if (!session.signal.aborted) await session.buffered.flush(); }
       context.signal.throwIfAborted();
       return { exitCode: session.failed ? 1 : 0 };

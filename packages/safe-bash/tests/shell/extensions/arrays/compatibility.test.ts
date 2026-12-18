@@ -18,7 +18,6 @@ const cases = [
   ['a=(a b c d); printf "<%s>" "${a[@]:8}"', '<>'],
   ['a=(a b c d); printf "<%s>" "${a[@]: -2}"', '<c><d>'],
   ['a=(x y); i=0; a[i++]=z; printf "%s:%s" "${a[0]}" "$i"', 'z:1'],
-  ['a=scalar; printf "%s" "${a[-1]}"', 'scalar'],
   ['a=(x y); printf "%s" "${a[1-1]}"', 'x'],
   ['a=(x y); i=1; printf "%s:%s" "${a[i]}" "${a[$i-1]}"', 'y:x'],
   ['a=(x y); i=0; printf "%s:%s" "${a[i++]}" "$i"', 'x:1'],
@@ -57,11 +56,14 @@ for (const source of [
   assert.notEqual(result.exitCode, 0);
 });
 
-test("an out-of-bounds negative read diagnoses the subscript without failing printf", async context => {
+for (const source of [
+  'a=(x y); printf "%s" "${a[-3]}"',
+  'a=scalar; printf "%s" "${a[-1]}"',
+]) test(`an out-of-bounds negative read diagnoses the subscript without failing printf: ${source}`, async context => {
   const shell = new Shell({ fs: createMemoryFuseFileSystem(), extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
-  const result = await shell.exec('a=(x y); printf "%s" "${a[-3]}"');
+  const result = await shell.exec(source);
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "shell: line 1: a: bad array subscript\n");

@@ -10,6 +10,9 @@ export interface CodecOptions {
   readonly mode: "gzip" | "gunzip" | "inflate-raw" | "deflate-raw" | "inflate-zlib" | "deflate-zlib";
   readonly chunkSize?: number;
   readonly level?: number;
+  /** Charges decoder storage and live output slabs until the iterator advances
+   * or returns. Encoder backend storage and caller-owned bytes are excluded. */
+  readonly memoryBudget?: {reserve(bytes: number): () => void};
   readonly onFailure?: (error: unknown) => void;
   /** Admission before decoding each gzip member, including the first. */
   readonly onMember?: () => void;
@@ -84,13 +87,20 @@ export function createCompressionCodec(runtime: CodecRuntime = defaultRuntime): 
     if (!Number.isSafeInteger(requestedSize) || requestedSize <= 0)
       throw new RangeError("invalid codec chunk size");
     const chunkSize = Math.min(requestedSize, 64 * 1024);
-    let output = new Uint8Array(chunkSize);
     const encoding = options.mode === "gzip" || options.mode === "deflate-raw" || options.mode === "deflate-zlib";
     const level = options.level ?? 6;
     if (encoding && (!Number.isInteger(level) || level < -1 || level > 9)) throw codecError(Z_STREAM_ERROR, "stream error");
     const bits = (options.mode === "inflate-raw" || options.mode === "deflate-raw") ? -15 : (options.mode === "inflate-zlib" || options.mode === "deflate-zlib") ? 15 : 31;
-    const inflater = encoding ? undefined : new RustInflater(bits);
+    const inflater = encoding ? undefined : new RustInflater(bits, options.memoryBudget);
     const backend = encoding ? new RustDeflater(bits, level) : inflater!;
+    let releaseOutput: (() => void) | undefined;
+    function allocateOutput(): Uint8Array {
+      releaseOutput?.();
+      releaseOutput = undefined;
+      signal.throwIfAborted();
+      releaseOutput = options.memoryBudget?.reserve(chunkSize);
+      return new Uint8Array(chunkSize);
+    }
     let available = 0;
     let current: Uint8Array = new Uint8Array();
     let offset = 0;
@@ -101,6 +111,7 @@ export function createCompressionCodec(runtime: CodecRuntime = defaultRuntime): 
     let work = 0;
     let filled = 0;
     try {
+      let output = allocateOutput();
       if (options.mode === "gunzip") options.onMember?.();
       for (;;) {
         signal.throwIfAborted();
@@ -126,7 +137,7 @@ export function createCompressionCodec(runtime: CodecRuntime = defaultRuntime): 
               }
               if (!ready) {
                 yield output.subarray(0, filled);
-                output = new Uint8Array(chunkSize);
+                output = allocateOutput();
                 filled = 0;
                 signal.throwIfAborted();
               }
@@ -178,7 +189,7 @@ export function createCompressionCodec(runtime: CodecRuntime = defaultRuntime): 
         }
         if (filled === chunkSize || (status === Z_STREAM_END && filled)) {
           yield output.subarray(0, filled);
-          output = new Uint8Array(chunkSize);
+          output = allocateOutput();
           filled = 0;
         }
         signal.throwIfAborted();
@@ -210,7 +221,8 @@ export function createCompressionCodec(runtime: CodecRuntime = defaultRuntime): 
       options.onFailure?.(error);
       throw error;
     } finally {
-      backend.close();
+      try { backend.close(); }
+      finally { releaseOutput?.(); }
     }
   }
 

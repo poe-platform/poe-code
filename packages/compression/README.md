@@ -2,7 +2,7 @@
 
 Add compressed input and output to a byte-processing pipeline without collecting the whole result first. The portable codec streams raw DEFLATE, zlib, and gzip chunks, letting the downstream consumer control the pace.
 
-Use it inside a document, archive, or network adapter that already owns its input and destination. Shared cancellation, cleanup, and optional byte-API memory admission help it fit into that surrounding workflow; the codec itself does not provide a whole-operation memory cap.
+Use it inside a document, archive, or network adapter that already owns its input and destination. Shared cancellation, cleanup, and optional memory admission help it fit into that surrounding workflow; the codec itself does not provide a whole-operation memory cap.
 
 ```mermaid
 flowchart LR
@@ -38,7 +38,8 @@ For existing in-memory APIs, `createByteCodec({ direction: "decode", format: "zl
 
 `transformBytes(bytes, options)` collects the result for explicit in-memory convenience operations. It is not a streaming file API and does not establish bounded memory for an image, PDF or document workflow. Those workflows must supply incremental input/output and keep any seek-dependent state in caller-authorized storage.
 
-Both byte APIs accept `memoryBudget: { reserve(bytes): () => void }`. Reservations
+The async `codec` options, `createByteCodec` and `transformBytes` accept
+`memoryBudget: { reserve(bytes): () => void }`. Reservations
 precede decoder construction and output allocation; the callback may throw to deny
 admission. Decoder reservations last until close. Streaming output is charged until
 the iterator advances or returns; callers retaining chunks must account for them.

@@ -1,5 +1,5 @@
 import type { FusePath } from "@poe-code/safe-fs";
-import { decodeFindName } from "./find-path.js";
+import { decodeFindName, findPath } from "./find-path.js";
 import { statFusePath, accessFusePath, resolveFuseParent, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { basename, FsError, getCommandArguments, type CommandContext, type CommandHandler } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -9,7 +9,7 @@ import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import type { ByteDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
 import { modeChange } from "safe-bash-io-engine/commands/mode-change";
 import { touchTimes } from "safe-bash-io-engine/commands/touch-times";
-import { codeOf, diagnostic, integer, output, pathOf, UsageError } from "safe-bash-io-engine/internal";
+import { codeOf, diagnostic, integer, output, UsageError } from "safe-bash-io-engine/internal";
 import { compilePattern } from "safe-bash-io-engine/shell/pattern";
 import { compileFindFormat, FindFormatBudget, type FindFormatEntry } from "./find-format.js";
 import type { FuseStat } from "safe-bash-contracts";
@@ -88,7 +88,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     let execs = false;
     let deletes = false;
     let prunes = false;
-    const references = new Map<string, { stat?: FuseStat; needsBirthTime: boolean }>();
+    const references = new Map<string | Uint8Array, { stat?: FuseStat; needsBirthTime: boolean; needsIdentity?: boolean }>();
     const flushes: (() => Promise<void>)[] = [];
     const formats: (() => Promise<void>)[] = [];
     const parsePrimary = async (): Promise<Expression> => {
@@ -149,6 +149,23 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           const actual = entry.stat!.ino;
           if (actual === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: "inode number unavailable" });
           return comparison === "+" ? actual > inode : comparison === "-" ? actual < inode : actual === inode;
+        };
+      }
+      if (token === "-samefile") {
+        needsStat = true;
+        const value = values[offset++];
+        if (value === undefined) throw new UsageError("-samefile requires an argument");
+        const operand = typeof value === "string" ? value : decodeFindName(shellValueBytes(value));
+        const reference = references.get(operand) ?? { needsBirthTime: false, needsIdentity: true };
+        reference.needsIdentity = true;
+        references.set(operand, reference);
+        return entry => {
+          const stat = entry.stat!;
+          if (stat.identityDomain === undefined || stat.dev === undefined || stat.ino === undefined) {
+            throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: "file identity unavailable" });
+          }
+          return stat.identityDomain === reference.stat!.identityDomain
+            && stat.dev === reference.stat!.dev && stat.ino === reference.stat!.ino;
         };
       }
       if (token === "-newer" || token === "-anewer" || token === "-cnewer" || token.length === 8 && token.startsWith("-newer")
@@ -543,15 +560,19 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       }
       for (const [reference, metadata] of references) {
         { const pending = step(); if (pending) await pending; }
-        const path = pathOf(context, reference);
+        const path = findPath(context, reference);
         let stat: FuseStat;
         try { stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: follow !== "-P" }); }
         catch (error) {
           context.signal.throwIfAborted();
-          if (follow === "-P" || codeOf(error) !== "ENOENT") throw error;
+          if (follow === "-P" || codeOf(error) !== "ENOENT" && codeOf(error) !== "ENOTDIR") throw error;
           stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
         }
         context.signal.throwIfAborted();
+        context.checkBudget?.();
+        if (metadata.needsIdentity && (stat.identityDomain === undefined || stat.dev === undefined || stat.ino === undefined)) {
+          throw new FsError("ENOTSUP", { ...(typeof path === "string" ? { path } : {}), message: "file identity unavailable" });
+        }
         if (metadata.needsBirthTime && stat.birthtimeNs === undefined) {
           throw new PublicDiagnostic(`cannot determine birth time of '${reference}'`);
         }

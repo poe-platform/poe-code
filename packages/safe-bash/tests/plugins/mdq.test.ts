@@ -104,3 +104,16 @@ test("mdq's published dependency refuses frontmatter outside its node budget", a
     exitCode: 1, stdout: "", stderr: "mdq: nodes limit exceeded\n"
   });
 });
+
+test("mdq's published dependency admits generated table cells before quiet selection", async t => {
+  for (const tableCells of [11, 12]) {
+    const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(mdqCommands({ limits: { tableCells } }));
+    t.after(() => shell.dispose());
+    const result = await shell.exec("mdq -q ':-: * :-: *'", {
+      stdin: "| A | B | C | D |\n| - | - | - | - |\n| x |\n| y |\n"
+    });
+    assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
+      exitCode: tableCells < 12 ? 1 : 0, stdout: "", stderr: tableCells < 12 ? "mdq: tableCells limit exceeded\n" : ""
+    });
+  }
+});

@@ -27,7 +27,8 @@ for (const expansion of ["${VALUE:?stop}", "$((1/0))"]) {
         check(actual) {
           const fatal = expansion.startsWith("${") && !isolated;
           const files = fatal ? ["errors"] : ["errors", "marker"];
-          assert.equal(actual.exitCode, expansion.startsWith("${") ? 127 : 1);
+          // GNU Bash reports subshell expansion failures as 1, external redirects as 127.
+          assert.equal(actual.exitCode, expansion.startsWith("${") && name !== "subshell redirect" ? 127 : 1);
           for (const observation of [actual]) {
             assert.equal(observation.stdout, "");
             assert.equal(observation.stderr, "");

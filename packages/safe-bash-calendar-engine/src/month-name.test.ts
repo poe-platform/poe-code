@@ -7,6 +7,15 @@ import { settings } from "./time-env/shared.js";
 const zone = new TimeZone("UTC");
 for (const [input, format, expected] of [
   ["Jan 5 2024", "%F", "2024-01-05"],
+  // GNU Coreutils calendar date items explicitly permit Sept for September.
+  ["Sept 5 2024", "%F", "2024-09-05"],
+  ["5 Sept 2024", "%F", "2024-09-05"],
+  ["sEpT 5 2024", "%F", "2024-09-05"],
+  ["5 sEpT 2024", "%F", "2024-09-05"],
+  ["Sep 5 2024", "%F", "2024-09-05"],
+  ["5 Sep 2024", "%F", "2024-09-05"],
+  ["September 5 2024", "%F", "2024-09-05"],
+  ["5 September 2024", "%F", "2024-09-05"],
   ["Tue Nov 14 22:13:20 2023", "%s", "1700000000"],
   ["Fri Jan  5 10:20:30 2024", "%s", "1704450030"],
   ["5 Jan 2024", "%F", "2024-01-05"],
@@ -51,7 +60,7 @@ test("month-name dates use virtual TZ unless an explicit zone is supplied", () =
   assert.equal(parseDate("November 3 2024 01:30", zone, () => 0n), 1730611800000000000n);
 });
 
-for (const input of ["Feb 30 2024", "February 29 2023", "Jan 0 2024", "Jan 32 2024", "Janu 5 2024",
+for (const input of ["Sept 31 2024", "5 Septe 2024", "Sept 5 2024 24:00", "Feb 30 2024", "February 29 2023", "Jan 0 2024", "Jan 32 2024", "Janu 5 2024",
   "Mon Nov 14 22:13:20 2023", "Tue Nov 14 25:13:20 2023", "Fri Feb 30 22:13:20 2024",
   "Jan 5 2024 0am", "Jan 5 2024 13pm", "Jan 5 2024 24:00", "Jan 5 2024 10:60", "Jan 5 2024 10:20:60",
   "Jan 5 2024 junk", "Fri Jan 5 10:20:30 UTC 2024 junk", "Thu Jan 5 10:20:30 UTC 2024"]) {
@@ -59,3 +68,12 @@ for (const input of ["Feb 30 2024", "February 29 2023", "Jan 0 2024", "Jan 32 20
     assert.throws(() => parseDate(input, new TimeZone("UTC"), () => 0n));
   });
 }
+
+test("Sept dates retain UTF-8 output limits", () => {
+  const instant = parseDate("Sept 5 2024", zone, () => 0n);
+  const expected = "é2024-09-05\n";
+  const maxOutputBytes = Buffer.byteLength(expected);
+  assert.equal(formatDate("é%F", instant, zone, settings({ limits: { maxOutputBytes } }).limits), expected);
+  assert.throws(() => formatDate("é%F", instant, zone,
+    settings({ limits: { maxOutputBytes: maxOutputBytes - 1 } }).limits), { code: "EFBIG" });
+});

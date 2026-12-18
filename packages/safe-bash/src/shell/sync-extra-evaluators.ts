@@ -223,7 +223,7 @@ import { bindFileOutputBudget } from "../contracts/filesystem-output.js";
 import { OwnedText } from "./arrays/bindings.js";
 import { tryCompileEreSync } from "../commands/regex-execution/ere/syntax.js";
 import { tryMatchEreSync } from "../commands/regex-execution/ere/matcher.js";
-import { budgetedSinks, Capture, type SavedVariable, typedSavedVariables, syncLocalArrayVariables, valueScope, invokedValues, functionDiagnostics, captureCallerFrame, type IO, type RuntimeOutcomeFrame, Flow, completedExit, BudgetedPipeStageSink, bindCommandIO, declarationArrays, NEVER_ABORTED_SIGNAL, signalSink, cloneGetoptsBinding, saveVariable, hasActiveVariableAttributes, tryRestoreVariableSync, isShellIdentifier, message, mapfileCallbackStates, singleStatusZero, syncPipePools, defaultParameterOperators, ArithmeticExpansionFailure, NounsetFailure, NounsetDiagnosticFailure, ExtensionCheckpointFailure, publishVariable, restoreVariable } from "./runtime.js";
+import { budgetedSinks, Capture, type SavedVariable, LocalVariables, typedSavedVariables, syncLocalArrayVariables, valueScope, invokedValues, functionDiagnostics, captureCallerFrame, type IO, type RuntimeOutcomeFrame, Flow, completedExit, BudgetedPipeStageSink, bindCommandIO, declarationArrays, NEVER_ABORTED_SIGNAL, signalSink, cloneGetoptsBinding, saveVariable, hasActiveVariableAttributes, tryRestoreVariableSync, isShellIdentifier, message, mapfileCallbackStates, singleStatusZero, syncPipePools, defaultParameterOperators, ArithmeticExpansionFailure, NounsetFailure, NounsetDiagnosticFailure, ExtensionCheckpointFailure, publishVariable, restoreVariable } from "./runtime.js";
 
 import { hasYieldCheckpoint } from "../contracts/yield.js";
 import { ShellSyntaxError } from "./types.js";
@@ -4047,7 +4047,7 @@ const syncExtraRuntimeMethods = {
       const getoptsEntry = cloneGetoptsBinding(state);
       const functionRestoration = monitor?.restoration(true);
       let getoptsRestoration: Restoration | undefined;
-      const locals = pendingResume ? pendingResume.locals : new Map<string, SavedVariable>();
+      const locals = pendingResume ? pendingResume.locals : new LocalVariables();
       if (!pendingResume) {
         try {
           getoptsRestoration = monitor?.restoration();

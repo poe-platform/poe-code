@@ -948,6 +948,33 @@ export interface SavedVariable {
   evalLocalDepth?: number;
   functionExport?: boolean;
 }
+// Saved local exports remain visible to children when an inner binding is unexported.
+// Index them as locals change so child launches never walk unrelated bindings.
+export class LocalVariables extends Map<string, SavedVariable> {
+  declare private exportedValues: Map<string, SavedVariable> | undefined;
+
+  get exported(): ReadonlyMap<string, SavedVariable> {
+    return this.exportedValues ?? emptySavedVariables;
+  }
+
+  override set(name: string, saved: SavedVariable): this {
+    super.set(name, saved);
+    if (saved.exported) (this.exportedValues ??= new Map()).set(name, saved);
+    else this.exportedValues?.delete(name);
+    return this;
+  }
+
+  override delete(name: string): boolean {
+    this.exportedValues?.delete(name);
+    return super.delete(name);
+  }
+
+  override clear(): void {
+    this.exportedValues?.clear();
+    super.clear();
+  }
+}
+
 interface TypedSavedVariable {
   readonly owner: ArrayOwner;
   readonly binding: IndexedBinding | undefined;
@@ -1698,7 +1725,7 @@ function cloneRawState(raw: State, hasLocals: boolean): State {
         ? {
             entries: raw.directoryStack.entries.length ? [...raw.directoryStack.entries] : [], bytes: raw.directoryStack.bytes, }
         : undefined, locals: hasLocals
-        ? raw.locals.map((scope) => new Map([...scope].map(([name, saved]) => [name, { ...saved, ...(saved.getopts ? { getopts: { cursor: cloneGetoptsState(saved.getopts.cursor) } } : {}) }])))
+        ? raw.locals.map((scope) => new LocalVariables([...scope].map(([name, saved]) => [name, { ...saved, ...(saved.getopts ? { getopts: { cursor: cloneGetoptsState(saved.getopts.cursor) } } : {}) }])))
         : [], }, );
   if (raw.exportedFunctions) cloned.exportedFunctions = new Set(raw.exportedFunctions);
   if (raw.readonlyVariables) cloned.readonlyVariables = new Set(raw.readonlyVariables);
@@ -1782,7 +1809,7 @@ export function exportedEnvironment(state: State): Record<string, string> {
   // Local bindings hide shell values, but only exported, set values replace
   // an outer binding in the environment passed to commands.
   for (const locals of state.locals) {
-    for (const [key, saved] of locals) {
+    for (const [key, saved] of locals instanceof LocalVariables ? locals.exported : locals) {
       if (saved.exported && saved.value !== undefined) setEnvironmentValue(env, key, saved.heldValue?.value ?? saved.value);
     }
   }
@@ -7220,7 +7247,7 @@ export class Runtime {
           const getoptsEntry = cloneGetoptsBinding(state);
           const functionRestoration = stateMonitor(state)?.restoration(true);
           let getoptsRestoration: Restoration | undefined;
-          const locals = new Map<string, SavedVariable>();
+          const locals = new LocalVariables();
           const hasAssignments = assignments.size > 0;
           const callerSetOptions = state.localSetOptions;
           try {

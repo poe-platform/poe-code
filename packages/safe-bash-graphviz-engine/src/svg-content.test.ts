@@ -86,3 +86,19 @@ test("HTML output still obeys output limits and rejects external image tags", as
   expect(external.stderr).toContain("Unsupported DOT HTML tag");
   await expect(readFuseFile(external.fs, "/graph")).rejects.toThrow();
 });
+
+test("dot preserves left, right and centered label lines in the output file", async () => {
+  const result = await run("svg", String.raw`digraph { a -> b [label="Left\lRight\rCenter\n"] }`);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toBe("");
+  const svg = new TextDecoder().decode(await readFuseFile(result.fs, "/graph"));
+  const lines = [
+    ...svg.matchAll(/<text[^>]*text-anchor="([^"]+)"[^>]*>(Left|Right|Center)<\/text>/g)
+  ];
+  expect(lines.map((line) => [line[2], line[1]])).toEqual([
+    ["Left", "start"],
+    ["Right", "end"],
+    ["Center", "middle"]
+  ]);
+});

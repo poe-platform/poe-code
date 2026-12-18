@@ -332,9 +332,8 @@ describe("bounded package archive", () => {
     const parsed = await zip.readZipArchive(bytes, wideLimits, signal);
     expect(parsed.entries[0]!.size).toBe(size);
     expect(parsed.entries[0]!.data).toEqual(compressed);
-    await expect(zip.writeZipArchive(parsed, wideLimits, signal)).rejects.toMatchObject({
-      code: "resource-limit"
-    });
+    const rewritten = await zip.writeZipArchive(parsed, wideLimits, signal);
+    expect((await zip.readZipArchive(rewritten, wideLimits, signal)).entries[0]!.size).toBe(size);
   });
 
   it("reports an extended nonzero disk number as unsupported structure", async () => {

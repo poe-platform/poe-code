@@ -32,7 +32,11 @@ and `diagnostic` hooks. Its `codec(input, options, signal)` takes `mode` (`gzip`
 accepts harmless compression-level hints on stored entries from producers such as
 Pandoc; the default profile remains strict. ZIP operations require `ZipLimits`:
 `maxArchiveBytes`, `maxEntryBytes`, `maxTotalBytes`, `maxMembers`, `maxPathBytes`,
-`maxDepth`, `maxPaxBytes`, `maxTextBytes`, and `chunkSize`.
+`maxDepth`, `maxPaxBytes`, `maxTextBytes`, and `chunkSize`. With `zip64: true`,
+readers and writers support counts, sizes, and offsets beyond classic ZIP fields
+within those limits. Writers add ZIP64 records only where needed. Buffered APIs
+also require the complete archive to fit in a platform byte array; use staged
+writing and range reads for larger archives.
 `readZipArchive` accepts either buffered bytes or a `ZipSource` with `size` and
 `read(position, maxBytes, {signal})`. A source must refer to one stable object;
 keep its retained filesystem handle open until all returned entries are consumed,

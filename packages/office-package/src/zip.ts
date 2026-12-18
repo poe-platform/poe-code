@@ -115,6 +115,8 @@ const cp437 =
   "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ";
 export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfile = {}) {
   const { yieldTurn, fail } = runtime;
+  const maximumBytes = profile.zip64 ? Number.MAX_SAFE_INTEGER : 0xfffffffe;
+  const maximumMembers = profile.zip64 ? Number.MAX_SAFE_INTEGER : 65534;
   const { codec, CodecReader } = runtime.compression;
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   function text(bytes: Uint8Array): string {
@@ -350,13 +352,11 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
   function entryBounds(
     entry: ZipEntry | ZipStreamEntry,
     limits: ZipLimits,
-    dataLimit = limits.maxArchiveBytes,
-    writing = false
+    dataLimit = limits.maxArchiveBytes
   ): void {
     pathBytes(entry.name, limits);
-    const maximum = writing || !profile.zip64 ? 0xfffffffe : Number.MAX_SAFE_INTEGER;
-    number(entry.size, Math.min(limits.maxEntryBytes, limits.maxTotalBytes, maximum), "entry byte");
-    number("compressedSize" in entry ? entry.compressedSize : entry.data.length, Math.min(dataLimit, maximum), "compressed byte");
+    number(entry.size, Math.min(limits.maxEntryBytes, limits.maxTotalBytes, maximumBytes), "entry byte");
+    number("compressedSize" in entry ? entry.compressedSize : entry.data.length, Math.min(dataLimit, maximumBytes), "compressed byte");
     number(entry.crc32, 0xffffffff, "CRC32");
     number(entry.mode, 0xffff, "mode");
     format(
@@ -400,7 +400,7 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
   ): Promise<ZipArchive | ZipStreamArchive | ZipScanSummary> {
     const chunkSize = admit(limits, signal);
     const length = input instanceof Uint8Array ? input.length : input.size;
-    number(length, Math.min(limits.maxArchiveBytes, 0xfffffffe), "archive byte");
+    number(length, Math.min(limits.maxArchiveBytes, maximumBytes), "archive byte");
     // The convenience path keeps its existing snapshot-before-first-await contract.
     const snapshot = input instanceof Uint8Array ? new Uint8Array(input) : undefined;
     const source: ZipSource = snapshot ? {
@@ -831,8 +831,7 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
     entryBounds(
       entry,
       limits,
-      compression === "deflate" ? limits.maxEntryBytes : limits.maxArchiveBytes,
-      true
+      compression === "deflate" ? limits.maxEntryBytes : limits.maxArchiveBytes
     );
     bytes = new Uint8Array(bytes);
     entry.data = bytes;
@@ -856,7 +855,7 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
         for await (const chunk of codec(reader, { mode: "deflate-raw", chunkSize }, signal)) {
           length += chunk.length;
           if (compression === "auto" && length >= bytes.length) break;
-          number(length, Math.min(limits.maxArchiveBytes, 0xfffffffe), "compressed byte");
+          number(length, Math.min(limits.maxArchiveBytes, maximumBytes), "compressed byte");
           chunks.push(new Uint8Array(chunk));
         }
         if (compression === "deflate" || length < bytes.length) {
@@ -905,7 +904,7 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
   }
 
   function encodeEntry<T extends ZipEntry | ZipStreamEntry>(entry: T, limits: ZipLimits, offset: number): EncodedEntry<T> {
-    entryBounds(entry, limits, limits.maxArchiveBytes, true);
+    entryBounds(entry, limits);
     const compressedSize = "compressedSize" in entry ? entry.compressedSize : entry.data.length;
     if (entry.method === 0 && compressedSize !== entry.size) fail("ZIP stored size mismatch");
     const rawName = entry.rawName ?? pathBytes(entry.name, limits);
@@ -913,8 +912,8 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
     const comment = entry.comment ?? new Uint8Array();
     number(comment.length, Math.min(limits.maxTextBytes, 65535), "entry comment");
     if (flags & 0x800) text(comment);
-    const localExtra = entry.localExtra ?? timestampExtra(entry.modified);
-    const centralExtra = entry.centralExtra ?? timestampExtra(entry.modified);
+    let localExtra = entry.localExtra ?? timestampExtra(entry.modified);
+    let centralExtra = entry.centralExtra ?? timestampExtra(entry.modified);
     const localMetadata = extras(
       localExtra,
       rawName,
@@ -984,13 +983,57 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
       if (mode !== entry.mode || (Boolean(entry.externalAttributes & 16) && !entry.directory))
         fail("ZIP retained file attributes mismatch");
     }
+    // Regenerate ZIP64 fields from the admitted sizes and archive-relative offset.
+    // Local ZIP64 size records always carry both sizes (APPNOTE 4.5.3).
+    const wideSize = entry.size >= 0xffffffff || compressedSize >= 0xffffffff;
+    if (wideSize) localExtra = extendedExtra(localExtra, [entry.size, compressedSize], limits);
+    const extended = [];
+    if (entry.size >= 0xffffffff) extended.push(entry.size);
+    if (compressedSize >= 0xffffffff) extended.push(compressedSize);
+    if (offset >= 0xffffffff) extended.push(offset);
+    if (extended.length) centralExtra = extendedExtra(centralExtra, extended, limits);
     return { entry, rawName, flags, localExtra, centralExtra, comment, date, time, offset };
+  }
+
+  function extendedExtra(retained: Uint8Array, values: readonly number[], limits: ZipLimits) {
+    number(retained.length + 4 + values.length * 8, Math.min(limits.maxPaxBytes, 65535), "extra field");
+    const bytes = new Uint8Array(retained.length + 4 + values.length * 8);
+    bytes.set(retained);
+    const view = new DataView(bytes.buffer, retained.length);
+    view.setUint16(0, 1, true);
+    view.setUint16(2, values.length * 8, true);
+    for (let index = 0; index < values.length; index++) view.setBigUint64(4 + index * 8, BigInt(values[index]!), true);
+    return bytes;
+  }
+
+  function endRecord(members: number, centralSize: number, centralStart: number, comment: Uint8Array) {
+    const extended = members >= 65535 || centralSize >= 0xffffffff || centralStart >= 0xffffffff;
+    const offset = extended ? 76 : 0;
+    const bytes = new Uint8Array(offset + 22 + comment.length), view = new DataView(bytes.buffer);
+    if (extended) {
+      view.setUint32(0, 0x06064b50, true);
+      view.setBigUint64(4, 44n, true);
+      view.setUint16(12, 45, true); view.setUint16(14, 45, true);
+      view.setBigUint64(24, BigInt(members), true); view.setBigUint64(32, BigInt(members), true);
+      view.setBigUint64(40, BigInt(centralSize), true); view.setBigUint64(48, BigInt(centralStart), true);
+      view.setUint32(56, 0x07064b50, true);
+      view.setBigUint64(64, BigInt(centralStart + centralSize), true);
+      view.setUint32(72, 1, true);
+    }
+    view.setUint32(offset, 0x06054b50, true);
+    view.setUint16(offset + 8, Math.min(members, 65535), true);
+    view.setUint16(offset + 10, Math.min(members, 65535), true);
+    view.setUint32(offset + 12, Math.min(centralSize, 0xffffffff), true);
+    view.setUint32(offset + 16, Math.min(centralStart, 0xffffffff), true);
+    view.setUint16(offset + 20, comment.length, true); bytes.set(comment, offset + 22);
+    return bytes;
   }
 
   function entryHeaders(item: EncodedEntry<ZipEntry | ZipStreamEntry>) {
     const { entry, rawName, flags, localExtra, centralExtra, comment, date, time, offset } = item;
     const compressedSize = "compressedSize" in entry ? entry.compressedSize : entry.data.length;
-    const version = entry.method === 8 ? 20 : 10;
+    const wideSize = entry.size >= 0xffffffff || compressedSize >= 0xffffffff;
+    const version = wideSize || offset >= 0xffffffff ? 45 : entry.method === 8 ? 20 : 10;
     const local = new Uint8Array(30 + rawName.length + localExtra.length);
     const central = new Uint8Array(46 + rawName.length + centralExtra.length + comment.length);
     {
@@ -1002,8 +1045,8 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
       view.setUint16(10, time, true);
       view.setUint16(12, date, true);
       view.setUint32(14, entry.crc32, true);
-      view.setUint32(18, compressedSize, true);
-      view.setUint32(22, entry.size, true);
+      view.setUint32(18, wideSize ? 0xffffffff : compressedSize, true);
+      view.setUint32(22, wideSize ? 0xffffffff : entry.size, true);
       view.setUint16(26, rawName.length, true);
       view.setUint16(28, localExtra.length, true);
       bytes.set(rawName, 30);
@@ -1019,8 +1062,8 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
       view.setUint16(12, time, true);
       view.setUint16(14, date, true);
       view.setUint32(16, entry.crc32, true);
-      view.setUint32(20, compressedSize, true);
-      view.setUint32(24, entry.size, true);
+      view.setUint32(20, Math.min(compressedSize, 0xffffffff), true);
+      view.setUint32(24, Math.min(entry.size, 0xffffffff), true);
       view.setUint16(28, rawName.length, true);
       view.setUint16(30, centralExtra.length, true);
       view.setUint16(32, comment.length, true);
@@ -1033,7 +1076,7 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
             (entry.directory ? 16 : 0),
         true
       );
-      view.setUint32(42, offset, true);
+      view.setUint32(42, Math.min(offset, 0xffffffff), true);
       bytes.set(rawName, 46);
       bytes.set(centralExtra, 46 + rawName.length);
       bytes.set(comment, 46 + rawName.length + centralExtra.length);
@@ -1055,7 +1098,7 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
       const compressedSize = "compressedSize" in entry ? entry.compressedSize : entry.data.length;
       number(total + entry.size, limits.maxTotalBytes, "total byte");
       number(local.length + central.length + headers.local.length + headers.central.length + compressedSize + 22,
-        Math.min(limits.maxArchiveBytes, 0xfffffffe), "archive byte");
+        Math.min(limits.maxArchiveBytes, maximumBytes), "archive byte");
       if (names) {
         if (await names.get(entry.name) !== undefined) fail("ZIP duplicate member name");
         await names.set(entry.name, members + 1);
@@ -1079,12 +1122,8 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
       if (state !== "open") fail("ZIP writer is not open");
       state = "finished";
       number(comment.length, Math.min(limits.maxTextBytes, 65535), "archive comment");
-      number(local.length + central.length + 22 + comment.length, Math.min(limits.maxArchiveBytes, 0xfffffffe), "archive byte");
-      const end = new Uint8Array(22 + comment.length), view = new DataView(end.buffer);
-      view.setUint32(0, 0x06054b50, true);
-      view.setUint16(8, members, true); view.setUint16(10, members, true);
-      view.setUint32(12, central.length, true); view.setUint32(16, local.length, true);
-      view.setUint16(20, comment.length, true); end.set(comment, 22);
+      const end = endRecord(members, central.length, local.length, comment);
+      number(local.length + central.length + end.length, Math.min(limits.maxArchiveBytes, maximumBytes), "archive byte");
       return { size: local.length + central.length + end.length, async *read() {
         yield* local.read(); yield* central.read();
         for (let offset = 0; offset < end.length; offset += chunkSize) {
@@ -1098,7 +1137,7 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
         if (state !== "open") fail("ZIP writer is not open");
         state = "adding";
         try {
-          number(members + 1, Math.min(limits.maxMembers, 65534), "member");
+          number(members + 1, Math.min(limits.maxMembers, maximumMembers), "member");
           entry = { ...entry, modified: new Date(entry.modified.getTime()) };
           const headers = await prepare(entry);
           const compressedSize = "compressedSize" in entry ? entry.compressedSize : entry.data.length;
@@ -1115,12 +1154,12 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
         if (state !== "open") fail("ZIP writer is not open");
         state = "adding";
         try {
-          number(members + 1, Math.min(limits.maxMembers, 65534), "member");
+          number(members + 1, Math.min(limits.maxMembers, maximumMembers), "member");
           const { compression = "auto", ...supplied } = attributes;
           if (!["auto", "store", "deflate"].includes(compression)) fail("ZIP unsupported compression choice");
           const entry: ZipStreamEntry = { ...supplied, modified: new Date(supplied.modified.getTime()), name,
             size: 0, compressedSize: 0, crc32: 0, method: 0, data: source };
-          entryBounds(entry, limits, limits.maxArchiveBytes, true);
+          entryBounds(entry, limits);
           const raw = new ZipWriteChain(storage, chunkSize, signal, yieldTurn);
           const compressed = new ZipWriteChain(storage, chunkSize, signal, yieldTurn);
           let size = 0, checksum = 0;
@@ -1133,7 +1172,7 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
                 signal.throwIfAborted();
                 const bytes = new Uint8Array(chunk.subarray(offset, offset + chunkSize));
                 size += bytes.length;
-                number(size, Math.min(limits.maxEntryBytes, limits.maxTotalBytes - total, 0xfffffffe), "entry byte");
+                number(size, Math.min(limits.maxEntryBytes, limits.maxTotalBytes - total, maximumBytes), "entry byte");
                 checksum = crc32(bytes, checksum);
                 if (compression !== "deflate") await raw.append([bytes], bytes.length);
                 yield bytes;
@@ -1148,11 +1187,11 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
             try {
               for await (const bytes of codec(reader, { mode: "deflate-raw", chunkSize }, signal)) {
                 signal.throwIfAborted();
-                if (compression === "auto" && (compressedTooLarge || compressed.length + bytes.length > Math.min(limits.maxArchiveBytes, 0xfffffffe))) {
+                if (compression === "auto" && (compressedTooLarge || compressed.length + bytes.length > Math.min(limits.maxArchiveBytes, maximumBytes))) {
                   compressedTooLarge = true;
                   continue;
                 }
-                number(compressed.length + bytes.length, Math.min(limits.maxArchiveBytes, 0xfffffffe), "compressed byte");
+                number(compressed.length + bytes.length, Math.min(limits.maxArchiveBytes, maximumBytes), "compressed byte");
                 await compressed.append([bytes], bytes.length);
               }
             } finally { await reader.close(); signal.throwIfAborted(); }
@@ -1178,13 +1217,13 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
     signal: AbortSignal
   ): Promise<Uint8Array> {
     const chunkSize = admit(limits, signal);
-    number(archive.entries.length, Math.min(limits.maxMembers, 65534), "member");
+    number(archive.entries.length, Math.min(limits.maxMembers, maximumMembers), "member");
     number(archive.comment.length, Math.min(limits.maxTextBytes, 65535), "archive comment");
     if (profile.validatePayloads) {
       let serialized = 22 + archive.comment.length;
       let decoded = 0;
       const prepared = archive.entries.map((entry) => {
-        entryBounds(entry, limits, limits.maxArchiveBytes, true);
+        entryBounds(entry, limits);
         decoded += entry.size;
         number(decoded, limits.maxTotalBytes, "total byte");
         const rawName = entry.rawName ?? pathBytes(entry.name, limits);
@@ -1204,10 +1243,10 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
           centralExtra.length +
           comment.length +
           entry.data.length;
-        number(serialized, Math.min(limits.maxArchiveBytes, 0xfffffffe), "archive byte");
+        number(serialized, Math.min(limits.maxArchiveBytes, maximumBytes), "archive byte");
         return { ...entry, rawName, localExtra, centralExtra, comment };
       });
-      number(serialized, Math.min(limits.maxArchiveBytes, 0xfffffffe), "archive byte");
+      number(serialized, Math.min(limits.maxArchiveBytes, maximumBytes), "archive byte");
       archive = {
         comment: new Uint8Array(archive.comment),
         entries: prepared.map((entry) => ({
@@ -1229,7 +1268,7 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
     const names = new Set<string>();
     for (const entry of archive.entries) {
       await yieldTurn(signal);
-      entryBounds(entry, limits, limits.maxArchiveBytes, true);
+      entryBounds(entry, limits);
       if (profile.rejectDuplicateNames && names.has(entry.name)) fail("ZIP duplicate member name");
       names.add(entry.name);
       if (entry.method === 0 && entry.data.length !== entry.size) fail("ZIP stored size mismatch");
@@ -1246,11 +1285,12 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
         centralExtra.length +
         comment.length +
         entry.data.length;
-      number(length, Math.min(limits.maxArchiveBytes, 0xfffffffe), "archive byte");
+      number(length, Math.min(limits.maxArchiveBytes, maximumBytes), "archive byte");
     }
-    number(length, Math.min(limits.maxArchiveBytes, 0xfffffffe), "archive byte");
+    const end = endRecord(encoded.length, length - localLength - 22 - archive.comment.length, localLength, archive.comment);
+    length += end.length - 22 - archive.comment.length;
+    number(length, Math.min(limits.maxArchiveBytes, maximumBytes), "archive byte");
     const bytes = new Uint8Array(length);
-    const view = new DataView(bytes.buffer);
     let central = localLength;
     for (const item of encoded) {
       await yieldTurn(signal);
@@ -1281,13 +1321,7 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
       bytes.set(headers.central, central);
       central += headers.central.length;
     }
-    view.setUint32(central, 0x06054b50, true);
-    view.setUint16(central + 8, encoded.length, true);
-    view.setUint16(central + 10, encoded.length, true);
-    view.setUint32(central + 12, central - localLength, true);
-    view.setUint32(central + 16, localLength, true);
-    view.setUint16(central + 20, archive.comment.length, true);
-    bytes.set(archive.comment, central + 22);
+    bytes.set(end, central);
     signal.throwIfAborted();
     return bytes;
   }

@@ -1248,19 +1248,38 @@ async function probeRetainedMetadata(context: CommandContext, plugins: readonly 
   const size = Math.max(0, Math.min(Number(stat.size), input.endExclusive ?? Number(stat.size)) - start);
   context.inputBudget?.check(size);
   budget.checkInputBytes(size);
+  let retainedBytes = 0;
+  retain(async () => {
+    budget.releaseMemory(retainedBytes);
+    retainedBytes = 0;
+  });
   const source: MediaProbeSource = { size,
     async read(offset, length) {
-      const bytes = new Uint8Array(Math.max(0, Math.min(length, size - offset)));
-      let filled = 0;
-      while (filled < bytes.length) {
-        context.signal.throwIfAborted();
-        const chunk = await context.fs.read(handle.ino, handle.fh, BigInt(start + offset + filled), bytes.length - filled, { signal: context.signal });
-        context.signal.throwIfAborted();
-        if (!(chunk instanceof Uint8Array) || chunk.length > bytes.length - filled) throw new Error("Invalid media source read");
-        if (!chunk.length) break;
-        bytes.set(chunk, filled); filled += chunk.length;
-      }
-      return bytes.subarray(0, filled);
+      context.signal.throwIfAborted();
+      const capacity = Math.max(0, Math.min(length, size - offset));
+      let reserved = capacity;
+      try {
+        // Returned views borrow this copy until the retained input closes.
+        budget.allocateMemory(capacity);
+        const bytes = new Uint8Array(capacity);
+        let filled = 0;
+        while (filled < bytes.length) {
+          context.signal.throwIfAborted();
+          const requested = bytes.length - filled;
+          try {
+            // The filesystem result coexists with the destination while copying.
+            budget.allocateMemory(requested);
+            const chunk = await context.fs.read(handle.ino, handle.fh, BigInt(start + offset + filled), requested, { signal: context.signal });
+            context.signal.throwIfAborted();
+            if (!(chunk instanceof Uint8Array) || chunk.length > requested) throw new Error("Invalid media source read");
+            if (!chunk.length) break;
+            bytes.set(chunk, filled); filled += chunk.length;
+          } finally { budget.releaseMemory(requested); }
+        }
+        retainedBytes += capacity;
+        reserved = 0;
+        return bytes.subarray(0, filled);
+      } finally { budget.releaseMemory(reserved); }
     }
   };
   const result = await probeSourceMetadata(context, plugins, source, filename, budget, records, onAudio, retain, detect);

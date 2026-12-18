@@ -180,7 +180,7 @@
           "portable": true
         },
         "safe-bash-command-join": {
-          "version": "0.0.33",
+          "version": "0.0.34",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.54",
             "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.41"
@@ -5229,7 +5229,7 @@
     "safe-bash-command-xz": "npm:@poe-platform/safe-bash-command-xz@0.0.24",
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "safe-bash-command-git": "npm:@poe-platform/safe-bash-command-git@0.0.57",
-    "safe-bash-command-join": "npm:@poe-platform/safe-bash-command-join@0.0.33",
+    "safe-bash-command-join": "npm:@poe-platform/safe-bash-command-join@0.0.34",
     "safe-bash-command-csvcut": "npm:@poe-platform/safe-bash-command-csvcut@0.0.46",
     "safe-bash-command-sleep": "npm:@poe-platform/safe-bash-command-sleep@0.0.27",
     "safe-bash-command-seq": "npm:@poe-platform/safe-bash-command-seq@0.0.19",

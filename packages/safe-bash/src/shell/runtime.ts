@@ -8995,6 +8995,11 @@ export class Runtime {
       this.signal.throwIfAborted();
       const suppliedName = name;
       name = this.referenceName(state, name);
+      // An element nameref cannot accept another subscript.
+      if (index && name.includes("[")) {
+        await this.diagnostic(context, `printf: \`${name}': not a valid identifier`);
+        return 1;
+      }
       const previous = assignments.get(name);
       const restoreTemporary = suppliedName !== name && previous && !previous.superseded;
       try {

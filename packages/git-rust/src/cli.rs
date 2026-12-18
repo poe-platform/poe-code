@@ -4040,17 +4040,8 @@ pub fn execute_git_cli_with_input(
                 _ => CliResult::err(128, format!("fatal: unknown worktree subcommand '{action}'\n")),
             }
         }
-        "fsck" => {
-            let objects_dir = join(&[&gitdir, "objects"]);
-            let mut checked = 0usize;
-            for fanout in fs.readdir(&objects_dir).unwrap_or_default() {
-                if fanout.len() == 2 && fanout.chars().all(|c| c.is_ascii_hexdigit()) {
-                    checked += fs.readdir(&join(&[&objects_dir, &fanout])).unwrap_or_default().len();
-                }
-            }
-            CliResult::ok(format!("Checking object directories: 100% ({checked}/{checked}), done.\n"))
-        }
-        "gc" => CliResult::ok("Enumerating objects: done.\nNothing to do.\n"),
+        "fsck" | "gc" | "repack" | "unpack-objects" =>
+            crate::cli_maintenance::execute(fs, &gitdir, subcmd, sub_args, stdin),
         "count-objects" => {
             let verbose = sub_args.contains(&"-v") || sub_args.contains(&"--verbose");
             let objects_dir = join(&[&gitdir, "objects"]);
@@ -5412,20 +5403,6 @@ pub fn execute_git_cli_with_input(
             }
             CliResult::ok(out)
         }
-        "repack" => {
-            let mut oids = Vec::new();
-            for prefix in ["refs/heads", "refs/tags"] {
-                for r in crate::list_refs(fs, &gitdir, prefix) {
-                    if let Ok(oid) = resolve_ref(fs, &gitdir, &format!("{prefix}/{r}"), None)
-                        && !oids.contains(&oid)
-                    {
-                        oids.push(oid);
-                    }
-                }
-            }
-            let _ = crate::commands::plumbing::pack_objects(fs, &gitdir, &oids, true);
-            CliResult::ok("Nothing new to pack.\n")
-        }
         "index-pack" => {
             let Some(&pack_arg) = positionals.first() else {
                 return CliResult::err(129, "usage: git index-pack [-v] <pack-file>\n");
@@ -5436,7 +5413,6 @@ pub fn execute_git_cli_with_input(
                 Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
             }
         }
-        "unpack-objects" => CliResult::ok(""),
         "patch-id" => {
             let raw = positionals
                 .first()

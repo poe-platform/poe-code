@@ -1192,11 +1192,14 @@ dual_fixture_test!(cli_submodule_and_worktree_and_maintenance, cli_submodule_and
     assert!(r_wt_list.stdout.contains("wt-feature"));
 
     let r_fsck = execute_git_cli(&f.fs, &f.dir, &["fsck"]);
-    assert_eq!(r_fsck.exit_code, 0);
-    assert!(r_fsck.stdout.contains("Checking object directories: 100%"));
+    // This recorded checkout deliberately has refs/heads/missing-branch.
+    // Maintenance must report it instead of claiming the repository is valid.
+    assert_ne!(r_fsck.exit_code, 0, "{r_fsck:?}");
+    assert!(r_fsck.stderr.contains("033417ae18b174f078f2f44232cb7a374f4c60ce"));
+    assert!(r_fsck.stdout.is_empty());
 
     let r_gc = execute_git_cli(&f.fs, &f.dir, &["gc"]);
-    assert_eq!(r_gc.exit_code, 0);
+    assert_ne!(r_gc.exit_code, 0, "{r_gc:?}");
 
     let r_co = execute_git_cli(&f.fs, &f.dir, &["count-objects", "-v"]);
     assert_eq!(r_co.exit_code, 0);
@@ -1682,7 +1685,11 @@ dual_fixture_test!(cli_show_ref_verify_checkout_index_verify_commit_prune_and_re
     let r_prune = execute_git_cli(&f.fs, &f.dir, &["prune", "-n"]);
     assert_eq!(r_prune.exit_code, 0);
     assert!(r_prune.stdout.contains(dangling_oid));
-    assert_eq!(execute_git_cli(&f.fs, &f.dir, &["repack", "-a", "-d"]).exit_code, 0);
+    let repacked = execute_git_cli(&f.fs, &f.dir, &["repack", "-a", "-d"]);
+    // The fixture has a broken ref and an amended shallow boundary whose
+    // parent is absent. A repack must not claim success on this repository.
+    assert_ne!(repacked.exit_code, 0, "{repacked:?}");
+    assert!(repacked.stderr.contains("missing commit object"));
 });
 
 

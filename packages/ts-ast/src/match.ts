@@ -264,15 +264,17 @@ export function matchPattern(node: CodeNode, pattern: Pattern, utils: Record<str
   const captures = compile(pattern, node.language, utils)(node, {});
   return captures ? { node, captures } : undefined;
 }
-/** Search in source order, compiling the pattern once per search. */
-export function findMatches(tree: CodeTree | CodeNode, pattern: Pattern, utils: Record<string, Pattern> = {}): Match[] {
+/** Yield matches in source order. Closing the iterator stops matching and releases its state. */
+export function* iterateMatches(tree: CodeTree | CodeNode, pattern: Pattern, utils: Record<string, Pattern> = {}): IterableIterator<Match> {
   const root = 'root' in tree ? tree.root : tree;
   const test = compile(pattern, root.language, utils);
-  const result: Match[] = [];
   for (const node of walk(root)) {
     if (node.trivia || node.kind === 'ERROR') continue;
     const captures = test(node, {});
-    if (captures) result.push({ node, captures });
+    if (captures) yield { node, captures };
   }
-  return result;
+}
+/** Collect all matches in source order, compiling the pattern once per search. */
+export function findMatches(tree: CodeTree | CodeNode, pattern: Pattern, utils: Record<string, Pattern> = {}): Match[] {
+  return Array.from(iterateMatches(tree, pattern, utils));
 }

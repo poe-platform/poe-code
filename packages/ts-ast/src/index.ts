@@ -26,7 +26,7 @@ THE SOFTWARE.
 */
 export { parseCode, languageFor, walk } from './tree.js';
 export type { CodeNode, CodeTree, Language, Position } from './tree.js';
-export { findMatches, matchPattern } from './match.js';
+export { findMatches, iterateMatches, matchPattern } from './match.js';
 export type { Capture, Match, Rule, Pattern, Relation, ContextualPattern, Strictness } from './match.js';
 export { applyEdits, rewriteCode } from './rewrite.js';
 export type { Edit } from './rewrite.js';

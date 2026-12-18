@@ -16,6 +16,7 @@ flowchart LR
 | -------------------------------------------- | -------------------------------------------------------- |
 | `parseCode(source, languageOrFilename)`      | Parse all built-in ast-grep languages, including Python, Rust, Go and C/C++          |
 | `findMatches(tree, patternOrRule)`           | Find structural matches in source order                  |
+| `iterateMatches(tree, patternOrRule)`        | Yield matches on demand; stop searching by breaking the loop |
 | `matchPattern(node, patternOrRule)`          | Match a particular syntax node                           |
 | `rewriteCode(tree, patternOrRule, template)` | Replace outermost matches, preserving surrounding source |
 | `applyEdits(source, edits)`                  | Apply validated, nonoverlapping UTF-8 byte edits         |
@@ -45,13 +46,13 @@ findMatches(tree, {
 
 ## Usage notes
 
-Search code by syntax and rewrite matched spans without reformatting the file. This private workspace engine runs in JavaScript and WebAssembly, with embedded parsers and no filesystem or network access.
+Search code by syntax and rewrite matched spans without reformatting the file. `findMatches` returns every match as an array. `iterateMatches` compiles the pattern once when iteration starts and produces one match at a time; breaking its `for...of` loop stops further matching and capture construction. Both preserve source order and capture ranges. This private workspace engine runs in JavaScript and WebAssembly, with embedded parsers and no filesystem or network access.
 
 `$NAME` captures one node; `$_` matches without recording it. `$$$NAME` captures zero or more nodes in a sequence, and `$$$` is anonymous. Repeated names must have equal syntax, ignoring comments and optional separators. Variadics support arguments, arrays, properties, statements and JSX children. Captures contain `nodes`, `text`, and `range`, keyed by the name without dollars. Captured text includes original trivia between captured nodes. Empty captures have empty text and a zero-width range at the containing node's start.
 
 Relational rules (`inside`, `has`, `follows`, `precedes`) search immediate syntax neighbors by default: the parent, direct children, or adjacent sibling. Set `stopBy: end` in the relation to search farther, or use a rule object to stop at the first matching boundary, including that node. For `has`, the boundary prunes only that descendant branch. Whitespace is skipped; comments and punctuation remain syntax neighbors.
 
-Contextual patterns use `{pattern: {context, selector, strictness}}`; selectors use the same kind names as `kind`. Strictness accepts `cst`, `smart`, `ast`, `relaxed`, `signature`, and `template`. `nthChild` counts named siblings (with optional `ofRule` and `reverse`), and `range` uses zero-based Unicode character columns. Pass a utility map as the third argument to `findMatches` or `matchPattern` to resolve `{matches: "name"}`. Cyclic utilities and rule nesting beyond 64 levels fail with an error.
+Contextual patterns use `{pattern: {context, selector, strictness}}`; selectors use the same kind names as `kind`. Strictness accepts `cst`, `smart`, `ast`, `relaxed`, `signature`, and `template`. `nthChild` counts named siblings (with optional `ofRule` and `reverse`), and `range` uses zero-based Unicode character columns. Pass a utility map as the third argument to `findMatches`, `iterateMatches` or `matchPattern` to resolve `{matches: "name"}`. Cyclic utilities and rule nesting beyond 64 levels fail with an error.
 
 `has` and `inside` also accept grammar fields such as `function`, `arguments`, `parameters`, `body`, `name`, `object`, and `property`.
 

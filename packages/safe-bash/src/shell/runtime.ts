@@ -7236,7 +7236,7 @@ export class Runtime {
           }
           if (context.command.includes("/") || !defaultPath && state.variables.PATH === undefined && state.pathUnset) return { exitCode: await this.scriptFile(context, state, io, context.command, context.args, true) };
           let cached = defaultPath ? undefined : await this.cachedCommandPath(context.command, state);
-          if (cached && state.checkhash && !(await this.searchPaths(pathOf(state, cached), state, false, true)).length) {
+          if (cached && (state.checkhash || state.posix) && !(await this.searchPaths(pathOf(state, cached), state, false, true)).length) {
             state.hashedCommands!.delete(context.command);
             cached = undefined;
           }

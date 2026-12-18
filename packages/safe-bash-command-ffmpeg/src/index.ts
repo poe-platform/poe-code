@@ -8568,6 +8568,20 @@ function inputDisplayFilter(track: MediaTrack): string {
   return matrix[4]! < 0 ? "vflip" : "";
 }
 
+function parseAudioSampleRate(value: string | undefined): number | undefined {
+  const text = value?.trimStart();
+  const unsigned = text?.startsWith("+") || text?.startsWith("-") ? text.slice(1) : text;
+  const rate = unsigned?.toLowerCase().startsWith("0x")
+    ? Number(unsigned) * (text!.startsWith("-") ? -1 : 1) : Number(text);
+  if (text === undefined || text !== text.trimEnd() || value !== "" && !text ||
+      unsigned?.toLowerCase().startsWith("0b") || unsigned?.toLowerCase().startsWith("0o") ||
+      !Number.isInteger(rate) || rate < -2147483648 || rate > 2147483647) {
+    throw new Error("Invalid sample rate: expected a whole 32-bit integer");
+  }
+  if (rate < 0) throw new Error("sample rate must be nonnegative");
+  return rate || undefined;
+}
+
 function parseAudioChannels(option: string, value: string | undefined): [string, number | undefined] {
   const specifier = option === "-ac" ? "" : option.slice("-ac:".length);
   const parts = specifier.split(":");
@@ -9148,8 +9162,7 @@ export function evalSyncFfmpeg(
         if (args.slice(i + 1).includes("-i")) pendingStartNumber = val;
         else outputStartNumber = val;
       } else if (arg === "-ar" || arg.startsWith("-ar:") || (arg === "-sample_rate" && args.slice(i + 1).includes("-i"))) {
-        const audioRate = parseInt(args[++i] ?? "0", 10) || undefined;
-        if (audioRate !== undefined && audioRate < 0) return undefined;
+        const audioRate = parseAudioSampleRate(args[++i]);
         if (arg === "-sample_rate") pendingSampleRate = audioRate;
         else audioRateOptions.push([arg.startsWith("-ar:") ? arg.slice(4) : "", audioRate]);
       } else if (arg === "-sample_rate") {
@@ -11117,13 +11130,17 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
             filterType = raw === "0" ? "cubic" : raw;
           } else if (arg === "-ar" || arg.startsWith("-ar:") || (arg === "-sample_rate" && args.slice(i + 1).includes("-i"))) {
-            const audioRate = parseInt(args[++i] ?? "0", 10) || undefined;
-            if (audioRate !== undefined && audioRate < 0) {
-              await writeBytes(context.stderr, encodeUtf8("ffmpeg: sample rate must be nonnegative\n"), context.signal);
+            const value = args[++i];
+            try {
+              if (i < args.length) {
+                const audioRate = parseAudioSampleRate(value);
+                if (arg === "-sample_rate") pendingSampleRate = audioRate;
+                else audioRateOptions.push([arg.startsWith("-ar:") ? arg.slice(4) : "", audioRate]);
+              }
+            } catch (error) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
               return { exitCode: 1 };
             }
-            if (arg === "-sample_rate") pendingSampleRate = audioRate;
-            else audioRateOptions.push([arg.startsWith("-ar:") ? arg.slice(4) : "", audioRate]);
           } else if (arg === "-sample_rate") {
             // This demuxer option is accepted after input without changing the output rate.
             if (args[++i] === undefined) throw new Error("Missing argument for option sample_rate");

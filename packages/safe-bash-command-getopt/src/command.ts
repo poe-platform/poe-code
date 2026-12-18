@@ -17,12 +17,14 @@ export function createGetoptCommand(options: GetoptCommandsOptions = {}): Comman
   const limits = settings(options);
   return { name: "getopt", description: "Parse short and long options and emit shell-quoted arguments", async execute(context) {
     const output = createOutputOperation(context, context.stdout);
-    const budget = new Budget(context, limits, output.signal);
+    let signal = output.signal;
     let writer: Writer | undefined;
     let failure: { reason: unknown } | undefined;
     let primary: { reason: unknown } | undefined;
     let exitCode = 0;
     try {
+      signal = output.child(context.stderr).signal;
+      const budget = new Budget(context, limits, signal);
       writer = new Writer(budget, output);
       const args = await budget.arguments();
       const compatible = context.env.GETOPT_COMPATIBLE !== undefined;
@@ -109,7 +111,7 @@ export function createGetoptCommand(options: GetoptCommandsOptions = {}): Comman
       }
     } catch (error) {
       primary = { reason: error };
-      if (error instanceof GetoptError && !output.signal.aborted && writer) {
+      if (error instanceof GetoptError && !signal.aborted && writer) {
         exitCode = error.status;
         try { await writer.send(["getopt: ", error.message, "\n", error.usage ? "Try 'getopt --help' for more information.\n" : ""], true); }
         catch (reporting) { failure = { reason: new AggregateError([error, reporting], "getopt failure reporting failed") }; }
@@ -121,7 +123,7 @@ export function createGetoptCommand(options: GetoptCommandsOptions = {}): Comman
       failure = { reason: previous ? new AggregateError([previous.reason, cleanup], "getopt execution and cleanup failed") : cleanup };
     }
     context.signal.throwIfAborted();
-    output.signal.throwIfAborted();
+    signal.throwIfAborted();
     if (failure) throw failure.reason;
     return { exitCode };
   } };

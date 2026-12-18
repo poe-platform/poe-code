@@ -3146,11 +3146,14 @@
           "portable": true
         },
         "safe-bash-command-ast-grep": {
-          "version": "0.0.49",
+          "version": "0.0.50",
           "dependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.27",
             "diff": "https://registry.npmjs.org/diff/-/diff-9.0.0.tgz",
             "fast-string-width": "https://registry.npmjs.org/fast-string-width/-/fast-string-width-3.0.2.tgz",
+            "ignore": "https://registry.npmjs.org/ignore/-/ignore-7.0.5.tgz",
+            "picomatch": "^4.0.3",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "yaml": "2.9.0"
           },
@@ -3160,6 +3163,7 @@
             "@types/picomatch": "^4.0.2",
             "diff": "https://registry.npmjs.org/diff/-/diff-9.0.0.tgz",
             "fast-string-width": "https://registry.npmjs.org/fast-string-width/-/fast-string-width-3.0.2.tgz",
+            "ignore": "https://registry.npmjs.org/ignore/-/ignore-7.0.5.tgz",
             "picomatch": "^4.0.3",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "yaml": "2.9.0"
@@ -5329,7 +5333,7 @@
     "safe-bash-command-audio": "npm:@poe-platform/safe-bash-command-audio@0.0.23",
     "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.27",
     "safe-bash-command-rgrep": "npm:@poe-platform/safe-bash-command-rgrep@0.0.17",
-    "safe-bash-command-ast-grep": "npm:@poe-platform/safe-bash-command-ast-grep@0.0.49",
+    "safe-bash-command-ast-grep": "npm:@poe-platform/safe-bash-command-ast-grep@0.0.50",
     "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.27",
     "safe-bash-command-sort": "npm:@poe-platform/safe-bash-command-sort@0.0.36",
     "safe-bash-command-tesseract": "npm:@poe-platform/safe-bash-command-tesseract@0.0.32",

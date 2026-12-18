@@ -2929,13 +2929,13 @@
           "portable": true
         },
         "safe-bash-command-dot": {
-          "version": "0.0.38",
+          "version": "0.0.40",
           "dependencies": {
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
             "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-            "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.60"
+            "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.62"
           },
           "devDependencies": {
             "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.49",
@@ -2945,7 +2945,7 @@
             "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.12",
             "safe-bash-command-neato": "npm:@poe-platform/safe-bash-command-neato@0.0.31",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-            "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.60"
+            "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.62"
           },
           "portable": true
         },
@@ -5321,7 +5321,7 @@
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.73",
     "safe-bash-command-wdiff": "npm:@poe-platform/safe-bash-command-wdiff@0.0.34",
     "safe-bash-command-diffpdf": "npm:@poe-platform/safe-bash-command-diffpdf@0.0.41",
-    "safe-bash-command-dot": "npm:@poe-platform/safe-bash-command-dot@0.0.38",
+    "safe-bash-command-dot": "npm:@poe-platform/safe-bash-command-dot@0.0.40",
     "safe-bash-command-rsvg-convert": "npm:@poe-platform/safe-bash-command-rsvg-convert@0.0.28",
     "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.49",
     "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.61",

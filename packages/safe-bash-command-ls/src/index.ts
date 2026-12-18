@@ -13,6 +13,7 @@ import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { DateFormatMemory, formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { settings, type TimeEnvLimits } from "safe-bash-calendar-engine/time-env/shared";
 import { ListingMemory } from "./listing-memory.js";
+import { compareVersions, nameCollation } from "./sorting.js";
 import { readAccountNames } from "./accounts.js";
 import { formatSize, parseBlockSize, type SizeFormat } from "./size-format.js";
 
@@ -216,6 +217,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     }
     const timeZone = parsed.flags.has("l") ? new TimeZone((Object.hasOwn(context.env, "TZ") ? context.env.TZ : undefined) ?? "UTC") : undefined;
     sort ??= (explicitTime || timeKey !== "mtimeNs") && !parsed.flags.has("l") ? "time" : "name";
+    const compare = sort === "none" || sort === "version" ? undefined : nameCollation(context.env);
     const locale = (context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C").toLowerCase();
     const utf8 = locale.includes("utf-8") || locale.includes("utf8");
     const nonprintable = (character: string): boolean => {
@@ -287,7 +289,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
       return { path, display, stat };
     };
-    const order = async (entries: ListingEntry[], lexical = false): Promise<void> => {
+    const order = async (entries: ListingEntry[]): Promise<void> => {
       await yieldTurn(context.signal);
       context.checkBudget?.();
       if (sort === "none") return;
@@ -311,7 +313,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           entry.width = cells;
         }
       }
-      if (sort !== "name" || !lexical) entries.sort((left, right) => {
+      entries.sort((left, right) => {
         context.signal.throwIfAborted();
         context.checkBudget?.();
         if (sort === "width") {
@@ -327,12 +329,12 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         } else if (sort === "extension") {
           const extOf = (s: string) => { const dot = s.lastIndexOf("."); return dot >= 0 ? s.slice(dot) : ""; };
           const le = extOf(left.display), re = extOf(right.display);
-          if (le !== re) return le < re ? -1 : 1;
+          const difference = compare!(le, re);
+          if (difference) return difference;
         } else if (sort === "version") {
-          const cmp = left.display.localeCompare(right.display, undefined, { numeric: true });
-          if (cmp !== 0) return cmp;
+          return compareVersions(left.display, right.display);
         }
-        return left.display < right.display ? -1 : left.display > right.display ? 1 : 0;
+        return compare!(left.display, right.display);
       });
       if (parsed.flags.has("r")) entries.reverse();
       if (groupDirectoriesFirst) entries.sort((left, right) => {
@@ -613,7 +615,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           }
         } catch (error) { failed = true; throw error; }
         finally { await parent?.forget().catch(error => { if (!failed) throw error; }); }
-        await order(children, true);
+        await order(children);
         if (parsed.flags.has("l") || parsed.flags.has("s")) {
           let totalBytes: bigint | undefined = 0n;
           for (const child of children) {

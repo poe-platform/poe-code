@@ -527,6 +527,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           // Every action flushes before switching sinks; all targets share one buffer.
           formatContext.stdout = sink;
           await render!(entry);
+          status.exitCode ||= formatBudget!.exitCode;
           return true;
         };
       }

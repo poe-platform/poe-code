@@ -1,3 +1,4 @@
+import { findTargetType, writeFindLink } from "./find-format-links.js";
 import { type CommandContext,type FuseStat } from "safe-bash-contracts";
 import { shellValueByteLength, shellValueBytes,type ShellValue } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -29,6 +30,7 @@ const controls: Readonly<Record<number, number>> = { 97: 7, 98: 8, 102: 12, 110:
 
 /** Cooperative formatting and bounded output batches across all matched entries. */
 export class FindFormatBudget {
+  exitCode = 0;
   private untilYield = 4096;
   private readonly pending: Uint8Array;
   private readonly releases: (() => void)[] = [];
@@ -108,6 +110,7 @@ export class FindFormatBudget {
 
 async function field(entry: FindFormatEntry, part: Directive, budget: FindFormatBudget): Promise<void> {
   const code = part.directive;
+  if (code === "l") { await writeFindLink(entry, budget, part.width, part.precision, part.left); return; }
   if (code === "d" || code === "m") {
     const number = code === "m" ? (entry.stat!.mode ?? 0) & 0o7777 : entry.depth;
     const digits = part.precision === 0 && number === 0 ? "" : number.toString(code === "m" ? 8 : 10);
@@ -123,7 +126,7 @@ async function field(entry: FindFormatEntry, part: Directive, budget: FindFormat
     if (part.left) await budget.pad(padding);
     return;
   }
-  let value = code === "P" ? entry.relative : code === "H" ? entry.root
+  let value = code === "Y" ? await findTargetType(entry, budget) : code === "P" ? entry.relative : code === "H" ? entry.root
     : code === "s" ? String(entry.stat!.size)
     : code === "M" ? symbolicMode(entry.stat!)
     : code === "y" ? ({ file: "f", directory: "d", symlink: "l", character: "c", fifo: "p", socket: "s" })[entry.type ?? entry.stat!.type]
@@ -208,7 +211,7 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
         let precision: number | undefined;
         if (source[index] === 46) { index++; precision = await bound(); }
         const directive = String.fromCharCode(source[index] ?? 0);
-        if (!"pfhsdPHymM".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
+        if (!"pfhsdPHylYmM".includes(directive)) throw new UsageError("unsupported printf format directive or modifier");
         parts.push({ directive, width, precision, left, zero, alternate, sign });
         if ("smM".includes(directive)) needsStat = true;
       }

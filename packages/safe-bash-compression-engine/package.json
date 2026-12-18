@@ -118,9 +118,5 @@
       "scripts/gzip-reader-worker.test.ts",
       "scripts/xz-paged-memory-worker.test.ts"
     ]
-  },
-  "overrides": {
-    "safe-bash-contracts": "$safe-bash-contracts",
-    "@poe-code/safe-fs": "$@poe-code/safe-fs"
   }
 }

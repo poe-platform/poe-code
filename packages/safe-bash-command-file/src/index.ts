@@ -19,14 +19,12 @@ interface Arguments {
   print0: number;
   action?: "help" | "version";
   names: string[];
-  listed: { name: string; format: Arguments }[];
   stdinUsed: boolean;
-  width: number;
 }
 
-async function parse(context: CommandContext, budget: SharedBudget): Promise<Arguments> {
+async function parse(context: CommandContext, budget: SharedBudget, process: (names: string[], format: Arguments) => Promise<void>): Promise<Arguments> {
   const args = context.args;
-  const result: Arguments = { brief: false, follow: context.env.POSIXLY_CORRECT !== undefined, mimeType: false, mimeEncoding: false, separator: ":", print0: 0, names: [], listed: [], stdinUsed: false, width: 0 };
+  const result: Arguments = { brief: false, follow: context.env.POSIXLY_CORRECT !== undefined, mimeType: false, mimeEncoding: false, separator: ":", print0: 0, names: [], stdinUsed: false };
   let argumentBytes = 0;
   budget.check(args.length, budget.limits.maxArgumentBytes, "argument");
   for (const argument of args) {
@@ -37,6 +35,7 @@ async function parse(context: CommandContext, budget: SharedBudget): Promise<Arg
   }
   let options = true;
   let hasList = false;
+  let listedEntries = 0;
   for (let index = 0; index < args.length; index++) {
     const argument = args[index]!;
     if (options && argument === "--") { options = false; continue; }
@@ -56,11 +55,11 @@ async function parse(context: CommandContext, budget: SharedBudget): Promise<Arg
           hasList = true;
           const names = value === "-" && result.stdinUsed ? { names: [], bytes: 0 }
             : await readNames(context, value, budget, budget.limits.maxArgumentBytes - argumentBytes,
-              budget.limits.maxEntries - result.names.length - result.listed.length);
+              budget.limits.maxEntries - result.names.length - listedEntries);
           argumentBytes += names.bytes;
-          const format = { ...result, names: [], listed: [] };
-          for (const name of names.names) result.listed.push({ name, format });
+          listedEntries += names.names.length;
           if (value === "-") result.stdinUsed = true;
+          await process(names.names, result);
         }
         break;
       }
@@ -73,14 +72,14 @@ async function parse(context: CommandContext, budget: SharedBudget): Promise<Arg
         case "--mime-type": result.mimeType = true; break;
         case "--mime-encoding": result.mimeEncoding = true; break;
         case "-0": case "--print0": result.print0 = Math.min(2, result.print0 + 1); break;
-        case "--help": result.action = "help"; break;
-        case "--version": result.action = "version"; break;
+        case "--help": result.action = "help"; return result;
+        case "--version": result.action = "version"; return result;
         default: throw new FileFailure(`unsupported option '${await budget.escapeName(flag)}'`);
       }
     }
   }
-  budget.check(result.names.length + result.listed.length, budget.limits.maxEntries, "entry");
-  if (!result.names.length && !result.listed.length && !result.action && !hasList) throw new FileFailure("missing file operand (use '-' for stdin)");
+  budget.check(result.names.length + listedEntries, budget.limits.maxEntries, "entry");
+  if (!result.names.length && !hasList) throw new FileFailure("missing file operand (use '-' for stdin)");
   return result;
 }
 
@@ -260,45 +259,47 @@ export function createFileCommand(options: FileCommandsOptions = {}): CommandDef
     const budget = new SharedBudget(context, limits);
     let writing = false;
     try {
-      const args = await parse(context, budget);
+      let failed = false;
+      const process = async (names: string[], format: Arguments): Promise<void> => {
+        let groupWidth = 0;
+        const entries = names.map(name => ({ name, label: "", width: 0 }));
+        for (const entry of entries) {
+          await budget.step();
+          if (format.brief || !entry.name) continue;
+          entry.label = await budget.escapeName(entry.name);
+          entry.width = filenameWidth(entry.label);
+          groupWidth = Math.max(groupWidth, entry.width);
+        }
+        for (const { name, label: escaped, width } of entries) {
+          await budget.step();
+          let detected: Classification | string;
+          try { detected = await inspect(context, name, format.follow, !format.mimeType && !format.mimeEncoding, budget, format.stdinUsed); }
+          catch (error) {
+            budget.signal.throwIfAborted();
+            if (!(error instanceof FsError)) throw error;
+            failed = true;
+            const label = await budget.escapeName(name);
+            const message = await budget.escapeName(error.message, true);
+            writing = true;
+            await budget.output(context.stderr, `file: ${label}: ${message}\n`);
+            writing = false;
+            continue;
+          } finally { if (name === "-") format.stdinUsed = true; }
+          const content = typeof detected === "string" ? detected : format.mimeType && format.mimeEncoding ? `${detected.mime}; charset=${detected.encoding}`
+            : format.mimeType ? detected.mime : format.mimeEncoding ? detected.encoding : detected.description;
+          const label = format.brief || !name ? "" : `${name === "-" ? "/dev/stdin" : escaped}${format.print0 ? "\0" : ""}${format.print0 >= 2 ? "" : `${format.separator}${" ".repeat(groupWidth - width + 1)}`}`;
+          writing = true;
+          await budget.output(context.stdout, `${label}${content}${format.print0 >= 2 ? "\0" : "\n"}`);
+          writing = false;
+        }
+      };
+      const args = await parse(context, budget, process);
       if (args.action) {
         writing = true;
         await budget.output(context.stdout, args.action === "help" ? help : `file (${profile})\n`);
         return { exitCode: 0 };
       }
-      let failed = false;
-      let stdinUsed = args.stdinUsed;
-      const entries = [...args.listed, ...args.names.map(name => ({ name, format: args }))]
-        .map(entry => ({ ...entry, label: "", width: 0 }));
-      for (const entry of entries) {
-        await budget.step();
-        if (entry.format.brief || !entry.name) continue;
-        entry.label = await budget.escapeName(entry.name);
-        entry.width = filenameWidth(entry.label);
-        entry.format.width = Math.max(entry.format.width, entry.width);
-      }
-      for (const { name, format, label: escaped, width } of entries) {
-        await budget.step();
-        let detected: Classification | string;
-        try { detected = await inspect(context, name, format.follow, !format.mimeType && !format.mimeEncoding, budget, stdinUsed); }
-        catch (error) {
-          budget.signal.throwIfAborted();
-          if (!(error instanceof FsError)) throw error;
-          failed = true;
-          const label = await budget.escapeName(name);
-          const message = await budget.escapeName(error.message, true);
-          writing = true;
-          await budget.output(context.stderr, `file: ${label}: ${message}\n`);
-          writing = false;
-          continue;
-        } finally { if (name === "-") stdinUsed = true; }
-        const content = typeof detected === "string" ? detected : format.mimeType && format.mimeEncoding ? `${detected.mime}; charset=${detected.encoding}`
-          : format.mimeType ? detected.mime : format.mimeEncoding ? detected.encoding : detected.description;
-        const label = format.brief || !name ? "" : `${name === "-" ? "/dev/stdin" : escaped}${format.print0 ? "\0" : ""}${format.print0 >= 2 ? "" : `${format.separator}${" ".repeat(format.width - width + 1)}`}`;
-        writing = true;
-        await budget.output(context.stdout, `${label}${content}${format.print0 >= 2 ? "\0" : "\n"}`);
-        writing = false;
-      }
+      await process(args.names, args);
       return { exitCode: failed ? 1 : 0 };
     } catch (error) {
       context.signal.throwIfAborted();

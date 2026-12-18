@@ -9,8 +9,11 @@ for (const previous of [[], ["one"], ["-f", "names"]]) {
   test(`filename lists stop at the entry limit after ${JSON.stringify(previous)}`, async () => {
     const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/names", Buffer.from("one\n"));
+    await writeFuseFile(memory, "/one", Buffer.from("hello\n"));
+    const completedList = previous[0] === "-f";
     const fs = proxyFs(memory, { async lookup(...args: Parameters<typeof memory.lookup>) {
-      assert.equal(new TextDecoder().decode(args[1]), "names", "must not look up target files before admitting the list");
+      const name = new TextDecoder().decode(args[1]);
+      assert.ok(name === "names" || (completedList && name === "one"), "must not look up targets from an unadmitted list");
       return memory.lookup(...args);
     } });
     let pulls = 0;
@@ -23,11 +26,11 @@ for (const previous of [[], ["one"], ["-f", "names"]]) {
         throw new Error("list tail consumed");
       } finally { closed = true; }
     })();
-    const result = await run([...previous, "-f", "-"], { limits: { maxEntries: 1, maxOutputBytes: 32 } }, { fs, stdin });
+    const result = await run([...previous, "-f", "-"], { limits: { maxEntries: 1, maxOutputBytes: 64 } }, { fs, stdin });
     assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, "");
+    assert.equal(result.stdout, completedList ? "one: ASCII text\n" : "");
     assert.equal(result.stderr, "file: entry limit exceeded\n");
-    assert.ok(result.stderrBytes.length <= 32);
+    assert.ok(result.stdoutBytes.length + result.stderrBytes.length <= 64);
     assert.equal(pulls, 1);
     assert.equal(closed, true);
   });

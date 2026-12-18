@@ -16,3 +16,16 @@ test("published iconv accepts abbreviated options and empty locale encodings thr
   assert.equal(ambiguous.stdout, "");
   assert.equal(ambiguous.stderr, "iconv: ambiguous option: --ver\n");
 });
+
+test("published iconv resolves legacy aliases through the shell", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(iconvCommands());
+  t.after(() => shell.dispose());
+  const converted = await shell.exec("iconv -f cp819 -t UTF-8", { stdin: Uint8Array.of(0xe9) });
+  assert.equal(converted.exitCode, 0, converted.stderr);
+  assert.equal(converted.stdout, "é");
+  assert.equal(converted.stderr, "");
+  const japanese = await shell.exec("iconv -f MS_KANJI -t ujis | iconv -f UJIS -t UTF-8", { stdin: Uint8Array.of(0x82, 0xa0) });
+  assert.equal(japanese.exitCode, 0, japanese.stderr);
+  assert.equal(japanese.stdout, "あ");
+  assert.equal(japanese.stderr, "");
+});

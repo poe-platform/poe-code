@@ -3252,3 +3252,10 @@ export const imageMagickReference = {
     }
   }
 } as const;
+
+// TypeScript readonly declarations do not protect the admitted runtime identity.
+Object.freeze(imageMagickReference);
+Object.freeze(imageMagickReference.executables);
+for (const executable of Object.values(imageMagickReference.executables)) {
+  Object.freeze(executable);
+}

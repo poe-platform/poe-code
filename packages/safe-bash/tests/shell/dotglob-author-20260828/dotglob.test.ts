@@ -7,7 +7,7 @@ import { Shell, createMemoryFuseFileSystem, ShellLimitError, standardCommands, c
 import type { ShellOptions, ShellCommandContext } from "../../../src/index.js";
 
 const line = (enabled: boolean, print = false): string => print ? `shopt -${enabled ? "s" : "u"} dotglob\n` : `dotglob             \t${enabled ? "on" : "off"}\n`;
-const optionNames = ["cdable_vars", "checkhash", "dotglob", "expand_aliases", "extglob", "failglob", "globskipdots", "globstar", "inherit_errexit", "lastpipe", "nocaseglob", "nocasematch", "nullglob", "patsub_replacement", "shift_verbose", "sourcepath", "varredir_close", "xpg_echo", "extdebug"];
+const optionNames = ["cdable_vars", "checkhash", "dotglob", "expand_aliases", "extglob", "failglob", "globskipdots", "globstar", "inherit_errexit", "lastpipe", "localvar_inherit", "localvar_unset", "nocaseglob", "nocasematch", "nullglob", "patsub_replacement", "shift_verbose", "sourcepath", "varredir_close", "xpg_echo", "extdebug"];
 const optionLines = (dotglob: boolean, print = false, selected?: boolean): string => optionNames.flatMap(name => {
   const enabled = name === "dotglob" ? dotglob : ["globskipdots", "patsub_replacement", "sourcepath"].includes(name);
   if (selected !== undefined && enabled !== selected) return [];

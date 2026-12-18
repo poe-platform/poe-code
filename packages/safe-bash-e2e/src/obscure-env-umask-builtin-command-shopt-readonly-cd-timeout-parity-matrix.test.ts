@@ -220,12 +220,12 @@ describe("obscure env, umask, builtin, command, shopt, readonly, cd, and timeout
   });
 
   it("14. shopt and shopt -o diagnose unsupported option names with the supported list", async () => {
-    await withE2EHarness(async (h) => {
+    await withE2EHarness({ includeExtendedCommands: false, shellExtensions: false }, async (h) => {
       const r1 = await h.exec("shopt bogus_opt");
       assert.equal(r1.exitCode, 1);
       assert.match(
         r1.stderr,
-        /shopt: bogus_opt: unsupported shell option name \(supported: cdable_vars, checkhash, dotglob, expand_aliases, extglob, failglob, globskipdots, globstar, inherit_errexit, lastpipe, nocaseglob, nocasematch, nullglob, patsub_replacement, shift_verbose, sourcepath, varredir_close, xpg_echo, extdebug\)\n$/,
+        /shopt: bogus_opt: unsupported shell option name \(supported: cdable_vars, checkhash, dotglob, expand_aliases, extglob, failglob, globskipdots, globstar, inherit_errexit, lastpipe, localvar_inherit, localvar_unset, nocaseglob, nocasematch, nullglob, patsub_replacement, shift_verbose, sourcepath, varredir_close, xpg_echo, extdebug\)\n$/,
       );
 
       const r2 = await h.exec("shopt -o bogus_set_opt");
@@ -238,7 +238,7 @@ describe("obscure env, umask, builtin, command, shopt, readonly, cd, and timeout
   });
 
   it("15. shopt and shopt -o list options in canonical order", async () => {
-    await withE2EHarness(async (h) => {
+    await withE2EHarness({ includeExtendedCommands: false, shellExtensions: false }, async (h) => {
       const r1 = await h.exec("shopt");
       assert.equal(r1.exitCode, 0);
       assert.deepEqual(
@@ -257,6 +257,8 @@ describe("obscure env, umask, builtin, command, shopt, readonly, cd, and timeout
           "globstar",
           "inherit_errexit",
           "lastpipe",
+          "localvar_inherit",
+          "localvar_unset",
           "nocaseglob",
           "nocasematch",
           "nullglob",

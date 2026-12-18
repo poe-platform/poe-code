@@ -71,6 +71,8 @@ The script, input, and generated file stay in the supplied memory filesystem. Re
 
 `set -v` echoes subsequent input lines to stderr before expansion. `set -t` stops SDK scripts, script files, and shell stdin after the current complete input unit, including semicolon-separated commands and multiline compounds. As in Bash, `bash -c` and evaluated or sourced text do not stop between units for `-t`.
 
+`shopt -s localvar_inherit` makes function locals inherit outer values and attributes, except the nameref attribute. `shopt -s localvar_unset` keeps an unset caller local hidden until its function returns. Both options default to off and persist in shell session snapshots.
+
 ## Choose your commands
 
 `agentCommands()` supplies the general agent command collection. For a smaller selection, import the shell and individual plugins:

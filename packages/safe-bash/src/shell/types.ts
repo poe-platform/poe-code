@@ -123,6 +123,8 @@ export interface ShellSessionOptionsSnapshot {
   readonly nullglob?: boolean | undefined;
   readonly failglob?: boolean | undefined;
   readonly lastpipe?: boolean | undefined;
+  readonly localvar_inherit?: boolean | undefined;
+  readonly localvar_unset?: boolean | undefined;
   readonly inherit_errexit?: boolean | undefined;
   readonly expand_aliases?: boolean | undefined;
   readonly nocaseglob?: boolean | undefined;

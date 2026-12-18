@@ -1004,6 +1004,8 @@ export interface State extends DynamicVariableState {
   nullglob?: boolean;
   failglob?: boolean;
   lastpipe?: boolean;
+  localvar_inherit?: boolean;
+  localvar_unset?: boolean;
   inherit_errexit?: boolean;
   expand_aliases?: boolean;
   aliases?: Map<string, string>;
@@ -9556,6 +9558,7 @@ export class Runtime {
           return status;
         }
       }
+      const inheritLocal = enabled.has("I") || !!state.localvar_inherit;
       const locals = command === "declare" && enabled.has("g") ? undefined : state.locals.at(-1);
       const localDeclaration = command === "local" || command === "declare" && locals !== undefined;
       if (command === "local" && !locals) { await writeDiagnostic(stderr, "local: not in a function\n"); return 1; }
@@ -9731,7 +9734,10 @@ export class Runtime {
               preparedSaved = true;
               await this.prepareVariable(state, name, saved);
             }
-            if (saved && !enabled.has("I")) state.variableAttributes?.delete(name);
+            if (saved) {
+              if (!inheritLocal) state.variableAttributes?.delete(name);
+              else if (state.variableAttributes?.has(name)) state.variableAttributes.set(name, state.variableAttributes.get(name)!.split("n").join(""));
+            }
             this.declareAttributes(state, name, enabled, disabled);
             if (compound) {
               if (saved) locals!.set(name, saved);
@@ -9746,15 +9752,15 @@ export class Runtime {
               const tickets = operation.reserve({ generation: true, version: true, epoch: true, work: 8 });
               const prepared = await store.prepareName(name, operation, this.signal);
               const current = store.get(name);
-              const associative = indexedLocal ? associativeDeclaration : !saved && current?.associative === true;
-              if (!saved && current && current.associative !== associative) throw new ArrayFailure("cannot convert array kind");
-              shadow = !saved && current ? await current.copy(this.signal) : IndexedBinding.create(store.owner, associative);
-              if (indexed && assignedText !== undefined && !saved && !current && Object.hasOwn(state.variables, name)) {
+              const associative = indexedLocal ? associativeDeclaration : (!saved || inheritLocal) && current?.associative === true;
+              if ((!saved || inheritLocal) && current && current.associative !== associative) throw new ArrayFailure("cannot convert array kind");
+              shadow = (!saved || inheritLocal) && current ? await current.copy(this.signal) : IndexedBinding.create(store.owner, associative);
+              if (indexed && assignedText !== undefined && (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, name)) {
                 const initial = stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name]!;
                 const token = await textToken(shadow.owner, initial, this.signal);
                 try { shadow.insert(0, token); } catch (error) { token.release(); throw error; }
               }
-              let assigned = assignedText !== undefined ? assignedValue() : !saved && !current && Object.hasOwn(state.variables, name) ? stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name] : undefined;
+              let assigned = assignedText !== undefined ? assignedValue() : (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, name) ? stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name] : undefined;
               if (assigned !== undefined) {
                 const index = indexed && assignedText !== undefined ? (await this.arrayIndex(shadow, indexed.index, state, context, operation, true))!
                   : associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
@@ -9836,7 +9842,7 @@ export class Runtime {
             let shadow: IndexedBinding | undefined;
             try {
               const tickets = operation.reserve({ generation: true, version: true, epoch: true, work: 8 });
-              if (enabled.has("I")) shadow = await store.get(name)!.copy(this.signal);
+              if (inheritLocal) shadow = await store.get(name)!.copy(this.signal);
               this.signal.throwIfAborted();
               if (state.readonlyVariables?.has(name)) throw new ArrayFailure("readonly binding");
               if (!typedSavedVariables.get(saved)!.watch.valid()) throw new ArrayFailure("stale binding");
@@ -9849,9 +9855,10 @@ export class Runtime {
             } finally { try { await shadow?.release(); await operation.close(); } finally { holding.release(); } }
           } else if (guestArrays(state)) await this.prepareVariable(state, name, saved);
           locals!.set(name, saved);
-          if (!enabled.has("I")) state.variableAttributes?.delete(name);
+          if (!inheritLocal) state.variableAttributes?.delete(name);
+          else if (state.variableAttributes?.has(name)) state.variableAttributes.set(name, state.variableAttributes.get(name)!.split("n").join(""));
           // Function-call assignments remain visible through nested local declarations.
-          if (!assignments.has(name) && (assignedText === undefined || append) && !enabled.has("I")
+          if (!assignments.has(name) && (assignedText === undefined || append) && !inheritLocal
             && !state.locals.some(frame => frame.get(name)?.functionPrefix)) {
             if (name === "PIPESTATUS") state.variables[name] = "";
             else {
@@ -10030,7 +10037,7 @@ export class Runtime {
           continue;
         }
         // Unsetting a caller's local removes that binding entirely. A local in
-        // the current frame instead remains an unset shadow until return.
+        // the current frame, or any local with localvar_unset, stays hidden until return.
         let enclosingFrame: Map<string, SavedVariable> | undefined;
         if (!state.locals.at(-1)?.has(resolved)) {
           for (let index = state.locals.length - 2; index >= 0; index--) {
@@ -10040,7 +10047,7 @@ export class Runtime {
             }
           }
         }
-        if (enclosingFrame) {
+        if (enclosingFrame && (!state.localvar_unset || enclosingFrame.get(resolved)!.functionPrefix)) {
           let saved = enclosingFrame.get(resolved)!;
           enclosingFrame.delete(resolved);
           const prefixFrame = state.locals[state.locals.indexOf(enclosingFrame) - 1];
@@ -10054,10 +10061,11 @@ export class Runtime {
           await restoreVariable(state, resolved, saved);
           continue;
         }
-        const local = state.locals.at(-1)?.get(resolved);
+        const localFrame = state.locals.at(-1)?.has(resolved) ? state.locals.at(-1) : enclosingFrame;
+        const local = localFrame?.get(resolved);
         if (local) {
           delete local.functionExport;
-          const prefix = state.locals.at(-2)?.get(resolved);
+          const prefix = state.locals[state.locals.indexOf(localFrame!) - 1]?.get(resolved);
           if (prefix?.functionPrefix) delete prefix.functionExport;
         }
         if (resolved === "PATH") state.pathUnset = true;

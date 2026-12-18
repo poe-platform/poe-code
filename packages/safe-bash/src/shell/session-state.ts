@@ -78,6 +78,8 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     failglob: Boolean(state.failglob),
     lastpipe: Boolean(state.lastpipe),
     inherit_errexit: Boolean(state.inherit_errexit),
+    localvar_inherit: Boolean(state.localvar_inherit),
+    localvar_unset: Boolean(state.localvar_unset),
     expand_aliases: Boolean(state.expand_aliases),
     nocaseglob: Boolean(state.nocaseglob),
     nocasematch: Boolean(state.nocasematch),
@@ -313,6 +315,8 @@ export async function restoreShellSessionState(
     if (opts.failglob !== undefined) state.failglob = opts.failglob;
     if (opts.lastpipe !== undefined) state.lastpipe = opts.lastpipe;
     if (opts.inherit_errexit !== undefined) state.inherit_errexit = opts.inherit_errexit;
+    if (opts.localvar_inherit !== undefined) state.localvar_inherit = opts.localvar_inherit;
+    if (opts.localvar_unset !== undefined) state.localvar_unset = opts.localvar_unset;
     if (opts.expand_aliases !== undefined) state.expand_aliases = opts.expand_aliases;
     if (opts.nocaseglob !== undefined) state.nocaseglob = opts.nocaseglob;
     if (opts.nocasematch !== undefined) state.nocasematch = opts.nocasematch;

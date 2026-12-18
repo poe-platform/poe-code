@@ -4,6 +4,7 @@ import { ArithmeticError, mathValue } from "./math.js";
 import {
   commandRuntimeIdentity,
   readBytes,
+  toByteSource,
   writeBytes,
   type ByteSource,
   type CommandContext,
@@ -41,27 +42,86 @@ class UsageError extends Error {
   }
 }
 
-async function decodeSource(source: ByteSource, signal: AbortSignal): Promise<string> {
-  const decoder = new TextDecoder();
-  let text = "";
-  let pending: Uint8Array | undefined;
-  let used = 0;
-  // Consume borrowed views before advancing the source; coalesce small reads.
-  for await (const chunk of readBytes(source, signal)) {
-    if (!chunk.length) continue;
-    if (used && chunk.length > pending!.length - used) {
-      text += decoder.decode(pending!.subarray(0, used), { stream: true });
-      used = 0;
+// Program lines and read() share this cursor, including bytes in the current chunk.
+class BcInput {
+  private chunk: Uint8Array = new Uint8Array();
+  private offset = 0;
+
+  constructor(readonly source: AsyncGenerator<Uint8Array>) {}
+
+  private async available(): Promise<boolean> {
+    while (this.offset === this.chunk.length) {
+      const next = await this.source.next();
+      if (next.done) return false;
+      this.chunk = next.value;
+      this.offset = 0;
     }
-    if (chunk.length >= 4096) {
-      text += decoder.decode(chunk, { stream: true });
-    } else {
-      pending ??= new Uint8Array(4096);
-      pending.set(chunk, used);
-      used += chunk.length;
+    return true;
+  }
+
+  async byte(): Promise<number | undefined> {
+    return await this.available() ? this.chunk[this.offset++] : undefined;
+  }
+
+  async *lines(): AsyncGenerator<string> {
+    const decoder = new TextDecoder();
+    let text = "";
+    while (await this.available()) {
+      const newline = this.chunk.indexOf(10, this.offset);
+      const end = newline < 0 ? this.chunk.length : newline + 1;
+      text += decoder.decode(this.chunk.subarray(this.offset, end), { stream: true });
+      this.offset = end;
+      if (newline >= 0) {
+        yield text;
+        text = "";
+      }
+    }
+    text += decoder.decode();
+    if (text) yield text;
+  }
+}
+
+// Keep only the current lexical line; quoted strings, comments and continuations
+// can span physical lines. The parser retains unfinished blocks itself.
+async function* tokenizeSource(source: AsyncIterable<string>, standard: boolean, tokens: Token[]): AsyncGenerator<void> {
+  let text = "";
+  let state: "code" | "string" | "comment" | "hash" = "code";
+  let previous = "";
+  let line = 1;
+  let startLine = 1;
+  for await (const part of source) {
+    text += part;
+    for (let i = 0; i < part.length; i++) {
+      const char = part[i]!;
+      if (state !== "string" && char === "\\" && (part[i + 1] === "\n" || part[i + 1] === "\r" && part[i + 2] === "\n")) {
+        i += part[i + 1] === "\r" ? 2 : 1;
+        line++;
+        continue;
+      }
+      if (state === "string") {
+        if (char === '"') state = "code";
+      } else if (state === "comment") {
+        if (previous === "*" && char === "/") { state = "code"; previous = ""; continue; }
+      } else if (state === "code") {
+        if (char === '"') state = "string";
+        else if (char === "#") state = "hash";
+        else if (previous === "/" && char === "*") { state = "comment"; previous = ""; continue; }
+      }
+      previous = char;
+      if (char === "\n") {
+        line++;
+        if (state === "hash") state = "code";
+      }
+    }
+    if (state === "code" && previous === "\n") {
+      yield* tokenizeBc(text, standard, tokens, startLine);
+      // Expose the last tokens without asking for another input line.
+      yield;
+      text = "";
+      startLine = line;
     }
   }
-  return text + decoder.decode(pending?.subarray(0, used));
+  if (text) yield* tokenizeBc(text, standard, tokens, startLine);
 }
 
 export interface BcLimits {
@@ -325,7 +385,7 @@ interface Token {
   name?: string;
 }
 
-function* tokenizeBc(source: string, standard: boolean, tokens: Token[]): Generator<void> {
+function* tokenizeBc(source: string, standard: boolean, tokens: Token[], line = 1): Generator<void> {
   // A continued line joins tokens and comments, but belongs to a quoted string until print interprets it.
   const continuations: number[] = [];
   let removed = 0;
@@ -341,7 +401,6 @@ function* tokenizeBc(source: string, standard: boolean, tokens: Token[]): Genera
   let i = 0;
   let scanned = 0;
   let continued = 0;
-  let line = 1;
   while (i < clean.length) {
     if (tokens.length >= nextBatch) {
       yield;
@@ -483,15 +542,15 @@ class BcParser {
   private expressionDepth = 0;
   private comparisons = 0;
   private readonly tokens: Token[] = [];
-  private readonly source: Generator<void>;
+  private readonly source: AsyncGenerator<void>;
 
   constructor(
-    source: string,
+    source: AsyncIterable<string>,
     private readonly standard: boolean,
     private readonly warn: boolean,
-    private readonly information: (name: "limits" | "warranty") => void,
+    private readonly information: (name: "limits" | "warranty") => Promise<void>,
   ) {
-    this.source = tokenizeBc(source, standard, this.tokens);
+    this.source = tokenizeSource(source, standard, this.tokens);
   }
 
   private extension(message: string, line = this.errorLine): void {
@@ -500,22 +559,22 @@ class BcParser {
     this.diagnostics.push({ kind: "diagnostic", line, message: `${this.standard ? "Error:" : "(Warning)"} ${message}` });
   }
 
-  private at(index: number): Token | undefined {
+  private async at(index: number): Promise<Token | undefined> {
     while (index >= this.tokens.length) {
-      const next = this.source.next();
+      const next = await this.source.next();
       if (next.done) break;
     }
     return this.tokens[index];
   }
 
-  private peek(): Token | undefined {
-    const token = this.at(this.pos);
+  private async peek(): Promise<Token | undefined> {
+    const token = await this.at(this.pos);
     if (token) this.errorLine = token.line;
     return token;
   }
 
-  private next(): Token | undefined {
-    const token = this.peek();
+  private async next(): Promise<Token | undefined> {
+    const token = await this.peek();
     this.pos++;
     if (token?.type === "id") {
       const name = token.name!;
@@ -532,29 +591,29 @@ class BcParser {
     return token;
   }
 
-  private matchPunct(v: string): boolean {
-    const t = this.peek();
+  private async matchPunct(v: string): Promise<boolean> {
+    const t = await this.peek();
     if (t?.type === "punct" && (t.value ?? "") === v) {
-      this.next();
+      await this.next();
       return true;
     }
     return false;
   }
 
-  private matchId(name: string): boolean {
-    const t = this.peek();
+  private async matchId(name: string): Promise<boolean> {
+    const t = await this.peek();
     if (t?.type === "id" && (t.name ?? "") === name) {
-      this.next();
+      await this.next();
       return true;
     }
     return false;
   }
 
-  *parseProgram(): Generator<Stmt[] | Diagnostic> {
+  async *parseProgram(): AsyncGenerator<Stmt[] | Diagnostic> {
     let pending: Stmt[] = [];
-    while (this.at(this.pos)) {
-      while (this.matchPunct(";")) { /* Consume statement separators. */ }
-      if (!this.at(this.pos)) break;
+    while (await this.at(this.pos)) {
+      while (await this.matchPunct(";")) { /* Consume statement separators. */ }
+      if (!(await this.at(this.pos))) break;
       // Recovery can rewind to the start of this statement, never an earlier one.
       if (this.pos >= 1024) {
         this.tokens.splice(0, this.pos);
@@ -562,7 +621,7 @@ class BcParser {
       }
       const start = this.pos;
       try {
-        pending.push(this.parseStmt());
+        pending.push(await this.parseStmt());
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
         pending = [];
@@ -572,7 +631,7 @@ class BcParser {
         let braces = 0;
         const lexicalErrors: Diagnostic[] = [];
         // Skip the failed line and any enclosing block, including a consumed newline.
-        while (this.at(this.pos)) {
+        while (await this.at(this.pos)) {
           const token = this.tokens[this.pos++]!;
           if (token.type === "error") {
             lexicalErrors.push({ kind: "diagnostic", line: token.line, message: token.value! });
@@ -589,7 +648,7 @@ class BcParser {
         continue;
       }
       let newline = this.tokens[this.pos - 1]?.newline;
-      while (this.matchPunct(";")) newline ||= this.tokens[this.pos - 1]?.newline;
+      while (!newline && (await this.matchPunct(";"))) newline ||= this.tokens[this.pos - 1]?.newline;
       yield* this.diagnostics;
       this.diagnostics = [];
       if (newline) {
@@ -601,106 +660,106 @@ class BcParser {
     if (!this.invalid && pending.length) yield pending;
   }
 
-  private parseStmt(inLoop = false): Stmt {
-    if (this.peek()?.type === "comment") {
-      this.next();
+  private async parseStmt(inLoop = false): Promise<Stmt> {
+    if ((await this.peek())?.type === "comment") {
+      await this.next();
       return { kind: "block", stmts: [] };
     }
-    if (this.matchId("limits")) {
-      this.information("limits");
+    if (await this.matchId("limits")) {
+      await this.information("limits");
       return { kind: "block", stmts: [] };
     }
-    if (this.matchId("warranty")) {
-      this.information("warranty");
+    if (await this.matchId("warranty")) {
+      await this.information("warranty");
       return { kind: "block", stmts: [] };
     }
-    if (this.matchPunct("{")) {
+    if (await this.matchPunct("{")) {
       const stmts: Stmt[] = [];
-      while (this.at(this.pos) && !this.matchPunct("}")) {
-        while (this.matchPunct(";")) { /* Consume statement separators. */ }
-        if (this.matchPunct("}")) break;
-        stmts.push(this.parseStmt(inLoop));
-        while (this.matchPunct(";")) { /* Consume statement separators. */ }
+      while ((await this.at(this.pos)) && !(await this.matchPunct("}"))) {
+        while (await this.matchPunct(";")) { /* Consume statement separators. */ }
+        if (await this.matchPunct("}")) break;
+        stmts.push(await this.parseStmt(inLoop));
+        while (await this.matchPunct(";")) { /* Consume statement separators. */ }
       }
       return { kind: "block", stmts };
     }
-    if (this.matchId("define")) {
-      const isVoid = this.matchId("void");
-      const nameTok = this.next();
+    if (await this.matchId("define")) {
+      const isVoid = await this.matchId("void");
+      const nameTok = await this.next();
       if (nameTok?.type !== "id") throw new SyntaxError("expected function name after define");
-      if (!this.matchPunct("(")) throw new SyntaxError("expected '(' after function name");
+      if (!(await this.matchPunct("("))) throw new SyntaxError("expected '(' after function name");
       const params: Extract<Stmt, { kind: "define" }>["params"] = [];
-      if (!this.matchPunct(")")) {
+      if (!(await this.matchPunct(")"))) {
         while (true) {
-          const reference = this.peek()?.type === "op" && this.peek()?.value === "*";
-          if (reference) { this.next(); this.extension("Call by variable arrays"); }
-          const p = this.next();
+          const reference = (await this.peek())?.type === "op" && (await this.peek())?.value === "*";
+          if (reference) { await this.next(); this.extension("Call by variable arrays"); }
+          const p = await this.next();
           if (p?.type !== "id") throw new SyntaxError("expected parameter name");
-          const array = this.matchPunct("[");
-          if (array && !this.matchPunct("]")) throw new SyntaxError("expected ']' in parameter list");
+          const array = await this.matchPunct("[");
+          if (array && !(await this.matchPunct("]"))) throw new SyntaxError("expected ']' in parameter list");
           if (reference && !array) throw new SyntaxError("reference parameter must be an array");
           params.push({ name: p.name ?? "", array, reference });
-          if (this.matchPunct(")")) break;
-          if (!this.matchPunct(",")) throw new SyntaxError("expected ',' or ')' in parameter list");
+          if (await this.matchPunct(")")) break;
+          if (!(await this.matchPunct(","))) throw new SyntaxError("expected ',' or ')' in parameter list");
         }
       }
-      if (this.peek()?.newline) this.extension("End of line not allowed");
-      while (this.matchPunct(";")) { /* Consume statement separators. */ }
-      if (this.peek()?.value === "{" && !this.at(this.pos + 1)?.newline) this.extension("End of line required");
+      if ((await this.peek())?.newline) this.extension("End of line not allowed");
+      while (await this.matchPunct(";")) { /* Consume statement separators. */ }
+      if ((await this.peek())?.value === "{" && !(await this.at(this.pos + 1))?.newline) this.extension("End of line required");
       const previousVoid = this.voidFunction;
       this.voidFunction = isVoid;
       try {
-        const body = this.parseStmt();
+        const body = await this.parseStmt();
         return { kind: "define", name: nameTok.name ?? "", void: isVoid, params, body };
       } finally {
         this.voidFunction = previousVoid;
       }
     }
-    if (this.matchId("auto")) {
+    if (await this.matchId("auto")) {
       const names: { name: string; array: boolean }[] = [];
       while (true) {
-        const p = this.next();
+        const p = await this.next();
         if (p?.type !== "id") throw new SyntaxError("expected variable name in auto");
-        const array = this.matchPunct("[");
-        if (array && !this.matchPunct("]")) throw new SyntaxError("expected ']' in auto");
+        const array = await this.matchPunct("[");
+        if (array && !(await this.matchPunct("]"))) throw new SyntaxError("expected ']' in auto");
         names.push({ name: p.name ?? "", array });
-        if (!this.matchPunct(",")) break;
+        if (!(await this.matchPunct(","))) break;
       }
       return { kind: "auto", names };
     }
-    if (this.matchId("if")) {
-      if (!this.matchPunct("(")) throw new SyntaxError("expected '(' after if");
-      const cond = this.parseExpr(true);
-      if (!this.matchPunct(")")) throw new SyntaxError("expected ')' after if condition");
-      while (this.matchPunct(";")) { /* Consume statement separators. */ }
-      const thenBranch = this.parseStmt(inLoop);
-      while (this.matchPunct(";")) { /* Consume statement separators. */ }
+    if (await this.matchId("if")) {
+      if (!(await this.matchPunct("("))) throw new SyntaxError("expected '(' after if");
+      const cond = await this.parseExpr(true);
+      if (!(await this.matchPunct(")"))) throw new SyntaxError("expected ')' after if condition");
+      while (await this.matchPunct(";")) { /* Consume statement separators. */ }
+      const thenBranch = await this.parseStmt(inLoop);
+      while (!(await this.peek())?.newline && (await this.matchPunct(";"))) { /* Consume statement separators. */ }
       let elseBranch: Stmt | undefined;
-      if (this.matchId("else")) {
-        while (this.matchPunct(";")) { /* Consume statement separators. */ }
-        elseBranch = this.parseStmt(inLoop);
+      if (await this.matchId("else")) {
+        while (await this.matchPunct(";")) { /* Consume statement separators. */ }
+        elseBranch = (await this.parseStmt(inLoop));
       }
       return { kind: "if", cond, thenBranch, ...(elseBranch ? { elseBranch } : {}) };
     }
-    if (this.matchId("while")) {
-      if (!this.matchPunct("(")) throw new SyntaxError("expected '(' after while");
-      const cond = this.parseExpr(true);
-      if (!this.matchPunct(")")) throw new SyntaxError("expected ')' after while condition");
-      while (this.matchPunct(";")) { /* Consume statement separators. */ }
-      const body = this.parseStmt(true);
+    if (await this.matchId("while")) {
+      if (!(await this.matchPunct("("))) throw new SyntaxError("expected '(' after while");
+      const cond = await this.parseExpr(true);
+      if (!(await this.matchPunct(")"))) throw new SyntaxError("expected ')' after while condition");
+      while (await this.matchPunct(";")) { /* Consume statement separators. */ }
+      const body = await this.parseStmt(true);
       return { kind: "while", cond, body };
     }
-    if (this.matchId("for")) {
-      if (!this.matchPunct("(")) throw new SyntaxError("expected '(' after for");
-      const init = this.peek()?.type === "punct" && this.peek()?.value === ";" ? undefined : this.parseExpr();
-      if (!this.matchPunct(";")) throw new SyntaxError("expected ';' in for");
-      const cond = this.peek()?.type === "punct" && this.peek()?.value === ";" ? undefined : this.parseExpr(true);
-      if (!this.matchPunct(";")) throw new SyntaxError("expected ';' in for");
-      const update = this.peek()?.type === "punct" && this.peek()?.value === ")" ? undefined : this.parseExpr();
+    if (await this.matchId("for")) {
+      if (!(await this.matchPunct("("))) throw new SyntaxError("expected '(' after for");
+      const init = (await this.peek())?.type === "punct" && (await this.peek())?.value === ";" ? undefined : await this.parseExpr();
+      if (!(await this.matchPunct(";"))) throw new SyntaxError("expected ';' in for");
+      const cond = (await this.peek())?.type === "punct" && (await this.peek())?.value === ";" ? undefined : await this.parseExpr(true);
+      if (!(await this.matchPunct(";"))) throw new SyntaxError("expected ';' in for");
+      const update = (await this.peek())?.type === "punct" && (await this.peek())?.value === ")" ? undefined : await this.parseExpr();
       for (const clause of [init, cond, update]) if (!clause) this.extension("Missing expression in for statement");
-      if (!this.matchPunct(")")) throw new SyntaxError("expected ')' after for clauses");
-      while (this.matchPunct(";")) { /* Consume statement separators. */ }
-      const body = this.parseStmt(true);
+      if (!(await this.matchPunct(")"))) throw new SyntaxError("expected ')' after for clauses");
+      while (await this.matchPunct(";")) { /* Consume statement separators. */ }
+      const body = await this.parseStmt(true);
       return {
         kind: "for",
         ...(init ? { init } : {}),
@@ -709,48 +768,48 @@ class BcParser {
         body,
       };
     }
-    if (this.matchId("return")) {
+    if (await this.matchId("return")) {
       if (this.voidFunction === undefined) throw new SyntaxError("return outside a function");
-      const next = this.peek();
+      const next = await this.peek();
       if (!next || (next.type === "punct" && ((next.value ?? "") === ";" || (next.value ?? "") === "}"))) {
         return { kind: "return" };
       }
       if (this.voidFunction) throw new SyntaxError("return expression in a void function");
       if (next.type !== "punct" || next.value !== "(") this.extension("return expression requires parenthesis");
-      return { kind: "return", value: this.parseExpr() };
+      return { kind: "return", value: await this.parseExpr() };
     }
-    if (this.matchId("break")) {
+    if (await this.matchId("break")) {
       if (!inLoop) throw new SyntaxError("break outside a loop");
       return { kind: "break" };
     }
-    if (this.matchId("continue")) {
+    if (await this.matchId("continue")) {
       if (!inLoop) throw new SyntaxError("continue outside a loop");
       return { kind: "continue" };
     }
-    if (this.matchId("quit")) throw new FlowSignal("halt");
-    if (this.matchId("halt")) return { kind: "halt" };
-    if (this.matchId("print")) {
+    if (await this.matchId("quit")) throw new FlowSignal("halt");
+    if (await this.matchId("halt")) return { kind: "halt" };
+    if (await this.matchId("print")) {
       const items: (Expr | StringLiteral)[] = [];
       do {
-        items.push(this.peek()?.type === "string" ? this.parseString() : this.parseExpr());
-      } while (this.matchPunct(","));
+        items.push((await this.peek())?.type === "string" ? await this.parseString() : await this.parseExpr());
+      } while (await this.matchPunct(","));
       return { kind: "print", items };
     }
-    if (this.peek()?.type === "string") return this.parseString();
-    return { kind: "expr", expr: this.parseExpr() };
+    if ((await this.peek())?.type === "string") return await this.parseString();
+    return { kind: "expr", expr: await this.parseExpr() };
   }
 
-  private parseString(): StringLiteral {
-    const value = this.next()!.value ?? "";
-    if (this.peek()?.type === "op") throw new SyntaxError("string is not a numeric operand");
+  private async parseString(): Promise<StringLiteral> {
+    const value = (await this.next())!.value ?? "";
+    if ((await this.peek())?.type === "op") throw new SyntaxError("string is not a numeric operand");
     return { kind: "str", value };
   }
 
-  private parseExpr(condition = false): Expr {
+  private async parseExpr(condition = false): Promise<Expr> {
     const outer = this.expressionDepth++ === 0;
     if (outer) this.comparisons = 0;
     try {
-      const expr = this.parseOr();
+      const expr = await this.parseOr();
       if (outer && this.comparisons > 0 && !condition) this.extension("comparison in expression");
       return expr;
     } finally {
@@ -758,118 +817,118 @@ class BcParser {
     }
   }
 
-  private parseAssign(): Expr {
-    const left = this.parseAdd();
-    const t = this.peek();
+  private async parseAssign(): Promise<Expr> {
+    const left = await this.parseAdd();
+    const t = await this.peek();
     if (t?.type === "op" && ["=", "+=", "-=", "*=", "/=", "%=", "^="].includes((t.value ?? ""))) {
       if (left.kind !== "var") throw new SyntaxError("invalid assignment target");
-      this.next();
-      const right = this.parseAssign();
+      await this.next();
+      const right = await this.parseAssign();
       return { kind: "assign", op: (t.value ?? ""), target: { name: ("name" in left ? left.name : ""), ...(left.index ? { index: left.index } : {}) }, right };
     }
     return left;
   }
 
-  private parseOr(): Expr {
-    let left = this.parseAnd();
-    while (this.peek()?.type === "op" && this.peek()?.value === "||") {
-      const op = this.next()!.value as string;
-      left = { kind: "binary", op, left, right: this.parseAnd() };
+  private async parseOr(): Promise<Expr> {
+    let left = await this.parseAnd();
+    while ((await this.peek())?.type === "op" && (await this.peek())?.value === "||") {
+      const op = (await this.next())!.value as string;
+      left = { kind: "binary", op, left, right: await this.parseAnd() };
     }
     return left;
   }
 
-  private parseAnd(): Expr {
-    let left = this.parseRel();
-    while (this.peek()?.type === "op" && this.peek()?.value === "&&") {
-      const op = this.next()!.value as string;
-      left = { kind: "binary", op, left, right: this.parseRel() };
+  private async parseAnd(): Promise<Expr> {
+    let left = await this.parseRel();
+    while ((await this.peek())?.type === "op" && (await this.peek())?.value === "&&") {
+      const op = (await this.next())!.value as string;
+      left = { kind: "binary", op, left, right: await this.parseRel() };
     }
     return left;
   }
 
-  private parseRel(): Expr {
-    let left = this.parseAssign();
-    while (this.peek()?.type === "op" && ["==", "!=", "<=", ">=", "<", ">"].includes(this.peek()?.value ?? "")) {
-      const op = this.next()!.value as string;
+  private async parseRel(): Promise<Expr> {
+    let left = await this.parseAssign();
+    while ((await this.peek())?.type === "op" && ["==", "!=", "<=", ">=", "<", ">"].includes((await this.peek())?.value ?? "")) {
+      const op = (await this.next())!.value as string;
       this.comparisons++;
-      left = { kind: "binary", op, left, right: this.parseAssign() };
+      left = { kind: "binary", op, left, right: await this.parseAssign() };
     }
     return left;
   }
 
-  private parseAdd(): Expr {
-    let left = this.parseMul();
-    while (this.peek()?.type === "op" && (this.peek()?.value === "+" || this.peek()?.value === "-")) {
-      const op = this.next()!.value as string;
-      left = { kind: "binary", op, left, right: this.parseMul() };
+  private async parseAdd(): Promise<Expr> {
+    let left = await this.parseMul();
+    while ((await this.peek())?.type === "op" && ((await this.peek())?.value === "+" || (await this.peek())?.value === "-")) {
+      const op = (await this.next())!.value as string;
+      left = { kind: "binary", op, left, right: await this.parseMul() };
     }
     return left;
   }
 
-  private parseMul(): Expr {
-    let left = this.parsePow();
-    while (this.peek()?.type === "op" && ["*", "/", "%"].includes(this.peek()?.value ?? "")) {
-      const op = this.next()!.value as string;
-      left = { kind: "binary", op, left, right: this.parsePow() };
+  private async parseMul(): Promise<Expr> {
+    let left = await this.parsePow();
+    while ((await this.peek())?.type === "op" && ["*", "/", "%"].includes((await this.peek())?.value ?? "")) {
+      const op = (await this.next())!.value as string;
+      left = { kind: "binary", op, left, right: await this.parsePow() };
     }
     return left;
   }
 
-  private parsePow(): Expr {
-    const left = this.parseUnary();
-    if (this.peek()?.type === "op" && this.peek()?.value === "^") {
-      this.next();
-      return { kind: "binary", op: "^", left, right: this.parsePow() };
+  private async parsePow(): Promise<Expr> {
+    const left = await this.parseUnary();
+    if ((await this.peek())?.type === "op" && (await this.peek())?.value === "^") {
+      await this.next();
+      return { kind: "binary", op: "^", left, right: await this.parsePow() };
     }
     return left;
   }
 
-  private parseUnary(): Expr {
-    const t = this.peek();
+  private async parseUnary(): Promise<Expr> {
+    const t = await this.peek();
     if (t?.type === "op" && ["-", "+", "!", "++", "--"].includes((t.value ?? ""))) {
-      this.next();
-      return { kind: "unary", op: (t.value ?? ""), arg: t.value === "!" ? this.parseRel() : this.parseUnary(), prefix: true };
+      await this.next();
+      return { kind: "unary", op: (t.value ?? ""), arg: t.value === "!" ? await this.parseRel() : await this.parseUnary(), prefix: true };
     }
-    return this.parsePostfix();
+    return await this.parsePostfix();
   }
 
-  private parsePostfix(): Expr {
-    let expr = this.parsePrimary();
-    const t = this.peek();
+  private async parsePostfix(): Promise<Expr> {
+    let expr = await this.parsePrimary();
+    const t = await this.peek();
     if (t?.type === "op" && ((t.value ?? "") === "++" || (t.value ?? "") === "--")) {
-      this.next();
+      await this.next();
       expr = { kind: "unary", op: (t.value ?? ""), arg: expr, prefix: false };
     }
     return expr;
   }
 
-  private parsePrimary(): Expr {
-    const t = this.next();
+  private async parsePrimary(): Promise<Expr> {
+    const t = await this.next();
     if (!t) throw new SyntaxError("unexpected end of expression");
     if (t.type === "number") return { kind: "num", raw: (t.raw ?? "") };
     if (t.type === "punct" && (t.value ?? "") === ".") return { kind: "var", name: "last" };
     if (t.type === "punct" && (t.value ?? "") === "(") {
-      const expr = this.parseExpr();
-      if (!this.matchPunct(")")) throw new SyntaxError("expected ')'");
+      const expr = await this.parseExpr();
+      if (!(await this.matchPunct(")"))) throw new SyntaxError("expected ')'");
       return expr.kind === "assign" ? { ...expr, parenthesized: true } : expr;
     }
     if (t.type === "id") {
-      if (this.matchPunct("(")) {
+      if (await this.matchPunct("(")) {
         const args: Expr[] = [];
-        if (!this.matchPunct(")")) {
+        if (!(await this.matchPunct(")"))) {
           while (true) {
-            args.push(this.parseExpr());
-            if (this.matchPunct(")")) break;
-            if (!this.matchPunct(",")) throw new SyntaxError("expected ',' or ')' in function call");
+            args.push(await this.parseExpr());
+            if (await this.matchPunct(")")) break;
+            if (!(await this.matchPunct(","))) throw new SyntaxError("expected ',' or ')' in function call");
           }
         }
         return { kind: "call", name: (t.name ?? ""), args };
       }
-      if (this.matchPunct("[")) {
-        if (this.matchPunct("]")) return { kind: "array", name: t.name ?? "" };
-        const index = this.parseExpr();
-        if (!this.matchPunct("]")) throw new SyntaxError("expected ']'");
+      if (await this.matchPunct("[")) {
+        if (await this.matchPunct("]")) return { kind: "array", name: t.name ?? "" };
+        const index = await this.parseExpr();
+        if (!(await this.matchPunct("]"))) throw new SyntaxError("expected ']'");
         return { kind: "var", name: (t.name ?? ""), index };
       }
       return { kind: "var", name: (t.name ?? "") };
@@ -902,6 +961,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       try {
     let outBuffer = new Uint8Array();
     let outputBytes = 0;
+    let bufferedBytes = 0;
     const configuredWidth = Number(context.env.BC_LINE_LENGTH ?? 70);
     const lineLength = Number.isSafeInteger(configuredWidth) && (configuredWidth === 0 || configuredWidth > 2) ? configuredWidth : 70;
     let outputColumn = 0;
@@ -921,16 +981,27 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         }
       } else checkOutput(text.length);
       const bytes = typeof text === "string" ? encoder.encode(text) : text;
-      const end = outputBytes + bytes.length;
+      const end = bufferedBytes + bytes.length;
       if (end > outBuffer.length) {
         const grown = new Uint8Array(Math.min(limits.maxOutputBytes, Math.max(64, end, 2 * outBuffer.length)));
         grown.set(outBuffer);
         outBuffer = grown;
       }
-      outBuffer.set(bytes, outputBytes);
-      outputBytes = end;
+      outBuffer.set(bytes, bufferedBytes);
+      bufferedBytes = end;
+      outputBytes += bytes.length;
       const newline = typeof text === "string" ? text.lastIndexOf("\n") : text.lastIndexOf(10);
       outputColumn = newline < 0 ? outputColumn + text.length : text.length - newline - 1;
+    };
+
+    const flushOutput = async (): Promise<void> => {
+      context.signal.throwIfAborted();
+      if (!bufferedBytes) return;
+      const bytes = outBuffer.subarray(0, bufferedBytes);
+      bufferedBytes = 0;
+      outBuffer = new Uint8Array();
+      await writeBytes(context.stdout, bytes, context.signal);
+      context.signal.throwIfAborted();
     };
 
     const version = `bc (Safe Bash) ${packageMetadata.version}\nCopyright (c) 2026 Poe Platform\n`;
@@ -1009,7 +1080,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
     if (information) {
       appendOutput(information === "help" ? help : version);
       context.signal.throwIfAborted();
-      await writeBytes(context.stdout, outBuffer.subarray(0, outputBytes), context.signal);
+      await flushOutput();
       context.signal.throwIfAborted();
       return { exitCode: 0 };
     }
@@ -1027,27 +1098,11 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         yield chunk;
       }
     };
-    const stdin = inputChunks(context.stdin);
-    let inputChunk: Uint8Array = new Uint8Array();
-    let inputOffset = 0;
+    const stdin = new BcInput(inputChunks(context.stdin));
     const readInputByte = async (): Promise<number | undefined> => {
       const pending = tick();
       if (pending) await pending;
-      while (inputOffset === inputChunk.length) {
-        const next = await stdin.next();
-        if (next.done) return undefined;
-        inputChunk = next.value;
-        inputOffset = 0;
-      }
-      return inputChunk[inputOffset++];
-    };
-    const remainingInput = async function* (): AsyncGenerator<Uint8Array> {
-      if (inputOffset < inputChunk.length) {
-        const remainder = inputChunk.subarray(inputOffset);
-        inputOffset = inputChunk.length;
-        yield remainder;
-      }
-      yield* stdin;
+      return stdin.byte();
     };
 
     let ibase = 10;
@@ -1246,6 +1301,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         }
         case "call": {
           if (expr.name === "read") {
+            await flushOutput();
             if (expr.args.length !== 0) throw new ArithmeticError("read() takes no arguments");
             let byte = await readInputByte();
             while (byte !== undefined && (byte === 32 || byte >= 9 && byte <= 13)) byte = await readInputByte();
@@ -1401,6 +1457,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
               appendNumber(v);
             }
           }
+          await flushOutput();
           return;
         case "return":
           throw new FlowSignal("return", stmt.value ? await evalExpr(stmt.value) : ZERO);
@@ -1412,6 +1469,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
           throw new FlowSignal("halt");
         case "str":
           appendOutput(stmt.value);
+          await flushOutput();
           return;
         case "expr": {
           const val = await evalExpr(stmt.expr, true);
@@ -1420,18 +1478,21 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
             last = val;
             appendNumber(val);
             appendOutput("\n");
+            await flushOutput();
           }
           return;
         }
       }
     };
 
-    const executeProgram = async (program: string, sourceName = "(standard_in)"): Promise<void> => {
-      for (const s of new BcParser(program, standard, warn, name => {
+    const executeProgram = async (program: AsyncIterable<string>, sourceName = "(standard_in)"): Promise<void> => {
+      for await (const s of new BcParser(program, standard, warn, async name => {
         appendOutput(name === "warranty" ? warranty :
           `BC_BASE_MAX     = ${limits.maxObase}\nBC_DIM_MAX      = Infinity\nBC_SCALE_MAX    = ${maxScale}\nBC_STRING_MAX   = ${maxInputBytes}\nMAX Exponent    = ${limits.maxExponent}\nNumber of vars  = Infinity\n`);
+        await flushOutput();
       }).parseProgram()) {
         if (!Array.isArray(s)) {
+          await flushOutput();
           context.signal.throwIfAborted();
           await writeBytes(context.stderr, encoder.encode(`${sourceName} ${s.line}: ${s.message}\n`), context.signal);
           context.signal.throwIfAborted();
@@ -1441,6 +1502,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
           for (const stmt of s) await execStmt(stmt);
         } catch (error) {
           if (!(error instanceof ArithmeticError)) throw error;
+          await flushOutput();
           context.signal.throwIfAborted();
           await writeBytes(context.stderr, encoder.encode(`bc: Runtime error (func=${error.functionName ?? "(main)"}): ${error.message}\n`), context.signal);
           context.signal.throwIfAborted();
@@ -1450,13 +1512,17 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
 
     let executionFailure: { error: unknown } | undefined;
     try {
-      for (const expression of expressions) await executeProgram(expression);
+      for (const expression of expressions) await executeProgram(new BcInput(readBytes(toByteSource(expression), context.signal)).lines());
       for (const file of files) {
-        const source = file === "-" ? remainingInput() : inputChunks(readFuseFileStream(context.fs, pathPosix.resolve(context.cwd, file), { signal: context.signal }));
-        await executeProgram(await decodeSource(source, context.signal), file === "-" ? "(standard_in)" : file);
+        const source = file === "-" ? stdin : new BcInput(inputChunks(readFuseFileStream(context.fs, pathPosix.resolve(context.cwd, file), { signal: context.signal })));
+        try {
+          await executeProgram(source.lines(), file === "-" ? "(standard_in)" : file);
+        } finally {
+          if (source !== stdin) await source.source.return(undefined);
+        }
       }
       if (!files.includes("-") && (files.length > 0 || expressions.length === 0)) {
-        await executeProgram(await decodeSource(remainingInput(), context.signal));
+        await executeProgram(stdin.lines());
       }
     } catch (sig) {
       if (!(sig instanceof FlowSignal && sig.kind === "halt")) {
@@ -1464,12 +1530,12 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         executionFailure = { error: sig };
       }
     } finally {
-      await stdin.return(undefined);
+      await stdin.source.return(undefined);
     }
 
     context.signal.throwIfAborted();
     if (outputBytes) {
-      await writeBytes(context.stdout, outBuffer.subarray(0, outputBytes), context.signal);
+      await flushOutput();
       context.signal.throwIfAborted();
     }
     if (executionFailure) throw executionFailure.error;

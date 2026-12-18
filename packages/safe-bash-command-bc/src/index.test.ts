@@ -265,16 +265,20 @@ test("bc checks cancellation after reading a program file", async (t) => {
 test("bc propagates cancellation at a cooperative execution yield", async (t) => {
   const controller = new AbortController();
   const reason = new Error("execution cancelled");
-  const write = t.mock.fn(async () => {});
+  const write = t.mock.fn(async () => {
+    assert.equal(controller.signal.aborted, false, "must not write after cancellation");
+  });
+  const stderr = t.mock.fn(async () => {});
   const stdin = { async *[Symbol.asyncIterator]() {
     yield new TextEncoder().encode("while (1) { x++ }");
     const timer = setTimeout(() => controller.abort(reason), 0);
     t.after(() => clearTimeout(timer));
   } };
   await assert.rejects(evaluate("", { maxSteps: 20000 }, [], {
-    stdin, signal: controller.signal, stdout: { write }, stderr: { write },
+    stdin, signal: controller.signal, stdout: { write }, stderr: { write: stderr },
   }), error => error === reason);
-  assert.equal(write.mock.callCount(), 0);
+  assert.ok(write.mock.callCount() > 0, "completed iterations stream output before cancellation");
+  assert.equal(stderr.mock.callCount(), 0);
 });
 
 for (const destination of ["stdout", "stderr"] as const) {

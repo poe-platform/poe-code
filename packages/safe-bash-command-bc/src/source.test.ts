@@ -126,7 +126,7 @@ test("bc preserves the borrowed remainder after read() and admits each byte once
 });
 
 for (const padding of [0, 4096]) {
-  test(`bc propagates cancellation after collecting ${padding + 4} bytes`, async () => {
+  test(`bc preserves completed output before cancellation after reading ${padding + 4} bytes`, async () => {
     const controller = new AbortController();
     const reason = new Error("cancel program collection");
     let closed = false;
@@ -138,11 +138,16 @@ for (const padding of [0, 4096]) {
         assert.fail("must stop reading after cancellation");
       } finally { closed = true; }
     })();
+    let stdout = "";
     await assert.rejects(evaluate(stdin, [], {
       signal: controller.signal,
-      stdout: { async write() { assert.fail("must not write after cancellation"); } },
+      stdout: { async write(bytes) {
+        assert.equal(controller.signal.aborted, false, "must not write after cancellation");
+        stdout += new TextDecoder().decode(bytes);
+      } },
       stderr: { async write() { assert.fail("must not diagnose cancellation"); } },
     }), error => error === reason);
     assert.equal(closed, true);
+    assert.equal(stdout, "3\n");
   });
 }

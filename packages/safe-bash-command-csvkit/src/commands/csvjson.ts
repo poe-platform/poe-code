@@ -34,17 +34,17 @@ async function json(runtime: Runtime): Promise<number> {
       let field = 0;
       for (const [name, value] of metadata) {
         if (field++) await runtime.write(indent === null ? ", " : ",");
-        if (indent !== null) await runtime.write("\n" + " ".repeat(indent));
+        if (indent !== null) await runtime.writeIndent(indent);
         await emit(name, runtime, indent, 1); await runtime.write(": ");
         if (name !== "features") { await emit(value, runtime, indent, 1); continue; }
         await runtime.write("[");
         let index = 0;
         for await (const row of table.rows()) {
           if (index++) await runtime.write(indent === null ? ", " : ",");
-          if (indent !== null) await runtime.write("\n" + " ".repeat(indent * 2));
+          if (indent !== null) await runtime.writeIndent(indent * 2);
           await emit(generator.feature(row), runtime, indent, 2);
         }
-        if (index && indent !== null) await runtime.write("\n" + " ".repeat(indent));
+        if (index && indent !== null) await runtime.writeIndent(indent);
         await runtime.write("]");
       }
       if (field && indent !== null) await runtime.write("\n");

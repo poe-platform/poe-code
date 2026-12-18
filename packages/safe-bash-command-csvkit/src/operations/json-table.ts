@@ -57,11 +57,11 @@ export async function emit(value: JsonValue, runtime: Runtime, indent: number | 
     const entries = object ? value.entries() : (value as readonly JsonValue[]).entries();
     for (const [key, child] of entries) {
       if (index++) await runtime.write(indent === null ? ", " : ",");
-      if (indent !== null) await runtime.write("\n" + " ".repeat(indent * (depth + 1)));
+      if (indent !== null) await runtime.writeIndent(indent * (depth + 1));
       if (object) await runtime.write(jsonString(key as string, runtime) + ": ");
       await emit(child, runtime, indent, depth + 1);
     }
-    if (size && indent !== null) await runtime.write("\n" + " ".repeat(indent * depth));
+    if (size && indent !== null) await runtime.writeIndent(indent * depth);
     await runtime.write(object ? "}" : "]");
     return;
   }
@@ -192,7 +192,7 @@ export async function jsonTable(runtime: Runtime, indent: number | null): Promis
     const value = new Map<string, JsonValue>(table.headers.map((name, index) => [name, jsonify(row[index]!)]));
     if (!stream) {
       if (index) await runtime.write(indent === null ? ", " : ",");
-      if (indent !== null) await runtime.write("\n" + " ".repeat(indent));
+      if (indent !== null) await runtime.writeIndent(indent);
       if (key !== undefined) { await emit(rowKey(row), runtime, indent, 1); await runtime.write(": "); }
     }
     await emit(value, runtime, indent, stream ? 0 : 1);

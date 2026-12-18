@@ -76,9 +76,10 @@ export class Runtime {
     }
     if (this.#closed) throw new CsvkitBlocked("invocation already closed");
   }
-  readonly step = (): void => {
+  readonly step = (units = 1): void => {
     this.#assertOpen();
-    if (++this.#work > this.context.limits.maxWork) throw new CsvkitWorkBudgetError();
+    this.#work += units;
+    if (this.#work > this.context.limits.maxWork) throw new CsvkitWorkBudgetError();
   };
   async checkpoint(): Promise<void> {
     this.#assertOpen();
@@ -301,6 +302,16 @@ export class Runtime {
       if (size > this.context.limits.maxOutputBytes - this.#output) throw new CsvkitOutputBudgetError();
     }
     this.#output += size;
+  }
+  async writeIndent(spaces: number): Promise<void> {
+    this.#assertOpen();
+    const length = spaces + 1;
+    // Admit the newline and depth-expanded padding before repeat allocates it.
+    // write owns the output/work charges and the sink's backpressure.
+    if (length > this.context.limits.maxOutputBytes - this.#output) throw new CsvkitOutputBudgetError();
+    if (length + 1 > this.context.limits.maxWork - this.#work) throw new CsvkitWorkBudgetError();
+    this.retain(length * 2);
+    await this.write("\n" + " ".repeat(spaces));
   }
   async write(text: string, channel: "stdout" | "stderr" = "stdout"): Promise<void> {
     await this.checkpoint();

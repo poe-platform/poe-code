@@ -22,7 +22,7 @@ export function createFdMatcher(context: CommandContext, options: FdCommandOptio
     const key = `${literalUnclosedClass}:${source}`;
     let program = globs.get(key);
     if (!program) {
-      program = await compileEre(await globFragments(source, literalUnclosedClass, ledger, signal), ledger, signal);
+      program = await compileEre(await globFragments(source, literalUnclosedClass, ledger, signal), ledger, signal, false, undefined, true);
       globs.set(key, program);
     }
     for (let end = path.length; end >= 0;) {
@@ -53,7 +53,7 @@ export function createFdMatcher(context: CommandContext, options: FdCommandOptio
       const rules = parseIgnorePatterns(contents);
       for (const {pattern} of rules) {
         const key = `true:${pattern}`;
-        if (!globs.has(key)) globs.set(key, await compileEre(await globFragments(pattern, true, ledger, signal), ledger, signal));
+        if (!globs.has(key)) globs.set(key, await compileEre(await globFragments(pattern, true, ledger, signal), ledger, signal, false, undefined, true));
       }
       return rules;
     },

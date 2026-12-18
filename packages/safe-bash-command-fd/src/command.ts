@@ -166,19 +166,40 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
     assertCommandRequirements(context,requirements,['ignore']);
     const scratch = new FdMemory(memory);
     try {
-      const decoder = new TextDecoder('utf-8');
-      let text = '';
+      let decoder = new TextDecoder('utf-8', {fatal:true});
+      let text = '', line = '', invalid = false;
       for await (const bytes of readFuseFileStream(fs,fdFilesystemPath(path),{signal,...(Number.isFinite(maxIgnoreFileBytes) ? {maxBytes:maxIgnoreFileBytes} : {})})) {
         checkBudget();
         // Decode/concatenate, split lines and parse rule records only after admission.
         scratch.reserve(128 + bytes.length * 128);
-        text += decoder.decode(bytes, {stream:true});
+        for (let start = 0; start < bytes.length;) {
+          checkBudget();
+          const newline = bytes.indexOf(10, start);
+          const end = newline === -1 ? bytes.length : newline + 1;
+          if (!invalid) {
+            try { line += decoder.decode(bytes.subarray(start, end), {stream:true}); }
+            catch (error) {
+              if (!(error instanceof TypeError)) throw error;
+              invalid = true;
+              line = '';
+              // Only the file's initial BOM is stripped, including after recovery.
+              decoder = new TextDecoder('utf-8', {fatal:true,ignoreBOM:true});
+            }
+          }
+          if (newline !== -1) {
+            if (!invalid) text += line;
+            line = '';
+            invalid = false;
+          }
+          start = end;
+        }
       }
       checkBudget();
-      text += decoder.decode();
-      // Preserve valid lines when malformed UTF-8 occurs elsewhere in the file.
-      const validLines=text.split('\n').filter(line=>!line.includes('\uFFFD')).join('\n');
-      const parsed = await matcher.ignores(validLines);
+      if (!invalid) {
+        try { text += line + decoder.decode(); }
+        catch (error) { if (!(error instanceof TypeError)) throw error; }
+      }
+      const parsed = await matcher.ignores(text);
       storage.reserve(64 + parsed.reduce((bytes, rule) => bytes + 128 + rule.pattern.length * 2, 0));
       return parsed.map(rule => ({base,priority,...rule}));
     } catch(error) {

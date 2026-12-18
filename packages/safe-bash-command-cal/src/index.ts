@@ -316,7 +316,7 @@ function* calendarOutput(
   let firstWeekday = locale.firstWeekday;
   let julian = false;
   let wholeYear = false;
-  let spanMonths = 1;
+  let spanMonths: number | undefined;
   let explicitMonthCount = false;
   let columns: number | undefined;
   let spanAround = false;
@@ -554,7 +554,7 @@ function* calendarOutput(
       return { stderr: `cal: not a valid year ${operands[0]}\n` };
     }
     year = y;
-    if (explicitMonth === undefined && explicitDate === undefined) {
+    if (explicitMonth === undefined && explicitDate === undefined && spanMonths === undefined) {
       wholeYear = true;
     }
   } else if (operands.length === 2) {
@@ -594,7 +594,7 @@ function* calendarOutput(
   highlight ??= calendarDay(current.year, current.month, current.day, reform);
   if (noHighlight || color === "never" || (color === "auto" && context.shellPredicates?.terminal(1) !== true)) highlight = undefined;
 
-  const count = wholeYear ? 12 : spanMonths;
+  const count = wholeYear ? 12 : spanMonths ?? 1;
   if (!Number.isSafeInteger(count) || count > lim.maxMonths) {
     return { stderr: "cal: month count exceeds size limit\n" };
   }
@@ -653,7 +653,7 @@ function* calendarOutput(
   const startYear = Math.floor(first / 12);
   const startMonth = first % 12 + 1;
 
-  if (spanMonths === 1) {
+  if (count === 1) {
     const g = renderMonthGrid(startYear, startMonth, { highlight, reform, firstWeekday, locale, julian, includeYearInHeader: true });
     const lines = [
       g.header.padEnd(gridWidth, " ") + "  ",
@@ -666,7 +666,7 @@ function* calendarOutput(
   const grids = [];
   let curY = startYear;
   let curM = startMonth;
-  for (let idx = 0; idx < spanMonths; idx++) {
+  for (let idx = 0; idx < count; idx++) {
     yield;
     grids.push(renderMonthGrid(curY, curM, { highlight, reform, firstWeekday, locale, julian, includeYearInHeader: true }));
     curM++;

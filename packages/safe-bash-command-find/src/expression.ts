@@ -22,6 +22,7 @@ import { FindConfirmation } from "./confirmation.js";
 import { FindAccounts } from "./accounts.js";
 import { createFindListing } from "./listing.js";
 import { FindRegexBudget } from "./regex.js";
+import { findType } from "./find-mode.js";
 import { findRegexTypes } from "./regex-syntax.js";
 export interface Entry extends FindFormatEntry { path: FusePath; name: string | Uint8Array; type: FuseStat["type"]; symlink: boolean; prune: boolean }
 type Expression = (entry: Entry) => boolean | Promise<boolean>;
@@ -435,12 +436,10 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           };
         }
         if (token === "-type" || token === "-xtype") {
-          const types: Record<string, string> = { f: "file", d: "directory", l: "symlink", c: "character", p: "fifo", s: "socket" };
           const requested = operand.split(",");
-          if (requested.some(type => !types[type] && type !== "b")) throw new UsageError(`unsupported file type '${operand}'`);
+          if (requested.some(type => type.length !== 1 || !"fdlcpsb".includes(type))) throw new UsageError(`unsupported file type '${operand}'`);
           if (requested.includes("b")) needsStat = true;
-          const matches = (type: FuseStat["type"], mode?: number) => requested.some(request => request === "b"
-            ? mode !== undefined && (mode & 0o170000) === 0o060000 : type === types[request]);
+          const matches = (type: FuseStat["type"], mode?: number) => requested.includes(findType(type, mode));
           if (token === "-type") return entry => matches(entry.type, entry.stat?.mode);
           return async entry => {
             if (!entry.symlink) return matches(entry.type, entry.stat?.mode);

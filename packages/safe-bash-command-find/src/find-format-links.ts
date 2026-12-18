@@ -2,6 +2,7 @@ import type { ResolvedFusePath } from "@poe-code/safe-fs";
 import { resolveFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "safe-bash-contracts";
 import { codeOf, diagnostic } from "safe-bash-io-engine/internal";
+import { findType } from "./find-mode.js";
 import { findPath } from "./find-path.js";
 import type { FindFormatBudget, FindFormatEntry } from "./find-format.js";
 
@@ -41,10 +42,13 @@ export async function writeFindLink(entry: FindFormatEntry, budget: FindFormatBu
 
 export async function findTargetType(entry: FindFormatEntry, budget: FindFormatBudget): Promise<string> {
   let type = entry.type ?? entry.stat!.type;
+  let mode = entry.stat?.mode;
   if (type === "symlink") {
     const { context } = budget;
     try {
-      type = (await statFusePath(context.fs, findPath(context, entry.display), { signal: context.signal })).type;
+      const target = await statFusePath(context.fs, findPath(context, entry.display), { signal: context.signal });
+      type = target.type;
+      mode = target.mode;
       context.signal.throwIfAborted();
       context.checkBudget?.();
     } catch (error) {
@@ -60,5 +64,5 @@ export async function findTargetType(entry: FindFormatEntry, budget: FindFormatB
       return "?";
     }
   }
-  return ({ file: "f", directory: "d", symlink: "l", character: "c", fifo: "p", socket: "s" })[type];
+  return findType(type, mode);
 }

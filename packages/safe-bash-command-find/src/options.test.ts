@@ -163,18 +163,38 @@ test("find access predicates report filesystem failures other than denied access
   assert.notEqual(result.stderr, "");
 });
 
-for (const [type, mode] of [["b", 0o060000], ["p", 0o010000], ["s", 0o140000]] as const) {
-  test(`find -type ${type} inspects special-file mode bits`, async context => {
-    const fs = await fixture({ special: "" });
-    const core = fs, lookup = core.lookup.bind(core);
-    context.mock.method(core, "lookup", async (...args: Parameters<typeof core.lookup>) => {
-      const entry = await lookup(...args);
-      return new TextDecoder().decode(args[1]) === "special" ? { ...entry, attr: { ...entry.attr, type: type === "p" ? "fifo" : type === "s" ? "socket" : "file", mode: mode | 0o640 } } : entry;
+for (const [type, mode] of [["b", 0o060000], ["p", 0o010000], ["s", 0o140000], ["f", 0o100000]] as const) {
+  for (const observed of ["roots", "scan", "listing"]) {
+    test(`find keeps ${type} selection and formatting consistent for ${observed}`, async context => {
+      const fs = await fixture({ special: "" });
+      context.after(() => fs.destroy());
+      const lookup = fs.lookup.bind(fs);
+      const mockedLookup = context.mock.method(fs, "lookup", async (...args: Parameters<typeof fs.lookup>) => {
+        const entry = await lookup(...args);
+        return new TextDecoder().decode(args[1]) === "special" ? { ...entry, attr: { ...entry.attr, type: type === "p" ? "fifo" : type === "s" ? "socket" : "file", mode: mode | 0o640 } } : entry;
+      });
+      const stat = await statFusePath(fs, "/work/special", { followFinal: false });
+      const scan = context.mock.fn(async () => [{ path: new TextEncoder().encode("special"), type: stat.type, attr: stat }]);
+      if (observed === "scan") fs.scanTree = scan;
+      mockedLookup.mock.resetCalls();
+      const forget = context.mock.method(fs, "forget");
+      const read = context.mock.method(fs, "read", async () => { assert.fail("type checks must not read contents"); });
+      const roots = observed === "roots" ? ["special"] : ["/work", "-mindepth", "1", ...(observed === "listing" ? ["-perm", "640"] : [])];
+      for (const requested of new Set([type, "f", "b", "b,f", "f,b"])) {
+        const result = await run("find", [...roots, "-type", requested, "-printf", "%y:%Y"], { fs });
+        assert.deepEqual(result, { exitCode: 0, stdout: requested.split(",").includes(type) ? `${type}:${type}` : "", stderr: "" }, requested);
+      }
+      assert.deepEqual(await run("find", [...roots, "-printf", "%y:%Y"], { fs }), {
+        exitCode: 0, stdout: `${type}:${type}`, stderr: "",
+      });
+      if (observed === "scan") {
+        assert.ok(scan.mock.callCount() > 0);
+        assert.ok(mockedLookup.mock.calls.every(call => new TextDecoder().decode(call.arguments[1]) !== "special"), "reuse admitted metadata");
+      }
+      assert.equal(forget.mock.callCount(), mockedLookup.mock.callCount());
+      assert.equal(read.mock.callCount(), 0);
     });
-    const result = await run("find", ["special", "-type", type], { fs });
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, "special\n");
-  });
+  }
 }
 
 test("find -links reports unavailable metadata instead of guessing", async context => {

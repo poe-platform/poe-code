@@ -9,7 +9,7 @@ import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { output,UsageError } from "safe-bash-io-engine/internal";
 
 import { FindAccounts } from "./accounts.js";
-import { symbolicMode } from "./find-mode.js";
+import { findType, symbolicMode } from "./find-mode.js";
 
 export interface FindFormatEntry {
   readonly display: string | Uint8Array;
@@ -178,7 +178,7 @@ async function field(entry: FindFormatEntry, part: Directive, budget: FindFormat
   let value = timeMemory ? formatFindTime(entry.stat!, code, zone, budget.context, timeMemory) : code === "Y" ? await findTargetType(entry, budget) : code === "P" ? entry.relative : code === "H" ? entry.root
     : code === "s" ? String(entry.stat!.size)
     : code === "M" ? symbolicMode(entry.stat!)
-    : code === "y" ? ({ file: "f", directory: "d", symlink: "l", character: "c", fifo: "p", socket: "s" })[entry.type ?? entry.stat!.type]
+    : code === "y" ? findType(entry.type ?? entry.stat!.type, entry.stat?.mode)
     : entry.display;
   if (code === "F") {
     const type = entry.stat?.filesystemType;

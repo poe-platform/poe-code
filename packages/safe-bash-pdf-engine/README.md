@@ -42,3 +42,5 @@ const pdf = await renderPdf(
 Fonts and images must be supplied explicitly; system fonts are not discovered. All resource quotas default to `Infinity`. The text profile covers left-to-right Latin, Greek, Cyrillic, and supported symbols with font coverage; complex emoji sequences are unsupported. Tagged accessibility, PDF/A, encryption, JavaScript, and attachments are unsupported. Document-converter and Pandoc DOCX/PDF writers use separate Rust document engines.
 
 See [the layout model](src/model.ts) for page, block, font, and callback options.
+
+Table cells support styled runs, alignment, and long-word wrapping, with fixed 4-point padding. Nonzero paragraph spacing or indentation, paragraph IDs or outlines, and cell pagination constraints raise `E_CAPABILITY`. Zero spacing/indentation and false pagination flags are accepted. Use the table's `breakBefore`, `keepTogether`, and `rowSplit` options to control pagination.

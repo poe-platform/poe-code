@@ -28,7 +28,12 @@ export interface Paragraph extends PaginationConstraints {
 }
 export interface ImageBlock extends PaginationConstraints { readonly kind: "image"; readonly bytes: Uint8Array; readonly media: "png" | "jpeg"; readonly width: number; readonly height: number; readonly fit?: "contain" | "natural" }
 export interface RuleBlock extends PaginationConstraints { readonly kind: "rule"; readonly indent?: number }
-/** Rectangular unspanned tables; leading header rows repeat on continuation pages. */
+/** Rectangular unspanned tables; leading header rows repeat on continuation pages.
+ * Cells support runs, align and longWord, with fixed 4-point padding.
+ * Paragraph spacing/indent must be absent or zero; pagination flags must be absent
+ * or false. Cell id, outline, widows and orphans are unsupported (E_CAPABILITY).
+ * Use table-level breakBefore, keepTogether and rowSplit for pagination.
+ */
 export interface TableBlock extends PaginationConstraints { readonly kind: "table"; readonly rows: readonly (readonly Paragraph[])[]; readonly widths: readonly number[]; readonly headerRows?: number; readonly rowSplit?: "error" | "lines" }
 export type LayoutBlock = Paragraph | ImageBlock | TableBlock | RuleBlock;
 export interface PdfMetadata {readonly title?: string; readonly author?: string; readonly subject?: string; readonly keywords?: readonly string[]}

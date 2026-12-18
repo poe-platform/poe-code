@@ -117,6 +117,7 @@ async function* streamResult(completion: () => AsyncIterable<string | Uint8Array
       if (limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 0)) throw new RangeError("Invalid LLM output limit");
       const iterator = completion()[Symbol.asyncIterator]();
       let ended = false;
+      let failed = false;
       let size = 0;
       try {
         while (true) {
@@ -144,11 +145,14 @@ async function* streamResult(completion: () => AsyncIterable<string | Uint8Array
           if (size > limit) throw new RangeError("LLM output byte limit exceeded");
           yield typeof chunk === "string" ? { type: "text", text: chunk } : { type: "bytes", data: new Uint8Array(chunk) };
         }
+      } catch (error) {
+        failed = true;
+        throw error;
       } finally {
         if (!ended) {
           const closing = Promise.resolve().then(() => iterator.return?.());
           if (request.signal.aborted) void closing.catch(() => undefined);
-          else await abortable(() => closing, request.signal);
+          else await abortable(() => closing, request.signal).catch(error => { if (!failed) throw error; });
         }
       }
 }

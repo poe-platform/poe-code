@@ -9742,7 +9742,24 @@ export class Runtime {
           await restoreVariable(state, name, global);
           if (global.readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
         }
+        const declarationName = name;
+        const append = indexed?.append ?? arg[name.length] === "+";
         try {
+        let name = declarationName;
+        let removedReference: string | undefined;
+        if (command === "declare" && !localDeclaration && disabled.has("n") && !namerefDeclaration
+          && state.variableAttributes?.get(name)?.includes("n") && state.variables[name]) {
+          const target = variableTarget(this.referenceName(state, name))!;
+          if (state.readonlyVariables?.has(target.name) && assignedText !== undefined) {
+            await this.diagnostic(context, `${context.command}: ${name}: readonly variable`); status = 1; continue;
+          }
+          // Apply the declaration to the target before removing the last nameref.
+          removedReference = name;
+          while (state.variableAttributes?.get(state.variables[removedReference] ?? "")?.includes("n")) {
+            removedReference = state.variables[removedReference]!;
+          }
+          if (target.subscript === undefined) name = target.name;
+        }
         const binding = arrayStore(state)?.get(name);
         if (binding && disabled.has(binding.associative ? "A" : "a")) {
           await this.diagnostic(context, `${context.command}: ${name}: cannot destroy array variables`);
@@ -9750,7 +9767,7 @@ export class Runtime {
           continue;
         }
         const syntax = context[declarationArrays]?.get(declarationOffset + declarationIndex);
-        let compound = syntax?.name === name ? syntax : undefined;
+        let compound = syntax?.name === declarationName ? { ...syntax, name } : undefined;
         if (indexed && namerefDeclaration) {
           await this.diagnostic(context, `${command}: ${name}[${indexed.index.source ?? indexed.index.decimal}]: reference variable cannot be an array`); status = 1; continue;
         }
@@ -9758,7 +9775,6 @@ export class Runtime {
         if (namerefDeclaration && reference !== undefined && (reference === name || !variableTarget(reference))) {
           await this.diagnostic(context, `${command}: ${reference}: invalid name reference`); status = 1; continue;
         }
-        const append = indexed?.append ?? arg[name.length] === "+";
         const assignedValue = (): ShellValue => {
           const original = declarationValues[declarationOffset + declarationIndex]!;
           return typeof original === "string" ? assignedText! : shellValueFromBytes(shellValueBytes(original, context[valueScope]).subarray(shellValueByteLength(arg.slice(0, valueOffset!))), context[valueScope]);};
@@ -9890,6 +9906,7 @@ export class Runtime {
           if (enabled.has("x")) state.exported.add(name);
           if (disabled.has("x")) state.exported.delete(name);
           if (enabled.has("r")) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
+          if (removedReference) state.variableAttributes!.set(removedReference, state.variableAttributes!.get(removedReference)!.split("n").join(""));
           continue;
         }
         if (localDeclaration && !locals!.has(name)) {
@@ -9949,7 +9966,7 @@ export class Runtime {
             }
           }
         }
-        const attributeName = namerefDeclaration || disabled.has("n") ? name : variableTarget(this.referenceName(state, name))!.name;
+        const attributeName = namerefDeclaration || disabled.has("n") && !removedReference ? name : variableTarget(this.referenceName(state, name))!.name;
         if (command === "declare" || command === "local") this.declareAttributes(state, attributeName, enabled, disabled);
         if (disabled.has("x")) state.exported.delete(attributeName);
         if (assignedText !== undefined && arrayStore(state)?.get(name)) {
@@ -9970,6 +9987,7 @@ export class Runtime {
             }
           }
         } else if ((command === "local" || command === "declare") && name === "OPTIND") this.syncGetopts(state);
+        if (removedReference) state.variableAttributes!.set(removedReference, state.variableAttributes!.get(removedReference)!.split("n").join(""));
         if (command === "export" && !enabled.has("n") || enabled.has("x")) {
           state.exported.add(attributeName);
           if (!globalFrame && !assignments.has(attributeName)) {

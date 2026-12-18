@@ -1,6 +1,6 @@
 import { parseProbeLogOptions } from "./loglevel.js";
 import { stringValidationOption } from "./string-validation.js";
-import { writerOptionAliases } from "./options.js";
+import { parseWriterOptions } from "./writer-options.js";
 import { parseWriterBoolean } from "./writer-boolean.js";
 import { optionalFields, parseOptionalFields } from "./optional-fields.js";
 import { iniSection, sexagesimalRow, probeJsonSteps, prefixRow } from "./probe-text.js";
@@ -77,35 +77,25 @@ export function parseArguments(args: readonly string[]) {
     }
   }
   if (!filename) throw new Error("Input file is required");
-  const equals = writer.indexOf("="), colon = writer.indexOf(":");
-  if (equals >= 0 && (colon < 0 || equals < colon)) writer = writer.slice(0, equals) + ":" + writer.slice(equals + 1);
-  const [format, ...options] = writer.split(":");
-  if (!["json", "compact", "csv", "default", "flat", "ini"].includes(format!))
+  const { format, settings } = parseWriterOptions(writer);
+  if (!["json", "compact", "csv", "default", "flat", "ini"].includes(format))
     throw new Error(`Unknown output format ${format}`);
-  const settings = new Map(
-    options.map((option) => {
-      const equals = option.indexOf("=");
-      const k = option.slice(0, equals), v = equals < 0 ? undefined : option.slice(equals + 1);
-      if (!k || v === undefined) throw new Error("Invalid writer option");
-      return [k === "s" && format === "flat" ? "sep_char" : writerOptionAliases.get(k) ?? k, v];
-    })
-  );
   const writerOptions: Record<string, readonly string[]> = {
     json: [],
-    default: ["nokey", "nk", "noprint_wrappers", "nw"],
-    compact: ["nokey", "nk", "print_section", "p", "item_sep", "s", "escape", "e"],
-    csv: ["nokey", "nk", "print_section", "p", "item_sep", "s", "escape", "e"],
-    flat: ["s", "sep_char", "h", "hierarchical"],
-    ini: ["h", "hierarchical"]
+    default: ["nokey", "noprint_wrappers"],
+    compact: ["nokey", "print_section", "item_sep", "escape"],
+    csv: ["nokey", "print_section", "item_sep", "escape"],
+    flat: ["sep_char", "hierarchical"],
+    ini: ["hierarchical"]
   };
   for (const [key, value] of settings) {
     if (stringValidationOption(key, value)) continue;
     if (!writerOptions[format!]!.includes(key))
       throw new Error(`Unsupported writer option ${key}`);
-    if ((key === "escape" || key === "e") && !["c", "csv", "none"].includes(value))
+    if (key === "escape" && !["c", "csv", "none"].includes(value))
       throw new Error(`Invalid escape mode ${value}`);
-    if (key !== "s" && key !== "item_sep" && key !== "sep_char" && key !== "escape" && key !== "e") parseWriterBoolean(value);
-    if ((format === "compact" || format === "csv") && (key === "item_sep" || key === "s") && new TextEncoder().encode(value).length !== 1)
+    if (key !== "item_sep" && key !== "sep_char" && key !== "escape") parseWriterBoolean(value);
+    if ((format === "compact" || format === "csv") && key === "item_sep" && new TextEncoder().encode(value).length !== 1)
       throw new Error("Item separator must be a single byte");
   }
   return { filename, writer, format: format!, sections, settings, selector, streamEntries, sexagesimal, prefix, byteBinaryPrefix, showOptionalFields };

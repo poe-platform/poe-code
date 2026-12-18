@@ -89,7 +89,7 @@ it("preserves valid UTF-8 across metadata read boundaries and literal JSON escap
 it("escapes a custom replacement as metadata and preserves a literal replacement character", async () => {
   const bytes = encodeWav({ sampleRate: 8000, channels: [new Float64Array(8)] }, { tags: { title: "aX�b" } });
   bytes[Buffer.from(bytes).indexOf("aX�b") + 1] = 0xff;
-  const result = await run(bytes, 'json=svr=日本"\\=:sv=replace');
+  const result = await run(bytes, 'json=svr=日本"\\\\=:sv=replace');
   expect(result.exitCode).toBe(0); expect(result.stderr).toBe("");
   expect(JSON.parse(result.stdout.toString()).format.tags.title).toBe('a日本"\\=�b');
 });

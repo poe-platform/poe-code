@@ -18,5 +18,7 @@ export const writerOptionAliases = new Map([
   ["c", "compact"],
   ["e", "escape"],
   ["q", "fully_qualified"],
-  ["x", "xsd_strict"]
+  ["x", "xsd_strict"],
+  ["sv", "string_validation"],
+  ["svr", "string_validation_replacement"]
 ]);

@@ -1,3 +1,5 @@
+import { parseWriterOptions } from "./writer-options.js";
+
 /** Keep malformed bytes as unpaired low surrogates until the writer chooses a policy. */
 export class ProbeTextDecoder {
   private pending = new Uint8Array(0);
@@ -75,13 +77,9 @@ export class StringValidation {
   readonly replacement: string;
   failed = false;
   constructor(writer: string) {
-    const settings = new Map<string, string>();
-    const start = Math.min(...[writer.indexOf("="), writer.indexOf(":")].filter(at => at >= 0));
-    for (const option of Number.isFinite(start) ? writer.slice(start + 1).split(":") : []) {
-      const equal = option.indexOf("="), key = option.slice(0, equal), value = option.slice(equal + 1);
-      if (stringValidationOption(key, value)) settings.set(key === "sv" ? "string_validation" : key === "svr" ? "string_validation_replacement" : key, value);
-    }
-    this.requested = settings.size > 0;
+    const { settings } = parseWriterOptions(writer);
+    for (const [key, value] of settings) stringValidationOption(key, value);
+    this.requested = settings.has("string_validation") || settings.has("string_validation_replacement");
     this.mode = settings.get("string_validation") ?? "replace";
     this.replacement = settings.get("string_validation_replacement") ?? "�";
   }

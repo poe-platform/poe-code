@@ -7,6 +7,7 @@ import { isFsError } from "@poe-code/safe-fs/contracts";
 import { readFuseFileStream, openFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { StringValidation, stringValidationOption } from "./string-validation.js";
 import { parseStreamOrdinal } from "./stream-ordinal.js";
+import { parseWriterOptions } from "./writer-options.js";
 import { parseWriterBoolean } from "./writer-boolean.js";
 import { probeConcat } from "./concat.js";
 export { parseConcatManifest, parseHlsDuration } from "./concat.js";
@@ -23,7 +24,7 @@ import { probeStoredOgg } from "./ogg-probe.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { FlacTags } from "./flac-tags.js";
 import { SourceAudioTags } from "./source-tags.js";
-import { resolveFfprobeLimits, writerOptionAliases } from "./options.js";
+import { resolveFfprobeLimits } from "./options.js";
 import { formatTaggedAudio, formatTaggedRows, type TaggedAudioRow, type StoredAudioTags } from "./tag-format.js";
 import { writeProbeOutput } from "./probe-output.js";
 import { openProbeStream, sniffMediaStream, withStagedProbeSource } from "./stream-input.js";
@@ -697,22 +698,8 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   const finalFormat = includeFormat && probe.format
     ? filterObject(format, "format", "format_tags")
     : undefined;
-  const [fmtNameRaw, ...fmtParams] = opts.printFormat.split(":");
-  const rawHead = fmtNameRaw ?? "default";
-  const headEq = rawHead.indexOf("=");
-  const fmt = (headEq >= 0 ? rawHead.slice(0, headEq) : rawHead).toLowerCase();
-  const allParams = headEq >= 0 ? [rawHead.slice(headEq + 1), ...fmtParams] : fmtParams;
-  const paramMap: Record<string, string> = {};
-  for (const p of allParams) {
-    const eq = p.indexOf("=");
-    if (eq >= 0) {
-      const key = p.slice(0, eq).trim();
-      paramMap[key === "s" && fmt === "flat" ? "sep_char" : writerOptionAliases.get(key) ?? key] = p.slice(eq + 1).trim();
-    } else if (p.trim()) {
-      const key = p.trim();
-      paramMap[key === "s" && fmt === "flat" ? "sep_char" : writerOptionAliases.get(key) ?? key] = "1";
-    }
-  }
+  const { format: fmt, settings } = parseWriterOptions(opts.printFormat);
+  const paramMap = Object.fromEntries(settings);
 
   if (fmt === "json") {
     const sections: { name: string; rows?: Iterable<unknown> | AsyncIterable<unknown>; value?: unknown }[] = [];
@@ -1112,35 +1099,29 @@ function parseProbeArguments(args: readonly string[]) {
       || parts.length === 0 && numeric || validId;
     if (!valid) throw new Error(`Invalid stream specifier: ${selectStreams}`);
   }
-  const [head = "default", ...parameters] = printFormat.split(":");
-  const equals = head.indexOf("=");
-  const writer = (equals < 0 ? head : head.slice(0, equals)).toLowerCase();
+  const { format: writer, settings } = parseWriterOptions(printFormat);
   const writerOptions: Record<string, readonly string[]> = {
-    json: ["c", "compact"],
-    default: ["nokey", "nk", "noprint_wrappers", "nw"],
-    compact: ["nokey", "nk", "print_section", "p", "item_sep", "s", "escape", "e"],
-    csv: ["nokey", "nk", "print_section", "p", "item_sep", "s", "escape", "e"],
-    flat: ["s", "sep_char", "h", "hierarchical"],
-    xml: ["q", "fully_qualified", "x", "xsd_strict"],
-    ini: ["h", "hierarchical"]
+    json: ["compact"],
+    default: ["nokey", "noprint_wrappers"],
+    compact: ["nokey", "print_section", "item_sep", "escape"],
+    csv: ["nokey", "print_section", "item_sep", "escape"],
+    flat: ["sep_char", "hierarchical"],
+    xml: ["fully_qualified", "xsd_strict"],
+    ini: ["hierarchical"]
   };
   if (!Object.hasOwn(writerOptions, writer)) throw new Error(`Unknown output format ${writer}`);
-  if (equals >= 0) parameters.unshift(head.slice(equals + 1));
   let xsdStrict = false;
-  for (const parameter of parameters) {
-    const key = parameter.split("=")[0]!;
-    if (stringValidationOption(key, parameter.slice(parameter.indexOf("=") + 1))) continue;
+  for (const [key, value] of settings) {
+    if (stringValidationOption(key, value)) continue;
     if (!writerOptions[writer]!.includes(key))
       throw new Error(`Unsupported writer option ${key}`);
-    const value = parameter.slice(parameter.indexOf("=") + 1);
-    if ((key === "escape" || key === "e") && !["c", "csv", "none"].includes(value))
+    if (key === "escape" && !["c", "csv", "none"].includes(value))
       throw new Error(`Invalid escape mode ${value}`);
-    if (key !== "s" && key !== "item_sep" && key !== "sep_char" && key !== "escape" && key !== "e") {
-      const equals = parameter.indexOf("=");
-      const enabled = parseWriterBoolean(equals < 0 ? "1" : parameter.slice(equals + 1));
-      if (key === "x" || key === "xsd_strict") xsdStrict = enabled;
+    if (key !== "item_sep" && key !== "sep_char" && key !== "escape") {
+      const enabled = parseWriterBoolean(value);
+      if (key === "xsd_strict") xsdStrict = enabled;
     }
-    if ((writer === "compact" || writer === "csv") && (key === "item_sep" || key === "s") && encodeUtf8(parameter.slice(key.length + 1)).length !== 1)
+    if ((writer === "compact" || writer === "csv") && key === "item_sep" && encodeUtf8(value).length !== 1)
       throw new Error("Item separator must be a single byte");
   }
   if (writer === "xml" && xsdStrict && (showPrivateData || unit || prefix)) {

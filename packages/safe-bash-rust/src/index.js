@@ -720,21 +720,20 @@ class WasmShell {
     if (!limits || typeof limits !== "object" || !this.exports.safe_bash_set_limit) {
       return;
     }
-    const memory = limits.maxMemoryBytes;
-    if (memory !== undefined && memory !== Infinity && (!Number.isSafeInteger(memory) || memory < 0)) {
-      throw new RangeError("maxMemoryBytes must be a nonnegative safe integer or Infinity");
+    const entries = Object.entries(limits);
+    for (const [k, v] of entries) {
+      if (v === undefined || k === "maxMemoryBytes" && v === Infinity) continue;
+      if (!Number.isSafeInteger(v) || v < 0) {
+        throw new RangeError(`${k} must be a nonnegative safe integer${k === "maxMemoryBytes" ? " or Infinity" : ""}`);
+      }
     }
-    const tokens = limits.maxPdfParserTokens;
-    if (tokens !== undefined && (!Number.isSafeInteger(tokens) || tokens < 0)) {
-      throw new RangeError("maxPdfParserTokens must be a nonnegative safe integer");
-    }
-    for (const [k, v] of Object.entries(limits)) {
-      if (k === "maxMemoryBytes" ? v !== undefined : typeof v === "number" && Number.isFinite(v) && v >= 0) {
+    for (const [k, v] of entries) {
+      if (v !== undefined) {
         const kb = this._allocBytes(encoder.encode(k));
         try {
           // Wasm32 cannot address more than 4 GiB. Saturate an unlimited or
           // larger host allowance instead of wrapping it into a smaller quota.
-          this.exports.safe_bash_set_limit(this.sessionId, kb.ptr, kb.len, k === "maxMemoryBytes" || k === "maxPdfParserTokens" ? Math.min(v, 0xffffffff) : Math.trunc(v));
+          this.exports.safe_bash_set_limit(this.sessionId, kb.ptr, kb.len, Math.min(v, 0xffffffff));
         } finally {
           this._freeBytes(kb);
         }

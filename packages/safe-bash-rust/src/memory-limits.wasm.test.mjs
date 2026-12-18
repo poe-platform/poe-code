@@ -3,6 +3,36 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RustWasmBash, createRustWasmBash } from "./index.js";
 
+for (const [key, script] of [
+  ["maxOutputBytes", "printf xy"],
+  ["maxInputBytes", ". /input"],
+  ["maxSourceBytes", "printf xy"],
+  ["maxParseUnits", "printf x; printf y"],
+]) {
+  test(`Wasm ${key} preserves large allowances, small limits, and zero`, () => {
+    const shell = new RustWasmBash({ files: { "/input": "printf xy" } });
+    try {
+      for (const value of [2 ** 32, 2 ** 32 + 1, 64]) {
+        shell.setLimits({ [key]: value });
+        const result = shell.execSync(script);
+        assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "xy", ""]);
+      }
+      for (const value of [0, 1]) {
+        shell.setLimits({ [key]: value });
+        assert.throws(() => shell.execSync(script), { name: "ShellLimitError", limit: key });
+      }
+    } finally { shell.dispose(); }
+  });
+}
+
+test("Wasm rejects an invalid limits batch without changing an earlier allowance", () => {
+  const shell = new RustWasmBash({ limits: { maxOutputBytes: 2 ** 32 } });
+  try {
+    assert.throws(() => shell.setLimits({ maxOutputBytes: 0, maxInputBytes: -1 }), RangeError);
+    assert.equal(shell.execSync("printf x").stdout, "x");
+  } finally { shell.dispose(); }
+});
+
 test("Wasm memory quotas admit initialization and seeds before publishing a session", async () => {
   for (const memoryFsOptions of [{maxMetadataUnits: 8}, {maxRetainedBytes: 39}]) {
     assert.throws(() => new RustWasmBash({memoryFsOptions}), {code: "ENOSPC"});

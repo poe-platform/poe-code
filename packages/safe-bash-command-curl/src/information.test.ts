@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { type NetworkLimits } from "safe-bash-network-engine/types";
+import { createCurlCommand } from "./curl.js";
+
+async function run(t: TestContext, args: string[], limits: Partial<NetworkLimits> = {}) {
+  const fs = createMemoryFuseFileSystem();
+  const lookup = t.mock.method(fs, "lookup");
+  const open = t.mock.method(fs, "open");
+  const read = t.mock.method(fs, "read");
+  const stdin = t.mock.fn(async function* () { yield new TextEncoder().encode("input"); });
+  const transport = t.mock.fn(async () => { throw new Error("Unexpected transport"); });
+  const authorize = t.mock.fn(() => true);
+  let stdout = "", stderr = "";
+  const result = await createCurlCommand({ limits, authorize, transport }).execute({
+    command: "curl", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    stdin: { [Symbol.asyncIterator]: stdin },
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(lookup.mock.callCount(), 0, "must not resolve later input files");
+  assert.equal(open.mock.callCount(), 0, "must not open later input files");
+  assert.equal(read.mock.callCount(), 0, "must not read later input files");
+  assert.equal(stdin.mock.callCount(), 0, "must not consume later stdin operands");
+  assert.equal(transport.mock.callCount(), 0);
+  assert.equal(authorize.mock.callCount(), 0);
+  return { ...result, stdout, stderr };
+}
+
+// curl 8.10.1 tool_getparam.c returns PARAM_HELP_REQUESTED or
+// PARAM_VERSION_INFO_REQUESTED immediately; parse_args stops on either result.
+for (const [args, information] of [
+  [["--help", "--not-real"], "help"],
+  [["--version", "--not-real"], "version"],
+  [["--help", "--version"], "help"],
+  [["--version", "--help"], "version"],
+  [["-shV?"], "help"],
+  [["-sVh?"], "version"],
+  [["--help", "-K", "/missing"], "help"],
+  [["--version", "-K", "-"], "version"],
+  [["-hK/missing"], "help"],
+  [["-VK-"], "version"],
+  [["--help", "--variable", "v@/missing"], "help"],
+  [["--version", "--variable", "v@-"], "version"],
+  [["--help", "-H", "@/missing"], "help"],
+  [["--version", "-H", "@-"], "version"],
+  [["--variable", "v=ok", "--help", "--expand-data", "{{v:unsupported}}"], "help"],
+  [["--version", "--max-time"], "version"],
+  [["https://example.test/", "--next", "--help", "--not-real"], "help"],
+] as const) test(`curl stops at the first information request in ${JSON.stringify(args)}`, async t => {
+  const result = await run(t, [...args]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.ok(result.stdout.startsWith(information === "help" ? "Usage: curl " : "virtual-bash curl "), result.stdout);
+  assert.ok(result.stdout.length < 1024, "information output stays bounded");
+});
+
+for (const args of [
+  ["--not-real", "--help"], ["-?h"], ["-?V"],
+  ["--max-time", "invalid", "--help"], ["--header", "invalid", "--version"],
+  ["--help=value"], ["--version=value"], ["--expand-help", "--help"],
+  ["--max-time"], ["-m"], ["--max-time", "--help"], ["-mV"],
+]) test(`curl preserves option errors in ${JSON.stringify(args)}`, async t => {
+  const result = await run(t, args);
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stdout, "");
+  assert.ok(result.stderr.startsWith("curl: (2) "), result.stderr);
+});
+
+test("curl information requests retain whole-argument byte admission", async t => {
+  const result = await run(t, ["--help", "x".repeat(64)], { maxBufferBytes: 32 });
+  assert.deepEqual(result, { exitCode: 2, stdout: "", stderr: "curl: (2) Arguments exceed host buffer limit\n" });
+});

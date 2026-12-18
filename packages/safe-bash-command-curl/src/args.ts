@@ -233,6 +233,7 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
         if (value === undefined) throw new CurlError(2, "Option requires an argument");
       } else if (value !== undefined) throw new CurlError(2, "Unexpected option argument");
       apply(name, value);
+      if (result.help || result.version) return result;
     } else {
       for (let offset = 1; offset < argument.length; offset++) {
         const name = argument[offset]!;
@@ -243,6 +244,7 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
         }
         if (!flags[name]) throw new CurlError(2, "Unsupported curl option");
         apply(flags[name]);
+        if (result.help || result.version) return result;
       }
     }
   }

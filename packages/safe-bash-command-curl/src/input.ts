@@ -190,9 +190,10 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
     variables.set(name, content);
   };
   let ended = false;
+  let information = false;
   const visit = async (args: readonly string[], depth: number): Promise<void> => {
     if (depth > limits.maxConfigDepth) throw new CurlError(2, "Config nesting exceeds host limit");
-    for (let index = 0; index < args.length; index++) {
+    for (let index = 0; index < args.length && !information; index++) {
       context.signal.throwIfAborted();
       if (++optionCount > limits.maxBufferBytes) throw new CurlError(2, "Curl option count exceeds host limit");
       const argument = args[index]!;
@@ -203,7 +204,12 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
         const base = expanded ? name.slice(7) : name;
         const takesValue = longValues.has(base) || base === "config" || base === "variable";
         if (expanded && !takesValue) throw new CurlError(2, "Unsupported expand option");
-        if (!takesValue) { if (attached !== undefined) throw new CurlError(2, "Unexpected option argument"); append(`--${name}`); return; }
+        if (!takesValue) {
+          if (attached !== undefined) throw new CurlError(2, "Unexpected option argument");
+          append(`--${name}`);
+          information = name === "help" || name === "version";
+          return;
+        }
         const value = attached ?? args[++index];
         if (value === undefined) throw new CurlError(2, "Option requires an argument");
         const resolved = expanded ? expand(value) : value;
@@ -225,7 +231,7 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
         const equals = argument.indexOf("=");
         await apply(argument.slice(2, equals < 0 ? undefined : equals), equals < 0 ? undefined : argument.slice(equals + 1));
       } else {
-        for (let offset = 1; offset < argument.length; offset++) {
+        for (let offset = 1; offset < argument.length && !information; offset++) {
           const short = argument[offset]!;
           const name = short === "K" ? "config" : values[short];
           if (name) { await apply(name, argument.slice(offset + 1) || undefined); break; }

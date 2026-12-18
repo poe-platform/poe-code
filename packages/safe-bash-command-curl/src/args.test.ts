@@ -39,3 +39,12 @@ test("max-filesize suffixes cannot increase the host download cap", () => {
   const parsed = parseArguments(["--max-filesize", "1G", "https://example.test"], limitsFor({ maxDownloadBytes: 2 }));
   assert.equal(parsed.maxFileSize, 2);
 });
+
+test("curl argument parsing stops at help/version, including within short clusters", () => {
+  for (const args of [["--help", "--version", "--not-real"], ["-hV?"], ["--version", "--help", "--not-real"], ["-Vh?"]]) {
+    const parsed = parseArguments(args, limitsFor());
+    const help = args[0] === "--help" || args[0] === "-hV?";
+    assert.equal(parsed.help, help);
+    assert.equal(parsed.version, !help);
+  }
+});

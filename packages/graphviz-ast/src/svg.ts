@@ -1,3 +1,4 @@
+import { decoration } from "./decorate.js";
 import { graphOutputSize } from "./output-size.js";
 import { formatNumber as f } from "./numbers.js";
 import { isHtmlId, type Attributes } from "./dot.js";
@@ -139,30 +140,38 @@ function record(node: LayoutNode): string {
   );
 }
 /** Render geometry without platform fonts, DOM or native Graphviz. */
-export function renderSvg(layout: GraphLayout): string {
+export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024): string {
   const output = graphOutputSize(layout);
-  const content: string[] = [
+  const content: string[] = [];
+  let bytes = 0;
+  const encoder = new TextEncoder();
+  const append = (fragment: string) => {
+    bytes += encoder.encode(fragment).length;
+    if (bytes > maxOutputBytes) throw new RangeError("output byte limit exceeded");
+    content.push(fragment);
+  };
+  append(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${f(output.width)}pt" height="${f(output.height)}pt" viewBox="0 0 ${f(layout.width)} ${f(layout.height)}"><g class="graph"><title>${escape(layout.id ?? "G")}</title>`
-  ];
+  );
   if (layout.attributes.bgcolor)
-    content.push(
+    append(
       hyperlink(
         `<rect x="0" y="0" width="${f(layout.width)}" height="${f(layout.height)}" fill="${escape(layout.attributes.bgcolor)}"/>`,
         layout.attributes
       )
     );
   for (const c of [...layout.clusters].reverse()) {
-    content.push(
+    append(
       `<g class="cluster"><title>${escape(c.id)}</title>${hyperlink(`<rect ${style(c.attributes)} x="${f(c.x)}" y="${f(c.y)}" width="${f(c.width)}" height="${f(c.height)}"/>${c.attributes.label ? text(c.attributes.label, c.x + c.width / 2, c.y + (isHtmlId(c.attributes, "label", c.attributes.label) ? htmlLabel(c.attributes.label, c.attributes).height / 2 + 6 : 12), c.attributes) : ""}`, c.attributes)}</g>`
     );
   }
   for (const e of layout.edges) {
     if (e.attributes.style?.includes("invis")) continue;
-    content.push(
+    append(
       `<g class="edge"><title>${escape(e.tail.id)}${layout.directed ? "-&gt;" : "--"}${escape(e.head.id)}</title>`
     );
     if (e.path) {
-      content.push(
+      append(
         hyperlink(
           `<path ${style({ ...e.attributes, fillcolor: "none" })} d="${e.path}"/>`,
           e.attributes
@@ -174,35 +183,41 @@ export function renderSvg(layout: GraphLayout): string {
           e.attributes.dir === "forward") &&
         e.attributes.arrowhead !== "none"
       )
-        content.push(
+        append(
           `<g class="arrowhead">${hyperlink(arrow(e.points.at(-1)!, e.points.at(-2)!, e.attributes, e.attributes.arrowhead), e.attributes)}</g>`
         );
       if (
         (e.attributes.dir === "back" || e.attributes.dir === "both") &&
         e.attributes.arrowtail !== "none"
       )
-        content.push(
+        append(
           `<g class="arrowtail">${hyperlink(arrow(e.points[0]!, e.points[1]!, e.attributes, e.attributes.arrowtail), e.attributes)}</g>`
         );
     }
+    const connector = decoration(e);
+    if (connector.length)
+      append(hyperlink(
+        `<polyline fill="none" stroke="${escape(e.attributes.color ?? "black")}" points="${connector.map(p => `${f(p.x)},${f(p.y)}`).join(" ")}"/>`,
+        e.attributes
+      ));
     if (e.attributes.label)
-      content.push(
+      append(
         hyperlink(text(e.attributes.label, e.label.x, e.label.y, e.attributes), e.attributes)
       );
     if (e.xlabel)
-      content.push(hyperlink(text(e.attributes.xlabel!, e.xlabel.x, e.xlabel.y, e.attributes, "", "xlabel"), e.attributes));
+      append(hyperlink(text(e.attributes.xlabel!, e.xlabel.x, e.xlabel.y, e.attributes, "", "xlabel"), e.attributes));
     for (const label of e.endpointLabels ?? [])
-      content.push(hyperlink(text(label.attributes.label!, label.x, label.y, label.attributes), e.attributes));
-    content.push("</g>");
+      append(hyperlink(text(label.attributes.label!, label.x, label.y, label.attributes), e.attributes));
+    append("</g>");
   }
   for (const n of layout.nodes) {
     if (n.attributes.style?.includes("invis")) continue;
-    content.push(
+    append(
       `<g class="node"><title>${escape(n.id)}</title>${hyperlink(shape(n), n.attributes)}${hyperlink(n.attributes.shape === "record" || n.attributes.shape === "Mrecord" ? record(n) : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id), n.attributes)}${n.xlabel ? hyperlink(text(n.attributes.xlabel!, n.xlabel.x, n.xlabel.y, n.attributes, n.id, "xlabel"), n.attributes) : ""}</g>`
     );
   }
   if (layout.attributes.label)
-    content.push(
+    append(
       hyperlink(
         text(
           layout.attributes.label,
@@ -216,6 +231,6 @@ export function renderSvg(layout: GraphLayout): string {
         layout.attributes
       )
     );
-  content.push("</g></svg>");
+  append("</g></svg>");
   return content.join("");
 }

@@ -148,7 +148,7 @@ pub(crate) fn run(
             previous: Some((oid.clone(), path.clone())),
         })
         .collect();
-    let mut pending = vec![(oid, path, pairs)];
+    let mut pending = vec![(oid, path.clone(), pairs)];
     while let Some((oid, path, mut mapping)) = pending.pop() {
         if mapping.is_empty() {
             continue;
@@ -244,6 +244,12 @@ pub(crate) fn run(
         .map(|a| a.commit.author.name.chars().count())
         .max()
         .unwrap_or(0);
+    let show_path = attribution.iter().any(|a| a.path != path);
+    let path_width = attribution
+        .iter()
+        .map(|a| quote_path(&a.path).chars().count())
+        .max()
+        .unwrap_or(0);
     let line_width = lines.len().max(1).to_string().len();
     let mut output = String::new();
     let mut seen = HashSet::new();
@@ -309,6 +315,11 @@ pub(crate) fn run(
                 format!("^{}", &a.oid[..7])
             } else {
                 a.oid[..8].into()
+            };
+            let revision = if show_path {
+                format!("{revision} {:path_width$}", quote_path(&a.path))
+            } else {
+                revision
             };
             let date = crate::cli_history::iso_date(&a.commit.author);
             output.push_str(&format!(

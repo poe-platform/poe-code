@@ -168,6 +168,7 @@ fn blame_tracks_moved_and_copied_blocks_with_thresholds() {
     let traced = ok(&fs, &["blame", "-C1", "-C", "--line-porcelain", "copy"]);
     assert!(traced.starts_with(&format!("{base} 1 1 1\n")), "{traced}");
     assert!(traced.contains("filename source\n"), "{traced}");
+    assert!(ok(&fs, &["blame", "-C1", "-C", "copy"]).contains(" source ("));
     assert!(ok(&fs, &["blame", "-C26", "-C", "-l", "copy"]).starts_with(&base));
     assert!(ok(&fs, &["blame", "-C27", "-C", "-l", "copy"]).starts_with(&copied));
     assert!(ok(&fs, &["blame", "-C100", "-C", "-l", "copy"]).starts_with(&copied));

@@ -5,12 +5,11 @@ import { prettyAwk } from "./awk-pretty.js";
 import { quoteAwk } from "./awk-quote.js";
 import { AwkRetention } from "./awk-retention.js";
 import { AwkRuntime } from "./awk-runtime.js";
-import { AwkInclude,AwkParser,builtinArities,decodeString } from "./awk-syntax.js";
+import { AwkInclude,AwkParser,builtinArities,ordchrArities,decodeString } from "./awk-syntax.js";
 import type { CommandDefinition } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { Budget,ProgramError,byteString,bytes,command,readProgram,virtualPath,write,type TextProgramOptions } from "safe-bash-io-engine/commands/text-programs/shared";
 
-const ordchrArities = Object.freeze({ ...builtinArities, ord: [1, 1] as const, chr: [1, 1] as const });
 const EMPTY_ARGS: readonly string[] = Object.freeze([]);
 
 function tryExecuteAwkFastSync(

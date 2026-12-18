@@ -134,6 +134,8 @@ export const builtinArities: Readonly<Record<string, readonly [number, number]>>
   lshift: [2, 2], rshift: [2, 2], compl: [1, 1],
 };
 
+export const ordchrArities = Object.freeze({ ...builtinArities, ord: [1, 1] as const, chr: [1, 1] as const });
+
 const reserved = new Set(["switch", "case", "default", "BEGIN", "END", "BEGINFILE", "ENDFILE", "function", "if", "else", "while", "do", "for", "break", "continue", "next", "nextfile", "return", "exit", "delete", "print", "printf", "getline", "in"]);
 const precedences: Readonly<Record<string, number>> = {
   "=": 1, "+=": 1, "-=": 1, "*=": 1, "/=": 1, "%=": 1, "^=": 1,
@@ -198,7 +200,7 @@ export class AwkParser {
         else if (directive === "load") {
           const name = value.slice(value.lastIndexOf("/") + 1);
           if (name !== "ordchr" && name !== "ordchr.so") throw new ProgramError(`unsupported awk extension '${value}'`);
-          Object.assign(this.arities, { ord: [1, 1], chr: [1, 1] });
+          Object.assign(this.arities, ordchrArities);
           Object.assign(program, { ordchr: true }); this.advance();
         } else throw new ProgramError(`unsupported awk directive '@${directive}'`);
       } else if (this.accept("function")) {

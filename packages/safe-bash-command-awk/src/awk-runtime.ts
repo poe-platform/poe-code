@@ -3,7 +3,7 @@ import type { AwkInspection } from "./awk-inspection.js";
 import { Reader } from "./awk-reader.js";
 import { AwkRetention } from "./awk-retention.js";
 import type { AwkFunction,AwkProgram,Expression,Statement } from "./awk-syntax.js";
-import { decodeString } from "./awk-syntax.js";
+import { builtinArities,ordchrArities,decodeString } from "./awk-syntax.js";
 import { AwkArray,SCALAR_ONE,SCALAR_ZERO,compare,formatted,inputValue,number,numeric,scalar,string,text,truth,unset,type Scalar,type Value } from "./awk-values.js";
 import { FsError,writeBytes,type CommandContext } from "safe-bash-contracts";
 import { openCommandFile, type CommandFileDescriptor } from "safe-bash-contracts/filesystem-descriptor";
@@ -125,6 +125,7 @@ export class AwkRuntime {
   private inputs: Map<string, Reader> | undefined;
   private pipes: AwkPipes | undefined;
   private environInitialized = false;
+  private functab: AwkArray | undefined;
   private mainReader: Reader | undefined;
   private argument = 1;
   private sawFile = false;
@@ -210,6 +211,19 @@ export class AwkRuntime {
       this.arraySet(environment, byteString(name), inputValue(byteString(value)));
     }
   }
+  private ensureFunctab(): void {
+    const table = new AwkArray();
+    this.bindArray(this.variables, "FUNCTAB", table);
+    for (const name of Object.keys(this.ordchr ? ordchrArities : builtinArities)) {
+      this.budget.step(name.length);
+      this.arraySet(table, name, string(name));
+    }
+    for (const name of this.program.functions.keys()) {
+      this.budget.step(name.length);
+      this.arraySet(table, name, string(name));
+    }
+    this.functab = table;
+  }
   private store(name: string): Map<string, Value> { return this.frames.at(-1)?.has(name) ? this.frames.at(-1)! : this.variables; }
   private syncSpecialVars(): void {
     if (this.nrDirty) { this.nrDirty = false; this.variables.set("NR", numeric(Number(this.nrCount))); }
@@ -230,6 +244,7 @@ export class AwkRuntime {
         this.storeScalar(this.variables, "NF", numeric(this.nfNum));
       }
       else if (name === "ENVIRON" && !this.environInitialized) this.ensureEnviron();
+      else if (name === "FUNCTAB" && !this.functab) this.ensureFunctab();
     }
     return this.store(name).get(name) ?? unset;
   }
@@ -313,6 +328,7 @@ export class AwkRuntime {
     return false;
   }
   private clearArray(array: AwkArray): void {
+    if (array === this.functab && this.arrays.get(array)!.references > 0) throw new ProgramError("cannot modify FUNCTAB");
     for (const value of array.entries.values()) if (value instanceof AwkArray) this.releaseArray(value);
     const allocation = this.arrays.get(array)!;
     this.retention.release(allocation.bytes); allocation.bytes = 0;
@@ -333,6 +349,7 @@ export class AwkRuntime {
     return array;
   }
   private set(name: string, value: Scalar): void {
+    if (name === "FUNCTAB" && this.store(name) === this.variables) throw new ProgramError("cannot assign a scalar to FUNCTAB");
     if (this.get(name) instanceof AwkArray) throw new ProgramError(`cannot assign a scalar to array '${name}'`);
     if (name === "NF" && this.store(name) === this.variables) {
       const length = Math.trunc(number(value));
@@ -367,6 +384,7 @@ export class AwkRuntime {
     const array = new AwkArray(); this.bindArray(this.store(name), name, array); return array;
   }
   private arraySet(array: AwkArray, key: string, value: Scalar): void {
+    if (array === this.functab) throw new ProgramError("cannot modify FUNCTAB");
     this.budget.check(key);
     if (value.kind === "string" || value.kind === "numeric") this.budget.check(value.text);
     const existingValue = array.entries.get(key);
@@ -840,7 +858,7 @@ export class AwkRuntime {
     for (const item of items) pieces.push(this.asText(await this.scalarExpression(item)));
     return this.join(pieces, this.varText("SUBSEP"));
   }
-  private async reference(expression: Expression): Promise<Reference> {
+  private async reference(expression: Expression, writable = true): Promise<Reference> {
     if (expression.kind === "variable") return { get: () => this.get(expression.name), set: value => this.set(expression.name, value) };
     if (expression.kind === "field") {
       const index = Math.trunc(number(await this.scalarExpression(expression.index)));
@@ -855,6 +873,7 @@ export class AwkRuntime {
     }
     if (expression.kind === "array") {
       const array = expression.parent ? await this.arrayExpression(expression.parent) : this.array(expression.name);
+      if (writable && array === this.functab) throw new ProgramError("cannot modify FUNCTAB");
       const key = await this.key(expression.indexes);
       return { get: () => { if (!array.entries.has(key)) this.arraySet(array, key, unset); return array.entries.get(key)!; }, set: value => this.arraySet(array, key, value) };
     }
@@ -888,7 +907,7 @@ export class AwkRuntime {
         return this.evaluateFieldAsync(idxVal);
       }
       case "array": {
-        if (expression.parent) return this.reference(expression).then(ref => ref.get());
+        if (expression.parent) return this.reference(expression, false).then(ref => ref.get());
         const array = this.array(expression.name);
         const k = this.key(expression.indexes);
         if (!(k instanceof Promise)) {
@@ -2015,6 +2034,7 @@ export class AwkRuntime {
       case "delete": {
         const target = statement.target;
         const array = target.kind === "array" && target.parent ? await this.arrayExpression(target.parent) : this.array(target.name);
+        if (array === this.functab) throw new ProgramError("cannot delete from FUNCTAB");
         if (target.kind === "variable") this.clearArray(array);
         else {
           const key = await this.key(target.indexes);
@@ -2102,6 +2122,7 @@ export class AwkRuntime {
 
   private finishSyncCleanup(status: number): number {
     this.releaseStore(this.variables);
+    this.functab = undefined;
     this.retention.release(this.recordLength + this.fieldBytes);
     this.record = "";
     if (this.rawFields.length > 0) this.rawFields.length = 0;

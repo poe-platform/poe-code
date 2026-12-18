@@ -6395,13 +6395,8 @@ export class Runtime {
         } else {
           const append = redirect.operator === ">>" || redirect.operator === "&>>";
           let flag: "a" | "wx" | "w" = append ? "a" : state.noclobber && redirect.operator !== ">|" ? "wx" : "w";
+          // Opening can create a PATH candidate; an idle handle cannot.
           this.budget.beginPathLookupSuspension();
-          let closed = false;
-          const release = (): void => {
-            if (closed) return;
-            closed = true;
-            this.budget.endPathLookupSuspension();
-          };
           let target;
           const retireOutputCleanups: (() => void)[] = [];
           let outputOwner = io[invocationScope];
@@ -6432,11 +6427,14 @@ export class Runtime {
             }
             descriptorFileSystems.set(target.descriptor, resourceFs);
           } catch (error) {
-            release();
             if (flag === "wx" && error instanceof FsError && error.code === "EEXIST") throw new PublicDiagnostic(`${errorTarget}: cannot overwrite existing file`);
             throw error;
+          } finally {
+            this.budget.endPathLookupSuspension();
           }
           const finalize: OutputFinalizer = async completion => {
+            // Flush and release can publish or remove backend entries.
+            this.budget.beginPathLookupSuspension();
             try {
               if (this.commandSignal.aborted) await target.abort(this.commandSignal.reason);
               else if ("reason" in completion) await target.abort(completion.reason);
@@ -6455,7 +6453,7 @@ export class Runtime {
                 }
               }
             } finally {
-              release();
+              this.budget.endPathLookupSuspension();
             }};
           let completion: Parameters<OutputFinalizer>[0] | undefined;
           const lifetime = new DescriptorLifetime(() => finalize(completion ?? { status: 0 }));

@@ -10,11 +10,9 @@ const binding = { build: imageMagickReference.id, grammarRevision: imageMagickGr
 afterEach(() => vi.restoreAllMocks());
 
 it.each(['getter', 'read'])('retains script discovery when the advisory %s fails', async failure => {
-  const discovery = await discoverImageMagick('magick-script', [bytes('script.mgk')], {
-    get readStream() {
-      if (failure === 'getter') throw Error('advisory getter failed');
-      return undefined;
-    },
+  const discovery = await discoverImageMagick('magick-script', [bytes('script.mgk')], failure === 'getter' ? {
+    get readStream(): never { throw Error('advisory getter failed'); },
+  } : {
     async read() { throw Error('advisory read failed'); },
   });
   expect(discovery.resources).toContainEqual(expect.objectContaining({ path: bytes('script.mgk'), role: 'script', access: 'read' }));

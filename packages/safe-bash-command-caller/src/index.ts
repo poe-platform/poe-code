@@ -1,4 +1,4 @@
-import { writeText, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { writeText, type ByteSink, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 
 const help = "caller: caller [expr]\n" +
   "    Return the context of the current subroutine call.\n" +
@@ -55,6 +55,24 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
       }
       return length;
     };
+    const write = async (sink: ByteSink, parts: readonly string[]) => {
+      context.signal.throwIfAborted();
+      let outputBytes = 0;
+      let units = 0;
+      for (const part of parts) {
+        outputBytes += byteLength(part);
+        units += part.length;
+      }
+      if (outputBytes > limits.maxOutputBytes) throw new RangeError("caller output limit exceeded");
+      // Single-part help is borrowed; joined output owns UTF-16 text as well as UTF-8 bytes.
+      const release = context.memoryBudget?.reserve(outputBytes + (parts.length === 1 ? 0 : units * 2));
+      try {
+        context.signal.throwIfAborted();
+        // Keep admission until the sink retires its bytes, even if cancellation arrives first.
+        await writeText(sink, parts.length === 1 ? parts[0]! : parts.join(""));
+        context.signal.throwIfAborted();
+      } finally { release?.(); }
+    };
     let bytes = 0;
     for (const arg of context.args) {
       checkBudget();
@@ -62,8 +80,7 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
       if (bytes > limits.maxArgumentBytes) throw new RangeError("caller argument limit exceeded");
     }
     if (context.args[0] === "--help") {
-      if (byteLength(help) > limits.maxOutputBytes) throw new RangeError("caller output limit exceeded");
-      await writeText(context.stdout, help);
+      await write(context.stdout, [help]);
       return { exitCode: 2 };
     }
     if (!options.frames?.length) return { exitCode: 1 };
@@ -71,17 +88,15 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
     const operand = context.args[terminated ? 1 : 0];
     const invalid = async (value: string, reason = value.startsWith("0x") ? "invalid hex number"
       : value[0] === "0" && value.length > 1 && value.charCodeAt(1) >= 48 && value.charCodeAt(1) <= 57 ? "invalid octal number" : "invalid number") => {
-      const suffix = `: ${reason}\ncaller: usage: caller [expr]\n`;
-      if (8 + byteLength(value) + byteLength(suffix) > limits.maxOutputBytes) {
-        throw new RangeError("caller output limit exceeded");
-      }
-      await writeText(context.stderr, `caller: ${value}${suffix}`);
+      await write(context.stderr, ["caller: ", value, ": ", reason, "\ncaller: usage: caller [expr]\n"]);
       return { exitCode: 2 };
     };
     let index = 0;
     if (operand !== undefined) {
       if (!terminated && operand.startsWith("-") && operand !== "-") {
-        return invalid(operand.slice(0, 2), "invalid option");
+        const release = context.memoryBudget?.reserve(2 * 2);
+        try { return await invalid(operand.slice(0, 2), "invalid option"); }
+        finally { release?.(); }
       }
       let offset = 0;
       // strtoimax skips C-locale whitespace; legal_number only allows trailing blanks.
@@ -111,13 +126,14 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
     }
     const frame = options.frames?.[index];
     if (!frame || operand !== undefined && frame.name === undefined) return { exitCode: 1 };
-    const line = String(frame.line);
-    const outputBytes = byteLength(line) + 2 + byteLength(frame.file)
-      + (operand === undefined ? 0 : byteLength(frame.name!) + 1);
-    if (outputBytes > limits.maxOutputBytes) throw new RangeError("caller output limit exceeded");
-    const output = operand === undefined ? `${line} ${frame.file}\n` : `${line} ${frame.name} ${frame.file}\n`;
-    await writeText(context.stdout, output);
-    return { exitCode: 0 };
+    // Number's shortest decimal representation uses at most 25 UTF-16 code units.
+    const release = context.memoryBudget?.reserve(25 * 2);
+    try {
+      const line = String(frame.line);
+      await write(context.stdout, operand === undefined
+        ? [line, " ", frame.file, "\n"] : [line, " ", frame.name!, " ", frame.file, "\n"]);
+      return { exitCode: 0 };
+    } finally { release?.(); }
   } };
 }
 export function createCallerCommands(options: CallerCommandsOptions = {}): CommandDefinition[] {

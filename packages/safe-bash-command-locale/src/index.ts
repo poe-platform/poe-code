@@ -192,7 +192,7 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
                 break;
               default:
                 await writeOutput(context, context.stderr, ["locale: unrecognized option '", arg, "'\n"]);
-                return { exitCode: 1 };
+                return { exitCode: 64 };
             }
             continue;
           }
@@ -218,7 +218,7 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
                   break;
                 default:
                   await writeOutput(context, context.stderr, ["locale: invalid option -- '", ch, "'\n"]);
-                  return { exitCode: 1 };
+                  return { exitCode: 64 };
               }
             }
             continue;

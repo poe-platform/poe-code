@@ -113,3 +113,31 @@ test("locale format switches without operands produce no output", async () => {
     });
   }
 });
+
+// GNU glibc 2.39 argp uses EX_USAGE (64) for option syntax errors.
+for (const [option, stderr] of [
+  ["--bad", "locale: unrecognized option '--bad'\n"],
+  ["-z", "locale: invalid option -- 'z'\n"],
+  ["--all-locales=yes", "locale: unrecognized option '--all-locales=yes'\n"],
+]) {
+  test(`locale returns usage status for ${option}`, async () => {
+    assert.deepEqual(await runLocale([option!], { LC_ALL: "C" }), {
+      exitCode: 64, stdout: "", stderr,
+    });
+  });
+}
+
+test("locale information options succeed", async () => {
+  for (const option of ["--help", "-V"]) {
+    const result = await runLocale([option], { LC_ALL: "C" });
+    assert.equal(result.exitCode, 0);
+    assert.notEqual(result.stdout, "");
+    assert.equal(result.stderr, "");
+  }
+});
+
+test("locale argument limits remain separate from option syntax errors", async () => {
+  assert.deepEqual(await runLocale(["--bad"], { LC_ALL: "C" }, { limits: { maxArgumentBytes: 4 } }), {
+    exitCode: 1, stdout: "", stderr: "locale: argument budget exceeded\n",
+  });
+});

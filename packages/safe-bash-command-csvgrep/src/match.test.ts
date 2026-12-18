@@ -3,6 +3,45 @@ import { test } from "node:test";
 import { createMatcher, matchesRow, pythonRstrip } from "./match.js";
 import { CsvBudget } from "safe-bash-csv-engine";
 const budget = () => new CsvBudget({}, new AbortController().signal);
+test("closing brackets are literals outside a character class", () => {
+  // Python re.search controls: standalone, escaped, initial class member, and trailing literal.
+  for (const [regex, text, expected] of [
+    ["]", "]", true], ["]", "a", false], ["]", "", false],
+    ["\\]", "a]b", true], ["\\]", "a", false],
+    ["[]]", "]", true], ["[]]", "a", false],
+    ["[^]]", "]", false], ["[^]]", "a", true],
+    ["[a]", "a", true], ["[a]", "]", false],
+    ["[a]]", "a]", true], ["[a]]", "a", false]
+  ] as const) {
+    assert.equal(createMatcher({ regex }, new Set(), budget())!(text), expected, regex);
+  }
+  for (const regex of ["[", "[a", "[]", "[^]"]) {
+    assert.throws(() => createMatcher({ regex }, new Set(), budget()), {
+      code: "REGEX", message: "unterminated character set"
+    });
+  }
+});
+
+test("literal closing brackets retain pattern, compilation and search budgets", () => {
+  const b = budget();
+  const match = createMatcher({ regex: "]" }, new Set(), b)!;
+  assert.equal(b.accounting.patternBytes, 1);
+  assert.equal(b.accounting.retainedBytes, 131);
+  assert.equal(b.accounting.work, 2);
+  assert.equal(match("a]"), true);
+  assert.equal(b.accounting.retainedBytes, 211);
+  assert.equal(b.accounting.work, 6);
+  for (const limits of [{ patternBytes: 0 }, { retainedBytes: 130 }, { work: 1 }]) {
+    assert.throws(() => createMatcher({ regex: "]" }, new Set(),
+      new CsvBudget(limits, new AbortController().signal)), { code: "LIMIT" });
+  }
+  for (const limits of [{ retainedBytes: 210 }, { work: 5 }]) {
+    const limited = new CsvBudget(limits, new AbortController().signal);
+    const search = createMatcher({ regex: "]" }, new Set(), limited)!;
+    assert.throws(() => search("a]"), { code: "LIMIT" });
+  }
+});
+
 test("explicit Unicode flags preserve Python search categories and case behavior", () => {
   for (const [regex, text, expected] of [
     ["(?u)\\d", "١", true],

@@ -192,8 +192,7 @@ function compileSequence(pattern: string, b: CsvBudget): (text: string) => boole
           return tests.some((test) => test(cell)) !== negate;
         }
       });
-    } else if (char === "]") throw new CsvError("UNSUPPORTED", "Unescaped closing class delimiter");
-    else atoms.push({ kind: "cell", test: literal(char) });
+    } else atoms.push({ kind: "cell", test: literal(char) });
   }
   return (text) => {
     b.charge("work", text.length);

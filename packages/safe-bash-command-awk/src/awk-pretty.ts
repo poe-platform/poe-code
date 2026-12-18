@@ -2,7 +2,7 @@ import { quoteAwk } from "./awk-quote.js";
 import type { AwkProgram,Expression,Statement } from "./awk-syntax.js";
 import { Budget,ProgramError } from "safe-bash-io-engine/commands/text-programs/shared";
 
-export function prettyAwk(program: AwkProgram, budget: Budget): string {
+export function prettyAwk(program: AwkProgram, budget: Budget, counts?: ReadonlyMap<Statement, number>): string {
   let output = "";
   const emit = (part: string) => {
     budget.step(part.length + 1);
@@ -37,6 +37,7 @@ export function prettyAwk(program: AwkProgram, budget: Budget): string {
   };
   const statement = (node: Statement, depth: number): void => {
     const indent = "\t".repeat(depth);
+    if (counts && node.kind !== "block") emit(`${counts.get(node) ?? 0}\t`);
     emit(indent);
     switch (node.kind) {
       case "block": emit("{\n"); for (const child of node.body) statement(child, depth + 1); emit(`${indent}}\n`); return;

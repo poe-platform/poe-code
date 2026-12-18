@@ -28,22 +28,23 @@ export interface Rule { readonly pattern?: Expression; readonly end?: Expression
 export interface AwkFunction { readonly parameters: string[]; readonly arrays: Set<string>; readonly body: Statement }
 export class AwkInclude extends Error { constructor(readonly path: string) { super(`missing include ${path}`); } }
 
-export interface AwkProgram { readonly globals?: ReadonlySet<string>; readonly ordchr?: boolean; readonly begin: Statement[]; readonly beginFile: Statement[]; readonly endFile: Statement[]; readonly end: Statement[]; readonly rules: Rule[]; readonly functions: Map<string, AwkFunction> }
+export interface AwkProgram { readonly compatibility?: "posix" | "traditional"; readonly locations?: ReadonlyMap<Statement, number>; readonly globals?: ReadonlySet<string>; readonly ordchr?: boolean; readonly begin: Statement[]; readonly beginFile: Statement[]; readonly endFile: Statement[]; readonly end: Statement[]; readonly rules: Rule[]; readonly functions: Map<string, AwkFunction> }
 
-interface Token { readonly kind: "name" | "number" | "string" | "operator" | "end"; readonly text: string; readonly offset: number }
+interface Token { readonly kind: "name" | "number" | "string" | "operator" | "end"; readonly text: string; readonly offset: number; readonly line: number }
 
 class Lexer {
   private offset = 0;
+  private line = 1;
   readonly messages = new Set<string>();
   regexSource = "";
-  constructor(private source: string, private readonly budget?: Budget) {
+  constructor(private source: string, private readonly budget?: Budget, private readonly compatibility = false, private readonly extension: (name: string) => void = () => {}) {
     budget?.check(source);
     budget?.step(source.length);
   }
   include(source: string): void {
     this.budget?.step(source.length);
     if (source.length + 1 + this.source.length - this.offset > (this.budget?.maxBufferBytes ?? Infinity)) throw new ProgramError("text buffer limit exceeded");
-    this.source = source + "\n" + this.source.slice(this.offset); this.offset = 0;
+    this.source = source + "\n" + this.source.slice(this.offset); this.offset = 0; this.line = 1;
   }
   next(): Token {
     this.budget?.step();
@@ -51,12 +52,13 @@ class Lexer {
       this.budget?.step();
       const character = this.source[this.offset]!;
       if (/[ \t\r]/u.test(character)) { this.offset++; continue; }
-      if (character === "\\" && this.source[this.offset + 1] === "\n") { this.offset += 2; continue; }
+      if (character === "\\" && this.source[this.offset + 1] === "\n") { this.offset += 2; this.line++; continue; }
       if (character === "#") { while (this.offset < this.source.length && this.source[this.offset] !== "\n") { this.budget?.step(); this.offset++; } continue; }
       break;
     }
     const offset = this.offset;
-    if (offset === this.source.length) return { kind: "end", text: "", offset };
+    const line = this.line;
+    if (offset === this.source.length) return { kind: "end", text: "", offset, line };
     const marked = this.source[offset] === "_" && this.source[offset + 1] === '"';
     if (marked) this.offset++;
     const rest = this.source.slice(this.offset);
@@ -64,20 +66,22 @@ class Lexer {
     if (name) {
       this.offset += name.length;
       if (this.source.slice(this.offset, this.offset + 2) === "::") {
+        this.extension("qualified names");
         this.offset += 2; const suffix = this.next();
         if (suffix.kind !== "name") throw new ProgramError("expected qualified identifier");
-        return { kind: "name", text: name + "::" + suffix.text, offset };
+        return { kind: "name", text: name + "::" + suffix.text, offset, line };
       }
-      return { kind: "name", text: name, offset };
+      return { kind: "name", text: name, offset, line };
     }
-    if (rest.startsWith("0x") || rest.startsWith("0X")) {
+    if (!this.compatibility && (rest.startsWith("0x") || rest.startsWith("0X"))) {
+      this.extension("hexadecimal constants");
       let length = 2;
       while (length < rest.length && "0123456789abcdefABCDEF".includes(rest[length]!)) length++;
-      if (length > 2) { this.offset += length; return { kind: "number", text: rest.slice(0, length), offset }; }
+      if (length > 2) { this.offset += length; return { kind: "number", text: rest.slice(0, length), offset, line }; }
     }
     const number = /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/u.exec(rest)?.[0];
     if (number) {
-      this.offset += number.length; return { kind: "number", text: number, offset };
+      this.offset += number.length; return { kind: "number", text: number, offset, line };
     }
     if (rest[0] === '"') {
       this.offset++;
@@ -93,15 +97,18 @@ class Lexer {
         }
       }
       if (this.source[this.offset++] !== '"') throw new ProgramError("unterminated string literal");
+      if (marked) this.extension("translated strings");
       const value = decodeString(text);
       if (marked) this.messages.add(value);
-      return { kind: "string", text: value, offset };
+      return { kind: "string", text: value, offset, line };
     }
-    if (rest[0] === "@") { this.offset++; return { kind: "operator", text: "@", offset }; }
+    if (rest[0] === "@") { this.offset++; return { kind: "operator", text: "@", offset, line }; }
     const operator = /^(?:\+\+|--|\+=|-=|\*=|\/=|%=|\^=|==|!=|<=|>=|&&|\|\||\|&|!~|>>|[{}()[\],;\n$+*/%^=!<>~?:|-])/u.exec(rest)?.[0];
     if (!operator) throw new ProgramError(`unsupported token '${rest[0]}' at byte ${offset}`);
+    if (operator === "\n") this.line++;
+    if (operator === "|&") this.extension("coprocesses");
     this.offset += operator.length;
-    return { kind: "operator", text: operator, offset };
+    return { kind: "operator", text: operator, offset, line };
   }
   regex(source = ""): Pattern {
     let bracket = false;
@@ -145,7 +152,23 @@ const precedences: Readonly<Record<string, number>> = {
 
 export function isLvalue(expression: Expression): boolean { return ["variable", "field", "array"].includes(expression.kind); }
 
+interface SyntaxOptions {
+  compatibility?: "posix" | "traditional";
+  lint?: boolean;
+  locations?: boolean;
+}
+
+const portableFunctions = new Set(["length", "substr", "index", "split", "match", "sub", "gsub", "sprintf", "tolower", "toupper", "int", "sqrt", "exp", "log", "sin", "cos", "atan2", "close", "rand", "srand", "fflush", "system"]);
+const extensionVariables = new Set(["IGNORECASE", "FPAT", "FIELDWIDTHS", "ARGIND", "RT", "PROCINFO", "FUNCTAB", "SYMTAB"]);
+
 export class AwkParser {
+  readonly warnings = new Set<string>();
+  private readonly locations = new Map<Statement, number>();
+  private extension(name: string): void {
+    const message = `${name} is a GNU awk extension`;
+    if (this.options.compatibility) throw new ProgramError(`${message}; unavailable in ${this.options.compatibility} mode`);
+    if (this.options.lint) this.warnings.add(message);
+  }
   private readonly lexer: Lexer;
   private token: Token;
   private loopDepth = 0;
@@ -159,9 +182,9 @@ export class AwkParser {
   private readonly calls: { expression: Extract<Expression, { kind: "call" }>; owner: string | undefined }[] = [];
   private instructions = 0;
   private readonly maxProgramInstructions: number;
-  constructor(source: string, private readonly arities = builtinArities, private readonly includes: ReadonlyMap<string, string> = new Map(), private readonly budget?: Budget) {
+  constructor(source: string, private readonly arities = builtinArities, private readonly includes: ReadonlyMap<string, string> = new Map(), private readonly budget?: Budget, private readonly options: SyntaxOptions = {}) {
     this.maxProgramInstructions = budget?.options.maxProgramInstructions ?? Infinity;
-    this.arities = { ...arities }; this.lexer = new Lexer(source, budget); this.token = this.lexer.next();
+    this.arities = { ...arities }; this.lexer = new Lexer(source, budget, options.compatibility !== undefined, name => this.extension(name)); this.token = this.lexer.next();
   }
   private instruction(): void {
     this.budget?.step();
@@ -184,11 +207,12 @@ export class AwkParser {
   }
 
   parse(): AwkProgram {
-    const program: AwkProgram = { begin: [], beginFile: [], endFile: [], end: [], rules: [], functions: new Map() };
+    const program: AwkProgram = { begin: [], beginFile: [], endFile: [], end: [], rules: [], functions: new Map(), ...(this.options.compatibility ? { compatibility: this.options.compatibility } : {}), ...(this.options.locations ? { locations: this.locations } : {}) };
     const included = new Set<string>();
     this.separators();
     while (this.token.kind !== "end") {
       if (this.accept("@")) {
+        this.extension("directives");
         const directive = this.advance().text;
         if (this.token.kind !== "string") throw new ProgramError("directive requires a string literal");
         const value = this.token.text;
@@ -220,11 +244,13 @@ export class AwkParser {
         program.functions.set(name, { parameters, arrays: this.arrays, body });
         this.arrays = oldArrays; this.currentFunction = undefined; this.parameters.clear();
       } else if (this.at("BEGIN") || this.at("END") || this.at("BEGINFILE") || this.at("ENDFILE")) {
+        if (this.at("BEGINFILE") || this.at("ENDFILE")) this.extension(this.token.text);
         this.phase = this.advance().text; this.newlines();
         program[this.phase === "BEGIN" ? "begin" : this.phase === "END" ? "end" : this.phase === "BEGINFILE" ? "beginFile" : "endFile"].push(this.block());
         this.phase = "record";
       } else {
         this.instruction();
+        const line = this.token.line;
         let pattern: Expression | undefined;
         let end: Expression | undefined;
         if (!this.at("{")) {
@@ -237,6 +263,7 @@ export class AwkParser {
           if (!this.at("\n") && !this.at(";") && !this.ended()) throw new ProgramError(`expected rule separator at byte ${this.token.offset}`);
           this.instruction();
           action = { kind: "print", formatted: false, args: [] };
+          if (this.options.locations) this.locations.set(action, line);
         }
         program.rules.push({ ...(pattern ? { pattern } : {}), ...(end ? { end } : {}), action });
       }
@@ -245,6 +272,8 @@ export class AwkParser {
     for (const call of this.calls) {
       this.budget?.step();
       const definition = program.functions.get(call.expression.name);
+      if (!definition && !portableFunctions.has(call.expression.name)) this.extension(call.expression.name);
+      if ((call.expression.name === "match" && call.expression.args.length > 2) || (call.expression.name === "split" && call.expression.args.length > 3) || (call.expression.name === "close" && call.expression.args.length > 1)) this.extension(`${call.expression.name} optional arguments`);
       const arity = Object.hasOwn(this.arities, call.expression.name) ? this.arities[call.expression.name] : definition ? [0, definition.parameters.length] : undefined;
       if (!arity) throw new ProgramError(`unsupported function '${call.expression.name}'`);
       if (call.expression.args.length < arity[0]! || call.expression.args.length > arity[1]!) throw new ProgramError(`invalid argument count for '${call.expression.name}'`);
@@ -275,6 +304,7 @@ export class AwkParser {
 
   private block(): Statement {
     this.instruction();
+    const line = this.token.line;
     this.expect("{");
     const body: Statement[] = [];
     this.separators();
@@ -285,13 +315,22 @@ export class AwkParser {
       this.separators();
     }
     this.expect("}");
-    return { kind: "block", body };
+    const node: Statement = { kind: "block", body };
+    if (this.options.locations) this.locations.set(node, line);
+    return node;
   }
 
   private body(): Statement { this.newlines(); return this.statement(); }
   private condition(): Expression { this.expect("("); this.newlines(); const expression = this.expression(); this.newlines(); this.expect(")"); return expression; }
 
   private statement(): Statement {
+    const line = this.token.line;
+    const node = this.parseStatement();
+    if (this.options.locations) this.locations.set(node, line);
+    return node;
+  }
+
+  private parseStatement(): Statement {
     if (this.at("{")) return this.block();
     this.instruction();
     if (this.at(";") || this.at("\n")) { this.advance(); return { kind: "block", body: [] }; }
@@ -302,6 +341,7 @@ export class AwkParser {
       return { kind: "if", condition, yes, ...(no ? { no } : {}) };
     }
     if (this.accept("switch")) {
+      this.extension("switch");
       const value = this.condition(); this.newlines(); this.expect("{"); this.separators();
       const cases: Extract<Statement, { kind: "switch" }>["cases"] = [];
       this.switchDepth++;
@@ -379,6 +419,7 @@ export class AwkParser {
     while (true) {
       const token = this.token.kind === "operator" || this.token.kind === "name" ? this.token.text : "";
       if (token === "[" && (left.kind === "array" || left.kind === "variable")) {
+        if (left.kind === "array") this.extension("nested arrays");
         this.instruction();
         this.advance(); const indexes: Expression[] = [];
         do { this.newlines(); indexes.push(this.expression()); } while (this.accept(","));
@@ -430,6 +471,7 @@ export class AwkParser {
     this.instruction();
     const token = this.token;
     if (this.accept("@")) {
+      this.extension("indirect function calls");
       const name = this.name(); this.expect("("); this.newlines();
       const args: Expression[] = [];
       if (!this.at(")")) do { this.newlines(); args.push(this.expression()); } while (this.accept(","));
@@ -444,7 +486,10 @@ export class AwkParser {
       }
       return { kind: "getline", ...(target ? { target } : {}), ...(this.accept("<") ? { file: this.expression(8) } : {}) };
     }
-    if (token.kind === "number") { this.advance(); return { kind: "number", value: token.text.startsWith("0") ? strtonum(token.text) : Number(token.text) }; }
+    if (token.kind === "number") {
+      if (!this.options.compatibility && token.text.length > 1 && token.text.startsWith("0") && [...token.text].every(c => "01234567".includes(c))) this.extension("octal constants");
+      this.advance(); return { kind: "number", value: !this.options.compatibility && token.text.startsWith("0") ? strtonum(token.text) : Number(token.text) };
+    }
     if (token.kind === "string") { this.advance(); return { kind: "string", value: token.text }; }
     if (token.text === "/" || token.text === "/=") {
       const pattern = this.lexer.regex(token.text === "/=" ? "=" : ""); const source = this.lexer.regexSource; this.token = this.lexer.next(); return { kind: "regex", pattern, source };
@@ -464,6 +509,7 @@ export class AwkParser {
     }
     if (token.kind === "name") {
       const name = this.name();
+      if (extensionVariables.has(name) && (this.options.lint || this.options.compatibility && name === "IGNORECASE")) this.warnings.add(`${name} is a GNU awk extension`);
       // Built-ins allow whitespace before arguments; user function calls require adjacency.
       if ((Object.hasOwn(this.arities, name) || this.token.offset === token.offset + token.text.length) && this.accept("(")) {
         this.newlines();

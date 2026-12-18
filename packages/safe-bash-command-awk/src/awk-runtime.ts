@@ -186,6 +186,7 @@ export class AwkRuntime {
     try {
       for (let i = 0; i < DEFAULT_VARIABLES.length; i++) {
         const pair = DEFAULT_VARIABLES[i]!;
+        if (program.compatibility && ["FPAT", "RT", "ARGIND"].includes(pair[0])) continue;
         this.storeScalar(this.variables, pair[0], pair[1]);
       }
       if (inspection !== undefined || retention.capacity <= 65536 || budget.options.maxArrayEntries !== undefined || budget.options.maxBufferBytes !== undefined || budget.options.maxRetainedBytes !== undefined) {
@@ -236,7 +237,7 @@ export class AwkRuntime {
     }
   }
   private get(name: string): Value {
-    if (name === "SYMTAB") {
+    if (name === "SYMTAB" && !this.program.compatibility) {
       if (!this.symtab) {
         this.ensureEnviron();
         for (const symbol of this.program.globals ?? []) {
@@ -262,7 +263,7 @@ export class AwkRuntime {
         this.storeScalar(this.variables, "NF", numeric(this.nfNum));
       }
       else if (name === "ENVIRON" && !this.environInitialized) this.ensureEnviron();
-      else if (name === "FUNCTAB" && !this.functab) this.ensureFunctab();
+      else if (name === "FUNCTAB" && !this.program.compatibility && !this.functab) this.ensureFunctab();
     }
     const value = this.store(name).get(name) ?? unset;
     if (value === this.symtab) this.syncSpecialVars();
@@ -277,10 +278,11 @@ export class AwkRuntime {
   private varText(name: string): string {
     if (this.frames.length === 0) {
       if (name === "FS") return this.fsText;
-      if (name === "RS") return this.rsText;
+      if (name === "RS") return this.program.compatibility ? this.rsText.slice(0, 1) : this.rsText;
       if (name === "CONVFMT") return this.convfmtText;
     }
-    return this.asText(this.getScalar(name));
+    const value = this.asText(this.getScalar(name));
+    return name === "RS" && this.program.compatibility ? value.slice(0, 1) : value;
   }
   private retainName(path: string): string {
     this.context.signal.throwIfAborted();
@@ -298,14 +300,14 @@ export class AwkRuntime {
     this.retention.admit(textSize(store.get(name)), textSize(value));
     const owned = ownScalar(value);
     store.set(name, owned);
-    if (store === this.variables && (name === "FS" || name === "FIELDWIDTHS" || name === "FPAT")) {
+    if (store === this.variables && (name === "FS" || !this.program.compatibility && (name === "FIELDWIDTHS" || name === "FPAT"))) {
       this.setFieldWidths(name === "FIELDWIDTHS" ? this.asText(owned) : undefined);
     }
     if (store === this.variables) {
       if (name === "FS") { this.fsText = this.asText(owned); this.fpatActive = false; }
-      else if (name === "FIELDWIDTHS") this.fpatActive = false;
-      else if (name === "FPAT") this.fpatActive = true;
-      else if (name === "IGNORECASE") this.ignoreCase = truth(owned);
+      else if (name === "FIELDWIDTHS" && !this.program.compatibility) this.fpatActive = false;
+      else if (name === "FPAT" && !this.program.compatibility) this.fpatActive = true;
+      else if (name === "IGNORECASE") this.ignoreCase = !this.program.compatibility && truth(owned);
       else if (name === "RS") this.rsText = this.asText(owned);
       else if (name === "CONVFMT") this.convfmtText = this.asText(owned);
       else if (name === "NR") { this.nrCount = count!; this.nrDirty = false; }
@@ -375,8 +377,8 @@ export class AwkRuntime {
     return array;
   }
   private set(name: string, value: Scalar, store = this.store(name)): void {
-    if (name === "FUNCTAB" && this.store(name) === this.variables) throw new ProgramError("cannot assign a scalar to FUNCTAB");
-    if (name === "SYMTAB" || (store === this.store(name) ? this.get(name) : store.get(name)) instanceof AwkArray) throw new ProgramError(`cannot assign a scalar to array '${name}'`);
+    if (name === "FUNCTAB" && !this.program.compatibility && this.store(name) === this.variables) throw new ProgramError("cannot assign a scalar to FUNCTAB");
+    if (name === "SYMTAB" && !this.program.compatibility || (store === this.store(name) ? this.get(name) : store.get(name)) instanceof AwkArray) throw new ProgramError(`cannot assign a scalar to array '${name}'`);
     if (name === "NF" && store === this.variables) {
       const length = Math.trunc(number(value));
       if (!Number.isSafeInteger(length) || length < 0 || length > (this.budget.options.maxFields ?? Infinity)) throw new ProgramError("invalid or excessive NF");
@@ -385,7 +387,7 @@ export class AwkRuntime {
     this.storeScalar(store, name, value);
   }
   private setNumber(name: string, n: number): Scalar {
-    if (name === "SYMTAB") throw new ProgramError("cannot assign a scalar to array 'SYMTAB'");
+    if (name === "SYMTAB" && !this.program.compatibility) throw new ProgramError("cannot assign a scalar to array 'SYMTAB'");
     const valNum = (n | 0) === n && (n !== 0 || 1 / n > 0) ? (n | 0) : n;
     const store = this.store(name);
     if ((name === "NF" || name === "NR" || name === "FNR" || name === "FS" || name === "FIELDWIDTHS" || name === "FPAT" || name === "IGNORECASE") && store === this.variables) {
@@ -928,7 +930,11 @@ export class AwkRuntime {
       case "number": return numeric(expression.value);
       case "string": return string(expression.value);
       case "regex": return this.evaluateRegexMatch(this.pattern(expression));
-      case "variable": return this.get(expression.name);
+      case "variable": {
+        const value = this.get(expression.name);
+        if (value === unset) this.inspection?.uninitialized(expression.name);
+        return value;
+      }
       case "field": {
         if (expression.index.kind === "number") {
           this.budget.step();
@@ -1242,7 +1248,7 @@ export class AwkRuntime {
       await this.flushNamedOutput();
       const result = await (this.pipes ??= new AwkPipes(this.context, this.budget, this.retention, this.flushStdout)).read(command, this.varText("RS"), this.ignoreCase, expression.coprocess);
       if (result === undefined) return numeric(0);
-      this.set("RT", string(result.terminator));
+      if (!this.program.compatibility) this.set("RT", string(result.terminator));
       if (expression.target) await (await this.reference(expression.target)).set(inputValue(result.record));
       else await this.setRecord(result.record);
       return numeric(1);
@@ -1304,7 +1310,7 @@ export class AwkRuntime {
       return numeric(-1);
     }
     if (record === undefined) return numeric(0);
-    this.set("RT", string(reader.terminator));
+    if (!this.program.compatibility) this.set("RT", string(reader.terminator));
     if (target) await target.set(inputValue(record));
     else await this.setRecord(record);
     return numeric(1);
@@ -2010,7 +2016,10 @@ export class AwkRuntime {
 
   private async execute(statement: Statement): Promise<void> {
     this.budget.step();
-    if (this.inspection) await this.inspection.observe(statement, this.phase);
+    if (this.inspection) {
+      this.syncSpecialVars();
+      await this.inspection.observe(statement, this.phase, this.variables, this.frames.at(-1), this.frames.length);
+    }
     const p = this.budget.checkpointSync();
     if (p) await p;
     switch (statement.kind) {
@@ -2114,7 +2123,7 @@ export class AwkRuntime {
       case "foreach": {
         const array = await this.arrayExpression(statement.array);
         const procinfo = this.variables.get("PROCINFO");
-        const order = procinfo instanceof AwkArray ? this.asText(scalar(procinfo.entries.get("sorted_in") ?? unset)) : "";
+        const order = !this.program.compatibility && procinfo instanceof AwkArray ? this.asText(scalar(procinfo.entries.get("sorted_in") ?? unset)) : "";
         const keys = await this.sortKeys(array, order);
         let retained = 0;
         try {
@@ -2320,7 +2329,7 @@ export class AwkRuntime {
       while (true) {
         this.budget.step();
         if (this.mainReader && this.mainReader.readSliceSync(this.varText("RS"), this.sliceBox)) {
-          this.set("RT", string(this.mainReader.terminator));
+          if (!this.program.compatibility) this.set("RT", string(this.mainReader.terminator));
           this.incrementCounter("NR");
           this.incrementCounter("FNR");
           const setRecPromise = this.setRecordSliceSync(this.sliceBox.source, this.sliceBox.start, this.sliceBox.end);
@@ -2476,7 +2485,7 @@ export class AwkRuntime {
     while (true) {
       this.budget.step();
       if (this.mainReader && this.mainReader.readSliceSync(this.varText("RS"), this.sliceBox)) {
-        this.set("RT", string(this.mainReader.terminator));
+        if (!this.program.compatibility) this.set("RT", string(this.mainReader.terminator));
         this.incrementCounter("NR");
         this.incrementCounter("FNR");
         const setRecPromise = this.setRecordSliceSync(this.sliceBox.source, this.sliceBox.start, this.sliceBox.end);
@@ -2549,7 +2558,7 @@ export class AwkRuntime {
       this.budget.step();
       const record = this.mainReader.readSync(this.varText("RS"), this.ignoreCase);
       if (typeof record === "string") {
-        this.set("RT", string(this.mainReader.terminator));
+        if (!this.program.compatibility) this.set("RT", string(this.mainReader.terminator));
         this.incrementCounter("NR");
         this.incrementCounter("FNR");
         return record;
@@ -2565,7 +2574,7 @@ export class AwkRuntime {
   private async readMainRecordAfterPromise(recordPromise: Promise<string | undefined>): Promise<string | undefined> {
     const resolved = await recordPromise;
     if (resolved !== undefined) {
-      this.set("RT", string(this.mainReader!.terminator));
+      if (!this.program.compatibility) this.set("RT", string(this.mainReader!.terminator));
       this.incrementCounter("NR");
       this.incrementCounter("FNR");
       return resolved;
@@ -2605,7 +2614,7 @@ export class AwkRuntime {
           if (this.operandAssignments && isOperandAssignment(next)) { if (!next.startsWith("FNR=")) this.assignment(next); continue; }
           file = next;
           this.sawFile = true;
-          this.set("ARGIND", numeric(index));
+          if (!this.program.compatibility) this.set("ARGIND", numeric(index));
           break;
         }
         if (file === undefined && !this.sawFile && !this.defaultUsed) { file = "-"; this.defaultUsed = true; }
@@ -2628,7 +2637,7 @@ export class AwkRuntime {
       const reader = this.mainReader!;
       const record = await reader.read(this.varText("RS"), this.ignoreCase);
       if (record === undefined) { await this.finishMainFile(); continue; }
-      this.set("RT", string(reader.terminator));
+      if (!this.program.compatibility) this.set("RT", string(reader.terminator));
       this.incrementCounter("NR");
       this.incrementCounter("FNR");
       return record;
@@ -2653,7 +2662,7 @@ export class AwkRuntime {
         continue;
       }
       this.sawFile = true;
-      this.set("ARGIND", numeric(argIdx));
+      if (!this.program.compatibility) this.set("ARGIND", numeric(argIdx));
       this.set("FILENAME", string(next));
       if (this.fnrCount !== 0n || this.fnrDirty || this.variables.get("FNR") !== SCALAR_ZERO) {
         this.set("FNR", SCALAR_ZERO);
@@ -2681,7 +2690,7 @@ export class AwkRuntime {
         while (true) {
           this.budget.step();
           if (this.mainReader && this.mainReader.readSliceSync(this.varText("RS"), this.sliceBox)) {
-            this.set("RT", string(this.mainReader.terminator));
+            if (!this.program.compatibility) this.set("RT", string(this.mainReader.terminator));
             this.incrementCounter("NR");
             this.incrementCounter("FNR");
             const pending = this.setRecordSliceSync(this.sliceBox.source, this.sliceBox.start, this.sliceBox.end);

@@ -5,7 +5,7 @@ import { frequency, numeric } from "./parameters.js";
 export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string[]): PcmAudio {
   let index = 0;
   const poles = args[0] === "-1" ? 1 : 2;
-  if (effect !== "equalizer" && ["-1", "-2"].includes(args[0] ?? "")) index++;
+  if (["highpass", "lowpass"].includes(effect) && ["-1", "-2"].includes(args[0] ?? "")) index++;
   const hz = frequency(args[index++]);
   if (hz <= 0 || hz >= pcm.sampleRate / 2)
     throw new Error("Filter frequency must be below Nyquist");
@@ -21,7 +21,7 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
     b0 = effect === "lowpass" ? 1 + a1 : (1 - a1) / 2;
     b1 = effect === "lowpass" ? 0 : -b0;
   } else {
-    const width = args[index++] ?? (effect === "equalizer" ? "" : "0.7071067811865476q");
+    const width = args[index++] ?? (["allpass", "equalizer"].includes(effect) ? "" : "0.7071067811865476q");
     const unit = ["h", "k", "o", "q"].includes(width.slice(-1)) ? width.slice(-1) : "q";
     const amount = numeric(unit === width.slice(-1) ? width.slice(0, -1) : width, "filter width");
     if (amount <= 0) throw new Error("Filter width must be positive");
@@ -41,6 +41,12 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
       b2 = 1 - alpha * gain;
       a0 = 1 + alpha / gain;
       a2 = 1 - alpha / gain;
+    } else if (effect === "allpass") {
+      b0 = 1 - alpha;
+      b1 = -2 * cosine;
+      b2 = 1 + alpha;
+      a0 = 1 + alpha;
+      a2 = 1 - alpha;
     } else {
       b0 = (1 + (effect === "lowpass" ? -cosine : cosine)) / 2;
       b1 = (effect === "lowpass" ? 2 : -2) * b0;

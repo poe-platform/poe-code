@@ -43,6 +43,7 @@ export interface JobStateOptions {
 }
 
 export interface JobState {
+  readonly listingVersion: number;
   start(prepare: (context: JobTaskContext) => PreparedJob | Promise<PreparedJob>, listed?: boolean): Promise<JobHandle>;
   snapshot(): readonly JobSnapshot[];
   listedJob(jobId: number): JobHandle | undefined;
@@ -80,6 +81,8 @@ interface JobLimits {
 }
 
 class JobRegistry implements JobState {
+  listingVersion = 0;
+  #pendingRetirement = false;
   readonly #records = new Map<JobHandle, JobRecord>();
   readonly #jobs = new Map<number, JobRecord>();
   readonly #listeners = new Set<() => void>();
@@ -144,7 +147,10 @@ class JobRegistry implements JobState {
     this.retireNotified();
     record.listed = listed;
     this.#latest = handle;
-    if (listed) this.#jobs.set(jobId, record);
+    if (listed) {
+      this.#jobs.set(jobId, record);
+      this.listingVersion++;
+    }
     this.#notify();
     queueMicrotask(() => { void this.#execute(record, run!); });
     return handle;
@@ -195,6 +201,7 @@ class JobRegistry implements JobState {
   }
 
   #unlist(record: JobRecord): void {
+    if (record.listed) this.listingVersion++;
     record.listed = false;
     if (this.#jobs.get(record.handle.jobId) === record) this.#jobs.delete(record.handle.jobId);
   }
@@ -226,6 +233,8 @@ class JobRegistry implements JobState {
   }
 
   retireNotified(): void {
+    if (!this.#pendingRetirement) return;
+    this.#pendingRetirement = false;
     let changed = false;
     for (const record of this.#records.values()) {
       if (this.#canRetire(record)) {
@@ -342,6 +351,7 @@ class JobRegistry implements JobState {
         signal?.throwIfAborted();
         if (!record.saved) this.retireNotified();
         record.notified = true;
+        if (this.#canRetire(record)) this.#pendingRetirement = true;
         if ("handle" in target) this.#unlist(record);
         outcome = record.outcome!;
         if (outcome.kind === "failure") failure ??= outcome;

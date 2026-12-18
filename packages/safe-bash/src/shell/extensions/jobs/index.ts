@@ -48,6 +48,7 @@ const sessions = new WeakMap<ShellExtensionSession, SessionJobs>();
 function instance(inherited?: number, getParent?: () => { jobs: JobState | undefined; children: ReadonlyMap<number, JobHandle>; commands: ReadonlyMap<JobHandle, string>; reported: WeakMap<JobHandle, "Running" | "Done"> }, session?: SessionJobs): ShellExtensionInstance {
   let latest = inherited;
   let jobs: JobState | undefined = session?.jobs;
+  let listingVersion = -1;
   let failure: { reason: unknown } | undefined;
   const children = session?.children ?? new Map<number, JobHandle>();
   const commands = session?.commands ?? new Map<JobHandle, string>();
@@ -452,6 +453,8 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
     fork: () => instance(session?.latest ?? latest, () => ({ jobs, children, commands, reported })),
     checkpoint() {
       jobs!.retireNotified();
+      if (listingVersion === jobs!.listingVersion) return;
+      listingVersion = jobs!.listingVersion;
       if (!commands.size) return;
       const listed = new Set(jobs!.snapshot().filter(entry => entry.listed).map(entry => entry.handle));
       for (const handle of commands.keys()) if (!listed.has(handle)) commands.delete(handle);

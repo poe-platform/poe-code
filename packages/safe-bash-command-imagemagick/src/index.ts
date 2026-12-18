@@ -173,8 +173,8 @@ import { combineMetaPixelSteps, type MetaChannels } from "./combine-meta.js";
 import { negateMetaPixelSteps } from "./negate-meta.js";
 
 type ReadMask = Pick<BaseRgbaImage, "width" | "height"> & Partial<Pick<BaseRgbaImage, "data" | "data16" | "evaluateSamples">> & { position?: number; storedEvaluateSamples?: number | undefined };
-type RgbaImage = BaseRgbaImage & HueMetadata & MetaChannels & CyclePalette & { [magickInput]?: MagickFormatContext; matteColor?: RgbaColor; gravity?: GravityPosition | undefined; placementGravity?: GravityPosition | undefined; virtualPixel?: VirtualPixelMethod | undefined; alphaBlend?: boolean | undefined; alphaAssociated?: boolean | undefined; alphaSeparate?: boolean | undefined; inactiveAlpha?: boolean | undefined; region?: Region | undefined; regionTransformSource?: RgbaImage | undefined; readMask?: ReadMask | undefined; writeMask?: BaseRgbaImage | undefined };
-type StoredRgbaImage = BaseStoredRgbaImage & HueMetadata & MetaChannels & CyclePalette & { [magickInput]?: MagickFormatContext; matteColor?: RgbaColor; gravity?: GravityPosition | undefined; placementGravity?: GravityPosition | undefined; virtualPixel?: VirtualPixelMethod | undefined; alphaBlend?: boolean | undefined; alphaAssociated?: boolean | undefined; alphaSeparate?: boolean | undefined; inactiveAlpha?: boolean | undefined; region?: Region | undefined; storedRegionTransformSource?: StoredRgbaImage | undefined; readMask?: ReadMask | undefined; storedWriteMask?: BaseStoredRgbaImage | undefined };
+type RgbaImage = BaseRgbaImage & HueMetadata & MetaChannels & CyclePalette & { [magickInput]?: MagickFormatContext; matteColor?: RgbaColor; geometry?: string | undefined; gravity?: GravityPosition | undefined; placementGravity?: GravityPosition | undefined; virtualPixel?: VirtualPixelMethod | undefined; alphaBlend?: boolean | undefined; alphaAssociated?: boolean | undefined; alphaSeparate?: boolean | undefined; inactiveAlpha?: boolean | undefined; region?: Region | undefined; regionTransformSource?: RgbaImage | undefined; readMask?: ReadMask | undefined; writeMask?: BaseRgbaImage | undefined };
+type StoredRgbaImage = BaseStoredRgbaImage & HueMetadata & MetaChannels & CyclePalette & { [magickInput]?: MagickFormatContext; matteColor?: RgbaColor; geometry?: string | undefined; gravity?: GravityPosition | undefined; placementGravity?: GravityPosition | undefined; virtualPixel?: VirtualPixelMethod | undefined; alphaBlend?: boolean | undefined; alphaAssociated?: boolean | undefined; alphaSeparate?: boolean | undefined; inactiveAlpha?: boolean | undefined; region?: Region | undefined; storedRegionTransformSource?: StoredRgbaImage | undefined; readMask?: ReadMask | undefined; storedWriteMask?: BaseStoredRgbaImage | undefined };
 type ImageMetadata = BaseImageMetadata & HueMetadata & MetaChannels & Pick<RgbaImage, "inactiveAlpha" | "alphaBlend" | "alphaSeparate">;
 
 
@@ -813,7 +813,6 @@ interface MagickState {
   composeExplicit?: boolean;
   composeArgs: string | undefined;
   composeTile?: boolean;
-  geometry: string | undefined;
   tile: string | undefined;
   strip: boolean;
   adjoin: boolean;
@@ -878,7 +877,6 @@ function createDefaultState(): MagickState {
     compose: "over",
     composeRaw: "Over",
     composeArgs: undefined,
-    geometry: undefined,
     tile: undefined,
     strip: false,
     adjoin: true,
@@ -15654,8 +15652,11 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 }
             }
         }
-        else if (t === "-geometry" && parseMagickGeometry(tokens[i + 1] ?? "+0+0").hasOffset) {
-            state.geometry = tokens[++i] ?? "+0+0";
+        else if (t === "+geometry" || t === "-geometry" && parseMagickGeometry(tokens[i + 1] ?? "+0+0").hasOffset) {
+            if (!stack.length) throw new Error(`no images found for operation '${t}'`);
+            const geometry = t === "+geometry" ? undefined : tokens[++i] ?? "+0+0";
+            // Geometry belongs to the current images; later reads start without it.
+            stack = yield* mapMagickImagesSteps(stack, function* (image) { yield; return { ...image, geometry }; });
         }
         else if (t === "-tile") {
             state.tile = tokens[++i];
@@ -17567,8 +17568,8 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             if (separator <= 0 || separator === stack.length - 1) throw new Error("missing Null Image List Separator layers Composite");
             const destinations = stack.slice(0, separator), sources = stack.slice(separator + 1);
             const count = destinations.length === 1 ? sources.length : sources.length === 1 ? destinations.length : Math.min(destinations.length, sources.length);
-            const geometry = parseMagickGeometry(state.geometry ?? "+0+0");
             const first = destinations[0]!, source = sources[0]!;
+            const geometry = parseMagickGeometry(first.geometry ?? "+0+0");
             const offset = gravityAdjustBox(first.virtualCanvas?.width || first.width, first.virtualCanvas?.height || first.height,
                 source.virtualCanvas?.width || source.width, source.virtualCanvas?.height || source.height, geometry.x, geometry.y, state.gravity);
             const composed: RgbaImage[] = [];
@@ -17637,10 +17638,10 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 let gx = 0;
                 let gy = 0;
                 let boxWidth: number | undefined, boxHeight: number | undefined;
-                if (state.geometry && !state.composeTile) {
-                    const g = parseMagickGeometry(state.geometry);
+                if (origOverlay.geometry && !state.composeTile) {
+                    const g = parseMagickGeometry(origOverlay.geometry);
                     if (g.width !== undefined || g.height !== undefined) {
-                        overlay = (yield* applyMagickResizeSteps(origOverlay, state.geometry, state.kernel, false, false, false, state.resizeFilter));
+                        overlay = (yield* applyMagickResizeSteps(origOverlay, origOverlay.geometry, state.kernel, false, false, false, state.resizeFilter));
                         if (overlay.data.buffer !== origOverlay.data.buffer) detachRgbaBuffer(origOverlay.data);
                     }
                     gx = g.x;
@@ -19773,8 +19774,8 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 if (separator <= 0 || separator === stack.length - 1) throw new Error("missing Null Image List Separator layers Composite");
                 const sourceCount = stack.length - separator - 1;
                 const count = separator === 1 ? sourceCount : sourceCount === 1 ? separator : Math.min(separator, sourceCount);
-                const geometry = parseMagickGeometry(settings.geometry ?? "+0+0");
                 const first = (await stack.get(0))!, source = (await stack.get(separator + 1))!;
+                const geometry = parseMagickGeometry(first.geometry ?? "+0+0");
                 const offset = gravityAdjustBox(first.virtualCanvas?.width || first.width, first.virtualCanvas?.height || first.height,
                     source.virtualCanvas?.width || source.width, source.virtualCanvas?.height || source.height, geometry.x, geometry.y, settings.gravity);
                 for (let n = 0; n < count; n++) {
@@ -19868,9 +19869,9 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     const maskedCopy = mask && ["copyred", "copygreen", "copyblue"].includes(magickCompositeMode(settings.composeRaw).name);
                     if (mask && !maskedCopy) overlay = await transformStoredMagickRaster(overlay, backend, compositeMaskPixelSteps(overlay, mask), signal, { ...overlay, hasAlpha: true }, [overlay, mask]);
                     let boxWidth: number | undefined, boxHeight: number | undefined;
-                    if (settings.geometry && !settings.composeTile) {
-                        const geometry = parseMagickGeometry(settings.geometry); gx = geometry.x; gy = geometry.y;
-                        const resize = magickResizeOptions(overlay, settings.geometry, settings.kernel);
+                    if (overlay.geometry && !settings.composeTile) {
+                        const geometry = parseMagickGeometry(overlay.geometry); gx = geometry.x; gy = geometry.y;
+                        const resize = magickResizeOptions(overlay, overlay.geometry, settings.kernel);
                         if (resize) overlay = await resizeStoredMagickImage(overlay, backend, resize, signal, false, false, false, settings.resizeFilter);
                         // The image operator aligns the requested box; standalone composite aligns the pixels.
                         if (!analysis.composite) { boxWidth = geometry.width; boxHeight = geometry.height; }
@@ -20426,7 +20427,15 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             continue;
         }
         if (!operandsOnly && (token === "+adjoin" || token === "-adjoin")) { state.adjoin = token === "-adjoin"; continue; }
-        if (!operandsOnly && token === "-geometry" && parseMagickGeometry(tokens[i + 1] ?? "+0+0").hasOffset) { state.geometry = tokens[++i] ?? "+0+0"; continue; }
+        if (!operandsOnly && (token === "+geometry" || token === "-geometry" && parseMagickGeometry(tokens[i + 1] ?? "+0+0").hasOffset)) {
+            const geometry = token === "+geometry" ? undefined : tokens[++i] ?? "+0+0";
+            stackStep(async stack => {
+                if (!stack.length) throw new Error(`no images found for operation '${token}'`);
+                for (let n = 0; n < stack.length; n++) await stack.set(n, { ...(await stack.get(n))!, geometry });
+                return stack;
+            });
+            continue;
+        }
         if (!operandsOnly && token === "+gravity") { state.gravity = undefined; continue; }
         if (!operandsOnly && (token === "-encipher" || token === "-decipher")) {
             const name = tokens[++i];

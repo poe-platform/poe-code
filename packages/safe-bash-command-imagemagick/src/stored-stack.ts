@@ -46,7 +46,7 @@ export interface MagickFormatContext {
     channelMask?: { r: boolean; g: boolean; b: boolean; a: boolean; k?: boolean; meta?: number[]; default: boolean } | undefined;
     channelSelection?: { r: boolean; g: boolean; b: boolean; a: boolean; k?: boolean } | undefined;
 }
-export type StoredMagickImage = StoredRgbaImage & MetaChannels & { [magickInput]?: MagickFormatContext; alphaBlend?: boolean | undefined; alphaSeparate?: boolean | undefined };
+export type StoredMagickImage = StoredRgbaImage & MetaChannels & { [magickInput]?: MagickFormatContext; geometry?: string | undefined; alphaBlend?: boolean | undefined; alphaSeparate?: boolean | undefined };
 interface DelayRegion { position: number; length: number }
 interface FrameRecord { image: Omit<StoredMagickImage, "delay" | "storedDelay" | "app1" | "photoshop" | "icc" | "iptc" | "gifApplications">; source?: MagickFormatContext; delays?: DelayRegion; profiles?: Partial<Record<"app1" | "photoshop" | "icc" | "iptc", DelayRegion>>; gifApplications?: Record<string, DelayRegion> }
 

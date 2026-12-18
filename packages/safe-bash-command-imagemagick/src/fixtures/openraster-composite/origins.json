@@ -1,0 +1,5 @@
+{
+  "inputs": "Original editable OpenRaster layer PNG payloads, unchanged. Canvas 320x200; background and foreground at (0,0), moved badge at (-16,170).",
+  "expected.png": "Independent Pillow alpha-composite reference, pixel-identical to ImageMagick 7.1.2-38 Q16-HDRI with and without an explicit geometry reset.",
+  "thumbnail.png": "ImageMagick 7.1.2-38 Q16-HDRI: expected.png -thumbnail 128x128 thumbnail.png"
+}

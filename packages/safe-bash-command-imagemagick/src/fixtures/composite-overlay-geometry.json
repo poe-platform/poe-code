@@ -1,0 +1,213 @@
+[
+  {
+    "name": "new-overlay",
+    "args": [
+      "-size",
+      "4x2",
+      "xc:white",
+      "-size",
+      "1x1",
+      "xc:red",
+      "-geometry",
+      "+2+1",
+      "-composite",
+      "xc:blue",
+      "-composite"
+    ],
+    "hex": "0000ffffffffffffffffffffffffffffffffffffffffffffff0000ffffffffff",
+    "exitCode": 0
+  },
+  {
+    "name": "explicit-reset",
+    "args": [
+      "-size",
+      "4x2",
+      "xc:white",
+      "-size",
+      "1x1",
+      "xc:red",
+      "-geometry",
+      "+2+1",
+      "-composite",
+      "xc:blue",
+      "-geometry",
+      "+0+0",
+      "-composite"
+    ],
+    "hex": "0000ffffffffffffffffffffffffffffffffffffffffffffff0000ffffffffff",
+    "exitCode": 0
+  },
+  {
+    "name": "base-only",
+    "args": [
+      "-size",
+      "4x2",
+      "xc:white",
+      "-geometry",
+      "+2+1",
+      "-size",
+      "1x1",
+      "xc:red",
+      "-composite"
+    ],
+    "hex": "ff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "exitCode": 0
+  },
+  {
+    "name": "existing-overlay",
+    "args": [
+      "-size",
+      "4x2",
+      "xc:white",
+      "-size",
+      "1x1",
+      "xc:red",
+      "-geometry",
+      "+2+1",
+      "(",
+      "xc:blue",
+      "-geometry",
+      "+1+0",
+      ")",
+      "-delete",
+      "2",
+      "-composite"
+    ],
+    "hex": "ffffffffffffffffffffffffffffffffffffffffffffffffff0000ffffffffff",
+    "exitCode": 0
+  },
+  {
+    "name": "cloned-overlay",
+    "args": [
+      "-size",
+      "4x2",
+      "xc:white",
+      "-size",
+      "1x1",
+      "xc:red",
+      "-geometry",
+      "+2+1",
+      "(",
+      "+clone",
+      ")",
+      "-delete",
+      "1",
+      "-composite"
+    ],
+    "hex": "ffffffffffffffffffffffffffffffffffffffffffffffffff0000ffffffffff",
+    "exitCode": 0
+  },
+  {
+    "name": "clear-geometry",
+    "args": [
+      "-size",
+      "4x2",
+      "xc:white",
+      "-size",
+      "1x1",
+      "xc:red",
+      "-geometry",
+      "+2+1",
+      "+geometry",
+      "-composite"
+    ],
+    "hex": "ff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "exitCode": 0
+  },
+  {
+    "name": "own-geometry",
+    "args": [
+      "-size",
+      "4x2",
+      "xc:white",
+      "-size",
+      "1x1",
+      "xc:red",
+      "-geometry",
+      "+2+1",
+      "-composite",
+      "xc:blue",
+      "-geometry",
+      "+1+0",
+      "-composite"
+    ],
+    "hex": "ffffffff0000ffffffffffffffffffffffffffffffffffffff0000ffffffffff",
+    "exitCode": 0
+  },
+  {
+    "name": "negative-alpha",
+    "args": [
+      "-size",
+      "4x2",
+      "xc:white",
+      "-size",
+      "2x2",
+      "xc:rgba(255,0,0,0.5)",
+      "-geometry",
+      "-1+1",
+      "-composite",
+      "-size",
+      "1x1",
+      "xc:rgba(0,0,255,0.5)",
+      "-composite"
+    ],
+    "hex": "8080ffffffffffffffffffffffffffffff8080ffffffffffffffffffffffffff",
+    "exitCode": 0
+  },
+  {
+    "name": "multiply",
+    "args": [
+      "-size",
+      "4x2",
+      "xc:white",
+      "-size",
+      "1x1",
+      "xc:red",
+      "-geometry",
+      "+2+1",
+      "-compose",
+      "multiply",
+      "-composite",
+      "xc:blue",
+      "-composite"
+    ],
+    "hex": "0000ffffffffffffffffffffffffffffffffffffffffffffff0000ffffffffff",
+    "exitCode": 0
+  },
+  {
+    "name": "no-images",
+    "args": [
+      "-geometry",
+      "+2+1",
+      "-size",
+      "4x2",
+      "xc:white",
+      "-size",
+      "1x1",
+      "xc:red",
+      "-composite"
+    ],
+    "hex": "",
+    "exitCode": 1
+  },
+  {
+    "name": "layers-base",
+    "args": [
+      "-size",
+      "4x2",
+      "xc:white",
+      "-geometry",
+      "+2+1",
+      "null:",
+      "-size",
+      "1x1",
+      "xc:red",
+      "-geometry",
+      "+1+0",
+      "-layers",
+      "composite"
+    ],
+    "hex": "ffffffffff0000ffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "exitCode": 0
+  }
+]

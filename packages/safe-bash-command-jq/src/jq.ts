@@ -337,14 +337,14 @@ async function* readInputFile(
   }
 }
 
-async function* inputSources(context: CommandContext, options: Pick<Options, "files" | "rawInput">, budget: Budget, convert?: FilterInput, onFileError?: FileInputErrorHandler): AsyncGenerator<ByteSource> {
+async function* inputSources(context: CommandContext, options: Pick<Options, "files">, budget: Budget, convert?: FilterInput, onFileError?: FileInputErrorHandler): AsyncGenerator<ByteSource> {
   const files = options.files.length ? options.files : ["-"];
   let usedStdin = false;
   for (const file of files) {
     let source: ByteSource;
     let inputError: FsError | undefined;
     if (file === "-") {
-      if (options.rawInput && usedStdin) continue;
+      if (usedStdin) continue;
       usedStdin = true;
       source = context.stdin;
     }
@@ -374,7 +374,7 @@ async function fileVariable(context: CommandContext, path: string, raw: boolean,
   const previousLocation = budget.inputLocation;
   try {
     // Resolve first so a literal '-' remains a file, never the command's stdin.
-    const sources = inputSources(context, { files: [pathOf(context, path)], rawInput: raw }, budget);
+    const sources = inputSources(context, { files: [pathOf(context, path)] }, budget);
     if (raw) {
       for await (const value of rawValues(sources, budget, true)) return value;
       return "";

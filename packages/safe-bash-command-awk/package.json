@@ -95,7 +95,7 @@
   "devDependencies": {
     "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.38",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.34",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.288.tgz",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.98",
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.65"
   },
@@ -108,6 +108,6 @@
   "overrides": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.34",
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.65",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.288.tgz"
   }
 }

@@ -6,19 +6,13 @@ type ModeChange = (stat: Pick<FuseStat, "mode" | "type">) => number;
 
 
 export function modeChange(text: string, umask: number): ModeChange {
-  const numeric = /^([+=-]?)([0-7]+)$/u.exec(text);
-  if (numeric) {
-    const bits = Number.parseInt(numeric[2]!, 8);
-    if (bits > 0o7777) throw new UsageError(`invalid mode: '${text}'`);
-    return stat => {
-      if (stat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", message: "file mode is unavailable" });
-      const current = stat.mode & 0o7777;
-      if (numeric[1] === "+") return current | bits;
-      if (numeric[1] === "-") return current & ~bits;
-      return bits | (stat.type === "directory" && !numeric[1] && numeric[2]!.length < 5 ? current & 0o6000 : 0);
-    };
-  }
   const clauses = text.split(",").map(clause => {
+    const numeric = /^([+=-]?)([0-7]+)$/u.exec(clause);
+    if (numeric) {
+      const bits = Number.parseInt(numeric[2]!, 8);
+      if (bits > 0o7777 || !numeric[1] && clause !== text) throw new UsageError(`invalid mode: '${text}'`);
+      return { bits, operator: numeric[1], preserveSetId: !numeric[1] && numeric[2]!.length < 5 };
+    }
     const match = /^([ugoa]*)((?:[+=-](?:[rwxXst]*|[ugo]))+)$/u.exec(clause);
     if (!match) throw new UsageError(`invalid mode: '${text}'`);
     const who = match[1]!;
@@ -28,7 +22,14 @@ export function modeChange(text: string, umask: number): ModeChange {
   return stat => {
     if (stat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", message: "file mode is unavailable" });
     let current = stat.mode & 0o7777;
-    for (const { who, operations } of clauses) {
+    for (const clause of clauses) {
+      if (clause.bits !== undefined) {
+        if (clause.operator === "+") current |= clause.bits;
+        else if (clause.operator === "-") current &= ~clause.bits;
+        else current = clause.bits | (stat.type === "directory" && clause.preserveSetId ? current & 0o6000 : 0);
+        continue;
+      }
+      const { who, operations } = clause;
       const all = !who || who.includes("a");
       const users = (all || who.includes("u") ? 0o4700 : 0) | (all || who.includes("g") ? 0o2070 : 0) | (all || who.includes("o") ? 0o1007 : 0);
       for (const { operator, permissions } of operations) {

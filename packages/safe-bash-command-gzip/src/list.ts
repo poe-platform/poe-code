@@ -79,21 +79,24 @@ export async function gzipListEntry(context: CommandContext, plan: Operand, deco
           if (actual !== expected) throw new PublicDiagnostic("header crc mismatch");
         }
         const overhead = compressed + 8;
-        const trailer = new Uint8Array(8);
-        for (;;) {
-          const chunk = await reader.chunk();
-          if (!chunk) break;
-          compressed += chunk.length;
-          if (chunk.length >= trailer.length) trailer.set(chunk.subarray(-8));
-          else {
-            trailer.copyWithin(0, chunk.length);
-            trailer.set(chunk, trailer.length - chunk.length);
+        const release = context.memoryBudget?.reserve(8);
+        try {
+          const trailer = new Uint8Array(8);
+          for (;;) {
+            const chunk = await reader.chunk();
+            if (!chunk) break;
+            compressed += chunk.length;
+            if (chunk.length >= trailer.length) trailer.set(chunk.subarray(-8));
+            else {
+              trailer.copyWithin(0, chunk.length);
+              trailer.set(chunk, trailer.length - chunk.length);
+            }
           }
-        }
-        if (compressed < overhead + 2) throw new PublicDiagnostic("unexpected end of file");
-        // Like GNU gzip, listing reads the last member's ISIZE (modulo 2^32).
-        const view = new DataView(trailer.buffer);
-        return { compressed, uncompressed: view.getUint32(4, true), overhead, crc: view.getUint32(0, true), mtime };
+          if (compressed < overhead + 2) throw new PublicDiagnostic("unexpected end of file");
+          // Like GNU gzip, listing reads the last member's ISIZE (modulo 2^32).
+          const view = new DataView(trailer.buffer);
+          return { compressed, uncompressed: view.getUint32(4, true), overhead, crc: view.getUint32(0, true), mtime };
+        } finally { release?.(); }
       } finally { await reader.close(); }
     });
   } finally { await operation.close(); context.signal.throwIfAborted(); }

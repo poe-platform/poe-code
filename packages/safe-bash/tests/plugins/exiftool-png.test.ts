@@ -27,3 +27,16 @@ test("bundled exiftool reads compressed PNG metadata through shell execution", a
     assert.equal((await readFuseDirectory(fs, "/")).length, 1);
   } finally { await shell.dispose(); }
 });
+
+test("bundled exiftool XML preserves trailing spaces and escapes PNG metadata", async t => {
+  const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAD3RFWHRUaXRsZQBBICY8PiInICCK+U9TAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=", "base64");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/image.png", bytes);
+  const shell = new Shell({ fs }).use(exiftoolCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec("exiftool -X -Title /image.png");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.ok(result.stdout.includes("<PNG:Title>A &amp;&lt;&gt;&quot;&apos;  </PNG:Title>"), result.stdout);
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), new Uint8Array(bytes));
+});

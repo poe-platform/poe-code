@@ -7,8 +7,13 @@ export function playlistType(file: string): "m3u" | "pls" | undefined {
 
 export function* playlistFiles(text: string, file: string, type: "m3u" | "pls"): Generator<string> {
   const directory = file.slice(0, file.lastIndexOf("/") + 1);
-  for (const raw of text.replaceAll("\r", "\n").split("\n")) {
-    let name = raw.split(type === "pls" ? ";" : "#")[0]!.trim();
+  for (let start = 0; start < text.length;) {
+    let end = start;
+    while (end < text.length && text[end] !== "\r" && text[end] !== "\n") end++;
+    const raw = text.slice(start, end);
+    start = end + 1;
+    const comment = raw.indexOf(type === "pls" ? ";" : "#");
+    let name = (comment < 0 ? raw : raw.slice(0, comment)).trim();
     if (type === "pls") {
       const equals = name.indexOf("=");
       const number = name.slice(4, equals);

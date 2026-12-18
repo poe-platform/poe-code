@@ -155,6 +155,8 @@ Remix supports channel ranges, linear (`v`), dB (`p`), and inverted dB (`i`) wei
 
 Effects share a cumulative work budget (128 Mi sample operations by default). Output expansion, filter storage, and delays are checked before allocation. Invalid arguments or exceeded limits leave existing output files intact.
 
+`sox list.m3u out.wav` concatenates playlist entries in order. Relative filenames resolve from the playlist directory; comments and blank lines are ignored. Nested lists stay in the virtual filesystem, with cycles and URLs rejected. Each list is limited to 64 KiB and nesting to 64 levels; lists and referenced audio share the file, input-byte, and work limits.
+
 Inspection reports each successful file immediately and counts failed file operands in its exit status. Local M3U and PLS playlists expand relative paths and nested playlists inside the virtual filesystem. Playlist reads and entries share the input byte and file limits; output limits apply across all reports. As in SoX, a failed audio entry stops its playlist, while later command-line operands still run.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

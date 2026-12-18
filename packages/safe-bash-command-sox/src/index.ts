@@ -3,7 +3,7 @@ import { effectFileArguments } from "./effects-file.js";
 import { audioAnnotations } from "./annotations.js";
 import { effects, formatNames, numeric } from "./parameters.js";
 import { playlistFiles, playlistType } from "./playlist.js";
-import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { normalizePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { parseAudio } from "@poe-code/audio-ast";
 import {
   getCommandArguments,
@@ -531,7 +531,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         let effectArgs = args.slice(index);
         let total = environmentBytes + commentBytes;
         let effectWork = environmentWork + commentBytes;
-        const inputFiles = files.length + commentFiles.length + Number(effectsFile !== undefined);
+        let inputFiles = files.length + commentFiles.length + Number(effectsFile !== undefined);
         if (inputFiles > limits.maxFiles) throw new Error("Input file limit exceeded");
         for (const file of commentFiles) {
           const path = file.startsWith("/") ? file : context.cwd + "/" + file;
@@ -585,16 +585,49 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           throw new Error("Output buffer byte limit exceeded");
         const inputs: Uint8Array[] = [];
         const inputOptions: FormatOptions[] = [];
+        const activePlaylists = new Set<string>();
+        async function readInput(input: (typeof files)[number]): Promise<void> {
+          context.signal.throwIfAborted();
+          const playlist = playlistType(input.name);
+          if (playlist) {
+            if (input.name.includes("://")) throw new Error("Playlists require local virtual files");
+            const path = normalizePath(input.name, context.cwd);
+            if (activePlaylists.has(path)) throw new Error("Recursive playlist");
+            if (activePlaylists.size >= 64) throw new Error("Playlist nesting limit exceeded");
+            const data = await readAudio(context, path, Math.min(
+              64 * 1024, limits.maxInputBytes - total, limits.maxWorkSamples - effectWork
+            ));
+            total += data.length;
+            effectWork += data.length;
+            context.inputBudget?.check(total);
+            context.signal.throwIfAborted();
+            activePlaylists.add(path);
+            const start = inputs.length;
+            for (const name of playlistFiles(new TextDecoder().decode(data), path, playlist)) {
+              if (++inputFiles > limits.maxFiles) throw new Error("Input file limit exceeded");
+              if (++effectWork > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
+              if (name.includes("://")) throw new Error("Playlists require local virtual files");
+              await readInput({ ...input, name });
+            }
+            activePlaylists.delete(path);
+            if (inputs.length === start) throw new Error("Empty playlist");
+            return;
+          }
+          const data = await readAudio(context, input.name, limits.maxInputBytes - total);
+          total += data.length;
+          context.inputBudget?.check(total);
+          const options = { ...input.options };
+          const extension = input.name.slice(input.name.lastIndexOf(".") + 1).toLowerCase();
+          if (!options.type && formatNames.includes(extension)) options.type = extension;
+          inputs.push(data);
+          inputOptions.push(options);
+        }
         for (const input of files) {
           if (input.name === "-n") {
             if (files.length !== 1) throw new Error("Null input must stand alone");
             continue;
           }
-          const data = await readAudio(context, input.name, limits.maxInputBytes - total);
-          total += data.length;
-          context.inputBudget?.check(total);
-          inputs.push(data);
-          inputOptions.push(input.options);
+          await readInput(input);
         }
         for (let position = 0; position < effectArgs.length; position++) {
           if (effectArgs[position] !== "noisered") continue;

@@ -3769,10 +3769,7 @@ export class Runtime {
   }
   async run(script: Script, state: State, io: IO): Promise<number> {
     try { return await this.finishShell(state, io, (await this.runUnit(script, state, io)).exitCode); }
-    finally {
-      try { await closeExecDescriptors(state); }
-      finally { await io[invocationScope].cleanup(() => this.releaseCwd(state)); }
-    }
+    finally { await closeExecDescriptors(state); }
   }
   private extensionContext(state: State, io: IO, command = "", args: readonly string[] = [], argumentValues: readonly ShellValue[] = args): ShellExtensionContext {
     const frame = state.extensions!;
@@ -4765,12 +4762,9 @@ export class Runtime {
           retain(installation);
           void installation.catch(() => undefined);
         }
-        const tasks = pipeline.commands.map(async (command, index) => {
-          const inCurrentShell = !!state.lastpipe && index === pipeline.commands.length - 1;
-          let admitted = false;
         const serialPreparation = hasActiveExtensions(state);
         let preparation: Promise<void> | undefined;
-          const admit = (): void => {
+        const tasks = pipeline.commands.map(async (command, index) => {
           const previousPreparation = preparation;
           let finishPreparation: (() => void) | undefined;
           let failPreparation: ((reason: unknown) => void) | undefined;
@@ -4778,6 +4772,9 @@ export class Runtime {
             preparation = new Promise<void>((resolve, reject) => { finishPreparation = resolve; failPreparation = reject; });
             void preparation.catch(() => undefined);
           }
+          const inCurrentShell = !!state.lastpipe && index === pipeline.commands.length - 1;
+          let admitted = false;
+          const admit = (): void => {
             if (admitted) return;
             admitted = true;
             if (--pendingTransfers === 0) transferred?.();};
@@ -4824,15 +4821,15 @@ export class Runtime {
             try {
               let exitCode: number;
               try {
-                const isFastPure = isPureStage || runtime.isPureExternalStageCommand(command, rawStateForChild);
-                const forkedExt = isFastPure ? forkExtensions(state.extensions, "pipeline") : undefined;
-                const child: State = inCurrentShell ? state : isFastPure
                 // Run DEBUG in the parent, then copy that stage's state before the
                 // next event mutates it. Only stage preparation is serialized.
                 if (previousPreparation) await previousPreparation;
                 if (state.extensions && !state.extensions.eventDepth && (command.kind === "arithmetic" || command.kind === "conditional")) publishCommandSpelling(state, commandSpelling(command));
                 const event = command.kind === "simple" ? this.beforeCommand(command, state, io) : false;
                 const skip = event ? await event : false;
+                const isFastPure = isPureStage || runtime.isPureExternalStageCommand(command, rawStateForChild);
+                const forkedExt = isFastPure ? forkExtensions(state.extensions, "pipeline") : undefined;
+                const child: State = inCurrentShell ? state : isFastPure
                   ? Object.assign(cloneRawState(rawStateForChild, false), {
                         extensions: forkedExt, isolated: true, commandString: false, _readOnlyStage: true, }, )
                   : (tryCloneStateSync(state) ?? await cloneState(state, this.signal));
@@ -4848,10 +4845,10 @@ export class Runtime {
                   child.isolated = true;
                   child.commandString = false;
                 }
+                finishPreparation?.();
                 let childIO: IO;
                 if (isPureStage) {
                   childIO = {
-                finishPreparation?.();
                     ...io, nameExpansionContext: undefined, descriptors: undefined, terminal: undefined, stdin: input, ...(incoming ? { asyncDefaultInput: undefined, stdinIsDefault: false } : {}), stdout: outgoing ? new BudgetedPipeStageSink(this.budget, writable!, signal, written, index, controllers[index]!) : signalSink(io.stdout, signal), stderr: signalSink(io.stderr, signal), } as unknown as IO;
                 } else {
                   const inherited = isolateIO(io, references!);
@@ -4864,17 +4861,16 @@ export class Runtime {
                   childIO.descriptors = descriptors;
                   descriptorFrame!.acquire(descriptors);
                 }
+                if (command.kind === "simple") childIO = { ...childIO, pipelineCommand: { command, skip } };
                 admit();
                 acceptPreparation?.();
                 if (retireBaseline) await retireBaseline;
-                if (command.kind === "simple") childIO = { ...childIO, pipelineCommand: { command, skip } };
                 if (installation) {
                   await installation;
                   signal.throwIfAborted();
                 }
                 const work = inCurrentShell
                   ? runtime.command(command, child, { ...childIO, terminal: undefined })
-                    .finally(() => io[invocationScope].cleanup(() => runtime.releaseCwd(child)))
                   : runtime.runPipelineStageWork(command, child, childIO, io, reason => { checkpointFailure = reason; });
                 preparedChild = undefined;
                 started = true;
@@ -4971,11 +4967,11 @@ export class Runtime {
           if (selection.outcome.kind === "throw") throw selection.outcome.reason;
           return selection.outcome.value.exitCode;
           } catch (reason) {
+            failPreparation?.(reason);
             rejectPreparation?.(reason);
             throw reason;
           } finally { admit(); }});
         for (const task of tasks) retain(task);
-            failPreparation?.(reason);
         statuses = await interruptible(Promise.all(tasks), this.signal);
       } finally {
         unsealScope?.();
@@ -5038,7 +5034,6 @@ export class Runtime {
       if (hadCheckpointFailure) io[invocationScope].failures.push(cleanup);
       else stageOutcome = { kind: "throw", reason: cleanup };
     } finally {
-      await io[invocationScope].cleanup(() => this.releaseCwd(child));
       stateMonitor(child)?.closeValues();
     }
     if (stageOutcome.kind === "throw") throw stageOutcome.reason;
@@ -5078,11 +5073,6 @@ export class Runtime {
       if (!terminal.pipelineStage) await this.errexit(status, state, completionIO);
     })();
   }
-  async command(command: Command, state: State, io: IO, fileShortcut = false, publicationNegate = false): Promise<number> {
-    io.descriptors ??= new Map<number, Descriptor>([
-      [0, { input: io.stdin, ...(io.stdinIsDefault === undefined ? {} : { stdinIsDefault: io.stdinIsDefault }) }], [1, { output: io.stdout }], [2, { output: io.stderr }], ]);
-    io[invocationScope].assertOpen();
-    if (command.kind === "subshell" && state.extensions && !state.extensions.eventDepth) {
   private beforeCommand(command: Command, state: State, io: IO): false | Promise<boolean> {
     if (state.extensions && (command.kind === "simple" || command.kind === "arithmetic" || command.kind === "conditional")) {
       const description = commandSpelling(command);
@@ -5094,6 +5084,11 @@ export class Runtime {
     }
     return false;
   }
+  async command(command: Command, state: State, io: IO, fileShortcut = false, publicationNegate = false): Promise<number> {
+    io.descriptors ??= new Map<number, Descriptor>([
+      [0, { input: io.stdin, ...(io.stdinIsDefault === undefined ? {} : { stdinIsDefault: io.stdinIsDefault }) }], [1, { output: io.stdout }], [2, { output: io.stderr }], ]);
+    io[invocationScope].assertOpen();
+    if (command.kind === "subshell" && state.extensions && !state.extensions.eventDepth) {
       publishCommandSpelling(state, commandText(command, ""));
     }
     if (io.pipelineCommand?.command === command) {
@@ -5133,13 +5128,6 @@ export class Runtime {
     }
     return status;
   }
-  private async releaseCwd(state: State): Promise<void> {
-    const raw = stateMonitor(state)?.raw ?? state;
-    const held = this.directoryReferences.get(raw);
-    this.directoryReferences.delete(raw);
-    // Subshells can borrow a live parent's reference without owning it.
-    if (held && !held.borrowed) await held.entry.forget();
-  }
   private async refreshCwd(state: State): Promise<void> {
     if (this.sourceFs.getpath) {
       // Tracking shell state did not consume command filesystem admissions in
@@ -5155,7 +5143,8 @@ export class Runtime {
       const raw = stateMonitor(state)?.raw ?? state;
       let held = this.directoryReferences.get(raw);
       if (held && held.path !== state.cwd) {
-        await this.releaseCwd(state);
+        if (!held.borrowed) await held.entry.forget();
+        this.directoryReferences.delete(raw);
         held = undefined;
       }
       try {
@@ -6662,7 +6651,6 @@ export class Runtime {
     const runtime = fastInline
       ? this
       : new Runtime( this.sourceFs, this.commands, this.middleware, this.budget, combineManagedSignals(this.signal, scope.signal), this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame, );
-    if (!fastInline) scope.registerFinalizer(() => runtime.releaseCwd(state));
     try { return await runtime.dispatchScoped(name, values, state, { ...io, [invocationScope]: scope }, assignments, bypassFunctions, temporaryEnvironment, defaultPath, !fastInline, forceBuiltin); }
     finally { await scope.close(); }
   }
@@ -10677,8 +10665,7 @@ export class Runtime {
     }
     if (part.transform === "A") {
       if (!hasBindingOrVar) return "";
-      const selector = getArraySelector(part);
-      if (binding && selector?.kind === "members") {
+      if (binding) {
         if (!binding.assigned) return [`declare -${flags || "a"} ${name}`, ""];
         const pairs: string[] = [];
         for (const idx of [...binding.values.keys()].sort((l, r) => l < r ? -1 : l > r ? 1 : 0)) {
@@ -10689,15 +10676,9 @@ export class Runtime {
         }
         return [`declare -${flags || "a"} ${name}=`, `(${pairs.join(" ")}${binding.associative && pairs.length ? " " : ""})`];
       }
-      let rawVal: ShellValue | undefined = state.variables[name];
-      if (binding) {
-        const index = binding.associative
-          ? await this.arrayIndex(binding, selector?.kind === "element" ? selector.index : { decimal: "0" }, state, io, binding.owner)
-          : selector?.kind === "element" ? numericIndex(selector.index) : 0;
-        rawVal = index === undefined ? undefined : binding.getValue(index);
-      } else if (rawVal !== undefined) rawVal = stateMonitor(state)?.values.get(name, rawVal) ?? rawVal;
+      const rawVal = state.variables[name];
       if (rawVal === undefined) return flags ? `declare -${flags} ${name}` : "";
-      const quoted = shellValueText(await this.transformValue(rawVal, "Q", state, io));
+      const quoted = shellValueText(await this.transformValue(stateMonitor(state)?.values.get(name, rawVal) ?? rawVal, "Q", state, io));
       return `${flags ? `declare -${flags} ` : ""}${name}=${quoted}`;
     }
     if (binding) {

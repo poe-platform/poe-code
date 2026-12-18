@@ -55,13 +55,11 @@ async function parse(context: CommandContext, budget: SharedBudget): Promise<Arg
         else {
           hasList = true;
           const names = value === "-" && result.stdinUsed ? { names: [], bytes: 0 }
-            : await readNames(context, value, budget, budget.limits.maxArgumentBytes - argumentBytes);
+            : await readNames(context, value, budget, budget.limits.maxArgumentBytes - argumentBytes,
+              budget.limits.maxEntries - result.names.length - result.listed.length);
           argumentBytes += names.bytes;
           const format = { ...result, names: [], listed: [] };
-          for (const name of names.names) {
-            budget.check(result.names.length + result.listed.length + 1, budget.limits.maxEntries, "entry");
-            result.listed.push({ name, format });
-          }
+          for (const name of names.names) result.listed.push({ name, format });
           if (value === "-") result.stdinUsed = true;
         }
         break;
@@ -130,34 +128,36 @@ async function* fileBytes(context: CommandContext, name: string, budget: SharedB
   }
 }
 
-async function readNames(context: CommandContext, name: string, budget: SharedBudget, maximum: number): Promise<{ names: string[]; bytes: number }> {
+async function readNames(context: CommandContext, name: string, budget: SharedBudget, maximum: number, maxEntries: number): Promise<{ names: string[]; bytes: number }> {
   const source = name === "-" ? context.stdin
     : fileBytes(context, name, budget, new AbortController(), maximum, "argument");
-  const chunks: Uint8Array[] = [];
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const names: string[] = [];
+  let pending = "";
   let size = 0;
   for await (const chunk of readBytes(source, budget.signal)) {
     budget.input(chunk.length);
     budget.check(chunk.length, maximum - size, "argument");
     await budget.step(chunk.length + 1);
-    if (chunk.length) chunks.push(new Uint8Array(chunk));
     size += chunk.length;
+    let start = 0;
+    while (start < chunk.length) {
+      await budget.step();
+      const newline = chunk.indexOf(10, start);
+      if (newline >= 0) budget.check(names.length + 1, maxEntries, "entry");
+      const end = newline < 0 ? chunk.length : newline;
+      try { pending += decoder.decode(chunk.subarray(start, end), { stream: newline < 0 }); }
+      catch { throw new FileFailure("filename list must contain UTF-8 names"); }
+      if (newline >= 0) {
+        names.push(pending);
+        pending = "";
+      }
+      start = end + 1;
+    }
   }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-  let text: string;
-  try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
+  try { pending += decoder.decode(); }
   catch { throw new FileFailure("filename list must contain UTF-8 names"); }
-  const names: string[] = [];
-  let start = 0;
-  for (let index = 0; index < text.length; index++) {
-    if (index % 4096 === 0) await budget.step();
-    if (text[index] !== "\n") continue;
-    budget.check(names.length + 1, budget.limits.maxEntries, "entry");
-    names.push(text.slice(start, index));
-    start = index + 1;
-  }
-  if (start < text.length) { budget.check(names.length + 1, budget.limits.maxEntries, "entry"); names.push(text.slice(start)); }
+  if (pending.length) { budget.check(names.length + 1, maxEntries, "entry"); names.push(pending); }
   return { names, bytes: size };
 }
 

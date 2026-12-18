@@ -3673,61 +3673,65 @@ const syncExtraRuntimeMethods = {
     }
   },
   canSyncArithmeticOperands(this: any, tree: ArithmeticProgram["tree"], state: State, line?: number, depth = 0): boolean {
-    if (!tree || depth > 128 || hasNonNamerefAttributes(state)) return false;
+    if (hasNonNamerefAttributes(state)) return false;
     for (const name of state.readonlyVariables ?? []) {
       if (name !== "SHELLOPTS" && name !== "BASHOPTS" && name !== "UID" && name !== "EUID" && name !== "PPID") return false;
     }
-    switch (tree.kind) {
-      case "invalid-write": return false;
-      case "literal": return true;
-      case "name": {
-        const effName = resolveSyncNameref(state, tree.name);
-        if (state.readonlyVariables?.has(effName)) return false;
-        if (effName === "OPTIND" || effName === "PIPESTATUS" || dynamicVariableNames.has(effName)) return false;
-        const monitor = stateMonitor(state);
-        if (monitor?.hasOverlay(effName) || monitor?.store?.watches.has(effName)) return false;
-        if (tree.subscript !== undefined) {
-          if (state.nounset || hasUnpreparedLocal(state, tree.name)) return false;
-          if (tree.name === "BASH_REMATCH" && /^[0-9]{1,3}$/.test(tree.subscript)) return true;
-          const binding = arrayStore(state)?.get(tree.name);
-          if (!binding) return false;
-          if (binding.associative) {
-            const rawSub = tree.subscript.length >= 2 && tree.subscript.startsWith("\"") && tree.subscript.endsWith("\"") ? tree.subscript.slice(1, -1) : tree.subscript;
-            const m = /^([a-zA-Z0-9_.\-/:@]*)\$([a-zA-Z_][a-zA-Z_0-9]*)([a-zA-Z0-9_.\-/:@]*)$/.exec(rawSub);
-            if (m) {
-              const sv = m[2]!;
-              return !arrayStore(state)?.get(sv) && !monitor?.hasOverlay(sv);
+    const checkOperands = (tree: ArithmeticProgram["tree"], depth: number): boolean => {
+      if (!tree || depth > 128) return false;
+      switch (tree.kind) {
+        case "invalid-write": return false;
+        case "literal": return true;
+        case "name": {
+          const effName = resolveSyncNameref(state, tree.name);
+          if (state.readonlyVariables?.has(effName)) return false;
+          if (effName === "OPTIND" || effName === "PIPESTATUS" || dynamicVariableNames.has(effName)) return false;
+          const monitor = stateMonitor(state);
+          if (monitor?.hasOverlay(effName) || monitor?.store?.watches.has(effName)) return false;
+          if (tree.subscript !== undefined) {
+            if (state.nounset || hasUnpreparedLocal(state, tree.name)) return false;
+            if (tree.name === "BASH_REMATCH" && /^[0-9]{1,3}$/.test(tree.subscript)) return true;
+            const binding = arrayStore(state)?.get(tree.name);
+            if (!binding) return false;
+            if (binding.associative) {
+              const rawSub = tree.subscript.length >= 2 && tree.subscript.startsWith("\"") && tree.subscript.endsWith("\"") ? tree.subscript.slice(1, -1) : tree.subscript;
+              const m = /^([a-zA-Z0-9_.\-/:@]*)\$([a-zA-Z_][a-zA-Z_0-9]*)([a-zA-Z0-9_.\-/:@]*)$/.exec(rawSub);
+              if (m) {
+                const sv = m[2]!;
+                return !arrayStore(state)?.get(sv) && !monitor?.hasOverlay(sv);
+              }
+              return /^[a-zA-Z0-9_.\-/:@]+$/.test(rawSub);
             }
-            return /^[a-zA-Z0-9_.\-/:@]+$/.test(rawSub);
+            return /^(?:0|[1-9][0-9]{0,6})$/.test(tree.subscript) || /^\$?[a-zA-Z_][a-zA-Z_0-9]*$/.test(tree.subscript) || /^\s*[a-zA-Z_][a-zA-Z_0-9]*\s*(?:[-+*]\s*(?:0|[1-9][0-9]{0,6})|[/%]\s*[1-9][0-9]{0,6})\s*$/.test(tree.subscript);
           }
-          return /^(?:0|[1-9][0-9]{0,6})$/.test(tree.subscript) || /^\$?[a-zA-Z_][a-zA-Z_0-9]*$/.test(tree.subscript) || /^\s*[a-zA-Z_][a-zA-Z_0-9]*\s*(?:[-+*]\s*(?:0|[1-9][0-9]{0,6})|[/%]\s*[1-9][0-9]{0,6})\s*$/.test(tree.subscript);
+          if (arrayStore(state)?.get(tree.name)) return false;
+          const value = state.variables[tree.name]
+            ?? (tree.name === "LINENO" ? String(line ?? 1)
+              : tree.name === "_" ? state.lastArgument ?? ""
+              : tree.name === "FUNCNAME" ? this.variable(state, tree.name) : tree.name === "BASH_SOURCE" ? state.sourceNames?.[0] : tree.name === "BASH_LINENO" ? this.variable(state, tree.name) : undefined);
+          const text = value === undefined ? undefined : (this._syncArithRawWriteOnly && this._syncArithTouched?.has(tree.name) ? value : monitor?.values.get(tree.name, value) ?? value);
+          if (text === undefined || text === "") return true;
+          if (typeof text !== "string") return false;
+          let index = text[0] === "+" || text[0] === "-" ? 1 : 0;
+          if (index === text.length) return false;
+          let allDigits = true;
+          for (; index < text.length; index++) {
+            const code = text.charCodeAt(index);
+            if (code < 48 || code > 57) { allDigits = false; break; }
+          }
+          if (allDigits) return true;
+          if (depth < 8 && text.length <= 64 && !text.includes("/") && !text.includes("%") && !text.includes("<<") && !text.includes(">>") && !text.includes("**")) {
+            const subProg = prepareArithmetic(text, this.budget.parsing);
+            return !subProg.error && isSafeSmiProgram(subProg) && this.canSyncArithmeticWithoutFault(subProg.tree, state, line, depth + 1);
+          }
+          return false;
         }
-        if (arrayStore(state)?.get(tree.name)) return false;
-        const value = state.variables[tree.name]
-          ?? (tree.name === "LINENO" ? String(line ?? 1)
-            : tree.name === "_" ? state.lastArgument ?? ""
-            : tree.name === "FUNCNAME" ? this.variable(state, tree.name) : tree.name === "BASH_SOURCE" ? state.sourceNames?.[0] : tree.name === "BASH_LINENO" ? this.variable(state, tree.name) : undefined);
-        const text = value === undefined ? undefined : (this._syncArithRawWriteOnly && this._syncArithTouched?.has(tree.name) ? value : monitor?.values.get(tree.name, value) ?? value);
-        if (text === undefined || text === "") return true;
-        if (typeof text !== "string") return false;
-        let index = text[0] === "+" || text[0] === "-" ? 1 : 0;
-        if (index === text.length) return false;
-        let allDigits = true;
-        for (; index < text.length; index++) {
-          const code = text.charCodeAt(index);
-          if (code < 48 || code > 57) { allDigits = false; break; }
-        }
-        if (allDigits) return true;
-        if (depth < 8 && text.length <= 64 && !text.includes("/") && !text.includes("%") && !text.includes("<<") && !text.includes(">>") && !text.includes("**")) {
-          const subProg = prepareArithmetic(text, this.budget.parsing);
-          return !subProg.error && isSafeSmiProgram(subProg) && this.canSyncArithmeticWithoutFault(subProg.tree, state, line, depth + 1);
-        }
-        return false;
+        case "unary": return checkOperands(tree.operand, depth + 1);
+        case "binary": return checkOperands(tree.left, depth + 1) && checkOperands(tree.right, depth + 1);
+        case "conditional": return checkOperands(tree.condition, depth + 1) && checkOperands(tree.yes, depth + 1) && checkOperands(tree.no, depth + 1);
       }
-      case "unary": return this.canSyncArithmeticOperands(tree.operand, state, line, depth + 1);
-      case "binary": return this.canSyncArithmeticOperands(tree.left, state, line, depth + 1) && this.canSyncArithmeticOperands(tree.right, state, line, depth + 1);
-      case "conditional": return this.canSyncArithmeticOperands(tree.condition, state, line, depth + 1) && this.canSyncArithmeticOperands(tree.yes, state, line, depth + 1) && this.canSyncArithmeticOperands(tree.no, state, line, depth + 1);
-    }
+    };
+    return checkOperands(tree, depth);
   },
   canSyncArithmeticWithoutFault(this: any, tree: ArithmeticProgram["tree"], state: State, line?: number, depth = 0): boolean {
     if (!tree || !this.canSyncArithmeticOperands(tree, state, line, depth)) return false;

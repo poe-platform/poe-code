@@ -127,6 +127,9 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
   }
   if (exactDepthSet && depthRangeSet) throw new FdUsageError('--exact-depth cannot be combined with --min-depth or --max-depth');
   if (a.prune && (a.sizes.length || exactDepthSet)) throw new FdUsageError('--prune cannot be combined with --size or --exact-depth');
+  if (a.types.includes('empty') && !a.types.some(type => type === 'file' || type === 'directory' || type === 'executable')) {
+    a.types.push('file', 'directory');
+  }
   if (unrestricted) { a.hidden ||= unrestricted >= 2; a.ignore=false; }
   a.patterns.unshift(operands.shift() ?? '');
   if (a.roots.length && operands.length) throw new FdUsageError('search-path cannot be combined with positional roots');

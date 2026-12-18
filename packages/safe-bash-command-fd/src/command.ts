@@ -310,7 +310,19 @@ async function find(context: CommandContext & { checkBudget: () => void }, a: Fd
     if (sizes.length && type!=='file') return false;
     if (a.types.includes('empty')) {
       if (type==='directory') {
-        for await (const entry of iterateFuseDirectory(fs,fdFilesystemPath(path),io)) { void entry; return false; }
+        const directory = await resolveFusePath(fs, fdFilesystemPath(path), io);
+        try {
+          checkBudget();
+          const handle = await fs.opendir(directory.ino, io);
+          try {
+            checkBudget();
+            const page = await fs.readdir(directory.ino, handle, 0n, 1, io);
+            checkBudget();
+            if (page.entries.length) return false;
+            if (!page.eof) throw new FsError('EIO', { path, syscall: 'readdir' });
+          } finally { await fs.releasedir(directory.ino, handle); }
+        } finally { await directory.forget(); }
+        checkBudget();
       } else if (type!=='file') return false;
     }
     if (owner || executable || (a.types.includes('empty') && type==='file') || sizes.length || a.within!==undefined || a.before!==undefined) {

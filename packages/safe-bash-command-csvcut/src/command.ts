@@ -20,9 +20,30 @@ const booleanOptions: Record<string, keyof CsvcutInvocation> = {
 };
 const valueOptions = new Set(['-c', '--columns', '-C', '--not-columns', '-d', '--delimiter', '-q', '--quotechar', '-p', '--escapechar', '-e', '--encoding', '-K', '--skip-lines', '-u', '--quoting', '-z', '--maxfieldsize']);
 const dialectFlags: Record<string, keyof CsvDialect> = { '-t': 'tabs', '--tabs': 'tabs', '-b': 'doubleQuote', '--no-doublequote': 'doubleQuote', '-S': 'skipInitialSpace', '--skipinitialspace': 'skipInitialSpace' };
+// Unicode 16.0 Nd block starts, matching Python 3.14; each block contains ten digits.
+const decimalZeroes = [
+  48, 1632, 1776, 1984, 2406, 2534, 2662, 2790, 2918, 3046, 3174, 3302, 3430, 3558,
+  3664, 3792, 3872, 4160, 4240, 6112, 6160, 6470, 6608, 6784, 6800, 6992, 7088, 7232,
+  7248, 42528, 43216, 43264, 43472, 43504, 43600, 44016, 65296, 66720, 68912, 68928,
+  69734, 69872, 69942, 70096, 70384, 70736, 70864, 71248, 71360, 71376, 71386, 71472,
+  71904, 72016, 72688, 72784, 73040, 73120, 73552, 90416, 92768, 92864, 93008, 93552,
+  118000, 120782, 120792, 120802, 120812, 120822, 123200, 123632, 124144, 124401, 125264, 130032
+];
+function decimalDigit(code: number, budget: CsvBudget): number {
+  if (code >= 48 && code <= 57) return code - 48;
+  let low = 0, high = decimalZeroes.length;
+  while (low < high) {
+    budget.charge('work', 1);
+    const middle = (low + high) >>> 1, zero = decimalZeroes[middle]!;
+    if (code < zero) high = middle;
+    else if (code >= zero + 10) low = middle + 1;
+    else return code - zero;
+  }
+  return -1;
+}
 function integer(value: string, budget: CsvBudget): number {
   budget.charge('work', value.length);
-  // Explicit ASCII integer profile; never silently coerce fractions or exponents.
+  // Convert decimal scalars directly; never normalize nondecimal numerals.
   let at = 0, end = value.length;
   const whitespace = (c: string): boolean => ' \t\r\n\v\f'.includes(c);
   while (at < end && whitespace(value[at]!)) at++;
@@ -31,14 +52,16 @@ function integer(value: string, budget: CsvBudget): number {
   if (value[at] === '-' || value[at] === '+') { if (value[at] === '-') sign = -1; at++; }
   let result = 0, digit = false;
   for (; at < end; at++) {
-    const code = value.charCodeAt(at);
+    const code = value.codePointAt(at)!;
     if (code === 95 && digit && at + 1 < end) { digit = false; continue; }
-    if (code < 48 || code > 57) throw new CsvError('ARGUMENT', 'Expected an ASCII integer');
-    result = result * 10 + code - 48;
+    const number = decimalDigit(code, budget);
+    if (number < 0) throw new CsvError('ARGUMENT', 'Expected a decimal integer');
+    if (code > 0xffff) at++;
+    result = result * 10 + number;
     if (!Number.isSafeInteger(result)) throw new CsvError('ARGUMENT', 'Integer exceeds supported range');
     digit = true;
   }
-  if (!digit) throw new CsvError('ARGUMENT', 'Expected an ASCII integer');
+  if (!digit) throw new CsvError('ARGUMENT', 'Expected a decimal integer');
   return sign * result;
 }
 export function parseCsvcutArguments(args: readonly string[], budget: CsvBudget): CsvcutInvocation {
@@ -75,7 +98,7 @@ export function parseCsvcutArguments(args: readonly string[], budget: CsvBudget)
         budget.charge('work', value.length + 1);
         budget.charge('retainedBytes', value.length * 8);
       }
-      const negativeInteger = value !== undefined && value.length > 1 && value[0] === '-' && value.charCodeAt(1) >= 48 && value.charCodeAt(1) <= 57;
+      const negativeInteger = value !== undefined && value.length > 1 && value[0] === '-' && decimalDigit(value.codePointAt(1)!, budget) >= 0;
       if (value === undefined || (inline === undefined && value.startsWith('-') && value !== '-' && !negativeInteger))
         throw new CsvError('ARGUMENT', `Expected a value for ${flag}`);
       if (flag === '-c' || flag === '--columns') options.include = value;

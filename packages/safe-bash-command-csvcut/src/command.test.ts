@@ -346,7 +346,7 @@ test('native field-size capability validates its integer grammar', async () => {
     const run = fixture(args, 'unused');
     assert.equal((await csvcutCommand.execute(run.context)).exitCode, 2);
     assert.equal(run.acquired(), 0); assert.equal(run.output(), '');
-    assert.equal(run.errors(), 'csvcut: Expected an ASCII integer\n');
+    assert.equal(run.errors(), 'csvcut: Expected a decimal integer\n');
   }
   const run = fixture(['-z10'], 'unused');
   assert.equal((await csvcutCommand.execute(run.context)).exitCode, 0);
@@ -374,7 +374,7 @@ test('repeated quoting options qualify the final value and match SDK projection'
     const run = fixture(args, 'unused');
     assert.equal((await csvcutCommand.execute(run.context)).exitCode, 2);
     assert.equal(run.acquired(), 0);
-    assert.equal(run.errors(), 'csvcut: Expected an ASCII integer\n');
+    assert.equal(run.errors(), 'csvcut: Expected a decimal integer\n');
   }
 });
 

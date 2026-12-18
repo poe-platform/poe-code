@@ -28,3 +28,14 @@ test("env splitting yields while accounting one long value", async () => {
   await assert.rejects(pending, error => error === reason);
   assert.ok(checks < 100);
 });
+
+test("env yields before emitting a long expansion diagnostic", async () => {
+  const controller = new AbortController();
+  const reason = { cancelled: "debug" };
+  let output = "";
+  await assert.rejects(parseEnvOptions(["-v", "-S", "${VALUE}"], { get VALUE() {
+    scheduleTurn(() => controller.abort(reason));
+    return "x".repeat(8192);
+  } }, controller.signal, undefined, {}, async text => { output += text; }), error => error === reason);
+  assert.equal(output, "");
+});

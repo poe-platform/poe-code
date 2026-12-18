@@ -216,32 +216,36 @@ export async function diagnostic(context: CommandContext, error: unknown, operan
   await writeDiagnostic(context.stderr, `${context.command}: ${publicDiagnosticMessage(error, context.onInternalError)}${path}\n`, context.signal);
 }
 
+function finishDefineInfoAsync(
+  infoPromise: Promise<CommandResult | undefined>,
+  handler: CommandHandler,
+  context: CommandContext,
+  failureCode: number,
+  usageFailureCode: number,
+): Promise<CommandResult> {
+  return infoPromise.then(
+    info => info ?? handler(context),
+  ).catch(error => handleDefineError(context, error, failureCode, usageFailureCode));
+}
+
+function finishDefineResAsync(
+  res: CommandResult | Promise<CommandResult>,
+  context: CommandContext,
+  failureCode: number,
+  usageFailureCode: number,
+): Promise<CommandResult> {
+  return Promise.resolve(res).catch(error => handleDefineError(context, error, failureCode, usageFailureCode));
+}
+
 export function define(name: string, handler: CommandHandler, failureCode = 1, usageFailureCode = 2): CommandDefinition {
   const definition: CommandDefinition = {
     name,
     execute(context): Promise<CommandResult> {
-      let budgetFailure: { reason: unknown } | undefined;
-      if (context.checkBudget) {
-        const owner = context;
-        context = { ...context, checkBudget() {
-          if (budgetFailure) throw budgetFailure.reason;
-          try { owner.checkBudget!(); }
-          catch (reason) { budgetFailure = { reason }; throw reason; }
-        } };
-      }
-      const finish = (result: CommandResult): CommandResult => {
-        if (budgetFailure) throw budgetFailure.reason;
-        return result;
-      };
-      const fail = (error: unknown): Promise<CommandResult> => budgetFailure
-        ? Promise.reject(budgetFailure.reason)
-        : handleDefineError(context, error, failureCode, usageFailureCode);
       try {
         context.signal.throwIfAborted();
-        context.checkBudget?.();
         const infoPromise = gnuInformation(name, context);
         if (infoPromise) {
-          return infoPromise.then(info => info ?? handler(context)).then(finish).catch(fail);
+          return finishDefineInfoAsync(infoPromise, handler, context, failureCode, usageFailureCode);
         }
         const res = handler(context);
         if (
@@ -249,11 +253,11 @@ export function define(name: string, handler: CommandHandler, failureCode = 1, u
           res === RESOLVED_EXIT_ONE ||
           Boolean(res && typeof res === "object" && (res as unknown as Record<symbol, unknown>)[syncResolved])
         ) {
-          return budgetFailure ? Promise.reject(budgetFailure.reason) : res as Promise<CommandResult>;
+          return res as Promise<CommandResult>;
         }
-        return Promise.resolve(res).then(finish).catch(fail);
+        return finishDefineResAsync(res, context, failureCode, usageFailureCode);
       } catch (error) {
-        return fail(error);
+        return handleDefineError(context, error, failureCode, usageFailureCode);
       }
     },
   };

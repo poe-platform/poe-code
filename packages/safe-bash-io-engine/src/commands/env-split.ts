@@ -76,6 +76,18 @@ class SplitWork {
     return this.work >= this.nextYield;
   }
 
+  async quote(value: string | Uint8Array): Promise<string> {
+    this.signal.throwIfAborted();
+    this.checkBudget?.();
+    const bytes = typeof value === "string" ? encoder.encode(value) : value;
+    let result = "'";
+    for (let offset = 0; offset < bytes.length; offset += 4096) {
+      if (offset) await this.pause();
+      result += quoteEnvArgument(bytes.subarray(offset, offset + 4096)).slice(1, -1);
+    }
+    return result + "'";
+  }
+
   async pause(): Promise<void> {
     await yieldTurn();
     this.signal.throwIfAborted();
@@ -151,7 +163,7 @@ async function splitString(source: string, environment: Readonly<Record<string, 
       const name = source.slice(index + 2, end);
       if (Object.hasOwn(environment, name)) {
         const text = environment[name]!;
-        if (debug) await debug(`expanding ${"${"}${name}} into ${quoteEnvArgument(text)}\n`);
+        if (debug) await debug(`expanding ${"${"}${name}} into ${await work.quote(text)}\n`);
         await append(text);
         if (work.tick(text.length)) await work.pause();
       } else if (debug) await debug(`replacing ${"${"}${name}} with null string\n`);
@@ -220,7 +232,7 @@ async function splitBytes(source: Uint8Array, environment: Readonly<Record<strin
       const name = decoder.decode(source.subarray(index + 2, end));
       if (Object.hasOwn(environment, name)) {
         const text = environment[name]!;
-        if (debug) await debug(`expanding ${"${"}${name}} into ${quoteEnvArgument(text)}\n`);
+        if (debug) await debug(`expanding ${"${"}${name}} into ${await work.quote(text)}\n`);
         await append(encoder.encode(text));
         if (work.tick(text.length)) await work.pause();
       } else if (debug) await debug(`replacing ${"${"}${name}} with null string\n`);
@@ -272,8 +284,8 @@ export async function parseEnvOptions(
       const input = typeof source === "string" ? source : incoming.withValues([source]).bytes(0)!;
       const expanded = typeof input === "string" ? await splitString(input, environment, work, trace) : await splitBytes(input, environment, work, trace);
       if (trace && expanded.length) {
-        await trace(`split -S:  ${quoteEnvArgument(input)}\n`);
-        for (let index = 0; index < expanded.length; index++) await trace(`${index === 0 ? " into:    " : "     &    "}${quoteEnvArgument(expanded[index]!)}\n`);
+        await trace(`split -S:  ${await work.quote(input)}\n`);
+        for (let index = 0; index < expanded.length; index++) await trace(`${index === 0 ? " into:    " : "     &    "}${await work.quote(expanded[index]!)}\n`);
       }
       frames.push({ arguments: incoming.withValues(expanded), offset: 0 });
     } else {

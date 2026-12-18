@@ -104,13 +104,14 @@ export class PdfMutableObjectStore {
       if (!Number.isSafeInteger(streamLength) || streamLength < 0) throw new RangeError("Invalid PDF stream length");
       const available = this.maxBytes - this.reserved;
       if (available < 64 || (length ?? 0) > available - 64 || streamLength > available - 64 - (length ?? 0)) throw new PdfError("E_LIMIT", "PDF mutable backing byte limit exceeded");
-      const recordAt = this.reserve(64), streamAt = this.reserve(streamLength), valueAt = this.reserve(length ?? 0);
+      const recordAt = this.reserve(64), valueAt = this.reserve(length ?? 0);
+      let streamAt = length === undefined ? 0 : this.reserve(streamLength);
       const copy = async (input: typeof object.body, position: number, label: string) => {
         const buffer = new Uint8Array(Math.min(16384, input.length ?? 16384)); let written = 0, consumed = 0, buffered = 0, work = 0, turns = 0;
         for await (const bytes of input.chunks) {
           this.signal.throwIfAborted();
           if (input.length === undefined) {
-            if (bytes.length > this.maxBytes - this.reserved - buffered) throw new PdfError("E_LIMIT", "PDF mutable backing byte limit exceeded");
+            if (bytes.length > this.maxBytes - this.reserved - buffered - streamLength) throw new PdfError("E_LIMIT", "PDF mutable backing byte limit exceeded");
           } else if (bytes.length > input.length - consumed) throw new PdfError("E_PARSE", `Excess ${label} bytes`);
           for (let at = 0; at < bytes.length;) {
             const take = Math.min(buffer.length - buffered, bytes.length - at);
@@ -128,6 +129,7 @@ export class PdfMutableObjectStore {
         return consumed;
       };
       const valueLength = await copy(object.body, valueAt, "serialized PDF value");
+      if (length === undefined) streamAt = this.reserve(streamLength);
       if (object.stream) await copy(object.stream, streamAt, "mutable PDF stream");
       const record = new Uint8Array(64), view = new DataView(record.buffer);
       [generation, valueAt, valueLength, streamAt, streamLength, object.stream ? object.stream.decoded ? 2 : 1 : 0, valueAt, valueLength].forEach((value, i) => view.setFloat64(i * 8, value));

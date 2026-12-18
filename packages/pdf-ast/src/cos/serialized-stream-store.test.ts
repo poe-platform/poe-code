@@ -129,7 +129,7 @@ it.each([128 * 1024, 2 * 1024 * 1024])("backs %i stream bytes with bounded write
   expect(closed).toBe(opened); expect(pages.size).toBe(0);
 });
 
-it("keeps the previous identity after a backing write fails and closes the stream producer", async () => {
+it.each([true, false])("keeps the previous identity after a backing write fails and closes the stream producer (known body length=%s)", async knownLength => {
   const base = createMemoryFuseFileSystem(), reason = new Error("write failed"); let fail = false, closed = 0, opened = 0;
   const fs=new Proxy(base,{get(target,key){
     if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const file=await target.createAnonymous!(...args);opened++;return file;};
@@ -140,7 +140,7 @@ it("keeps the previous identity after a backing write fails and closes the strea
   const store = new PdfMutableObjectStore({ fs: fs, directory: "/" }); let producerClosed = false;
   try {
     await store.set({ objectNumber: 1, generationNumber: 5, value: cosNumber(9) }); fail = true;
-    await expect(store.setSerializedValue({ objectNumber: 1, generationNumber: 0, body: { length: dictionary.length, chunks: [dictionary] }, stream: { length: 1024 * 1024,
+    await expect(store.setSerializedValue({ objectNumber: 1, generationNumber: 0, body: { ...(knownLength ? { length: dictionary.length } : {}), chunks: [dictionary] }, stream: { length: 1024 * 1024,
       chunks: (async function* () { try { const bytes = new Uint8Array(1024); for (let i = 0; i < 1024; i++) yield bytes; } finally { producerClosed = true; } })() }
     })).rejects.toBe(reason);
     fail = false;

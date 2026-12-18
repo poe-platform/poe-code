@@ -9771,7 +9771,11 @@ export class Runtime {
         if (indexed && namerefDeclaration) {
           await this.diagnostic(context, `${command}: ${name}[${indexed.index.source ?? indexed.index.decimal}]: reference variable cannot be an array`); status = 1; continue;
         }
-        const reference = assignedText ?? state.variables[name];
+        const clearLocal = localDeclaration && !locals!.has(name) && !inheritLocal && !assignments.has(name)
+          && !state.locals.some(frame => frame.get(name)?.functionPrefix);
+        const reference = namerefDeclaration && assignedText !== undefined && append
+          ? (clearLocal ? "" : state.variables[name] ?? "") + assignedText
+          : assignedText ?? state.variables[name];
         if (namerefDeclaration && reference !== undefined && (reference === name || !variableTarget(reference))) {
           await this.diagnostic(context, `${command}: ${reference}: invalid name reference`); status = 1; continue;
         }
@@ -9963,8 +9967,7 @@ export class Runtime {
           if (!inheritLocal) state.variableAttributes?.delete(name);
           else if (state.variableAttributes?.has(name)) state.variableAttributes.set(name, state.variableAttributes.get(name)!.split("n").join(""));
           // Function-call assignments remain visible through nested local declarations.
-          if (!assignments.has(name) && (assignedText === undefined || append) && !inheritLocal
-            && !state.locals.some(frame => frame.get(name)?.functionPrefix)) {
+          if (clearLocal && (assignedText === undefined || append)) {
             if (name === "PIPESTATUS") state.variables[name] = "";
             else {
               delete state.variables[name];
@@ -9988,7 +9991,8 @@ export class Runtime {
           await this.arrayZero(state, name, context, async () => assignedValue(), append, command === "readonly");
         } else if (assignedText !== undefined) {
           if ((command === "declare" || command === "local") && enabled.has("n")) {
-            const value = assignedValue();
+            let value = assignedValue();
+            if (append) value = concatShellValues([stateMonitor(state)?.values.get(name, state.variables[name] ?? "") ?? state.variables[name] ?? "", value], context[valueScope]);
             publishVariable(state, name, enabled.has("u") || enabled.has("l")
               ? await this.transformValue(value, enabled.has("u") ? "U" : "L", state, context) : value);
           } else {

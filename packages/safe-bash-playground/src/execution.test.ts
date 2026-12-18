@@ -62,6 +62,20 @@ function controlledWorkers() {
 }
 
 describe("dedicated playground execution", () => {
+  it("does not start a cancelled queued command and keeps the session usable", async () => {
+    const workers = controlledWorkers();
+    const session = await createSession();
+    const controller = new AbortController();
+    const cancelled = session.run("echo unwanted > /home/unwanted", controller.signal);
+    controller.abort();
+    expect(await cancelled).toEqual({ stdout: "", stderr: "Command cancelled\n", exitCode: 130 });
+    expect(workers).toHaveLength(0);
+    expect((await session.entries()).some(entry => entry.path === "/home/unwanted")).toBe(false);
+    await session.writeFile("/home/next", "usable");
+    expect(await session.readFile("/home/next")).toBe("usable");
+  });
+
+
   it.each([0, 7])("settles result %s only after all retained cleanup drains despite close rejection", async exitCode => {
     const workers = controlledWorkers();
     vi.useFakeTimers();
@@ -214,13 +228,14 @@ describe("dedicated playground execution", () => {
     expect(workers[0]!.terminate).toHaveBeenCalledTimes(1);
   });
 
-  it("retains acknowledged writes, ignores stale messages, and restarts after hard termination", async () => {
+  it.each(["deadline", "cancel"])("retains writes, ignores stale messages, and restarts after %s", async termination => {
     const workers = controlledWorkers();
     const filesystem = createMemoryFuseFileSystem();
     onTestFinished(() => filesystem.destroy());
     const state = vi.fn();
     vi.useFakeTimers();
-    const running = executeInWorker(filesystem, "blocked work", "/", "help", state);
+    const controller = new AbortController();
+    const running = executeInWorker(filesystem, "blocked work", "/", "help", state, controller.signal);
     const worker = workers[0]!;
     worker.emit({ kind: "ready" });
     worker.emit({ kind: "state", cwd: "/saved" });
@@ -228,8 +243,9 @@ describe("dedicated playground execution", () => {
     const file = await remote.create!(remote.root, new TextEncoder().encode("kept"), { flag: "wx", access: "readwrite" });
     expect(await remote.write!(file.ino, file.fh, 0n, Uint8Array.of(7))).toBe(1);
     await vi.advanceTimersByTimeAsync(0);
+    if (termination === "cancel") controller.abort();
     await vi.advanceTimersByTimeAsync(5000);
-    expect(await running).toMatchObject({ exitCode: 124 });
+    expect(await running).toMatchObject({ exitCode: termination === "cancel" ? 130 : 124 });
     expect(state).toHaveBeenLastCalledWith("/saved");
     expect(await readFuseFile(filesystem, "/kept")).toEqual(new Uint8Array([7]));
     worker.emit({ kind: "fs", identity: 2, method: "create", args: [remote.root, new TextEncoder().encode("late"), { flag: "wx", access: "readwrite" }] });
@@ -266,7 +282,7 @@ describe("dedicated playground execution", () => {
     expect(workers[0]!.terminate).toHaveBeenCalledTimes(1);
   });
 
-  it("owns and closes auxiliary workers when the execution deadline fires", async () => {
+  it.each(["deadline", "cancel"])("owns and closes auxiliary workers on %s", async termination => {
     const workers = controlledWorkers();
     const close = vi.fn();
     const auxiliary = Object.assign(new EventTarget(), { postMessage: vi.fn() });
@@ -274,15 +290,17 @@ describe("dedicated playground execution", () => {
     vi.useFakeTimers();
     const filesystem = createMemoryFuseFileSystem();
     onTestFinished(() => filesystem.destroy());
-    const running = executeInWorker(filesystem, "grep pattern", "/", "help", vi.fn());
+    const controller = new AbortController();
+    const running = executeInWorker(filesystem, "grep pattern", "/", "help", vi.fn(), controller.signal);
     workers[0]!.emit({ kind: "ready" });
     workers[0]!.emit({ kind: "aux-create", identity: 1, worker: "regex", data: {} });
     workers[0]!.emit({ kind: "aux-message", identity: 1, value: { search: "pattern" } });
     expect(auxiliary.postMessage).toHaveBeenCalledWith({ search: "pattern" });
     auxiliary.dispatchEvent(new MessageEvent("message", { data: "matched" }));
     expect(workers[0]!.postMessage).toHaveBeenCalledWith({ kind: "aux-event", identity: 1, event: "message", value: "matched" });
+    if (termination === "cancel") controller.abort();
     await vi.advanceTimersByTimeAsync(5000);
-    expect(await running).toMatchObject({ exitCode: 124 });
+    expect(await running).toMatchObject({ exitCode: termination === "cancel" ? 130 : 124 });
     expect(close).toHaveBeenCalledTimes(1);
   });
 

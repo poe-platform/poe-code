@@ -40,7 +40,7 @@ export interface RunResult {
 
 export interface PlaygroundSession {
   readonly cwd: string;
-  run(command: string): Promise<RunResult>;
+  run(command: string, signal?: AbortSignal): Promise<RunResult>;
   entries(): Promise<FileEntry[]>;
   readFile(path: string): Promise<string>;
   readBytes(path: string): Promise<Uint8Array>;
@@ -204,6 +204,7 @@ Playground command:
 UI-only controls:
   clear — clear output when entered alone (not a pipeline command).
   Reset button — restore the workspace; Upload/Download buttons — transfer files.
+  Ctrl+C — cancel the running command (completed file changes are retained).
   Tab — completion; Up/Down — history; Ctrl/Cmd+L — clear output.
 
 Try:
@@ -265,12 +266,12 @@ Regex searches and [[ =~ ]] run in Web Workers. Network/OS commands remain unava
     get cwd() {
       return cwd;
     },
-    run(command) {
+    run(command, signal) {
       return serial(async () => {
         try {
           return await executeInWorker(guardedFs, command, cwd, help, (nextCwd) => {
             cwd = nextCwd;
-          });
+          }, signal);
         } catch (error) {
           return {
             stdout: "",

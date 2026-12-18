@@ -55,6 +55,7 @@ let session: PlaygroundSession;
 let entries: FileEntry[] = [];
 let history = new CommandHistory();
 let busy = true;
+let execution: AbortController | undefined;
 let dialogOpen = false;
 let selectedPath: string | null = null;
 let originalText = "";
@@ -433,9 +434,10 @@ async function runCommand(): Promise<void> {
   syncControls();
   output(`${labelPath(session.cwd)} ❯ ${command}`, "command");
   const pending = output("Running…", "muted pending");
-  status("Running command…");
+  status("Running command… Ctrl+C to cancel.");
+  execution = new AbortController();
   try {
-    const result = await session.run(command);
+    const result = await session.run(command, execution.signal);
     if (result.stdout) output(result.stdout);
     if (result.stderr) output(result.stderr, "error");
     if (result.exitCode !== 0) output(`Exit code: ${result.exitCode}`, "muted");
@@ -449,6 +451,7 @@ async function runCommand(): Promise<void> {
     output(error instanceof Error ? error.message : String(error), "error");
     report(error);
   } finally {
+    execution = undefined;
     pending.remove();
     try {
       await refresh();
@@ -661,7 +664,8 @@ terminalInput.addEventListener("keydown", (event) => {
     terminalInput.selectionStart === terminalInput.selectionEnd
   ) {
     event.preventDefault();
-    if (busy) status("Cancellation is unavailable here. The operation is still running.");
+    if (execution) execution.abort();
+    else if (busy) status("Please wait for the file operation to finish.");
     else {
       if (terminalInput.value)
         output(`${labelPath(session.cwd)} ❯ ${terminalInput.value} ^C`, "muted");
@@ -814,7 +818,7 @@ void (async () => {
     const help = document.getElementById("terminal-help");
     if (help)
       help.textContent =
-        "Enter to run · ↑↓ history · Tab completes · Shift+Tab leaves input · Ctrl/Cmd+L clears · Ctrl+C clears input";
+        "Enter to run · ↑↓ history · Tab completes · Shift+Tab leaves input · Ctrl/Cmd+L clears · Ctrl+C cancels a run or clears input";
   } catch (error) {
     status(
       `Unable to start sandbox: ${error instanceof Error ? error.message : String(error)}. Reload the page to retry.`,

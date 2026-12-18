@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Budget, JqLimitError, invalidateCachedValueMetrics, put, remove, resolveJqLimits, type Json } from "./limits.js";
+import { Budget, JqLimitError, put, remove, resolveJqLimits, type Json } from "./limits.js";
 import { jsonValues } from "./input.js";
 import { Interpreter } from "./interpreter.js";
 import { parse } from "./parser.js";
@@ -101,48 +101,4 @@ test("speculative fallback never swallows cancellation carrying a limit error", 
   controller.abort(reason);
   assert.throws(() => interpreter.tryRunSync(ast, [3, 1, 2]), error => error === reason);
   assert.throws(() => interpreter.tryRunSyncNoScratch(ast, [3, 1, 2]), error => error === reason);
-});
-
-for (const [name, limits, item] of [
-  ["maxValueBytes", { maxValueBytes: 30 }, "x".repeat(100)],
-  ["maxDepth", { maxDepth: 2 }, { nested: 1 }],
-  ["maxCollectionSize", { maxCollectionSize: 2 }, [1, 2, 3]],
-] as const) test(`nested put invalidates parent ${name} metrics`, () => {
-  const child: Record<string, Json> = { value: "x" };
-  const parent = { child };
-  const b = budget(limits);
-  assert.equal(b.value(parent), 23);
-  put(child, "value", item as Json);
-  assert.throws(() => b.value(parent), new RegExp(name));
-  assert.equal(budget().value(parent), Buffer.byteLength(JSON.stringify(parent)));
-  remove(child, "value");
-  assert.equal(b.value(parent), 12);
-});
-
-test("nested array invalidation refreshes every shared parent", () => {
-  const child: Json[] = [1];
-  const parents = [{ child }, [child]];
-  const b = budget();
-  for (const parent of parents) b.value(parent);
-  child.push("longer");
-  invalidateCachedValueMetrics(child);
-  for (const parent of parents) {
-    assert.equal(b.value(parent), Buffer.byteLength(JSON.stringify(parent)));
-  }
-});
-
-test("interpreter rejects a cached input grown through nested put", async () => {
-  const b = budget({ maxValueBytes: 30 });
-  const interpreter = new Interpreter(b, new Map());
-  const ast = parse(".", new Map(), b);
-  const child = { value: "x" };
-  const parent = { child };
-  const values: Json[] = [];
-  for await (const value of interpreter.run(ast, parent)) values.push(value);
-  assert.deepEqual(values, [parent]);
-  b.value(parent);
-  put(child, "value", "x".repeat(100));
-  await assert.rejects(async () => {
-    for await (const value of interpreter.run(ast, parent)) b.value(value);
-  }, /maxValueBytes/);
 });

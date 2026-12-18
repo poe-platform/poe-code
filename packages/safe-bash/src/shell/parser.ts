@@ -921,12 +921,12 @@ class Lexer {
             if (escaped !== "\n") text(escaped, true, false, this.position, this.position + 2);
             else this.printedNewlineReduction++;
             this.position += 2;
-          } else if (!this.braceReplay && !this.sourceValues && inner.charCodeAt(0) <= 127) {
+          } else if (!this.braceReplay && !this.sourceValues) {
             const runStart = this.position;
             this.position++;
             while (this.position < this.source.length) {
               const cc = this.source.charCodeAt(this.position);
-              if (cc === 34 || cc === 36 || cc === 96 || cc === 92 || cc > 127) break;
+              if (cc === 34 || cc === 36 || cc === 96 || cc === 92) break;
               this.position++;
             }
             text(this.source.slice(runStart, this.position), true, false, runStart, this.position);

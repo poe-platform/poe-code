@@ -838,6 +838,54 @@ test("HTTP workflow ID and file selectors retain direct routing", async () => {
   }
 });
 
+for (const flag of ["--json", "-f", "-F"]) {
+  test(`HTTP workflow dispatch preserves own input names from ${flag}`, async () => {
+    const prototype = Object.getOwnPropertyDescriptors(Object.prototype);
+    const inputs = JSON.parse('{"__proto__":"hello","constructor":"build","normal":"value"}');
+    const args = flag === "--json" ? [flag] : Object.entries(inputs).flatMap(([key, value]) => [flag, `${key}=${value}`]);
+    const h = harness(() => json({}));
+    const result = await h.run(["workflow", "run", "5", "--ref", "main", "-R", "owner/repo", ...args], undefined, flag === "--json" ? JSON.stringify(inputs) : "");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(h.requests.length, 1);
+    const request = h.requests[0]!;
+    assert.equal(request.method, "POST");
+    assert.equal(request.url, "https://api.github.com/repos/owner/repo/actions/workflows/5/dispatches");
+    const body = JSON.parse(new TextDecoder().decode(request.body));
+    assert.deepEqual(body, { ref: "main", inputs });
+    assert.ok(Object.hasOwn(body.inputs, "__proto__"));
+    assert.equal(Object.getPrototypeOf(body.inputs), Object.prototype);
+    assert.deepEqual(Object.getOwnPropertyDescriptors(Object.prototype), prototype);
+  });
+}
+
+test("HTTP workflow JSON inputs retain scalar types and override fields", async () => {
+  const inputs = JSON.parse('{"__proto__":{"workflowMarker":true},"constructor":false,"normal":7,"empty":null}');
+  const h = harness(() => json({}));
+  const result = await h.run(["workflow", "run", "5", "--ref", "main", "-R", "owner/repo", "-f", "normal=old", "--json"], undefined, JSON.stringify(inputs));
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(h.requests.length, 1);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(h.requests[0]!.body)), { ref: "main", inputs });
+  assert.equal(Object.hasOwn(Object.prototype, "workflowMarker"), false);
+});
+
+test("HTTP workflow rejects invalid inputs and exhausted budgets before dispatch", async () => {
+  for (const { args, stdin, limits } of [
+    { args: ["--json"], stdin: "{", limits: {} },
+    { args: ["--json"], stdin: "[]", limits: {} },
+    { args: ["--json"], stdin: "null", limits: {} },
+    { args: ["-f", "missing-equals"], stdin: "", limits: {} },
+    { args: ["--json"], stdin: '{"__proto__":"hello"}', limits: { maxInputBytes: 3 } },
+    { args: ["--json"], stdin: '{"__proto__":"hello"}', limits: { maxHttpBytes: 3 } },
+    { args: ["-f", "__proto__=hello"], stdin: "", limits: { maxHttpBytes: 3 } },
+  ]) {
+    const h = harness(() => json({}), { limits });
+    const result = await h.run(["workflow", "run", "5", "--ref", "main", "-R", "owner/repo", ...args], undefined, stdin);
+    assert.equal(result.exitCode, 1);
+    assert.notEqual(result.stderr, "");
+    assert.equal(h.requests.length, 0);
+  }
+});
+
 test("HTTP workflow selection rejects missing, ambiguous and truncated names before mutation", async () => {
   for (const [workflows, options, headers, error] of [
     [[], {}, {}, "not find"],

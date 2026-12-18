@@ -627,7 +627,7 @@ export async function handleRemoteCommand(
     const itemPath = `${path}/${encodeURIComponent(await workflowSelector(selector))}`;
     if (sub === "enable" || sub === "disable") return mutate(`${itemPath}/${sub}`, "PUT");
     if (sub === "run") {
-      const inputs: Data = {};
+      const inputs: Data = Object.create(null);
       const inputArgs = parsed;
       for (const name of ["field", "raw-field"]) for (const entry of getRawStringArrayFlag(inputArgs, name)) {
         const index = entry.indexOf("=");

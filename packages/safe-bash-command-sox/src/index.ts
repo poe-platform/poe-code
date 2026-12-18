@@ -1,7 +1,7 @@
 import { audioAnnotations } from "./annotations.js";
 import { effects, formatNames, numeric } from "./parameters.js";
 import { playlistFiles, playlistType } from "./playlist.js";
-import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { parseAudio } from "@poe-code/audio-ast";
 import {
   getCommandArguments,
@@ -298,13 +298,17 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           return { exitCode: await audioInfo(context, args.slice(1), limits) };
         }
         const files: { name: string; options: FormatOptions }[] = [];
+        let noClobber = false;
         let pending: FormatOptions = {};
         const processing: ProcessingOptions = {};
         let index = 0;
         for (; index < args.length; index++) {
           const arg = args[index]!;
           if (effects.has(arg) || [":", "newfile", "restart"].includes(arg)) break;
-          if (arg === "--clobber") continue; // Virtual output writes already replace existing files.
+          if (arg === "--clobber" || arg === "--no-clobber") {
+            noClobber = arg === "--no-clobber";
+            continue;
+          }
           if (arg === "-V1") continue; // Successful processing is already silent; retain errors.
           if (
             ["-m", "-M", "-T"].includes(arg) ||
@@ -411,6 +415,18 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           throw new Error("Multiple output files require a filename");
         // Validate filename substitutions before rendering or writing any output.
         if (multiple) outputFilename(output.name, 1);
+        async function checkDestination(name: string): Promise<void> {
+          if (!noClobber || name === "-" || name === "-n") return;
+          const path = name.startsWith("/") ? name : context.cwd + "/" + name;
+          try {
+            await statFusePath(context.fs, path, { signal: context.signal });
+          } catch (error) {
+            if (error instanceof Error && "code" in error && error.code === "ENOENT") return;
+            throw error;
+          }
+          throw new Error(`Output file '${name}' already exists`);
+        }
+        await checkDestination(multiple ? outputFilename(output.name, 1) : output.name);
         const inputs: Uint8Array[] = [];
         const inputOptions: FormatOptions[] = [];
         let total = 0;
@@ -471,6 +487,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           if (output.name === "-") await writeBytes(context.stdout, bytes, context.signal);
           else if (output.name !== "-n") {
             const name = multiple ? outputFilename(output.name, index + 1) : output.name;
+            await checkDestination(name);
             const path = name.startsWith("/") ? name : context.cwd + "/" + name;
             await writeFileOutput(context, bytes, (data) =>
               writeFuseFile(context.fs, path, data, { signal: context.signal })

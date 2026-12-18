@@ -189,17 +189,23 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
   const define = async (value: string): Promise<void> => {
     const fromEnv = value.startsWith("%");
     const spec = fromEnv ? value.slice(1) : value;
-    let delimiter = spec.indexOf("=");
-    const at = spec.indexOf("@");
-    if (delimiter < 0 || at >= 0 && at < delimiter) delimiter = at;
-    const name = delimiter < 0 ? spec : spec.slice(0, delimiter);
-    if (!variableName(name)) throw new CurlError(2, "Invalid variable name");
+    let delimiter = 0;
+    while (delimiter < spec.length &&
+      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_".includes(spec[delimiter]!)) delimiter++;
+    if (delimiter === 0 || delimiter > 127) {
+      await writeBytes(context.stderr, encodeBytes(`Warning: Bad variable name length (${delimiter}), skipping\n`), context.signal);
+      return;
+    }
+    const name = spec.slice(0, delimiter);
     let content: Uint8Array | undefined = fromEnv && context.env[name] !== undefined ? encodeBytes(admit(context.env[name]!)) : undefined;
     if (content === undefined) {
-      if (delimiter < 0) {
-        if (fromEnv) throw new CurlError(2, "Required environment variable is unset");
-        content = new Uint8Array(0);
-      } else content = spec[delimiter] === "@" ? await read(spec.slice(delimiter + 1)) : encodeBytes(admit(spec.slice(delimiter + 1)));
+      if (fromEnv && delimiter === spec.length) throw new CurlError(2, "Required environment variable is unset");
+      if (spec[delimiter] === "@") content = await read(spec.slice(delimiter + 1));
+      else if (spec[delimiter] === "=") content = encodeBytes(admit(spec.slice(delimiter + 1)));
+      else {
+        await writeBytes(context.stderr, encodeBytes("Warning: Bad --variable syntax, skipping\n"), context.signal);
+        return;
+      }
     }
     variables.set(name, content);
   };

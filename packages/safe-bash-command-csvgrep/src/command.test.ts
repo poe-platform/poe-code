@@ -680,6 +680,70 @@ test("skip-lines decimal conversion preserves integers at the safe-number bounda
   ), { code: "ARGUMENT" });
 });
 
+// Recorded Python int(string) decimal cases; no native reference process runs in tests.
+test("maxfieldsize rejects nondecimal syntax before acquiring input", async () => {
+  for (const value of ["0x10", "0b10", "0o10", "1e2", "1.0", "1.5", "", " ",
+    "+", "-", "1__0", "_10", "10_", "+_10", "1 0", "²", "①", "−10", "\ufeff10", "\x1c10",
+    "9007199254740992", "-9007199254740992"]) {
+    const f = await fixture(["-cx", "-ma", `--maxfieldsize=${value}`], "x\na\n");
+    assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 2, JSON.stringify(value));
+    assert.equal(f.text(), "", value);
+    assert.equal(f.error(), "error: Invalid field size\n", value);
+    assert.equal(f.closed(), 0, "invalid arguments must not acquire stdin");
+  }
+});
+test("maxfieldsize accepts Python signs, underscores, decimal digits and integer whitespace", async () => {
+  for (const value of ["10", "+0010", "1_0", "+１_٠", "𝟙𝟘", "𞥑𞥐", "\u00a0\u0085+10\u3000\t",
+    "\u168010\u2007\u2028\u2029\u202f\u205f"]) {
+    const b = new CsvBudget({}, new AbortController().signal);
+    assert.equal(parseCsvgrepArguments([`--maxfieldsize=${value}`], b).dialect?.fieldCharacters, 10, value);
+    const f = await fixture(["-cx", "-ma", "-z", value], "x\na\n");
+    assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 0, value);
+    assert.equal(f.text(), "x\na\n", value);
+  }
+  for (const value of ["0", "+0", "-0", "-1", "9007199254740989", "9007199254740991", "-9007199254740991"]) {
+    const b = new CsvBudget({}, new AbortController().signal);
+    assert.equal(parseCsvgrepArguments(["-z", value], b).dialect?.fieldCharacters, Number(value));
+  }
+});
+test("maxfieldsize CLI and SDK enforce identical character and byte caps", async () => {
+  for (const [value, fieldCharacters, input, fieldBytes, status] of [
+    ["+0_2", 2, "x\n😀😀\n", 8, 0],
+    ["２", 2, "x\n😀😀😀\n", 100, 1],
+    ["1_0", 10, "x\n😀😀\n", 4, 1],
+    ["-0", -0, "x\na\n", 100, 1],
+    ["-1", -1, "x\na\n", 100, 2]
+  ] as const) {
+    const cli = await fixture(["-cx", "-m", "", `--maxfieldsize=${value}`], input);
+    const sdk = await fixture([], input);
+    const configuration = { limits: { fieldBytes } };
+    assert.equal((await createCsvgrepCommand(configuration).execute(cli.context)).exitCode, status);
+    assert.equal((await csvgrep(sdk.context, { columns: "x", match: "", dialect: { fieldCharacters } }, configuration)).exitCode, status);
+    assert.equal(cli.text(), sdk.text());
+    assert.equal(cli.error(), sdk.error());
+  }
+});
+test("maxfieldsize parsing is bounded by argument admission and charged work", async () => {
+  const value = "0".repeat(4096) + "1";
+  const f = await fixture(["-cx", "-ma", "--maxfieldsize", value], "x\na\n");
+  const result = await createCsvgrepCommand({ limits: { argumentBytes: 64 } }).execute(f.context);
+  assert.equal(result.exitCode, 1);
+  assert.match(f.error(), /argumentBytes limit/);
+  assert.equal(f.closed(), 0);
+  const budget = new CsvBudget({ work: 100 }, new AbortController().signal);
+  assert.throws(() => parseCsvgrepArguments(["-z", value], budget), { code: "LIMIT" });
+  for (const digit of ["0", "𝟘"]) {
+    const work: number[] = [];
+    for (const length of [64, 128]) {
+      const b = new CsvBudget({}, new AbortController().signal);
+      assert.equal(parseCsvgrepArguments(["-z", digit.repeat(length) + "1"], b).dialect?.fieldCharacters, 1);
+      work.push(b.accounting.work);
+    }
+    assert.ok(work[0]! >= 65);
+    assert.ok(work[1]! <= work[0]! * 2, "conversion work must grow linearly");
+  }
+});
+
 test("grouped flags and attached values preserve CLI/SDK parity and literal operands", async () => {
   for (const args of [
     ["-ai", "-cx,y", "-ma"],

@@ -22,6 +22,7 @@ import {
   type CsvLimits,
   type CsvRow
 } from "safe-bash-csv-engine";
+import { parsePythonInteger } from "./integer.js";
 import { openCsvInput } from "./compressed-input.js";
 import { createMatcher, matchesRow, pythonRstrip, pythonWhitespace, type MatchOptions } from "./match.js";
 const bytePrototype = Object.getPrototypeOf(Uint8Array.prototype);
@@ -202,9 +203,7 @@ function* parseArguments(args: readonly string[], b: CsvBudget): Generator<strin
           throw new CsvError("ARGUMENT", "Invalid quoting value");
         dialect.quoting = Number(value) as NonNullable<CsvDialect["quoting"]>;
       } else {
-        const size = Number(value);
-        if (!Number.isSafeInteger(size)) throw new CsvError("ARGUMENT", "Invalid field size");
-        dialect.fieldCharacters = size;
+        dialect.fieldCharacters = parsePythonInteger(value, b, "Invalid field size");
       }
       continue;
     }

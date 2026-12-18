@@ -12268,10 +12268,20 @@ export class Runtime {
     binding.retain();
     try {
       const indices = await binding.indices(store.owner, this.signal);
+      let start = 0;
+      let end = indices.length;
+      while (start < end) {
+        store.owner.chargeWork(1);
+        const middle = Math.floor((start + end) / 2);
+        if (indices[middle]! < offset) start = middle + 1;
+        else end = middle;
+        const pending = store.owner.ledger.checkpoint(this.signal);
+        if (pending) await pending;
+      }
       const values: ShellValue[] = [];
-      for (const index of indices) {
-        if (BigInt(index) < offset) continue;
+      for (let position = start; position < indices.length; position++) {
         if (count !== undefined && BigInt(values.length) >= count) break;
+        const index = indices[position]!;
         store.owner.reserve({ metadata: 32, allocatedSlots: 1, work: 4 });
         const value = keys ? binding.associative ? binding.keys.get(binding.keyByIndex.get(index)!)!.text.shellValue : String(index) : binding.getValue(index)!;
         await textToken(store.owner, value, this.signal);

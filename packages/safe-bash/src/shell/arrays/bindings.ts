@@ -207,6 +207,7 @@ export class IndexedBinding {
   }
 
   softClearForReuse(): void {
+    this.orderedIndices?.admission.release();
     if (this.values.size === 0 && this.keys.size === 0) return;
     // Recycled storage may have been modified since its contents were cached.
     if (this._denseVersion !== this.version) {
@@ -244,6 +245,7 @@ export class IndexedBinding {
     }
     this.maximum = -1;
   }
+  private orderedIndices?: { indices: readonly ArrayIndex[]; version: number; admission: Admission } | undefined;
   maximum: ArrayIndex = -1;
   generation = 0;
   version = 0;
@@ -363,6 +365,7 @@ export class IndexedBinding {
   }
 
   remove(index: ArrayIndex): void {
+    this.orderedIndices?.admission.release();
     this._denseSlots = undefined;
     this._denseKeyPrefix = undefined;
     delete this._denseBytes;
@@ -390,6 +393,7 @@ export class IndexedBinding {
   }
 
   insert(index: ArrayIndex, text: OwnedText, preallocatedSlot?: Admission): void {
+    this.orderedIndices?.admission.release();
     this._denseSlots = undefined;
     this._denseKeyPrefix = undefined;
     delete this._denseBytes;
@@ -440,32 +444,45 @@ export class IndexedBinding {
     finally { await this.release(); }
   }
 
-  async indices(owner: ArrayOwner, signal: AbortSignal): Promise<ArrayIndex[]> {
+  async indices(owner: ArrayOwner, signal: AbortSignal): Promise<readonly ArrayIndex[]> {
+    signal.throwIfAborted();
+    this.owner.assertOpen();
+    owner.chargeWork(1);
+    { const p = owner.ledger.checkpoint(signal); if (p) await p; }
+    if (this.orderedIndices?.version === this.version) return this.orderedIndices.indices;
+    this.orderedIndices?.admission.release();
     const size = this.values.size;
-    owner.reserve({ metadata: exactSum(128, size * 64), allocatedSlots: size * 2, work: size * 4 + 6 });
-    let indices: ArrayIndex[] = [];
-    let scratch: ArrayIndex[] = [];
-    for (const index of this.values.keys()) {
-      indices.push(index);
-      { const p = owner.ledger.checkpoint(signal); if (p) await p; }
-    }
-    for (let width = 1; width < size; width *= 2) {
-      for (let start = 0; start < size; start += width * 2) {
-        let left = start;
-        let right = Math.min(size, start + width);
-        const leftEnd = right;
-        const rightEnd = Math.min(size, start + width * 2);
-        for (let destination = start; destination < rightEnd; destination++) {
-          owner.chargeWork(2);
-          scratch[destination] = left < leftEnd && (right >= rightEnd || indices[left]! <= indices[right]!) ? indices[left++]! : indices[right++]!;
-          { const p = owner.ledger.checkpoint(signal, 2); if (p) await p; }
-        }
+    const retained = this.owner.reserve({ metadata: exactSum(64, size * 32), allocatedSlots: size, work: size * 2 + 3 });
+    let temporary: Admission | undefined;
+    try {
+      temporary = owner.reserve({ metadata: exactSum(64, size * 32), allocatedSlots: size, work: size * 2 + 3 });
+      let indices: ArrayIndex[] = [];
+      let scratch: ArrayIndex[] = [];
+      for (const index of this.values.keys()) {
+        indices.push(index);
+        { const p = owner.ledger.checkpoint(signal); if (p) await p; }
       }
-      const temporary = indices;
-      indices = scratch;
-      scratch = temporary;
-    }
-    return indices;
+      for (let width = 1; width < size; width *= 2) {
+        for (let start = 0; start < size; start += width * 2) {
+          let left = start;
+          let right = Math.min(size, start + width);
+          const leftEnd = right;
+          const rightEnd = Math.min(size, start + width * 2);
+          for (let destination = start; destination < rightEnd; destination++) {
+            owner.chargeWork(2);
+            scratch[destination] = left < leftEnd && (right >= rightEnd || indices[left]! <= indices[right]!) ? indices[left++]! : indices[right++]!;
+            { const p = owner.ledger.checkpoint(signal, 2); if (p) await p; }
+          }
+        }
+        const swap = indices;
+        indices = scratch;
+        scratch = swap;
+      }
+      this.orderedIndices = { indices, version: this.version, admission: retained };
+      retained.cleanup = () => { this.orderedIndices = undefined; };
+      return indices;
+    } catch (error) { retained.release(); throw error; }
+    finally { temporary?.release(); }
   }
 }
 

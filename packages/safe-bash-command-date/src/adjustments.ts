@@ -44,8 +44,9 @@ export function parseAdjustment(value: string): DateAdjustment {
   return { unit, amount: !relative && unit === "y" && amount <= 1900 ? amount + (amount < 69 ? 2000 : 1900) : amount, relative };
 }
 
-export function adjustDate(instant: bigint, adjustments: readonly DateAdjustment[], zone: TimeZone): bigint {
+export function adjustDate(instant: bigint, adjustments: readonly DateAdjustment[], zone: TimeZone, checkBudget?: () => void): bigint {
   for (const adjustment of adjustments) {
+    checkBudget?.();
     let { unit, amount } = adjustment;
     const { relative, direction } = adjustment;
     if (relative && direction === undefined && amount === 0) continue;

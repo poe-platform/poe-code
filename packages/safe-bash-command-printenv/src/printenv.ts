@@ -7,6 +7,7 @@ export function createPrintenvWithSettings(configuration: Settings): CommandDefi
     let separator = "\n";
     let offset = 0;
     for (; offset < context.args.length; offset++) {
+      context.checkBudget?.();
       const argument = context.args[offset]!;
       if (argument === "--") { offset++; break; }
       if (argument.startsWith("--") && "--help".startsWith(argument)) {
@@ -33,6 +34,7 @@ export function createPrintenvWithSettings(configuration: Settings): CommandDefi
     if (names.length) {
       for (const name of names) {
         context.signal.throwIfAborted();
+        context.checkBudget?.();
         const value = Object.hasOwn(context.env, name) ? getEnvironmentValue(context.env, name) : undefined;
         if (name === "" || name.includes("=") || value === undefined) missing = true;
         else append(value);
@@ -42,6 +44,7 @@ export function createPrintenvWithSettings(configuration: Settings): CommandDefi
       checkSize(keys.length, configuration.limits.maxEnvironmentEntries, "environment entry");
       for (const name of keys) {
         context.signal.throwIfAborted();
+        context.checkBudget?.();
         append(getEnvironmentValue(context.env, name)!, `${name}=`);
       }
     }

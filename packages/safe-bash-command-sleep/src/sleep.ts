@@ -3,10 +3,11 @@ import { command, CommandFailure, defaultSleepScheduler, emit, type Settings } f
 
 const usageHint = "Try 'sleep --help' for more information.";
 
-function quote(value: string, utf8: boolean): string {
+function quote(value: string, utf8: boolean, checkBudget?: () => void): string {
   const escapes: Readonly<Record<number, string>> = { 7: "a", 8: "b", 9: "t", 10: "n", 11: "v", 12: "f", 13: "r" };
   let result = utf8 ? "‘" : "'";
   for (const character of value) {
+    checkBudget?.();
     const point = character.codePointAt(0)!;
     if (point === 92 || !utf8 && point === 39 || utf8 && character === "’") result += `\\${character}`;
     else if (point < 32 || point >= 127 && (!utf8 || point <= 159)) {
@@ -16,7 +17,7 @@ function quote(value: string, utf8: boolean): string {
   return result + (utf8 ? "’" : "'");
 }
 
-function duration(arguments_: readonly string[], locale: string, utf8: boolean): number {
+function duration(arguments_: readonly string[], locale: string, utf8: boolean, checkBudget?: () => void): number {
   let decimal = ".";
   const language = locale.split(".")[0]!.split("@")[0]!.replaceAll("_", "-");
   if (language !== "C" && language !== "POSIX") {
@@ -30,6 +31,7 @@ function duration(arguments_: readonly string[], locale: string, utf8: boolean):
   let seconds = 0;
   const invalid: string[] = [];
   for (const value of arguments_) {
+    checkBudget?.();
     const infinity = value.trimStart();
     const unsuffixed = ["s", "m", "h", "d"].includes(infinity.at(-1) ?? "") ? infinity.slice(0, -1) : infinity;
     if (["inf", "+inf", "infinity", "+infinity"].includes(unsuffixed.toLowerCase())) { seconds = Infinity; continue; }
@@ -60,12 +62,13 @@ function duration(arguments_: readonly string[], locale: string, utf8: boolean):
     seconds += operand * multiplier;
   }
   if (invalid.length) throw new CommandFailure(
-    invalid.map(value => `invalid time interval ${quote(value, utf8)}`).join("\nsleep: ") + `\n${usageHint}`);
+    invalid.map(value => `invalid time interval ${quote(value, utf8, checkBudget)}`).join("\nsleep: ") + `\n${usageHint}`);
   return seconds * 1000;
 }
 
-function delay(milliseconds: number, signal: AbortSignal, configuration: Settings): Promise<void> {
+function delay(milliseconds: number, signal: AbortSignal, configuration: Settings, checkBudget?: () => void): Promise<void> {
   signal.throwIfAborted();
+  checkBudget?.();
   if (milliseconds === 0) return Promise.resolve();
   const scheduler = configuration.scheduler;
   return new Promise<void>((resolve, reject) => {
@@ -89,6 +92,7 @@ function delay(milliseconds: number, signal: AbortSignal, configuration: Setting
       if (settled) return;
       try {
         signal.throwIfAborted();
+        checkBudget?.();
         const now = scheduler.now();
         if (!Number.isFinite(now) || Math.abs(now) > Number.MAX_SAFE_INTEGER || (previous !== undefined && now < previous)) {
           throw new RangeError("sleep scheduler must supply finite monotonic milliseconds");
@@ -119,6 +123,7 @@ export function createSleepWithSettings(configuration: Settings): CommandDefinit
     let informational: string | undefined;
     let operands = context.args;
     for (const [index, argument] of context.args.entries()) {
+      context.checkBudget?.();
       if (argument === "--") {
         operands = [...context.args.slice(0, index), ...context.args.slice(index + 1)];
         break;
@@ -147,7 +152,7 @@ export function createSleepWithSettings(configuration: Settings): CommandDefinit
         : "sleep (safe-bash, GNU coreutils compatibility) 9.7\n", configuration.limits);
       return 0;
     }
-    await delay(duration(operands, context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C", utf8), context.signal, configuration);
+    await delay(duration(operands, context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C", utf8, context.checkBudget), context.signal, configuration, context.checkBudget);
     return 0;
   });
 }

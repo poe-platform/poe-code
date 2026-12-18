@@ -29,7 +29,7 @@ const longOptions = [
   ["--iso-8601"], ["--rfc-email", "--rfc-2822", "--rfc-822"], ["--rfc-3339"], ["--set"],
 ];
 
-function parseArguments(args: readonly string[], posixlyCorrect: boolean): DateArguments {
+function parseArguments(args: readonly string[], posixlyCorrect: boolean, checkBudget?: () => void): DateArguments {
   let input: string | undefined, reference: string | undefined, format: string | undefined, style: string | undefined;
   let utc = false, ended = false, rfcEmail = false, noSet = false, debug = false, resolution = false;
   let shortFile: string | undefined, hasLongFile = false;
@@ -52,6 +52,7 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean): DateA
     throw new CommandFailure(`unsupported ISO precision: ${value}`);
   };
   for (let index = 0; index < args.length; index++) {
+    checkBudget?.();
     const argument = args[index]!;
     if (!ended && argument === "--") { ended = true; continue; }
     if (!ended && argument.startsWith("--")) {
@@ -94,6 +95,7 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean): DateA
       }
     } else if (!ended && argument.startsWith("-") && argument !== "-") {
       for (let position = 1; position < argument.length; position++) {
+        checkBudget?.();
         const flag = argument[position]!;
         if (flag === "u") utc = true;
         else if (flag === "j") noSet = true;
@@ -123,6 +125,7 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean): DateA
     if (input === undefined) throw new CommandFailure("BSD -j -f requires an input operand");
   }
   for (const operand of operands) {
+    checkBudget?.();
     if (!operand.startsWith("+")) throw new CommandFailure("expected +FORMAT; clock-setting operands are unsupported");
     if (format !== undefined) throw new CommandFailure("extra format operand");
     format = operand.slice(1);
@@ -142,7 +145,7 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean): DateA
 export function createDateWithSettings(configuration: Settings) {
   new TimeZone(configuration.defaultTimeZone);
   return command("date", configuration, async context => {
-    const parsed = parseArguments(context.args, ownEnvironment(context, "POSIXLY_CORRECT") !== undefined);
+    const parsed = parseArguments(context.args, ownEnvironment(context, "POSIXLY_CORRECT") !== undefined, context.checkBudget);
     if (parsed.informational) {
       await emit(context, parsed.informational === "version" ? "date (safe-bash virtual command)\n"
         : "Usage: date [-uj] [-d DATE | -r FILE_OR_SECONDS | -f FILE] [-v[+|-]VALUE[ymwdHMS] | -v[+|-]NAME] [+FORMAT]\nBSD input: date -j -f INPUT_FORMAT INPUT [+FORMAT]\n-f, --file=FILE reads one date per line; FILE - reads stdin; -j makes short -f an input format.\nAlso: -I[date|hours|minutes|seconds|ns], -R, --rfc-3339=PRECISION\n--resolution prints virtual clock precision; --debug explains parsing on stderr.\nLong options accept unambiguous abbreviations.\nDATE accepts @seconds, ISO calendar/time, RFC dates, now/today/yesterday/tomorrow, and integer seconds/minutes/hours relative to now.\nVirtual TZ defaults to UTC; no clock setting or host-locale parsing.\n", configuration.limits);
@@ -152,22 +155,23 @@ export function createDateWithSettings(configuration: Settings) {
     const zoneName = parsed.utc ? "UTC" : ownEnvironment(context, "TZ") ?? configuration.defaultTimeZone;
     const zone = new TimeZone(zoneName);
     let current: bigint | undefined;
-    const now = (): bigint => current ??= millisecondsInstant(configuration.clock());
+    const now = (): bigint => { context.checkBudget?.(); return current ??= millisecondsInstant(configuration.clock()); };
     let outputBytes = 0;
     const diagnostic = async (message: string): Promise<void> => {
+      context.checkBudget?.();
       const value = `date: ${message}\n`;
       outputBytes += utf8ByteLength(value);
       checkSize(outputBytes, configuration.limits.maxOutputBytes, "output");
       await writeDiagnostic(context.stderr, value, context.signal);
     };
     const print = async (instant: bigint): Promise<void> => {
-      instant = adjustDate(instant, parsed.adjustments ?? [], zone);
+      instant = adjustDate(instant, parsed.adjustments ?? [], zone, context.checkBudget);
       if (parsed.debug) {
-        await diagnostic(`final: ${formatDate("%s.%N", instant, zone, configuration.limits).trimEnd()} (epoch-seconds)`);
-        await diagnostic(`final: ${formatDate("%F %T %:z", instant, zone, configuration.limits).trimEnd()}`);
+        await diagnostic(`final: ${formatDate("%s.%N", instant, zone, configuration.limits, "C", undefined, context.checkBudget).trimEnd()} (epoch-seconds)`);
+        await diagnostic(`final: ${formatDate("%F %T %:z", instant, zone, configuration.limits, "C", undefined, context.checkBudget).trimEnd()}`);
         await diagnostic(`output format: ${JSON.stringify(parsed.format ?? "%a %b %e %H:%M:%S %Z %Y")}`);
       }
-      const value = formatDate(parsed.format, instant, zone, configuration.limits, locale, configuration.clockResolutionNanoseconds);
+      const value = formatDate(parsed.format, instant, zone, configuration.limits, locale, configuration.clockResolutionNanoseconds, context.checkBudget);
       outputBytes += utf8ByteLength(value);
       checkSize(outputBytes, configuration.limits.maxOutputBytes, "output");
       await emit(context, value, configuration.limits);
@@ -185,19 +189,23 @@ export function createDateWithSettings(configuration: Settings) {
         let inputBytes = 0;
         try {
           for await (const chunk of fileInput(context, parsed.file!)) {
+            context.checkBudget?.();
             inputBytes += chunk.length;
             context.inputBudget?.check(inputBytes);
             yield chunk;
+            context.checkBudget?.();
           }
         }
         catch (error) {
           context.signal.throwIfAborted();
+          context.checkBudget?.();
           if (error instanceof FsError && error.code !== "EFBIG") throw new CommandFailure(error.message);
           throw error;
         }
       };
       for await (const line of lines(source(), 10, undefined,
-        size => checkSize(size, configuration.limits.maxArgumentBytes, "date input line"))) {
+        size => { context.checkBudget?.(); checkSize(size, configuration.limits.maxArgumentBytes, "date input line"); })) {
+        context.checkBudget?.();
         let instant: bigint;
         // Admission above counts the entire record, including its ignored NUL suffix.
         const nul = line.bytes.indexOf(0);
@@ -206,12 +214,14 @@ export function createDateWithSettings(configuration: Settings) {
         const release = context.memoryBudget?.reserve(bytes.byteLength * 2);
         try {
           context.signal.throwIfAborted();
+          context.checkBudget?.();
           const input = new TextDecoder().decode(bytes);
           if (parsed.debug) await diagnostic(`input: ${JSON.stringify(input)}`);
-          instant = parseDate(input, zone, now);
+          instant = parseDate(input, zone, now, context.checkBudget);
         }
         catch (error) {
           context.signal.throwIfAborted();
+          context.checkBudget?.();
           if (!(error instanceof CommandFailure)) throw error;
           await writeDiagnostic(context.stderr, `date: ${error.message}\n`, context.signal);
           exitCode = 1;
@@ -223,23 +233,26 @@ export function createDateWithSettings(configuration: Settings) {
     }
     let instant: bigint;
     if (parsed.reference !== undefined) {
+      context.checkBudget?.();
       try {
         if (!parsed.reference) throw new FsError("ENOENT", { path: parsed.reference });
         const stat = await statFusePath(context.fs, pathOf(context, parsed.reference), { signal: context.signal });
         context.signal.throwIfAborted();
+        context.checkBudget?.();
         if (stat.mtimeNs === undefined) throw new FsError("ENOTSUP", { path: parsed.reference, message: "file modification time is unavailable" });
         instant = boundedInstant(stat.mtimeNs);
       } catch (error) {
         context.signal.throwIfAborted();
+        context.checkBudget?.();
         if (error instanceof FsError && error.code === "ENOENT" && parsed.epochReference && isEpochSeconds(parsed.reference)) {
-          instant = parseDate("@" + parsed.reference, zone, now);
+          instant = parseDate("@" + parsed.reference, zone, now, context.checkBudget);
         } else {
           if (error instanceof FsError) throw new CommandFailure(error.message);
           throw error;
         }
       }
-    } else instant = parsed.resolution ? BigInt(configuration.clockResolutionNanoseconds) : parsed.input === undefined ? now() : parsed.inputFormat === undefined ? parseDate(parsed.input, zone, now)
-      : parseFormattedDate(parsed.input, parsed.inputFormat, zone, now);
+    } else instant = parsed.resolution ? BigInt(configuration.clockResolutionNanoseconds) : parsed.input === undefined ? now() : parsed.inputFormat === undefined ? parseDate(parsed.input, zone, now, context.checkBudget)
+      : parseFormattedDate(parsed.input, parsed.inputFormat, zone, now, context.checkBudget);
     await print(instant);
     return 0;
   });

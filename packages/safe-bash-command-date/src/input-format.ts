@@ -1,13 +1,14 @@
 import { monthNames, weekdayNames, TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { CommandFailure } from "safe-bash-calendar-engine/time-env/shared";
 
-export function parseFormattedDate(input: string, format: string, zone: TimeZone, now: () => bigint): bigint {
+export function parseFormattedDate(input: string, format: string, zone: TimeZone, now: () => bigint, checkBudget?: () => void): bigint {
+  checkBudget?.();
   const fields = { ...zone.fields(now()) };
   let position = 0, meridiem: number | undefined, twelveHour = false;
   let sourceZone = zone;
   const invalid = (): never => { throw new CommandFailure(`input does not match date format: ${format}`); };
   const whitespace = (): void => {
-    while (position < input.length && input[position]!.trim() === "") position++;
+    while (position < input.length && input[position]!.trim() === "") { checkBudget?.(); position++; }
   };
   const number = (width: number, min: number, max: number): number => {
     whitespace();
@@ -28,6 +29,7 @@ export function parseFormattedDate(input: string, format: string, zone: TimeZone
   };
   const parse = (pattern: string): void => {
     for (let index = 0; index < pattern.length; index++) {
+      checkBudget?.();
       const character = pattern[index]!;
       if (character.trim() === "") { whitespace(); continue; }
       if (character !== "%") {

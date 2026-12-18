@@ -41,7 +41,7 @@
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
-    "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.31",
+    "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.56",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.90"
   }

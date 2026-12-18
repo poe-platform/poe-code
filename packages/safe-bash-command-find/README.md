@@ -33,6 +33,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`-follow` follows root and nested symbolic links like `-L`, including type and link-name tests anywhere in the expression. Reference tests (`-newer`, `-anewer`, `-cnewer`, `-newerXY`, and `-samefile`) retain the policy at their position: references before `-follow` use link metadata under the default `-P`, and references after it use target metadata. Leading `-L` or `-H` follows references throughout. Dangling links retain their own metadata, and traversal detects directory cycles.
+
 `-xdev` (also `-mount`) visits directories on other filesystems but does not descend into them. Each starting path sets its own device boundary, using the target metadata when links are followed. Device numbers are qualified by their filesystem identity domain; unavailable directory identity reports an error and prevents descent.
 
 Name/type-only searches use directory listings for regular-file leaves without fetching their metadata. Size, timestamp, permission, and mutation operations retain real metadata checks.

@@ -94,11 +94,16 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     let deletes = false;
     let prunes = false;
     const references = new Map<string | Uint8Array, { stat?: FuseStat; needsBirthTime: boolean; needsIdentity?: boolean }>();
+    const followedReferences: typeof references = new Map();
     const flushes: (() => Promise<void>)[] = [];
     const formats: (() => Promise<void>)[] = [];
     const parsePrimary = async (): Promise<Expression> => {
       const token = args[offset++];
       if (token === undefined) throw new UsageError("missing expression");
+      if (token === "-follow") {
+        follow = "-L";
+        return () => true;
+      }
       if (token === "-ignore_readdir_race" || token === "-noignore_readdir_race") {
         ignoreReaddirRace = token === "-ignore_readdir_race";
         return () => true;
@@ -184,9 +189,10 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         const value = values[offset++];
         if (value === undefined) throw new UsageError("-samefile requires an argument");
         const operand = typeof value === "string" ? value : decodeFindName(shellValueBytes(value));
-        const reference = references.get(operand) ?? { needsBirthTime: false, needsIdentity: true };
+        const cache = follow === "-P" ? references : followedReferences;
+        const reference = cache.get(operand) ?? { needsBirthTime: false, needsIdentity: true };
         reference.needsIdentity = true;
-        references.set(operand, reference);
+        cache.set(operand, reference);
         return entry => {
           const stat = entry.stat!;
           if (stat.identityDomain === undefined || stat.dev === undefined || stat.ino === undefined) {
@@ -230,9 +236,10 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           return entry => entry.stat![field] !== undefined && entry.stat![field]! > timestamp;
         }
         const referenceField = timeFields[token[7] ?? "m"]!;
-        const reference = references.get(operand) ?? { needsBirthTime: false };
+        const cache = follow === "-P" ? references : followedReferences;
+        const reference = cache.get(operand) ?? { needsBirthTime: false };
         if (referenceField === "birthtimeNs") reference.needsBirthTime = true;
-        references.set(operand, reference);
+        cache.set(operand, reference);
         return entry => entry.stat![field] !== undefined && entry.stat![field]! > reference.stat![referenceField]!;
       }
       if (["-name", "-iname", "-lname", "-ilname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex", "-type", "-xtype", "-perm", "-links", "-size", "-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {
@@ -639,14 +646,14 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         await debug.text("\n");
         await debug.flush();
       }
-      for (const [reference, metadata] of references) {
+      for (const [followFinal, cache] of [[false, references], [true, followedReferences]] as const) for (const [reference, metadata] of cache) {
         { const pending = step(); if (pending) await pending; }
         const path = findPath(context, reference);
         let stat: FuseStat;
-        try { stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: follow !== "-P" }); }
+        try { stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal }); }
         catch (error) {
           context.signal.throwIfAborted();
-          if (follow === "-P" || codeOf(error) !== "ENOENT" && codeOf(error) !== "ENOTDIR") throw error;
+          if (!followFinal || codeOf(error) !== "ENOENT" && codeOf(error) !== "ENOTDIR") throw error;
           stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
         }
         context.signal.throwIfAborted();

@@ -175,3 +175,33 @@ or available locally via: info '(coreutils) nproc invocation'
     stderr: "",
   });
 });
+
+test("nproc rejects oversized arguments without encoding them", async (t) => {
+  const oversized = "é".repeat(128);
+  const encode = t.mock.method(TextEncoder.prototype, "encode");
+  assert.deepEqual(await runNproc([oversized], {}, { limits: { maxArgumentBytes: 1 } }), {
+    exitCode: 1, stdout: "", stderr: "nproc: argument budget exceeded\n",
+  });
+  assert.ok(encode.mock.calls.every(call => call.arguments[0] !== oversized));
+});
+
+test("nproc counts UTF-8 argument bytes exactly across arguments", async () => {
+  for (const [operand, bytes] of [
+    ["a", 1], ["é", 2], ["中", 3], ["😀", 4], ["\ud800", 3], ["\udc00", 3],
+    ["\ud800a", 4], ["\ud800\ud800", 6],
+  ] as const) {
+    const args = ["--all", operand];
+    assert.deepEqual(await runNproc(args, {}, { limits: { maxArgumentBytes: 5 + bytes } }), {
+      exitCode: 1, stdout: "", stderr: `nproc: extra operand '${Buffer.from(operand).toString("utf8")}'\nTry 'nproc --help' for more information.\n`,
+    });
+    assert.deepEqual(await runNproc(args, {}, { limits: { maxArgumentBytes: 4 + bytes } }), {
+      exitCode: 1, stdout: "", stderr: "nproc: argument budget exceeded\n",
+    });
+  }
+  assert.deepEqual(await runNproc(["--all", "--ignore=1"], {}, { limits: { maxArgumentBytes: 15 } }), {
+    exitCode: 0, stdout: "3\n", stderr: "",
+  });
+  assert.deepEqual(await runNproc(["--all", "--ignore=1"], {}, { limits: { maxArgumentBytes: 14 } }), {
+    exitCode: 1, stdout: "", stderr: "nproc: argument budget exceeded\n",
+  });
+});

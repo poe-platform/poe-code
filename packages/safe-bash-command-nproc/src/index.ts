@@ -75,10 +75,13 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
       context.signal.throwIfAborted();
       let argBytes = 0;
       for (const arg of context.args) {
-        argBytes += new TextEncoder().encode(arg).byteLength;
-        if (argBytes > limits.maxArgumentBytes) {
-          await writeText(context.stderr, "nproc: argument budget exceeded\n");
-          return { exitCode: 1 };
+        for (const character of arg) {
+          const codePoint = character.codePointAt(0)!;
+          argBytes += codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
+          if (argBytes > limits.maxArgumentBytes) {
+            await writeText(context.stderr, "nproc: argument budget exceeded\n");
+            return { exitCode: 1 };
+          }
         }
       }
 

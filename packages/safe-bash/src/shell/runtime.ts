@@ -7250,6 +7250,7 @@ export class Runtime {
           const locals = new LocalVariables();
           const hasAssignments = assignments.size > 0;
           const callerSetOptions = state.localSetOptions;
+          let restoreGetoptsInput: (() => void) | undefined;
           try {
             getoptsRestoration = stateMonitor(state)?.restoration();
             const stack = state.locals;
@@ -7258,6 +7259,7 @@ export class Runtime {
             const preparedLocals = frameOwner ? monitor!.prepareCollection(locals, "locals") : locals;
             const preparedArguments = frameOwner ? monitor!.prepareCollection(argumentsCopy, "positional") : argumentsCopy;
             const entry = () => {
+              restoreGetoptsInput = monitor!.suspendGetoptsInput();
               this.replacePositionals(state, context.argumentValues.values, () => { state.positional = preparedArguments; });
               state.functionDepth++;
               state.depth++;
@@ -7279,7 +7281,7 @@ export class Runtime {
               monitor!.publish(tickets, undefined, entry);
               tickets.release();
             } else entry();
-          } catch (error) { savedPositionals.close(); getoptsRestoration?.close(); functionRestoration?.close(); throw error; }
+          } catch (error) { restoreGetoptsInput?.(); savedPositionals.close(); getoptsRestoration?.close(); functionRestoration?.close(); throw error; }
           const callerLoopDepth = state.loopDepth;
           state.loopDepth = 0;
           let restoredLocals = false;
@@ -7374,6 +7376,7 @@ export class Runtime {
             }
             const restoreControls = () => {
               stateMonitor(state)!.positionals.restore(savedPositionals, () => { state.positional = positional; state.positionalOffset = positionalOffset; });
+              restoreGetoptsInput?.();
               savedPositionals.close();
               state.positionalSetVersion = positionalSetVersion;
               state.functionDepth--;

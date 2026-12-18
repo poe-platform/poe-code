@@ -298,6 +298,26 @@ export class StateMonitor {
     return true;
   }
 
+  suspendGetoptsInput(): (() => void) | undefined {
+    const saved = this._getoptsInput;
+    if (!saved) return undefined;
+    const positional = this.proxy.positional;
+    const offset = this.raw.positionalOffset ?? 0;
+    const revision = this._positionalRevision;
+    this._getoptsInput = undefined;
+    this._positionalRevision = undefined;
+    return () => {
+      // Failed frame entry can leave different arguments installed.
+      if (this.proxy.positional !== positional || (this.raw.positionalOffset ?? 0) !== offset) {
+        saved.allocation.close();
+        return;
+      }
+      this.invalidateGetoptsInput();
+      this._getoptsInput = saved;
+      this._positionalRevision = revision;
+    };
+  }
+
   private invalidateGetoptsInput(): void {
     this._getoptsInput?.allocation.close();
     this._getoptsInput = undefined;

@@ -133,6 +133,24 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           return comparison === "+" ? actual > id : comparison === "-" ? actual < id : actual === id;
         };
       }
+      if (token === "-inum") {
+        needsStat = true;
+        const operand = args[offset++];
+        if (operand === undefined) throw new UsageError(`${token} requires an argument`);
+        const comparison = operand[0] === "+" || operand[0] === "-" ? operand[0] : "";
+        const digits = comparison ? operand.slice(1) : operand;
+        if (!digits) throw new UsageError(`invalid inode number '${operand}'`);
+        for (const digit of digits) {
+          { const pending = step(); if (pending) await pending; }
+          if (digit < "0" || digit > "9") throw new UsageError(`invalid inode number '${operand}'`);
+        }
+        const inode = BigInt(digits);
+        return entry => {
+          const actual = entry.stat!.ino;
+          if (actual === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: "inode number unavailable" });
+          return comparison === "+" ? actual > inode : comparison === "-" ? actual < inode : actual === inode;
+        };
+      }
       if (token === "-newer" || token === "-anewer" || token === "-cnewer" || token.length === 8 && token.startsWith("-newer")
         && timeFields[token[6]!] && (timeFields[token[7]!] || token[7] === "t")) {
         needsStat = true;

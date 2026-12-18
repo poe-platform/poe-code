@@ -99,8 +99,8 @@ async function readNames(context: CommandContext, name: string, budget: SharedBu
   for await (const chunk of readBytes(source, budget.signal)) {
     budget.input(chunk.length);
     budget.check(chunk.length, maximum - size, "argument");
-    await budget.step(chunk.length);
-    chunks.push(new Uint8Array(chunk));
+    await budget.step(chunk.length + 1);
+    if (chunk.length) chunks.push(new Uint8Array(chunk));
     size += chunk.length;
   }
   const bytes = new Uint8Array(size);

@@ -439,6 +439,25 @@ for (const name of ["s", "c", "a", "l", "e", "j"]) {
   });
 }
 
+for (const nested of [false, true]) {
+  for (const maxScale of [4, 19, 20, Infinity]) {
+    test(`bc math-library initialization enforces ${nested ? "nested" : "flat"} maxScale ${maxScale}`, async () => {
+      const options = nested ? { limits: { maxScale } } : { maxScale };
+      for (const flag of ["-l", "--mathlib"]) {
+        assert.deepEqual(await evaluate("scale;1/3", options, [flag]), maxScale < 20
+          ? { exitCode: 1, stdout: "", stderr: `bc: scale (20) out of bounds [0, ${maxScale}]\n` }
+          : { exitCode: 0, stdout: "20\n.33333333333333333333\n", stderr: "" });
+      }
+    });
+  }
+}
+
+test("bc rejects an incompatible math-library scale before input or expression evaluation", async () => {
+  assert.deepEqual(await evaluate("", { maxScale: 4 }, ["-l", "-e", "scale=4;1/3", "/unread.bc"], {
+    stdin: { [Symbol.asyncIterator]() { throw new Error("stdin must not be read"); } },
+  }), { exitCode: 1, stdout: "", stderr: "bc: scale (20) out of bounds [0, 4]\n" });
+});
+
 // GNU bc libmath.b defines l(x <= 0) as (1 - 10^scale)/1.
 test("bc math library returns the GNU logarithm sentinel and continues", async () => {
   assert.deepEqual(await evaluate("scale=3; l(0); l(-1); l(1); scale; scale=0; l(0); 2+2", {}, ["-l"]), {

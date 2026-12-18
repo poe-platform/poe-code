@@ -978,6 +978,9 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       return { exitCode: 0 };
     }
 
+    let scale = mathlib ? 20 : 0;
+    if (scale > maxScale) throw new Error(`scale (${scale}) out of bounds [0, ${maxScale}]`);
+
     let programBytes = expressions.reduce((total, expression) => total + encoder.encode(expression).byteLength, 0);
     if (programBytes > maxInputBytes) throw new Error(`bc program exceeds maximum input size (${maxInputBytes} bytes)`);
     const inputChunks = async function* (source: ByteSource): AsyncGenerator<Uint8Array> {
@@ -1011,7 +1014,6 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       yield* stdin;
     };
 
-    let scale = mathlib ? 20 : 0;
     let ibase = 10;
     let obase = 10n;
     let last: DecimalValue = ZERO;

@@ -2991,7 +2991,7 @@ export class Runtime {
   canSyncArithmeticWithoutFault(_tree: ArithmeticProgram["tree"], _state: State, _line?: number, _depth = 0): boolean { return false; }
   canSyncPatternWordParts(_word: Word, _rawState: State): boolean { return false; }
   tryBuildSyncPatternWord(_word: Word, _rawState: State, _io: IO, _diagnosticLine?: number): string | undefined { return undefined; }
-  private async shellArithmetic(program: ArithmeticProgram, state: State, io: IO, variables?: Record<string, string>): Promise<bigint> {
+  private async shellArithmetic(program: ArithmeticProgram, state: State, io: IO, variables?: Record<string, string>, assignments?: Map<string, SavedVariable>): Promise<bigint> {
     // Array resolution may decline after earlier mutations; evaluate those programs only once.
     if (variables === undefined && !(program.hasMutation && program.hasSubscript) && this.canSyncArithmeticOperands(program.tree, state, io.diagnosticLine)) {
       const snap = this.budget.parsing.snapshot();
@@ -3060,7 +3060,33 @@ export class Runtime {
         if (value !== undefined && shellValueByteLength(value) > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
         return value;
       }, write: async (reference, value) => {
-        if (!reference.startsWith("[")) { resolvedVariables[reference] = value; return; }
+        if (!reference.startsWith("[")) {
+          resolvedVariables[reference] = value;
+          const saved = assignments?.get(reference);
+          // let writes through its temporary scalar, but retains the caller's
+          // attributes and array elements. A shadowed nameref stays temporary.
+          if (saved && !saved.attributes?.includes("n")) {
+            if (state.allexport) saved.exported = true;
+            const typed = typedSavedVariables.get(saved);
+            if (typed?.binding) {
+              let binding: IndexedBinding | undefined = await typed.binding.copy(this.signal);
+              try {
+                const index = binding.associative ? (await binding.keyIndex("0", typed.owner, this.signal, true))! : 0;
+                const token = await textToken(binding.owner, value, this.signal);
+                try { binding.insert(index, token); } catch (error) { token.release(); throw error; }
+                typedSavedVariables.set(saved, { ...typed, binding });
+                binding = undefined;
+                await typed.binding.release();
+              } finally { await binding?.release(); }
+            } else {
+              saved.heldValue?.release();
+              delete saved.heldValue;
+              saved.value = value;
+              if (reference === "OPTIND") saved.getopts = cloneGetoptsBinding(state);
+            }
+          }
+          return;
+        }
         const [name, index, key, scalar] = JSON.parse(reference) as [string, string | null, string | null, boolean];
         await this.arrayAssignment({
           kind: "element", name, append: false, index: { decimal: String(index ?? 0), ...(key == null ? {} : { word: { offset: 0, parts: [{ kind: "text", value: key, quoted: true }] } }) }, value: { offset: 0, parts: [{ kind: "text", value, quoted: true }] }, }, state, io);
@@ -8353,7 +8379,7 @@ export class Runtime {
     if (state.noexec) throw new Flow("discard", 0);
     return 0;
   }
-  private async letBuiltin(context: CommandContext & IO, state: State): Promise<number> {
+  private async letBuiltin(context: CommandContext & IO, state: State, assignments: Map<string, SavedVariable>): Promise<number> {
     this.signal.throwIfAborted();
     const { maxExpansionBytes: bytes, maxExpansionFields: fields } = this.budget.limits;
     const admit = (value: unknown): void => {
@@ -8394,7 +8420,7 @@ export class Runtime {
           this.signal.throwIfAborted();
           program = prepareArithmetic(source, this.budget.parsing);
         }
-        value = await this.shellArithmetic(program, state, context, variables);
+        value = await this.shellArithmetic(program, state, context, variables, assignments);
       }
       catch (error) {
         this.rethrowArithmeticControl(error);
@@ -9405,7 +9431,7 @@ export class Runtime {
       const definition = command === "alias" ? createAliasCommand({ aliases, limits, posix: !!state.posix }) : createUnaliasCommand({ aliases, limits });
       return (await definition.execute(context)).exitCode;
     }
-    if (command === "let") return this.letBuiltin(context, state);
+    if (command === "let") return this.letBuiltin(context, state, assignments);
     if (command === "mapfile" || command === "readarray") return this.mapfileBuiltin(context, state);
     if (command === "getopts") return this.getoptsBuiltin(context, state, assignments);
     if (command === "pushd" || command === "dirs" || command === "popd") return this.directoryStackBuiltin(context, state, diagnose);

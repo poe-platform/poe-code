@@ -197,7 +197,6 @@ export class StateMonitor {
   declare private _variablesProxy: object | undefined;
   declare private _functionsProxy: object | undefined;
   declare private _exportedProxy: object | undefined;
-  declare private _positionalProxy: object | undefined;
   declare private _localsProxy: object | undefined;
   declare private _wrapperCount: number;
   declare private _enrollment: Admission | undefined;
@@ -308,7 +307,7 @@ export class StateMonitor {
   changedValue(target: object, field: string, key: PropertyKey): void {
     if (field === "state") {
       if (key === "variables") { this._variablesProxy = undefined; this.values.invalidate(); }
-      if (key === "positional") { this.raw.positionalOffset = 0; this._positionalProxy = undefined; this._positionals?.invalidate(); this.invalidateGetoptsInput(); }
+      if (key === "positional") { this.raw.positionalOffset = 0; this._positionals?.invalidate(); this.invalidateGetoptsInput(); }
       if (key === "positionalOffset") this.invalidateGetoptsInput();
       if (key === "functions") this._functionsProxy = undefined;
       if (key === "exported") this._exportedProxy = undefined;
@@ -321,7 +320,7 @@ export class StateMonitor {
         if (this.raw.variables.GLOBIGNORE !== "") this.raw.dotglob = this.raw.globIgnoreActive;
       }
       this.values.invalidate(String(key));
-    } else if (field === "positional" && (this.raw.positional === target || this._positionalProxy === target || this.raw.positional === this._wrapped?.get(target))) {
+    } else if (field === "positional" && (this.raw.positional === target || this.raw.positional === this._wrapped?.get(target))) {
       this._positionals?.invalidate();
       this.invalidateGetoptsInput();
     }
@@ -603,11 +602,6 @@ export class StateMonitor {
       handler.proxy = proxy;
       return this._exportedProxy = proxy;
     }
-    if (field === "positional" && (value === this.raw.positional || value === this._positionalProxy)) {
-      if (this._positionalProxy) return this._positionalProxy;
-      this._reserveWrapSlot();
-      return this._positionalProxy = new Proxy(this.raw.positional, new StateProxyHandler(this, "positional", false));
-    }
     if (field === "locals" && (value === this.raw.locals || value === this._localsProxy)) {
       if (this._localsProxy) return this._localsProxy;
       this._reserveWrapSlot();
@@ -648,7 +642,6 @@ Object.assign(StateMonitor.prototype, {
   _wrapped: undefined,
   _functionsProxy: undefined,
   _exportedProxy: undefined,
-  _positionalProxy: undefined,
   _localsProxy: undefined,
   _enrollment: undefined,
   _internalEnrollment: undefined,

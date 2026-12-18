@@ -1,0 +1,42 @@
+# Sox Wasm for Safe Bash
+
+Generate, trim, resample, and apply audio effects using upstream SoX.
+
+| Command | Use |
+| --- | --- |
+| `sox` | Audio synthesis, effects, and file conversion |
+| `soxi` | Audio format, duration, channel, and sample information |
+
+```ts
+import { soxCommands, preloadSoxWasm } from "@poe-platform/safe-bash-command-sox-wasm";
+
+await preloadSoxWasm();
+shell.use(soxCommands({ replace: true }));
+await shell.exec('sox -r 8000 -n /tone.wav synth 0.1 sine 440');
+const result = await shell.exec('soxi /tone.wav');
+console.log(result.stdout);
+```
+
+Register with an existing Safe Bash shell. `replace: true` replaces commands with
+matching names; omit it when those names are not registered. Individual
+`create<Name>Command` factories and `createSoxCommands` are also exported.
+
+The runtime is built from the official SoX 14.4.2 source release with pinned
+checksums. It runs on Node.js and Bun through the Safe Bash Wasm worker runtime.
+No host executable or third-party Wasm distribution is required. Upstream and
+library licenses are included in `dist/runtime/THIRD_PARTY_LICENSES.txt`.
+
+Includes built-in SoX formats such as WAV, AIFF, and raw PCM, plus FLAC 1.5.0. Audio devices, dynamically loaded plugins, MP3, and Ogg/Vorbis are not included. This build has no host audio access. Specify piped input formats explicitly, for example `sox -t wav - output.flac`; automatic format detection applies to seekable files.
+
+Each invocation uses a disposable worker and the supplied SafeFS filesystem.
+Binary stdin/stdout, exit statuses, and cancellation are preserved. `limits`
+accepts `memoryBytes`, `maxInputBytes`, `maxOutputBytes`, `maxFileBytes`,
+`maxOpenFiles`, `maxOperations`, and `timeoutMs`. Defaults include a 256 MiB Wasm
+memory ceiling, 512 MiB I/O and file-write budgets, 64 open files, one million
+filesystem operations, and a five-minute deadline. Wasm memory reservations
+participate in the shell budget; worker JavaScript heap and compiled code need a
+host process memory limit.
+
+Preload trusted assets before sealing host filesystem access. Requires worker
+threads, shared memory, and dynamic Wasm compilation; browsers and Cloudflare
+Workers are not supported.

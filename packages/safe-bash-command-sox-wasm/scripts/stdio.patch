@@ -1,0 +1,7 @@
+--- a/src/formats.c
++++ b/src/formats.c
+@@ -415,0 +416,4 @@
++#elif defined __EMSCRIPTEN__
++  /* musl FILE is opaque; piped input must specify its format with -t. */
++  #define NO_REWIND_PIPE
++  (void)fp;

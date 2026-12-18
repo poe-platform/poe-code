@@ -1,0 +1,12 @@
+[
+  {
+    "directory": "sox-14.4.2",
+    "url": "https://downloads.sourceforge.net/project/sox/sox/14.4.2/sox-14.4.2.tar.bz2",
+    "sha256": "81a6956d4330e75b5827316e44ae381e6f1e8928003c6aa45896da9041ea149c"
+  },
+  {
+    "directory": "flac-1.5.0",
+    "url": "https://downloads.xiph.org/releases/flac/flac-1.5.0.tar.xz",
+    "sha256": "f2c1c76592a82ffff8413ba3c4a1299b6c7ab06c734dee03fd88630485c2b920"
+  }
+]

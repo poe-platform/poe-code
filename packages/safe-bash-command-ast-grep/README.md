@@ -38,6 +38,8 @@ Relational rules (`inside`, `has`, `follows`, `precedes`) search immediate synta
 
 Rewrites are previews until `-U`; updates commit one file at a time, including with JSON output. Earlier edits remain if a later file fails. Project-config discovery and interactive approval are unavailable. Defaults bound input to 8 MiB, output to 16 MiB, files and matches to 10,000 each, and directory entries to 50,000. Synchronous matching has byte/count limits, not a CPU deadline. `run` exits 0 for matches and 1 for no matches. `scan` exits 1 for outstanding `error` diagnostics and 0 otherwise, including no matches; `-U` excludes fixed diagnostics. Invalid arguments and execution errors exit 2.
 
+`--json` emits pretty JSON and leaves following arguments as paths, including directories named `pretty`, `compact`, or `stream`. Select another format with `--json=compact` or `--json=stream`.
+
 Scan rules accept `off`, `hint` (the default), `info`, `warning`, and `error` severity. File scans skip `off` rules, including their fixes. As in upstream 0.45.3, stdin scans still report `off` matches; stdin cannot be updated. Diagnostic messages expand captured metavariables, with missing captures expanding to empty text; notes remain literal. JSON includes the note or `null` when absent.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

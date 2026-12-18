@@ -54,12 +54,7 @@ export function parseOptions(args: readonly string[]): Options {
     else if (key === "-U" || key === "--update-all") out.update = true;
     else if (key === "--stdin") out.stdin = true;
     else if (key === "--json") {
-      const v =
-        equal >= 0
-          ? value()
-          : ["pretty", "compact", "stream"].includes(args[i + 1] ?? "")
-            ? args[++i]!
-            : "pretty";
+      const v = equal >= 0 ? value() : "pretty";
       if (v !== "pretty" && v !== "compact" && v !== "stream")
         throw new Error("invalid JSON format");
       out.json = v;

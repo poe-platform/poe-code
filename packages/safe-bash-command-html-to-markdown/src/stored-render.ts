@@ -92,7 +92,14 @@ export class StoredRenderer {
         const style = format(node.tag);
         let last: number | undefined;
         for await (const child of this.tree.children(target, true)) { last = child; break; }
-        if (style && last && format((await this.tree.read(last)).tag) === style) await children(append, source, last, 0);
+        if (node.tag === "code") {
+          if (!last || (await this.tree.read(last)).tag !== "code") {
+            last = await this.tree.create("code");
+            await this.tree.append(target, last);
+          }
+          // Share raw subtrees so one fence covers the entire adjacent run.
+          await this.tree.append(last, source);
+        } else if (style && last && format((await this.tree.read(last)).tag) === style) await children(append, source, last, 0);
         else await this.tree.append(target, style ? await this.tree.copy(node) : source);
       } else if (kind === styleReady) {
         const normalized = node.normalized;

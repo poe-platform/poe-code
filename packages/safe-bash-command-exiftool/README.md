@@ -36,6 +36,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Use `-ext png` (or `-extension png`) to process only explicit files with that extension, and `--ext jpg` to skip an extension. Matching ignores case and one leading dot. Repeat filters for multiple extensions; `*` matches all files and `.` selects files without an extension. An exact extension takes priority over `*`; the last filter for the same extension wins. Skipped files are never opened or written. The SDK exposes `extensions` and `excludedExtensions` arrays.
+
 `-echo TEXT` (or `-echo1`) prints literal text plus a newline to stdout before file processing; `-echo2` uses stderr. `-echo3`/`-echo4` print afterward to stdout/stderr, replacing only the exact `${status}` token with the exit code. Messages retain their order within each phase and remain literal UTF-8 regardless of metadata escaping, charset or quiet options. The SDK accepts `echo: [{ number: 1, text: "before" }, { number: 4, text: "status=${status}" }]`. Messages share the invocation’s output/work/memory limits and await their sinks.
 
 `-fast2` (SDK: `fast: 2`) reads PNG metadata only before the first `IDAT` chunk. Later metadata and image payload validation are skipped; ordinary extraction reads the full file. Acquisition limits still apply to the entire input. This profile supports fast extraction only for PNG and ignores the option when writing.

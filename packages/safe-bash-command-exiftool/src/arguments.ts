@@ -4,6 +4,7 @@ import type { ResourceLimits } from "./resources.js";
 export interface EchoMessage { readonly number: 1 | 2 | 3 | 4; readonly text: string }
 export interface Invocation {
   readonly echo: EchoMessage[];
+  readonly extensionFilters: { extension: string; include: boolean }[];
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
   preserve?: boolean;
   fast?: 2;
@@ -27,7 +28,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
-  const result: Invocation = { echo, quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
+  const result: Invocation = { echo, extensionFilters: [], quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
     binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, tagsFromFile: undefined, groupFamily: undefined, argFormat: false, html: false, xml: false, tab: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
@@ -38,6 +39,10 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     const value = (): string => { if (++index >= args.length) throw new Error("Missing argument for " + arg); return args[index]!; };
     if (literal || !arg.startsWith("-") || arg === "-") { result.files.push(arg); continue; }
     if (arg === "--") { literal = true; continue; }
+    if (["-ext", "-extension", "--ext", "--extension"].includes(option)) {
+      result.extensionFilters.push({ extension: value(), include: !option.startsWith("--") });
+      continue;
+    }
     if (["-echo", "-echo1", "-echo2", "-echo3", "-echo4"].includes(option)) {
       echo.push({ number: option === "-echo2" ? 2 : option === "-echo3" ? 3 : option === "-echo4" ? 4 : 1, text: value() });
       continue;

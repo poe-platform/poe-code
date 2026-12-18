@@ -26,6 +26,7 @@ import { CsvTable } from "./csv.js";
 import { expandArgfiles } from "./argfiles.js";
 import { virtualPath } from "./paths.js";
 import { sortFiles } from "./file-order.js";
+import { filterExtensions } from "./extension-filter.js";
 import { encodeJsonTagValue, renderPresentation, sortTags, tagDescription, textTagId, xmlHeader } from "./presentation.js";
 
 export interface ExiftoolCommandOptions { readonly replace?: boolean; readonly limits?: Partial<ResourceLimits> }
@@ -288,6 +289,7 @@ Limits:
           for (const line of listFormats(invocation.long, resources)) await output(line);
           return await finish(0);
         }
+        filterExtensions(invocation, resources);
         sortFiles(invocation, resources);
         latinOutput = invocation.latin && !invocation.json && !invocation.xml;
         const warnings = convertWriteAssignments(invocation, resources);
@@ -540,6 +542,7 @@ export function evalSyncExiftool(
     const invocation = parseArguments([...opArgs], resources.limits);
     // Echo needs ordered stdout/stderr writes and the final command status.
     if (invocation.echo.length) return undefined;
+    filterExtensions(invocation, resources);
     sortFiles(invocation, resources);
     if (invocation.listFormats) {
       let output = "";
@@ -552,7 +555,7 @@ export function evalSyncExiftool(
     if (convertWriteAssignments(invocation, resources).length) return undefined;
     const writing = invocation.assignments.length > 0 || invocation.tagsFromFile !== undefined;
     // This shortcut returns Unicode strings; Latin1 requires the byte-capable path.
-    if ((invocation.latin && !invocation.json && !invocation.xml) || invocation.binary || invocation.files.length === 0) {
+    if ((invocation.latin && !invocation.json && !invocation.xml) || invocation.binary) {
       return undefined;
     }
     // Timestamp preservation requires the VFS publication path.

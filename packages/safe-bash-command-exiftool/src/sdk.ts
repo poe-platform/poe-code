@@ -7,6 +7,10 @@ import { Resources, type EngineOptions } from "./resources.js";
 /** Typed options for the currently admitted CLI profile, not the full native catalog. */
 export interface ExiftoolInvocationOptions {
   readonly files: readonly string[];
+  /** Process only these extensions, ignoring case and a leading dot (-ext). */
+  readonly extensions?: readonly string[];
+  /** Skip these extensions (--ext); "*" matches all and "." matches no extension. */
+  readonly excludedExtensions?: readonly string[];
   /** Preserve the original filesystem modification time when writing (-P). */
   readonly preserve?: boolean;
   /** Ordered literal messages: 1/2 before processing, 3/4 after; odd stdout, even stderr. */
@@ -57,7 +61,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -65,7 +69,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     resources.admit("retained", key.length * 2 + 32);
     if (!supported.includes(key)) throw new TypeError("Unsupported ExifTool SDK option: " + key);
   }
-  const count = options.files.length + (options.tags?.length ?? 0) + (options.excludedTags?.length ?? 0) * 2 + (options.assignments?.length ?? 0);
+  const count = options.files.length + ((options.extensions?.length ?? 0) + (options.excludedExtensions?.length ?? 0)) * 2 + (options.tags?.length ?? 0) + (options.excludedTags?.length ?? 0) * 2 + (options.assignments?.length ?? 0);
   if (!Number.isSafeInteger(count) || count > resources.limits.maxArguments) throw new RangeError("ExifTool argument count exceeded");
   resources.admit("retained", 256);
   const args: string[] = [];
@@ -161,6 +165,8 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     if (!suffix) throw new TypeError("Unsupported ExifTool assignment operation");
     append("-", assignment.name, suffix, assignment.value);
   }
+  for (const extension of options.extensions ?? []) { append("-ext"); append(extension); }
+  for (const extension of options.excludedExtensions ?? []) { append("--ext"); append(extension); }
   append("--");
   for (const file of options.files) append(file);
   // Keep unsupported combination and stdin policy identical to CLI admission.

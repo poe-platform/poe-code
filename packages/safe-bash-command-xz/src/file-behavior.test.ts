@@ -54,6 +54,12 @@ test("xz symlink and permission warnings retain input while force replaces only 
   assert.equal(forced.stdout.length, 0);
   await assert.rejects(statFusePath(fs, "/link", { followFinal: false }), { code: "ENOENT" });
   assert.equal(Buffer.from(await readFuseFile(fs, "/target")).toString(), "linked");
+  assert.equal((await statFusePath(fs, "/link.xz")).mode! & 0o7777, 0o640);
+  await symlinkFusePath(fs, "link.xz", "/packed");
+  const checked = await run("xz", ["-t", "/packed"], chunks(), { fs });
+  assert.equal(checked.exitCode, 0, checked.stderr);
+  assert.equal(checked.stdout.length, 0);
+  assert.equal(checked.stderr, "");
   const decoded = await run("xzcat", ["/link.xz"], chunks(), { fs });
   assert.equal(decoded.exitCode, 0, decoded.stderr);
   assert.equal(decoded.stdout.toString(), "linked");

@@ -197,7 +197,7 @@ pub fn execute_git_cli_with_input(
         .filter(|a| !a.starts_with('-'))
         .collect();
 
-    if subcmd == "--version" || subcmd == "version" {
+    if matches!(subcmd, "--version" | "-v" | "version") {
         return CliResult::ok(format!("git version {}\n", version()));
     }
     if subcmd == "--help" || subcmd == "-h" || subcmd == "help" {

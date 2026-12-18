@@ -15,16 +15,37 @@ export function parseReadIntervals(value: string): ReadInterval[] {
   function time(text: string): number {
     const negative = text.startsWith("-");
     if (negative) text = text.slice(1);
-    let scale = 1;
-    for (const [suffix, factor] of [["us", 0.000001], ["ms", 0.001], ["s", 1]] as const) {
-      if (text.endsWith(suffix)) { text = text.slice(0, -suffix.length); scale = factor; break; }
+    let scale = 1000000n, precision = 6;
+    for (const [suffix, factor, digits] of [["us", 1n, 0], ["ms", 1000n, 3], ["s", 1000000n, 6]] as const) {
+      if (text.endsWith(suffix)) { text = text.slice(0, -suffix.length); scale = factor; precision = digits; break; }
     }
-    const parts = text.split(":");
-    if (parts.length > 3 || parts.some(part => !part || [...part].some(c => !(c >= "0" && c <= "9") && c !== ".")))
+    const [clock, fraction = "", ...extra] = text.split(".");
+    const parts = clock!.split(":");
+    const maxDuration = 9223372036854775807n;
+    if (extra.length || parts.length > 3)
       throw new Error(`Invalid read interval time '${text}'`);
-    const result = parts.reduce((total, part) => total * 60 + Number(part), 0) * scale * (negative ? -1 : 1);
-    if (!Number.isFinite(result)) throw new Error(`Invalid read interval time '${text}'`);
-    return result;
+    let seconds = 0n;
+    for (const [index, part] of parts.entries()) {
+      const hours = parts.length === 3 && index === 0;
+      if (!part || parts.length > 1 && part.length > (hours ? 4 : 2))
+        throw new Error(`Invalid read interval time '${text}'`);
+      let field = 0n;
+      for (const digit of part) {
+        if (digit < "0" || digit > "9") throw new Error(`Invalid read interval time '${text}'`);
+        field = field * 10n + BigInt(digit);
+        if (field > maxDuration) throw new Error(`Invalid read interval time '${text}'`);
+      }
+      if (parts.length > 1 && !hours && field > 59n)
+        throw new Error(`Invalid read interval time '${text}'`);
+      seconds = seconds * 60n + field;
+    }
+    for (const digit of fraction) {
+      if (digit < "0" || digit > "9") throw new Error(`Invalid read interval time '${text}'`);
+    }
+    // Validate exact microseconds before converting to the packet API's seconds.
+    const micros = seconds * scale + BigInt(fraction.slice(0, precision).padEnd(precision, "0") || "0");
+    if (micros > maxDuration) throw new Error(`Invalid read interval time '${text}'`);
+    return Number(negative ? -micros : micros) / 1e6;
   }
   return value.split(",").map(interval => {
     const parts = interval.split("%");

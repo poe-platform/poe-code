@@ -66,6 +66,7 @@ interface Token {
   kind: "id" | "html" | "quoted" | "symbol" | "eof";
   offset: number;
 }
+const labelAttributes = new Set(["label", "xlabel", "headlabel", "taillabel"]);
 const reserved = new Set(["graph", "node", "edge", "subgraph", "strict", "digraph"]);
 const compass = new Set(["n", "ne", "e", "se", "s", "sw", "w", "nw", "c", "_"]);
 const whitespace = (c: string) => c === " " || c === "\n" || c === "\r" || c === "\t" || c === "\f";
@@ -123,7 +124,7 @@ function tokenize(source: string): Token[] {
             continue;
           }
           const escaped = source[i]!;
-          value += escaped === '"' || escaped === "\\" ? escaped : "\\" + escaped;
+          value += escaped === '"' ? escaped : "\\" + escaped;
           i++;
         } else value += source[i++]!;
       }
@@ -203,7 +204,7 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
   const expect = (value: string) => {
     if (!accept(value)) fail(`Expected ${value}`);
   };
-  const id = (): Token => {
+  const id = (label = false): Token => {
     const token = peek();
     if (
       !["id", "html", "quoted"].includes(token.kind) ||
@@ -218,7 +219,10 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
         value += peek().value;
         position++;
       }
-    return { ...token, value };
+    return {
+      ...token,
+      value: label || token.kind !== "quoted" ? value : value.split("\\\\").join("\\")
+    };
   };
   const retain = (owner: IdKinds, key: string, token: Token): string => {
     if (token.kind === "html") (owner[htmlIds] ??= Object.create(null))[key] = token.value;
@@ -230,7 +234,7 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
   };
   const attribute = (result: Attributes, key: Token) => {
     expect("=");
-    result[key.value] = retain(result, key.value, id());
+    result[key.value] = retain(result, key.value, id(labelAttributes.has(key.value)));
     if (key.kind === "html") (result[htmlKeys] ??= Object.create(null))[key.value] = key.value;
     else if (result[htmlKeys]) {
       delete result[htmlKeys][key.value];
@@ -331,17 +335,21 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
 export function serializeDot(graph: DotGraph, maxOutputBytes = 16 * 1024 * 1024): string {
   const chunks: string[] = [];
   let bytes = 0;
-  const write = (value: string, quoted = false) => {
+  const write = (value: string, quoted = false, label = false) => {
     let size = quoted ? 2 : 0;
     for (const c of value) {
       const code = c.codePointAt(0)!;
       size += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
-      if (quoted && (c === '"' || c === "\\")) size++;
+      if (quoted && (c === '"' || (c === "\\" && !label))) size++;
       if (bytes + size > maxOutputBytes) throw new RangeError("output byte limit exceeded");
     }
     if (bytes + size > maxOutputBytes) throw new RangeError("output byte limit exceeded");
     bytes += size;
-    chunks.push(quoted ? '"' + value.split("\\").join("\\\\").split('"').join('\\"') + '"' : value);
+    chunks.push(
+      quoted
+        ? '"' + (label ? value : value.split("\\").join("\\\\")).split('"').join('\\"') + '"'
+        : value
+    );
   };
   const identifier = (owner: IdKinds, key: string, value: string) =>
     write(value, !isHtmlId(owner, key, value));
@@ -353,7 +361,7 @@ export function serializeDot(graph: DotGraph, maxOutputBytes = 16 * 1024 * 1024)
       if (i) write(", ");
       write(key, values[htmlKeys]?.[key] !== key);
       write("=");
-      identifier(values, key, value);
+      write(value, !isHtmlId(values, key, value), labelAttributes.has(key));
     });
     write("]");
   };

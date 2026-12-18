@@ -62,7 +62,7 @@ export function labelTextLines(label: string, id = ""): { text: string; anchor: 
     if (label[i] === "\\" && i + 1 < label.length) {
       const escaped = label[++i]!;
       if (escaped === "n" || escaped === "l" || escaped === "r") terminator = escaped;
-      else text += escaped === "N" ? id : "\\" + escaped;
+      else text += escaped === "N" ? id : escaped === "\\" ? "\\" : "\\" + escaped;
     } else if (!terminator) text += label[i];
     if (terminator) {
       lines.push({

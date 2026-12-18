@@ -61,7 +61,9 @@ test.each([
   'node [xlabel="&&&&"]; a; b',
   'long_node_name [xlabel="\\N\\N\\N"]',
   'a [xlabel="\\n\\n\\n"]',
-  'a [xlabel="\n\n\n"]'
+  'a [xlabel="\n\n\n"]',
+  'a [xlabel="X", fontname="a very long font family name"]',
+  'a [xlabel="X", URL="https://example.com/a/very/long/path"]'
 ])("admits expanded external labels before allocating their text: %s", (source) => {
   expect(() => layoutGraph(parseDot(`digraph { ${source} }`), { maxOutputBytes: 20 })).toThrow(
     "output byte limit exceeded"

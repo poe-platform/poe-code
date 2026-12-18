@@ -42,19 +42,31 @@ export function placeExternalLabels(
     const label = owner.attributes.xlabel;
     if (!label || owner.attributes.style?.includes("invis")) continue;
     const html = isHtmlId(owner.attributes, "xlabel", label);
+    count(owner.attributes.fontname ?? "Times,serif");
+    count(owner.attributes.fontcolor ?? "black");
+    const href = owner.attributes.href ?? owner.attributes.URL ?? owner.attributes.url;
+    if (href) {
+      count(href);
+      count(owner.attributes.target ?? "");
+      count(owner.attributes.tooltip ?? "");
+    }
     for (let i = 0; i < label.length; i++) {
       if (!html && label[i] === "\\" && i + 1 < label.length) {
         const c = label[++i]!;
         if (c === "N") count("id" in owner ? owner.id : "");
         else if (c === "n" || c === "l" || c === "r") {
-          count(owner.attributes.fontname ?? "Times,serif");
-          count(owner.attributes.fontcolor ?? "black");
+          if (i + 1 < label.length) {
+            count(owner.attributes.fontname ?? "Times,serif");
+            count(owner.attributes.fontcolor ?? "black");
+          }
           // Each rendered line has at least this many bytes of SVG markup.
           bytes += 200;
         } else count("\\" + c);
       } else if (!html && label[i] === "\n") {
-        count(owner.attributes.fontname ?? "Times,serif");
-        count(owner.attributes.fontcolor ?? "black");
+        if (i + 1 < label.length) {
+          count(owner.attributes.fontname ?? "Times,serif");
+          count(owner.attributes.fontcolor ?? "black");
+        }
         bytes += 200;
       } else {
         const code = label.codePointAt(i)!;

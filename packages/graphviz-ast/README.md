@@ -69,6 +69,11 @@ layout reserves space for the rendered label. Labels never load external resourc
 unsupported shapes and HTML tags return an error instead of silently substituting
 content. HTML nesting, table spans and polygon sides are bounded.
 
+Plain labels expand `\G` to the graph name, `\N` to the node name, and edge
+`\T`, `\H`, and `\E` to the tail, head, and edge name. Use `\\` for a literal
+backslash; `\n`, `\l`, and `\r` keep their line alignment. Expanded labels count
+against `layoutGraph`'s `maxOutputBytes` and `maxLayoutCost` budgets before layout.
+
 Quoted angle brackets stay literal: `label="<B>Hello</B>"` displays the tags,
 while `label=<<B>Hello</B>>` displays bold text. Parsing retains HTML token
 metadata through object spreads and unrelated AST edits. New string values are

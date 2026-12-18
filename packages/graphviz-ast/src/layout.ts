@@ -1,5 +1,6 @@
 import { isHtmlId, type Attributes, type DotGraph, type NodeRef } from "./dot.js";
 import { endpointLabels, type EndpointLabel } from "./endpoint-labels.js";
+import { expandLabels } from "./label-escapes.js";
 import { resolveGraph } from "./model.js";
 import { htmlLabel } from "./html-label.js";
 import { polygonVertices } from "./polygons.js";
@@ -68,6 +69,7 @@ export interface GraphLayout {
   clusters: LayoutCluster[];
 }
 export interface LayoutOptions {
+  maxLayoutCost?: number;
   maxOutputBytes?: number;
   positions?: readonly Point[];
   graph?: Attributes;
@@ -177,6 +179,7 @@ function ports(node: LayoutNode): void {
 
 export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): GraphLayout {
   const model = resolveGraph(graph, options);
+  expandLabels(graph, model, options);
   const positioned = options.positions !== undefined;
   const attributes = model.attributes;
   const rankdir = attributes.rankdir ?? "TB";

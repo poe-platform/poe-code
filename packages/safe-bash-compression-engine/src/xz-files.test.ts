@@ -121,3 +121,17 @@ test("xz refuses a changed symlink before publishing or removing anything", asyn
   assert.deepEqual(Buffer.from(await readFuseFile(fs, "/target")), input);
   await assert.rejects(statFusePath(fs, "/link.xz"), { code: "ENOENT" });
 });
+
+test("xz integrity tests follow symlinks and accept special modes without producing files", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", input);
+  const encoded = await run(fs, ["-c", "/input"]);
+  await writeFuseFile(fs, "/target", encoded.output);
+  await setattrFusePath(fs, "/target", { mode: 0o4640 });
+  await symlinkFusePath(fs, "target", "/link");
+  const result = await run(fs, ["-t", "/link"]);
+  assert.equal(result.errors, "");
+  assert.equal(result.output.length, 0);
+  assert.equal(await readlinkFusePath(fs, "/link"), "target");
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/target")), encoded.output);
+});

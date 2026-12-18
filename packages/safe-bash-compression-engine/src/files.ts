@@ -190,11 +190,11 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
           }
         }
         if (!sourceEntry) throw new FsError("ENOENT", { path: source });
-        if (sourceEntry.attr.type === "symlink" && options.format === "xz" && !options.stdout && !options.keep && !options.force) {
+        if (sourceEntry.attr.type === "symlink" && options.format === "xz" && !options.stdout && !options.test && !options.keep && !options.force) {
           throw new XzFileWarning(`${name}: Is a symbolic link, skipping`);
         }
         if (sourceEntry.attr.type === "symlink" && (options.format === "bzip2" && (options.stdout || options.test)
-          || options.format === "xz" && (options.stdout || options.keep || options.force))) {
+          || options.format === "xz" && (options.stdout || options.test || options.keep || options.force))) {
           if (options.format === "xz") sourceLink = sourceEntry;
           else await sourceEntry.forget();
           sourceEntry = await resolveFusePath(context.fs, source, { signal: context.signal });
@@ -210,7 +210,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
         }
         if (options.recursive && sourceStat.type === "symlink") continue;
         if (sourceStat.type !== "file") throw new FsError("EINVAL", { path: source, message: "input must be a regular, non-symlink file" });
-        if (options.format === "xz" && !options.stdout && !options.keep && !options.force && ((sourceStat.mode ?? 0) & 0o7000)) {
+        if (options.format === "xz" && !options.stdout && !options.test && !options.keep && !options.force && ((sourceStat.mode ?? 0) & 0o7000)) {
           throw new XzFileWarning(`${name}: File has ${((sourceStat.mode ?? 0) & 0o6000) ? "setuid or setgid" : "sticky"} bit set, skipping`);
         }
         realSource = spelling(sourceLink ?? sourceEntry);

@@ -269,8 +269,19 @@ async function readProgram(context: CommandContext, path: string, limits: JqLimi
 }
 export type FilterInput = (source: ByteSource) => Promise<ByteSource>;
 
+function skipShebang(source: string): string {
+  // Match jq's three-line shell preamble without interpreting any shell text.
+  if (!source.startsWith("#!")) return source;
+  let newline = source.indexOf("\n");
+  if (newline === -1 || source[newline + 1] !== "#") return source;
+  newline = source.indexOf("\n", newline + 1);
+  if (newline === -1 || newline + 1 === source.length || source[newline + 1] === "#" || source[newline + 1] === "\0"
+    || source[newline - 1] !== "\\" || source[newline - 2] === "\\") return source;
+  newline = source.indexOf("\n", newline + 1);
+  return newline === -1 ? source : source.slice(newline + 1);
+}
+
 async function compileProgram(context: CommandContext, options: Options, source: string, budget: Budget): Promise<Ast> {
-  if (!options.moduleDirectories.length) return parse(source, options.variables, budget);
   let sourceBytes = utf8ByteLength(source);
   const active = new Set<string>();
   const compile = async (text: string, depth: number, module: boolean, origin: string): Promise<{ ast: Ast; definitions: Map<string, Ast> }> => {
@@ -318,7 +329,7 @@ async function compileProgram(context: CommandContext, options: Options, source:
     }
     return { ast: parse(program.source, options.variables, budget, definitions, module), definitions };
   };
-  return (await compile(source, 1, false, options.programFile === undefined ? context.cwd : dirname(pathOf(context, options.programFile)))).ast;
+  return (await compile(options.programFile === undefined ? source : skipShebang(source), 1, false, options.programFile === undefined ? context.cwd : dirname(pathOf(context, options.programFile)))).ast;
 }
 
 type FileInputErrorHandler = (file: string, error: FsError) => Promise<void>;
@@ -530,7 +541,7 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
     const source = options.programFile === undefined ? options.source! : await readProgram(context, options.programFile, limits);
     let ast: Ast;
     if (!options.moduleDirectories.length) {
-      ast = parse(source, options.variables, budget);
+      ast = parse(options.programFile === undefined ? source : skipShebang(source), options.variables, budget);
     } else {
       ast = await compileProgram(context, options, source, budget);
     }

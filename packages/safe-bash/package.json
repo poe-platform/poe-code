@@ -2965,7 +2965,7 @@
           "portable": true
         },
         "safe-bash-svg-engine": {
-          "version": "0.0.40",
+          "version": "0.0.45",
           "dependencies": {
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.356",
@@ -5314,7 +5314,7 @@
     "safe-bash-command-diffpdf": "npm:@poe-platform/safe-bash-command-diffpdf@0.0.27",
     "safe-bash-command-dot": "npm:@poe-platform/safe-bash-command-dot@0.0.24",
     "safe-bash-command-rsvg-convert": "npm:@poe-platform/safe-bash-command-rsvg-convert@0.0.22",
-    "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.40",
+    "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.45",
     "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.50",
     "safe-bash-command-neato": "npm:@poe-platform/safe-bash-command-neato@0.0.19",
     "safe-bash-command-svgo": "npm:@poe-platform/safe-bash-command-svgo@0.0.18",

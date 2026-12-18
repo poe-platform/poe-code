@@ -1065,6 +1065,11 @@ export function captureCallerFrame(state: State, io: IO, routine: string, line =
   const name = state.callerFrames?.[0]?.routine ?? (state.callerTopLevel ? "main" : undefined);
   return { line, name, file: name === undefined ? "NULL" : io.scriptName ?? "shell", routine };
 }
+interface SavedExecDescriptor {
+  descriptor: Descriptor;
+  revision: number | undefined;
+  release: (() => Promise<void>) | undefined;
+}
 interface ExecDescriptorFrame {
   version: number;
   descriptors: Map<number, Descriptor>;
@@ -1091,6 +1096,7 @@ type ProcessSubstitutionFinalizer = () => Promise<void>;
 export interface IO {
   readonly execVersion?: number;
   readonly execFrame?: ExecDescriptorFrame;
+  readonly savedExecDescriptors?: Map<number, SavedExecDescriptor> | undefined;
   /** Zeroth argument identity; command remains the name used for lookup. */
   readonly argv0?: string | undefined;
   readonly [declarationArrays]?: ReadonlyMap<number, ArrayAssignment> | undefined;
@@ -5367,28 +5373,15 @@ export class Runtime {
     const outputs = hasRedirects ? new Set<OutputFinalizer>() : emptyOutputs;
     const processSubstitutions: ProcessSubstitutionFinalizer[] = [];
     const allocation = this.budget.values.scope();
+    const savedExecDescriptors = new Map<number, SavedExecDescriptor>();
+    // Terminal commands never return to their original descriptors.
     originalIO = {
-      ...originalIO, terminal: undefined, diagnosticLine, substitutionDiagnosticLine: originalIO.substitutionDiagnosticLines?.get(command) ?? diagnosticLine, [valueScope]: allocation, processSubstitutions, };
+      ...originalIO, savedExecDescriptors: terminal ? undefined : savedExecDescriptors, terminal: undefined, diagnosticLine, substitutionDiagnosticLine: originalIO.substitutionDiagnosticLines?.get(command) ?? diagnosticLine, [valueScope]: allocation, processSubstitutions, };
     let io = originalIO;
     let diagnosticFailure: NounsetDiagnosticFailure | undefined;
     let outputTracker: OutputFailureTracker | undefined;
     const snapshotHolder: { scope?: InvocationScope; finish?: () => void; persistentRedirects?: boolean } = {};
     const execState = stateMonitor(state)?.raw ?? state;
-    const savedExecDescriptors = new Map<number, { descriptor: Descriptor; revision: number | undefined; release: (() => Promise<void>) | undefined }>();
-    // Terminal commands cannot return to the original descriptors. Retaining
-    // their capture lifetime would prevent redirected background jobs from detaching.
-    if (command.redirects.length && !terminal) {
-      const frame = execDescriptorFrames.get(execState);
-      for (const redirect of command.redirects) {
-        if (typeof redirect.descriptor === "string") continue;
-        for (const number of redirect.operator === "&>" || redirect.operator === "&>>" ? [1, 2] : [redirect.descriptor]) {
-          if (savedExecDescriptors.has(number)) continue;
-          const descriptor = originalIO.descriptors?.get(number)
-            ?? (number === 0 ? { input: originalIO.stdin } : number === 1 ? { output: originalIO.stdout } : number === 2 ? { output: originalIO.stderr } : { closed: true });
-          savedExecDescriptors.set(number, { descriptor, revision: frame?.revisions.get(number), release: descriptor.lifetime?.acquire() });
-        }
-      }
-    }
     try {
       try {
         let status = 0;

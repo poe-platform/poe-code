@@ -40,7 +40,15 @@ Calendar rendering is available through [cal](../safe-bash-command-cal/README.md
 
 Unknown timezone names fall back to UTC. Abbreviations such as EST and PDT are fixed offsets, regardless of season. A standard abbreviation followed by `DST`, such as `EST DST`, adds one hour and stays fixed regardless of season. A POSIX DST name without rules uses second-Sunday-in-March and first-Sunday-in-November transitions at 02:00. `%Z` uses timezone-data abbreviations with the runtime Intl label as fallback. A zero offset whose abbreviation starts with `-` (such as `TZ=<-00>0`) denotes an unknown timezone: `%z` and its colon variants print negative zero, and `%Z` is empty.
 
-Date display uses bundled GNU libc 2.39 `LC_TIME` data: localized names, `%c/%x/%X`, era (`%E`) and alternative numeral (`%O`) formats. Pass a POSIX locale name such as `fr_FR.UTF-8` to `formatDate`; C, POSIX, and unknown locales retain C formatting. Locale data never comes from host files.
+Date display uses bundled GNU libc 2.39 `LC_TIME` data: localized names, `%c/%x/%X`, era (`%E`) and alternative numeral (`%O`) formats. Pass a POSIX locale name such as `fr_FR.UTF-8` to `formatDate`; C, POSIX, and unknown locales retain C formatting. Locale data never comes from host files. Commands that share a live-memory budget pass a `DateFormatMemory` scope as the eighth `formatDate` argument and keep it alive until the returned string has been consumed:
+
+```ts
+using memory = new DateFormatMemory(context.memoryBudget);
+const value = formatDate(format, instant, zone, limits, locale, undefined, context.checkBudget, memory);
+await write(value);
+```
+
+The formatter admits temporary strings and the joined result before allocation, counts UTF-16 storage separately from UTF-8 output limits, and releases temporary storage before returning. Disposing the scope releases the result, including when writing fails or is cancelled. Budget-free callers keep using the string-returning API.
 
 `%%` prints a percent sign. Modified percent directives retain their literal text and GNU padding; `%5%` prints three spaces followed by `%5%`. Exact `%-N` uses the clock resolution passed as the sixth `formatDate` argument in nanoseconds (default: 1,000,000, matching `Date.now()`). `%N` retains nine digits and explicit widths keep their own precision.
 

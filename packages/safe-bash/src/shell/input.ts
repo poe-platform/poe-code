@@ -1316,6 +1316,34 @@ export class ShellInput implements ByteSource, CommandInput {
     });
   }
 
+  skipMapfileRecord(delimiter: number): Promise<boolean> {
+    return this._cursor.consume(this.signal, async () => {
+      this._cursor.admitBoundedRead();
+      let length = 0;
+      let pulls = 0;
+      while (true) {
+        if (++pulls % 128 === 0) await yieldTurn(this.signal);
+        const result = await this._cursor.take(this.signal);
+        if (result.done) return length > 0;
+        const chunk = result.value;
+        for (let offset = 0; offset < chunk.length;) {
+          await yieldTurn(this.signal);
+          if (length >= this.budget.limits.maxOutputBytes) this.budget.fail("maxOutputBytes");
+          const end = Math.min(offset + 1024, chunk.length, offset + this.budget.limits.maxOutputBytes - length);
+          const delimiterIndex = chunk.subarray(offset, end).indexOf(delimiter);
+          const count = delimiterIndex < 0 ? end - offset : delimiterIndex + 1;
+          this._cursor.position += count;
+          length += count;
+          offset += count;
+          if (delimiterIndex >= 0) {
+            if (offset < chunk.length) this._cursor.remainder = chunk.subarray(offset);
+            return true;
+          }
+        }
+      }
+    });
+  }
+
   tryMapfileRecordSync(delimiter: number, strip: boolean, allocation?: ValueAllocation): { value: ShellValue; present: boolean } | undefined {
     if (this._viewClosed || (this._reads && this._reads.size > 0)) return undefined;
     if (!allocation && !this.budget.values.hasInfiniteBytes) return undefined;

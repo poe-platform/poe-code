@@ -109,13 +109,17 @@ export async function collectMapfile(options: MapfileOptions, getInput: () => Sh
     hooks.loop();
     const input = getInput();
     if (!input || input._isViewClosed()) break;
-    const callback = skipped >= options.skip && (written + 1) % options.quantum === 0
+    if (skipped < options.skip) {
+      if (!await input.skipMapfileRecord(options.delimiter)) break;
+      skipped++;
+      continue;
+    }
+    const callback = (written + 1) % options.quantum === 0
       ? options.callback : undefined;
     if (callback === undefined && hooks.tryWriteSync) {
       const fastRec = input.tryMapfileRecordSync(options.delimiter, options.strip);
       if (fastRec !== undefined) {
         if (!fastRec.present) break;
-        if (skipped < options.skip) { skipped++; continue; }
         const index = (options.origin + written) >>> 0;
         if (!hooks.tryWriteSync(index, fastRec.value)) {
           await hooks.write(index, fastRec.value);
@@ -131,7 +135,6 @@ export async function collectMapfile(options: MapfileOptions, getInput: () => Sh
         : undefined;
       const record = syncRec ?? await input.mapfileRecord(options.delimiter, options.strip, allocation);
       if (!record.present) break;
-      if (skipped < options.skip) { skipped++; continue; }
       const index = (options.origin + written) >>> 0;
       if (callback !== undefined) {
         // Let callback reads and the next record validate file read-ahead at the

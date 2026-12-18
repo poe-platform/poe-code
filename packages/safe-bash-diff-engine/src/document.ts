@@ -56,6 +56,7 @@ export class IndexedDocument {
     for await (const bytes of readBytes(source, this.budget.context.signal)) {
       for (let offset = 0; offset < bytes.length; offset += 16384) {
         const block = bytes.subarray(offset, offset + 16384);
+        this.budget.step(block.length);
         await this.data.append(block);
         if (this.validUtf8) {
           try { decoder.decode(block, { stream: true }); }
@@ -70,7 +71,6 @@ export class IndexedDocument {
           if (byte === 10) { const flush = record(this.size + i + 1); if (flush) await flush; }
         }
         this.size += block.length;
-        this.budget.step(block.length);
         const checkpoint = this.budget.checkpoint();
         if (checkpoint) await checkpoint;
       }

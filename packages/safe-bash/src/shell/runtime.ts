@@ -4803,7 +4803,7 @@ export class Runtime {
       const command = pipeline.commands[0]!;
       status = await this.command(command, state, terminal ? { ...io, terminal: {
         target: command, frame: terminal.frame,
-        deferErrexit: terminal.deferErrexit && (command.kind === "simple" || command.kind === "subshell"),
+        deferErrexit: terminal.deferErrexit === true && (command.kind === "simple" || command.kind === "subshell"),
       } } : io, false, pipeline.negate);
     } else {
       const pipefail = state.pipefail;

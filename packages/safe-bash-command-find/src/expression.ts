@@ -666,6 +666,6 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         }
         metadata.stat = stat;
       }
-      return { roots, follow, maxDepth, minDepth, depthFirst, oneFileSystem, explicitAction, needsStat, canScan: !oneFileSystem && follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status, [Symbol.dispose]: dispose };
+      return { roots, follow, maxDepth, minDepth, depthFirst, oneFileSystem, ignoreReaddirRace, explicitAction, needsStat, canScan: !oneFileSystem && follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status, [Symbol.dispose]: dispose };
       } catch (error) { dispose(); throw error; }
 }

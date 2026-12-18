@@ -57,7 +57,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
   return [command];
   async function executeFindSlow(context: Parameters<Parameters<typeof define>[1]>[0]) {
     using expression = await compileFindExpression(context, execute, readDirectory);
-    const { roots, follow, maxDepth, minDepth, depthFirst, oneFileSystem, explicitAction, needsStat, canScan, evaluate, flushes, status } = expression;
+    const { roots, follow, maxDepth, minDepth, depthFirst, oneFileSystem, ignoreReaddirRace, explicitAction, needsStat, canScan, evaluate, flushes, status } = expression;
     const useSharedPrintBuf = !sharedFindPrintBufInUse;
     if (useSharedPrintBuf) sharedFindPrintBufInUse = true;
     const printBuf = useSharedPrintBuf ? sharedFindPrintBuf : new Uint8Array(8192);

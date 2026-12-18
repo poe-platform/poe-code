@@ -65,7 +65,10 @@ export function createExprCommandWithExecutor(executor: RegexExecutor, options: 
           budget.check(detail.length + 7, limits.maxOutputBytes, "output bytes");
           message = escapeText(detail, "diagnostic", size => budget.check(size + 7, limits.maxOutputBytes, "output bytes"));
         } catch {
-          await writeBytes(context.stderr, new TextEncoder().encode("expr: output bytes limit exceeded\n"), context.signal);
+          const fallback = "expr: output bytes limit exceeded\n";
+          if (utf8ByteLength(fallback) <= limits.maxOutputBytes) {
+            await writeBytes(context.stderr, new TextEncoder().encode(fallback), context.signal);
+          }
           return { exitCode: 3 };
         }
         await writeBytes(context.stderr, new TextEncoder().encode(`expr: ${message}\n`), context.signal);

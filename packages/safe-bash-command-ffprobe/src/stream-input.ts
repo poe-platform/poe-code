@@ -12,7 +12,7 @@ export async function openProbeStream(context: CommandContext, path?: string): P
   if (isNetworkInput(path)) return readBytes(readNetworkInput(context, path), context.signal);
   const input = resolveInputPath(context.cwd, path);
   path = input.path;
-  return readFuseFileStream(context.fs, path, { ...input, signal: context.signal, chunkSize: 16384 });
+  return readFuseFileStream(context.fs, path, { ...input, signal: context.signal, chunkSize: 256 * 1024 });
 }
 
 /** Network access belongs to the host capability; redirects never bypass its policy. */

@@ -2,7 +2,11 @@ import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { expect, it } from "vitest";
-import { sniffMediaStream } from "./stream-input.js";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
+import { MediaBudgetTracker } from "@poe-code/mp4-ast";
+import { createInputReader } from "./media.js";
+import { openProbeStream, sniffMediaStream } from "./stream-input.js";
 
 for (const length of [0, 2, 12, 100]) it(`replays all ${length} bytes of an unknown stream with borrowed chunks`, async () => {
   const expected = Uint8Array.from({ length }, (_, i) => i + 1), borrowed = new Uint8Array(7), admitted: number[] = [];
@@ -56,4 +60,37 @@ it("holds upstream while caller-backed storage is applying backpressure", async 
   for (let i = 0; i < 10; i++) await Promise.resolve();
   expect(reads).toBe(before); expect(reads).toBeLessThan(chunks);
   release(); expect(await pending).toBe(chunks * 16384); expect(await readFuseDirectory(base, "/")).toEqual([]);
+});
+
+for (const mode of ["stream", "buffered"] as const) it(`reads ${mode} file input in larger bounded chunks without changing bytes`, async () => {
+  const memory = createMemoryFuseFileSystem();
+  const expected = Uint8Array.from({ length: 1024 * 1024 + 17 }, (_, i) => i % 251);
+  await writeFuseFile(memory, "/input", expected);
+  const lengths: number[] = [];
+  let released = 0;
+  const fs = new Proxy(memory, { get(target, key) {
+    if (key === "read") return async (...args: Parameters<typeof memory.read>) => {
+      lengths.push(args[3]); return target.read(...args);
+    };
+    if (key === "release") return async (...args: Parameters<typeof memory.release>) => {
+      released++; return target.release(...args);
+    };
+    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+  } });
+  const context: CommandContext = { command: "ffprobe", ...createCommandArguments([]), cwd: "/", fs, env: {},
+    signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
+    stdout: { async write() {} }, stderr: { async write() {} } };
+  let actual: Uint8Array;
+  if (mode === "stream") {
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of (await openProbeStream(context, "/input"))!) chunks.push(chunk.slice());
+    actual = Buffer.concat(chunks);
+  } else {
+    const reader = createInputReader(context, new MediaBudgetTracker());
+    try { actual = await reader("/input"); } finally { reader.dispose(); }
+  }
+  expect(Buffer.from(actual).equals(Buffer.from(expected))).toBe(true);
+  expect(lengths.length).toBeLessThanOrEqual(6);
+  expect(Math.max(...lengths)).toBe(256 * 1024);
+  expect(released).toBe(1);
 });

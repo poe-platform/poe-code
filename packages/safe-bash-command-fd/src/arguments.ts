@@ -131,6 +131,7 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
   if (a.caseMode==='smart') a.caseMode=a.patterns.some(pattern=>[...pattern].some(c=>c.toUpperCase()===c && c.toLowerCase()!==c)) ? 'sensitive' : 'insensitive';
   if ((a.exec.length || a.details) && (a.quiet || resultLimitSet)) throw new FdUsageError('execution cannot be combined with quiet or result limits');
   if (a.exec.length && (a.format!==undefined || a.details)) throw new FdUsageError('execution cannot be combined with formatting');
+  if (a.details && (a.format!==undefined || a.print0 || a.absolute)) throw new FdUsageError('--list-details cannot be combined with --format, --print0 or --absolute-path');
   if (batchSizeSet && !a.batch) throw new FdUsageError('--batch-size requires --exec-batch');
   if (a.batch) for (const command of a.exec) {
     if (command.reduce((count,token)=>count+fdTemplate(token).count,0)>1) throw new FdUsageError('batch execution accepts only one placeholder');

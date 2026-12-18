@@ -297,6 +297,19 @@ export interface SyncDfVfsNode {
   readonly children?: ReadonlyArray<{ readonly name: string; readonly type: "file" | "directory" | "symlink"; readonly size: number }>;
 }
 
+function withinArgumentBudget(args: readonly string[], maxBytes: number): boolean {
+  if (maxBytes === Infinity) return true;
+  let bytes = 0;
+  for (const arg of args) {
+    for (const character of arg) {
+      const point = character.codePointAt(0)!;
+      bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+      if (bytes > maxBytes) return false;
+    }
+  }
+  return true;
+}
+
 export function evalSyncDf(
   args: readonly string[],
   cwd: string,
@@ -306,14 +319,7 @@ export function evalSyncDf(
 ): string | undefined {
   const options = (execFn ? dfExecutorOptions.get(execFn as never) : undefined) ?? {};
   const limits = settings(options);
-  let argBytes = 0;
-  for (const arg of args) {
-    for (const character of arg) {
-      const point = character.codePointAt(0)!;
-      argBytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
-      if (argBytes > limits.maxArgumentBytes) return undefined;
-    }
-  }
+  if (!withinArgumentBudget(args, limits.maxArgumentBytes)) return undefined;
   let showAll = false;
   let scaleMode: "blocks" | "human-1024" | "human-1000" | undefined;
   let blockSize = env.POSIXLY_CORRECT !== undefined ? 512 : 1024;
@@ -548,7 +554,6 @@ function formatTable(fields: readonly string[], header: string[], rows: string[]
 
 export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
-  const sharedEncoder = new TextEncoder();
 
   const def: CommandDefinition = {
     name: "df",
@@ -556,13 +561,9 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
-      let argBytes = 0;
-      for (const arg of context.args) {
-        argBytes += sharedEncoder.encode(arg).byteLength;
-        if (argBytes > limits.maxArgumentBytes) {
-          await writeText(context.stderr, "df: argument budget exceeded\n");
-          return { exitCode: 1 };
-        }
+      if (!withinArgumentBudget(context.args, limits.maxArgumentBytes)) {
+        await writeText(context.stderr, "df: argument budget exceeded\n");
+        return { exitCode: 1 };
       }
 
       let showAll = false;

@@ -39,6 +39,7 @@ async function transcode(options: Parsed, lifecycle: Lifecycle): Promise<number>
 async function execute(context: CommandContext, limits: IconvLimits): Promise<{ exitCode: number }> {
   let lifecycle: Lifecycle | undefined;
   let fileOutput: FileOutput | undefined;
+  let outputPath: string | undefined;
   const caller = context.signal;
   caller.throwIfAborted();
   const stdout = context.stdout;
@@ -54,6 +55,22 @@ async function execute(context: CommandContext, limits: IconvLimits): Promise<{ 
   const destination = capability ?? stdout;
   const write = async (value: Uint8Array): Promise<void> => {
     lifecycle!.assertOpen();
+    if (!value.length) return;
+    if (outputPath !== undefined && !fileOutput) {
+      try {
+        if (outputPath === "") throw new FsError("ENOENT", { path: "" });
+        const path = resolvePath(context.cwd, pathText(outputPath));
+        fileOutput = await lifecycle!.operation(() => openFileOutput({
+          fs: context.fs, signal: budget.signal,
+          registerCleanup: output.registerCleanup.bind(output),
+          outputBudget: "independent",
+        }, path, { flag: "w" }));
+      } catch (error) {
+        budget.signal.throwIfAborted();
+        if (!(error instanceof FsError)) throw error;
+        throw new IconvError(`cannot open output file \`${outputPath}': ${fsDetail(error)}`);
+      }
+    }
     const selected = fileOutput?.sink ?? destination;
     const method = selected.write;
     lifecycle!.assertOpen();
@@ -83,21 +100,7 @@ async function execute(context: CommandContext, limits: IconvLimits): Promise<{ 
     if ("information" in options) {
       await lifecycle.write(new TextEncoder().encode(options.information));
     } else {
-      if (options.output !== undefined && options.output !== "-") {
-        try {
-          if (options.output === "") throw new FsError("ENOENT", { path: "" });
-          const path = resolvePath(context.cwd, pathText(options.output));
-          fileOutput = await lifecycle.operation(() => openFileOutput({
-            fs: context.fs, signal: budget.signal,
-            registerCleanup: output.registerCleanup.bind(output),
-            outputBudget: "independent",
-          }, path, { flag: "w" }));
-        } catch (error) {
-          budget.signal.throwIfAborted();
-          if (!(error instanceof FsError)) throw error;
-          throw new IconvError(`cannot open output file \`${options.output}': ${fsDetail(error)}`);
-        }
-      }
+      outputPath = options.output === "-" ? undefined : options.output;
       exitCode = await transcode(options, lifecycle);
       if (fileOutput) {
         try { await lifecycle.operation(() => fileOutput!.finish()); }

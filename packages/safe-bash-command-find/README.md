@@ -36,6 +36,8 @@ console.log(result.exitCode, result.stdout);
 
 Name/type-only searches use directory listings for regular-file leaves without fetching their metadata. Size, timestamp, permission, and mutation operations retain real metadata checks.
 
+`-ignore_readdir_race` suppresses missing-entry errors while obtaining traversal metadata or deleting entries, including missing starting points. A vanished entry makes `-delete` succeed, so subsequent actions still run. Other errors remain failures. `-noignore_readdir_race` restores the default reporting; the last option applies to the whole search.
+
 `-uid n` and `-gid n` select numeric owners and groups from filesystem metadata without opening file contents. Use `+n` for IDs greater than `n` and `-n` for IDs less than `n`. Missing owner or group metadata produces a diagnostic; malformed operands fail before any actions run.
 
 Predicates include name/type selection, link-target globs (`-lname` and case-insensitive `-ilname`), access checks, and supported timestamp comparisons. `-xtype` tests symlinks with the opposite follow policy from `-type`: targets under `-P`, links under `-L`, and links only at command-line roots under `-H`. Dangling links match `-xtype l`. `-lname` matches the stored target text. Resolved links followed by `-L` (or starting links followed by `-H`) do not match; dangling links still do. Date expressions use the virtual `TZ`, defaulting to UTC. `-exec` and `-execdir` invoke registered virtual commands through the context; they never start host processes. Traversal, print actions, and command arguments preserve native filename bytes, including names that are not UTF-8. `-execdir` requires a UTF-8 working directory because virtual command contexts use string working directories.

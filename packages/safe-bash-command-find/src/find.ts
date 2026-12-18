@@ -101,29 +101,36 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
         let releaseAncestor: (() => void) | undefined;
         let failed = false;
         try {
-          if (!tree && (!needsStat || canScan) && follow === "-P" && depth < maxDepth && (knownType === undefined || knownType === "directory")) {
-            const bytes = typeof path === "string" ? encoder.encode(path) : path.bytes();
-            if (parent) {
-              const limits = context.fs.pathLimits;
-              let components = 0;
-              for (let index = 0; index < bytes.length; index++) if (bytes[index] !== 47 && (index === 0 || bytes[index - 1] === 47)) components++;
-              if (bytes.length > (limits?.maxPathBytes ?? Infinity) || components > (limits?.maxPathComponents ?? Infinity)) throw new FsError("ENAMETOOLONG", { syscall: "resolve", ...(typeof path === "string" ? { path } : {}) });
-              retained = await resolveFusePath(context.fs, childPath!, { root: parent.ino, followFinal: false, signal: context.signal });
-            } else {
-              retained = await resolveFusePath(context.fs, path, { followFinal: false, signal: context.signal });
-              const canonical = retained.canonicalPath.bytes();
-              // A symlink in the starting path needs the full resolver's follow
-              // confirmation on every descendant, rather than a borrowed root.
-              if (canonical.length !== bytes.length || canonical.some((byte, index) => byte !== bytes[index])) {
-                const discarded = retained;
-                retained = undefined;
-                await discarded.forget();
+          let stat: FuseStat | undefined;
+          try {
+            if (!tree && (!needsStat || canScan) && follow === "-P" && depth < maxDepth && (knownType === undefined || knownType === "directory")) {
+              const bytes = typeof path === "string" ? encoder.encode(path) : path.bytes();
+              if (parent) {
+                const limits = context.fs.pathLimits;
+                let components = 0;
+                for (let index = 0; index < bytes.length; index++) if (bytes[index] !== 47 && (index === 0 || bytes[index - 1] === 47)) components++;
+                if (bytes.length > (limits?.maxPathBytes ?? Infinity) || components > (limits?.maxPathComponents ?? Infinity)) throw new FsError("ENAMETOOLONG", { syscall: "resolve", ...(typeof path === "string" ? { path } : {}) });
+                retained = await resolveFusePath(context.fs, childPath!, { root: parent.ino, followFinal: false, signal: context.signal });
+              } else {
+                retained = await resolveFusePath(context.fs, path, { followFinal: false, signal: context.signal });
+                const canonical = retained.canonicalPath.bytes();
+                // A symlink in the starting path needs the full resolver's follow
+                // confirmation on every descendant, rather than a borrowed root.
+                if (canonical.length !== bytes.length || canonical.some((byte, index) => byte !== bytes[index])) {
+                  const discarded = retained;
+                  retained = undefined;
+                  await discarded.forget();
+                }
               }
             }
+            // Scans can supply metadata; unscanned entries keep ordinary stat checks.
+            stat = known ?? retained?.attr ?? ((tree || knownType === "file" && !needsStat) ? undefined
+              : await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));
+          } catch (error) {
+            context.signal.throwIfAborted();
+            if (ignoreReaddirRace && codeOf(error) === "ENOENT") return;
+            throw error;
           }
-          // Scans can supply metadata; unscanned entries keep ordinary stat checks.
-          let stat = known ?? retained?.attr ?? ((tree || knownType === "file" && !needsStat) ? undefined
-            : await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));
           const symlink = (stat?.type ?? knownType) === "symlink";
           if ((follow === "-L" || follow === "-H" && depth === 0) && symlink) {
             try { stat = await statFusePath(context.fs, path, { signal: context.signal }); }

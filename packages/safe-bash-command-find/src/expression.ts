@@ -82,6 +82,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     let depthFirst = false;
     let oneFileSystem = false;
     let explicitDepth = false;
+    let ignoreReaddirRace = false;
     let explicitAction = false;
     // Traversal supplies real metadata whenever any predicate or action needs it.
     let needsStat = false;
@@ -95,6 +96,10 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     const parsePrimary = async (): Promise<Expression> => {
       const token = args[offset++];
       if (token === undefined) throw new UsageError("missing expression");
+      if (token === "-ignore_readdir_race" || token === "-noignore_readdir_race") {
+        ignoreReaddirRace = token === "-ignore_readdir_race";
+        return () => true;
+      }
       if (token === "-xdev" || token === "-mount") {
         oneFileSystem = true;
         return () => true;
@@ -401,7 +406,11 @@ export async function compileFindExpression(context: CommandContext, execute: Co
             } finally { await target.forget(); }
             context.signal.throwIfAborted();
             return true;
-          } catch (error) { await diagnostic(context, error); status.exitCode = 1; return false; }
+          } catch (error) {
+            context.signal.throwIfAborted();
+            if (ignoreReaddirRace && codeOf(error) === "ENOENT") return true;
+            await diagnostic(context, error); status.exitCode = 1; return false;
+          }
         };
       }
       if (token === "-print" || token === "-print0") {

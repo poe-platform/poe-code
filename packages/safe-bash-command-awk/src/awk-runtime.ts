@@ -517,7 +517,7 @@ export class AwkRuntime {
     }
     return this.split(value, separator, paragraph);
   }
-  private async split(value: string, separator: string | Pattern, paragraph = false, sepsOut?: Scalar[]): Promise<Scalar[]> {
+  private async split(value: string, separator: string | Pattern, paragraph = false, sepsOut?: Map<number, Scalar>): Promise<Scalar[]> {
     // Admit the byte scan/copy before building fields; regex matching charges its own work.
     this.budget.step(value.length);
     const parts: Scalar[] = [];
@@ -527,17 +527,18 @@ export class AwkRuntime {
     };
     if (separator === " ") {
       let start = -1;
-      let sepStart = -1;
+      let sepStart = 0;
       for (let index = 0; index < value.length; index++) {
         if (index % 256 === 0) await this.budget.checkpointSync();
         if (" \t\n".includes(value[index]!)) {
           if (start >= 0) { append(start, index); start = -1; sepStart = index; }
         } else if (start < 0) {
-          if (sepsOut && sepStart >= 0 && parts.length > 0) sepsOut.push(string(value.slice(sepStart, index)));
+          if (sepsOut && index > sepStart) sepsOut.set(parts.length, string(value.slice(sepStart, index)));
           start = index;
         }
       }
       if (start >= 0) append(start, value.length);
+      else if (sepsOut && value.length > sepStart) sepsOut.set(parts.length, string(value.slice(sepStart)));
     } else if (separator === "") {
       if (value.length > (this.budget.options.maxFields ?? Infinity)) throw new ProgramError("field count limit exceeded");
       for (let index = 0; index < value.length; index++) {
@@ -565,7 +566,7 @@ export class AwkRuntime {
         }
         if (value[index] === separator || paragraph && value[index] === "\n") {
           append(start, index);
-          if (sepsOut) sepsOut.push(string(value[index]!));
+          if (sepsOut) sepsOut.set(parts.length, string(value[index]!));
           start = index + 1;
         }
       }
@@ -587,7 +588,7 @@ export class AwkRuntime {
         if (!match) break;
         if (match.start === match.end) { search = match.end + 1; continue; }
         await segment(consumed, match.start);
-        if (sepsOut) sepsOut.push(string(value.slice(match.start, match.end)));
+        if (sepsOut) sepsOut.set(parts.length, string(value.slice(match.start, match.end)));
         consumed = match.end; search = match.end;
       }
       if (value !== "") await segment(consumed, value.length);
@@ -1502,24 +1503,26 @@ export class AwkRuntime {
       const value = this.asText(await this.scalarExpression(args[0]!));
       const target = await this.arrayExpression(args[1]!);
       const separator = args[2]?.kind === "regex" ? this.pattern(args[2]) : args[2] ? this.asText(await this.scalarExpression(args[2])) : this.varText("FS");
-      const seps: Scalar[] | undefined = args[3] ? [] : undefined;
+      const seps = args[3] ? new Map<number, Scalar>() : undefined;
       const parts = await this.split(value, separator, false, seps);
       const sepsTarget = args[3] ? await this.arrayExpression(args[3]) : undefined;
       if (sepsTarget && (this.containsArray(target, sepsTarget) || this.containsArray(sepsTarget, target))) throw new ProgramError("split arrays must be distinct");
       this.clearArray(target);
       if (sepsTarget) this.clearArray(sepsTarget);
-      if (this.entries + parts.length + (seps?.length ?? 0) > (this.budget.options.maxArrayEntries ?? Infinity)) throw new ProgramError("array entry limit exceeded");
+      if (this.entries + parts.length + (seps?.size ?? 0) > (this.budget.options.maxArrayEntries ?? Infinity)) throw new ProgramError("array entry limit exceeded");
       let bytes = 0;
-      for (const values of seps ? [parts, seps] : [parts]) {
-        for (let index = 0; index < values.length; index++) {
-          this.budget.step();
-          bytes += String(index + 1).length + textSize(values[index]);
-        }
+      for (let index = 0; index < parts.length; index++) {
+        this.budget.step();
+        bytes += String(index + 1).length + textSize(parts[index]);
+      }
+      if (seps) for (const [index, value] of seps) {
+        this.budget.step();
+        bytes += String(index).length + textSize(value);
       }
       if (bytes > this.retention.capacity - this.retention.retainedBytes) throw new ProgramError("awk retained text limit exceeded");
       for (let index = 0; index < parts.length; index++) this.arraySet(target, String(index + 1), parts[index]!);
       if (sepsTarget && seps) {
-        for (let index = 0; index < seps.length; index++) this.arraySet(sepsTarget, String(index + 1), seps[index]!);
+        for (const [index, value] of seps) this.arraySet(sepsTarget, String(index), value);
       }
       return numeric(parts.length);
     }
@@ -1532,7 +1535,12 @@ export class AwkRuntime {
         if (matched) {
           for (let g = 0; g < matched.groups.length; g++) {
             const grp = matched.groups[g];
-            if (grp !== undefined) this.arraySet(target, String(g), string(grp));
+            if (grp !== undefined) {
+              const start = g === 0 ? matched.start : matched.captureOffsets![g * 2]!;
+              this.arraySet(target, String(g), string(grp));
+              this.arraySet(target, g + this.varText("SUBSEP") + "start", numeric(start + 1));
+              this.arraySet(target, g + this.varText("SUBSEP") + "length", numeric(grp.length));
+            }
           }
         }
       }

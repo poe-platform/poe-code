@@ -16,7 +16,7 @@ function configArguments(text: string): string[] {
   for (const line of text.split("\n")) {
     let offset = 0;
     while (offset < line.length && whitespace(line[offset]!)) offset++;
-    if (offset === line.length || line[offset] === "#") continue;
+    if (offset === line.length || "#/*".includes(line[offset]!)) continue;
     const start = offset;
     const dashed = line[offset] === "-";
     while (offset < line.length && !whitespace(line[offset]!) && (dashed || !"=:".includes(line[offset]!))) offset++;

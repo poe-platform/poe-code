@@ -140,6 +140,27 @@ test("curl sends only the final user-agent and omits an explicitly empty agent",
   }
 });
 
+// curl 8.10.1 tool_parsecfg.c skips these at the first non-whitespace character.
+for (const comment of ["# comment", "/ comment", "* comment", " \t# comment", " \t/ comment", " \t* comment"]) {
+  test(`curl ignores config comment ${JSON.stringify(comment)}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/config", new TextEncoder().encode(`${comment}\n# neighboring comment\nuser-agent agent\n`));
+    const authorized: string[] = [], requested: string[] = [];
+    const command = createCurlCommand({
+      authorize: request => { authorized.push(request.url); return true; },
+      transport: async request => {
+        requested.push(request.url);
+        assert.deepEqual(request.headers.filter(([name]) => name.toLowerCase() === "user-agent"), [["User-Agent", "agent"]]);
+        return { status: 200, statusText: "OK", headers: [], body: toByteSource("ok"), async dispose() {} };
+      },
+    });
+    const result = await run(command, ["-K", "/config", "https://example.test/a"], "", fs);
+    assert.deepEqual(result, { exitCode: 0, stdout: "ok", stderr: "" });
+    assert.deepEqual(requested, ["https://example.test/a"]);
+    assert.deepEqual(authorized, requested);
+  });
+}
+
 // Recorded curl 8.10.1 config token boundaries (tool_parsecfg.c).
 for (const [value, agent] of [
   ["agent # comment", "agent"],
@@ -148,6 +169,8 @@ for (const [value, agent] of [
   ['"agent with spaces" # comment', "agent with spaces"],
   [String.raw`"agent \"quoted\"" # comment`, 'agent "quoted"'],
   ["agent#literal", "agent#literal"],
+  ['"agent/path"', "agent/path"],
+  ['"/agent * literal"', "/agent * literal"],
   ['"agent # literal" # comment', "agent # literal"],
   ['"" # comment', ""],
   ['"agent"ignored suffix', "agent"],
@@ -166,7 +189,7 @@ for (const [value, agent] of [
 
 test("curl counts ignored config comments toward the input buffer cap", async () => {
   const fs = createMemoryFuseFileSystem();
-  const config = new TextEncoder().encode(`user-agent agent # ${"x".repeat(128)}\n`);
+  const config = new TextEncoder().encode(`/ ${"x".repeat(64)}\n \t* ${"x".repeat(64)}\nuser-agent agent # comment\n`);
   await writeFuseFile(fs, "/config", config);
   for (const maxBufferBytes of [config.length - 1, config.length]) {
     let calls = 0;

@@ -21,7 +21,7 @@ function id(data: Data): string {
 const projectFields = "id number title url shortDescription readme public closed owner { __typename ... on User { login } ... on Organization { login } } items { totalCount } fields { totalCount }";
 const fieldFields = "__typename ... on ProjectV2Field { id name dataType } ... on ProjectV2IterationField { id name dataType } ... on ProjectV2SingleSelectField { id name dataType options { id name } }";
 const itemFields = "id content { __typename ... on DraftIssue { id title body } ... on Issue { title body number url repository { nameWithOwner } } ... on PullRequest { title body number url repository { nameWithOwner } } }";
-const valueFields = `__typename
+const scalarValueFields = `__typename
   ... on ProjectV2ItemFieldTextValue { text field { ... on ProjectV2FieldCommon { id name } } }
   ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { id name } } }
   ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2FieldCommon { id name } } }
@@ -29,10 +29,13 @@ const valueFields = `__typename
   ... on ProjectV2ItemFieldIterationValue { title startDate duration iterationId field { ... on ProjectV2FieldCommon { id name } } }
   ... on ProjectV2ItemFieldMilestoneValue { milestone { title description dueOn } field { ... on ProjectV2FieldCommon { id name } } }
   ... on ProjectV2ItemFieldRepositoryValue { repository { url } field { ... on ProjectV2FieldCommon { id name } } }
-  ... on ProjectV2ItemFieldLabelValue { labels(first: 10) { nodes { name } } field { ... on ProjectV2FieldCommon { id name } } }
-  ... on ProjectV2ItemFieldPullRequestValue { pullRequests(first: 10) { nodes { url } } field { ... on ProjectV2FieldCommon { id name } } }
-  ... on ProjectV2ItemFieldUserValue { users(first: 10) { nodes { login } } field { ... on ProjectV2FieldCommon { id name } } }
-  ... on ProjectV2ItemFieldReviewerValue { reviewers(first: 10) { nodes { __typename ... on User { login } ... on Team { name } } } field { ... on ProjectV2FieldCommon { id name } } }`;
+`;
+const nestedValueFields: Record<string, { key: string; selection: string }> = {
+  ProjectV2ItemFieldLabelValue: { key: "labels", selection: "name" },
+  ProjectV2ItemFieldPullRequestValue: { key: "pullRequests", selection: "url" },
+  ProjectV2ItemFieldUserValue: { key: "users", selection: "login" },
+  ProjectV2ItemFieldReviewerValue: { key: "reviewers", selection: "__typename ... on User { login } ... on Team { name }" },
+};
 
 function projectOutput(data: Data): Data {
   id(data);
@@ -230,6 +233,7 @@ export async function handleRemoteProjectCommand(
   }
   if (sub === "field-list" || sub === "item-list") {
     const key = sub === "field-list" ? "fields" : "items";
+    const valueFields = `${scalarValueFields} ${Object.entries(nestedValueFields).map(([type, { key, selection }]) => `... on ${type} { ${key}(first: ${Math.min(100, limits.maxItems)}) { nodes { ${selection} } pageInfo { hasNextPage endCursor } } field { ... on ProjectV2FieldCommon { id name } } }`).join(" ")}`;
     const selection = sub === "field-list" ? fieldFields : `${itemFields} fieldValues(first: ${Math.min(100, limits.maxItems)}) { nodes { ${valueFields} } pageInfo { hasNextPage endCursor } }`;
     const page = await paginate(`query ProjectConnection($id: ID!, $first: Int!, $after: String) { node(id: $id) { ... on ProjectV2 { ${key}(first: $first, after: $after) { totalCount pageInfo { hasNextPage endCursor } nodes { ${selection} } } } } }`, { id: projectId }, data => object(object(data.node)[key]));
     if (sub === "item-list") {
@@ -254,6 +258,36 @@ export async function handleRemoteProjectCommand(
           seen.add(after);
           const data = await graphql(`query ProjectItemValues($id: ID!, $first: Int!, $after: String!) { node(id: $id) { ... on ProjectV2Item { fieldValues(first: $first, after: $after) { nodes { ${valueFields} } pageInfo { hasNextPage endCursor } } } } }`, { id: id(entry), first: Math.min(100, limits.maxItems - collected.length), after });
           values = object(object(data.node).fieldValues);
+        }
+        for (const value of collected) {
+          const nested = nestedValueFields[String(value.__typename)];
+          if (!nested) continue;
+          let connection = object(value[nested.key]);
+          const entries: Data[] = [];
+          const cursors = new Set<string>();
+          for (;;) {
+            context.signal.throwIfAborted();
+            if (!Array.isArray(connection.nodes)) throw new Error("invalid GitHub project connection");
+            let size = entries.length;
+            for (const node of connection.nodes) {
+              if (node !== null && ++size > limits.maxItems) throw new Error("gh item limit exceeded");
+            }
+            for (const node of connection.nodes) {
+              if (node !== null) entries.push(object(node));
+            }
+            const info = object(connection.pageInfo);
+            if (info.hasNextPage === false) break;
+            if (info.hasNextPage !== true) throw new Error("invalid GitHub project connection pageInfo");
+            if (entries.length >= limits.maxItems) throw new Error("gh item limit exceeded");
+            const after = info.endCursor;
+            if (typeof after !== "string" || !after || cursors.has(after)) throw new Error("GitHub project field pagination did not advance");
+            cursors.add(after);
+            const name = object(value.field).name;
+            if (typeof name !== "string") throw new Error("invalid GitHub project field name");
+            const data = await graphql(`query ProjectFieldValue($id: ID!, $name: String!, $first: Int!, $after: String!) { node(id: $id) { ... on ProjectV2Item { fieldValueByName(name: $name) { ... on ${value.__typename} { ${nested.key}(first: $first, after: $after) { nodes { ${nested.selection} } pageInfo { hasNextPage endCursor } } } } } } }`, { id: id(entry), name, first: Math.min(100, limits.maxItems - entries.length), after });
+            connection = object(object(object(data.node).fieldValueByName)[nested.key]);
+          }
+          value[nested.key] = { nodes: entries };
         }
         entry.fieldValues = { nodes: collected };
       }

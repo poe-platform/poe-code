@@ -210,13 +210,13 @@ test("project item field values page and retain native scalar, list and iteratio
     fieldValue("Iteration", "Sprint", { title: "One", startDate: "2026-12-11", duration: 14, iterationId: "ITER" }),
     fieldValue("Milestone", "Milestone", { milestone: { title: "v1", description: "First", dueOn: null } }),
     fieldValue("Repository", "Repository", { repository: { url: "https://github.com/team/repo" } }),
-    fieldValue("Label", "Labels", { labels: { nodes: [{ name: "bug" }] } }),
-    fieldValue("User", "Assignees", { users: { nodes: [{ login: "human" }] } }),
-    fieldValue("PullRequest", "Linked pull requests", { pullRequests: { nodes: [{ url: "pull-url" }] } }),
+    fieldValue("Label", "Labels", { labels: connection([{ name: "bug" }]) }),
+    fieldValue("User", "Assignees", { users: connection([{ login: "human" }]) }),
+    fieldValue("PullRequest", "Linked pull requests", { pullRequests: connection([{ url: "pull-url" }]) }),
   ];
   const h = harness(query => {
     if (query.includes("ProjectConnection")) return json({ data: { node: { items: connection([{ ...item, fieldValues: connection(initial, 10, "values-next") }]) } } });
-    if (query.includes("ProjectItemValues")) return json({ data: { node: { fieldValues: connection([fieldValue("Reviewer", "Reviewers", { reviewers: { nodes: [{ __typename: "Team", name: "Maintainers" }, { __typename: "User", login: "reviewer" }] } })]) } } });
+    if (query.includes("ProjectItemValues")) return json({ data: { node: { fieldValues: connection([fieldValue("Reviewer", "Reviewers", { reviewers: connection([{ __typename: "Team", name: "Maintainers" }, { __typename: "User", login: "reviewer" }]) })]) } } });
     return fixture(query);
   });
   const result = await h.run(["item-list", "7", "--format", "json"]);
@@ -311,4 +311,86 @@ test("project item-list plain output includes native issue number column", async
   const result = await h.run(["item-list", "7"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "Issue\tBug\t4\tteam/repo\tPVTI_live\nDraftIssue\tDraft\t\t\tPVTI_draft\n");
+});
+
+test("project nested field connections collect every page independently of the item limit", async () => {
+  const cases = [
+    { type: "Label", key: "labels", selection: "name", entry: (n: number) => ({ name: `label${n}` }), output: (n: number) => `label${n}` },
+    { type: "User", key: "users", selection: "login", entry: (n: number) => ({ login: `user${n}` }), output: (n: number) => `user${n}` },
+    { type: "PullRequest", key: "pullRequests", selection: "url", entry: (n: number) => ({ url: `https://github.com/team/repo/pull/${n}` }), output: (n: number) => `https://github.com/team/repo/pull/${n}` },
+    { type: "Reviewer", key: "reviewers", selection: "__typename ... on User { login } ... on Team { name }", entry: (n: number) => n % 2 ? { __typename: "User", login: `user${n}` } : { __typename: "Team", name: `team${n}` }, output: (n: number) => n % 2 ? `user${n}` : `team${n}` },
+  ];
+  for (const c of cases) {
+    for (const maxItems of [20, 1, Infinity]) {
+      const size = maxItems === 1 ? 1 : 11;
+      const laterFieldPage = c.type !== "Label" && maxItems !== 1;
+      const value = { __typename: `ProjectV2ItemField${c.type}Value`, field: { id: "FIELD_live", name: c.key }, [c.key]: connection(Array.from({ length: Math.min(10, size) }, (_, i) => c.entry(i + 1)), size, size > 10 ? "nested-next" : null) };
+      const h = harness((query, variables) => {
+        if (query.includes("ProjectConnection")) {
+          assert.equal(variables.first, 1);
+          return json({ data: { node: { items: connection([{ ...item, fieldValues: connection(laterFieldPage ? [] : [value], 1, laterFieldPage ? "fields-next" : null) }], 50) } } });
+        }
+        if (query.includes("ProjectItemValues")) return json({ data: { node: { fieldValues: connection([value]) } } });
+        if (query.includes("ProjectFieldValue")) {
+          assert.ok(query.includes(`... on ${value.__typename}`));
+          assert.ok(query.includes(`${c.key}(first: $first, after: $after)`));
+          assert.ok(query.includes(`nodes { ${c.selection} }`));
+          assert.ok(query.includes("pageInfo { hasNextPage endCursor }"));
+          assert.ok(query.includes("... on ProjectV2Item { fieldValueByName(name: $name)"));
+          assert.deepEqual(variables, { id: item.id, name: c.key, first: Math.min(100, maxItems - 10), after: "nested-next" });
+          return json({ data: { node: { fieldValueByName: { [c.key]: connection([c.entry(11)]) } } } });
+        }
+        return fixture(query);
+      }, { limits: { maxItems } });
+      const result = await h.run(["item-list", "7", "--owner", "team", "--limit", "1", "--format", "json"]);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout).items[0][c.key], Array.from({ length: size }, (_, i) => c.output(i + 1)));
+      assert.equal(JSON.parse(result.stdout).totalCount, 50);
+      assert.ok(h.requests[2]!.query.includes(`... on ${value.__typename} { ${c.key}(first: ${Math.min(100, maxItems)})`));
+      assert.equal(h.requests.length, 3 + Number(size > 10) + Number(laterFieldPage));
+    }
+  }
+});
+
+test("project nested field pagination rejects incomplete or over-budget results without output", async () => {
+  const label = { name: "bug" };
+  const cases = [
+    { name: "initial overflow", maxItems: 1, initial: connection([label, label]), next: connection([]), error: /item limit/, requests: 3 },
+    { name: "capacity exhausted", maxItems: 1, initial: connection([label], 2, "next"), next: connection([]), error: /item limit/, requests: 3 },
+    { name: "continuation overflow", maxItems: 2, initial: connection([label], 3, "next"), next: connection([label, label]), error: /item limit/, requests: 4 },
+    { name: "missing cursor", initial: { ...connection([label]), pageInfo: { hasNextPage: true, endCursor: null } }, next: connection([]), error: /pagination did not advance/, requests: 3 },
+    { name: "invalid cursor", initial: { ...connection([label]), pageInfo: { hasNextPage: true, endCursor: 1 } }, next: connection([]), error: /pagination did not advance/, requests: 3 },
+    { name: "repeated cursor", initial: connection([], 1, "same"), next: connection([], 1, "same"), error: /pagination did not advance/, requests: 4 },
+    { name: "missing metadata", initial: { nodes: [label] }, next: connection([]), error: /invalid or missing/, requests: 3 },
+    { name: "HTTP failure", initial: connection([label], 2, "next"), response: json({ message: "Denied" }, 403), error: /HTTP 403/, requests: 4 },
+    { name: "GraphQL failure", initial: connection([label], 2, "next"), response: json({ errors: [{ message: "Denied" }], data: { node: { fieldValueByName: { labels: connection([label]) } } } }), error: /GraphQL: Denied/, requests: 4 },
+    { name: "request budget", initial: connection([label], 2, "next"), next: connection([label]), maxHttpRequests: 3, error: /HTTP request limit/, requests: 3 },
+    { name: "byte budget", initial: connection([label], 2, "next"), response: json({ data: { node: { fieldValueByName: { labels: connection([{ name: "x".repeat(20000) }]) } } } }), maxHttpBytes: 16000, error: /HTTP byte limit/, requests: 4 },
+  ];
+  for (const c of cases) {
+    const h = harness(query => {
+      if (query.includes("ProjectConnection")) return json({ data: { node: { items: connection([{ ...item, fieldValues: connection([{ __typename: "ProjectV2ItemFieldLabelValue", field: { name: "Labels" }, labels: c.initial }]) }]) } } });
+      if (query.includes("ProjectFieldValue")) return c.response ?? json({ data: { node: { fieldValueByName: { labels: c.next } } } });
+      return fixture(query);
+    }, { limits: { maxItems: c.maxItems ?? 20, ...(c.maxHttpRequests && { maxHttpRequests: c.maxHttpRequests }), ...(c.maxHttpBytes && { maxHttpBytes: c.maxHttpBytes }) } });
+    const result = await h.run(["item-list", "7", "--format", "json"]);
+    assert.equal(result.exitCode, 1, c.name);
+    assert.match(result.stderr, c.error, c.name);
+    assert.equal(result.stdout, "", c.name);
+    assert.equal(h.requests.length, c.requests, c.name);
+  }
+});
+
+test("project nested field pagination observes cancellation between pages", async () => {
+  const controller = new AbortController();
+  const h = harness(query => {
+    if (query.includes("ProjectConnection")) return json({ data: { node: { items: connection([{ ...item, fieldValues: connection([{ __typename: "ProjectV2ItemFieldLabelValue", field: { name: "Labels" }, labels: connection([{ name: "first" }], 3, "next") }]) }]) } } });
+    if (query.includes("ProjectFieldValue")) {
+      controller.abort();
+      return json({ data: { node: { fieldValueByName: { labels: connection([{ name: "second" }], 3, "last") } } } });
+    }
+    return fixture(query);
+  });
+  await assert.rejects(h.run(["item-list", "7", "--format", "json"], {}, controller.signal), { name: "AbortError" });
+  assert.equal(h.requests.length, 4);
 });

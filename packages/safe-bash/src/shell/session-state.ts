@@ -67,11 +67,11 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   }
 
   const functions: Record<string, string> = {};
-  const functionSources: Record<string, { sourceName?: string | undefined; sourceFile?: string | undefined }> = {};
+  const functionSources: Record<string, NonNullable<ShellSessionState["functionSources"]>[string]> = {};
   const astMap = new Map<string, Command>();
   for (const [name, body] of state.functions.entries()) {
     functions[name] = `function ${functionDisplay(name, body)}`;
-    functionSources[name] = { sourceName: body.sourceName, sourceFile: body.sourceFile };
+    functionSources[name] = { sourceName: body.sourceName, sourceFile: body.sourceFile, byteLocale: body.byteLocale };
     astMap.set(name, body);
   }
 
@@ -313,11 +313,11 @@ export async function restoreShellSessionState(
           const parseOpts = Number.isFinite(budget.limits.maxParseUnits)
             ? { maxParseUnits: budget.limits.maxParseUnits }
             : {};
-          // Definitions may use extglob even if it was disabled after they were parsed.
-          const parsed = parseShell(sourceText, 0, { ...parseOpts, extglob: true }, syntax);
+          const source = snapshot.functionSources?.[name];
+          // Preserve parse-time quotes and extglob despite later session changes.
+          const parsed = parseShell(sourceText, 0, { ...parseOpts, extglob: true, byteLocale: source?.byteLocale ?? false }, syntax);
           const cmd = parsed.lists[0]?.pipelines[0]?.commands[0];
           if (cmd && cmd.kind === "function") {
-            const source = snapshot.functionSources?.[name];
             if (source?.sourceName !== undefined) cmd.body.sourceName = source.sourceName;
             if (source?.sourceFile !== undefined) cmd.body.sourceFile = source.sourceFile;
             state.functions.set(name, cmd.body);

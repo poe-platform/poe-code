@@ -100,6 +100,7 @@ export interface ShellLimits {
 
 export interface ShellParseOptions {
   readonly extglob?: boolean;
+  readonly byteLocale?: boolean;
   readonly maxSyntaxDepth?: number;
   readonly maxParseUnits?: number;
 }
@@ -196,10 +197,11 @@ export interface ShellSessionState {
   readonly variableAttributes?: Readonly<Record<string, string>> | undefined;
   readonly arrays?: Readonly<Record<string, ShellSessionArraySnapshot>> | undefined;
   readonly functions?: Readonly<Record<string, string>> | undefined;
-  /** Defining script names for diagnostics and BASH_SOURCE after JSON persistence. */
+  /** Defining script names and parse locale retained through JSON persistence. */
   readonly functionSources?: Readonly<Record<string, {
     readonly sourceName?: string | undefined;
     readonly sourceFile?: string | undefined;
+    readonly byteLocale?: boolean | undefined;
   }>> | undefined;
   readonly exportedFunctions?: readonly string[] | undefined;
   readonly readonlyFunctions?: readonly string[] | undefined;

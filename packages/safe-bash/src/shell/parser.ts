@@ -185,7 +185,7 @@ export type Command = (
   | { kind: "coproc"; name: string; body: Command }
   | { kind: "arithmetic"; expression: ArithmeticProgram; source: string }
   | { kind: "conditional"; expression: ConditionalExpression; source: string }
-) & { redirects: Redirect[]; line?: number; sourceName?: string; sourceFile?: string };
+) & { redirects: Redirect[]; line?: number; sourceName?: string; sourceFile?: string; byteLocale?: boolean };
 
 function isSelfDelimitingCompound(command: Command | undefined): boolean {
   if (!command || command.redirects.length > 0) return false;
@@ -1683,6 +1683,8 @@ class Parser {
       const command = this.commandInner();
       this.budget.admit();
       command.line ??= line;
+      // Function quotes are decoded when parsed, even if execution changes locale.
+      if (command.kind === "function") command.body.byteLocale = this.lexer.byteLocale;
       return command;
     } finally {
       this.nesting--;
@@ -2034,9 +2036,9 @@ export function parseCompoundArrayValue(source: string, byteLocale: boolean, byt
 
 export function parseShell(source: string, depth = 0, options: ShellParseOptions | ShellSyntaxDeclarations = {}, syntax?: ShellSyntaxDeclarations): Script {
   const budget = new ParseBudget("maxParseUnits" in options ? options.maxParseUnits : undefined, undefined, undefined, "maxSyntaxDepth" in options ? options.maxSyntaxDepth : Infinity);
-  const captured = captureShellSyntax(syntax === undefined ? (("maxParseUnits" in options || "maxSyntaxDepth" in options || "extglob" in options) ? undefined : options as ShellSyntaxDeclarations) : syntax);
+  const captured = captureShellSyntax(syntax === undefined ? (("maxParseUnits" in options || "maxSyntaxDepth" in options || "extglob" in options || "byteLocale" in options) ? undefined : options as ShellSyntaxDeclarations) : syntax);
   const warnings: string[] = [];
-  const script = parseSource(source, depth, warnings, 0, false, budget, false, undefined, false, captured, undefined, "extglob" in options && !!options.extglob);
+  const script = parseSource(source, depth, warnings, 0, "byteLocale" in options && !!options.byteLocale, budget, false, undefined, false, captured, undefined, "extglob" in options && !!options.extglob);
   budget.admit();
   return { ...script, ...(warnings.length ? { warnings } : {}) };
 }

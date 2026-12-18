@@ -23,11 +23,12 @@ test("bundled ffprobe enforces retained input memory limits and retires its char
       } }]
     }));
     try {
-      const result = await shell.exec("ffprobe -f wav -show_streams -of json input.wav");
+      // Empty text output keeps the six-byte cap focused on retained input memory.
+      const result = await shell.exec("ffprobe -f wav -show_streams input.wav");
       assert.equal(result.exitCode, maxMemoryBytes === 1 ? 1 : 0, result.stderr);
       if (maxMemoryBytes === 1) assert.match(result.stderr, /maxMemoryBytes/);
       else {
-        assert.deepEqual(JSON.parse(result.stdout), { streams: [] });
+        assert.equal(result.stdout, "");
         assert.equal(currentMemoryBytes, 0);
         assert.equal(peakMemoryBytes, 6);
       }

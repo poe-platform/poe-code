@@ -13,11 +13,11 @@ function groupInteger(value: string, grouping: boolean): string {
   return result;
 }
 
-/** Portable decimal and printf formats with explicit comma grouping. */
+/** Portable decimal patterns and printf formats; C printf has no grouping. */
 export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
   profile: "C",
   timezone: "UTC",
-  formatNumber(value, _locale, format, grouping) {
+  formatNumber(value, locale, format, grouping) {
     if (format === "#,##0.###") {
       const decimal = Decimal.parse(value);
       if (decimal.special) return decimal.toString();
@@ -37,6 +37,8 @@ export const portableLocale: LocaleServices = Object.freeze<LocaleServices>({
       while (fraction.endsWith("0")) fraction = fraction.slice(0, -1);
       return (decimal.negative ? "-" : "") + groupInteger(whole, grouping) + (fraction ? "." + fraction : "");
     }
+    // Decimal patterns request grouping explicitly; printf uses the locale.
+    if (locale === "C" || locale === "POSIX" || locale.startsWith("C.")) grouping = false;
     if (format === "%s") return value;
     if (format.startsWith("%,")) format = "%" + format.slice(2);
     const number = Number(value);

@@ -125,7 +125,7 @@ test("portable csvstat formats decimal scores without host locale bindings", asy
   expect(result.stdout).toContain("88.75");
 });
 
-test.each([[[], "1,234.5\n"], [["-G"], "1234.5\n"]] as const)("portable csvstat accepts grouped printf formats (%s)", async (args, stdout) => {
+test.each([[[], "1234.5\n"], [["-G"], "1234.5\n"]] as const)("portable csvstat keeps printf output ungrouped in the C locale (%s)", async (args, stdout) => {
   expect(await invoke("csvstat", "score\n1234.5\n", ["--min", "--decimal-format", "%,.3f", ...args]))
     .toEqual({ exitCode: 0, stdout, stderr: sniffWarning });
 });

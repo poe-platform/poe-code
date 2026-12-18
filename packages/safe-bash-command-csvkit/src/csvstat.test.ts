@@ -6,6 +6,7 @@ import { execute, run, defaultLimits } from "./engine.js";
 import { OwnedArguments } from "./argv.js";
 import { utf8Codec } from "./codecs/utf8.js";
 import type { CsvkitContext } from "./contracts.js";
+import { portableLocale } from "./portable-locale.js";
 import { csvstat } from "./commands/csvstat.js";
 import reference from "../../../docs/csvkit/csvstat-reference.json" with { type: "json" };
 import userReference from "../../../docs/csvkit/csvstat-user-reference.json" with { type: "json" };
@@ -93,4 +94,27 @@ test("csvstat preserves formatter error identity even for a calculation-like mes
   await assert.rejects(invokeStat("x\n2\n4\n", ["-y0", "--mean"], {
     locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw failure; } }
   }), error => error === failure);
+});
+
+for (const item of reference.cases.filter(item => item.stdin === reference.cases[118]!.stdin &&
+  (item.argv.includes("--max") || item.argv.includes("--csv")))) {
+  test.each([false, true])(`csvstat real C locale matches frozen ${item.argv.join(" ")} (no grouping %s)`, async noGrouping => {
+    const argv = noGrouping ? [...item.argv, "-G"] : item.argv;
+    assert.deepEqual(await invokeStat(item.stdin, argv, {
+      locale: portableLocale,
+      limits: { ...defaultLimits, maxWork: 100_000, maxRetainedBytes: 64_000, maxOutputBytes: item.stdout.length }
+    }), { stdout: item.stdout, stderr: item.stderr, status: item.status });
+  });
+}
+
+test("csvstat real C locale rejects output beyond the finite byte budget", async () => {
+  const item = reference.cases[118]!;
+  const maxOutputBytes = item.stdout.length - 1;
+  const result = await invokeStat(item.stdin, item.argv, {
+    locale: portableLocale,
+    limits: { ...defaultLimits, maxWork: 100_000, maxRetainedBytes: 64_000, maxOutputBytes }
+  });
+  assert.equal(result.status, 78);
+  assert.ok(new TextEncoder().encode(result.stdout + result.stderr).byteLength <= maxOutputBytes);
+  assert.notEqual(result.stdout, item.stdout);
 });

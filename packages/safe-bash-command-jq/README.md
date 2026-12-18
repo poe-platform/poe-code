@@ -36,7 +36,9 @@ console.log(result.exitCode, result.stdout);
 
 Load a filter from a virtual file with `jq -ncf /program.jq` or `jq --from-file -n /program.jq`. The first program operand supplies the filename; flags may appear before it. Use `--` before a filename that starts with `-`.
 
-Enable virtual-file modules with `-L /modules`. Import and include directives accept constant object metadata, including `search:"lib"` or `search:["lib","vendor"]`. These directories are searched before `-L`, relative to the importing file or the command working directory for inline filters. Module files are read only from the supplied filesystem.
+Load virtual-file modules with `import "name" as ns;` or `include "name";`. Lookup starts beside the importing file (the working directory for inline filters), then searches `$HOME/.jq`, `/usr/lib/jq`, and `/usr/lib`. Use `-L /modules` to replace the default library directories. A module `foo/bar` can live at `foo/bar.jq`, `foo/bar/jq/main.jq`, or `foo/bar/bar.jq`. A virtual `$HOME/.jq` file is loaded automatically.
+
+Import and include directives accept constant object metadata, including `search:"lib"` or `search:["lib","vendor"]`, searched before the library directories. Relative paths use the importing file’s directory; `~/` uses virtual `HOME`, and `$ORIGIN/` uses virtual `/usr/bin`. Import JSON values with `import "data" as $d; $d` (also `$d::d`). A `module {description:"..."};` declaration supplies metadata for `"name" | modulemeta`, including dependency and function lists. All module reads use the supplied filesystem and share the source and value budgets.
 
 Use `--unbuffered` to write and await each output result before processing the next input. Buffered raw output uses bounded 64 KiB staging.
 

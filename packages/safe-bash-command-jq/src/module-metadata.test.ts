@@ -61,7 +61,7 @@ for (const [source, diagnostic] of [
   });
 }
 
-test("metadata does not enable modules without -L", async () => {
+test("missing metadata modules fail without -L", async () => {
   const result = await run(["-nc", 'include "a" {search:"."}; .']);
   assert.equal(result.exitCode, 3);
   assert.equal(result.stdout, "");

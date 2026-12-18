@@ -1,13 +1,13 @@
 import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { utf8ByteLength, concatBytes, bytesFrom } from "safe-bash-byte-engine";
-import { FsError, readBytes, writeBytes, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
+import { FsError, readBytes, writeBytes, toByteSource, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-io-engine/internal";
 import { dirname, joinPath, resolvePath } from "safe-bash-contracts/path";
 import { escapeText, writeDiagnostic } from "safe-bash-contracts/escaping";
 import { Budget, copyObject, JqHalt, JqError, JqLimitError, object, put, resolveJqLimits, truth, wellFormed, type InputLocation, type JqLimits, type Json, type StructuredCommandsOptions } from "safe-bash-query-engine/limits";
 import { jsonValues, parseJson, rawValues, stringify, type JsonFormat } from "safe-bash-query-engine/input";
 import { Interpreter } from "safe-bash-query-engine/interpreter";
-import { moduleProgram, parse, type Ast } from "safe-bash-query-engine/parser";
+import { moduleMetadata, moduleProgram, parse, type Ast } from "safe-bash-query-engine/parser";
 import { sortObjectKeys } from "safe-bash-query-engine/values";
 import { encodeOutput } from "./output.js";
 
@@ -282,54 +282,108 @@ function skipShebang(source: string): string {
 }
 
 async function compileProgram(context: CommandContext, options: Options, source: string, budget: Budget): Promise<Ast> {
+  if (!context.env.HOME && !["import", "include", "module"].some(keyword => source.includes(keyword))) {
+    return parse(options.programFile === undefined ? source : skipShebang(source), options.variables, budget);
+  }
   let sourceBytes = utf8ByteLength(source);
   const active = new Set<string>();
-  const compile = async (text: string, depth: number, module: boolean, origin: string): Promise<{ ast: Ast; definitions: Map<string, Ast> }> => {
-    await budget.tick();
-    if (sourceBytes > budget.limits.maxSourceBytes) throw new JqLimitError("maxSourceBytes");
-    if (depth > budget.limits.maxAstDepth) throw new JqLimitError("maxAstDepth");
-    const program = moduleProgram(text, budget);
-    const definitions = new Map<string, Ast>();
-    for (const entry of program.imports) {
-      const parts = entry.name.split("/");
-      if (parts.some(part => !part || part === "." || part === ".." || part.includes("\0"))) throw new JqError("invalid module path", 3);
-      let loaded: { ast: Ast; definitions: Map<string, Ast> } | undefined;
-      const search = entry.metadata?.search;
-      const directories = typeof search === "string" ? [search] : Array.isArray(search) ? search : [];
-      budget.collection(directories.length + options.moduleDirectories.length);
-      const paths: string[] = [];
-      for (const directory of directories) {
-        budget.step();
-        if (typeof directory !== "string" || !directory) break;
-        paths.push(resolvePath(origin, directory));
-      }
-      paths.push(...options.moduleDirectories);
-      for (const directory of paths) {
+  const home = context.env.HOME;
+  // There is no host executable: system libraries and $ORIGIN use virtual paths.
+  const directories = options.moduleDirectories.length ? options.moduleDirectories
+    : [...(home ? [joinPath(home, ".jq")] : []), "/usr/lib/jq", "/usr/lib"];
+  const read = async (path: string): Promise<string> => {
+    const contents = await readProgram(context, path, { ...budget.limits, maxSourceBytes: budget.limits.maxSourceBytes - sourceBytes });
+    sourceBytes += utf8ByteLength(contents);
+    return contents;
+  };
+  const load = async (name: string, data: boolean, search: Json | undefined, origin: string, metadata = false): Promise<{ path: string; contents: string }> => {
+    const parts = name.split("/");
+    if (parts.some((part, index) => !part || part === "." || part === ".." || part.includes("\0") || part.includes("\\") || part === parts[index - 1])) throw new JqError("invalid module path", 3);
+    const prefix = search === undefined ? (metadata ? [] : ["."]) : Array.isArray(search) ? search : [search];
+    budget.collection(prefix.length + directories.length);
+    for (const directory of [...prefix, ...directories]) {
+      await budget.tick();
+      if (directory === null || directory === "") break;
+      if (typeof directory !== "string") continue;
+      let expanded = directory;
+      if (directory.startsWith("~/")) {
+        if (!home) continue;
+        expanded = joinPath(home, directory.slice(2));
+      } else if (directory.startsWith("$ORIGIN/")) expanded = joinPath("/usr/bin", directory.slice(8));
+      const root = resolvePath(origin, expanded);
+      const suffix = data ? ".json" : ".jq";
+      for (const relative of [`${name}${suffix}`, `${name}/jq/main${suffix}`, `${name}/${parts.at(-1)!}${suffix}`]) {
         await budget.tick();
-        const path = pathOf(context, joinPath(directory, `${entry.name}.jq`));
-        if (active.has(path)) throw new JqError(`module dependency cycle: ${entry.name}`, 3);
-        let contents: string;
-        try { contents = await readProgram(context, path, { ...budget.limits, maxSourceBytes: budget.limits.maxSourceBytes - sourceBytes }); }
+        const path = joinPath(root, relative);
+        try { return { path, contents: await read(path) }; }
         catch (error) {
           context.signal.throwIfAborted();
           if (error instanceof FsError && (error.code === "ENOENT" || error.code === "ENOTDIR")) continue;
           throw error;
         }
-        sourceBytes += utf8ByteLength(contents);
-        active.add(path);
-        try { loaded = await compile(contents, depth + 1, true, dirname(path)); }
-        finally { active.delete(path); }
-        break;
       }
-      if (!loaded) throw new JqError(`module not found: ${entry.name}`, 3);
+    }
+    throw new JqError(`module not found: ${name}`, metadata ? 5 : 3);
+  };
+  budget.readModuleMetadata = async name => moduleMetadata((await load(name, false, undefined, context.cwd, true)).contents, budget);
+  const compile = async (text: string, depth: number, module: boolean, origin: string, definitions = new Map<string, Ast>()): Promise<{ ast: Ast; definitions: Map<string, Ast> }> => {
+    await budget.tick();
+    if (sourceBytes > budget.limits.maxSourceBytes) throw new JqLimitError("maxSourceBytes");
+    if (depth > budget.limits.maxAstDepth) throw new JqLimitError("maxAstDepth");
+    const program = moduleProgram(text, budget);
+    const variables = new Map(options.variables);
+    for (const entry of program.imports) {
+      const { path, contents } = await load(entry.name, entry.data === true, entry.metadata?.search, origin);
+      if (entry.data) {
+        const values: Json[] = [];
+        let bytes = 2;
+        const location = budget.inputLocation;
+        try {
+          for await (const value of jsonValues(toByteSource(contents), budget)) {
+            budget.collection(values.length + 1);
+            bytes += budget.value(value) + (values.length ? 1 : 0);
+            if (bytes > budget.limits.maxValueBytes) throw new JqLimitError("maxValueBytes");
+            values.push(value);
+          }
+        } catch (error) {
+          if (error instanceof JqError && !(error instanceof JqLimitError)) throw new JqError(`error loading data file ${path}: ${error.message}`, 3);
+          throw error;
+        } finally { budget.inputLocation = location; }
+        variables.set(entry.alias!, values);
+        variables.set(`${entry.alias!}::${entry.alias!}`, values);
+        continue;
+      }
+      if (active.has(path)) throw new JqError(`module dependency cycle: ${entry.name}`, 3);
+      active.add(path);
+      let loaded: { ast: Ast; definitions: Map<string, Ast> };
+      try { loaded = await compile(contents, depth + 1, true, dirname(path)); }
+      finally { active.delete(path); }
       for (const [name, body] of loaded.definitions) {
         definitions.set(entry.alias === undefined ? name : `${entry.alias}::${name}`, body);
         budget.collection(definitions.size);
       }
     }
-    return { ast: parse(program.source, options.variables, budget, definitions, module), definitions };
+    // Top-level data bindings belong to this invocation; module definitions
+    // capture their own data as literals in the parser.
+    if (!module) for (const [name, value] of variables) options.variables.set(name, value);
+    return { ast: parse(program.source, variables, budget, definitions, module), definitions };
   };
-  return (await compile(options.programFile === undefined ? source : skipShebang(source), 1, false, options.programFile === undefined ? context.cwd : dirname(pathOf(context, options.programFile)))).ast;
+  let definitions = new Map<string, Ast>();
+  if (home) {
+    const path = pathOf(context, joinPath(home, ".jq"));
+    let startup: string | undefined;
+    try { startup = await read(path); }
+    catch (error) {
+      context.signal.throwIfAborted();
+      if (!(error instanceof FsError) || !["ENOENT", "ENOTDIR", "EISDIR"].includes(error.code)) throw error;
+    }
+    if (startup !== undefined) {
+      active.add(path);
+      try { definitions = (await compile(startup, 1, true, dirname(path))).definitions; }
+      finally { active.delete(path); }
+    }
+  }
+  return (await compile(options.programFile === undefined ? source : skipShebang(source), 1, false, options.programFile === undefined ? context.cwd : dirname(pathOf(context, options.programFile)), definitions)).ast;
 }
 
 type FileInputErrorHandler = (file: string, error: FsError) => Promise<void>;
@@ -540,12 +594,7 @@ export async function executeJq(context: CommandContext, limits: JqLimits, conve
     }
     if (!options.variables.has("JQ_BUILD_CONFIGURATION")) options.variables.set("JQ_BUILD_CONFIGURATION", "safe-bash-command-jq (TypeScript)");
     const source = options.programFile === undefined ? options.source! : await readProgram(context, options.programFile, limits);
-    let ast: Ast;
-    if (!options.moduleDirectories.length) {
-      ast = parse(options.programFile === undefined ? source : skipShebang(source), options.variables, budget);
-    } else {
-      ast = await compileProgram(context, options, source, budget);
-    }
+    const ast = await compileProgram(context, options, source, budget);
     const sharedInput = budget.readsInput ? (async function* () {
       const source = inputs(context, options, budget, onFileError, convert, undefined, undefined, undefined, true);
       if (options.slurp && !options.rawInput) {

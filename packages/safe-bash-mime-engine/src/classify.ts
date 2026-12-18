@@ -1,5 +1,5 @@
 import { ebmlMimeType } from "./ebml.js";
-import { decodeEbcdic, isText } from "./ebcdic.js";
+import { decodeEbcdic, isText, isTextCode } from "./ebcdic.js";
 import { sourceFormat } from "./source.js";
 import { elfDescription } from "./elf.js";
 
@@ -271,8 +271,18 @@ function* classifications(bytes: Uint8Array, complete: boolean, options: Classif
       if (bom) return;
       // WHATWG TextDecoder maps Latin-1 labels to Windows-1252. Preserve the
       // actual ISO-8859-1 code points so C1 bytes remain disallowed controls.
-      encoding = "iso-8859-1";
-      text = Array.from(bytes, value => String.fromCharCode(value)).join("");
+      if (bytes.every(isTextCode)) {
+        encoding = "iso-8859-1";
+        // Bound conversion arguments independently of the supplied sample size.
+        for (let offset = 0; offset < bytes.length; offset += 8192) {
+          text += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+        }
+      } else {
+        const ebcdic = decodeEbcdic(bytes);
+        if (ebcdic === undefined) return;
+        text = ebcdic;
+        encoding = "ebcdic";
+      }
     }
   }
   if (!text.length && bytes.length > bom) return;

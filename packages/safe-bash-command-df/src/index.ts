@@ -465,8 +465,8 @@ export function evalSyncDf(
       : (printType ? ["source", "fstype", "size", "used", "avail", "pcent", "target"] : ["source", "size", "used", "avail", "pcent", "target"]);
   const headerRow = activeFields.map(f => {
     if (f === "size") return (scaleMode === "human-1024" || scaleMode === "human-1000") ? "Size" : blockHeader;
-    if (f === "avail" && portability && !outputFields) return "Available";
-    if (f === "pcent" && portability && !outputFields) return "Capacity";
+    if (f === "avail" && portability && scaleMode === "blocks" && !outputFields) return "Available";
+    if (f === "pcent" && portability && scaleMode === "blocks" && !outputFields) return "Capacity";
     return FIELD_HEADERS[f] ?? f;
   });
   const dataRows: string[][] = [];
@@ -904,8 +904,8 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
           if (scaleMode === "human-1024" || scaleMode === "human-1000") return "Size";
           return blockHeader;
         }
-        if (f === "avail" && portability && !outputFields) return "Available";
-        if (f === "pcent" && portability && !outputFields) return "Capacity";
+        if (f === "avail" && portability && scaleMode === "blocks" && !outputFields) return "Available";
+        if (f === "pcent" && portability && scaleMode === "blocks" && !outputFields) return "Capacity";
         return FIELD_HEADERS[f] ?? f;
       });
 

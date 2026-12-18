@@ -7823,8 +7823,8 @@ export class Runtime {
       if (eof) return status;
     }
   }
-  private async shebangState(context: CommandContext, state: State): Promise<State> {
-    const child = await cloneState(state, this.signal);
+  private async shebangState(context: CommandContext, state: State, scope: InvocationScope): Promise<State> {
+    const child = await cloneState(state, this.signal, scope);
     child.cwd = resolvePath("/", context.cwd);
     if (child.cwd !== state.cwd) child.logicalCwd = undefined;
     for (const key of child.exportedFunctions ?? []) {
@@ -7872,7 +7872,7 @@ export class Runtime {
       bindCommandIO(context, { ...io, [invocationScope]: scope }, this.budget.limits);
       bindFileOutputBudget(context, sink => this.budget.sink(sink, runtime.signal), (chunk, write) => this.budget.writeCounted(chunk, write, runtime.signal), () => this.budget.limits.maxOutputBytes - this.budget.bytes);
       if (argumentValues.values.every(value => typeof value === "string")) Reflect.deleteProperty(context, "argumentValues");
-      const child = await runtime.shebangState(context, state);
+      const child = await runtime.shebangState(context, state, scope);
       workerRuntimeContexts.set(context, {
         budget: this.budget, umask: child.umask ?? 0o022, ignoredSignals: captureIgnoredTrapSignals(child.extensions), get fs() { return runtime.getContextFsForFast(0, runtime.signal); }, });
       const childIO = { ...io, ...context, [invocationScope]: scope };
@@ -7891,7 +7891,7 @@ export class Runtime {
         const forwardedValues = getCommandArguments(context);
         const admitted = forwardedValues === argumentValues ? argumentValues : runtime.admitArguments(forwardedValues.values, allocation);
         const selected = { ...context, args: admitted.args, argumentValues: admitted };
-        const forwarded = await runtime.shebangState(selected, child);
+        const forwarded = await runtime.shebangState(selected, child, scope);
         selected.cwd = forwarded.cwd;
         const raw = terminal(runtime, selected, forwarded, { ...childIO, ...selected });
         return await runtime.observeRuntimeReturn(raw, runtimeFrame);});
@@ -7924,7 +7924,7 @@ export class Runtime {
     const reserved = command === "bash" || command === "sh" || command === "zsh";
     const direct = command.includes("/");
     const definition = this.commands.get(command);
-    const child = await this.shebangState(context, state);
+    const child = await this.shebangState(context, state, scope);
     child.cwd = resolvePath(context.cwd, options.cwd ?? ".");
     if (child.cwd !== state.cwd) child.logicalCwd = undefined;
     if (!reserved) {

@@ -11,7 +11,11 @@ export interface MediaWasmLimits {
 export function mediaWasmLimits(values: Partial<MediaWasmLimits> = {}): MediaWasmLimits {
   const limits = { memoryBytes: 256 * 1024 * 1024, maxInputBytes: 512 * 1024 * 1024,
     maxOutputBytes: 512 * 1024 * 1024, maxFileBytes: 512 * 1024 * 1024,
-    maxOpenFiles: 64, maxOperations: 1000000, timeoutMs: 300000, ...values };
+    maxOpenFiles: 64, maxOperations: 1000000, timeoutMs: 300000 };
+  for (const name of Object.keys(values)) {
+    if (!Object.hasOwn(limits, name)) throw new RangeError(`Unknown media limit: ${name}`);
+  }
+  Object.assign(limits, values);
   for (const [name, value] of Object.entries(limits)) {
     if (!Number.isSafeInteger(value) || value < 1) throw new RangeError(`Invalid media limit: ${name}`);
   }

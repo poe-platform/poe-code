@@ -14,3 +14,9 @@ test('operation, file, stream and time limits reject invalid budgets', () => {
     for (const value of [0, -1, 0.5, Infinity, NaN]) assert.throws(() => mediaWasmLimits({ [name]: value }), RangeError);
   }
 });
+
+test('unsupported limits cannot silently bypass the caller budget', () => {
+  for (const name of ['maxMemoryBytes', 'maxDecodedBytes', 'maxSamples']) {
+    assert.throws(() => mediaWasmLimits({ [name]: 1 }), /Unknown media limit/);
+  }
+});

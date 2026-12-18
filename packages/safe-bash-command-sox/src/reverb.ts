@@ -6,7 +6,8 @@ export function reverbAudio(
   pcm: PcmAudio,
   args: readonly string[],
   check: (frames: number, channels?: number) => void,
-  charge: (work: number) => void
+  charge: (work: number) => void,
+  signal?: AbortSignal
 ): PcmAudio {
   const wetOnly = args[0] === "-w" || args[0] === "--wet-only";
   const values = args.slice(wetOnly ? 1 : 0);
@@ -41,8 +42,12 @@ export function reverbAudio(
   const memory = Array.from({ length: depth ? 2 : 1 }, (_, c) =>
     lengths(c).reduce((a, b) => a + b, 0)
   ).reduce((a, b) => a + b, 0);
-  check(memory, pcm.channels.length);
-  charge(length * pcm.channels.length * (depth ? 2 : 1) * 12 + memory * pcm.channels.length);
+  // Account for the retained input, output, delay lines and eight comb states
+  // per bank together. Predelay reads the retained input without a new buffer.
+  const state = (memory + 8 * (depth ? 2 : 1)) * pcm.channels.length;
+  check(length * (pcm.channels.length + outputs) + state, 1);
+  charge(length * (pcm.channels.length * (depth ? 2 : 1) * 12 + outputs) + state);
+  signal?.throwIfAborted();
   const feedback = Math.fround(
     1 - Math.exp(Math.log(0.7) + (reverberance / 100) * (Math.log(0.02) - Math.log(0.7)))
   );
@@ -53,13 +58,13 @@ export function reverbAudio(
   );
   for (let c = 0; c < pcm.channels.length; c++) {
     for (let side = 0; side < (depth ? 2 : 1); side++) {
-      const filters = lengths(side).map((size) => ({
-        buffer: new Float32Array(size),
-        index: 0,
-        state: 0
-      }));
+      const filters = lengths(side).map((size) => {
+        signal?.throwIfAborted();
+        return { buffer: new Float32Array(size), index: 0, state: 0 };
+      });
       const target = output[depth ? side : c]!;
       for (let i = 0; i < length; i++) {
+        if (i % 256 === 0) signal?.throwIfAborted();
         const input = Math.fround(pcm.channels[c]![i - delayFrames] ?? 0);
         let wet = 0;
         for (let j = 7; j >= 0; j--) {
@@ -82,5 +87,6 @@ export function reverbAudio(
       }
     }
   }
+  // No drain: preserve the input frame count, as in the SoX handler.
   return { ...pcm, channels: output };
 }

@@ -288,7 +288,8 @@ export function processAudio(
         pcm = flangerAudio(pcm, effectArgs(), bound, charge, options.signal);
       } else if (effect === "reverb") {
         defaultChannels ??= pcm.channels.length;
-        pcm = reverbAudio(pcm, effectArgs(), check, charge);
+        checkWavOutput(frames() * (output.channels ?? defaultChannels), 0);
+        pcm = reverbAudio(pcm, effectArgs(), check, charge, options.signal);
       } else if (effect === "compand" || effect === "mcompand") {
         checkWavOutput(frames() * pcm.channels.length, 0);
         let parameters = effectArgs();

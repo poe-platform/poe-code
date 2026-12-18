@@ -288,7 +288,6 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
       let quoted = open;
       for (const character of name) {
-          using memory = new ListingMemory(context.memoryBudget);
         context.checkBudget?.();
         if (character === "\\" || character === close || quotingStyle === "escape" && character === " ") quoted += "\\" + character;
         else if (character === "\x07") quoted += "\\a";
@@ -339,6 +338,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         for (const entry of entries) {
           context.checkBudget?.();
           context.signal.throwIfAborted();
+          using memory = new ListingMemory(context.memoryBudget);
           let cells = 0;
           for (const character of formatName(entry.display, memory)) {
             if (characters++ % 128 === 0) {
@@ -360,9 +360,6 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           const difference = left.width! - right.width!;
           if (difference !== 0) return difference;
         } else if (sort === "time" || sort === "size") {
-      using rendering = new ListingMemory(context.memoryBudget);
-      // Name/metadata fields and the assembled UTF-16 output line coexist.
-      rendering.reserve(512 + display.length * 32);
           const key = sort === "time" ? timeKey : "size";
           const leftValue = "size" in left.stat ? left.stat[key] : 0n;
           const rightValue = "size" in right.stat ? right.stat[key] : 0n;
@@ -375,7 +372,6 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           if (le !== re) return le < re ? -1 : 1;
         } else if (sort === "version") {
           const cmp = left.display.localeCompare(right.display, undefined, { numeric: true });
-        rendering.reserve(date.length * 2);
           if (cmp !== 0) return cmp;
         }
         return left.display < right.display ? -1 : left.display > right.display ? 1 : 0;
@@ -414,6 +410,9 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     };
     const render = async ({ path, display, stat }: ListingEntry): Promise<void> => {
       context.checkBudget?.();
+      using rendering = new ListingMemory(context.memoryBudget);
+      // Name/metadata fields and the assembled UTF-16 output line coexist.
+      rendering.reserve(512 + display.length * 32);
       let suffix = suffixFor(stat);
       const inode = parsed.flags.has("i") ? `${"ino" in stat ? stat.ino ?? "?" : "?"} ` : "";
       if (parsed.flags.has("l") && !("size" in stat)) {
@@ -426,6 +425,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         using memory = new DateFormatMemory(context.memoryBudget);
         const date = formatDate(timeFormats[recent && timeFormats.length === 2 ? 1 : 0]!,
           stat[timeKey]!, timeZone!, timeLimits, "C", undefined, context.checkBudget, memory).slice(0, -1);
+        rendering.reserve(date.length * 2);
         let target = "";
         if (stat.type === "symlink") {
           admitFilesystemModes(context, "ls", ["link"]);
@@ -477,8 +477,6 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
             await emit(line + "\n");
             line = "";
           }
-      using memory = new ListingMemory(context.memoryBudget);
-      memory.reserve(128 + 2 * (physical.length + display.length));
           line += (line ? " " : "") + next;
         }
         if (line) await emit(line + "\n");
@@ -496,14 +494,6 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
             if (index % 128 === 0) await yieldTurn(context.signal);
             context.checkBudget?.();
             const column = layout === "vertical" ? Math.floor(index / rows) : index % columns;
-        // Maps, filtered name copies, batched metadata, child records, sort
-        // workspace, and joined UTF-16 paths remain live through recursion.
-        let listingBytes = hidden === "all" ? 2 * (768 + 2 * (path.length + 3)) : 0;
-        for (const entry of entries) {
-          context.checkBudget?.();
-          listingBytes += 768 + 2 * (path.length + entry.name.length + 1);
-        }
-        memory.reserve(listingBytes);
             widths[column] = Math.max(widths[column]!, names[index]!.length);
           }
           if (!width || columns === 1 || widths.reduce((sum, size) => { context.checkBudget?.(); return sum + size; }, 0) + 2 * (columns - 1) <= width) break;
@@ -537,6 +527,8 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       if (ancestors.size > maxRecursiveDirectoryDepth) {
         throw new FsError("ELOOP", { path, message: `ls directory depth limit exceeded (${maxRecursiveDirectoryDepth})` });
       }
+      using memory = new ListingMemory(context.memoryBudget);
+      memory.reserve(128 + 2 * (physical.length + display.length));
       ancestors.add(physical);
       try {
         if (header) {
@@ -554,6 +546,14 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         const scanned = tree ? new Map(tree.children.map(child => { context.checkBudget?.(); return [new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(child.name), child] as const; })) : undefined;
         using listing = scanned ? undefined : await readDirectory(context, path, sort !== "none");
         const entries = scanned ? [...scanned].map(([name, child]) => { context.checkBudget?.(); return { name, type: child.type }; }) : listing!;
+        // Maps, filtered name copies, batched metadata, child records, sort
+        // workspace, and joined UTF-16 paths remain live through recursion.
+        let listingBytes = hidden === "all" ? 2 * (768 + 2 * (path.length + 3)) : 0;
+        for (const entry of entries) {
+          context.checkBudget?.();
+          listingBytes += 768 + 2 * (path.length + entry.name.length + 1);
+        }
+        memory.reserve(listingBytes);
         const byName = new Map(entries.map(entry => { context.checkBudget?.(); return [entry.name, entry.type] as const; }));
         let names = entries.map(entry => { context.checkBudget?.(); return entry.name; }).filter(name => (hidden !== "none" || !name.startsWith(".")) && (!parsed.flags.has("B") || !name.endsWith("~")));
         if (hidden === "all") for (const name of [".", ".."]) {
@@ -593,13 +593,6 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
             try {
               const known = batched?.get(name);
               if (known && !(dereference === "all" && known.type === "symlink")) {
-    // Entry records and both partitions coexist; paths can expand relative to cwd.
-    let entryBytes = 0;
-    for (const operand of operands) {
-      context.checkBudget?.();
-      entryBytes += 512 + 4 * (context.cwd.length + operand.length);
-    }
-    operandMemory.reserve(entryBytes);
                 validatePath(childPath, context.fs.pathLimits);
                 children.push({ path: childPath, display: name, stat: known });
               } else if (needsStat || (dereference === "all" && entryType === "symlink") || (indicator === "classify" && entryType === "file")) {
@@ -650,6 +643,13 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         }
       } finally { ancestors.delete(physical); }
     };
+    // Entry records and both partitions coexist; paths can expand relative to cwd.
+    let entryBytes = 0;
+    for (const operand of operands) {
+      context.checkBudget?.();
+      entryBytes += 512 + 4 * (context.cwd.length + operand.length);
+    }
+    operandMemory.reserve(entryBytes);
     const entries: ListingEntry[] = [];
     let admitted = 0;
     const result = await eachOperand(context, operands, async operand => {

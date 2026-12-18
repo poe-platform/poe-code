@@ -1,3 +1,4 @@
+import { inputGlob } from "./input-glob.js";
 import { environmentArguments } from "./environment-options.js";
 import { effectFileArguments } from "./effects-file.js";
 import { audioAnnotations } from "./annotations.js";
@@ -311,7 +312,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         const environmentWork = environmentBytes + environmentArgs.length;
         if (environmentWork > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
         args = [...environmentArgs, ...args];
-        const files: { name: string; options: FormatOptions }[] = [];
+        let files: { name: string; options: FormatOptions; noGlob?: boolean }[] = [];
+        let noGlob = false;
         const commentFiles: string[] = [];
         let noClobber = false;
         let pending: FormatOptions = {};
@@ -326,6 +328,10 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           if (effects.has(arg) || [":", "newfile", "restart"].includes(arg)) break;
           if (arg === "--clobber" || arg === "--no-clobber") {
             noClobber = arg === "--no-clobber";
+            continue;
+          }
+          if (arg === "--no-glob") {
+            noGlob = true;
             continue;
           }
           if (arg === "-V1") continue; // Successful processing is already silent; retain errors.
@@ -509,14 +515,31 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           } else {
             if (arg.startsWith("-") && arg !== "-" && arg !== "-n")
               throw new Error(`Unknown option ${arg}`);
-            files.push({ name: arg, options: pending });
+            files.push({ name: arg, options: pending, noGlob });
             pending = {};
+            noGlob = false;
           }
         }
-        if (Object.keys(pending).length) throw new Error("Format options require a file");
+        if (Object.keys(pending).length || noGlob) throw new Error("Format options require a file");
         if (files.length < 2 || files.length > limits.maxFiles + 1)
           throw new Error("Expected input and output files");
         const output = files.pop()!;
+        let globBytes = 0, globWork = 0;
+        const expanded: typeof files = [];
+        for (const file of files) {
+          const remaining = limits.maxFiles - expanded.length - commentFiles.length - Number(effectsFile !== undefined);
+          if (remaining < 1) throw new Error("Input file limit exceeded");
+          const result = file.noGlob ? { names: [file.name], bytes: 0, work: 0 } : await inputGlob(file.name, context, {
+            ...limits, maxFiles: remaining,
+            maxInputBytes: limits.maxInputBytes - environmentBytes - commentBytes - globBytes,
+            maxWorkSamples: limits.maxWorkSamples - environmentWork - commentBytes - globWork
+          });
+          globBytes += result.bytes;
+          globWork += result.work;
+          if (result.bytes) context.inputBudget?.check(environmentBytes + commentBytes + globBytes);
+          for (const name of result.names) expanded.push({ ...file, name, options: { ...file.options } });
+        }
+        files = expanded;
         for (const file of [...files, output]) {
           const extension = file.name.slice(file.name.lastIndexOf(".") + 1).toLowerCase();
           if (!file.options.type && formatNames.includes(extension)) file.options.type = extension;
@@ -529,8 +552,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (output.options.comment !== undefined && output.options.type !== "wav")
           throw new Error("Comments are supported only for WAV output");
         let effectArgs = args.slice(index);
-        let total = environmentBytes + commentBytes;
-        let effectWork = environmentWork + commentBytes;
+        let total = environmentBytes + commentBytes + globBytes;
+        let effectWork = environmentWork + commentBytes + globWork;
         let inputFiles = files.length + commentFiles.length + Number(effectsFile !== undefined);
         if (inputFiles > limits.maxFiles) throw new Error("Input file limit exceeded");
         for (const file of commentFiles) {
@@ -557,7 +580,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           // tokens (including chain separators) before reading or processing audio.
           if (total > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
           effectArgs = effectFileArguments(new TextDecoder().decode(data));
-          effectWork = total + environmentArgs.length + effectArgs.length;
+          effectWork = total - globBytes + globWork + environmentArgs.length + effectArgs.length;
           if (effectWork > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
           context.signal.throwIfAborted();
         }

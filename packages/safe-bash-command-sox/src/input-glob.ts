@@ -1,0 +1,130 @@
+import { iterateFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { resolvePath } from "safe-bash-contracts/path";
+import { drainCooperativeSteps } from "safe-bash-contracts/yield";
+import type { CommandContext } from "safe-bash-contracts";
+import type { SoxLimits } from "./index.js";
+
+// SoX's glob-enabled input path uses sorted matches and GLOB_NOCHECK.
+export async function inputGlob(name: string, context: CommandContext, limits: SoxLimits): Promise<{
+  names: string[]; bytes: number; work: number;
+}> {
+  if (!["*", "?", "[", "\\"].some(token => name.includes(token)))
+    return { names: [name], bytes: 0, work: 0 };
+  let bytes = 0, work = 0;
+  function chargeWork(amount = 1): void {
+    context.signal.throwIfAborted();
+    work += amount;
+    if (work > limits.maxWorkSamples) throw new Error("Audio work limit exceeded");
+  }
+  function chargeBytes(amount: number): void {
+    bytes += amount;
+    if (bytes > limits.maxInputBytes) throw new Error("Input byte limit exceeded");
+    chargeWork(amount);
+  }
+  // Admit text before allocating path components or UTF-8 copies.
+  if (name.length > limits.maxInputBytes) throw new Error("Input byte limit exceeded");
+  chargeBytes(new TextEncoder().encode(name).length);
+  function* matches(pattern: string, candidate: string): Generator<void, boolean, void> {
+    if (candidate.startsWith(".") && !pattern.startsWith(".") && !pattern.startsWith("\\.")) return false;
+    let positions = new Set([0]);
+    for (let i = 0; i < pattern.length; i++) {
+      chargeWork();
+      const token = pattern[i]!;
+      let literal = token;
+      let contents: string | undefined;
+      if (token === "\\") literal = pattern[++i] ?? "\\";
+      if (token === "[") {
+        let end = i + 1;
+        if (pattern[end] === "!" || pattern[end] === "^") end++;
+        if (pattern[end] === "]") end++;
+        while (end < pattern.length && pattern[end] !== "]") {
+          chargeWork();
+          if (work % 1024 === 0) yield;
+          if (pattern[end] === "\\") end++;
+          end++;
+        }
+        if (end < pattern.length) { contents = pattern.slice(i + 1, end); i = end; }
+      }
+      const next = new Set<number>();
+      if (token === "*" && positions.size) {
+        let start = candidate.length;
+        for (const position of positions) { chargeWork(); start = Math.min(start, position); }
+        for (let position = start; position <= candidate.length; position++) {
+          chargeWork();
+          if (work % 1024 === 0) yield;
+          next.add(position);
+        }
+      } else for (const position of positions) {
+        chargeWork();
+        if (work % 1024 === 0) yield;
+        const character = candidate[position];
+        if (character === undefined) continue;
+        let included = token === "?" || character === literal;
+        if (contents !== undefined) {
+          const negated = contents.startsWith("!") || contents.startsWith("^");
+          included = false;
+          for (let c = Number(negated); c < contents.length; c++) {
+            chargeWork();
+            if (work % 1024 === 0) yield;
+            let start = contents[c]!;
+            if (start === "\\" && c + 1 < contents.length) start = contents[++c]!;
+            if (contents[c + 1] === "-" && c + 2 < contents.length) {
+              let end = contents[c += 2]!;
+              if (end === "\\" && c + 1 < contents.length) end = contents[++c]!;
+              included ||= character >= start && character <= end;
+            } else included ||= character === start;
+          }
+          if (negated) included = !included;
+        }
+        if (included) next.add(position + 1);
+      }
+      positions = next;
+      if (!positions.size) return false;
+    }
+    return positions.has(candidate.length);
+  }
+  const parts = name.split("/").filter(Boolean);
+  let paths = [name.startsWith("/") ? "/" : context.cwd];
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  for (const [index, pattern] of parts.entries()) {
+    const next: string[] = [];
+    const last = index === parts.length - 1;
+    function add(path: string): void {
+      if (last && next.length >= limits.maxFiles) throw new Error("Input file limit exceeded");
+      if (path.length > limits.maxInputBytes - bytes) throw new Error("Input byte limit exceeded");
+      chargeBytes(new TextEncoder().encode(path).length);
+      next.push(path);
+    }
+    for (const directory of paths) {
+      chargeWork();
+      try {
+        if (!["*", "?", "[", "\\"].some(token => pattern.includes(token))) {
+          const path = resolvePath(directory, pattern);
+          if (last) await statFusePath(context.fs, path, { signal: context.signal });
+          add(path);
+          continue;
+        }
+        for await (const entry of iterateFuseDirectory(context.fs, directory, {
+          signal: context.signal,
+          maxEntries: limits.maxWorkSamples - work,
+          maxBytes: limits.maxInputBytes - bytes
+        })) {
+          chargeBytes(entry.name.length);
+          const candidate = decoder.decode(entry.name);
+          if (await drainCooperativeSteps(matches(pattern, candidate), context.signal))
+            add(resolvePath(directory, candidate));
+        }
+      } catch (error) {
+        context.signal.throwIfAborted();
+        if (error instanceof Error && "code" in error && ["ENOENT", "ENOTDIR"].includes(String(error.code))) continue;
+        throw error;
+      }
+    }
+    paths = next;
+  }
+  paths.sort((a, b) => {
+    chargeWork(a.length + b.length);
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+  return { names: paths.length ? paths : [name], bytes, work };
+}

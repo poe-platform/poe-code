@@ -126,9 +126,13 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
       const children = async function* (): AsyncIterable<DirectoryEntry> {
         if (!backing) {
           let items: Awaited<ReturnType<typeof readDirectory>>;
-          try { items = await readDirectory(context.fs, path, { signal: context.signal, ...(context.memoryBudget ? { memoryBudget: context.memoryBudget } : {}),
-            ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) }); }
-          catch (error) { await failedRead(context, options, budget, name, error); missingMembers = true; return; }
+          const pending = readDirectory(context.fs, path, { signal: context.signal, ...(context.memoryBudget ? { memoryBudget: context.memoryBudget } : {}),
+            ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) });
+          try { items = await operation(context, () => pending); }
+          catch (error) {
+            void pending.then(entries => entries[Symbol.dispose](), () => {});
+            await failedRead(context, options, budget, name, error); missingMembers = true; return;
+          }
           using listing = items;
           if (listing.length > maxEntries) fail("member/header limit exceeded");
           if (options.sort === "name") {

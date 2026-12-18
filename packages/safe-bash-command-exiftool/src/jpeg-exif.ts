@@ -3,7 +3,7 @@ import type { Resources } from "./resources.js";
 import { canonSettingsTags, canonTags, exifTags, fujiTags, gpsTags, interopTags, nikonTags } from "./jpeg-tags.js";
 
 export type AddJpegTag = (name: string, value: string, group: string, offset: number,
-  details?: Partial<Pick<MetadataTag, "raw" | "binary" | "printValue" | "listValues">>) => void;
+  details?: Partial<Pick<MetadataTag, "id" | "raw" | "binary" | "printValue" | "listValues">>) => void;
 const widths: Readonly<Record<number, number>> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
 const enums: Readonly<Record<string, readonly string[]>> = {
   ExposureProgram: ["Not Defined", "Manual", "Program AE", "Aperture-priority AE", "Shutter speed priority AE", "Creative (Slow speed)", "Action (High speed)", "Portrait", "Landscape", "Bulb"],
@@ -69,7 +69,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
           if (index >= count) continue;
           const value = view.getUint16(start + index * 2, little);
           const printValue = name === "MeteringMode" ? ["Default", "Spot", "Average", "Evaluative", "Partial", "Center-weighted average"][value] : undefined;
-          add(name, String(value), group, base + start + index * 2, printValue === undefined ? undefined : { printValue });
+          add(name, String(value), group, base + start + index * 2, { id: index, ...(printValue === undefined ? {} : { printValue }) });
         }
         continue;
       }
@@ -104,7 +104,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
         value = new TextDecoder(encoding === "UNICODE\0" ? (little ? "utf-16le" : "utf-16be") : encoding.startsWith("JIS") ? "shift_jis" : "utf-8").decode(raw.subarray(8));
         while (value.endsWith("\0")) value = value.slice(0, -1);
       } else if (name === "MakerNote" || (type === 7 && !["FileSource", "SceneType", "ComponentsConfiguration"].includes(name))) {
-        add(name, `(Binary data ${length} bytes, use -b option to extract)`, group, base + start, { raw, binary: true });
+        add(name, `(Binary data ${length} bytes, use -b option to extract)`, group, base + start, { id, raw, binary: true });
         if (name === "MakerNote") {
           const signature = new TextDecoder().decode(raw.subarray(0, 10));
           let maker: Directory | undefined;
@@ -155,7 +155,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       if (name === "FNumber") printValue = Number(value).toFixed(1);
       if (name === "Flash" && value === "0") printValue = "No Flash";
       if (name === "ColorSpace") printValue = value === "1" ? "sRGB" : value === "65535" ? "Uncalibrated" : undefined;
-      add(name, value, group, base + start, printValue === undefined ? undefined : { printValue });
+      add(name, value, group, base + start, { id, ...(printValue === undefined ? {} : { printValue }) });
     }
     for (const [id, tag] of gps) {
       let value = tag.value, printValue = enums[gpsTags[id]!]?.[Number(value)];
@@ -169,7 +169,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       } else if (id === 6 && gps.get(5)?.value === "1") value = decimal(-Number(value));
       else if (id === 7 && tag.numbers.length === 3) value = tag.numbers.map(number => decimal(number).padStart(2, "0")).join(":");
       if (id === 1 || id === 3 || id === 19 || id === 21) printValue = ({ N: "North", S: "South", E: "East", W: "West" } as Record<string, string>)[value];
-      add(gpsTags[id]!, value, "GPS", base + tag.start, printValue === undefined ? undefined : { printValue });
+      add(gpsTags[id]!, value, "GPS", base + tag.start, { id, ...(printValue === undefined ? {} : { printValue }) });
     }
     if (thumbnailOffset && thumbnailLength) {
       if (thumbnailOffset > data.length || thumbnailLength > data.length - thumbnailOffset) throw new Error("Truncated EXIF thumbnail");

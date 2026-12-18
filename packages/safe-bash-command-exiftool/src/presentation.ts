@@ -1,8 +1,8 @@
 import { parseTemplate, type Invocation } from "./arguments.js";
 import type { MetadataTag } from "./png.js";
 import type { Resources } from "./resources.js";
-import { printable } from "./scalar.js";
-import { exiftoolRegistry } from "./registry.js";
+import { encodeJsonScalar, printable } from "./scalar.js";
+import { exiftoolRegistry, stringMetadataTags } from "./registry.js";
 
 export const xmlHeader = "<?xml version='1.0' encoding='UTF-8'?>\n<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>\n";
 
@@ -98,4 +98,35 @@ export function tagDescription(name: string, resources: Resources, group?: strin
     result += current === "_" ? " " : index === 0 ? current.toUpperCase() : current;
   }
   return result;
+}
+
+/** JSON tag values retain their scalar/list policy when wrapped with an ID. */
+export function encodeJsonTagValue(tag: MetadataTag, invocation: Invocation, resources: Resources): string {
+  if (invocation.tagIds !== undefined) {
+    resources.admit("work", tag.listValues?.length ?? 0);
+    const extent = tag.rawName.length + tag.value.length + (tag.listValues?.reduce((sum, value) => sum + value.length + 4, 0) ?? 0) + 64;
+    // Include ID conversion, scalar escaping, the object wrapper and UTF-8
+    // expansion before allocating any of the encoded strings.
+    resources.admit("work", extent * 16);
+    resources.admit("decoded", extent * 2);
+    resources.admit("retained", extent * 32);
+    resources.admit("output", extent * 6);
+  }
+  const options = { ...resources.limits, signal: resources.signal, quoteScalars: invocation.quoteScalars || stringMetadataTags.has(tag.name) };
+  const value = tag.listValues
+    ? "[" + tag.listValues.map(value => encodeJsonScalar(value, options)).join(", ") + "]"
+    : encodeJsonScalar(tag.value, options);
+  if (invocation.tagIds === undefined) return value;
+  const id = tag.id === undefined ? tag.rawName : invocation.tagIds === "hex" ? "0x" + tag.id.toString(16).padStart(4, "0") : String(tag.id);
+  return '{"id": ' + encodeJsonScalar(id, { ...options, quoteScalars: invocation.quoteScalars }) + ', "val": ' + value + "}";
+}
+
+export function textTagId(tag: MetadataTag, invocation: Invocation, resources: Resources): string {
+  if (invocation.tagIds === undefined) return "";
+  resources.admit("work", 64);
+  resources.admit("decoded", 32);
+  resources.admit("retained", 128);
+  resources.admit("output", 32);
+  const id = tag.id === undefined ? "-" : invocation.tagIds === "hex" ? "0x" + tag.id.toString(16).padStart(4, "0") : String(tag.id);
+  return (invocation.style === "description" || invocation.style === "short" ? id.padStart(invocation.tagIds === "decimal" ? 5 : 6) : id) + " ";
 }

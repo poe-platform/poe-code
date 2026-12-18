@@ -3,6 +3,7 @@ import type { TagAssignment } from "./png.js";
 import type { ResourceLimits } from "./resources.js";
 export interface Invocation {
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
+  tagIds?: "decimal" | "hex";
   numeric: boolean; readonly valueConvTags: string[]; readonly excludedTags: Set<string>;
   json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
   style: "description" | "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
@@ -28,6 +29,8 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     if (arg === "--") { literal = true; continue; }
     if (option === "-config") { if (value() !== "") throw new Error("User configuration modules are not supported"); continue; }
     if (option === "-charset") { if (value().toLowerCase() !== "filename=utf8") throw new Error("Only UTF-8 filename charset is currently supported"); continue; }
+    if (arg === "-D" || option === "-decimal") { result.tagIds = "decimal"; continue; }
+    if (arg === "-H" || option === "-hex") { result.tagIds = "hex"; continue; }
     if (option === "-j" || option === "-json") { result.json = true; continue; }
     if (option === "-args" || option === "-argformat") { result.argFormat = true; continue; }
     if (option === "-csv") { result.csv = true; continue; }

@@ -8,6 +8,7 @@ import { exiftoolRegistry } from "./registry.js";
 import { editScalar, isNumericShift } from "./shifts.js";
 
 export interface MetadataTag {
+  readonly id?: number;
   readonly binary?: boolean;
   readonly printValue?: string;
   readonly listValues?: readonly string[];

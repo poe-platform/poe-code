@@ -17,12 +17,12 @@ import { getPdf } from "#pdf";
 import { Publication } from "./publication.js";
 import { Resources, ResourceLimitError, type ResourceLimits } from "./resources.js";
 import { encodeJsonScalar, printable } from "./scalar.js";
-import { exiftoolRegistry, stringMetadataTags } from "./registry.js";
+import { exiftoolRegistry } from "./registry.js";
 import { isNumericShift } from "./shifts.js";
 import { CsvTable } from "./csv.js";
 import { expandArgfiles } from "./argfiles.js";
 import { virtualPath } from "./paths.js";
-import { renderPresentation, tagDescription, xmlHeader } from "./presentation.js";
+import { encodeJsonTagValue, renderPresentation, tagDescription, textTagId, xmlHeader } from "./presentation.js";
 
 export interface ExiftoolCommandOptions { readonly replace?: boolean; readonly limits?: Partial<ResourceLimits> }
 function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources): MetadataTag[] {
@@ -379,10 +379,7 @@ Limits:
               if (tokens.has(token)) continue;
               tokens.add(token);
               resources.admit("work", tag.value.length * 4);
-              const options = { ...scalarOptions, quoteScalars: invocation.quoteScalars || stringMetadataTags.has(tag.name) };
-              const value = tag.listValues
-                ? "[" + tag.listValues.map(value => encodeJsonScalar(value, options)).join(", ") + "]"
-                : encodeJsonScalar(tag.value, options);
+              const value = encodeJsonTagValue(tag, invocation, resources);
               entries.push("  " + token + ": " + value);
             }
             if (invocation.missing) for (const name of invocation.tags) {
@@ -412,7 +409,7 @@ Limits:
                 resources.admit("work", (tag.name.length + tag.value.length) * 4);
                 const value = printable(tag.value, scalarOptions);
                 const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(16) : "";
-                await output(group + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group) : tag.name).padEnd(32) + ": ") + value + "\n"));
+                await output(group + textTagId(tag, invocation, resources) + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group) : tag.name).padEnd(32) + ": ") + value + "\n"));
               }
             }
             if (invocation.missing && !invocation.binary) for (const name of invocation.tags) {
@@ -584,10 +581,7 @@ export function evalSyncExiftool(
           const token = encodeJsonScalar(name, { ...scalarOptions, quoteScalars: true });
           if (tokens.has(token)) continue;
           tokens.add(token);
-          const options = { ...scalarOptions, quoteScalars: invocation.quoteScalars || stringMetadataTags.has(tag.name) };
-          const value = tag.listValues
-            ? "[" + tag.listValues.map(value => encodeJsonScalar(value, options)).join(", ") + "]"
-            : encodeJsonScalar(tag.value, options);
+          const value = encodeJsonTagValue(tag, invocation, resources);
           entries.push("  " + token + ": " + value);
         }
         if (invocation.missing) {
@@ -604,7 +598,7 @@ export function evalSyncExiftool(
         for (const tag of chosen) {
           const value = printable(tag.value, scalarOptions);
           const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(16) : "";
-          emit(group + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group) : tag.name).padEnd(32) + ": ") + value + "\n"));
+          emit(group + textTagId(tag, invocation, resources) + (invocation.style === "values" ? value + "\n" : (invocation.style === "compact" ? tag.name + ": " : (invocation.style === "description" ? tagDescription(tag.name, resources, tag.group) : tag.name).padEnd(32) + ": ") + value + "\n"));
         }
         if (invocation.missing) {
           for (const name of invocation.tags) {

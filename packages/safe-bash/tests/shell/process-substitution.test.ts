@@ -19,9 +19,10 @@ function createShell(): Shell {
 
 describe("process substitution", () => {
   // GNU Bash 5.2.21 recorded statuses; also verify the transferred bytes.
+  // Read through EOF before waiting so early reader closure cannot cancel the producer.
   for (const script of [
-    'read x < <(echo data; exit 3); jobs; wait "$!"; echo $?; echo "$x" >result',
-    '(exit 7) & previous=$!; read x < <(echo data; exit 3); current=$!; wait "$previous"; echo $?; wait "$current"; echo $?; echo "$x" >result',
+    '{ read x; while read -r rest; do :; done; } < <(echo data; exit 3); jobs; wait "$!"; echo $?; echo "$x" >result',
+    '(exit 7) & previous=$!; { read x; while read -r rest; do :; done; } < <(echo data; exit 3); current=$!; wait "$previous"; echo $?; wait "$current"; echo $?; echo "$x" >result',
     'echo data > >(read x; echo "$x" >result; exit 3); wait "$!"; echo $?',
     'exec 3> >(read x; echo "$x" >result; exit 3); producer=$!; echo data >&3; exec 3>&-; wait "$producer"; echo $?',
   ]) {

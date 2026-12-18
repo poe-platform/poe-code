@@ -121,7 +121,7 @@ const result = await shell.exec("cat /work/names.txt", {
 });
 ```
 
-`destination` is your application's byte sink. Writes are awaited for backpressure. Omitted sinks discard their streams in this mode, and result output fields are empty. Streaming bounds transport buffers; individual commands, shell variables, substitutions, and arrays can still retain data.
+`destination` is your application's byte sink. Writes are awaited for backpressure. Omitted sinks discard their streams in this mode, and result output fields are empty. Input process substitutions (`<(command)`) also use bounded pipes and stop their producer when the last reader closes. Streaming bounds transport buffers; individual commands, shell variables, command substitutions, and arrays can still retain data.
 
 Each `shell.exec()` starts fresh shell state while filesystem changes persist. Use a session to retain variables, functions, aliases, arguments, the `getopts` parsing position, and the working directory:
 

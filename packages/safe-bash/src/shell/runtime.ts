@@ -10701,43 +10701,77 @@ export class Runtime {
         io.processSubstitutions?.push(release);
       };
       if (part.direction === "<") {
-        const capture = new Capture();
-        const child = await cloneState(state, this.signal);
-        child.isolated = true;
-        child.commandString = false;
-        child.subshellEnvironment = true;
-        child.variables.BASH_SUBSHELL = String(Number(state.variables.BASH_SUBSHELL ?? 0) + 1);
-        child.extensions = forkExtensions(state.extensions, "substitution");
-        child.depth++;
-        const references = new PipeDescriptorFrame(io[invocationScope]);
-        const lifetime = new DescriptorLifetime();
-        const captureIO = isolateIO({
-          ...io, stdout: this.budget.sink(capture, this.signal), processSubstitutions: undefined, }, references);
-        (captureIO.descriptors as Map<number, Descriptor>).set(1, { output: captureIO.stdout, lifetime });
-        const job = await this.processSubstitutionJob(state, io);
+        const controller = createManagedControlController();
+        const signal = AbortSignal.any([this.commandSignal, controller.signal, this.budget.executionCleanup.controller.signal]);
+        const scope = new InvocationScope(signal);
+        const references = new PipeDescriptorFrame(scope);
+        const inheritedDescriptors = new PreparedDescriptorFrame(references, this.budget);
+        const pipe = createBytePipe({ highWaterMark: this.budget.limits.pipeHighWaterMark, signal, admitWrite: this.budget.pipelineInput });
+        const input = new ShellInput(pipe.endpoints!.read.readable, this.budget, this.commandSignal, { provenance: "stream", poll: () => pipe.readiness() });
+        let execution: Promise<void> | undefined;
+        const inputLifetime = new DescriptorLifetime(async () => {
+          await pipe.endpoints!.read.close();
+          const closing = scheduleTurn(() => abortManagedController(controller, SHARED_PIPELINE_CLOSED));
+          try {
+            await input.close();
+            await execution;
+          } finally { cancelTurn(closing); }
+        });
+        let child: State | undefined;
+        let job: Awaited<ReturnType<Runtime["processSubstitutionJob"]>>;
         try {
-          const status = await this.run(part.script, child, captureIO);
-          job?.resolve(status);
+          child = await cloneState(state, signal, scope);
+          child.isolated = true;
+          child.commandString = false;
+          child.subshellEnvironment = true;
+          child.variables.BASH_SUBSHELL = String(Number(state.variables.BASH_SUBSHELL ?? 0) + 1);
+          child.extensions = forkExtensions(state.extensions, "substitution");
+          child.depth++;
+          const lifetime = new DescriptorLifetime(() => pipe.endpoints!.write.close());
+          const childIO = isolateIO({
+            ...io, [invocationScope]: scope, stdout: new BudgetedPipeStageSink(this.budget, pipe.endpoints!.write.writable, signal, undefined, 0, controller), processSubstitutions: undefined, }, references);
+          Reflect.deleteProperty(childIO, valueScope);
+          (childIO.descriptors as Map<number, Descriptor>).set(1, { output: childIO.stdout, lifetime });
+          inheritedDescriptors.acquire(childIO.descriptors!);
+          const runtime = new Runtime(this.sourceFs, this.commands, this.middleware, this.budget, signal, this.fileWrites, this.outputFiles, signal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth);
+          job = await this.processSubstitutionJob(state, io);
+          retainSubstitution({ input, stdinIsDefault: false, lifetime: inputLifetime });
+          execution = (async () => {
+            try {
+              const status = await runtime.run(part.script, child!, childIO);
+              job?.resolve(status);
+            } catch (reason) {
+              if (reason instanceof PipelineClosed) job?.resolve(141);
+              else {
+                job?.reject(reason);
+                await pipe.abort(reason);
+                throw reason;
+              }
+            } finally {
+              try {
+                try { await inheritedDescriptors.close(); }
+                finally { await lifetime.release(); }
+              } finally {
+                await scope.close();
+                stateMonitor(child!)?.closeValues();
+                throwCleanupFailures(scope.failures);
+              }
+            }
+          })();
+          void execution.catch(() => undefined);
+          return descriptorPathname;
         } catch (reason) {
           job?.reject(reason);
-          throw reason;
-        } finally {
-          try {
-            if (!references.closeSyncIfEmpty()) await references.close();
-            if (!lifetime.releaseSyncIfIdle()) await lifetime.release();
-          } finally {
-            stateMonitor(child)?.closeValues();
+          await pipe.abort(reason);
+          try { await input.close(); }
+          finally {
+            await pipe.endpoints!.read.close();
+            await pipe.endpoints!.write.close();
+            await scope.close();
+            if (child) stateMonitor(child)?.closeValues();
           }
+          throw reason;
         }
-        const pendingCapture = lifetime.settled();
-        if (pendingCapture) await pendingCapture;
-        const prepared = prepareBytesInput(capture.takeBytes(), this.budget);
-        const input = new ShellInput(prepared.source, this.budget, this.commandSignal, prepared.options);
-        const inputLifetime = new DescriptorLifetime(async () => {
-          try { await input.close(); } finally { await prepared.close(); }
-        });
-        retainSubstitution({ input, stdinIsDefault: false, lifetime: inputLifetime });
-        return descriptorPathname;
       }
       const storage = scopeFuseFileSystem(this.sourceFs, this.budget.chargeFs, this.commandSignal);
       this.budget.executionCleanup.register(() => storage.destroy(), true);

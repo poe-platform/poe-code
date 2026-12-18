@@ -1,0 +1,64 @@
+import { setImmediate } from "node:timers/promises";
+import { expect, it, vi } from "vitest";
+import { encodeWav } from "@poe-code/audio-ast";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import type { CommandContext } from "safe-bash-contracts";
+import { createSoxCommand } from "./index.js";
+
+it.each([
+  { name: "help", args: ["--help"], stream: "stdout" },
+  { name: "audio info", args: ["--i", "-r", "in.wav"], stream: "stdout" },
+  { name: "info warning", args: ["--i", "-Tr", "in.wav"], stream: "stderr" },
+  { name: "info file error", args: ["--i", "missing.wav"], stream: "stderr" },
+  { name: "statistics", args: ["in.wav", "-n", "stat"], stream: "stderr" },
+  { name: "command error", args: ["--invalid"], stream: "stderr" }
+])("cancels blocked $name output without waiting for the sink", async ({ args, stream }) => {
+  const fs = createMemoryFuseFileSystem();
+  const controller = new AbortController();
+  const reason = new Error("cancel blocked text output");
+  let enter!: () => void;
+  let release!: () => void;
+  const entered = new Promise<void>((resolve) => { enter = resolve; });
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  const write = vi.fn(() => {
+    enter();
+    return pending;
+  });
+  const otherWrite = vi.fn(async () => {});
+  const fulfilled = vi.fn();
+  const rejected = vi.fn();
+  let execution: Promise<unknown> | undefined;
+  try {
+    await writeFuseFile(fs, "/in.wav", encodeWav({
+      sampleRate: 8000,
+      channels: [new Float64Array([0.25, -0.25])]
+    }));
+    execution = Promise.resolve(createSoxCommand().execute({
+      args, cwd: "/", env: {}, fs, signal: controller.signal,
+      stdin: (async function* () {})(),
+      stdout: { write: stream === "stdout" ? write : otherWrite },
+      stderr: { write: stream === "stderr" ? write : otherWrite }
+    } as unknown as CommandContext)).then(fulfilled, rejected);
+    await entered;
+    await setImmediate();
+    expect(fulfilled).not.toHaveBeenCalled();
+    expect(rejected).not.toHaveBeenCalled();
+
+    controller.abort(reason);
+    await setImmediate();
+    expect(rejected).toHaveBeenCalledExactlyOnceWith(reason);
+    expect(fulfilled).not.toHaveBeenCalled();
+
+    release();
+    await execution;
+    await setImmediate();
+    expect(rejected).toHaveBeenCalledExactlyOnceWith(reason);
+    expect(fulfilled).not.toHaveBeenCalled();
+    expect(write).toHaveBeenCalledOnce();
+    expect(otherWrite).not.toHaveBeenCalled();
+  } finally {
+    release();
+    await execution;
+    fs.destroy();
+  }
+});

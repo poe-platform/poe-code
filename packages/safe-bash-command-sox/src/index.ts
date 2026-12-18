@@ -7,7 +7,6 @@ import {
   getCommandArguments,
   readBytes,
   writeBytes,
-  writeText,
   type CommandContext,
   type CommandDefinition,
   type VirtualShellPlugin
@@ -117,7 +116,7 @@ export async function audioInfo(
     if (!files.length || files.length > limits.maxFiles)
       throw new Error("Expected bounded input files");
     if (totals && flag && !["s", "d", "D"].includes(flag)) {
-      await writeText(context.stderr, "soxi: ignoring -T; n/a with other given option");
+      await writeBytes(context.stderr, new TextEncoder().encode("soxi: ignoring -T; n/a with other given option"), context.signal);
       totals = false;
     }
     let totalBytes = 0,
@@ -128,13 +127,14 @@ export async function audioInfo(
     async function reportFailure(file: string, error: unknown): Promise<number> {
       context.signal.throwIfAborted();
       if (verbosity !== 0)
-        await writeText(context.stderr, `${command}: ${file}: ${error instanceof Error ? error.message : String(error)}\n`);
+        await writeBytes(context.stderr, new TextEncoder().encode(`${command}: ${file}: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
       return 1;
     }
     async function output(text: string): Promise<void> {
-      outputBytes += new TextEncoder().encode(text).length;
+      const bytes = new TextEncoder().encode(text);
+      outputBytes += bytes.length;
       if (outputBytes > limits.maxOutputBytes) throw new Error("Output byte limit exceeded");
-      if (text) await writeText(context.stdout, text);
+      if (bytes.length) await writeBytes(context.stdout, bytes, context.signal);
     }
     async function inspect(file: string): Promise<number> {
       context.signal.throwIfAborted();
@@ -279,9 +279,10 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
       const args = getCommandArguments(context).args;
       try {
         if (args[0] === "--help" || args[0] === "-h") {
-          await writeText(
+          await writeBytes(
             context.stdout,
-            "Usage: sox [GLOBAL] [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nGLOBAL: --combine concatenate|sequence|mix|mix-power|merge|multiply\n        -m mix, -M merge, -T multiply, --norm[=DB], -G, -D\nINPUT:  -v FACTOR adjusts the next input volume\nFORMAT: -t TYPE -r RATE -c CHANNELS -b BITS -e ENCODING -L|-B\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  trim pad norm gain rate channels remix fade reverse\n  equalizer highpass lowpass tempo pitch silence reverb compand\n  stat stats synth\nChains: EFFECT ... : EFFECT ... ; : newfile : restart splits output\n"
+            new TextEncoder().encode("Usage: sox [GLOBAL] [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nGLOBAL: --combine concatenate|sequence|mix|mix-power|merge|multiply\n        -m mix, -M merge, -T multiply, --norm[=DB], -G, -D\nINPUT:  -v FACTOR adjusts the next input volume\nFORMAT: -t TYPE -r RATE -c CHANNELS -b BITS -e ENCODING -L|-B\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  trim pad norm gain rate channels remix fade reverse\n  equalizer highpass lowpass tempo pitch silence reverb compand\n  stat stats synth\nChains: EFFECT ... : EFFECT ... ; : newfile : restart splits output\n"),
+            context.signal
           );
           return { exitCode: 0 };
         }
@@ -422,13 +423,14 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             );
           }
         }
-        if (result.stderr) await writeText(context.stderr, result.stderr);
+        if (result.stderr) await writeBytes(context.stderr, new TextEncoder().encode(result.stderr), context.signal);
         return { exitCode: 0 };
       } catch (error) {
         context.signal.throwIfAborted();
-        await writeText(
+        await writeBytes(
           context.stderr,
-          `sox: ${error instanceof Error ? error.message : String(error)}\n`
+          new TextEncoder().encode(`sox: ${error instanceof Error ? error.message : String(error)}\n`),
+          context.signal
         );
         return { exitCode: 1 };
       }

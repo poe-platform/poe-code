@@ -61,7 +61,12 @@ export function evalSyncDd(
       const v = arg.slice(eq + 1);
       if (k === "if") input = v;
       else if (k === "of") output = v;
-      else if (k === "status") status = v;
+      else if (k === "status") {
+        for (const level of v.split(",")) {
+          if (level !== "none" && level !== "noxfer" && level !== "progress") return undefined;
+          status = level;
+        }
+      }
       else if (k === "bs") {
         const p = parseSyncDdSize(v);
         if (p === undefined || p <= 0n) return undefined;

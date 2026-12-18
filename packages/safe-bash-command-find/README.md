@@ -69,6 +69,8 @@ Predicates include name/type selection, link-target globs (`-lname` and case-ins
 
 `-used n` compares access time minus change time without consulting the current clock. Whole-day operands use GNU boundaries: `n` selects ages from `n - 1` days inclusive to `n` days exclusive; `+n` selects ages greater than `n` days and `-n` selects ages less than `n` days. Access times before change times never match. Both timestamps are required; missing metadata produces a diagnostic.
 
+`-ok COMMAND … \;` and `-okdir COMMAND … \;` prompt on stderr before each virtual command. Responses beginning with `y` or `Y` accept; other responses and empty EOF reject and make the action false. The child receives empty stdin; `-okdir` runs in the matching file’s directory with `./name` arguments. Confirmation streams one line at a time under input, memory, work and cancellation budgets. These actions cannot use `+` batching or share stdin with `-files0-from -`.
+
 Batched commands are attempted once, including when a command throws after side effects. A failed flush marks the search as failed and interrupts the entry that triggered it; traversal continues with later entries without retrying the failed batch. Cancellation stops traversal.
 
 `-files0-from FILE` streams NUL-separated starting paths from a virtual file; `-files0-from -` reads stdin. Empty input visits nothing. Paths can contain newlines or non-UTF-8 bytes, and the last path need not end in NUL. Explicit starting paths cannot be combined with this option. Empty records report an error; later paths are still visited. Input and memory budgets apply while reading, and readers close on completion, cancellation, errors, or `-quit`.

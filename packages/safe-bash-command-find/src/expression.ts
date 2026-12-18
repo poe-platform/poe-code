@@ -1,7 +1,7 @@
 import type { FuseInode, FusePath } from "@poe-code/safe-fs";
 import { decodeFindName, findPath } from "./find-path.js";
 import { statFusePath, accessFusePath, resolveFuseParent, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
-import { basename, FsError, getCommandArguments, type CommandContext, type CommandHandler } from "safe-bash-contracts";
+import { basename, FsError, getCommandArguments, toByteSource, type CommandContext, type CommandHandler } from "safe-bash-contracts";
 import { openFileOutput, type FileOutput } from "safe-bash-contracts/filesystem-output";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { shellValueByteLength, shellValueBytes } from "safe-bash-contracts/value";
@@ -17,6 +17,7 @@ import { compilePattern } from "safe-bash-io-engine/shell/pattern";
 import { compileFindFormat, FindFormatBudget, type FindFormatEntry } from "./find-format.js";
 import type { FuseStat } from "safe-bash-contracts";
 import { createFindInvocation } from "./invocation.js";
+import { FindConfirmation } from "./confirmation.js";
 import { createFindListing } from "./listing.js";
 import { FindRegexBudget } from "./regex.js";
 import { findRegexTypes } from "./regex-syntax.js";
@@ -59,8 +60,11 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       stdout: { value: context.stdout, writable: true },
     });
     const files = new Map<FuseInode, FileOutput>();
+    let confirmation: FindConfirmation | undefined;
     const closeFiles = async (failure?: { reason: unknown }) => {
       let failed = failure;
+      try { await confirmation?.[Symbol.asyncDispose](); }
+      catch (reason) { failed ??= { reason }; }
       for (const file of files.values()) {
         try { if (failure) await file.abort(failure.reason); else await file.finish(); }
         catch (reason) { failed ??= { reason }; }
@@ -548,7 +552,9 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           return true;
         };
       }
-      if (token === "-exec" || token === "-execdir") {
+      if (token === "-exec" || token === "-execdir" || token === "-ok" || token === "-okdir") {
+        const confirm = token === "-ok" || token === "-okdir";
+        if (confirm) confirmation ??= new FindConfirmation(context);
         execs = true;
         explicitAction = true;
         needsStat = true;
@@ -560,11 +566,12 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         }
         const commandArguments = (rawArgumentValues ?? getCommandArguments(context)).withValues(values.slice(start, offset));
         const terminator = args[offset++];
-        if (!command.length || terminator === undefined) throw new UsageError(`${token} requires a command terminated by ';' or '+'`);
-        return createFindInvocation(context, child => {
+        if (!command.length || terminator === undefined || confirm && terminator !== ";") throw new UsageError(`${token} requires a command terminated by ${confirm ? "';'" : "';' or '+'"}`);
+        const invoke = createFindInvocation(context, child => {
           status.metadataVersion++;
-          return execute(child);
-        }, commandArguments, command, terminator, flushes, () => { status.exitCode = 1; }, token === "-execdir");
+          return execute(confirm ? { ...child, stdin: toByteSource("") } : child);
+        }, commandArguments, command, terminator, flushes, () => { status.exitCode = 1; }, token === "-execdir" || token === "-okdir");
+        return confirm ? async entry => await confirmation!.confirm(command[0]!, entry.display) && await invoke(entry) : invoke;
       }
       throw new UsageError(`unsupported expression '${token}'`);
     };
@@ -659,6 +666,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         return result;
       } finally { frames.length = 0; }
     };
+      if (confirmation && files0From === "-") throw new UsageError("cannot combine -files0-from - with -ok or -okdir");
       for (const prepare of formats) {
         { const pending = step(); if (pending) await pending; }
         await prepare();

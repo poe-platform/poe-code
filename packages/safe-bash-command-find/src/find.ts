@@ -60,7 +60,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
   async function executeFindSlow(context: Parameters<Parameters<typeof define>[1]>[0]) {
     await using expression = await compileFindExpression(context, execute, readDirectory);
     if (!expression) return { exitCode: 0 };
-    const { roots, files0From, follow, maxDepth, minDepth, depthFirst, oneFileSystem, ignoreReaddirRace, explicitAction, needsStat, canScan, evaluate, flushes, status } = expression;
+    const { debugMetadata, roots, files0From, follow, maxDepth, minDepth, depthFirst, oneFileSystem, ignoreReaddirRace, explicitAction, needsStat, canScan, evaluate, flushes, status } = expression;
     const useSharedPrintBuf = !sharedFindPrintBufInUse;
     if (useSharedPrintBuf) sharedFindPrintBufInUse = true;
     const printBuf = useSharedPrintBuf ? sharedFindPrintBuf : new Uint8Array(8192);
@@ -113,8 +113,10 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
                 let components = 0;
                 for (let index = 0; index < bytes.length; index++) if (bytes[index] !== 47 && (index === 0 || bytes[index - 1] === 47)) components++;
                 if (bytes.length > (limits?.maxPathBytes ?? Infinity) || components > (limits?.maxPathComponents ?? Infinity)) throw new FsError("ENAMETOOLONG", { syscall: "resolve", ...(typeof path === "string" ? { path } : {}) });
+                if (debugMetadata) await debugMetadata("lstat (resolve)", display);
                 retained = await resolveFusePath(context.fs, childPath!, { root: parent.ino, followFinal: false, signal: context.signal });
               } else {
+                if (debugMetadata) await debugMetadata("lstat (resolve)", display);
                 retained = await resolveFusePath(context.fs, path, { followFinal: false, signal: context.signal });
                 const canonical = retained.canonicalPath.bytes();
                 // A symlink in the starting path needs the full resolver's follow
@@ -127,8 +129,11 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
               }
             }
             // Scans can supply metadata; unscanned entries keep ordinary stat checks.
-            stat = known ?? retained?.attr ?? ((tree || knownType === "file" && !needsStat) ? undefined
-              : await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));
+            stat = known ?? retained?.attr;
+            if (!stat && !tree && !(knownType === "file" && !needsStat)) {
+              if (debugMetadata) await debugMetadata("lstat", display);
+              stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
+            }
           } catch (error) {
             context.signal.throwIfAborted();
             if (ignoreReaddirRace && codeOf(error) === "ENOENT") return;
@@ -136,7 +141,9 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
           }
           const symlink = (stat?.type ?? knownType) === "symlink";
           if ((follow === "-L" || follow === "-H" && depth === 0) && symlink) {
-            try { stat = await statFusePath(context.fs, path, { signal: context.signal }); }
+            try {
+              if (debugMetadata) await debugMetadata("stat", display);
+              stat = await statFusePath(context.fs, path, { signal: context.signal }); }
             catch (error) {
               context.signal.throwIfAborted();
               const code = codeOf(error);
@@ -172,6 +179,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
             if (status.quitRequested) return;
           }
           if (type === "directory" && !crossesDevice && depth < maxDepth && (!entry.prune || depthFirst)) {
+            if (debugMetadata && !tree && !retained) await debugMetadata("stat (resolve)", display);
             const resolved = tree ? undefined : retained ?? await resolveFusePath(context.fs, path, { signal: context.signal });
             let physical: string;
             try {
@@ -186,6 +194,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
             if (ancestors.has(physical)) throw new FsError("ELOOP");
             ancestors.add(physical);
             ancestor = physical;
+            if (debugMetadata && !tree && canScan && retained && needsStat) await debugMetadata("stat (tree scan)", display);
             const scanned = tree ?? (canScan && retained ? await readFuseTree(context.fs, retained.ino, path, maxDepth - depth, { signal: context.signal, stat: needsStat, ...(maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries }) }) : undefined);
             using listing = scanned || retained && parent ? undefined : await readDirectory(context, path, true);
             const children = scanned?.children ?? (retained && parent
@@ -220,6 +229,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
                 names = [];
                 for (let index = start; index < end; index++) names.push(decodeFindName(children[index]!.name));
                 if (batchStats && typeof path === "string" && names.every(name => typeof name === "string")) {
+                  if (debugMetadata) await debugMetadata(`lstat (children: ${names.length})`, display);
                   stats = await statFuseChildren(context.fs, path, names, { signal: context.signal });
                 }
                 for (let index = start; index < end; index++) {

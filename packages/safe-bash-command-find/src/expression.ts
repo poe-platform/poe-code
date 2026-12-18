@@ -78,15 +78,17 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     let formatBudget: FindFormatBudget | undefined;
     let listingRenderer: ((entry: Entry) => Promise<void>) | undefined;
     let regexBudget: FindRegexBudget | undefined;
+    let metadataDebugBudget: FindFormatBudget | undefined;
     let release = context.memoryBudget?.reserve(bytes);
     const patternReleases: (() => void)[] = [];
-    const dispose = () => { if (!formatBudget) accounts?.[Symbol.dispose](); while (patternReleases.length) patternReleases.pop()!(); regexBudget?.[Symbol.dispose](); formatBudget?.[Symbol.dispose](); const owned = release; release = undefined; owned?.(); };
+    const dispose = () => { if (!formatBudget) accounts?.[Symbol.dispose](); while (patternReleases.length) patternReleases.pop()!(); regexBudget?.[Symbol.dispose](); metadataDebugBudget?.[Symbol.dispose](); formatBudget?.[Symbol.dispose](); const owned = release; release = undefined; owned?.(); };
     try {
     { const pending = step(); if (pending) await pending; }
     let offset = 0;
     let follow = "-P";
     let debugTree = false;
     let debugRates = false;
+    let debugStat = false;
     while (["-P", "-L", "-H", "-D", "-O0"].includes(args[offset] ?? "")) {
       { const pending = step(); if (pending) await pending; }
       const option = args[offset++]!;
@@ -99,8 +101,9 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         await output(context, "find: supported virtual diagnostic modes (-D MODE):\n"
           + "  help  Show this help without accessing the filesystem.\n"
           + "  tree  Print the expression tree to stderr in evaluation order (no optimizer).\n"
+          + "  stat  Trace virtual metadata requests to stderr (not host syscalls).\n"
           + "  rates Print predicate successes and failures to stderr after traversal.\n"
-          + "Combine modes with commas, for example: -D tree,rates.\n");
+          + "Combine modes with commas, for example: -D tree,stat.\n");
         context.signal.throwIfAborted();
         context.checkBudget?.();
         dispose();
@@ -109,10 +112,33 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       for (const mode of modes) {
         { const pending = step(); if (pending) await pending; }
         if (mode === "tree") debugTree = true;
+        else if (mode === "stat") debugStat = true;
         else if (mode === "rates") debugRates = true;
-        else throw new UsageError(`unsupported debug option '${mode}' (supported: help, tree, rates)`);
+        else throw new UsageError(`unsupported debug option '${mode}' (supported: help, tree, stat, rates)`);
       }
     }
+    const debugMetadata = debugStat ? async (operation: string, path: string | Uint8Array) => {
+      metadataDebugBudget ??= new FindFormatBudget({ ...context, stdout: context.stderr });
+      const debug = metadataDebugBudget;
+      await debug.text(`find: virtual ${operation} "`);
+      // Escape bounded chunks so raw filenames cannot forge diagnostic records.
+      for (let start = 0; start < path.length;) {
+        let end = Math.min(path.length, start + 256);
+        if (typeof path === "string") {
+          if (end < path.length && path.charCodeAt(end - 1) >= 0xd800 && path.charCodeAt(end - 1) <= 0xdbff) end--;
+          await debug.text(JSON.stringify(path.slice(start, end)).slice(1, -1));
+        } else {
+          let chunk = "";
+          for (const byte of path.subarray(start, end)) chunk += byte >= 32 && byte < 127
+            ? byte === 34 || byte === 92 ? `\\${String.fromCharCode(byte)}` : String.fromCharCode(byte)
+            : `\\x${byte.toString(16).padStart(2, "0")}`;
+          await debug.text(chunk);
+        }
+        start = end;
+      }
+      await debug.text('"\n');
+      await debug.flush();
+    } : undefined;
     if (args[offset] === "--") offset++;
     const roots: (string | Uint8Array)[] = [];
     while (offset < args.length && !args[offset]!.startsWith("-") && !["!", "("].includes(args[offset]!)) {
@@ -422,6 +448,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
             context.signal.throwIfAborted();
             context.checkBudget?.();
             try {
+              if (debugMetadata) await debugMetadata("stat", entry.display);
               const target = await statFusePath(context.fs, entry.path, { signal: context.signal });
               context.signal.throwIfAborted();
               context.checkBudget?.();
@@ -504,6 +531,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           if (entry.type !== "symlink") return false;
           context.signal.throwIfAborted();
           context.checkBudget?.();
+          if (debugMetadata) await debugMetadata("lstat (resolve)", entry.display);
           const link = await resolveFusePath(context.fs, entry.path, { signal: context.signal, followFinal: false });
           let release: (() => void) | undefined;
           try {
@@ -812,10 +840,13 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         { const pending = step(); if (pending) await pending; }
         const path = findPath(context, reference);
         let stat: FuseStat;
-        try { stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal }); }
+        try {
+          if (debugMetadata) await debugMetadata(followFinal ? "stat" : "lstat", reference);
+          stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal }); }
         catch (error) {
           context.signal.throwIfAborted();
           if (!followFinal || codeOf(error) !== "ENOENT" && codeOf(error) !== "ENOTDIR") throw error;
+          if (debugMetadata) await debugMetadata("lstat", reference);
           stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
         }
         context.signal.throwIfAborted();
@@ -829,6 +860,6 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         metadata.stat = stat;
       }
       if (!roots.length && files0From === undefined) roots.push(".");
-      return { roots, files0From, follow, maxDepth, minDepth, depthFirst, oneFileSystem, ignoreReaddirRace, explicitAction, needsStat, canScan: !oneFileSystem && follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status, [Symbol.asyncDispose]: async () => { try { await closeFiles(); } finally { dispose(); } } };
+      return { debugMetadata, roots, files0From, follow, maxDepth, minDepth, depthFirst, oneFileSystem, ignoreReaddirRace, explicitAction, needsStat, canScan: !oneFileSystem && follow === "-P" && !depthFirst && !prunes && !execs, evaluate, flushes, status, [Symbol.asyncDispose]: async () => { try { await closeFiles(); } finally { dispose(); } } };
       } catch (error) { try { await closeFiles({ reason: error }); } finally { dispose(); } throw error; }
 }

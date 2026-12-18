@@ -353,7 +353,7 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
           if (used === obs) { await writeRecord(outputBuffer, true); used = 0; }
         }
       };
-      const converter = copying && plan.twoBuffers ? new DdConverter(plan, report.stats, emit, Math.min(obs, 65536)) : undefined;
+      const converter = copying && plan.twoBuffers ? new DdConverter(plan, report.stats, emit, Math.min(obs, 65536), context.signal) : undefined;
       const maxRecords = plan.count === undefined ? undefined : plan.countBytes ? plan.count / plan.ibs : plan.count;
       const finalBytes = plan.countBytes && plan.count !== undefined ? Number(plan.count % plan.ibs) : 0;
       while (copying) {

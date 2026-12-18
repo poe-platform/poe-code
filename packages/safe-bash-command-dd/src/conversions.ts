@@ -1,3 +1,4 @@
+import { yieldTurn } from "safe-bash-contracts/yield";
 import type { DdPlan } from "./options.js";
 import type { DdStatistics } from "./report.js";
 
@@ -38,7 +39,7 @@ export class DdConverter {
   private readonly buffer: Uint8Array;
   private used = 0;
 
-  constructor(private readonly plan: DdPlan, private readonly stats: DdStatistics, private readonly emit: (bytes: Uint8Array) => Promise<void>, chunkSize: number) {
+  constructor(private readonly plan: DdPlan, private readonly stats: DdStatistics, private readonly emit: (bytes: Uint8Array) => Promise<void>, chunkSize: number, private readonly signal: AbortSignal) {
     const translate = (name: keyof typeof encodings, byte: number): number => Number.parseInt(encodings[name].slice(byte * 2, byte * 2 + 2), 16);
     for (let index = 0; index < 256; index++) {
       let value = plan.convert.has("ascii") ? translate("ascii", index) : index;
@@ -84,6 +85,7 @@ export class DdConverter {
   }
 
   async push(input: Uint8Array): Promise<void> {
+    this.signal.throwIfAborted();
     if (!["swab", "block", "unblock"].some(conversion => this.plan.convert.has(conversion))) {
       for (let offset = 0; offset < input.length; offset += this.buffer.length) {
         const count = Math.min(this.buffer.length, input.length - offset);
@@ -92,17 +94,21 @@ export class DdConverter {
       }
       return;
     }
+    let consumed = 0;
     for (const byte of input) {
       const value = this.table[byte]!;
       if (this.plan.convert.has("swab")) {
         if (this.saved === undefined) this.saved = value;
         else { await this.record(value); await this.record(this.saved); this.saved = undefined; }
       } else await this.record(value);
+      // Truncated records and trailing spaces may never reach emit.
+      if (++consumed === 65536) { await yieldTurn(this.signal); consumed = 0; }
     }
     if (this.used) { await this.emit(this.buffer.subarray(0, this.used)); this.used = 0; }
   }
 
   async finish(): Promise<void> {
+    this.signal.throwIfAborted();
     if (this.saved !== undefined) { await this.record(this.saved); this.saved = undefined; }
     if (this.plan.convert.has("block") && this.column > 0) {
       while (this.column < Number(this.plan.cbs)) { await this.output(this.space); this.column++; }

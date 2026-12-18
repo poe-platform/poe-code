@@ -104,3 +104,28 @@ test("bundled gh preserves workflow input names through shell flags and JSON std
     await fs.destroy();
   }
 });
+
+test("bundled gh gist filenames select only returned files", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const requests: string[] = [];
+  const files = { "a.txt": { content: "Present" } };
+  const shell = new Shell({ fs }).use(ghCommands({ http: async request => {
+    requests.push(`${request.method} ${request.url}`);
+    return { status: 200, headers: {}, body: new TextEncoder().encode(JSON.stringify({ files })) };
+  } }));
+  try {
+    const missing = await shell.exec("gh gist view abc --filename __proto__");
+    assert.equal(missing.exitCode, 1);
+    assert.equal(missing.stdout, "");
+    assert.equal(missing.stderr, "gh: gist file __proto__ not found\n");
+    Object.defineProperty(files, "__proto__", { value: { content: "Own file" }, enumerable: true });
+    const present = await shell.exec("gh gist view abc --filename __proto__");
+    assert.equal(present.exitCode, 0, present.stderr);
+    assert.equal(present.stdout, "Own file\n");
+    assert.equal(present.stderr, "");
+    assert.deepEqual(requests, ["GET https://api.github.com/gists/abc", "GET https://api.github.com/gists/abc"]);
+  } finally {
+    await shell.dispose();
+    await fs.destroy();
+  }
+});

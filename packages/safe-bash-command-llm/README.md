@@ -35,7 +35,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Register provider models through `providers` or supply a shared `service`. Prompts, attachments, options, structured schemas, and tool definitions are admitted against that model's declared capabilities. Credentials and remote access belong to the host provider.
+Register provider models through `providers` or supply a shared `service`. Prompts, attachments, options, structured schemas, and tool definitions are admitted against that model's declared capabilities. Credentials and remote access belong to the host provider. Both `service.complete()` and `service.stream()` honor `maxOutputBytes`, counting cumulative UTF-8 text or raw binary bytes before exposing each chunk. Omit the limit or use `Infinity` for unlimited output.
 
 YAML template defaults preserve Python-style interpolation: booleans become `True` or `False`, null becomes `None`, and lists and mappings retain their Python representation. Strings and explicit `-p` parameter values are inserted as written.
 

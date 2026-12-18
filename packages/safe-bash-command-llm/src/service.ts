@@ -112,49 +112,70 @@ function validateTools(request: Pick<LlmRequest, 'tools'>, model: LlmModel): voi
   }
 }
 
-async function* streamResult(completion: () => AsyncIterable<string | Uint8Array, LlmResponseMetadata | void>, model: LlmModel, request: { readonly signal: AbortSignal; readonly maxOutputBytes?: number }): AsyncGenerator<LlmStreamEvent> {
-      const limit = request.maxOutputBytes ?? Infinity;
-      if (limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 0)) throw new RangeError("Invalid LLM output limit");
-      const iterator = completion()[Symbol.asyncIterator]();
-      let ended = false;
-      let failed = false;
-      let size = 0;
-      try {
-        while (true) {
-          request.signal.throwIfAborted();
-          const result = await abortable(() => iterator.next(), request.signal);
-          request.signal.throwIfAborted();
-          if (result.done) {
-            ended = true;
-            const metadata: unknown = result.value;
-            if (metadata !== undefined && (!metadata || typeof metadata !== "object" || Array.isArray(metadata))) throw new TypeError("Invalid LLM response metadata");
-            const details = metadata as LlmResponseMetadata | undefined;
-            if (details) validateMetadata(details);
-            if (details?.toolCalls) for await (const bytes of jsonValue(details.toolCalls, request.signal)) {
-              size += bytes.byteLength;
-              if (size > limit) throw new RangeError('LLM output byte limit exceeded');
-            }
-            yield { type: "response", response: { model: model.id, ...(details?.toolCalls ? {toolCalls:details.toolCalls} : {}), ...(details?.usage ? { usage: details.usage } : {}), ...(details?.metadata ? { metadata: details.metadata } : {}) } };
-            return;
+function completionResult(completion: () => AsyncIterable<string | Uint8Array, LlmResponseMetadata | void>, model: LlmModel, request: { readonly signal: AbortSignal; readonly maxOutputBytes?: number }): AsyncGenerator<string | Uint8Array, LlmResponseMetadata | void> {
+  const limit = request.maxOutputBytes ?? Infinity;
+  if (limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 0)) throw new RangeError("Invalid LLM output limit");
+  const iterator = completion()[Symbol.asyncIterator]();
+  return (async function* () {
+    let ended = false;
+    let failed = false;
+    let size = 0;
+    try {
+      while (true) {
+        request.signal.throwIfAborted();
+        const result = await abortable(() => iterator.next(), request.signal);
+        request.signal.throwIfAborted();
+        if (result.done) {
+          ended = true;
+          const metadata: unknown = result.value;
+          if (metadata !== undefined && (!metadata || typeof metadata !== "object" || Array.isArray(metadata))) throw new TypeError("Invalid LLM response metadata");
+          const details = metadata as LlmResponseMetadata | undefined;
+          if (details) validateMetadata(details);
+          if (details?.toolCalls) for await (const bytes of jsonValue(details.toolCalls, request.signal)) {
+            size += bytes.byteLength;
+            if (size > limit) throw new RangeError('LLM output byte limit exceeded');
           }
-          const chunk = result.value;
-          const text = (model.outputType ?? "text/plain").toLowerCase().startsWith("text/");
-          if (text ? typeof chunk !== "string" : !(chunk instanceof Uint8Array)) throw new TypeError("Provider returned an incompatible LLM output chunk");
-          size += typeof chunk === "string" ? await textByteLength(chunk, request.signal, limit - size) : chunk.byteLength;
-          request.signal.throwIfAborted();
-          if (size > limit) throw new RangeError("LLM output byte limit exceeded");
-          yield typeof chunk === "string" ? { type: "text", text: chunk } : { type: "bytes", data: new Uint8Array(chunk) };
+          return details;
         }
-      } catch (error) {
-        failed = true;
-        throw error;
-      } finally {
-        if (!ended) {
-          const closing = Promise.resolve().then(() => iterator.return?.());
-          if (request.signal.aborted) void closing.catch(() => undefined);
-          else await abortable(() => closing, request.signal).catch(error => { if (!failed) throw error; });
-        }
+        const chunk = result.value;
+        const text = (model.outputType ?? "text/plain").toLowerCase().startsWith("text/");
+        if (text ? typeof chunk !== "string" : !(chunk instanceof Uint8Array)) throw new TypeError("Provider returned an incompatible LLM output chunk");
+        size += typeof chunk === "string" ? await textByteLength(chunk, request.signal, limit - size) : chunk.byteLength;
+        request.signal.throwIfAborted();
+        if (size > limit) throw new RangeError("LLM output byte limit exceeded");
+        yield chunk;
       }
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      if (!ended) {
+        const closing = Promise.resolve().then(() => iterator.return?.());
+        if (request.signal.aborted) void closing.catch(() => undefined);
+        else await abortable(() => closing, request.signal).catch(error => { if (!failed) throw error; });
+      }
+    }
+  })();
+}
+
+async function* streamResult(completion: AsyncIterable<string | Uint8Array, LlmResponseMetadata | void>, model: LlmModel): AsyncGenerator<LlmStreamEvent> {
+  const iterator = completion[Symbol.asyncIterator]();
+  let ended = false;
+  try {
+    while (true) {
+      const result = await iterator.next();
+      if (result.done) {
+        ended = true;
+        const details = result.value;
+        yield { type: "response", response: { model: model.id, ...(details?.toolCalls ? {toolCalls:details.toolCalls} : {}), ...(details?.usage ? { usage: details.usage } : {}), ...(details?.metadata ? { metadata: details.metadata } : {}) } };
+        return;
+      }
+      const chunk = result.value;
+      yield typeof chunk === "string" ? { type: "text", text: chunk } : { type: "bytes", data: new Uint8Array(chunk) };
+    }
+  } finally {
+    if (!ended) await iterator.return?.();
+  }
 }
 
 function validateEmbeddingResponse(result: LlmEmbeddingResponse, model: string, count: number): void {
@@ -246,11 +267,12 @@ export function createLlmService(options: LlmServiceOptions): LlmService {
         }
       }
       const { maxOutputBytes: ignoredMaxOutputBytes, ...input } = request;
-      return entry.provider.complete({ ...input, ...(entry.model.canStream === false ? {stream: false} : {}), model: entry.model.id, options: validateModelOptions(entry.model, request.options) });
+      const modelOptions = validateModelOptions(entry.model, request.options);
+      return completionResult(() => entry.provider.complete({ ...input, ...(entry.model.canStream === false ? {stream: false} : {}), model: entry.model.id, options: modelOptions }), entry.model, request);
     },
     async *stream(request: LlmServiceRequest): AsyncGenerator<LlmStreamEvent> {
       const entry = this.resolve(request.model, request);
-      yield* streamResult(() => this.complete(request), entry.model, request);
+      yield* streamResult(this.complete(request), entry.model);
     },
     async *streamSources(request: LlmServiceSourceRequest): AsyncGenerator<LlmStreamEvent> {
       const sources = new Set<LlmInputSource>([request.prompt, ...request.system === undefined ? [] : [request.system], ...request.messages?.map(message => message.content) ?? [], ...Array.from(requestAttachments(request)).flatMap(attachment => attachment.source ? [attachment.source] : [])]);
@@ -284,7 +306,7 @@ export function createLlmService(options: LlmServiceOptions): LlmService {
           if (!acceptsMimeType(entry.model.attachmentTypes ?? [], attachment.mimeType)) throw new Error(`Model ${entry.model.id} does not accept ${attachment.mimeType}`);
         }
         const { maxOutputBytes: ignoredMaxOutputBytes, ...input } = request;
-        yield* streamResult(() => entry.provider.completeSources!({ ...input, ...(entry.model.canStream === false ? {stream: false} : {}), model: entry.model.id, options: validateModelOptions(entry.model, request.options) }), entry.model, request);
+        yield* streamResult(completionResult(() => entry.provider.completeSources!({ ...input, ...(entry.model.canStream === false ? {stream: false} : {}), model: entry.model.id, options: validateModelOptions(entry.model, request.options) }), entry.model, request), entry.model);
       } catch (error) {
         failed = true;
         throw request.signal.aborted ? request.signal.reason : error;

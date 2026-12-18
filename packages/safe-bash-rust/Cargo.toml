@@ -15,6 +15,7 @@ shell-wasm = []
 
 [dependencies]
 claxon = "=0.4.3"
+rusty_aac = { version = "=2.3.1", default-features = false }
 unicode-normalization = "=0.1.26"
 zlib-rs = { version = "=0.6.8", default-features = false, features = ["std"] }
 moxcms = { version = "=0.8.1", default-features = false, features = ["lut", "in_place"] }

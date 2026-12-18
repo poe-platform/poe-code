@@ -1157,7 +1157,7 @@ impl<'a> Track<'a> {
             + (timestamp * f64::from(self.scale)).round() as i128;
         self.samples(input_size).take_while(|s| s.pts <= target).count().saturating_sub(1)
     }
-    fn decode_aac(&self, input: &[u8], trak: &[u8], seek: super::InputTime, selected: &[usize], limit: usize) -> Result<(u32, u32, Vec<u8>, Vec<super::ffmpeg_wave::Frame>), &'static str> {
+    fn decode_aac(&self, input: &[u8], trak: &[u8], seek: super::InputTime, selected: &[usize], limit: usize, scratch: usize) -> Result<(u32, u32, Vec<u8>, Vec<super::ffmpeg_wave::Frame>), &'static str> {
         let offset = match u16_at(self.entry, 8) { 1 => 44, 2 => 64, _ => 28 };
         let children = self.entry.get(offset..).unwrap_or_default();
         let direct = child(children, b"esds");
@@ -1180,29 +1180,31 @@ impl<'a> Track<'a> {
             }
         }
         let first = self.samples(input.len()).next().ok_or("Empty AAC track")?;
-        let rate = self.audio_rate().ok_or("Missing AAC sample rate")?;
-        let clock = |ticks: i128| (ticks as f64 * f64::from(rate) / f64::from(self.scale)).round() as i128;
         let (tracks, _) = read_tracks(input, movie(input).map_err(|_| "Invalid AAC movie")?).map_err(|_| "Invalid AAC tracks")?;
         let input_start = tracks.iter().filter(|t| t.kind != "data").map(|t| t.stats.start as f64 / f64::from(t.scale)).reduce(f64::min).unwrap_or(0.);
         let origin = i128::from(self.origin) - i128::from(self.empty_ticks)
             + ((input_start * 1_000_000.).round() * f64::from(self.scale) / 1_000_000.).round() as i128;
-        let start = (seek.start.unwrap_or(0.) * f64::from(rate)).round() as i128;
         let video = tracks.iter().find(|t| t.kind == "video");
         let repeat_skip = self.aac_seek_sample(input.len(), input_start, video.filter(|t| selected.contains(&t.index)));
         let skip = seek.start.map_or(0, |start| self.aac_seek_sample(input.len(), input_start + start, video));
         let copies = seek.loops.checked_add(1).ok_or("AAC loop count exceeds memory budget")?;
-        let packets = (0..copies).flat_map(|copy| self.samples(input.len()).skip(if copy == 0 { skip } else { repeat_skip }).enumerate()).map(|(index,s)| {
+        let packets = || (0..copies).flat_map(|copy| self.samples(input.len()).skip(if copy == 0 { skip } else { repeat_skip }).enumerate()).map(|(index,s)| {
             if s.description != 1 { return Err("Changing AAC sample descriptions is not supported"); }
             Ok((index == 0, std::borrow::Cow::Borrowed(&input[s.offset..s.offset+s.size as usize])))
         });
-        let (rate, channels, mut pcm) = super::aac::decode(config, packets, limit)?;
+        let (rate, channels, mut pcm) = super::aac::decode(config, packets, limit, scratch)?;
+        let config = rusty_aac::config::parse(config).map_err(|_| "Invalid AAC configuration")?;
+        let samples = (config.frame_length as u64 * u64::from(rate) / u64::from(config.sample_rate)) as usize;
+        if !(1..=2048).contains(&samples) { return Err("Invalid AAC frame duration"); }
+        let clock = |ticks: i128| (ticks as f64 * f64::from(rate) / f64::from(self.scale)).round() as i128;
+        let start = (seek.start.unwrap_or(0.) * f64::from(rate)).round() as i128;
         let stride = channels as usize * 4;
         let initial_padding = self.skip_samples(&first).unwrap_or(0);
         let period = if seek.loops > 0 && selected.len() > 1 {
             (pcm_loop_duration(input, selected, seek.start).map_err(|_| "Invalid AAC loop duration")? * f64::from(rate)).round() as i128
         } else {
             self.samples(input.len()).last().zip(self.samples(input.len()).nth(skip))
-                .map_or(0, |(last, first)| clock(last.pts - first.pts) + 1024)
+                .map_or(0, |(last, first)| clock(last.pts - first.pts) + samples as i128)
         };
         let mut frames = Vec::new();
         let (mut read, mut written) = (0, 0);
@@ -1213,11 +1215,12 @@ impl<'a> Track<'a> {
             let mut remaining = self.samples(input.len()).nth(skipped).map_or(0, |s|
                 initial_padding.saturating_sub(clock(s.pts - first.pts).max(0) as u64));
             for s in self.samples(input.len()).skip(skipped) {
-                let skipped = remaining.min(1024) as usize;
-                remaining = remaining.saturating_sub(1024);
+                let skipped = remaining.min(samples as u64) as usize;
+                remaining = remaining.saturating_sub(samples as u64);
                 let source = read;
-                read += 1024 * stride;
-                if self.discarded_packet(&s) || skipped == 1024 { continue; }
+                read += samples * stride;
+                if read > pcm.len() { return Err("Incomplete AAC decoded frame"); }
+                if self.discarded_packet(&s) || skipped == samples { continue; }
                 let pts = clock(s.pts - origin) + offset;
                 if until.is_none() {
                     until = seek.end().map(|end| {
@@ -1225,8 +1228,8 @@ impl<'a> Track<'a> {
                         anchor + ((end - seek.start.unwrap_or(0.)) * f64::from(rate)).round() as i128
                     });
                 }
-                let lo = if seek.start.is_some() { skipped.max((-pts).clamp(0, 1024) as usize) } else { skipped };
-                let hi = until.map_or(1024, |end| (end - pts).clamp(0, 1024) as usize).max(lo);
+                let lo = if seek.start.is_some() { skipped.max((-pts).clamp(0, samples as i128) as usize) } else { skipped };
+                let hi = until.map_or(samples, |end| (end - pts).clamp(0, samples as i128) as usize).max(lo);
                 if lo == hi { continue; }
                 pcm.capacity().checked_add((frames.len() + 1) * size_of::<super::ffmpeg_wave::Frame>())
                     .filter(|&n| n <= limit).ok_or("AAC timeline exceeds memory budget")?;

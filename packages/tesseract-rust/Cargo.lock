@@ -2140,6 +2140,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "rusty_aac"
+version = "2.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ad17919c00d7ccf33302170fb417709c4090fd76d4c9e842a94043ca371aa33e"
+
+[[package]]
 name = "rustybuzz"
 version = "0.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2271,6 +2277,7 @@ dependencies = [
  "office-package-rust",
  "pdf-ast-rust",
  "poe-agent-rust",
+ "rusty_aac",
  "safe-bash-byte-codec-engine",
  "safe-bash-checksum-engine",
  "safe-bash-command-awk",

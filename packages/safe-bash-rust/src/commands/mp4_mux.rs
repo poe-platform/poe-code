@@ -2060,6 +2060,8 @@ pub(in super::super) struct Remux<'a> {
     pub stream_metadata: &'a [(&'a str, &'a str, &'a str)],
     pub rotation: Option<i32>,
     pub limit: usize,
+    // Additional working memory for codec state; media buffers still use limit.
+    pub decoder_scratch: usize,
 }
 
 enum Streams<'a> {
@@ -2275,6 +2277,7 @@ impl<'a> Remux<'a> {
             subtitle_rates: &[],
             subtitle_decode: None,
             limit,
+            decoder_scratch: 0,
             rate: None,
             channels: None,
             audio_codec: Some("pcm_s16le"),
@@ -3408,7 +3411,7 @@ fn aac_track(inputs: &[MediaInput], opts: &mut Remux<'_>, source: (usize, usize)
         if track.tag == b"mp4a" {
             let trak = super::atoms(super::movie(bytes)?).filter(|(tag,_)| *tag == b"trak").nth(source.1).ok_or("Missing AAC track")?.1;
             let selected: Vec<_> = selected.iter().filter(|(j,_)| *j == source.0).map(|&(_,i)| i).collect();
-            let (_, _, pcm, frames) = track.decode_aac(bytes, trak, seek, &selected, limit)?;
+            let (_, _, pcm, frames) = track.decode_aac(bytes, trak, seek, &selected, limit, opts.decoder_scratch)?;
             Some((pcm, frames))
         } else {
             let selected: Vec<_> = selected.iter().filter(|(j,_)| *j == source.0).map(|&(_,i)| i).collect();
@@ -3634,16 +3637,16 @@ pub(in super::super) fn remux(
         if opts.audio_codec != Some("copy") {
             for &(j, i) in &selected {
                 if let MediaInput::Bytes("aac"|"adts", original)=&inputs[j] {
-                    super::super::aac::decode_adts(original,0,opts.limit)?;
+                    super::super::aac::decode_adts(original,0,opts.limit, opts.decoder_scratch)?;
                     continue;
                 }
                 match &sources[j].2 {
                     Streams::Elementary(doc) if matches!(doc.tag,b"samr"|b"sawb") => {doc.decode_amr(InputTime::default(),opts.limit)?;},
                     Streams::Mp4(tracks) if matches!(tracks[i].0.tag,b"samr"|b"sawb") => {tracks[i].0.decode_amr(&sources[j].0,tracks[i].1,InputTime::default(),opts.limit)?;},
-                    Streams::Aac { .. } => { super::super::aac::decode_adts(&sources[j].0, 0, opts.limit)?; },
-                    Streams::Elementary(doc) if doc.format == "latm" => { doc.decode_latm(0,opts.limit)?; },
+                    Streams::Aac { .. } => { super::super::aac::decode_adts(&sources[j].0, 0, opts.limit, opts.decoder_scratch)?; },
+                    Streams::Elementary(doc) if doc.format == "latm" => { doc.decode_latm(0,opts.limit, opts.decoder_scratch)?; },
                     Streams::Mp4(tracks) if tracks[i].0.tag == b"mp4a" => {
-                        tracks[i].0.decode_aac(&sources[j].0, tracks[i].1, InputTime::default(), &[i], opts.limit)?;
+                        tracks[i].0.decode_aac(&sources[j].0, tracks[i].1, InputTime::default(), &[i], opts.limit, opts.decoder_scratch)?;
                     },
                     Streams::Wave(w) if matches!(w.wav.tag,2|17|32) => {super::super::adpcm_wav::decode(w.wav,opts.limit)?;},
                     Streams::Wavpack(doc) => { doc.decode(opts.limit,super::super::ffmpeg_pcm::Format::Float(64,false))?; },
@@ -3759,7 +3762,7 @@ pub(in super::super) fn remux(
         let seek = opts.input_times.get(j).copied().unwrap_or_default();
         if let MediaInput::Bytes("aac" | "adts", original) = &inputs[j] {
             if opts.audio_codec == Some("copy") {return Err("AAC packet copying to PCM output is not supported".into());}
-            let (rate, channels, pcm) = super::super::aac::decode_adts(original, seek.loops, opts.limit)?;
+            let (rate, channels, pcm) = super::super::aac::decode_adts(original, seek.loops, opts.limit, opts.decoder_scratch)?;
             let wave = ffmpeg_wave::Wave::raw(super::super::ffmpeg_pcm::Format::Float(32,false), &pcm, rate, channels)?;
             return ffmpeg_wave::Input::Wave(wave).render(InputTime{loops:0,..seek}, &Remux{limit:opts.limit.saturating_sub(pcm.capacity()),..opts});
         }
@@ -3786,7 +3789,7 @@ pub(in super::super) fn remux(
                     .render(seek, &opts);
             }
             Streams::Aac { .. } | Streams::Elementary(_) => {
-                let (rate,channels,pcm)=if let Streams::Elementary(doc)=stream {if matches!(doc.tag,b"samr"|b"sawb") {doc.decode_amr(seek,opts.limit)?}else{doc.decode_latm(seek.loops,opts.limit)?}}else{super::super::aac::decode_adts(bytes,seek.loops,opts.limit)?};
+                let (rate,channels,pcm)=if let Streams::Elementary(doc)=stream {if matches!(doc.tag,b"samr"|b"sawb") {doc.decode_amr(seek,opts.limit)?}else{doc.decode_latm(seek.loops,opts.limit, opts.decoder_scratch)?}}else{super::super::aac::decode_adts(bytes,seek.loops,opts.limit, opts.decoder_scratch)?};
                 let wave=ffmpeg_wave::Wave::raw(super::super::ffmpeg_pcm::Format::Float(32,false),&pcm,rate,channels)?;
                 return ffmpeg_wave::Input::Wave(wave).render(if matches!(stream,Streams::Elementary(doc) if matches!(doc.tag,b"samr"|b"sawb")) {InputTime::default()}else{InputTime{loops:0,..seek}},&Remux{limit:opts.limit.saturating_sub(pcm.capacity()),..opts});
             },
@@ -3856,7 +3859,7 @@ pub(in super::super) fn remux(
                     let original_movie = super::movie(original)?;
                     let (tracks, _) = super::read_tracks(original, original_movie)?;
                     let original_trak = super::atoms(original_movie).filter(|(tag,_)| *tag==b"trak").nth(i).ok_or("Missing AAC track")?.1;
-                    let (rate, channels, pcm, frames) = tracks[i].decode_aac(original, original_trak, seek, &[i], opts.limit)?;
+                    let (rate, channels, pcm, frames) = tracks[i].decode_aac(original, original_trak, seek, &[i], opts.limit, opts.decoder_scratch)?;
                     let mut wave = ffmpeg_wave::Wave::raw(super::super::ffmpeg_pcm::Format::Float(32, false), &pcm, rate, channels)?;
                     wave.frames = &frames;
                     let mut metadata = if opts.strip_metadata { Vec::new() } else { super::text_tags(movie).map(|(k,v)|(k.to_owned(),v)).collect() };
@@ -4151,7 +4154,7 @@ pub(in super::super) fn remux(
                 if track.tag == b"mp4a" {
                     let trak = super::atoms(super::movie(bytes)?).filter(|(tag,_)| *tag == b"trak").nth(i).ok_or("Missing AAC track")?.1;
                     let selected: Vec<_> = selected.iter().filter(|(k,_)| *k == j).map(|&(_,i)| i).collect();
-                    let (_, _, pcm, frames) = track.decode_aac(bytes, trak, seek, &selected, available)?;
+                    let (_, _, pcm, frames) = track.decode_aac(bytes, trak, seek, &selected, available, opts.decoder_scratch)?;
                     Some((pcm, frames))
                 } else {
                     Some(track.decode_pcm(bytes, seek, if seek.loops > 0 { super::pcm_loop_duration(bytes, &[], None)? } else { 0. }, available)?)

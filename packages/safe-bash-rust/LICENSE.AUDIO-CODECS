@@ -1,5 +1,5 @@
-This runtime includes Claxon 0.4.3 (Ruud van Asseldonk and contributors),
-under Apache-2.0.
+This runtime includes Claxon 0.4.3 (Ruud van Asseldonk and contributors)
+and rusty_aac 2.3.1 (Remade With Rust contributors), under Apache-2.0.
 
                                  Apache License
                            Version 2.0, January 2004

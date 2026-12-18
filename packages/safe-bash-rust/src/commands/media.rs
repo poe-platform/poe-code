@@ -5530,7 +5530,9 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         let hls = (muxer == Some("hls")).then_some(Hls { fs, budget, cwd, dir: &out_dir, time: hls_time, pattern: hls_pattern, fmp4: hls_fmp4 });
         let subtitle_decode = std::cell::RefCell::new((false, String::new()));
         if muxer==Some("aiff") {for (key,_) in &mut meta_tags {key.make_ascii_lowercase();}}
-        let mut remux=mp4::mux::Remux{dispositions:&dispositions,video_sync,video_sync_options:&video_sync_options, block_size,trellis,mkv_crc,id3_version,write_id3,apng_plays,hls,composition,concat:concat.then_some(&mut decoded),audio_codec,video_codec,audio_bitrate,strip_metadata,chapter_input,disable_chpl,subtitle_codec,subtitle_language,bitexact,rate:ar_opt.filter(|_|!audio_copy),channels:ac_opt.filter(|_|!audio_copy),audio_filters:&audio_filters,video_filters:&vf_flags,maps:&maps,strip_audio,strip_video,strip_subtitles,shortest,start:ss_opt,input_seek:false,end,source_end:end,loop_duration:None,input_times:&input_times,input_paths:&inputs,audio_inputs:&audio_inputs,subtitle_rates:&subtitle_rates,subtitle_decode:Some(&subtitle_decode),frames:vframes_opt,format:output_container,fragmented,faststart,stdout,metadata:&meta_tags,stream_metadata:&stream_metadata,rotation,limit:budget.limits.max_memory_bytes.saturating_sub(sources.iter().map(MediaInput::byte_size).sum()).min(budget.limits.max_input_bytes)};
+        let memory = budget.limits.max_memory_bytes.saturating_sub(sources.iter().map(MediaInput::byte_size).sum());
+        let media_limit = budget.limits.max_input_bytes.min(memory);
+        let mut remux=mp4::mux::Remux{dispositions:&dispositions,video_sync,video_sync_options:&video_sync_options, block_size,trellis,mkv_crc,id3_version,write_id3,apng_plays,hls,composition,concat:concat.then_some(&mut decoded),audio_codec,video_codec,audio_bitrate,strip_metadata,chapter_input,disable_chpl,subtitle_codec,subtitle_language,bitexact,rate:ar_opt.filter(|_|!audio_copy),channels:ac_opt.filter(|_|!audio_copy),audio_filters:&audio_filters,video_filters:&vf_flags,maps:&maps,strip_audio,strip_video,strip_subtitles,shortest,start:ss_opt,input_seek:false,end,source_end:end,loop_duration:None,input_times:&input_times,input_paths:&inputs,audio_inputs:&audio_inputs,subtitle_rates:&subtitle_rates,subtitle_decode:Some(&subtitle_decode),frames:vframes_opt,format:output_container,fragmented,faststart,stdout,metadata:&meta_tags,stream_metadata:&stream_metadata,rotation,limit:media_limit,decoder_scratch:memory - media_limit};
         // Cutting a graph first materializes its decoded frames as AVC. Let the
         // packet slicer handle keyframes, partial samples, and edit lists.
         let graph_movie;
@@ -33416,7 +33418,7 @@ mod media_unit_tests {
                 }
             }
             let (rate, channels, pcm) = if output.ends_with("aac") {
-                match aac::decode_adts(&bytes, 0, 4 * 1024 * 1024) {
+                match aac::decode_adts(&bytes, 0, 4 * 1024 * 1024, 0) {
                     Ok(v) => v,
                     Err(e) => {
                         failures.push(format!("{}: {e}", text("name")));
@@ -35042,21 +35044,21 @@ mod media_unit_tests {
     }
 
     #[test]
-    fn aac_rejects_truncation_unsupported_profiles_and_tiny_budgets() {
+    fn aac_rejects_truncation_and_tiny_budgets() {
         let mut valid = adts::frame_header(adts::silent(1), 44100, 1)
             .unwrap()
             .to_vec();
         valid.extend_from_slice(adts::silent(1));
         assert_eq!(
-            aac::decode_adts(&valid, 0, 1024 * 1024).unwrap().2.len(),
+            aac::decode_adts(&valid, 0, 1024 * 1024, 0).unwrap().2.len(),
             4096
         );
-        assert!(aac::decode_adts(&valid, 0, 1024).is_err());
+        assert!(aac::decode_adts(&valid, 0, 1024, 0).is_err());
         let mut broken = Vec::new();
         for len in 0..valid.len() {
             broken.push(valid[..len].to_vec());
         }
-        for (at, mask) in [(2, 0x40), (6, 1), (7, 0x40)] {
+        for (at, mask) in [(6, 1), (7, 0x40)] {
             let mut bytes = valid.clone();
             bytes[at] ^= mask;
             broken.push(bytes);
@@ -35067,7 +35069,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new().fuse();
         for bytes in broken {
             assert!(
-                aac::decode_adts(&bytes, 0, 1024 * 1024).is_err(),
+                aac::decode_adts(&bytes, 0, 1024 * 1024, 0).is_err(),
                 "{bytes:?}"
             );
             fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/bad.aac", &bytes, &Default::default())).unwrap();
@@ -35092,7 +35094,7 @@ mod media_unit_tests {
             bytes[3] = (bytes[3] & 0xfc) | ((len >> 11) as u8);
             bytes[4] = (len >> 3) as u8;
             bytes[5] = ((len as u8 & 7) << 5) | (bytes[5] & 31);
-            let result = aac::decode_adts(&bytes, 0, 1024 * 1024);
+            let result = aac::decode_adts(&bytes, 0, 1024 * 1024, 0);
             if len < 11 {
                 assert!(result.is_err());
             } else {
@@ -35103,7 +35105,7 @@ mod media_unit_tests {
             for value in [0, 1, 127, 255] {
                 let mut bytes = valid.clone();
                 bytes[at] = value;
-                if let Ok((_, _, pcm)) = aac::decode_adts(&bytes, 0, 1024 * 1024) {
+                if let Ok((_, _, pcm)) = aac::decode_adts(&bytes, 0, 1024 * 1024, 0) {
                     assert_eq!(pcm.len(), 4096);
                     assert!(
                         pcm.as_chunks::<4>().0.iter()
@@ -35112,7 +35114,7 @@ mod media_unit_tests {
                 }
             }
         }
-        // Explicit HE-AAC config and an in-band SBR fill element must not decode as LC.
+        // Truncated HE-AAC config and an incomplete SBR fill element remain invalid.
         for (config, packet) in [
             (&[0x2a, 0x08][..], &[0xe0][..]),
             (&[0x12, 0x08][..], &[0xc3, 0xa0][..]),
@@ -35120,8 +35122,8 @@ mod media_unit_tests {
             assert!(
                 aac::decode(
                     config,
-                    std::iter::once(Ok((false, std::borrow::Cow::Borrowed(packet)))),
-                    1024 * 1024
+                    || std::iter::once(Ok((false, std::borrow::Cow::Borrowed(packet)))),
+                    1024 * 1024, 0
                 )
                 .is_err()
             );

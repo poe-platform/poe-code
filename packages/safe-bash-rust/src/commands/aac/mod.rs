@@ -46,7 +46,61 @@ impl Bits<'_> {
         Ok(())
     }
 }
-pub(super) fn decode<'a>(
+pub(super) fn decode<'a, I>(
+    config: &[u8],
+    packets: impl Fn() -> I,
+    limit: usize,
+    scratch: usize,
+) -> Result<(u32, u32, Vec<u8>)>
+where I: Iterator<Item = Result<(bool, Cow<'a, [u8]>)>> {
+    match decode_lc(config, packets(), limit) {
+        Err("AAC decoding currently requires AAC-LC"
+            | "Unsupported AAC channel or frame configuration"
+            | "AAC SBR decoding is not supported"
+            | "Unsupported AAC coupling or program configuration") => {},
+        result => return result,
+    }
+    // The extended decoder has 4 element kinds with 16 tags each. Account for
+    // every possible element, including in-band PCE changes, SBR/PS histories,
+    // synthesis scratch and the returned frame before constructing its state.
+    let available = limit.checked_sub((64 * 768 * 1024 + 2 * 1024 * 1024usize).saturating_sub(scratch))
+        .ok_or("AAC decoder exceeds memory budget")?;
+    let config = rusty_aac::config::parse(config).map_err(|_| "Invalid AAC configuration")?;
+    let mut decoder = None;
+    let mut shape = None;
+    let mut out = Vec::new();
+    for packet in packets() {
+        let (flush, packet) = packet?;
+        if flush { decoder = None; }
+        if decoder.is_none() {
+            decoder = Some(rusty_aac::decode::Decoder::with_stream_config(config.clone())
+                .map_err(|_| "Unsupported AAC configuration")?);
+        }
+        if packet.len() > available.saturating_sub(out.len()) {
+            return Err("AAC packet exceeds memory budget");
+        }
+        let frame = decoder.as_mut().unwrap().decode(&packet, None)
+            .map_err(|_| "Invalid AAC bitstream")?;
+        let current = (frame.sample_rate, u32::from(frame.channels));
+        if shape.is_some_and(|previous| previous != current) {
+            return Err("Changing AAC output configuration is not supported");
+        }
+        shape = Some(current);
+        let size = frame.samples.len().checked_mul(4).ok_or("AAC PCM exceeds memory budget")?;
+        if size > available.saturating_sub(out.len() + packet.len()) {
+            return Err("AAC PCM exceeds memory budget");
+        }
+        out.try_reserve_exact(size).map_err(|_| "AAC PCM exceeds memory budget")?;
+        for sample in frame.samples {
+            if !sample.is_finite() { return Err("Invalid AAC spectral data"); }
+            out.extend_from_slice(&sample.to_le_bytes());
+        }
+    }
+    let (rate, channels) = shape.unwrap_or((config.sample_rate, config.channels() as u32));
+    Ok((rate, channels, out))
+}
+
+fn decode_lc<'a>(
     config: &[u8],
     packets: impl Iterator<Item = Result<(bool, Cow<'a, [u8]>)>>,
     limit: usize,
@@ -174,7 +228,7 @@ pub(super) fn decode<'a>(
     }
     Ok((rate, channels as u32, out))
 }
-pub(super) fn decode_adts(bytes: &[u8], loops: usize, limit: usize) -> Result<(u32, u32, Vec<u8>)> {
+pub(super) fn decode_adts(bytes: &[u8], loops: usize, limit: usize, scratch: usize) -> Result<(u32, u32, Vec<u8>)> {
     if bytes.len() < 7 {
         return Err("Truncated ADTS header");
     }
@@ -185,7 +239,7 @@ pub(super) fn decode_adts(bytes: &[u8], loops: usize, limit: usize) -> Result<(u
     let copies = loops
         .checked_add(1)
         .ok_or("AAC loop count exceeds memory budget")?;
-    let packets = (0..copies).flat_map(|_| {
+    let packets = || (0..copies).flat_map(|_| {
         let mut rest = bytes;
         let mut first = true;
         std::iter::from_fn(move || {
@@ -224,5 +278,5 @@ pub(super) fn decode_adts(bytes: &[u8], loops: usize, limit: usize) -> Result<(u
             Some(result)
         })
     });
-    decode(&config, packets, limit)
+    decode(&config, packets, limit, scratch)
 }

@@ -357,15 +357,15 @@ impl<'a> Document<'a> {
         Ok((rate,1,pcm))
     }
 
-    pub fn decode_latm(&self,loops:usize,limit:usize)->Result<(u32,u32,Vec<u8>),&'static str> {
+    pub fn decode_latm(&self,loops:usize,limit:usize,scratch:usize)->Result<(u32,u32,Vec<u8>),&'static str> {
         let copies=loops.checked_add(1).ok_or("AAC loop count exceeds memory budget")?;
-        let packets=(0..copies).flat_map(|_|self.packets.iter().zip(&self.latm_payloads).enumerate()).map(|(index,(packet,&(at,len)))| {
+        let packets=||(0..copies).flat_map(|_|self.packets.iter().zip(&self.latm_payloads).enumerate()).map(|(index,(packet,&(at,len)))| {
             let mut bits=Bits{bytes:&packet[3..],at};let mut data=Vec::with_capacity(len);
             for _ in 0..len {data.push(bits.read(8)? as u8);}
             Ok((index==0,std::borrow::Cow::Owned(data)))
         });
         let retained=self.packets.capacity()*size_of::<&[u8]>()+self.latm_payloads.capacity()*size_of::<(usize,usize)>()+self.config.capacity();
-        super::aac::decode(&self.config,packets,limit.saturating_sub(retained))
+        super::aac::decode(&self.config,packets,limit.saturating_sub(retained),scratch)
     }
 
     pub fn report(

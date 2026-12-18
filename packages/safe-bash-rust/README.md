@@ -41,7 +41,7 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
-Native `ffmpeg` decodes FLAC to PCM without host codecs. Input-byte and memory limits apply separately. FLAC encoding and compressed FLAC stream copy remain unsupported.
+Native `ffmpeg` decodes FLAC, AAC Main, multichannel AAC-LC, and HE-AAC/SBR to PCM without host codecs. The existing mono/stereo AAC-LC path remains available for small memory budgets; the extended AAC decoder reserves 50 MiB for its maximum codec state before decoding. Input-byte and memory limits apply separately. FLAC encoding and compressed FLAC stream copy remain unsupported.
 
 Shell `[[ ... ]]` predicates inspect virtual descriptors (`/dev/stdin`, `/dev/stdout`, `/dev/stderr`, and `/dev/fd/N`), including open files whose names have been removed. Pattern classes honor `LC_ALL`, `LC_CTYPE`, and `LANG`; regex ranges and single-character collation/equivalence elements use the selected collation locale. Regex backreferences preserve `BASH_REMATCH` and share the shell’s iteration and nesting limits. These predicates never inspect host process descriptors.
 

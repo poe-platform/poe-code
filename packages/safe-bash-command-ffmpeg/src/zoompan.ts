@@ -2,6 +2,7 @@ import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
 import { scaleFrame } from "./scale.js";
+import { parseImageSize } from "./image-size.js";
 
 export async function zoompan(
   frames: MediaVideoFrame[], argument: string, sar: number, budget: MediaBudgetTracker, signal?: AbortSignal
@@ -17,10 +18,11 @@ export async function zoompan(
     if (!key || !keys.includes(key)) throw new Error(`zoompan: unsupported option ${key ?? part}`);
     options[key] = (separator < 0 ? part : part.slice(separator + 1)).trim();
   }
-  const dimensions = (options.s === "hd720" ? "1280x720" : options.s!).split("x").map(Number);
-  const [width = 0, height = 0] = dimensions;
-  if (dimensions.length !== 2 || ![width, height].every(value => Number.isSafeInteger(value) && value > 0) ||
-      !Number.isSafeInteger(width * height * 4)) throw new Error("zoompan: invalid output size");
+  const dimensions = parseImageSize(options.s!);
+  if (!dimensions || !Number.isSafeInteger(dimensions[0] * dimensions[1] * 4)) {
+    throw new Error("zoompan: invalid output size");
+  }
+  const [width, height] = dimensions;
   const fps = parseFilterExpression(options.fps!, "zoompan", { ntsc: 30000 / 1001, pal: 25, film: 24 });
   if (!Number.isFinite(fps) || fps <= 0 || fps > 2147483647) throw new Error("zoompan: invalid frame rate");
   const output: MediaVideoFrame[] = [];

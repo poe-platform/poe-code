@@ -1,5 +1,7 @@
 # sox
 
+`sox in.wav -b 8 -X out.wav` reverses the bits within each PCM sample byte in WAV output, preserving headers, metadata, and padding. For example, byte `0x12` becomes `0x48`. Input bit reversal and non-PCM output are unsupported.
+
 Prepare an audio recording for the next audio step. `sox` can trim an excerpt, resample it, change gain, or combine recordings, so a script can produce the required clip without a manual audio-editing session.
 
 `sox in.wav -B out.wav` writes big-endian RIFX/WAVE PCM or floating-point audio, including big-endian header fields and samples. Output size and conversion work remain bounded by the configured limits.

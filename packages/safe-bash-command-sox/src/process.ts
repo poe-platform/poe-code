@@ -41,6 +41,7 @@ export interface FormatOptions {
   volume?: number;
   ignoreLength?: boolean;
   reverseNibbles?: boolean;
+  reverseBits?: boolean;
   comment?: string;
 }
 export interface ProcessingOptions {
@@ -113,6 +114,7 @@ export function processAudio(
   let total = 0;
   let firstInput: ReturnType<typeof readFormat> | undefined;
   const buffers = inputs.map((data, index) => {
+    if (inputOptions[index]?.reverseBits) throw new Error("-X is supported only for PCM WAV output");
     if (inputOptions[index]?.reverseNibbles) throw new Error("-N is supported only for PCM WAV output");
     const input = readFormat(data, inputOptions[index] ?? {}, limits.maxSamples - total, charge);
     if (index === 0) firstInput = input;
@@ -171,6 +173,8 @@ export function processAudio(
   const wav =
     (output.type === undefined || output.type === "wav") &&
     !["mu-law", "a-law", "ima-adpcm", "ms-adpcm"].includes(output.encoding ?? "");
+  if (output.reverseBits && (!wav || floating))
+    throw new Error("-X is supported only for PCM WAV output");
   if (output.reverseNibbles && (!wav || floating))
     throw new Error("-N is supported only for PCM WAV output");
   // SoX accepts --comment for WAV but does not serialize output comments.
@@ -802,7 +806,7 @@ export function processAudio(
       clip(pcm, "gain");
     }
     const payloadBytes = pcm.channels[0]!.length * pcm.channels.length * bits / 8;
-    if (output.reverseNibbles) charge(payloadBytes);
+    if (output.reverseNibbles || output.reverseBits) charge(payloadBytes);
     const bytes =
       !wav
         ? writeFormat(pcm, output, tags, bits, floating)
@@ -812,12 +816,18 @@ export function processAudio(
             ...(tagValues.length && { tags })
           });
     if (wav && output.endian === "be") wavToRifx(bytes, bits / 8);
-    if (output.reverseNibbles) {
+    if (output.reverseNibbles || output.reverseBits) {
       // encodeWav places its data payload after the admitted header and before padding.
       for (let offset = wavHeaderBytes; offset < wavHeaderBytes + payloadBytes; offset++) {
         if ((offset - wavHeaderBytes) % 4096 === 0) options.signal?.throwIfAborted();
-        const byte = bytes[offset]!;
-        bytes[offset] = (byte << 4) | (byte >>> 4);
+        let byte = bytes[offset]!;
+        if (output.reverseNibbles) byte = ((byte & 0x0f) << 4) | (byte >>> 4);
+        if (output.reverseBits) {
+          byte = ((byte & 0x55) << 1) | ((byte >>> 1) & 0x55);
+          byte = ((byte & 0x33) << 2) | ((byte >>> 2) & 0x33);
+          byte = ((byte & 0x0f) << 4) | (byte >>> 4);
+        }
+        bytes[offset] = byte;
       }
     }
     outputBytes += bytes.length;

@@ -445,6 +445,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
                 pending.channels = number;
               } else pending.bits = number;
             }
+          } else if (arg === "-X") {
+            pending.reverseBits = true;
           } else if (arg === "-N") {
             pending.reverseNibbles = true;
           } else if (arg === "-x") {

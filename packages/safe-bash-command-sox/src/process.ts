@@ -53,6 +53,7 @@ export function processAudio(
       !Number.isSafeInteger(channels) ||
       channels < 1 ||
       channels > 64 ||
+      !Number.isSafeInteger(frames * channels) ||
       frames * channels > limits.maxSamples
     )
       throw new Error("Audio sample limit exceeded");
@@ -119,6 +120,52 @@ export function processAudio(
         }
       ];
   for (const stream of streams) clip(stream, "sox");
+  const floating =
+    output.encoding === "floating-point" ||
+    (output.encoding === undefined &&
+      firstInput?.floating === true &&
+      (output.bits === undefined || output.bits === 32 || output.bits === 64));
+  const inputBits = firstInput?.bits;
+  const canInheritBits =
+    inputBits !== undefined &&
+    (floating
+      ? inputBits === 32 || inputBits === 64
+      : output.encoding === "unsigned-integer"
+        ? inputBits === 8
+        : inputBits !== 64 &&
+          !(
+            (output.type === undefined || output.type === "wav") &&
+            output.encoding === "signed-integer" &&
+            inputBits === 8
+          ));
+  const bits =
+    output.bits ??
+    (canInheritBits ? inputBits : floating ? 32 : output.encoding === "unsigned-integer" ? 8 : 16);
+  const wav =
+    (output.type === undefined || output.type === "wav") &&
+    !["mu-law", "a-law", "ima-adpcm", "ms-adpcm"].includes(output.encoding ?? "");
+  const tags = firstInput?.tags ?? {};
+  const tagValues = Object.values(tags);
+  // RIFF/WAVE, fmt, data headers, and the floating-point fact chunk.
+  let wavHeaderBytes = 44 + (floating ? 12 : 0);
+  if (wav && tagValues.length) {
+    wavHeaderBytes += 12; // LIST/INFO header
+    for (const value of tagValues) {
+      let bytes = 1; // NUL terminator
+      for (const character of value) {
+        const point = character.codePointAt(0)!;
+        bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+      }
+      wavHeaderBytes += 8 + bytes + (bytes % 2);
+    }
+  }
+  const checkWavOutput = (samples: number, usedBytes: number) => {
+    if (!wav) return;
+    const payloadBytes = samples * (bits / 8);
+    const size = wavHeaderBytes + payloadBytes + (payloadBytes % 2);
+    if (!Number.isSafeInteger(size) || size > (limits.maxOutputBytes ?? 32 * 1024 * 1024) - usedBytes)
+      throw new Error("Output byte limit exceeded");
+  };
   const runChain = (source: PcmAudio, args: readonly string[]) => {
     let pcm = source;
     let consumed = source.channels[0]!.length;
@@ -194,6 +241,31 @@ export function processAudio(
         check(length);
         charge(length * pcm.channels.length);
         pcm = pad(pcm, lead, trail);
+      } else if (effect === "repeat") {
+        const text = optional() ? next()! : "1";
+        const count = numeric(text, "repeat count");
+        const digits = text.startsWith("+") ? text.slice(1) : text;
+        if (
+          !digits.length ||
+          [...digits].some((digit) => digit < "0" || digit > "9") ||
+          !Number.isSafeInteger(count + 1)
+        )
+          throw new Error("Invalid repeat count");
+        const length = frames() * (count + 1);
+        check(length);
+        bound(outputSamples + length * pcm.channels.length, 1);
+        charge(length * pcm.channels.length);
+        checkWavOutput(length * pcm.channels.length, 0);
+        if (count > 0 && frames() > 0)
+          pcm = {
+            ...pcm,
+            channels: pcm.channels.map((channel) => {
+              const repeated = new Float64Array(length);
+              for (let offset = 0; offset < length; offset += channel.length)
+                repeated.set(channel, offset);
+              return repeated;
+            })
+          };
       } else if (effect === "norm" || effect === "gain") {
         const normalized = effect === "norm" || args[i + 1] === "-n";
         if (effect === "gain" && normalized) next();
@@ -370,27 +442,6 @@ export function processAudio(
     finish();
   }
   if (output.type === "null") return { outputs: [], stderr };
-  const floating =
-    output.encoding === "floating-point" ||
-    (output.encoding === undefined &&
-      firstInput?.floating === true &&
-      (output.bits === undefined || output.bits === 32 || output.bits === 64));
-  const inputBits = firstInput?.bits;
-  const canInheritBits =
-    inputBits !== undefined &&
-    (floating
-      ? inputBits === 32 || inputBits === 64
-      : output.encoding === "unsigned-integer"
-        ? inputBits === 8
-        : inputBits !== 64 &&
-          !(
-            (output.type === undefined || output.type === "wav") &&
-            output.encoding === "signed-integer" &&
-            inputBits === 8
-          ));
-  const bits =
-    output.bits ??
-    (canInheritBits ? inputBits : floating ? 32 : output.encoding === "unsigned-integer" ? 8 : 16);
   if (
     ![8, 16, 24, 32, 64].includes(bits) ||
     (floating && bits !== 32 && bits !== 64) ||
@@ -416,32 +467,9 @@ export function processAudio(
       (output.encoding === "signed-integer" && bits === 8))
   )
     throw new Error("WAV uses unsigned 8-bit and signed 16/24/32-bit PCM");
-  const wav =
-    (output.type === undefined || output.type === "wav") &&
-    !["mu-law", "a-law", "ima-adpcm", "ms-adpcm"].includes(output.encoding ?? "");
-  const tags = firstInput?.tags ?? {};
-  const tagValues = Object.values(tags);
-  // RIFF/WAVE, fmt, data headers, and the floating-point fact chunk.
-  let wavHeaderBytes = 44 + (floating ? 12 : 0);
-  if (wav && tagValues.length) {
-    wavHeaderBytes += 12; // LIST/INFO header
-    for (const value of tagValues) {
-      let bytes = 1; // NUL terminator
-      for (const character of value) {
-        const point = character.codePointAt(0)!;
-        bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
-      }
-      wavHeaderBytes += 8 + bytes + (bytes % 2);
-    }
-  }
   let outputBytes = 0;
   const outputs = rendered.map((pcm) => {
-    if (wav) {
-      const payloadBytes = pcm.channels[0]!.length * pcm.channels.length * (bits / 8);
-      const size = wavHeaderBytes + payloadBytes + (payloadBytes % 2);
-      if (!Number.isSafeInteger(size) || size > (limits.maxOutputBytes ?? 32 * 1024 * 1024) - outputBytes)
-        throw new Error("Output byte limit exceeded");
-    }
+    checkWavOutput(pcm.channels[0]!.length * pcm.channels.length, outputBytes);
     if (options.guard || options.norm !== undefined) {
       charge(pcm.channels[0]!.length * pcm.channels.length * 2);
       let peak = 0;

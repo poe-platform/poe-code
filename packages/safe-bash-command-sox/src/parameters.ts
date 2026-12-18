@@ -36,6 +36,7 @@ export const effects = new Set([
   "remix",
   "fade",
   "reverse",
+  "repeat",
   "swap",
   "stat",
   "stats",

@@ -9587,7 +9587,8 @@ export class Runtime {
             if (shellValueByteLength(source) + shellValueByteLength(quoted) + callbackIndex.length + 2 > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
             const argumentValues = createCommandArguments([source, callbackIndex, quoted], callbackAllocation);
             mapfileCallbackStates.add(state);
-            await this.evalBuiltin({ ...context, args: argumentValues.args, argumentValues }, state, context, false);
+            // Bash evaluates callback errors independently of mapfile's surrounding condition.
+            await this.evalBuiltin({ ...context, args: argumentValues.args, argumentValues }, state, { ...context, execution: { ...context.execution, ignoreErrexit: false } }, false);
             // Local scope restoration can replace the entry while preserving the
             // caller's identity. Unset/recreated arrays have a different identity.
             const restored = store.bindings.get(options.name);

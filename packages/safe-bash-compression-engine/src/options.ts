@@ -413,8 +413,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       }
       switch (flag) {
         case "H":
-          if (profile.format === "gzip") { result.help = true; break; }
-          if (profile.format === "zstd") { result.help = true; return result; }
+          if (profile.format === "gzip" || profile.format === "zstd") { result.help = true; return result; }
           if (profile.format !== "xz") throw new UsageError(`invalid option -- '${flag}'`);
           result.xzMessage = "long-help";
           return result;
@@ -537,7 +536,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         case "k": result.keep = true; break;
         case "f": result.force = true; break;
         case "t": result.test = true; result.decompress = true; delete result.xzList; delete result.zstdList; break;
-        case "h": result.help = true; if (profile.format === "xz" || profile.format === "bzip2") return result; break;
+        case "h": result.help = true; if (profile.format === "gzip" || profile.format === "xz" || profile.format === "bzip2") return result; break;
         case "q":
           if (profile.format === "zstd" && result.zstdVerbose) { result.zstdVerbose--; break; }
           if (profile.format === "xz" && result.xzVerbose) { result.xzVerbose--; break; }

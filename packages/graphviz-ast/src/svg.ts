@@ -1,4 +1,5 @@
 import { graphOutputSize } from "./output-size.js";
+import { formatNumber as f } from "./numbers.js";
 import { isHtmlId, type Attributes } from "./dot.js";
 import { arrow } from "./arrows.js";
 import { htmlLabel } from "./html-label.js";
@@ -6,7 +7,6 @@ import { polygonVertices } from "./polygons.js";
 import { escapeXml as escape, hyperlink } from "./xml.js";
 import type { GraphLayout, LayoutNode, Point } from "./layout.js";
 import { labelTextLines, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
-const f = (n: number) => String(Math.round(n * 1000) / 1000);
 function style(a: Attributes, filled = false): string {
   const parts = [
     `fill="${escape(filled || a.style?.includes("filled") ? (a.fillcolor ?? "lightgrey") : "none")}"`,

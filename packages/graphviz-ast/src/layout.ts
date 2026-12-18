@@ -2,6 +2,7 @@ import { isHtmlId, type Attributes, type DotGraph, type NodeRef } from "./dot.js
 import { resolveGraph } from "./model.js";
 import { htmlLabel } from "./html-label.js";
 import { polygonVertices } from "./polygons.js";
+import { finite, formatNumber as fmt } from "./numbers.js";
 import {
   nodeSize,
   numeric,
@@ -67,7 +68,6 @@ export interface LayoutOptions {
   node?: Attributes;
   edge?: Attributes;
 }
-const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
 const xy = (p: Point) => `${fmt(p.x)},${fmt(p.y)}`;
 
 /** Cubic uniform B-spline segments, clamped to the two edge endpoints. */
@@ -137,7 +137,7 @@ function boundary(node: LayoutNode, toward: Point, ref: NodeRef): Point {
     }
   }
   if (ref.port && !ref.compass) return { x: center.x, y: center.y };
-  return { x: center.x + dx * scale, y: center.y + dy * scale };
+  return { x: finite(center.x + dx * scale), y: finite(center.y + dy * scale) };
 }
 function ports(node: LayoutNode): void {
   if (!["record", "Mrecord"].includes(node.attributes.shape ?? "")) return;
@@ -202,7 +202,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     const lines = labelLines(a.label ?? "");
     return {
       width: Math.max(...lines.map((line) => textWidth(line, size, a.fontname)), 0),
-      height: a.label ? lines.length * size * 1.2 : 0
+      height: a.label ? finite(lines.length * size * 1.2) : 0
     };
   });
   const originalArcs: Arc[] = model.edges.flatMap((e, i) => {
@@ -313,8 +313,8 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     layers,
     vertices,
     segments,
-    numeric(attributes.nodesep, 0.25) * 72,
-    (numeric(attributes.ranksep?.split(" ")[0], 0.5) * 72) / rankScale + (rankScale === 2 ? 12 : 0)
+    finite(numeric(attributes.nodesep, 0.25) * 72),
+    finite((numeric(attributes.ranksep?.split(" ")[0], 0.5) * 72) / rankScale + (rankScale === 2 ? 12 : 0))
   );
   const maxY = Math.max(...vertices.map((v) => v.y), 0);
   const transform = (p: Point): Point => {
@@ -323,6 +323,8 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   };
   nodes.forEach((n, i) => {
     Object.assign(n, options.positions?.[i] ?? transform(vertices[i]!));
+    finite(n.x);
+    finite(n.y);
     n.rank = vertices[i]!.rank;
   });
   if (positioned) labelVertices.clear();
@@ -341,7 +343,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     const right =
       Math.max(...members.map((n) => n.x + n.width / 2), x + (html?.width ?? 0) + margin) + margin;
     const bottom = Math.max(...members.map((n) => n.y + n.height / 2), y) + margin;
-    return { ...c, x, y, width: right - x, height: bottom - y };
+    return { ...c, x: finite(x), y: finite(y), width: finite(right - x), height: finite(bottom - y) };
   });
   // Nested cluster extents include child frames.
   for (const c of clusters)
@@ -352,8 +354,8 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
       const bottom = Math.max(p.y + p.height, c.y + c.height + 8);
       p.x = Math.min(p.x, c.x - 8);
       p.y = Math.min(p.y, c.y - 8);
-      p.width = right - p.x;
-      p.height = bottom - p.y;
+      p.width = finite(right - p.x);
+      p.height = finite(bottom - p.y);
     }
   const splines = attributes.splines ?? "true";
   const parallels = new Map<string, number>();
@@ -591,8 +593,8 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   const minY = Math.min(...all.map((p) => p.y), 0);
   const maxX = Math.max(...all.map((p) => p.x), 0);
   const maxExtentY = Math.max(...all.map((p) => p.y), 0);
-  const dx = (mx + px) * 72 - minX;
-  const dy = (my + py) * 72 - minY;
+  const dx = finite((mx + px) * 72 - minX);
+  const dy = finite((my + py) * 72 - minY);
   for (const n of nodes) {
     n.x += dx;
     n.y += dy;
@@ -622,8 +624,8 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
       ),
       0
     );
-  let width = Math.max(1, maxX - minX + (mx + px) * 144, labelWidth + (mx + px) * 144);
-  let height = Math.max(1, maxExtentY - minY + (my + py) * 144 + labelHeight);
+  let width = finite(Math.max(1, maxX - minX + (mx + px) * 144, labelWidth + (mx + px) * 144));
+  let height = finite(Math.max(1, maxExtentY - minY + (my + py) * 144 + labelHeight));
   const [sizeX, sizeY] = pair(attributes.size?.split("!")[0], 0);
   const ratio =
     attributes.ratio === "fill" && sizeX > 0 && sizeY > 0
@@ -640,25 +642,25 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   }
   if (attributes.ratio === "expand" && sizeX * 72 > width && sizeY * 72 > height)
     sx = sy = Math.min((sizeX * 72) / width, (sizeY * 72) / height);
-  width *= sx;
-  height *= sy;
+  width = finite(width * sx);
+  height = finite(height * sy);
   for (const n of nodes) {
     for (const p of Object.values(n.ports)) {
-      p.x += n.x * (sx - 1);
-      p.y += n.y * (sy - 1);
+      p.x = finite(p.x + n.x * (sx - 1));
+      p.y = finite(p.y + n.y * (sy - 1));
     }
-    n.x *= sx;
-    n.y *= sy;
+    n.x = finite(n.x * sx);
+    n.y = finite(n.y * sy);
   }
   for (const c of clusters) {
-    c.x *= sx;
-    c.y *= sy;
-    c.width *= sx;
-    c.height *= sy;
+    c.x = finite(c.x * sx);
+    c.y = finite(c.y * sy);
+    c.width = finite(c.width * sx);
+    c.height = finite(c.height * sy);
   }
   for (const e of edges) {
-    e.points = e.points.map((p) => ({ x: (p.x + dx) * sx, y: (p.y + dy) * sy }));
-    e.label = { x: (e.label.x + dx) * sx, y: (e.label.y + dy) * sy };
+    e.points = e.points.map((p) => ({ x: finite((p.x + dx) * sx), y: finite((p.y + dy) * sy) }));
+    e.label = { x: finite((e.label.x + dx) * sx), y: finite((e.label.y + dy) * sy) };
     if (sx !== 1 || sy !== 1) {
       e.points[0] = boundary(nodes[index.get(e.tail.id)!]!, e.points[1]!, e.tail);
       e.points[e.points.length - 1] = boundary(

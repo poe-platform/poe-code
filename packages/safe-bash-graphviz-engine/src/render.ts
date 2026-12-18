@@ -7,6 +7,7 @@ import {
   type DotGraph,
   type NodeRef,
   type Statement,
+  type Subgraph,
   type LayoutOptions,
   type GraphLayout
 } from "@poe-code/graphviz-ast";
@@ -21,8 +22,20 @@ function admit(graph: DotGraph, limits: GraphvizLimits): void {
     minlen = 1,
     count = 0,
     extremal = false;
-  const visit = (statements: Statement[]): Set<string> => {
-    const local = new Set<string>();
+  interface Scope {
+    nodes: Set<string>;
+    children: Map<string, Scope>;
+  }
+  const visit = (statements: Statement[], scope: Scope): Set<string> => {
+    const local = scope.nodes;
+    const subgraph = (sub: Subgraph): Set<string> => {
+      let nested = sub.id === undefined ? undefined : scope.children.get(sub.id);
+      if (!nested) {
+        nested = { nodes: new Set(), children: new Map() };
+        if (sub.id !== undefined) scope.children.set(sub.id, nested);
+      }
+      return visit(sub.statements, nested);
+    };
     for (const s of statements) {
       count++;
       if ("attributes" in s) {
@@ -33,11 +46,13 @@ function admit(graph: DotGraph, limits: GraphvizLimits): void {
       if (s.kind === "node") {
         nodes.add(s.node.id);
         local.add(s.node.id);
-      } else if (s.kind === "subgraph") for (const id of visit(s.statements)) local.add(id);
+      } else if (s.kind === "subgraph") for (const id of subgraph(s)) local.add(id);
       else if (s.kind === "edge") {
         let previous = 0;
-        for (const end of s.endpoints) {
-          const ids = "kind" in end ? visit(end.statements) : new Set([end.id]);
+        const endpoints = s.endpoints.map((end) =>
+          "kind" in end ? subgraph(end) : new Set([end.id])
+        );
+        for (const ids of endpoints) {
           edges += previous * ids.size;
           previous = ids.size;
           for (const id of ids) {
@@ -51,7 +66,7 @@ function admit(graph: DotGraph, limits: GraphvizLimits): void {
     }
     return local;
   };
-  visit(graph.statements);
+  visit(graph.statements, { nodes: new Set(), children: new Map() });
   const expanded = count + (edges + (extremal ? count * count : 0)) * count * minlen;
   const cost = expanded * expanded;
   if (!Number.isSafeInteger(cost) || cost > limits.maxLayoutCost)

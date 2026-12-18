@@ -1,5 +1,6 @@
 import type { Attributes } from "./dot.js";
 import { decodeEntities, numeric, textWidth } from "./metrics.js";
+import { finite } from "./numbers.js";
 import { escapeXml, hyperlink, parseXml, type Element } from "./xml.js";
 
 interface Box {
@@ -39,12 +40,12 @@ export function htmlLabel(label: string, attributes: Attributes): Box {
           child.split("\n").join("").split("\r").join("").split("\t").join("")
         );
         if (!value) return;
-        const width = textWidth(value, current.size, current.face) * (current.bold ? 1.08 : 1);
+        const width = finite(textWidth(value, current.size, current.face) * (current.bold ? 1.08 : 1));
         lines.at(-1)!.push({
           width,
-          height: current.size * 1.2,
+          height: finite(current.size * 1.2),
           render: (x, y) =>
-            `<text xml:space="preserve" text-anchor="middle" x="${x + width / 2}" y="${y + current.size * 0.95}" textLength="${width}" lengthAdjust="spacingAndGlyphs" font-family="${escapeXml(current.face)}" font-size="${current.size}" fill="${escapeXml(current.color)}"${current.bold ? ' font-weight="bold"' : ""}${current.italic ? ' font-style="italic"' : ""}${current.decoration ? ` text-decoration="${current.decoration}"` : ""}>${escapeXml(value)}</text>`
+            `<text xml:space="preserve" text-anchor="middle" x="${finite(x + width / 2)}" y="${finite(y + current.size * 0.95)}" textLength="${width}" lengthAdjust="spacingAndGlyphs" font-family="${escapeXml(current.face)}" font-size="${current.size}" fill="${escapeXml(current.color)}"${current.bold ? ' font-weight="bold"' : ""}${current.italic ? ' font-style="italic"' : ""}${current.decoration ? ` text-decoration="${current.decoration}"` : ""}>${escapeXml(value)}</text>`
         });
         return;
       }
@@ -86,8 +87,8 @@ export function htmlLabel(label: string, attributes: Attributes): Box {
       Math.max(inherited.size * 1.2, ...line.map((box) => box.height))
     );
     return {
-      width,
-      height: heights.reduce((sum, h) => sum + h, 0),
+      width: finite(width),
+      height: finite(heights.reduce((sum, h) => sum + h, 0)),
       render: (left, top) => {
         let y = top;
         return lines
@@ -150,8 +151,8 @@ export function htmlLabel(label: string, attributes: Attributes): Box {
       const box = inline(cell.children, current);
       const padding = numeric(ca.cellpadding ?? a.cellpadding, 2);
       const cellBorder = numeric(ca.border ?? a.cellborder, 1);
-      const width = Math.max(numeric(ca.width, 0), box.width + 2 * (padding + cellBorder));
-      const height = Math.max(numeric(ca.height, 0), box.height + 2 * (padding + cellBorder));
+      const width = finite(Math.max(numeric(ca.width, 0), box.width + 2 * (padding + cellBorder)));
+      const height = finite(Math.max(numeric(ca.height, 0), box.height + 2 * (padding + cellBorder)));
       for (let x = c; x < c + columns; x++)
         widths[x] = Math.max(widths[x] ?? 0, (width - spacing * (columns - 1)) / columns);
       for (let y = r; y < r + rowSpan; y++)
@@ -167,14 +168,14 @@ export function htmlLabel(label: string, attributes: Attributes): Box {
       heights.reduce((sum, h) => sum + h, 0) + spacing * (rows.length + 1) + 2 * border
     );
     const rect = (x: number, y: number, w: number, h: number, b: number, values: Attributes) =>
-      `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${escapeXml(values.bgcolor ?? "none")}" stroke="${b ? escapeXml(values.color ?? a.color ?? "black") : "none"}" stroke-width="${b}"/>`;
+      `<rect x="${finite(x)}" y="${finite(y)}" width="${finite(w)}" height="${finite(h)}" fill="${escapeXml(values.bgcolor ?? "none")}" stroke="${b ? escapeXml(values.color ?? a.color ?? "black") : "none"}" stroke-width="${b}"/>`;
     const xs = [border + spacing],
       ys = [border + spacing];
     for (const w of widths) xs.push(xs.at(-1)! + w + spacing);
     for (const h of heights) ys.push(ys.at(-1)! + h + spacing);
     return {
-      width,
-      height,
+      width: finite(width),
+      height: finite(height),
       render: (left, top) =>
         hyperlink(rect(left, top, width, height, border, a), a) +
         measured

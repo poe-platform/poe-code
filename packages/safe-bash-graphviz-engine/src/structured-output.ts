@@ -199,6 +199,7 @@ interface Scope {
   nodes: Set<string>;
   edges: Set<number>;
   children: Scope[];
+  named: Map<string, Scope>;
 }
 
 /** Retain subgraph membership while expanding edge chains/products once, as the layout does. */
@@ -216,7 +217,8 @@ function scopes(
     attributes: graph.attributes,
     nodes: new Set(),
     edges: new Set(),
-    children: []
+    children: [],
+    named: new Map()
   };
   const walk = (statements: Statement[], scope: Scope) => {
     for (const statement of statements) {
@@ -224,27 +226,32 @@ function scopes(
         if (statement.target === "graph") Object.assign(scope.attributes, statement.attributes);
       } else if (statement.kind === "node") scope.nodes.add(statement.node.id);
       else {
-        const ends = (statement.kind === "subgraph" ? [statement] : statement.endpoints).map(
-          (endpoint) => {
+        const ends = (statement.kind === "subgraph" ? [statement] : statement.endpoints)
+          .map((endpoint) => {
             if (!("kind" in endpoint)) {
               scope.nodes.add(endpoint.id);
               return [endpoint.id];
             }
-            const child: Scope = {
-              name: endpoint.id ?? `%${subgraphs.length + 5}`,
-              attributes: { ...scope.attributes },
-              nodes: new Set(),
-              edges: new Set(),
-              children: []
-            };
-            scope.children.push(child);
-            subgraphs.push(child);
+            let child = endpoint.id === undefined ? undefined : scope.named.get(endpoint.id);
+            if (!child) {
+              child = {
+                name: endpoint.id ?? `%${subgraphs.length + 5}`,
+                attributes: { ...scope.attributes },
+                nodes: new Set(),
+                edges: new Set(),
+                children: [],
+                named: new Map()
+              };
+              if (endpoint.id !== undefined) scope.named.set(endpoint.id, child);
+              scope.children.push(child);
+              subgraphs.push(child);
+            }
             walk(endpoint.statements, child);
             for (const id of child.nodes) scope.nodes.add(id);
             for (const id of child.edges) scope.edges.add(id);
-            return [...child.nodes];
-          }
-        );
+            return child.nodes;
+          })
+          .map((ids) => [...ids]);
         if (statement.kind === "subgraph") continue;
         for (let i = 1; i < ends.length; i++)
           for (const tail of ends[i - 1]!)

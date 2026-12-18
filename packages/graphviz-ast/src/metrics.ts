@@ -1,5 +1,6 @@
 import { isHtmlId, type Attributes } from "./dot.js";
 import { htmlLabel } from "./html-label.js";
+import { finite } from "./numbers.js";
 /** Relative advance widths for the default Times-like font; CJK and emoji use an em. */
 export function textWidth(text: string, size: number, font = "Times-Roman"): number {
   let width = 0;
@@ -17,7 +18,7 @@ export function textWidth(text: string, size: number, font = "Times-Roman"): num
     else if (c.codePointAt(0)! >= 0x2e80) advance = 1;
     else if ("frt()[]".includes(c)) advance = 0.333;
     else if (sans) advance = 0.556;
-    width += advance * size;
+    width = finite(width + advance * size);
   }
   return width;
 }
@@ -185,5 +186,5 @@ export function nodeSize(id: string, attributes: Attributes): [number, number] {
     height = numeric(attributes.height, 0.5) * 72;
   }
   if (shape === "circle" || shape === "doublecircle") width = height = Math.max(width, height);
-  return [Math.max(1, width), Math.max(1, height)];
+  return [finite(Math.max(1, width)), finite(Math.max(1, height))];
 }

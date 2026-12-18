@@ -1,6 +1,7 @@
 import type { Attributes } from "./dot.js";
 import type { Point } from "./layout.js";
 import { numeric } from "./metrics.js";
+import { finite, formatNumber as f } from "./numbers.js";
 import { escapeXml } from "./xml.js";
 
 /** DOT arrow grammar: up to four primitives, each with open/left/right modifiers. */
@@ -17,12 +18,11 @@ export function arrow(
     halfopen: "lvee"
   };
   name = aliases[name] ?? name;
-  const size = numeric(attributes.arrowsize, 1) * 10;
+  const size = finite(numeric(attributes.arrowsize, 1) * 10);
   const length = Math.hypot(point.x - previous.x, point.y - previous.y) || 1;
   const dx = (point.x - previous.x) / length,
     dy = (point.y - previous.y) / length;
   const color = escapeXml(attributes.color ?? "black");
-  const f = (value: number) => String(Math.round(value * 1000) / 1000);
   let offset = 0;
   const xy = (x: number, y: number) =>
     `${f(point.x + ((x - offset) * dx - y * dy) * size)},${f(point.y + ((x - offset) * dy + y * dx) * size)}`;

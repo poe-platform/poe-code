@@ -54,7 +54,8 @@ Compound edges (`compound=true` with `lhead`/`ltail`) stop at the named cluster
 frames. Numeric `ratio`, `ratio=fill`, and `ratio=expand` adjust layout spacing;
 node dimensions stay unchanged. `size` bounds rendered output in inches (`!`
 also allows enlargement), and `dpi` scales SVG output without changing layout
-coordinates.
+coordinates. Layout and rendering reject arithmetic that produces nonfinite
+geometry; large finite SVG numbers retain their value without rounding overflow.
 
 SVG previews preserve DOT arrow primitives (including open, half and compound arrows),
 polygon shapes such as hexagons, HTML table cells and text styles, and graph, cluster,

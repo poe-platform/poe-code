@@ -167,7 +167,7 @@ export const shellBuiltinNames = new Set([
   ":", "true", "false", "pwd", "cd", "set", "shift", "export", "local", "unset", "read", "declare", "typeset", "mapfile", "readarray", "umask", "exit", "return", "break", "continue", "command", "builtin", "type", "readonly", "echo", "printf", "test", "[", ".", "source", "eval", "exec", "getopts", "let", "pushd", "dirs", "popd", "shopt", "hash", "enable", "alias", "unalias", "caller", "print", "functions", "setopt", "unsetopt", ]);
 export const implementedBuiltins = new Set([...shellBuiltinNames].filter(name => !["echo", "printf", "test", "["].includes(name)));
 const extensionExitFailures = new WeakMap<ShellExtensionState, { reason: unknown }>();
-export const specialBuiltinNames = new Set([":", ".", "break", "continue", "eval", "exit", "export", "readonly", "return", "set", "shift", "unset"]);
+export const specialBuiltinNames = new Set([":", ".", "break", "continue", "eval", "exec", "exit", "export", "readonly", "return", "set", "shift", "source", "unset"]);
 export const defaultCommandPath = "/bin:/usr/bin";
 const zeroPositionKey = "-1";
 const compatibilitySetOptionNames = new Set([
@@ -6361,7 +6361,7 @@ export class Runtime {
     const special = state.profile === "sh" && (specialBuiltinNames.has(words[0] ?? "") || !!state.extensions?.builtins.get(words[0] ?? "")?.special);
     const inlineInput = command.redirects.some((redirect) => redirect.document || redirect.operator === "<<<");
     const functionCommand = words.length > 0 && state.functions.has(words[0]!);
-    const persistentRedirects = words[declarationIndex] === "exec" && !functionCommand && !state.extensions?.builtins.has("exec");
+    const persistentRedirects = words[declarationIndex] === "exec" && !words.slice(0, declarationIndex).includes("builtin") && !functionCommand && !state.extensions?.builtins.has("exec");
     const isolatedInlineInput = inlineInput && words.length > 0 && !shellBuiltinNames.has(words[0]!) && !state.extensions?.builtins.has(words[0]!) && !functionCommand;
     const outerState = state;
     const snapshotScope = isolatedInlineInput ? (() => {
@@ -7080,7 +7080,8 @@ export class Runtime {
           }
           if (context.command === "command" || context.command === "builtin" || context.command === "type") return { exitCode: await this.discoveryBuiltin(context, state, io, assignments, defaultPath) };
           if (context.command === "." || context.command === "source") {
-            const exitCode = await this.sourceBuiltin(context, state, { ...io, ...context }, special || !!state.posix && (!bypassFunctions || forceBuiltin));
+            persistAssignments = !!state.posix && (!bypassFunctions || forceBuiltin);
+            const exitCode = await this.sourceBuiltin(context, state, { ...io, ...context }, special || persistAssignments);
             state.lastArgument = context.args.at(-1) ?? context.command;
             return { exitCode };
           }

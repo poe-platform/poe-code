@@ -100,7 +100,7 @@ class ShellDisplay {
         this.text += `case ${spelling(command.subject)} in`;
         for (const clause of command.clauses) {
           this.newline(nested);
-          this.text += `${clause.patterns.map(spelling).join(" | ")})`;
+          this.text += `(${clause.patterns.map(spelling).join(" | ")})`;
           this.newline(`${nested}    `);
           this.script(clause.body, `${nested}    `);
           this.newline(nested);

@@ -7,8 +7,11 @@ import { namedEntities } from "./entity-data.js";
 import { HtmlTokenFramer } from "./token-framer.js";
 import { StoredQueries } from "./stored-selectors.js";
 
+import { DoctypeMode } from "./doctype.js";
+
 export type StoredHtmlToken =
-  | { kind: "text" | "comment" | "doctype"; data: number }
+  | { kind: "text" | "comment"; data: number }
+  | { kind: "doctype"; data: number; quirks: boolean }
   | { kind: "start" | "end"; name: number; attributes: number; selfClosing: boolean };
 
 /** Only a bounded lookahead and one text leaf survive a cursor advance. */
@@ -173,7 +176,9 @@ async function decode(root: number, raw: string | undefined, foreign: boolean, b
       }
       budget.charge("work", at); cursor.advance(at);
     }
-    return finish({ kind: "doctype", data: await transformed(start, Math.min(nameEnd, trimmedEnd), "\0", true) });
+    const mode = new DoctypeMode(budget);
+    for await (const chunk of text.chunks(await text.slice(root, 9, length))) mode.write(chunk);
+    return finish({ kind: "doctype", data: await transformed(start, Math.min(nameEnd, trimmedEnd), "\0", true), quirks: mode.finish() });
   }
 
   cursor.advance(1);

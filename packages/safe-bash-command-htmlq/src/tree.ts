@@ -360,6 +360,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
   const stack: HtmlNode[] = [html];
   const active: (HtmlNode | null)[] = [];
   let form: HtmlNode | null = null;
+  let initial = true, quirks = true;
   let mode: "beforeHead" | "head" | "afterHead" | "body" | "afterBody" | "afterHtml" = "beforeHead";
   const current = (): HtmlNode => stack[stack.length - 1]!;
   const target = (node = current()): HtmlNode => node.templateContents ?? node;
@@ -591,7 +592,11 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
   })) {
     budget.charge("work", stack.length + active.length + 1);
     if (token.kind === "doctype") {
-      if (mode === "beforeHead") append(document, make("doctype", "", token.data), html);
+      if (initial) {
+        quirks = token.quirks;
+        initial = false;
+        append(document, make("doctype", "", token.data), html);
+      }
       continue;
     }
     if (token.kind === "comment") {
@@ -602,6 +607,8 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
       );
       continue;
     }
+    if (initial && token.kind === "text" && allSpace(token.data)) continue;
+    initial = false;
     if (token.kind === "text") {
       if ((mode === "afterBody" || mode === "afterHtml") && !allSpace(token.data)) mode = "body";
       if (mode === "beforeHead") {
@@ -867,7 +874,7 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
       if (["caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr"].includes(name) &&
         find("table") < 0 && find("template") < 0) continue;
       if (name === "form" && form && find("template") < 0) continue;
-      if (blocks.has(name) || name === "table" || name === "hr" || name === "xmp") {
+      if (blocks.has(name) || (name === "table" && !quirks) || name === "hr" || name === "xmp") {
         const index = inScope(["p"], ["button"]);
         if (index > 0) stack.length = index;
       }

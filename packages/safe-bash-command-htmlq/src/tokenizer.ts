@@ -1,7 +1,9 @@
 import { HtmlBudget, type HtmlAttribute } from "./contracts.js";
 import { asciiLower, decodeEntities, htmlSpace } from "./entities.js";
+import { DoctypeMode } from "./doctype.js";
 export type HtmlToken =
-  | { kind: "text" | "comment" | "doctype"; data: string }
+  | { kind: "text" | "comment"; data: string }
+  | { kind: "doctype"; data: string; quirks: boolean }
   | { kind: "start" | "end"; name: string; attributes: HtmlAttribute[]; selfClosing: boolean };
 export const rawElements = new Set([
   "script",
@@ -200,7 +202,9 @@ export class HtmlTokenizer {
       const value = this.cut(start, start + 9, end < 0 ? s.length : end).trim();
       let j = 0;
       while (j < value.length && !htmlSpace(value[j]!)) j++;
-      return this.finish(start, { kind: "doctype", data: asciiLower(value.slice(0, j)) });
+      const mode = new DoctypeMode(this.budget);
+      mode.write(s.slice(start + 9, this.position));
+      return this.finish(start, { kind: "doctype", data: asciiLower(value.slice(0, j)), quirks: mode.finish() });
     }
     let p = start + 1;
     const closing = s[p] === "/";

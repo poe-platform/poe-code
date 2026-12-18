@@ -113,6 +113,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
     const stack = new StoredSequence(storage), active = new StoredSequence(storage);
     await stack.push(html);
     let form = 0;
+    let initial = true, quirks = true;
     let mode: "beforeHead" | "head" | "afterHead" | "body" | "afterBody" | "afterHtml" = "beforeHead";
     const current = async (): Promise<number> => (await stack.get(stack.length - 1))!;
     const target = async (node?: number): Promise<number> => { node ??= await current(); return (await tree.read(node)).templateContents || node; };
@@ -353,14 +354,19 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
             break;
         budget.charge("work", stack.length + active.length + 1);
         if (token.kind === "doctype") {
-            if (mode === "beforeHead")
+            if (initial) {
+                quirks = token.quirks;
+                initial = false;
                 await append(document, await make("doctype", "", token.data), html);
+            }
             continue;
         }
         if (token.kind === "comment") {
             await append(mode === "beforeHead" || mode === "afterHtml" ? document : mode === "afterBody" ? html : await target(), await make("comment", "", token.data), mode === "beforeHead" ? html : undefined);
             continue;
         }
+        if (initial && token.kind === "text" && await allSpace(token.data)) continue;
+        initial = false;
         if (token.kind === "text") {
             if ((mode === "afterBody" || mode === "afterHtml") && !await allSpace(token.data)) mode = "body";
             if (mode === "beforeHead") {
@@ -621,7 +627,7 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
                 continue;
             if (name === "form" && form && await find("template") < 0)
                 continue;
-            if (blocks.has(name) || name === "table" || name === "hr" || name === "xmp") {
+            if (blocks.has(name) || (name === "table" && !quirks) || name === "hr" || name === "xmp") {
                 const index = await inScope(["p"], ["button"]);
                 if (index > 0)
                     await stack.truncate(index);

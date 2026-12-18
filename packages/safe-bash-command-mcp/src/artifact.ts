@@ -1,3 +1,5 @@
+import type { CommandContext } from "safe-bash-contracts";
+import { outputBytes, CommandOutputLimitError } from "./output.js";
 import { snapshotRemoteMcpSchemaOptions } from "./schema-options.js";
 import type { OAuthClientProvider } from "mcp-oauth";
 import { compileJsonSchema, formatIssues, isJsonValue, type CompileJsonSchemaOptions } from "toolcraft-schema";
@@ -81,7 +83,8 @@ function validateToolSchemas(tools: readonly Tool[], options: CompileJsonSchemaO
 }
 
 /** Discover only absent schemas and produce deterministic, credential-free artifacts. */
-export async function generateRemoteMcpArtifact(value: unknown, options: ArtifactGenerationOptions = {}): Promise<GeneratedRemoteMcpArtifact> {
+export async function resolveRemoteMcpArtifact(value: unknown, options: ArtifactGenerationOptions = {},
+  owner?: { memoryBudget: CommandContext["memoryBudget"]; registerCleanup(release: () => void): void }): Promise<RemoteMcpArtifact> {
   options = { ...options, maxArtifactBytes: options.maxArtifactBytes, maxConfigurationBytes: options.maxConfigurationBytes,
     maxTools: options.maxTools, binding: options.binding, schemaRegistry: options.schemaRegistry,
     ...(options.schema === undefined ? {} : { schema: snapshotRemoteMcpSchemaOptions(options.schema) }) };
@@ -139,10 +142,33 @@ export async function generateRemoteMcpArtifact(value: unknown, options: Artifac
     ...(schemaRegistry === undefined ? {} : { schemaRegistry }) };
   // Revalidate discovered tool data before writing it into declarative configuration.
   parseRemoteMcpConfiguration(payload.configuration, options);
+  // Hashing and canonicalization also create complete JSON copies. Admit those
+  // temporaries before encoding, parsing, or rendering the final artifact.
+  let payloadBytes: number;
+  try { payloadBytes = outputBytes({ json: payload }, limit); }
+  catch (error) {
+    if (error instanceof CommandOutputLimitError) throw new Error("MCP artifact byte limit exceeded");
+    throw error;
+  }
+  const release = owner?.memoryBudget?.reserve(payloadBytes * 64 + 512);
+  if (release !== undefined) owner!.registerCleanup(release);
+
   const artifact = JSON.parse(canonicalJson({ ...payload, digest: await digestPayload(payload) })) as RemoteMcpArtifact;
+  try {
+    outputBytes({ json: artifact, space: 2 }, limit);
+    outputBytes({ module: artifact }, limit);
+  } catch (error) {
+    if (error instanceof CommandOutputLimitError) throw new Error("MCP artifact byte limit exceeded");
+    throw error;
+  }
+  return artifact;
+}
+
+/** Discover schemas and render both portable artifact formats. */
+export async function generateRemoteMcpArtifact(value: unknown, options: ArtifactGenerationOptions = {}): Promise<GeneratedRemoteMcpArtifact> {
+  const artifact = await resolveRemoteMcpArtifact(value, options);
   const json = `${JSON.stringify(artifact, null, 2)}\n`;
   const module = `// Generated remote MCP schema artifact. Credentials are resolved by the host.\nexport default JSON.parse(${JSON.stringify(canonicalJson(artifact))});\n`;
-  if (new TextEncoder().encode(json).byteLength > limit || new TextEncoder().encode(module).byteLength > limit) throw new Error("MCP artifact byte limit exceeded");
   return { artifact, json, module };
 }
 

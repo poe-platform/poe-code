@@ -7,13 +7,13 @@ import { accessRemoteMcpResources } from "./resources.js";
 import { authenticateRemoteMcpServer } from "./authentication.js";
 import { importRemoteMcpAuthentication } from "./credential-import.js";
 import { resetRemoteMcpAuthentication } from "./credential-reset.js";
-import { generateRemoteMcpArtifact } from "./artifact.js";
+import { resolveRemoteMcpArtifact } from "./artifact.js";
 
 vi.mock("./resources.js", async original => ({ ...await original<object>(), accessRemoteMcpResources: vi.fn(async () => ({})) }));
 vi.mock("./authentication.js", () => ({ authenticateRemoteMcpServer: vi.fn(async () => ({ name: "catalog", url: "https://catalog.example/mcp" })) }));
 vi.mock("./credential-import.js", () => ({ importRemoteMcpAuthentication: vi.fn(async () => ({ name: "catalog", imported: true })) }));
 vi.mock("./credential-reset.js", () => ({ resetRemoteMcpAuthentication: vi.fn(async () => ({ name: "catalog", reset: true })) }));
-vi.mock("./artifact.js", () => ({ generateRemoteMcpArtifact: vi.fn(async () => ({ json: "{}" })) }));
+vi.mock("./artifact.js", () => ({ resolveRemoteMcpArtifact: vi.fn(async () => ({})) }));
 
 it.each([" ", "="])("retains all management host ceilings with %j CLI values", async separator => {
   const fs = createMemoryFuseFileSystem();
@@ -45,8 +45,8 @@ it.each([" ", "="])("retains all management host ceilings with %j CLI values", a
     expect((await command.execute({ ...context, args: ["reset", "catalog", ...flag("--timeout-ms")] })).exitCode).toBe(0);
     expect(resetRemoteMcpAuthentication).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ timeoutMs: 100 }));
     expect((await command.execute({ ...context, args: ["generate", ...["--timeout-ms", "--max-pages", "--max-tools", "--max-response-bytes", "--max-configuration-bytes", "--max-artifact-bytes"].flatMap(flag)] })).exitCode).toBe(0);
-    expect(generateRemoteMcpArtifact).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ maxTools: 5, maxConfigurationBytes: 1000, maxArtifactBytes: 2000,
-      schema: expect.objectContaining({ requestTimeoutMs: 100, maxPages: 2, maxTools: 3, maxResponseBytes: 300 }) }));
+    expect(resolveRemoteMcpArtifact).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ maxTools: 5, maxConfigurationBytes: 1000, maxArtifactBytes: 2000,
+      schema: expect.objectContaining({ requestTimeoutMs: 100, maxPages: 2, maxTools: 3, maxResponseBytes: 300 }) }), expect.objectContaining({ registerCleanup: expect.any(Function) }));
   } finally { await fs.destroy?.(); }
 });
 

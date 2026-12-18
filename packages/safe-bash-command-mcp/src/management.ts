@@ -1,10 +1,11 @@
+import type { CommandOutput } from "./output.js";
 import { snapshotRemoteMcpCredentialOptions } from "./credential-options.js";
 import { snapshotRemoteMcpSchemaOptions } from "./schema-options.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { commandRuntimeIdentity, collectBytes, readBytes, readFuseFileStream, createOutputOperation, type CommandDefinition } from "safe-bash-contracts";
 import { argumentText, callerLimit, commandLimit, emit, errorDetails, outputLimitFailure, positiveArgument, shellWord, textLine, validateCommandName } from "./commands.js";
 import { initRemoteMcpConfiguration, type ConfigurationOptions, type InitRemoteMcpServer } from "./configuration.js";
-import { generateRemoteMcpArtifact, type ArtifactGenerationOptions } from "./artifact.js";
+import { resolveRemoteMcpArtifact, type ArtifactGenerationOptions } from "./artifact.js";
 import { authenticateRemoteMcpServer, type RemoteMcpAuthenticationOptions, type RemoteMcpAuthenticationResult } from "./authentication.js";
 import { importRemoteMcpAuthentication, type RemoteMcpCredentialImportOptions, type RemoteMcpCredentialImportResult } from "./credential-import.js";
 import type { ConfigurationBindingOptions } from "./runtime-configuration.js";
@@ -229,9 +230,17 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
       const signal = factorySignal === undefined ? context.signal : AbortSignal.any([context.signal, factorySignal]);
       const operation = createOutputOperation({ signal, ...(context.registerCleanup === undefined ? {} : { registerCleanup: context.registerCleanup }) }, context.stdout);
       const errors = operation.child(context.stderr);
+      let memoryRefused = false, memoryFailure: unknown;
+      const memoryBudget = context.memoryBudget === undefined ? undefined : {
+        reserve(bytes: number) {
+          if (memoryRefused) throw memoryFailure;
+          try { return context.memoryBudget!.reserve(bytes); }
+          catch (error) { memoryRefused = true; memoryFailure = error; throw error; }
+        }
+      };
       try {
         operation.signal.throwIfAborted();
-        let output: string;
+        let output: CommandOutput;
         let generationFormat: string | undefined;
         const generationPolicy: GenerationPolicy = {};
         let authentication: ReturnType<typeof credentialArguments> | undefined;
@@ -281,13 +290,13 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             }
             if (format !== undefined && !formats.includes(format)) throw new Error(`--format requires ${formats.join(", ")}`);
             if (command === "generate") { generationFormat = format ?? "json"; output = ""; }
-            else if (format === undefined || format === "json") output = `${JSON.stringify(initialization, null, 2)}\n`;
-            else if (format === "config") output = `${JSON.stringify(initialization.configuration, null, 2)}\n`;
+            else if (format === undefined || format === "json") output = { json: initialization, space: 2 };
+            else if (format === "config") output = { json: initialization.configuration, space: 2 };
             else output = initialization.envTemplate;
           }
         } catch (error) {
           operation.signal.throwIfAborted();
-          await emit(errors, `${JSON.stringify({ error: errorDetails(error) })}\n`, maxOutputBytes);
+          await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget);
           return { exitCode: 2 };
         }
         if (resource !== undefined) {
@@ -308,10 +317,10 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
               requestTimeoutMs: callerLimit(selected.requestTimeoutMs, settings?.requestTimeoutMs, "requestTimeoutMs"),
               maxResponseBytes: callerLimit(selected.maxResponseBytes, settings?.maxResponseBytes, "maxResponseBytes"),
               maxInputBytes: maxResourceInputBytes, signal });
-            output = `${JSON.stringify(result)}\n`;
+            output = { json: result };
           } catch (error) {
             operation.signal.throwIfAborted();
-            await emit(errors, `${JSON.stringify({ error: errorDetails(error) })}\n`, maxOutputBytes);
+            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget);
             return { exitCode: 1 };
           }
         }
@@ -363,10 +372,10 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             if (typeof error === "object" && error !== null &&
               (("code" in error && error.code === "ERR_BUDGET_EXCEEDED") ||
                 ("name" in error && error.name === "BudgetExceededError"))) throw error;
-            await emit(errors, `${JSON.stringify({ error: errorDetails(error) })}\n`, maxOutputBytes);
+            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget);
             return { exitCode: 1 };
           }
-          await emit(operation, selected.json ? `${JSON.stringify(result)}\n` : `Imported OAuth credentials for ${textLine(shellWord(result.name))}.\n`, maxOutputBytes);
+          await emit(operation, selected.json ? { json: result } : `Imported OAuth credentials for ${textLine(shellWord(result.name))}.\n`, maxOutputBytes, memoryBudget);
           return { exitCode: 0 };
         }
         if (credentialReset !== undefined) {
@@ -386,10 +395,10 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
             });
           } catch (error) {
             operation.signal.throwIfAborted();
-            await emit(errors, `${JSON.stringify({ error: errorDetails(error) })}\n`, maxOutputBytes);
+            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget);
             return { exitCode: 1 };
           }
-          await emit(operation, selected.json ? `${JSON.stringify(result)}\n` : `Reset OAuth credentials for ${textLine(shellWord(result.name))}.\n`, maxOutputBytes);
+          await emit(operation, selected.json ? { json: result } : `Reset OAuth credentials for ${textLine(shellWord(result.name))}.\n`, maxOutputBytes, memoryBudget);
           return { exitCode: 0 };
         }
         if (authentication !== undefined) {
@@ -411,10 +420,9 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
               maxResponseBytes: callerLimit(selected.maxResponseBytes, settings?.maxResponseBytes, "maxResponseBytes"),
               signal: authSignal === undefined ? operation.signal : AbortSignal.any([operation.signal, authSignal]),
               async onAuthorizationUrl(request) {
-                const text = selected.json ? `${JSON.stringify(request)}\n` : `Authorization URL: ${textLine(request.authorizationUrl)}\nRedirect URI: ${textLine(request.redirectUri)}\n`;
-                try { await emit(operation, text, maxOutputBytes - emittedBytes); }
+                const text = selected.json ? { json: request } : `Authorization URL: ${textLine(request.authorizationUrl)}\nRedirect URI: ${textLine(request.redirectUri)}\n`;
+                try { emittedBytes += await emit(operation, text, maxOutputBytes - emittedBytes, memoryBudget); }
                 catch (error) { outputFailure = error; throw error; }
-                emittedBytes += new TextEncoder().encode(text).byteLength;
                 emittedUrl = true;
                 await observer?.call(settings, request);
               }
@@ -422,18 +430,18 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
           } catch (error) {
             if (outputFailure !== undefined) throw outputFailure;
             operation.signal.throwIfAborted();
-            await emit(errors, `${JSON.stringify({ error: errorDetails(error) })}\n`, maxOutputBytes);
+            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget);
             return { exitCode: 1 };
           }
-          const summary = selected.json ? `${JSON.stringify({ name: result.name, url: result.url, connected: true })}\n` : `Connected to ${textLine(shellWord(result.name))}.\n`;
-          await emit(emittedUrl ? errors : operation, summary, emittedUrl ? maxOutputBytes : maxOutputBytes - emittedBytes);
+          const summary = selected.json ? { json: { name: result.name, url: result.url, connected: true } } : `Connected to ${textLine(shellWord(result.name))}.\n`;
+          await emit(emittedUrl ? errors : operation, summary, emittedUrl ? maxOutputBytes : maxOutputBytes - emittedBytes, memoryBudget);
           return { exitCode: 0 };
         }
         if (generationFormat !== undefined) {
           try {
             const generation = options.generation;
             const schemaSignal = generation?.schema?.signal;
-            const generated = await generateRemoteMcpArtifact(initialization.configuration, {
+            const generated = await resolveRemoteMcpArtifact(initialization.configuration, {
               ...options, ...generation,
               maxTools: callerLimit(generationPolicy.maxTools, generation?.maxTools ?? options.maxTools, "maxTools"),
               maxConfigurationBytes: callerLimit(generationPolicy.maxConfigurationBytes, generation?.maxConfigurationBytes ?? options.maxConfigurationBytes, "maxConfigurationBytes"),
@@ -446,18 +454,18 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
                 maxTools: callerLimit(generationPolicy.maxTools, generation?.schema?.maxTools, "maxTools"),
                 maxResponseBytes: callerLimit(generationPolicy.maxResponseBytes, generation?.schema?.maxResponseBytes, "maxResponseBytes"),
                 signal: schemaSignal === undefined ? operation.signal : AbortSignal.any([operation.signal, schemaSignal]) }
-            });
-            output = generationFormat === "module" ? generated.module : generationFormat === "config" ? `${JSON.stringify(generated.artifact.configuration, null, 2)}\n` : generated.json;
+            }, { memoryBudget, registerCleanup: operation.registerCleanup });
+            output = generationFormat === "module" ? { module: generated } : { json: generationFormat === "config" ? generated.configuration : generated, space: 2 };
           } catch (error) {
             operation.signal.throwIfAborted();
-            await emit(errors, `${JSON.stringify({ error: errorDetails(error) })}\n`, maxOutputBytes);
+            await emit(errors, { json: { error: errorDetails(error) } }, maxOutputBytes, memoryBudget);
             return { exitCode: 1 };
           }
         }
-        await emit(operation, output, maxOutputBytes);
+        await emit(operation, output, maxOutputBytes, memoryBudget);
         return { exitCode: 0 };
       } catch (error) {
-        return await outputLimitFailure(error, errors, maxOutputBytes);
+        return await outputLimitFailure(error, errors, maxOutputBytes, memoryBudget);
       } finally { await operation.close(); }
     }
   };

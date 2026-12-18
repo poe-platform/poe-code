@@ -1,3 +1,5 @@
+import { emit, CommandOutputLimitError, type CommandOutput } from "./output.js";
+export { emit } from "./output.js";
 import { snapshotRemoteMcpSchemaOptions } from "./schema-options.js";
 import { interruptible } from "safe-bash-contracts/runtime-control";
 import {
@@ -173,23 +175,12 @@ export function errorDetails(error: unknown, seen = new Set<unknown>(), depth = 
   return details;
 }
 
-class CommandOutputLimitError extends Error {}
-
-export async function emit(operation: OutputOperation, text: string, maxBytes: number): Promise<void> {
-  const bytes = new TextEncoder().encode(text);
-  if (bytes.byteLength > maxBytes) throw new CommandOutputLimitError("MCP command output byte limit exceeded");
-  for (let offset = 0; offset < bytes.length; offset += 16 * 1024) {
-    operation.signal.throwIfAborted();
-    await operation.output.write(bytes.subarray(offset, offset + 16 * 1024));
-  }
-}
-
-export async function outputLimitFailure(error: unknown, operation: OutputOperation, maxBytes: number): Promise<{ exitCode: number }> {
+export async function outputLimitFailure(error: unknown, operation: OutputOperation, maxBytes: number,
+  memoryBudget?: CommandContext["memoryBudget"]): Promise<{ exitCode: number }> {
   operation.signal.throwIfAborted();
   if (!(error instanceof CommandOutputLimitError)) throw error;
-  const diagnostic = `${JSON.stringify({ error: errorDetails(error) })}\n`;
-  // A diagnostic must fit in full; a smaller ceiling still returns command failure.
-  if (new TextEncoder().encode(diagnostic).byteLength <= maxBytes) await emit(operation, diagnostic, maxBytes);
+  try { await emit(operation, { json: { error: errorDetails(error) } }, maxBytes, memoryBudget); }
+  catch (diagnosticError) { if (!(diagnosticError instanceof CommandOutputLimitError)) throw diagnosticError; }
   return { exitCode: 1 };
 }
 
@@ -331,7 +322,7 @@ export async function createRemoteMcpCommands(
           operation.signal.throwIfAborted();
           let entry: PreparedTool | undefined;
           let argumentsValue: Record<string, unknown> | undefined;
-          let help: string | undefined;
+          let help: CommandOutput | undefined;
           let policy: ExecutionPolicy = {};
           let inputLimit = maxInputBytes;
           try {
@@ -354,7 +345,7 @@ export async function createRemoteMcpCommands(
               const inspection = toolInspection(inputs);
               if (inspection !== undefined) {
                 help = inspection === "help" ? toolHelp(server.name, entry.parser, entry.tool.description, schema.instructions)
-                  : `${JSON.stringify(entry.tool)}\n`;
+                  : { json: entry.tool };
               } else argumentsValue = await stdinArguments(context, inputs, operation.signal, entry.parser, {
                 yes: settings.yes, maxInputBytes: inputLimit
               }, reserve, bytes => { releaseArguments = reserve(bytes); });
@@ -367,11 +358,11 @@ export async function createRemoteMcpCommands(
             if (typeof error === "object" && error !== null &&
               (("code" in error && error.code === "ERR_BUDGET_EXCEEDED") ||
                 ("name" in error && error.name === "BudgetExceededError"))) throw error;
-            await emit(errors, `${JSON.stringify({ error: errorDetails(error) })}\n`, outputLimit);
+            await emit(errors, { json: { error: errorDetails(error) } }, outputLimit, context.memoryBudget);
             return { exitCode: 2 };
           }
           if (help !== undefined) {
-            await emit(operation, help, outputLimit);
+            await emit(operation, help, outputLimit, context.memoryBudget);
             return { exitCode: 0 };
           }
           const selected = entry!;
@@ -383,7 +374,7 @@ export async function createRemoteMcpCommands(
               signal: operation.signal });
           } catch (error) {
             operation.signal.throwIfAborted();
-            await emit(errors, `${JSON.stringify({ error: errorDetails(error) })}\n`, outputLimit);
+            await emit(errors, { json: { error: errorDetails(error) } }, outputLimit, context.memoryBudget);
             return { exitCode: 1 };
           } finally {
             argumentsValue = undefined;
@@ -402,19 +393,19 @@ export async function createRemoteMcpCommands(
               }))), operation.signal);
             } catch {
               operation.signal.throwIfAborted();
-              await emit(errors, `${JSON.stringify({ error: { message: "MCP tool result callback failed" } })}\n`, outputLimit);
+              await emit(errors, { json: { error: { message: "MCP tool result callback failed" } } }, outputLimit, context.memoryBudget);
               return { exitCode: 1 };
             }
             operation.signal.throwIfAborted();
           }
-          await emit(operation, `${JSON.stringify(result)}\n`, outputLimit);
+          await emit(operation, { json: result }, outputLimit, context.memoryBudget);
           if (invalidOutput !== undefined) {
-            await emit(errors, `${JSON.stringify({ error: { message: `Invalid tool output: ${invalidOutput}` } })}\n`, outputLimit);
+            await emit(errors, { json: { error: { message: `Invalid tool output: ${invalidOutput}` } } }, outputLimit, context.memoryBudget);
             return { exitCode: 1 };
           }
           return { exitCode: failed ? 1 : 0 };
         } catch (error) {
-          return await outputLimitFailure(error, errors, outputLimit);
+          return await outputLimitFailure(error, errors, outputLimit, context.memoryBudget);
         } finally {
           releaseArguments?.();
           await operation.close();

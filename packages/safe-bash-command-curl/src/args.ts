@@ -202,12 +202,12 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
       case "upload-file": result.upload = value!; break;
       case "url": result.urls.push(value!); break;
       case "max-time": {
-        const milliseconds = timeoutSeconds(value!) * 1000;
+        const milliseconds = Math.trunc(timeoutSeconds(value!) * 1000);
         result.maxTimeMs = Math.min(milliseconds === 0 ? Infinity : milliseconds, limits.maxTimeMs);
         break;
       }
       case "connect-timeout": {
-        const milliseconds = timeoutSeconds(value!) * 1000;
+        const milliseconds = Math.trunc(timeoutSeconds(value!) * 1000);
         if (milliseconds === 0) delete result.connectTimeoutMs;
         else result.connectTimeoutMs = Math.min(milliseconds, limits.maxTimeMs);
         break;

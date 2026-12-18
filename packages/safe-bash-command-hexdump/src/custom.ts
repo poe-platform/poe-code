@@ -90,8 +90,9 @@ export function enableColors(format: CustomFormat, budget: Budget): void {
 
 const controls = ['nul', 'soh', 'stx', 'etx', 'eot', 'enq', 'ack', 'bel', 'bs', 'ht', 'lf', 'vt', 'ff', 'cr', 'so', 'si', 'dle', 'dc1', 'dc2', 'dc3', 'dc4', 'nak', 'syn', 'etb', 'can', 'em', 'sub', 'esc', 'fs', 'gs', 'rs', 'us'];
 function converted(part: Conversion, block: Uint8Array, offset: number, used: number, address: number, budget: Budget, characters: readonly string[], decimalPoint: string): string {
-  const { code, flags, width, precision, bytes } = part;
-  budget.buffered(Math.max(width, precision ?? 0) * 6);
+  const { flags, width, precision, bytes } = part;
+  let { code } = part;
+  budget.buffered(width * 6);
   budget.outputCapacity(width);
   budget.charge(width);
   if (bytes && offset >= used) return ' '.repeat(width);
@@ -100,16 +101,31 @@ function converted(part: Conversion, block: Uint8Array, offset: number, used: nu
     const i = LITTLE_ENDIAN ? remaining - 1 : bytes - remaining;
     value = value * 256n + BigInt(offset + i < used ? block[offset + i]! : 0);
   }
-  let text: string;
-  if (code === 's') {
-    let end = Math.min(used, offset + bytes, offset + (precision ?? bytes));
-    for (let i = offset; i < end; i++) if (block[i] === 0) { end = i; break; }
-    text = raw(block.subarray(offset, end));
-  } else if (['c', '_p', '_c', '_u'].includes(code)) {
+  let label: string | undefined;
+  if (code === '_c' || code === '_u') {
     const byte = Number(value);
     const character = characters[byte]!;
     const printable = character !== '.' || byte === 46;
-    text = code === 'c' ? String.fromCharCode(byte) : code === '_p' ? character : code === '_u' ? controls[byte] ?? (byte === 127 ? 'del' : printable ? character : byte.toString(16)) : ({ 0: '\\0', 7: '\\a', 8: '\\b', 9: '\\t', 10: '\\n', 11: '\\v', 12: '\\f', 13: '\\r' } as Record<number, string>)[byte] ?? (printable ? character : byte.toString(8).padStart(3, '0'));
+    label = code === '_u' ? controls[byte] ?? (byte === 127 ? 'del' : undefined)
+      : ({ 0: '\\0', 7: '\\a', 8: '\\b', 9: '\\t', 10: '\\n', 11: '\\v', 12: '\\f', 13: '\\r' } as Record<number, string>)[byte]
+        ?? (printable ? undefined : byte.toString(8).padStart(3, '0'));
+    code = label !== undefined ? 's' : printable ? '_p' : 'x';
+  }
+  let text: string;
+  if (label !== undefined) {
+    const length = Math.min(label.length, precision ?? label.length);
+    budget.buffered(Math.max(width, length) * 6);
+    budget.outputCapacity(Math.max(width, length));
+    text = label.slice(0, length);
+  } else if (code === 's') {
+    let end = Math.min(used, offset + bytes, offset + (precision ?? bytes));
+    for (let i = offset; i < end; i++) if (block[i] === 0) { end = i; break; }
+    budget.buffered(Math.max(width, end - offset) * 6);
+    budget.outputCapacity(Math.max(width, end - offset));
+    text = raw(block.subarray(offset, end));
+  } else if (code === 'c' || code === '_p') {
+    const byte = Number(value);
+    text = code === 'c' ? String.fromCharCode(byte) : characters[byte]!;
   } else if (['e', 'E', 'f', 'g', 'G'].includes(code)) {
     const copy = new Uint8Array(bytes); copy.set(block.subarray(offset, Math.min(used, offset + bytes)));
     const view = new DataView(copy.buffer), number = bytes === 4 ? view.getFloat32(0, LITTLE_ENDIAN) : view.getFloat64(0, LITTLE_ENDIAN);
@@ -127,10 +143,13 @@ function converted(part: Conversion, block: Uint8Array, offset: number, used: nu
     const kind = code.at(-1)!;
     const radix = kind === 'x' || kind === 'X' ? 16 : kind === 'o' ? 8 : 10;
     const sign = value < 0n ? '-' : (code === 'd' || code === 'i' || code.endsWith('d')) && flags.includes('+') ? '+' : (code === 'd' || code === 'i' || code.endsWith('d')) && flags.includes(' ') ? ' ' : '';
-    budget.outputCapacity(precision ?? 0);
+    const unpadded = value === 0n && precision === 0 ? '' : (value < 0n ? -value : value).toString(radix);
+    const prefix = flags.includes('#') ? radix === 16 && value !== 0n ? '0x' : radix === 8 && !unpadded.startsWith('0') && (precision ?? 0) <= unpadded.length ? '0' : '' : '';
+    const length = Math.max(width, sign.length + prefix.length + Math.max(unpadded.length, precision ?? 0));
+    budget.buffered(length * 6);
+    budget.outputCapacity(length);
     budget.charge(precision ?? 0);
-    const digits = (value === 0n && precision === 0 ? '' : (value < 0n ? -value : value).toString(radix)).padStart(precision ?? 0, '0');
-    const prefix = flags.includes('#') ? radix === 16 && value !== 0n ? '0x' : radix === 8 && !digits.startsWith('0') ? '0' : '' : '';
+    const digits = unpadded.padStart(precision ?? 0, '0');
     text = sign + prefix + digits;
     if (flags.includes('0') && !flags.includes('-') && precision === undefined) text = sign + prefix + digits.padStart(Math.max(0, width - sign.length - prefix.length), '0');
     if (kind === 'X') text = text.toUpperCase();

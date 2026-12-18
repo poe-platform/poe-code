@@ -8,7 +8,7 @@ import { admitFilesystemModes, filesystemCommandRequirements } from "safe-bash-i
 import { createDirectoryReader, type DirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
 import { preflightOperands, maybeStat, needCapability, destinations, childOperand } from "safe-bash-io-engine/commands/filesystem-operands";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { creationUmask } from "safe-bash-contracts/runtime-control";
+import { builtInDirectContextExecutors, creationUmask } from "safe-bash-contracts/runtime-control";
 import { prepareCopyBackup } from "safe-bash-io-engine/commands/copy-backup";
 import { copyOptions } from "./copy-options.js";
 import { admitCopyPreservation, preserveCopyMetadata, type CopyOptions } from "./copy-preserve.js";
@@ -62,6 +62,7 @@ async function copy(
   preflight = false, displaySource = source, displayTarget = target, rootStat?: FuseStat,
 ): Promise<number> {
   context.signal.throwIfAborted();
+  context.checkBudget?.();
   let exitCode = 0;
   let copiedContents = false;
   const { flags, preserve: requestedPreserve, copiedLinks, backup } = settings;
@@ -152,7 +153,12 @@ async function copy(
   if (!preflight && sourceStat.type !== "directory" && targetStat && targetStat.type !== "directory"
     && settings.confirmOverwrite && !await settings.confirmOverwrite(displayTarget)) return 0;
   const metadata = settings.sourceMetadata.get(physicalSource) ?? sourceStat;
-  if (preserve.has("timestamps") && !settings.sourceMetadata.has(physicalSource)) settings.sourceMetadata.set(physicalSource, metadata);
+  if (preserve.has("timestamps") && !settings.sourceMetadata.has(physicalSource)) {
+    // Include the map slot, stat fields, release callback and UTF-16 path storage.
+    const release = context.memoryBudget?.reserve(512 + 2 * physicalSource.length);
+    if (release) settings.memory.metadata.push(release);
+    settings.sourceMetadata.set(physicalSource, metadata);
+  }
   let destinationMetadata = targetStat;
   let directory = dirname(target);
   while (!destinationMetadata) {
@@ -174,6 +180,7 @@ async function copy(
   if (links && !previous && sourceStat.nlink !== 1n) {
     // Different names in an overlay can have distinct view tokens for the same backing inode.
     for (const candidate of links.values()) {
+      context.checkBudget?.();
       if (candidate.source.attr.nlink !== 1n && await compareCopyIdentity(context.fs, candidate.source, sourceEntry, { signal: context.signal }) === "same") {
         previous = candidate;
         break;
@@ -374,16 +381,7 @@ async function copy(
       if (identity === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy unlink lacks authoritative distinctness" });
     }
     if (backup && await maybeStat(context, target, false)) displacement = await prepareBackup("backup");
-    if (preflight) {
-      if (links) {
-        links.set(identity, { source: previousSource ?? sourceEntry, path: target });
-        if (!previousSource) {
-          settings.copiedTargets.set(physicalTarget, sourceEntry);
-          retained.delete(sourceEntry);
-        }
-      }
-      return 0;
-    }
+    if (!preflight) {
     try {
       if (removeDestination && targetStat && !backup) await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
       await copyCheckedSource(context, physicalSource, target, sourceEntry, exclusive, creationMode, displacement);
@@ -405,14 +403,23 @@ async function copy(
       await copyCheckedSource(context, physicalSource, target, sourceEntry, true, creationMode);
     }
     copiedContents = true;
+    }
   }
   if (!preflight) await preserveCopyMetadata(context, preserve, metadata, target);
   context.signal.throwIfAborted();
   if ((links || !preflight && top && sourceStat.type !== "directory") && !previousSource) {
+    // Retained lookup ownership includes its stat and canonical source path.
+    const release = context.memoryBudget?.reserve(768 + 2 * (physicalTarget.length + physicalSource.length));
+    if (release) settings.memory.identities.push(release);
     settings.copiedTargets.set(physicalTarget, sourceEntry);
     retained.delete(sourceEntry);
   }
-  if (links && !previous) links.set(identity, { source: previousSource ?? sourceEntry, path: target, ...preflight ? {} : { entry: await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal }) } });
+  if (links && !previous) {
+    // Reserve the link record and destination lookup before resolving or retaining it.
+    const release = context.memoryBudget?.reserve(768 + 2 * target.length);
+    if (release) settings.memory.identities.push(release);
+    links.set(identity, { source: previousSource ?? sourceEntry, path: target, ...preflight ? {} : { entry: await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal }) } });
+  }
   if (!preflight && flags.has("v")) await output(context, `'${escapeText(displaySource, "display")}' -> '${escapeText(displayTarget, "display")}'\n`);
   if (!preflight && flags.has("debug") && copiedContents) await output(context, "copy offload: unsupported, reflink: unsupported, sparse detection: unsupported\n");
   return exitCode;
@@ -451,13 +458,14 @@ export function createCpCommand(configuration: CpCommandsOptions = {}): CommandD
     throw new RangeError("maxRecursiveDirectoryDepth must be a nonnegative safe integer or Infinity");
   }
   const readDirectory = createDirectoryReader(maxDirectoryEntries);
-  return { ...define("cp", async originalContext => {
-      const fs = scopeFuseFileSystem(originalContext.fs, () => {}, originalContext.signal);
+  const definition = define("cp", async originalContext => {
+      const fs = scopeFuseFileSystem(originalContext.fs, () => originalContext.checkBudget?.(), originalContext.signal);
       originalContext.registerCleanup?.(() => fs.destroy());
       const context = { ...originalContext, fs };
+      const memory: CopyOptions["memory"] = { metadata: [], identities: [] };
       try {
       const mask: unknown = Reflect.get(originalContext.fs, creationUmask);
-      const parsed = { ...copyOptions(context), maxRecursiveDirectoryDepth, umask: typeof mask === "number" ? mask : 0o022 };
+      const parsed = { ...copyOptions(context), memory, maxRecursiveDirectoryDepth, umask: typeof mask === "number" ? mask : 0o022 };
       if ((parsed.values.get("t")?.length ?? 0) > 1) throw new UsageError("multiple target directories specified");
       const targetDirectory = value(parsed, "t");
       if (parsed.operands.length === 0) throw new UsageError("missing file operand");
@@ -483,6 +491,7 @@ export function createCpCommand(configuration: CpCommandsOptions = {}): CommandD
       if (failure?.status === "rejected") throw failure.reason;
       parsed.copiedLinks.clear();
       parsed.copiedTargets.clear();
+      while (memory.identities.length) memory.identities.pop()!();
       const answers = lines(readBytes(context.stdin, context.signal));
       const messagesLocale = context.env.LC_ALL || context.env.LC_MESSAGES || context.env.LANG || "C";
       const englishLocale = messagesLocale === "en_US.UTF-8" || messagesLocale === "en_US.utf8";
@@ -513,8 +522,42 @@ export function createCpCommand(configuration: CpCommandsOptions = {}): CommandD
       } catch (error) {
         if (error instanceof UsageError) throw new PublicDiagnostic(`${error.message}\nTry 'cp --help' for more information.`);
         throw error;
-      } finally { await fs.destroy(); }
-    }), runtimeIdentity: commandRuntimeIdentity, filesystemRequirements: filesystemCommandRequirements.cp };
+      } finally {
+        try { await fs.destroy(); }
+        finally {
+          while (memory.identities.length) memory.identities.pop()!();
+          while (memory.metadata.length) memory.metadata.pop()!();
+        }
+      }
+    });
+  const command: CommandDefinition = { ...definition, runtimeIdentity: commandRuntimeIdentity, filesystemRequirements: filesystemCommandRequirements.cp,
+    async execute(originalContext) {
+      const stopped = new AbortController();
+      const signal = AbortSignal.any([originalContext.signal, stopped.signal]);
+      let failure: { reason: unknown } | undefined;
+      const context: CommandContext = { ...originalContext, signal, checkBudget() {
+        signal.throwIfAborted();
+        try { originalContext.checkBudget?.(); }
+        catch (reason) {
+          failure = { reason };
+          // Preflight and operand handlers already propagate cancellation without diagnosing or continuing.
+          stopped.abort(reason);
+          throw reason;
+        }
+        signal.throwIfAborted();
+      } };
+      try {
+        context.checkBudget!();
+        return await definition.execute(context);
+      } catch (error) {
+        // AbortController substitutes its own reason for undefined; keep the caller's exact value.
+        if (failure) throw failure.reason;
+        throw error;
+      }
+    },
+  };
+  builtInDirectContextExecutors.add(command.execute);
+  return command;
 }
 export function createCpCommands(options: CpCommandsOptions = {}): readonly CommandDefinition[] {
   return [createCpCommand(options)];

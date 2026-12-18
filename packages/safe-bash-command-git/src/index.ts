@@ -482,7 +482,12 @@ export function createGitCommand(options:GitCommandsOptions={}):CommandDefinitio
       if(result.entries!==null) {
         let size=0;
         if(result.entries.length>limits.maxEntries) throw new Error('Git output entry limit exceeded');
-        for(const e of result.entries) size+=encoder.encode(e.path).length+e.data.length/2;
+        for(const e of result.entries) {
+          if(e.kind==='directory' && limits.maxDepth!==Infinity && e.path.split('/').filter(Boolean).length>limits.maxDepth) {
+            throw new Error('Git output filesystem depth limit exceeded');
+          }
+          size+=encoder.encode(e.path).length+e.data.length/2;
+        }
         if(size>limits.maxBytes) throw new Error('Git output filesystem byte limit exceeded');
         await publish(context.fs,before,result.entries,context.signal);
       }

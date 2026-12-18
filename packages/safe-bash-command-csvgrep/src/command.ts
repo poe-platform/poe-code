@@ -549,14 +549,14 @@ export async function csvgrep(
             headers = options.headerless
               ? generatedHeaders(row.cells.length + (options.lineNumbers ? 1 : 0), b)
               : row.cells.map(cell => formatCsvCell(cell, b));
-            if (options.lineNumbers && !options.headerless) {
-              b.charge("retainedBytes", headers.length * 8 + 32);
-              headers = ["line_numbers", ...headers];
-            }
             if (options.names) {
               for (let i = 0; i < headers.length; i++)
                 await write(`${String(i + (options.zero ? 0 : 1)).padStart(3)}: ${headers[i]}\n`);
               return;
+            }
+            if (options.lineNumbers && !options.headerless) {
+              b.charge("retainedBytes", headers.length * 8 + 32);
+              headers = ["line_numbers", ...headers];
             }
             columns = selectColumns(options.columns!, headers, options.zero ?? false, b,
               { profile: "csvkit-2.2.0-ascii-v1" },
@@ -576,7 +576,13 @@ export async function csvgrep(
       await consume(
         openCsvInput(source(options.filePath ?? "-"), options.filePath ?? "-", b, signal),
         async (bytes) => {
-          await deliver(parser.push(bytes));
+          if (options.names) {
+            // Stop decoding at the first complete row, even within a producer chunk.
+            for (let offset = 0; offset < bytes.length && headers === undefined; offset++) {
+              const rows = parser.push(bytes.subarray(offset, offset + 1));
+              if (rows.length) await deliver(rows);
+            }
+          } else await deliver(parser.push(bytes));
           await b.checkpoint();
         },
         () => Boolean(options.names && headers !== undefined)

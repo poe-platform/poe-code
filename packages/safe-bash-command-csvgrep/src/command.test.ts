@@ -479,17 +479,55 @@ test("cleanup admission, blocked cooperative read, sink failure and falsey throw
   );
   assert.equal(falsey.closed(), 1);
 });
-test("names stops after header across producer chunks", async () => {
-  const f = await fixture(["-n"], "");
-  let advanced = false;
-  const stdin = (async function* () {
-    yield encoder.encode("x,y\n");
-    advanced = true;
-    yield encoder.encode("a,b\n");
-  })();
-  await createCsvgrepCommand().execute({ ...f.context, stdin });
-  assert.equal(f.text(), "  1: x\n  2: y\n");
-  assert.equal(advanced, false);
+test("names ignores line numbers, stops at the header and closes its producer once", async () => {
+  for (const sdk of [false, true]) for (const zero of [false, true]) for (const lineNumbers of [false, true]) {
+    const f = await fixture(["-n", ...(zero ? ["--zero"] : []), ...(lineNumbers ? ["-l"] : [])], "");
+    let pulls = 0, returns = 0;
+    const stdin = {
+      [Symbol.asyncIterator]() {
+        return {
+          async next() {
+            pulls++;
+            assert.equal(pulls, 1, "names must not pull data after the header");
+            // Invalid data in the same chunk must not be decoded or parsed.
+            return { done: false as const, value: Uint8Array.of(...encoder.encode("x,y\n"), 255) };
+          },
+          async return() {
+            returns++;
+            return { done: true as const, value: undefined };
+          }
+        };
+      }
+    };
+    const result = await csvgrep({ ...f.context, stdin }, sdk ? { names: true, zero, lineNumbers } : undefined,
+      { limits: { cells: 2, outputBytes: 14 } });
+    assert.equal(result.exitCode, 0, f.error());
+    assert.equal(f.text(), zero ? "  0: x\n  1: y\n" : "  1: x\n  2: y\n");
+    assert.equal(f.error(), "");
+    assert.equal(result.accounting.inputBytes, 4);
+    assert.equal(result.accounting.outputBytes, 14);
+    assert.equal(result.accounting.cells, 2);
+    assert.equal(result.accounting.retainedBytes, 0);
+    await Promise.all(f.cleanups.flatMap(cleanup => [cleanup(), cleanup()]));
+    assert.equal(pulls, 1);
+    assert.equal(returns, 1);
+  }
+});
+test("names retains output and work quotas with line numbers enabled", async () => {
+  for (const limits of [{ outputBytes: 13 }, { work: 0 }]) {
+    const f = await fixture(["-n", "-l"], "x,y\n");
+    const result = await csvgrep(f.context, undefined, { limits });
+    assert.equal(result.exitCode, 1);
+    assert.equal(f.error(), "");
+    if (limits.outputBytes !== undefined) {
+      assert.equal(f.text(), "  1: x\n");
+      assert.ok(result.accounting.outputBytes <= limits.outputBytes);
+      assert.equal(f.closed(), 1);
+    } else {
+      assert.equal(f.text(), "");
+      assert.equal(result.accounting.work, 0);
+    }
+  }
 });
 test("input cleanup failure retains the original falsey execution error", async () => {
   const f = await fixture(["-c", "x", "-m", "a"], "");

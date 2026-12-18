@@ -131,3 +131,54 @@ fn terminal_status_waits_for_bounded_pending_output() {
     let mut empty = Decoder::new("base32", false).unwrap();
     assert_eq!(empty.push(b"\n", &mut [], true).status, Status::End);
 }
+
+#[test]
+fn base32hex_preserves_gnu_911_passthrough_aliases_before_garbage_filtering() {
+    // GNU 9.11 basenc.c translates 0..V then calls gnulib's Base32 decoder.
+    // W/X/Y/Z pass through as Base32 values 22..25, unless -i removes them.
+    // Recorded byte/status expectations from that source behavior, not RFC aliases.
+    for (input, ignore, expected, status) in [
+        ("W0======", false, &[0xb0][..], Status::End),
+        ("X0======", false, &[0xb8][..], Status::End),
+        ("Y0======", false, &[0xc0][..], Status::End),
+        ("Z0======", false, &[0xc8][..], Status::End),
+        ("M0======", false, &[0xb0][..], Status::End),
+        ("N0======", false, &[0xb8][..], Status::End),
+        ("O0======", false, &[0xc0][..], Status::End),
+        ("P0======", false, &[0xc8][..], Status::End),
+        ("W0======", true, &[][..], Status::Invalid),
+        ("X0======", true, &[][..], Status::Invalid),
+        ("Y0======", true, &[][..], Status::Invalid),
+        ("Z0======", true, &[][..], Status::Invalid),
+        ("M0======", true, &[0xb0][..], Status::End),
+        ("N0======", true, &[0xb8][..], Status::End),
+        ("O0======", true, &[0xc0][..], Status::End),
+        ("P0======", true, &[0xc8][..], Status::End),
+        ("WXYZM0======", true, &[0xb0][..], Status::End),
+        ("W0======X0======", false, &[0xb0, 0xb8][..], Status::End),
+        ("0W000000", false, &[5, 128, 0, 0, 0][..], Status::End),
+        ("W1======", false, &[0xb0][..], Status::Invalid),
+        ("X1======", false, &[0xb8][..], Status::Invalid),
+        ("Y1======", false, &[0xc0][..], Status::Invalid),
+        ("Z1======", false, &[0xc8][..], Status::Invalid),
+        ("W0=W====", false, &[0xb0][..], Status::Invalid),
+        ("=W0=====", false, &[][..], Status::Invalid),
+        ("W0=====", false, &[][..], Status::Invalid),
+    ] {
+        for window in [1, input.len()] {
+            for capacity in [1, 2, 5] {
+                assert_eq!(
+                    decode("base32hex", input.as_bytes(), ignore, window, capacity),
+                    (expected.to_vec(), status),
+                    "{input}: ignore={ignore}, window={window}, capacity={capacity}"
+                );
+            }
+        }
+    }
+    for ignore in [false, true] {
+        assert_eq!(
+            decode("base32", b"WA======", ignore, 1, 1),
+            (vec![0xb0], Status::End)
+        );
+    }
+}

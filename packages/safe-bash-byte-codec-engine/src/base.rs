@@ -24,6 +24,13 @@ impl Decoder {
         for (index, &byte) in alphabet.iter().enumerate() {
             lookup[usize::from(byte)] = index as i16;
         }
+        if name == "base32hex" && !ignore {
+            // GNU translates 0..V before Base32 decoding; W..Z pass through.
+            // With -i, its alphabet filter removes these bytes first.
+            for byte in b'W'..=b'Z' {
+                lookup[usize::from(byte)] = i16::from(byte - b'A');
+            }
+        }
         if bits >= 5 {
             lookup[usize::from(b'=')] = -1;
         }

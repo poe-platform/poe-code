@@ -56,3 +56,25 @@ test("inflate accounts its native history and tables before construction", () =>
   } finally { codec.close(); codec.close(); }
   assert.equal(memory.liveBytes, 0);
 });
+
+test("Base32hex admits exactly its fixed state and releases alias decoding memory", () => {
+  const denied = budget(0);
+  assert.throws(() => new RustByteDecoder(CodecFormat.Base32Hex, false, false, denied), /working memory exhausted/);
+  assert.equal(denied.liveBytes, 0);
+  const measuring = budget(65536);
+  const first = new RustByteDecoder(CodecFormat.Base32Hex, false, false, measuring);
+  const required = measuring.liveBytes;
+  first.close();
+  assert.equal(measuring.liveBytes, 0);
+  const memory = budget(required);
+  const codec = new RustByteDecoder(CodecFormat.Base32Hex, false, false, memory);
+  try {
+    assert.throws(() => new RustByteDecoder(CodecFormat.Base32Hex, false, false, memory), /working memory exhausted/);
+    const output = new Uint8Array(1);
+    const step = codec.push(new TextEncoder().encode("W0======"), output, true);
+    assert.equal(step.status, CodecStatus.End);
+    assert.deepEqual(output, Uint8Array.of(0xb0));
+    assert.equal(memory.liveBytes, required);
+  } finally { codec.close(); codec.close(); }
+  assert.equal(memory.liveBytes, 0);
+});

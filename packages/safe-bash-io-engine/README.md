@@ -25,6 +25,10 @@ Applications use these facilities through [Safe Bash commands](../safe-bash/READ
 
 ## Behavior and limits
 
+Directory listings reserve shared memory before retaining names and entries, and before allocating sort storage. Callers own returned listings with `using` so memory stays reserved until the last use and is released on errors and early returns. Entry-count limits remain independent.
+
+Directory readers check the command’s execution budget before opening a directory, while collecting and decoding entries, and during ordering. Large listings yield during collection and sorting so cancellation can interrupt the work; byte names and text names keep their respective ordering rules.
+
 Spilled pages use anonymous retained read/write handles and disappear when those handles retire. A bounded cache does not make a memory filesystem external storage: its payload still occupies RAM. Choose a suitable external backend for large Worker workloads.
 
 Small archive scratch runs share a bounded memory pool and spill to anonymous SafeFS files when they outgrow it. The pool observes chunk, buffered-file, and input-memory settings, avoiding temporary-file I/O for small archive metadata. Immutable metadata runs also retain up to 256 search keys of at most 64 characters when runtime accounting permits it; finite work, memory and filesystem-operation limits keep the original reads.

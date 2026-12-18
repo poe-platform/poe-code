@@ -33,7 +33,8 @@ export async function prepareCopyBackup(context: CommandContext, target: string,
   let highest = 0n;
   if (backup.mode !== "simple") {
     const prefix = basename(target) + ".~";
-    for (const entry of await readDirectory(context, dirname(target))) {
+    using entries = await readDirectory(context, dirname(target));
+    for (const entry of entries) {
       if (!entry.name.startsWith(prefix) || !entry.name.endsWith("~")) continue;
       const digits = entry.name.slice(prefix.length, -1);
       if (!/^[1-9][0-9]*$/.test(digits)) continue;

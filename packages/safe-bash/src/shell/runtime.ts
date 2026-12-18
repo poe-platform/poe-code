@@ -5416,8 +5416,48 @@ export class Runtime {
       }
       return { status, io, diagnosticFailure };
     }
+    if (command.kind === "subshell") {
+      const child = tryCloneStateSync(state) ?? await cloneState(state, this.signal);
+      const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
+      // The parent keeps the lookup alive while this child runs. Its pathname
+      // must remain separate so child cd/rename handling cannot mutate it.
+      if (directory) this.directoryReferences.set(stateMonitor(child)?.raw ?? child, { ...directory, borrowed: true });
+      child.extensions = undefined;
+      let started = false;
+      try {
+        child.extensions = forkExtensions(state.extensions, "subshell");
+        child.isolated = true;
+        child.commandString = false;
+        child.subshellEnvironment = true;
+        child.variables.BASH_SUBSHELL = String(Number(state.variables.BASH_SUBSHELL ?? 0) + 1);
+        child.loopDepth = 0;
+        // Bash parenthesized groups stop inherited loop control, unlike command substitutions.
+        (child as { _subshellInLoop?: boolean })._subshellInLoop = false;
+        if (state.extensions?.checkpoints.length) await this.extensionCheckpoint("child-job-install", state, io);
+        // Expansion side effects and named descriptors belong to the child too.
+        io = await this.redirect(command.redirects, child, io, inputs, outputs, true);
+        if (terminal) {
+          terminal.io = io;
+          await terminal.frame.reconcile(io.descriptors!);
+        }
+        started = true;
+        status = await this.run(command.body, child, io);
+      } finally {
+        try {
+          if (!started) {
+            try {
+              if (child.extensions?.cleanup.length) await io[invocationScope].cleanup(() => this.releaseExtensions(child));
+            } finally {
+              try { await closeExecDescriptors(child); }
+              finally { await io[invocationScope].cleanup(() => this.releaseCwd(child)); }
+            }
+          }
+        } finally { stateMonitor(child)?.closeValues(); }
+      }
+      return { status, io, diagnosticFailure };
+    }
     {
-      io = await this.redirect(command.redirects, state, io, inputs, outputs, command.kind === "subshell", command.kind !== "subshell");
+      io = await this.redirect(command.redirects, state, io, inputs, outputs, false, true);
       if (terminal) {
         terminal.io = io;
         await terminal.frame.reconcile(io.descriptors!);
@@ -5477,31 +5517,6 @@ export class Runtime {
           const detail = message(error, this.budget.onInternalError);
           await this.diagnostic(io, error instanceof PublicDiagnostic && detail.endsWith(": readonly variable") ? detail : `((: ${detail}`);
           status = 1;
-        }
-      } else if (command.kind === "subshell") {
-        const child = tryCloneStateSync(state) ?? await cloneState(state, this.signal);
-        const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
-        // The parent keeps the lookup alive while this child runs. Its pathname
-        // must remain separate so child cd/rename handling cannot mutate it.
-        if (directory) this.directoryReferences.set(stateMonitor(child)?.raw ?? child, { ...directory, borrowed: true });
-        child.extensions = undefined;
-        let started = false;
-        try {
-          child.extensions = forkExtensions(state.extensions, "subshell");
-          child.isolated = true;
-          child.commandString = false;
-          child.subshellEnvironment = true;
-          child.variables.BASH_SUBSHELL = String(Number(state.variables.BASH_SUBSHELL ?? 0) + 1);
-          child.loopDepth = 0;
-          // Bash parenthesized groups stop inherited loop control, unlike command substitutions.
-          (child as { _subshellInLoop?: boolean })._subshellInLoop = false;
-          if (state.extensions?.checkpoints.length) await this.extensionCheckpoint("child-job-install", state, io);
-          started = true;
-          status = await this.run(command.body, child, io);
-        } finally {
-          try {
-            if (!started && child.extensions?.cleanup.length) await io[invocationScope].cleanup(() => this.releaseExtensions(child));
-          } finally { stateMonitor(child)?.closeValues(); }
         }
       } else if (command.kind === "group") {
         const resume = (command as { _resumeSyncCursor?: { listIndex: number; pipelineIndex: number } })._resumeSyncCursor;

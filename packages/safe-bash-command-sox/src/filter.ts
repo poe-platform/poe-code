@@ -29,9 +29,11 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
     let index = 0;
     const constantSkirt = effect === "bandpass" && args[0] === "-c";
     if (constantSkirt) index++;
-    const poles = args[0] === "-1" ? 1 : 2;
+    const poles = ["highpass", "lowpass"].includes(effect) && args[0] === "-1" ? 1 : 2;
     if (["highpass", "lowpass"].includes(effect) && ["-1", "-2"].includes(args[0] ?? "")) index++;
-    const hz = frequency(args[index++]);
+    const bassGain = effect === "bass" ? 10 ** (numeric(args[index++], "bass gain") / 40) : 1;
+    if (!Number.isFinite(bassGain) || bassGain === 0) throw new Error("Invalid bass gain");
+    const hz = frequency(args[index++] ?? (effect === "bass" ? "100" : undefined));
     if (hz <= 0 || hz >= pcm.sampleRate / 2)
       throw new Error("Filter frequency must be below Nyquist");
     const omega = (2 * Math.PI * hz) / pcm.sampleRate;
@@ -58,19 +60,33 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
       b0 = effect === "lowpass" ? 1 + a1 : (1 - a1) / 2;
       b1 = effect === "lowpass" ? 0 : -b0;
     } else {
-      const width = args[index++] ?? (["bandreject", "bandpass", "allpass", "equalizer"].includes(effect) ? "" : "0.7071067811865476q");
-      const unit = ["h", "k", "o", "q"].includes(width.slice(-1)) ? width.slice(-1) : effect === "bandreject" ? "h" : effect === "bandpass" ? "h" : "q";
+      const width = args[index++] ?? (effect === "bass" ? "0.5s" : ["bandreject", "bandpass", "allpass", "equalizer"].includes(effect) ? "" : "0.7071067811865476q");
+      const unit = (effect === "bass" ? ["s", "h", "k", "o", "q"] : ["h", "k", "o", "q"]).includes(width.slice(-1)) ? width.slice(-1) : ["bandpass", "bandreject"].includes(effect) ? "h" : effect === "bass" ? "s" : "q";
       const amount = numeric(unit === width.slice(-1) ? width.slice(0, -1) : width, "filter width");
-      if (amount <= 0) throw new Error("Filter width must be positive");
+      if (amount <= 0 || (unit === "s" && amount > 1)) throw new Error("Invalid filter width");
       const sine = Math.sin(omega),
         cosine = Math.cos(omega);
       const alpha =
-        unit === "o"
+        unit === "s"
+          ? (sine / 2) * Math.sqrt((bassGain + 1 / bassGain) * (1 / amount - 1) + 2)
+          : unit === "o"
           ? sine * Math.sinh(((Math.LN2 / 2) * amount * omega) / sine)
           : (sine / 2) *
             (unit === "h" || unit === "k" ? (amount * (unit === "k" ? 1000 : 1)) / hz : 1 / amount);
       if (!Number.isFinite(alpha)) throw new Error("Invalid filter width");
-      if (effect === "equalizer") {
+      a1 = -2 * cosine;
+      if (effect === "bass") {
+        // SoX 14.4.2 low-shelf biquad; four history samples per channel, no tail.
+        const beta = 2 * Math.sqrt(bassGain) * alpha;
+        b0 = bassGain * (bassGain + 1 - (bassGain - 1) * cosine + beta);
+        b1 = 2 * bassGain * (bassGain - 1 - (bassGain + 1) * cosine);
+        b2 = bassGain * (bassGain + 1 - (bassGain - 1) * cosine - beta);
+        a0 = bassGain + 1 + (bassGain - 1) * cosine + beta;
+        a1 = -2 * (bassGain - 1 + (bassGain + 1) * cosine);
+        a2 = bassGain + 1 + (bassGain - 1) * cosine - beta;
+        if (a0 === 0 || !Number.isFinite(a0) || [b0, b1, b2, a1, a2].some((value) => !Number.isFinite(value / a0)))
+          throw new Error("Invalid bass coefficients");
+      } else if (effect === "equalizer") {
         const gain = 10 ** (numeric(args[index++], "equalizer gain") / 40);
         if (!Number.isFinite(gain) || gain === 0) throw new Error("Invalid equalizer gain");
         b0 = 1 + alpha * gain;
@@ -103,7 +119,6 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
         a0 = 1 + alpha;
         a2 = 1 - alpha;
       }
-      a1 = -2 * cosine;
     }
     if (index < args.length) throw new Error(`Unexpected ${effect} argument`);
   }

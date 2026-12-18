@@ -32,15 +32,16 @@ export async function renderEd(next: IndexedDocument, count: number, group: Grou
   }
 }
 
-async function clipped(document: IndexedDocument, position: number, width: number, expand: boolean, utf8: boolean, append: Append, tabsize: number, indent = ""): Promise<number> {
+async function clipped(document: IndexedDocument, position: number, width: number, expand: boolean, utf8: boolean, append: Append, tabsize: number, indent?: () => Promise<void>): Promise<number> {
   const bounds = await document.line(position);
   let column = 0, pending = "", truncated = false;
   outer: for await (const text of documentText(document, bounds.start, bounds.end, utf8)) {
     for (const character of text) {
       if (character === "\n") break outer;
       if (character === "\r") {
-        await append(encodeBytes(pending + character + indent, utf8 ? "utf8" : "latin1"));
+        await append(encodeBytes(pending + character, utf8 ? "utf8" : "latin1"));
         pending = "";
+        await indent?.();
         column = 0;
         truncated = false;
         continue;
@@ -105,7 +106,7 @@ export async function renderSideBySide(old: IndexedDocument, next: IndexedDocume
       if (bounds.end - bounds.start > Number(rightLf)) {
         await padding(marker === " " ? column : markerColumn + 1, rightStart);
         await clipped(next, right, half, options.expand, utf8, append, tabsize,
-          options.expand ? " ".repeat(rightStart) : "\t".repeat(Math.floor(rightStart / tabsize)) + " ".repeat(rightStart % tabsize));
+          () => padding(0, rightStart));
       }
     }
     if (leftLf || rightLf) await append(encodeBytes("\n"));

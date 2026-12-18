@@ -175,19 +175,38 @@ export async function* gunzipMembers(source: ByteSource, parentSignal: AbortSign
   } finally { controller.abort(); input.clear(); await reader.close(); }
 }
 
-// gzip reads the first deflated ZIP entry directly; it does not extract paths.
+async function* storedZipPayload(input: Input, remaining: number, signal: AbortSignal): ByteSource {
+  let copied = 0;
+  while (remaining > 0) {
+    const chunk = await input.chunk();
+    if (!chunk) throw new PublicDiagnostic("unexpected end of file");
+    const length = Math.min(remaining, chunk.length, 64 * 1024);
+    input.restore(chunk.subarray(length));
+    remaining -= length;
+    yield chunk.subarray(0, length);
+    copied += length;
+    if (copied >= 64 * 1024) { copied = 0; await yieldTurn(signal); }
+  }
+}
+
+// gzip reads the first stored or deflated ZIP entry directly; it does not extract paths.
 async function* decodeZipMember(input: Input, signal: AbortSignal): ByteSource {
   const fixed = await input.exact(26);
   const view = new DataView(fixed.buffer);
   const flags = view.getUint16(2, true);
   if (flags & 1) throw new PublicDiagnostic("encrypted ZIP entry is unsupported");
-  if (view.getUint16(4, true) !== 8) throw new PublicDiagnostic("unsupported ZIP compression method");
+  const method = view.getUint16(4, true);
+  if (method !== 0 && method !== 8) throw new PublicDiagnostic("unsupported ZIP compression method");
+  const compressedSize = view.getUint32(14, true);
+  if (method === 0 && compressedSize !== view.getUint32(18, true)) throw new PublicDiagnostic("incorrect length check");
   await input.exact(view.getUint16(22, true) + view.getUint16(24, true));
   let expectedCrc = view.getUint32(10, true);
   let expectedSize = view.getUint32(18, true);
   let crc = 0;
   let size = 0;
-  for await (const chunk of codec(input, { mode: "inflate-raw", ...(input.memoryBudget ? { memoryBudget: input.memoryBudget } : {}) }, signal)) {
+  const payload = method === 0 ? storedZipPayload(input, compressedSize, signal)
+    : codec(input, { mode: "inflate-raw", ...(input.memoryBudget ? { memoryBudget: input.memoryBudget } : {}) }, signal);
+  for await (const chunk of payload) {
     crc = crc32(chunk, crc);
     size += chunk.length;
     yield chunk;

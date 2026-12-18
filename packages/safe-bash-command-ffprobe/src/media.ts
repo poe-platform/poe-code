@@ -1,4 +1,4 @@
-import { includesEntries, parseEntryFilter, probeSections } from "./sections.js";
+import { includesEntries, parseEntryFilter, parseEntrySelections, probeSections } from "./sections.js";
 import { parseProbeLogOptions } from "./loglevel.js";
 import { programVersion, pixelFormats } from "./reports.js";
 import { formatIntrospectionOutput } from "./introspection.js";
@@ -292,7 +292,7 @@ export type FfprobeFormatOptions = {
     showStreamGroups?: boolean;
     showLog?: number;
     selectStreams?: string | undefined;
-    showEntries?: string | undefined;
+    showEntries?: string | readonly string[] | undefined;
     countFrames?: boolean | undefined;
     countPackets?: boolean | undefined;
     maxSize?: number | undefined;
@@ -954,7 +954,8 @@ function parseProbeArguments(args: readonly string[]) {
   let maxSize: number | undefined;
   let showOptionalFields: "auto" | "always" | "never" = "auto";
   let showDataHash: ReturnType<typeof packetHashAlgorithm> | undefined;
-  let selectStreams: string | undefined, showEntries: string | undefined,
+  let showEntries: string[] | undefined;
+  let selectStreams: string | undefined,
     explicitFormat: string | undefined, inputTarget: string | undefined, allowedExtensions: string | undefined;
   let videoSize: string | undefined, pixelFormat: string | undefined, frameRate: string | undefined;
   let readIntervals: ReturnType<typeof parseReadIntervals> | undefined;
@@ -1026,14 +1027,11 @@ function parseProbeArguments(args: readonly string[]) {
     else if (arg === "-select_streams") selectStreams = value();
     else if (arg === "-show_entries") {
       const entries = value();
-      const sections = entries.split(":");
-      if (sections.at(-1) === "") sections.pop();
-      for (const entry of sections) {
-        const section = entry.split("=", 1)[0]!;
+      for (const { section } of parseEntrySelections(entries)) {
         if (!probeSections.has(section))
           throw new Error(`No match for section '${section}'\nFailed to set value '${entries}' for option 'show_entries': Invalid argument`);
       }
-      showEntries = showEntries === undefined ? entries : `${showEntries}:${entries}`;
+      (showEntries ??= []).push(entries);
     }
     else if (arg === "-read_intervals") readIntervals = parseReadIntervals(value());
     else if (arg === "-f") explicitFormat = value();

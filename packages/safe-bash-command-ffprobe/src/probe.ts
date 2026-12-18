@@ -1,3 +1,4 @@
+import { parseEntrySelections } from "./sections.js";
 import { parseProbeLogOptions } from "./loglevel.js";
 import { stringValidationOption } from "./string-validation.js";
 import { parseWriterOptions } from "./writer-options.js";
@@ -59,13 +60,12 @@ export function parseArguments(args: readonly string[]) {
       if (!["a", "a:0", "0"].includes(selector))
         throw new Error("Only audio stream 0 selection is supported");
     } else if (arg === "-show_entries")
-      for (const entry of value().split(":")) {
-        const [section, fields] = entry.split("=");
-        if (!["stream", "format", "stream_tags", "format_tags"].includes(section!))
+      for (const { section, fields } of parseEntrySelections(value())) {
+        if (!["stream", "format", "stream_tags", "format_tags"].includes(section))
           throw new Error(`Unknown section ${section}`);
         sections.set(
-          section!,
-          fields === undefined ? undefined : [...new Set([...sections.get(section!) ?? [], ...fields.split(",").filter(Boolean)])]
+          section,
+          fields === null ? undefined : [...new Set([...sections.get(section) ?? [], ...fields])]
         );
         if (section === "stream") streamEntries = sections.get(section)?.length !== 0;
       }

@@ -1,3 +1,5 @@
+import { readProbeToken } from "./token.js";
+
 // FFmpeg n7.1 ffprobe section tree, keyed by unique section names.
 const children: Record<string, readonly string[]> = {
   root: ["chapters", "format", "frames", "programs", "stream_groups", "streams", "packets", "error", "program_version", "library_versions", "pixel_formats"],
@@ -60,18 +62,43 @@ export const probeSections = new Set([
   ...Object.keys(children), ...Object.values(children).flat(), ...Object.keys(aliases)
 ]);
 
-export function parseEntryFilter(showEntries: string | undefined): Map<string, Set<string> | null> {
+export function* parseEntrySelections(input: string): Generator<{ section: string; fields: string[] | null }> {
+  let at = 0;
+  while (at < input.length) {
+    const section = readProbeToken(input, at, "=:");
+    at = section.at;
+    let fields: string[] | null = null;
+    if (input[at] === "=") {
+      at++;
+      fields = [];
+      while (at < input.length && input[at] !== ":") {
+        const field = readProbeToken(input, at, ",:");
+        fields.push(field.text);
+        at = field.at;
+        if (input[at] !== ",") break;
+        at++;
+      }
+    }
+    yield { section: section.text, fields };
+    if (at < input.length) at++;
+  }
+}
+
+export function parseEntryFilter(showEntries: string | readonly string[] | undefined): Map<string, Set<string> | null> {
   const entries = new Map<string, Set<string> | null>();
   function select(section: string, fields: string[] | null): void {
-    entries.set(section, fields === null ? null : new Set([...entries.get(section) ?? [], ...fields]));
+    if (fields === null) entries.set(section, null);
+    else {
+      const selected = entries.get(section) ?? new Set<string>();
+      for (const field of fields) selected.add(field);
+      entries.set(section, selected);
+    }
     if (fields === null) for (const child of children[section] ?? []) select(child, null);
   }
-  for (const spec of showEntries?.split(":") ?? []) {
-    if (!spec.trim()) continue;
-    const eq = spec.indexOf("=");
-    const section = (eq < 0 ? spec : spec.slice(0, eq)).trim().toLowerCase();
-    const fields = eq < 0 ? null : spec.slice(eq + 1).split(",").map(field => field.trim()).filter(Boolean);
-    for (const match of aliases[section] ?? [section]) select(match, fields);
+  for (const input of typeof showEntries === "string" ? [showEntries] : showEntries ?? []) {
+    for (const { section, fields } of parseEntrySelections(input)) {
+      for (const match of aliases[section] ?? [section]) select(match, fields);
+    }
   }
   return entries;
 }

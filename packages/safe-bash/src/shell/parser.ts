@@ -1780,12 +1780,12 @@ class Parser {
       this.advance();
       if (this.current.kind !== "word" || !this.current.value) this.error("Invalid function name");
       const name = this.advance().value;
-      if (this.is("(")) {
+      if (this.is("(") && this.peek().value === ")") {
         this.advance();
         this.expect(")");
       }
       this.newlines();
-      if (!this.is("{")) this.error("Expected brace function body");
+      if (!["{", "(", "if", "case", "while", "until", "for", "select", "[["].includes(this.current.value)) this.error("Expected function body");
       this.hasFunction = true; command = { kind: "function", name, body: this.command(), redirects: [] };
     // Bracketed words must reach assignment scanning before interpreting a following parenthesis.
     } else if (this.current.kind === "word" && !this.current.value.includes("[") && (this.lookahead !== undefined || this.lexer.source.includes("(", this.current.end)) && this.peek().value === "(" && !compoundHead(this.current.word!, this.budget)) {

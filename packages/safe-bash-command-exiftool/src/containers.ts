@@ -94,8 +94,10 @@ function inflateZipMetadata(input: Uint8Array, resources: Resources): Uint8Array
   }
 }
 
-function readZipEntries(bytes: Uint8Array, resources: Resources): Map<string, Uint8Array | undefined> {
-  const entries = new Map<string, Uint8Array | undefined>();
+interface ZipEntry { readonly method: number; readonly data: Uint8Array; }
+
+function readZipEntries(bytes: Uint8Array, resources: Resources): Map<string, ZipEntry> {
+  const entries = new Map<string, ZipEntry>();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let eocd = -1;
   for (let i = bytes.byteLength - 22; i >= Math.max(0, bytes.byteLength - 65557); i--) {
@@ -117,35 +119,69 @@ function readZipEntries(bytes: Uint8Array, resources: Resources): Map<string, Ui
       resources.admit("retained", nameLen * 2);
       const name = new TextDecoder().decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
       cdOffset += 46 + nameLen + extraLen + commentLen;
-      const metadata = name === "docProps/core.xml" || name === "docProps/app.xml" || name === "meta.xml" || name.endsWith(".opf") || name === "mimetype";
-      const identifier = ["word/document.xml", "ppt/presentation.xml", "xl/workbook.xml", "content.xml", "META-INF/container.xml"].includes(name);
-      if (!metadata && !identifier) continue;
       if (localOffset + 30 <= bytes.byteLength && view.getUint32(localOffset, true) === 0x04034b50) {
         const lNameLen = view.getUint16(localOffset + 26, true);
         const lExtraLen = view.getUint16(localOffset + 28, true);
         const dataStart = localOffset + 30 + lNameLen + lExtraLen;
         if (dataStart + compSize <= bytes.byteLength) {
           resources.admit("retained", 64);
-          if (!metadata) { entries.set(name, undefined); continue; }
-          const slice = bytes.subarray(dataStart, dataStart + compSize);
-          if (method === 0) {
-            resources.admit("decoded", compSize);
-            resources.admit("retained", compSize);
-            resources.admit("work", compSize);
-            entries.set(name, slice);
-          } else if (method === 8) {
-            try { entries.set(name, inflateZipMetadata(slice, resources)); }
-            catch (error) {
-              resources.signal.throwIfAborted();
-              if (!(error instanceof ByteCodecError)) throw error;
-              // Only malformed compressed metadata is optional.
-            }
-          }
+          entries.set(name, { method, data: bytes.subarray(dataStart, dataStart + compSize) });
         }
       }
     }
   }
   return entries;
+}
+
+function readZipMetadata(entry: ZipEntry | undefined, resources: Resources): Uint8Array | undefined {
+  if (!entry) return undefined;
+  if (entry.method === 0) {
+    resources.admit("decoded", entry.data.length);
+    resources.admit("retained", entry.data.length);
+    resources.admit("work", entry.data.length);
+    return entry.data;
+  }
+  if (entry.method === 8) {
+    try { return inflateZipMetadata(entry.data, resources); }
+    catch (error) {
+      resources.signal.throwIfAborted();
+      if (!(error instanceof ByteCodecError)) throw error;
+      // Only malformed compressed metadata is optional.
+    }
+  }
+  return undefined;
+}
+
+function parseMetadataXml(data: Uint8Array, resources: Resources, retainContent = false) {
+  resources.admit("decoded", data.length * 2);
+  // Manifest attributes and ordered content need additional retained storage.
+  resources.admit("retained", data.length * (retainContent ? 32 : 8));
+  const parser = parseXmlSteps(new TextDecoder().decode(data), {
+    retainContent,
+    onElement() { resources.admit("retained", 256); },
+  });
+  let step = parser.next();
+  while (!step.done) {
+    resources.admit("work", step.value);
+    step = parser.next();
+  }
+  return step.value;
+}
+
+function epubRootfile(entries: Map<string, ZipEntry>, resources: Resources): string | undefined {
+  const data = readZipMetadata(entries.get("META-INF/container.xml"), resources);
+  if (!data) return undefined;
+  const root = parseMetadataXml(data, resources, true);
+  const namespace = "urn:oasis:names:tc:opendocument:xmlns:container";
+  if (root.localName !== "container" || root.namespace !== namespace) return undefined;
+  resources.admit("work", root.children.length);
+  const files = root.children.find(child => child.localName === "rootfiles" && child.namespace === namespace);
+  if (!files) return undefined;
+  resources.admit("work", files.children.length);
+  const file = files.children.find(child => child.localName === "rootfile" && child.namespace === namespace);
+  if (!file) return undefined;
+  resources.admit("work", file.attributes.length);
+  return file.attributes.find(attribute => attribute.name === "full-path")?.value;
 }
 
 export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, resources: Resources, composite = true): { tags: MetadataTag[] } | undefined {
@@ -206,7 +242,7 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
   if (isZip || ["DOCX", "PPTX", "XLSX", "ODT", "ODS", "ODP", "EPUB"].includes(extension)) {
     if (!isZip) throw new Error(`Invalid or corrupted ${extension} archive`);
     const entries = readZipEntries(bytes, resources);
-    const mimeData = entries.get("mimetype");
+    const mimeData = readZipMetadata(entries.get("mimetype"), resources);
     if (mimeData) {
       resources.admit("decoded", mimeData.length * 2);
       resources.admit("retained", mimeData.length * 4);
@@ -237,21 +273,14 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
     tags.push(makeTag("FileType", fileType, "File", idx++));
     tags.push(makeTag("MIMEType", mimeType, "File", idx++));
 
-    for (const [name, data] of entries) {
-      if (!data || name === "mimetype") continue;
-      const office = name === "docProps/core.xml" || name === "docProps/app.xml";
-      resources.admit("decoded", data.length * 2);
-      resources.admit("retained", data.length * 8);
-      const parser = parseXmlSteps(new TextDecoder().decode(data), {
-        retainContent: false,
-        onElement() { resources.admit("retained", 256); },
-      });
-      let step = parser.next();
-      while (!step.done) {
-        resources.admit("work", step.value);
-        step = parser.next();
-      }
-      const elements = [step.value];
+    const metadataNames = fileType === "EPUB" ? [epubRootfile(entries, resources)]
+      : ["docProps/core.xml", "docProps/app.xml", "meta.xml"];
+    for (const name of metadataNames) {
+      if (!name) continue;
+      const data = readZipMetadata(entries.get(name), resources);
+      if (!data) continue;
+      const office = fileType !== "EPUB" && (name === "docProps/core.xml" || name === "docProps/app.xml");
+      const elements = [parseMetadataXml(data, resources)];
       for (const element of elements) {
         resources.admit("work", element.localName.length + element.children.length + 1);
         for (const child of element.children) elements.push(child);

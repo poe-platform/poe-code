@@ -5,6 +5,7 @@ import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createExiftoolCommand, type ExiftoolCommandOptions } from "./command.js";
 import { inspectContainerOrWebp } from "./containers.js";
 import { Resources, ResourceLimitError } from "./resources.js";
+import { zip } from "../tests/zip.js";
 
 // Stored ZIP, built in memory independently of the metadata reader.
 function office(text: string, name = "docProps/core.xml"): Uint8Array {
@@ -47,7 +48,10 @@ test("Office vector items decode before joining without re-decoding escaped unde
 
 test("ODF and EPUB metadata keep literal OOXML-like text", () => {
   for (const name of ["meta.xml", "book.opf"]) {
-    const bytes = office("<properties><title>_x0041_ &amp; B</title></properties>", name);
+    const bytes = zip([{ name, text: "<properties><title>_x0041_ &amp; B</title></properties>", stored: true },
+      ...(name === "book.opf" ? [{ name: "META-INF/container.xml", stored: true,
+        text: '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>' }] : []),
+    ]);
     assert.equal(inspectContainerOrWebp(bytes, "ZIP", new Resources({ signal }))!.tags.find(tag => tag.name === "Title")?.value, "_x0041_ & B");
   }
 });

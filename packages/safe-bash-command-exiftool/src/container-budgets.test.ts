@@ -3,39 +3,10 @@ import test from "node:test";
 import { createContext, runInContext } from "node:vm";
 import { build } from "esbuild";
 import { ByteCodecError, createByteCodec, type ByteCodecOptions } from "@poe-code/compression";
-import { deflateRawSync } from "node:zlib";
+import { zip } from "../tests/zip.js";
 import { inspectContainerOrWebp } from "./containers.js";
 import { Resources, ResourceLimitError } from "./resources.js";
 
-function zip(entries: { name: string; text: string; stored?: boolean; advertisedSize?: number }[]): Uint8Array {
-  const locals: Buffer[] = [], directory: Buffer[] = [];
-  let offset = 0;
-  for (const entry of entries) {
-    const name = Buffer.from(entry.name), plain = Buffer.from(entry.text);
-    const data = entry.stored ? plain : deflateRawSync(plain);
-    const local = Buffer.alloc(30), central = Buffer.alloc(46);
-    local.writeUInt32LE(0x04034b50);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(entry.stored ? 0 : 8, 8);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(entry.advertisedSize ?? plain.length, 22);
-    local.writeUInt16LE(name.length, 26);
-    central.writeUInt32LE(0x02014b50);
-    central.writeUInt16LE(20, 4);
-    central.set(local.subarray(4, 28), 6);
-    central.writeUInt32LE(offset, 42);
-    locals.push(local, name, data);
-    directory.push(central, name);
-    offset += local.length + name.length + data.length;
-  }
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50);
-  end.writeUInt16LE(entries.length, 8);
-  end.writeUInt16LE(entries.length, 10);
-  end.writeUInt32LE(directory.reduce((sum, part) => sum + part.length, 0), 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, ...directory, end]);
-}
 
 const signal = new AbortController().signal;
 const xml = '<properties><title>Budgeted title</title></properties>';
@@ -66,18 +37,23 @@ test("ZIP identification skips compressed document bodies and unrelated XML", ()
   assert.equal(resources.usage.decoded, 0);
 });
 
-for (const name of ["docProps/core.xml", "docProps/app.xml", "meta.xml", "book.opf", "mimetype"]) {
+for (const name of ["docProps/core.xml", "docProps/app.xml", "meta.xml", "book.opf", "META-INF/container.xml", "mimetype"]) {
   for (const kind of ["decoded", "retained", "work"] as const) {
     test(`${name} inflation obeys ${kind} admission despite a forged size`, () => {
+      const manifest = name === "book.opf" ? [{ name: "META-INF/container.xml", stored: true,
+        text: '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>' }] : [];
+      const baseline = new Resources({ signal });
+      if (manifest.length) inspectContainerOrWebp(zip(manifest), "EPUB", baseline);
+      const limit = baseline.usage[kind] + 4096;
       const resources = new Resources({ signal,
-        ...(kind === "decoded" ? { maxDecodedBytes: 4096 } : {}),
-        ...(kind === "retained" ? { maxRetainedBytes: 4096 } : {}),
-        ...(kind === "work" ? { maxWork: 4096 } : {}),
+        ...(kind === "decoded" ? { maxDecodedBytes: limit } : {}),
+        ...(kind === "retained" ? { maxRetainedBytes: limit } : {}),
+        ...(kind === "work" ? { maxWork: limit } : {}),
       });
-      const archive = zip([{ name, text: "<w>" + "a".repeat(8192) + "</w>", advertisedSize: 1 }]);
-      assert.throws(() => inspectContainerOrWebp(archive, "DOCX", resources),
+      const archive = zip([...manifest, { name, text: "<w>" + "a".repeat(8192) + "</w>", advertisedSize: 1 }]);
+      assert.throws(() => inspectContainerOrWebp(archive, name === "book.opf" || name === "META-INF/container.xml" ? "EPUB" : "DOCX", resources),
         error => error instanceof ResourceLimitError && error.message.includes(kind));
-      assert.ok(resources.usage[kind] <= 4096);
+      assert.ok(resources.usage[kind] <= limit);
     });
   }
 }

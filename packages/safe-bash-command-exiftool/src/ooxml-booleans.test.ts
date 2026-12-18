@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { crc32 } from "node:zlib";
+import { zip } from "../tests/zip.js";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createExiftoolCommand, type ExiftoolCommandOptions } from "./command.js";
@@ -14,25 +14,12 @@ const names = ["ScaleCrop", "LinksUpToDate", "SharedDoc", "HyperlinksChanged"];
 // Stored ZIP with valid CRCs, constructed in memory. ExifTool 13.59 OOXML.pm
 // applies Yes/No PrintConv to these four extended properties, not arbitrary text.
 function document(value: string, member = "docProps/app.xml"): Uint8Array {
-  const name = Buffer.from(member);
-  const data = Buffer.from('<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
-    + names.map(name => `<${name}>${value}</${name}>`).join("") + '<title>Plain &amp; title</title></Properties>');
-  const local = Buffer.alloc(30), central = Buffer.alloc(46), end = Buffer.alloc(22);
-  local.writeUInt32LE(0x04034b50);
-  local.writeUInt16LE(20, 4);
-  local.writeUInt32LE(crc32(data), 14);
-  local.writeUInt32LE(data.length, 18);
-  local.writeUInt32LE(data.length, 22);
-  local.writeUInt16LE(name.length, 26);
-  central.writeUInt32LE(0x02014b50);
-  central.writeUInt16LE(20, 4);
-  central.set(local.subarray(4, 28), 6);
-  end.writeUInt32LE(0x06054b50);
-  end.writeUInt16LE(1, 8);
-  end.writeUInt16LE(1, 10);
-  end.writeUInt32LE(central.length + name.length, 12);
-  end.writeUInt32LE(local.length + name.length + data.length, 16);
-  return new Uint8Array(Buffer.concat([local, name, data, central, name, end]));
+  const text = '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
+    + names.map(name => `<${name}>${value}</${name}>`).join("") + '<title>Plain &amp; title</title></Properties>';
+  return zip([{ name: member, text, stored: true },
+    ...(member === "book.opf" ? [{ name: "META-INF/container.xml", stored: true,
+      text: '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>' }] : []),
+  ]);
 }
 
 async function invoke(input: Uint8Array, args: string[], options?: ExiftoolCommandOptions, executionSignal = signal) {
@@ -69,7 +56,7 @@ for (const [raw, display] of [["true", "Yes"], ["false", "No"]] as const) {
 
 test("Office conversion retains stored bytes and does not convert other XML containers", () => {
   for (const member of ["docProps/app.xml", "meta.xml", "book.opf"]) {
-    const tags = inspectContainerOrWebp(document("true", member), "DOCX", new Resources({ signal }))!.tags;
+    const tags = inspectContainerOrWebp(document("true", member), "ZIP", new Resources({ signal }))!.tags;
     for (const name of names) {
       const tag = tags.find(tag => tag.name === name)!;
       assert.equal(tag.value, "true");

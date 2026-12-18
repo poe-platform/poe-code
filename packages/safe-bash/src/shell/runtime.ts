@@ -10829,7 +10829,7 @@ export class Runtime {
       const name = shellValueText(reference);
       const target = variableTarget(name);
       if (target && target.subscript !== undefined && target.subscript.length > 0) {
-        const resolved = { ...part, name: target.name, indirect: false, [indirectArrayTarget]: name };
+        const resolved = { ...part, name: target.name, nounsetName: `!${part.name}`, indirect: false, [indirectArrayTarget]: name };
         if (target.subscript === "@" || target.subscript === "*") {
           setArraySelector(resolved, { kind: "members", separator: target.subscript });
         } else {
@@ -11473,6 +11473,9 @@ export class Runtime {
         return String(binding?.values.size ?? entries?.length ?? (state.variables[part.name] === undefined ? 0 : 1));
       }
       const values = await this.arrayMembers(part.name, state, io, selector.kind === "keys" || part.keys === true, part.substring);
+      if (values.length === 0 && selector.kind === "members" && selector.separator === "*" && part.quoted && !part.operator && !part.substring && indirectArrayTarget in part) {
+        this.requireParameter(undefined, part.nounsetName ?? part.name, state, io, part.line);
+      }
       if (io.nameExpansionContext === "document" && io.documentExpansion && part.substring && selector.separator === "@" && values.length === 1 && shellValueByteLength(values[0]!) === 0) io.documentExpansion.emptySlice = true;
       const space = io.nameExpansionContext === "document" && (selector.kind === "keys" || part.keys === true || !!part.substring)
         || ((selector.kind === "keys" || part.keys === true) ? Boolean(hereDocument || (selector.separator === "@" ? !part.quoted && !split || this.ifs(state) === "" : !part.quoted && split && this.ifs(state) === "")) : (!split && selector.separator === "@" && (io.nameExpansionContext === "document" || !part.substring || !part.quoted || this.ifs(state) === "")));

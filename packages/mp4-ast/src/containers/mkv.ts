@@ -1246,6 +1246,7 @@ export function serializeMkv(
     currentClusterBlocks = [];
   };
 
+  const previousBlockPts = new Map<number, number>();
   for (const blk of allBlocks) {
     const elapsedMs = blk.ptsMs - clusterStartMs;
     if ((elapsedMs > clusterDurationMs || elapsedMs > 32767 || elapsedMs < -32768) && currentClusterBlocks.length > 0) {
@@ -1265,6 +1266,12 @@ export function serializeMkv(
       sbWriter.writeBytes(blk.data);
       const blockElem = makeEbmlElement(0xa1, sbWriter.toUint8Array());
       const elements = [blockElem];
+      if (!blk.isKeyframe) {
+        const reference = new Uint8Array(8);
+        const offset = previousBlockPts.has(blk.trackNum) ? previousBlockPts.get(blk.trackNum)! - blk.ptsMs : -1;
+        new DataView(reference.buffer).setBigInt64(0, BigInt(offset), false);
+        elements.push(makeEbmlElement(0xfb, reference));
+      }
       if (blk.blockAdditions !== undefined) elements.push(makeEbmlElement(0x75a1, blk.blockAdditions));
       if (blk.isSubtitle) elements.push(makeEbmlUint(0x9b, blk.durationMs));
       if (blk.discardPaddingNs !== undefined) {
@@ -1278,6 +1285,7 @@ export function serializeMkv(
       sbWriter.writeBytes(blk.data);
       currentClusterBlocks.push(makeEbmlElement(0xa3, sbWriter.toUint8Array()));
     }
+    previousBlockPts.set(blk.trackNum, blk.ptsMs);
     clusterPayloadSize += currentClusterBlocks[currentClusterBlocks.length - 1]!.byteLength;
   }
   flushCluster();

@@ -12,6 +12,7 @@ it("preserves VP9 alpha mode and auxiliary coded packets in WebM and Matroska", 
   for (const format of ["webm", "matroska"]) {
     const copied = parseMkv(serializeMkv({ ...source, containerFormat: format }, { format })).tracks[0]!;
     assert.equal(copied.codecDescriptions[0]!.alphaMode, 1);
+    assert.deepEqual(copied.samples.map(sample => sample.isKeyframe), video.samples.map(sample => sample.isKeyframe));
     assert.deepEqual(copied.samples.map(sample => sample.blockAdditions), video.samples.map(sample => sample.blockAdditions));
     assert.deepEqual(copied.samples.map(sample => sample.data), video.samples.map(sample => sample.data));
   }

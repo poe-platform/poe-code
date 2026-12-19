@@ -441,6 +441,7 @@ export class Budget {
   declare iterations: number;
   declare bytes: number;
   declare sourceBytes: number;
+  declare sourceContent: { revision: FuseRevision; bytes: Uint8Array } | undefined;
   declare globstarEntries: number;
   declare globstarStates: number;
   declare readonly controller: ManagedControlController;
@@ -612,6 +613,7 @@ export class Budget {
   close(): void {
     this.braceRanges = undefined;
     this.braceProducts = undefined;
+    this.sourceContent = undefined;
     if (this._hasExternalSignal) releaseCombinedSignal(this.signal);
     const timer = this._wallClockTimer;
     if (timer === undefined) return;
@@ -9079,9 +9081,36 @@ export class Runtime {
         }
       }
       signal.throwIfAborted();
+      let revision: FuseRevision | undefined;
+      if (handle !== undefined) {
+        // Only immutable snapshots can reuse bytes after backend validation.
+        const cached = this.budget.sourceContent;
+        if (cached) {
+          let same = false;
+          try {
+            await fs.getattr(ino, handle, { ...options, expected: cached.revision });
+            same = true;
+          } catch (error) {
+            signal.throwIfAborted();
+            if (errorCode(error) !== "EAGAIN" && errorCode(error) !== "ENOTSUP") throw error;
+          }
+          signal.throwIfAborted();
+          if (same) {
+            if (cached.bytes.byteLength > maxBytes) throw new FsError("EFBIG");
+            return cached.bytes;
+          }
+        }
+        this.budget.sourceContent = undefined;
+        try { ({ revision } = await fs.getattr(ino, handle, options)); }
+        catch (error) {
+          signal.throwIfAborted();
+          if (errorCode(error) !== "ENOTSUP") throw error;
+        }
+        signal.throwIfAborted();
+      }
       handle ??= await fs.open(ino, { ...options, access: "read", ...(entry.attr.type === "character" ? { special: "character" as const } : {}) });
       const opened = handle;
-      return await collectBytes({ async *[Symbol.asyncIterator]() {
+      const bytes = await collectBytes({ async *[Symbol.asyncIterator]() {
         let offset = 0n;
         while (true) {
           signal.throwIfAborted();
@@ -9094,6 +9123,9 @@ export class Runtime {
           yield chunk;
         }
       } }, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) });
+      // One content receipt per execution, bounded even with unlimited source bytes.
+      if (revision !== undefined && bytes.byteLength <= 1024 * 1024) this.budget.sourceContent = { revision, bytes };
+      return bytes;
     } catch (error) { failed = true; throw error; }
     finally {
       if (handle !== undefined) await fs.release(ino, handle).catch(error => { if (!failed) throw error; });

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { standardCommands } from "../../src/commands/index.js";
 import { FsError } from "../../src/contracts/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
@@ -27,7 +26,7 @@ for (const snapshots of ["supported", "absent", "unsupported"] as const) {
         return result;
       };
     } });
-    const shell = new Shell({ fs: counted, cwd: "/" }).use(standardCommands());
+    const shell = new Shell({ fs: counted, cwd: "/" });
     t.after(() => shell.dispose());
     for (const [operand, count] of [["/a/b/c/run", 4], ["/a/b/c/link", 5]] as const) {
       for (const status of [7, 9]) {
@@ -69,7 +68,7 @@ for (const failure of ["access", "openSnapshot", "read", "limit", "growth", "abo
         return result;
       };
     } });
-    const shell = new Shell({ fs: counted }).use(standardCommands());
+    const shell = new Shell({ fs: counted });
     try {
       const run = shell.exec("bash /run", { signal: controller.signal, limits: { maxSourceBytes: failure === "limit" ? 10 : 64 } });
       if (failure === "limit" || failure === "growth" || failure === "abort") {
@@ -109,7 +108,7 @@ test("bash releases rejected PATH candidates and reads the selected entry once",
       return result;
     };
   } });
-  const shell = new Shell({ fs: counted }).use(standardCommands());
+  const shell = new Shell({ fs: counted });
   try {
     const result = await shell.exec("PATH=/denied:/directory:/allowed bash run");
     assert.equal(result.exitCode, 7, result.stderr);

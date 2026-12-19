@@ -600,8 +600,8 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   const includeLibraryVersions = opts.showLibraryVersions || includesEntries(entryFilter, "library_versions");
   const version = opts.showProgramVersion || includesEntries(entryFilter, "program_version") ? filterObject(programVersion, "program_version") : undefined;
   const pixels = includePixelFormats ? pixelFormats.map(({ flags, components, ...fields }) => {
-    const row = filterObject(fields, "pixel_format");
-    const full = !entryFilter.has("pixel_format") || entryFilter.get("pixel_format") === null;
+    const row = opts.showPixelFormats || entryFilter.has("pixel_format") ? filterObject(fields, "pixel_format") : {};
+    const full = opts.showPixelFormats || entryFilter.get("pixel_format") === null;
     if (full || includesEntries(entryFilter, "pixel_format_flags")) row.flags = filterObject(flags, "pixel_format_flags");
     if (full || includesEntries(entryFilter, "pixel_format_component") || includesEntries(entryFilter, "pixel_format_components"))
       row.components = components.map(component => filterObject(component, "pixel_format_component"));
@@ -1163,10 +1163,10 @@ You need to disable such option with '-no${option}'`);
   showChapters ||= includesEntries(entryFilter, "chapters");
   showProgramVersion ||= includesEntries(entryFilter, "program_version");
   showLibraryVersions ||= includesEntries(entryFilter, "library_versions");
-  showPixelFormats ||= includesEntries(entryFilter, "pixel_formats");
   if (bitexact && (showProgramVersion || showLibraryVersions))
     throw new Error("-bitexact and -show_program_version or -show_library_versions options are incompatible");
-  if (!inputTarget && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats) throw new Error("must specify an input file");
+  if (!inputTarget && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats && !includesEntries(entryFilter, "pixel_formats"))
+    throw new Error("must specify an input file");
   return { findStreamInfo, bitexact, showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
     selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe };
 }

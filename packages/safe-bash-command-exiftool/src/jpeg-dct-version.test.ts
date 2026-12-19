@@ -36,16 +36,14 @@ test("Adobe DCTEncodeVersion returns exact text and numeric JSON through command
   } finally { await fs.destroy(); }
 });
 
-test("Adobe version requires APP14 signature and a complete header", () => {
+test("Adobe version requires APP14 signature and both version bytes", () => {
   assert.equal(evalSyncExiftool(jpeg(100), ["-s3", "-Adobe:DCTEncodeVersion#", "-"]), "100\n");
   const wrongSignature = jpeg(100); wrongSignature[6] = 0;
-  for (const input of [new Uint8Array([255, 216, 255, 217]), jpeg(100, 0xed), wrongSignature]) {
+  for (const input of [new Uint8Array([255, 216, 255, 217]), jpeg(100, 0xed), wrongSignature, jpeg(100, 0xee, 5), jpeg(100, 0xee, 6)]) {
     assert.equal(evalSyncExiftool(input, ["-s3", "-DCTEncodeVersion", "-"]), "");
     assert.deepEqual(JSON.parse(evalSyncExiftool(input, ["-j", "-DCTEncodeVersion", "-"])!), [{ SourceFile: "-" }]);
   }
-  for (let length = 5; length < 12; length++) {
-    assert.throws(() => inspectJpeg(jpeg(100, 0xee, length), { signal }), /Truncated Adobe JPEG header/);
-  }
+  assert.equal(evalSyncExiftool(jpeg(100, 0xee, 7), ["-s3", "-DCTEncodeVersion", "-"]), "100\n");
   const truncated = jpeg(100); truncated[5] = 255;
   assert.throws(() => inspectJpeg(truncated, { signal }), /Truncated JPEG segment/);
 });

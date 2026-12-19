@@ -2153,7 +2153,10 @@ function makeRgbaImage(width: number, height: number, data: Uint8Array) {
 }
 
 /** Split at image-data boundaries; extension blocks belong to the following frame. */
-function gifPackets(bytes: Uint8Array): { packets: Uint8Array[]; loop: number | undefined } {
+function gifPackets(bytes: Uint8Array): { packets: Uint8Array[]; delays: number[]; loop: number | undefined } {
+  if (!isGifSignature(bytes) || bytes.length < 13) throw new Error("Invalid GIF header");
+  let delay = 0;
+  const delays: number[] = [];
   let loop: number | undefined;
   let at = 13 + ((bytes[10]! & 128) ? 3 * (1 << ((bytes[10]! & 7) + 1)) : 0);
   let start = 0;
@@ -2163,6 +2166,10 @@ function gifPackets(bytes: Uint8Array): { packets: Uint8Array[]; loop: number | 
     if (marker === 0x3b) break;
     if (marker === 0x21) {
       const label = bytes[at++];
+      if (label === 0xf9) {
+        if (bytes[at] !== 4 || at + 5 >= bytes.length) throw new Error("Invalid GIF graphic control extension");
+        delay = bytes[at + 2]! | (bytes[at + 3]! << 8);
+      }
       if (label === 0xff && bytes[at] === 11) {
         const name = new TextDecoder().decode(bytes.subarray(at + 1, at + 12));
         if ((name === "NETSCAPE2.0" || name === "ANIMEXTS1.0") && bytes[at + 12] === 3 && bytes[at + 13] === 1 && at + 15 < bytes.length) {
@@ -2186,11 +2193,13 @@ function gifPackets(bytes: Uint8Array): { packets: Uint8Array[]; loop: number | 
     }
     if (marker === 0x2c) {
       packets.push(bytes.subarray(start, at));
+      delays.push(delay);
       start = at;
     }
   }
   if (packets.length && start < bytes.length) packets[packets.length - 1] = bytes.subarray(start - packets[packets.length - 1]!.length);
-  return { packets, loop };
+  if (!packets.length) throw new Error("GIF contains no frames");
+  return { packets, delays, loop };
 }
 
 function rewriteGifLoop(bytes: Uint8Array, loop: number, finalDelay?: number): Uint8Array {
@@ -2258,20 +2267,21 @@ export function gifAst(): MediaAstPlugin {
       if (filename && filename.toLowerCase().endsWith(".gif") && bytes.byteLength >= 6) return true;
       return false;
     },
-    parse(bytes) {
-      const image = decodeImage(bytes, { animated: true });
-      const width = image.width, height = image.pageHeight ?? image.height;
+    parse(bytes, options) {
+      const { packets, delays, loop } = gifPackets(bytes);
+      const image = options?.decodeFrames === false ? undefined : decodeImage(bytes, { animated: true });
+      const width = bytes[6]! | (bytes[7]! << 8), height = bytes[8]! | (bytes[9]! << 8);
+      if (!width || !height) throw new Error("Invalid GIF dimensions");
       const frameSize = width * height * 4;
-      const frames: MediaVideoFrame[] = [];
+      const frames: MediaVideoFrame[] | undefined = image ? [] : undefined;
       const samples: MediaSample[] = [];
-      const { packets, loop } = gifPackets(bytes);
       const aspect = bytes[12]!;
       const aspectDivisor = gcd(aspect + 15, 64);
       let duration = 0;
-      for (let index = 0; index < (image.pages ?? 1); index++) {
+      for (let index = 0; index < packets.length; index++) {
         // GIF time is in centiseconds. Keep each frame's own presentation time.
-        const ticks = Math.round((image.delay?.[index] ?? 100) / 10);
-        frames.push({ width, height, data: image.data.subarray(index * frameSize, (index + 1) * frameSize),
+        const ticks = delays[index]!;
+        if (image) frames!.push({ width, height, data: image.data.subarray(index * frameSize, (index + 1) * frameSize),
           ptsSeconds: duration / 100, durationSeconds: ticks / 100, keyframe: true });
         const packet = packets[index]!;
         samples.push({ data: packet, dts: duration, pts: duration, cts: 0,
@@ -2331,7 +2341,7 @@ export function gifAst(): MediaAstPlugin {
       }).data;
     },
     probe(bytes, options) {
-      const doc = this.parse(bytes, options);
+      const doc = this.parse(bytes, { ...options, decodeFrames: false });
       const result = buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "input.gif", {
         ...options,
         formatName: "gif",

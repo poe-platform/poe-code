@@ -145,6 +145,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     const iterator = styles[Symbol.asyncIterator]();
     let next = await iterator.next(), position = 0, closing = "";
     let uri: SofficeSnapshot | undefined;
+    let conditional: number | undefined;
     const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     for await (const chunk of bytes) {
       await yieldTurn(signal);
@@ -153,13 +154,22 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         while (!next.done && position >= next.value.start + next.value.length) {
           if (closing) { await append(escape(decoder.decode()) + closing); closing = ""; }
           next = await iterator.next();
-          if (uri && (next.done || next.value.start !== position || next.value.uri?.position !== uri.position || next.value.uri.size !== uri.size)) {
+          const conditionalEnd = conditional !== undefined && (next.done || next.value.start !== position || next.value.documentField?.id !== conditional);
+          if (uri && (conditionalEnd || next.done || next.value.start !== position || next.value.uri?.position !== uri.position || next.value.uri.size !== uri.size)) {
             await append("}}"); uri = undefined;
           }
+          if (conditionalEnd) { await append("}}"); conditional = undefined; }
         }
         const run = next.done ? undefined : next.value;
         if (run && position >= run.start && !closing) {
           await append(escape(decoder.decode()));
+          if (run.documentField?.name === "conditional-text" && conditional === undefined) {
+            conditional = run.documentField.id;
+            const {condition, whenTrue, whenFalse} = run.documentField.conditional;
+            // Quote field operands before escaping RTF syntax; keep the original cache.
+            const instruction = `IF ${condition} "${whenTrue.replaceAll('"', '\\"')}" "${whenFalse.replaceAll('"', '\\"')}"`;
+            await append(`{\\field{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
+          }
           if (run.uri && !uri) {
             uri = run.uri;
             await append('{\\field{\\*\\fldinst HYPERLINK "');
@@ -183,7 +193,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         position += end - offset; offset = end;
       }
     }
-    await append(escape(decoder.decode()) + closing + (uri ? "}}" : "") + "}");
+    await append(escape(decoder.decode()) + closing + (uri ? "}}" : "") + (conditional !== undefined ? "}}" : "") + "}");
   };
   let sectionIndex: number | undefined;
   const section = async (block: number) => {

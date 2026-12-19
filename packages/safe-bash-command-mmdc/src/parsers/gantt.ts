@@ -29,6 +29,7 @@ export function* parseGantt(statements: readonly ScannedStatement[], budget: Mer
   const tasks: NonNullable<MermaidDocument['tasks']>[number][] = [];
   const byId = new Map<string, NonNullable<MermaidDocument['tasks']>[number]>();
   let dateFormat = 'YYYY-MM-DD';
+  let inclusiveEndDates = false;
   let description: string | undefined;
   const gantt: NonNullable<MermaidDocument['gantt']> = {};
   const excludes: string[] = [], includes: string[] = [];
@@ -47,6 +48,9 @@ export function* parseGantt(statements: readonly ScannedStatement[], budget: Mer
         break;
       case 'axisFormat':
         gantt.axisFormat = checkSafeLabelText(value, budget, statement);
+        break;
+      case 'inclusiveEndDates':
+        inclusiveEndDates = true;
         break;
       case 'tickInterval': {
         let index = 0;
@@ -129,16 +133,7 @@ export function* parseGantt(statements: readonly ScannedStatement[], budget: Mer
       }
     }
     let end = length === undefined ? ganttDate(rawEnd, dateFormat) : start === undefined ? undefined : start + length;
-    if (rawEnd.startsWith('until ')) {
-      end = Infinity;
-      for (const dependency of rawEnd.slice(6).split(' ').filter(Boolean)) {
-        yield;
-        budget.chargeWork(1);
-        const task = byId.get(dependency);
-        if (!task) throw new MermaidError('E_SYNTAX', 'Unknown Gantt dependency', { span: statement });
-        end = Math.min(end, task.start);
-      }
-    }
+    if (inclusiveEndDates && length === undefined && end !== undefined) end += day;
     if (start !== undefined && end !== undefined && length !== undefined && excludes.length) {
       for (let current = start; current < end; current += day) {
         yield;

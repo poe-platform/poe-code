@@ -10,6 +10,7 @@ test('mmdc renders Gantt directives and mindmap annotations and preserves output
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   await writeFuseFile(fs, '/result.svg', encoder.encode('original'));
   const sources = [
+    'gantt\ninclusiveEndDates\nPlan :a, 2026-01-01, 2026-01-03',
     'gantt\ndateFormat DD/MM/YYYY\naxisFormat %d %b\ntickInterval 1day\nexcludes weekends\nTask :09/01/2026, 2d',
     'mindmap\n root((Project))\n  ::icon(fa fa-book)\n  :::important\n  Child',
     'gantt\nTask :2026-01-01, 2d'

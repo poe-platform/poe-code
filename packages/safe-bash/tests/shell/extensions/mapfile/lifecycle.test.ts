@@ -243,3 +243,45 @@ test("many short skipped records yield across record boundaries", async () => {
   finally { clearImmediate(handle); }
   assert.ok(fixture.reads() < 512);
 });
+
+for (const fallback of [false, true]) test(`callback formatting yields only after complete byte batches (timer fallback=${fallback})`, async context => {
+  const immediate = Object.getOwnPropertyDescriptor(globalThis, "setImmediate")!;
+  if (fallback) Object.defineProperty(globalThis, "setImmediate", { ...immediate, value: undefined });
+  context.after(() => Object.defineProperty(globalThis, "setImmediate", immediate));
+  const schedule = fallback
+    ? context.mock.method(globalThis, "setTimeout")
+    : context.mock.method(globalThis, "setImmediate");
+  for (const length of [0, 6, 4095, 4096, 4097, 8193]) {
+    const fixture = setup(["-t", "-C", "((++k)); cb", "-c1", "-O7"]);
+    const line = "O'Neil".repeat(Math.ceil(length / 6)).slice(0, length);
+    fixture.records.push({ shellValue: line + "\n", reason: "delimiter", async release() {} });
+    fixture.context.evaluate = async source => {
+      assert.equal(fixture.cells.size, 0, "callback precedes row insertion");
+      fixture.callbacks.push(source);
+      return 0;
+    };
+    const before = schedule.mock.callCount();
+    assert.equal(await fixture.execute(), 0);
+    assert.equal(schedule.mock.callCount() - before, 2 * Math.floor(length / 4096), `row bytes: ${length}`);
+    assert.deepEqual(Buffer.from(shellValueBytes(fixture.cells.get(7)!)), Buffer.from(line));
+    assert.deepEqual(fixture.callbacks.map(source => Buffer.from(shellValueBytes(source)).toString()), [
+      "((++k)); cb 7 '" + line.split("'").join("'\\''") + "'",
+    ]);
+  }
+});
+
+for (const turn of [1, 3]) test(`callback formatting cancellation stops before evaluation at turn ${turn}`, async context => {
+  const fixture = setup(["-t", "-C", "((++k)); cb", "-c1"]);
+  fixture.records.push({ shellValue: "'".repeat(8193) + "\n", reason: "delimiter", async release() {} });
+  const schedule = setImmediate;
+  let turns = 0;
+  context.mock.method(globalThis, "setImmediate", (callback: () => void) => schedule(() => {
+    if (++turns === turn) fixture.controller.abort(false);
+    callback();
+  }));
+  await assert.rejects(fixture.execute(), error => error === false);
+  assert.equal(turns, turn);
+  assert.equal(fixture.callbacks.length, 0);
+  assert.equal(fixture.cells.size, 0);
+  assert.deepEqual(fixture.closed(), { writer: true, input: true });
+});

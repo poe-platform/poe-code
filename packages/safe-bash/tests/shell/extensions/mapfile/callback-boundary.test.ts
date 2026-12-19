@@ -5,7 +5,20 @@ import { shellValueBytes } from "../../../../src/contracts/value.js";
 import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { mapfileExtension } from "../../../../src/shell/extensions/mapfile/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
+import { setup } from "../../helpers.js";
 import { primaryReference } from "./primary-reference.js";
+
+test("compound mapfile callbacks preserve quoted rows and observe prior insertions", async context => {
+  const { shell } = setup({ extensions: [mapfileExtension()] });
+  context.after(() => shell.dispose());
+  const rows = ["O'Neil", "", "'$(say WRONG)' `say WRONG` \\", "é'😀", "'".repeat(8193)];
+  const result = await shell.exec('k=0; cb() { args "$k" "$1" "$2" "${#rows[@]}"; }; mapfile -t -O7 -C "((++k)); cb" -c1 rows; args "${rows[@]}"', {
+    stdin: rows.join("\n") + "\n",
+  });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, rows.map((row, index) => JSON.stringify([String(index + 1), String(index + 7), row, String(index)])).join("") + JSON.stringify(rows));
+});
 
 const origins = [2147483647, 2147483648, 3294967296, 3294967297];
 const prefixes = [

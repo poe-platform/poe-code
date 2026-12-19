@@ -90,19 +90,20 @@ export async function parseMapfileArguments(args: readonly ShellValue[], selectD
 }
 
 async function callbackSource(callback: ShellValue, index: number, line: Uint8Array, signal: AbortSignal): Promise<ShellValue> {
+  signal.throwIfAborted();
   let quotes = 0;
   for (let offset = 0; offset < line.length; offset++) {
-    if (offset % 4096 === 0) await yieldTurn(signal);
     if (line[offset] === 39) quotes++;
+    if ((offset + 1) % 4096 === 0) await yieldTurn(signal);
   }
   const quoted = new Uint8Array(line.length + quotes * 3 + 2);
   let offset = 0;
   quoted[offset++] = 39;
   for (let position = 0; position < line.length; position++) {
-    if (position % 4096 === 0) await yieldTurn(signal);
     const byte = line[position]!;
     if (byte === 39) { quoted[offset++] = 39; quoted[offset++] = 92; quoted[offset++] = 39; }
     quoted[offset++] = byte;
+    if ((position + 1) % 4096 === 0) await yieldTurn(signal);
   }
   quoted[offset] = 39;
   const separator = ` ${index | 0} `;

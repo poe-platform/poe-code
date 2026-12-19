@@ -19,7 +19,7 @@ const reordered = serializeMp4({ ...source, tracks: source.tracks.map(track => (
 
 for (const [name, input, cases] of [
   // Recorded FFmpeg packet selections for gray-encode.mp4.
-  ["gray", gray, [["eq(pts,0)", [1]], ["eq(dts,0)", [1]], ["eq(n,1)", [0]]]],
+  ["gray", gray, [["eq(pts,0)", [1]], ["eq(dts,0)", [1]], ["eq(n,1)", [0]], ["eq(size,795)", [1]], ["eq(size,258)", [0]]]],
   ["reordered", reordered, [["eq(pts,3000)", [0, 2, 3]], ["eq(dts,3000)", [0, 1, 2]]]]
 ] as const) {
   for (const [expression, retained] of cases) {
@@ -87,7 +87,7 @@ for (const sync of [false, true]) {
 }
 
 for (const flag of ["-bsf:v", "-bsf:a"]) {
-  for (const filter of ["noise=drop=", "noise=drop=unknown", "noise=drop='key+unknown'", "noise=drop='eq(pts,0)+eq(dts,unknown)'", "noise=drop=1,", "noise=drop='1", "noise=drop=-0.5", "noise=drop=-2147483649"]) {
+  for (const filter of ["noise=drop=", "noise=drop=unknown", "noise=drop='size+unknown'", "noise=drop='key+unknown'", "noise=drop='eq(pts,0)+eq(dts,unknown)'", "noise=drop=1,", "noise=drop='1", "noise=drop=-0.5", "noise=drop=-2147483649"]) {
     it(`preserves output for invalid ${flag} ${filter}`, async () => {
       const volume = Volume.fromJSON({
         "/in.mp4": Buffer.from(createSyntheticMp4({ width: 16, height: 16, frameCount: 4, includeAudio: true })),
@@ -157,5 +157,27 @@ it("checks the CPU budget while selecting packets by keyframe status", () => {
   const budget = new MediaBudgetTracker();
   budget.checkCpu = () => { throw new Error("CPU budget exhausted"); };
   assert.throws(() => filterBitstream(parseMp4(gray).tracks, "noise=drop='key'", budget),
+    /CPU budget exhausted/);
+});
+
+it("uses current payload length after an earlier filter without copying retained bytes", () => {
+  const source = parseMp4(gray).tracks[0]!;
+  assert.deepEqual(source.samples.map(sample => sample.data.length), [795, 258]);
+  const samples = source.samples.map((sample, n) => ({
+    ...sample, data: new Uint8Array(n === 0 ? [1, 0, 0] : [2, 3, 0]), size: 3
+  }));
+  const output = filterBitstream([{ ...source, samples }], "chomp,noise=drop='eq(size,1)'", new MediaBudgetTracker());
+  assert.equal(output[0]!.samples.length, 1);
+  const retained = output[0]!.samples[0]!;
+  assert.deepEqual(retained.data, new Uint8Array([2, 3]));
+  assert.equal(retained.data.buffer, samples[1]!.data.buffer);
+  assert.equal(retained.data.byteOffset, samples[1]!.data.byteOffset);
+  assert.deepEqual(samples.map(sample => Array.from(sample.data)), [[1, 0, 0], [2, 3, 0]]);
+});
+
+it("checks the CPU budget while selecting packets by size", () => {
+  const budget = new MediaBudgetTracker();
+  budget.checkCpu = () => { throw new Error("CPU budget exhausted"); };
+  assert.throws(() => filterBitstream(parseMp4(gray).tracks, "noise=drop='eq(size,795)'", budget),
     /CPU budget exhausted/);
 });

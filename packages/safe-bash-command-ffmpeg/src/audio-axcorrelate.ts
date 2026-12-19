@@ -5,7 +5,7 @@ import { resampleAudio } from "./audio-resample.js";
 import { validateWeaveGenericOption } from "./weave-generic-option.js";
 
 export async function correlateAudio(
-  first: MediaTrack, second: MediaTrack, filter: string, budget: MediaBudgetTracker, signal?: AbortSignal
+  first: MediaTrack, second: MediaTrack, filter: string, budget: MediaBudgetTracker, signal?: AbortSignal, pairedInputs = false
 ): Promise<MediaTrack> {
   const a = first.decodedAudio;
   const b = second.decodedAudio;
@@ -98,6 +98,11 @@ export async function correlateAudio(
     const count = packet ? Math.round(packet.duration * a.sampleRate / track.timescale)
       - (packet.skipSamples ?? 0) - (packet.discardPadding ?? 0) : lengths[input]! - received[input]!;
     received[input] = Math.min(lengths[input]!, received[input]! + Math.max(0, count));
+    if (pairedInputs) {
+      // Both sibling frames are ready before the next activation can observe EOF.
+      received[1 - input] = received[input]!;
+      packets[1 - input] = packets[input]!;
+    }
   }
   const length = Math.min(...received);
   // EOF pads both queues with one window of silence, releasing the tail.

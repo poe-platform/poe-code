@@ -2729,7 +2729,14 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
             source.track = await filterAudio(source.track, source.expression);
           }
         }
-        const track = await correlateAudio(sources[0]!.track, sources[1]!.track, filters[0]!, budget, signal);
+        // A split queues both direct outputs in one activation. A per-branch
+        // format converter would schedule them separately, so require planar float.
+        const firstInput = nodes.get(node.inputs[0]!);
+        const secondInput = nodes.get(node.inputs[1]!);
+        const pairedInputs = firstInput?.asplit === true && secondInput?.asplit === true &&
+          firstInput.inputs === secondInput.inputs &&
+          ["fltp", "dblp"].includes(audioGraphFormats.get(sources[0]!.track) ?? "");
+        const track = await correlateAudio(sources[0]!.track, sources[1]!.track, filters[0]!, budget, signal, pairedInputs);
         return { track, expression: serializeFilterChain(filters.slice(1)) || "anull" };
       }
       if (filters[0] === "amix" || filters[0]?.startsWith("amix=")) {

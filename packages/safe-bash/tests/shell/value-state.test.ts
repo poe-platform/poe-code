@@ -33,6 +33,38 @@ function fixture(bytes = 4096, fields = 64) {
   return { arena, scope, store };
 }
 
+test("encoded scalar cache accounts one input and releases replaced entries", () => {
+  const { arena, store } = fixture(1024, 4);
+  const first = "é".repeat(100);
+  assert.equal(store.encodedBytes(first).length, 200);
+  const retained = arena.usage;
+  assert.ok(retained.bytes >= 400);
+  for (let i = 0; i < 20; i++) {
+    store.encodedBytes((i % 2 ? "é" : "ø").repeat(100));
+    assert.deepEqual(arena.usage, retained);
+  }
+  store.close();
+  assert.deepEqual(arena.usage, { bytes: 0, slots: 0 });
+  const recycled = arena.createStore();
+  recycled.encodedBytes(first);
+  assert.deepEqual(arena.usage, retained);
+  recycled.invalidate();
+  assert.deepEqual(arena.usage, { bytes: 0, slots: 0 });
+  recycled.close();
+  arena.close();
+});
+
+test("encoded scalar cache releases reservations after failed admission", () => {
+  const { arena, store } = fixture(512);
+  store.encodedBytes("é");
+  assert.throws(() => store.encodedBytes("界".repeat(100)), { limit: "maxExpansionBytes" });
+  assert.deepEqual(arena.usage, { bytes: 0, slots: 0 });
+  assert.deepEqual(store.encodedBytes("é"), Uint8Array.of(0xc3, 0xa9));
+  store.close();
+  assert.deepEqual(arena.usage, { bytes: 0, slots: 0 });
+  arena.close();
+});
+
 test("shrinking positional strings fits their existing finite arena reservation", () => {
   const { arena, store } = fixture(12);
   let values = ["aa", "bbbb"];

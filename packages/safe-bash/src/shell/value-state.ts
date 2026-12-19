@@ -1,4 +1,4 @@
-import { shellValueRetainedBytes } from "../contracts/value.js";
+import { shellValueBytes, shellValueRetainedBytes } from "../contracts/value.js";
 import type { ShellValue, ValueAllocation, ValueReservation } from "../contracts/value.js";
 import { ShellLimitError } from "./types.js";
 
@@ -342,6 +342,7 @@ export class ValueScope implements ValueAllocation {
 export class ValueStore {
   declare readonly arena: ValueArena;
   declare lengths: Map<string, { bytes: number; count: number; release(): void }> | undefined;
+  private encoded: { value: string; bytes: Uint8Array; scope: ValueScope } | undefined;
   declare private _values: Map<string, HeldValue> | undefined;
   declare _strings: Map<string, string> | undefined;
   declare _k0: string | undefined;
@@ -517,8 +518,28 @@ export class ValueStore {
     return true;
   }
 
+  encodedBytes(value: string): Uint8Array {
+    this.arena.assertOpen();
+    if (this.encoded?.value === value) return this.encoded.bytes;
+    // Retain only one input, including its text key, in the value budget.
+    this.encoded?.scope.close();
+    this.encoded = undefined;
+    const scope = this.arena.scope();
+    try {
+      scope.reserve(value.length * 2 + 64, 1);
+      const bytes = shellValueBytes(value, scope);
+      this.encoded = { value, bytes, scope };
+      return bytes;
+    } catch (error) {
+      scope.close();
+      throw error;
+    }
+  }
+
   invalidate(name?: string): void {
     if (name === undefined) {
+      this.encoded?.scope.close();
+      this.encoded = undefined;
       if (this.lengths) {
         for (const length of this.lengths.values()) length.release();
         this.lengths.clear();
@@ -700,6 +721,8 @@ export class ValueStore {
   close(): void {
     if (this._closed) return;
     this._closed = true;
+    this.encoded?.scope.close();
+    this.encoded = undefined;
     if (this.arena["_closed"]) {
       this.lengths = undefined;
       if (this._values && this._values.size > 0) {

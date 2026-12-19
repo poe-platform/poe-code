@@ -434,8 +434,10 @@ export function y4mAst(): MediaAstPlugin {
       return { ...probe,
         streams: probe.streams.map(stream => ({ ...stream, bit_rate: undefined, nb_frames: undefined, duration_ts: ticks / (sample?.duration ?? 1), duration,
           nb_read_packets: String(track.samples.length), nb_read_frames: String(track.samples.length) })),
-        format: { ...probe.format, duration,
-          bit_rate: ticks > 0 ? String(Math.round(bytes.byteLength * 8 * track.timescale / ticks)) : undefined },
+        format: { ...probe.format,
+          size: options?.seekable === false ? undefined : probe.format.size,
+          duration: options?.seekable === false ? undefined : duration,
+          bit_rate: options?.seekable !== false && ticks > 0 ? String(Math.round(bytes.byteLength * 8 * track.timescale / ticks)) : undefined },
         packetData: probe.packets && new Map(probe.packets.map((packet, index) =>
         [`${packet.pos}:${packet.size}`, doc.tracks[0]!.decodedVideoFrames![index]!.native!.pixels])) };
     },

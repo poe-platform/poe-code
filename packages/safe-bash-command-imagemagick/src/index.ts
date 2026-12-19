@@ -13510,7 +13510,7 @@ async function remapStoredImageList(stack: StoredImageStack, backend: CompareFil
 
 // Work backwards so every comparison sees the original full-canvas predecessor.
 // Compare the first frame with an empty canvas to trim its transparent margins.
-// Clearing/restoring frames keep their disposal-dependent encoder optimization.
+// Optimize leaves clearing/restoring frames to the encoder; OptimizeFrame can crop the first frame.
 function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimize: boolean): Generator<void, void, void> {
     const restoredCanvases = new Map<number, number>();
     for (let n = 2; n < stack.length; n++) {
@@ -13572,7 +13572,7 @@ function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimiz
             continue;
         }
         if ((n > 0 && (current.width !== previous.width || current.height !== previous.height)) ||
-            !background && !disposalArea && ((typeof current.disposal === "number" ? current.disposal : 0) > 1 ||
+            (n > 0 || optimize) && !background && !disposalArea && ((typeof current.disposal === "number" ? current.disposal : 0) > 1 ||
                 (typeof previous.disposal === "number" ? previous.disposal : 0) > 1)) continue;
         let transparent = current.hasAlpha;
         const bounds = compareLayerBounds(previous, current, fuzz, "compareany");
@@ -13693,7 +13693,7 @@ async function optimizeStoredFrameRectangles(stack: StoredImageStack, backend: C
             continue;
         }
         if ((n > 0 && (current.width !== previous.width || current.height !== previous.height)) ||
-            !background && !disposalArea && ((typeof current.disposal === "number" ? current.disposal : 0) > 1 ||
+            (n > 0 || optimize) && !background && !disposalArea && ((typeof current.disposal === "number" ? current.disposal : 0) > 1 ||
                 (typeof previous.disposal === "number" ? previous.disposal : 0) > 1)) continue;
         let transparent = current.hasAlpha;
         const bounds = compareLayerBounds(previous, current, fuzz, "compareany");

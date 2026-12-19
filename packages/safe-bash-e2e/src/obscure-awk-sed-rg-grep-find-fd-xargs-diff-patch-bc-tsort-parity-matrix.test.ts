@@ -21,11 +21,11 @@ describe("obscure awk, sed, rg, grep, find, fd, xargs, diff, patch, bc, and tsor
       const rDiv0 = await h.exec("printf '42\\n1 / 0\\n100\\n' | bc");
       assert.equal(rDiv0.exitCode, 0);
       assert.equal(rDiv0.stdout, "42\n100\n");
-      assert.equal(rDiv0.stderr, "bc: Runtime error (func=(main), adr=0): Divide by zero\n");
+      assert.equal(rDiv0.stderr, "bc: Runtime error (func=(main)): Divide by zero\n");
 
       const rNegSqrt = await h.exec("printf 'sqrt(-9)\\n' | bc");
       assert.equal(rNegSqrt.exitCode, 0);
-      assert.equal(rNegSqrt.stderr, "bc: Runtime error: Square root of a negative number\n");
+      assert.equal(rNegSqrt.stderr, "bc: Runtime error (func=(main)): Square root of a negative number\n");
     } finally {
       await h.dispose();
     }

@@ -602,7 +602,8 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   const pixels = includePixelFormats ? pixelFormats.map(({ flags, components, ...fields }) => {
     const row = opts.showPixelFormats || entryFilter.has("pixel_format") ? filterObject(fields, "pixel_format") : {};
     const full = opts.showPixelFormats || entryFilter.get("pixel_format") === null;
-    if (full || includesEntries(entryFilter, "pixel_format_flags")) row.flags = filterObject(flags, "pixel_format_flags");
+    if (full && !entryFilter.has("pixel_format_flags") || includesEntries(entryFilter, "pixel_format_flags"))
+      row.flags = filterObject(flags, "pixel_format_flags");
     if (full || includesEntries(entryFilter, "pixel_format_component") || includesEntries(entryFilter, "pixel_format_components"))
       row.components = components.map(component => filterObject(component, "pixel_format_component"));
     return row;

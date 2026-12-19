@@ -69,6 +69,19 @@ it("filters pixel descriptor fields and nested sections", async () => {
   ] });
 });
 
+it.each(["pixel_format_flags", "flags"])("omits explicitly deselected %s while preserving pixel descriptors", async section => {
+  const result = await run(["-v", "error", "-show_pixel_formats", "-show_entries", `${section}=`, "-of", "json"]);
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(result.read).not.toHaveBeenCalled();
+  expect(JSON.parse(result.stdout)).toEqual({ pixel_formats: [
+    { name: "yuv420p", nb_components: 3, log2_chroma_w: 1, log2_chroma_h: 1, bits_per_pixel: 12,
+      components: [{ index: 1, bit_depth: 8 }, { index: 2, bit_depth: 8 }, { index: 3, bit_depth: 8 }] },
+    { name: "rgb24", nb_components: 3, bits_per_pixel: 24,
+      components: [{ index: 1, bit_depth: 8 }, { index: 2, bit_depth: 8 }, { index: 3, bit_depth: 8 }] }
+  ] });
+});
+
 it.each(["flags", "pixel_format_flags"])("projects the %s section without reading input", async section => {
   for (const showPixelFormats of [false, true]) {
     for (const selectName of [false, true]) {

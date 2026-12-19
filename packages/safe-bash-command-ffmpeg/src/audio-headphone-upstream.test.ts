@@ -18,7 +18,10 @@ async function render(graph: string, prefilteredInput?: number) {
   }
   const output: Uint8Array[] = [];
   const errors: Uint8Array[] = [];
-  const result = await executeWithVolume(createFfmpegCommand(), {
+  const result = await executeWithVolume(createFfmpegCommand({ limits: {
+    maxCpuMs: 1000, maxMemoryBytes: 8 * 1024 * 1024, maxSamplesPerTrack: 8192,
+    maxInputBytes: 32768, maxOutputBytes: 32768, maxDurationSeconds: 1
+  } }), {
     args: ["-i", "/0.wav", "-i", "/1.wav", "-i", "/2.wav",
       "-filter_complex", graph, "-map", "[o]", "-f", "s16le", "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
@@ -62,4 +65,31 @@ for (const index of [0, 1, 2]) {
     const expected = await render("[0:a][1:a][2:a]headphone=map=FL|FR:type=time[o]", index);
     assert.equal(actual, expected);
   });
+}
+
+// Recorded FFmpeg 7.0.2 PCM; headphone output must retain float precision until conversion.
+for (const format of ["", "s16", "s16p", "flt", "fltp"]) {
+  it(`headphone rounds float output through ${format || "direct PCM16 output"}`, async () => {
+    const conversion = format ? `aformat=sample_fmts=${format}` : "anull";
+    assert.equal(await render(`[0:a]volume=0.5[p];[p][1:a][2:a]headphone=map=FL|FR:type=time[h];[h]${conversion}[o]`),
+      "f50100000502fb0092028001a5028b01b8029701cc02a301df02ae01f302ba010603c6011a03d1012d03dd014003e901");
+  });
+}
+
+for (const format of ["s16", "s16p"]) {
+  for (const packetSize of [5, 7]) {
+    for (const [start, reverse, expected] of [
+      [1, false, "0000000000000000fb000502800192028b01a5029701b802a301cc02ae01df02ba01f302c6010603d1011a03"],
+      [1, true, "d1011a03c6010603ba01f302ae01df02a301cc029701b8028b01a50280019202fb0005020000000000000000"],
+      [3, false, "00000000000000008b01a5029701b802a301cc02ae01df02ba01f302c6010603d1011a03"],
+      [3, true, "d1011a03c6010603ba01f302ae01df02a301cc029701b8028b01a5020000000000000000"]
+    ] as const) {
+      it(`headphone ${format} preserves PCM through packets=${packetSize}, trim=${start}, delay, reverse=${reverse}, swap`, async () => {
+        const graph = "[0:a]volume=0.5[p];[p][1:a][2:a]headphone=map=FL|FR:type=time[h];" +
+          `[h]aformat=sample_fmts=${format},asetnsamples=n=${packetSize}:p=0,atrim=start_sample=${start}:end_sample=10,` +
+          `adelay=2S:all=1,${reverse ? "areverse," : ""}pan=stereo|c0=c1|c1=c0[o]`;
+        assert.equal(await render(graph), expected);
+      });
+    }
+  }
 }

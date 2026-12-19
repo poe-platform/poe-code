@@ -233,5 +233,8 @@ export async function headphoneAudio(
       duration: Math.min(size, length - start), isKeyframe: true, sampleDescriptionIndex: 1 });
   }
   return { ...tracks[0]!, timescale: source.sampleRate, duration: length, samples, editList: undefined,
+    codecDescriptions: tracks[0]!.codecDescriptions.map(description => ({
+      ...description, codecName: "pcm_f32le", bitsPerSample: 32, channels: 2, channelLayout: "FL+FR"
+    })),
     decodedAudio: { ...source, channels: 2, channelMask: 3, channelData } };
 }

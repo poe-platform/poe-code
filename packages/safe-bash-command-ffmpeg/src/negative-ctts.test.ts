@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { it } from 'node:test';
 import { Volume } from 'memfs';
-import { createFfmpegCommand } from './index.js';
+import { createFfmpegCommand, createFfprobeCommand } from './index.js';
 import { executeWithVolume } from './test-filesystem.test.js';
 
 for (const fixture of ['signed', 'noedit']) it(`retains ${fixture} MP4 decode timestamps in stream-copy framecrc`, async () => {
@@ -24,4 +24,18 @@ for (const fixture of ['signed', 'noedit']) it(`retains ${fixture} MP4 decode ti
   assert.ok(stdout.includes('#tb 0: 1/1000'));
   assert.deepEqual(stdout.trim().split('\n').filter(line => !line.startsWith('#')).map(line => line.split(',').map(value => value.trim())),
     pts.map((pt, i) => ['0', String(dts[i]), String(pt), '100', String(sizes[i]), checksums[i]]));
+});
+
+it('exposes corrected MP4 packet timing through the FFmpeg package FFprobe command', async () => {
+  const volume = Volume.fromJSON({ '/in.mp4': readFileSync(new URL('./fixtures/ctts-signed.mp4', import.meta.url)) });
+  let stdout = '', stderr = '';
+  const result = await executeWithVolume(createFfprobeCommand(), {
+    args: ['-v', 'error', '-show_packets', '-of', 'json', '/in.mp4'],
+    cwd: '/', env: {}, signal: new AbortController().signal,
+    stdin: (async function* () {})(),
+    stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
+  } as never, volume);
+  assert.equal(result.exitCode, 0, stderr);
+  assert.equal(JSON.parse(stdout).packets[0].dts, -100);
 });

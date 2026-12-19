@@ -6818,9 +6818,14 @@ export class Runtime {
         }
         const prepared = prepareBytesInput(typeof value === "string" ? value : shellValueBytes(value, io[valueScope]), this.budget);
         const input = new ShellInput(prepared.source, this.budget, this.commandSignal, prepared.options);
-        const lifetime = new DescriptorLifetime(async () => { try { await input.close(); } finally { await prepared.close(); } });
+        let retireCleanup: (() => void) | undefined = undefined;
+        const lifetime = new DescriptorLifetime(async () => {
+          try { await input.close(); } finally { await prepared.close(); }
+          // Failed input cleanup still needs the invocation fallback to report it.
+          retireCleanup?.();
+        });
         inputs.add({ close: () => lifetime.release() });
-        io[invocationScope].register(() => lifetime.release());
+        retireCleanup = io[invocationScope].register(() => lifetime.release());
         await replaceDescriptor(number, { input, stdinIsDefault: false, lifetime });
         continue;
       }
@@ -6919,7 +6924,9 @@ export class Runtime {
           })();
           const lifetime = new DescriptorLifetime(async () => {
             try { await close(); }
-            finally { retireCleanup(); }
+            finally { if (readwrite) retireCleanup(); }
+            // Read-write failures use output recovery; input failures need the fallback.
+            retireCleanup();
           });
           const retireCleanup = io[invocationScope].register(() => lifetime.release());
           retained = true;

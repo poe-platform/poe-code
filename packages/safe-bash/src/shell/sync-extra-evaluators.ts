@@ -268,6 +268,7 @@ const lastEreMatches = new WeakMap<IndexedBinding, {
 }>();
 // Expanded fields belong to an execution, never to globally cached syntax.
 const arrayAssignmentSplits = new WeakMap<Budget, WeakMap<Word, { source: string; words: readonly string[] }>>();
+const lastAssociativeReadKeys = new WeakMap<Budget, { source: string; identity: string }>();
 const defaultValueScopeReserve = ValueScope.prototype.reserve;
 const defaultStringCodePointAt = String.prototype.codePointAt;
 const defaultArrayFrom = Array.from;
@@ -4574,7 +4575,22 @@ const syncExtraRuntimeMethods = {
             let elemVal: ShellValue | undefined;
             if (arrayBinding.associative) {
               if (subVal.length === 0 || subVal.length > 4096) return undefined;
-              const existingKey = arrayBinding.keys.get(fastStringHexIdentity(subVal));
+              const budget: Budget = this.budget;
+              let cached = lastAssociativeReadKeys.get(budget);
+              if (cached?.source !== subVal) {
+                const identity = fastStringHexIdentity(subVal);
+                // Own at most one bounded key; a substring must not retain its parent.
+                const source = subVal.split("").join("");
+                if (cached) {
+                  cached.source = source;
+                  cached.identity = identity;
+                } else {
+                  cached = { source, identity };
+                  lastAssociativeReadKeys.set(budget, cached);
+                  budget.executionCleanup.register(() => { lastAssociativeReadKeys.delete(budget); }, true);
+                }
+              }
+              const existingKey = arrayBinding.keys.get(cached.identity);
               elemVal = existingKey !== undefined ? arrayBinding.getValue(existingKey.index) : undefined;
             } else {
               let subIdx: number | undefined;

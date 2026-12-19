@@ -94,8 +94,7 @@ export class FlacTags {
     for await (const part of this.decoded(span.offset, split, false)) await appendKey(this.options.raw || this.options.flac ? part : part.toUpperCase());
     if (!units) return;
     if (this.options.raw && short === "__proto__" && units === 9) return;
-    const converted = this.options.raw && units <= 10 && ["discnumber", "disc"].includes(short.toLowerCase())
-      ? flacFormatTagName(short) : undefined;
+    const converted = this.options.raw && units <= 12 && ["albumartist", "album_artist"].includes(short.toLowerCase()) ? flacFormatTagName(short) : undefined;
     const alias = converted?.toLowerCase();
     if (!this.options.raw && units <= 12) {
       const normalized = this.options.flac ? flacFormatTagName(short) : normalizeVorbisCommentKey(short);
@@ -158,7 +157,7 @@ export class FlacTags {
         // Alias keys fit in one short chunk; never materialize arbitrary comment keys.
         const row = await this.record(position);
         if (row[3]! <= 12) for await (const part of entry.key()) key += part;
-        const converted = key.toLowerCase() === "discnumber" ? "disc" : key;
+        const converted = key.toLowerCase() === "albumartist" ? "album_artist" : key;
         const alias = this.aliases.get(converted.toLowerCase());
         if (alias) {
           if (alias.first === position) {

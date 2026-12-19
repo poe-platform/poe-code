@@ -225,6 +225,11 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       }
       if (name === "ApertureValue" || name === "MaxApertureValue") printValue = Number(value).toFixed(1);
       if (name === "FocalLength") printValue = Number(value).toFixed(1) + " mm";
+      if (name === "LensInfo" && numbers.length === 4) {
+        const [minFocal, maxFocal, minAperture, maxAperture] = value.split(" ");
+        printValue = minFocal + (numbers[1] && maxFocal !== minFocal ? "-" + maxFocal : "")
+          + "mm f/" + minAperture + (numbers[3] && maxAperture !== minAperture ? "-" + maxAperture : "");
+      }
       if (name === "FocalLengthIn35mmFormat") printValue = value + " mm";
       if (name === "SubjectDistance") printValue = value + " m";
       if (name === "FNumber" && Number(value) > 0) printValue = Number(value).toFixed(Number(value) < 1 ? 2 : 1);

@@ -2,6 +2,28 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { transform } from "./audio-fft.js";
 
+for (const size of [16, 64, 256]) for (const inverse of [false, true]) {
+  it(`preserves exact quadrants and small signals for ${size} samples, inverse=${inverse}`, () => {
+    for (const quarter of [0, 1, 2, 3]) {
+      const real = new Float64Array(size), imaginary = new Float64Array(size);
+      real[quarter * size / 4] = 1;
+      transform(real, imaginary, inverse);
+      for (let bin = 0; bin < size; bin++) {
+        const quadrant = (quarter * bin) % 4;
+        assert.ok(real[bin] === [1, 0, -1, 0][quadrant], `real bin ${bin}, quarter ${quarter}`);
+        assert.ok(imaginary[bin] === [0, inverse ? 1 : -1, 0, inverse ? -1 : 1][quadrant],
+          `imaginary bin ${bin}, quarter ${quarter}`);
+      }
+    }
+    const real = new Float64Array(size), imaginary = new Float64Array(size);
+    real[0] = 1e-30;
+    real[size / 4] = 1;
+    transform(real, imaginary, inverse);
+    assert.equal(real[1], 1e-30);
+    assert.equal(imaginary[1], inverse ? 1 : -1);
+  });
+}
+
 for (const size of [12, 20, 28, 36, 1028, 1536]) {
   it(`transforms ${size} complex samples and reuses scratch for the inverse`, () => {
     const real = Float64Array.from({ length: size }, (_, i) => Math.sin(i * 0.31));

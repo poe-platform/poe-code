@@ -44,7 +44,8 @@ export function transform(real: Float64Array, imaginary: Float64Array, inverse =
   for (let size = 2; size <= n; size *= 2) {
     for (let k = 0; k < size / 2; k++) {
       const angle = (inverse ? 2 : -2) * Math.PI * k / size;
-      const wr = Math.cos(angle), wi = Math.sin(angle);
+      // A quarter-turn has an exact zero real coefficient, observable by afftfilt predicates.
+      const wr = k === size / 4 ? 0 : Math.cos(angle), wi = Math.sin(angle);
       for (let a = k; a < n; a += size) {
         const b = a + size / 2;
         const r = real[b]! * wr - imaginary[b]! * wi;

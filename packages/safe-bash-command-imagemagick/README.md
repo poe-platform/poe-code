@@ -17,7 +17,7 @@ flowchart LR
 | Rasterize a PDF CropBox   | `magick -density 72 -define pdf:use-cropbox=true /input.pdf /crop.png` |
 | Preserve PDF transparency | `magick -background none /input.pdf /transparent.png`                  |
 | Apply an affine matrix    | `magick /input.png -affine 2,0,0,2,0,0 -transform /scaled.png`           |
-| Inspect dimensions        | `identify /input.png`                                                  |
+| Inspect dimensions        | `magick -ping /input.png -format "%w %h" info:`                         |
 | Create a canvas           | `magick -size 320x200 xc:white /canvas.png`                            |
 
 ## Use it in Safe Bash
@@ -45,6 +45,8 @@ The plugin registers `magick`, `convert`, `mogrify`, `composite`, `montage`, `id
 `-affine sx,rx,ry,sy,tx,ty` sets the matrix for subsequent `-draw` and `-transform` operations. `-transform` resamples onto a best-fit canvas; `+affine` resets the matrix to identity.
 
 The separate raw-pixel `stream` and XML/MSL `conjure` entrypoints are not implemented. The X11 tools `display`, `animate`, and `import` are also not registered; the sandbox does not expose a display server or screen capture. For raw RGB output, use `magick /input.png -depth 8 rgb:/pixels.dat`.
+
+`-ping` reads metadata for subsequent image inputs; `+ping` restores full decoding for later inputs. For example, `magick -ping input.png -format "%w %h" info:` reports dimensions without decoding pixels.
 
 Use `magick a.png b.png -metric RMSE -compare -format "%[distortion]" info:` for numeric comparison. A successful pipeline comparison returns 0 even when images differ. SVG input supports gradients, symbols/use, clipping, CSS and namespace prefixes through the shared sandboxed SVG renderer. Reading an SVG leaves its source vectors unchanged. SVG output represents rendered pixels, not preserved source vector paths. Unsupported delegate-dependent operations are not implied by familiar flag names; `-fft` warns and leaves images unchanged.
 

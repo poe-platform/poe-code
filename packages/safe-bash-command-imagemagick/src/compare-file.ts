@@ -1,3 +1,4 @@
+import { identifyDisplayMetadata } from "./identify-file.js";
 import { PixelStorage } from "./pixel-storage.js";
 import {resolveFusePublicationTarget,statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { isMpc, mpcCachePath, mpcHeader, mpcStoredPixels, mpcSource } from "./mpc.js";
@@ -23,7 +24,7 @@ export interface CompareFileInput extends ImageFileInput {
 export interface CompareFileSession {
     readonly storage: PixelStorage;
     readonly read: ImageInputReader;
-    load(path: string, options: (metadata: ImageMetadata | undefined) => SharpInputOptions | Iterable<SharpInputOptions>, visit?: (image: StoredRgbaImage, options: SharpInputOptions, metadata: ImageMetadata | undefined, byteLength: number) => Promise<void>, source?: ImageByteSource | null): Promise<StoredRgbaImage | undefined>;
+    load(path: string, options: (metadata: ImageMetadata | undefined) => SharpInputOptions | Iterable<SharpInputOptions>, visit?: (image: StoredRgbaImage, options: SharpInputOptions, metadata: ImageMetadata | undefined, byteLength: number) => Promise<void>, source?: ImageByteSource | null, ping?: boolean): Promise<StoredRgbaImage | undefined>;
     retain(image: RgbaImage): Promise<StoredRgbaImage>;
     stage(image: StoredRgbaImage, path: string, encoding: OutputEncodeOptions, scene?: number): Promise<Uint8Array | undefined>;
     publishPending(): Promise<void>;
@@ -181,7 +182,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
             snapshots.clear();
         };
         return run({ storage, retain, read,
-            async load(path, options, visit, source) {
+            async load(path, options, visit, source, ping) {
                 if (source === null) return;
                 let entered = false, completed = false;
                 try {
@@ -225,7 +226,10 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                                 await yieldTurn(signal);
                                 let configured = next.value, image: StoredRgbaImage;
                                 try {
-                                    image = bytes ? await retain(decodeImage(bytes, configured)) : await decodeFileImage(checked, storage, fs, cwd, signal, configured);
+                                    if (ping) {
+                                        const metadata = identifyDisplayMetadata(bytes ? readImageMetadata(bytes, configured) : await readImageMetadataFromSource(checked, signal, configured, storage));
+                                        image = { ...metadata, position: storage.derive(metadata.width * metadata.height * 4, async (_offset, length) => new Uint8Array(length)) };
+                                    } else image = bytes ? await retain(decodeImage(bytes, configured)) : await decodeFileImage(checked, storage, fs, cwd, signal, configured);
                                 } catch (error) {
                                     if (!(error instanceof UnsupportedStoredResource)) throw error;
                                     bytes ??= await materialize(checked);
@@ -238,10 +242,14 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                                             configured = next.value;
                                         }
                                     }
-                                    image = await retain(decodeImage(bytes, configured));
+                                    if (ping) {
+                                        const metadata = identifyDisplayMetadata(readImageMetadata(bytes, configured), undefined, bytes);
+                                        image = { ...metadata, position: storage.derive(metadata.width * metadata.height * 4, async (_offset, length) => new Uint8Array(length)) };
+                                    } else image = await retain(decodeImage(bytes, configured));
                                 }
                                 image = Object.assign(image, { [magickInput]: {
                                     ...(image as StoredMagickImage)[magickInput],
+                                    ...(ping ? { ping: true } : {}),
                                     filePath: path, byteLen: checked.size, mtimeMs,
                                     ...(metadata && ["pbm", "pgm", "ppm", "pam"].includes(metadata.format) ? { inputFormat: metadata.format.toUpperCase() } : {}),
                                     originalWidth: metadata?.width ?? image.width, originalHeight: metadata?.height ?? image.height,

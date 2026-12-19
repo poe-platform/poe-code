@@ -688,6 +688,7 @@ function parseDelayOption(value: string, current: number): ReturnType<typeof par
 }
 
 interface MagickState {
+  ping?: boolean;
   illuminant?: string;
   resources: MagickResourceLimits;
   monitor?: boolean;
@@ -9364,7 +9365,7 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
                 im = { ...im, ticksPerSecond: timing.ticksPerSecond, delayTicks: timing.delayTicks, [magickInput]: { ...source, ticksPerSecond: timing.ticksPerSecond, delayTicks: timing.delayTicks },
                     delay: (im.delay ?? [0]).map(current => parseDelayOption(delay, current).milliseconds) } as MagickImage;
             }
-            return inlineGeom ? yield* applyInlineReadModifierSteps(im, inlineGeom, baseToken, state.kernel, state.resizeFilter, extract !== undefined, analysis) : im;
+            return inlineGeom && !(im as MagickImage)[magickInput]?.ping ? yield* applyInlineReadModifierSteps(im, inlineGeom, baseToken, state.kernel, state.resizeFilter, extract !== undefined, analysis) : im;
         });
     }
     const lower = baseToken.toLowerCase();
@@ -9567,7 +9568,7 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
     for (const pageIdx of pageIndices) {
         if (++work % 16384 === 0)
             yield;
-        let img = decodeImage(rawBytes, {
+        const readOptions = {
             hdrPreserveScanlineOrder: true,
             pdfBackground: { ...state.background, alpha: state.background.a / 255 },
             useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),
@@ -9577,10 +9578,14 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
             density: state.density,
             densityY: state.densityGeometry === undefined ? state.density : parseMagickDensity(state.densityGeometry).height,
             ...(totalPages > 1 || pageSpec !== undefined ? { page: pageIdx } : {})
-        });
+        };
+        let img: RgbaImage = state.ping
+            ? { ...identifyDisplayMetadata(readImageMetadata(rawBytes, readOptions), undefined, rawBytes), data: new Uint8Array(0) }
+            : decodeImage(rawBytes, readOptions);
         // Native WebP frames have scene zero; keep the decode index for frame timing.
         const source: MagickFormatContext = {
             ...(img as MagickImage)[magickInput],
+            ...(state.ping ? { ping: true } : {}),
             filePath: cleanToken, byteLen: rawBytes.byteLength,
             ...(inputMeta && ["pbm", "pgm", "ppm", "pam"].includes(inputMeta.format) ? { inputFormat: inputMeta.format.toUpperCase() } : {}),
             ...(img.format === "farbfeld" ? { inputFormat: lower.startsWith("farbfeld:") ? "FARBFELD" : "FF" } : {}),
@@ -14224,6 +14229,7 @@ function parseMagickVirtualPixel(value: string): MagickState["virtualPixel"] {
 function applyMagickReadSetting(tokens: readonly string[], state: MagickState, start: number): number | undefined {
     let i = start;
     const t = tokens[i];
+    if (t === "-ping" || t === "+ping") { state.ping = t === "-ping"; return i; }
     if (t === "-illuminant" || t === "+illuminant") {
         const value = tokens[++i];
         if (value === undefined) throw new Error(`missing an argument for option '${t}'`);
@@ -22376,7 +22382,7 @@ function legacyConvertArguments(argv: readonly string[]): readonly string[] {
         if (setting === undefined && token !== "-delay" && token !== "-dispose") hasOperator = true;
         // Only settings needed to decode/generate the input move ahead of the prefix.
         // Promoting drawing/filter/channel settings would change earlier operators.
-        if (setting !== undefined && ["-size", "+size", "-depth", "+depth", "-density", "-page", "+page", "-extract", "-define", "+define", "-endian", "+endian", "-sampling-factor", "+sampling-factor"].includes(token)) {
+        if (setting !== undefined && ["-ping", "+ping", "-size", "+size", "-depth", "+depth", "-density", "-page", "+page", "-extract", "-define", "+define", "-endian", "+endian", "-sampling-factor", "+sampling-factor"].includes(token)) {
             readSettings.push(...argv.slice(index, end + 1));
         }
         index = end + 1;
@@ -22557,6 +22563,7 @@ const flagsWithOneArg = new Set([
 ]);
 const flagsWithTwoArgs = new Set(["-limit", "-sparse-color", "-copy", "-annotate", "-evaluate", "-function", "-morphology", "-statistic", "-set", "-distort", "+distort", "-floodfill", "+floodfill"]);
 const flagsWithoutArgs = new Set([
+    "-ping", "+ping",
     "+affine", "-transform", "+word-break",
     "-matte", "+matte",
     "-integral", "-despeckle", "+fill", "+undercolor", "+box", "+caption", "+format", "+weight", "+style", "+family",
@@ -23290,10 +23297,10 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
    }
    let path=baseToken;const colon=path.indexOf(":");if(colon>0&&extToImageFormat(path.slice(0,colon)))path=path.slice(colon+1);
    if(readOptions.visit){
-    await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source);
+    await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source,state.ping);
     return image;
    }
-   image=await backend.load(path,metadata=>{validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);return {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},undefined,readOptions.source);
+   image=await backend.load(path,metadata=>{validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);return {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},undefined,readOptions.source,state.ping);
   }
  }
  if(image){image=await finish(image);await readOptions.visit?.(image);}
@@ -23370,7 +23377,7 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
    },
   } } as StoredMagickImage;
  }
- if(inlineGeom)image=await applyStoredInlineReadModifier(image,inlineGeom,baseToken,state,backend,signal,readOptions.extract !== undefined,readOptions.analysis);
+ if(inlineGeom&&!image[magickInput]?.ping)image=await applyStoredInlineReadModifier(image,inlineGeom,baseToken,state,backend,signal,readOptions.extract !== undefined,readOptions.analysis);
  return image;
  }
 }

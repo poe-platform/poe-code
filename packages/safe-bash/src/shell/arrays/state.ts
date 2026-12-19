@@ -1,5 +1,5 @@
 import { directoryStackEntries } from "../directory-stack.js";
-import type { SavedVariable, State } from "../runtime.js";
+import { LocalVariables, type SavedVariable, type State } from "../runtime.js";
 import { writeDynamicVariable } from "../dynamic-variables.js";
 import { installOptionVariables } from "../options.js";
 import type { InvocationScope } from "../cleanup.js";
@@ -199,6 +199,13 @@ export class StateMonitor {
   declare private _functionsProxy: object | undefined;
   declare private _exportedProxy: object | undefined;
   declare private _localsProxy: object | undefined;
+  declare private _globalLocalFrames: {
+    revision: number;
+    frames: State["locals"];
+    top: Map<string, SavedVariable> | undefined;
+    depth: number;
+    oldest: Map<string, number>;
+  } | undefined;
   declare private _wrapperCount: number;
   declare private _enrollment: Admission | undefined;
   declare private _internalEnrollment: Admission | undefined;
@@ -284,6 +291,7 @@ export class StateMonitor {
   }
 
   closeValues(): void {
+    this._globalLocalFrames = undefined;
     this._values?.close();
     this._positionals?.close();
     if (this.lazyPipeStatus !== undefined) this.lazyPipeStatus = undefined;
@@ -556,8 +564,19 @@ export class StateMonitor {
   }
 
   globalVariableFrame(name: string): Map<string, SavedVariable> | undefined {
-    const localIndex = this.raw.locals.findIndex(frame => frame.has(name));
-    let result = localIndex < 0 ? undefined : this.raw.locals[localIndex];
+    const frames = this.raw.locals;
+    const top = frames.at(-1);
+    let indexed = this._globalLocalFrames;
+    if (!indexed || indexed.revision !== LocalVariables.revision || indexed.frames !== frames || indexed.top !== top || indexed.depth !== frames.length) {
+      // Keys preserve lazy unset locals without materializing their saved values.
+      const oldest = new Map<string, number>();
+      for (let index = 0; index < frames.length; index++) {
+        for (const key of frames[index]!.keys()) if (!oldest.has(key)) oldest.set(key, index);
+      }
+      indexed = this._globalLocalFrames = { revision: LocalVariables.revision, frames, top, depth: frames.length, oldest };
+    }
+    const localIndex = indexed.oldest.get(name) ?? -1;
+    let result = localIndex < 0 ? undefined : frames[localIndex];
     for (const frame of this.overlayFrames()) {
       if (frame.has(name) && !frame.get(name)!.superseded && (localIndex < 0 || frame[overlayLocalDepth]! <= localIndex)) result = frame;
     }
@@ -731,6 +750,7 @@ Object.assign(StateMonitor.prototype, {
   _functionsProxy: undefined,
   _exportedProxy: undefined,
   _localsProxy: undefined,
+  _globalLocalFrames: undefined,
   _enrollment: undefined,
   _internalEnrollment: undefined,
   snapshotOwner: undefined,

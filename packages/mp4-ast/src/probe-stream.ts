@@ -155,7 +155,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
     channels: track.type === "audio" ? (desc?.channels ?? 2) : undefined,
     channel_layout:
       containerFormat === "au" ? undefined :
-      containerFormat === "flac" ? desc?.channelLayout :
+      containerFormat === "flac" || containerFormat === "ogg" ? desc?.channelLayout :
       containerFormat === "caf" || containerFormat === "aiff" || containerFormat === "wav" || containerFormat === "w64" ? desc?.channelLayout :
       containerFormat === "mp4" || containerFormat === "mov" ? track.type === "audio" ? probeChannelLayout(desc) : undefined : track.type === "audio"
         ? (desc?.channels ?? 2) === 1

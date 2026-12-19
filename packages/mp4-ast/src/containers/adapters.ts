@@ -2003,6 +2003,7 @@ function oggDocument(stream: AudioStream, size: number, data: Uint8Array = new U
                 codecName: codec,
                 sampleRate,
                 channels,
+                channelLayout: ({ 4: "mono", 3: "stereo", 7: "3.0", 51: "quad", 55: "5.0", 63: "5.1", 1807: "6.1", 1599: "7.1" } as Record<number, string>)[stream.channelMask ?? 0],
                 bitsPerSample: 16
               }
             ],

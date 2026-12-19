@@ -9066,6 +9066,8 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
       return "sun";
     case "xwd":
       return "xwd";
+    case "vips":
+      return "vips";
     case "pcx":
       return "pcx";
     case "dpx":

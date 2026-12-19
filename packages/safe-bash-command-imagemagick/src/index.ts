@@ -9125,6 +9125,8 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
       return "hdr";
     case "exr":
       return "exr";
+    case "fl32":
+      return "fl32";
     case "pfm":
       return "pfm";
     case "pnm":

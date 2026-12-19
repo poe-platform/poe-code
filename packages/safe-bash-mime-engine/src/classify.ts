@@ -162,6 +162,12 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       if (bytes.length >= 24) description += `, ${channels > 1 ? `${channels}x ` : ""}${view.getUint16(22)}-bit channel${channels > 1 ? "s" : ""}`;
       yield result(description, "image/vnd.adobe.photoshop");
     }
+    if (matches(bytes, [0, 0, 0, 12, 0x6a, 0x50, 0x20, 0x20, 13, 10, 0x87, 10])) {
+      yield ascii(bytes, 20, 4) === "jp2 "
+        ? result("JPEG 2000 Part 1 (JP2)", "image/jp2")
+        : result("JPEG 2000", "application/octet-stream");
+    }
+    if (matches(bytes, [0xff, 0x4f, 0xff, 0x51])) yield result("JPEG 2000 codestream", "image/x-jp2-codestream");
     if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) yield result("JPEG image data", "image/jpeg");
     if (bytes.length >= 16 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(ascii(bytes, 12, 4)) && view.getUint32(4, true) >= 12) yield result("WebP image data", "image/webp");
     if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WAVE" && view.getUint32(4, true) >= 4) yield result("RIFF WAVE audio", "audio/x-wav");

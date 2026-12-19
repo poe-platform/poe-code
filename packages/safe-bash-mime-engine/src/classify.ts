@@ -128,12 +128,17 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       }
       yield result(description, "video/x-mng");
     }
-    if (bytes.length >= 33 && matches(bytes, [137, 80, 78, 71, 13, 10, 26, 10]) && view.getUint32(8) === 13 && ascii(bytes, 12, 4) === "IHDR"
-      && view.getUint32(16) > 0 && view.getUint32(20) > 0 && bytes[26] === 0 && bytes[27] === 0 && bytes[28]! <= 1) {
-      const allowed: Record<number, readonly number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
-      if (allowed[bytes[25]!]?.includes(bytes[24]!)) {
-        const colors: Record<number, string> = { 0: "grayscale", 2: "RGB", 3: "colormap", 4: "gray+alpha", 6: "RGBA" };
-        yield result(`PNG image data, ${view.getUint32(16)} x ${view.getUint32(20)}, ${bytes[24]}-bit${bytes[25] === 2 || bytes[25] === 6 ? "/color" : ""} ${colors[bytes[25]!]}, ${bytes[28] ? "interlaced" : "non-interlaced"}`, "image/png");
+    if (matches(bytes, [137, 80, 78, 71, 13, 10, 26, 10])) {
+      const ihdr = matches(bytes, [0, 0, 0, 4, 67, 103, 66, 73], 8) ? 32 : 16;
+      if (bytes.length >= ihdr + 17 && view.getUint32(ihdr - 8) === 13 && ascii(bytes, ihdr - 4, 4) === "IHDR"
+        && view.getUint32(ihdr) > 0 && view.getUint32(ihdr + 4) > 0
+        && bytes[ihdr + 10] === 0 && bytes[ihdr + 11] === 0 && bytes[ihdr + 12]! <= 1) {
+        const depth = bytes[ihdr + 8]!, color = bytes[ihdr + 9]!;
+        const allowed: Record<number, readonly number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
+        if (allowed[color]?.includes(depth)) {
+          const colors: Record<number, string> = { 0: "grayscale", 2: "RGB", 3: "colormap", 4: "gray+alpha", 6: "RGBA" };
+          yield result(`PNG image data${ihdr === 32 ? " (CgBI)" : ""}, ${view.getUint32(ihdr)} x ${view.getUint32(ihdr + 4)}, ${depth}-bit${color === 2 || color === 6 ? "/color" : ""} ${colors[color]}, ${bytes[ihdr + 12] ? "interlaced" : "non-interlaced"}`, "image/png");
+        }
       }
     }
     if (bytes.length >= 3 && bytes[0] === 80 && bytes[1]! >= 52 && bytes[1]! <= 54 && [32, 9, 12, 13, 10].includes(bytes[2]!)) {

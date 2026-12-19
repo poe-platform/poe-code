@@ -7,17 +7,33 @@ export function isDdsBytes(bytes: Uint8Array): boolean {
     return bytes[0] === 0x44 && bytes[1] === 0x44 && bytes[2] === 0x53 && bytes[3] === 0x20;
 }
 
-export function readDdsMetadata(bytes: Uint8Array, size = bytes.length): ImageMetadata {
+function readDdsHeader(bytes: Uint8Array, size: number): { metadata: ImageMetadata; pitch: number | undefined } {
     if (!isDdsBytes(bytes) || bytes.length < 128) throw new Error("Invalid DDS header");
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     if (view.getUint32(4, true) !== 124 || view.getUint32(76, true) !== 32) throw new Error("Invalid DDS header");
-    if (!(view.getUint32(80, true) & 4) || view.getUint32(84, true) !== 0x31545844) throw new Error("Unsupported DDS compression (expected DXT1)");
+    const flags = view.getUint32(80, true);
+    const compressed = !!(flags & 4);
+    if (compressed && view.getUint32(84, true) !== 0x31545844) throw new Error("Unsupported DDS compression (expected DXT1)");
+    const hasAlpha = !compressed && !!(flags & 1);
+    if (!compressed && ((flags !== 0x40 && flags !== 0x41) || view.getUint32(88, true) !== 32 ||
+        view.getUint32(92, true) !== 0xff || view.getUint32(96, true) !== 0xff00 ||
+        view.getUint32(100, true) !== 0xff0000 || view.getUint32(104, true) !== (hasAlpha ? 0xff000000 : 0)))
+        throw new Error("Unsupported DDS pixel format (expected 32-bit RGB or RGBA)");
     if (view.getUint32(112, true) & 0x20fe00) throw new Error("Unsupported DDS cube or volume texture");
     const width = view.getUint32(16, true), height = view.getUint32(12, true);
     if (!width || !height || !Number.isSafeInteger(width * height * 4)) throw new Error("Invalid DDS dimensions");
-    if (size - 128 < Math.ceil(width / 4) * Math.ceil(height / 4) * 8) throw new Error("Truncated DDS raster");
-    const hasAlpha = hasTransparentPixels(bytes.subarray(128), width, height);
-    return { format: "dds", width, height, channels: hasAlpha ? 4 : 3, depth: "uchar", space: "srgb", hasAlpha, bitsPerSample: 8, density: 72, pages: 1, size };
+    const pitch = compressed ? undefined : view.getUint32(8, true) & 8 ? view.getUint32(20, true) : width * 4;
+    if (pitch !== undefined && pitch < width * 4) throw new Error("Invalid DDS pitch");
+    const rasterSize = pitch === undefined ? Math.ceil(width / 4) * Math.ceil(height / 4) * 8 : pitch * height;
+    if (!Number.isSafeInteger(128 + rasterSize) || size - 128 < rasterSize) throw new Error("Truncated DDS raster");
+    return { pitch, metadata: { format: "dds", width, height, channels: hasAlpha ? 4 : 3, depth: "uchar", space: "srgb", hasAlpha, bitsPerSample: 8, density: 72, pages: 1, size } };
+}
+
+export function readDdsMetadata(bytes: Uint8Array, size = bytes.length): ImageMetadata {
+    const { metadata, pitch } = readDdsHeader(bytes, size);
+    if (pitch === undefined && hasTransparentPixels(bytes.subarray(128), metadata.width, metadata.height))
+        return { ...metadata, hasAlpha: true, channels: 4 };
+    return metadata;
 }
 
 function hasTransparentPixels(bytes: Uint8Array, width: number, height: number, startBlock = 0): boolean {
@@ -35,7 +51,9 @@ function hasTransparentPixels(bytes: Uint8Array, width: number, height: number, 
 
 export async function readDdsMetadataFromSource(source: ImageByteSource, signal: AbortSignal): Promise<ImageMetadata> {
     signal.throwIfAborted();
-    const metadata = readDdsMetadata(await source.read(0, Math.min(128, source.size), { signal }), source.size);
+    const { metadata, pitch } = readDdsHeader(await source.read(0, Math.min(128, source.size), { signal }), source.size);
+    signal.throwIfAborted();
+    if (pitch !== undefined) return metadata;
     const blocks = Math.ceil(metadata.width / 4) * Math.ceil(metadata.height / 4);
     for (let block = 0; block < blocks; block += 1024) {
         await defaultRuntime.yieldTurn(signal);
@@ -73,9 +91,14 @@ function decodeBlock(bytes: Uint8Array): Uint8Array {
 }
 
 export function decodeDdsImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
-    const metadata = readDdsMetadata(bytes);
+    const { metadata, pitch } = readDdsHeader(bytes, bytes.length);
     checkLimitInputPixels(metadata.width, metadata.height, options);
     const { width, height } = metadata, data = new Uint8Array(width * height * 4);
+    if (pitch !== undefined) {
+        for (let y = 0; y < height; y++) data.set(bytes.subarray(128 + y * pitch, 128 + y * pitch + width * 4), y * width * 4);
+        if (!metadata.hasAlpha) for (let i = 3; i < data.length; i += 4) data[i] = 255;
+        return { ...metadata, data };
+    }
     let offset = 128;
     for (let y = 0; y < height; y += 4) for (let x = 0; x < width; x += 4) {
         const block = decodeBlock(bytes.subarray(offset, offset + 8));
@@ -89,9 +112,25 @@ export function decodeDdsImage(bytes: Uint8Array, options?: SharpInputOptions): 
 
 export async function decodeDdsToStorage(source: ImageByteSource, storage: ImageByteStorage, signal: AbortSignal, options?: SharpInputOptions): Promise<StoredRgbaImage> {
     signal.throwIfAborted();
-    const metadata = readDdsMetadata(await source.read(0, Math.min(128, source.size), { signal }), source.size);
+    const { metadata, pitch } = readDdsHeader(await source.read(0, Math.min(128, source.size), { signal }), source.size);
+    signal.throwIfAborted();
     checkLimitInputPixels(metadata.width, metadata.height, options);
     const { width, height } = metadata, position = storage.allocate(width * height * 4);
+    if (pitch !== undefined) {
+        for (let y = 0; y < height; y++) for (let x = 0; x < width; x += 1024) {
+            await defaultRuntime.yieldTurn(signal);
+            const length = Math.min(1024, width - x) * 4;
+            const bytes = await source.read(128 + y * pitch + x * 4, length, { signal });
+            signal.throwIfAborted();
+            if (bytes.length !== length) throw new Error("Truncated DDS raster");
+            // The source may lend its bytes; only the RGB padding byte needs changing.
+            const data = metadata.hasAlpha ? bytes : bytes.slice();
+            if (!metadata.hasAlpha) for (let i = 3; i < data.length; i += 4) data[i] = 255;
+            await storage.write(position + (y * width + x) * 4, data, { signal });
+            signal.throwIfAborted();
+        }
+        return { ...metadata, position };
+    }
     const columns = Math.ceil(width / 4);
     let hasAlpha = false;
     for (let y = 0; y < height; y += 4) for (let column = 0; column < columns; column += 128) {

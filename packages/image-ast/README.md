@@ -37,7 +37,8 @@ try {
 | Adjust pixels                  | `.modulate()`, `.grayscale()`, `.blur()`, `.sharpen()` |
 | Encode an image                | Output-format methods such as `.png()`                 |
 
-Supported codecs include PNG, JPEG, WebP, GIF, Netpbm, BMP, TIFF, and FITS.
+Supported codecs include PNG, JPEG, WebP, GIF, Netpbm, BMP, TIFF, FITS, and DDS.
+DDS inputs support DXT1 and uncompressed 32-bit RGB/RGBA, including padded rows.
 FITS primary images support 8/16/32/64-bit integers, 32/64-bit floats,
 `BSCALE`/`BZERO`, and one to four axes. Select a grayscale plane with `{ page }`;
 floating samples without a declared range use the plane’s finite extrema. HEIC,

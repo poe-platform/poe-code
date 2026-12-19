@@ -1,3 +1,4 @@
+import { isDpxBytes, readDpxHeader, decodeDpxImage } from "./dpx-input.js";
 import { isJp2Bytes, UnsupportedImageFormat } from "./unsupported-storage.js";
 import { isSgiBytes, readSgiHeader, decodeSgiImage } from "./sgi-input.js";
 import { isSunBytes, readSunHeader, decodeSunImage } from "./sun-input.js";
@@ -102,6 +103,7 @@ import {
 
 export function detectImageFormat(bytes: Uint8Array): ImageFormat {
   if (isJp2Bytes(bytes)) throw new UnsupportedImageFormat();
+  if (isDpxBytes(bytes)) return "dpx";
   if (isDdsBytes(bytes)) return "dds";
   if (isSgiBytes(bytes)) return "sgi";
   if (isSixelBytes(bytes)) return "sixel";
@@ -221,6 +223,7 @@ export function readImageMetadata(
     case "sgi": meta = readSgiHeader(bytes).metadata; break;
     case "otb": meta = readOtbHeader(bytes).metadata; break;
     case "sixel": meta = readSixelMetadata(bytes, options); break;
+    case "dpx": meta = readDpxHeader(bytes).metadata; break;
     case "vips": meta = readVipsHeader(bytes).metadata; break;
     case "wpg": meta = readWpgHeader(bytes, options).metadata; break;
     case "pcx": meta = readPcxHeader(bytes).metadata; break;
@@ -490,6 +493,7 @@ export function decodeImage(
     case "otb": decoded = decodeOtbImage(bytes, options); break;
     case "sixel": decoded = decodeSixelImage(bytes, options); break;
     case "sgi": decoded = decodeSgiImage(bytes, options); break;
+    case "dpx": decoded = decodeDpxImage(bytes, options); break;
     case "vips": decoded = decodeVipsImage(bytes, options); break;
     case "wpg": decoded = decodeWpgImage(bytes, options); break;
     case "pcx": decoded = decodePcxImage(bytes, options); break;

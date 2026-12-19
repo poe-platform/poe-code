@@ -1,6 +1,7 @@
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 
 export type ImageFormat =
+  | "dpx"
   | "vips"
   | "dds"
   | "sgi"

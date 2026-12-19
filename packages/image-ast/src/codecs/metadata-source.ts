@@ -1,3 +1,4 @@
+import { isDpxBytes, readDpxFromSource } from "./dpx-input.js";
 import { isDdsBytes, readDdsMetadataFromSource } from "./dds-input.js";
 import { isSgiBytes, readSgiHeader } from "./sgi-input.js";
 import { isSunBytes, readSunHeader } from "./sun-input.js";
@@ -71,6 +72,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  else if(isFl32Bytes(prefix))metadata=readFl32Metadata(prefix,source.size);
  else if(isXwdBytes(prefix))metadata=readXwdHeader(prefix,source.size).metadata;
  else if(isSgiBytes(prefix))metadata=readSgiHeader(prefix,source.size).metadata;
+ else if(isDpxBytes(prefix))metadata=(await readDpxFromSource(source,signal)).metadata;
  else if(isVipsBytes(prefix))metadata=readVipsHeader(prefix,source.size).metadata;
  else if(isWpgBytes(prefix))metadata=(await readWpgFromSource(source,signal,options)).metadata;
  else if(isPcxBytes(prefix))metadata=readPcxHeader(prefix,source.size).metadata;

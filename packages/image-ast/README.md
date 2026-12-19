@@ -44,6 +44,8 @@ WPG level-1 inputs support 1-, 2-, 4-, and 8-bit indexed bitmaps and 24-bit RGB,
 DCX inputs support multiple PCX pages with 8-bit RGB or RGBA planes; select a page with `{ page }`. Metadata inspection reads only the directory and selected page header.
 VIPS inputs support uncoded unsigned 8-bit and 16-bit grayscale, grayscale/alpha, sRGB, and RGBA samples in either byte order. Retained decoding reads bounded chunks and reserves decoded storage before reading pixels.
 
+DPX inputs support one uncompressed unsigned grayscale, RGB, RGBA, or ABGR element in either byte order: 8-bit and 16-bit samples, plus 10-bit and 12-bit filled samples. Metadata reads only the fixed header; retained decoding bounds chunk size and reserves decoded storage before reading pixels.
+
 Supported codecs include PNG, JPEG, WebP, GIF, Netpbm, BMP, TIFF, FITS, and DDS. FL32 inputs support little-endian float grayscale, grayscale/alpha, RGB, and RGBA samples.
 Lossy WebP accepts `lowMemory: true` to retain only two reconstruction rows and skip probability fitting. This reduces scratch memory and encoding work while preserving decoded pixels, at the cost of larger files. The default is `false`; lossless encoding is unchanged.
 Lossy WebP accepts `preprocessing: 2` for deterministic color-conversion dithering (default 0); bit 4 selects sharp YUV conversion, which takes precedence over dithering.

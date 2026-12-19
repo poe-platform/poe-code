@@ -1,3 +1,4 @@
+import { isDpxBytes, decodeDpxToStorage } from "./dpx-input.js";
 import { isDdsBytes, decodeDdsToStorage } from "./dds-input.js";
 import { isSgiBytes, decodeSgiToStorage } from "./sgi-input.js";
 import { isSunBytes, decodeSunToStorage } from "./sun-input.js";
@@ -59,6 +60,7 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  if(isDdsBytes(prefix))return decodeDdsToStorage;
  if(isSixelBytes(prefix))return decodeSixelToStorage;
  if(isSgiBytes(prefix))return decodeSgiToStorage;
+ if(isDpxBytes(prefix))return decodeDpxToStorage;
  if(isVipsBytes(prefix))return decodeVipsToStorage;
  if(isWpgBytes(prefix))return decodeWpgToStorage;
  if(isPcxBytes(prefix))return decodePcxToStorage;

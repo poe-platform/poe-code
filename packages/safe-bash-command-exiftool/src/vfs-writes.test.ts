@@ -69,6 +69,54 @@ test("multi-file output creates directories and expands file, extension and copy
   for (const name of ["one.png", "two.png"]) assert.equal(title(await readFuseFile(fs, "/" + name)), "old");
 });
 
+for (const [format, names] of [
+  ["%F", ["Rose.PNG", "Star.PNG"]],
+  ["%lF", ["rose.png", "star.png"]],
+  ["%f", ["Rose", "Star"]],
+] as const) test(`multi-file output expands ${format} and preserves source bytes`, async t => {
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  const originals = [fixture("rose"), fixture("star")];
+  const files = ["Rose.PNG", "Star.PNG"];
+  for (const [index, file] of files.entries()) await writeFuseFile(fs, "/" + file, originals[index]!);
+  await mkdirFusePath(fs, "/out");
+  const existing = fixture("existing");
+  await writeFuseFile(fs, "/out/keep.png", existing);
+  const result = await invoke(fs, ["-o", "out/" + format, ...files]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(new TextDecoder().decode(result.stdout), "    2 image files copied\n");
+  assert.deepEqual((await readFuseDirectory(fs, "/out")).map(entry => new TextDecoder().decode(entry.name)).sort(), [...names, "keep.png"].sort());
+  for (const [index, file] of files.entries()) {
+    assert.deepEqual(await readFuseFile(fs, "/" + file), originals[index]);
+    assert.deepEqual(await readFuseFile(fs, "/out/" + names[index]), originals[index]);
+  }
+  assert.deepEqual(await readFuseFile(fs, "/out/keep.png"), existing);
+});
+
+test("full-basename output numbers collisions without replacing existing copies", async t => {
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  const original = fixture("source"), existing = fixture("existing");
+  await writeFuseFile(fs, "/Rose.PNG", original);
+  await mkdirFusePath(fs, "/out");
+  await writeFuseFile(fs, "/out/Rose.PNG", existing);
+  const args = createExiftoolArguments({ files: ["Rose.PNG"], destination: "out/%F%-c" }, { signal }).args;
+  const result = await invoke(fs, args);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.deepEqual((await readFuseDirectory(fs, "/out")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["Rose.PNG", "Rose.PNG-1"]);
+  assert.deepEqual(await readFuseFile(fs, "/out/Rose.PNG-1"), original);
+  assert.deepEqual(await readFuseFile(fs, "/out/Rose.PNG"), existing);
+  assert.deepEqual(await readFuseFile(fs, "/Rose.PNG"), original);
+});
+
+test("full-basename formatting admits work and scratch before expansion", () => {
+  for (const format of ["%F", "%lF"]) {
+    for (const limits of [{ maxWork: 1 }, { maxRetainedBytes: 1 }]) {
+      assert.throws(() => outputPath(format, "Rose.PNG", 0, new Resources({ signal, ...limits })), /budget exceeded/);
+    }
+  }
+});
+
 for (const format of ["%4.2c", "%2.4c"]) test(`copy numbering uses both widths in ${format}`, async t => {
   for (const count of [0, 1, 2, 9, 25, 26, 27]) {
     const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());

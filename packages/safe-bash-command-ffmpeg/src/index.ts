@@ -13440,6 +13440,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const concat = filterComplex.includes("concat=") ? parseConcatOptions(
                 parseFilterChain(filterComplex.slice(filterComplex.indexOf("concat=")).split("[", 1)[0]!.split(";", 1)[0]!)[0]!
               ) : undefined;
+              const videoConcat = concat?.v === 1 && concat.a === 0 ? concat : undefined;
               if (feedback) {
                 if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
                 if (vfFilters.length) throw new Error("feedback: cannot combine simple and complex video filters");
@@ -13541,7 +13542,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 vfFilters.push(...filters);
                 workingDoc = { ...doc, duration: waveform.duration * doc.timescale,
                   durationSeconds: waveform.duration, tracks: [waveform, ...(automaticAudio ? [automaticAudio] : [])] };
-              } else if (concat && (concat.v !== 0 || concat.a === 0)) {
+              } else if (concat && !videoConcat && (concat.v !== 0 || concat.a === 0)) {
                 workingDoc = concatMp4(loadedDocs, { limits: options.limits, budget });
                 if (concat.a === 0) {
                   workingDoc = {
@@ -13734,11 +13735,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     t.type === "video" ? { ...t, samples: [], decodedVideoFrames: outFrames } : t
                   )
                 };
-              } else if (filterComplex.includes("vstack") || filterComplex.includes("hstack") || filterComplex.includes("xstack") || filterComplex.includes("framepack")) {
+              } else if (videoConcat || filterComplex.includes("vstack") || filterComplex.includes("hstack") || filterComplex.includes("xstack") || filterComplex.includes("framepack")) {
                 const xstack = filterComplex.includes("xstack");
                 const framepack = filterComplex.includes("framepack");
                 let vertical = filterComplex.includes("vstack");
-                const filter = xstack ? "xstack" : framepack ? "framepack" : vertical ? "vstack" : "hstack";
+                const filter = videoConcat ? "concat" : xstack ? "xstack" : framepack ? "framepack" : vertical ? "vstack" : "hstack";
                 let remaining = filterComplex.slice(filterComplex.indexOf(filter));
                 const downstream: string[] = [];
                 let spec = "";
@@ -13823,13 +13824,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 }
                 const inputOption = options.find(option => option.trim().startsWith("inputs="))
                   ?.split("=")[1]?.trim() ?? (options[0]?.includes("=") ? undefined : options[0]?.trim() || undefined);
-                const inputValue = framepack ? 2 : parseFilterExpression(
+                const inputValue = videoConcat ? videoConcat.n : framepack ? 2 : parseFilterExpression(
                   (xstack ? xoptions.inputs : inputOption) ?? "2", filter, { default: 2, min: 2, max: 2147483647 });
-                if (inputValue < 2 || inputValue > 2147483647) {
+                if (inputValue < (videoConcat ? 1 : 2) || inputValue > 2147483647) {
                   throw new Error(`${filter}: inputs must specify at least two available inputs`);
                 }
                 const inputCount = xstack && gridInputs ? gridInputs : roundToEven(inputValue);
-                if (!Number.isInteger(inputCount) || inputCount < 2) {
+                if (!Number.isInteger(inputCount) || inputCount < (videoConcat ? 1 : 2)) {
                   throw new Error(`${filter}: inputs must specify at least two available inputs`);
                 }
                 const inputs: MediaVideoFrame[][] = [];
@@ -13907,7 +13908,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       filename => readInput(resolvePath(context.cwd, filename)), registry, context.signal);
                     return { track: { ...source.track, decodedVideoFrames: frames,
                       codecDescriptions: source.track.codecDescriptions.map(description => ({
-                        ...description, pixFmt: diagnostics.pixelFormat
+                        ...description, pixFmt: diagnostics.pixelFormat,
+                        sarWidth: diagnostics.sarWidth, sarHeight: diagnostics.sarHeight
                       }))
                     }, frames };
                   }
@@ -13949,154 +13951,184 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   inputs.push(frames);
                 }
                 if (pads) throw new Error(`${filter}: unsupported input labels ${pads}`);
-                if (fill && inputTracks.every(track => ["gray", "gray8"].includes(track.codecDescriptions[0]?.pixFmt ?? ""))) {
-                  // xstack draws in the input format, before the output pixel conversion.
-                  const gray = Math.round(0.299 * fill[0]! + 0.587 * fill[1]! + 0.114 * fill[2]!);
-                  fill[0] = fill[1] = fill[2] = gray;
-                  fill[3] = 255;
-                }
-                const shortestOption = xstack ? xoptions.shortest : options.filter((option) => option.trim().startsWith("shortest=")).at(-1)
-                  ?.split("=")[1]?.trim() ?? options[1]?.trim();
-                const stopAtShortest = framepack || ["1", "true", "yes", "on"].includes(shortestOption?.toLowerCase() ?? "0");
-                const lengths = inputs.map(frames => frames.length);
-                let count = Math.min(...lengths);
-                // Native framepack stops on decoder EOF before consuming the final
-                // queued left frame. Generated sources deliver EOF after their last frame.
-                if (framepack && !inputTracks[0]!.decodedVideoFrames) count = Math.max(0, Math.min(lengths[0]! - 1, lengths[1]!));
-                const frameIndices = inputs.map(() => 0);
-                let timestamp = Math.max(...inputs.map(input => input[0]?.ptsSeconds ?? Infinity));
-                const endTime = stopAtShortest ? Math.min(...inputs.map(input => {
-                  const last = input.at(-1);
-                  return last ? last.ptsSeconds + last.durationSeconds : 0;
-                })) : Infinity;
-                const stacked: MediaVideoFrame[] = [];
-                for (let i = 0; framepack ? i < count : Number.isFinite(timestamp); i++) {
-                  // Framesync places EOF one synchronization tick after the last PTS,
-                  // so no later frame event may reuse an exhausted shortest input.
-                  // The last frame is still an event when setpts clears its duration.
-                  if (!framepack && stopAtShortest && inputs.some(input => timestamp > input.at(-1)!.ptsSeconds + 1e-9)) break;
-                  // Each input keeps its current picture until its next timestamp.
-                  const frames = inputs.map((input, index) => {
-                    if (framepack) return input[i]!;
-                    while (input[frameIndices[index]! + 1] && input[frameIndices[index]! + 1]!.ptsSeconds <= timestamp + 1e-9) {
-                      frameIndices[index]!++;
+                if (videoConcat) {
+                  const frames: MediaVideoFrame[] = [];
+                  let offset = 0;
+                  for (const input of inputs) {
+                    for (const frame of input) {
+                      budget.recordFrame(frame.width, frame.height);
+                      budget.allocateMemory(frame.data.byteLength);
+                      // Encoding consumes buffers; repeated split pads own independent output frames.
+                      frames.push({ ...frame, data: new Uint8Array(frame.data), ptsSeconds: frame.ptsSeconds + offset });
                     }
-                    return input[frameIndices[index]!]!;
-                  });
-                  const nextTimestamp = Math.min(...inputs.map((input, index) => input[frameIndices[index]! + 1]?.ptsSeconds ?? Infinity));
-                  const first = frames[0]!;
-                  if (framepack && frames.some(frame => frame.width !== first.width || frame.height !== first.height ||
-                      Math.abs(frame.durationSeconds - first.durationSeconds) > 1e-6)) {
-                    throw new Error("framepack: inputs must have matching dimensions and frame rates");
+                    const last = input.at(-1);
+                    if (last) {
+                      // concat estimates video segment EOF from its average frame interval.
+                      const interval = input.length > 1
+                        ? (last.ptsSeconds - input[0]!.ptsSeconds) / (input.length - 1)
+                        : last.durationSeconds;
+                      offset += last.ptsSeconds + interval;
+                    }
                   }
-                  const duration = Math.min(endTime, Number.isFinite(nextTimestamp) ? nextTimestamp
-                    : Math.max(...frames.map(frame => frame.ptsSeconds + frame.durationSeconds))) - timestamp;
-                  let placements: { x: number; y: number }[];
-                  if (xstack && gridColumns) {
-                    let x = 0;
-                    let y = 0;
-                    let rowWidth = 0;
-                    placements = frames.map((frame, index) => {
-                      const rowStart = index - index % gridColumns;
-                      if (frame.height !== frames[rowStart]!.height) {
-                        throw new Error("xstack: grid inputs in each row must have matching heights");
+                  const first = inputTracks[0]!;
+                  const sar = inputTracks.map(track => track.codecDescriptions[0])
+                    .find(description => description?.sarWidth && description.sarHeight);
+                  workingDoc = { ...loadedDocs[0]!, durationSeconds: offset,
+                    duration: offset * loadedDocs[0]!.timescale,
+                    tracks: [{ ...first, samples: [], decodedVideoFrames: frames,
+                      duration: offset * first.timescale,
+                      codecDescriptions: first.codecDescriptions.map(description => ({ ...description,
+                        ...(sar ? { sarWidth: sar.sarWidth, sarHeight: sar.sarHeight } : {}) })) }] };
+                } else {
+                  if (fill && inputTracks.every(track => ["gray", "gray8"].includes(track.codecDescriptions[0]?.pixFmt ?? ""))) {
+                    // xstack draws in the input format, before the output pixel conversion.
+                    const gray = Math.round(0.299 * fill[0]! + 0.587 * fill[1]! + 0.114 * fill[2]!);
+                    fill[0] = fill[1] = fill[2] = gray;
+                    fill[3] = 255;
+                  }
+                  const shortestOption = xstack ? xoptions.shortest : options.filter((option) => option.trim().startsWith("shortest=")).at(-1)
+                    ?.split("=")[1]?.trim() ?? options[1]?.trim();
+                  const stopAtShortest = framepack || ["1", "true", "yes", "on"].includes(shortestOption?.toLowerCase() ?? "0");
+                  const lengths = inputs.map(frames => frames.length);
+                  let count = Math.min(...lengths);
+                  // Native framepack stops on decoder EOF before consuming the final
+                  // queued left frame. Generated sources deliver EOF after their last frame.
+                  if (framepack && !inputTracks[0]!.decodedVideoFrames) count = Math.max(0, Math.min(lengths[0]! - 1, lengths[1]!));
+                  const frameIndices = inputs.map(() => 0);
+                  let timestamp = Math.max(...inputs.map(input => input[0]?.ptsSeconds ?? Infinity));
+                  const endTime = stopAtShortest ? Math.min(...inputs.map(input => {
+                    const last = input.at(-1);
+                    return last ? last.ptsSeconds + last.durationSeconds : 0;
+                  })) : Infinity;
+                  const stacked: MediaVideoFrame[] = [];
+                  for (let i = 0; framepack ? i < count : Number.isFinite(timestamp); i++) {
+                    // Framesync places EOF one synchronization tick after the last PTS,
+                    // so no later frame event may reuse an exhausted shortest input.
+                    // The last frame is still an event when setpts clears its duration.
+                    if (!framepack && stopAtShortest && inputs.some(input => timestamp > input.at(-1)!.ptsSeconds + 1e-9)) break;
+                    // Each input keeps its current picture until its next timestamp.
+                    const frames = inputs.map((input, index) => {
+                      if (framepack) return input[i]!;
+                      while (input[frameIndices[index]! + 1] && input[frameIndices[index]! + 1]!.ptsSeconds <= timestamp + 1e-9) {
+                        frameIndices[index]!++;
                       }
-                      const position = { x, y };
-                      x += frame.width;
-                      if ((index + 1) % gridColumns === 0) {
-                        if (rowStart > 0 && x !== rowWidth) {
-                          throw new Error("xstack: grid rows must have matching widths");
-                        }
-                        rowWidth = x;
-                        x = 0;
-                        y += frame.height;
-                      }
-                      return position;
+                      return input[frameIndices[index]!]!;
                     });
-                  } else if (xstack) {
-                    if (!xoptions.layout && inputCount !== 2) throw new Error("xstack: layout or grid is required for more than two inputs");
-                    const layout = xoptions.layout || "0_0|w0_0";
-                    const entries = layout.split("|");
-                    if (entries.length !== frames.length) throw new Error("xstack: layout must contain one position per input");
-                    placements = entries.map(entry => {
-                      const coordinates = entry.split("_");
-                      if (coordinates.length !== 2) throw new Error("xstack: each position needs x and y coordinates");
-                      const [x, y] = coordinates.map(coordinate => {
-                        let value = 0;
-                        for (const term of coordinate.split("+")) {
-                          const dimension = term[0] === "w" || term[0] === "h" ? term[0] : undefined;
-                          const digits = dimension ? term.slice(1) : term;
-                          if (!digits || ![...digits].every(char => char >= "0" && char <= "9")) {
-                            throw new Error(`xstack: invalid coordinate ${coordinate}`);
+                    const nextTimestamp = Math.min(...inputs.map((input, index) => input[frameIndices[index]! + 1]?.ptsSeconds ?? Infinity));
+                    const first = frames[0]!;
+                    if (framepack && frames.some(frame => frame.width !== first.width || frame.height !== first.height ||
+                        Math.abs(frame.durationSeconds - first.durationSeconds) > 1e-6)) {
+                      throw new Error("framepack: inputs must have matching dimensions and frame rates");
+                    }
+                    const duration = Math.min(endTime, Number.isFinite(nextTimestamp) ? nextTimestamp
+                      : Math.max(...frames.map(frame => frame.ptsSeconds + frame.durationSeconds))) - timestamp;
+                    let placements: { x: number; y: number }[];
+                    if (xstack && gridColumns) {
+                      let x = 0;
+                      let y = 0;
+                      let rowWidth = 0;
+                      placements = frames.map((frame, index) => {
+                        const rowStart = index - index % gridColumns;
+                        if (frame.height !== frames[rowStart]!.height) {
+                          throw new Error("xstack: grid inputs in each row must have matching heights");
+                        }
+                        const position = { x, y };
+                        x += frame.width;
+                        if ((index + 1) % gridColumns === 0) {
+                          if (rowStart > 0 && x !== rowWidth) {
+                            throw new Error("xstack: grid rows must have matching widths");
                           }
-                          const number = Number(digits);
-                          const frame = frames[number];
-                          if (dimension && !frame) throw new Error(`xstack: unavailable input ${number}`);
-                          value += dimension ? frame![dimension === "w" ? "width" : "height"] : number;
+                          rowWidth = x;
+                          x = 0;
+                          y += frame.height;
                         }
-                        if (!Number.isSafeInteger(value)) throw new Error("xstack: coordinate is out of range");
-                        return value;
+                        return position;
                       });
-                      return { x: x!, y: y! };
-                    });
-                  } else {
-                    const axis = vertical ? "width" : "height";
-                    let offset = 0;
-                    placements = frames.map((frame, index) => {
-                      if (frame[axis] !== first[axis]) {
-                        throw new Error(`Input ${index} ${axis} ${frame[axis]} does not match input 0 ${axis} ${first[axis]}`);
-                      }
-                      const position = { x: vertical ? 0 : offset, y: vertical ? offset : 0 };
-                      offset += vertical ? frame.height : frame.width;
-                      return position;
-                    });
-                  }
-                  const w = Math.max(...frames.map((frame, index) => placements[index]!.x + frame.width));
-                  const h = Math.max(...frames.map((frame, index) => placements[index]!.y + frame.height));
-                  budget.recordFrame(w, h);
-                  const outData = new Uint8Array(w * h * 4);
-                  if (fill) {
-                    for (let pixel = 0; pixel < outData.length; pixel += 4) outData.set(fill, pixel);
-                  }
-                  for (const [index, frame] of frames.entries()) {
-                    const position = placements[index]!;
-                    for (let y = 0; y < frame.height; y++) {
-                      outData.set(frame.data.subarray(y * frame.width * 4, (y + 1) * frame.width * 4),
-                        ((position.y + y) * w + position.x) * 4);
-                    }
-                  }
-                  stacked.push({
-                    width: w,
-                    height: h,
-                    data: outData,
-                    ptsSeconds: framepack ? first.ptsSeconds : timestamp,
-                    durationSeconds: framepack ? first.durationSeconds : duration,
-                    keyframe: true
-                  });
-                  timestamp = nextTimestamp;
-                }
-                workingDoc = {
-                  ...loadedDocs[0]!,
-                  tracks: loadedDocs[0]!.tracks.map((t) =>
-                    t.type === "video"
-                      ? {
-                          ...t,
-                          width: stacked[0]?.width ?? t.width,
-                          height: stacked[0]?.height ?? t.height,
-                          samples: [],
-                          ...(framepack ? { codecDescriptions: [{ ...t.codecDescriptions[0]!, stereoMode: vertical ? 3 : 1 }] } : {}),
-                          decodedVideoFrames: stacked
+                    } else if (xstack) {
+                      if (!xoptions.layout && inputCount !== 2) throw new Error("xstack: layout or grid is required for more than two inputs");
+                      const layout = xoptions.layout || "0_0|w0_0";
+                      const entries = layout.split("|");
+                      if (entries.length !== frames.length) throw new Error("xstack: layout must contain one position per input");
+                      placements = entries.map(entry => {
+                        const coordinates = entry.split("_");
+                        if (coordinates.length !== 2) throw new Error("xstack: each position needs x and y coordinates");
+                        const [x, y] = coordinates.map(coordinate => {
+                          let value = 0;
+                          for (const term of coordinate.split("+")) {
+                            const dimension = term[0] === "w" || term[0] === "h" ? term[0] : undefined;
+                            const digits = dimension ? term.slice(1) : term;
+                            if (!digits || ![...digits].every(char => char >= "0" && char <= "9")) {
+                              throw new Error(`xstack: invalid coordinate ${coordinate}`);
+                            }
+                            const number = Number(digits);
+                            const frame = frames[number];
+                            if (dimension && !frame) throw new Error(`xstack: unavailable input ${number}`);
+                            value += dimension ? frame![dimension === "w" ? "width" : "height"] : number;
+                          }
+                          if (!Number.isSafeInteger(value)) throw new Error("xstack: coordinate is out of range");
+                          return value;
+                        });
+                        return { x: x!, y: y! };
+                      });
+                    } else {
+                      const axis = vertical ? "width" : "height";
+                      let offset = 0;
+                      placements = frames.map((frame, index) => {
+                        if (frame[axis] !== first[axis]) {
+                          throw new Error(`Input ${index} ${axis} ${frame[axis]} does not match input 0 ${axis} ${first[axis]}`);
                         }
-                      : t
-                  )
-                };
-                if (!framepack) {
-                  // Framesync reports EOF at the final synchronized PTS, independent of frame duration.
-                  videoEndTimeSeconds = stacked.at(-1)?.ptsSeconds;
-                  // Preserve every input's timestamp grid when the first stream has a coarser clock.
-                  const timescale = inputTracks.reduce((scale, track) =>
-                    lcm(scale, Number.isInteger(track.timescale) ? track.timescale : 1_000_000), 1);
-                  workingDoc = rescaleVideoTracks(workingDoc, timescale, budget);
+                        const position = { x: vertical ? 0 : offset, y: vertical ? offset : 0 };
+                        offset += vertical ? frame.height : frame.width;
+                        return position;
+                      });
+                    }
+                    const w = Math.max(...frames.map((frame, index) => placements[index]!.x + frame.width));
+                    const h = Math.max(...frames.map((frame, index) => placements[index]!.y + frame.height));
+                    budget.recordFrame(w, h);
+                    const outData = new Uint8Array(w * h * 4);
+                    if (fill) {
+                      for (let pixel = 0; pixel < outData.length; pixel += 4) outData.set(fill, pixel);
+                    }
+                    for (const [index, frame] of frames.entries()) {
+                      const position = placements[index]!;
+                      for (let y = 0; y < frame.height; y++) {
+                        outData.set(frame.data.subarray(y * frame.width * 4, (y + 1) * frame.width * 4),
+                          ((position.y + y) * w + position.x) * 4);
+                      }
+                    }
+                    stacked.push({
+                      width: w,
+                      height: h,
+                      data: outData,
+                      ptsSeconds: framepack ? first.ptsSeconds : timestamp,
+                      durationSeconds: framepack ? first.durationSeconds : duration,
+                      keyframe: true
+                    });
+                    timestamp = nextTimestamp;
+                  }
+                  workingDoc = {
+                    ...loadedDocs[0]!,
+                    tracks: loadedDocs[0]!.tracks.map((t) =>
+                      t.type === "video"
+                        ? {
+                            ...t,
+                            width: stacked[0]?.width ?? t.width,
+                            height: stacked[0]?.height ?? t.height,
+                            samples: [],
+                            ...(framepack ? { codecDescriptions: [{ ...t.codecDescriptions[0]!, stereoMode: vertical ? 3 : 1 }] } : {}),
+                            decodedVideoFrames: stacked
+                          }
+                        : t
+                    )
+                  };
+                  if (!framepack) {
+                    // Framesync reports EOF at the final synchronized PTS, independent of frame duration.
+                    videoEndTimeSeconds = stacked.at(-1)?.ptsSeconds;
+                    // Preserve every input's timestamp grid when the first stream has a coarser clock.
+                    const timescale = inputTracks.reduce((scale, track) =>
+                      lcm(scale, Number.isInteger(track.timescale) ? track.timescale : 1_000_000), 1);
+                    workingDoc = rescaleVideoTracks(workingDoc, timescale, budget);
+                  }
                 }
               } else if (filterComplex.includes("overlay") && loadedDocs.length >= 2) {
                 const f0 = await ensureDecodedFrames(

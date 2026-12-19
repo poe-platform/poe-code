@@ -4,6 +4,7 @@ import {readImageMetadataFromSource} from "@poe-code/image-ast";
 import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {yieldTurn} from "safe-bash-contracts/yield";
 import {docxPictureDashes} from "./docx-image-effects.js";
+import {retainCombinedImageTone} from "./retained-image-tone.js";
 import {odtPictureMargins} from "./odt-picture-margins.js";
 import {docxCombineBrackets} from "./docx-combine-brackets.js";
 import {resolveDocxTableBorder} from "./docx-table-borders.js";
@@ -84,6 +85,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     return name;
   };
   const picture = async (output: RetainedSpans, image: RetainedImage) => {
+    image = await retainCombinedImageTone(storage, image, signal);
     // Retained payloads are immutable storage spans; transformed payloads have
     // their own positions. Keep only scalar identities in the bounded index.
     let index = await imageSources.get(BigInt(image.position));

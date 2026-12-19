@@ -1,8 +1,8 @@
-import {readFuseFile,writeFuseFile,iterateFuseDirectory} from "@poe-code/safe-fs/runtime-core";
+import {readFuseFileStream,writeFuseFile,iterateFuseDirectory} from "@poe-code/safe-fs/runtime-core";
 import type { OcrLimits } from '@poe-platform/tesseract';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
-import { collectBytes, writeBytes, withInputByteBudget } from 'safe-bash-contracts/io';
+import { readBytes, writeBytes, withInputByteBudget } from 'safe-bash-contracts/io';
 import { resolvePath } from 'safe-bash-contracts/path';
 import { writeFileOutput } from 'safe-bash-contracts/filesystem-output-budget';
 
@@ -32,6 +32,46 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         try { context.checkBudget?.(); }
         catch (error) { budgetFailed = true; throw error; }
       };
+      const reservations = new Set<() => void>();
+      function retain(bytes: number) {
+        let release: (() => void) | undefined;
+        try { release = context.memoryBudget?.reserve(bytes); }
+        catch (error) { budgetFailed = true; throw error; }
+        if (release) reservations.add(release);
+        return () => { if (release && reservations.delete(release)) release(); };
+      }
+      async function readInput(path: string, maxBytes: number, stdin = false) {
+        checkBudget();
+        // Admit both the filesystem read window and its owned stream copy,
+        // including the EOF probe, before asking the backend for bytes.
+        const chunkSize = Math.min(65536, maxBytes + 1);
+        const releaseRead = stdin ? undefined : retain(2 * chunkSize);
+        let buffer = new Uint8Array(0), size = 0;
+        let releaseBuffer: (() => void) | undefined;
+        try {
+          const source = stdin ? context.stdin : readFuseFileStream(context.fs, resolvePath(context.cwd, path), { signal, maxBytes, chunkSize });
+          for await (const chunk of readBytes(source, signal)) {
+            checkBudget();
+            if (chunk.length > maxBytes - size) throw new Error('OCR input byte limit exceeded');
+            const releaseChunk = stdin ? retain(chunk.buffer.byteLength) : undefined;
+            try {
+              const nextSize = size + chunk.length;
+              if (nextSize > buffer.length) {
+                const capacity = Math.min(maxBytes, Math.max(nextSize, buffer.length * 2));
+                const releaseNext = retain(capacity);
+                const next = new Uint8Array(capacity);
+                next.set(buffer.subarray(0, size));
+                buffer = next;
+                releaseBuffer?.();
+                releaseBuffer = releaseNext;
+              }
+              buffer.set(chunk, size);
+              size = nextSize;
+            } finally { releaseChunk?.(); }
+          }
+          return buffer.subarray(0, size);
+        } finally { releaseRead?.(); }
+      }
       try {
         checkBudget();
         const { parseTesseract, recognize, readTesseractImages, modelSublanguages, tesseractConfigs } = await import('@poe-platform/tesseract');
@@ -73,21 +113,19 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         }
         const maxInputBytes = options.limits?.maxInputBytes ?? 64 * 1024 * 1024;
         const maxModelBytes = options.limits?.maxModelBytes ?? 64 * 1024 * 1024;
-        const input = request.input === 'stdin' || request.input === '-'
-          ? await collectBytes(context.stdin, { signal, maxBytes: maxInputBytes })
-          : await readFuseFile(context.fs, resolvePath(context.cwd, request.input), { signal, maxBytes: maxInputBytes });
-        checkBudget();
-        const image = await readTesseractImages(input, (path, maxBytes) => {
-          checkBudget();
-          return readFuseFile(context.fs, resolvePath(context.cwd, path), { signal, maxBytes });
-        }, maxInputBytes);
+        const input = await readInput(request.input, maxInputBytes, request.input === 'stdin' || request.input === '-');
+        // An image list can retain UTF-16 filenames while its images are read.
+        const releaseNames = retain(2 * input.length);
+        const image = await readTesseractImages(input, readInput, maxInputBytes);
+        releaseNames();
         const [primary, ...pending] = request.language.split('+');
         const model = request.modelPath
-          ? await readFuseFile(context.fs, resolvePath(context.cwd, request.modelPath), { signal, maxBytes: maxModelBytes })
+          ? await readInput(request.modelPath, maxModelBytes)
           : options.models?.[primary!];
         const sublanguages: Record<string, Uint8Array> = Object.create(null);
         let modelBytes = model?.length ?? 0;
         if (modelBytes > maxModelBytes) throw new Error('OCR model byte limit exceeded');
+        if (model && !request.modelPath) retain(model.buffer.byteLength);
         if (model) pending.push(...modelSublanguages(model));
         if ([1, 12].includes(request.psm) && (request.tessdataDir !== undefined || Object.hasOwn(options.models ?? {}, 'osd'))) pending.push('osd');
         for (const language of pending) {
@@ -95,23 +133,30 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
           if (language === primary || Object.hasOwn(sublanguages, language)) continue;
           if (modelBytes === maxModelBytes) throw new Error('OCR model byte limit exceeded');
           const path = request.tessdataDir === undefined ? undefined : resolvePath(context.cwd, request.tessdataDir, `${language}.traineddata`);
-          const data = path ? await readFuseFile(context.fs, path, { signal, maxBytes: maxModelBytes - modelBytes }) : options.models?.[language];
+          const data = path ? await readInput(path, maxModelBytes - modelBytes) : options.models?.[language];
           if (!data) throw new Error(`Missing OCR sublanguage '${language}'`);
           modelBytes += data.length;
           if (modelBytes > maxModelBytes) throw new Error('OCR model byte limit exceeded');
+          if (!path) retain(data.buffer.byteLength);
           sublanguages[language] = data;
           pending.push(...modelSublanguages(data));
         }
         const config: string[] = [];
-        let configBytes = 65536 - request.config.reduce((total, text) => total + new TextEncoder().encode(text).length, 0);
+        let configBytes = 65536 - request.config.reduce((total, text) => total + Buffer.byteLength(text), 0);
         if (configBytes < 0) throw new Error('OCR configuration byte limit exceeded');
         for (const file of request.configFiles) {
           checkBudget();
-          const data = Object.hasOwn(tesseractConfigs, file)
-            ? new TextEncoder().encode(tesseractConfigs[file])
-            : await readFuseFile(context.fs, resolvePath(context.cwd, file), { signal, maxBytes: configBytes });
+          if (Object.hasOwn(tesseractConfigs, file)) {
+            const text = tesseractConfigs[file]!;
+            configBytes -= Buffer.byteLength(text);
+            if (configBytes < 0) throw new Error('OCR configuration byte limit exceeded');
+            config.push(text);
+            continue;
+          }
+          const data = await readInput(file, configBytes);
           configBytes -= data.length;
           if (configBytes < 0) throw new Error('OCR configuration byte limit exceeded');
+          retain(2 * data.length);
           config.push(new TextDecoder('utf-8', { fatal: true }).decode(data));
         }
         config.push(...request.config);
@@ -120,11 +165,18 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
           const path = request[key];
           if (path === undefined) continue;
           checkBudget();
-          const bytes = await readFuseFile(context.fs, resolvePath(context.cwd, path), { signal, maxBytes: configBytes });
+          const bytes = await readInput(path, configBytes);
           configBytes -= bytes.length;
+          retain(2 * bytes.length);
           dictionaries[key] = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
         }
         checkBudget();
+        // The engine bounds all returned UTF-8 strings and artifacts together.
+        // Admit their JS handoff before recognition, allowing two bytes per
+        // UTF-16 code unit. Native decoder/model storage keeps its own limits;
+        // this reservation is not a bound on native process memory.
+        const maxOutputBytes = options.limits?.maxOutputBytes ?? 16 * 1024 * 1024;
+        retain(2 * maxOutputBytes);
         const result = await recognize(image, {
           language: request.language, config, oem: request.oem, ...dictionaries, psm: request.psm,
           ...(request.dpi === undefined ? {} : { dpi: request.dpi }),
@@ -132,7 +184,10 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
           ...(options.limits === undefined ? {} : { limits: options.limits }), signal,
         });
         checkBudget();
-        if (result.diagnostics) await writeBytes(context.stderr, new TextEncoder().encode(result.diagnostics), signal);
+        if (result.diagnostics) {
+          retain(Buffer.byteLength(result.diagnostics));
+          await writeBytes(context.stderr, new TextEncoder().encode(result.diagnostics), signal);
+        }
         for (const artifact of result.artifacts) {
           checkBudget();
           if (!['stdout', '-'].includes(request.outputBase) || artifact.extension === 'processed.tif') {
@@ -147,7 +202,10 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         const message = error instanceof Error ? error.message : String(error);
         await writeBytes(context.stderr, new TextEncoder().encode(`tesseract: ${message}\n`), signal);
         return { exitCode: 1 };
-      } finally { complete(); }
+      } finally {
+        try { for (const release of reservations) release(); }
+        finally { reservations.clear(); complete(); }
+      }
     }),
   };
 }

@@ -1,7 +1,7 @@
 import { Parser } from "htmlparser2";
-import { decodeUtf8, encodeUtf8 } from "../binary.js";
+import { decodeLatin1, decodeUtf8, encodeUtf8 } from "../binary.js";
 import { buildProbeResultFromDoc } from "../mp4.js";
-import type { MediaAstPlugin, MediaDocument, MediaSample } from "../types.js";
+import type { MediaAstPlugin, MediaDocument, MediaSample, ParseMediaOptions } from "../types.js";
 
 function timeCs(value: string | undefined): number | undefined {
   if (!value) return undefined;
@@ -18,15 +18,29 @@ function timeCs(value: string | undefined): number | undefined {
   return Number.isSafeInteger(cs) ? cs : undefined;
 }
 
-function parseRealtext(bytes: Uint8Array): MediaDocument {
-  const source = decodeUtf8(bytes);
+function parseRealtext(bytes: Uint8Array, options?: ParseMediaOptions): MediaDocument {
+  const raw = options?.decodeSubtitles === false;
+  // A single-byte view keeps parser indices aligned with the original payload.
+  const source = raw ? decodeLatin1(bytes) : decodeUtf8(bytes);
   const samples: MediaSample[] = [];
-  let start: number | undefined;
+  let start: number | undefined = raw ? 0 : undefined;
+  let packetStart = 0;
+  let timed = false;
   let end: number | undefined;
   let windowDuration = 6000;
   let text = "";
   let previousWasSpace = true;
-  const flush = (trailingSeparator = false) => {
+  const flush = (trailingSeparator = false, boundary = source.length) => {
+    if (raw) {
+      if (start !== undefined && boundary > packetStart) {
+        const data = bytes.subarray(packetStart, boundary);
+        const duration = timed ? end !== undefined && end > start ? end - start : windowDuration : 0;
+        samples.push({ pts: start, dts: start, cts: 0, duration,
+          data, size: data.length, offset: timed ? packetStart : -1, isKeyframe: true, sampleDescriptionIndex: 1 });
+      }
+      packetStart = boundary;
+      return;
+    }
     const caption = text.trim();
     if (start !== undefined && caption) {
       const data = encodeUtf8(caption + (trailingSeparator ? " " : ""));
@@ -40,19 +54,24 @@ function parseRealtext(bytes: Uint8Array): MediaDocument {
   const parser = new Parser({
     onopentag(name, attributes) {
       if (name === "window") {
+        if (raw) {
+          flush(false, parser.startIndex);
+          packetStart = parser.endIndex + 1;
+        }
         windowDuration = timeCs(attributes.duration) ?? 6000;
       } else if (name === "time") {
-        flush();
+        flush(false, parser.startIndex);
+        timed = true;
         start = timeCs(attributes.begin ?? "0");
         end = timeCs(attributes.end);
-      } else if (name === "br") {
+      } else if (!raw && name === "br") {
         // FFmpeg recognizes only the compact spellings as dialogue breaks.
         const tag = source.slice(parser.startIndex, parser.endIndex + 1).toLowerCase();
         if (tag === "<br>" || tag === "<br/>") text += "\n";
       }
     },
     ontext(value) {
-      if (start === undefined) return;
+      if (raw || start === undefined) return;
       for (const char of value) {
         const isSpace = " \t\r\n\f\v".includes(char);
         if (!isSpace || !previousWasSpace) text += isSpace ? " " : char;
@@ -60,7 +79,7 @@ function parseRealtext(bytes: Uint8Array): MediaDocument {
       }
     },
     onclosetag(name, isImplied) {
-      if (name === "window") {
+      if (!raw && name === "window") {
         // FFmpeg retains one separator from whitespace after the closing window.
         flush(!isImplied && source[parser.endIndex + 1]?.trim() === "");
         start = undefined;
@@ -91,9 +110,19 @@ export function realtextAst(): MediaAstPlugin {
       throw new Error("RealText output is not supported");
     },
     probe(bytes, options) {
-      return buildProbeResultFromDoc(parseRealtext(bytes), bytes.length, options?.filename ?? "input.rt", {
-        ...options, formatName: "realtext", formatLongName: "RealText subtitle"
-      });
+      const doc = parseRealtext(bytes, { decodeSubtitles: false });
+      const samples = doc.tracks[0]!.samples;
+      const probeOptions = { ...options, formatName: "realtext", formatLongName: "RealText subtitle" };
+      const probe = buildProbeResultFromDoc(doc,
+        bytes.length, options?.filename ?? "input.rt", probeOptions);
+      return { ...probe,
+        packets: probe.packets?.map(packet => packet.duration === 0
+          ? { ...packet, duration: undefined, duration_time: undefined } : packet),
+        packetData: probe.packets && new Map(probe.packets.map((packet, index) =>
+          [`${packet.pos}:${packet.size}`, samples[index]!.data])),
+        frames: options?.showFrames ? buildProbeResultFromDoc(parseRealtext(bytes), bytes.length,
+          options?.filename ?? "input.rt", { ...probeOptions, showPackets: false }).frames : undefined
+      };
     }
   };
 }

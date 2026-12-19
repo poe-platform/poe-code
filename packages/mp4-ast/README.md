@@ -42,6 +42,9 @@ The package also provides codec configuration parsers, audio and video helpers,
 subtitle readers, and adapters for containers such as Matroska, MPEG-TS, AVI,
 ASF, MXF, NUT, AIFF, and Ogg. ASF and MXF expose stream metadata and encoded
 packets; NUT probing also accepts compressed audio and video codecs.
+RealText probes retain time tags, markup, and whitespace in packet sizes and
+payloads. Parsing still returns decoded captions by default; use
+`{ decodeSubtitles: false }` to read the original packet bytes.
 Container support and codec decoding are separate capabilities;
 recognizing a container does not promise decoding of every stream inside it.
 

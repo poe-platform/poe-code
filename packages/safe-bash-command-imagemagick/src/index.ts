@@ -13783,8 +13783,9 @@ function* prepareGifFrames(stack: readonly MagickImage[], dither: MagickState["d
         if (duplicate) delays[pages - 1]! += duration;
         else { delays.push(duration); pages++; }
     }
+    const { data16: ignored, ...metadata } = yield* prepareMagickOutput(stack[0]!, "gif", dither, diffusionAmount);
     return {
-        ...(yield* prepareMagickOutput(stack[0]!, "gif", dither, diffusionAmount)),
+        ...metadata,
         width: fw,
         height: fh * pages,
         pages,

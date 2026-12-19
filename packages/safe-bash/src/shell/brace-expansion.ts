@@ -62,7 +62,19 @@ export function tryFastExpandBraceRange(
   word: Word,
   budget: Budget,
   reserveBytes?: (bytes: number, objects: number) => void,
-): string[] | undefined {
+): string[] | undefined;
+export function tryFastExpandBraceRange(
+  word: Word,
+  budget: Budget,
+  reserveBytes: ((bytes: number, objects: number) => void) | undefined,
+  signal: AbortSignal,
+): string[] | Promise<string[]> | undefined;
+export function tryFastExpandBraceRange(
+  word: Word,
+  budget: Budget,
+  reserveBytes?: (bytes: number, objects: number) => void,
+  signal?: AbortSignal,
+): string[] | Promise<string[]> | undefined {
   const cached = braceRangeWordCache.get(word);
   if (cached !== undefined) {
     if (cached === null) return undefined;
@@ -129,10 +141,8 @@ export function tryFastExpandBraceRange(
     return undefined;
   }
   const count = Math.abs(end - start) + 1;
-  if (count > 16384) {
-    braceRangeWordCache.set(word, null);
-    return undefined;
-  }
+  // Synchronous callers must defer large ranges without poisoning the cache.
+  if (!signal && count > 16384) return undefined;
   if (count > budget.limits.maxExpansionFields) return undefined;
   const prefix = text.slice(0, open);
   const suffix = text.slice(close + 1);
@@ -141,26 +151,46 @@ export function tryFastExpandBraceRange(
   const maxTermBytes = prefixBytes + suffixBytes + Math.max(startStr.length, endStr.length);
   if (count * maxTermBytes > budget.limits.maxExpansionBytes) return undefined;
   budget.cpuCheckpoint();
-  const out = new Array<string>(count);
+  reserveBytes?.(count * 32, 0);
+  const out: string[] = [];
   const step = start <= end ? 1 : -1;
+  let index = 0;
   let cur = start;
   let totalCharLen = 0;
-  if (prefix.length === 0 && suffix.length === 0) {
-    for (let i = 0; i < count; i++, cur += step) {
-      const s = intToStr(cur);
-      totalCharLen += s.length;
-      out[i] = s;
+  const fill = (end: number): void => {
+    budget.cpuCheckpoint();
+    let charLen = 0;
+    if (prefix.length === 0 && suffix.length === 0) {
+      for (; index < end; index++, cur += step) {
+        const s = intToStr(cur);
+        charLen += s.length;
+        out[index] = s;
+      }
+    } else {
+      for (; index < end; index++, cur += step) {
+        const s = `${prefix}${cur}${suffix}`;
+        charLen += s.length;
+        out[index] = s;
+      }
     }
-  } else {
-    for (let i = 0; i < count; i++, cur += step) {
-      const s = `${prefix}${cur}${suffix}`;
-      totalCharLen += s.length;
-      out[i] = s;
-    }
+    reserveBytes?.(charLen * 2, 0);
+    totalCharLen += charLen;
+  };
+  const finish = (): string[] => {
+    braceRangeWordCache.set(word, { values: out, totalCharLen, maxTermBytes });
+    return out;
+  };
+  if (!signal || count <= 1024) {
+    fill(count);
+    return finish();
   }
-  reserveBytes?.(count * 32 + totalCharLen * 2, 0);
-  braceRangeWordCache.set(word, { values: out, totalCharLen, maxTermBytes });
-  return out;
+  return (async () => {
+    while (index < count) {
+      fill(Math.min(index + 1024, count));
+      if (index < count) await yieldTurn(signal);
+    }
+    return finish();
+  })();
 }
 
 async function integer(text: string, checkpoint: () => Promise<void>): Promise<bigint | undefined> {

@@ -6049,7 +6049,7 @@ export class Runtime {
         if (command.kind === "for") {
           const rawLoopState = stateMonitor(state)?.raw ?? state;
           const fastLoopWords = command.words?.length === 1 && rawLoopState.braceexpand !== false
-            ? tryFastExpandBraceRange(command.words[0]!, this.budget, io[valueScope] ? (b, o) => io[valueScope]!.reserve(b, o) : undefined)
+            ? await tryFastExpandBraceRange(command.words[0]!, this.budget, io[valueScope] ? b => io[valueScope]!.reserveBytes(b) : undefined, this.signal)
             : undefined;
           const quotedPositionals = command.words?.length === 1
             && (command.words[0]!.spelling === '"$@"' || command.words[0]!.spelling === '"${@}"');
@@ -11490,7 +11490,7 @@ export class Runtime {
         }
         if (split && state.braceexpand !== false) {
           const valScope = io[valueScope];
-          const fastBrace = tryFastExpandBraceRange(word, this.budget, valScope ? (b, o) => valScope.reserve(b, o) : undefined);
+          const fastBrace = await tryFastExpandBraceRange(word, this.budget, valScope ? b => valScope.reserveBytes(b) : undefined, this.signal);
           if (fastBrace !== undefined) {
             if (fastBrace.length > this.budget.limits.maxExpansionFields - fields.length) this.budget.fail("maxExpansionFields");
             if (fields.length === 0 && words.length === 1) return fastBrace;

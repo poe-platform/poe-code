@@ -58,21 +58,22 @@ function inspect(bytes: Uint8Array, expected: [string, string, boolean][]) {
     const paragraph = (style: string, runs: string) => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}</w:pPr>${runs}</w:p>`;
     // Recorded converter 2.7.2 WASM reopen: named and basedOn italic styles
     // select the same 12pt italic face as direct formatting; i=0 is regular.
+    // Within one basedOn chain, the nearest authored italic setting wins.
     const story = paragraph("Emphasis", run("Named")) + paragraph("Child", run("Chain"))
       + paragraph("Child", ["0", "false", "off"].map(off => run(off, `<w:i w:val="${off}"/>`) + run("Inherited")).join(""))
       + paragraph("", run("Plain") + run("Direct", "<w:i/>"))
-      + paragraph("Toggle", run("Regular"));
+      + paragraph("ExplicitItalicChild", run("StillItalic"));
     const input = createStoredZipArchive({
       "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p>${run("BODY marker")}</w:p><w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),
       "word/_rels/document.xml.rels": encode(`<Relationships>${["header", "footer"].map(kind => `<Relationship Id="${kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}.xml"/>`).join("")}</Relationships>`),
-      "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="paragraph" w:styleId="Emphasis"><w:rPr><w:i/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Middle"><w:basedOn w:val="Emphasis"/></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Middle"/></w:style><w:style w:type="paragraph" w:styleId="Toggle"><w:basedOn w:val="Emphasis"/><w:rPr><w:i/></w:rPr></w:style></w:styles>`),
+      "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="paragraph" w:styleId="Emphasis"><w:rPr><w:i/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Middle"><w:basedOn w:val="Emphasis"/></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Middle"/></w:style><w:style w:type="paragraph" w:styleId="ExplicitItalicChild"><w:basedOn w:val="Emphasis"/><w:rPr><w:i/></w:rPr></w:style></w:styles>`),
       "word/header.xml": encode(`<w:hdr ${ns}>${story}</w:hdr>`),
       "word/footer.xml": encode(`<w:ftr ${ns}>${story}</w:ftr>`)
     });
     const expected: [string, string, boolean][] = ["header", "footer"].flatMap(kind => [
       [kind, "NamedChain", true], [kind, "0", false], [kind, "Inherited", true],
       [kind, "false", false], [kind, "Inherited", true], [kind, "off", false], [kind, "Inherited", true],
-      [kind, "Plain", false], [kind, "Direct", true], [kind, "Regular", false]
+      [kind, "Plain", false], [kind, "Direct", true], [kind, "StillItalic", true]
     ] as [string, string, boolean][]);
     inspect(await convert(input, "command"), [...expected, ["body", "BODY marker", false]]);
   });

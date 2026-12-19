@@ -1,0 +1,109 @@
+--- a/MagickCore/annotate.c
++++ b/MagickCore/annotate.c
+@@ -1486,6 +1486,17 @@
+   return((size_t) i);
+ }
+ 
++typedef struct
++{
++  unsigned long
++    offset[4],
++    length[4],
++    next;
++
++  unsigned char
++    data[4][16384];
++} FreetypeStreamCache;
++
+ static void FreetypeCloseStream(FT_Stream stream)
+ {
+   FILE
+@@ -1495,6 +1506,7 @@
+   if (file != (FILE *) NULL)
+     (void) fclose(file);
+   stream->descriptor.pointer=NULL;
++  stream->pathname.pointer=RelinquishMagickMemory(stream->pathname.pointer);
+ }
+ 
+ static unsigned long FreetypeReadStream(FT_Stream stream,unsigned long offset,
+@@ -1503,16 +1515,51 @@
+   FILE
+     *file;
+ 
++  FreetypeStreamCache
++    *cache;
++
+   unsigned long
++    block,
++    index,
++    within,
+     result;
+ 
+   file=(FILE *) stream->descriptor.pointer;
+   if (file == (FILE *) NULL)
+     return(0);
+   if (offset > stream->size)
+-    result=1;
+-  else
+-    result=(unsigned long) fseek(file,(off_t) offset,SEEK_SET);
++    return(count == 0 ? 1 : 0);
++  cache=(FreetypeStreamCache *) stream->pathname.pointer;
++  within=offset % 16384;
++  if ((cache != (FreetypeStreamCache *) NULL) && (count != 0) &&
++      (count <= 16384-within) && (count <= stream->size-offset))
++    {
++      block=offset-within;
++      for (index=0; index < 4; index++)
++        if ((cache->offset[index] == block) &&
++            (cache->length[index] >= within+count))
++          break;
++      if (index == 4)
++        {
++          index=cache->next++ % 4;
++          cache->length[index]=0;
++          if (fseek(file,(off_t) block,SEEK_SET) == 0)
++            {
++              cache->offset[index]=block;
++              clearerr(file);
++              result=(unsigned long) fread(cache->data[index],1,
++                MagickMin(16384,stream->size-block),file);
++              if (ferror(file) == 0)
++                cache->length[index]=result;
++            }
++        }
++      if (cache->length[index] >= within+count)
++        {
++          (void) memcpy(buffer,cache->data[index]+within,count);
++          return(count);
++        }
++    }
++  result=(unsigned long) fseek(file,(off_t) offset,SEEK_SET);
+   if (count == 0) /* seek operation */
+     return(result);
+   if (result != 0)
+@@ -1657,6 +1704,8 @@
+   FT_StreamRec *stream)
+ {
+   (void) FT_Done_Library(library);
++  if (stream != (FT_StreamRec *) NULL)
++    FreetypeCloseStream(stream);
+   stream=(FT_StreamRec *) RelinquishMagickMemory(stream);
+   memory=(FT_Memory) RelinquishMagickMemory(memory);
+ }
+@@ -1868,6 +1917,16 @@
+     stream->size=attributes.st_size >= 0 ? (unsigned long)
+       attributes.st_size : 0;
+   stream->descriptor.pointer=fopen_utf8(args.pathname,"rb");
++  if (stream->descriptor.pointer != (void *) NULL)
++    {
++      stream->pathname.pointer=AcquireMagickMemory(sizeof(FreetypeStreamCache));
++      if (stream->pathname.pointer != (void *) NULL)
++        {
++          (void) memset(stream->pathname.pointer,0,sizeof(FreetypeStreamCache));
++          (void) setvbuf((FILE *) stream->descriptor.pointer,(char *) NULL,
++            _IONBF,0);
++        }
++    }
+   stream->read=(&FreetypeReadStream);
+   stream->close=(&FreetypeCloseStream);
+   args.flags=FT_OPEN_STREAM;

@@ -190,7 +190,8 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
     return node.operator === "!=" ? !match : match;
   }
   if (node.operator === "<" || node.operator === ">") {
-    const checkpoint = charge(context, shellValueByteLength(left) + shellValueByteLength(right));
+    const checkpoint = charge(context, context.work.remaining === Infinity
+      ? 1 : shellValueByteLength(left) + shellValueByteLength(right));
     if (checkpoint) await checkpoint;
     let order: number;
     if (cCollation(context.locale)) {

@@ -22,6 +22,7 @@ function parseLrc(bytes: Uint8Array): MediaDocument {
   const samples: MediaSample[] = [];
   const metadata: Record<string, string> = {};
   const custom: Record<string, string> = {};
+  const customKeys = new Map<string, string>();
   let offset = 0;
   for (const raw of decodeUtf8(bytes).split("\n")) {
     const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
@@ -42,9 +43,14 @@ function parseLrc(bytes: Uint8Array): MediaDocument {
     if (timestamps.length === 0) {
       const colon = line.indexOf(":");
       const end = line.indexOf("]");
-      if (line.startsWith("[") && line[1]! >= "a" && line[1]! <= "z" && colon > 1 && end > colon) {
+      let start = 0;
+      while (line[start] === " " || line[start] === "\t") start++;
+      // FFmpeg skips indentation to recognize headers, but reads keys from column 1.
+      if (line[start] === "[" && line[start + 1]! >= "a" && line[start + 1]! <= "z" && colon > start + 1 && end > colon) {
         const value = line.slice(colon + 1, end);
-        switch (line.slice(1, colon).toLowerCase()) {
+        const key = line.slice(1, colon);
+        const normalized = key.toLowerCase();
+        switch (normalized) {
           case "ti": metadata.title = value; break;
           case "ar": metadata.artist = value; break;
           case "al": metadata.album = value; break;
@@ -53,7 +59,13 @@ function parseLrc(bytes: Uint8Array): MediaDocument {
           case "re": custom.encoder = value; break;
           case "ve": custom.encoder_version = value; break;
           case "length": custom.length = value; break;
-          default: custom[line.slice(1, colon)] = value; break;
+          default: {
+            const previous = customKeys.get(normalized);
+            if (previous !== undefined) delete custom[previous];
+            customKeys.set(normalized, key);
+            custom[key] = value;
+            break;
+          }
         }
       }
       continue;

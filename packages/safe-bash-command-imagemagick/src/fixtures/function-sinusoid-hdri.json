@@ -1,0 +1,388 @@
+[
+  {
+    "input": "50370a574944544820330a48454947485420330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a0000010e3f4c0000404d7f8c808d404d818ebfccc0cd808dff0bffffaab7c0cd96a3323fdce9ffff505dc8d528357f8cc8d528355a67ffff0a17aab7f0fd00006471505d3c49c0cd",
+    "cases": [
+      {
+        "name": "function/Sinusoid/0,0,0.5,0.5/direct/default",
+        "args": [
+          "/in.pam",
+          "-function",
+          "Sinusoid",
+          "0,0,0.5,0.5",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "800080008000800080008000800080008000800080008000800080008000800080008000800080008000800080008000800080008000800080008000800080008000800080008000"
+      },
+      {
+        "name": "function/Sinusoid/0,0,0.5,0.5/direct/RGB",
+        "args": [
+          "/in.pam",
+          "-channel",
+          "RGB",
+          "-function",
+          "Sinusoid",
+          "0,0,0.5,0.5",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "8000800080000000800080008000404d800080008000808d800080008000c0cd800080008000ffff8000800080007f8c800080008000ffff8000800080000000800080008000c0cd"
+      },
+      {
+        "name": "function/Sinusoid/0,0,0.5,0.5/direct/A",
+        "args": [
+          "/in.pam",
+          "-channel",
+          "A",
+          "-function",
+          "Sinusoid",
+          "0,0,0.5,0.5",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "0000010e3f4c8000404d7f8c808d8000818ebfccc0cd8000ff0bffffaab7800096a3323fdce98000505dc8d528358000c8d528355a6780000a17aab7f0fd80006471505d3c498000"
+      },
+      {
+        "name": "function/Sinusoid/0,0,0.5,0.5/recovered/default",
+        "args": [
+          "/in.pam",
+          "-function",
+          "Sinusoid",
+          "0,0,0.5,0.5",
+          "-evaluate",
+          "Multiply",
+          "0.5",
+          "-evaluate",
+          "Add",
+          "25%",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "800080008000800080008000800080008000800080008000800080008000800080008000800080008000800080008000800080008000800080008000800080008000800080008000"
+      },
+      {
+        "name": "function/Sinusoid/0,0,0.5,0.5/recovered/RGB",
+        "args": [
+          "/in.pam",
+          "-channel",
+          "RGB",
+          "-function",
+          "Sinusoid",
+          "0,0,0.5,0.5",
+          "-evaluate",
+          "Multiply",
+          "0.5",
+          "-evaluate",
+          "Add",
+          "25%",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "8000800080000000800080008000404d800080008000808d800080008000c0cd800080008000ffff8000800080007f8c800080008000ffff8000800080000000800080008000c0cd"
+      },
+      {
+        "name": "function/Sinusoid/0,0,0.5,0.5/recovered/A",
+        "args": [
+          "/in.pam",
+          "-channel",
+          "A",
+          "-function",
+          "Sinusoid",
+          "0,0,0.5,0.5",
+          "-evaluate",
+          "Multiply",
+          "0.5",
+          "-evaluate",
+          "Add",
+          "25%",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "0000010e3f4c8000404d7f8c808d8000818ebfccc0cd8000ff0bffffaab7800096a3323fdce98000505dc8d528358000c8d528355a6780000a17aab7f0fd80006471505d3c498000"
+      },
+      {
+        "name": "function/Sinusoid/1,0,1,0.5/direct/default",
+        "args": [
+          "/in.pam",
+          "-function",
+          "Sinusoid",
+          "1,0,1,0.5",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "800086a0ffff8000ffff82d57c86ffff7638000000007c867a038000000000000000ffff00008000ffff0000ffff82d50000ffffffff8000bec0000023d28000ffffffffffff0000"
+      },
+      {
+        "name": "function/Sinusoid/1,0,1,0.5/direct/RGB",
+        "args": [
+          "/in.pam",
+          "-channel",
+          "RGB",
+          "-function",
+          "Sinusoid",
+          "1,0,1,0.5",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "800086a0ffff0000ffff82d57c86404d763800000000808d7a0380000000c0cd0000ffff0000ffffffff0000ffff7f8c0000ffffffffffffbec0000023d20000ffffffffffffc0cd"
+      },
+      {
+        "name": "function/Sinusoid/1,0,1,0.5/direct/A",
+        "args": [
+          "/in.pam",
+          "-channel",
+          "A",
+          "-function",
+          "Sinusoid",
+          "1,0,1,0.5",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "0000010e3f4c8000404d7f8c808dffff818ebfccc0cd7c86ff0bffffaab7000096a3323fdce98000505dc8d5283582d5c8d528355a6780000a17aab7f0fd80006471505d3c490000"
+      },
+      {
+        "name": "function/Sinusoid/1,0,1,0.5/recovered/default",
+        "args": [
+          "/in.pam",
+          "-function",
+          "Sinusoid",
+          "1,0,1,0.5",
+          "-evaluate",
+          "Multiply",
+          "0.5",
+          "-evaluate",
+          "Add",
+          "25%",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "80008350fffa8000fffe816b7e43fffe7b1c000100077e437d018000111200073c7bf8c61ee78000f5d00300eac9816b0300eac9e60c80009f60111251e98000d01ff5d0ff770007"
+      },
+      {
+        "name": "function/Sinusoid/1,0,1,0.5/recovered/RGB",
+        "args": [
+          "/in.pam",
+          "-channel",
+          "RGB",
+          "-function",
+          "Sinusoid",
+          "1,0,1,0.5",
+          "-evaluate",
+          "Multiply",
+          "0.5",
+          "-evaluate",
+          "Add",
+          "25%",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "80008350fffa0000fffe816b7e43404d7b1c00010007808d7d0180001112c0cd3c7bf8c61ee7fffff5d00300eac97f8c0300eac9e60cffff9f60111251e90000d01ff5d0ff77c0cd"
+      },
+      {
+        "name": "function/Sinusoid/1,0,1,0.5/recovered/A",
+        "args": [
+          "/in.pam",
+          "-channel",
+          "A",
+          "-function",
+          "Sinusoid",
+          "1,0,1,0.5",
+          "-evaluate",
+          "Multiply",
+          "0.5",
+          "-evaluate",
+          "Add",
+          "25%",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "0000010e3f4c8000404d7f8c808dfffe818ebfccc0cd7e43ff0bffffaab7000796a3323fdce98000505dc8d52835816bc8d528355a6780000a17aab7f0fd80006471505d3c490007"
+      }
+    ]
+  },
+  {
+    "input": "50370a574944544820310a48454947485420310a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a4080c040",
+    "cases": [
+      {
+        "name": "minimal/phase90/amplitude0.5/direct",
+        "args": [
+          "/in.pam",
+          "-function",
+          "Sinusoid",
+          "0,90,0.5,0.5",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "ffffffffffffffff"
+      },
+      {
+        "name": "minimal/phase90/amplitude0.5/recovered",
+        "args": [
+          "/in.pam",
+          "-function",
+          "Sinusoid",
+          "0,90,0.5,0.5",
+          "-evaluate",
+          "Multiply",
+          "0.5",
+          "-evaluate",
+          "Add",
+          "25%",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "c000c000c000c000"
+      },
+      {
+        "name": "minimal/phase90/amplitude1/direct",
+        "args": [
+          "/in.pam",
+          "-function",
+          "Sinusoid",
+          "0,90,1,0.5",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "ffffffffffffffff"
+      },
+      {
+        "name": "minimal/phase90/amplitude1/recovered",
+        "args": [
+          "/in.pam",
+          "-function",
+          "Sinusoid",
+          "0,90,1,0.5",
+          "-evaluate",
+          "Multiply",
+          "0.5",
+          "-evaluate",
+          "Add",
+          "25%",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "ffffffffffffffff"
+      },
+      {
+        "name": "minimal/phase270/amplitude0.5/direct",
+        "args": [
+          "/in.pam",
+          "-function",
+          "Sinusoid",
+          "0,270,0.5,0.5",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "0000000000000000"
+      },
+      {
+        "name": "minimal/phase270/amplitude0.5/recovered",
+        "args": [
+          "/in.pam",
+          "-function",
+          "Sinusoid",
+          "0,270,0.5,0.5",
+          "-evaluate",
+          "Multiply",
+          "0.5",
+          "-evaluate",
+          "Add",
+          "25%",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "4000400040004000"
+      },
+      {
+        "name": "minimal/phase270/amplitude1/direct",
+        "args": [
+          "/in.pam",
+          "-function",
+          "Sinusoid",
+          "0,270,1,0.5",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "0000000000000000"
+      },
+      {
+        "name": "minimal/phase270/amplitude1/recovered",
+        "args": [
+          "/in.pam",
+          "-function",
+          "Sinusoid",
+          "0,270,1,0.5",
+          "-evaluate",
+          "Multiply",
+          "0.5",
+          "-evaluate",
+          "Add",
+          "25%",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "rgba:/out.raw"
+        ],
+        "expected": "0000000000000000"
+      }
+    ]
+  }
+]

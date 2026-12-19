@@ -4055,8 +4055,8 @@ function* applyMagickFunctionSteps(img: RgbaImage, funcRaw: string, params: read
                 const amp = params[2] ?? 0.5;
                 const bias = params[3] ?? 0.5;
                 y = amp * Math.sin(2 * Math.PI * (freq * x + phase / 360)) + bias;
-                // Match native Q16-HDRI float storage before rounding to a byte.
-                y = Math.fround(Math.max(0, Math.min(1, y)) * 65535) / 65535;
+                // Retain out-of-range Q16-HDRI float samples for subsequent operators.
+                y = Math.fround(y * 65535) / 65535;
             }
             else if (fn === "arcsin") {
                 const w = params[0] ?? 1;
@@ -4079,7 +4079,7 @@ function* applyMagickFunctionSteps(img: RgbaImage, funcRaw: string, params: read
             }
             evaluateSamples[i + c] = y * 255;
             if (hueSamples && !cmyk) hueSamples[i + c] = y;
-            out[i + c] = clampByteVal(y * 255);
+            out[i + c] = clampByteVal(Math.max(0, Math.min(1, y)) * 255);
             if (data16) data16[i + c] = Math.round(Math.max(0, Math.min(1, y)) * 65535);
         }
         if (cmyk && hueSamples) for (let c = 0; c < 3; c++) {

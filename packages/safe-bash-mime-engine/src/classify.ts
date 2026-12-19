@@ -274,6 +274,22 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
         if (bytes[27]! < signature.length || ascii(bytes, packet, signature.length) !== signature) continue;
         let details = `Ogg data, ${description}`;
         const available = Math.min(bytes.length - packet, bytes[27]!);
+        if (signature === "\x01vorbis" && available >= 11) {
+          const version = view.getUint32(packet + 7, true);
+          if (version !== 0) details += `, UNKNOWN VERSION ${version}`;
+          else {
+            if (available >= 12) {
+              const channels = bytes[packet + 11]!;
+              if (channels === 1) details += ", mono";
+              else if (channels === 2) details += ", stereo";
+              else if (channels > 2) details += `, ${channels} channels`;
+            }
+            if (available >= 16) details += `, ${view.getUint32(packet + 12, true)} Hz`;
+            if (available >= 24 && view.getUint32(packet + 20, true) !== 0xffffffff) {
+              details += `, ~${view.getUint32(packet + 20, true)} bps`;
+            }
+          }
+        }
         if (signature === "OpusHead" && available >= 9) {
           const version = bytes[packet + 8]!;
           if (version > 15) details += `, UNKNOWN VERSION ${version}`;

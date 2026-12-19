@@ -5,8 +5,9 @@ import { Shell } from "../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { ffprobeCommands } from "../src/commands/ffprobe/index.js";
 
-// Recorded FFmpeg n7.0.2 geometry: legacy 411 applies only without an explicit C tag.
+// Recorded FFmpeg n7.0.2 geometry: legacy chroma applies only without an explicit C tag.
 for (const [width, height, tags, pixFmt, size] of [
+  [3, 3, "XYSCSS=422P10", "yuv422p", 21],
   [3, 3, "XYSCSS=411", "yuv411p", 15],
   [4, 2, "XYSCSS=411", "yuv411p", 12],
   [5, 3, "XYSCSS=411", "yuv411p", 27],

@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SafeBashE2EHarness } from "./harness.js";
+import { soxCommands } from "@poe-platform/safe-bash/commands/sox";
+import { soxiCommands } from "@poe-platform/safe-bash/commands/soxi";
 
 describe("Obscure Sox Soxi Qrencode WAV DSP QR Barcode Matrix E2E", () => {
   it("sox synth sine wave 8kHz 16-bit mono and soxi full and single-flag inspection", async () => {
@@ -48,11 +50,37 @@ describe("Obscure Sox Soxi Qrencode WAV DSP QR Barcode Matrix E2E", () => {
   });
 
   it("sox sample-count time syntax MM:SS time syntax and stdin-to-stdout WAV pipeline", async () => {
-    const h = await SafeBashE2EHarness.create();
+    const h = await SafeBashE2EHarness.create({
+      includeExtendedCommands: false,
+      plugins: [soxCommands({ replace: true }), soxiCommands({ replace: true })],
+    });
     try {
       const r = await h.exec("sox -r 1000 -c 1 -b 16 -n - synth 0.5 sine 50 | sox - -t wav - trim 100s 250s pad 0:00.05 50s | soxi -s -\nsox -r 1000 -c 1 -b 16 -n - synth 0.2 triangle 50 | sox - -n stat 2>&1");
       assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "350\nSamples read:      200\nLength (seconds): 0.200000\nMaximum amplitude: 1.000000\nRMS amplitude:     0.583090\nMean amplitude:    -0.000002\n");
+      // SoX 14.4.2 (Ubuntu 14.4.2+git20190427-4build4), `sox -t wav - -n stat`
+      // on the exact pipeline WAV; signed 16-bit PCM SHA-256:
+      // 92aa36e77518b3ef6ade23463e091302cc7e03f4955836e25de4a2d5d5339cd8
+      assert.equal(r.stdout, [
+        "350",
+        "Samples read:               200",
+        "Length (seconds):      0.200000",
+        "Scaled by:         2147483647.0",
+        "Maximum amplitude:     0.999969",
+        "Minimum amplitude:    -1.000000",
+        "Midline amplitude:    -0.000015",
+        "Mean    norm:          0.499998",
+        "Mean    amplitude:    -0.000002",
+        "RMS     amplitude:     0.583090",
+        "Maximum delta:         0.200012",
+        "Minimum delta:         0.000000",
+        "Mean    delta:         0.199997",
+        "RMS     delta:         0.199997",
+        "Rough   frequency:           54",
+        "Volume adjustment:        1.000",
+        "",
+        "Try: -t raw -e mu-law -b 8 ",
+        "",
+      ].join("\n"));
     } finally {
       await h.dispose();
     }

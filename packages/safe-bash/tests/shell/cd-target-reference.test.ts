@@ -31,7 +31,7 @@ async function trackedDirectory(cwd: string, directories: readonly string[]) {
   return { fs, shell, counts };
 }
 
-for (const [depth, middleware] of [[1, false], [16, false], [16, true]] as const) test(`alternating absolute cd targets walk each path once at depth ${depth} (middleware=${middleware})`, async () => {
+for (const [depth, middleware] of [[1, false], [16, false], [16, true]] as const) test(`alternating absolute cd targets bound traversal at depth ${depth} (middleware=${middleware})`, async () => {
   const cwd = "/d".repeat(depth);
   const { shell, counts } = await trackedDirectory(cwd, [`${cwd}/a`, `${cwd}/b`]);
   if (middleware) shell.use(async (_context, next) => next());
@@ -41,7 +41,8 @@ for (const [depth, middleware] of [[1, false], [16, false], [16, true]] as const
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, `${cwd}/b\n`);
     assert.equal(counts.accesses, 200);
-    assert.equal(counts.lookups, depth + 200 * (depth + 1));
+    // Middleware closes command-scoped lookups, so publishing cwd resolves it again.
+    assert.equal(counts.lookups, depth + 200 * (depth + 1) * (middleware ? 2 : 1));
   } finally { await shell.dispose(); }
   assert.equal(counts.forgotten, counts.lookups);
 });

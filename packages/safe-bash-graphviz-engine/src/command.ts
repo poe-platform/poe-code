@@ -226,7 +226,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                         job.format,
                         layout,
                         { ...attributes, checkBudget },
-                        limits,
+                        { ...limits, maxOutputBytes: limits.maxOutputBytes - size },
                         context.signal,
                         invertY,
                         noLayout,

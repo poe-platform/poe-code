@@ -305,9 +305,13 @@ export async function renderGraph(
   if (format === "plain" || format === "plain-ext")
     return output(new TextEncoder().encode(plain(graph, invertY, format === "plain-ext", origin)));
   if (["ps", "ps2", "eps"].includes(format))
-    return output(new TextEncoder().encode(postscript(graph, format)));
+    return output(
+      new TextEncoder().encode(postscript(graph, format, limits.maxOutputBytes, checkBudget))
+    );
   if (["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"].includes(format))
-    return output(new TextEncoder().encode(imageMap(graph, format)));
+    return output(
+      new TextEncoder().encode(imageMap(graph, format, limits.maxOutputBytes, checkBudget))
+    );
   // PDF page dimensions are physical points; dpi only affects SVG and bitmap devices.
   if (format === "pdf") graph.attributes.dpi = "96";
   // Converted devices enforce their byte limit on the encoded output.

@@ -8726,7 +8726,7 @@ export class Runtime {
     const argumentValues = this.admitArguments([...(optionalArgument === undefined ? [] : [optionalArgument]), target, ...incoming.values], allocation);
     return this.shebangStage({
       ...context, command: "env", args: argumentValues.args, argumentValues, }, state, io, async (runtime, forwarded) => {
-      runtime.budget.pathLookup.suspendUntilClosed(io[invocationScope]);
+      // Built-in env only forwards; middleware and opaque targets suspend their own scopes.
       let failed = false;
       let failure: unknown;
       let failureReport: CancellationReport | undefined;

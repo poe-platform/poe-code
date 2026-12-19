@@ -102,6 +102,60 @@ function createMockContext(
   };
 }
 
+describe("caller input budget", () => {
+  const source = "flowchart LR\nA[Start] --> B[Done]\n";
+  const config = '{"theme":"dark"}';
+
+  it("preserves caller errors and existing SVG/PNG outputs on file or stdin rejection", async () => {
+    for (const format of ["svg", "png"]) {
+      for (const input of ["input.mmd", "-"]) {
+        const vfs = await createTestVfs({ "/vfs/input.mmd": source, [`/vfs/out.${format}`]: "SAVED" });
+        const run = createMockContext(["-i", input, "-o", `out.${format}`], vfs, source);
+        const stop = new Error("owner-input-stop");
+        const observed: number[] = [];
+        await assert.rejects(runMmdc({
+          ...run.context,
+          inputBudget: { maxBytes: 33, check(bytes) { observed.push(bytes); throw stop; } }
+        }), error => error === stop);
+        assert.deepEqual(observed, [34]);
+        assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, `/vfs/out.${format}`)), "SAVED");
+        assert.equal(run.stdoutText(), "");
+      }
+    }
+  });
+
+  it("charges config and diagram bytes once, cumulatively, for files and chunked stdin", async () => {
+    for (const input of ["input.mmd", "-"]) {
+      for (const withConfig of [false, true]) {
+        const expected = new TextEncoder().encode(source + (withConfig ? config : "")).byteLength;
+        for (const maxBytes of [expected - 1, expected]) {
+          const vfs = await createTestVfs({ "/vfs/input.mmd": source, "/vfs/config.json": config, "/vfs/out.svg": "SAVED" });
+          const run = createMockContext(["-i", input, "-o", "out.svg", ...(withConfig ? ["-c", "config.json"] : [])], vfs);
+          const observed: number[] = [];
+          const stop = new Error("owner-input-stop");
+          const context: CommandContext = {
+            ...run.context,
+            stdin: (async function* () {
+              yield new TextEncoder().encode(source.slice(0, 10));
+              yield new TextEncoder().encode(source.slice(10));
+            })(),
+            inputBudget: { maxBytes, check(bytes) { observed.push(bytes); if (bytes > maxBytes) throw stop; } }
+          };
+          if (maxBytes < expected) {
+            await assert.rejects(runMmdc(context), error => error === stop);
+            assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/out.svg")), "SAVED");
+          } else {
+            assert.equal((await runMmdc(context)).exitCode, 0, run.stderrText());
+            assert.ok(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/out.svg")).startsWith("<svg"));
+          }
+          const configBytes = withConfig ? new TextEncoder().encode(config).byteLength : 0;
+          assert.deepEqual(observed, [...(withConfig ? [configBytes] : []), ...(input === "-" ? [configBytes + 10] : []), expected]);
+        }
+      }
+    }
+  });
+});
+
 it("renders sequence controls through the command and preserves output on syntax errors", async () => {
   const source = "sequenceDiagram\nautonumber\npar tasks\ncreate participant B\nA->>B: hello\nand cleanup\ndestroy B\nB->>A: bye\nend";
   const vfs = await createTestVfs({ "/vfs/result.svg": "retained" });

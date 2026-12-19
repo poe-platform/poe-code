@@ -406,22 +406,26 @@ async function readVfsBytes(
   context: CommandContext,
   path: string,
   maxBytes: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  chargeInput: (bytes: number) => void
 ): Promise<Uint8Array> {
-  return readFuseFile(context.fs, path, Number.isFinite(maxBytes) ? { signal, maxBytes } : { signal });
+  const bytes = await readFuseFile(context.fs, path, Number.isFinite(maxBytes) ? { signal, maxBytes } : { signal });
+  chargeInput(bytes.byteLength);
+  return bytes;
 }
 
 async function readStdinBytes(
   context: CommandContext,
   maxBytes: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  chargeInput: (bytes: number) => void
 ): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let total = 0;
   for await (const chunk of context.stdin) {
     signal.throwIfAborted();
     total += chunk.byteLength;
-    context.inputBudget?.check(total);
+    chargeInput(chunk.byteLength);
     if (total > maxBytes) {
       throw new MermaidError("E_LIMIT", "Input byte limit exceeded", {
         limit: "maxSourceBytes"
@@ -450,6 +454,11 @@ export async function runMmdc(
   const onContextAbort = (): void => controller.abort(context.signal.reason);
   const budget = new MermaidBudget(hostLimits, signal);
   const fs = scopeFuseFileSystem(context.fs, () => {}, signal);
+  let inputBytes = 0;
+  const chargeInput = (bytes: number): void => {
+    inputBytes += bytes;
+    context.inputBudget?.check(inputBytes);
+  };
 
   let stdout: OutputOperation | undefined;
   let stderr: OutputOperation | undefined;
@@ -563,7 +572,7 @@ export async function runMmdc(
     let mermaidConfig = options.mermaidConfig;
     if (parsedArgs.configFile !== undefined) {
       const cfgPath = normalizeVfsPath(context.cwd, parsedArgs.configFile);
-      const rawBytes = await readVfsBytes(context, cfgPath, 65536, signal);
+      const rawBytes = await readVfsBytes(context, cfgPath, 65536, signal, chargeInput);
       let cfgText: string;
       try {
         cfgText = fatalUtf8Decoder.decode(rawBytes);
@@ -609,8 +618,8 @@ export async function runMmdc(
     // Read input UTF-8 bytes
     const rawInputBytes =
       inPath === "-"
-        ? await readStdinBytes(context, hostLimits.maxSourceBytes, signal)
-        : await readVfsBytes(context, inPath, hostLimits.maxSourceBytes, signal);
+        ? await readStdinBytes(context, hostLimits.maxSourceBytes, signal, chargeInput)
+        : await readVfsBytes(context, inPath, hostLimits.maxSourceBytes, signal, chargeInput);
 
     let sourceText: string;
     try {

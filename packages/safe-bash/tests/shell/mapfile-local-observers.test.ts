@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { LocalVariables } from "../../src/shell/runtime.js";
 import { setup } from "./helpers.js";
 
 for (const { name, origin, callback } of [
@@ -10,9 +11,9 @@ for (const { name, origin, callback } of [
   test(`mapfile bounds saved-local traversals across ${name}`, async context => {
     const { shell } = setup();
     context.after(() => shell.dispose());
-    const iterator = Map.prototype[Symbol.iterator];
+    const iterator = LocalVariables.prototype[Symbol.iterator];
     let traversals = 0;
-    Map.prototype[Symbol.iterator] = function (this: Map<string, unknown>) {
+    LocalVariables.prototype[Symbol.iterator] = function (this: LocalVariables) {
       if (this.has("v0") && this.has("rows")) traversals++;
       return iterator.call(this);
     };
@@ -32,7 +33,7 @@ for (const { name, origin, callback } of [
           + JSON.stringify([String(lines + (origin ? 1 : 0)), origin ? "seed" : "abc"]) + '["outer","outer"]');
         counts.push(traversals);
       }
-    } finally { Map.prototype[Symbol.iterator] = iterator; }
+    } finally { LocalVariables.prototype[Symbol.iterator] = iterator; }
     assert.ok(counts[0]! > 0, "instrumentation must observe the local frame");
     assert.equal(counts[1], counts[0], "more records must not cause more saved-local traversals");
   });

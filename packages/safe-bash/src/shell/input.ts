@@ -136,7 +136,7 @@ export function prepareBytesInput(value: string | Uint8Array, budget: Budget): P
 
 export async function prepareFileInput(
   context: Pick<CommandContext, "fs" | "signal"> & Required<Pick<CommandContext, "registerCleanup">>
-    & { readonly cleanupFailurePrioritySignal?: AbortSignal | undefined; readonly readwrite?: boolean; readonly resolved?: ResolvedFusePath },
+    & { readonly cleanupFailurePrioritySignal?: AbortSignal | undefined; readonly readwrite?: boolean; readonly singlePass?: boolean; readonly resolved?: ResolvedFusePath },
   path: string,
   budget: Budget,
 ): Promise<PreparedShellInput> {
@@ -205,7 +205,8 @@ export async function prepareFileInput(
     check();
     stat = descriptor.attr;
     if (stat.type === "directory") throw new FsError("EISDIR", { syscall: "read", path });
-    const info = await descriptor.fileInfo({ signal });
+    // A fresh substitution input is drained once; it never seeks or retries EOF.
+    const info = context.singlePass ? undefined : await descriptor.fileInfo({ signal });
     check();
     const provenance = info?.seekable && stat.type === "file" ? "regular" : info?.seekable === false || stat.type === "character" ? "stream" : "unknown";
     const immutable = provenance === "regular" && !context.readwrite

@@ -6089,8 +6089,17 @@ async function applyVideoFilterChain(
               args.push(argument);
               if (i < rawText.length && args.length === 1 && (args[0] === "n" || args[0] === "frame_num")) {
                 expanded += String(startNumber + fIdx);
-              } else if (i < rawText.length && args.length === 1 && args[0] === "pts") {
-                expanded += f.ptsSeconds.toFixed(6);
+              } else if (i < rawText.length && args[0] === "pts" &&
+                  (args.length === 1 || args[1] === "gmtime" && args.length <= 4)) {
+                const offset = args[2] === undefined ? 0 : parseHlsDuration(args[2]);
+                if (!Number.isFinite(offset)) throw new Error("drawtext: invalid pts offset");
+                const seconds = f.ptsSeconds + offset;
+                expanded += args[1] === "gmtime"
+                  ? formatDate(args[3] ?? "%Y-%m-%d %H:%M:%S", millisecondsInstant(Math.trunc(seconds) * 1000), new TimeZone("UTC"), {
+                    maxOutputBytes: 1024, maxFormatWidth: 1023,
+                    maxArguments: Infinity, maxArgumentBytes: Infinity, maxEnvironmentEntries: Infinity
+                  }).slice(0, -1) // The date formatter appends a command-output newline.
+                  : seconds.toFixed(6);
               } else if (i < rawText.length && args[0] === "metadata" && (args.length === 2 || args.length === 3)) {
                 expanded += f.filterMetadata && Object.hasOwn(f.filterMetadata, args[1]!)
                   ? f.filterMetadata[args[1]!]! : args[2] ?? "";

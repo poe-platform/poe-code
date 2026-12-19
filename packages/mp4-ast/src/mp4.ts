@@ -2620,8 +2620,8 @@ export function buildProbeResultFromDoc(
       formatStart = Math.min(formatStart, start);
       formatEnd = Math.max(formatEnd, start + duration / Math.max(1, track.timescale));
     }
-    const audioMediaStart = (doc.containerFormat === "mp4" || doc.containerFormat === "mov") &&
-      track.type === "audio" && ["aac", "amr_nb", "amr_wb"].includes(desc?.codecName ?? "")
+    // Edit lists belong to the underlying track, including tracks carried by playlists.
+    const audioMediaStart = track.type === "audio" && ["aac", "amr_nb", "amr_wb"].includes(desc?.codecName ?? "")
       ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
     let stream = buildProbeStream({ ...track, duration }, desc, {
       totalBytes: materialized.samples.reduce((total, sample) => total + sample.size, 0),
@@ -2652,7 +2652,7 @@ export function buildProbeResultFromDoc(
       const timecode = decodeMp4Timecode(desc.extraData, firstSample.data);
       if (timecode !== undefined) stream = { ...stream, tags: { ...stream.tags, timecode } };
     }
-    const videoMediaStart = (doc.containerFormat === "mp4" || doc.containerFormat === "mov") && track.type === "video"
+    const videoMediaStart = track.type === "video"
       ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
     const mediaStart = videoMediaStart ?? audioMediaStart;
     const timestampOffset = mediaStart === undefined ? 0 : firstPts - mediaStart;

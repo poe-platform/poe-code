@@ -1,4 +1,6 @@
 import type { PcmAudio } from "@poe-code/audio-ast";
+import type { AudioMemory } from "./memory.js";
+import { statSpectrum } from "./stat-spectrum.js";
 import { numeric } from "./parameters.js";
 
 function fixed(value: number, digits: number): string {
@@ -11,18 +13,21 @@ function fixed(value: number, digits: number): string {
         : value.toFixed(digits);
 }
 
-export function statAudio(pcm: PcmAudio, args: readonly string[], unsigned: boolean, charge?: (samples: number) => void): string {
+export function* statAudio(pcm: PcmAudio, args: readonly string[], unsigned: boolean, charge: (samples: number) => void, memory: AudioMemory): Generator<string> {
   let scale = 2 ** 31 - 1,
     rmsScale = false,
-    volumeOnly = false;
+    volumeOnly = false,
+    frequency = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "-v") volumeOnly = true;
+    else if (args[i] === "-freq") frequency = true;
     else if (args[i] === "-rms") rmsScale = true;
     else if (args[i] === "-s") {
       scale = numeric(args[++i], "stat scale");
       if (scale <= 0) throw new Error("Stat scale must be positive");
     } else throw new Error(`Unsupported stat option ${args[i]}`);
   }
+  if (frequency) yield* statSpectrum(pcm, charge, memory);
   const frames = pcm.channels[0]!.length;
   const count = frames * pcm.channels.length;
   let low = 0,
@@ -36,7 +41,7 @@ export function statAudio(pcm: PcmAudio, args: readonly string[], unsigned: bool
     deltaSquares = 0;
   const bins = [0, 0, 0, 0];
   for (let frame = 0; frame < frames; frame++) {
-    if (frame % 4096 === 0) charge?.(0);
+    if (frame % 4096 === 0) charge(0);
     for (let channel = 0; channel < pcm.channels.length; channel++) {
       const integer = Math.max(
         -(2 ** 31),
@@ -59,7 +64,10 @@ export function statAudio(pcm: PcmAudio, args: readonly string[], unsigned: bool
   }
   const peak = Math.max(-low, high);
   const volume = (2 ** 31 - 1) / (peak * scale);
-  if (volumeOnly && peak > 0) return `${fixed(volume, 3)}\n`;
+  if (volumeOnly && peak > 0) {
+    yield `${fixed(volume, 3)}\n`;
+    return;
+  }
   const rms = Math.sqrt(squares / count);
   const divisor = rmsScale ? rms : 1;
   const row = (label: string, value: string) => `${label.padEnd(19)}${value.padStart(12)}\n`;
@@ -94,7 +102,7 @@ export function statAudio(pcm: PcmAudio, args: readonly string[], unsigned: bool
       text +=
         ratio >= 0.5 && ratio <= 2 ? "\nTry: -t raw -e mu-law -b 8 \n" : "\nCan't guess the type\n";
   }
-  return text;
+  yield text;
 }
 
 function significant(value: number): string {

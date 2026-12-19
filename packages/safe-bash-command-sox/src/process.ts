@@ -723,13 +723,18 @@ export function processAudio(
       } else if (effect === "stat" || effect === "stats") {
         charge(frames() * pcm.channels.length * (effect === "stats" ? 2 : 1));
         const options = effectArgs();
-        const report = effect === "stat"
-          ? statAudio(pcm, options, firstInput?.bits === 8, charge)
-          : statsAudio(pcm, options, charge);
-        outputBytes += new TextEncoder().encode(report).length;
-        if (outputBytes > (limits.maxOutputBytes ?? 32 * 1024 * 1024))
-          throw new Error("Output byte limit exceeded");
-        stderr += report;
+        const reports = effect === "stat"
+          ? statAudio(pcm, options, firstInput?.bits === 8, charge, memory)
+          : [statsAudio(pcm, options, charge)];
+        for (const report of reports) {
+          // Statistics and spectrum rows are ASCII; admit before retaining text.
+          charge(report.length);
+          outputBytes += report.length;
+          if (outputBytes > (limits.maxOutputBytes ?? 32 * 1024 * 1024))
+            throw new Error("Output byte limit exceeded");
+          memory.reserve(report.length * 2 + 64);
+          stderr += report;
+        }
       } else throw new Error(`Unsupported effect ${effect}`);
       check();
       memory.retain([...keep, ...rendered.flatMap(audio => audio.channels), ...parts.flatMap(audio => audio.channels), ...pcm.channels, ...profiles.map(profile => profile.bytes)]);

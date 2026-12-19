@@ -232,6 +232,12 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
     if (bytes.length >= 8 && (matches(bytes, [73, 73, 42, 0]) || matches(bytes, [77, 77, 0, 42]))) yield result("TIFF image data", "image/tiff");
     if (bytes.length >= 18 && ascii(bytes, 0, 2) === "BM" && [12, 40, 52, 56, 108, 124].includes(view.getUint32(14, true))) yield result("PC bitmap image data", "image/bmp");
     if (bytes.length >= 22 && matches(bytes, [0, 0, 1, 0]) && view.getUint16(4, true) > 0) yield result("MS Windows icon resource", "image/vnd.microsoft.icon");
+    if (bytes.length >= 26 && matches(bytes, [0, 0, 2, 0]) && view.getUint16(4, true) > 0 && (bytes[9] === 0 || bytes[9] === 255)) {
+      const offset = view.getUint32(18, true);
+      // FILE5_45 cur-ico-dir distinguishes cursors from Lotus worksheets by
+      // the directory offset bits and the presence of four image payload bytes.
+      if (offset >= 22 && (offset & 6) === 6 && offset <= bytes.length - 4) yield result("MS Windows cursor resource", "image/x-win-bitmap");
+    }
     if (/^%PDF-[12]\.[0-9](?:\r|\n|\s)/u.test(ascii(bytes, 0, 16))) yield result("PDF document", "application/pdf");
     if (bytes.length >= 10 && matches(bytes, [31, 139, 8]) && (bytes[3]! & 224) === 0) yield result("gzip compressed data", "application/gzip");
     if (bytes.length >= 10 && ascii(bytes, 0, 3) === "BZh" && bytes[3]! >= 49 && bytes[3]! <= 57 && (ascii(bytes, 4, 6) === "1AY&SY" || matches(bytes, [23, 114, 69, 56, 80, 144], 4))) yield result("bzip2 compressed data", "application/x-bzip2");

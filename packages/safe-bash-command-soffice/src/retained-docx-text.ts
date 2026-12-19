@@ -17,7 +17,7 @@ import {docxCellMargin} from "./docx-cell-lines.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { retainDocxCell } from "./retained-docx-cell.js";
-import { DocxBodyFields, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxPropertyInstruction } from "./docx-body-fields.js";
+import { DocxBodyFields, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxAutoNumInstruction, docxPropertyInstruction } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderMargins, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, resolveDocxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
@@ -543,7 +543,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             continue;
           }
           const formula = docxSequenceFormulaInstruction(instruction);
-          const sequence = documentBlocks?.preserveTextCase || pdf && !formula?.numberFormat && formula?.formula !== formula?.sequence ? formula : undefined;
+          const sequence = documentBlocks?.preserveTextCase ? formula ?? docxAutoNumInstruction(instruction)
+            : pdf && !formula?.numberFormat && formula?.formula !== formula?.sequence ? formula : undefined;
           if ((field === "SEQ" || sequence) && documentBlocks) {
             const previous = simpleDocument;
             simpleDocument = {name: "sequence", id: run.first, fixed: false, ...(sequence ?? {sequence: docxSequenceInstruction(instruction)!})};
@@ -605,6 +606,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
         const sequence = fields.sequenceFormula;
         if (type === "separate" && sequence && (documentBlocks?.preserveTextCase || pdf && !sequence.numberFormat && sequence.formula !== sequence.sequence)) fields.document = sequence;
+        if (type === "separate" && documentBlocks?.preserveTextCase && fields.autoNumber) fields.document = fields.autoNumber;
         if (type === "separate" && fields.customProperty && documentBlocks && !pdf) {
           const {property, id, fixed} = fields.customProperty;
           const custom = await customField(property, id, fixed);

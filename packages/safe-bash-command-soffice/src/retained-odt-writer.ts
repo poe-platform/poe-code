@@ -277,6 +277,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       }
       await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined") ? escape(decoder.decode()) : text(decoder.decode()));
       if (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined") {
+        if (documentField.name === "sequence" && documentField.formulaFromCache) await append(output, '">');
         await append(output, `</text:${documentField.name}>`);
         documentField = undefined;
       }
@@ -427,7 +428,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             await append(output, `<text:user-defined text:name="${name}" style:data-style-name="${documentField.dataStyle}"${documentField.fixed ? ' text:fixed="true"' : ""}>`);
           } else if (documentField?.name === "sequence") {
             await declareSequence(documentField.sequence);
-            await append(output, `<text:sequence text:name="${escape(documentField.sequence)}" text:formula="ooow:${escape(documentField.formula ?? `${documentField.sequence}+1`)}" style:num-format="${escape(documentField.numberFormat ?? "1")}">`);
+            const format = documentField.numberFormat ?? (documentField.formulaFromCache ? undefined : "1");
+            await append(output, `<text:sequence text:name="${escape(documentField.sequence)}"${format ? ` style:num-format="${escape(format)}"` : ""} text:formula="ooow:`);
+            // AUTONUM's retained result streams into the formula attribute; its
+            // ODT presentation is empty. Never evaluate or buffer the counter.
+            if (!documentField.formulaFromCache) await append(output, `${escape(documentField.formula ?? `${documentField.sequence}+1`)}">`);
           } else if (documentField?.name === "conditional-text") {
             const {condition, whenTrue, whenFalse} = documentField.conditional;
             await append(output, `<text:conditional-text text:condition="ooow:${escape(condition)}" text:string-value-if-true="${escape(whenTrue)}" text:string-value-if-false="${escape(whenFalse)}">`);
@@ -487,6 +492,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           if (!active?.noteLabel && !active?.image) {
             const value = decoder.decode(bytes.subarray(offset, offset + count), {stream: true});
             if (bodyRuby && active?.ruby?.annotation) await append(ruby!.annotation, escape(value));
+            else if (documentField?.name === "sequence" && documentField.formulaFromCache) await append(output, escape(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
             else await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined") ? escape(value) : text(value));
           }
           position += count; offset += count;

@@ -8,7 +8,7 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |
   {name: "database-display"; column: string} |
-  {name: "sequence"; sequence: string; formula?: string; numberFormat?: string} |
+  {name: "sequence"; sequence: string; formula?: string; numberFormat?: string; formulaFromCache?: true} |
   {name: "user-defined"; property: string; dataStyle: "N0" | "N99"; value?: import("./retained-input.js").SofficeSnapshot | undefined}
 );
 
@@ -72,6 +72,14 @@ export function docxSequenceInstruction(instruction: string): string | undefined
     return;
   }
   return name;
+}
+
+/** Word's automatic-number aliases share AutoNr; ODT uses the result as formula. */
+export function docxAutoNumInstruction(instruction: string): {sequence: string; numberFormat?: string; formulaFromCache: true} | undefined {
+  const words = docxFieldWords(instruction);
+  if (!["AUTONUM", "AUTONUMLGL", "AUTONUMOUT"].includes(words[0]?.toUpperCase() ?? "")) return;
+  if (!(words.length === 1 || words.length === 3 && words[1] === "\\*" && (words[2] === "Arabic" || words[2] === "ROMAN"))) return;
+  return {sequence: "AutoNr", formulaFromCache: true, ...(words.length === 3 ? {numberFormat: words[2] === "ROMAN" ? "I" : "1"} : {})};
 }
 
 /** ODT retains formulas and per-occurrence formats without evaluating the cached display. */
@@ -188,6 +196,11 @@ export class DocxBodyFields {
 
   get sequenceFormula(): Extract<DocxDocumentField, {name: "sequence"}> | undefined {
     const sequence = this.depth === 1 && this.result ? docxSequenceFormulaInstruction(this.instruction) : undefined;
+    return sequence === undefined ? undefined : {name: "sequence", id: this.id, fixed: false, ...sequence};
+  }
+
+  get autoNumber(): Extract<DocxDocumentField, {name: "sequence"}> | undefined {
+    const sequence = this.depth === 1 && this.result ? docxAutoNumInstruction(this.instruction) : undefined;
     return sequence === undefined ? undefined : {name: "sequence", id: this.id, fixed: false, ...sequence};
   }
 

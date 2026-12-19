@@ -192,7 +192,7 @@ export async function decodeWebpToStorage(
     const frame = next.value;
     if (frame.x + frame.width > width || frame.y + frame.height > height)
       throw new Error("WebP frame exceeds canvas");
-    const decoded = await decodeWebpToStorage({ size: 12 + frame.length, async read(position, length) {
+    let decoded = await decodeWebpToStorage({ size: 12 + frame.length, async read(position, length) {
       signal.throwIfAborted();
       if (position >= 12) return source.read(frame.position + position - 12, length, { signal });
       const bytes = new Uint8Array(length), count = Math.min(length, 12 - position);
@@ -201,6 +201,27 @@ export async function decodeWebpToStorage(
       return bytes;
     } }, storage, signal, options);
     if (decoded.width !== frame.width || decoded.height !== frame.height) throw new Error("Invalid WebP frame dimensions");
+    if (page === 0 && (frame.width !== width || frame.height !== height)) {
+      const size = width * height * 4, position = storage.allocate(size);
+      if (!Number.isSafeInteger(position) || position < 0 || !Number.isSafeInteger(position + size))
+        throw new RangeError("Invalid WebP backing allocation");
+      // Keep the initial canvas in admitted caller storage with one bounded page.
+      const background = new Uint8Array(4096);
+      if (!decoded.hasAlpha) for (let at = 3; at < background.length; at += 4) background[at] = 255;
+      for (let at = 0; at < size; at += background.length) {
+        signal.throwIfAborted();
+        await storage.write(position + at, background.subarray(0, Math.min(background.length, size - at)), { signal });
+        await defaultRuntime.yieldTurn(signal);
+      }
+      for (let y = 0; y < frame.height; y++) for (let x = 0; x < frame.width; x += 1024) {
+        signal.throwIfAborted();
+        const pixels = await storage.read(decoded.position + (y * frame.width + x) * 4, Math.min(1024, frame.width - x) * 4, { signal });
+        signal.throwIfAborted();
+        await storage.write(position + ((y + frame.y) * width + frame.x + x) * 4, pixels, { signal });
+        await defaultRuntime.yieldTurn(signal);
+      }
+      decoded = { ...decoded, width, height, position };
+    }
     return { ...decoded, density: meta.density, ...(meta.orientation === undefined ? {} : { orientation: meta.orientation }),
       ...(meta.xmp === undefined ? {} : { xmp: meta.xmp }),
       ...(meta.icc === undefined ? {} : { icc: meta.icc }),
@@ -208,7 +229,7 @@ export async function decodeWebpToStorage(
       ...(meta.magickUnits === undefined ? {} : { magickUnits: meta.magickUnits }),
       ...(meta.exif === undefined ? {} : { exif: meta.exif }),
       delay: meta.delay!, loop: meta.loop!, disposal: frame.disposal,
-      virtualCanvas: { width, height, x: frame.x, y: frame.y } };
+      virtualCanvas: { width, height, x: page === 0 ? 0 : frame.x, y: page === 0 ? 0 : frame.y } };
   }
   checkLimitInputPixels(width, height, options);
   const size = width * height * 4,

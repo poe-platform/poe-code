@@ -382,8 +382,17 @@ export function decodeWebpImage(bytes: Uint8Array, options?: { readonly page?: n
     const encoded = new Uint8Array(12 + frame.length);
     encoded.set(frame.header);
     encoded.set(bytes.subarray(frame.position, frame.position + frame.length), 12);
-    const decoded = decodeWebpImage(encoded);
+    let decoded = decodeWebpImage(encoded);
     if (decoded.width !== frame.width || decoded.height !== frame.height) throw new Error("Invalid WebP frame dimensions");
+    // ImageMagick materializes the first frame on the canvas before disposal.
+    // With no alpha channel, its zero-filled uncovered pixels are opaque black.
+    if ((options?.page ?? 0) === 0 && (frame.width !== meta.width || frame.height !== meta.height)) {
+      const data = new Uint8Array(meta.width * meta.height * 4);
+      if (!decoded.hasAlpha) for (let at = 3; at < data.length; at += 4) data[at] = 255;
+      for (let y = 0; y < frame.height; y++)
+        data.set(decoded.data.subarray(y * frame.width * 4, (y + 1) * frame.width * 4), ((y + frame.y) * meta.width + frame.x) * 4);
+      decoded = { ...decoded, width: meta.width, height: meta.height, data };
+    }
     return { ...decoded, density: meta.density, ...(meta.orientation === undefined ? {} : { orientation: meta.orientation }),
       ...(meta.icc === undefined ? {} : { icc: meta.icc }),
       ...(meta.xmp === undefined ? {} : { xmp: meta.xmp }),
@@ -391,7 +400,7 @@ export function decodeWebpImage(bytes: Uint8Array, options?: { readonly page?: n
       ...(meta.magickUnits === undefined ? {} : { magickUnits: meta.magickUnits }),
       ...(meta.exif === undefined ? {} : { exif: meta.exif }),
       delay: meta.delay!, loop: meta.loop!, disposal: frame.disposal,
-      virtualCanvas: { width: meta.width, height: meta.height, x: frame.x, y: frame.y } };
+      virtualCanvas: { width: meta.width, height: meta.height, x: (options?.page ?? 0) === 0 ? 0 : frame.x, y: (options?.page ?? 0) === 0 ? 0 : frame.y } };
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const { width, height } = meta;

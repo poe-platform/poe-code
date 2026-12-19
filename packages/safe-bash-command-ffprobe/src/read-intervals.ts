@@ -162,9 +162,12 @@ export async function readPacketIntervals(
   async function finishFrames() {
     if (!pcm) for await (const frame of storedFrames(frameFirst)) {
       const index = membership.get(frame.stream_index)!;
+      // Subtitle packet ticks and AVSubtitle microseconds differ; use their
+      // shared presentation time for membership without changing public fields.
+      const pts = frame.media_type === "subtitle" ? Math.round(Number(frame.pts_time) * 1e6) : frame.pts;
       const mark = frame.pkt_pos !== undefined && Number(frame.pkt_pos) >= 0
         ? await index.positions.get(BigInt(frame.pkt_pos))
-        : await index.times.get(BigInt.asUintN(64, BigInt(frame.pts)));
+        : await index.times.get(BigInt.asUintN(64, BigInt(pts)));
       if (mark !== intervalId) continue;
       if (frame.pkt_dts !== undefined && (frame.pkt_dts < index.firstDts || frame.pkt_dts > index.lastDts)) {
         // Flushing at the interval boundary has no unread packet DTS.
@@ -254,7 +257,10 @@ export async function readPacketIntervals(
       }
     } else {
       if (Number(packet.pos) >= 0) await index.positions.set(BigInt(packet.pos), intervalId);
-      if (packet.pts !== undefined) await index.times.set(BigInt.asUintN(64, BigInt(packet.pts)), intervalId);
+      if (packet.pts !== undefined) {
+        const pts = packet.codec_type === "subtitle" ? Math.round(Number(packet.pts_time) * 1e6) : packet.pts;
+        await index.times.set(BigInt.asUintN(64, BigInt(pts)), intervalId);
+      }
     }
   }
   return { packets: { [Symbol.asyncIterator]: scan }, counts,

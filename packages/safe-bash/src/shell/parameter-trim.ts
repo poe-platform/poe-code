@@ -70,47 +70,51 @@ export async function projectParameterBytes(bytes: Uint8Array, work: StringWork)
   return { bytes: binary, text, offsets, invalid };
 }
 
-export async function trimParameter(value: ShellValue, parts: readonly { value: ShellValue; literal: boolean }[], operator: string, byteMode: boolean, work: StringWork, allocation?: ValueAllocation, maximumBytes = Number.MAX_SAFE_INTEGER, extglob = false): Promise<ShellValue> {
-  if (typeof value === "string" && (operator === "#" || operator === "##" || operator === "%" || operator === "%%") && isWellFormedString(value, byteMode)) {
-    let fastOk = true;
-    let prefixStar = false;
-    let suffixStar = false;
-    let seenLiteral = false;
-    let literal = "";
-    for (let p = 0; p < parts.length; p++) {
-      const part = parts[p]!;
-      if (typeof part.value !== "string" || !isWellFormedString(part.value, byteMode)) {
-        fastOk = false;
-        break;
+export async function prepareParameterTrim(parts: readonly { value: ShellValue; literal: boolean }[], operator: string, byteMode: boolean, work: StringWork, allocation?: ValueAllocation, maximumBytes = Number.MAX_SAFE_INTEGER, extglob = false): Promise<(value: ShellValue) => Promise<ShellValue>> {
+  let fastOk = operator === "#" || operator === "##" || operator === "%" || operator === "%%";
+  let prefixStar = false;
+  let suffixStar = false;
+  let seenLiteral = false;
+  let literal = "";
+  for (let p = 0; fastOk && p < parts.length; p++) {
+    const part = parts[p]!;
+    if (typeof part.value !== "string") { fastOk = false; break; }
+    const pending = stringCheckpoint(work, part.value.length + 1);
+    if (pending) await pending;
+    if (!isWellFormedString(part.value, byteMode)) {
+      fastOk = false;
+      break;
+    }
+    const text = part.value;
+    reserveScopeBytes(work.allocation, 64 + text.length * 4, 0);
+    if (part.literal) {
+      if (text.length > 0) {
+        if (suffixStar) { fastOk = false; break; }
+        literal += text;
+        seenLiteral = true;
       }
-      const text = part.value;
-      if (part.literal) {
-        if (text.length > 0) {
+    } else {
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i]!;
+        if (ch === "\\" || ch === "?" || ch === "[" || (extglob && "()|+!@".includes(ch))) { fastOk = false; break; }
+        if (ch === "*") {
+          if (extglob && text[i + 1] === "(") { fastOk = false; break; }
+          if (!seenLiteral) prefixStar = true;
+          else suffixStar = true;
+        } else {
           if (suffixStar) { fastOk = false; break; }
-          literal += text;
+          literal += ch;
           seenLiteral = true;
         }
-      } else {
-        for (let i = 0; i < text.length; i++) {
-          const ch = text[i]!;
-          if (ch === "\\" || ch === "?" || ch === "[" || (extglob && "()|+!@".includes(ch))) { fastOk = false; break; }
-          if (ch === "*") {
-            if (extglob && text[i + 1] === "(") { fastOk = false; break; }
-            if (!seenLiteral) prefixStar = true;
-            else suffixStar = true;
-          } else {
-            if (suffixStar) { fastOk = false; break; }
-            literal += ch;
-            seenLiteral = true;
-          }
-        }
-        if (!fastOk) break;
       }
+      if (!fastOk) break;
     }
-    if (fastOk && !(prefixStar && suffixStar)) {
+  }
+  return async value => {
+    if (fastOk && !(prefixStar && suffixStar) && typeof value === "string" && isWellFormedString(value, byteMode)) {
       const pending = stringCheckpoint(work, value.length + literal.length + 1);
       if (pending) await pending;
-      reserveScopeBytes(work.allocation, 128 + (value.length + literal.length) * 4, 0);
+      reserveScopeBytes(work.allocation, 128 + value.length * 4, 0);
       let result: string | undefined;
       if (!prefixStar && !suffixStar) {
         if (operator === "#" || operator === "##") {
@@ -150,7 +154,11 @@ export async function trimParameter(value: ShellValue, parts: readonly { value: 
       reserveScopeBytes(allocation, result.length * 3 + 64, 1);
       return result;
     }
-  }
+    return trimParameterBytes(value, parts, operator, byteMode, work, allocation, maximumBytes, extglob);
+  };
+}
+
+async function trimParameterBytes(value: ShellValue, parts: readonly { value: ShellValue; literal: boolean }[], operator: string, byteMode: boolean, work: StringWork, allocation?: ValueAllocation, maximumBytes = Number.MAX_SAFE_INTEGER, extglob = false): Promise<ShellValue> {
   const bytes = shellValueBytes(value, work.allocation);
   let bytePattern = "";
   for (const part of parts) {

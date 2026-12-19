@@ -186,3 +186,25 @@ test("bundled dot rejects reserved IDs while accepting quoted keywords", async (
     });
   } finally { await shell.dispose(); }
 });
+
+test("bundled Graphviz maps preserve explicit and generated region IDs", async () => {
+  const shellSource: string = "../src/shell/shell.js";
+  const pluginSource: string = "../src/commands/graphviz/index.js";
+  const { Shell } = await import(shellSource);
+  const { graphvizCommands } = await import(pluginSource);
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: "/" }).use(graphvizCommands());
+  try {
+    const result = await shell.exec("neato -Tcmapx", {
+      stdin: 'digraph Places { graph[URL="/home"]; a[id="first",URL="/a"]; a->b[label="Route",labelURL="/label"] }'
+    });
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(result.stdout).toContain('<map id="Places" name="Places">');
+    for (const [href, id] of [["/a", "first"], ["/label", "edge1-label"], ["/home", "graph0"]]) {
+      const region = result.stdout.split("\n").find((line: string) => line.includes(`href="${href}"`));
+      expect(region).toContain(`id="${id}"`);
+    }
+  } finally {
+    await shell.dispose();
+  }
+});

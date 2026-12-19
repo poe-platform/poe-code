@@ -1,0 +1,38 @@
+[
+  {
+    "space": "sRGB",
+    "alpha": "binary",
+    "input8": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTgKY29sb3JzcGFjZT1zUkdCIGNvbXByZXNzaW9uPU5vbmUKDAo6GgA9egAlYp//SofEAG+s6f+U0Q4AufYz/w==",
+    "input16": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTE2CmNvbG9yc3BhY2U9c1JHQiBjb21wcmVzc2lvbj1Ob25lCgwKOhoAAD09enoAACUlYmKfn///SkqHh8TEAABvb6ys6en//5SU0dEODgAAubn29jMz//8=",
+    "format": "rgba",
+    "expected8": "4a87c4000036a6ff6fac690082bffcff7ebb9100deff18ff",
+    "expected16": "4a4a8787c4c40000000035cfa673ffff6f6facac696900008202bf3ffc7cffff7e4bbb8891f80000dedeffff1818ffff"
+  },
+  {
+    "space": "sRGB",
+    "alpha": "partial",
+    "input8": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTgKY29sb3JzcGFjZT1zUkdCIGNvbXByZXNzaW9uPU5vbmUKDAo6GgA9egAlYp9VSofEqm+s6f+U0Q4AufYzVQ==",
+    "input16": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTE2CmNvbG9yc3BhY2U9c1JHQiBjb21wcmVzc2lvbj1Ob25lCgwKOhoAAD09enoAACUlYmKfn1VVSkqHh8TEqqpvb6ys6en//5SU0dEODgAAubn29jMzVVU=",
+    "format": "rgba",
+    "expected8": "5d9ad700ffffff00316effff74b1eeff6facba00ffff0000",
+    "expected16": "5cdd9a1ad7570000ffffffffffff000031876ec4ffffffff74bdb1faef37ffff6f6facacbb2f0000ffffffff00000000"
+  },
+  {
+    "space": "Gray",
+    "alpha": "binary",
+    "input8": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTgKY29sb3JzcGFjZT1HcmF5IGNvbXByZXNzaW9uPU5vbmUKDAo6GgAAJf9KAG//lAC5/w==",
+    "input16": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTE2CmNvbG9yc3BhY2U9R3JheSBjb21wcmVzc2lvbj1Ob25lCgwKOhoAAAAAJSX//0pKAABvb///lJQAALm5//8=",
+    "format": "graya",
+    "expected8": "4a0000ff6f0082ff7e00deff",
+    "expected16": "4a4a00000000ffff6f6f00008202ffff7e4b0000dedeffff"
+  },
+  {
+    "space": "Gray",
+    "alpha": "partial",
+    "input8": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTgKY29sb3JzcGFjZT1HcmF5IGNvbXByZXNzaW9uPU5vbmUKDAo6GgAAJVVKqm//lAC5VQ==",
+    "input16": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTE2CmNvbG9yc3BhY2U9R3JheSBjb21wcmVzc2lvbj1Ob25lCgwKOhoAAAAAJSVVVUpKqqpvb///lJQAALm5VVU=",
+    "format": "graya",
+    "expected8": "5d00ff0031ff74ff6f00ff00",
+    "expected16": "5cdd0000ffff00003187ffff74bdffff6f6f0000ffff0000"
+  }
+]

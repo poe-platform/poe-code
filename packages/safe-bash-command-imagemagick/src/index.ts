@@ -21392,13 +21392,13 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 validateMagickTransformGeometry(expanded, "-edge");
                 const radius = Number.parseFloat(expanded.replaceAll("(", "").replaceAll(")", ""));
                 if (!Number.isFinite(radius)) throw new Error(`invalid argument for option '-edge': ${expanded}`);
-                const result = await transformStoredMagickRaster(image, backend, edgePixelSteps(image, radius, channels, virtualPixel, background, false, seed), signal);
+                const result = await transformStoredMagickRaster(image, backend, edgePixelSteps(image, radius, channels, virtualPixel, background, false, seed, false, backend.storage.memoryBudget), signal);
                 if (image.storedMetaChannels?.length) {
                     result.storedMetaChannels = [];
                     for (const [index, plane] of image.storedMetaChannels.entries()) {
                         const selected = metaChannels === "all" || metaChannels.includes(index);
                         result.storedMetaChannels.push(selected ? await transformStoredMagickRaster(plane, backend,
-                            edgePixelSteps({ ...plane, hasAlpha: image.hasAlpha }, radius, undefined, virtualPixel, { r: 0, g: 0, b: 0, a: background.a }, false, seed, image.hasAlpha), signal, plane, [plane, image]) : plane);
+                            edgePixelSteps({ ...plane, hasAlpha: image.hasAlpha }, radius, undefined, virtualPixel, { r: 0, g: 0, b: 0, a: background.a }, false, seed, image.hasAlpha, backend.storage.memoryBudget), signal, plane, [plane, image]) : plane);
                     }
                 }
                 return result;

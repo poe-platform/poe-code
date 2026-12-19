@@ -5,8 +5,9 @@ import type { VirtualPixelMethod } from "./warp-kernel.js";
 import type { Region } from "./region.js";
 import type { ConvolveRequest } from "./convolve-kernel.js";
 import type { HueMetadata } from "./colorspace-hue.js";
+import type { CommandContext } from "safe-bash-contracts/command";
 
-export function* edgePixelSteps(image: Pick<RgbaImage, "width" | "height" | "hasAlpha" | "data16" | "space"> & Partial<Pick<StoredRgbaImage, "storedData16">> & HueMetadata & { region?: Region | undefined }, radius: number, channels?: { r: boolean; g: boolean; b: boolean; a: boolean; k?: boolean }, virtualPixel: VirtualPixelMethod = "edge", background?: RgbaColor, retainUnclamped = false, seed?: bigint, alphaSource = false): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+export function* edgePixelSteps(image: Pick<RgbaImage, "width" | "height" | "hasAlpha" | "data16" | "space"> & Partial<Pick<StoredRgbaImage, "storedData16">> & HueMetadata & { region?: Region | undefined }, radius: number, channels?: { r: boolean; g: boolean; b: boolean; a: boolean; k?: boolean }, virtualPixel: VirtualPixelMethod = "edge", background?: RgbaColor, retainUnclamped = false, seed?: bigint, alphaSource = false, memoryBudget?: CommandContext["memoryBudget"]): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const cmyk = image.space === "cmyk", stride = cmyk ? 5 : 4;
     const hue = !cmyk && !!image.magickColorspace && (image.hueSamples !== undefined || image.storedHueSamples !== undefined);
     const highDepth = !!(image.data16 || image.storedData16), maximum = highDepth ? 65535 : 255;
@@ -56,6 +57,11 @@ export function* edgePixelSteps(image: Pick<RgbaImage, "width" | "height" | "has
     }
     const random = virtualPixel === "random" ? createMagickRandom(seed) : undefined;
     const randomPixels = new Map<number, number>();
+    const preserveWorking = !cmyk && (!hue || image.region || retainUnclamped);
+    // The extra fractional span holds at most 1024 RGBA pixels. Its retained
+    // image is separately admitted by the existing paged-storage allocator.
+    const release = preserveWorking ? memoryBudget?.reserve(Math.min(1024, width) * 4 * 8) : undefined;
+    try {
     for (let y = 0; y < height; y++) for (let left = 0; left < width; left += 1024) {
         yield;
         if (random && left === 0) {
@@ -120,7 +126,7 @@ export function* edgePixelSteps(image: Pick<RgbaImage, "width" | "height" | "has
         let data = cmyk || hue ? new Float64Array(samples)
             : highDepth ? Uint16Array.from(samples, value => Math.max(0, Math.min(maximum, Math.round(value))))
                 : Uint8Array.from(samples, value => Math.max(0, Math.min(maximum, Math.round(value))));
-        const working = !cmyk && (image.region || retainUnclamped) ? Float64Array.from(samples, value => value * 255 / maximum) : undefined;
+        const working = preserveWorking ? Float64Array.from(samples, value => value * 255 / maximum) : undefined;
         for (let x = 0; x < count; x++) {
             const alpha = area * samples[x * stride + 3]! - sums[x * stride + 3]!;
             for (let c = 0; c < stride; c++) if (mask[c]) {
@@ -129,7 +135,8 @@ export function* edgePixelSteps(image: Pick<RgbaImage, "width" | "height" | "has
                 const value = image.hasAlpha && c !== 3
                     ? (area * samples[x * stride + c]! * samples[x * stride + 3]! - sums[x * stride + c]!) / (alpha === 0 ? maximum * 1e-12 : alpha)
                     : area * samples[x * stride + c]! - sums[x * stride + c]!;
-                // Region compositing and charcoal masking need unclamped Q16-HDRI values.
+                // Keep Q16-HDRI fractions until export, including 8-bit inputs.
+                // Region compositing and charcoal masking also need unclamped values.
                 if (working) working[x * stride + c] = Math.fround(value * 65535 / maximum) / 257;
                 data[x * stride + c] = cmyk || hue ? Math.fround(value * 65535 / maximum) * maximum / 65535 : Math.max(0, Math.min(maximum, Math.round(value)));
             }
@@ -157,5 +164,8 @@ export function* edgePixelSteps(image: Pick<RgbaImage, "width" | "height" | "has
         }
         yield { kind: "write", highDepth, position, data: new Uint8Array(data.buffer) };
         if (working) yield { kind: "write", evaluate: true, position, data: new Uint8Array(working.buffer) };
+    }
+    } finally {
+        release?.();
     }
 }

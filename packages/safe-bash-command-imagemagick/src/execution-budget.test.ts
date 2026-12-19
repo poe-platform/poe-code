@@ -30,6 +30,7 @@ const cases = [
   { command: createMontageCommand(), args: ["in.png", "in.png", "-tile", "2x1", "-geometry", "+0+0", "out.png"], output: "/out.png", dimensions: [128, 64] },
   { command: createCompositeCommand(), args: ["in.png", "in.png", "out.png"], output: "/out.png", dimensions: [64, 64] },
   { command: createMogrifyCommand(), args: ["-negate", "in.png"], output: "/in.png", dimensions: [64, 64] },
+  { command: createMagickCommand(), args: ["in.png", "-sharpen", "1x1", "-depth", "16", "out.png"], output: "/out.png", dimensions: [64, 64] },
 ];
 
 for (const { command, args, output, dimensions } of cases) {

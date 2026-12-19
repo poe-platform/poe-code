@@ -18379,9 +18379,10 @@ function* writeConvertOutputSteps(stack: RgbaImage[], state: MagickState, outSpe
         return state.verbose ? appendConversionSummary(result, stack.map(image => conversionSummary(image, path, state.inputDepth, outPath === "-" ? undefined : encoded.length)).join("")) : result;
 }
 async function transformStoredMagickRaster(image: StoredRgbaImage, backend: { storage: PagedStorage }, steps: Generator<ConvolveRequest | undefined, void | number[], Uint8Array | undefined>, signal: AbortSignal, dimensions: Pick<StoredRgbaImage, "width" | "height" | "hasAlpha"> = image, sources: readonly StoredRgbaImage[] | ((index: number) => Promise<StoredRgbaImage>) = [image], checkpoint?: () => Promise<void>): Promise<StoredRgbaImage> {
-    // 32 cached 4 KiB source pages plus the incoming page; two 16 KiB
-    // read/copy spans and the high-depth conversion can coexist with them.
-    const release = backend.storage.memoryBudget?.reserve(33 * 4096 + 3 * 16384);
+    // 32 cached 4 KiB source pages plus the incoming page. Convolution keeps
+    // up to twelve 1024-pixel float spans/copies live, with five CMYKA channels.
+    // Output planes are separately admitted by paged storage.
+    const release = backend.storage.memoryBudget?.reserve(33 * 4096 + 12 * 1024 * 5 * 8);
     try {
     const position = backend.storage.allocate(dimensions.width * dimensions.height * 4), cache = new Map<string, Uint8Array>();
     let storedHueSamples: number | undefined;

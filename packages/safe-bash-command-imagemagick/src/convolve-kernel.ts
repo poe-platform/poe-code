@@ -44,8 +44,7 @@ export function* convolvePixelSteps(image: Pick<RgbaImage, "width" | "height" | 
         const working = yield { kind: "read", evaluate: true, position, length: count * 4 };
         const evaluate = !!working?.length;
         const center = yield* readSamples(position, count * 4, evaluate);
-        const floating = hue || cmyk || evaluate || highDepth || bias !== 0;
-        const data = floating ? new Float64Array(center) : new Uint8Array(center), sums = new Float64Array(count * stride);
+        const data = new Float64Array(center), sums = new Float64Array(count * stride);
         for (let ky = 0; ky < kernel.height; ky++) {
             yield;
             for (let kx = 0; kx < kernel.width; kx++) {
@@ -90,8 +89,7 @@ export function* convolvePixelSteps(image: Pick<RgbaImage, "width" | "height" | 
                     : center[x * stride + channel]! * sourceAlpha + Math.fround(value * 257) / 257 * editedAlpha * (1 - sourceAlpha);
             }
             // HDRI stores float32 quantum values without clipping to the output gamut.
-            data[x * stride + channel] = floating ? Math.fround(value * 257) / 257
-                : Number.isFinite(value) ? Math.max(0, Math.min(255, Math.round(value + 1e-12))) : 0;
+            data[x * stride + channel] = Math.fround(value * 257) / 257;
         }
         const rgba = cmyk ? new Float64Array(count * 4) : data;
         if (cmyk) {
@@ -103,11 +101,9 @@ export function* convolvePixelSteps(image: Pick<RgbaImage, "width" | "height" | 
             }
             yield { kind: "write", hue: true, position, data: new Uint8Array(inks.buffer) };
         }
-        if (floating) {
-            yield { kind: "write", evaluate: true, position, data: new Uint8Array(rgba.buffer) };
-            const bounded = Uint16Array.from(rgba, value => Math.max(0, Math.min(65535, Math.round(value * 257))));
-            yield { kind: "write", highDepth: true, position, data: new Uint8Array(bounded.buffer) };
-        } else yield { kind: "write", position, data: new Uint8Array(data.buffer) };
-        if (hue) yield { kind: "write", hue: true, position, data: new Uint8Array((data as Float64Array).map(value => value / 255).buffer) };
+        yield { kind: "write", evaluate: true, position, data: new Uint8Array(rgba.buffer) };
+        const bounded = Uint16Array.from(rgba, value => Math.max(0, Math.min(65535, Math.round(value * 257))));
+        yield { kind: "write", highDepth: true, position, data: new Uint8Array(bounded.buffer) };
+        if (hue) yield { kind: "write", hue: true, position, data: new Uint8Array(data.map(value => value / 255).buffer) };
     }
 }

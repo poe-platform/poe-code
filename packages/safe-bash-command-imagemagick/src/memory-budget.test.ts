@@ -9,6 +9,7 @@ const cases = [
     { command: createMontageCommand(), args: ["in.png", "in.png", "-tile", "2x1", "-geometry", "+0+0", "out.png"], destination: "/out.png" },
     { command: createCompositeCommand(), args: ["in.png", "in.png", "out.png"], destination: "/out.png" },
     { command: createMogrifyCommand(), args: ["-negate", "in.png"], destination: "/in.png" },
+    { command: createMagickCommand(), args: ["in.png", "-sharpen", "1x1", "-depth", "16", "rgba:/out.rgba"], destination: "/out.rgba" },
 ];
 
 async function fixture(args: string[], command: string) {
@@ -16,6 +17,7 @@ async function fixture(args: string[], command: string) {
     onTestFinished(() => fs.destroy());
     await writeFuseFile(fs, "/in.png", png);
     await writeFuseFile(fs, "/out.png", new TextEncoder().encode("original"));
+    await writeFuseFile(fs, "/out.rgba", new TextEncoder().encode("original"));
     const controller = new AbortController();
     const context: CommandContext = {
         command, args: createCommandArguments(args).args, fs, cwd: "/", env: {},

@@ -6017,11 +6017,31 @@ export class Runtime {
           const fastLoopWords = command.words?.length === 1 && rawLoopState.braceexpand !== false
             ? tryFastExpandBraceRange(command.words[0]!, this.budget, io[valueScope] ? (b, o) => io[valueScope]!.reserve(b, o) : undefined)
             : undefined;
-          const values = fastLoopWords ?? (command.words ? await this.valueWords(command.words, state, io) : this.positionalValues(state));
+          const quotedPositionals = command.words?.length === 1
+            && (command.words[0]!.spelling === '"$@"' || command.words[0]!.spelling === '"${@}"');
+          // shift advances an offset or replaces the vector; set and function calls
+          // also replace it. Retain the entry vector and offset without copying it.
+          const borrowPositionals = (!command.words || quotedPositionals) && !hasActiveExtensions(rawLoopState)
+            && !stateMonitor(state)?.positionals.hasObjectValues();
+          const values = borrowPositionals ? rawLoopState.positional
+            : fastLoopWords ?? (command.words ? await this.valueWords(command.words, state, io) : this.positionalValues(state));
+          const start = borrowPositionals ? rawLoopState.positionalOffset ?? 0 : 0;
+          if (borrowPositionals && quotedPositionals) {
+            if (values.length - start > this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
+            if (this.budget.limits.maxExpansionBytes !== Infinity) {
+              let bytes = 0;
+              for (let index = start; index < values.length; index++) {
+                if ((index & 127) === 0) this.budget.cpuCheckpoint();
+                bytes += shellValueByteLength(values[index]!);
+                if (bytes > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
+              }
+            }
+          }
           const canFastAssignLoopVar = isShellIdentifier(command.name) && command.name !== "OPTIND" && !command.name.includes("[") && !rawLoopState.readonlyVariables?.has(command.name) && !hasActiveVariableAttributes(rawLoopState) && !guestArrays(rawLoopState) && !arrayStore(rawLoopState)?.get(command.name);
           let description: string | undefined;
           let loopTurn = 0;
-          for (const value of values) {
+          for (let index = start; index < values.length; index++) {
+            const value = values[index]!;
             this.budget.loop();
             if ((++loopTurn & 127) === 0) {
               if (this.budget._hasExternalSignal || hasYieldCheckpoint(this.signal) || (loopTurn & 2047) === 0) await yieldTurn(this.signal);

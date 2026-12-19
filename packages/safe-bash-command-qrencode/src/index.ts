@@ -1,6 +1,7 @@
 import {statFusePath,readFuseFileStream,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
 import {
   collectBytes,
+  withInputByteBudget,
   getCommandArguments,
   resolvePath,
   writeBytes,
@@ -278,7 +279,7 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
     if (!Number.isSafeInteger(value) || value < 1) throw new RangeError(`Invalid ${name}`);
   return {
     name: "qrencode",
-    async execute(context: CommandContext) {
+    execute: withInputByteBudget(async (context: CommandContext) => {
       context.signal.throwIfAborted();
       const fail = async (message: string) => {
         await writeBytes(context.stderr, new TextEncoder().encode(message + "\n"), context.signal);
@@ -415,7 +416,7 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
         if (error instanceof QrEncodingError) return fail("Failed to encode the input data: Input data too large");
         return fail(`qrencode: ${error instanceof Error ? error.message : String(error)}`);
       }
-    }
+    })
   };
 }
 export function createQrencodeCommands(

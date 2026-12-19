@@ -240,7 +240,25 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       }
       yield result(description, "audio/midi");
     }
-    if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WAVE" && view.getUint32(4, true) >= 4) yield result("RIFF WAVE audio", "audio/x-wav");
+    if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WAVE" && view.getUint32(4, true) >= 4) {
+      let description = "RIFF (little-endian) data, WAVE audio";
+      if (bytes.length >= 22 && ascii(bytes, 12, 4) === "fmt " && view.getUint32(16, true) >= 16 && view.getUint16(20, true) === 1) {
+        description += ", Microsoft PCM";
+        if (bytes.length >= 36) {
+          const depth = view.getUint16(34, true);
+          if (depth > 0 && depth < 1024) description += `, ${depth} bit`;
+        }
+        if (bytes.length >= 24) {
+          const channels = view.getUint16(22, true);
+          if (channels > 0 && channels < 128) description += `, ${channels === 1 ? "mono" : channels === 2 ? "stereo" : `${channels} channels`}`;
+        }
+        if (bytes.length >= 28) {
+          const rate = view.getUint32(24, true);
+          if (rate > 0 && rate < 1000000) description += ` ${rate} Hz`;
+        }
+      }
+      yield result(description, "audio/x-wav");
+    }
     if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "AVI " && view.getUint32(4, true) >= 4) yield result("RIFF AVI video", "video/x-msvideo");
     if (bytes.length >= 12 && ascii(bytes, 0, 4) === "FORM" && view.getUint32(4) >= 4) {
       if (ascii(bytes, 8, 4) === "AIFF") yield result("AIFF audio", "audio/aiff");

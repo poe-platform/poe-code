@@ -637,6 +637,8 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     let profile: string | undefined;
     let width = info.width;
     let height = info.height;
+    let sarWidth: number | undefined;
+    let sarHeight: number | undefined;
     let sampleRate = info.sampleRate;
     let channels = info.channels;
 
@@ -650,6 +652,8 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           profile = sps.profileName;
           width = width ?? sps.width;
           height = height ?? sps.height;
+          sarWidth = sps.sarWidth;
+          sarHeight = sps.sarHeight;
         }
       }
     } else if (["V_MPEG4/ISO/SP", "V_MPEG4/ISO/ASP", "V_MPEG4/ISO/AP"].includes(info.codecId)) {
@@ -727,8 +731,6 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       info.displayHeight ??= height;
     }
 
-    let sarWidth: number | undefined;
-    let sarHeight: number | undefined;
     if ((info.displayUnit === undefined || info.displayUnit < 4) &&
       width && height && info.displayWidth && info.displayHeight) {
       const numerator = info.displayWidth * height * (STEREO_WIDTH_MODES.has(info.stereoMode ?? 0) ? 2 : 1);

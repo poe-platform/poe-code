@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
-import { standardCommands } from "../../src/commands/index.js";
+import { basicCommands } from "../../src/commands/basic.js";
 import { PathLookup } from "../../src/shell/path-lookup.js";
 
 test("hash -t queries only cached commands, including after deletion and reset", async context => {
@@ -33,7 +33,7 @@ test("hash -t pins a local executable without a second PATH lookup", async conte
   await mkdirFusePath(fs, "/work/one", { recursive: true });
   await writeFuseFile(fs, "/work/zz", new TextEncoder().encode("#!/bin/sh\necho cwd\n"), { mode: 0o755 });
   await writeFuseFile(fs, "/work/one/zz", new TextEncoder().encode("#!/bin/sh\necho one\n"), { mode: 0o755 });
-  const shell = new Shell({ fs: fs, cwd: "/work", env: { PATH: "one" } }).use(standardCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { PATH: "one" } }).register(basicCommands().find(command => command.name === "echo")!);
   context.after(() => shell.dispose());
 
   const result = await shell.exec('hash -p zz sentinel; resolved=$(hash -t sentinel); echo "resolved=$resolved"; "$resolved"');
@@ -113,9 +113,12 @@ test("hash -t keeps different relative targets and name-dependent dot searches d
   for (const path of ["/bin/a", "/bin/b", "/job", "/other"]) {
     await writeFuseFile(fs, path, new TextEncoder().encode(":"), { mode: 0o755 });
   }
-  const shell = new Shell({ fs, cwd: "/", env: { PATH: ".:/bin" } }).use(standardCommands());
+  const shell = new Shell({ fs, cwd: "/", env: { PATH: ".:/bin" } });
   context.after(() => shell.dispose());
-  const result = await shell.exec("hash a b; cp /bin/a /a; hash -t a b a; hash -p job c e; hash -p ./other d; hash -t c d e");
+  const session = shell.createSession();
+  assert.equal((await session.exec("hash a b")).exitCode, 0);
+  await writeFuseFile(fs, "/a", new TextEncoder().encode(":"), { mode: 0o755 });
+  const result = await session.exec("hash -t a b a; hash -p job c e; hash -p ./other d; hash -t c d e");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "a\t./a\nb\t/bin/b\na\t./a\nc\t./job\nd\t./other\ne\t./job\n");

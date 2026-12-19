@@ -1973,9 +1973,9 @@ function parseAmergeInputs(filter: string): number {
   return count;
 }
 
-function parseAstreamselectOptions(filter: string): { count: number; selected: number } {
+function parseAstreamselectOptions(filter: string, budget: MediaBudgetTracker): { count: number; selected: number[] } {
   let count = 2;
-  let selected = NaN;
+  let selected: number[] = [];
   const argument = filter.includes("=") ? filter.slice(filter.indexOf("=") + 1) : "";
   for (const [index, option] of (argument ? argument.split(":") : []).entries()) {
     const separator = option.indexOf("=");
@@ -1990,18 +1990,21 @@ function parseAstreamselectOptions(filter: string): { count: number; selected: n
     } else if (key === "map") {
       // FFmpeg consumes base-zero strtol prefixes, stopping at a non-integer suffix.
       const integer = /^[\t\n\v\f\r ]*([+-]?)(0[xX][\da-fA-F]+|0[0-7]*|[1-9]\d*)/;
-      const match = integer.exec(raw);
-      if (!match || integer.test(raw.slice(match[0].length))) {
-        throw new Error("astreamselect: map must select one connected input");
+      selected = [];
+      let remaining = raw;
+      for (let match = integer.exec(remaining); match; match = integer.exec(remaining)) {
+        budget.checkCpu();
+        const digits = match[2]!;
+        const radix = digits.toLowerCase().startsWith("0x") ? 16 : digits.startsWith("0") ? 8 : 10;
+        budget.allocateMemory(8);
+        selected.push(Number.parseInt(digits, radix) * (match[1] === "-" ? -1 : 1));
+        remaining = remaining.slice(match[0].length);
       }
-      const digits = match[2]!;
-      const radix = digits.toLowerCase().startsWith("0x") ? 16 : digits.startsWith("0") ? 8 : 10;
-      selected = Number.parseInt(digits, radix) * (match[1] === "-" ? -1 : 1);
     }
     else throw new Error(`astreamselect: unsupported option ${key}`);
   }
-  if (!Number.isInteger(selected) || selected < 0 || selected >= count) {
-    throw new Error("astreamselect: map must select one connected input");
+  if (!selected.length || selected.length > count || selected.some(input => !Number.isInteger(input) || input < 0 || input >= count)) {
+    throw new Error("astreamselect: map must select connected inputs, with at most one output per input pad");
   }
   return { count, selected };
 }
@@ -2050,7 +2053,7 @@ const audioGraphTimeBases = new WeakMap<MediaTrack, number>();
 
 // Resolve audio graph inputs and transitions before the PCM filter evaluator runs.
 async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: string[], outputMaps: Set<string>, mappedLabels: Set<string>, filterAudio: (track: MediaTrack, expression: string, index?: number, downstreamFilter?: string) => Promise<MediaTrack>, graphCommands: { time: number; target: string; action: string; expression: string }[], budget: MediaBudgetTracker, signal?: AbortSignal, outputSampleFormat?: string, simple = false) {
-  const nodes = new Map<string, { inputs: string[]; expression: string; asplit?: boolean; concatOutput?: number }>();
+  const nodes = new Map<string, { inputs: string[]; expression: string; asplit?: boolean; concatOutput?: number; streamselectOutput?: number }>();
   const inputTrack = (label: string): MediaTrack => {
     const [input, selector, ordinal, ...extra] = label.split(":");
     const numeric = selector === "a" ? [input, ordinal ?? "0"] : [input, selector ?? "0"];
@@ -2110,8 +2113,10 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const split = last === "channelsplit" || last.startsWith("channelsplit=") || last.startsWith("channelsplit@") ? parseChannelSplit(last) : undefined;
     const segments = last.split("=", 1)[0]!.split("@", 1)[0] === "asegment" ? parseAudioSegment(last) : undefined;
     const concat = parseConcatOptions(last);
+    const streamselect = last.split("=", 1)[0]!.split("@", 1)[0] === "astreamselect"
+      ? parseAstreamselectOptions(last, budget) : undefined;
     const sink = last.split("=", 1)[0]!.split("@", 1)[0] === "anullsink";
-    let outputCount = sink ? 0 : segments?.length ?? split?.selected.length ?? concat?.a ?? 1;
+    let outputCount = sink ? 0 : segments?.length ?? split?.selected.length ?? concat?.a ?? streamselect?.selected.length ?? 1;
     if (sink) {
       if (last.includes("=") && last.indexOf("=") !== last.length - 1) throw new Error("anullsink does not accept options");
       // Internal sink nodes run through the same evaluator, but never become output streams.
@@ -2141,7 +2146,8 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
       const selected = segments ? serializeFilterChain([...filters.slice(0, -1), segments[index]!])
         : split ? expression + (last.endsWith(":") ? "" : last.includes("=") ? ":" : "=") + `channels=${split.selected[index]}` : expression;
       nodes.set(output, { inputs, expression: selected, asplit: last === "asplit" || last.startsWith("asplit="),
-        ...(concat ? { concatOutput: index } : {}) });
+        ...(concat ? { concatOutput: index } : {}),
+        ...(streamselect ? { streamselectOutput: index } : {}) });
     }
     for (const input of inputs) {
       if (consumed.has(input)) reused.add(input);
@@ -2154,7 +2160,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const first = filter.split("=", 1)[0]?.split("@", 1)[0];
     const concat = parseConcatOptions(filter);
     const inputCount = first === "amerge" ? parseAmergeInputs(filter)
-      : first === "astreamselect" ? parseAstreamselectOptions(filter).count : (first === "acrossfade" || first === "amultiply" || first === "anlmf" || first === "anlms") ? 2 : concat ? concat.n * concat.a : 1;
+      : first === "astreamselect" ? parseAstreamselectOptions(filter, budget).count : (first === "acrossfade" || first === "amultiply" || first === "anlmf" || first === "anlms") ? 2 : concat ? concat.n * concat.a : 1;
     if (first === "amerge" && inputs.length > inputCount) {
       throw new Error(`amerge requires ${inputCount} inputs (inputs=${inputCount})`);
     }
@@ -2531,7 +2537,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
           decodedAudio: { ...a, channelData } }, expression: serializeFilterChain(filters.slice(1)) || "anull" };
       }
       if (filters[0] === "astreamselect" || filters[0]?.startsWith("astreamselect=")) {
-        const { count, selected } = parseAstreamselectOptions(filters[0]);
+        const { count, selected } = parseAstreamselectOptions(filters[0], budget);
         if (count !== sources.length) {
           throw new Error("astreamselect: inputs must match the number of connected inputs (at least two)");
         }
@@ -2549,7 +2555,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
             source.track = await resampleStreamselectInput(source.track, sampleRate, budget, signal);
           }
         }
-        const track = sources[selected]!.track;
+        const track = sources[selected[node.streamselectOutput ?? 0]!]!.track;
         const audio = track.decodedAudio!;
         // Framesync waits for every input to start and stops just after the
         // earliest final packet timestamp. It forwards whole selected frames.
@@ -2569,7 +2575,9 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
         let lastPacket = 0;
         if (firstPts <= lastPts) {
           for (let position = 0, index = 0; position < audio.channelData[0]!.length; index++) {
-            if (index % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            if (index % 1024 === 0) await yieldTurn(signal);
+            signal?.throwIfAborted();
+            budget.checkCpu();
             const packet = track.samples[index];
             const count = packet ? Math.max(0, Math.round(packet.duration * audio.sampleRate / track.timescale)
               - (packet.skipSamples ?? 0) - (packet.discardPadding ?? 0)) : 1024;
@@ -2588,6 +2596,8 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
         const target = sources[0]!.track.decodedAudio!;
         const inputLayout = audio.channelMask || (audio.channels === 1 ? 4 : audio.channels === 2 ? 3 : undefined);
         const targetLayout = target.channelMask || (target.channels === 1 ? 4 : target.channels === 2 ? 3 : undefined);
+        // Retain PCM views, charging their headers and the frame references before allocation.
+        budget.allocateMemory(audio.channels * 64 + Math.max(0, Math.min(lastPacket, track.samples.length) - firstPacket) * 8);
         let channelData = audio.channelData.map(channel => channel.subarray(start, end));
         if (audio.channels !== target.channels || inputLayout !== targetLayout) {
           if (!(inputLayout === 4 && targetLayout === 3 || inputLayout === 3 && targetLayout === 4)) {
@@ -2600,7 +2610,6 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
           const mixed = await panAudio(expression, channelData, inputLayout, sampleFormat, budget, signal);
           channelData = mixed.channels;
         }
-        budget.allocateMemory(Math.max(0, Math.min(lastPacket, track.samples.length) - firstPacket) * 8);
         return { track: { ...track, duration: length * track.timescale / audio.sampleRate,
           samples: track.samples.slice(firstPacket, lastPacket), editList: undefined,
           decodedAudio: { ...audio, channels: target.channels, channelMask: targetLayout, channelData } },

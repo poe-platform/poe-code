@@ -1,0 +1,74 @@
+--- a/src/formats.c
++++ b/src/formats.c
+@@ -18,6 +18,9 @@
+  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+  */
+ 
++#ifdef __EMSCRIPTEN__
++#define _GNU_SOURCE
++#endif
+ #include "sox_i.h"
+ 
+ #include <assert.h>
+@@ -40,10 +43,61 @@
+ #define PIPE_AUTO_DETECT_SIZE 256 /* Only as much as we can rewind a pipe */
+ #define AUTO_DETECT_SIZE 4096     /* For seekable file, so no restriction */
+ 
++#ifdef __EMSCRIPTEN__
++/* musl keeps FILE opaque. Replay only the detection prefix, then keep streaming. */
++typedef struct {
++  FILE * source;
++  size_t length, position;
++  unsigned char bytes[PIPE_AUTO_DETECT_SIZE];
++} pipe_prefix;
++
++static ssize_t pipe_prefix_read(void * cookie, char * data, size_t length)
++{
++  pipe_prefix * prefix = cookie;
++  size_t available = prefix->length - prefix->position;
++  if (available) {
++    size_t count = min(available, length);
++    memcpy(data, prefix->bytes + prefix->position, count);
++    prefix->position += count;
++    return count;
++  }
++  length = fread(data, 1, length, prefix->source);
++  if (length) return (ssize_t)length;
++  if (!ferror(prefix->source)) return 0;
++  errno = EIO;
++  return -1;
++}
++
++static int pipe_prefix_close(void * cookie)
++{
++  pipe_prefix * prefix = cookie;
++  int result = prefix->source == stdin ? 0 : fclose(prefix->source);
++  free(prefix);
++  return result;
++}
++#endif
++
+ static char const * auto_detect_format(sox_format_t * ft, char const * ext)
+ {
+   char data[AUTO_DETECT_SIZE];
+   size_t len = lsx_readbuf(ft, data, ft->seekable? sizeof(data) : PIPE_AUTO_DETECT_SIZE);
++#ifdef __EMSCRIPTEN__
++  if (!ft->seekable) {
++    pipe_prefix * prefix = lsx_calloc(1, sizeof(*prefix));
++    cookie_io_functions_t callbacks = {pipe_prefix_read, NULL, NULL, pipe_prefix_close};
++    FILE * replay;
++    prefix->source = ft->fp;
++    prefix->length = len;
++    memcpy(prefix->bytes, data, len);
++    replay = fopencookie(prefix, "r", callbacks);
++    if (!replay) {
++      free(prefix);
++      lsx_fail_errno(ft, errno, "can't replay input header");
++      return NULL;
++    }
++    ft->fp = replay;
++  }
++#endif
+   #define CHECK(type, p2, l2, d2, p1, l1, d1) if (len >= p1 + l1 && \
+       !memcmp(data + p1, d1, (size_t)l1) && !memcmp(data + p2, d2, (size_t)l2)) return #type;
+   CHECK(voc   , 0, 0, ""     , 0, 20, "Creative Voice File\x1a")

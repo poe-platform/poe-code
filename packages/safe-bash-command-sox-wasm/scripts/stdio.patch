@@ -1,9 +1,8 @@
 --- a/src/formats.c
 +++ b/src/formats.c
-@@ -415,0 +416,4 @@
+@@ -415,0 +416,3 @@
 +#elif defined __EMSCRIPTEN__
-+  /* musl FILE is opaque; piped input must specify its format with -t. */
-+  #define NO_REWIND_PIPE
++  /* auto_detect_format replays its bounded prefix through stdio. */
 +  (void)fp;
 --- a/src/libsox_i.c
 +++ b/src/libsox_i.c

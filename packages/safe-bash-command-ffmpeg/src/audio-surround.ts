@@ -42,13 +42,15 @@ export async function surroundAudio(
         throw new RangeError(`surround: ${key} must be between 0 and 10`);
       }
       // FFmpeg 7.0.2 overwrites these global levels with per-channel defaults.
-    } else if (key === "fl_in" || key === "fr_in" || (key !== undefined && Object.hasOwn(outputLevels, key))) {
+    } else if (key !== undefined && (Object.hasOwn(outputLevels, key)
+      || ["fl_in", "fr_in", "fc_in", "sl_in", "sr_in", "bl_in", "br_in", "bc_in", "lfe_in", "bc_out"].includes(key))) {
       const number = parseFilterExpression(value, "surround", { min: 0, max: 10, default: 1 });
       if (!Number.isFinite(number) || number < 0 || number > 10) {
         throw new RangeError(`surround: ${key} must be between 0 and 10`);
       }
+      // Absent speakers validate their gains but have no samples to scale.
       if (key === "fl_in" || key === "fr_in") inputLevels[key === "fl_in" ? 0 : 1] = Math.fround(number);
-      else outputLevels[key as keyof typeof outputLevels] = Math.fround(number);
+      else if (Object.hasOwn(outputLevels, key)) outputLevels[key as keyof typeof outputLevels] = Math.fround(number);
     } else if (key === "focus") {
       const number = parseFilterExpression(value, "surround", { min: -1, max: 1, default: 0 });
       if (!Number.isFinite(number) || number < -1 || number > 1) {

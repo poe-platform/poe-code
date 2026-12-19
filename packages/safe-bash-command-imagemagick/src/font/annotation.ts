@@ -1,8 +1,10 @@
 import type { GravityPosition, RgbaColor, RgbaImage } from "@poe-code/image-ast/portable";
 import type { ConvolveRequest } from "../convolve-kernel.js";
+import { fontTextLines, type TextDirection } from "./direction.js";
 import createFontRuntime from "./runtime.js";
 
 export interface FontAnnotation {
+    direction?: TextDirection;
     kerning?: number;
     interwordSpacing?: number;
     interlineSpacing?: number;
@@ -34,7 +36,7 @@ export function* fontAnnotationPixelSteps(image: Pick<RgbaImage, "width" | "heig
         if (runtime._font_open(pointer, bytes.length, options.pointsize, options.density || 72, options.density || 72)) throw new Error("unable to read font");
         const metric = runtime._font_metrics() / 4;
         const ascent = runtime.HEAP32[metric]! / 64, descent = runtime.HEAP32[metric + 1]! / 64;
-        const lineHeight = ascent - descent + (options.interlineSpacing ?? 0), lines = text.split("\n");
+        const lineHeight = ascent - descent + (options.interlineSpacing ?? 0), lines = fontTextLines(text, options.direction, undefined, signal);
         const glyph = (char: string, stroke = false) => {
             signal?.throwIfAborted();
             const address = stroke ? runtime._font_stroke(char.codePointAt(0)!, options.strokeWidth!) : runtime._font_glyph(char.codePointAt(0)!);

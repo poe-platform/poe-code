@@ -1,0 +1,50 @@
+[
+  {
+    "direction": "left-to-right",
+    "route": "annotate",
+    "visual": "ABC 123 גבא",
+    "hash": "b3fa771a9bb73a7e16ba4364bafddc5007c03398da6b2d197e7cd9cc8f4fd7ff"
+  },
+  {
+    "direction": "left-to-right",
+    "route": "draw",
+    "visual": "ABC 123 גבא",
+    "hash": "b3fa771a9bb73a7e16ba4364bafddc5007c03398da6b2d197e7cd9cc8f4fd7ff"
+  },
+  {
+    "direction": "left-to-right",
+    "route": "label",
+    "visual": "ABC 123 גבא",
+    "hash": "8daeb4888137d9c022c67a55cf6e1da76835d95d4bba274b1ab4487e7bf9764a"
+  },
+  {
+    "direction": "left-to-right",
+    "route": "caption",
+    "visual": "ABC 123 גבא",
+    "hash": "8daeb4888137d9c022c67a55cf6e1da76835d95d4bba274b1ab4487e7bf9764a"
+  },
+  {
+    "direction": "right-to-left",
+    "route": "annotate",
+    "visual": "123 גבא ABC",
+    "hash": "48ce4e17c3256e797439c3272d2793312ae1182ce6e4edac06fe0b4705e2b0a6"
+  },
+  {
+    "direction": "right-to-left",
+    "route": "draw",
+    "visual": "123 גבא ABC",
+    "hash": "48ce4e17c3256e797439c3272d2793312ae1182ce6e4edac06fe0b4705e2b0a6"
+  },
+  {
+    "direction": "right-to-left",
+    "route": "label",
+    "visual": "123 גבא ABC",
+    "hash": "73309d212b3a6c0f8eb33c631341164aa26d506f3bb45df0d8f31c51307a382d"
+  },
+  {
+    "direction": "right-to-left",
+    "route": "caption",
+    "visual": "123 גבא ABC",
+    "hash": "73309d212b3a6c0f8eb33c631341164aa26d506f3bb45df0d8f31c51307a382d"
+  }
+]

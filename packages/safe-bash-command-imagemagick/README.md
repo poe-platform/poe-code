@@ -65,6 +65,16 @@ Supply a font file in the virtual filesystem with `-font /fonts/report.ttf` to s
 its glyphs and metrics. Font files are limited to 16 MiB. An explicit font file takes
 precedence over `-family`, `-weight`, and `-style`; these selectors do not discover
 host fonts or synthesize variants. Supply the desired bold or italic font file.
+
+`-direction left-to-right` (default) or `-direction right-to-left` sets the base
+Unicode direction for annotations, drawn text, labels and captions; `+direction`
+restores left-to-right. Latin runs and numbers retain their reading order inside
+right-to-left text, and paired punctuation is mirrored. Caption lines wrap before
+visual reordering. Text layout is limited to 65,536 UTF-16 code units per operation.
+This is bidirectional glyph placement, without complex-script shaping: Arabic
+joining, Indic reordering and combining-mark positioning are not implemented.
+Use a supplied font with the required glyphs; the bundled fallback has limited coverage.
+
 For `caption:` inputs, `-word-break Normal` (the default) wraps at spaces and lets
 long words overflow. Use `-word-break BreakWord` before a caption to split long words
 to fit its width; `+word-break` restores Normal for subsequent captions.

@@ -36,6 +36,7 @@
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {
+    "bidi-js": "https://registry.npmjs.org/bidi-js/-/bidi-js-1.1.0.tgz",
     "yaml": "2.9.0"
   },
   "devDependencies": {

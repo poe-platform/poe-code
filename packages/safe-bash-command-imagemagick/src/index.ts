@@ -27,6 +27,7 @@ import { cropReadMaskSteps, cropStoredReadMask } from "./crop-read-mask.js";
 import { decodeMagickImage as decodeImage } from "./image-raster.js";
 import { renderFontCaption, renderFontCaptionSpans, blendFontCaptionSpan } from "./font/caption.js";
 import { fontAnnotationPixelSteps, type FontAnnotation } from "./font/annotation.js";
+import { fontTextLines, type TextDirection } from "./font/direction.js";
 import { measureFontLabel } from "./font/label.js";
 import { defaultCaptionFont } from "./font/default.js";
 import { polaroidPixels } from "./polaroid-caption.js";
@@ -760,6 +761,7 @@ interface MagickState {
   render?: boolean;
   borderColor: RgbaColor;
   matteColor: RgbaColor;
+  direction?: TextDirection;
   kerning: number;
   interwordSpacing: number;
   interlineSpacing: number;
@@ -8362,7 +8364,7 @@ function* magickDrawSteps(img: Pick<RgbaImage, "width" | "height">, drawCmd: str
             const txt = tokens[i++] ?? "";
             if (state.font !== undefined) yield { kind: "text", text: txt, font: state.font,
                 options: { ...state, x, y, fill: fillColor, stroke: strokeColor, strokeWidth, affine: [...affine] } };
-            else svgElements.push(`<text x="${x}" y="${y}" font-size="${state.pointsize * (state.density || 72) / 72}" fill="${paintFill}" stroke="${paintStroke}" stroke-width="${strokeWidth}">${escapeXml(txt)}</text>`);
+            else svgElements.push(`<text x="${x}" y="${y}" font-size="${state.pointsize * (state.density || 72) / 72}" fill="${paintFill}" stroke="${paintStroke}" stroke-width="${strokeWidth}">${escapeXml(fontTextLines(txt, state.direction).join("\n"))}</text>`);
         }
         else if (cmd === "polygon" || cmd === "polyline") {
             const pts: Array<{ x: number; y: number }> = [];
@@ -8473,7 +8475,7 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height" | "hasAlpha
         { ...state, x: g.x, y: g.y, annotationTransform: [a, b, c, d] }, signal);
     const scale = (state.density || 72) / 72;
     const fontSize = state.pointsize * scale;
-    const lines = decodeMagickText(text).split("\n");
+    const lines = fontTextLines(decodeMagickText(text), state.direction, undefined, signal);
     const estH = Math.max(8, Math.ceil(fontSize));
     const lineHeight = Math.max(1, Math.ceil(fontSize * 1.2) + state.interlineSpacing);
     const offsets = lines.map(line => gravityAdjustBox(img.width, img.height,
@@ -14491,6 +14493,12 @@ if (t === "-intent" || t === "+intent") {
             if (value === undefined) throw new Error(`missing argument for ${t}`);
             if (value.trim() === "" || !Number.isFinite(Number(value))) throw new Error(`invalid argument for ${t}: ${value}`);
             state[key] = Number(value);
+        }
+        else if (t === "-direction" || t === "+direction") {
+            const value = t === "+direction" ? "left-to-right" : tokens[++i]?.toLowerCase();
+            if (value === undefined) throw new Error(`missing argument for ${t}`);
+            if (value !== "left-to-right" && value !== "right-to-left") throw new Error(`invalid argument for ${t}: ${value}`);
+            state.direction = value;
         }
         else if (t === "-word-break" || t === "+word-break") {
             const value = t === "+word-break" ? "normal" : tokens[++i]?.toLowerCase();
@@ -22474,7 +22482,7 @@ const flagsWithOneArg = new Set([
     "-undercolor", "-box",
     "-stroke",
     "-strokewidth",
-    "-kerning", "-interword-spacing", "-interline-spacing", "-word-break",
+    "-kerning", "-interword-spacing", "-interline-spacing", "-word-break", "-direction",
     "-pointsize", "-weight", "-style", "-family",
     "-gravity",
     "-quality",
@@ -22582,7 +22590,7 @@ const flagsWithOneArg = new Set([
 const flagsWithTwoArgs = new Set(["-limit", "-sparse-color", "-copy", "-annotate", "-evaluate", "-function", "-morphology", "-statistic", "-set", "-distort", "+distort", "-floodfill", "+floodfill"]);
 const flagsWithoutArgs = new Set([
     "-ping", "+ping",
-    "+affine", "-transform", "+word-break",
+    "+affine", "-transform", "+word-break", "+direction",
     "-matte", "+matte",
     "-integral", "-despeckle", "+fill", "+undercolor", "+box", "+caption", "+format", "+weight", "+style", "+family",
     "-enhance", "-antialias", "+antialias", "+stroke", "-render", "+render",
@@ -25231,6 +25239,12 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
             if (value === undefined) throw new Error(`missing argument for ${t}`);
             if (value.trim() === "" || !Number.isFinite(Number(value))) throw new Error(`invalid argument for ${t}: ${value}`);
             state[key] = Number(value);
+        }
+        else if (t === "-direction" || t === "+direction") {
+            const value = t === "+direction" ? "left-to-right" : argv[++i]?.toLowerCase();
+            if (value === undefined) throw new Error(`missing argument for ${t}`);
+            if (value !== "left-to-right" && value !== "right-to-left") throw new Error(`invalid argument for ${t}: ${value}`);
+            state.direction = value;
         }
         else if (t === "-word-break" || t === "+word-break") {
             const value = t === "+word-break" ? "normal" : argv[++i]?.toLowerCase();

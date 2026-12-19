@@ -1,8 +1,10 @@
 import type { GravityPosition, RgbaColor } from "@poe-code/image-ast/portable";
 import type { TextSpacing } from "./label.js";
+import { fontTextLines, fontTextControl } from "./direction.js";
 import createFontRuntime from "./runtime.js";
 
 export function wrapFontCaption(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, strokeWidth: number, signal?: AbortSignal, split = false, spacing?: TextSpacing): string[] {
+    if (text.length > 65536) throw new Error("font text exceeds layout limit");
     if (bytes.length > 16 * 1024 * 1024) throw new Error("font exceeds memory limit");
     signal?.throwIfAborted();
     const runtime = createFontRuntime({ locateFile: path => path });
@@ -20,6 +22,7 @@ export function wrapFontCaption(bytes: Uint8Array, text: string, width: number, 
                 start = i + 1; advance = previous = 0; lastSpace = -1;
                 continue;
             }
+            if (fontTextControl(char)) continue;
             signal?.throwIfAborted();
             const address = runtime._font_glyph(char.codePointAt(0)!);
             if (!address) throw new Error("unable to render font glyph");
@@ -50,6 +53,7 @@ export function wrapFontCaption(bytes: Uint8Array, text: string, width: number, 
 }
 
 export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, strokeWidth: number, signal?: AbortSignal, layout?: { height?: number; wrap: boolean; wordBreak?: "normal" | "breakword"; gravity?: GravityPosition | undefined; stroke?: RgbaColor } & Partial<TextSpacing>): Generator<{ width: number; height: number; lines: number } | { position: number; coverage: Uint8Array; stroke: boolean }, void, void> {
+    if (text.length > 65536) throw new Error("font text exceeds layout limit");
     if (bytes.length > 16 * 1024 * 1024) throw new Error("font exceeds memory limit");
     signal?.throwIfAborted();
     const runtime = createFontRuntime({ locateFile: path => path });
@@ -79,11 +83,12 @@ export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: 
             return advance;
         };
         if (width === 0) {
-            for (const line of text.split("\n")) width = Math.max(width, Math.floor(measure(line) + strokeWidth + 0.5));
+            for (const line of fontTextLines(text, layout?.direction, undefined, signal)) width = Math.max(width, Math.floor(measure(line) + strokeWidth + 0.5));
             width = Math.max(1, width);
         }
-        const lines = layout?.wrap === false ? text.split("\n")
+        const logicalLines = layout?.wrap === false ? text.split("\n")
             : wrapFontCaption(bytes, text, width, pointsize, density, strokeWidth, signal, layout === undefined || layout.wordBreak === "breakword", { kerning: layout?.kerning ?? 0, interwordSpacing: layout?.interwordSpacing ?? 0, interlineSpacing: layout?.interlineSpacing ?? 0 });
+        const lines = fontTextLines(text, layout?.direction, logicalLines, signal);
         // Caption canvases include stroke width per line; baseline spacing does not.
         const height = layout?.height || Math.max(1, Math.floor(lines.length * (lineHeight + (layout?.wrap ? strokeWidth : 0)) + 0.5));
         if (!Number.isSafeInteger(width * height) || width * height > 2 ** 20) throw new Error("font caption exceeds pixel limit");

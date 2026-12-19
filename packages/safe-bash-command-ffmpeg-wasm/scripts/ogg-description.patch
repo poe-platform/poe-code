@@ -1,9 +1,7 @@
 --- a/libavformat/oggparsevorbis.c
 +++ b/libavformat/oggparsevorbis.c
-@@ -189,6 +189,23 @@
-         av_log(as, AV_LOG_INFO,
-                "truncated comment header, %i comments not found\n", n);
- 
+@@ -192 +192,18 @@
+-    ff_metadata_conv(m, NULL, ff_vorbiscomment_metadata_conv);
 +    /* Group original names before resolving the Ogg DESCRIPTION alias. */
 +    if (!strcmp(as->iformat->name, "ogg")) {
 +        const AVDictionaryEntry *tag = NULL;
@@ -21,6 +19,4 @@
 +        }
 +    }
 +
-     ff_metadata_conv(m, NULL, ff_vorbiscomment_metadata_conv);
- 
-     return updates;
++    ff_metadata_conv(m, NULL, ff_vorbiscomment_metadata_conv);

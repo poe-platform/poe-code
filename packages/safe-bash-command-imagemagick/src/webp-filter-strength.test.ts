@@ -1,0 +1,49 @@
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished, expect, it } from "vitest";
+import { encodeImage } from "@poe-code/image-ast";
+import { runConvertCli } from "./index.js";
+
+it("applies and removes WebP filter strength in buffered, retained and -write output", async () => {
+  const width = 32, height = 32, data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const value = 30 + x * 2 + (y % 16 < 8 ? 15 : 0);
+    data.set([value, value, value, 255], (y * width + x) * 4);
+  }
+  const image = { width, height, data, format: "png" as const, channels: 4 as const, depth: "uchar" as const, space: "srgb" as const, hasAlpha: false, density: 72 };
+  const input = encodeImage(image, { format: "png" }).data;
+  const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
+  await writeFuseFile(filesystem, "/in.png", input);
+  const baseline: Uint8Array[] = [];
+  for (const retained of [false, true]) {
+    const outputs: Uint8Array[] = [];
+    for (const args of [[], ["-define", "webp:filter-strength=0"], ["-define", "webp:filter-strength=100"], ["-define", "webp:filter-strength=0", "+define", "webp:filter-strength"]]) {
+      const result = await runConvertCli(["/in.png", "-quality", "45", ...args, "-write", "/copy.webp", "/out.webp"], retained ? { filesystem, cwd: "/" } : files);
+      expect(result, result.stderr).toMatchObject({ exitCode: 0 });
+      const output = retained ? await readFuseFile(filesystem, "/out.webp") : files.get("/out.webp")!;
+      expect(retained ? await readFuseFile(filesystem, "/copy.webp") : files.get("/copy.webp")).toEqual(output);
+      outputs.push(output);
+    }
+    expect(outputs[1]).not.toEqual(outputs[2]);
+    expect(outputs[3]).toEqual(outputs[0]);
+    if (retained) expect(outputs).toEqual(baseline);
+    else baseline.push(...outputs);
+  }
+});
+
+it.each(["-1", "101", "1.5", "no", ""])("rejects invalid WebP filter strength %s", async strength => {
+  const result = await runConvertCli(["-size", "1x1", "xc:red", "-define", `webp:filter-strength=${strength}`, "/out.webp"], new Map());
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("webp:filter-strength must be an integer from 0 to 100");
+});
+
+it.each([
+  ["-limit", "memory", "0", "-limit", "map", "0", "-limit", "disk", "0"],
+  ["-limit", "time", "0"]
+])("retains resource admission with filter strength enabled: %j", async (...limits) => {
+  const original = new Uint8Array([1, 2, 3]), files = new Map([["/out.webp", original]]);
+  const result = await runConvertCli([...limits, "-size", "32x32", "xc:red", "-define", "webp:filter-strength=100", "/out.webp"], files);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("resource limit");
+  expect(files.get("/out.webp")).toEqual(original);
+});

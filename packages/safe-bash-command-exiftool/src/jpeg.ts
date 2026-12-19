@@ -69,8 +69,8 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
   const tags: MetadataTag[] = [];
   const instances = new Map<string, number>();
   const add: AddJpegTag = (name, value, group, offset, details) => {
-    resources.admit("decoded", value.length * 2);
-    resources.admit("retained", value.length * 8 + 256);
+    resources.admit("decoded", (value.length + (details?.printValue?.length ?? 0)) * 2);
+    resources.admit("retained", (value.length + (details?.printValue?.length ?? 0)) * 8 + 256);
     const instance = instances.get(name) ?? 0;
     instances.set(name, instance + 1);
     tags.push({ name, rawName: name, chunkType: "JPEG", index: tags.length, group, instance, offset, value, raw: details?.raw ?? new TextEncoder().encode(value), ...details });
@@ -80,6 +80,9 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
   for (const part of parts) {
     const p = part.payload;
     if (part.marker !== 224 || p.length < 14 || p[0] !== 74 || p[1] !== 70 || p[2] !== 73 || p[3] !== 70 || p[4] !== 0) continue;
+    add("JFIFVersion", `${p[5]} ${p[6]}`, "JFIF", part.start + 9, {
+      printValue: `${p[5]}.${String(p[6]).padStart(2, "0")}`,
+    });
     add("ResolutionUnit", String(p[7]), "JFIF", part.start + 11);
     add("XResolution", String(p[8]! * 256 + p[9]!), "JFIF", part.start + 12);
     add("YResolution", String(p[10]! * 256 + p[11]!), "JFIF", part.start + 14);

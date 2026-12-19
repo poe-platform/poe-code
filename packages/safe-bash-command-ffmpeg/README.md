@@ -42,6 +42,8 @@ The portable implementation supports defined container, codec, stream-copy, imag
 
 `ebur128=video=1` exposes the loudness meter as its first output and unchanged audio as its second: `[0:a]ebur128=video=1[v][a];[v]nullsink` with `-map "[a]"` keeps the audio. Map `[v]` and connect `[a]` to `anullsink` to export the 10 fps meter. The display supports `size` (minimum 640x480), `meter`, `gauge`, `target`, and `scale`; `video=0` retains audio-only operation.
 
+Opaque, same-size YUV overlays at the origin retain native samples. The default `overlay` format is YUV420: luma survives unchanged, while chroma is resampled when needed.
+
 Video-only `concat=n=...:v=1:a=0` follows labeled inputs in pad order, including repeated split branches. Filters before concat apply to their branch; filters after concat apply to the joined frames.
 
 Video transitions support the 58 built-in `xfade` effects and `transition=custom:expr=...`, including progress (`P`), coordinates (`X`, `Y`, `W`, `H`), plane samples (`A`, `B`, `PLANE`), and `a0`–`a3`/`b0`–`b3` pixel lookup functions. Inputs must have matching dimensions and timebases.

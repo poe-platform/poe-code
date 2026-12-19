@@ -14607,6 +14607,24 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   const ox = Math.floor(Math.trunc(parseFilterExpression(xExpression, "overlay", variables)) / horizontalGrid) * horizontalGrid;
                   const oy = Math.floor(Math.trunc(parseFilterExpression(yExpression, "overlay", variables)) / verticalGrid) * verticalGrid;
                   budget.recordFrame(a.width, a.height);
+                  const source = b.native;
+                  if (ox === 0 && oy === 0 && b.width === a.width && b.height === a.height &&
+                      source && [0, 4, 5].includes(source.format) && source.rgba === b.data &&
+                      source.width === b.width && source.height === b.height &&
+                      ["yuv420", "yuv422", "yuv444"].includes(format)) {
+                    // Opaque full-frame YUV replaces the main picture without an RGB round trip.
+                    const target = format === "yuv420" ? 0 : format === "yuv422" ? 4 : 5;
+                    if (source.format !== target) {
+                      const chroma = Math.ceil(b.width / horizontalGrid) * Math.ceil(b.height / verticalGrid);
+                      budget.allocateMemory(b.data.byteLength + b.width * b.height + 2 * chroma);
+                    }
+                    const converted = await formatYuv(b,
+                      format === "yuv420" ? "yuv420p" : format === "yuv422" ? "yuv422p" : "yuv444p", context.signal);
+                    budget.checkCpu();
+                    overlaid.push({ ...a, ptsSeconds: timing.ptsSeconds, durationSeconds: timing.durationSeconds,
+                      data: converted.data, native: converted.native! });
+                    continue;
+                  }
                   budget.allocateMemory(a.data.byteLength);
                   const outData = new Uint8Array(a.data);
                   let work = 0;

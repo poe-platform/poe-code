@@ -1,7 +1,7 @@
 import { shellValueByteLength } from "../contracts/value.js";
 import { shellValueBytes, shellValueFromBytes, type ShellValue, type ValueAllocation } from "../contracts/value.js";
 import { compilePattern, compilePatternBoundaries } from "./pattern.js";
-import { nextCodePointOffset, previousCodePointOffset, stringCheckpoint, type StringWork } from "./string-operations.js";
+import { nextCodePointOffset, previousCodePointOffset, sliceScalarString, stringCheckpoint, type StringWork } from "./string-operations.js";
 import { convertCaseCharacter, convertCaseChunk } from "safe-bash-byte-codec-engine/case";
 
 interface Projection {
@@ -132,7 +132,7 @@ export async function prepareParameterTrim(parts: readonly { value: ShellValue; 
       if (!(typeof matched === "boolean" ? matched : await matched)) return value;
       work.signal.throwIfAborted();
       reserveScopeBytes(allocation, start * 3 + 64, 1);
-      return value.slice(0, start);
+      return sliceScalarString(value, 0, start);
     }
     if (fastOk && !(prefixStar && suffixStar) && typeof value === "string" && isWellFormedString(value, byteMode)) {
       const pending = stringCheckpoint(work, value.length + literal.length + 1);
@@ -141,35 +141,35 @@ export async function prepareParameterTrim(parts: readonly { value: ShellValue; 
       let result: string | undefined;
       if (!prefixStar && !suffixStar) {
         if (operator === "#" || operator === "##") {
-          if (value.startsWith(literal)) result = value.slice(literal.length);
+          if (value.startsWith(literal)) result = sliceScalarString(value, literal.length);
         } else {
-          if (value.endsWith(literal)) result = value.slice(0, value.length - literal.length);
+          if (value.endsWith(literal)) result = sliceScalarString(value, 0, value.length - literal.length);
         }
       } else if (prefixStar) {
         if (literal.length === 0) {
           result = operator.length === 2 ? "" : value;
         } else if (operator === "#") {
           const idx = value.indexOf(literal);
-          if (idx >= 0) result = value.slice(idx + literal.length);
+          if (idx >= 0) result = sliceScalarString(value, idx + literal.length);
         } else if (operator === "##") {
           const idx = value.lastIndexOf(literal);
-          if (idx >= 0) result = value.slice(idx + literal.length);
+          if (idx >= 0) result = sliceScalarString(value, idx + literal.length);
         } else if (operator === "%") {
-          if (value.endsWith(literal)) result = value.slice(0, value.length - literal.length);
+          if (value.endsWith(literal)) result = sliceScalarString(value, 0, value.length - literal.length);
         } else {
           if (value.endsWith(literal)) result = "";
         }
       } else {
         if (operator === "#") {
-          if (value.startsWith(literal)) result = value.slice(literal.length);
+          if (value.startsWith(literal)) result = sliceScalarString(value, literal.length);
         } else if (operator === "##") {
           if (value.startsWith(literal)) result = "";
         } else if (operator === "%") {
           const idx = value.lastIndexOf(literal);
-          if (idx >= 0) result = value.slice(0, idx);
+          if (idx >= 0) result = sliceScalarString(value, 0, idx);
         } else {
           const idx = value.indexOf(literal);
-          if (idx >= 0) result = value.slice(0, idx);
+          if (idx >= 0) result = sliceScalarString(value, 0, idx);
         }
       }
       work.signal.throwIfAborted();

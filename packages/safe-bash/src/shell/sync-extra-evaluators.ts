@@ -4796,21 +4796,21 @@ const syncExtraRuntimeMethods = {
             let sliced: string;
             if (trimGlobRe !== undefined) {
               const m = trimGlobRe.exec(val);
-              if (!m) sliced = val; else if (isPrefixTrim) sliced = val.slice(m[1]!.length); else sliced = val.slice(0, val.length - m[1]!.length);
+              if (!m) sliced = val; else if (isPrefixTrim) sliced = sliceScalarString(val, m[1]!.length); else sliced = sliceScalarString(val, 0, val.length - m[1]!.length);
             } else if (starWildcardLit !== undefined) {
               if (starWildcardLit.length === 0) {
                 sliced = (part.operator === "##" || part.operator === "%%") ? "" : val;
               } else if (isPrefixTrim) {
                 const idx = part.operator === "#" ? val.indexOf(starWildcardLit) : val.lastIndexOf(starWildcardLit);
-                sliced = idx === -1 ? val : val.slice(idx + starWildcardLit.length);
+                sliced = idx === -1 ? val : sliceScalarString(val, idx + starWildcardLit.length);
               } else {
                 const idx = part.operator === "%" ? val.lastIndexOf(starWildcardLit) : val.indexOf(starWildcardLit);
-                sliced = idx === -1 ? val : val.slice(0, idx);
+                sliced = idx === -1 ? val : sliceScalarString(val, 0, idx);
               }
             } else {
               sliced = isPrefixTrim
-                ? (val.startsWith(pat) ? val.slice(pat.length) : val)
-                : (val.endsWith(pat) ? val.slice(0, val.length - pat.length) : val);
+                ? (val.startsWith(pat) ? sliceScalarString(val, pat.length) : val)
+                : (val.endsWith(pat) ? sliceScalarString(val, 0, val.length - pat.length) : val);
             }
             if (split && !part.quoted) {
               if (sliced.length === 0 || sliced.includes(" ") || sliced.includes("\t") || sliced.includes("\n") || (!rawState.noglob && hasGlobOrEscape(sliced, !!rawState.extglob))) return undefined;

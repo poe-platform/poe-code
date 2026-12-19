@@ -358,6 +358,7 @@ export function* combinePixelSteps(inputs: readonly (Pick<RgbaImage, "width" | "
                 : highDepth ? new Uint16Array(bytes.slice().buffer) : bytes;
             if (!working?.length && sourceImage.space !== "cmyk") {
                 // Converted colors retain fractional samples in the colorspace plane.
+            // CMYK inks are read separately below; keep alpha from the RGBA plane.
                 const colors = yield { kind: "read", hue: true, image, position: (y * sourceImage.width + x) * 4, length: count };
                 if (colors?.length) source = new Float64Array(colors.slice().buffer).map(value => value * range);
             }
@@ -466,8 +467,9 @@ export function* evaluateSequencePixelSteps(size: number, inputs: readonly (Pick
         let bytes: Uint8Array | Uint16Array | Float64Array = working?.length ? Float64Array.from(new Float64Array(input.slice().buffer), value => highDepth ? value * 257 : value)
             : highDepth ? new Uint16Array(input.slice().buffer) : input;
         const inputImage = inputs[image]!;
-        if (retainWorking && !working?.length && inputImage.magickColorspace && inputImage.magickColorspace !== "RGB" && inputImage.magickColorspace !== "scRGB" && inputImage.magickColorspace !== "Gray") {
+        if (retainWorking && !working?.length && inputImage.space !== "cmyk" && inputImage.magickColorspace && inputImage.magickColorspace !== "RGB" && inputImage.magickColorspace !== "scRGB" && inputImage.magickColorspace !== "Gray") {
             // Converted colors retain fractional samples in the colorspace plane.
+            // CMYK inks are read separately below; keep alpha from the RGBA plane.
             const samples = yield { kind: "read", hue: true, image, position: storagePosition, length: storageLength };
             if (samples?.length) bytes = Float64Array.from(new Float64Array(samples.slice().buffer), value => value * range);
         }

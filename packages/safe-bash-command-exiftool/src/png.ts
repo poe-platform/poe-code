@@ -223,6 +223,25 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false, c
           raw: data.slice(position, position + 4) }));
       }
     }
+    if (type === "sCAL") {
+      // Bound both variable-width strings and the three owned tag records.
+      resources.admit("work", size * 4 + 128);
+      const separator = data.indexOf(0, 1);
+      if (separator < 2 || separator >= size - 1) throw new Error("Invalid PNG sCAL dimensions");
+      resources.admit("decoded", size * 2 + 48);
+      resources.admit("retained", size * 9 + 1280);
+      for (const [name, position, end] of [
+        ["SubjectUnits", 0, 1], ["SubjectPixelWidth", 1, separator], ["SubjectPixelHeight", separator + 1, size],
+      ] as const) {
+        const value = position === 0 ? String(data[0]) : new TextDecoder().decode(data.subarray(position, end));
+        const instance = instances.get(name) ?? 0;
+        instances.set(name, instance + 1);
+        tags.push(Object.freeze({ name, rawName: name, chunkType: type, index: chunks.length,
+          group: "PNG-sCAL", instance, offset: offset + 8 + position, value,
+          ...(position === 0 ? { printValue: data[0] === 1 ? "meters" : data[0] === 2 ? "radians" : "Unknown (" + value + ")" } : {}),
+          raw: data.slice(position, end) }));
+      }
+    }
     if (type === "pHYs") {
       if (size !== 9) throw new Error("Invalid PNG pHYs length");
       // Two uint32 strings, a byte string and its label: at most 36 characters.

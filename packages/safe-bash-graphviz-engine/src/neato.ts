@@ -26,7 +26,8 @@ export function neatoPositions(
     checkBudget?.();
     const pos = node.attributes.pos;
     pinned[i] =
-      pos !== undefined && (pos.endsWith("!") || ["true", "1"].includes(node.attributes.pin ?? ""));
+      pos !== undefined &&
+      (pos.endsWith("!") || ["true", "yes", "1"].includes(node.attributes.pin?.toLowerCase() ?? ""));
     if (pos !== undefined) {
       const parts = (pos.endsWith("!") ? pos.slice(0, -1) : pos).split(",");
       const x = Number(parts[0]) * (noLayout ? 1 : 72 / inputScale),

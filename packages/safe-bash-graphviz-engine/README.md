@@ -49,7 +49,7 @@ can stop parsing, layout, and rendering with `checkBudget`; refusals propagate
 unchanged and leave output destinations intact. Plain output keeps
 coordinates in inches and reports the requested size scale separately.
 
-Neato accepts input `pos="x,y"` and edge `len` in inches. `pin=true` or a trailing `!` in `pos` fixes a node during layout; output coordinates are translated together to fit the canvas, preserving pinned relative placement. `maxiter=0` keeps starting positions, and larger iteration budgets are checked against `maxLayoutCost` before layout. Pinned layouts and zero-iteration layouts are not expanded to remove overlaps.
+Neato accepts input `pos="x,y"` and edge `len` in inches. `pin=true`, `pin=yes` (both case-insensitive), `pin=1`, or a trailing `!` in `pos` fixes a node during layout; output coordinates are translated together to fit the canvas, preserving pinned relative placement. `maxiter=0` keeps starting positions, and larger iteration budgets are checked against `maxLayoutCost` before layout. Pinned layouts and zero-iteration layouts are not expanded to remove overlaps.
 
 `mode=major` relaxes all nodes together; `mode=KK` relaxes the node with the largest remaining error. `model=shortpath` uses shortest edge-length distances, `model=subset` uses neighborhood differences, and `model=circuit` uses effective electrical resistance. These bounded stress layouts do not promise native Graphviz coordinates. `start=regular` is the deterministic default; numeric seeds, `random` with an optional numeric seed, and `self` (requiring all input positions) are supported. Unsupported modes, models, and starts fail explicitly.
 

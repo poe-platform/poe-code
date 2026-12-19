@@ -40,6 +40,30 @@ async function run(
 const positions = (text: string): number[][] =>
   JSON.parse(text).objects.map((node: { pos: string }) => node.pos.split(",").map(Number));
 
+// Recorded with Graphviz 16.1.3: pinned delta (360,144), released (66.85,26.74).
+test.each([
+  ["true", 360, 144],
+  ["1", 360, 144],
+  ["yes", 360, 144],
+  ["TRUE", 360, 144],
+  ["True", 360, 144],
+  ["YES", 360, 144],
+  ["YeS", 360, 144],
+  ["false", 66.85, 26.74],
+  ["FALSE", 66.85, 26.74],
+  ["no", 66.85, 26.74],
+  ["0", 66.85, 26.74]
+] as const)("pin=%s uses Graphviz boolean semantics", async (pin, dx, dy) => {
+  const result = await run(
+    ["-Tjson"],
+    `graph { a [pos="2,3", pin=${pin}]; b [pos="7,5", pin=${pin}]; a -- b; }`
+  );
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  const [a, b] = positions(result.stdout);
+  expect(b![0]! - a![0]!).toBeCloseTo(dx, 2);
+  expect(b![1]! - a![1]!).toBeCloseTo(dy, 2);
+});
+
 // https://graphviz.org/doc/info/command.html: -n uses points; -s defaults to 72.
 test.each(["-n", "-n1", "-n2"])(
   "%s retains node separation in points without solving",
@@ -61,6 +85,47 @@ test.each([
   const [a, b] = positions(result.stdout);
   expect(b![0]! - a![0]!).toBeCloseTo(dx, 2);
   expect(b![1]! - a![1]!).toBeCloseTo(dx / 2, 2);
+});
+// Recorded Graphviz 16.1.3 coordinates for (2,3) and (7,5), in points.
+test.each([
+  ["", 360, 144],
+  ["inputscale=1;", 360, 144],
+  ["inputscale=2;", 180, 72],
+  ["inputscale=0;", 5, 2],
+  ["inputscale=72;", 5, 2]
+] as const)("graph %s scales pinned input positions", async (attribute, dx, dy) => {
+  const result = await run(
+    ["-Tjson"],
+    `graph { ${attribute} a [pos="2,3!"]; b [pos="7,5!"]; a -- b; }`
+  );
+  expect(result.exitCode, result.stderr).toBe(0);
+  const [a, b] = positions(result.stdout);
+  expect(b![0]! - a![0]!).toBeCloseTo(dx, 2);
+  expect(b![1]! - a![1]!).toBeCloseTo(dy, 2);
+  expect(JSON.parse(result.stdout).objects[0].width).toBe("0.75");
+});
+test.each(["node [pin=true];", "maxiter=0;"])(
+  "inputscale applies with %s and overrides CLI scaling",
+  async (control) => {
+    const result = await run(
+      ["-s144", "-Tjson"],
+      `graph { inputscale=2; ${control} a [pos="2,3"]; b [pos="7,5"]; a -- b; }`
+    );
+    expect(result.exitCode, result.stderr).toBe(0);
+    const [a, b] = positions(result.stdout);
+    expect(b![0]! - a![0]!).toBeCloseTo(180, 2);
+    expect(b![1]! - a![1]!).toBeCloseTo(72, 2);
+  }
+);
+test("no-layout mode ignores graph inputscale", async () => {
+  const result = await run(
+    ["-n2", "-Tjson"],
+    'graph { inputscale=2; a [pos="2,3"]; b [pos="7,5"]; a -- b; }'
+  );
+  expect(result.exitCode, result.stderr).toBe(0);
+  const [a, b] = positions(result.stdout);
+  expect(b![0]! - a![0]!).toBeCloseTo(5, 2);
+  expect(b![1]! - a![1]!).toBeCloseTo(2, 2);
 });
 test("no-layout mode ignores input scale and solver-only controls", async () => {
   const result = await run(["-n2", "-s144", "-Gmaxiter=1000000000", "-Tjson"]);

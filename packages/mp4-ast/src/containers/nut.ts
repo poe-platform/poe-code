@@ -138,7 +138,8 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
           if (!sampleRate || denominator !== 1 || !channels || channels > 65535) throw new Error("Invalid NUT audio parameters");
           const named: Record<string, string> = { "MP3 ": "mp3", Opus: "opus", ALAW: "pcm_alaw", ULAW: "pcm_mulaw", wvpk: "wavpack" };
           const codecName = format ? `pcm_${format}` : named[fourcc] ?? audioCodecTags[tag[0]! | tag[1]! << 8] ?? "";
-          description = { formatFourCC: fourcc, codecName, sampleRate, channels, bitsPerSample: pcm ? bits : 0, extraData, extradataSize: extraData.length };
+          if (codecName === "pcm_alaw" || codecName === "pcm_mulaw") format = codecName.slice(4);
+          description = { formatFourCC: fourcc, codecName, sampleRate, channels, bitsPerSample: pcm ? bits : format ? 8 : 0, extraData, extradataSize: extraData.length };
         } else if (kind === 0) {
           const width = v(), height = v(), sarWidth = v(), sarHeight = v();
           v();
@@ -311,13 +312,15 @@ function serializeNut(doc: MediaDocument, options: SerializeMediaOptions = {}): 
     const desc = track.codecDescriptions[0];
     const codec = options.audioCodec === "copy" ? desc?.codecName : options.audioCodec ?? desc?.codecName;
     const format = codec?.startsWith("pcm_") ? codec.slice(4) : "";
-    const bits = Number.parseInt(format.slice(1), 10);
+    const companded = format === "alaw" || format === "mulaw";
+    const bits = companded ? 8 : Number.parseInt(format.slice(1), 10);
     const type = format[0];
-    if (!codec || !["s", "u", "f"].includes(type!) || ![8, 16, 24, 32, 64].includes(bits)
+    if (!codec || (!companded && !["s", "u", "f"].includes(type!)) || ![8, 16, 24, 32, 64].includes(bits)
       || (!rawAudio.some(plugin => plugin.id === format) && format !== "s64le" && format !== "s64be")) throw new Error(`Unsupported NUT audio codec '${codec}'`);
     const sampleRate = desc?.sampleRate, channels = desc?.channels;
     if (!sampleRate || !channels) throw new Error("NUT output requires sample rate and channels");
-    const tag = [80, type === "s" ? 83 : type === "u" ? 85 : 70, 68, bits];
+    const tag = companded ? [format === "alaw" ? 65 : 85, 76, 65, 87]
+      : [80, type === "s" ? 83 : type === "u" ? 85 : 70, 68, bits];
     if (format.endsWith("be")) tag.reverse();
     packet(startcodes[1]!, [...integer(id), 1, 4, ...tag, ...integer(id), 14,
       ...integer(track.timescale), 0, 0, 0, ...integer(sampleRate), 1, ...integer(channels)]);

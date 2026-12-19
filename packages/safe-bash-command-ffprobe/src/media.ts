@@ -413,23 +413,22 @@ function formatQualifiedAudio(probe: ProbeSourceRows, opts: FfprobeFormatOptions
   }
 }
 
-function mp3ReplayGain<T extends ProbeSourceRows>(probe: T, audioInput?: AudioProbeInput): T {
+function mp3Metadata<T extends ProbeSourceRows>(probe: T, audioInput?: AudioProbeInput): T {
   if (probe.format?.format_name !== "mp3" || !audioInput || !("bytes" in audioInput) || !Array.isArray(probe.streams)) return probe;
   try {
-    if (!id3HeaderSize(audioInput.bytes)) return probe;
-    const { tags } = parseAudio(audioInput.bytes);
-    if (Object.keys(tags).some(key => ["replaygain_track_gain", "replaygain_album_gain"].includes(key.toLowerCase()))) {
-      return { ...probe, streams: probe.streams.map(stream => ({ ...stream,
-        side_data_list: [...stream.side_data_list ?? [], { side_data_type: "Replay Gain" }] })),
-        format: { ...probe.format, tags } };
-    }
+    const { tags, streams } = parseAudio(audioInput.bytes);
+    const replayGain = Object.keys(tags).some(key => ["replaygain_track_gain", "replaygain_album_gain"].includes(key.toLowerCase()));
+    return { ...probe, streams: probe.streams.map(stream => ({ ...stream,
+      ...(stream.codec_name === "mp3" && streams[0]?.tags ? { tags: { ...stream.tags, ...streams[0].tags } } : {}),
+      ...(replayGain ? { side_data_list: [...stream.side_data_list ?? [], { side_data_type: "Replay Gain" }] } : {}) })),
+      format: { ...probe.format, tags } };
   } catch { /* Preserve the general-media fallback for malformed audio. */ }
   return probe;
 }
 
 export function* formatFfprobeResultChunks(probe: SyncProbeRows, opts: FfprobeFormatOptions, audioInput?: AudioProbeInput): Generator<string> {
   if (opts.findStreamInfo === false) audioInput = undefined;
-  probe = mp3ReplayGain(probe, audioInput);
+  probe = mp3Metadata(probe, audioInput);
   const audio = formatQualifiedAudio(probe, opts, audioInput);
   if (audio !== undefined) { yield audio; return; }
   if (audioInput && "bytes" in audioInput && probe.format?.format_name === "flac") {
@@ -455,7 +454,7 @@ export async function* formatFfprobeSourceChunks(probe: ProbeSourceRows, opts: F
   signal?.throwIfAborted();
   budget?.checkCpu();
   if (opts.findStreamInfo === false) audioInput = undefined;
-  probe = mp3ReplayGain(probe, audioInput);
+  probe = mp3Metadata(probe, audioInput);
   const audio = formatQualifiedAudio(probe, opts, audioInput);
   if (audio !== undefined) { yield audio; return; }
   if (audioInput && "bytes" in audioInput && probe.format?.format_name === "flac") {
@@ -1239,6 +1238,9 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
         if (bitrate !== undefined) result = { ...result,
           streams: result.streams.map(stream => stream.codec_name === "mp3" ? { ...stream, bit_rate: String(Math.round(bitrate)) } : stream) };
       }
+      if (plugin.formatName === "mp3" && audio.streams[0]?.tags && Array.isArray(result.streams)) result = { ...result,
+        streams: result.streams.map(stream => stream.codec_name === "mp3"
+          ? { ...stream, tags: { ...stream.tags, ...audio.streams[0]!.tags } } : stream) };
       if (hasReplayGain && Array.isArray(result.streams)) result = { ...result,
         streams: result.streams.map(stream => ({ ...stream,
           side_data_list: [...stream.side_data_list ?? [], { side_data_type: "Replay Gain" }] })) };

@@ -53,7 +53,7 @@ export type TaggedAudioRow = ReturnType<typeof audioProbeRows>[number] & { tags?
 /** Replay scalar rows and tag spans without collecting tag maps or formatted output. */
 export async function* formatTaggedAudio(audio: Omit<AudioAst, "data" | "nodes" | "pictures"> & { nodes?: AudioAst["nodes"] }, size: number, args: readonly string[], tags: StoredAudioTags, validation?: StringValidation, budget?: MediaBudgetTracker): AsyncGenerator<string> {
   const parsed = parseArguments(args), rows = audioProbeRows({ ...audio, nodes: audio.nodes ?? [] }, size, parsed, tags.count > 0);
-  yield* formatTaggedRows((async function* () { for (const row of rows) yield { ...row, tags }; })(), args, validation, budget);
+  yield* formatTaggedRows((async function* () { for (const row of rows) yield { ...row, tags: row.section === "format" ? tags : undefined }; })(), args, validation, budget);
 }
 
 /** Rows may acquire per-stream indexes; iteration never collects the stream list. */
@@ -61,7 +61,12 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
   const { sections, format, writer, settings, streamEntries } = parseArguments(args);
   const strings = validation ?? new StringValidation(writer, budget);
   let tags: StoredAudioTags | undefined;
-  async function* tagFields(section: string) {
+  async function* tagFields(section: string, literals: Record<string, string>) {
+    if (!tags) {
+      for (const [key, value] of Object.entries(literals))
+        if (await strings.accepts(key, value)) yield { key: () => strings.text(key), value: () => strings.text(value) };
+      return;
+    }
     const selected = sections.get(section + "_tags");
     for await (const entry of tags?.entries() ?? []) {
       budget?.checkCpu();
@@ -84,7 +89,7 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
       yield (first ? "\n" : ",\n") + " ".repeat(indent + 4) + JSON.stringify(key) + ": "; first = false;
       if (typeof value === "object") {
         yield "{"; let firstTag = true;
-        for await (const field of tagFields(section)) {
+        for await (const field of tagFields(section, value)) {
           yield (firstTag ? "\n" : ",\n") + " ".repeat(indent + 8); firstTag = false;
           yield* formatProbeText({ mode: "json", text: { kind: "text", chunks: () => parts(field.key) } }, undefined, budget); yield ": ";
           yield* formatProbeText({ mode: "json", text: { kind: "text", chunks: () => parts(field.value) } }, undefined, budget);
@@ -127,7 +132,7 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
     const { section, row } = entry; tags = entry.tags;
     async function* fields(): AsyncGenerator<{ key: Text; value: Value; tag?: boolean }> {
       for (const [key, value] of Object.entries(row)) {
-        if (typeof value === "object") { for await (const tag of tagFields(section)) yield { key: tag.key, value: tag.value, tag: true }; }
+        if (typeof value === "object") { for await (const tag of tagFields(section, value)) yield { key: tag.key, value: tag.value, tag: true }; }
         else yield { key, value };
       }
     }
@@ -140,7 +145,7 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
       }
       if (row.tags) {
         yield `[${path}.tags]\n`;
-        for await (const field of tagFields(section)) {
+        for await (const field of tagFields(section, row.tags as Record<string, string>)) {
           for await (const part of parts(field.key)) yield escapeIni(part);
           yield "=";
           for await (const part of parts(field.value)) yield escapeIni(part);

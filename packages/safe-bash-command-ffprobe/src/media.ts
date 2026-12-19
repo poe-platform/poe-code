@@ -14,6 +14,7 @@ import { parseWriterBoolean } from "./writer-boolean.js";
 import { probeConcat } from "./concat.js";
 export { parseConcatManifest, parseHlsDuration } from "./concat.js";
 import { imagePathMetadata, imageSequenceFilename, probeImageSequence } from "./image-sequence.js";
+import { applyImageFrameRate } from "./image-framerate.js";
 import { probeRawVideo } from "./rawvideo.js";
 import { optionalFields, parseOptionalFields } from "./optional-fields.js";
 import { packetHashAlgorithm, packetHash, packetSourceHash } from "./packet-hash.js";
@@ -1544,6 +1545,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
                 showPackets: showPackets || countPackets,
                 showFrames: showFrames || countFrames
               });
+              if (plugin.id === "image2" && frameRate !== undefined) probe = applyImageFrameRate(probe, frameRate);
               const stream = probe.streams[0];
               if (!explicitFormat && plugin.id === "image2" && stream?.codec_name === "png") {
                 probe = { ...probe, format: { ...probe.format, format_name: "png_pipe", format_long_name: "piped png sequence" } };
@@ -1682,6 +1684,7 @@ export function evalSyncFfprobe(
       showPackets: showPackets || countPackets,
       showFrames: showFrames || countFrames,
     });
+    if (plugin?.id === "image2" && frameRate !== undefined) probeResult = applyImageFrameRate(probeResult, frameRate);
     if (!explicitFormat && plugin?.id === "image2" && probeResult.streams[0]?.codec_name === "png") {
       probeResult = { ...probeResult, format: { ...probeResult.format, format_name: "png_pipe", format_long_name: "piped png sequence" } };
     }

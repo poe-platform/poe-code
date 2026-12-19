@@ -59,4 +59,6 @@ MP4 frame reports describe container samples in presentation order without decod
 
 Headerless raw video requires `-f rawvideo -video_size WIDTHxHEIGHT`. Its pixel format defaults to `yuv420p`; use `-pixel_format rgb24` for packed RGB. Both formats support packet and frame inspection, including odd-sized YUV420P images.
 
+Image inputs default to 25 fps. Use `-framerate 30000/1001` to set stream and packet/frame timing for a literal image, a numbered sequence, or `-f image2pipe` input on stdin.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

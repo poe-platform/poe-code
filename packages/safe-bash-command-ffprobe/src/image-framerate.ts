@@ -1,0 +1,24 @@
+import type { MediaProbeResult } from "@poe-code/mp4-ast";
+
+export function applyImageFrameRate(probe: MediaProbeResult, frameRate: string): MediaProbeResult {
+  const rate = frameRate.split("/").map(Number);
+  let numerator = rate[0]!, denominator = rate[1] ?? 1;
+  if (rate.length > 2 || !Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || numerator <= 0 || denominator <= 0)
+    throw new Error("image2 input requires a positive integer or fraction for -framerate");
+  let divisor = numerator, remainder = denominator;
+  while (remainder !== 0) [divisor, remainder] = [remainder, divisor % remainder];
+  numerator /= divisor;
+  denominator /= divisor;
+  const duration = (denominator / numerator).toFixed(6);
+  return { ...probe,
+    streams: probe.streams.map(stream => ({ ...stream,
+      r_frame_rate: `${numerator}/${denominator}`, avg_frame_rate: `${numerator}/${denominator}`,
+      time_base: `${denominator}/${numerator}`, duration })),
+    format: { ...probe.format, duration,
+      bit_rate: String(Math.floor(Number(probe.format.size) * 8 * numerator / denominator)) },
+    packets: probe.packets?.map(packet => ({ ...packet, duration_time: duration })),
+    frames: probe.frames?.map(frame => ({ ...frame,
+      ...(frame.duration_time !== undefined ? { duration_time: duration } : {}),
+      ...(frame.pkt_duration_time !== undefined ? { pkt_duration_time: duration } : {}) }))
+  };
+}

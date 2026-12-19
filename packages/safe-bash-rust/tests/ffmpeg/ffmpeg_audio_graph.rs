@@ -176,6 +176,7 @@ fn audio_graph_honors_input_and_output_duration() {
     for (filter, options, channels, frames) in [
         ("amerge=inputs=2", "", 2, 4000),
         ("amix=inputs=2:normalize=0", "", 1, 8000),
+        ("amix=inputs=2", "", 1, 8000),
         ("amix=inputs=2:normalize=0:duration=shortest", "", 1, 4000),
         ("amix=inputs=2:normalize=0:duration=first", "", 1, 8000),
         ("amerge=inputs=2", "-ss 0.1 -t 0.2", 2, 1600),
@@ -196,6 +197,8 @@ fn audio_graph_honors_input_and_output_duration() {
         assert_eq!(samples.len(), frames * usize::from(channels));
         if !options.is_empty() {
             assert_eq!(&samples[..4], &[1800, -3200, 1801, -3199]);
+        } else if filter == "amix=inputs=2" {
+            assert_eq!(&samples[..3], &[-1500, -1499, -1498]);
         } else if frames == 8000 {
             assert_eq!(&samples[4000..4003], &[5000, 5001, 5002]);
         }
@@ -285,9 +288,8 @@ fn audio_graph_memory_limit_preserves_destination() {
 }
 
 #[test]
-fn unsupported_audio_graph_layouts_and_normalization_preserve_destination() {
+fn unsupported_audio_graph_layouts_preserve_destination() {
     for command in [
-        "ffmpeg -y -i a.wav -t 0.5 -i b.wav -filter_complex '[0:a][1:a]amix[out]' -map '[out]' result.wav",
         "ffmpeg -y -i a.wav -i stereo.wav -filter_complex '[0:a][1:a]amix[out]' -map '[out]' result.wav",
         "ffmpeg -y -i a.wav -i stereo.wav -filter_complex '[0:a][1:a]amerge[out]' -map '[out]' result.wav",
     ] {

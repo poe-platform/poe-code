@@ -272,6 +272,31 @@ function csv(text: string, complete: boolean): boolean {
   return records >= 2;
 }
 
+function xpmDescription(text: string): string | undefined {
+  if (!text.startsWith("/* ")) return undefined;
+  // file 5.45: the XPM comment starts within 206 bytes, then [] within 1249.
+  const header = text.slice(0, 206 + 9 + 1249 + 2);
+  const marker = header.slice(0, 206 + 9).indexOf("/* XPM */");
+  if (marker < 0 || !header.slice(marker + 9, marker + 9 + 1249 + 2).includes("[]")) return undefined;
+  let description = "X pixmap image text";
+  const values = header.slice(0, 0x406 + 2).indexOf('\n"');
+  if (values >= 0) {
+    let offset = values + 2;
+    for (const [window, digits, prefix, suffix] of [
+      [8, 5, ", ", ""], [8, 5, " x ", ""], [12, 9, " x ", ""], [14, 2, ", ", " chars/pixel"],
+    ] as const) {
+      const end = Math.min(offset + window, header.length);
+      while (offset < end && (header[offset]! < "0" || header[offset]! > "9")) offset++;
+      if (offset === end) break;
+      const start = offset;
+      while (offset < end && offset - start < digits && header[offset]! >= "0" && header[offset]! <= "9") offset++;
+      description += prefix + header.slice(start, offset) + suffix;
+    }
+  }
+  if (marker !== 0) description += `, 1st line "${header.split("\n", 1)[0]}"`;
+  return description;
+}
+
 function textFormat(text: string, options: ClassificationOptions): readonly [string, string] | undefined {
   if (options.exclude?.has("soft")) return undefined;
   text = text.slice(0, options.parameters?.regex);
@@ -355,6 +380,10 @@ function* classifications(bytes: Uint8Array, complete: boolean, options: Classif
       ...options, exclude: new Set([...options.exclude ?? [], "json", "csv", "soft", "tar"]),
     });
     return;
+  }
+  if (!options.exclude?.has("soft")) {
+    const xpm = xpmDescription(text.slice(0, options.parameters?.regex));
+    if (xpm) yield result(xpm, "image/x-xpixmap", outputEncoding);
   }
   const description = encoding === "us-ascii" ? "ASCII text"
     : encoding === "iso-8859-1" ? "ISO-8859 text"

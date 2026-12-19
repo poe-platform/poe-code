@@ -28,10 +28,13 @@ export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray
 export type ImageFormat = "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
 export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
-export function heifOutputOptions(defines: OutputEncodeOptions["rawDefines"]): Pick<RasterOptions, "chromaSubsampling" | "heifSpeed"> {
+export function heifOutputOptions(defines: OutputEncodeOptions["rawDefines"]): Pick<RasterOptions, "chromaSubsampling" | "heifSpeed" | "chromaDownsampling"> {
     const chroma = defines?.["heic:chroma"], speed = defines?.["heic:speed"];
     if (chroma !== undefined && chroma !== "420" && chroma !== "444") throw new Error("heic:chroma must be 420 or 444");
-    return { chromaSubsampling: chroma === "444" ? "4:4:4" : "4:2:0", ...(speed === undefined ? {} : { heifSpeed: Number.parseInt(speed, 10) }) };
+    const downsampling = defines?.["heic:chroma-downsampling"]?.toLowerCase();
+    return { chromaSubsampling: chroma === "444" ? "4:4:4" : "4:2:0",
+        ...(speed === undefined ? {} : { heifSpeed: Number.parseInt(speed, 10) }),
+        ...(downsampling === "nearest-neighbor" || downsampling === "average" ? { chromaDownsampling: downsampling } : {}) };
 }
 
 export function heifOutputProperties(image: Pick<RgbaImage, "properties" | "icc">, defines: OutputEncodeOptions["rawDefines"]): Record<string, string> {

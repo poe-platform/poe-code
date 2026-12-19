@@ -15,8 +15,9 @@ export class AffineSampler {
  private readonly weights=new Float64Array(16);
  readonly width:number;readonly height:number;readonly identity:boolean;
  private readonly det:number;private readonly minX:number;private readonly minY:number;
+ private readonly values=[0,0,0,0];
  private count=0;private outside=false;private r=0;private g=0;private b=0;private alpha=0;
- constructor(private readonly sourceWidth:number,private readonly sourceHeight:number,private readonly spec:AffineSpec) {
+ constructor(private readonly sourceWidth:number,private readonly sourceHeight:number,private readonly spec:AffineSpec,private readonly maximum=255) {
   const [a,b,c,d]=spec.matrix;this.det=a*d-b*c;this.identity=Math.abs(this.det)<1e-8;
   let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
   for(const [cx,cy] of [[0,0],[sourceWidth,0],[0,sourceHeight],[sourceWidth,sourceHeight]]) {
@@ -49,19 +50,24 @@ export class AffineSampler {
   this.positions[this.count]=x<0 || x>=this.sourceWidth || y<0 || y>=this.sourceHeight?-1:y*this.sourceWidth+x;
   this.weights[this.count++]=weight;
  }
- add(pixel:number,index:number):void {
-  const background=this.spec.background,missing=this.positions[index]===-1;
-  const a=missing?background.a:pixel>>>24,r=missing?background.r:pixel&255,g=missing?background.g:pixel>>>8&255,b=missing?background.b:pixel>>>16&255,w=this.weights[index]!;
-  this.r+=(r*a)/255*w;this.g+=(g*a)/255*w;this.b+=(b*a)/255*w;this.alpha+=a*w;
- }
- pixel():number {
-  const byte=(value:number)=>Math.max(0,Math.min(255,Math.round(value)));
-  if(this.outside) {
-   const {r,g,b,a}=this.spec.background;if(a<=0) return 0;
-   const factor=Math.fround(255/a),channel=(value:number)=>Math.max(0,Math.min(255,Math.trunc(Math.fround(factor*value))));
-   return channel(r)|channel(g)<<8|channel(b)<<16|(a&255)<<24;
+ add(r:number,g:number,b:number,a:number,index:number):void {
+  if(this.positions[index]===-1) {
+   const background=this.spec.background,scale=this.maximum/255;
+   r=background.r*scale;g=background.g*scale;b=background.b*scale;a=background.a*scale;
   }
-  const a=this.alpha;
-  return (a>0?byte(this.r*255/a):0)|(a>0?byte(this.g*255/a):0)<<8|(a>0?byte(this.b*255/a):0)<<16|byte(a)<<24;
+  const w=this.weights[index]!;
+  this.r+=(r*a)/this.maximum*w;this.g+=(g*a)/this.maximum*w;this.b+=(b*a)/this.maximum*w;this.alpha+=a*w;
+ }
+ pixel():readonly number[] {
+  const maximum=this.maximum,sample=(value:number)=>Math.max(0,Math.min(maximum,Math.round(value)));
+  if(this.outside) {
+   const {r,g,b,a}=this.spec.background,scale=maximum/255;
+   const factor=Math.fround(255/a),channel=(value:number)=>a<=0?0:Math.max(0,Math.min(maximum,Math.trunc(Math.fround(factor*value)*scale)));
+   this.values[0]=channel(r);this.values[1]=channel(g);this.values[2]=channel(b);this.values[3]=a<=0?0:maximum===255?a&255:sample(a*scale);
+  } else {
+   const a=this.alpha;
+   this.values[0]=a>0?sample(this.r*maximum/a):0;this.values[1]=a>0?sample(this.g*maximum/a):0;this.values[2]=a>0?sample(this.b*maximum/a):0;this.values[3]=sample(a);
+  }
+  return this.values;
  }
 }

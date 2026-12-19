@@ -1636,21 +1636,25 @@ export function *claheImageSteps(img:RgbaImage,options:ClaheOptions):Generator<v
 }
 
 export function *affineImageSteps(img:RgbaImage,spec:AffineSpec):Generator<void,RgbaImage,void> {
- const sampler=new AffineSampler(img.width,img.height,spec);if(sampler.identity) return img;
- const out=new Uint8Array(sampler.width*sampler.height*4);let work=0;
+ const sampler=new AffineSampler(img.width,img.height,spec,img.data16?65535:255);if(sampler.identity) return img;
+ const out=new Uint8Array(sampler.width*sampler.height*4),data16=img.data16?new Uint16Array(out.length):undefined;
+ const source=img.data16??img.data;let work=0;
  for(let y=0;y<sampler.height;y++) for(let x=0;x<sampler.width;x++) {
   if(++work%16384===0) yield;
   const count=sampler.prepare(x,y);
   for(let i=0;i<count;i++) {
    if(++work%16384===0) yield;
    const position=sampler.positions[i]!*4;
-   sampler.add(position<0?0:img.data[position]!|img.data[position+1]!<<8|img.data[position+2]!<<16|img.data[position+3]!<<24,i);
+   sampler.add(source[position]??0,source[position+1]??0,source[position+2]??0,source[position+3]??0,i);
   }
   const pixel=sampler.pixel(),offset=(y*sampler.width+x)*4;
-  out[offset]=pixel&255;out[offset+1]=pixel>>>8&255;out[offset+2]=pixel>>>16&255;out[offset+3]=pixel>>>24;
+  for(let channel=0;channel<4;channel++) {
+   if(data16)data16[offset+channel]=pixel[channel]!;
+   out[offset+channel]=data16?Math.round(pixel[channel]!/257):pixel[channel]!;
+  }
  }
  const hasAlpha=img.hasAlpha || spec.background.a<255;
- return {...img,width:sampler.width,height:sampler.height,data:out,hasAlpha,channels:hasAlpha?(img.channels<3?2:4):img.channels};
+ return {...img,width:sampler.width,height:sampler.height,data:out,...(data16?{data16}:{}),hasAlpha,channels:hasAlpha?(img.channels<3?2:4):img.channels};
 }
 
 export function *computeImageStatsSteps(img: RgbaImage): Generator<void, ImageStats, void> {

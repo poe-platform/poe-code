@@ -1067,6 +1067,7 @@ interface TypedSavedVariable {
 export const typedSavedVariables = new WeakMap<SavedVariable, TypedSavedVariable>();
 export const syncLocalArrayVariables = new WeakSet<SavedVariable>();
 export const valueScope = Symbol("shell value allocation scope");
+const arrayExpansionOwners = Symbol("array expansion owners");
 export const invokedValues = new WeakMap<WordPart, ShellValue>();
 export const functionDiagnostics = new WeakMap<Command, Readonly<{ offset: number; lines?: ReadonlyMap<Command, number> }>>();
 const childIdentities = new WeakMap<object, number>();
@@ -1219,6 +1220,7 @@ export interface IO {
   readonly documentExpansion?: { hasAt: boolean; emptySlice: boolean };
   readonly [invocationScope]: InvocationScope;
   readonly [valueScope]?: ValueScope;
+  readonly [arrayExpansionOwners]?: ArrayOwner[];
   readonly parameterDepth?: number;
   readonly errorExtensions?: ReturnType<typeof captureErrorExtensions>;
   readonly execution?: { readonly ignoreErrexit: boolean | "pipeline"; arithmeticDiagnostic?: boolean };
@@ -5709,10 +5711,11 @@ export class Runtime {
     const outputs = hasRedirects ? new Set<OutputFinalizer>() : emptyOutputs;
     const processSubstitutions: ProcessSubstitutionFinalizer[] = [];
     const allocation = this.budget.values.scope();
+    const expansionOwners: ArrayOwner[] = [];
     const savedExecDescriptors = new Map<number, SavedExecDescriptor>();
     // Terminal commands never return to their original descriptors.
     originalIO = {
-      ...originalIO, savedExecDescriptors: terminal ? undefined : savedExecDescriptors, terminal: undefined, diagnosticLine, substitutionDiagnosticLine: originalIO.substitutionDiagnosticLineForCommand?.(command) ?? diagnosticLine, [valueScope]: allocation, processSubstitutions, };
+      ...originalIO, savedExecDescriptors: terminal ? undefined : savedExecDescriptors, terminal: undefined, diagnosticLine, substitutionDiagnosticLine: originalIO.substitutionDiagnosticLineForCommand?.(command) ?? diagnosticLine, [valueScope]: allocation, [arrayExpansionOwners]: expansionOwners, processSubstitutions, };
     let io = originalIO;
     let diagnosticFailure: NounsetDiagnosticFailure | undefined;
     let outputTracker: OutputFailureTracker | undefined;
@@ -5769,8 +5772,15 @@ export class Runtime {
       try {
         if (!references && outputs.size === 0 && inputs.size === 0 && processSubstitutions.length === 0) allocation.close(); else await this.cleanupCommandResources(references, outputs, inputs, processSubstitutions, allocation, diagnosticFailure, io);
       } finally {
-        snapshotHolder.finish?.();
-        if (snapshotHolder.scope) await snapshotHolder.scope.close();
+        try {
+          if (expansionOwners.length) {
+            const closed = await Promise.allSettled(expansionOwners.map(owner => owner.close()));
+            throwCleanupFailures(closed.filter(result => result.status === "rejected").map(result => result.reason));
+          }
+        } finally {
+          snapshotHolder.finish?.();
+          if (snapshotHolder.scope) await snapshotHolder.scope.close();
+        }
       }
     }
   }
@@ -6506,7 +6516,7 @@ export class Runtime {
         ...(io.execVersion === undefined ? {} : { execVersion: io.execVersion }),
         ...(io.execFrame === undefined ? {} : { execFrame: io.execFrame }),
         functionErrexitIO: io.functionErrexitIO,
-        capabilities: io.capabilities, ...(io.argv0 === undefined ? {} : { argv0: io.argv0 }), [invocationScope]: io[invocationScope], ...(io.admittedHandles === undefined ? {} : { admittedHandles: io.admittedHandles }), ...(io.processSignals === undefined ? {} : { processSignals: io.processSignals }), ...(io[valueScope] === undefined ? {} : { [valueScope]: io[valueScope] }), ...(io.execution === undefined ? {} : { execution: io.execution }), ...(io.diagnosticLine === undefined ? {} : { diagnosticLine: io.diagnosticLine }), ...(io.diagnosticOffset === undefined ? {} : { diagnosticOffset: io.diagnosticOffset }), ...(io.assignmentDiagnosticContext === undefined ? {} : { assignmentDiagnosticContext: io.assignmentDiagnosticContext }), ...(io.functionCommandLines === undefined ? {} : { functionCommandLines: io.functionCommandLines }), ...(io.diagnosticCommandLines === undefined ? {} : { diagnosticCommandLines: io.diagnosticCommandLines }), ...(io.scriptName === undefined ? {} : { scriptName: io.scriptName }), ...(io.substitutionDiagnosticLine === undefined ? {} : { substitutionDiagnosticLine: io.substitutionDiagnosticLine }), ...(io.substitutionDiagnosticLineForCommand === undefined ? {} : { substitutionDiagnosticLineForCommand: io.substitutionDiagnosticLineForCommand }), ...(io.processSubstitutions === undefined ? {} : { processSubstitutions: io.processSubstitutions }), stdin: descriptor?.input ?? closedSource, ...(stdinIsDefault === undefined ? {} : { stdinIsDefault }), stdout: descriptors.get(1)?.closed ? closedSink : descriptors.get(1)?.output ?? closedSink, stderr: descriptors.get(2)?.closed ? closedSink : descriptors.get(2)?.output ?? closedSink, descriptors, };};
+        capabilities: io.capabilities, ...(io.argv0 === undefined ? {} : { argv0: io.argv0 }), [invocationScope]: io[invocationScope], ...(io.admittedHandles === undefined ? {} : { admittedHandles: io.admittedHandles }), ...(io.processSignals === undefined ? {} : { processSignals: io.processSignals }), ...(io[valueScope] === undefined ? {} : { [valueScope]: io[valueScope] }), ...(io[arrayExpansionOwners] === undefined ? {} : { [arrayExpansionOwners]: io[arrayExpansionOwners] }), ...(io.execution === undefined ? {} : { execution: io.execution }), ...(io.diagnosticLine === undefined ? {} : { diagnosticLine: io.diagnosticLine }), ...(io.diagnosticOffset === undefined ? {} : { diagnosticOffset: io.diagnosticOffset }), ...(io.assignmentDiagnosticContext === undefined ? {} : { assignmentDiagnosticContext: io.assignmentDiagnosticContext }), ...(io.functionCommandLines === undefined ? {} : { functionCommandLines: io.functionCommandLines }), ...(io.diagnosticCommandLines === undefined ? {} : { diagnosticCommandLines: io.diagnosticCommandLines }), ...(io.scriptName === undefined ? {} : { scriptName: io.scriptName }), ...(io.substitutionDiagnosticLine === undefined ? {} : { substitutionDiagnosticLine: io.substitutionDiagnosticLine }), ...(io.substitutionDiagnosticLineForCommand === undefined ? {} : { substitutionDiagnosticLineForCommand: io.substitutionDiagnosticLineForCommand }), ...(io.processSubstitutions === undefined ? {} : { processSubstitutions: io.processSubstitutions }), stdin: descriptor?.input ?? closedSource, ...(stdinIsDefault === undefined ? {} : { stdinIsDefault }), stdout: descriptors.get(1)?.closed ? closedSink : descriptors.get(1)?.output ?? closedSink, stderr: descriptors.get(2)?.closed ? closedSink : descriptors.get(2)?.output ?? closedSink, descriptors, };};
     try { for (const redirect of redirects) {
       variable = typeof redirect.descriptor === "string" ? redirect.descriptor : undefined;
       let number = typeof redirect.descriptor === "number" ? redirect.descriptor : 10;
@@ -7349,7 +7359,7 @@ export class Runtime {
     finally { await scope.close(); }
   }
   private async dispatchScoped(nameValue: ShellValue, values: readonly ShellValue[], state: State, io: IO, assignments: Map<string, SavedVariable>, bypassFunctions: boolean, temporaryEnvironment?: ReadonlyMap<string, SavedVariable>, defaultPath = false, signalIsScoped = false, forceBuiltin = false): Promise<number> {
-    const { [invocationScope]: scope, [valueScope]: ignoredValueScope, [declarationArrays]: ignoredDeclarationArrays, argumentValues: ignoredArgumentValues, ...publicIO } = io as IO & { argumentValues?: unknown };
+    const { [invocationScope]: scope, [valueScope]: ignoredValueScope, [arrayExpansionOwners]: ignoredArrayExpansionOwners, [declarationArrays]: ignoredDeclarationArrays, argumentValues: ignoredArgumentValues, ...publicIO } = io as IO & { argumentValues?: unknown };
     const allocation = this.budget.values.scope();
     try {
     if (typeof nameValue !== "string") allocation.hold(nameValue);
@@ -12824,7 +12834,7 @@ export class Runtime {
     const arrayOwned = word.parts.some(part => part.kind === "variable" && !part.prefixNames && (getArraySelector(part) !== undefined || arrayStore(state)?.get(part.name) !== undefined || (part.indirect || state.variableAttributes?.get(part.name)?.includes("n")) && state.variables[part.name]?.includes("[") === true));
     const prefixOwned = word.parts.some(part => part.kind === "variable" && (part.prefixNames === "@" || (part.transform || memberPatternOperators.includes(part.operator ?? "")) && part.name === "@"));
     let positionalOwned = split && word.parts.some(part => part.kind === "variable" && part.name === "@" && part.quoted && !part.length && (!part.operator || defaultParameterOperators.includes(part.operator)) && !part.transform);
-    const owner = arrayOwned ? requireArrays(state).owner : undefined;
+    const owner = arrayOwned ? this.arrayExpansionOwner(state, io) : undefined;
     const holding = owner?.hold();
     const scratch = !owner && split && this.ifs(state) !== "" && word.parts.some(part => !part.quoted && part.kind !== "text")
       ? this.budget.values.scope() : undefined;
@@ -13316,9 +13326,20 @@ export class Runtime {
     const text = state.variables[name];
     return text === undefined ? undefined : text.length === 0 ? "" : "set";
   }
+  private arrayExpansionOwner(state: State, io: IO): ArrayOwner {
+    const parent = requireArrays(state).owner;
+    const owners = io[arrayExpansionOwners];
+    const existing = owners?.find(owner => owner.parent === parent);
+    if (existing) return existing;
+    const owner = ArrayOwner.create(parent.ledger, parent);
+    if (owners) owners.push(owner);
+    else io[invocationScope].register(() => owner.close());
+    return owner;
+  }
   async arrayMembers(name: string, state: State, io: IO, keys = false, substring?: Extract<WordPart, { kind: "variable" }>["substring"]): Promise<ShellValue[]> {
     const store = requireArrays(state);
-    const holding = store.owner.hold();
+    const owner = this.arrayExpansionOwner(state, io);
+    const holding = owner.hold();
     try {
     const binding = store.get(name);
     if (substring && !keys && !binding && !this.presenceArrayEntries(state, name)) {
@@ -13327,8 +13348,8 @@ export class Runtime {
       const value = stateMonitor(state)?.values.get(name, text) ?? text;
       const sliced = await this.substring({ kind: "variable", name, quoted: true, substring }, value, state, io);
       if (sliced === undefined) return [];
-      store.owner.reserve({ metadata: 96, allocatedSlots: 1, work: 6 });
-      await textToken(store.owner, sliced, this.signal);
+      owner.reserve({ metadata: 96, allocatedSlots: 1, work: 6 });
+      await textToken(owner, sliced, this.signal);
       return [sliced];
     }
     let offset = 0n;
@@ -13353,7 +13374,7 @@ export class Runtime {
         if (count < 0n) throw new ExpansionFailure("substring expression < 0", io.diagnosticLine);
       }
     }
-    store.owner.reserve({ metadata: 64, work: 3 });
+    owner.reserve({ metadata: 64, work: 3 });
     if (count === 0n) return [];
     if (!binding) {
       const stack = this.presenceArrayEntries(state, name);
@@ -13366,38 +13387,38 @@ export class Runtime {
       const text = state.variables[name];
       const value = text === undefined ? undefined : keys ? "0" : stateMonitor(state)?.values.get(name, text) ?? text;
       if (value === undefined || offset > 0n) return [];
-      store.owner.reserve({ metadata: 32, allocatedSlots: 1, work: 3 });
-      await textToken(store.owner, value, this.signal);
+      owner.reserve({ metadata: 32, allocatedSlots: 1, work: 3 });
+      await textToken(owner, value, this.signal);
       return [keys ? "0" : value];
     }
     binding.retain();
     try {
-      const indices = await binding.indices(store.owner, this.signal);
+      const indices = await binding.indices(owner, this.signal);
       let start = 0;
       let end = indices.length;
       while (start < end) {
-        store.owner.chargeWork(1);
+        owner.chargeWork(1);
         const middle = Math.floor((start + end) / 2);
         if (indices[middle]! < offset) start = middle + 1;
         else end = middle;
-        const pending = store.owner.ledger.checkpoint(this.signal);
+        const pending = owner.ledger.checkpoint(this.signal);
         if (pending) await pending;
       }
       const values: ShellValue[] = [];
       for (let position = start; position < indices.length; position++) {
         if (count !== undefined && BigInt(values.length) >= count) break;
         const index = indices[position]!;
-        store.owner.reserve({ metadata: 32, allocatedSlots: 1, work: 4 });
+        owner.reserve({ metadata: 32, allocatedSlots: 1, work: 4 });
         const text = keys ? binding.associative ? binding.keys.get(binding.keyByIndex.get(index)!)!.text : undefined : binding.values.get(index)?.text;
         const value = keys && !binding.associative ? String(index) : text?.shellValue;
         if (value === undefined) continue;
         if (text) {
           // Retain expansion accounting without rescanning an already owned cell.
           const metadata = typeof value === "string" ? 32 : exactSum(32, shellValueRetainedBytes(value) - text.bytes);
-          store.owner.reserve({ payload: text.bytes, metadata, work: 4 });
-        } else await textToken(store.owner, value, this.signal);
+          owner.reserve({ payload: text.bytes, metadata, work: 4 });
+        } else await textToken(owner, value, this.signal);
         values.push(value);
-        await store.owner.ledger.checkpoint(this.signal);
+        await owner.ledger.checkpoint(this.signal);
       }
       return values;
     } finally { await binding.release(); }

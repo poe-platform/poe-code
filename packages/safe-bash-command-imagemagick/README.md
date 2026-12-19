@@ -13,6 +13,7 @@ flowchart LR
 | Task                      | Use                                                                    |
 | ------------------------- | ---------------------------------------------------------------------- |
 | Resize an image           | `magick /input.png -resize 50% /half.png`                              |
+| Reshape without resampling | `magick /six-pixels.png -reshape 2x3 /reshaped.png` (same pixel count) |
 | Rasterize a PDF CropBox   | `magick -density 72 -define pdf:use-cropbox=true /input.pdf /crop.png` |
 | Preserve PDF transparency | `magick -background none /input.pdf /transparent.png`                  |
 | Inspect dimensions        | `identify /input.png`                                                  |

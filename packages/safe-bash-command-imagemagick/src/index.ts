@@ -6595,6 +6595,23 @@ function magickResizeOptions(img:Pick<RgbaImage,"width"|"height"|"hasAlpha"|"isP
     }
     if (geomStr.includes(":")) {
         const dimensions = parseMagickGeometry(geomStr.replace(":", "x"));
+function magickReshapeDimensions(image: Pick<RgbaImage, "width" | "height">, geometry: string): { width: number; height: number } {
+    const value = geometry.endsWith("!") ? geometry.slice(0, -1) : geometry;
+    const dimensions = value.toLowerCase().split("x");
+    if (dimensions.length !== 2 || dimensions.some(axis => !axis || [...axis].some(char => char < "0" || char > "9"))) {
+        throw new Error(`invalid argument for option '-reshape': ${geometry}`);
+    }
+    const width = Number(dimensions[0]), height = Number(dimensions[1]);
+    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0 || !Number.isSafeInteger(width * height)) {
+        throw new Error(`invalid argument for option '-reshape': ${geometry}`);
+    }
+    // Reuse admitted pixel storage; changing its length would require resampling or padding.
+    if (width * height !== image.width * image.height) {
+        throw new Error(`image pixel count does not match '-reshape' dimensions: ${geometry}`);
+    }
+    return { width, height };
+}
+
         if (dimensions.width === 0 || dimensions.height === 0)
             throw new Error(`negative or zero image size '${geomStr}'`);
     }
@@ -16569,6 +16586,16 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 const settings = magickTrimSettings(state, im.properties);
                 const expanded = yield* formatMagickPropertyStringSteps(geom, im, () => im, { ...(im as MagickImage)[magickInput], fxStack: stack, sceneCount: stack.length, listIndex: sceneIdx, optionProperties: state.optionProperties, fuzz: settings.alphaFuzz, trimEdges: settings.trimEdges, trimPercentBackground: settings.trimPercentBackground, trimBackgroundColor: settings.trimBackgroundColor });
                 validateMagickTransformGeometry(expanded, t);
+        else if (t === "-reshape") {
+            if (!stack.length) throw new Error(`no images found for operation '${t}'`);
+            const geometry = tokens[++i];
+            if (geometry === undefined) throw new Error(`missing argument for option '${t}'`);
+            for (let sceneIdx = 0; sceneIdx < stack.length; sceneIdx++) {
+                const image = stack[sceneIdx]!;
+                const expanded = yield* formatMagickPropertyStringSteps(geometry, image, () => image, { ...(image as MagickImage)[magickInput], fxStack: stack, sceneCount: stack.length, listIndex: sceneIdx, optionProperties: state.optionProperties });
+                stack[sceneIdx] = { ...image, ...magickReshapeDimensions(image, expanded) };
+            }
+        }
                 nextStack.push(...(yield* applyMagickCropToStackSteps(im, expanded, state.gravity, analysis, expanded, state.background)).map(crop => magickCropViewport(im, crop, expanded, state.gravity)));
             }
             stack = nextStack;
@@ -21267,6 +21294,20 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 return resized;
             });
         } else if (!operandsOnly && token === "-sort-pixels") {
+        } else if (!operandsOnly && token === "-reshape") {
+            let images: StoredImageStack, sceneIdx = 0;
+            stackStep(async stack => {
+                if (!stack.length) throw new Error(`no images found for operation '${token}'`);
+                images = stack;
+                return stack;
+            });
+            const geometry = tokens[++i], optionProperties = state.optionProperties;
+            if (geometry === undefined) throw new Error(`missing argument for option '${token}'`);
+            steps.push(async (image, backend) => {
+                if (!image) return;
+                const expanded = await formatRetainedIdentify(geometry, image, { ...(image as StoredMagickImage)[magickInput], sceneCount: images.length, listIndex: sceneIdx++, optionProperties }, async () => ({ image, storage: backend.storage }), signal, images);
+                return { ...image, ...magickReshapeDimensions(image, expanded) };
+            });
             stackStep(async stack => {
                 if (!stack.length) throw new Error(`no images found for operation '${token}'`);
                 return stack;
@@ -22300,6 +22341,7 @@ const flagsWithOneArg = new Set([
     "-quality",
     "-density",
     "-fuzz",
+    "-reshape",
     "-filter",
     "-interpolate",
     "-colorspace", "+combine",

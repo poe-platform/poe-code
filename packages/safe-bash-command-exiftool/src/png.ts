@@ -345,6 +345,21 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false, c
       value = view.getUint32(offset + 8) + ", " + view.getUint32(offset + 12)
         + (data[8] ? " (microns)" : " (pixels)");
     }
+    if (type === "bKGD" && !stripMetadata) {
+      const colorType = bytes[25];
+      if (size !== (colorType === 3 ? 1 : colorType === 0 || colorType === 4 ? 2 : 6)) throw new Error("Invalid PNG bKGD length");
+      // At most three uint16 samples: 17 characters plus owned bytes and tag.
+      resources.admit("decoded", 34);
+      resources.admit("retained", 512);
+      resources.admit("work", 64);
+      rawName = "bKGD"; name = "BackgroundColor"; raw = data;
+      if (size === 1) value = String(data[0]);
+      else {
+        const samples: number[] = [];
+        for (let position = 0; position < size; position += 2) samples.push(view.getUint16(offset + 8 + position));
+        value = samples.join(" ");
+      }
+    }
     if (type === "gAMA" && !stripMetadata) {
       if (size !== 4) throw new Error("Invalid PNG gAMA length");
       // The uint32 reciprocal has at most 11 characters, including rounding.

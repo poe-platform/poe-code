@@ -13,6 +13,7 @@ const CODEC_LONG_NAMES: Record<string, string> = {
   mpeg4: "MPEG-4 part 2",
   mjpeg: "Motion JPEG",
   png: "PNG (Portable Network Graphics) image",
+  tiff: "TIFF image",
   gif: "GIF (Graphics Interchange Format)",
   webp: "WebP image",
   rawvideo: "raw video",

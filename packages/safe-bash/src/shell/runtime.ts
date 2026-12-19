@@ -1309,7 +1309,7 @@ class DescriptorLifetime {
   }
 }
 class PreparedDescriptorFrame {
-  private _bindings: Map<number, { lifetime: DescriptorLifetime; release(): Promise<void> }> | undefined;
+  private _bindings: Map<DescriptorLifetime, { allocations: ValueScope[]; release(): Promise<void> }> | undefined;
   private _work: Promise<void> = resolvedVoid;
   private _closing: Promise<void> | undefined;
   private readonly _retireCleanup: () => void;
@@ -1327,14 +1327,21 @@ class PreparedDescriptorFrame {
   }
   acquire(descriptors: ReadonlyMap<number, Descriptor>): void {
     if (this._closing) throw new FsError("EBADF");
-    for (const [number, descriptor] of descriptors) {
+    for (const descriptor of descriptors.values()) {
       if (descriptor.closed || !descriptor.lifetime) continue;
       const allocation = this.budget.values.scope();
       try {
         allocation.reserve(64, 1);
+        const binding = this._bindings?.get(descriptor.lifetime);
+        if (binding) {
+          // Keep each descriptor's accounting, but retain its lifetime once per frame.
+          binding.allocations.push(allocation);
+          continue;
+        }
         const release = descriptor.lifetime.acquire();
-        (this._bindings ??= new Map()).set(number, { lifetime: descriptor.lifetime, async release() {
-          try { await release(); } finally { allocation.close(); }
+        const allocations = [allocation];
+        (this._bindings ??= new Map()).set(descriptor.lifetime, { allocations, async release() {
+          try { await release(); } finally { for (const allocation of allocations) allocation.close(); }
         } });
       } catch (reason) { allocation.close(); throw reason; }
     }
@@ -1361,8 +1368,7 @@ class PreparedDescriptorFrame {
     const previous = this._bindings;
     this._bindings = undefined;
     const failures: unknown[] = [];
-    const inherited = new Set(previous ? [...previous.values()].map(binding => binding.lifetime) : []);
-    const surviving = new Map([...descriptors].filter(([, descriptor]) => descriptor.lifetime && inherited.has(descriptor.lifetime)));
+    const surviving = new Map([...descriptors].filter(([, descriptor]) => descriptor.lifetime && previous?.has(descriptor.lifetime)));
     try { this.acquire(surviving); } catch (reason) { failures.push(reason); }
     const activePipes = new Set([...descriptors.values()].filter(descriptor => !descriptor.closed).map(descriptor => descriptor.pipe));
     this._work = this._work.then(async () => {

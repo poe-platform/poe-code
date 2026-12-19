@@ -688,7 +688,7 @@ export function aacAst(): MediaAstPlugin {
           duration: packet.duration! * scale
         })),
         frames: result.frames?.map(frame => ({
-          ...frame, pts: frame.pts * scale, pkt_dts: frame.pkt_dts! * scale,
+          ...frame, pts: frame.pts! * scale, pkt_dts: frame.pkt_dts! * scale,
           best_effort_timestamp: frame.best_effort_timestamp! * scale,
           pkt_duration: frame.pkt_duration! * scale,
           duration: frame.pkt_duration! * scale, duration_time: frame.pkt_duration_time!

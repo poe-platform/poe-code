@@ -603,8 +603,8 @@ export interface MediaProbeFrame {
   readonly media_type: MediaTrackType;
   readonly stream_index: number;
   readonly key_frame?: number;
-  readonly pts: number;
-  readonly pts_time: string;
+  readonly pts?: number;
+  readonly pts_time?: string;
   readonly pkt_dts?: number;
   readonly pkt_dts_time?: string;
   readonly best_effort_timestamp?: number;

@@ -1,4 +1,4 @@
-import { readImageMetadata } from "@poe-code/image-ast/portable";
+import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 import { probePictureFormat } from "../mp4-codec-metadata.js";
 import { encodeWavpackTrack } from "../wavpack-encoder.js";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
@@ -39,6 +39,9 @@ import {
   type MediaCodecDescription,
   type MediaDocument,
   type MediaProbeResult,
+  type MediaProbePacket,
+  type MediaProbeStream,
+  type MediaProbeFrame,
   type MediaSample,
   type MediaTrack,
   type MediaTrackType,
@@ -1449,7 +1452,12 @@ export function probeMkv(
   bytes: Uint8Array,
   options: ParseMediaOptions & { showPackets?: boolean; showFrames?: boolean } = {}
 ): MediaProbeResult {
-  const doc = parseMkv(bytes, options);
+  const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+  const doc = parseMkv(bytes, { ...options, budget });
+  budget.checkStreams(doc.tracks.length + doc.attachments.length);
+  const coverFrames: MediaProbeFrame[] = [];
+  const coverPackets: MediaProbePacket[] = [];
+  const packetData = new Map<string, Uint8Array>();
   const probe = buildProbeResultFromDoc(doc, bytes.byteLength, options.filename ?? "input.mkv", {
     ...options,
     formatName: "matroska,webm",
@@ -1476,11 +1484,41 @@ export function probeMkv(
       ...(tag ? { tags: { ...stream.tags, stereo_mode: tag } } : {}),
       ...(sideData.length ? { side_data_list: sideData } : {})
     };
-  }), ...doc.attachments.map((attachment, index) => {
+  }), ...doc.attachments.map((attachment, index): MediaProbeStream => {
+    budget.checkCpu();
     const picture = attachment.tags.mimetype === "image/png" ? readImageMetadata(attachment.data) : undefined;
+    const streamIndex = probe.streams.length + index;
+    if (picture) {
+      budget.checkSamples(1);
+      if (options.showPackets) {
+        const packet: MediaProbePacket = {
+          codec_type: "video", stream_index: streamIndex,
+          size: String(attachment.size), pos: "-1", flags: "K__"
+        };
+        coverPackets.push(packet);
+        packetData.set(`${streamIndex}:${packet.pos}:${packet.size}`, attachment.data);
+      }
+      if (options.showFrames) {
+        budget.recordFrame(picture.width, picture.height);
+        const rasterBytes = picture.width * picture.height * 4;
+        budget.allocateMemory(rasterBytes);
+        try {
+          decodeImage(attachment.data);
+          budget.checkCpu();
+        } finally {
+          budget.releaseMemory(rasterBytes);
+        }
+        coverFrames.push({ media_type: "video", stream_index: streamIndex, key_frame: 1,
+          width: picture.width, height: picture.height, pix_fmt: probePictureFormat(picture),
+          pkt_size: String(attachment.size) });
+      }
+    }
     return {
-      index: probe.streams.length + index,
+      index: streamIndex,
+      ...(picture ? { nb_read_packets: "1" } : {}),
+      ...(picture && options.showFrames ? { nb_read_frames: "1" } : {}),
       codec_type: picture ? "video" as const : "attachment" as const,
+      ...ATTACHMENT_CODECS.find(([mime]) => attachment.tags.mimetype?.startsWith(mime))?.[1],
       ...(picture ? {
         codec_name: "png",
         codec_long_name: "PNG (Portable Network Graphics) image",
@@ -1488,7 +1526,6 @@ export function probeMkv(
         height: picture.height,
         pix_fmt: probePictureFormat(picture)
       } : {}),
-      ...ATTACHMENT_CODECS.find(([mime]) => attachment.tags.mimetype?.startsWith(mime))?.[1],
       codec_tag_string: "[0][0][0][0]",
       codec_tag: "0x0000",
       r_frame_rate: "0/0",
@@ -1508,7 +1545,11 @@ export function probeMkv(
       tags: attachment.tags
     };
   })];
-  return { ...probe, streams, format: { ...probe.format, tags: formatTags, nb_streams: streams.length } };
+  return { ...probe, streams,
+    ...(options.showFrames ? { frames: [...coverFrames, ...probe.frames ?? []] } : {}),
+    packets: probe.packets && [...coverPackets, ...probe.packets],
+    packetData: packetData.size ? packetData : undefined,
+    format: { ...probe.format, tags: formatTags, nb_streams: streams.length } };
 }
 
 export function mkvAst(): MediaAstPlugin {

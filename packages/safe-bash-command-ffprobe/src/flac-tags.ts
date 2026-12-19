@@ -94,10 +94,11 @@ export class FlacTags {
     for await (const part of this.decoded(span.offset, split, false)) await appendKey(this.options.raw || this.options.flac ? part : part.toUpperCase());
     if (!units) return;
     if (this.options.raw && short === "__proto__" && units === 9) return;
-    const converted = this.options.raw && units <= 12 && ["discnumber", "disc", "albumartist", "album_artist"].includes(short.toLowerCase()) ? flacFormatTagName(short) : undefined;
-    const alias = converted?.toLowerCase();
-    if (!this.options.raw && units <= 12) {
-      const normalized = this.options.flac ? flacFormatTagName(short) : normalizeVorbisCommentKey(short);
+    const converted = units > 12 ? undefined : this.options.flac ? flacFormatTagName(short)
+      : this.options.raw && ["discnumber", "disc", "albumartist", "album_artist"].includes(short.toLowerCase()) ? flacFormatTagName(short) : undefined;
+    const alias = converted !== undefined && ["album_artist", "track", "disc", "comment"].includes(converted.toLowerCase()) ? converted.toLowerCase() : undefined;
+    if (!this.options.raw && !this.options.flac && units <= 12) {
+      const normalized = normalizeVorbisCommentKey(short);
       if (normalized !== short) { keyPosition = this.storage.allocate(0); units = 0; hash = 2166136261; short = ""; await appendKey(normalized); }
     }
     const first = await this.keys.get(BigInt(hash));
@@ -157,7 +158,7 @@ export class FlacTags {
         // Alias keys fit in one short chunk; never materialize arbitrary comment keys.
         const row = await this.record(position);
         if (row[3]! <= 12) for await (const part of entry.key()) key += part;
-        const converted = ["discnumber", "albumartist"].includes(key.toLowerCase()) ? flacFormatTagName(key) : key;
+        const converted = this.options.flac || ["discnumber", "albumartist"].includes(key.toLowerCase()) ? flacFormatTagName(key) : key;
         const alias = this.aliases.get(converted.toLowerCase());
         if (alias) {
           if (alias.first === position) {

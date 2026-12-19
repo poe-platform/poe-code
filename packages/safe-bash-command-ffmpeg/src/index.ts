@@ -4045,8 +4045,9 @@ async function applyVideoFilterChain(
         }
         const source = f.native;
         if (source?.rgba === f.data && source.width === f.width && source.height === f.height &&
-            [29, 30, 34, 104].includes(source.format)) {
-          const stride = (source.format === 29 || source.format === 30) ? 2 : source.format === 34 ? 6 : 8;
+            [29, 30, 34, 35, 104, 105].includes(source.format)) {
+          const stride = (source.format === 29 || source.format === 30) ? 2 :
+            (source.format === 34 || source.format === 35) ? 6 : 8;
           budget.recordFrame(cw, ch);
           budget.allocateMemory(cw * ch * (stride + 4) + 128);
           const pixels = new Uint8Array(cw * ch * stride);

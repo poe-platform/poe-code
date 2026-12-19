@@ -4046,11 +4046,13 @@ export class Runtime {
       }
       const prepared = await store.prepareName(name, operation, this.signal);
       const preserve = assignment.kind === "element" || assignment.append;
-      // Integer conversion and subscript side effects are complete. Stage only
-      // the changed cell when observers have left this indexed binding unshared.
-      const canReviseInPlace = assignment.kind === "element" && selectedIndex !== undefined
-        && attributedElement !== undefined && current?.references === 1
-        && !current.associative && !controlNames.has(name);
+      // Stage only the changed cell when observers leave the binding unshared.
+      // Indexed integer conversion must finish before staging; associative
+      // attributes can still run side-effecting conversion, so keep copying them.
+      const canReviseInPlace = assignment.kind === "element" && current?.references === 1
+        && (current.associative ? !state.variableAttributes?.get(name)
+          : selectedIndex !== undefined && attributedElement !== undefined)
+        && !controlNames.has(name);
       const pendingInPlace: Array<{ index: ArrayIndex; token: import("./arrays/bindings.js").OwnedText; slot: Admission }> = [];
       const pendingKeys: Array<{
         identity: string;

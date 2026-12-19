@@ -11982,12 +11982,21 @@ export class Runtime {
             await this.unsetIndexed(state, base, "members");
           }
           else {
+            const scalar = !binding && state.variables[base] !== undefined;
             let index: ArrayIndex | undefined;
-            try { index = await this.arrayIndex(binding, { decimal: selector, source: selector }, state, context, requireArrays(state).owner, false, binding?.maximum ?? (state.variables[base] === undefined ? -1 : 0)); }
+            try { index = await this.arrayIndex(binding, { decimal: selector, source: selector }, state, context, requireArrays(state).owner); }
             catch (error) {
               this.signal.throwIfAborted();
               if (error instanceof ShellLimitError) throw error;
-              await this.diagnostic(context, `unset: ${name}: bad array subscript`); status = 1; continue;
+              await this.diagnostic(context, scalar && error instanceof NegativeArrayIndexFailure
+                ? `unset: ${base}: not an array variable`
+                : `unset: ${name}: bad array subscript`);
+              status = 1; continue;
+            }
+            if (scalar && index !== 0) {
+              await this.diagnostic(context, `unset: ${base}: not an array variable`);
+              status = 1;
+              continue;
             }
             if (index === undefined) { await this.diagnostic(context, "indexed array: index outside 0..9223372036854775807"); status = 1; continue; }
             await this.unsetIndexed(state, base, index);

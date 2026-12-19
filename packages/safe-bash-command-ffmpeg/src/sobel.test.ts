@@ -5,6 +5,7 @@ import { it } from "node:test";
 import { Volume } from "memfs";
 import type { MediaResourceLimits } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "./index.js";
+import yuvaCases from "./fixtures/sobel-yuva.json" with { type: "json" };
 
 const input = Buffer.from(Array.from({ length: 256 }, (_, i) =>
   35 + 30 * +(i % 16 >= 4) + 100 * +(i % 16 >= 9) + 35 * +(Math.floor(i / 16) >= 8)));
@@ -13,11 +14,11 @@ const yuv = Buffer.from(Array.from({ length: 768 }, (_, i) => {
   return 30 + 12 * p + 35 * +(x >= 3 + p) + 75 * +(y >= 8 - p);
 }));
 
-async function run(filter: string, bytes = input, limits?: MediaResourceLimits, format = "gray") {
+async function run(filter: string, bytes = input, limits?: MediaResourceLimits, format = "gray", size = "16x16") {
   const volume = Volume.fromJSON({ "/in.gray": bytes, "/out": "KEEP" });
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand({ limits }), {
-    args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", format, "-video_size", "16x16",
+    args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", format, "-video_size", size,
       "-framerate", "4", "-i", "/in.gray", "-vf", filter, "-fps_mode", "passthrough", "-pix_fmt", format,
       "-bitexact", "-f", "rawvideo", "/out"],
     cwd: "/", env: {}, signal: new AbortController().signal,
@@ -89,3 +90,32 @@ it("enforces the memory budget before replacing output", async () => {
   assert.notEqual(result.exitCode, 0);
   assert.equal(result.output.toString(), "KEEP");
 });
+
+// Recorded with independent FFmpeg 5.1.4 WASM and the n7.0.2 scalar kernel.
+// Two odd-sized frames exercise full-size alpha and rounded-up 4:2:0 chroma.
+for (const fixture of yuvaCases) {
+  for (const planes of [8, 15]) {
+    it(`filters retained ${fixture.format} sobel planes=${planes}`, async () => {
+      const input = Buffer.from(fixture.input, "hex");
+      const result = await run(`sobel=planes=${planes}:scale=0.25:delta=3`,
+        input, undefined, fixture.format, `${fixture.width}x${fixture.height}`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(result.output, Buffer.from(planes === 8 ? fixture.alpha : fixture.filtered, "hex"));
+      if (planes === 8 && fixture.format.startsWith("yuva")) {
+        const frameSize = input.length / 2;
+        const colorSize = frameSize - fixture.width * fixture.height;
+        for (let offset = 0; offset < input.length; offset += frameSize) {
+          assert.deepEqual(result.output.subarray(offset, offset + colorSize), input.subarray(offset, offset + colorSize));
+        }
+      }
+    });
+  }
+  for (const filter of ["sobel=planes=0:scale=0.25:delta=3", "sobel=planes=8:scale=0.25:delta=3:enable=0"]) {
+    it(`preserves retained ${fixture.format} with ${filter}`, async () => {
+      const input = Buffer.from(fixture.input, "hex");
+      const result = await run(filter, input, undefined, fixture.format, `${fixture.width}x${fixture.height}`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(result.output, input);
+    });
+  }
+}

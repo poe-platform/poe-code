@@ -45,11 +45,12 @@ export async function sobel(
     if (options.planes === 0) { output.push(frame); continue; }
     const source = frame.native;
     const native = source?.rgba === frame.data && source.width === frame.width && source.height === frame.height &&
-      [0, 4, 5, 8, 12, 13, 14].includes(source.format) ? source : undefined;
+      [0, 4, 5, 8, 12, 13, 14, 33, 79].includes(source.format) ? source : undefined;
     const gray = native ? native.format === 8 : pixelFormat === "gray" || pixelFormat === "gray8";
-    if (!native && !gray) throw new Error("sobel: requires 8-bit grayscale or retained planar YUV input");
-    const hsub = native && [0, 4, 12, 13].includes(native.format) ? 2 : 1;
-    const vsub = native && [0, 12].includes(native.format) ? 2 : 1;
+    if (!native && !gray) throw new Error("sobel: requires 8-bit grayscale or retained planar YUV(A) input");
+    const alpha = native && [33, 79].includes(native.format);
+    const hsub = native && [0, 4, 12, 13, 33].includes(native.format) ? 2 : 1;
+    const vsub = native && [0, 12, 33].includes(native.format) ? 2 : 1;
     const chromaWidth = Math.ceil(frame.width / hsub);
     const chromaHeight = Math.ceil(frame.height / vsub);
     const input = native?.pixels ?? frame.data;
@@ -60,9 +61,9 @@ export async function sobel(
       pixels.set(input.subarray(offset, offset + 65536), offset);
     }
     let offset = 0;
-    for (let plane = 0; plane < (gray ? 1 : 3); plane++) {
-      const width = plane > 0 ? chromaWidth : frame.width;
-      const height = plane > 0 ? chromaHeight : frame.height;
+    for (let plane = 0; plane < (gray ? 1 : alpha ? 4 : 3); plane++) {
+      const width = (plane === 1 || plane === 2) ? chromaWidth : frame.width;
+      const height = (plane === 1 || plane === 2) ? chromaHeight : frame.height;
       const start = offset;
       offset += width * height;
       if (!(options.planes & (1 << plane))) continue;

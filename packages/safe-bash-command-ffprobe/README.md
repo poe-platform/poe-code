@@ -12,6 +12,7 @@ flowchart LR
 
 | Task           | Use                                                         |
 | -------------- | ----------------------------------------------------------- |
+| List audio layouts | `ffprobe -layouts` |
 | Discover sections | `ffprobe -sections` |
 | Report streams | `ffprobe -show_streams -of json /input.wav`                 |
 | Report format  | `ffprobe -show_format -of json /input.wav`                  |
@@ -30,6 +31,8 @@ console.log(result.exitCode, result.stdout);
 ```
 
 ## Behavior and limits
+
+`-layouts` lists portable individual audio channels and standard channel decompositions, without opening media or reading stdin.
 
 `-sections` prints the section hierarchy, flags, and section names accepted by `-show_entries`, without opening an input file or reading stdin.
 

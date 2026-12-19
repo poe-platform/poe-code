@@ -1411,6 +1411,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             arg === "-help" ||
             arg === "--help" ||
             arg === "-formats" ||
+            arg === "-layouts" ||
             arg === "-demuxers" ||
             arg === "-muxers" ||
             arg === "-codecs" ||
@@ -1419,11 +1420,9 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             arg === "-protocols" ||
             arg === "-filters"
           ) {
-            await writeBytes(
-              context.stdout,
-              encodeUtf8(formatIntrospectionOutput(arg, astPlugins, "ffprobe")),
-              context.signal
-            );
+            const bytes = encodeUtf8(formatIntrospectionOutput(arg, astPlugins, "ffprobe"));
+            checkOutput(bytes.byteLength);
+            await writeBytes(context.stdout, bytes, context.signal);
             return { exitCode: 0 };
           }
         }
@@ -1659,6 +1658,7 @@ export function evalSyncFfprobe(
         arg === "-help" ||
         arg === "--help" ||
         arg === "-formats" ||
+        arg === "-layouts" ||
         arg === "-demuxers" ||
         arg === "-muxers" ||
         arg === "-codecs" ||

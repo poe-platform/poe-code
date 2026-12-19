@@ -5740,7 +5740,7 @@ async function applyVideoFilterChain(
       current = await mapWork(current, async (f, fIdx) => {
 
 
-        const expanded = rawText
+        const expanded = named.expansion === "none" ? rawText : rawText
           .replaceAll("%{frame_num}", String(startNumber + fIdx))
           .replaceAll("%{n}", String(startNumber + fIdx))
           .replaceAll("%{pts}", f.ptsSeconds.toFixed(6));

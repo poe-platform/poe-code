@@ -1096,6 +1096,7 @@ async function renderBitmapTextToRgba(
     drawBox?: boolean;
     preserveAlpha?: boolean;
     boxColor?: [number, number, number, number];
+    boxBorderWidth?: [number, number, number, number];
   } = {},
   signal?: AbortSignal
 ): Promise<Uint8Array> {
@@ -1137,11 +1138,11 @@ async function renderBitmapTextToRgba(
 
   if (opts.drawBox) {
     const bg = opts.boxColor ?? [0, 0, 0, 180];
-    const pad = 2 * scale;
-    for (let y = Math.max(0, startY - pad); y < Math.min(height, startY + textH + pad); y++) {
+    const [top, right, bottom, left] = opts.boxBorderWidth ?? [2 * scale, 2 * scale, 2 * scale, 2 * scale];
+    for (let y = Math.max(0, startY - top); y < Math.min(height, startY + textH + bottom); y++) {
       if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
-      for (let x = Math.max(0, startX - pad); x < Math.min(width, startX + textW + pad); x++) {
+      for (let x = Math.max(0, startX - left); x < Math.min(width, startX + textW + right); x++) {
         if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
         const idx = (y * width + x) * 4;
@@ -5993,6 +5994,14 @@ async function applyVideoFilterChain(
       const borderColor = parseColorRgba(named.bordercolor ?? "black");
       const drawBox = named.box === "1" || named.box === "true";
       const boxColor = parseColorRgba(named.boxcolor ?? "white");
+      const boxBorders = (named.boxborderw ?? "0").split("|");
+      const borders = boxBorders.map(Number);
+      if (borders.length > 4 || boxBorders.some(value => value.trim() === "") ||
+          borders.some(value => !Number.isInteger(value) || value < -2147483648 || value > 2147483647)) {
+        throw new Error("drawtext: boxborderw must contain one to four signed 32-bit integers separated by |");
+      }
+      const [top = 0, right = top, bottom = top, left = right] = borders;
+      const boxBorderWidth: [number, number, number, number] = [top, right, bottom, left];
       const alpha = Math.trunc(255 * Math.max(0, Math.min(1,
         parseFilterExpression(named.alpha ?? "1", "drawtext alpha", {}))));
       fontColor[3] = Math.trunc(fontColor[3] * alpha / 255);
@@ -6015,7 +6024,8 @@ async function applyVideoFilterChain(
             borderWidth,
             borderColor,
             drawBox,
-            boxColor
+            boxColor,
+            boxBorderWidth
           }, signal)
         };
       }, signal);

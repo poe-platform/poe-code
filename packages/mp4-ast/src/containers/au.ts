@@ -8,7 +8,8 @@ const encodings = new Map([[1, "mulaw"], [2, "s8"], [3, "s16be"], [4, "s24be"],
   [5, "s32be"], [6, "f32be"], [7, "f64be"], [27, "alaw"]]);
 const adpcmEncodings = new Map([
   [23, { codec: "adpcm_g726le", bits: 4 as const }], [24, { codec: "adpcm_g722", bits: 4 as const }],
-  [25, { codec: "adpcm_g726le", bits: 3 as const }], [26, { codec: "adpcm_g726le", bits: 5 as const }]
+  [25, { codec: "adpcm_g726le", bits: 3 as const }], [26, { codec: "adpcm_g726le", bits: 5 as const }],
+  [0x37323632, { codec: "adpcm_g726le", bits: 2 as const }]
 ]);
 const raw = rawAudioAsts();
 
@@ -124,7 +125,11 @@ export function auAst(): MediaAstPlugin {
       const encoding = header.getUint32(12);
       result.streams = result.streams.map(stream => ({ ...stream,
         codec_tag: `0x${encoding.toString(16).padStart(4, "0")}`,
-        codec_tag_string: `[${encoding}][0][0][0]`,
+        codec_tag_string: [0, 8, 16, 24].map(shift => {
+          const byte = (encoding >>> shift) & 255;
+          return byte >= 32 && byte <= 126 ? String.fromCharCode(byte) : `[${byte}]`;
+        }).join(""),
+        bits_per_sample: stream.codec_name === "adpcm_g726le" ? 0 : stream.bits_per_sample,
         bits_per_raw_sample: encoding === 4 || encoding === 5 ? String(stream.bits_per_sample) : undefined
       }));
       if (options.seekable === false) {

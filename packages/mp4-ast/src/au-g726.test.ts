@@ -54,6 +54,8 @@ for (const [encoding, bits, frames, hash] of cases) {
     assert.equal(createHash("sha256").update(pcm).digest("hex"), hash);
     const probe = ast.probe(bytes);
     assert.equal(probe.streams[0]!.codec_name, "adpcm_g726le");
+    assert.equal(probe.streams[0]!.bits_per_sample, 0);
+    assert.equal(probe.streams[0]!.bit_rate, String(bits * 8000));
     assert.equal(doc.tracks[0]!.codecDescriptions[0]!.bitsPerSample, bits);
     assert.equal(Number(probe.streams[0]!.duration_ts), frames);
     const encoded = ast.parse(bytes, { decodeAudio: false });

@@ -22,6 +22,8 @@ it("probes G.722 without allocating decoded audio and preserves packets", () => 
   assert.equal(doc.tracks[0]!.samples[0]!.offset, 32);
   const stream = ast.probe(input).streams[0]!;
   assert.equal(stream.codec_name, "adpcm_g722");
+  assert.equal(stream.bits_per_sample, 4);
+  assert.equal(stream.bit_rate, "32000");
   assert.equal(stream.sample_rate, "8000");
   assert.equal(stream.channels, 1);
   assert.equal(Number(stream.duration_ts), 30);

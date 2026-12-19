@@ -120,6 +120,22 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
         yield result(`Netpbm PAM image file, size = ${dimensions}`, "image/x-portable-arbitrarymap");
       }
     }
+    if (bytes.length >= 4 && bytes[0] === 10 && [0, 2, 3, 4, 5].includes(bytes[1]!) && bytes[2]! <= 1 && bytes[3]! > 0) {
+      const versions: Record<number, string> = { 0: "ver. 2.5 image data", 2: "ver. 2.8 image data, with palette",
+        3: "ver. 2.8 image data, without palette", 4: "for Windows image data", 5: "ver. 3.0 image data" };
+      let description = `PCX ${versions[bytes[1]!]}`;
+      if (bytes.length >= 6) description += ` bounding box [${view.getUint16(4, true)},`;
+      if (bytes.length >= 8) description += ` ${view.getUint16(6, true)}] -`;
+      if (bytes.length >= 10) description += ` [${view.getUint16(8, true)},`;
+      if (bytes.length >= 12) description += ` ${view.getUint16(10, true)}],`;
+      if (bytes.length >= 66 && bytes[65]! > 1) description += ` ${bytes[65]} planes each of`;
+      description += ` ${bytes[3]}-bit ${bytes[68] === 1 ? "colour" : bytes[68] === 2 ? "grayscale" : "image"},`;
+      if (bytes.length >= 14 && view.getUint16(12, true) > 0) {
+        description += ` ${view.getUint16(12, true)} x`;
+        if (bytes.length >= 16) description += ` ${view.getUint16(14, true)} dpi,`;
+      }
+      yield result(`${description} ${bytes[2] === 1 ? "RLE compressed" : "uncompressed"}`, "image/x-pcx");
+    }
     if (bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(ascii(bytes, 0, 6)) && view.getUint16(6, true) > 0 && view.getUint16(8, true) > 0) yield result("GIF image data", "image/gif");
     if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) yield result("JPEG image data", "image/jpeg");
     if (bytes.length >= 16 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(ascii(bytes, 12, 4)) && view.getUint32(4, true) >= 12) yield result("WebP image data", "image/webp");

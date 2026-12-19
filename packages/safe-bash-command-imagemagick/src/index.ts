@@ -14030,7 +14030,13 @@ function* prepareMagickOutput(image: RgbaImage, format: ImageFormat, dither: Mag
     if ((format === "xpm" || format === "uil") && !(image.isPalette && !image.hasAlpha && image.indexedColors?.length && image.pngIndices)) image = yield* applyMagickRasterSteps(image, quantizePixelSteps(image.width * image.height * 4, 256, false, image.hasAlpha || dither ? 5 : 6, image.hasAlpha, false, undefined, dither ? { width: image.width, height: image.height, method: dither, diffusionAmount } : undefined, true));
     if (format === "gif" && !image.isPalette && dither) image = { ...(yield* applyMagickRasterSteps(image, gifDitherSteps(image, dither, diffusionAmount))), isPalette: true };
     if (["exr", "hdr", "pfm", "phm"].includes(format) || format === "miff" && image.bitsPerSample === 32) image = yield* prepareFloatOutput(image, format);
-    if (format === "gif" && image.format === "gif" && !image.backgroundColor) image = { ...image, backgroundColor: { r: image.data[0]!, g: image.data[1]!, b: image.data[2]!, a: 255 } };
+    if (format === "gif" && image.format === "gif" && !image.backgroundColor) {
+        // A missing background uses the first encoded palette color, not the canvas corner.
+        const color = image.indexedColors?.[0];
+        image = { ...image, backgroundColor: color === undefined
+            ? { r: image.data[0]!, g: image.data[1]!, b: image.data[2]!, a: 255 }
+            : { r: color >>> 16 & 255, g: color >>> 8 & 255, b: color & 255, a: 255 } };
+    }
     if (format === "miff") {
         const scene = (image as MagickImage)[magickInput]?.sceneIdx ?? 0;
         return { ...image, depth: image.data16 && image.bitsPerSample === 16 ? "ushort" : image.depth, delay: [image.delay?.[scene] ?? image.delay?.[0] ?? 0], disposal: typeof image.disposal === "number" ? image.disposal : image.disposal?.[scene] ?? 0 };
@@ -14150,8 +14156,11 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
     if ((format === "xpm" || format === "uil") && !(image.isPalette && !image.hasAlpha && image.indexedColors?.length && image.storedPngIndices)) image = await transformStoredMagickRaster(image, backend, quantizePixelSteps(image.width * image.height * 4, 256, false, image.hasAlpha || dither ? 5 : 6, image.hasAlpha, false, undefined, dither ? { width: image.width, height: image.height, method: dither, diffusionAmount } : undefined, true), signal);
     if (format === "gif" && !image.isPalette && dither) image = { ...(await transformStoredMagickRaster(image, backend, gifDitherSteps(image, dither, diffusionAmount), signal)), isPalette: true };
     if (format === "gif" && image.format === "gif" && !image.backgroundColor) {
-        const pixel = await backend.storage.read(image.position, 4);
-        image = { ...image, backgroundColor: { r: pixel[0]!, g: pixel[1]!, b: pixel[2]!, a: 255 } };
+        const color = image.indexedColors?.[0];
+        const pixel = color === undefined ? await backend.storage.read(image.position, 4) : undefined;
+        image = { ...image, backgroundColor: color === undefined
+            ? { r: pixel![0]!, g: pixel![1]!, b: pixel![2]!, a: 255 }
+            : { r: color >>> 16 & 255, g: color >>> 8 & 255, b: color & 255, a: 255 } };
     }
     if (format === "miff") {
         const scene = (image as StoredMagickImage)[magickInput]?.sceneIdx ?? 0;

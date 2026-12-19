@@ -4,13 +4,14 @@ import { remapColorOrder } from "./remap.js";
 import { hilbertPixels } from "./riemersma.js";
 
 /** GIF's direct-color conversion uses a six-bit nearest-color cache. */
-export function* gifDitherSteps(image: { width: number; height: number }, method: "riemersma" | "floydsteinberg", diffusionAmount: number): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+export function* gifDitherSteps(image: { width: number; height: number }, method: "riemersma" | "floydsteinberg", diffusionAmount: number): Generator<ConvolveRequest | undefined, number[], Uint8Array | undefined> {
     const colors = new Map<number, Uint8Array>();
     const quantize = quantizePixelSteps(image.width * image.height * 4, 255);
     let response: Uint8Array | undefined;
+    let indexedColors: number[];
     for (;;) {
         const step = quantize.next(response);
-        if (step.done) break;
+        if (step.done) { indexedColors = step.value; break; }
         if (step.value?.kind === "write") {
             if (step.value.evaluate || step.value.pngIndices) { response = undefined; continue; }
             const bytes = step.value.data;
@@ -80,4 +81,5 @@ export function* gifDitherSteps(image: { width: number; height: number }, method
         }
         yield { kind: "write", position, data: best! };
     }
+    return indexedColors;
 }

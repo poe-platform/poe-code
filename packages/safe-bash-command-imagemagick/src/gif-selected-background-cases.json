@@ -1,0 +1,102 @@
+[
+  {
+    "disposal": "Background",
+    "multi": false,
+    "files": {
+      "/a.gif": "47494638396103000200f0000014283c00000021ff0b4e45545343415045322e30030102000021f90404070000002c0000000003000200000202845f0021f904080d0000002c01000000010001008078b428000000020244010021f90408080000002c010000000100010080c8325a000000020244010021f90404000000002c0000010001000100801e5ad200000002024401003b"
+    },
+    "args": [
+      "/a.gif[1-3]",
+      "-coalesce",
+      "-write",
+      "/out.gif",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%s:%wx%h%O:%T;",
+      "info:/out.meta"
+    ],
+    "raw": "ffffffff78b428ffffffffffffffffffffffffffffffffffffffffffc8325affffffffffffffffffffffffffffffffffffffffffc8325a00ffffffff1e5ad2ffffffffffffffffff",
+    "meta": "1:3x2+0+0:13;2:3x2+0+0:8;3:3x2+0+0:0;"
+  },
+  {
+    "disposal": "Background",
+    "multi": true,
+    "files": {
+      "/a.gif": "47494638396103000200f0000014283c00000021ff0b4e45545343415045322e30030102000021f90404070000002c0000000003000200000202845f0021f904080d0000002c01000000010001008078b428000000020244010021f90408080000002c010000000100010080c8325a000000020244010021f90404000000002c0000010001000100801e5ad200000002024401003b",
+      "/b.gif": "47494638396102000200f00000ff000000000021f90404070000002c000000000200020000020284510021f904080d0000002c00000000020002008000ff00000000020284510021f9040c080000002c0000000002000200800000ff000000020284510021f90404000000002c000000000200020080ffff0000000002028451003b"
+    },
+    "args": [
+      "/a.gif[1-3]",
+      "(",
+      "/b.gif[3-1]",
+      "-repage",
+      "3x2+1+0",
+      ")",
+      "-coalesce",
+      "-write",
+      "/out.gif",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%s:%wx%h%O:%T;",
+      "info:/out.meta"
+    ],
+    "raw": "ffffffff78b428ffffffffffffffffffffffffffffffffffffffffffc8325affffffffffffffffffffffffffffffffffffffffffc8325a00ffffffff1e5ad2ffffffffffffffffffffffffffffff00ffffff00ff1e5ad2ffffff00ffffff00ffffffffff0000ffff0000ffff1e5ad2ff0000ffff0000ffffffffffff00ff00ff00ff00ff1e5ad2ff00ff00ff00ff00ff",
+    "meta": "1:3x2+0+0:13;2:3x2+0+0:8;3:3x2+0+0:0;4:3x2+0+0:0;5:3x2+0+0:8;6:3x2+0+0:13;"
+  },
+  {
+    "disposal": "Previous",
+    "multi": false,
+    "files": {
+      "/a.gif": "47494638396103000200f0000014283c00000021ff0b4e45545343415045322e30030102000021f90404070000002c0000000003000200000202845f0021f9040c0d0000002c01000000010001008078b428000000020244010021f9040c080000002c010000000100010080c8325a000000020244010021f90404000000002c0000010001000100801e5ad200000002024401003b"
+    },
+    "args": [
+      "/a.gif[1-3]",
+      "-coalesce",
+      "-write",
+      "/out.gif",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%s:%wx%h%O:%T;",
+      "info:/out.meta"
+    ],
+    "raw": "ffffffff78b428ffffffffffffffffffffffffffffffffffffffffffc8325affffffffffffffffffffffffffffffffffffffffffffffffffffffffff1e5ad2ffffffffffffffffff",
+    "meta": "1:3x2+0+0:13;2:3x2+0+0:8;3:3x2+0+0:0;"
+  },
+  {
+    "disposal": "Previous",
+    "multi": true,
+    "files": {
+      "/a.gif": "47494638396103000200f0000014283c00000021ff0b4e45545343415045322e30030102000021f90404070000002c0000000003000200000202845f0021f9040c0d0000002c01000000010001008078b428000000020244010021f9040c080000002c010000000100010080c8325a000000020244010021f90404000000002c0000010001000100801e5ad200000002024401003b",
+      "/b.gif": "47494638396102000200f00000ff000000000021f90404070000002c000000000200020000020284510021f904080d0000002c00000000020002008000ff00000000020284510021f9040c080000002c0000000002000200800000ff000000020284510021f90404000000002c000000000200020080ffff0000000002028451003b"
+    },
+    "args": [
+      "/a.gif[1-3]",
+      "(",
+      "/b.gif[3-1]",
+      "-repage",
+      "3x2+1+0",
+      ")",
+      "-coalesce",
+      "-write",
+      "/out.gif",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%s:%wx%h%O:%T;",
+      "info:/out.meta"
+    ],
+    "raw": "ffffffff78b428ffffffffffffffffffffffffffffffffffffffffffc8325affffffffffffffffffffffffffffffffffffffffffffffffffffffffff1e5ad2ffffffffffffffffffffffffffffff00ffffff00ff1e5ad2ffffff00ffffff00ffffffffff0000ffff0000ffff1e5ad2ff0000ffff0000ffffffffffff00ff00ff00ff00ff1e5ad2ff00ff00ff00ff00ff",
+    "meta": "1:3x2+0+0:13;2:3x2+0+0:8;3:3x2+0+0:0;4:3x2+0+0:0;5:3x2+0+0:8;6:3x2+0+0:13;"
+  }
+]

@@ -24,3 +24,24 @@ test("bundled exiftool preserves Flash labels and numeric command substitution",
   }
   assert.deepEqual(await readFuseFile(fs, "/flash.jpg"), bytes);
 });
+
+test("bundled exiftool creates, replaces and deletes JPEG Flash flags", async t => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/flash.jpg", new Uint8Array([255, 216, 255, 217]));
+  const shell = new Shell({ fs }).use(exiftoolCommands());
+  t.after(() => shell.dispose());
+  for (const [assignment, expected] of [
+    ["-Flash=Fired", "1\n"],
+    ["-Flash#=95", "95\n"],
+    ["-Flash=", ""],
+  ]) {
+    const write = await shell.exec(`exiftool ${assignment} -overwrite_original /flash.jpg`);
+    assert.equal(write.exitCode, 0, write.stderr);
+    assert.equal(write.stderr, "");
+    const read = await shell.exec("exiftool -n -s3 -Flash /flash.jpg");
+    assert.equal(read.exitCode, 0, read.stderr);
+    assert.equal(read.stdout, expected);
+    assert.equal(read.stderr, "");
+    assert.deepEqual((await readFuseFile(fs, "/flash.jpg")).slice(-2), new Uint8Array([255, 217]));
+  }
+});

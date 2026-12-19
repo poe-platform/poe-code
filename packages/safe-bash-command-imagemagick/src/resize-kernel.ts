@@ -253,6 +253,8 @@ function* resizeSamples(image: ResizeImage, width: number, height: number, thumb
     if (settings.window) kernel = "sinc";
     // Working CMYK rows use C, M, Y, alpha, K; black is never an alpha weight.
     const range = highDepth ? 65535 : 255, stride = inks ? 5 : 4;
+    // Identity sampling clones stored colors, including RGB beneath zero alpha.
+    const associateAlpha = image.hasAlpha && !(scale && image.width === width && image.height === height);
     // A mixed CMYK morph still reads the other frame's working colorspace samples.
     const hue = image.space !== "cmyk" && !!image.magickColorspace && image.magickColorspace !== "RGB" && image.magickColorspace !== "scRGB" && image.magickColorspace !== "Gray";
     // Four Float64 samples per pixel must fit in a 16 KiB storage read.
@@ -320,7 +322,7 @@ function* resizeSamples(image: ResizeImage, width: number, height: number, thumb
                                 for (let channel = 0; channel < stride; channel++) {
                                     if (channel === 3) continue;
                                     const value = cmyk ? cmyk[i * 4 + (channel === 4 ? 3 : channel)]! * range : channel === 4 ? 0 : pixels[i * 4 + channel]!;
-                                    row[x * stride + channel]! += value * alpha * weight;
+                                    row[x * stride + channel]! += value * (associateAlpha ? alpha : 1) * weight;
                                 }
                                 row[x * stride + 3]! += alpha * weight;
                             }
@@ -347,7 +349,7 @@ function* resizeSamples(image: ResizeImage, width: number, height: number, thumb
             }
             for (let x = 0; x < count; x++) {
                 const alpha = sums[x * stride + 3]!;
-                for (let channel = 0; channel < stride; channel++) if (channel !== 3) sums[x * stride + channel] = !image.hasAlpha ? sums[x * stride + channel]! : Math.abs(alpha) < 1e-12 ? 0 : sums[x * stride + channel]! / alpha;
+                for (let channel = 0; channel < stride; channel++) if (channel !== 3) sums[x * stride + channel] = !associateAlpha ? sums[x * stride + channel]! : Math.abs(alpha) < 1e-12 ? 0 : sums[x * stride + channel]! / alpha;
                 sums[x * stride + 3] = image.hasAlpha ? alpha * range : range;
             }
             yield { kind: "samples", position: (y * width + left) * 4, data: sums };

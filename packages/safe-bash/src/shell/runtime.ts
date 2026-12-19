@@ -2925,6 +2925,16 @@ export class Runtime {
     word: Word;
     unitsCharged: number;
   } | undefined;
+  private promptWord: {
+    source: string;
+    byteLocale: boolean;
+    depth: number;
+    line: number;
+    syntax: NonNullable<State["extensions"]>["syntax"] | undefined;
+    extglob: boolean;
+    word: Word;
+    unitsCharged: number;
+  } | undefined;
   private directoryReferences = new WeakMap<State, { path: string; physical: boolean; entry: ResolvedFusePath; fs: ReturnType<typeof scopeFuseFileSystem>; lifetime: DescriptorLifetime; release(): Promise<void> }>();
   private missingCwds = new WeakMap<State, string>();
   private directoryFileSystem: ReturnType<typeof scopeFuseFileSystem> | undefined;
@@ -12360,7 +12370,22 @@ export class Runtime {
         start = index + 2;
       }
       text = start === 0 ? source : text + source.slice(start);
-      const word = parseArithmeticExpansion(text, this.budget.parsing, byteLocale(state.variables), state.depth + (io.parameterDepth ?? 0), io.diagnosticLine ?? 1, state.extensions?.syntax, !!state.extglob);
+      const locale = byteLocale(state.variables);
+      const depth = state.depth + (io.parameterDepth ?? 0);
+      const line = io.diagnosticLine ?? 1;
+      const syntax = state.extensions?.syntax;
+      const extglob = !!state.extglob;
+      let cached = this.promptWord;
+      if (cached && cached.source === text && cached.byteLocale === locale && cached.depth === depth
+        && cached.line === line && cached.syntax === syntax && cached.extglob === extglob) {
+        this.budget.parsing.admit(cached.unitsCharged);
+      } else {
+        const before = this.budget.parsing.admittedUnits;
+        const word = parseArithmeticExpansion(text, this.budget.parsing, locale, depth, line, syntax, extglob);
+        cached = this.promptWord = { source: text, byteLocale: locale, depth, line, syntax, extglob, word,
+          unitsCharged: this.budget.parsing.admittedUnits - before };
+      }
+      const word = cached.word;
       const fields = await this.valueWord(word, state, this.parameterOperandIO(word, state, io), false, false, true);
       return concatShellValues(fields, io[valueScope]);
     }

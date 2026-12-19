@@ -14738,7 +14738,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   if (!b) { overlaid.push(a); continue; }
                   const variables = {
                     main_w: a.width, main_h: a.height, overlay_w: b.width, overlay_h: b.height,
-                    W: a.width, H: a.height, w: b.width, h: b.height
+                    W: a.width, H: a.height, w: b.width, h: b.height, t: timing.ptsSeconds
                   };
                   // FFmpeg rounds integer positions down to the output chroma grid, including negatives.
                   const ox = Math.floor(Math.trunc(parseFilterExpression(xExpression, "overlay", variables)) / horizontalGrid) * horizontalGrid;

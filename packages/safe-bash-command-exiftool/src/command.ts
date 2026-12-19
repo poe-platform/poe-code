@@ -200,6 +200,7 @@ export function createExiftoolCommand(options: ExiftoolCommandOptions = {}): Com
         catch (reason) { budgetFailure = { reason }; throw reason; }
       };
       checkBudget();
+      const resources = new Resources({ ...limits, signal: context.signal }, checkBudget, context.memoryBudget);
       const publication = new Publication({ ...context, checkBudget });
       const retainedInputs: ResolvedFusePath[] = [];
       let stdout: OutputOperation | undefined, stderr: OutputOperation | undefined;
@@ -213,6 +214,7 @@ export function createExiftoolCommand(options: ExiftoolCommandOptions = {}): Com
             if (failure?.status === "rejected") throw failure.reason;
           }), stdout?.close(), stderr?.close()]);
           const failures = results.filter(result => result.status === "rejected").map(result => result.reason);
+          try { resources.close(); } catch (reason) { failures.push(reason); }
           if (failures.length) {
             if (failed) failures.unshift(failure);
             throw new AggregateError(failures, "ExifTool invocation and cleanup failed");
@@ -224,7 +226,6 @@ export function createExiftoolCommand(options: ExiftoolCommandOptions = {}): Com
       try {
         stdout = createOutputOperation(context, context.stdout);
         stderr = createOutputOperation(context, context.stderr);
-        const resources = new Resources({ ...limits, signal: context.signal }, checkBudget);
         let latinOutput = false;
         const output = async (text: string, error = false): Promise<void> => {
           resources.admit("work", text.length * 2);
@@ -325,6 +326,7 @@ Limits:
           invocation = parseArguments(await expandArgfiles(context.args, context, publication, resources), resources.limits, messages);
         } catch (error) {
           if (budgetFailure) throw budgetFailure.reason;
+          if (resources.memoryFailure) throw resources.memoryFailure.reason;
           context.signal.throwIfAborted();
           if (error instanceof ResourceLimitError || (error instanceof Error && error.name === "BudgetExceededError") || (error instanceof FsError && error.code === "EFBIG")) throw error;
           argumentError = error instanceof Error ? error.message : String(error);
@@ -503,6 +505,7 @@ Limits:
             tags = [...systemTags(file, bytes.length, tags, invocation, resources), ...tags];
           } catch (error) {
             if (budgetFailure) throw budgetFailure.reason;
+            if (resources.memoryFailure) throw resources.memoryFailure.reason;
             context.signal.throwIfAborted();
             if (error instanceof ResourceLimitError || (error instanceof Error && error.name === "BudgetExceededError") || (error instanceof FsError && error.code === "EFBIG")) throw error;
             errors++;

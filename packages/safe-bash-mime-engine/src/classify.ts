@@ -250,6 +250,12 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       if ((size === 1 || (size >= 512 && size <= 32768 && (size & (size - 1)) === 0)) && [1, 2].includes(bytes[18]!) && [1, 2].includes(bytes[19]!) && matches(bytes, [64, 32, 32], 21)) yield result("SQLite 3.x database", "application/vnd.sqlite3");
     }
     if (!options.exclude?.has("cdf") && bytes.length >= 512 && matches(bytes, [208, 207, 17, 224, 161, 177, 26, 225]) && matches(bytes, [254, 255], 28)) yield result("OLE Compound Document", "application/x-ole-storage");
+    // FILE5_45 gives this broad header rule lower strength than fixed signatures.
+    if (bytes.length >= 18 && (view.getBigUint64(0) & 0x00fec400000000c0n) === 0n
+      && (bytes[17]! & 0xc0) !== 0xc0 && bytes[2]! > 0 && bytes[2]! < 34
+      && (bytes[17]! & 0x0f) !== 11 && [1, 8, 15, 16, 24, 32].includes(bytes[16]!)) {
+      yield result("Targa image data", "image/x-tga");
+    }
   }
 }
 

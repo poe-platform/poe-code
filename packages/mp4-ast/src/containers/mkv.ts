@@ -1474,6 +1474,7 @@ export function probeMkv(
     duration_ts: Math.round(doc.durationSeconds * 90000),
     duration: doc.durationSeconds.toFixed(6),
     extradata_size: attachment.size,
+    codecData: attachment.data,
     disposition: Object.fromEntries([
       "default", "dub", "original", "comment", "lyrics", "karaoke", "forced",
       "hearing_impaired", "visual_impaired", "clean_effects", "attached_pic",

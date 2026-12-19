@@ -40,6 +40,13 @@ it("retains multiple attachment names, MIME types and descriptions before tracks
     { filename: "data.bin", mimetype: "application/octet-stream", title: "Speaker notes" }
   ]);
   assert.deepEqual(probe.streams.slice(1).map(stream => stream.extradata_size), [5, 4]);
+  for (const [index, expected] of ["notes", "data"].entries()) {
+    const data = probe.streams[index + 1]!.codecData;
+    assert.ok(data instanceof Uint8Array);
+    assert.equal(data.buffer, bytes.buffer);
+    assert.equal(data.byteLength, expected.length);
+    assert.equal(Buffer.from(data).toString(), expected);
+  }
   assert.deepEqual(probe.packets, []);
   assert.deepEqual(probe.frames, []);
 });

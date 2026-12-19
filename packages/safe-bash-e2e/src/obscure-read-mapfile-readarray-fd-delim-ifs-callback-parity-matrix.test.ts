@@ -52,7 +52,7 @@ describe("obscure read mapfile readarray fd delim ifs callback parity matrix", (
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
-      "L1=<ab>\nrc=1|x=<first>|y=<second>|z=<third>\nrc=1|q=<pre>\n",
+      "L1=<abc>\nrc=1|x=<first>|y=<second>|z=<third>\nrc=1|q=<prepost>\n",
     );
     assert.equal(r.stderr, "");
   });

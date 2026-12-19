@@ -11,7 +11,7 @@ import { EreLedger } from "../commands/regex-execution/ere/limits.js";
 import { utf8Locale } from "./locale.js";
 import { setArraySelector, arrayIndexValue, type ArrayIndex } from "./arrays/syntax.js";
 import { ValueScope } from "./value-state.js";
-import { sliceScalarString } from "./string-operations.js";
+import { detachSmallString, sliceScalarString } from "./string-operations.js";
 
 import { byteLength as utf8ByteLength } from "../byte-encoding.js";
 import { PublicDiagnostic } from "../diagnostics.js";
@@ -3375,7 +3375,7 @@ const syncExtraRuntimeMethods = {
     if (fastMatchValues !== undefined) {
       status = fastMatchValues !== null ? 0 : 1;
       capLen = fastMatchValues !== null ? fastMatchValues.length : 0;
-      getCapValue = (index: number) => fastMatchValues![index]!;
+      getCapValue = (index: number) => detachSmallString(fastMatchValues![index]!, subject.length);
     } else {
       const ledger = new EreLedger({
         maxExpansionBytes: this.budget.limits.maxExpansionBytes, maxExpansionFields: this.budget.limits.maxExpansionFields, });
@@ -3393,7 +3393,7 @@ const syncExtraRuntimeMethods = {
       capLen = result.matched ? result.captures.length : 0;
       getCapValue = (index: number) => {
         const span = result!.captures[index]!;
-        return span === null ? "" : subject.slice(span.start, span.end);};
+        return span === null ? "" : sliceScalarString(subject, span.start, span.end);};
     }
     if (existingRematch.values.size > capLen) {
       for (const key of existingRematch.values.keys()) {

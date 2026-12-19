@@ -3220,7 +3220,7 @@ export class Runtime {
         existingRematch.maximum = capLen - 1;
         for (let index = 0; index < capLen; index++) {
           const span = result.captures[index]!;
-          const value = span === null ? "" : subject.slice(span.start, span.end);
+          const value = span === null ? "" : sliceScalarString(subject, span.start, span.end);
           const byteLen = shellValueByteLength(value);
           const elem = existingRematch.values.get(index);
           if (elem && elem.text?.references === 1 && elem.text.bytes === byteLen) elem.text.shellValue = value; else {
@@ -3300,7 +3300,7 @@ export class Runtime {
         const span = result.captures[index]!;
         const size = span === null ? 0 : span.end - span.start;
         operation.reserve({ payload: size, metadata: 32, work: size + 2 });
-        const value = span === null ? "" : subject.slice(span.start, span.end);
+        const value = span === null ? "" : sliceScalarString(subject, span.start, span.end);
         const token = await textToken(staged.owner, value, this.signal);
         try { staged.insert(index, token); } catch (error) { token.release(); throw error; }
       }

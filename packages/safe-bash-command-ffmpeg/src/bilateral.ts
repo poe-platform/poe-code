@@ -67,17 +67,18 @@ export async function bilateral(
     if ((!enabled || !options.planes) && !packedAlpha) { output.push(frame); continue; }
     const source = frame.native;
     const native = source?.rgba === frame.data && source.width === frame.width && source.height === frame.height ? source : undefined;
-    if (native && ![0, 4, 5, 8, 12, 13, 14, 29, 30, 34, 35, 49, 62, 68, 104, 105].includes(native.format)) {
+    if (native && ![0, 4, 5, 8, 12, 13, 14, 29, 30, 33, 34, 35, 49, 62, 68, 79, 104, 105].includes(native.format)) {
       throw new Error("bilateral: unsupported native pixel format");
     }
     const gray = native && [8, 29, 30].includes(native.format);
     const packed = !native || [34, 35, 104, 105].includes(native.format);
+    const planarAlpha = native && [33, 79].includes(native.format);
     const channels = native && [34, 35].includes(native.format) ? 3 : 4;
     const depth = native && [29, 30, 34, 35, 49, 104, 105].includes(native.format) ? 16 : native && [62, 68].includes(native.format) ? 10 : 8;
     const sampleBytes = depth > 8 ? 2 : 1;
     const littleEndian = !native || ![29, 34, 104].includes(native.format);
-    const hsub = native && [0, 4, 12, 13, 62].includes(native.format) ? 2 : 1;
-    const vsub = native && [0, 12, 62].includes(native.format) ? 2 : 1;
+    const hsub = native && [0, 4, 12, 13, 33, 62].includes(native.format) ? 2 : 1;
+    const vsub = native && [0, 12, 33, 62].includes(native.format) ? 2 : 1;
     const input = native?.pixels ?? frame.data;
     budget.allocateMemory(input.length + (native ? frame.data.length : 0));
     const pixels = new Uint8Array(input.length);
@@ -109,9 +110,9 @@ export async function bilateral(
         range[i] = f(alpha * f(Math.exp(f(-i * inverseRange))));
       }
       let offset = 0;
-      for (let plane = 0; plane < (gray ? 1 : packed ? channels : 3); plane++) {
-        const width = Math.ceil(frame.width / (!packed && plane > 0 ? hsub : 1));
-        const height = Math.ceil(frame.height / (!packed && plane > 0 ? vsub : 1));
+      for (let plane = 0; plane < (gray ? 1 : packed ? channels : planarAlpha ? 4 : 3); plane++) {
+        const width = Math.ceil(frame.width / (!packed && (plane === 1 || plane === 2) ? hsub : 1));
+        const height = Math.ceil(frame.height / (!packed && (plane === 1 || plane === 2) ? vsub : 1));
         // RGB filters negotiate G, B, R, A plane order.
         const start = packed ? [1, 2, 0, 3][plane]! * sampleBytes : offset;
         const stride = (packed ? channels : 1) * sampleBytes;

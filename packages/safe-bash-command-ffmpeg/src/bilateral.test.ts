@@ -5,6 +5,7 @@ import { it } from "node:test";
 import { Volume } from "memfs";
 import { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { bilateral } from "./bilateral.js";
+import yuvaCases from "./fixtures/bilateral-yuva.json" with { type: "json" };
 import { createFfmpegCommand } from "./index.js";
 
 const edge = Buffer.from(Array.from({ length: 1024 }, (_, i) => {
@@ -128,3 +129,34 @@ it("bounds scratch memory and releases it when cancelled during filtering", asyn
   await assert.rejects(bilateral([frame], "2:0.5:15", "gbrap", budget, controller.signal), /stop bilateral/);
   assert.equal(budget.getStats().currentMemoryBytes, data.length);
 });
+
+// Recorded with independent FFmpeg 5.1.4 WASM; vf_bilateral.c's numerical
+// kernel and frame processing are unchanged in n7.0.2. Two odd-sized frames
+// exercise full-resolution alpha and rounded-up 4:2:0 chroma dimensions.
+for (const fixture of yuvaCases) {
+  for (const planes of [8, 15]) {
+    it(`filters retained ${fixture.format} bilateral planes=${planes}`, async () => {
+      const input = Buffer.from(fixture.input, "hex");
+      const result = await run(`bilateral=sigmaS=2:sigmaR=0.4:planes=${planes}`,
+        input, fixture.format, `${fixture.width}x${fixture.height}`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.output.length, input.length);
+      assert.deepEqual(result.output, Buffer.from(planes === 8 ? fixture.alpha : fixture.filtered, "hex"));
+      if (planes === 8) {
+        const frameSize = input.length / 2;
+        const colorSize = frameSize - fixture.width * fixture.height;
+        for (let offset = 0; offset < input.length; offset += frameSize) {
+          assert.deepEqual(result.output.subarray(offset, offset + colorSize), input.subarray(offset, offset + colorSize));
+        }
+      }
+    });
+  }
+  for (const filter of ["null", "bilateral=sigmaS=2:sigmaR=0.4:planes=8:enable=0", "bilateral=planes=0"]) {
+    it(`preserves retained ${fixture.format} with ${filter}`, async () => {
+      const input = Buffer.from(fixture.input, "hex");
+      const result = await run(filter, input, fixture.format, `${fixture.width}x${fixture.height}`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(result.output, input);
+    });
+  }
+}

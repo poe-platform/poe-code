@@ -18418,11 +18418,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             rate ??= 0;
                             continue;
                           }
-                          if (key === "osf" || key === "out_sample_fmt") {
+                          if (key === "osf" || key === "out_sample_fmt" || key === "isf" || key === "in_sample_fmt") {
                             if (extra !== undefined || !["u8", "u8p", "s16", "s16p", "s32", "s32p", "s64", "s64p", "flt", "fltp", "dbl", "dblp"].includes(raw ?? "")) {
                               throw new Error(`aresample: unsupported sample format ${raw ?? ""}`);
                             }
-                            format = raw;
+                            // FFmpeg replaces isf with the negotiated input format in config_output.
+                            if (key === "osf" || key === "out_sample_fmt") format = raw;
+                            else rate ??= 0;
                             continue;
                           }
                           if (key === "ochl" || key === "out_chlayout") {

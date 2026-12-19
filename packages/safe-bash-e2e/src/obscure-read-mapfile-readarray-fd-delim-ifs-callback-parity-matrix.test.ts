@@ -342,9 +342,12 @@ describe("obscure read mapfile readarray fd delim ifs callback parity matrix", (
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
-      "direct\nA=,\nfn\nerr_rc=7\n",
+      "direct\nA=,\nfn\nafter\nfn\nafter\nerr_rc=7\n",
     );
-    assert.equal(r.stderr, "");
+    assert.equal(
+      r.stderr,
+      "shell: line 2: break: only meaningful in a `for', `while', or `until' loop\n".repeat(2),
+    );
   });
 
   test("18. nameref resolution in read, read -a, and mapfile", async () => {

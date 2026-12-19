@@ -21,7 +21,8 @@ function pathOperations(
   path: string,
   height: number,
   filled = false,
-  invertY = false
+  invertY = false,
+  origin = { x: 0, y: 0 }
 ): Operation[] {
   const tokens: (string | number)[] = [];
   let offset = 0;
@@ -59,7 +60,7 @@ function pathOperations(
     for (let count = command === "C" ? 3 : 1; count; count--) {
       const x = Number(tokens[index++]),
         y = Number(tokens[index++]);
-      next.push([x, rounded(invertY ? y : height - y)]);
+      next.push([rounded(x - origin.x), rounded((invertY ? y : height - y) - origin.y)]);
     }
     if (command === "M") {
       points = next;
@@ -70,10 +71,18 @@ function pathOperations(
   return operations;
 }
 
-export function drawing(element: XmlElement, height: number, invertY: boolean): Operation[] {
+export function drawing(
+  element: XmlElement,
+  height: number,
+  invertY: boolean,
+  origin = { x: 0, y: 0 }
+): Operation[] {
   const a = (name: string) => attribute(element, name);
   const n = (name: string) => Number(a(name));
-  const pt = (x: number, y: number): Point => [rounded(x), rounded(invertY ? y : height - y)];
+  const pt = (x: number, y: number): Point => [
+    rounded(x - origin.x),
+    rounded((invertY ? y : height - y) - origin.y)
+  ];
   const result: Operation[] = [];
   const fill = a("fill") || "black";
   const filled = fill !== "none";
@@ -155,7 +164,7 @@ export function drawing(element: XmlElement, height: number, invertY: boolean): 
         ]
       });
     }
-  } else result.push(...pathOperations(a("d"), height, filled, invertY));
+  } else result.push(...pathOperations(a("d"), height, filled, invertY, origin));
   return result;
 }
 
@@ -169,7 +178,12 @@ function ungroup(elements: XmlElement[]): XmlElement[] {
   );
 }
 
-function labelGeometry(elements: XmlElement[], height: number, invertY: boolean): Attributes {
+function labelGeometry(
+  elements: XmlElement[],
+  height: number,
+  invertY: boolean,
+  origin: { x: number; y: number }
+): Attributes {
   const text = ungroup(elements).filter((element) => element.name === "text");
   if (!text.length) return {};
   let left = Infinity,
@@ -187,7 +201,7 @@ function labelGeometry(elements: XmlElement[], height: number, invertY: boolean)
     bottom = Math.max(bottom, y + size * 0.6);
   }
   return {
-    lp: `${format((left + right) / 2)},${format(invertY ? (top + bottom) / 2 : height - (top + bottom) / 2)}`,
+    lp: `${format((left + right) / 2 - origin.x)},${format((invertY ? (top + bottom) / 2 : height - (top + bottom) / 2) - origin.y)}`,
     lwidth: format((right - left) / 72),
     lheight: format((bottom - top) / 72)
   };
@@ -230,7 +244,7 @@ function scopes(
           .map((endpoint) => {
             if (Array.isArray(endpoint)) {
               for (const node of endpoint) scope.nodes.add(node.id);
-              return endpoint.map(node => node.id);
+              return endpoint.map((node) => node.id);
             }
             if (!("kind" in endpoint)) {
               scope.nodes.add(endpoint.id);
@@ -309,7 +323,8 @@ export function structuredOutput(
   formatName: "json" | "json0" | "dot_json" | "xdot_json" | "dot" | "xdot",
   invertY = false,
   retainEdgePositions = false,
-  maxOutputBytes?: number
+  maxOutputBytes?: number,
+  origin = { x: 0, y: 0 }
 ): string {
   if (formatName === "dot_json" || formatName === "xdot_json") {
     const { root, subgraphs } = scopes(ast, graph, true);
@@ -358,8 +373,9 @@ export function structuredOutput(
     );
   }
   const height = graph.height;
-  const y = (value: number) => (invertY ? value : height - value);
-  const point = (p: { x: number; y: number }) => `${format(p.x)},${format(y(p.y))}`;
+  const x = (value: number) => value - origin.x;
+  const y = (value: number) => (invertY ? value : height - value) - origin.y;
+  const point = (p: { x: number; y: number }) => `${format(x(p.x))},${format(y(p.y))}`;
   const svg = parseXml(renderSvg(graph));
   const elements = svg.children.find(
     (element) => attribute(element, "class") === "graph"
@@ -384,10 +400,10 @@ export function structuredOutput(
     children = ungroup(children);
     const draw = children
       .filter((element) => element.name !== "text")
-      .flatMap((element) => drawing(element, height, invertY));
+      .flatMap((element) => drawing(element, height, invertY, origin));
     const label = children
       .filter((element) => element.name === "text")
-      .flatMap((element) => drawing(element, height, invertY));
+      .flatMap((element) => drawing(element, height, invertY, origin));
     return {
       ...(draw.length ? { _draw_: draw } : {}),
       ...(label.length ? { _ldraw_: label } : {})
@@ -398,8 +414,8 @@ export function structuredOutput(
   const clusters = new Map(graph.clusters.map((cluster) => [cluster.id, cluster]));
   const graphAttributes: Attributes = {
     ...graph.attributes,
-    bb: `0,0,${format(graph.width)},${format(height)}`,
-    ...labelGeometry(elements, height, invertY)
+    bb: `${format(-origin.x)},${format(-origin.y)},${format(x(graph.width))},${format(height - origin.y)}`,
+    ...labelGeometry(elements, height, invertY, origin)
   };
   const subgraphAttributes = subgraphs.map((scope) => {
     const cluster = clusters.get(scope.name);
@@ -408,8 +424,8 @@ export function structuredOutput(
       ...(cluster
         ? {
             ...cluster.attributes,
-            bb: `${format(cluster.x)},${format(y(cluster.y + cluster.height))},${format(cluster.x + cluster.width)},${format(y(cluster.y))}`,
-            ...labelGeometry(clusterGroups.get(scope.name) ?? [], height, invertY)
+            bb: `${format(x(cluster.x))},${format(y(cluster.y + cluster.height))},${format(x(cluster.x + cluster.width))},${format(y(cluster.y))}`,
+            ...labelGeometry(clusterGroups.get(scope.name) ?? [], height, invertY, origin)
           }
         : {})
     };
@@ -422,7 +438,7 @@ export function structuredOutput(
     height: format(node.height / 72)
   }));
   const edgeAttributes = graph.edges.map((edge) => {
-    const parts = pathOperations(edge.path, height, false, invertY);
+    const parts = pathOperations(edge.path, height, false, invertY, origin);
     const curve = parts.flatMap((part) => {
       const points = part.points as Point[];
       if (part.op !== "L") return points;
@@ -456,7 +472,28 @@ export function structuredOutput(
       ...(edge.head.port || edge.head.compass
         ? { headport: [edge.head.port, edge.head.compass].filter(Boolean).join(":") }
         : {}),
-      ...(curve.length ? { pos: retainEdgePositions && a.pos !== undefined ? a.pos : pos } : {}),
+      ...(curve.length
+        ? {
+            pos:
+              retainEdgePositions && a.pos !== undefined
+                ? a.pos
+                    .split(";")
+                    .map((spline) =>
+                      spline
+                        .split(" ")
+                        .map((token) => {
+                          const parts = token.split(",");
+                          const index = parts.length - 2;
+                          parts[index] = format(Number(parts[index]) - origin.x);
+                          parts[index + 1] = format(Number(parts[index + 1]) - origin.y);
+                          return parts.join(",");
+                        })
+                        .join(" ")
+                    )
+                    .join(";")
+                : pos
+          }
+        : {}),
       ...(a.label ? { lp: point(edge.label) } : {})
     };
   });
@@ -473,7 +510,7 @@ export function structuredOutput(
             children
               .filter((element) => attribute(element, "class") === kind)
               .flatMap((element) => ungroup(element.children))
-              .flatMap((element) => drawing(element, height, invertY));
+              .flatMap((element) => drawing(element, height, invertY, origin));
           const head = arrows("arrowhead"),
             tail = arrows("arrowtail");
           return {

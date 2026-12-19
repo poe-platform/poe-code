@@ -33,7 +33,7 @@ export const mediaFilters: Readonly<Record<string, readonly string[]>> = {
     "asoftclip", "astats", "asubboost", "asubcut", "asupercut", "atempo",
     "atilt", "atrim", "bandpass", "bandreject", "bass", "channelmap",
     "chorus", "compand", "compensationdelay", "crossfeed", "crystalizer", "dcshift",
-    "deesser", "dialoguenhance", "drmeter", "dynaudnorm", "earwax", "ebur128",
+    "deesser", "dialoguenhance", "drmeter", "dynaudnorm", "earwax",
     "equalizer", "extrastereo", "flanger", "haas", "highpass", "highshelf",
     "loudnorm", "lowpass", "lowshelf", "mcompand", "pan", "replaygain",
     "silencedetect", "silenceremove", "speechnorm", "stereotools", "stereowiden", "surround",
@@ -62,7 +62,7 @@ export const mediaFilters: Readonly<Record<string, readonly string[]>> = {
     "amerge", "amix", "headphone", "join",
   ],
   "A->N": [
-    "asegment", "asplit", "channelsplit",
+    "asegment", "asplit", "channelsplit", "ebur128",
   ],
   "A->|": [
     "anullsink",

@@ -7,6 +7,7 @@ export const infoNames: Record<string, string> = {
   IART: "artist",
   IPRD: "album",
   ITRK: "track",
+  IPRT: "track",
   ICMT: "comment",
   ICRD: "date",
   IGNR: "genre",

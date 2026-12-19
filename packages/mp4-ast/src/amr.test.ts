@@ -15,7 +15,7 @@ for (const [signature, sizes, rate] of [
   });
   const bytes = Buffer.concat([header, ...packets]);
   it(`preserves every valid frame type and 20ms timestamps for ${signature.trim()}`, () => {
-    const doc = amrAst().parse(bytes);
+    const doc = amrAst().parse(bytes, { decodeAudio: false });
     const track = doc.tracks[0]!;
     assert.equal(track.timescale, rate);
     assert.deepEqual(track.samples.map(s => Buffer.from(s.data!)), packets);

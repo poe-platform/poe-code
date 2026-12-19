@@ -1,3 +1,5 @@
+import { decodeAmrNb } from "../amr-nb.js";
+import { decodeAmrWb } from "../amr-wb.js";
 import { encodeAmrTrack } from "../amr.js";
 import { encodeUtf8 } from "../binary.js";
 import { buildProbeResultFromDoc } from "../mp4.js";
@@ -42,7 +44,9 @@ function parseAmr(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
     byteLength: bytes.length, metadata: {},
     tracks: [{ id: 1, type: "audio", handlerType: "soun", timescale: sampleRate, duration: pts,
       language: "und", enabled: true,
-      codecDescriptions: [{ formatFourCC, codecName, sampleRate, channels: 1, channelLayout: "mono", bitsPerSample: 0 }], samples }] };
+      codecDescriptions: [{ formatFourCC, codecName, sampleRate, channels: 1, channelLayout: "mono", bitsPerSample: 0 }], samples,
+      ...(options.decodeAudio !== false ? { decodedAudio: codecName === "amr_nb"
+        ? decodeAmrNb(samples, budget) : decodeAmrWb(samples, budget) } : {}) }] };
 }
 
 export function amrAst(): MediaAstPlugin {
@@ -90,7 +94,7 @@ export function amrAst(): MediaAstPlugin {
       return bytes;
     },
     probe(bytes, options = {}) {
-      const doc = parseAmr(bytes, options);
+      const doc = parseAmr(bytes, { ...options, decodeAudio: false });
       const result = buildProbeResultFromDoc(doc, bytes.length, options.filename,
         { ...options, formatName: "amr", formatLongName: "3GPP AMR" });
       // Standalone AMR has codec tags, but no declared container track metadata.

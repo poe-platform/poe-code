@@ -3466,8 +3466,9 @@ async function applyVideoFilterChain(
         PI: Math.PI, E: Math.E, PHI: (1 + Math.sqrt(5)) / 2,
         w: frame.width, h: frame.height, a: frame.width / frame.height,
         sar: diagnostics.sar, dar: frame.width / frame.height * diagnostics.sar,
-        hsub: [0, 4, 12, 13].includes(format!) ? 2 : 1,
-        vsub: [0, 12].includes(format!) ? 2 : 1
+        // Retained planar YUV420 includes alpha and 10/16-bit samples; YUV422 only subsamples horizontally.
+        hsub: format !== undefined && [0, 4, 12, 13, 33, 45, 62].includes(format) ? 2 : 1,
+        vsub: format !== undefined && [0, 12, 33, 45, 62].includes(format) ? 2 : 1
       });
       const limit = parseFilterExpression(maximum, name, { PI: Math.PI, E: Math.E, PHI: (1 + Math.sqrt(5)) / 2 });
       if (!Number.isFinite(ratio) || ratio < 0 || (name === "setdar" && ratio === 0) ||

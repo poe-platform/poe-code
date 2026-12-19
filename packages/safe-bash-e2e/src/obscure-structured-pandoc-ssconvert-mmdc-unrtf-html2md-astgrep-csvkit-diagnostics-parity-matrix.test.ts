@@ -17,8 +17,8 @@ describe("obscure structured pandoc ssconvert mmdc unrtf html2md astgrep csvkit 
     assert.equal(r.exitCode, 0);
     assert.match(r.stdout, /^html-to-markdown \(safe-bash bounded HTML profile\)\n/);
     assert.match(r.stdout, /Usage: html-to-markdown \[--\] \[FILE\|-\] \.\.\.\nRead VFS files or shared stdin; write bounded Markdown to stdout\./);
-    assert.match(r.stdout, /html-to-markdown: ENOENT: no such file or directory, readStream '\/tmp\/missing_h2m\.html'\nrc1=1\n/);
-    assert.match(r.stdout, /html-to-markdown: EISDIR: illegal operation on a directory, readStream '\/tmp\/h2m_dir'\nrc2=1\n/);
+    assert.match(r.stdout, /html-to-markdown: ENOENT: no such file or directory, lookup '\/tmp\/missing_h2m\.html'\nrc1=1\n/);
+    assert.match(r.stdout, /html-to-markdown: EISDIR: illegal operation on a directory, read\nrc2=1\n/);
   });
 
   test("2. html-to-markdown unknown flag and multiple file operands", async () => {
@@ -48,8 +48,8 @@ describe("obscure structured pandoc ssconvert mmdc unrtf html2md astgrep csvkit 
     assert.equal(r.exitCode, 0);
     assert.match(r.stdout, /unrtf: E_PROFILE: Option requires an unadmitted personality\/configuration profile\nv_rc=1\n/);
     assert.match(r.stdout, /unrtf: E_PROFILE: Option requires an unadmitted personality\/configuration profile\nh_rc=1\n/);
-    assert.match(r.stdout, /unrtf: ENOENT: ENOENT: no such file or directory, readStream '\/tmp\/missing_doc\.rtf'\nrc1=1\n/);
-    assert.match(r.stdout, /unrtf: EISDIR: EISDIR: illegal operation on a directory, readStream '\/tmp\/unrtf_dir'\nrc2=1\n/);
+    assert.match(r.stdout, /unrtf: ENOENT: ENOENT: no such file or directory, lookup '\/tmp\/missing_doc\.rtf'\nrc1=1\n/);
+    assert.match(r.stdout, /unrtf: EISDIR: EISDIR: illegal operation on a directory, read\nrc2=1\n/);
   });
 
   test("4. unrtf unknown flag, extra operand, and malformed RTF syntax diagnostics", async () => {
@@ -92,8 +92,8 @@ describe("obscure structured pandoc ssconvert mmdc unrtf html2md astgrep csvkit 
       mmdc <<< 'not a diagram' 2>&1; echo "rc4=$?"
     `);
     assert.equal(r.exitCode, 0);
-    assert.match(r.stdout, /mmdc: E_IO: ENOENT: no such file or directory, realpath '\/tmp\/missing\.mmd'\nrc1=1\n/);
-    assert.match(r.stdout, /mmdc: E_IO: EISDIR: illegal operation on a directory, readFile '\/tmp\/mmdc_dir'\nrc2=1\n/);
+    assert.match(r.stdout, /mmdc: E_IO: ENOENT: no such file or directory, lookup '\/tmp\/missing\.mmd'\nrc1=1\n/);
+    assert.match(r.stdout, /mmdc: E_IO: EISDIR: illegal operation on a directory, read\nrc2=1\n/);
     assert.match(r.stdout, /mmdc: E_IO: Output target must be a regular file\nrc3=1\n/);
     assert.match(r.stdout, /mmdc: E_UNSUPPORTED \(line 1, column 1\): Unsupported or unrecognized Mermaid diagram family 'not'\nrc4=1\n/);
   });

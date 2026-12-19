@@ -1,0 +1,181 @@
+{
+  "planes": [
+    "10254a6f94b9de10284e7398bde2102c51769cc1e61030557a9fc4ea1034597ea3c8eb12385d82a7cceb163b6086abd0eb1a3f6489aed4eb1e43688db2d7eb22476c91b6db10254a7095badf10294e7398bee3102d52779cc1e61031567ba0c5ea10345a7fa4c9eb13385d82a8cdeb173c6186abd0eb1b40658aafd4eb1e44698eb3d8eb22476c92b7dc10264b7095bae0102a4f7499bee3102e53789dc2e71031567ca1c6eb10355a7fa4caeb14395e83a8cdeb183d6287acd1eb1b40668bb0",
+    "10294e7398bde3102d52779cc1e61031567ba0c5ea1034597fa4c9ee13385d82a7cdf0173c6186abd0f01b40658aafd4f01e43698eb3d8f022476c91b7dc10264b7095badf102a4f7499bee3102d53789dc2e71031567ba1c6eb10355a7fa4c9ef14395e83a8cdf0173d6287acd1f01b40658bb0d5f01f44698eb3d9f023486d92b7dc10274c7196bbe0102a4f759abfe4102e53789dc3e81032577ca1c6eb11365b80a5caef14395f84a9cef0183d6287add2f01c41668bb0d5f020456a8fb4",
+    "102d52789dc2e71031567ba0c6eb10355a7fa4c9ee14395e83a8cdf0173c6287acd1f01b40658ab0d5f01f44698eb3d8f023486d92b7dc10264c7196bbe0102a4f749abfe4102e53789dc2e81032577ca1c6eb10365b80a5caef14395e84a9cef0183d6287acd2f01c41668bb0d5f020456a8fb4d9f023486e93b8dd10274c7196bce1102b50759abfe4102f54799ec3e81032587da2c7ec11365b80a6cbf0153a5f84a9cef0193e6388add2f01c42678cb1d6f020456a90b5daf024496e93b8",
+    "f2cda8835e3914efcaa47f5a3510ebc6a17c56310ce7c29d78532e08e3be99744f2a05e0ba95704b2601dcb7926c4722fdd8b38e69441ef9d4af8a65401bf6d0ab86613c17f2cda8825d3813eec9a47f5a340feac5a07b56310ce6c19c77522d08e3be98734e2904dfba95704a2500dbb6916c4722fcd7b28d68431ef9d4ae89643f1af5d0ab86603b16f1cca7825d3812edc8a37e59340feac49f7a55300be6c19c76512c07e2bd98734e2803deb9946f4a2500dab5906b4621fcd7b28c6742",
+    "f0d3ae88633e19f0cfaa85603a15f0cba6815c3712ecc7a27d583310e9c49e79542f10e5c09b76502b10e1bc97724d2810ddb8936e4924f0dab48f6a4520f0d6b18c66411cf0d2ad88633e18f0cea9845f3a15f0caa5805b3611ecc7a27c573210e8c39e79542e10e4bf9a75502b10e0bb96714c2710ddb8926d4823f0d9b48f6a441ff0d5b08b66411cf0d1ac87623d18f0cea8835e3914efcaa5805a3510ebc6a17c573210e7c29d78532e10e4be99744f2a10e0bb96704b2610dcb7926d48",
+    "0d32577ca1c6eb10355b80a5caef14395e83a9cef3183d6287acd1f71c41668bb0d5fa1f456a8fb4d9fe23486d93b8dd02274c7196bbe1062b50759abfe4092f54799ec3e80d32577da2c7ec11365b80a5cbf0153a5f84a9cef3193e6388add2f71c41678cb1d6fb20456a8fb5daff24496e93b8dd03284d7297bce1062b51769bc0e50a2f54799fc4e90e33587da2c7ed12375c81a6cbf0153b6085aacff4193e6389aed3f81d42678cb1d7fc21466b90b5daff254a6f94b9de03284d7398bd",
+    "ebd6b18c67421debd3ad88633e19ebcfaa855f3a15ebcba6815c3711ebc7a27d583310e9c39e79542f10e5c09b75502b10e1bc97724d2710ddb8936e492410d9b48f6a4520ebd6b18b66411cebd2ad88633d18ebcea9845f3a15ebcaa5805b3611ebc7a17c573210e8c39e79532e10e4bf9a75502b10e0bb96714c2710ddb7926d482310d9b48f69441febd5b08b66411bebd1ac87623d18ebcda8835e3914ebcaa57f5a3510ebc6a17c573110e7c29d78532e10e3be99744f2a10e0bb95704b",
+    "f0d7b28d68431df0d3ae89643f1af0cfaa85603b16f0cca7815c3712edc8a37e593310e9c49f7a553010e5c09b76512c10e2bd97724d2810deb9946f4924f0dab5906b4621f0d6b18c67421df0d3ad88633e19f0cfaa855f3a15f0cba6815c3711ecc7a27d583310e9c39e79542f10e5c09b75502b10e1bc97724d2710ddb8936e4924f0d9b48f6a4520f0d6b18b66411cf0d2ad88633d18f0cea9845f3a15efcaa5805b3611ecc7a17c573210e8c39e79532e10e4bf9a75502b10e0bb96714c",
+    "10121f395f92d11012213c6498d91013233f699fe1101425436da3e91015284772aaeb10172b4b78b1eb10182d4f7db8eb101a305281bfeb101b335787c4eb111d365b8dcc10121f3a6093d31012213c649adb10132340699fe1101426446ea5e91015294874aceb10172b4b79b3eb10182d4f7db8eb101a305383bfeb101c345889c6eb111d365d8fce10121f3a6093d51013223d659adb101424416aa0e31014264570a7eb1016294874adeb10172b4c79b3eb10192e507fbaeb101a315584",
+    "ebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebebeb",
+    "101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010",
+    "00254a6f94b9de03284e7398bde2072c51769cc1e60b30557a9fc4ea0f34597ea3c8ed12385d82a7ccf1163b6086abd0f51a3f6489aed4f91e43688db2d7fc22476c91b6db00254a7095badf04294e7398bee3082d52779cc1e60c31567ba0c5ea0f345a7fa4c9ee13385d82a8cdf2173c6186abd0f61b40658aafd4f91e44698eb3d8fd22476c92b7dc01264b7095bae0052a4f7499bee3082e53789dc2e70c31567ca1c6eb10355a7fa4caef14395e83a8cdf2183d6287acd1f61b40668bb0",
+    "1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c"
+  ],
+  "cases": [
+    {
+      "filter": "lut=a=negval",
+      "planes": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "filter": "lut=b=negval",
+      "planes": [
+        0,
+        1,
+        4,
+        5
+      ]
+    },
+    {
+      "filter": "lut=c0=negval",
+      "planes": [
+        6,
+        1,
+        2,
+        5
+      ]
+    },
+    {
+      "filter": "lut=c1=negval",
+      "planes": [
+        0,
+        7,
+        2,
+        5
+      ]
+    },
+    {
+      "filter": "lut=c2=negval",
+      "planes": [
+        0,
+        1,
+        4,
+        5
+      ]
+    },
+    {
+      "filter": "lut=c3=negval",
+      "planes": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "filter": "lut=g=negval",
+      "planes": [
+        0,
+        7,
+        2,
+        5
+      ]
+    },
+    {
+      "filter": "lut=r=negval",
+      "planes": [
+        6,
+        1,
+        2,
+        5
+      ]
+    },
+    {
+      "filter": "lut=u=negval",
+      "planes": [
+        0,
+        7,
+        2,
+        5
+      ]
+    },
+    {
+      "filter": "lut=v=negval",
+      "planes": [
+        0,
+        1,
+        4,
+        5
+      ]
+    },
+    {
+      "filter": "lut=y=negval",
+      "planes": [
+        6,
+        1,
+        2,
+        5
+      ]
+    },
+    {
+      "filter": "lut",
+      "planes": [
+        0,
+        1,
+        2,
+        5
+      ]
+    },
+    {
+      "filter": "lut=c0=clipval",
+      "planes": [
+        0,
+        1,
+        2,
+        5
+      ]
+    },
+    {
+      "filter": "lut=c0=gammaval(2)",
+      "planes": [
+        8,
+        1,
+        2,
+        5
+      ]
+    },
+    {
+      "filter": "lut=c0=maxval",
+      "planes": [
+        9,
+        1,
+        2,
+        5
+      ]
+    },
+    {
+      "filter": "lut=c0=minval",
+      "planes": [
+        10,
+        1,
+        2,
+        5
+      ]
+    },
+    {
+      "filter": "lut=c0=val",
+      "planes": [
+        11,
+        1,
+        2,
+        5
+      ]
+    },
+    {
+      "filter": "lut=c0=w+h",
+      "planes": [
+        12,
+        1,
+        2,
+        5
+      ]
+    }
+  ]
+}

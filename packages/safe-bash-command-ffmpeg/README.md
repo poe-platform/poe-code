@@ -36,6 +36,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`lut` preserves native 8-bit planar YUV and YUVA samples. Default tables clip luma to 16–235 and chroma to 16–240 for limited-range input, while alpha keeps its full 0–255 range. Use `a` or `c3` to transform alpha, for example `lut=a=negval`.
+
 `erosion` preserves native 8-bit grayscale and planar YUV samples, including all four YUVA444P planes. `threshold0` through `threshold3` independently limit Y, U, V, and alpha changes; `threshold3=0` preserves alpha, and `coordinates` selects the neighboring pixels.
 
 `deband` smooths 8/16-bit grayscale and 8-bit YUV444P/YUVA444P frames while preserving native samples. For YUVA444P, `4thr` controls alpha smoothing; `coupling=1` replaces a pixel only when all four planes pass their thresholds.

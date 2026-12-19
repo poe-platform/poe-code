@@ -4851,7 +4851,8 @@ async function applyVideoFilterChain(
         return { width, height, data, ptsSeconds: f.ptsSeconds,
           durationSeconds: f.durationSeconds, keyframe: true };
       }, signal);
-    } else if (name === "lutyuv") {
+    } else if (name === "lutyuv" || name === "lut" &&
+      [0, 4, 5, 12, 13, 14, 33, 79].includes(current[0]?.native?.format ?? -1)) {
       current = await lutyuv(current, argStr, budget, signal);
     } else if (name === "lutrgb" || name === "lut") {
       const gray = name === "lut";

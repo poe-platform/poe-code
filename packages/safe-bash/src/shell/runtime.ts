@@ -6763,6 +6763,7 @@ export class Runtime {
     const replaced = new Set<number>();
     const references = new PipeDescriptorFrame(io[invocationScope]);
     inputs.add(references);
+    const temporaryOutputs = new Map<DescriptorLifetime, OutputFinalizer>();
     let redirectsComplete = false;
     let variable: string | undefined;
     const replaceDescriptor = async (number: number, next?: Descriptor): Promise<void> => {
@@ -6783,10 +6784,26 @@ export class Runtime {
           if (!persistNamed || !redirectsComplete) await this.persistDescriptor(descriptorState, number);
         } });
       }
-      const previous = descriptors.get(number)?.pipe;
-      if (previous && references.references.has(previous)) await previous.close();
+      const previous = descriptors.get(number);
+      if (previous?.pipe && references.references.has(previous.pipe)) await previous.pipe.close();
       if (next) descriptors.set(number, next);
-      else descriptors.delete(number);};
+      else descriptors.delete(number);
+      const lifetime = previous?.lifetime;
+      const finalize = lifetime && temporaryOutputs.get(lifetime);
+      if (lifetime && finalize) {
+        for (const descriptor of descriptors.values()) {
+          if (!descriptor.closed && descriptor.lifetime === lifetime) return;
+        }
+        // Drop this redirect's ownership; persistent and child frames keep their leases.
+        temporaryOutputs.delete(lifetime);
+        outputs.delete(finalize);
+        try { await finalize({ status: 0 }); }
+        catch (reason) {
+          previous?.file?.acknowledgeReleaseFailure(reason);
+          throw reason;
+        }
+      }
+    };
     let errorTarget: string | undefined;
     if (io.stdin === closedSource) descriptors.delete(0);
     if (io.stdout === closedSink) descriptors.delete(1);
@@ -7059,6 +7076,7 @@ export class Runtime {
           retained = true;
           const ownerFinalize: OutputFinalizer = value => { completion ??= value; return lifetime.release(); };
           outputs.add(Object.assign(ownerFinalize, fileOutput.descriptor ? { descriptor: fileOutput.descriptor } : {}));
+          temporaryOutputs.set(lifetime, ownerFinalize);
           const output = fileOutput.sink;
           budgetedSinks.set(output, { budget: this.budget, write: output.write });
           let seekable: boolean | undefined;

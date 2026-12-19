@@ -8576,11 +8576,11 @@ export class Runtime {
           selected = undefined;
         }
         this.budget.source(bytes.byteLength);
-        sourceBytes = bytes;
-        const newline = bytes.indexOf(10);
-        source = direct && bytes[0] === 35 && bytes[1] === 33
-          ? this.sourceText(bytes.subarray(0, newline < 0 ? bytes.length : newline), target)
-          : this.sourceText(bytes, target);
+        if (direct && bytes[0] === 35 && bytes[1] === 33) {
+          sourceBytes = bytes;
+          const newline = bytes.indexOf(10);
+          source = this.sourceText(bytes.subarray(0, newline < 0 ? bytes.length : newline), target);
+        } else source = this.sourceText(bytes, target);
       }
       if (direct && source.startsWith("#!")) {
         const interpreter = source.split("\n", 1)[0]!.slice(2).replace(/^[ \t]+|[ \t]+$/gu, "");

@@ -872,6 +872,26 @@ export function parseWav(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
 
 function wavDocument(header: WavHeader, samples: MediaSample[], seekable = true, decodedAudio?: MediaAudioData, bytes?: Uint8Array): MediaDocument {
   const { formatTag, channels, sampleRate, bitsPerSample, byteLength } = header;
+  let channelLayout: string | undefined;
+  if (header.channelMask) {
+    const speakers = ["FL", "FR", "FC", "LFE", "BL", "BR", "FLC", "FRC", "BC", "SL", "SR", "TC", "TFL", "TFC", "TFR", "TBL", "TBC", "TBR"]
+      .filter((_, bit) => (header.channelMask! & (2 ** bit)) !== 0);
+    if (speakers.length === channels) {
+      // FFmpeg's canonical names for WAVE speaker masks, independent of record output.
+      const layouts: Record<number, string> = {
+        4: "mono", 3: "stereo", 11: "2.1", 7: "3.0", 259: "3.0(back)",
+        15: "3.1", 263: "4.0", 51: "quad", 1539: "quad(side)",
+        271: "4.1", 55: "5.0", 1543: "5.0(side)", 63: "5.1", 1551: "5.1(side)",
+        1799: "6.0", 1731: "6.0(front)", 311: "hexagonal",
+        1807: "6.1", 319: "6.1(back)", 1739: "6.1(front)",
+        1591: "7.0", 1735: "7.0(front)", 1599: "7.1", 255: "7.1(wide)",
+        1743: "7.1(wide-side)", 1847: "octagonal", 184371: "cube",
+        20495: "3.1.2", 20543: "5.1.2", 22079: "7.1.2",
+        184383: "5.1.4", 185919: "7.1.4", 186111: "9.1.4"
+      };
+      channelLayout = layouts[header.channelMask] ?? `${channels} channels (${speakers.join("+")})`;
+    }
+  }
   // ffprobe estimates block ADPCM stream duration from coded bits, including block headers.
   // Decoded audio and individual packet durations still use the actual block sample counts.
   // Native WAV demuxing rejects fact counts implying more than one extra coded bit per sample.
@@ -920,6 +940,7 @@ function wavDocument(header: WavHeader, samples: MediaSample[], seekable = true,
             codecName: formatTag === 80 ? "mp2" : formatTag === 0x2000 ? "ac3" : formatTag === 0x45 ? "adpcm_g726" : formatTag === 1 && bitsPerSample === 32 && header.validBitsPerSample === 24 && header.littleEndian ? "pcm_f24le" : formatTag === 85 ? "mp3" : formatTag === 255 ? "aac" : formatTag === 32 ? "adpcm_yamaha" : formatTag === 2 ? "adpcm_ms" : formatTag === 17 ? "adpcm_ima_wav" : formatTag === 6 ? "pcm_alaw" : formatTag === 7 ? "pcm_mulaw" : bitsPerSample === 0 ? "" : formatTag === 3 ? `pcm_f${bitsPerSample}${header.littleEndian ? "le" : "be"}` : bitsPerSample === 8 ? "pcm_u8" : `pcm_s${bitsPerSample}${header.littleEndian ? "le" : "be"}`,
             sampleRate,
             channels,
+            channelLayout,
             bitsPerSample,
             ...(bytes && header.littleEndian && header.formatOffset !== undefined ? {
               rawWavFormatBytes: bytes.subarray(header.formatOffset, header.formatOffset + header.formatSize!)

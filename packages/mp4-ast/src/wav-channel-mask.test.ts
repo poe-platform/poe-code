@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { parseWav, serializeWav } from "./index.js";
+import { parseWav, probeWavSource, probeWavStream, serializeWav, wavAst } from "./index.js";
 import { readWavHeader, readWavSourceHeader, readWavStreamHeader } from "./containers/wav-header.js";
 
 const header = "52494646ffffffff57415645666d742028000000feff0600401f0000007701000c001000160010003f0000000100000000001000800000aa00389b716461746100000000";
@@ -82,4 +82,46 @@ for (const channels of [1, 2]) {
       });
     }
   }
+}
+
+for (const [mask, channels, layout] of [
+  [63, 6, "5.1"], [12, 2, "2 channels (FC+LFE)"], [4, 1, "mono"], [3, 2, "stereo"],
+  [0, 2, undefined], [63, 2, undefined],
+  [undefined, 1, undefined], [undefined, 2, undefined], [undefined, 6, undefined]
+] as const) for (const bits of [16, 24]) {
+  it(`preserves WAV mask ${mask} with ${channels} channels and ${bits}-bit samples without reading audio payloads`, async () => {
+    const extensible = Buffer.from(header, "hex"), payload = 65536;
+    const head = mask === undefined ? Buffer.concat([extensible.subarray(0, 36), extensible.subarray(60)]) : extensible;
+    const blockAlign = channels * bits / 8;
+    if (mask === undefined) {
+      head.writeUInt32LE(16, 16);
+      head.writeUInt16LE(1, 20);
+    } else {
+      head.writeUInt16LE(bits, 38);
+      head.writeUInt32LE(mask, 40);
+    }
+    head.writeUInt32LE(head.length + payload - 8, 4);
+    head.writeUInt16LE(channels, 22);
+    head.writeUInt32LE(8000 * blockAlign, 28);
+    head.writeUInt16LE(blockAlign, 32);
+    head.writeUInt16LE(bits, 34);
+    head.writeUInt32LE(payload, head.length - 4);
+    const options = { showFrames: true, showPackets: true };
+    const source = await probeWavSource({ size: head.length + payload, async read(offset, length) {
+      assert.ok(offset + length <= head.length, "must not read PCM payload");
+      return head.subarray(offset, offset + Math.min(length, 3));
+    } }, options);
+    const streamed = await probeWavStream((async function* () {
+      for (const byte of head) yield Uint8Array.of(byte);
+      const chunk = new Uint8Array(1024);
+      for (let offset = 0; offset < payload; offset += chunk.length) yield chunk;
+    })(), options);
+    const resident = wavAst().probe(Buffer.concat([head, Buffer.alloc(payload)]), options);
+    for (const result of [source, streamed, resident]) {
+      assert.equal(result.streams[0]!.channels, channels);
+      assert.equal(result.streams[0]!.channel_layout, layout);
+      assert.ok([...result.packets!].length > 0);
+      assert.ok([...result.frames!].length > 0);
+    }
+  });
 }

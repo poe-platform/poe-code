@@ -3026,7 +3026,7 @@ async function applyVideoFilterChain(
   frames: MediaVideoFrame[],
   filterChainStr: string,
   budget: MediaBudgetTracker,
-  diagnostics: { frameDuration: number; endTimeSeconds?: number | undefined; frameRateScale?: number; frameRateKnown?: boolean; sar: number; sarWidth: number; sarHeight: number; timescale: number; pixelFormat: string | undefined; chromaLocation: string | undefined; logLevel: number; write: (text: string) => Promise<void>; writeReport: (file: string, text: string) => Promise<void> },
+  diagnostics: { sharedPixels?: WeakSet<Uint8Array>; frameDuration: number; endTimeSeconds?: number | undefined; frameRateScale?: number; frameRateKnown?: boolean; sar: number; sarWidth: number; sarHeight: number; timescale: number; pixelFormat: string | undefined; chromaLocation: string | undefined; logLevel: number; write: (text: string) => Promise<void>; writeReport: (file: string, text: string) => Promise<void> },
   readFilterFile: (filename: string) => Promise<Uint8Array>,
   registry: ReturnType<typeof createMediaAstRegistry>,
   signal?: AbortSignal,
@@ -6788,6 +6788,7 @@ async function applyVideoFilterChain(
         const preserveNative = native?.rgba === f.data && native.width === f.width && native.height === f.height &&
           [4, 5, 13, 14, 29, 30, 34, 35, 49, 68].includes(native.format);
         const source = preserveNative ? native.pixels : f.data;
+        const shared = f.height >= 3 && diagnostics.sharedPixels?.has(f.data);
         budget.allocateMemory(source.byteLength + (preserveNative ? f.data.byteLength : 0) + 128);
         const pixels = new Uint8Array(source.byteLength);
         const sampleBytes = preserveNative ? [34, 35].includes(native.format) ? 6 : [29, 30, 49, 68].includes(native.format) ? 2 : 1 : 4;
@@ -6797,10 +6798,11 @@ async function applyVideoFilterChain(
           const stride = Math.ceil(f.width / (preserveNative && plane > 0 && [4, 13].includes(native.format) ? 2 : 1)) * sampleBytes;
           for (let row = 0; row < f.height; row++) {
             if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-            // Replicate the nearest row of the same field at the exposed edge.
+            // A shared input reads the original edge row. Writable input reads
+            // that row after the preceding in-place copies have shifted it.
             const inputRow = f.height < 2 ? 0 : topFieldFirst
-              ? row === f.height - 1 ? row - 1 : row + 1
-              : row === 0 ? 1 : row - 1;
+              ? row === f.height - 1 ? row - (shared ? 2 : 1) : row + 1
+              : row === 0 ? shared ? 2 : 1 : row - 1;
             const start = offset + inputRow * stride;
             pixels.set(source.subarray(start, start + stride), offset + row * stride);
           }
@@ -14036,7 +14038,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const resolveVideoInputs = async (graph: string, filter: string, inputCount: number) => {
                 const inputs: MediaVideoFrame[][] = [];
                 const inputTracks: MediaTrack[] = [];
-                const branches = new Map<string, { input: string; expression: string }>();
+                const branches = new Map<string, { input: string; expression: string; shared: boolean }>();
+                const sharedPixels = new WeakSet<Uint8Array>();
                 const prefix = graph.slice(0, graph.indexOf(filter));
                 let branchStart = 0;
                 let quoted = false;
@@ -14077,7 +14080,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     }
                     if (labels.length !== outputCount) throw new Error(`${filter}: input branch requires ${outputCount} output labels`);
                     for (const label of labels) {
-                      branches.set(label, { input: chain.slice(1, inputEnd), expression });
+                      branches.set(label, { input: chain.slice(1, inputEnd), expression, shared: outputCount > 1 });
                     }
                     branchStart = pos + 1;
                   }
@@ -14092,6 +14095,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     const source = await resolve(branch.input, visiting);
                     const description = source.track.codecDescriptions[0];
                     const diagnostics: Parameters<typeof applyVideoFilterChain>[3] = {
+                      sharedPixels,
                       frameDuration: source.frames[0]?.durationSeconds ?? 1 / source.track.timescale,
                       timescale: source.track.timescale,
                       sarWidth: description?.sarWidth ?? 1,
@@ -14108,6 +14112,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     };
                     const frames = await applyVideoFilterChain(source.frames, branch.expression, budget, diagnostics,
                       filename => readInput(resolvePath(context.cwd, filename)), registry, context.signal);
+                    if (branch.shared) for (const frame of frames) sharedPixels.add(frame.data);
                     return { track: { ...source.track, decodedVideoFrames: frames,
                       codecDescriptions: source.track.codecDescriptions.map(description => ({
                         ...description, pixFmt: diagnostics.pixelFormat,

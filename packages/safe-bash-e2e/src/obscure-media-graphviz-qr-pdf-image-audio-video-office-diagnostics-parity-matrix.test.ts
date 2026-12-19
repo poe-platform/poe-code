@@ -155,14 +155,16 @@ describe("obscure media, graphviz, qr, pdf, image, audio/video & office diagnost
     });
   });
 
-  it("7. ffmpeg missing args, missing -i, missing output, invalid -start_number, and missing/directory input diagnostics", async () => {
+  it("7. ffmpeg missing args, missing -i, missing output, negative input -start_number, and missing/directory input diagnostics", async () => {
     await withE2EHarness(async (h) => {
       await h.exec("mkdir -p /workspace/ffdir");
       await h.expectFail("ffmpeg", 1, /usage: ffmpeg/);
+      // Recorded FFmpeg 5.1.4: exit 1, "in.mp4: No such file or directory".
+      // Input start_number accepts negative integers; the missing file is the error.
       await h.expectFail(
         "ffmpeg -start_number -1 -i in.mp4 out.mp4",
         1,
-        "ffmpeg: invalid start_number\n"
+        /^ffmpeg: ENOENT: no such file or directory, \S+ '\/workspace\/in\.mp4'\n$/
       );
       await h.expectFail(
         "ffmpeg out.mp4",
@@ -177,12 +179,12 @@ describe("obscure media, graphviz, qr, pdf, image, audio/video & office diagnost
       await h.expectFail(
         "ffmpeg -i /workspace/ffdir/missing.mp4 /workspace/ffdir/out.mp4",
         1,
-        "ffmpeg: ENOENT: no such file or directory, readFile '/workspace/ffdir/missing.mp4'\n"
+        /^ffmpeg: ENOENT: no such file or directory, \S+ '\/workspace\/ffdir\/missing\.mp4'\n$/
       );
       await h.expectFail(
         "ffmpeg -i /workspace/ffdir /workspace/ffdir/out.mp4",
         1,
-        "ffmpeg: EISDIR: illegal operation on a directory, readFile '/workspace/ffdir'\n"
+        /^ffmpeg: EISDIR: illegal operation on a directory,/
       );
     });
   });

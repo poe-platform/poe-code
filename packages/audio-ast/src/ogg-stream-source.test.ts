@@ -70,7 +70,7 @@ it('preserves mapped Opus channel counts, raw case and empty duplicate semantics
   comments.set(encoder.encode('OpusTags'));view.setUint32(12,fields.length,true);let offset=16;
   for(const field of payloads){view.setUint32(offset,field.length,true);offset+=4;comments.set(field,offset);offset+=field.length;}
   const result=await api.probeOggStreamSource({head:source(head),comments:source(comments),granule:0n,size:length+head.length});
-  expect(result).toEqual({codec:'opus',sampleRate:48000,channels:255,samples:0,duration:0,bitrate:0,tags:{title:'first;last',TITLE:'second;third',EMPTY:''}});
+  expect(result).toEqual({codec:'opus',sampleRate:48000,channels:255,channelMask:0,samples:0,duration:0,bitrate:0,tags:{title:'first;last',TITLE:'second;third',EMPTY:''}});
 });
 it('decodes multi-chunk UTF-8 comments in explicit collecting mode',async()=>{
   const f=fixture('vorbis'),value='é😀x'.repeat(12000),tags=encodeComments({title:value}),comments=new Uint8Array(7+tags.length+1);

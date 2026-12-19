@@ -3,7 +3,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
-it("exposes native AU title and artist annotations as format tags", async () => {
+it.each(["/tag.au", "pipe:0"])("exposes native AU title and artist annotations from %s", async target => {
   const annotation = Buffer.from("Title=Evening\nArtist=Kay\nComment=note\ncustom=solo\n\0");
   const header = Buffer.alloc(24);
   [0x2e736e64, 24 + annotation.length, 8, 3, 8000, 1]
@@ -16,9 +16,9 @@ it("exposes native AU title and artist annotations as format tags", async () => 
     const args = ["-v", "error", "-show_entries", entries, "-of", "json"];
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments([...args, "/tag.au"]),
+      command: "ffprobe", ...createCommandArguments([...args, target]),
       cwd: "/", env: {}, fs, signal: new AbortController().signal,
-      stdin: (async function* () {})(),
+      stdin: (async function* () { yield input.subarray(0, 27); yield input.subarray(27); })(),
       stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }
     });
@@ -39,15 +39,15 @@ it("exposes native AU title and artist annotations as format tags", async () => 
 // and unsupported date=2001, comment=Note, session="Room 4" metadata supplied.
 const native = Buffer.from("LnNuZAAAAFAAAAAIAAAAAwAAH0AAAAABVGl0bGU9U29uZwpBcnRpc3Q9QWxpY2UKQWxidW09UmVjb3JkClRyYWNrPTIKR2VucmU9Rm9sawAAZP84ASz+cA==", "base64");
 
-it("exposes all five native AU annotations through async and sync commands", async () => {
+it.each(["/native.au", "pipe:0"])("exposes all five native AU annotations from %s", async target => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/native.au", native);
   const args = ["-v", "error", "-show_entries", "format_tags", "-of", "json"];
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments([...args, "-i", "/native.au"]),
+    command: "ffprobe", ...createCommandArguments([...args, "-i", target]),
     cwd: "/", env: {}, fs, signal: new AbortController().signal,
-    stdin: (async function* () {})(),
+    stdin: (async function* () { yield native.subarray(0, 27); yield native.subarray(27); })(),
     stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }
   });

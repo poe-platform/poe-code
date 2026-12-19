@@ -6,6 +6,21 @@ import type { MetadataTag, TagAssignment } from "./png.js";
 import { Resources, type EngineOptions } from "./resources.js";
 
 export const jpegWriteTags: Readonly<Record<string, number>> = Object.freeze({ Comment: -1, ...tiffWriteTags });
+const encodingProcesses: Readonly<Record<number, string>> = {
+  0xc0: "Baseline DCT, Huffman coding",
+  0xc1: "Extended sequential DCT, Huffman coding",
+  0xc2: "Progressive DCT, Huffman coding",
+  0xc3: "Lossless, Huffman coding",
+  0xc5: "Sequential DCT, differential Huffman coding",
+  0xc6: "Progressive DCT, differential Huffman coding",
+  0xc7: "Lossless, Differential Huffman coding",
+  0xc9: "Extended sequential DCT, arithmetic coding",
+  0xca: "Progressive DCT, arithmetic coding",
+  0xcb: "Lossless, arithmetic coding",
+  0xcd: "Sequential DCT, differential arithmetic coding",
+  0xce: "Progressive DCT, differential arithmetic coding",
+  0xcf: "Lossless, differential arithmetic coding",
+};
 interface Segment { marker: number; start: number; end: number; payload: Uint8Array }
 function hasValidEoiAfterSos(bytes: Uint8Array, sosEnd: number): boolean {
   let trimmedLen = bytes.length;
@@ -88,12 +103,14 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
     add("YResolution", String(p[10]! * 256 + p[11]!), "JFIF", part.start + 14);
   }
   for (const part of parts) {
-    if ([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(part.marker)) {
+    const encodingProcess = encodingProcesses[part.marker];
+    if (encodingProcess !== undefined) {
       if (part.payload.length < 6) throw new Error("Truncated JPEG frame");
       const height = part.payload[1]! * 256 + part.payload[2]!;
       const width = part.payload[3]! * 256 + part.payload[4]!;
       if (!width || !height) throw new Error("Invalid JPEG dimensions");
       add("ImageWidth", String(width), "JPEG", part.start); add("ImageHeight", String(height), "JPEG", part.start);
+      add("EncodingProcess", String(part.marker - 0xc0), "JPEG", part.start, { printValue: encodingProcess });
       add("BitsPerSample", String(part.payload[0]), "JPEG", part.start);
       if (composite) add("ImageSize", width + "x" + height, "Composite", part.start);
     }

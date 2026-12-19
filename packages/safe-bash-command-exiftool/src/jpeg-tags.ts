@@ -93,6 +93,7 @@ export const iccTags: Readonly<Record<string, string>> = {
 
 };
 export const jpegMetadataTags = [
+  "EncodingProcess",
   "JFIFVersion",
   ...Object.values(exifTags), ...Object.values(gpsTags), ...Object.values(interopTags), ...Object.values(canonTags),
   ...Object.values(canonSettingsTags), ...Object.values(nikonTags), ...Object.values(fujiTags), ...Object.values(iptcTags), ...Object.values(xmpTags),

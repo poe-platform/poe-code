@@ -10972,15 +10972,16 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       const initializers: (() => Promise<{ exitCode: number } | void>)[] = [];
       const outputs: (() => Promise<{ exitCode: number }>)[] = [];
       const inputBytes = new Map<string, Uint8Array>();
-      const readInput = async (path: string): Promise<Uint8Array> => {
+      const rawVideoInputs = new WeakMap<InputSpec, { decoded?: MediaDocument; packets?: MediaDocument }>();
+      const readInput = async (path: string, copy = true): Promise<Uint8Array> => {
         if (outputs.length === 1) return readSource(path);
         let bytes = inputBytes.get(path);
         if (!bytes) {
           bytes = await readSource(path);
           inputBytes.set(path, bytes);
         }
-        // Each output may detach parsed buffers; retain the source for later outputs.
-        return bytes.slice();
+        // Raw frames retain readonly source bytes; other parsers may detach buffers.
+        return copy ? bytes.slice() : bytes;
       };
       let i = 0;
       while (i < args.length) {
@@ -13209,6 +13210,16 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               input?: InputSpec,
               ignoreEditList = false
             ): Promise<MediaDocument> => {
+              const rawMode = videoCodec === "copy" ? "packets" : "decoded";
+              const rawInput = explicitFormat === "rawvideo" && input && outputs.length > 1
+                ? rawVideoInputs.get(input) ?? {} : undefined;
+              if (rawInput && input) {
+                context.signal.throwIfAborted();
+                budget.checkCpu();
+                rawVideoInputs.set(input, rawInput);
+                const cached = rawInput[rawMode];
+                if (cached) return cached;
+              }
               if (explicitFormat === "lavfi") {
                 if (features.lavfiSources === false) {
                   throw new Error("lavfi synthetic sources are disabled by consumer feature configuration");
@@ -13479,7 +13490,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 };
               }
 
-              const rawBytes = detectedBytes ?? (await readInput(filePath)).subarray(input?.skipInitialBytes ?? 0);
+              const rawBytes = detectedBytes ?? (await readInput(filePath, explicitFormat !== "rawvideo")).subarray(input?.skipInitialBytes ?? 0);
               if (input?.patternType !== undefined && !imageDemuxer) {
                 throw new Error("Option pattern_type not found");
               }
@@ -13504,7 +13515,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               }
 
               if (explicitFormat === "rawvideo") {
-                return parseRawVideo(rawBytes, input?.videoSize, input?.pixelFormat, fpsHint ?? 25, budget, videoCodec !== "copy");
+                const doc = parseRawVideo(rawBytes, input?.videoSize, input?.pixelFormat, fpsHint ?? 25, budget, videoCodec !== "copy");
+                // Retain only the readonly source; each output owns its filter state.
+                // Its decoded pixels remain charged to this execution's memory budget.
+                if (rawInput) rawInput[rawMode] = doc;
+                return doc;
               }
 
               const concatSignature = "ffconcat version 1.0";

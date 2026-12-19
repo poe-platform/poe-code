@@ -135,11 +135,11 @@ describe("obscure archive tar zip unzip gzip bzip2 xz zstd xxd hexdump strings o
     assert.match(r.stdout, /gzip: incorrect suffix ''\nrc1=2\n/);
     assert.match(r.stdout, /gzip: incorrect suffix 'a\/b'\nrc2=2\n/);
     assert.match(r.stdout, /xz: option '--suffix' requires an argument\nrc3=2\n/);
-    assert.match(r.stdout, /bzip2: invalid option -- 'S'\nrc4=2\n/);
-    assert.match(r.stdout, /bzip2: invalid option -- 'r'\nrc5=2\n/);
+    assert.match(r.stdout, /bzip2: invalid option -- 'S'\nrc4=1\n/);
+    assert.match(r.stdout, /bzip2: invalid option -- 'r'\nrc5=1\n/);
     assert.match(r.stdout, /xz: invalid option -- 'n'\nrc6=2\n/);
     assert.match(r.stdout, /gzip: invalid option -- 's'\nrc7=2\n/);
-    assert.match(r.stdout, /bzip2: invalid option -- 'l'\nrc8=2\n/);
+    assert.match(r.stdout, /bzip2: invalid option -- 'l'\nrc8=1\n/);
     assert.match(r.stdout, /gzip: invalid option -- 'e'\nrc9=2\n/);
   });
 

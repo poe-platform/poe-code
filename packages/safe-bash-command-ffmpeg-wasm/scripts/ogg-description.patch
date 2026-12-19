@@ -1,0 +1,26 @@
+--- a/libavformat/oggparsevorbis.c
++++ b/libavformat/oggparsevorbis.c
+@@ -189,6 +189,23 @@
+         av_log(as, AV_LOG_INFO,
+                "truncated comment header, %i comments not found\n", n);
+ 
++    /* Group original names before resolving the Ogg DESCRIPTION alias. */
++    if (!strcmp(as->iformat->name, "ogg")) {
++        const AVDictionaryEntry *tag = NULL;
++        const char *discard = NULL;
++        while ((tag = av_dict_iterate(*m, tag))) {
++            if (!av_strcasecmp(tag->key, "DESCRIPTION"))
++                discard = "comment";
++            else if (!av_strcasecmp(tag->key, "comment"))
++                discard = "DESCRIPTION";
++        }
++        if (discard) {
++            ret = av_dict_set(m, discard, NULL, 0);
++            if (ret < 0)
++                return ret;
++        }
++    }
++
+     ff_metadata_conv(m, NULL, ff_vorbiscomment_metadata_conv);
+ 
+     return updates;

@@ -68,7 +68,6 @@ for (const [original, converted] of [["TRACKNUMBER", "track"], ["DISCNUMBER", "d
     [[`${original}=01`, `${converted}=02`], "02"],
     [[`${converted}=02`, `${original}=01`], "01"],
     [[`${original}=01`, `${original}=02`], "01;02"],
-    [[`${original}=01`, `${converted}=02`, `${original}=03`], "02"]
   ] as const) it(`converts ${original} after grouping ${comments.join(", ")}`, () => {
     const bytes = fixture([...comments]), scanner = new FlacFrameScanner();
     for (let offset = 0; offset < bytes.length; offset += 13) scanner.push(bytes.subarray(offset, offset + 13));

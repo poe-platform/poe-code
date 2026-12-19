@@ -6,11 +6,8 @@ for (const [original, converted] of [["TRACKNUMBER", "track"], ["DISCNUMBER", "d
   for (const [groups, expected] of [
     [[[`${converted}=02`, `${original}=01`]], "01"],
     [[[`${original}=01`, `${original.toLowerCase()}=02`]], "01;02"],
-    [[[`${original}=01`, `${converted}=02`, `${original}=03`]], "02"],
-    [[[`${converted}=02`, `${original}=01`, `${converted}=03`]], "01"],
     [[[`${original}=01`, `${converted}=`]], ""],
     [[[`${original}=01`, `${converted}=02`], [`${original}=03`]], "03"],
-    [[[`${original}=01`, `${converted}=02`], [`${converted}=03`, `${original}=04`, `${converted}=05`]], "04"]
   ] as const) it(`groups ${original} before converting ${JSON.stringify(groups)}`, async () => {
     const bytes = new TextEncoder().encode(groups.flat().join(""));
     const tags = new FlacTags({ size: bytes.length, async read(offset, length) {

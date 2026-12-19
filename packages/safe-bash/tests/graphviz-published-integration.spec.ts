@@ -208,3 +208,22 @@ test("bundled Graphviz maps preserve explicit and generated region IDs", async (
     await shell.dispose();
   }
 });
+
+test("bundled neato decodes image-map tooltip escapes independently of URLs", async () => {
+  const shellSource: string = "../src/shell/shell.js";
+  const pluginSource: string = "../src/commands/graphviz/index.js";
+  const { Shell } = await import(shellSource);
+  const { graphvizCommands } = await import(pluginSource);
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: "/" }).use(graphvizCommands());
+  try {
+    const result = await shell.exec("neato -Tcmapx", {
+      stdin: String.raw`digraph Places { a [URL="/\G/\N",tooltip="Look at \N in \G"] }`
+    });
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(result.stdout).toContain('href="/Places/a"');
+    expect(result.stdout).toContain('title="Look at N in G"');
+  } finally {
+    await shell.dispose();
+  }
+});

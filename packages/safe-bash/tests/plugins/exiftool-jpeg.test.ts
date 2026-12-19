@@ -57,3 +57,22 @@ test("bundled exiftool SDK mixes numeric and label JPEG assignments", async t =>
   assert.equal(read.exitCode, 0, read.stderr);
   assert.equal(read.stdout, "6\n2\n");
 });
+
+test("bundled exiftool rejects Description edits without changing ImageDescription or image bytes", async t => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/photo.jpg", new Uint8Array([255,216,
+    255,192,0,11,8,0,32,0,64,1,1,17,0,
+    255,218,0,8,1,1,0,0,63,0,7,255,0,8,255,208,9,255,217]));
+  const shell = new Shell({ fs }).use(exiftoolCommands());
+  t.after(() => shell.dispose());
+  const setup = await shell.exec("exiftool -overwrite_original -ImageDescription=Original /photo.jpg");
+  assert.equal(setup.exitCode, 0, setup.stderr);
+  const original = await readFuseFile(fs, "/photo.jpg");
+  const result = await shell.exec("exiftool -overwrite_original -Description=New /photo.jpg");
+  assert.equal(result.exitCode, 1, result.stderr);
+  assert.ok(result.stderr.includes("Tag write not yet supported: Description"), result.stderr);
+  assert.deepEqual(await readFuseFile(fs, "/photo.jpg"), original);
+  const read = await shell.exec("exiftool -j -Description -ImageDescription /photo.jpg");
+  assert.equal(read.exitCode, 0, read.stderr);
+  assert.deepEqual(JSON.parse(read.stdout), [{ SourceFile: "/photo.jpg", ImageDescription: "Original" }]);
+});

@@ -88,3 +88,48 @@ it("keeps absent alpha opaque when a later format filter adds an alpha channel",
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.toString("hex"), "0080c0ff0080c0ff00141eff000020ff");
 });
+
+// Compact 16-bit reference samples: FFmpeg n7.0.2 rounds each coefficient
+// contribution to nearest even, sums at native depth, then clips to 0..65535.
+// Odd words distinguish contribution rounding from rounding the final sum.
+for (const [format, input, permutation, rounding, negative, alpha, quarter, clipping] of [
+  ["rgb48le", "0100030005000101e503cb07ffff0180034005000100fdff",
+    "030005000100e503cb07010101800340ffff0100fdff0500",
+    "0200020002007202f201e60300c00040022002000000fe7f",
+    "050003000500c906e503cb0703000180034000000100fdff",
+    "00000100030000000101e5030000ffff0180000005000100",
+    "0300030005001f05e503cb07028001800340ff7f0100fdff",
+    "000006000a001000ca07960fffffffff06800a000200ffff"],
+  ["rgba64le", "01000300050007000101e503cb07b10bffff0180034001c005000100fdff0000",
+    "0300050001000700e503cb070101b10b01800340ffff01c00100fdff05000000",
+    "02000200020004007202f201e603d80500c000400220006002000000fe7f0000",
+    "0500030005000100c906e503cb070101030001800340ffff00000100fdff0500",
+    "0700010003000500b10b0101e503cb0701c0ffff01800340000005000100fdff",
+    "03000300050006001f05e503cb07be090280018003400280ff7f0100fdfffe7f",
+    "000002000a000e001000f201960f6217ffff02a00680ffff0a000200ffff0000"]
+] as const) {
+  for (const [filter, expected] of [
+    ["null", input],
+    ["colorchannelmixer", input],
+    ["colorchannelmixer=rr=0:rg=1:gg=0:gb=1:bb=0:br=1", permutation],
+    ["colorchannelmixer=rr=0.5:rg=0.5:gg=0.5:bb=0.5:aa=0.5", rounding],
+    ["colorchannelmixer=rr=-1:rg=2:ar=1:aa=0", negative],
+    ["colorchannelmixer=rr=0:ra=1:gg=0:gr=1:bb=0:bg=1:aa=0:ab=1", alpha],
+    ["colorchannelmixer=rr=0.25:rg=0.25:rb=0.5:ab=0.5:aa=0.5", quarter],
+    ["colorchannelmixer=rr=2:rg=-0.5:gg=2:ga=-0.5:bb=2:aa=2", clipping],
+    ["colorchannelmixer,colorchannelmixer", input]
+  ] as const) {
+    it(`preserves native ${format} samples across frames for ${filter}`, async () => {
+      const result = await render(filter, input.repeat(3), "pipe:1", format);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout.toString("hex"), expected.repeat(3));
+    });
+  }
+
+  it(`retains big-endian ${format.slice(0, -2)} samples and clips native contributions`, async () => {
+    const result = await render("colorchannelmixer=rr=2:rg=-0.5:gg=2:ga=-0.5:bb=2:aa=2",
+      Buffer.from(input, "hex").swap16().toString("hex"), "pipe:1", `${format.slice(0, -2)}be`);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout.toString("hex"), Buffer.from(clipping, "hex").swap16().toString("hex"));
+  });
+}

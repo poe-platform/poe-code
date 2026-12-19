@@ -5259,6 +5259,34 @@ async function applyVideoFilterChain(
         }
       }
       current = await mapWork(current, async frame => {
+        const source = frame.native;
+        if (source?.rgba === frame.data && source.width === frame.width && source.height === frame.height &&
+            [34, 35, 104, 105].includes(source.format)) {
+          const channels = source.format === 34 || source.format === 35 ? 3 : 4;
+          const littleEndian = source.format === 35 || source.format === 105;
+          const stride = channels * 2;
+          budget.allocateMemory(source.pixels.byteLength + frame.data.byteLength);
+          const pixels = new Uint8Array(source.pixels.length);
+          const input = new DataView(source.pixels.buffer, source.pixels.byteOffset, source.pixels.byteLength);
+          const output = new DataView(pixels.buffer);
+          for (let offset = 0; offset < pixels.length; offset += stride) {
+            if (offset / stride % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            const r = input.getUint16(offset, littleEndian);
+            const g = input.getUint16(offset + 2, littleEndian);
+            const b = input.getUint16(offset + 4, littleEndian);
+            const a = channels === 4 ? input.getUint16(offset + 6, littleEndian) : 0;
+            for (let channel = 0; channel < channels; channel++) {
+              const row = channel * 4;
+              // Compute native-depth contributions without a 4 MiB lookup table.
+              const value = roundToEven(coefficients[row]! * r) + roundToEven(coefficients[row + 1]! * g) +
+                roundToEven(coefficients[row + 2]! * b) + roundToEven(coefficients[row + 3]! * a);
+              output.setUint16(offset + channel * 2, Math.max(0, Math.min(65535, value)), littleEndian);
+            }
+          }
+          const native = { ...source, pixels };
+          const data = scaleVideoPicture({ ...frame, native }, frame.width, frame.height)!;
+          return { ...frame, data, native: { ...native, rgba: data } };
+        }
         budget.allocateMemory(frame.data.byteLength);
         const data = new Uint8Array(frame.data.length);
         for (let offset = 0; offset < data.length; offset += 4) {

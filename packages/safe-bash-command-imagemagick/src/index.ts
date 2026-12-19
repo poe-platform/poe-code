@@ -9118,6 +9118,8 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
       return "bmp";
     case "tif":
     case "tiff":
+    case "ptif":
+    case "tiff64":
       return "tiff";
     case "pam":
       return "pam";

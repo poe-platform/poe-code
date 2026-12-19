@@ -63,7 +63,9 @@ export function createTiffLayout(
   // Reconcile embedded IPTC after profile edits, without changing other resources.
   const photoshop = img.photoshop?.length ? photoshopProfile(img.photoshop, img.iptc) : undefined;
   if (photoshop && photoshop.length > 16 * 1024 * 1024) throw new RangeError("TIFF photoshop profile exceeds 16 MiB");
+  const label = getImageProperty(img.properties, "label");
   const profiles = ([
+    [285, 2, label === undefined ? undefined : new TextEncoder().encode(label + "\0")],
     [700, 1, img.xmp], [33723, 7, img.iptc], [34377, 1, photoshop], [34675, 7, img.icc]
   ] as const).flatMap(([tag, type, bytes]) => bytes?.length ? [{ tag, type, bytes, size: bytes.length > offsetBytes ? Math.ceil(bytes.length / alignment) * alignment : 0 }] : []);
   const profileSize = profiles.reduce((sum, profile) => sum + profile.size, 0);

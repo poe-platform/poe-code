@@ -5728,6 +5728,10 @@ async function applyVideoFilterChain(
         for await (const frame of trimmed) current.push(frame);
       }
     } else if (name === "drawtext") {
+      const startNumber = parseFilterExpression(named.start_number ?? "0", "drawtext start_number", {});
+      if (!Number.isInteger(startNumber) || startNumber < 0 || startNumber > 2147483647) {
+        throw new Error("drawtext: start_number must be an integer from 0 to 2147483647");
+      }
       const rawText = (named.text ?? positional[0] ?? "").replace(/^['"]|['"]$/g, "");
       const fontSize = parseInt(named.fontsize ?? "12", 10) || 12;
       const fontColor = parseColorRgba(named.fontcolor ?? "black");
@@ -5737,8 +5741,8 @@ async function applyVideoFilterChain(
 
 
         const expanded = rawText
-          .replace(/%\{frame_num\}/g, String(fIdx))
-          .replace(/%\{n\}/g, String(fIdx))
+          .replaceAll("%{frame_num}", String(startNumber + fIdx))
+          .replaceAll("%{n}", String(startNumber + fIdx))
           .replace(/%\{pts\}/g, f.ptsSeconds.toFixed(2));
         return {
           ...f,

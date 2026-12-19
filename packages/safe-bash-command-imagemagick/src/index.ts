@@ -8956,7 +8956,7 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
 
 const singleImageOutputFormats = new Set<ImageFormat>(["cip", "rgf", "pict", "pcd", "dpx", "pgx", "vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
 
-const unavailableOutputFormats = new Set(["jp2", "j2k", "j2c", "jpc", "jpm", "jxl"]);
+const unavailableOutputFormats = new Set(["jp2", "j2k", "j2c", "jpc", "jpm", "jpt", "jxl"]);
 
 function inferOutputFormat(spec: string, fallback: ImageFormat = "png", inputFormat?: string, analysis?: { warnings: string }): { format: ImageFormat; path: string; singleImage?: boolean; tiffBig?: boolean; gifVersion?: "87a"; bmpFormat?: "bmp2" | "bmp3" | "dib"; pngCoder?: "png00" | "png8" | "png24" | "png32" | "png48" | "png64" } {
   const prefixMatch = /^([a-zA-Z0-9]+):(.*)$/.exec(spec);

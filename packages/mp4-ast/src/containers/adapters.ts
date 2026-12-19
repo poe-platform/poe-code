@@ -732,7 +732,12 @@ export function parseWav(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
   const bytesPerFrame = formatTag === 0x45 ? bitsPerSample / 8 : formatTag === 32 ? channels / 2 : Math.max(1, bitsPerSample ? channels * (bitsPerSample >>> 3) : header.blockAlign);
   const totalPcmSamples = header.dataChunks
     ? chunks.reduce((sum, chunk) => sum + wavFrames({ ...header, dataSize: chunk.size }), 0) : wavFrames(header);
-  if (!compressed) (options.budget ?? new MediaBudgetTracker(options.limits)).checkDuration(totalPcmSamples / sampleRate);
+  const chunkFrames = formatTag === 0x45 ? Math.max(8, Math.floor(wavPacketFrames(sampleRate, bytesPerFrame, options.maxSize) / 8) * 8) : formatTag === 2 ? msBlockFrames(header.blockAlign, channels) : formatTag === 17 ? imaBlockFrames(header.blockAlign, channels) : wavPacketFrames(header.sampleRate, bytesPerFrame, options.maxSize);
+  if (!compressed) {
+    const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+    budget.checkDuration(totalPcmSamples / sampleRate);
+    budget.checkSamples(chunks.reduce((count, chunk) => count + Math.ceil(chunk.size / (chunkFrames * bytesPerFrame)), 0));
+  }
   let decodedAudio: MediaAudioData | undefined;
   if (options.decodeAudio !== false && (formatTag === 85 || formatTag === 255)) {
     decodedAudio = decodeCompressedWav(bytes, header);
@@ -816,7 +821,6 @@ export function parseWav(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
 
   const packets = compressedWavPackets(pcmData, header);
   const samples: MediaSample[] = packets ?? [];
-  const chunkFrames = formatTag === 0x45 ? Math.max(8, Math.floor(wavPacketFrames(sampleRate, bytesPerFrame, options.maxSize) / 8) * 8) : formatTag === 2 ? msBlockFrames(header.blockAlign, channels) : formatTag === 17 ? imaBlockFrames(header.blockAlign, channels) : wavPacketFrames(header.sampleRate, bytesPerFrame, options.maxSize);
   let chunkStart = 0;
   for (const chunk of chunks) {
     const chunkData = bytes.subarray(chunk.offset, chunk.offset + chunk.size);

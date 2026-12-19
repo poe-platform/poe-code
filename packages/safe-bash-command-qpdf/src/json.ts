@@ -54,8 +54,16 @@ export async function createQpdfJson(sourceDocument: PdfRetainedDocument, docume
     return { raw: !canDecodePdfFilters(filters, options.decodeLevel), ...(options.decodeLevel === "all" ? { jpegStorage: storage } : {}) };
   }
   async function* objectEntries(): AsyncGenerator<readonly [string, JsonValue]> {
-    for await (const object of objects()) {
+    for await (let object of objects()) {
       signal.throwIfAborted(); if (!selected(object.objectNumber, object.generationNumber)) continue;
+      const type = object.value.kind === "dict" && dictGet(object.value, "Type");
+      if (type && type.kind === "name" && type.decoded === "Page" && object.value.kind === "dict") {
+        // Editing recovers page inheritance for rendering. JSON keeps the
+        // original structural parent, including an absent or dangling one.
+        const original = await sourceDocument.objects.get(object.objectNumber, object.generationNumber);
+        const parent = original?.value.kind === "dict" ? dictGet(original.value, "Parent") : undefined;
+        object = { ...object, value: { ...object.value, entries: object.value.entries.flatMap(entry => entry.key.decoded !== "Parent" ? [entry] : parent ? [{ ...entry, value: parent }] : []) } };
+      }
       if (options.jsonVersion === 1) {
         // Edited streams retain encoded ranges even before a writer adds /Length.
         const value = object.stream && object.value.kind === "dict" && !dictGet(object.value, "Length")

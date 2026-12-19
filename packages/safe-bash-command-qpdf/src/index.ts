@@ -314,7 +314,7 @@ function applyQpdfJsonObjects(
   targetObjects: Map<number, { objectNumber: number; generationNumber: number; value: PdfCosNode }>,
   parsedJson: unknown,
   files: ReadonlyMap<string, Uint8Array>
-): { rootRef?: PdfCosRef | undefined; infoRef?: PdfCosRef | undefined } {
+): { rootRef?: PdfCosRef | undefined; infoRef?: PdfCosRef | undefined; trailer?: PdfCosDict | undefined } {
   if (typeof parsedJson !== "object" || parsedJson === null) {
     throw new Error("Invalid QPDF JSON root");
   }
@@ -331,6 +331,7 @@ function applyQpdfJsonObjects(
 
   let rootRef: PdfCosRef | undefined;
   let infoRef: PdfCosRef | undefined;
+  let trailer: PdfCosDict | undefined;
 
   for (const [objKey, rawEntry] of Object.entries(objectsSection)) {
     if (typeof rawEntry !== "object" || rawEntry === null) continue;
@@ -338,6 +339,7 @@ function applyQpdfJsonObjects(
     if (objKey === "trailer") {
       const trVal = jsonToCosNode(entry.value);
       if (trVal.kind === "dict") {
+        trailer = trVal;
         const rNode = dictGet(trVal, "Root");
         if (rNode?.kind === "ref") rootRef = rNode;
         const iNode = dictGet(trVal, "Info");
@@ -402,7 +404,7 @@ function applyQpdfJsonObjects(
     }
   }
 
-  return { rootRef, infoRef };
+  return { rootRef, infoRef, trailer };
 }
 
 function bytesToLatin1(bytes: Uint8Array): string {
@@ -1451,7 +1453,8 @@ function* executeQpdfCli(
         memoryBudget?.reserve(raw.length * 256);
         const parsedJson = JSON.parse(new TextDecoder().decode(raw));
         const objectsMap = new Map<number, { objectNumber: number; generationNumber: number; value: PdfCosNode }>();
-        const { rootRef, infoRef } = applyQpdfJsonObjects(objectsMap, parsedJson, files);
+        const { rootRef, infoRef, trailer } = applyQpdfJsonObjects(objectsMap, parsedJson, files);
+        const id = trailer && dictGet(trailer, "ID");
         if (!rootRef) {
           return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: missing trailer /Root\n` };
         }
@@ -1460,6 +1463,8 @@ function* executeQpdfCli(
           objects: [...objectsMap.values()],
           rootRef,
           infoRef,
+          trailer,
+          idArray: id?.kind === "array" ? id : undefined,
         }));
         baseDoc = (yield* PdfDocument.loadSteps(rebuiltBytes, { memoryBudget }));
       } catch (err) {
@@ -1506,7 +1511,12 @@ function* executeQpdfCli(
     try {
       memoryBudget?.reserve(jsonRaw.length * 256);
       const parsedJson = JSON.parse(new TextDecoder().decode(jsonRaw));
-      const { rootRef, infoRef } = applyQpdfJsonObjects(baseDoc.cos.objects, parsedJson, files);
+      const { rootRef, infoRef, trailer } = applyQpdfJsonObjects(baseDoc.cos.objects, parsedJson, files);
+      if (trailer) {
+        baseDoc.cos.trailer = trailer;
+        const id = dictGet(trailer, "ID");
+        baseDoc.cos.idArray = id?.kind === "array" ? id : undefined;
+      }
       if (rootRef) baseDoc.cos.rootRef = rootRef;
       if (infoRef) baseDoc.cos.infoRef = infoRef;
     } catch (err) {
@@ -1518,6 +1528,7 @@ function* executeQpdfCli(
       memory,
       objects: [...baseDoc.cos.objects.values()],
       trailer: baseDoc.cos.trailer,
+      idArray: baseDoc.cos.idArray,
       rootRef: baseDoc.cos.rootRef,
       infoRef: baseDoc.cos.infoRef,
     }));

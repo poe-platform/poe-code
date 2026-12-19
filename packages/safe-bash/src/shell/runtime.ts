@@ -12610,7 +12610,10 @@ export class Runtime {
     token?.retain();
     try {
       if (token && part.kind === "variable" && part.operator && ["#", "##", "%", "%%"].includes(part.operator)) return this.parameterPattern(part, token.shellValue, state, io, hereString);
-      if (token?.shellValue && part.kind === "variable" && !part.length && !part.operator && !part.substring) return shellValueFromBytes(shellValueBytes(token.shellValue, io[valueScope]), io[valueScope]);
+      if (token?.shellValue && part.kind === "variable" && !part.length && !part.operator && !part.substring) {
+        return typeof token.shellValue === "string" ? token.shellValue
+          : shellValueFromBytes(shellValueBytes(token.shellValue, io[valueScope]), io[valueScope]);
+      }
       const value = await this.partValue(part, state, io, hereString, split, hereDocument);
       if (binding) await textToken(requireArrays(state).owner, value, this.signal);
       return value;

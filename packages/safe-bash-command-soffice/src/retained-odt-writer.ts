@@ -581,6 +581,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (part.conditional) {
           const {condition, whenTrue, whenFalse} = part.conditional;
           await append(masters, `<text:conditional-text text:condition="ooow:${escape(condition)}" text:string-value-if-true="${escape(whenTrue)}" text:string-value-if-false="${escape(whenFalse)}">${escape(part.text)}</text:conditional-text>`);
+        } else if (part.mergefield) {
+          await append(masters, `<text:database-display text:table-name="" text:table-type="table" text:column-name="${escape(part.mergefield)}">${escape(part.text)}</text:database-display>`);
         } else await append(masters, text(part.text));
       }
       else if ("field" in part) {

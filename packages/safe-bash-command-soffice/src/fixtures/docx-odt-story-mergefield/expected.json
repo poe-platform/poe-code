@@ -1,0 +1,70 @@
+[
+  {
+    "name": "basic-header-simple",
+    "inputSHA256": "3e7e604ada37d227f7a17e2698090d71684921eca20e53abd514848a4be8d7af",
+    "story": "header",
+    "attributes": {
+      "table-name": "",
+      "table-type": "table",
+      "column-name": "FamilyName"
+    },
+    "cache": "Ada Lovelace",
+    "storyText": "Decision: Ada Lovelace End.",
+    "txt": "﻿Body page one.\nBody page two.\n",
+    "pages": [
+      "Decision: Ada Lovelace End. Body page one.",
+      "Decision: Ada Lovelace End. Body page two."
+    ]
+  },
+  {
+    "name": "basic-footer-complex",
+    "inputSHA256": "c5ae7fa510abd6c6da2da8bd587ab84b298ff1ad34d03cf83314ebdf55c71c32",
+    "story": "footer",
+    "attributes": {
+      "table-name": "",
+      "table-type": "table",
+      "column-name": "FamilyName"
+    },
+    "cache": "Ada Lovelace",
+    "storyText": "Decision: Ada Lovelace End.",
+    "txt": "﻿Body page one.\nBody page two.\n",
+    "pages": [
+      "Body page one. Decision: Ada Lovelace End.",
+      "Body page two. Decision: Ada Lovelace End."
+    ]
+  },
+  {
+    "name": "quoted-header-simple",
+    "inputSHA256": "fd5feb04919ba1a5dfd527f8304adacafe01d4de5d27af565b318450cdcc6972",
+    "story": "header",
+    "attributes": {
+      "table-name": "",
+      "table-type": "table",
+      "column-name": "Family Name"
+    },
+    "cache": "Ada Lovelace",
+    "storyText": "Decision: Ada Lovelace End.",
+    "txt": "﻿Body page one.\nBody page two.\n",
+    "pages": [
+      "Decision: Ada Lovelace End. Body page one.",
+      "Decision: Ada Lovelace End. Body page two."
+    ]
+  },
+  {
+    "name": "quoted-footer-complex",
+    "inputSHA256": "8ceb3ae4f735e523b8b66e62fa7f186b072a20c93c339bdae6d2e7c60c2535ed",
+    "story": "footer",
+    "attributes": {
+      "table-name": "",
+      "table-type": "table",
+      "column-name": "Family Name"
+    },
+    "cache": "Ada Lovelace",
+    "storyText": "Decision: Ada Lovelace End.",
+    "txt": "﻿Body page one.\nBody page two.\n",
+    "pages": [
+      "Body page one. Decision: Ada Lovelace End.",
+      "Body page two. Decision: Ada Lovelace End."
+    ]
+  }
+]

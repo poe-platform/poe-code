@@ -136,6 +136,22 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
         printValue: ["Unknown (RGB or CMYK)", "YCbCr", "YCCK"][value] ?? `Unknown (${value})`,
       });
     }
+    if (isAdobe(part) && part.payload.length >= 12) {
+      resources.admit("work", 32);
+      resources.admit("retained", 512);
+      const view = new DataView(part.payload.buffer, part.payload.byteOffset, part.payload.length);
+      for (let index = 0; index < 2; index++) {
+        const offset = 7 + index * 2;
+        const value = view.getUint16(offset);
+        const labels: string[] = [];
+        for (let bit = 0; bit < 16; bit++) {
+          if (value & (1 << bit)) labels.push(index === 0 && bit === 15 ? "Encoded with Blend=1 downsampling" : `[${bit}]`);
+        }
+        add(`APP14Flags${index}`, String(value), "Adobe", part.end - part.payload.length + offset, {
+          printValue: labels.join(", ") || "(none)",
+        });
+      }
+    }
     if (part.marker === 254) {
       // UTF-8 can produce one UTF-16 code unit per byte, including invalid bytes.
       resources.admit("decoded", part.payload.length * 2);

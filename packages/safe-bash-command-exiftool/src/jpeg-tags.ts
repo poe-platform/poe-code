@@ -93,6 +93,7 @@ export const iccTags: Readonly<Record<string, string>> = {
 
 };
 export const jpegMetadataTags = [
+  "APP14Flags0", "APP14Flags1",
   "ColorTransform",
   "DCTEncodeVersion",
   "ColorComponents",

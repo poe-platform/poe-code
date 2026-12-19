@@ -971,7 +971,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
 
 function isImagePipe(codec: string | undefined, bytes: Uint8Array): boolean {
   // Netpbm pipe probes require a newline, then a digit or comment marker.
-  return codec === "png" || codec === "tiff" || codec === "qoi" || codec === "exr" || bytes[0] === 0x50
+  return codec === "bmp" || codec === "png" || codec === "tiff" || codec === "qoi" || codec === "exr" || bytes[0] === 0x50
     && bytes[1]! >= 0x34 && bytes[1]! <= 0x37 && bytes[2] === 0x0a
     && (bytes[3] === 0x23 || bytes[3]! >= 0x30 && bytes[3]! <= 0x39);
 }
@@ -1572,7 +1572,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
               });
               if (plugin.id === "image2" && frameRate !== undefined) probe = applyImageFrameRate(probe, frameRate);
               const stream = probe.streams[0];
-              if (!explicitFormat && plugin.id === "image2" && stream && isImagePipe(stream.codec_name, bytes)) {
+              if ((!explicitFormat || explicitFormat === "bmp_pipe") && plugin.id === "image2" && stream && isImagePipe(stream.codec_name, bytes)) {
                 probe = { ...probe, format: { ...probe.format, format_name: `${stream.codec_name}_pipe`, format_long_name: `piped ${stream.codec_name} sequence` } };
               }
               if (readIntervals && plugin.id === "aiff" && stream?.codec_name?.startsWith("pcm_") && stream.bits_per_sample && stream.channels) {
@@ -1714,7 +1714,7 @@ export function evalSyncFfprobe(
     });
     if (plugin?.id === "image2" && frameRate !== undefined) probeResult = applyImageFrameRate(probeResult, frameRate);
     const codec = probeResult.streams[0]?.codec_name;
-    if (!explicitFormat && plugin?.id === "image2" && isImagePipe(codec, bytes)) {
+    if ((!explicitFormat || explicitFormat === "bmp_pipe") && plugin?.id === "image2" && isImagePipe(codec, bytes)) {
       probeResult = { ...probeResult, format: { ...probeResult.format, format_name: `${codec}_pipe`, format_long_name: `piped ${codec} sequence` } };
     }
     if ((showData || showDataHash) && !raw && !probeResult.packetData && !["wav", "mp3", "flac", "mp4", "mov"].includes(plugin!.id)) return undefined;

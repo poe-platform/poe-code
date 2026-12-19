@@ -13801,7 +13801,7 @@ export class Runtime {
       finally { scratch.close(); }
     }
   }
-  private async recursiveGlob(value: string, pattern: string, state: State): Promise<string[]> {
+  private async recursiveGlob(value: string, pattern: string, state: State, cache?: GlobDirectoryCache): Promise<string[]> {
     const failWalk = (message: string): never => {
       const error = new FsError("EFBIG", { syscall: "glob", message });
       this.budget.abort(error);
@@ -13868,6 +13868,18 @@ export class Runtime {
       const read = async (candidate: Candidate) => {
         const directory = await directoryOf(candidate);
         const maxEntries = this.budget.limits.maxGlobstarEntries - this.budget.globstarEntries;
+        const path = pathOf(state, candidate.path || ".");
+        const cached = cache?.entries.get(path);
+        if (cached) {
+          // Reusing provider data does not bypass per-alternative traversal limits.
+          if (cached.length > maxEntries) {
+            const error = new FsError("EFBIG", { syscall: "readdir" });
+            this.budget.abort(error);
+            throw error;
+          }
+          this.budget.globstarEntries += cached.length;
+          return cached;
+        }
         let entries;
         const pending = readDirectory(this.fs, directory.reusable ? "." : pathOf(state, candidate.path || "."), {
           signal: this.signal, memoryBudget: this.budget.memoryBudget,
@@ -13882,7 +13894,22 @@ export class Runtime {
           throw error;
         }
         this.budget.globstarEntries += entries.length;
-        return entries;};
+        try {
+          if (cache) {
+            let bytes = 64 + path.length * 2;
+            for (const entry of entries) {
+              bytes += 64 + entry.name.length * 2;
+              if (bytes > cache.remainingBytes) break;
+            }
+            const usage = this.budget.values.usage;
+            if (bytes <= cache.remainingBytes && bytes + 64 <= this.budget.values.maximumBytes - usage.bytes && usage.slots < this.budget.values.maximumSlots) {
+              cache.scope.reserveBytes(bytes);
+              cache.remainingBytes -= bytes;
+              cache.entries.set(path, entries);
+            }
+          }
+          return entries;
+        } catch (error) { entries[Symbol.dispose](); throw error; }};
       let wildcardPrefix = false;
       for (let index = 0; index < segments.length; index++) {
         const segment = segments[index]!;
@@ -13935,7 +13962,8 @@ export class Runtime {
               let entries;
               try { entries = await read(directory); }
               catch (error) { if (ignored(error)) continue; throw error; }
-              using listing = entries;
+              using ignoredListing = cache?.entries.get(pathOf(state, directory.path || ".")) === entries ? undefined : entries;
+              const listing = entries;
               // Consume a wildcard suffix while the descent's listing is live.
               // Symlink candidates may match one level but never recurse.
               if (matchDirectory) await matchDirectory(directory, listing);
@@ -13967,8 +13995,8 @@ export class Runtime {
             let entries;
             try { entries = await read(candidate); }
             catch (error) { if (ignored(error)) continue; throw error; }
-            using listing = entries;
-            await matchDirectory(candidate, listing);
+            using ignoredListing = cache?.entries.get(pathOf(state, candidate.path || ".")) === entries ? undefined : entries;
+            await matchDirectory(candidate, entries);
           }
           wildcardPrefix = true;
         }
@@ -14024,7 +14052,7 @@ export class Runtime {
         const pending = stringCheckpoint(work);
         if (pending) await pending;
         if (end !== pattern.length && pattern[end] !== "/") continue;
-        if (end - start === 2 && pattern[start] === "*" && pattern[start + 1] === "*") return this.recursiveGlob(value, pattern, state);
+        if (end - start === 2 && pattern[start] === "*" && pattern[start + 1] === "*") return this.recursiveGlob(value, pattern, state, directories);
         start = end + 1;
       }
     }

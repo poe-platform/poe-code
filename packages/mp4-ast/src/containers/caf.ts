@@ -121,10 +121,10 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
         // FFmpeg stores keys in 32 bytes including NUL, but consumes the full field.
         const key = decoder.decode(info.subarray(cursor, Math.min(keyEnd, cursor + 31)));
         if (key === "title" || key === "artist" || key === "album" || key === "comment" || key === "encoder") {
-          metadata[key] = decoder.decode(info.subarray(keyEnd + 1, valueEnd));
+          metadata[key] = decoder.decode(info.subarray(keyEnd + 1, Math.min(valueEnd, keyEnd + 1024)));
         } else {
           Object.defineProperty(metadata.custom ??= {}, key, {
-            value: decoder.decode(info.subarray(keyEnd + 1, valueEnd)), enumerable: true, configurable: true
+            value: decoder.decode(info.subarray(keyEnd + 1, Math.min(valueEnd, keyEnd + 1024))), enumerable: true, configurable: true
           });
         }
         cursor = valueEnd + 1;

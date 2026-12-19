@@ -1,0 +1,45 @@
+--- a/libswscale/swscale_unscaled.c
++++ b/libswscale/swscale_unscaled.c
+@@ -1823,6 +1823,32 @@
+            (x) == AV_PIX_FMT_X2RGB10LE \
+         || (x) == AV_PIX_FMT_X2BGR10LE \
+         )
++
++/* Preserve all component bits when only packed RGBA64 layout changes. */
++static int rgba64ToRgba64Wrapper(SwsInternal *c, const uint8_t *const src[],
++                                 const int srcStride[], int srcSliceY, int srcSliceH,
++                                 uint8_t *const dst[], const int dstStride[])
++{
++    const AVPixFmtDescriptor *srcDesc = av_pix_fmt_desc_get(c->opts.src_format);
++    const AVPixFmtDescriptor *dstDesc = av_pix_fmt_desc_get(c->opts.dst_format);
++    const int swap = !!((srcDesc->flags ^ dstDesc->flags) & AV_PIX_FMT_FLAG_BE);
++    const uint8_t *srcPtr = src[0];
++    uint8_t *dstPtr = dst[0] + srcSliceY * dstStride[0];
++
++    for (int y = 0; y < srcSliceH; y++) {
++        for (int x = 0; x < c->opts.src_w; x++) {
++            for (int channel = 0; channel < 4; channel++) {
++                const int input = x * 8 + srcDesc->comp[channel].offset;
++                const int output = x * 8 + dstDesc->comp[channel].offset;
++                dstPtr[output]     = srcPtr[input + swap];
++                dstPtr[output + 1] = srcPtr[input + 1 - swap];
++            }
++        }
++        srcPtr += srcStride[0];
++        dstPtr += dstStride[0];
++    }
++    return srcSliceH;
++}
+ 
+ /* {RGB,BGR}{15,16,24,32,32_1} -> {RGB,BGR}{15,16,24,32} */
+ typedef void (* rgbConvFn) (const uint8_t *, uint8_t *, int);
+@@ -2456,6 +2482,9 @@
+         && (!needsDither || (c->opts.flags&(SWS_FAST_BILINEAR|SWS_POINT))))
+         c->convert_unscaled = rgbToRgbWrapper;
+ 
++    if (isRGBA64(srcFormat) && isRGBA64(dstFormat))
++        c->convert_unscaled = rgba64ToRgba64Wrapper;
++
+     /* RGB to planar RGB */
+     if ((srcFormat == AV_PIX_FMT_GBRP && dstFormat == AV_PIX_FMT_GBRAP) ||
+         (srcFormat == AV_PIX_FMT_GBRP10 && dstFormat == AV_PIX_FMT_GBRAP10) ||

@@ -15,6 +15,10 @@ await preloadFfmpegWasm();
 shell.use(ffmpegCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 ```
 
+Packed `bgra64le`, `bgra64be`, `rgba64le`, and `rgba64be` raw video retain every
+16-bit color and alpha sample when copying, passing through `null`, or changing
+channel order and endianness at the same dimensions.
+
 Network protocols and host device inputs are disabled. Lavfi sources are
 available. Text and subtitle filters include a fallback font; custom fonts can be
 read from the virtual filesystem. Native worker threads are terminated on cancellation; file, stream,

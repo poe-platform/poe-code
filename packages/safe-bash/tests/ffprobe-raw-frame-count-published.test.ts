@@ -26,6 +26,10 @@ for (const count of [false, true]) {
       assert.equal(Object.hasOwn(stream, "nb_frames"), false);
       assert.equal(stream.nb_read_packets, "2");
       assert.equal(stream.nb_read_frames, "2");
+      assert.equal(stream.channel_layout, "mono");
+      const frames = probe.packets_and_frames.filter((record: { type: string }) => record.type === "frame");
+      assert.deepEqual(frames.map((frame: { channels: number; channel_layout?: string }) =>
+        [frame.channels, frame.channel_layout]), [[1, "mono"], [1, "mono"]]);
       assert.deepEqual(probe.packets_and_frames.map((record: {
         type: string; pts: number; size?: string; nb_samples?: number;
       }) => [record.type, record.pts, record.size ?? record.nb_samples]), [

@@ -2750,7 +2750,8 @@ export function buildProbeResultFromDoc(
                   : frame.duration
               : undefined,
             channels: track.type === "audio" ? (desc?.channels ?? 2) : undefined,
-            ...(["mp4", "mov"].includes(doc.containerFormat) ? { channel_layout: stream.channel_layout } : {})
+            ...(["mp4", "mov"].includes(doc.containerFormat) || desc?.codecName === `pcm_${doc.containerFormat}`
+              ? { channel_layout: stream.channel_layout } : {})
           });
         }
         bytePos += s.size;

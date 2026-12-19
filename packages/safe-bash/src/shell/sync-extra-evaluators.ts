@@ -229,6 +229,7 @@ import { budgetedSinks, Capture, type SavedVariable, LocalVariables, localVariab
 import { hasYieldCheckpoint } from "../contracts/yield.js";
 import { ShellSyntaxError } from "./types.js";
 import { tryMatchesPatternSync } from "./pattern.js";
+import { getLiteralCaseRuns } from "./case-literal-index.js";
 import { byteLocale, cCollation } from "./locale.js";
 import { defaultEchoExecutors, printfCommand } from "../commands/basic.js";
 import { executionCommands } from "../commands/execution.js";
@@ -269,6 +270,7 @@ const lastEreMatches = new WeakMap<IndexedBinding, {
 const arrayAssignmentSplits = new WeakMap<Budget, WeakMap<Word, { source: string; words: readonly string[] }>>();
 const defaultValueScopeReserve = ValueScope.prototype.reserve;
 const defaultStringCodePointAt = String.prototype.codePointAt;
+const defaultArrayFrom = Array.from;
 const defaultFloat64Array = globalThis.Float64Array;
 
 function fastStringHexIdentity(str: string): string {
@@ -4007,10 +4009,25 @@ const syncExtraRuntimeMethods = {
             }
             if (ascii) foldedSubject = fastSubject.toLowerCase();
           }
+          const literalRuns = !state.nocasematch && Array.from === defaultArrayFrom ? getLiteralCaseRuns(command.clauses) : null;
           for (let cIdx = 0; cIdx < command.clauses.length; cIdx++) {
-            const clause = command.clauses[cIdx]!;
             let matched = false;
-            for (let pIdx = 0; pIdx < clause.patterns.length; pIdx++) {
+            const run = literalRuns?.get(cIdx);
+            if (run) {
+              this.signal.throwIfAborted();
+              const match = run.matches.get(fastSubject);
+              const charged = match ?? run;
+              work.remaining -= charged.length + charged.count * (fastSubject.length + 1);
+              if (work.remaining < 0) work.exhausted();
+              if (!match) {
+                cIdx = run.end - 1;
+                continue;
+              }
+              cIdx = match.clauseIndex;
+              matched = true;
+            }
+            const clause = command.clauses[cIdx]!;
+            for (let pIdx = 0; !matched && pIdx < clause.patterns.length; pIdx++) {
               const pw = clause.patterns[pIdx]!;
               if (!state.nocasematch && pw.parts.length > 0 && pw.parts.every(part => part.quoted)) {
                 let literal: ShellValue | undefined;

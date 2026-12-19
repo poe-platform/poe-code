@@ -643,7 +643,7 @@ describe("obscure diff, diff3, patch, apply_patch, cmp, and wdiff parity matrix"
     );
   });
 
-  it("19. apply_patch *** End of File hunk anchoring when identical context appears earlier, pure *** Move to: without hunks, and preserving missing EOF newline", async () => {
+  it("19. apply_patch *** End of File anchors the last duplicate and terminates edited text with LF; pure *** Move to: preserves missing EOF newline", async () => {
     const h = await SafeBashE2EHarness.create({
       cwd: "/work",
       files: {
@@ -667,7 +667,7 @@ describe("obscure diff, diff3, patch, apply_patch, cmp, and wdiff parity matrix"
     assert.equal(res.exitCode, 0);
     assert.equal(
       await h.readText("/work/dup.txt"),
-      "section\nvalue = 1\nmiddle\nsection\nvalue = 99",
+      "section\nvalue = 1\nmiddle\nsection\nvalue = 99\n",
     );
     assert.equal(await h.exists("/work/raw.txt"), false);
     assert.equal(await h.readText("/work/moved_raw.txt"), "move-without-hunks-no-nl");

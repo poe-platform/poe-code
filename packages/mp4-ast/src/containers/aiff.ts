@@ -92,7 +92,11 @@ export function parseAiff(bytes: Uint8Array, options: ParseMediaOptions = {}): M
     4: "mono", 3: "stereo", 11: "2.1", 7: "3.0", 259: "3.0(back)",
     15: "3.1", 263: "4.0", 51: "quad", 1539: "quad(side)",
     271: "4.1", 55: "5.0", 1543: "5.0(side)", 63: "5.1", 1551: "5.1(side)",
-    1799: "6.0", 1807: "6.1", 1591: "7.0", 1599: "7.1", 255: "7.1(wide)"
+    1799: "6.0", 1731: "6.0(front)", 20495: "3.1.2", 311: "hexagonal",
+    1807: "6.1", 319: "6.1(back)", 1739: "6.1(front)", 1591: "7.0", 1735: "7.0(front)",
+    1599: "7.1", 255: "7.1(wide)", 1743: "7.1(wide-side)", 20543: "5.1.2",
+    1847: "octagonal", 184371: "cube", 184383: "5.1.4", 22079: "7.1.2",
+    185919: "7.1.4", 186111: "9.1.4"
   };
   if (channelMask !== undefined) channelLayout = layouts[channelMask] ?? `${channels} channels (${speakers.join("+")})`;
   if (compressedFormat === "ima4") {

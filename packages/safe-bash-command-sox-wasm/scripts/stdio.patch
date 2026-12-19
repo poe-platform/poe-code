@@ -7,10 +7,7 @@
 +  (void)fp;
 --- a/src/libsox_i.c
 +++ b/src/libsox_i.c
-@@ -65,3 +65,6 @@
- FILE * lsx_tmpfile(void)
- {
-   char const * path = sox_globals.tmp_path;
+@@ -67,0 +68,3 @@
 +#ifdef __EMSCRIPTEN__
 +  if (!path) path = getenv("TMPDIR");
 +#endif

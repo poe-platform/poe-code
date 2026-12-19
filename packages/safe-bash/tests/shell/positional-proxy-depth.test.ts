@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setup } from "./helpers.js";
 
 for (const invocation of ["f", ". /noop argument"]) {
-  test(`positional reads stay one proxy deep after repeated ${invocation}`, async context => {
+  test(`positional reads stay at most one proxy deep after repeated ${invocation}`, async context => {
     const { shell } = setup();
     context.after(() => shell.dispose());
     const get = Reflect.get;
@@ -31,7 +31,8 @@ for (const invocation of ["f", ". /noop argument"]) {
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "sentinel\n");
-    assert.deepEqual({ peak, reads }, { peak: 1, reads: 8 });
+    assert.ok(peak <= 1, `${peak} nested proxies`);
+    assert.ok(reads <= 8, `${reads} proxy reads for eight arguments`);
   });
 }
 

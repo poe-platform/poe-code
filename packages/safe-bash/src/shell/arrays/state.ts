@@ -9,6 +9,13 @@ import { BindingStore, IndexedBinding, OwnedText, textToken } from "./bindings.j
 import { ValueArena, ValueStore, type ValueScope } from "../value-state.js";
 import type { GetoptsInput } from "../getopts.js";
 
+interface PositionalWrapper {
+  readonly value: object;
+  readonly proxy: object;
+  admission: Admission | undefined;
+  internalAdmission: Admission | undefined;
+}
+
 interface Session {
   readonly values: ValueArena;
   readonly ledger: ArrayLedger;
@@ -208,6 +215,8 @@ export class StateMonitor {
   } | undefined;
   declare private _wrapperCount: number;
   declare private _wrapperReservations: Admission[] | undefined;
+  declare private _positionalWrappers: Map<object, PositionalWrapper> | undefined;
+  declare private _positionalWrapperCount: number;
   declare private _enrollment: Admission | undefined;
   declare private _internalEnrollment: Admission | undefined;
   declare snapshotOwner: ArrayOwner | undefined;
@@ -292,6 +301,7 @@ export class StateMonitor {
   }
 
   closeValues(): void {
+    this.retirePositionalWrappers(true);
     this._globalLocalFrames = undefined;
     this._values?.close();
     this._positionals?.close();
@@ -404,7 +414,7 @@ export class StateMonitor {
   changedValue(target: object, field: string, key: PropertyKey): void {
     if (field === "state") {
       if (key === "variables") { this._variablesProxy = undefined; this.values.invalidate(); }
-      if (key === "positional") { this.raw.positionalOffset = 0; this._positionals?.invalidate(); this.invalidateGetoptsInput(); }
+      if (key === "positional") { this.retirePositionalWrappers(); this.raw.positionalOffset = 0; this._positionals?.invalidate(); this.invalidateGetoptsInput(); }
       if (key === "positionalOffset") this.invalidateGetoptsInput();
       if (key === "functions") this._functionsProxy = undefined;
       if (key === "exported") this._exportedProxy = undefined;
@@ -417,7 +427,7 @@ export class StateMonitor {
         if (this.raw.variables.GLOBIGNORE !== "") this.raw.dotglob = this.raw.globIgnoreActive;
       }
       this.values.invalidate(String(key));
-    } else if (field === "positional" && (this.raw.positional === target || this.raw.positional === this._wrapped?.get(target))) {
+    } else if (field === "positional" && (this.raw.positional === target || this.raw.positional === this._positionalWrappers?.get(target)?.proxy)) {
       this._positionals?.invalidate();
       this.invalidateGetoptsInput();
     }
@@ -471,6 +481,23 @@ export class StateMonitor {
     let enrollment: Admission;
     try {
       enrollment = owner.reserve({ slots: this._wrapperCount * 2 + 2, metadata: 128 + this._wrapperCount * 128, work: this._wrapperCount * 8 + 8 });
+      try {
+        const retired = this._positionalWrapperCount - (this._positionalWrappers?.size ?? 0) / 2;
+        for (let index = 0; index < retired; index++) owner.charge({ metadata: 128, allocatedSlots: 2, work: 8 });
+        for (const [key, wrapper] of this._positionalWrappers ?? []) {
+          if (key !== wrapper.value) continue;
+          const admission = owner.reserve({ slots: 2, metadata: 128, work: 8 });
+          if (internal) wrapper.internalAdmission = admission;
+          else wrapper.admission = admission;
+        }
+      } catch (error) {
+        enrollment.release();
+        for (const wrapper of this._positionalWrappers?.values() ?? []) {
+          if (internal) { wrapper.internalAdmission?.release(); wrapper.internalAdmission = undefined; }
+          else { wrapper.admission?.release(); wrapper.admission = undefined; }
+        }
+        throw error;
+      }
     } catch (error) {
       if (!internal && !existingGuestOwner) void owner.close();
       throw error;
@@ -545,6 +572,7 @@ export class StateMonitor {
     try {
       if (resource && owner) permit.holding = owner.hold();
     } catch (error) { admission?.release(); throw error; }
+    permit.positional = resource ? this.raw.positional : undefined;
     permit.next = this._restorations;
     if (this._restorations) this._restorations.previous = permit;
     this._restorations = permit;
@@ -631,6 +659,10 @@ export class StateMonitor {
     permit.previous = undefined;
     permit.next = this._freeRestorations;
     this._freeRestorations = permit;
+    if (permit.positional !== undefined) {
+      permit.positional = undefined;
+      this.retirePositionalWrappers();
+    }
   }
 
   restore(permit: Restoration, action: () => void): void {
@@ -680,6 +712,25 @@ export class StateMonitor {
     this.store?.changed(tickets, name);
   }
 
+  // Caller lists remain live until their restoration permit is retired.
+  private retirePositionalWrappers(all = false): void {
+    for (const [key, wrapper] of this._positionalWrappers ?? []) {
+      if (key !== wrapper.value) continue;
+      if (!all) {
+        if (this.raw.positional === wrapper.value || this.raw.positional === wrapper.proxy) continue;
+        let retained = false;
+        for (let permit = this._restorations; permit; permit = permit.next) {
+          if (permit.positional === wrapper.value || permit.positional === wrapper.proxy) { retained = true; break; }
+        }
+        if (retained) continue;
+      }
+      wrapper.admission?.release();
+      wrapper.internalAdmission?.release();
+      this._positionalWrappers!.delete(wrapper.value);
+      this._positionalWrappers!.delete(wrapper.proxy);
+    }
+  }
+
   private _reserveWrapSlot(): void {
     if (this._enrollment || this._internalEnrollment) {
       const reservation = (this._enrollment ? this.session.guestOwner! : this.session.owner!).reserve({ slots: 2, metadata: 128, work: 8 });
@@ -690,6 +741,23 @@ export class StateMonitor {
 
   wrap(value: object, field: string): object {
     if (value === this.raw || value === this.proxy) return this.proxy;
+    if (field === "positional") {
+      const wrappers = this._positionalWrappers ??= new Map();
+      const previous = wrappers.get(value);
+      if (previous) return previous.proxy;
+      const owner = this._enrollment ? this.session.guestOwner : this._internalEnrollment ? this.session.owner : undefined;
+      const admission = owner?.reserve({ slots: 2, metadata: 128, work: 8 });
+      const proxy = new Proxy(value, new StateProxyHandler(this, "positional", false));
+      const wrapper: PositionalWrapper = {
+        value, proxy,
+        admission: this._enrollment ? admission : undefined,
+        internalAdmission: this._enrollment ? undefined : admission,
+      };
+      this._positionalWrapperCount++;
+      wrappers.set(value, wrapper);
+      wrappers.set(proxy, wrapper);
+      return proxy;
+    }
     if (field === "variables" && (value === this.raw.variables || value === this._variablesProxy)) {
       if (this._variablesProxy) return this._variablesProxy;
       this._reserveWrapSlot();
@@ -743,6 +811,8 @@ Object.assign(StateMonitor.prototype, {
   _proxy: undefined,
   _values: undefined,
   _positionals: undefined,
+  _positionalWrappers: undefined,
+  _positionalWrapperCount: 0,
   store: undefined,
   lazyPipeStatus: undefined,
   _lazyStoreView: undefined,
@@ -910,6 +980,7 @@ class CollectionProxyHandler implements ProxyHandler<Map<unknown, unknown> | Set
 }
 
 export class Restoration {
+  positional: object | undefined;
   next: Restoration | undefined;
   previous: Restoration | undefined;
   epoch: number;

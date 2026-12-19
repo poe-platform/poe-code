@@ -171,7 +171,7 @@ export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seek
             !(littleEndian && header.bitsPerSample === 32 && header.validBitsPerSample === 24))
           header.bitsPerSample = Math.ceil(header.validBitsPerSample / 8) * 8;
       }
-    } else if (!wave64 && id === "cue " && (seekable || !header.dataOffset)) {
+    } else if (!wave64 && id === "cue " && header.formatOffset !== undefined && (seekable || !header.dataOffset)) {
       if (size < 4) throw new Error("Invalid WAV cue chunk");
       const countRead = yield { offset: start, length: 4 };
       const count = new DataView(countRead.bytes.buffer, countRead.bytes.byteOffset, countRead.bytes.byteLength).getUint32(0, littleEndian);
@@ -251,10 +251,12 @@ export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seek
       } else if (decodeFourCC(list.bytes, 0) === "adtl" && (seekable || !header.dataOffset)) {
         for (let offset = start + 4; offset + 8 <= end;) {
           const read = yield { offset, length: 8 };
+          // FFmpeg ends this adtl list at the first non-label subchunk.
+          if (decodeFourCC(read.bytes, 0) !== "labl") break;
           const sub = new DataView(read.bytes.buffer, read.bytes.byteOffset, read.bytes.byteLength);
           const length = sub.getUint32(4, littleEndian);
           if (length > end - offset - 8) throw new Error("WAV adtl exceeds LIST bounds");
-          if (decodeFourCC(read.bytes, 0) === "labl" && length >= 4) {
+          if (length >= 4) {
             const key = yield { offset: offset + 8, length: 4 };
             const id = new DataView(key.bytes.buffer, key.bytes.byteOffset, key.bytes.byteLength).getUint32(0, littleEndian);
             const decoder = new TextDecoder();

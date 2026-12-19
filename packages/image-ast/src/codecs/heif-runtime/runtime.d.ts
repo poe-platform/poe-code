@@ -15,7 +15,7 @@ export interface HeifRuntime {
   _codec_profile(pointer: number, length: number): number;
   _codec_clli(maximum: number, average: number): void;
   _codec_cicp(primaries: number, transfer: number, matrix: number, fullRange: number): number;
-  _codec_encode(av1: number, quality: number, lossless: number, alpha: number, orientation: number, chroma: number): number;
+  _codec_encode(av1: number, quality: number, lossless: number, alpha: number, orientation: number, chroma: number, speed: number, downsampling: number): number;
   _codec_output(): number;
   _codec_output_size(): number;
 }

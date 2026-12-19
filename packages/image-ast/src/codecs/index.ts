@@ -697,7 +697,9 @@ export function encodeImage(
       const orientation = options.orientation ?? img.orientation;
       const data = encodeHeifImage(img, {
         format: fmt,
+        ...(options.heifSpeed === undefined ? {} : { heifSpeed: options.heifSpeed }),
         ...(options.chromaSubsampling !== undefined ? { chromaSubsampling: options.chromaSubsampling } : {}),
+        ...(options.chromaDownsampling !== undefined ? { chromaDownsampling: options.chromaDownsampling } : {}),
         ...(options.quality !== undefined ? { quality: options.quality } : {}),
         ...(options.compression !== undefined ? { compression: options.compression } : {}),
         ...(options.lossless !== undefined ? { lossless: options.lossless } : {}),

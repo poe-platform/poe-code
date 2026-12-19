@@ -60,7 +60,7 @@ FITS primary images support 8/16/32/64-bit integers, 32/64-bit floats,
 floating samples without a declared range use the plane’s finite extrema. HEIC,
 HEIF, and AVIF support compressed pixel decoding and encoding, including alpha
 and ICC profiles. Encoding retains `heic:cicp` color properties and `heic:clli` content-light levels from image metadata. Content-light fields must be unsigned 16-bit decimal values. AVIF output preserves 8-, 10-, and 12-bit sample depth; 9-bit requests use 10 bits and requests above 10 use 12 bits. The bundled HEVC encoder supports 8-bit output and rejects higher-depth HEIC/HEIF requests. Set `chromaSubsampling: "4:4:4"` in HEIC/HEIF/AVIF output options
-to retain full color resolution, or `"4:2:0"` to subsample color. The portable codec accepts up to 16 megapixels and 64 MiB of
+to retain full color resolution, or `"4:2:0"` to subsample color. Set `chromaDownsampling: "nearest-neighbor"` or `"average"` to select how subsampled color is computed. AV1 output accepts `heifSpeed` from 0 (slowest) to 9 (fastest), with 8 as the default. The portable codec accepts up to 16 megapixels and 64 MiB of
 compressed input, with a 256 MiB native memory ceiling; retained I/O uses 4 KiB chunks. PDF rasterization uses the PDF engine. SVG paint references, symbols, CSS and namespace-prefixed artwork use the shared sandboxed SVG renderer; simple SVG surfaces retain caller-backed streaming.
 On Bun, the HEIF runtime loads on the first HEIC, HEIF, or AVIF pixel operation,
 so PNG and audio workflows do not load it. Browser, Worker, and compiled Bun

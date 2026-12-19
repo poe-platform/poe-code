@@ -108,7 +108,7 @@ static heif_error write_output(heif_context*, const void* data, size_t size, voi
   output.insert(output.end(), bytes, bytes + size);
   return {heif_error_Ok, heif_suberror_Unspecified, "Success"};
 }
-int codec_encode(int av1, int quality, int lossless, int alpha, int orientation, int chroma) {
+int codec_encode(int av1, int quality, int lossless, int alpha, int orientation, int chroma, int speed, int downsampling) {
   // The bundled Kvazaar build supports only 8-bit samples. Never let libheif downconvert.
   if (!av1 && codec_depth() > 8) {
     std::snprintf(error_message, sizeof(error_message), "HEVC encoder does not support %d-bit output", codec_depth());
@@ -118,7 +118,7 @@ int codec_encode(int av1, int quality, int lossless, int alpha, int orientation,
       !check(heif_encoder_set_lossy_quality(encoder, quality)) ||
       !check(heif_encoder_set_lossless(encoder, lossless))) return 0;
   if (av1) {
-    if (!check(heif_encoder_set_parameter_integer(encoder, "speed", 8)) ||
+    if (!check(heif_encoder_set_parameter_integer(encoder, "speed", speed)) ||
         !check(heif_encoder_set_parameter_integer(encoder, "threads", 1))) return 0;
   }
   if (chroma || (av1 && lossless)) {
@@ -126,6 +126,11 @@ int codec_encode(int av1, int quality, int lossless, int alpha, int orientation,
     if (!check(heif_encoder_set_parameter_string(encoder, "chroma", sampling))) return 0;
   }
   auto* options = heif_encoding_options_alloc();
+  if (downsampling) {
+    options->color_conversion_options.preferred_chroma_downsampling_algorithm =
+      static_cast<heif_chroma_downsampling_algorithm>(downsampling);
+    options->color_conversion_options.only_use_preferred_chroma_algorithm = 1;
+  }
   options->save_alpha_channel = alpha;
   options->image_orientation = static_cast<heif_orientation>(orientation);
   auto error = heif_context_encode_image(context, image, encoder, options, &handle);

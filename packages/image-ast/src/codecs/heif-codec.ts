@@ -27,7 +27,10 @@ export function allocateHeifInput(codec: HeifRuntime, length: number): number {
 
 export function finishHeifEncoding(codec: HeifRuntime,
   image: Pick<RgbaImage, "hasAlpha" | "icc" | "orientation" | "properties">,
-  options: Pick<OutputEncodeOptions, "format" | "compression" | "quality" | "lossless" | "orientation" | "chromaSubsampling">): void {
+  options: Pick<OutputEncodeOptions, "format" | "compression" | "quality" | "lossless" | "orientation" | "chromaSubsampling" | "heifSpeed" | "chromaDownsampling">): void {
+  const speed = options.heifSpeed ?? 8;
+  if (!Number.isInteger(speed) || speed < 0 || speed > 9)
+    throw new RangeError("HEIF AV1 speed must be an integer from 0 to 9");
   if (image.icc) {
     const pointer = allocateHeifInput(codec, image.icc.length);
     try {
@@ -50,7 +53,8 @@ export function finishHeifEncoding(codec: HeifRuntime,
     Number((options.compression ?? (options.format === "avif" ? "av1" : "hevc")) === "av1"),
     options.quality ?? 50, Number(options.lossless ?? false), Number(image.hasAlpha),
     options.orientation ?? image.orientation ?? 1,
-    options.chromaSubsampling === undefined ? 0 : options.chromaSubsampling === "4:4:4" ? 444 : 420));
+    options.chromaSubsampling === undefined ? 0 : options.chromaSubsampling === "4:4:4" ? 444 : 420, speed,
+    options.chromaDownsampling === "nearest-neighbor" ? 1 : options.chromaDownsampling === "average" ? 2 : 0));
 }
 
 function heifMetadataFields(name: string, value: string, separator: string, count: number): number[] {

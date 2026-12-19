@@ -27,8 +27,11 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
   const signal = AbortSignal.any([context.signal, controller.signal]);
   let budgetFailed = false;
   let budgetFailure: unknown;
-  const checkBudget = () => {
-    try { context.checkBudget?.(); }
+  const checkBudget = (inputBytes?: number) => {
+    try {
+      context.checkBudget?.();
+      if (inputBytes !== undefined) context.inputBudget?.check(inputBytes);
+    }
     catch (error) {
       budgetFailed = true;
       budgetFailure = error;
@@ -122,7 +125,7 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
           signal.throwIfAborted();
           if (next.done) return new Uint8Array();
           inputBytes += next.value.length;
-          context.inputBudget?.check(inputBytes);
+          checkBudget(inputBytes);
           charge(inputBytes, limits.maxInputBytes, 'input');
           fragment = new Uint8Array(next.value); offset = 0;
         }
@@ -172,7 +175,7 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
         if (file.type !== 'file' || !file.charged) {
           file.charged = true;
           inputBytes += file.type === 'file' ? file.size : (value as Uint8Array).length;
-          context.inputBudget?.check(inputBytes);
+          checkBudget(inputBytes);
           charge(inputBytes, limits.maxInputBytes, 'input');
         }
       }

@@ -51,3 +51,37 @@ for (const [maxInputBytes, stream] of [[6, false], [5, false], [6, true]] as con
     assert.equal(charged, stream ? 12 : 6);
   } finally { await fs.destroy(); }
 });
+
+for (const source of ['stdin', 'file']) test(`caller input budget failure retires ${source} even when media ignores read errors`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const reason = new Error('caller input limit');
+  let reserved = 0, charged = 0, stdout = '', stderr = '';
+  try {
+    await writeFuseFile(fs, '/input', Uint8Array.of(1, 2, 3));
+    await assert.rejects(runMediaWasm({ command: 'tool', args: [], cwd: '/', env: {}, fs,
+      stdin: toByteSource(Uint8Array.of(1, 2, 3)), signal: AbortSignal.timeout(2000),
+      inputBudget: { maxBytes: 2, check(bytes) { charged = bytes; throw reason; } },
+      memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    }, {
+      source: `async function createMedia() {
+        const {parentPort,workerData}=require('node:worker_threads');
+        const control=new Int32Array(workerData.shared,0,4),payload=new Uint8Array(workerData.shared,16);
+        const receiveReply=${receiveReply.toString()};
+        function request(op,...args) {
+          parentPort.postMessage({op,args});
+          return receiveReply(control,payload).value;
+        }
+        ${source === 'stdin' ? "request('stdin',3);" : "const id=request('open','/input',0,0); request('read',id,3,0);"}
+        parentPort.postMessage({exitCode:0});
+        await new Promise(()=>{});
+      }`,
+      module: await WebAssembly.compile(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)), threaded: false,
+    }, mediaWasmLimits()), error => error === reason);
+    assert.equal(charged, 3);
+    assert.equal(reserved, 0);
+    assert.equal(stdout, '');
+    assert.equal(stderr, '');
+  } finally { await fs.destroy(); }
+});

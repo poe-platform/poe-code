@@ -6,6 +6,36 @@ export type AddJpegTag = (name: string, value: string, group: string, offset: nu
   details?: Partial<Pick<MetadataTag, "id" | "raw" | "binary" | "printValue" | "listValues">>) => void;
 const widths: Readonly<Record<number, number>> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
 const enums: Readonly<Record<string, Readonly<Record<number, string>>>> = {
+  Flash: {
+    0x00: "No Flash",
+    0x01: "Fired",
+    0x05: "Fired, Return not detected",
+    0x07: "Fired, Return detected",
+    0x08: "On, Did not fire",
+    0x09: "On, Fired",
+    0x0d: "On, Return not detected",
+    0x0f: "On, Return detected",
+    0x10: "Off, Did not fire",
+    0x14: "Off, Did not fire, Return not detected",
+    0x18: "Auto, Did not fire",
+    0x19: "Auto, Fired",
+    0x1d: "Auto, Fired, Return not detected",
+    0x1f: "Auto, Fired, Return detected",
+    0x20: "No flash function",
+    0x30: "Off, No flash function",
+    0x41: "Fired, Red-eye reduction",
+    0x45: "Fired, Red-eye reduction, Return not detected",
+    0x47: "Fired, Red-eye reduction, Return detected",
+    0x49: "On, Red-eye reduction",
+    0x4d: "On, Red-eye reduction, Return not detected",
+    0x4f: "On, Red-eye reduction, Return detected",
+    0x50: "Off, Red-eye reduction",
+    0x58: "Auto, Did not fire, Red-eye reduction",
+    0x59: "Auto, Fired, Red-eye reduction",
+    0x5d: "Auto, Fired, Red-eye reduction, Return not detected",
+    0x5f: "Auto, Fired, Red-eye reduction, Return detected",
+  },
+
   ExposureProgram: ["Not Defined", "Manual", "Program AE", "Aperture-priority AE", "Shutter speed priority AE", "Creative (Slow speed)", "Action (High speed)", "Portrait", "Landscape", "Bulb"],
   ExposureMode: ["Auto", "Manual", "Auto bracket"], WhiteBalance: ["Auto", "Manual"],
   CustomRendered: ["Normal", "Custom"], SceneCaptureType: ["Standard", "Landscape", "Portrait", "Night"],
@@ -197,7 +227,6 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       if (name === "FocalLength") printValue = Number(value).toFixed(1) + " mm";
       if (name === "SubjectDistance") printValue = value + " m";
       if (name === "FNumber" && Number(value) > 0) printValue = Number(value).toFixed(Number(value) < 1 ? 2 : 1);
-      if (name === "Flash" && value === "0") printValue = "No Flash";
       if (name === "ColorSpace") printValue = value === "1" ? "sRGB" : value === "65535" ? "Uncalibrated" : undefined;
       add(name, value, group, base + start, { id, ...(printValue === undefined ? {} : { printValue }) });
     }

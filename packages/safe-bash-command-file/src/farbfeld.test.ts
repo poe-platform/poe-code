@@ -22,18 +22,20 @@ test("file reports the reference farbfeld description without a suffix", async (
   } finally { await fs.destroy(); }
 });
 
-test("file recognizes split farbfeld headers and closes stdin at the sniff cap", async () => {
-  let closed = false;
-  const stdin = (async function* () {
-    try {
-      for (const byte of bytes.subarray(0, 16)) yield Uint8Array.of(byte);
-      assert.fail("read beyond the sniff cap");
-    } finally { closed = true; }
-  })();
-  const result = await run(["-b", "-"], { limits: { maxSniffBytes: 16 } }, { stdin });
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, "farbfeld image data, 16x12\n");
-  assert.equal(closed, true);
+test("file closes split farbfeld input at its conclusive prefix or sniff cap", async () => {
+  for (const maximum of [16, 33, 4096]) {
+    let closed = false;
+    const stdin = (async function* () {
+      try {
+        for (const byte of bytes.subarray(0, Math.min(maximum, 33))) yield Uint8Array.of(byte);
+        assert.fail("read beyond the conclusive prefix or sniff cap");
+      } finally { closed = true; }
+    })();
+    const result = await run(["-b", "-"], { limits: { maxSniffBytes: maximum } }, { stdin });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "farbfeld image data, 16x12\n");
+    assert.equal(closed, true);
+  }
 });
 
 test("file never raises the caller's farbfeld sniff cap", async () => {

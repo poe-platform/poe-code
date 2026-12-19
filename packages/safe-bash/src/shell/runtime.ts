@@ -2965,6 +2965,7 @@ interface GlobDirectoryListing {
 }
 interface GlobDirectoryCache {
   names?: Map<string, Set<string>>;
+  matches?: Map<Awaited<ReturnType<typeof readDirectory>>, Map<string, Awaited<ReturnType<typeof readDirectory>>[number][]>>;
   sizes?: Map<string, bigint>;
   sizeBytes?: number;
   entries: Map<string, Awaited<ReturnType<typeof readDirectory>> | null>;
@@ -7042,7 +7043,7 @@ export class Runtime {
           if (readwrite) outputs.add(finalize);
           else inputs.add({ close: () => lifetime.release() });
           const prepared = stat?.type === "directory" ? prepareBytesInput("", this.budget)
-            : await prepareFileInput({ fs: resourceFs, signal: this.commandSignal, readwrite, ...(resolved ? { resolved } : {}), cleanupFailurePrioritySignal: this.budget.signal, registerCleanup: close => {
+            : await prepareFileInput({ fs: resourceFs, signal: this.commandSignal, readwrite, singlePass: fileShortcut, ...(resolved ? { resolved } : {}), cleanupFailurePrioritySignal: this.budget.signal, registerCleanup: close => {
               cleanups.push(close);
             } }, path, this.budget);
           if (!cleanups.includes(prepared.close)) cleanups.push(prepared.close);

@@ -271,7 +271,30 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
         ["Speex   ", "Speex audio", "audio/ogg"], ["\x7fFLAC", "FLAC audio", "audio/ogg"],
         ["\x80theora", "Theora video", "video/ogg"],
       ] as const) {
-        if (bytes[27]! >= signature.length && ascii(bytes, packet, signature.length) === signature) yield result(`Ogg data, ${description}`, mime);
+        if (bytes[27]! < signature.length || ascii(bytes, packet, signature.length) !== signature) continue;
+        let details = `Ogg data, ${description}`;
+        const available = Math.min(bytes.length - packet, bytes[27]!);
+        if (signature === "OpusHead" && available >= 9) {
+          const version = bytes[packet + 8]!;
+          if (version > 15) details += `, UNKNOWN VERSION ${version}`;
+          if ((version & 15) !== 0) {
+            details += `, version 0.${version & 15}`;
+            if (available >= 19) {
+              const channels = bytes[packet + 9]!, mapping = bytes[packet + 18]!;
+              if (mapping > 1) {
+                if (mapping !== 255) details += `, unknown channel mapping family ${mapping}`;
+                details += `, ${channels} channels`;
+              } else {
+                const layouts = ["mono", "stereo", "linear surround", "quadraphonic", "5.0 surround", "5.1 surround", "6.1 surround", "7.1 surround"];
+                if (channels > 0 && channels <= (mapping === 0 ? 2 : 8)) details += `, ${layouts[channels - 1]}`;
+              }
+            }
+            if (available >= 16 && view.getUint32(packet + 12, true) !== 0) {
+              details += `, ${view.getUint32(packet + 12, true)} Hz (Input Sample Rate)`;
+            }
+          }
+        }
+        yield result(details, mime);
       }
     }
     if (mpegAudio(bytes)) yield result("MPEG audio", "audio/mpeg");

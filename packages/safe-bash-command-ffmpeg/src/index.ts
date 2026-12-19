@@ -1,3 +1,4 @@
+import { assCaptions, type CaptionColor } from "./ass-captions.js";
 import { parseLogLevel } from "./loglevel.js";
 import { validateAudioTag } from "./audio-tags.js";
 import { createXfadeTransition } from "./xfade.js";
@@ -1088,9 +1089,11 @@ async function renderBitmapTextToRgba(
   opts: {
     xExpr?: string;
     yExpr?: string;
+    position?: { x: number; y: number; alignment: number } | undefined;
     fontSize?: number;
     horizontalScale?: number;
     fontColor?: [number, number, number, number];
+    colors?: CaptionColor[];
     borderWidth?: number;
     borderColor?: [number, number, number, number];
     drawBox?: boolean;
@@ -1132,9 +1135,13 @@ async function renderBitmapTextToRgba(
     return Number.isFinite(num) ? num : defVal;
   };
 
-  const startX = evalPos(opts.xExpr, Math.max(2, Math.floor((width - textW) / 2)));
-  const startY = evalPos(opts.yExpr, Math.max(2, height - textH - 6));
-  const fg = opts.fontColor ?? [255, 255, 255, 255];
+  const startX = opts.position
+    ? Math.round(opts.position.x * width - ((opts.position.alignment - 1) % 3) * textW / 2)
+    : evalPos(opts.xExpr, Math.max(2, Math.floor((width - textW) / 2)));
+  const startY = opts.position
+    ? Math.round(opts.position.y * height - (2 - Math.floor((opts.position.alignment - 1) / 3)) * textH / 2)
+    : evalPos(opts.yExpr, Math.max(2, height - textH - 6));
+  let fg = opts.fontColor ?? [255, 255, 255, 255];
 
   if (opts.drawBox) {
     const bg = opts.boxColor ?? [0, 0, 0, 180];
@@ -1201,15 +1208,20 @@ async function renderBitmapTextToRgba(
     }
   }
 
+  let textOffset = 0;
+  let colorIndex = 0;
   for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
     if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
-    const line = lines[lineIdx]!.toUpperCase();
+    const line = lines[lineIdx]!;
     const lineY = startY + lineIdx * charH;
     for (let cIdx = 0; cIdx < line.length; cIdx++) {
       if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
-      const ch = line[cIdx]!;
+      while (opts.colors?.[colorIndex] && opts.colors[colorIndex]!.offset <= textOffset + cIdx) {
+        fg = opts.colors[colorIndex++]!.color;
+      }
+      const ch = line[cIdx]!.toUpperCase();
       const rows = GLYPH_5X7[ch] ?? GLYPH_5X7["?"];
       if (!rows) continue;
       const charX = startX + cIdx * charW;
@@ -1241,6 +1253,7 @@ async function renderBitmapTextToRgba(
         }
       }
     }
+    textOffset += line.length + 1;
   }
 
   return out;
@@ -6073,7 +6086,7 @@ async function applyVideoFilterChain(
         throw new Error("subtitles: invalid original_size");
       }
       let alignment = 2;
-      let fontColor: [number, number, number, number] = [255, 255, 255, 255];
+      let fontColor: [number, number, number, number] | undefined;
       for (const override of (named.force_style ?? "").split(",")) {
         const equals = override.indexOf("=");
         if (equals < 0) continue;
@@ -6092,25 +6105,42 @@ async function applyVideoFilterChain(
       const bytes = await readFilterFile(filename);
       const plugin = name === "ass" ? assAst() : registry.detect(bytes, filename);
       if (!plugin) throw new Error("Unable to detect subtitle input format");
-      const doc = plugin.parse(bytes, { filename, budget, decodeAudio: false });
+      const doc = plugin.parse(bytes, { filename, budget, decodeAudio: false,
+        ...(plugin.id === "ass" ? { decodeSubtitles: false } : {}) });
       const streamIndex = Number(named.si ?? named.stream_index ?? -1);
       const track = streamIndex === -1 ? doc.tracks.find(t => t.type === "subtitle") : doc.tracks[streamIndex];
       if (!track || track.type !== "subtitle") throw new Error("Unable to locate subtitle stream");
       const timescale = track?.timescale || 1000;
-      const cues = track?.samples.map(sample => ({
+      const cues = plugin.id === "ass" ? await assCaptions(track, fontColor, budget, signal) : track.samples.map(sample => ({
         startSec: sample.pts / timescale,
         endSec: (sample.pts + sample.duration) / timescale,
-        text: decodeUtf8(sample.data).trim()
-      })) ?? [];
+        text: decodeUtf8(sample.data).trim(),
+        position: undefined,
+        colors: [] as CaptionColor[]
+      }));
       current = await mapWork(current, async (f) => {
 
 
         const active = cues.filter((c) => f.ptsSeconds >= c.startSec && f.ptsSeconds < c.endSec);
         if (active.length === 0) return f;
-        const cueStr = active.map((c) => c.text).join("\n");
-        return {
-          ...f,
-          data: await renderBitmapTextToRgba(f.data, f.width, f.height, cueStr, budget, {
+        const unpositioned = active.filter(c => !c.position);
+        const colors: CaptionColor[] = [];
+        let offset = 0;
+        for (const cue of unpositioned) {
+          for (const run of cue.colors) colors.push({ offset: offset + run.offset, color: run.color });
+          offset += cue.text.length + 1;
+        }
+        const groups = [
+          ...(unpositioned.length ? [{ text: unpositioned.map(c => c.text).join("\n"), colors, position: undefined }] : []),
+          ...active.filter(c => c.position)
+        ];
+        let data = f.data;
+        for (const cue of groups) {
+          await yieldTurn(signal);
+          signal?.throwIfAborted();
+          budget.checkCpu();
+          data = await renderBitmapTextToRgba(data, f.width, f.height, cue.text, budget, {
+            position: cue.position,
             xExpr: (alignment & 3) === 2 ? "(w-text_w)/2"
               : (alignment & 3) === 3 ? `w-text_w-${Math.round(10 * f.width / 384)}`
                 : String(Math.round(10 * f.width / 384)),
@@ -6122,12 +6152,14 @@ async function applyVideoFilterChain(
             fontSize: 16 * f.height / 288,
             // Match libass's pixel aspect correction for the original canvas.
             horizontalScale: originalSize ? f.width * originalSize[1]! / (f.height * originalSize[0]!) : 1,
-            fontColor,
+            fontColor: fontColor ?? [255, 255, 255, 255],
+            colors: cue.colors,
             drawBox: true,
             boxColor: [0, 0, 0, 180],
             preserveAlpha: !["1", "true", "yes", "on"].includes((named.alpha ?? "0").toLowerCase())
-          }, signal)
-        };
+          }, signal);
+        }
+        return { ...f, data };
       }, signal);
     } else if (name === "untile") {
       for (const [key, expression] of Object.entries(named)) {

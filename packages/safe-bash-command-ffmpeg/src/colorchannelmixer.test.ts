@@ -6,14 +6,14 @@ import { createFfmpegCommand } from "./index.js";
 
 const source = "4080c0ff4080c0800a141e00ff002040";
 
-async function render(filter: string, input = source, destination = "pipe:1") {
+async function render(filter: string, input = source, destination = "pipe:1", pixelFormat = "rgba") {
   const volume = Volume.fromJSON({ "/out.raw": "existing output" });
   volume.writeFileSync("/in.raw", Buffer.from(input, "hex"));
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const result = await executeWithVolume(createFfmpegCommand(), {
-    args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", "2x2", "-framerate", "4", "-i", "/in.raw",
-      "-vf", filter, "-fps_mode", "passthrough", "-pix_fmt", "rgba", "-bitexact", "-f", "rawvideo", destination],
+    args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", pixelFormat, "-video_size", "2x2", "-framerate", "4", "-i", "/in.raw",
+      "-vf", filter, "-fps_mode", "passthrough", "-pix_fmt", pixelFormat, "-bitexact", "-f", "rawvideo", destination],
     cwd: "/", env: {}, signal: new AbortController().signal,
 
     stdin: (async function* () {})(),
@@ -62,3 +62,29 @@ for (const option of ["rr=2.01", "aa=-2.01", "rg=NaN", "bb=1/0", "rr=", "unknown
     assert.equal(result.stdout.length, 0);
   });
 }
+
+// Four distinct pixels, repeated across three frames. Expected contributions
+// follow FFmpeg 7.0.2: absent alpha contributes zero, actual alpha is retained.
+for (const [format, input, redFromAlpha, mixed] of [
+  ["rgb24", "14283c64788c0c1824c8b4a0", "00283c00788c00182400b4a0", "0a1414323c64060c0c645ac8"],
+  ["gbrp", "287818b43c8c24a014640cc8", "287818b43c8c24a000000000", "143c0c5a14640cc80a320664"],
+  ["rgba", "14283c5064788ca00c182430c8b4a028", "50283c50a0788ca03018243028b4a028", "320064288200ff501e003c187846f014"],
+  ["gbrap", "287818b43c8c24a014640cc850a03028", "287818b43c8c24a050a0302850a03028", "0000004664ff3cf032821e7828501814"]
+] as const) {
+  for (const [filter, expected] of [
+    ["colorchannelmixer=rr=0:ra=1", redFromAlpha],
+    ["colorchannelmixer=rr=0.5:ra=0.5:gg=0.5:ga=-0.5:bb=0:br=1:ba=1:aa=0.5", mixed]
+  ] as const) {
+    it(`uses ${format} alpha availability for ${filter} across frames`, async () => {
+      const result = await render(filter, input.repeat(3), "pipe:1", format);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout.toString("hex"), expected.repeat(3));
+    });
+  }
+}
+
+it("keeps absent alpha opaque when a later format filter adds an alpha channel", async () => {
+  const result = await render("format=rgb24,colorchannelmixer=rr=0:ra=1:aa=0,format=rgba");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout.toString("hex"), "0080c0ff0080c0ff00141eff000020ff");
+});

@@ -5248,6 +5248,8 @@ async function applyVideoFilterChain(
         }
         coefficients[channel] = value;
       }
+      const hasAlpha = ["rgba", "bgra", "gbrap", "rgba64be", "rgba64le", "gbrapf32le",
+        "ya8", "yuva420p", "yuva444p", "pal8"].includes(pixelFormat ?? "rgba");
       budget.allocateMemory(16 * 256 * Int16Array.BYTES_PER_ELEMENT);
       const contributions = new Int16Array(16 * 256);
       for (let channel = 0; channel < 16; channel++) {
@@ -5261,14 +5263,15 @@ async function applyVideoFilterChain(
         const data = new Uint8Array(frame.data.length);
         for (let offset = 0; offset < data.length; offset += 4) {
           if (offset % 65536 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-          for (let channel = 0; channel < 4; channel++) {
+          for (let channel = 0; channel < (hasAlpha ? 4 : 3); channel++) {
             const row = channel * 1024;
             const value = contributions[row + frame.data[offset]!]! +
               contributions[row + 256 + frame.data[offset + 1]!]! +
               contributions[row + 512 + frame.data[offset + 2]!]! +
-              contributions[row + 768 + frame.data[offset + 3]!]!;
+              (hasAlpha ? contributions[row + 768 + frame.data[offset + 3]!]! : 0);
             data[offset + channel] = Math.max(0, Math.min(255, value));
           }
+          if (!hasAlpha) data[offset + 3] = 255;
         }
         return { ...frame, data };
       }, signal);

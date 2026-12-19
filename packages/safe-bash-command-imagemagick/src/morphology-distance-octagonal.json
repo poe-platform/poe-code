@@ -1,0 +1,65 @@
+{
+  "reference": "Version: ImageMagick 7.1.2-35 Q16-HDRI wasm32 acaf7e418:20261031 https://imagemagick.org",
+  "fixtures": {
+    "center": "50370a574944544820350a48454947485420350a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520affff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000ffff",
+    "corners": "50370a574944544820350a48454947485420350a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  "cases": [
+    {
+      "name": "distance/center/Octagonal:2,100/RGB",
+      "fixture": "center",
+      "kernel": "Octagonal:2,100",
+      "channel": "RGB",
+      "expected": "012c00000258ffff00c8006401f4ffff00c800c80190ffff00c8012c0190ffff012c01900190ffff00c8006401f4ffff00c800c80190ffff006400c80190ffff00c8012c012cffff00c80190012cffff00c800c80190ffff006400c8019000000000012c012cffff0064019000c8ffff00c8019000c8ffff00c8012c0190ffff00c8012c012cffff0064019000c8ffff00c8019000c8ffff00c801f40064ffff012c01900190ffff00c80190012cffff00c8019000c8ffff00c801f40064ffff012c02580000ffff"
+    },
+    {
+      "name": "distance/center/Octagonal:2,100/A",
+      "fixture": "center",
+      "kernel": "Octagonal:2,100",
+      "channel": "A",
+      "expected": "ffff0000ffff00c8ffffffffffff00c8ffffffffffff00c8ffffffffffff012cffffffffffff0190ffffffffffff00c8ffffffffffff0064ffffffffffff00c8ffffffffffff00c8ffffffffffff012cffffffffffff0064ffffffffffff00000000ffffffff0064ffffffffffff00c8ffffffffffff012cffffffffffff00c8ffffffffffff0064ffffffffffff00c8ffffffffffff00c8ffffffffffff012cffffffffffff00c8ffffffffffff00c8ffffffffffff00c8ffffffffffff012cffffffff00000190"
+    },
+    {
+      "name": "distance/center/Manhattan:1,100/RGB",
+      "fixture": "center",
+      "kernel": "Manhattan:1,100",
+      "channel": "RGB",
+      "expected": "019000000320ffff012c006402bcffff00c800c80258ffff012c012c01f4ffff019001900190ffff012c006402bcffff00c800c80258ffff0064012c01f4ffff00c801900190ffff012c01f4012cffff00c800c80258ffff0064012c01f40000000001900190ffff006401f4012cffff00c8025800c8ffff012c012c01f4ffff00c801900190ffff006401f4012cffff00c8025800c8ffff012c02bc0064ffff019001900190ffff012c01f4012cffff00c8025800c8ffff012c02bc0064ffff019003200000ffff"
+    },
+    {
+      "name": "distance/center/Manhattan:1,100/A",
+      "fixture": "center",
+      "kernel": "Manhattan:1,100",
+      "channel": "A",
+      "expected": "ffff0000ffff012cffffffffffff00c8ffffffffffff012cffffffffffff0190ffffffffffff01f4ffffffffffff00c8ffffffffffff0064ffffffffffff00c8ffffffffffff012cffffffffffff0190ffffffffffff0064ffffffffffff00000000ffffffff0064ffffffffffff00c8ffffffffffff012cffffffffffff00c8ffffffffffff0064ffffffffffff00c8ffffffffffff012cffffffffffff0190ffffffffffff012cffffffffffff00c8ffffffffffff012cffffffffffff0190ffffffff000001f4"
+    },
+    {
+      "name": "distance/corners/Octagonal:2,100/RGB",
+      "fixture": "corners",
+      "kernel": "Octagonal:2,100",
+      "channel": "RGB",
+      "expected": "01900190012cffff0190012c00c8ffff019000c800c8ffff01f4006400c8ffff02580000012cffff012c019000c8ffff012c012c00c8ffff019000c80064ffff019000c800c8000001f4006400c8ffff00c8019000c8ffff00c801900064ffff012c012c0000ffff019000c80064ffff019000c800c8ffff006401f400c8ffff00c8019000c8ffff00c801900064ffff012c012c00c8ffff0190012c00c8ffff00000258012cffff006401f400c8ffff00c8019000c8ffff012c019000c8ffff01900190012cffff"
+    },
+    {
+      "name": "distance/corners/Octagonal:2,100/A",
+      "fixture": "corners",
+      "kernel": "Octagonal:2,100",
+      "channel": "A",
+      "expected": "ffffffffffff012cffffffffffff00c8ffffffffffff00c8ffffffffffff0064ffff0000ffff00c8ffffffffffff012cffffffffffff00c8ffffffffffff0064ffffffffffff0000ffffffffffff0064ffffffffffff012cffffffffffff00c8ffffffff000000c8ffffffffffff0064ffffffffffff00c8ffffffffffff0190ffffffffffff012cffffffffffff00c8ffffffffffff00c8ffffffffffff00c80000ffffffff0190ffffffffffff0190ffffffffffff012cffffffffffff012cffffffffffff012c"
+    },
+    {
+      "name": "distance/corners/Manhattan:1,100/RGB",
+      "fixture": "corners",
+      "kernel": "Manhattan:1,100",
+      "channel": "RGB",
+      "expected": "019001900190ffff01f4012c012cffff025800c800c8ffff02bc0064012cffff032000000190ffff012c01f4012cffff0190019000c8ffff01f4012c0064ffff025800c800c8000002bc0064012cffff00c8025800c8ffff012c01f40064ffff019001900000ffff01f4012c0064ffff025800c800c8ffff006402bc012cffff00c8025800c8ffff012c01f40064ffff0190019000c8ffff01f4012c012cffff000003200190ffff006402bc012cffff00c8025800c8ffff012c01f4012cffff019001900190ffff"
+    },
+    {
+      "name": "distance/corners/Manhattan:1,100/A",
+      "fixture": "corners",
+      "kernel": "Manhattan:1,100",
+      "channel": "A",
+      "expected": "ffffffffffff0190ffffffffffff012cffffffffffff00c8ffffffffffff0064ffff0000ffff00c8ffffffffffff012cffffffffffff00c8ffffffffffff0064ffffffffffff0000ffffffffffff0064ffffffffffff0190ffffffffffff012cffffffff000000c8ffffffffffff0064ffffffffffff00c8ffffffffffff01f4ffffffffffff0190ffffffffffff012cffffffffffff00c8ffffffffffff012c0000ffffffff0258ffffffffffff01f4ffffffffffff0190ffffffffffff012cffffffffffff0190"
+    }
+  ]
+}

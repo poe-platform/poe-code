@@ -143,7 +143,7 @@ import { composite16PixelSteps } from "./composite16.js";
 import { steganoPixelSteps } from "./stegano.js";
 import { stereoPixelSteps } from "./stereo.js";
 import { catromSamples, splineSamples, warpPixelSteps, type WarpPlan, type VirtualPixelMethod } from "./warp-kernel.js";
-import { distancePixelSteps, manhattanDistanceScale } from "./distance-kernel.js";
+import { distancePixelSteps, distanceKernel, type DistanceKernel } from "./distance-kernel.js";
 import { morphologyIntensityPixelSteps } from "./morphology-intensity.js";
 import { morphologyDifferencePixelSteps } from "./morphology-difference.js";
 import { hitAndMissPixelSteps, morphologyPixelSteps, type MorphologyRow } from "./morphology-kernel.js";
@@ -934,7 +934,7 @@ function validateMagickStatistic(name: string): void {
   }
 }
 
-type MorphologyStep = { mode: "distance"; scale: number; reverse: boolean; source: number } | { mode: "hitandmiss" | "thinning" | "thicken"; kernels: MorphologyPattern[] } | { mode: "min" | "max" | "min-intensity" | "max-intensity" | "median" | "mean" | "mode" | "rms" | "standarddeviation" | "contrast" | "nonpeak" | "gradient"; source: number } | { mode: "diff"; a: number; b: number };
+type MorphologyStep = { mode: "distance"; kernel: DistanceKernel; reverse: boolean; source: number } | { mode: "hitandmiss" | "thinning" | "thicken"; kernels: MorphologyPattern[] } | { mode: "min" | "max" | "min-intensity" | "max-intensity" | "median" | "mean" | "mode" | "rms" | "standarddeviation" | "contrast" | "nonpeak" | "gradient"; source: number } | { mode: "diff"; a: number; b: number };
 function flatMorphologyRows(spec: string, match?: 0 | 1): number[][] | undefined {
   const colon = spec.indexOf(":");
   const rectangle = (colon < 0 ? spec : spec.slice(0, colon)).toLowerCase() === "rectangle";
@@ -969,10 +969,10 @@ function magickMorphologyPlan(methodRaw: string, kernelSpec: string, statistic =
   if (statistic) kernelSpec = kernelSpec.replace(",", "x").replace(":", "x").replace("/", "x");
   const { method, iterations } = parseMagickMorphologyMethod(statistic && normalizeMagickKeyword(methodRaw) === "undefined" ? "mean" : methodRaw);
   if (method === "distance") {
-    const scale = manhattanDistanceScale(kernelSpec);
+    const kernel = distanceKernel(kernelSpec);
     return { iterations: iterations === 0 ? 0 : 1, rows: [], steps: [
-      { mode: "distance", scale, reverse: false, source: 0 },
-      { mode: "distance", scale, reverse: true, source: 1 }
+      { mode: "distance", kernel, reverse: false, source: 0 },
+      { mode: "distance", kernel, reverse: true, source: 1 }
     ] };
   }
   if (method === "hitandmiss" || method === "thinning" || method === "thicken") {
@@ -1078,7 +1078,7 @@ function* applyMagickMorphology4ChSteps(img: RgbaImage, plan: ReturnType<typeof 
         } else {
             let source = images[step.source]!;
             for (let pass = 0; pass < plan.iterations; pass++)
-                source = yield* applyMagickRasterSteps(source, source.space !== "cmyk" && (step.mode === "max" || step.mode === "min" || step.mode === "mean" || step.mode === "gradient") && source.evaluateSamples ? morphologyWorkingPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background) : step.mode === "min-intensity" || step.mode === "max-intensity" ? morphologyIntensityPixelSteps(source, step.mode === "max-intensity" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode === "max-intensity" ? "max" : "min", channels) : step.mode === "distance" ? distancePixelSteps(source, step.scale, step.reverse, channels) : morphologyPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background, seed), signal);
+                source = yield* applyMagickRasterSteps(source, source.space !== "cmyk" && (step.mode === "max" || step.mode === "min" || step.mode === "mean" || step.mode === "gradient") && source.evaluateSamples ? morphologyWorkingPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background) : step.mode === "min-intensity" || step.mode === "max-intensity" ? morphologyIntensityPixelSteps(source, step.mode === "max-intensity" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode === "max-intensity" ? "max" : "min", channels) : step.mode === "distance" ? distancePixelSteps(source, step.kernel, step.reverse, channels) : morphologyPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background, seed), signal);
             images.push(source);
         }
     }
@@ -18495,7 +18495,7 @@ async function morphStoredMagickImage(image: StoredRgbaImage, backend: CompareFi
         } else {
             let source = images[step.source]!;
             for (let pass = 0; pass < plan.iterations; pass++)
-                source = await transformStoredMagickRaster(source, backend, source.space !== "cmyk" && (step.mode === "max" || step.mode === "min" || step.mode === "mean" || step.mode === "gradient") && source.storedEvaluateSamples !== undefined ? morphologyWorkingPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background) : step.mode === "min-intensity" || step.mode === "max-intensity" ? morphologyIntensityPixelSteps(source, step.mode === "max-intensity" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode === "max-intensity" ? "max" : "min", channels) : step.mode === "distance" ? distancePixelSteps(source, step.scale, step.reverse, channels) : morphologyPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background, seed), signal);
+                source = await transformStoredMagickRaster(source, backend, source.space !== "cmyk" && (step.mode === "max" || step.mode === "min" || step.mode === "mean" || step.mode === "gradient") && source.storedEvaluateSamples !== undefined ? morphologyWorkingPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background) : step.mode === "min-intensity" || step.mode === "max-intensity" ? morphologyIntensityPixelSteps(source, step.mode === "max-intensity" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode === "max-intensity" ? "max" : "min", channels) : step.mode === "distance" ? distancePixelSteps(source, step.kernel, step.reverse, channels) : morphologyPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background, seed), signal);
             images.push(source);
         }
     }

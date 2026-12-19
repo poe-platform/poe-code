@@ -1,3 +1,4 @@
+import { pngFrameTags } from "./png-text.js";
 import { probePictureFormat } from "../mp4-codec-metadata.js";
 import { amrAst } from "./amr.js";
 import { g726Ast } from "./raw-g726.js";
@@ -2414,7 +2415,8 @@ export function image2Ast(): MediaAstPlugin {
       let width = 64;
       let height = 64;
       let codecName = "png";
-      let rgba: Uint8Array = new Uint8Array(64 * 64 * 4).fill(180);
+      const pngMetadata = isPngSignature(bytes) && options?.decodeFrames === false;
+      let rgba: Uint8Array = new Uint8Array(pngMetadata ? 0 : 64 * 64 * 4).fill(180);
       const tga = options?.filename?.toLowerCase().endsWith(".tga");
       const exrInput = isExrBytes(bytes) || options?.filename?.toLowerCase().endsWith(".exr");
       let native: MediaVideoFrame["native"];
@@ -2431,7 +2433,11 @@ export function image2Ast(): MediaAstPlugin {
       }
       try {
         const exr = exrInput ? decodeExr(bytes, options) : undefined;
-        const img = exr ?? (tga ? decodeTga(bytes, options) : decodeImage(bytes));
+        const img = pngMetadata ? {
+          width: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(16),
+          height: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(20),
+          data: rgba, format: "png"
+        } : exr ?? (tga ? decodeTga(bytes, options) : decodeImage(bytes));
         if (exr) { native = exr.native; pixFmt = exr.hasAlpha ? "gbrapf32le" : "gbrpf32le"; }
         width = img.width;
         height = img.height;
@@ -2505,7 +2511,7 @@ export function image2Ast(): MediaAstPlugin {
                 sampleDescriptionIndex: 1
               }
             ],
-            decodedVideoFrames: [
+            decodedVideoFrames: pngMetadata ? undefined : [
               {
                 width,
                 height,
@@ -2543,12 +2549,16 @@ export function image2Ast(): MediaAstPlugin {
       } : {}) }, { format: imgFmt }).data;
     },
     probe(bytes, options) {
-      const doc = this.parse(bytes, options);
-      return buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "input.png", {
+      const png = isPngSignature(bytes);
+      const budget = options?.budget ?? new MediaBudgetTracker(options?.limits);
+      const doc = this.parse(bytes, png ? { ...options, decodeFrames: false } : options);
+      const result = buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "input.png", {
         ...options,
         formatName: "image2",
         formatLongName: "image2 sequence"
       });
+      const tags = png && options?.showFrames ? pngFrameTags(bytes, budget) : undefined;
+      return tags ? { ...result, frames: result.frames?.map(frame => ({ ...frame, tags })) } : result;
     },
     concat(docs, options) {
       return concatMp4(docs, options);

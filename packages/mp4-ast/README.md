@@ -53,6 +53,8 @@ RealText probes retain time tags, markup, and whitespace in packet sizes and
 payloads. VPlayer probes likewise retain encoded line separators (`|`) and original
 packet bytes. Parsing still returns decoded captions by default; use
 `{ decodeSubtitles: false }` to read the original packet bytes.
+PNG frame probes expose plain and compressed text tags without decoding pixels;
+compressed metadata uses the caller’s CPU and memory limits.
 Container support and codec decoding are separate capabilities;
 recognizing a container does not promise decoding of every stream inside it.
 

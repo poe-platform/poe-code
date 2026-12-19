@@ -33,14 +33,17 @@ export function createIdentifyReader(input:IdentifyFileInput,signal:AbortSignal)
    if(initial.revision===undefined)throw new FsError("ENOTSUP",{path});
    if(initial.size<0n||initial.size>BigInt(Number.MAX_SAFE_INTEGER))throw new FsError("EIO",{path});
    total+=Number(initial.size);input.inputBudget?.check(total);
+   let prefix:Uint8Array|undefined;
    const source:ImageByteSource={size:Number(initial.size),async read(position,length){
-    const bytes=new Uint8Array(length);
-    for(let offset=0;offset<length;){signal.throwIfAborted();let chunk:Uint8Array;try{chunk=await fs.read(handle.ino,handle.fh,BigInt(position+offset),length-offset,{signal});}catch(error){throw new ReadFailure(error);}signal.throwIfAborted();if(!(chunk instanceof Uint8Array)||!chunk.length||chunk.length>length-offset)throw new ReadFailure(new FsError("EIO",{path}));bytes.set(chunk,offset);offset+=chunk.length;}
+    signal.throwIfAborted();
+    const bytes=new Uint8Array(length),cached=Math.min(length,Math.max(0,(prefix?.length??0)-position));
+    if(prefix&&cached)bytes.set(prefix.subarray(position,position+cached));
+    for(let offset=cached;offset<length;){signal.throwIfAborted();let chunk:Uint8Array;try{chunk=await fs.read(handle.ino,handle.fh,BigInt(position+offset),length-offset,{signal});}catch(error){throw new ReadFailure(error);}signal.throwIfAborted();if(!(chunk instanceof Uint8Array)||!chunk.length||chunk.length>length-offset)throw new ReadFailure(new FsError("EIO",{path}));bytes.set(chunk,offset);offset+=chunk.length;}
     return bytes;
    }};
    storage=new PagedStorage({fs,cwd:input.cwd,env:{},signal});
    try{
-    const prefix=await source.read(0,Math.min(1029,source.size),{signal});
+    prefix=await source.read(0,Math.min(1029,source.size),{signal});
     let pdfMetadata:ImageMetadata|undefined;
     if(isPdfBytes(prefix)){try{pdfMetadata=await tryPdfMetadata(source,fs,input.cwd,signal,options??{});}catch(error){if(!(error instanceof UnsupportedStoredResource))throw error;}}
     if(pdfMetadata){

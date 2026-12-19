@@ -8,13 +8,13 @@ import {docxBidiText} from "./docx-bidi.js";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 
 const cases = [
-  { name: "Arabic only", runs: ["مرحبا بالعالم"], painted: "ابحرم ملاعلاب" },
-  { name: "mixed Arabic and Latin", runs: ["Arabic: مرحبا بالعالم"], painted: "Arabic: ابحرم ملاعلاب" },
+  { name: "Arabic only", runs: ["مرحبا بالعالم"] },
+  { name: "mixed Arabic and Latin", runs: ["Arabic: مرحبا بالعالم"] },
   { name: "Latin control", runs: ["Latin marker"] },
-  { name: "multiple styled runs", runs: ["Arabic: ", "مرحبا", " بالعالم", " End."], painted: "Arabic: ابحرم ملاعلاب End." },
-  { name: "wrapping", runs: ["مرحبا بالعالم (123) سلام ".repeat(12).trim()], indent: true, painted: "ابحرم ملاعلاب (123) سلام ".repeat(12).trim() },
-  { name: "direction controls", runs: ["Start \u2067مرحبا 123\u2069 end."], extracted: "Start مرحبا 123 end.", painted: "Start ابحرم 123 end." },
-  { name: "vowel marks and ligatures", runs: ["السَّلَامُ عليكم"], painted: "السَّلَامُ مكيلع" }
+  { name: "multiple styled runs", runs: ["Arabic: ", "مرحبا", " بالعالم", " End."] },
+  { name: "wrapping", runs: ["مرحبا بالعالم (123) سلام ".repeat(12).trim()], indent: true },
+  { name: "direction controls", runs: ["Start \u2067مرحبا 123\u2069 end."], extracted: "Start مرحبا 123 end." },
+  { name: "vowel marks and ligatures", runs: ["السَّلَامُ عليكم"] }
 ];
 
 for (const rtl of [true, false]) for (const archival of [false, true]) for (const entry of cases) {
@@ -43,7 +43,7 @@ for (const rtl of [true, false]) for (const archival of [false, true]) for (cons
       // share ActualText. A line-wide replacement would reorder Arabic again.
       const extracted = pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity})
         .flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text))).join(" ");
-      assert.equal(extracted, entry.painted ?? entry.runs.join(""));
+      assert.equal(extracted, entry.extracted ?? entry.runs.join(""));
       // Keep logical ownership assertions independent of the PDF operator
       // sequence. Marked clusters still contribute their source exactly once.
       let start = 0;
@@ -100,6 +100,6 @@ for (const archival of [false, true]) test(`shaped line resources follow reorder
       const glyphs = page.evaluateDisplayList().glyphs;
       if (archival) assert.ok(glyphs.every(glyph => glyph.mcid !== undefined));
       return glyphs.map(glyph => glyph.actualText ?? glyph.unicode).join("");
-    }), ["ملاعلا ابحرم", "ابحرم ملاعلاب", "ملاعلا ابحرم"]);
+    }), [texts[1], texts[0], texts[1]]);
   } finally { await fs.destroy(); }
 });

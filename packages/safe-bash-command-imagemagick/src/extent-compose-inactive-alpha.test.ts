@@ -5,12 +5,13 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: covered pixel followed by unchanged padding.
+// Xor uses straight color channels, normalized by the resulting alpha.
 describe.each(["command", "sync", "buffered", "retained"] as const)("extent source alpha (%s)", mode => {
     it.each([
         { alpha: "Off", compose: "Copy", background: "none", expected: "4080c0ff00000000" },
         { alpha: "Off", compose: "DstOver", background: "none", expected: "4080c0ff00000000" },
         { alpha: "Off", compose: "Multiply", background: "#20402040", expected: "326896ff20402040" },
-        { alpha: "Off", compose: "Xor", background: "#20402040", expected: "306090bf20402040" },
+        { alpha: "Off", compose: "Xor", background: "#20402040", expected: "4080c0bf20402040" },
         { alpha: "Off", compose: "Over", background: "none", expected: "4080c0ff00000000" },
         { alpha: "On", compose: "Copy", background: "none", expected: "4080c08000000000" },
         { alpha: "Discrete", compose: "Multiply", background: "#20402040", expected: "2e607ea020402040" },

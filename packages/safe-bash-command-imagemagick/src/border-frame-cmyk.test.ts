@@ -3,11 +3,12 @@ import { expect, it } from "vitest";
 import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI treats decoration colors as ink values.
+// Xor uses straight color channels, normalized by the resulting alpha.
 
     it.each([
         { space: "CMYK", compose: "Copy", expected: "dfbfdf404080c080dfbfdf40" },
         { space: "CMYK", compose: "Multiply", expected: "dfbfdf40799fd4a0dfbfdf40" },
-        { space: "CMYK", compose: "Xor", expected: "dfbfdf40aac3e480dfbfdf40" },
+        { space: "CMYK", compose: "Xor", expected: "dfbfdf40618fc980dfbfdf40" },
         { space: "CMYK", compose: "Over", expected: "dfbfdf405a8cc7a0dfbfdf40" },
         { space: "sRGB", compose: "Copy", expected: "204020404080c08020402040" },
     ])(`sync: composites translucent $space borders with $compose`, async ({ space, compose, expected }) => {

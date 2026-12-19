@@ -16,7 +16,7 @@ for (const mode of ["map", "retained", "command"] as const) {
     const overlay = [84, 66, 76, 64];
     const expected = compose === "Xor"
       ? base.length === 3 ? [38, 65, 106, 255]
-        : base[3] === 255 ? [38, 65, 106, 191] : [30, 41, 63, 128]
+        : base[3] === 255 ? [51, 87, 141, 191] : [59, 82, 125, 128]
       : [84, 66, 76, alpha];
     const files = new Map<string, Uint8Array>();
     const fs = createMemoryFuseFileSystem();

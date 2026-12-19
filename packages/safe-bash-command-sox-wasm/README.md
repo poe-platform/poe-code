@@ -22,7 +22,7 @@ matching names; omit it when those names are not registered. Individual
 `create<Name>Command` factories and `createSoxCommands` are also exported.
 
 The runtime is built from the official SoX 14.4.2 source release with pinned
-checksums. It runs on Node.js, Bun, browsers and Web Workers through the Safe Bash Wasm worker runtime.
+checksums. Small source patches adapt piped and temporary-file I/O and remove incorrect purity annotations from version initialization. It runs on Node.js, Bun, browsers and Web Workers through the Safe Bash Wasm worker runtime.
 No host executable or third-party Wasm distribution is required. Upstream and
 library licenses are included in `dist/runtime/THIRD_PARTY_LICENSES.txt`.
 

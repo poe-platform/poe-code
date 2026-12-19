@@ -15,6 +15,15 @@ async function run(command: CommandDefinition, args: string[], fs: ReturnType<ty
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
 }
 
+test('SoX reports the upstream version', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const result = await run(createSoxCommand(), ['--version'], fs);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, 'sox:      SoX v14.4.2\n');
+  } finally { await fs.destroy(); }
+});
+
 test('SoX synthesizes and trims virtual audio; soxi reads the result', async () => {
   const fs = createMemoryFuseFileSystem();
   try {

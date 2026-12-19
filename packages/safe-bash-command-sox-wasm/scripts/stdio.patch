@@ -11,3 +11,11 @@
 +#ifdef __EMSCRIPTEN__
 +  if (!path) path = getenv("TMPDIR");
 +#endif
+--- a/src/sox.h
++++ b/src/sox.h
+@@ -1649 +1649 @@
+-LSX_RETURN_VALID_Z LSX_RETURN_PURE
++LSX_RETURN_VALID_Z
+@@ -1659 +1659 @@
+-LSX_RETURN_VALID LSX_RETURN_PURE
++LSX_RETURN_VALID

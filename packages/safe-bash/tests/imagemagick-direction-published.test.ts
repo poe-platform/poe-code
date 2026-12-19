@@ -2,25 +2,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { Shell } from "../src/shell/index.js";
-import { imagemagickCommands, runMagickCliSync } from "../src/commands/imagemagick/portable.js";
+import { imagemagickCommands } from "../src/commands/imagemagick/index.js";
 
-test("bundled ImageMagick applies text base direction through Shell and SDK", async () => {
+test("bundled ImageMagick applies text base direction through the upstream Wasm command", async () => {
     const fs = createMemoryFuseFileSystem();
     const shell = new Shell({ fs, cwd: "/" }).use(imagemagickCommands({ limits: { maxInputBytes: 65536 } }));
     try {
         const result = await shell.exec("magick -size 180x40 -direction right-to-left 'label:ABC אבג 123' -depth 8 rgba:/rtl");
         assert.equal(result.exitCode, 0, result.stderr);
-        const files = new Map<string, Uint8Array>();
-        const sdk = runMagickCliSync(["-size", "180x40", "-direction", "right-to-left", "label:ABC אבג 123", "-depth", "8", "rgba:/out"], files);
-        assert.equal(sdk.exitCode, 0, sdk.stderr);
         const output = await readFuseFile(fs, "/rtl");
-        assert.deepEqual(output, files.get("/out"));
         const left = await shell.exec("magick -size 180x40 -direction left-to-right 'label:ABC אבג 123' -depth 8 rgba:/ltr");
         assert.equal(left.exitCode, 0, left.stderr);
         assert.notDeepEqual(output, await readFuseFile(fs, "/ltr"));
         const invalid = await shell.exec("magick xc:white -direction sideways rgba:/rtl");
         assert.notEqual(invalid.exitCode, 0);
-        assert.ok(invalid.stderr.includes("invalid argument for -direction"), invalid.stderr);
+        assert.ok(invalid.stderr.includes("unrecognized direction type"), invalid.stderr);
         assert.deepEqual(await readFuseFile(fs, "/rtl"), output);
         const reset = await shell.exec("magick -size 180x40 -direction right-to-left +direction 'label:ABC אבג 123' -depth 8 rgba:/reset");
         assert.equal(reset.exitCode, 0, reset.stderr);

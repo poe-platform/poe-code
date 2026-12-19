@@ -8292,6 +8292,10 @@ export class Runtime {
     let denied: CommandFailure | undefined;
     let nonExecutable: string | undefined;
     const matches: string[] = [];
+    // Successful candidates are bounded by the admitted PATH and result list.
+    // Reuse only within this search; later searches must check access again.
+    const executable = all ? new Set<string>() : undefined;
+    let checkedRevision: number | undefined;
     let scanned = 0;
     for (const target of pathTargets(name, defaultPath ? defaultCommandPath : state.variables.PATH ?? (state.pathUnset ? undefined : defaultCommandPath), this.budget.limits, this.signal, limit => this.budget.fail(limit), batch)) {
       if (++scanned % 128 === 0) { this.budget.cpuCheckpoint(); await yieldTurn(this.signal); }
@@ -8299,6 +8303,15 @@ export class Runtime {
       if (this.virtualExecutable(resolved) !== undefined) {
         matches.push(target);
         if (!all) return matches;
+        continue;
+      }
+      const revision = this.budget.pathLookup.revision;
+      if (revision !== checkedRevision) {
+        executable?.clear();
+        checkedRevision = revision;
+      }
+      if (executable?.has(resolved)) {
+        matches.push(target);
         continue;
       }
       if (this.budget.pathLookup.hasMiss(resolved)) continue;
@@ -8320,6 +8333,7 @@ export class Runtime {
           fileExists = true;
           await interruptible(accessFusePath(this.fs, resolved, ACCESS_MODES.X_OK, options), this.signal);
         }
+        if (revision !== undefined && revision === this.budget.pathLookup.revision) executable?.add(resolved);
         matches.push(target);
         if (!all) return matches;
       } catch (error) {

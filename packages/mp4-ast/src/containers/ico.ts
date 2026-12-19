@@ -31,6 +31,7 @@ export function icoAst(): MediaAstPlugin {
           language: "und", enabled: true, width, height,
           codecDescriptions: [{ formatFourCC: codecName.padEnd(4, " "), codecName, width, height, pixFmt: "rgba" }],
           samples: [{ data: packet, dts: 0, pts: 0, cts: 0, duration: 1, size: packet.length,
+            ...(codecName === "png" ? { offset } : {}),
             isKeyframe: true, sampleDescriptionIndex: 1 }],
           decodedVideoFrames: [{ width, height, data: image.data, ptsSeconds: 0, durationSeconds: 0.04, keyframe: true }]
         });

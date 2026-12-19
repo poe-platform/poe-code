@@ -13,6 +13,8 @@ for (const format of ["webm", "matroska"]) {
     assert.equal(source.tracks[0]!.codecDescriptions[0]!.stereoMode, 1);
     const copied = parseMkv(serializeMkv(source, { format }));
     assert.equal(copied.tracks[0]!.codecDescriptions[0]!.stereoMode, 1);
+    assert.equal(copied.tracks[0]!.codecDescriptions[0]!.sarWidth, source.tracks[0]!.codecDescriptions[0]!.sarWidth);
+    assert.equal(copied.tracks[0]!.codecDescriptions[0]!.sarHeight, source.tracks[0]!.codecDescriptions[0]!.sarHeight);
     assert.deepEqual(copied.tracks[0]!.samples.map(sample => sample.data),
       source.tracks[0]!.samples.map(sample => sample.data));
   });
@@ -25,7 +27,10 @@ for (const format of ["webm", "matroska"]) {
         { ...track.codecDescriptions[0]!, stereoMode }
       ] }] };
       const copied = parseMkv(serializeMkv(modified, { format }));
-      assert.equal(copied.tracks[0]!.codecDescriptions[0]!.stereoMode, stereoMode);
+      const description = copied.tracks[0]!.codecDescriptions[0]!;
+      assert.equal(description.stereoMode, stereoMode);
+      assert.equal(description.sarWidth, track.codecDescriptions[0]!.sarWidth);
+      assert.equal(description.sarHeight, track.codecDescriptions[0]!.sarHeight);
     });
   }
 }

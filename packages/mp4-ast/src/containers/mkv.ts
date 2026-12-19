@@ -51,6 +51,10 @@ import {
   type SerializeMediaOptions
 } from "../types.js";
 
+// StereoMode packs two views along these axes (FFmpeg matroskadec.c).
+const STEREO_WIDTH_MODES = new Set([1, 8, 9, 11]);
+const STEREO_HEIGHT_MODES = new Set([2, 3, 6, 7]);
+
 export function isMkvSignature(bytes: Uint8Array): boolean {
   return (
     bytes.byteLength >= 4 &&
@@ -727,8 +731,8 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     let sarHeight: number | undefined;
     if ((info.displayUnit === undefined || info.displayUnit < 4) &&
       width && height && info.displayWidth && info.displayHeight) {
-      const numerator = info.displayWidth * height;
-      const denominator = info.displayHeight * width;
+      const numerator = info.displayWidth * height * (STEREO_WIDTH_MODES.has(info.stereoMode ?? 0) ? 2 : 1);
+      const denominator = info.displayHeight * width * (STEREO_HEIGHT_MODES.has(info.stereoMode ?? 0) ? 2 : 1);
       if (Number.isSafeInteger(numerator) && Number.isSafeInteger(denominator)) {
         const divisor = gcd(numerator, denominator);
         sarWidth = numerator / divisor;
@@ -1114,12 +1118,15 @@ export function serializeMkv(
       if (desc?.alphaMode !== undefined) videoParts.push(makeEbmlUint(0x53c0, desc.alphaMode));
       if (desc?.rawMkvColourBytes !== undefined) videoParts.push(makeEbmlElement(0x55b0, desc.rawMkvColourBytes));
       if (desc?.rawMkvProjectionBytes !== undefined) videoParts.push(makeEbmlElement(0x7670, desc.rawMkvProjectionBytes));
-      if (desc?.sarWidth && desc.sarHeight && desc.sarWidth !== desc.sarHeight) {
-        const divisor = gcd(desc.sarWidth, desc.sarHeight);
+      // Undo the packed-view multiplier when writing per-view display dimensions.
+      const sarWidth = (desc?.sarWidth ?? 1) * (STEREO_HEIGHT_MODES.has(desc?.stereoMode ?? 0) ? 2 : 1);
+      const sarHeight = (desc?.sarHeight ?? 1) * (STEREO_WIDTH_MODES.has(desc?.stereoMode ?? 0) ? 2 : 1);
+      if (sarWidth && sarHeight && sarWidth !== sarHeight) {
+        const divisor = gcd(sarWidth, sarHeight);
         // Pixel display units also work in WebM; scale both axes to retain exact ratios.
         videoParts.push(
-          makeEbmlUint(0x54b0, width * (desc.sarWidth / divisor)),
-          makeEbmlUint(0x54ba, height * (desc.sarHeight / divisor))
+          makeEbmlUint(0x54b0, width * (sarWidth / divisor)),
+          makeEbmlUint(0x54ba, height * (sarHeight / divisor))
         );
       }
       entryParts.push(makeEbmlElement(0xe0, concatBytes(videoParts)));

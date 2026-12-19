@@ -23,6 +23,11 @@ color management, FreeType, and a fallback font. HEIC encoding uses 8-bit output
 Ghostscript 10.08.1 renders PDF pages inside the same Wasm module, including page
 selection and density settings. Host executables are never launched.
 
+`montage -synchronize` requests the filesystem backend's synchronization guarantee
+for file output; `+synchronize` clears it. Unsupported requests fail before
+replacing the destination, and synchronization failures produce a nonzero exit
+status. Memory filesystems synchronize their in-memory state.
+
 The default Wasm memory ceiling is 256 MiB. For larger HDRI images, set
 `memoryBytes` to `512 * 1024 * 1024` to keep more pixel caches in memory.
 Cancellation retires the worker;

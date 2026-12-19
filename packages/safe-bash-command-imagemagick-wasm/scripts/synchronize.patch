@@ -1,0 +1,63 @@
+--- a/MagickWand/montage.c
++++ b/MagickWand/montage.c
+@@ -1652,7 +1652,10 @@
+             break;
+           }
+         if (LocaleCompare("synchronize",option+1) == 0)
+-          break;
++          {
++            image_info->synchronize=(*option == '-') ? MagickTrue : MagickFalse;
++            break;
++          }
+         ThrowMontageException(OptionError,"UnrecognizedOption",option)
+       }
+       case 't':
+--- a/MagickCore/blob.c
++++ b/MagickCore/blob.c
+@@ -46,6 +46,7 @@
+ #include  <mman.h>
+ #endif
+ #include "MagickCore/studio.h"
++#include <emscripten.h>
+ #include "MagickCore/blob.h"
+ #include "MagickCore/blob-private.h"
+ #include "MagickCore/cache.h"
+@@ -3407,6 +3408,17 @@
+ #endif
+ }
+ #endif
++
++/* Admit the caller's SafeFS synchronization guarantee before opening output. */
++EM_JS(int,OpenSynchronizedBlob,(const char *path,int flags,int mode,int *error),{
++  try {
++    return FS.synchronizedOpen(SYSCALLS.getStr(path),flags,mode);
++  } catch (failure) {
++    if (failure.name !== 'ErrnoError') throw failure;
++    HEAP32[error >> 2]=failure.errno;
++    return -1;
++  }
++});
+ 
+ MagickExport MagickBooleanType OpenBlob(const ImageInfo *image_info,
+   Image *image,const BlobMode mode,ExceptionInfo *exception)
+@@ -3781,7 +3793,9 @@
+               file;
+ 
+             blob_info->file_info.file=(FILE *) NULL;
+-            file=open_utf8(filename,flags,P_MODE);
++            file=blob_info->synchronize != MagickFalse ?
++              OpenSynchronizedBlob(filename,flags,P_MODE,&errno) :
++              open_utf8(filename,flags,P_MODE);
+             if (file >= 0)
+               blob_info->file_info.file=fdopen(file,type);
+             if (blob_info->file_info.file != (FILE *) NULL)
+--- a/MagickCore/image.c
++++ b/MagickCore/image.c
+@@ -973,6 +973,7 @@
+   clone_info->compression=image_info->compression;
+   clone_info->temporary=image_info->temporary;
+   clone_info->adjoin=image_info->adjoin;
++  clone_info->synchronize=image_info->synchronize;
+   clone_info->antialias=image_info->antialias;
+   clone_info->scene=image_info->scene;
+   clone_info->number_scenes=image_info->number_scenes;

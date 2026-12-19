@@ -3012,7 +3012,7 @@ async function applyVideoFilterChain(
   filterChainStr: string,
   budget: MediaBudgetTracker,
   diagnostics: { frameDuration: number; endTimeSeconds?: number | undefined; frameRateScale?: number; frameRateKnown?: boolean; sar: number; sarWidth: number; sarHeight: number; timescale: number; pixelFormat: string | undefined; chromaLocation: string | undefined; logLevel: number; write: (text: string) => Promise<void>; writeReport: (file: string, text: string) => Promise<void> },
-  readSubtitle: (filename: string) => Promise<Uint8Array>,
+  readFilterFile: (filename: string) => Promise<Uint8Array>,
   registry: ReturnType<typeof createMediaAstRegistry>,
   signal?: AbortSignal,
   cleanFrames?: MediaVideoFrame[],
@@ -3090,9 +3090,39 @@ async function applyVideoFilterChain(
     }
 
     if (name === "sendcmd") {
-      let commands = argStr;
-      if (commands.startsWith("c=")) commands = commands.slice(2);
-      else if (commands.startsWith("commands=")) commands = commands.slice(9);
+      const options: string[] = [];
+      let option = "";
+      let quoted = false;
+      for (let i = 0; i < argStr.length; i++) {
+        if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+        const char = argStr[i]!;
+        if (char === "'") quoted = !quoted;
+        else if (!quoted && char === "\\" && i + 1 < argStr.length) option += argStr[++i]!;
+        else if (!quoted && char === ":") { options.push(option); option = ""; }
+        else option += char;
+      }
+      options.push(option);
+      let filename: string | undefined;
+      let commands: string | undefined;
+      for (const [position, value] of options.entries()) {
+        const separator = value.indexOf("=");
+        const key = separator < 0 ? ["commands", "filename"][position] : value.slice(0, separator);
+        const text = separator < 0 ? value : value.slice(separator + 1);
+        if (key === "f" || key === "filename") filename = text;
+        else if (key === "c" || key === "commands") commands = text;
+        else throw new Error(`sendcmd: unknown option ${key}`);
+      }
+      if (filename !== undefined && commands !== undefined) {
+        throw new Error("sendcmd: Only one of the filename or commands options must be specified.");
+      }
+      if (filename !== undefined) {
+        const bytes = await readFilterFile(filename);
+        signal?.throwIfAborted();
+        budget.checkCpu();
+        budget.allocateMemory(bytes.byteLength * 2);
+        commands = decodeUtf8(bytes);
+      }
+      if (!commands) throw new Error("sendcmd: commands are required");
       const scheduled = [];
       for (const command of commands.split(";")) {
         if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
@@ -6022,7 +6052,7 @@ async function applyVideoFilterChain(
           alignment = Number(value);
         }
       }
-      const bytes = await readSubtitle(filename);
+      const bytes = await readFilterFile(filename);
       const plugin = name === "ass" ? assAst() : registry.detect(bytes, filename);
       if (!plugin) throw new Error("Unable to detect subtitle input format");
       const doc = plugin.parse(bytes, { filename, budget, decodeAudio: false });

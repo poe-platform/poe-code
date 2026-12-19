@@ -36,6 +36,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`sendcmd=filename=events` (or `sendcmd=f=events`) reads a video command schedule from the virtual filesystem, relative to the shell’s working directory. Use either a file or inline `commands=` / `c=`, for example `sendcmd=f=events,negate=components=u` with `0.25 negate components y` in `events`. Schedule files share the input and memory limits.
+
 `speechnorm=channels=FL` normalizes only the front-left speaker and preserves the other channels. `h` is an alias for `channels`; speaker names follow the current input layout, and `all` selects every channel. Add `invert=1` (or `i=1`) to expand periods at or below `threshold` and compress those above it, while retaining the `peak` cap. Add `link=1` (or `l=1`) to apply a shared gain across selected channels, with lookahead and smooth gain transitions.
 
 `lut` preserves native 8-bit planar YUV and YUVA samples. Default tables clip luma to 16–235 and chroma to 16–240 for limited-range input, while alpha keeps its full 0–255 range. Use `a` or `c3` to transform alpha, for example `lut=a=negval`.

@@ -12,7 +12,7 @@ for (const maxInputBytes of [6, 5]) test(`source accounting across seeks, reopen
     await writeFuseFile(fs, '/input', new TextEncoder().encode('source'));
     const result = await runMediaWasm({ command: 'tool', args: [], cwd: '/', env: {}, fs,
       stdin: toByteSource(''), signal: AbortSignal.timeout(5000),
-      inputBudget: { check(bytes) { charged = bytes; assert.ok(bytes <= 6); } },
+      inputBudget: { maxBytes: 6, check(bytes) { charged = bytes; assert.ok(bytes <= 6); } },
       stdout: { async write() {} }, stderr: { async write(bytes) { diagnostics += new TextDecoder().decode(bytes); } },
     }, {
       source: `async function createMedia() {

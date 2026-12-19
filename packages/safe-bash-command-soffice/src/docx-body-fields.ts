@@ -8,7 +8,8 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |
   {name: "database-display"; column: string} |
-  {name: "sequence"; sequence: string}
+  {name: "sequence"; sequence: string} |
+  {name: "user-defined"; property: string; dataStyle: "N0" | "N99"; value?: import("./retained-input.js").SofficeSnapshot | undefined}
 );
 
 /** Keep the bounded numeric less-than grammar separate from display evaluation. */
@@ -109,6 +110,27 @@ export function docxMergefieldInstruction(instruction: string): string | undefin
   return column;
 }
 
+/** Custom-property lookup is case-sensitive and precedes built-in aliases. */
+export function docxPropertyInstruction(instruction: string): string | undefined {
+  if (instruction.length > 256) return;
+  const source = instruction.trim();
+  if (source.slice(0, 11).toUpperCase() !== "DOCPROPERTY" || !source[11] || source[11]!.trim()) return;
+  let offset = 11;
+  while (offset < source.length && !source[offset]!.trim()) offset++;
+  const quoted = source[offset] === '"';
+  if (quoted) offset++;
+  let name = "";
+  while (offset < source.length && (quoted ? source[offset] !== '"' : !!source[offset]!.trim())) {
+    if (quoted && source[offset] === "\\" && source[offset + 1] === '"') offset++;
+    else if (!quoted && (source[offset] === '"' || source[offset] === "\\")) return;
+    name += source[offset++]!;
+  }
+  if (!name || quoted && (source[offset++] !== '"' || offset < source.length && source[offset]!.trim())) return;
+  const switches = docxFieldWords(source.slice(offset));
+  if (switches.length && !(switches.length === 2 && switches[0] === "\\*" && switches[1]!.toUpperCase() === "MERGEFORMAT")) return;
+  return name;
+}
+
 /** Recognized body fields; unsupported instructions retain their cached display text. */
 export function docxBodyField(instruction: string): false | "SEQ" | "MERGEFIELD" | "IF" | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
   if (instruction.length > 256) return false;
@@ -142,6 +164,11 @@ export class DocxBodyFields {
   document: DocxDocumentField | undefined;
   private id = 0;
   private fixed = false;
+
+  get customProperty(): {property: string; id: number; fixed: boolean} | undefined {
+    const property = this.depth === 1 && this.result ? docxPropertyInstruction(this.instruction) : undefined;
+    return property === undefined ? undefined : {property, id: this.id, fixed: this.fixed};
+  }
 
   marker(type: string | undefined, id = 0, fixed = false): false | "PAGE" | "NUMPAGES" {
     if (type === "begin") {

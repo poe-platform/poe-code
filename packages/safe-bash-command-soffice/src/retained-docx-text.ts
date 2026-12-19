@@ -6,7 +6,7 @@ import { docxRubyAlignment, docxRubyRuns, type DocxRuby } from "./docx-ruby.js";
 import { runKerning } from "./pptx-kerning.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { noRunBorder, unpackRunBorder } from "./docx-run-border.js";
-import { retainDocxCustomProperties } from "./retained-docx-custom-properties.js";
+import { docxCustomProperties, retainDocxCustomProperties } from "./retained-docx-custom-properties.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { readBookmarkRanges, RetainedDocxBookmarks } from "./retained-docx-bookmarks.js";
@@ -17,7 +17,7 @@ import {docxCellMargin} from "./docx-cell-lines.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { retainDocxCell } from "./retained-docx-cell.js";
-import { DocxBodyFields, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction } from "./docx-body-fields.js";
+import { DocxBodyFields, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction, docxPropertyInstruction } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderMargins, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, resolveDocxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
@@ -116,12 +116,21 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       await names.set(await literal(entry.name), span);
     }
   });
+  let customProperties: SpanMap | undefined;
   if (documentBlocks) {
     documentBlocks.writerPageGeometry = true;
     documentBlocks.bodyTextOriginOffset = 0.1;
     const custom = await names.get(await literal("docProps/custom.xml"));
     documentBlocks.docxCustomProperties = custom;
     if (custom) documentBlocks.documentCustomProperties = await retainDocxCustomProperties(storage, custom, context);
+    if (custom && documentBlocks.preserveTextCase) {
+      customProperties = new SpanMap(storage, signal);
+      for await (const property of docxCustomProperties(storage, custom, context)) {
+        const key = await retain(property.name);
+        const value = typeof property.value === "string" ? undefined : await retain(property.value);
+        await customProperties.set(key, await literal(JSON.stringify({type: property.type, value})));
+      }
+    }
     const core = await names.get(await literal("docProps/core.xml"));
     if (core) {
       documentBlocks.documentKeywords = await retainDocumentProperty(storage, core, context, "keywords", "http://schemas.openxmlformats.org/package/2006/metadata/core-properties");
@@ -462,6 +471,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return {position: span.position + Math.max(0, first), size: first < 0 ? 0 : last - first};
   };
+  const customField = async (property: string | undefined, id: number, fixed: boolean): Promise<import("./docx-body-fields.js").DocxDocumentField | undefined> => {
+    if (!documentBlocks?.preserveTextCase || property === undefined || !customProperties) return;
+    const record = await customProperties.get(await literal(property));
+    if (!record) return;
+    const {type, value} = JSON.parse(new TextDecoder().decode(await storage.read(record.position, record.size))) as {type: string; value?: SofficeSnapshot};
+    return {name: "user-defined", property, id, fixed: fixed || type !== "string", dataStyle: type === "boolean" ? "N99" : "N0", value};
+  };
   const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false, table = false, automaticColor?: string): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot; bookmarks?: SofficeSnapshot }> => {
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), points = new RetainedSpans(storage, signal);
     const marks = new RetainedSpans(storage, signal), bookmarkStarts = new SpanMap(storage, signal);
@@ -482,6 +498,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const fields = new DocxBodyFields();
     let simpleDocument: typeof fields.document;
     let evaluatedConditional: number | undefined;
+    let customCache: {id: number; size: number; matches: boolean} | undefined;
     let fixedStyle: {id: number; position: number; start: number} | undefined;
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
@@ -507,6 +524,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (await xml.name(run.name) === "fldSimple") {
           const instruction = await fieldValue(await xml.attribute(run, "instr"));
+          const custom = await customField(docxPropertyInstruction(instruction), run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
+          if (custom) {
+            const previous = simpleDocument;
+            simpleDocument = custom;
+            yield* content(run);
+            simpleDocument = previous;
+            continue;
+          }
           const field = docxBodyField(instruction);
           if (field === "MERGEFIELD" && documentBlocks) {
             const previous = simpleDocument;
@@ -574,7 +599,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const type = await fieldValue(await xml.attribute(run, "fldCharType"));
         const previous = fields.document;
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
-        if (type === "end" && (previous?.fixed || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "sequence") && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
+        if (type === "separate" && fields.customProperty) {
+          const {property, id, fixed} = fields.customProperty;
+          const custom = await customField(property, id, fixed);
+          if (custom) { fields.document = custom; fields.suppress = false; }
+        }
+        if (type === "end" && (previous?.fixed || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "sequence" || previous?.name === "user-defined") && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
         pageFieldFormat = fields.numberFormat;
         if (!documentBlocks && pageField === "NUMPAGES") { fields.suppress = false; pageField = false; }
         if (!pageField && !fieldEnd) continue;
@@ -644,6 +674,21 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       else if (name === "t" && run.end !== run.open) span = await runText(xml, run);
       else if (name !== "t" && name !== "sym" && run.end === run.open) span = name === "tab" ? tab : newline;
       if (!span) continue;
+      if (documentField?.name === "user-defined") {
+        if (customCache?.id !== documentField.id) customCache = {id: documentField.id, size: 0, matches: !documentField.fixed};
+        const value = documentField.value;
+        if (!value || customCache.size + span.size > value.size) customCache.matches = false;
+        if (customCache.matches && value) {
+          let at = 0;
+          for await (const left of read(span)) {
+            const right = await storage.read(value.position + customCache.size + at, left.length);
+            if (!left.every((byte, index) => byte === right[index])) { customCache.matches = false; break; }
+            at += left.length;
+          }
+        }
+        customCache.size += span.size;
+        documentField.fixed = !customCache.matches || customCache.size !== value?.size;
+      }
       // Body hard breaks are handled by segments(); consumed breaks remain in
       // the text range so surrounding runs keep their paragraph and styles.
       if (documentBlocks && !table && name === "br" && ["page", "column"].includes(await fieldValue(await xml.attribute(run, "type")) ?? "")) continue;
@@ -833,10 +878,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (color) bytes.set(encoder.encode(color), 80);
           // Zero means text-color fallback; RGB+1 also preserves explicit black.
           if (underlineColor) view.setUint32(92, parseInt(underlineColor, 16) + 1);
-          // Fixed, conditional, database and sequence fields have one literal cache and one outer ODT span. Resolve
+          // Literal field caches have one outer ODT span. Resolve
           // its style at closure: the last simple cache run, or complex end marker.
           // Update the retained record in place so split caches stay bounded.
-          if ((documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence") && documentBlocks?.preserveTextCase) {
+          if ((documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined") && documentBlocks?.preserveTextCase) {
             if (fixedStyle?.id !== documentField.id) {
               fixedStyle = {id: documentField.id, position: storage.allocate(120), start: length};
               await styles.add({position: fixedStyle.position, size: 120});

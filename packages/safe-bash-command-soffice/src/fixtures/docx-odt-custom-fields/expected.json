@@ -1,0 +1,222 @@
+[
+  {
+    "name": "text-body-simple",
+    "inputSHA256": "0fd9f58997461195de454b4daeaeac3fe76490d232c25d875bd35af6871f2de6",
+    "odtSHA256": "17ae20e369fbbe63d8188b0ed97541e862b4d0aea571b9583e6498749724d1c5",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "Client Name"
+    },
+    "cache": "Ada Lovelace",
+    "pages": [
+      "Decision: Ada Lovelace End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: Ada Lovelace End.\nBody page two.\n"
+  },
+  {
+    "name": "text-body-complex",
+    "inputSHA256": "871fd30edd6ac594053e68b00e81f09c3ea30b7c1a34db8c39ceffa8e8498379",
+    "odtSHA256": "533b477d3a891fb23c7367d8b1739cbfdfdad70634bcd52ea990cb94e21c8d8c",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "Client Name"
+    },
+    "cache": "Ada Lovelace",
+    "pages": [
+      "Decision: Ada Lovelace End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: Ada Lovelace End.\nBody page two.\n"
+  },
+  {
+    "name": "integer-body-simple",
+    "inputSHA256": "d7c98d4527a770a312b69d5391dcc53cdc13e3dae395c5ea78c4613782591b3d",
+    "odtSHA256": "eb8e65bb1d7e3ce4df1c96707947ce51893c7a59999c59f7a4ea10659b5e2a82",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "ContractCount",
+      "text:fixed": "true"
+    },
+    "cache": "42",
+    "pages": [
+      "Decision: 42 End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: 42 End.\nBody page two.\n"
+  },
+  {
+    "name": "integer-body-complex",
+    "inputSHA256": "658b5a61f07c6ffcd633d046c08c1ee661feec3a0dcef07e308c32a2492e8af1",
+    "odtSHA256": "e6cf19a5114245b67fab287a7169f104a11ae3f4e781af4c16509c1a79cd1546",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "ContractCount",
+      "text:fixed": "true"
+    },
+    "cache": "42",
+    "pages": [
+      "Decision: 42 End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: 42 End.\nBody page two.\n"
+  },
+  {
+    "name": "decimal-body-simple",
+    "inputSHA256": "b2c84d220583b48abc437233eb596e707e0dc872e6accbde61db3ada04fe29ff",
+    "odtSHA256": "ffa47d446bea8799a5f114dfb401f1a2c76029ab689fdff4abc629aba123b497",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "UnitPrice",
+      "text:fixed": "true"
+    },
+    "cache": "12.5",
+    "pages": [
+      "Decision: 12.5 End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: 12.5 End.\nBody page two.\n"
+  },
+  {
+    "name": "decimal-body-complex",
+    "inputSHA256": "26d0bb8b6dd698fd80aa0b009bdc7c2b609530857b415e162e241ecf8c1a51d5",
+    "odtSHA256": "e9bcfaf7b29830ee8a388e4e93415e9d71ad4ca83f0fb4a9564d85924c984a7c",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "UnitPrice",
+      "text:fixed": "true"
+    },
+    "cache": "12.5",
+    "pages": [
+      "Decision: 12.5 End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: 12.5 End.\nBody page two.\n"
+  },
+  {
+    "name": "boolean-body-simple",
+    "inputSHA256": "09e76f23fcfdcf4a685a73b7f3eba05e929b2322f0c55342b94f06bfaf38c104",
+    "odtSHA256": "5a6528dc2227ead1dce90169369b02215c7e18886e673b5966b999a90825918e",
+    "attributes": {
+      "style:data-style-name": "N99",
+      "text:name": "Approved",
+      "text:fixed": "true"
+    },
+    "cache": "true",
+    "pages": [
+      "Decision: true End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: true End.\nBody page two.\n"
+  },
+  {
+    "name": "boolean-body-complex",
+    "inputSHA256": "b094dc61c7f05aff2b21ca34118dae26fdacf06f0077565bc203ad493a51faa5",
+    "odtSHA256": "33a1232e6851d59b943d15d4ffb157dfb14b6e046ec88a7136ebf46e0c70ffac",
+    "attributes": {
+      "style:data-style-name": "N99",
+      "text:name": "Approved",
+      "text:fixed": "true"
+    },
+    "cache": "true",
+    "pages": [
+      "Decision: true End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: true End.\nBody page two.\n"
+  },
+  {
+    "name": "date-body-simple",
+    "inputSHA256": "48af0dd4ed00d6bcf5f1f744363c9d11d25dc2de20d01be6bab13bf53c3115d5",
+    "odtSHA256": "7ed490d8b024f0e9b27696ef73ec5925be5a2c4db739c9bb42cd9091e87acb89",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "ReviewDate",
+      "text:fixed": "true"
+    },
+    "cache": "2024-05-17T09:30:00Z",
+    "pages": [
+      "Decision: 2024-05-17T09:30:00Z End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: 2024-05-17T09:30:00Z End.\nBody page two.\n"
+  },
+  {
+    "name": "date-body-complex",
+    "inputSHA256": "f4ddda58e93fa813a3c2cb3930b4f97c4414f827d0206f96ae1b3ddac2b3e7e1",
+    "odtSHA256": "8e54640d7d1831dc2cd5d3784b6669f2abeed63d25e869593dc0978dcd222b04",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "ReviewDate",
+      "text:fixed": "true"
+    },
+    "cache": "2024-05-17T09:30:00Z",
+    "pages": [
+      "Decision: 2024-05-17T09:30:00Z End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: 2024-05-17T09:30:00Z End.\nBody page two.\n"
+  },
+  {
+    "name": "stale-body-simple",
+    "inputSHA256": "e1ed374513531ca5cecc66064fb62ec0889d4601af651663d48430f245b4ddee",
+    "odtSHA256": "7467b91dbdc5b7c6dc790779a28b7aef302c627753ddd9bb37fc170d08a4bab6",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "Client Name",
+      "text:fixed": "true"
+    },
+    "cache": "Old value",
+    "pages": [
+      "Decision: Old value End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: Old value End.\nBody page two.\n"
+  },
+  {
+    "name": "stale-body-complex",
+    "inputSHA256": "66ec886531286d91116d54370cae9479ae6cbbd18842e7aa3627979a14f30153",
+    "odtSHA256": "87018b108070ceabfe2b5c26f0e1ad9f418dc0412635b36030c2fcaf2e1ea91c",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "Client Name",
+      "text:fixed": "true"
+    },
+    "cache": "Old value",
+    "pages": [
+      "Decision: Old value End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: Old value End.\nBody page two.\n"
+  },
+  {
+    "name": "shadow-title-body-simple",
+    "inputSHA256": "8c1dc5268bd002d618e02a24d07ecb34e4078c7f6f0ff47420d3431ef759d1ee",
+    "odtSHA256": "68be7d3928c121d8869b17d98fd7874d681b341d12bfacea242ddf815a5f9025",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "Title"
+    },
+    "cache": "Custom title",
+    "pages": [
+      "Decision: Custom title End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: Custom title End.\nBody page two.\n"
+  },
+  {
+    "name": "shadow-title-body-complex",
+    "inputSHA256": "0f49db568906f08c83b20227f4f181be88b75165927c63a991ae3f1a1eda1e39",
+    "odtSHA256": "827846a7942f96ce63b48c125e2e150dfe1fe0eb8ce997fa0b2d78b3145ea7d2",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "Title"
+    },
+    "cache": "Custom title",
+    "pages": [
+      "Decision: Custom title End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: Custom title End.\nBody page two.\n"
+  }
+]

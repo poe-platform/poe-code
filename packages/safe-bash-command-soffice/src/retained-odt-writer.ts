@@ -20,7 +20,7 @@ import type {DocxStories, DocxStoryStyle} from "./docx-stories.js";
 import {docxPageNumberFormats, sameDocxPageSize, type DocxPageSize} from "./docx-page-size.js";
 
 const mime = "application/vnd.oasis.opendocument.text";
-const namespaces = 'xmlns:ooow="http://openoffice.org/2004/writer" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"';
+const namespaces = 'xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:ooow="http://openoffice.org/2004/writer" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"';
 // XML readers normalize literal CR/CRLF; character references preserve authored CR.
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("\r", "&#13;");
 const text = (value: string) => escape(value).replaceAll(" ", "<text:s/>").replaceAll("\t", "<text:tab/>").replaceAll("\n", "<text:line-break/>");
@@ -64,6 +64,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   const labelStyles = new RetainedSpans(storage, signal), paragraphStyles = new IntegerTable(storage), storyParagraphStyles = new IntegerTable(storage);
   const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), imageSources = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
   let serial = 0, imageCount = 0, frameCount = 0, endnoteCount = 0, hasFootnotes = false, hasTables = false, hasStories = false;
+  const dataStyles = new Set<"N0" | "N99">();
   const pictureDashes = new Set<keyof typeof docxPictureDashes>();
   const gutterAtTop = document.stories?.gutterAtTop;
   const append = async (spans: RetainedSpans, value: string) => {
@@ -261,8 +262,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(ruby!.annotation, escape(decoder.decode()));
         return;
       }
-      await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence") ? escape(decoder.decode()) : text(decoder.decode()));
-      if (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence") {
+      await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined") ? escape(decoder.decode()) : text(decoder.decode()));
+      if (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined") {
         await append(output, `</text:${documentField.name}>`);
         documentField = undefined;
       }
@@ -284,7 +285,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       // Writer imports fixed, conditional, database and sequence field caches from direct character data only.
       // Keep the retained closure formatting outside the whole field, including
       // when its cache crosses text chunks.
-      if ((documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence") && documentField.id === active?.documentField?.id) return;
+      if ((documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined") && documentField.id === active?.documentField?.id) return;
       if (active !== current) {
         const nextRepeatedEndnote = active?.endnote ? Boolean(await endnotes.get(BigInt(active.endnote.id))) : false;
         let properties = "";
@@ -338,7 +339,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (documentField?.id !== active?.documentField?.id) {
           if (documentField) await append(output, `</text:${documentField.name}>`);
           documentField = active?.documentField;
-          if (documentField && !documentField.fixed && documentField.name !== "conditional-text" && documentField.name !== "database-display" && documentField.name !== "sequence") await append(output, `<text:${documentField.name}>`);
+          if (documentField && !documentField.fixed && documentField.name !== "conditional-text" && documentField.name !== "database-display" && documentField.name !== "sequence" && documentField.name !== "user-defined") await append(output, `<text:${documentField.name}>`);
         }
         if (bodyRuby && ruby && ruby.id !== active?.ruby?.id) await finishRuby();
         current = active;
@@ -407,7 +408,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           }
           if (active?.pageField === "PAGE") await append(output, `<text:page-number text:select-page="current"${active.pageFieldFormat ? ` style:num-format="${["1", "i", "I", "a", "A"][docxPageNumberFormats.indexOf(active.pageFieldFormat)]}"` : ""}>`);
           else if (active?.pageField === "NUMPAGES") await append(output, "<text:page-count>");
-          if (documentField?.name === "sequence") {
+          if (documentField?.name === "user-defined") {
+            dataStyles.add(documentField.dataStyle);
+            const name = escape(documentField.property).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
+            await append(output, `<text:user-defined text:name="${name}" style:data-style-name="${documentField.dataStyle}"${documentField.fixed ? ' text:fixed="true"' : ""}>`);
+          } else if (documentField?.name === "sequence") {
             const name = encoder.encode(documentField.sequence), key = {position: await storage.append(name), size: name.length};
             if (!await sequences.get(key)) {
               await sequences.set(key, key);
@@ -473,7 +478,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           if (!active?.noteLabel && !active?.image) {
             const value = decoder.decode(bytes.subarray(offset, offset + count), {stream: true});
             if (bodyRuby && active?.ruby?.annotation) await append(ruby!.annotation, escape(value));
-            else await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence") ? escape(value) : text(value));
+            else await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined") ? escape(value) : text(value));
           }
           position += count; offset += count;
         }
@@ -929,6 +934,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   await writer.addSource("content.xml", (async function* () {
     yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-content ${namespaces} office:version="1.3"><office:automatic-styles>`);
     yield* read(styleSpan);
+    if (dataStyles.has("N0")) yield encoder.encode('<number:number-style style:name="N0"><number:number number:min-integer-digits="1"/></number:number-style>');
+    if (dataStyles.has("N99")) yield encoder.encode('<number:boolean-style style:name="N99"><number:boolean/></number:boolean-style>');
     yield encoder.encode("</office:automatic-styles><office:body><office:text>");
     const declarations = await sequenceDeclarations.finish();
     if (declarations.size) {

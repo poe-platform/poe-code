@@ -25,7 +25,8 @@ export function apngAst(): MediaAstPlugin {
       let step = steps.next();
       let chunks: Uint8Array[] = [];
       let canvas: Uint8Array = new Uint8Array();
-      let width = 0, height = 0, duration = 0;
+      let width = 0, height = 0, duration = 0, position = 8;
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       const frames: MediaVideoFrame[] = [], samples: MediaSample[] = [];
       while (!step.done) {
         const value = step.value;
@@ -38,6 +39,21 @@ export function apngAst(): MediaAstPlugin {
           chunks.push(value.bytes);
         } else {
           const frame = value.frame;
+          // apngSteps has validated through the next fcTL/IEND. Retain the
+          // original chunk span, not the standalone PNG used for decoding.
+          let offset = position, started = false;
+          while (position + 12 <= bytes.length) {
+            budget?.checkCpu();
+            const type = view.getUint32(position + 4);
+            if (type === 0x49454e44) break; // IEND is not packet data.
+            if (type === 0x6663544c) {
+              if (started) break;
+              offset = position;
+              started = true;
+            }
+            position += view.getUint32(position) + 12;
+          }
+          const packet = bytes.subarray(offset, position);
           width = frame.canvasWidth; height = frame.canvasHeight;
           budget?.recordFrame(width, height);
           budget?.checkSamples(frames.length + 1);
@@ -48,10 +64,11 @@ export function apngAst(): MediaAstPlugin {
             budget?.allocateMemory(size);
             canvas = new Uint8Array(size);
           }
-          budget?.allocateMemory(chunks.reduce((total, chunk) => total + chunk.length, 0));
-          const packet = concatBytes(chunks);
+          const pngSize = chunks.reduce((total, chunk) => total + chunk.length, 0);
+          budget?.allocateMemory(pngSize);
+          const image = decodeImage(concatBytes(chunks));
           chunks = [];
-          const image = decodeImage(packet);
+          budget?.releaseMemory(pngSize);
           const previous = frame.dispose === 2 ? canvas.slice() : undefined;
           for (let y = 0; y < frame.height; y++) {
             const start = ((frame.y + y) * width + frame.x) * 4;
@@ -63,7 +80,7 @@ export function apngAst(): MediaAstPlugin {
           budget?.checkDuration((duration + ticks) / 1000000);
           frames.push({ width, height, data: canvas.slice(), ptsSeconds: duration / 1000000,
             durationSeconds: ticks / 1000000, keyframe: true });
-          samples.push({ data: packet, dts: duration, pts: duration, cts: 0, duration: ticks,
+          samples.push({ data: packet, offset, dts: duration, pts: duration, cts: 0, duration: ticks,
             size: packet.length, isKeyframe: true, sampleDescriptionIndex: 1 });
           duration += ticks;
           if (previous) canvas = previous;

@@ -33,6 +33,16 @@ export function heifChromaSubsampling(chroma: string | undefined): "4:2:0" | "4:
     return chroma === "444" ? "4:4:4" : "4:2:0";
 }
 
+export function heifOutputProperties(image: Pick<RgbaImage, "properties" | "icc">, defines: OutputEncodeOptions["rawDefines"]): Record<string, string> {
+    const properties = { ...image.properties };
+    for (const name of ["cicp", "clli"]) {
+        const key = `heic:${name}`, explicit = defines?.[key];
+        if (explicit !== undefined) properties[key] = explicit;
+        else if ((name === "cicp" && image.icc) || ["false", "0", "no", "off"].includes(defines?.[`heic:preserve-${name}`]?.toLowerCase() ?? "")) delete properties[key];
+    }
+    return properties;
+}
+
 /** Search complete output sizes, including alpha and container overhead. */
 function* webpTargetQualities(options: OutputEncodeOptions): Generator<number, number, number> {
     let low = 0, high = 100, quality = Math.round(options.quality ?? 80);
@@ -123,8 +133,10 @@ export function* encodeImageSteps(image: RawImage, options: OutputEncodeOptions)
 
 export function encodeImage(image: RawImage, options: OutputEncodeOptions): ReturnType<typeof encodeRaster> {
     if (options.format === "svg") return { data: encodeSvgImage(image), format: "svg", channels: image.hasAlpha ? 4 : 3 };
-    if (["heic", "heif", "avif"].includes(options.format))
+    if (["heic", "heif", "avif"].includes(options.format)) {
+        image = { ...image, properties: heifOutputProperties(image, options.rawDefines) };
         options = { ...options, chromaSubsampling: heifChromaSubsampling(options.rawDefines?.["heic:chroma"]) };
+    }
     if (options.format === "heic" || options.format === "heif")
         options = { ...options, lossless: (options.quality ?? 0) >= 100 };
     if (options.format === "jpeg" && image.quality) options = { ...options, quality: image.quality, chromaSubsampling: image.quality < 90 ? "4:2:0" : "4:4:4" };
@@ -380,8 +392,10 @@ function encodeRawPixels(image: RgbaImage & HueMetadata, options: OutputEncodeOp
 }
 
 export async function* encodeStoredImage(image: StoredRawImage, storage: ImageByteStorage, signal: AbortSignal, options: OutputEncodeOptions): ReturnType<typeof encodeStoredRaster> {
-    if (["heic", "heif", "avif"].includes(options.format))
+    if (["heic", "heif", "avif"].includes(options.format)) {
+        image = { ...image, properties: heifOutputProperties(image, options.rawDefines) };
         options = { ...options, chromaSubsampling: heifChromaSubsampling(options.rawDefines?.["heic:chroma"]) };
+    }
     if (options.format === "heic" || options.format === "heif")
         options = { ...options, lossless: (options.quality ?? 0) >= 100 };
     if (options.format === "jpeg" && image.quality) options = { ...options, quality: image.quality, chromaSubsampling: image.quality < 90 ? "4:2:0" : "4:4:4" };

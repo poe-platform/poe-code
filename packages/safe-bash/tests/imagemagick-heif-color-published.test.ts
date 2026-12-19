@@ -102,9 +102,17 @@ for (const format of ["heic", "heif", "avif"]) {
         // ImageMagick 7 warns that convert is deprecated; its output remains valid.
         assert.deepEqual(primaryColor(result.stdoutBytes), { cicp: cicp.split("/").map(Number) });
       }
-      const invalid = await shell.exec(`magick /input.pam -define heic:cicp=65535/13/6/1 ${format}:-`);
-      assert.notEqual(invalid.exitCode, 0);
-      assert.ok(invalid.stderr.length > 0);
+      for (const clli of ["1000,400", "0,65535"]) {
+        const result = await shell.exec(`magick /input.pam -quality 75 -define heic:clli=${clli} ${format}:-`);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        assert.deepEqual(primaryColor(result.stdoutBytes), { clli: clli.split(",").map(Number) });
+      }
+      for (const define of ["heic:cicp=65535/13/6/1", "heic:clli=65536,400"]) {
+        const invalid = await shell.exec(`magick /input.pam -define ${define} ${format}:-`);
+        assert.notEqual(invalid.exitCode, 0);
+        assert.ok(invalid.stderr.length > 0);
+      }
     } finally { await shell.dispose(); await fs.destroy(); }
   });
 }

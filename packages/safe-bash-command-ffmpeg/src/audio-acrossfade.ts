@@ -201,6 +201,8 @@ export async function acrossfadeAudio(
         const rounded = (!remix || pcm32) && scaled - lower === 0.5 ? lower + Math.abs(lower % 2) : Math.round(scaled);
         secondSample = Math.max(-scale, Math.min(scale - 1, rounded)) / scale;
       }
+      // Convert to negotiated FLT before fading, including the unfaded tail.
+      if (float32) secondSample = Math.fround(secondSample);
       const secondValue = secondSample * secondGain;
       // Store the mixed sample at the negotiated precision before output conversion.
       const value = firstValue + secondValue;

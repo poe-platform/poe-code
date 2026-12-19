@@ -812,15 +812,15 @@ export class Shell implements PluginHost {
         const cwd = options.cwd !== undefined ? resolvePath("/", options.cwd) : (this._options.cwd ?? "/");
         const variables = Object.create(null) as Record<string, string>;
         let exported: Set<string> | undefined;
-        if (!this.#hasInitialEnv && options.env === undefined) {
+        if (options.env !== undefined) {
+          for (const [name, value] of Object.entries(options.env)) {
+            if (name.includes("\0") || name.includes("=") || typeof value !== "string" || value.includes("\0")) throw new TypeError("Invalid environment entry");
+          }
+        }
+        if (options.state?.variablesComplete || (!this.#hasInitialEnv && options.env === undefined)) {
           variables.PWD = cwd;
         } else {
           Object.assign(variables, this._options.env, options.env, { PWD: cwd });
-          if (options.env !== undefined) {
-            for (const [name, value] of Object.entries(options.env)) {
-              if (name.includes("\0") || name.includes("=") || typeof value !== "string" || value.includes("\0")) throw new TypeError("Invalid environment entry");
-            }
-          }
           exported = new Set(Object.keys(variables));
         }
         variables.BASH_ARGV0 = "virtual-bash";

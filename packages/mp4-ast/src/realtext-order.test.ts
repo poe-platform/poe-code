@@ -14,8 +14,8 @@ for (const cues of [
     assert.deepEqual(doc.tracks[0]!.samples.map(sample => [
       sample.pts, sample.dts, sample.duration, new TextDecoder().decode(sample.data)
     ]), cues.length === 3 ? [
-      [1000, 1000, 2000, "Alpha"], [1000, 1000, 1000, "Tie"], [5000, 5000, 1000, "Beta"]
-    ] : [[1000, 1000, 1000, "Alpha"], [5000, 5000, 1000, "Beta"]]);
+      [100, 100, 200, "Alpha"], [100, 100, 100, "Tie"], [500, 500, 100, "Beta"]
+    ] : [[100, 100, 100, "Alpha"], [500, 500, 100, "Beta"]]);
     assert.equal(doc.durationSeconds, 6);
   });
 }

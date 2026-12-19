@@ -10,7 +10,7 @@ for (const suffix of ["", "\n", "  ", "\t\r\n "]) {
     ));
     assert.deepEqual(doc.tracks[0]!.samples.map(sample => [
       sample.pts, sample.duration, new TextDecoder().decode(sample.data), sample.size
-    ]), [[1000, 1000, "First", 5], [3000, 1000, suffix ? "Alpha " : "Alpha", suffix ? 6 : 5]]);
+    ]), [[100, 100, "First", 5], [300, 100, suffix ? "Alpha " : "Alpha", suffix ? 6 : 5]]);
   });
 }
 

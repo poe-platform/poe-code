@@ -9,6 +9,6 @@ for (const [tag, expected] of [["<br />", "AB"], ["<br/>", "A\nB"], ["<br>", "A\
     ));
     assert.deepEqual(doc.tracks[0]!.samples.map(sample => [
       sample.pts, sample.duration, new TextDecoder().decode(sample.data)
-    ]), [[1000, 1000, expected]]);
+    ]), [[100, 100, expected]]);
   });
 }

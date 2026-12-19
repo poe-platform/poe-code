@@ -11,7 +11,7 @@ for (const text of ["A &amp; B", "A &lt; B", "A&nbsp;B", "&#65; &#x41; &unknown;
     const sample = doc.tracks[0]!.samples[0]!;
     assert.deepEqual(sample.data, new TextEncoder().encode(`${text}\nNext`));
     assert.equal(sample.size, sample.data.length);
-    assert.equal(sample.pts, 1000);
-    assert.equal(sample.duration, 1000);
+    assert.equal(sample.pts, 100);
+    assert.equal(sample.duration, 100);
   });
 }

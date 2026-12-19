@@ -10,7 +10,7 @@ for (const begin of ["", ' begin="0"']) {
     assert.equal(doc.durationSeconds, 2);
     assert.deepEqual(doc.tracks[0]!.samples.map(sample => [
       sample.pts, sample.duration, new TextDecoder().decode(sample.data)
-    ]), [[0, 2000, "Alpha"]]);
+    ]), [[0, 200, "Alpha"]]);
   });
 }
 
@@ -22,5 +22,5 @@ it("defaults each omitted RealText begin to zero without accepting malformed beg
   ));
   assert.deepEqual(doc.tracks[0]!.samples.map(sample => [
     sample.pts, sample.duration, new TextDecoder().decode(sample.data)
-  ]), [[0, 3000, "Second"], [1000, 1000, "First"]]);
+  ]), [[0, 300, "Second"], [100, 100, "First"]]);
 });

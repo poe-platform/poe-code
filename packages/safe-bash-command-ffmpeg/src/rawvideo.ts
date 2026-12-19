@@ -21,6 +21,7 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
   if (dimensions.length !== 2 || !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) {
     throw new Error("rawvideo input requires a valid -video_size WIDTHxHEIGHT");
   }
+  const rgb565 = pixelFormat === "rgb565le" || pixelFormat === "rgb565be" || pixelFormat === "bgr565le" || pixelFormat === "bgr565be";
   const gray = pixelFormat === "gray" || pixelFormat === "gray8";
   const gray10 = pixelFormat === "gray10le";
   const gray16 = gray10 || pixelFormat === "gray16be" || pixelFormat === "gray16le";
@@ -36,10 +37,10 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
   // AVPixelFormat IDs from the bundled FFmpeg; float gray uses limited-range luma.
   const floatFormat = pixelFormat === "grayf32le" ? 183 : pixelFormat === "gbrpf32le" ? 175
     : pixelFormat === "gbrapf32le" ? 177 : undefined;
-  if (floatFormat === undefined && !rgb16 && !gray && pixelFormat !== "gbrp" && pixelFormat !== "gbrap" && pixelFormat !== "bgra" && pixelFormat !== "bgr24" && pixelFormat !== "rgb24" && pixelFormat !== "rgba" && !gray16 && !yuv && pixelFormat !== "ya8") throw new Error(`Unsupported rawvideo input pixel format '${pixelFormat ?? "yuv420p"}'`);
+  if (floatFormat === undefined && !rgb16 && !rgb565 && !gray && pixelFormat !== "gbrp" && pixelFormat !== "gbrap" && pixelFormat !== "bgra" && pixelFormat !== "bgr24" && pixelFormat !== "rgb24" && pixelFormat !== "rgba" && !gray16 && !yuv && pixelFormat !== "ya8") throw new Error(`Unsupported rawvideo input pixel format '${pixelFormat ?? "yuv420p"}'`);
   const ySize = width * height;
   const chromaSize = (yuv16 && pixelFormat !== "yuv420p16le") || pixelFormat === "yuv444p" || pixelFormat === "yuva444p" ? ySize : Math.ceil(width / 2) * (pixelFormat === "yuv422p" || packed422 ? height : Math.ceil(height / 2));
-  const frameBytes = floatFormat !== undefined ? ySize * (floatFormat === 183 ? 4 : floatFormat === 175 ? 12 : 16) : packed422 ? chromaSize * 4 : rgb16 ? ySize * (rgb16Format === 104 || rgb16Format === 105 ? 8 : 6) : pixelFormat === "bgra" || pixelFormat === "rgba" || pixelFormat === "gbrap" ? ySize * 4 : yuv ? (ySize * (yuva ? 2 : 1) + chromaSize * 2) * (yuv10 || yuv16 ? 2 : 1) : ySize * (gray ? 1 : gray16 || pixelFormat === "ya8" ? 2 : 3);
+  const frameBytes = floatFormat !== undefined ? ySize * (floatFormat === 183 ? 4 : floatFormat === 175 ? 12 : 16) : packed422 ? chromaSize * 4 : rgb16 ? ySize * (rgb16Format === 104 || rgb16Format === 105 ? 8 : 6) : pixelFormat === "bgra" || pixelFormat === "rgba" || pixelFormat === "gbrap" ? ySize * 4 : yuv ? (ySize * (yuva ? 2 : 1) + chromaSize * 2) * (yuv10 || yuv16 ? 2 : 1) : ySize * (gray ? 1 : gray16 || rgb565 || pixelFormat === "ya8" ? 2 : 3);
   if (!Number.isSafeInteger(frameBytes)) throw new Error("Invalid rawvideo frame size");
   const count = Math.ceil(bytes.length / frameBytes);
   budget.checkSamples(count);
@@ -112,9 +113,21 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
         rgba[pixel * 4 + 3] = data[ySize + chromaSize * 2 + pixel]!;
       }
     }
-    const view = gray16 ? new DataView(data.buffer, data.byteOffset, data.byteLength) : undefined;
+    const view = gray16 || rgb565 ? new DataView(data.buffer, data.byteOffset, data.byteLength) : undefined;
     for (let pixel = 0; floatFormat === undefined && !rgb16 && !yuv && pixelFormat !== "rgba" && pixel < width * height; pixel++) {
       if (pixel % 4096 === 0) budget.checkCpu();
+      if (rgb565) {
+        const word = view!.getUint16(pixel * 2, pixelFormat!.endsWith("le"));
+        const blueFirst = pixelFormat!.startsWith("bgr");
+        const red = blueFirst ? word & 31 : word >> 11;
+        const green = (word >> 5) & 63;
+        const blue = blueFirst ? word >> 11 : word & 31;
+        rgba[pixel * 4] = (red << 3) | (red >> 2);
+        rgba[pixel * 4 + 1] = (green << 2) | (green >> 4);
+        rgba[pixel * 4 + 2] = (blue << 3) | (blue >> 2);
+        rgba[pixel * 4 + 3] = 255;
+        continue;
+      }
       if (pixelFormat === "gbrp" || pixelFormat === "gbrap") {
         rgba[pixel * 4] = data[ySize * 2 + pixel]!;
         rgba[pixel * 4 + 1] = data[pixel]!;
@@ -479,6 +492,21 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
             bytes[planeSize * 3 + pixel] = track.codecDescriptions[0]?.pixFmt === "gbrap"
               ? alpha : Math.min(255, Math.round(alpha * 257 / 256));
           }
+        }
+        append(bytes);
+      } else if (format === "rgb565le" || format === "rgb565be" || format === "bgr565le" || format === "bgr565be") {
+        const length = frame.width * frame.height * 2;
+        budget.checkOutputBytes(size + length);
+        const bytes = new Uint8Array(length);
+        const view = new DataView(bytes.buffer);
+        const blueFirst = format.startsWith("bgr");
+        const littleEndian = format.endsWith("le");
+        for (let pixel = 0; pixel < frame.width * frame.height; pixel++) {
+          if (pixel % 4096 === 0) budget.checkCpu();
+          const high = frame.data[pixel * 4 + (blueFirst ? 2 : 0)]! >> 3;
+          const green = frame.data[pixel * 4 + 1]! >> 2;
+          const low = frame.data[pixel * 4 + (blueFirst ? 0 : 2)]! >> 3;
+          view.setUint16(pixel * 2, (high << 11) | (green << 5) | low, littleEndian);
         }
         append(bytes);
       } else if (format === "rgb24" || format === "bgr24" || format === "rgba" || format === "bgra") {

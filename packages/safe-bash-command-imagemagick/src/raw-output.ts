@@ -17,7 +17,7 @@ export type RawImage = RgbaImage & { rawFrames?: readonly RgbaImage[] };
 export type StoredRawImage = StoredRgbaImage & { rawFrames?: { length: number; at(index: number): Promise<StoredRgbaImage> } };
 
 export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray" | "graya" | "cmyk" | "cmyka" | "ycbcr" | "ycbcra";
-export type ImageFormat = "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds";
+export type ImageFormat = "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds";
 export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
 /** Search complete output sizes, including alpha and container overhead. */
@@ -38,6 +38,12 @@ function* webpTargetQualities(options: OutputEncodeOptions): Generator<number, n
 }
 export function isRawCoder(format: string | undefined): format is RawCoder {
     return format === "rgbo" || format === "bgro" || format === "rgb" || format === "rgba" || format === "bgr" || format === "bgra" || format === "gray" || format === "graya" || format === "cmyk" || format === "cmyka" || format === "ycbcr" || format === "ycbcra";
+}
+
+/** VICAR exports one BYTE grayscale plane after a fixed-size text label. */
+function vicarHeader(image: Pick<RgbaImage, "width" | "height">): Uint8Array {
+    const label = `LBLSIZE=4096 FORMAT='BYTE' TYPE='IMAGE' BUFSIZE=20000 DIM=2 EOL=0 RECSIZE=${image.width} ORG='BSQ' NL=${image.height} NS=${image.width} NB=1 N1=0 N2=0 N3=0 N4=0 NBB=0 NLB=0 TASK='ImageMagick'`;
+    return new TextEncoder().encode((label + "\0").padEnd(4096, " "));
 }
 
 function farbfeldHeader(image: Pick<RgbaImage, "width" | "height">): Uint8Array {
@@ -73,6 +79,12 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
         const header = mpcHeader(image), pixels = mpcPixels(image), data = new Uint8Array(header.length + pixels.length);
         data.set(header); data.set(pixels, header.length);
         return { data, format: "raw", channels: image.hasAlpha ? 4 : 3 };
+    }
+    if (options.format === "vicar") {
+        const data = new Uint8Array(4096 + image.width * image.height);
+        data.set(vicarHeader(image));
+        data.set(encodeRawPixels(image, { format: "gray", netpbmDepth: 8 }, [0]), 4096);
+        return { data, format: "raw", channels: 1 };
     }
     if (options.format === "farbfeld") {
         const data = new Uint8Array(16 + image.width * image.height * 8);
@@ -274,6 +286,12 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
         for await (const chunk of mpcStoredPixels(image, storage, signal)) { size += chunk.length; yield chunk; }
         return { format: "raw", width: image.width, height: image.height, channels: image.hasAlpha ? 4 : 3, premultiplied: false, size };
     }
+    if (options.format === "vicar") {
+        await yieldTurn(signal);
+        yield vicarHeader(image);
+        const info = yield* encodeStoredImage(image, storage, signal, { format: "gray", netpbmDepth: 8 });
+        return { ...info!, size: info!.size + 4096 };
+    }
     if (options.format === "farbfeld") {
         yield farbfeldHeader(image);
         options = { format: "farbfeld", netpbmDepth: 16, endian: "msb" };
@@ -321,7 +339,7 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
         for await (const chunk of encodeMapFromStorage(image, storage, signal)) { size += chunk.length; yield chunk; }
         return { format: "raw", width: image.width, height: image.height, channels: 3, premultiplied: false, size };
     }
-    if (options.format !== "h" && options.format !== "mpc" && options.format !== "farbfeld" && !isRawCoder(options.format)) {
+    if (options.format !== "vicar" && options.format !== "h" && options.format !== "mpc" && options.format !== "farbfeld" && !isRawCoder(options.format)) {
         let quality = options.quality ?? 92;
         if (options.format === "webp" && options.lossless === false && (options.webpTargetSize ?? 0) > 0) {
             const search = webpTargetQualities(options);

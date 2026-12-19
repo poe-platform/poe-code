@@ -90,6 +90,9 @@ The separate raw-pixel `stream` and XML/MSL `conjure` entrypoints are not implem
 
 Use `magick a.png b.png -metric RMSE -compare -format "%[distortion]" info:` for numeric comparison. A successful pipeline comparison returns 0 even when images differ. SVG input supports gradients, symbols/use, clipping, CSS and namespace prefixes through the shared sandboxed SVG renderer. Reading an SVG leaves its source vectors unchanged. SVG output represents rendered pixels, not preserved source vector paths. Unsupported delegate-dependent operations are not implied by familiar flag names; `-fft` warns and leaves images unchanged.
 
+Use `magick chart.png sample.vicar` or `magick chart.png vicar:output` to write
+a VICAR image with an 8-bit grayscale plane; alpha is discarded.
+
 FITS primary images support integer and floating samples, `BSCALE`/`BZERO`, and
 multiple grayscale planes. Use `magick cube.fits[1] plane.png` to select a plane;
 `identify cube.fits` lists every plane.

@@ -5952,6 +5952,7 @@ async function applyVideoFilterChain(
         const nativeSize = (outW * outH + (planes - 1) * chromaWidth * chromaHeight) * pixelBytes;
         if (native) budget.allocateMemory(nativeSize + canvas.byteLength);
         const pixels = native ? new Uint8Array(nativeSize) : undefined;
+        const fillSamples: number[] = [];
         if (pixels && channels > 1) {
           const view = new DataView(pixels.buffer);
           const littleEndian = native!.format === 35 || native!.format === 105;
@@ -5976,6 +5977,7 @@ async function applyVideoFilterChain(
           for (let plane = 0; plane < planes; plane++) {
             const size = plane === 0 ? outW * outH : chromaWidth * chromaHeight;
             const value = Math.round(fill[plane]! * (2 ** depth - 1));
+            fillSamples.push(value);
             if (sampleBytes === 1) pixels.fill(value, offset, offset + size);
             else for (let i = 0; i < size; i++) {
               if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
@@ -6018,6 +6020,33 @@ async function applyVideoFilterChain(
 
             const srcRow = tileFrame.data.subarray(y * tileFrame.width * 4, (y + 1) * tileFrame.width * 4);
             canvas.set(srcRow.subarray(0, fw * 4), ((oy + y) * outW + ox) * 4);
+          }
+        }
+        // Native tile fills trailing cells last, overwriting shared chroma at
+        // odd boundaries. Initial blanks and borders remain underneath frames.
+        if (pixels && planes > 1) {
+          const view = new DataView(pixels.buffer);
+          for (let cell = batch.length + Math.max(0, -base); cell < perTile; cell++) {
+            const ox = margin + cell % cols * (fw + padding);
+            const oy = margin + Math.floor(cell / cols) * (fh + padding);
+            let offset = 0;
+            for (let plane = 0; plane < planes; plane++) {
+              const sx = plane === 0 ? 1 : hsub;
+              const sy = plane === 0 ? 1 : vsub;
+              const width = Math.ceil(fw / sx);
+              const height = Math.ceil(fh / sy);
+              const destWidth = Math.ceil(outW / sx);
+              for (let y = 0; y < height; y++) {
+                if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+                const dst = offset + ((Math.floor(oy / sy) + y) * destWidth + Math.floor(ox / sx)) * sampleBytes;
+                if (sampleBytes === 1) pixels.fill(fillSamples[plane]!, dst, dst + width);
+                else for (let x = 0; x < width; x++) {
+                  if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+                  view.setUint16(dst + x * 2, fillSamples[plane]!, true);
+                }
+              }
+              offset += destWidth * Math.ceil(outH / sy) * sampleBytes;
+            }
           }
         }
         // Reused overlap cells do not contribute to the new sheet's timeline.

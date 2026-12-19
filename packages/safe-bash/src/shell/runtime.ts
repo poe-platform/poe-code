@@ -53,7 +53,7 @@ import { createUnaliasCommand } from "safe-bash-command-unalias";
 import { expandTildes, resolveTildePrefix } from "./tilde-expansion.js";
 import { evaluatePositionalArithmetic } from "./arithmetic-parameters.js";
 import { compilePattern, compilePatternBoundaries, matchesPattern, patternText } from "./pattern.js";
-import { nextCodePointOffset, previousCodePointOffset, scanString, stringCheckpoint } from "./string-operations.js";
+import { nextCodePointOffset, previousCodePointOffset, scanString, sliceScalarString, stringCheckpoint } from "./string-operations.js";
 import { selectMenu } from "./select-menu.js";
 import type { StringWork } from "./string-operations.js";
 import { byteLocale } from "./locale.js";
@@ -12610,7 +12610,7 @@ export class Runtime {
         }
         if (offset < 0n) return undefined;
         scratch.reserve((text.length - start) * 2, 0);
-        return text.slice(start);
+        return sliceScalarString(text, start);
       }
       let size: bigint | undefined;
       if (offset < 0n) {
@@ -12634,7 +12634,7 @@ export class Runtime {
       }
       const finish = (await scanString(text, work, start.end, text.length, maximum)).end;
       if (finish > start.end) scratch.reserve((finish - start.end) * 2, 0);
-      return text.slice(start.end, finish);
+      return sliceScalarString(text, start.end, finish);
     }
     const bytes = typeof value === "string" ? undefined : shellValueBytes(value, scratch);
     let count = typeof value === "string"

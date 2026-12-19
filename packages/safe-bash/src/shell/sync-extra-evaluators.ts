@@ -11,6 +11,7 @@ import { EreLedger } from "../commands/regex-execution/ere/limits.js";
 import { utf8Locale } from "./locale.js";
 import { setArraySelector, arrayIndexValue, type ArrayIndex } from "./arrays/syntax.js";
 import { ValueScope } from "./value-state.js";
+import { sliceScalarString } from "./string-operations.js";
 
 import { byteLength as utf8ByteLength } from "../byte-encoding.js";
 import { PublicDiagnostic } from "../diagnostics.js";
@@ -4716,7 +4717,7 @@ const syncExtraRuntimeMethods = {
               if (end < start) return undefined;
               if (end > size) end = size;
             }
-            sliced = val.slice(start, end);
+            sliced = sliceScalarString(val, start, end);
           }
           if (split && !part.quoted) {
             if (sliced.length === 0 || sliced.includes(" ") || sliced.includes("\t") || sliced.includes("\n") || (!rawState.noglob && hasGlobOrEscape(sliced, !!rawState.extglob))) return undefined;

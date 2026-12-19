@@ -50,7 +50,7 @@ import { FlacFrameScanner, flacChapters } from "./flac-probe.js";
 
 import { parseStreamingDocument, serializeDashDocument } from "./streaming.js";
 import { serializeOgg, extractOggFlac, readOggFlacHeader, demuxOggOpus } from "./ogg.js";
-import { decodeImage, encodeImage, type ImageFormat } from "@poe-code/image-ast/portable";
+import { decodeImage, encodeImage, readImageMetadata, type ImageFormat } from "@poe-code/image-ast/portable";
 import {
   BinaryWriter,
   concatBytes,
@@ -2557,6 +2557,27 @@ export function image2Ast(): MediaAstPlugin {
         formatName: "image2",
         formatLongName: "image2 sequence"
       });
+      if (result.frames?.length && isJpegSignature(bytes)) {
+        const orientation = readImageMetadata(bytes).orientation ?? 1;
+        // MJPEG frame matrices retain EXIF reflections without transforming pixels.
+        const coefficients = [
+          [-65536, 0, 0, 65536], [-65536, 0, 0, -65536], [65536, 0, 0, -65536],
+          [0, 65536, 65536, 0], [0, 65536, -65536, 0],
+          [0, -65536, -65536, 0], [0, -65536, 65536, 0]
+        ][orientation - 2];
+        if (coefficients) {
+          const [a, b, c, d] = coefficients;
+          const matrix = [a, b, 0, c, d, 0, 0, 0, 1073741824];
+          const sideData = {
+            side_data_type: "3x3 displaymatrix",
+            displaymatrix: "\n" + [0, 1, 2].map(row =>
+              `${String(row).padStart(8, "0")}:  ${matrix.slice(row * 3, row * 3 + 3).map(value => String(value).padStart(11, " ")).join(" ")}\n`
+            ).join(""),
+            rotation: Math.round(-Math.atan2(b!, a!) * 180 / Math.PI) || 0
+          };
+          return { ...result, frames: result.frames.map(frame => ({ ...frame, side_data_list: [sideData] })) };
+        }
+      }
       const tags = png && options?.showFrames ? pngFrameTags(bytes, budget) : undefined;
       return tags ? { ...result, frames: result.frames?.map(frame => ({ ...frame, tags })) } : result;
     },

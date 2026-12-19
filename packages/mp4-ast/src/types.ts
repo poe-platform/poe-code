@@ -598,6 +598,7 @@ export interface MediaProbePacket {
 }
 
 export interface MediaProbeFrame {
+  readonly side_data_list?: readonly Readonly<Record<string, unknown>>[] | undefined;
   readonly tags?: Readonly<Record<string, string>> | undefined;
   readonly media_type: MediaTrackType;
   readonly stream_index: number;

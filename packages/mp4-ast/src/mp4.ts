@@ -1,3 +1,4 @@
+import { encodeG726Track } from "./g726.js";
 import { encodeAmrTrack } from "./amr.js";
 import { composeDisplayMatrices } from "./display-matrix.js";
 import { decodeMp4Timecode } from "./mp4-timecode-sample.js";
@@ -870,13 +871,20 @@ function buildAudioStsdEntry(desc: MediaCodecDescription): Uint8Array {
   const writer = new BinaryWriter(128);
   writer.writeZeros(6); // reserved
   writer.writeU16BE(1); // data_reference_index = 1
-  writer.writeU16BE(0); // version = 0
+  const g726 = desc.codecName === "adpcm_g726";
+  writer.writeU16BE(g726 ? 1 : 0); // QuickTime sound description version
   writer.writeZeros(6); // reserved
   writer.writeU16BE(channels);
   writer.writeU16BE(bitsPerSample);
-  writer.writeU16BE(0); // pre_defined
+  writer.writeU16BE(g726 ? 0xfffe : 0); // variable-rate compression ID
   writer.writeU16BE(0); // reserved
   writer.writeU32BE((Math.min(65535, sampleRate) << 16) >>> 0);
+  if (g726) {
+    writer.writeU32BE([4096, 2736, 2048, 1640][bitsPerSample - 2]!);
+    writer.writeU32BE(0); // variable bytes per packet
+    writer.writeU32BE(0); // variable bytes per frame
+    writer.writeU32BE(2); // decoded bytes per sample
+  }
 
   if (desc.formatFourCC === "mp4a" || desc.codecName === "aac") {
     const esdsBox = desc.esds?.rawEsdsBytes
@@ -1519,6 +1527,10 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
     }
     if (t.type === "audio" && (options.audioCodec === "libvo_amrwbenc" || options.audioCodec === "amr_wb")) {
       t = encodeAmrTrack(t, budget, options.audioBitrate, "amr_wb");
+    }
+    if (t.type === "audio" && options.audioCodec === "g726") {
+      if (!isMov) throw new Error("G.726 requires the MOV container");
+      t = encodeG726Track(t, budget, options.audioBitrate);
     }
     if (t.type === "audio" && options.audioCodec === "alac") t = encodeAlacTrack(t, budget);
     const sampleRate = t.codecDescriptions[0]?.sampleRate;
@@ -2991,7 +3003,7 @@ export function movAst(): MediaAstPlugin {
     canDemux: true,
     canMux: true,
     supportedVideoCodecs: ["h264", "hevc", "mpeg4", "mjpeg", "png", "prores"],
-    supportedAudioCodecs: ["aac", "mp3", "alac", "pcm_s16le", "pcm_s16be"],
+    supportedAudioCodecs: ["aac", "mp3", "alac", "g726", "pcm_s16le", "pcm_s16be"],
     supportedSubtitleCodecs: ["mov_text"],
     detect(bytes, filename) {
       if (bytes.byteLength >= 12 && decodeFourCC(bytes, 4) === "ftyp") {

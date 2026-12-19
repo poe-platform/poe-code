@@ -1,0 +1,11 @@
+--- a/libavcodec/pngdec.c
++++ b/libavcodec/pngdec.c
+@@ -530,7 +530,7 @@
+         return NULL;
+     for (i = 0; i < size_in; i++) {
+         if (in[i] & 0x80) {
+-            *(q++) = 0xC0 | (in[i] >> 6);
++            *(q++) = 0xC0 | ((uint8_t)in[i] >> 6);
+             *(q++) = 0x80 | (in[i] & 0x3F);
+         } else {
+             *(q++) = in[i];

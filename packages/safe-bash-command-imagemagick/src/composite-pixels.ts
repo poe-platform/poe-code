@@ -555,9 +555,10 @@ export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster
             }
             if (norm === "xor") {
                 const outA = sa * (1 - da) + da * (1 - sa);
-                out[dIdx] = clampByteVal(sr * sa * (1 - da) + dr * da * (1 - sa));
-                out[dIdx + 1] = clampByteVal(sg * sa * (1 - da) + dg * da * (1 - sa));
-                out[dIdx + 2] = clampByteVal(sb * sa * (1 - da) + db * da * (1 - sa));
+                const divisor = dst.hasAlpha && outA > 0 ? outA : 1;
+                out[dIdx] = clampByteVal((sr * sa * (1 - da) + dr * da * (1 - sa)) / divisor);
+                out[dIdx + 1] = clampByteVal((sg * sa * (1 - da) + dg * da * (1 - sa)) / divisor);
+                out[dIdx + 2] = clampByteVal((sb * sa * (1 - da) + db * da * (1 - sa)) / divisor);
                 out[dIdx + 3] = dst.hasAlpha ? clampByteVal(outA * 255) : daByte;
                 continue;
             }

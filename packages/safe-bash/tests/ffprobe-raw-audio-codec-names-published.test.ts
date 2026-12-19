@@ -5,6 +5,7 @@ import { createFfprobeCommand } from "../src/commands/ffprobe/index.js";
 
 // FFmpeg n7.0.2 libavcodec/codec_desc.c. Each input has 4,113 mono samples,
 // crossing the default 4,096-sample packet boundary, including the u8 repro.
+// fftools/ffprobe.c reports decoded frame duration without legacy pkt_ keys.
 for (const [format, width, longName] of [
   ["s8", 1, "PCM signed 8-bit"],
   ["u8", 1, "PCM unsigned 8-bit"],
@@ -28,7 +29,7 @@ for (const [format, width, longName] of [
   ["mulaw", 1, "PCM mu-law / G.711 mu-law"],
   ["vidc", 1, "PCM Archimedes VIDC"]
 ] as const) {
-  test(`bundled ffprobe reports the ${format} codec descriptor and preserves PCM packets`, async () => {
+  test(`bundled ffprobe reports the ${format} codec descriptor, packets and frame durations`, async () => {
     const fs = createMemoryFuseFileSystem();
     try {
       await writeFuseFile(fs, "/in.raw", new Uint8Array(4113 * width));
@@ -61,6 +62,18 @@ for (const [format, width, longName] of [
         ["packet", 0, String(4096 * width)], ["frame", 0, 4096],
         ["packet", 4096, String(17 * width)], ["frame", 4096, 17]
       ]);
+      assert.deepEqual(report.packets_and_frames.map((record: {
+        duration: number; duration_time: string;
+      }) => [record.duration, record.duration_time]), [
+        [4096, "0.092880"], [4096, "0.092880"],
+        [17, "0.000385"], [17, "0.000385"]
+      ]);
+      for (const record of report.packets_and_frames) {
+        if (record.type === "frame") {
+          assert.equal(Object.hasOwn(record, "pkt_duration"), false);
+          assert.equal(Object.hasOwn(record, "pkt_duration_time"), false);
+        }
+      }
     } finally {
       await fs.destroy();
     }

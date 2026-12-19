@@ -16,9 +16,11 @@ it.each([
         const request = result.value;
         if (request?.kind === "read") {
             reads++;
-            result = steps.next(source.subarray(request.position, request.position + request.length));
+            result = steps.next(new Uint8Array(Uint16Array.from(source.subarray(request.position, request.position + request.length), value => value * 257).buffer));
         } else {
-            if (request?.kind === "write") output.set(request.data, request.position);
+            if (request?.kind === "write" && request.highDepth) {
+                output.set(Uint8Array.from(new Uint16Array(request.data.slice().buffer), value => Math.round(value / 257)), request.position);
+            }
             result = steps.next();
         }
     }

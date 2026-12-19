@@ -35,13 +35,12 @@ export function* blurPixelSteps(image: Pick<RgbaImage, "space" | "hueSamples"> &
     const cmyk = image.space === "cmyk", stride = cmyk ? 5 : 4;
     const hue = !cmyk && (!!image.hueSamples || image.storedHueSamples !== undefined);
     const sourceEvaluate = !!image.evaluateSamples || image.storedEvaluateSamples !== undefined;
-    const evaluate = hue || cmyk || sourceEvaluate;
-    function* readSamples(position: number, length: number): Generator<ConvolveRequest, Uint8Array | Float64Array, Uint8Array | undefined> {
-        const bytes = yield { kind: "read", hue, evaluate: !hue && sourceEvaluate, highDepth: cmyk, position, length };
-        if (!bytes || bytes.length !== length * (hue || sourceEvaluate ? 8 : cmyk ? 2 : 1)) throw new Error("Truncated blur pixels");
+    function* readSamples(position: number, length: number): Generator<ConvolveRequest, Float64Array, Uint8Array | undefined> {
+        const bytes = yield { kind: "read", hue, evaluate: !hue && sourceEvaluate, highDepth: true, position, length };
+        if (!bytes || bytes.length !== length * (hue || sourceEvaluate ? 8 : 2)) throw new Error("Truncated blur pixels");
         const samples = hue || sourceEvaluate ? new Float64Array(bytes.slice().buffer)
-            : cmyk ? Float64Array.from(new Uint16Array(bytes.slice().buffer), value => value / 257) : bytes;
-        if (hue) return (samples as Float64Array).map(value => value * 255);
+            : Float64Array.from(new Uint16Array(bytes.slice().buffer), value => value / 257);
+        if (hue) return samples.map(value => value * 255);
         if (!cmyk) return samples;
         const inkBytes = yield { kind: "read", hue: true, position, length };
         if (!inkBytes || inkBytes.length !== length * 8) throw new Error("Truncated blur inks");
@@ -60,7 +59,7 @@ export function* blurPixelSteps(image: Pick<RgbaImage, "space" | "hueSamples"> &
     const fill = (virtualPixel === "background" || virtualPixel.endsWith("-tile")) && background
         ? [background.r, background.g, background.b, background.a] : [gray, gray, gray, virtualPixel === "transparent" ? 0 : 255];
     if (cmyk) fill.push(gray);
-    const blocks = new Map<number, Uint8Array | Float64Array>();
+    const blocks = new Map<number, Float64Array>();
     function* sample(index: number): Generator<ConvolveRequest, ArrayLike<number>, Uint8Array | undefined> {
         if (index < 0) return fill;
         const start = Math.floor(index / 1024) * 1024;
@@ -159,7 +158,7 @@ export function* blurPixelSteps(image: Pick<RgbaImage, "space" | "hueSamples"> &
                         }
                     }
                     // Q16-HDRI stores straight colors between passes, with unselected alpha unchanged.
-                    if (evaluate && !gaussian) for (let x = 0; x < count; x++) {
+                    if (!gaussian) for (let x = 0; x < count; x++) {
                         const alpha = row[x * stride + 3]!;
                         const storedAlpha = mask && !mask[3] ? samples[(left + x - first) * stride + 3]! / 255 : Math.fround(alpha * 65535) / 65535;
                         for (let c = 0; c < stride; c++) if (c !== 3) {
@@ -177,7 +176,7 @@ export function* blurPixelSteps(image: Pick<RgbaImage, "space" | "hueSamples"> &
                 }
                 for (let i = 0; i < sums.length; i++) sums[i]! += row[i]! * weights[ky + half]!;
             }
-            const data = evaluate ? new Float64Array(count * stride) : new Uint8Array(count * 4);
+            const data = new Float64Array(count * stride);
             const original = region || unsharp || mask?.some(active => !active)
                 ? yield* readSamples((y * width + left) * 4, count * 4) : undefined;
             const parent = metaImage ? yield* parentAlpha(y, left, count) : undefined;
@@ -200,7 +199,7 @@ export function* blurPixelSteps(image: Pick<RgbaImage, "space" | "hueSamples"> &
                         const sourceAlpha = original![x * stride + 3]! / 255;
                         value = c === 3 ? original![index]! : original![index]! * sourceAlpha + sums[index]! * (1 - sourceAlpha);
                     }
-                    if (evaluate) value = Math.fround(value * 257) / 257;
+                    value = Math.fround(value * 257) / 257;
                     const blurred = value;
                     if (unsharp) {
                         const source = original![index]!, difference = source - value;
@@ -210,7 +209,7 @@ export function* blurPixelSteps(image: Pick<RgbaImage, "space" | "hueSamples"> &
                     // cache as the original, with the parent image's alpha for MetaN.
                     if (metaImage && unsharp && protectedAmount > 0 && c !== 3) value = blurred * sourceAlpha * protectedAmount
                         + value * sourceAlpha * (1 - sourceAlpha * protectedAmount);
-                    data[index] = evaluate ? Math.fround(value * 257) / 257 : Math.max(0, Math.min(255, Math.round(value)));
+                    data[index] = Math.fround(value * 257) / 257;
                 }
             }
             if (mask && mask.some(active => !active)) {
@@ -226,12 +225,10 @@ export function* blurPixelSteps(image: Pick<RgbaImage, "space" | "hueSamples"> &
                 }
                 yield { kind: "write", hue: true, position: (y * width + left) * 4, data: new Uint8Array(inks.buffer) };
             }
-            yield { kind: "write", evaluate, position: (y * width + left) * 4, data: new Uint8Array(rgba.buffer) };
-            if (evaluate) {
-                const bounded = Uint16Array.from(rgba, value => Math.round(Math.max(0, Math.min(65535, value * 257))));
-                yield { kind: "write", highDepth: true, position: (y * width + left) * 4, data: new Uint8Array(bounded.buffer) };
-            }
-            if (hue) yield { kind: "write", hue: true, position: (y * width + left) * 4, data: new Uint8Array((data as Float64Array).map(value => value / 255).buffer) };
+            yield { kind: "write", evaluate: true, position: (y * width + left) * 4, data: new Uint8Array(rgba.buffer) };
+            const bounded = Uint16Array.from(rgba, value => Math.round(Math.max(0, Math.min(65535, value * 257))));
+            yield { kind: "write", highDepth: true, position: (y * width + left) * 4, data: new Uint8Array(bounded.buffer) };
+            if (hue) yield { kind: "write", hue: true, position: (y * width + left) * 4, data: new Uint8Array(data.map(value => value / 255).buffer) };
         }
     }
 }

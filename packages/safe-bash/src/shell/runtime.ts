@@ -8762,8 +8762,8 @@ export class Runtime {
     }, (runtime, forwarded, child, childIO) => (command, arguments_, options = {}) =>
       runtime.shebangTarget(forwarded, child, childIO, command, arguments_, options, target, loadedSource));
   }
-  private async readSourceFile(entry: ResolvedFusePath, maxBytes: number): Promise<Uint8Array> {
-    const fs = this.fs, ino = entry.ino, signal = this.signal;
+  private async readSourceFile(fs: FuseFileSystem, entry: ResolvedFusePath, maxBytes: number): Promise<Uint8Array> {
+    const ino = entry.ino, signal = this.signal;
     const options = { signal };
     let handle;
     let failed = false;
@@ -8857,7 +8857,7 @@ export class Runtime {
           if (stat.type !== "file" && (direct || (stat.type !== "character" && (stat.type as string) !== "fifo"))) throw new CommandLaunchFailure(target, "not a regular file", 126, "Permission denied");
           if (!readable) await interruptible(this.fs.access(selected.ino, ACCESS_MODES.R_OK | (direct ? ACCESS_MODES.X_OK : 0), options), this.signal);
           if (maxBytes !== Infinity && stat.size > BigInt(maxBytes)) this.budget.fail("maxSourceBytes");
-          bytes = await this.readSourceFile(selected, maxBytes);
+          bytes = await this.readSourceFile(this.fs, selected, maxBytes);
           await selected.forget();
           selected = undefined;
         }
@@ -9064,6 +9064,7 @@ export class Runtime {
     let target = filename;
     let source: string;
     let selected: ResolvedFusePath | undefined;
+    let relativeSource: { fs: FuseFileSystem; release(): Promise<void> } | undefined;
     try {
       const options = { signal: this.signal };
       const pathList = searchPath ?? (state.sourcepath !== false ? state.variables.PATH : undefined);
@@ -9099,13 +9100,31 @@ export class Runtime {
       } else {
         const path = pathOf(state, target);
         const validated = selected !== undefined;
+        if (!selected) {
+          const cwd = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
+          const leaf = target.startsWith("./") ? target.slice(2) : target;
+          if (cwd?.path === state.cwd && leaf !== "" && leaf !== "." && leaf !== ".." && !leaf.includes("/")
+            && shellValueByteLength(path) <= (this.fs.pathLimits?.maxPathBytes ?? Infinity)
+            && path.split("/").filter(Boolean).length <= (this.fs.pathLimits?.maxPathComponents ?? Infinity)) {
+            relativeSource = await this.getRedirectFs(state.umask ?? 0o022, io[invocationScope], cwd);
+            selected = await resolveFusePath(relativeSource.fs, leaf, { ...options, followFinal: false });
+            // Symlinks need the full namespace and its follow authorization.
+            if (selected.attr.type === "symlink") {
+              await selected.forget();
+              selected = undefined;
+              await relativeSource.release();
+              relativeSource = undefined;
+            }
+          }
+        }
         selected ??= await resolveFusePath(this.fs, path, options);
         const stat = selected.attr;
         if (stat.type === "directory") throw new CommandFailure(`${context.command}: ${target}: is a directory`, 1);
         if (stat.type !== "file" && stat.type !== "character" && (stat.type as string) !== "fifo") throw new CommandFailure(`${target}: not a regular file`, 1);
-        if (!validated) await this.fs.access(selected.ino, ACCESS_MODES.R_OK, options);
+        const fs = relativeSource?.fs ?? this.fs;
+        if (!validated) await fs.access(selected.ino, ACCESS_MODES.R_OK, options);
         if (maxBytes !== Infinity && stat.size > BigInt(maxBytes)) this.budget.fail("maxSourceBytes");
-        bytes = await this.readSourceFile(selected, maxBytes);
+        bytes = await this.readSourceFile(fs, selected, maxBytes);
       }
       this.budget.source(bytes.byteLength);
       source = this.sourceText(bytes, target);
@@ -9119,7 +9138,7 @@ export class Runtime {
       const diagnostic = error instanceof CommandFailure ? error.message : filesystemDiagnostic(error, target, this.budget.onInternalError) ?? `${target}: ${message(error, this.budget.onInternalError)}`;
       if (special) throw new FatalCommandFailure(diagnostic, 1);
       throw new CommandFailure(diagnostic, error instanceof CommandFailure ? error.status : 1);
-    }
+    } finally { if (relativeSource) await relativeSource.release(); }
     const positional = state.positional;
     const positionalOffset = state.positionalOffset ?? 0;
     const sourceDepth = state.sourceDepth ?? 0;

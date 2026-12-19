@@ -85,7 +85,7 @@ interface JobLimits {
 
 class JobRegistry implements JobState {
   listingVersion = 0;
-  #pendingRetirement = false;
+  readonly #pendingRetirement = new Set<JobRecord>();
   readonly #records = new Map<JobHandle, JobRecord>();
   readonly #jobs = new Map<number, JobRecord>();
   readonly #occupied = new Map<number, JobRecord>();
@@ -271,6 +271,7 @@ class JobRegistry implements JobState {
   }
 
   #forget(record: JobRecord): void {
+    this.#pendingRetirement.delete(record);
     this.#removeReady(record);
     this.#unlist(record);
     this.#records.delete(record.handle);
@@ -299,16 +300,16 @@ class JobRegistry implements JobState {
   }
 
   retireNotified(): void {
-    if (!this.#pendingRetirement) return;
-    this.#pendingRetirement = false;
+    if (!this.#pendingRetirement.size) return;
     let changed = false;
-    for (const record of this.#records.values()) {
+    for (const record of this.#pendingRetirement) {
       if (this.#canRetire(record)) {
         record.saved = true;
         this.#unlist(record);
         changed = true;
       }
     }
+    this.#pendingRetirement.clear();
     if (changed) this.#notify();
   }
 
@@ -425,7 +426,7 @@ class JobRegistry implements JobState {
         if (!record.saved) this.retireNotified();
         record.notified = true;
         if (this.#canRetire(record)) {
-          this.#pendingRetirement = true;
+          if (this.#records.has(record.handle)) this.#pendingRetirement.add(record);
           this.#releaseId(record);
         }
         this.#removeReady(record);

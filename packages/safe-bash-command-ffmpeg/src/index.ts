@@ -2151,7 +2151,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const first = filter.split("=", 1)[0]?.split("@", 1)[0];
     const concat = parseConcatOptions(filter);
     const inputCount = first === "amerge" ? parseAmergeInputs(filter)
-      : first === "astreamselect" ? parseAstreamselectOptions(filter).count : (first === "acrossfade" || first === "anlmf" || first === "anlms") ? 2 : concat ? concat.n * concat.a : 1;
+      : first === "astreamselect" ? parseAstreamselectOptions(filter).count : (first === "acrossfade" || first === "amultiply" || first === "anlmf" || first === "anlms") ? 2 : concat ? concat.n * concat.a : 1;
     if (first === "amerge" && inputs.length > inputCount) {
       throw new Error(`amerge requires ${inputCount} inputs (inputs=${inputCount})`);
     }

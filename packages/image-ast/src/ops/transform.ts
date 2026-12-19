@@ -409,81 +409,56 @@ export function *extendImageSteps(
   }
 ): Generator<void, RgbaImage, void> {
   let work = 0;
-  if (img.pages && img.pages > 1 && img.pageHeight && img.height === img.pages * img.pageHeight) {
-    const pages = img.pages;
-    const pageH = img.pageHeight;
-    const pageBytes = img.width * pageH * 4;
-    const extendedPages: RgbaImage[] = [];
-    for (let p = 0; p < pages; p++) {
-    if (++work % 16384 === 0) yield;
-      extendedPages.push(
-        (yield* extendImageSteps(
-          { ...img, height: pageH, pages: 1, pageHeight: pageH, data: img.data.subarray(p * pageBytes, (p + 1) * pageBytes) },
-          spec
-        ))
-      );
-    }
-    const first = extendedPages[0]!;
-    const outW = first.width;
-    const outPageH = first.height;
-    const outData = new Uint8Array(outW * outPageH * pages * 4);
-    for (let p = 0; p < pages; p++) {
-    if (++work % 16384 === 0) yield;
-      {
- const copySource = extendedPages[p]!.data;
- const copyTargetOffset = p * outW * outPageH * 4;
- for (let copyOffset = 0; copyOffset < copySource.length; copyOffset += 65536) {
-  const copyEnd = Math.min(copySource.length, copyOffset + 65536);
-  outData.set(copySource.subarray(copyOffset, copyEnd), copyTargetOffset + copyOffset);
-  work += (copyEnd - copyOffset) / 4;
-  if (work >= 16384) { work %= 16384; yield; }
- }
-}
-    }
-    return { ...first, width: outW, height: outPageH * pages, pages, pageHeight: outPageH, data: outData };
-  }
+  const pages = img.pages && img.pages > 1 && img.pageHeight && img.height === img.pages * img.pageHeight ? img.pages : 1;
+  const pageHeight = img.height / pages;
   const top = Math.max(0, Math.round(spec.top));
   const bottom = Math.max(0, Math.round(spec.bottom));
   const left = Math.max(0, Math.round(spec.left));
   const right = Math.max(0, Math.round(spec.right));
   const dstW = img.width + left + right;
-  const dstH = img.height + top + bottom;
+  const outPageHeight = pageHeight + top + bottom;
+  const dstH = outPageHeight * pages;
   const out = new Uint8Array(new ArrayBuffer(dstW * dstH * 4 + dstH), 0, dstW * dstH * 4);
+  const data16 = img.data16 ? new Uint16Array(out.length) : undefined;
 
-
-  for (let y = 0; y < dstH; y++) {
+  for (let page = 0; page < pages; page++) for (let y = 0; y < outPageHeight; y++) {
     if (++work % 16384 === 0) yield;
-    const sy = extendedCoordinate(y - top, img.height,spec.extendWith);
+    const sy = extendedCoordinate(y - top, pageHeight, spec.extendWith);
     for (let x = 0; x < dstW; x++) {
-    if (++work % 16384 === 0) yield;
-      const sx = extendedCoordinate(x - left, img.width,spec.extendWith);
-      const dIdx = (y * dstW + x) * 4;
+      if (++work % 16384 === 0) yield;
+      const sx = extendedCoordinate(x - left, img.width, spec.extendWith);
+      const dIdx = ((page * outPageHeight + y) * dstW + x) * 4;
       if (sx < 0 || sy < 0) {
         out[dIdx] = spec.background.r;
         out[dIdx + 1] = spec.background.g;
         out[dIdx + 2] = spec.background.b;
         out[dIdx + 3] = spec.background.a;
+        if (data16) {
+          data16[dIdx] = spec.background.r * 257;
+          data16[dIdx + 1] = spec.background.g * 257;
+          data16[dIdx + 2] = spec.background.b * 257;
+          data16[dIdx + 3] = spec.background.a * 257;
+        }
       } else {
-        const sIdx = (sy * img.width + sx) * 4;
+        const sIdx = ((page * pageHeight + sy) * img.width + sx) * 4;
         out[dIdx] = img.data[sIdx]!;
         out[dIdx + 1] = img.data[sIdx + 1]!;
         out[dIdx + 2] = img.data[sIdx + 2]!;
         out[dIdx + 3] = img.data[sIdx + 3]!;
+        if (data16) for (let channel = 0; channel < 4; channel++) data16[dIdx + channel] = img.data16![sIdx + channel]!;
       }
     }
   }
+  const hasAlpha = img.hasAlpha || spec.extendWith === "background" && spec.background.a < 255;
   return {
     ...img,
     width: dstW,
     height: dstH,
     data: out,
-    hasAlpha: img.hasAlpha || (spec.extendWith === "background" && spec.background.a < 255),
-    channels:
-      img.hasAlpha || (spec.extendWith === "background" && spec.background.a < 255)
-        ? img.channels < 3
-          ? 2
-          : 4
-        : img.channels
+    ...(data16 ? { data16 } : {}),
+    ...(pages > 1 ? { pageHeight: outPageHeight } : {}),
+    hasAlpha,
+    channels: hasAlpha ? img.channels < 3 ? 2 : 4 : img.channels
   };
 }
 

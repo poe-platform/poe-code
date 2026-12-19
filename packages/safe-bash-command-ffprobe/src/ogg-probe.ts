@@ -36,7 +36,7 @@ async function validatePictures(text: AsyncIterable<string>): Promise<void> {
 }
 
 /** Validate first, then replay one stream's tag index at a time during staged output. */
-export async function probeStoredOgg(source: AudioProbeSource, context: PagedStorageContext, budget: MediaBudgetTracker, retain: (close: () => Promise<void>) => void): Promise<{ first: AudioStream; rows: (args: readonly string[]) => AsyncIterable<TaggedAudioRow> }> {
+export async function probeStoredOgg(source: AudioProbeSource, context: PagedStorageContext, budget: MediaBudgetTracker, retain: (close: () => Promise<void>) => void): Promise<{ index: OggIndex; first: AudioStream; rows: (args: readonly string[]) => AsyncIterable<TaggedAudioRow> }> {
   const index = new OggIndex(source, context); retain(index.close); await index.scan(budget);
   let count = 0, group = 0, groupDuration = 0, duration = 0, adjustment = 0;
   let first: AudioStream | undefined, pictures: FlacTags | undefined, failed = true;
@@ -84,7 +84,7 @@ export async function probeStoredOgg(source: AudioProbeSource, context: PagedSto
   }
   duration += groupDuration + adjustment;
   const firstStream = first!;
-  return { first: firstStream, rows: async function* (args) {
+  return { index, first: firstStream, rows: async function* (args) {
     const parsed = parseArguments(args), streamSections = new Map([...parsed.sections].filter(([key]) => key === "stream" || key === "stream_tags"));
     if (streamSections.size) {
       let number = 0;

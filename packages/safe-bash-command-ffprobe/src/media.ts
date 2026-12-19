@@ -1186,7 +1186,7 @@ You need to disable such option with '-no${option}'`);
 
 type SourceProbe = ProbeSourceRows | { oggRows: (args: readonly string[]) => AsyncIterable<TaggedAudioRow> };
 
-async function probeSourceMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], input: MediaProbeSource, filename: string, budget: MediaBudgetTracker, records: { findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<SourceProbe | undefined> {
+async function probeSourceMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], input: MediaProbeSource, filename: string, budget: MediaBudgetTracker, records: { oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<SourceProbe | undefined> {
   let sourceFailed = false;
   const source: MediaProbeSource = { size: input.size, async read(offset, length) {
     try {
@@ -1226,7 +1226,10 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
     const flac = await probeOggFlacSource(source, probeOptions);
     if (flac) return flac;
     const ogg = await probeStoredOgg(source, context, budget, retain);
-    if (!onAudio && ogg.first.codec === "opus") return probeOggOpusRecords(source, ogg.index, probeOptions);
+    if (records.oggRecords && ogg.first.codec === "opus") {
+      const opus = await probeOggOpusRecords(source, ogg.index, probeOptions);
+      if (opus) return opus;
+    }
     return onAudio ? { oggRows: ogg.rows } : probeOggStreamMetadata(ogg.first, source.size, probeOptions);
   }
   let result: MediaProbeSourceRecords = await (plugin.probeRecords ?? plugin.probeMetadata)!.call(plugin, source, { ...records, filename, seekable: !isStdin(filename) && !filename.startsWith("data:"), signal: context.signal, budget, limits: budget.limits });
@@ -1285,7 +1288,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
   return { ...result, ...(["wav", "mp3", "flac"].includes(plugin.formatName) ? { packetSource: source } : {}) };
 }
 
-async function probeRetainedMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], path: string, filename: string, budget: MediaBudgetTracker, records: { findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<{ result: SourceProbe | undefined; source: MediaProbeSource } | undefined> {
+async function probeRetainedMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], path: string, filename: string, budget: MediaBudgetTracker, records: { oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<{ result: SourceProbe | undefined; source: MediaProbeSource } | undefined> {
   if (!plugins.length || isNetworkInput(path)) return undefined;
   const input = resolveInputPath(context.cwd, path);
   path = input.path;
@@ -1349,7 +1352,7 @@ async function probeRetainedMetadata(context: CommandContext, plugins: readonly 
   return { result, source };
 }
 
-async function probeStreamMetadata(context: CommandContext, plugin: MediaAstPlugin, filename: string, budget: MediaBudgetTracker, records: { findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }): Promise<MediaProbeRecords | undefined> {
+async function probeStreamMetadata(context: CommandContext, plugin: MediaAstPlugin, filename: string, budget: MediaBudgetTracker, records: { oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }): Promise<MediaProbeRecords | undefined> {
   if (!plugin.canDemux || plugin.probeRecords || !plugin.probeMetadataStream) return undefined;
   context.signal.throwIfAborted();
   const source = await openProbeStream(context, isStdin(filename) ? undefined : filename);
@@ -1460,6 +1463,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         }
         const showFrames = requestedFrames || !!readIntervals && countFrames;
         const showPackets = requestedPackets || !!readIntervals && (countPackets || showFrames);
+        const oggRecords = showPackets || showFrames || countPackets || countFrames;
         const inlineInput = inputTarget.startsWith("data:");
         const entryFilter = parseEntryFilter(showEntries);
         const formatFields = entryFilter.get("format");
@@ -1488,7 +1492,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         const concatProtocol = inputTarget.startsWith("concat:") || inputTarget.startsWith("concatf:");
         let replay: AsyncIterable<Uint8Array> | undefined;
         const retainedProbe = !probeResult && !inlineInput && !concatProtocol && retainedPlugins.length && !isStdin(inputTarget)
-          ? await probeRetainedMetadata(context, retainedPlugins, inputTarget, inputTarget, budget, { findStreamInfo, showPackets, showFrames, ignoreLength, maxSize, ...(mp4Records ? { mp4Records } : {}) }, automaticAudio ? (audio, size, tags) => { audioInput = { audio, size, args }; storedTags = tags; } : undefined, retain, !explicitPlugin)
+          ? await probeRetainedMetadata(context, retainedPlugins, inputTarget, inputTarget, budget, { oggRecords, findStreamInfo, showPackets, showFrames, ignoreLength, maxSize, ...(mp4Records ? { mp4Records } : {}) }, automaticAudio ? (audio, size, tags) => { audioInput = { audio, size, args }; storedTags = tags; } : undefined, retain, !explicitPlugin)
           : undefined;
         if (retainedProbe) {
           probeResult = retainedProbe.result;
@@ -1501,7 +1505,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           })();
         }
         if (!probeResult && !replay && !inlineInput && !concatProtocol && explicitPlugin && explicitPlugin.formatName !== "mp3" && !(validation.requested && ["wav", "flac"].includes(explicitPlugin.formatName)) && !showData && !showDataHash)
-          probeResult = await probeStreamMetadata(context, explicitPlugin, inputTarget, budget, { findStreamInfo, showPackets, showFrames, ignoreLength, maxSize });
+          probeResult = await probeStreamMetadata(context, explicitPlugin, inputTarget, budget, { oggRecords, findStreamInfo, showPackets, showFrames, ignoreLength, maxSize });
         const streamPlugins = explicitPlugin ? retainedPlugins : automaticPlugins;
         if (!probeResult && !replay && !inlineInput && !concatProtocol && streamPlugins.length) {
           const source = await openProbeStream(context, isStdin(inputTarget) ? undefined : inputTarget);
@@ -1514,7 +1518,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             if (id3HeaderSize(sniffed.prefix) && (!explicitPlugin || explicitPlugin.formatName === "mp3")) {
               probeResult = await withStagedProbeSource(context, sniffed.stream, async source => {
                 const result = await probeSourceMetadata(context, streamPlugins, source, inputTarget, budget,
-                  { findStreamInfo, showPackets, showFrames, ignoreLength, maxSize, ...(mp4Records ? { mp4Records } : {}) },
+                  { oggRecords, findStreamInfo, showPackets, showFrames, ignoreLength, maxSize, ...(mp4Records ? { mp4Records } : {}) },
                   automaticAudio ? (audio, size, tags) => { audioInput = { audio, size, args }; storedTags = tags; } : undefined, retain, !explicitPlugin);
                 if (!result) replay = (async function* () {
                   for (let offset = 0; offset < source.size; offset += 16384) {
@@ -1532,7 +1536,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
                 });
                 context.signal.throwIfAborted();
               } else {
-                probeResult = await withStagedProbeSource(context, sniffed.stream, source => probeSourceMetadata(context, [automaticPlugin], source, inputTarget, budget, { findStreamInfo, showPackets, showFrames, ignoreLength, maxSize, ...(mp4Records ? { mp4Records } : {}) }, automaticAudio ? (audio, size, tags) => { audioInput = { audio, size, args }; storedTags = tags; } : undefined, retain), retain);
+                probeResult = await withStagedProbeSource(context, sniffed.stream, source => probeSourceMetadata(context, [automaticPlugin], source, inputTarget, budget, { oggRecords, findStreamInfo, showPackets, showFrames, ignoreLength, maxSize, ...(mp4Records ? { mp4Records } : {}) }, automaticAudio ? (audio, size, tags) => { audioInput = { audio, size, args }; storedTags = tags; } : undefined, retain), retain);
               }
             } else replay = sniffed.stream;
           }
@@ -1563,7 +1567,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             if (validation.requested && ["wav", "flac", "mp3"].includes(plugin.formatName) && (plugin.probeRecords || plugin.probeMetadata)) {
               probeResult = await probeSourceMetadata(context, [plugin], { size: bytes.length,
                 async read(offset, length) { return bytes.subarray(offset, offset + length); }
-              }, inputTarget, budget, { findStreamInfo, showPackets, showFrames, ignoreLength, maxSize },
+              }, inputTarget, budget, { oggRecords, findStreamInfo, showPackets, showFrames, ignoreLength, maxSize },
               automaticAudio ? (audio, size, tags) => { audioInput = { audio, size, args }; storedTags = tags; } : undefined, retain);
             }
             if (!probeResult) {

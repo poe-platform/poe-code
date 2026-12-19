@@ -25,7 +25,7 @@ console.log(document, metadata);
 
 Asterisk `.sln` files are recognized as raw 16-bit little-endian PCM at 8 kHz mono, including explicit `sln` format selection for pipe input.
 
-Use retained-source probes when you need metadata without loading the full media payload. MP4 frame reports describe container samples in presentation order; they do not decode or validate compressed payloads. Decoder-only fields such as `pict_type` are absent. Pixel formats and multichannel layouts are reported only when the codec configuration establishes them.
+Use retained-source probes when you need metadata without loading the full media payload. MP4 frame reports describe container samples in presentation order; they do not decode or validate compressed payloads. Decoder-only fields such as `pict_type` are absent. Pixel formats and multichannel layouts are reported only when the codec configuration establishes them. MP4 video probes report timestamp cadence (`r_frame_rate`) separately from the average frame rate (`avg_frame_rate`), preserving variable packet timing.
 
 ## What you can do
 

@@ -3,6 +3,7 @@ import { probeMp4TimecodeSource } from "./mp4-timecode-reference.js";
 import { decodeMp4Timecode } from "./mp4-timecode-sample.js";
 import { h264FieldOrderSteps } from './h264-field-order.js';
 import { buildProbeStream, type ProbeSampleStats } from './probe-stream.js';
+import { Mp4FrameRate } from './mp4-frame-rate.js';
 import { mp4SourceText, probeMp4MetadataSource } from './mp4-metadata-source.js';
 import { scanMp4CodecDescriptions } from './mp4-codec-source.js';
 import { probeChannelLayout, probeSampleFormat, type Mp4CodecMetadata } from './mp4-codec-metadata.js';
@@ -215,6 +216,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     let firstPacket = true;
     let previousPts = -Infinity, hiddenFrames = 0;
     const stats: ProbeSampleStats = { totalBytes: 0, count: 0, ticks: 0, firstPts: startPts, hasReorderedSamples: false };
+    const frameRate = mode === 'streams' && type === 'video' ? new Mp4FrameRate(timescale) : undefined;
     const packet = (sample: ProbeSample['sample']): ProbeSample => {
       if (mode === 'streams') {
         stats.count++; stats.totalBytes += sample.size; stats.ticks += sample.duration;
@@ -253,6 +255,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     // Flushed frames have no corresponding packet, even when their PTS is known.
     const depth = mode === 'frames' && type === 'video' ? (codec?.maxNumReorderFrames ?? 0) : 0;
     const decodeSamples = depth > 0 ? samples() : undefined;
+    if (frameRate) budget.allocateMemory(Mp4FrameRate.memoryBytes);
     try {
       for (let i = 0; i < Math.min(depth, count); i++) await decodeSamples!.next();
       for await (const rawSample of reorderSpan > 0 ? frameSamples() : samples()) {
@@ -281,6 +284,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
           sample.dts += skipTicks;
           sample.duration -= skipTicks;
         }
+        frameRate?.add(rawSample.dts, rawSample.duration);
         const row = packet(sample);
         if (mode === 'packets' && audioMediaStart !== undefined) row.discard = rawSample.pts + rawSample.duration <= audioMediaStart;
         if (mode === 'frames' || mode === 'packets' && firstPacket) {
@@ -296,6 +300,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         if (mode !== 'streams') yield row;
       }
     } finally {
+      if (frameRate) budget.releaseMemory(Mp4FrameRate.memoryBytes);
       await decodeSamples?.return();
     }
     if (mode === 'streams' && codec?.formatFourCC !== 'tmcd') {
@@ -307,6 +312,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     if (mode === 'streams') yield {
       ...buildProbeStream({ ...track, duration: probeDuration, ...(timecode === undefined ? {} : { metadata: { timecode } }) }, codec, {
         ...stats,
+        frameRate: frameRate?.rate(),
         initialPadding: result.value && count
           ? Math.max(0, Math.round((result.value.mediaStart - firstPts) * (codec?.sampleRate ?? timescale) / timescale)) : 0
       }, index, 'mp4'),

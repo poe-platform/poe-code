@@ -12,6 +12,7 @@ import { rawAudioAsts } from "./containers/raw-audio.js";
 import { readImageMetadata } from "@poe-code/image-ast/portable";
 import { h264FieldOrderSteps } from './h264-field-order.js';
 import { buildProbeStream } from './probe-stream.js';
+import { Mp4FrameRate } from './mp4-frame-rate.js';
 import { mp4TextMetadataKeys, mp4ProbeMetadataKeys } from './mp4-metadata.js';
 import { sampleEntryHeader, applyCodecMetadata, finishCodecMetadata, probePictureFormat } from './mp4-codec-metadata.js';
 import { mp4FragmentHeader, mp4FragmentTime, mp4FragmentRunSteps } from "./mp4-fragment-source.js";
@@ -2639,7 +2640,11 @@ export function buildProbeResultFromDoc(
     // Edit lists belong to the underlying track, including tracks carried by playlists.
     const audioMediaStart = track.type === "audio" && ["aac", "amr_nb", "amr_wb"].includes(desc?.codecName ?? "")
       ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
+    const frameRate = track.type === 'video' && (doc.containerFormat === 'mp4' || doc.containerFormat === 'mov')
+      ? new Mp4FrameRate(track.timescale) : undefined;
+    if (frameRate) for (const sample of materialized.samples) frameRate.add(sample.dts, sample.duration);
     let stream = buildProbeStream({ ...track, duration }, desc, {
+      frameRate: frameRate?.rate(),
       totalBytes: materialized.samples.reduce((total, sample) => total + sample.size, 0),
       count: materialized.samples.length,
       ticks: materialized.samples.reduce((total, sample) => total + sample.duration, 0),

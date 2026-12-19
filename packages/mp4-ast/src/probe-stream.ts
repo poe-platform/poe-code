@@ -3,7 +3,7 @@ import { probeChannelLayout, probeSampleFormat, type Mp4CodecMetadata } from './
 import type { MediaTrack, MediaProbeStream, MediaProbeText } from './types.js';
 
 export type ProbeStreamTrack<T> = Pick<MediaTrack, 'id' | 'type' | 'timescale' | 'duration' | 'aviTiming' | 'width' | 'height' | 'language' | 'rotation' | 'matrix' | 'enabled' | 'declaredSampleCount' | 'metadata' | 'disposition'> & { handlerName?: T | undefined };
-export interface ProbeSampleStats { totalBytes: number; count: number; ticks: number; firstPts: number; initialPadding?: number; hasReorderedSamples: boolean }
+export interface ProbeSampleStats { totalBytes: number; count: number; ticks: number; firstPts: number; initialPadding?: number; frameRate?: string | undefined; hasReorderedSamples: boolean }
 const CODEC_LONG_NAMES: Record<string, string> = {
   h264: "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
   hevc: "H.265 / HEVC (High Efficiency Video Coding)",
@@ -163,7 +163,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
           : "stereo"
         : undefined,
     bits_per_sample: track.type === "audio" ? (["aac", "mp3", "flac", "vorbis", "opus"].includes(codecName) ? 0 : desc?.bitsPerSample ?? 16) : undefined,
-    r_frame_rate: avgFrameRate,
+    r_frame_rate: stats.frameRate ?? avgFrameRate,
     avg_frame_rate: timecodeFrameRate ?? avgFrameRate,
     time_base: aviTiming ? `${aviTiming.scale / aviClockDivisor}/${aviTiming.rate / aviClockDivisor}` : `1/${track.timescale}`,
     start_pts: aviTiming ? Math.round(stats.firstPts * aviTiming.rate / (track.timescale * aviTiming.scale)) : stats.firstPts,

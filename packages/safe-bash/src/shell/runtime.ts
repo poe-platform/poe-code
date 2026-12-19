@@ -1948,7 +1948,7 @@ function cloneRawState(raw: State, hasLocals: boolean): State {
   if (raw.exportedFunctions) cloned.exportedFunctions = new Set(raw.exportedFunctions);
   if (raw.readonlyVariables) cloned.readonlyVariables = new Set(raw.readonlyVariables);
   if (raw.readonlyFunctions) cloned.readonlyFunctions = new Set(raw.readonlyFunctions);
-  if (raw.variableAttributes) cloned.variableAttributes = new VariableAttributes(raw.variableAttributes);
+  if (raw.variableAttributes) sharedVariableAttributes.add(raw.variableAttributes);
   if (raw.getopts) cloned.getopts = cloneGetoptsBinding(raw);
   if (raw.functionNames) cloned.functionNames = [...raw.functionNames];
   if (raw.sourceNames) cloned.sourceNames = [...raw.sourceNames];

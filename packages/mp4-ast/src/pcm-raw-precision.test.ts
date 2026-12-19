@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { encodeWav } from "@poe-code/audio-ast";
 import { aiffAst, probeWavSource, probeWavStream, wavAst } from "./index.js";
+import type { MediaProbePacket, MediaProbeFrame } from "./types.js";
 
 // FFmpeg n7.0.2 libavcodec/pcm.c exposes input precision for S32 decoder output.
 for (const format of ["wav", "aiff"]) for (const bits of [8, 16, 24, 32] as const) {
@@ -24,7 +25,8 @@ for (const format of ["wav", "aiff"]) for (const bits of [8, 16, 24, 32] as cons
       bytes = aiff;
     }
     const packetSamples = format === "aiff" ? Math.floor(4096 / block) : rate === 8000 ? 512 : 4096;
-    const packets = [], frames = [];
+    const packets: Pick<MediaProbePacket, "pts" | "size" | "pos" | "duration" | "duration_time">[] = [];
+    const frames: Pick<MediaProbeFrame, "pts" | "pkt_size" | "pkt_pos" | "duration" | "duration_time" | "nb_samples">[] = [];
     for (let pts = 0; pts < samples; pts += packetSamples) {
       const duration = Math.min(packetSamples, samples - pts);
       const size = String(duration * block), pos = String((format === "wav" ? 44 : 54) + pts * block);

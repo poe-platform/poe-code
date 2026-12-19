@@ -38,7 +38,7 @@ function observeCallbacks(context: TestContext) {
   };
 }
 
-for (const [kind, command] of [["redirect", ": >out"], ["pipeline", ": | :"], ["subshell", "(:)"]] as const) {
+for (const [kind, command] of [["redirect", ": >out"], ["pipeline", ": | :"], ["subshell", "(:)"], ["input substitution", ": < <(say payload)"], ["output substitution", ": > >(:)"]] as const) {
   test(`completed ${kind} callbacks retire during one execution`, async context => {
     const observed = observeCallbacks(context);
     const { shell, commands, fs } = setup();

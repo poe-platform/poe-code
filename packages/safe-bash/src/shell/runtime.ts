@@ -335,8 +335,8 @@ async function sortExpansionStrings(values: string[], work: StringWork, utf8 = f
 class ExecutionCleanup {
   private _controller: AbortController | undefined;
   readonly failures: unknown[] = [];
-  private readonly _pending: { readonly cleanup: () => void | Promise<void>; readonly allocation: ValueScope }[] = [];
-  private readonly _finalizers: { readonly cleanup: () => void | Promise<void>; readonly allocation: ValueScope }[] = [];
+  private readonly _pending = new Set<{ readonly cleanup: () => void | Promise<void>; readonly allocation: ValueScope }>();
+  private readonly _finalizers = new Set<{ readonly cleanup: () => void | Promise<void>; readonly allocation: ValueScope }>();
   private _closed = false;
   private _drain: Promise<void> | undefined;
   private _failure: { reason: unknown } | undefined;
@@ -344,7 +344,7 @@ class ExecutionCleanup {
   get controller(): AbortController {
     return (this._controller ??= new AbortController());
   }
-  register(cleanup: () => void | Promise<void>, afterResources = false): void {
+  register(cleanup: () => void | Promise<void>, afterResources = false): () => void {
     this.budget.signal.throwIfAborted();
     if (this._failure) throw this._failure.reason;
     if (this._closed) throw new TypeError("Execution cleanup enrollment is closed");
@@ -353,15 +353,18 @@ class ExecutionCleanup {
     const allocation = this.budget.values.scope();
     try {
       if (!afterResources) allocation.reserve(96, 1);
-      (afterResources ? this._finalizers : this._pending).push({ cleanup, allocation });
+      const entries = afterResources ? this._finalizers : this._pending;
+      const entry = { cleanup, allocation };
+      entries.add(entry);
+      return () => { if (entries.delete(entry)) allocation.close(); };
     } catch (reason) { allocation.close(); throw reason; }
   }
   abort(reason: unknown): void {
     this._failure ??= { reason };
-    if (this._pending.length || this._finalizers.length || this._drain) this.controller.abort(reason);
+    if (this._pending.size || this._finalizers.size || this._drain) this.controller.abort(reason);
   }
   drain(): Promise<void> {
-    if (!this._drain && this._pending.length === 0 && this._finalizers.length === 0) {
+    if (!this._drain && this._pending.size === 0 && this._finalizers.size === 0) {
       this._closed = true;
       this._drain = resolvedVoid;
       return resolvedVoid;
@@ -369,10 +372,12 @@ class ExecutionCleanup {
     return this._drain ??= Promise.resolve().then(async () => {
       const retained: ValueScope[] = [];
       try {
-        while (this._pending.length || this._finalizers.length) {
+        while (this._pending.size || this._finalizers.size) {
           // Descriptor owners release their handles before the FUSE scopes
           // that contain those handles retire their remaining acquisitions.
-          const pending = (this._pending.length ? this._pending : this._finalizers).splice(0);
+          const entries = this._pending.size ? this._pending : this._finalizers;
+          const pending = [...entries];
+          entries.clear();
           const results = await Promise.allSettled(pending.map(async entry => {
             let failed = false;
             try { await entry.cleanup(); }
@@ -5864,7 +5869,8 @@ export class Runtime {
         const fs = scopeFuseFileSystem(this.sourceFs, () => {}, this.commandSignal,
           { maxPathComponents: this.budget.limits.maxPathnameComponents });
         this.directoryFileSystem = fs;
-        this.budget.executionCleanup.register(() => fs.destroy(), true);
+        if (this.fsScope) this.fsScope.registerFinalizer(() => fs.destroy());
+        else this.budget.executionCleanup.register(() => fs.destroy(), true);
       }
       const directoryFs = this.directoryFileSystem;
       const raw = stateMonitor(state)?.raw ?? state;
@@ -12600,8 +12606,10 @@ export class Runtime {
         const release = async (): Promise<void> => {
           if (descriptors.get(descriptorNumber) === descriptor) descriptors.delete(descriptorNumber);
           await descriptor.lifetime!.release();
+          // Keep failed cleanup enrolled so the invocation still reports it.
+          retire();
         };
-        owner.register(release);
+        const retire = owner.register(release);
         io.processSubstitutions?.push(release);
       };
       if (part.direction === "<") {
@@ -12638,6 +12646,7 @@ export class Runtime {
           (childIO.descriptors as Map<number, Descriptor>).set(1, { output: childIO.stdout, lifetime });
           inheritedDescriptors.acquire(childIO.descriptors!);
           const runtime = new Runtime(this.sourceFs, this.commands, this.middleware, this.budget, signal, this.fileWrites, this.outputFiles, signal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth);
+          runtime.fsScope = scope;
           const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
           if (directory) {
             runtime.directoryReferences.set(stateMonitor(child)?.raw ?? child, { ...directory, release: directory.lifetime.acquire() });
@@ -12682,8 +12691,15 @@ export class Runtime {
           throw reason;
         }
       }
+      // The consumer and its spool live until the last descriptor closes,
+      // independently of the command or function that created them.
+      const scope = new InvocationScope(this.commandSignal);
       const storage = scopeFuseFileSystem(this.sourceFs, this.budget.chargeFs, this.commandSignal);
-      this.budget.executionCleanup.register(() => storage.destroy(), true);
+      scope.registerFinalizer(() => storage.destroy());
+      const retireScope = this.budget.executionCleanup.register(async () => {
+        await scope.close();
+        throwCleanupFailures(scope.failures);
+      }, true);
       if (!storage.createAnonymous || !storage.write) throw new FsError("ENOTSUP", { syscall: "process substitution" });
       let directory: ResolvedFusePath | undefined;
       if (state.variables.TMPDIR) {
@@ -12710,7 +12726,7 @@ export class Runtime {
           offset += count; size += BigInt(count);
         }
       } }, this.commandSignal);
-      const child = await cloneState(state, this.signal, owner);
+      const child = await cloneState(state, this.signal, scope);
       child.isolated = true;
       child.commandString = false;
       child.subshellEnvironment = true;
@@ -12718,13 +12734,14 @@ export class Runtime {
       child.extensions = forkExtensions(state.extensions, "substitution");
       child.depth++;
       // Exec can retain this substitution after the creating function returns.
-      const references = new PipeDescriptorFrame(owner);
+      const references = new PipeDescriptorFrame(scope);
       const inheritedIO = isolateIO({
-        ...io, [invocationScope]: owner, stdin: closedSource, stdinIsDefault: false, processSubstitutions: undefined, }, references);
+        ...io, [invocationScope]: scope, stdin: closedSource, stdinIsDefault: false, processSubstitutions: undefined, }, references);
       Reflect.deleteProperty(inheritedIO, valueScope);
       const inheritedDescriptors = new PreparedDescriptorFrame(references, this.budget);
       inheritedDescriptors.acquire(inheritedIO.descriptors!);
       const runtime = new Runtime(this.sourceFs, this.commands, this.middleware, this.budget, this.commandSignal, this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame);
+      runtime.fsScope = scope;
       const job = await this.processSubstitutionJob(state, io);
       const substitution = new DescriptorLifetime(async () => {
         const signal = this.commandSignal;
@@ -12738,9 +12755,7 @@ export class Runtime {
           }
         })();
         const input = new ShellInput(source, this.budget, signal);
-        const lifetime = new DescriptorLifetime(async () => {
-          try { await input.close(); }
-          finally { await storage.destroy(); }});
+        const lifetime = new DescriptorLifetime(() => input.close());
         const childIO = { ...inheritedIO, stdin: input };
         (childIO.descriptors as Map<number, Descriptor>).set(0, { input, stdinIsDefault: false, lifetime });
         try {
@@ -12756,7 +12771,10 @@ export class Runtime {
             if (!references.closeSyncIfEmpty()) await references.close();
             if (!lifetime.releaseSyncIfIdle()) await lifetime.release();
           } finally {
-            stateMonitor(child)?.closeValues();
+            try {
+              await scope.close();
+              throwCleanupFailures(scope.failures);
+            } finally { retireScope(); }
           }
         }});
       retainSubstitution({ output: this.budget.sink(output, this.commandSignal), lifetime: substitution });

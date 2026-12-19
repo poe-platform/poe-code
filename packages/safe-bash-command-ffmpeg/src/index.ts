@@ -5732,7 +5732,7 @@ async function applyVideoFilterChain(
       const fontSize = parseInt(named.fontsize ?? "12", 10) || 12;
       const fontColor = parseColorRgba(named.fontcolor ?? "black");
       const drawBox = named.box === "1" || named.box === "true";
-      const boxColor = parseColorRgba(named.boxcolor ?? "black");
+      const boxColor = parseColorRgba(named.boxcolor ?? "white");
       current = await mapWork(current, async (f, fIdx) => {
 
 

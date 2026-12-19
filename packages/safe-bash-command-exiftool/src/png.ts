@@ -287,6 +287,15 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false, c
         rawName = undefined;
       }
     }
+    if (type === "sBIT" && !stripMetadata) {
+      // At most four characters per unsigned byte, including its separator.
+      // Admit the strings, temporary array and owned raw bytes before allocation.
+      resources.admit("decoded", size * 8);
+      resources.admit("retained", size * 48 + 256);
+      resources.admit("work", size * 8);
+      rawName = "sBIT"; name = "SignificantBits"; raw = data;
+      value = Array.from(data, byte => String(byte)).join(" ");
+    }
     if (type === "gAMA" && !stripMetadata) {
       if (size !== 4) throw new Error("Invalid PNG gAMA length");
       // The uint32 reciprocal has at most 11 characters, including rounding.

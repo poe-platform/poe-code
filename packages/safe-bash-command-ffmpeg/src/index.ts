@@ -7744,8 +7744,8 @@ async function applyVideoFilterChain(
           PREV_OUTPTS: previousOutput, PREV_OUTT: previousOutput / timescale
         });
         previousInput = input;
-        previousOutput = output;
-        return { ...f, ptsSeconds: Math.trunc(output) / timescale, durationSeconds: 0 };
+        previousOutput = Math.trunc(output);
+        return { ...f, ptsSeconds: previousOutput / timescale, durationSeconds: 0 };
       }, signal);
       // EOF follows the same expression as frame PTS, independently of frame duration.
       const endTime = endTimeSeconds ?? (lastInputFrame ? lastInputFrame.ptsSeconds + lastInputFrame.durationSeconds : 0);

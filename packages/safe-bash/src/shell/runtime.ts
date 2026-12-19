@@ -2709,6 +2709,7 @@ export interface ParsedEvalUnit {
   readonly lineIndex?: SourceLineIndex;
 }
 const evalSingleUnitCache = new Map<string, ParsedEvalUnit>();
+const evalSingleUnitCacheKeys: string[] = [];
 // Parser charges account for syntax allocations; source length alone does not.
 const maxEvalSingleUnitCacheUnits = 131_072;
 // Sparse scripts also retain source strings, independently of syntax allocations.
@@ -2739,12 +2740,19 @@ export function getOrParseEvalUnit(source: string, unitLocale: boolean, parseBud
   if (key === undefined || key.length * 2 > maxEvalSingleUnitCacheBytes || unitsCharged > maxEvalSingleUnitCacheUnits) return entry;
   while (evalSingleUnitCache.size >= 512 || evalSingleUnitCacheUnits + unitsCharged > maxEvalSingleUnitCacheUnits
     || evalSingleUnitCacheBytes + key.length * 2 > maxEvalSingleUnitCacheBytes) {
-    const [oldest, evicted] = evalSingleUnitCache.entries().next().value!;
-    evalSingleUnitCache.delete(oldest);
+    // FIFO/LRU evict the next needed source in a cycle just over capacity.
+    // Random replacement preserves reuse without retaining admission history.
+    const index = Math.floor(Math.random() * evalSingleUnitCacheKeys.length);
+    const key = evalSingleUnitCacheKeys[index]!;
+    const evicted = evalSingleUnitCache.get(key)!;
+    evalSingleUnitCacheKeys[index] = evalSingleUnitCacheKeys[evalSingleUnitCacheKeys.length - 1]!;
+    evalSingleUnitCacheKeys.pop();
+    evalSingleUnitCache.delete(key);
     evalSingleUnitCacheUnits -= evicted.unitsCharged;
-    evalSingleUnitCacheBytes -= oldest.length * 2;
+    evalSingleUnitCacheBytes -= key.length * 2;
   }
   evalSingleUnitCache.set(key, entry);
+  evalSingleUnitCacheKeys.push(key);
   evalSingleUnitCacheUnits += unitsCharged;
   evalSingleUnitCacheBytes += key.length * 2;
   return entry;

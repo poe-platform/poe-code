@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
+import { setup } from "./helpers.js";
 
 for (const locales of [["C", "C.UTF-8", "C"], ["C.UTF-8", "C", "C.UTF-8"]] as const) {
   test(`cached scripts follow the live session locale: ${locales.join(" -> ")}`, async () => {
-    const shell = new Shell({
-      fs: createMemoryFuseFileSystem(),
+    const { shell } = setup({
       env: { LC_ALL: locales[0], HOME: "/", PATH: "/bin:/usr/bin" },
-    }).use(agentCommands());
+    });
     const session = shell.createSession();
-    const script = "echo original >é; echo staged >'\\u00E9'; echo done >$'\\u00e9'; echo \"$LC_ALL $(<é) $(<'\\u00E9')\"";
+    const script = "say original >é; say staged >'\\u00E9'; say done >$'\\u00e9'; say \"$LC_ALL $(<é) $(<'\\u00E9')\"";
     try {
       for (const [round, locale] of locales.entries()) {
         const changed = await session.exec(`LC_ALL=${locale}`);

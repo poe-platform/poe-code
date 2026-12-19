@@ -5996,6 +5996,7 @@ async function applyVideoFilterChain(
         for await (const frame of trimmed) current.push(frame);
       }
     } else if (name === "drawtext") {
+      parseFilterBoolean(named.text_shaping ?? "1", "drawtext: text_shaping must be a boolean");
       if (named.fontfile !== undefined) {
         throw new Error("drawtext: fontfile is not supported; only the built-in bitmap font is available");
       }

@@ -105,10 +105,10 @@ test.each([
   expect(JSON.parse(result.stdout).objects[0].width).toBe("0.75");
 });
 test.each(["node [pin=true];", "maxiter=0;"])(
-  "inputscale applies with %s and overrides CLI scaling",
+  "inputscale applies with %s",
   async (control) => {
     const result = await run(
-      ["-s144", "-Tjson"],
+      ["-Tjson"],
       `graph { inputscale=2; ${control} a [pos="2,3"]; b [pos="7,5"]; a -- b; }`
     );
     expect(result.exitCode, result.stderr).toBe(0);
@@ -117,6 +117,19 @@ test.each(["node [pin=true];", "maxiter=0;"])(
     expect(b![1]! - a![1]!).toBeCloseTo(72, 2);
   }
 );
+test.each([
+  ["-s", 5],
+  ["-s1", 360],
+  ["-s144", 2.5]
+] as const)("%s takes precedence over graph inputscale", async (flag, dx) => {
+  const result = await run(
+    [flag, "-Tjson"],
+    'graph { inputscale=2; a [pos="2,3!"]; b [pos="7,5!"]; a -- b; }'
+  );
+  expect(result.exitCode, result.stderr).toBe(0);
+  const [a, b] = positions(result.stdout);
+  expect(b![0]! - a![0]!).toBeCloseTo(dx, 2);
+});
 test("no-layout mode ignores graph inputscale", async () => {
   const result = await run(
     ["-n2", "-Tjson"],

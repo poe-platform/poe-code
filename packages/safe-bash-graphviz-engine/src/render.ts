@@ -9,14 +9,21 @@ import {
   type Statement,
   type Subgraph,
   type LayoutOptions,
-  type GraphLayout
+  type GraphLayout,
+  type Point
 } from "@poe-code/graphviz-ast";
 import { UsageError, type GraphvizLimits } from "./index.js";
 import { positionedGraph } from "./positioned.js";
 import { neatoPositions } from "./neato.js";
 import { postscript, imageMap } from "./vector-output.js";
 import { structuredOutput } from "./structured-output.js";
-function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string, reserve?: (bytes: number) => void, checkBudget?: () => void): number {
+function admit(
+  graph: DotGraph,
+  limits: GraphvizLimits,
+  neatoIterations?: string,
+  reserve?: (bytes: number) => void,
+  checkBudget?: () => void
+): number {
   reserve?.(1024);
   const nodes = new Set<string>();
   let edges = 0,
@@ -65,12 +72,16 @@ function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string
       } else if (s.kind === "subgraph") for (const id of subgraph(s)) local.add(id);
       else if (s.kind === "edge") {
         let previous = 0;
-        const bytes = (["headlabel", "taillabel"] as const).reduce((total, name) =>
-          total + (s.attributes[name] !== undefined
-            ? new TextEncoder().encode(s.attributes[name]).length
-            : scope.labels[name]), 0);
+        const bytes = (["headlabel", "taillabel"] as const).reduce(
+          (total, name) =>
+            total +
+            (s.attributes[name] !== undefined
+              ? new TextEncoder().encode(s.attributes[name]).length
+              : scope.labels[name]),
+          0
+        );
         const endpoints = s.endpoints.map((end) =>
-          Array.isArray(end) ? end.map(node => node.id) : "kind" in end ? subgraph(end) : [end.id]
+          Array.isArray(end) ? end.map((node) => node.id) : "kind" in end ? subgraph(end) : [end.id]
         );
         for (const ids of endpoints) {
           const size = Array.isArray(ids) ? ids.length : ids.size;
@@ -93,10 +104,15 @@ function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string
     }
     return local;
   };
-  visit(graph.statements, { nodes: new Set(), children: new Map(), labels: { headlabel: 0, taillabel: 0 } });
+  visit(graph.statements, {
+    nodes: new Set(),
+    children: new Map(),
+    labels: { headlabel: 0, taillabel: 0 }
+  });
   const expanded = count + (edges + (extremal ? count * count : 0)) * count * minlen;
   // Each external label tries four positions against nodes and existing labels.
-  let cost = expanded * expanded + labelBytes + (externalLabels ? 16 * (nodes.size + edges) ** 2 : 0);
+  let cost =
+    expanded * expanded + labelBytes + (externalLabels ? 16 * (nodes.size + edges) ** 2 : 0);
   if (neatoIterations !== undefined) {
     const iterations = Number(neatoIterations);
     if (!Number.isSafeInteger(iterations) || iterations < 0)
@@ -110,7 +126,12 @@ function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string
   return cost;
 }
 /** Deterministic bounded spring layout. All geometry remains in points. */
-function spring(graph: GraphLayout, noLayout: number, inputScale: number, checkBudget?: () => void) {
+function spring(
+  graph: GraphLayout,
+  noLayout: number,
+  inputScale: number,
+  checkBudget?: () => void
+) {
   const nodes = graph.nodes,
     n = nodes.length;
   const { positions, preserve } = neatoPositions(graph, noLayout, inputScale, checkBudget);
@@ -143,8 +164,9 @@ function spring(graph: GraphLayout, noLayout: number, inputScale: number, checkB
   }
   return positions;
 }
-function plain(g: GraphLayout, invertY: boolean, ports: boolean): string {
-  const y = (value: number) => (invertY ? value : g.height - value);
+function plain(g: GraphLayout, invertY: boolean, ports: boolean, origin: Point): string {
+  const x = (value: number) => value - origin.x;
+  const y = (value: number) => (invertY ? value : g.height - value) - origin.y;
   const quote = (s: string) => JSON.stringify(s),
     inch = (n: number) => String(Number((n / 72).toFixed(5)));
   const endpoint = (node: NodeRef, attribute: string | undefined) =>
@@ -156,14 +178,14 @@ function plain(g: GraphLayout, invertY: boolean, ports: boolean): string {
         : node.id
     );
   return [
-    `graph ${graphOutputSize(g).scale} ${inch(g.width)} ${inch(g.height)}`,
+    `graph ${graphOutputSize(g).scale} ${inch(x(g.width))} ${inch(g.height - origin.y)}`,
     ...g.nodes.map(
       (n) =>
-        `node ${quote(n.id)} ${inch(n.x)} ${inch(y(n.y))} ${inch(n.width)} ${inch(n.height)} ${quote(n.attributes.label ?? n.id)} ${quote(n.attributes.style ?? "solid")} ${quote(n.attributes.shape ?? "ellipse")} ${quote(n.attributes.color ?? "black")} ${quote(n.attributes.fillcolor ?? "lightgrey")}`
+        `node ${quote(n.id)} ${inch(x(n.x))} ${inch(y(n.y))} ${inch(n.width)} ${inch(n.height)} ${quote(n.attributes.label ?? n.id)} ${quote(n.attributes.style ?? "solid")} ${quote(n.attributes.shape ?? "ellipse")} ${quote(n.attributes.color ?? "black")} ${quote(n.attributes.fillcolor ?? "lightgrey")}`
     ),
     ...g.edges.map(
       (e) =>
-        `edge ${endpoint(e.tail, e.attributes.tailport)} ${endpoint(e.head, e.attributes.headport)} ${e.points.length} ${e.points.map((p) => `${inch(p.x)} ${inch(y(p.y))}`).join(" ")}${e.attributes.label ? ` ${quote(e.attributes.label)} ${inch(e.label.x)} ${inch(y(e.label.y))}` : ""} ${quote(e.attributes.style ?? "solid")} ${quote(e.attributes.color ?? "black")}`
+        `edge ${endpoint(e.tail, e.attributes.tailport)} ${endpoint(e.head, e.attributes.headport)} ${e.points.length} ${e.points.map((p) => `${inch(x(p.x))} ${inch(y(p.y))}`).join(" ")}${e.attributes.label ? ` ${quote(e.attributes.label)} ${inch(x(e.label.x))} ${inch(y(e.label.y))}` : ""} ${quote(e.attributes.style ?? "solid")} ${quote(e.attributes.color ?? "black")}`
     ),
     "stop",
     ""
@@ -178,7 +200,7 @@ export async function renderGraph(
   signal?: AbortSignal,
   invertY = false,
   noLayout = 0,
-  inputScale = 1,
+  inputScale = -1,
   reserve?: (bytes: number) => void
 ): Promise<Uint8Array> {
   signal?.throwIfAborted();
@@ -211,13 +233,23 @@ export async function renderGraph(
   layout = attributes.layout || layout;
   if (layout !== "dot" && layout !== "neato")
     throw new UsageError(`unsupported layout: ${layout} (choose dot or neato)`);
-  const layoutCost = admit(ast, limits,
+  const layoutCost = admit(
+    ast,
+    limits,
     layout === "neato" && !noLayout && !["canon", "dot_json", "xdot_json"].includes(format)
-      ? attributes.maxiter ?? "200" : undefined, reserve, checkBudget);
+      ? (attributes.maxiter ?? "200")
+      : undefined,
+    reserve,
+    checkBudget
+  );
   // Bound retained fragments, joined UTF-16 text and UTF-8 output together.
   // Converted devices use renderSvg's separate 16 MiB intermediate ceiling.
-  reserve?.(6 * (["pdf", "png", "jpg", "jpeg", "webp"].includes(format)
-    ? 16777216 + limits.maxOutputBytes : limits.maxOutputBytes));
+  reserve?.(
+    6 *
+      (["pdf", "png", "jpg", "jpeg", "webp"].includes(format)
+        ? 16777216 + limits.maxOutputBytes
+        : limits.maxOutputBytes)
+  );
   signal?.throwIfAborted();
   if (format === "canon")
     return output(new TextEncoder().encode(serializeDot(ast, limits.maxOutputBytes, checkBudget)));
@@ -225,27 +257,53 @@ export async function renderGraph(
     ...(checkBudget ? { checkBudget } : {}),
     // Image maps omit label text; their small output is not its allocation budget.
     maxOutputBytes: ["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"].includes(format)
-      ? limits.maxInputBytes : limits.maxOutputBytes,
+      ? limits.maxInputBytes
+      : limits.maxOutputBytes,
     maxLayoutCost: limits.maxLayoutCost - layoutCost
   };
   let graph = layoutGraph(ast, layoutOptions);
   if (format === "dot_json" || format === "xdot_json")
     return output(new TextEncoder().encode(structuredOutput(ast, graph, format)));
+  const origin = { x: 0, y: 0 };
   if (layout === "neato") {
     const positions = spring(graph, noLayout, inputScale, checkBudget);
     graph =
       noLayout === 2
         ? positionedGraph(ast, graph, positions, invertY)
         : layoutGraph(ast, { ...layoutOptions, positions });
+    if (
+      positions.length &&
+      ["true", "yes", "1"].includes(attributes.notranslate?.toLowerCase() ?? "")
+    ) {
+      // Normal neato coordinates are centered; -n modes preserve input points.
+      const center = { x: 0, y: 0 };
+      if (!noLayout)
+        for (const p of positions) {
+          checkBudget?.();
+          center.x += p.x / positions.length;
+          center.y += p.y / positions.length;
+        }
+      origin.x = graph.nodes[0]!.x - positions[0]!.x + center.x;
+      const top = graph.nodes[0]!.y - positions[0]!.y + center.y;
+      origin.y = invertY ? top : graph.height - top;
+    }
   }
   if (format === "json" || format === "json0" || format === "dot" || format === "xdot")
     return output(
       new TextEncoder().encode(
-        structuredOutput(ast, graph, format, invertY, layout === "neato" && noLayout === 2, limits.maxOutputBytes)
+        structuredOutput(
+          ast,
+          graph,
+          format,
+          invertY,
+          layout === "neato" && noLayout === 2,
+          limits.maxOutputBytes,
+          origin
+        )
       )
     );
   if (format === "plain" || format === "plain-ext")
-    return output(new TextEncoder().encode(plain(graph, invertY, format === "plain-ext")));
+    return output(new TextEncoder().encode(plain(graph, invertY, format === "plain-ext", origin)));
   if (["ps", "ps2", "eps"].includes(format))
     return output(new TextEncoder().encode(postscript(graph, format)));
   if (["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"].includes(format))
@@ -253,7 +311,9 @@ export async function renderGraph(
   // PDF page dimensions are physical points; dpi only affects SVG and bitmap devices.
   if (format === "pdf") graph.attributes.dpi = "96";
   // Converted devices enforce their byte limit on the encoded output.
-  const svg = new TextEncoder().encode(renderSvg(graph, format === "svg" ? limits.maxOutputBytes : undefined, checkBudget));
+  const svg = new TextEncoder().encode(
+    renderSvg(graph, format === "svg" ? limits.maxOutputBytes : undefined, checkBudget)
+  );
   if (format === "svg") return output(svg);
   if (format === "pdf") {
     // SVG parsing, paths, PDF objects and their encoded copies remain live together.
@@ -287,6 +347,9 @@ export async function renderGraph(
   // before rendering; keep them owned until conversion has settled.
   reserve?.(1048576 + pixels * 64);
   signal?.throwIfAborted();
-  return output(await image(svg, { ...inputOptions, limitInputPixels: limits.maxPixels })
-    .toFormat({ id: format === "jpg" ? "jpeg" : format }).toBuffer());
+  return output(
+    await image(svg, { ...inputOptions, limitInputPixels: limits.maxPixels })
+      .toFormat({ id: format === "jpg" ? "jpeg" : format })
+      .toBuffer()
+  );
 }

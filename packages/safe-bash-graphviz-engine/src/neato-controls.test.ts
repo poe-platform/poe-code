@@ -19,6 +19,12 @@ test.each(['pos="0,0!"', 'pos="0,0", pin=true'])("retains pinned placement: %s",
   expect(p.b![0] - p.a![0]).toBeCloseTo(720, 2);
   expect(p.b![1] - p.a![1]).toBeCloseTo(144, 2);
 });
+test("renderGraph scales input positions without scaling edge lengths", async () => {
+  const p = await positions('graph { inputscale=2; a [pos="2,3!"]; b [pos="7,5!"]; a -- b }');
+  expect(p.b![0] - p.a![0]).toBeCloseTo(180, 2);
+  expect(p.b![1] - p.a![1]).toBeCloseTo(72, 2);
+  expect(distance(await positions("graph { inputscale=2; a -- b [len=3] }"))).toBeCloseTo(216, 1);
+});
 test("len sets the preferred edge length", async () => {
   const short = await positions("graph { a -- b [len=1] }");
   const long = await positions("graph { a -- b [len=10] }");

@@ -75,7 +75,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
               verbose = false,
               invertY = false,
               noLayout = 0,
-              inputScale = 1;
+              inputScale = -1;
             const formats: string[] = [],
               outfiles: string[] = [];
             const files: string[] = [];

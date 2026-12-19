@@ -5,10 +5,14 @@ import { UsageError } from "./index.js";
 export function neatoPositions(
   graph: GraphLayout,
   noLayout = 0,
-  inputScale = 1,
+  inputScale = -1,
   checkBudget?: () => void
 ) {
   const { nodes, edges, attributes } = graph;
+  if (inputScale < 0) {
+    const graphScale = Number(attributes.inputscale ?? 1);
+    inputScale = graphScale <= 0 ? 72 : graphScale;
+  }
   const n = nodes.length;
   const start = noLayout ? "self" : (attributes.start ?? "regular");
   const style = ["regular", "random", "self"].find((value) => start.startsWith(value));

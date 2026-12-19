@@ -5,7 +5,7 @@ import { isMpc, mpcCachePath, mpcHeader, mpcStoredPixels, mpcSource } from "./mp
 import { rawPartitionPaths } from "./raw-rgb.js";
 import { decodeMagickImage as decodeImage } from "./image-raster.js";
 import { magickInput, type StoredMagickImage } from "./stored-stack.js";
-import { encodeStoredImage, isRawCoder, type OutputEncodeOptions, type StoredRawImage } from "./raw-output.js";
+import { encodeStoredImage, heifChromaSubsampling, isRawCoder, type OutputEncodeOptions, type StoredRawImage } from "./raw-output.js";
 import { EncodedSnapshots } from "./encoded-snapshots.js";
 import { decodeFileImage } from "./image-raster.js";
 import { readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, tryImageFile, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type SharpInputOptions, type StoredRgbaImage, type RgbaImage, type ImageByteSource } from "@poe-code/image-ast/portable";
@@ -75,6 +75,8 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                 runYieldCheckpoint(signal);
                 if (encoding.format === "mpc" && path === "-") throw new Error("MPC output requires a filename for its pixel cache");
                 encoding = { ...encoding, outputFilename: path };
+                if (["heic", "heif", "avif"].includes(encoding.format))
+                    encoding = { ...encoding, chromaSubsampling: heifChromaSubsampling(encoding.rawDefines?.["heic:chroma"]) };
                 if (encoding.format === "pam") encoding = { ...encoding, netpbmDepth: encoding.netpbmDepth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8) };
                 try {
                 if (!session.synchronize && encoding.format !== "cip" && encoding.format !== "mat" && encoding.format !== "rgf" && encoding.format !== "pict" && encoding.format !== "avs" && encoding.format !== "aai" && (path !== "-" || snapshot) && encoding.format !== "pcd" && encoding.format !== "vicar" && encoding.format !== "dpx" && encoding.format !== "dcx" && encoding.format !== "pgx" && encoding.format !== "sgi" && encoding.format !== "svg" && encoding.format !== "map" && encoding.format !== "farbfeld" && encoding.format !== "isobrl" && encoding.format !== "isobrl6" && encoding.format !== "brf" && encoding.format !== "mono" && encoding.format !== "pal" && encoding.format !== "yuv" && encoding.format !== "mpc" && encoding.format !== "h") {

@@ -5622,15 +5622,28 @@ export class Runtime {
       }
     }
   }
+  private isLiteralPathIndependentBuiltin(command: Extract<Command, { kind: "simple" }>, state: State): boolean {
+    const name = command.words[0]?.plain;
+    if (!name || state.externalInvocation || state.keyword || state.disabledBuiltins?.has(name)
+      || state.functions.has(name) || state.extensions?.builtins.has(name)) return false;
+    if (name === "echo") {
+      const definition = this.commands.get(name);
+      if (!definition || !defaultEchoExecutors.has(definition.execute)) return false;
+    } else if (!["shift", "set", "export", "let"].includes(name)) return false;
+    // Quoted text cannot glob; unquoted expansion syntax keeps the usual refresh.
+    // Indirect arithmetic in let refreshes cwd at the point it needs a path.
+    return command.words.every(word => word.parts.every(part => part.kind === "text"
+      && (part.quoted || !["*", "?", "[", "~", "{", "("].some(character => part.value.includes(character)))));
+  }
   async executeCommand(command: Command, state: State, originalIO: IO, fileShortcut = false): Promise<number> {
     const raw = stateMonitor(state)?.raw ?? state;
     const checkedCwd = this.directoryReferences.get(raw)?.path === state.cwd || this.missingCwds.get(raw) === state.cwd;
     const deferredCwd = (command.kind === "arithmetic" || command.kind === "conditional" && isLiteralStringConditional(command.expression)
-      || checkedCwd && command.kind === "subshell")
+      || checkedCwd && (command.kind === "subshell" || command.kind === "simple" && this.isLiteralPathIndependentBuiltin(command, state)))
       && command.redirects.length === 0 && !fileShortcut
       && this.middleware.length === 0 && !state.xtrace && !hasActiveExtensions(state);
-    // Arithmetic expansion resolves cwd when it needs a path. Other commands
-    // pin it before they can rename it, including through a child shell.
+    // Arithmetic expansion resolves cwd when it needs a path. Literal builtins
+    // keep the initial pin; commands that can observe or rename cwd refresh it.
     if (!checkedCwd && !deferredCwd) await this.refreshCwd(state);
     originalIO = this.persistentIO(state, originalIO);
     const terminal = originalIO.terminal?.target === command ? originalIO.terminal : undefined;

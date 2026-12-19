@@ -10217,9 +10217,40 @@ export class Runtime {
       const maximumBytes = this.budget.limits.maxOutputBytes;
       // Quoting can reject an oversized value before it reaches write().
       if (shellValueByteLength(value) * 4 + 3 > maximumBytes) await stdout.flush?.();
+      const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, maximumBytes * 8 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxOutputBytes") };
+      this.signal.throwIfAborted();
+      // ASCII alphanumerics need only surrounding quotes, with no intermediate values.
+      if (!associativeKey && typeof value === "string") {
+        if (value.length > maximumBytes) work.exhausted();
+        let plain = true;
+        for (let offset = 0; plain && offset < value.length;) {
+          const start = offset;
+          const end = Math.min(value.length, start + 4096);
+          for (; offset < end; offset++) {
+            const code = value.charCodeAt(offset);
+            if (!(code >= 48 && code <= 57 || code >= 65 && code <= 90 || code >= 97 && code <= 122)) {
+              plain = false;
+              break;
+            }
+          }
+          const pending = stringCheckpoint(work, offset - start);
+          if (pending) await pending;
+        }
+        if (plain) {
+          const size = value.length + 2;
+          if (size > maximumBytes) work.exhausted();
+          allocation.reserve(size + 64, 1);
+          const quoted = new Uint8Array(size);
+          quoted[0] = quoted[size - 1] = 34;
+          fastSharedTextEncoder.encodeInto(value, quoted.subarray(1, size - 1));
+          this.signal.throwIfAborted();
+          await stdout.write(quoted);
+          return;
+        }
+      }
       const quoted = shellValueBytes(await transformParameter(value, "Q", {
         quoteStyle: associativeKey ? "key" : "double", maximumBytes, byteLocale: byteLocale(state.variables), allocation,
-        work: { remaining: Math.min(Number.MAX_SAFE_INTEGER, maximumBytes * 8 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxOutputBytes") },
+        work,
       }), allocation);
       await stdout.write(quoted);
     } finally { allocation.close(); }

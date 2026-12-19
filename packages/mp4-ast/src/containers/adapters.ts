@@ -717,6 +717,7 @@ function wavFrames(header: WavHeader): number {
 
 export function parseWav(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocument {
   const header = readWavHeader(bytes, options.ignoreLength, options.seekable);
+  (options.budget ?? new MediaBudgetTracker(options.limits)).checkStreams(1);
   if (options.decodeAudio !== false && header.channels === 0) throw new Error("Decoder requires channel layout to be set");
   const { formatTag, channels, sampleRate, bitsPerSample, littleEndian } = header;
   if (options.decodeAudio !== false && bitsPerSample !== 0 &&

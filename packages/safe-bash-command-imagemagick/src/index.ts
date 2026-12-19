@@ -3858,6 +3858,9 @@ function* applyMagickEvaluateSteps(img: RgbaImage, op: string, rawNum: number, i
             const cur = ink ? hueSamples![offset]! * 255 : evaluateSamples[offset]!;
             let next = cur;
             switch (op) {
+                case "perceptible":
+                    if (Math.abs(cur) < vByte) next = Math.fround((cur < 0 ? -1 : 1) * rawNum) / 257;
+                    break;
                 case "clamp":
                     next = Math.max(0, Math.min(255, cur));
                     break;
@@ -11489,6 +11492,14 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
         apply = opaque
             ? image => applyMagickOpaqueSteps(image, target, state.fill, state.alphaFuzz, token === "+opaque", state.channelExplicit ? state.channels : { r: true, g: true, b: true, a: true }, signal)
             : image => applyMagickTransparentSteps(image, target, state.alphaFuzz, token === "+transparent", signal);
+    } else if (token === "-perceptible") {
+        const value = tokens[++i] ?? "";
+        const epsilon = Number(value);
+        if (!Number.isFinite(epsilon) || Number.parseFloat(value) !== epsilon)
+            throw new Error(`invalid argument '-perceptible' '${value}'`);
+        highDepth = evaluate = true;
+        const channels = state.channelExplicit ? state.channels : { r: true, g: true, b: true, a: true };
+        apply = image => applyMagickEvaluateSteps(image, "perceptible", epsilon, false, channels, undefined, signal);
     } else if (token === "-clamp") {
         highDepth = true;
         const channels = state.channelExplicit ? state.channels : { r: true, g: true, b: true, a: true };
@@ -15470,7 +15481,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
         }
         else if (pixelOperation) {
             const operationTokens = tokens.slice(i, pixelOperation.end + 1);
-            const metaOperation = t === "-evaluate" || t === "-clamp" ? parseMagickPixelOperation(tokens,
+            const metaOperation = t === "-evaluate" || t === "-clamp" || t === "-perceptible" ? parseMagickPixelOperation(tokens,
                 { ...state, channelExplicit: true, channels: { r: true, g: true, b: true, a: false } }, i, signal) : undefined;
             if (pixelOperation.warning) analysis.warnings += pixelOperation.warning;
             if (t === "-contrast" || t === "+contrast") {
@@ -19547,7 +19558,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         const pixelOperation = operandsOnly ? undefined : parseMagickPixelOperation(tokens, state, i, signal);
         if (pixelOperation) {
             const operationTokens = tokens.slice(i, pixelOperation.end + 1);
-            const metaOperation = token === "-evaluate" || token === "-clamp" ? parseMagickPixelOperation(tokens,
+            const metaOperation = token === "-evaluate" || token === "-clamp" || token === "-perceptible" ? parseMagickPixelOperation(tokens,
                 { ...state, channelExplicit: true, channels: { r: true, g: true, b: true, a: false } }, i, signal) : undefined;
             const functionMetaOperation = token === "-function" ? parseMagickPixelOperation(tokens,
                 { ...state, channelExplicit: true, channels: { r: true, g: true, b: true, a: false } }, i, signal) : undefined;
@@ -22449,6 +22460,7 @@ const flagsWithOneArg = new Set([
     "-vignette",
     "-sepia-tone",
     "-solarize",
+    "-perceptible",
     "-posterize",
     "-ordered-dither",
     "-colors",

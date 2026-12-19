@@ -1,0 +1,13 @@
+{
+  "reference": "Version: ImageMagick 7.1.2-38 Q16-HDRI wasm32 2de4aad3f:20261213 https://imagemagick.org; magick convert (the reference modern CLI omits this option)",
+  "pixels": [10, 20, 30, 255, 60, 70, 80, 128, 100, 110, 120, 0, 150, 160, 170, 64, 200, 210, 220, 255, 250, 240, 230, 192],
+  "cases": [
+    {"name": "zero", "operations": ["-perceptible", "0"], "expected": [10, 20, 30, 255, 60, 70, 80, 128, 100, 110, 120, 0, 150, 160, 170, 64, 200, 210, 220, 255, 250, 240, 230, 192]},
+    {"name": "positive", "operations": ["-perceptible", "20000"], "expected": [78, 78, 78, 255, 78, 78, 80, 128, 100, 110, 120, 78, 150, 160, 170, 78, 200, 210, 220, 255, 250, 240, 230, 192]},
+    {"name": "red", "operations": ["-channel", "R", "-perceptible", "20000"], "expected": [78, 20, 30, 255, 78, 70, 80, 128, 100, 110, 120, 0, 150, 160, 170, 64, 200, 210, 220, 255, 250, 240, 230, 192]},
+    {"name": "alpha", "operations": ["-channel", "A", "-perceptible", "20000"], "expected": [10, 20, 30, 255, 60, 70, 80, 128, 100, 110, 120, 78, 150, 160, 170, 78, 200, 210, 220, 255, 250, 240, 230, 192]},
+    {"name": "rgb", "operations": ["-channel", "RGB", "-perceptible", "20000"], "expected": [78, 78, 78, 255, 78, 78, 80, 128, 100, 110, 120, 0, 150, 160, 170, 64, 200, 210, 220, 255, 250, 240, 230, 192]},
+    {"name": "negative epsilon", "operations": ["-perceptible", "-20000"], "expected": [10, 20, 30, 255, 60, 70, 80, 128, 100, 110, 120, 0, 150, 160, 170, 64, 200, 210, 220, 255, 250, 240, 230, 192]},
+    {"name": "hdri", "operations": ["-channel", "RGB", "-evaluate", "subtract", "25700", "-perceptible", "10280", "-evaluate", "add", "25700"], "expected": [10, 20, 30, 255, 60, 60, 60, 128, 140, 140, 140, 0, 150, 160, 170, 64, 200, 210, 220, 255, 250, 240, 230, 192]}
+  ]
+}

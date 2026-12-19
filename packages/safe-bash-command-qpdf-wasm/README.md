@@ -21,11 +21,11 @@ matching names; omit it when those names are not registered. Individual
 `create<Name>Command` factories and `createQpdfCommands` are also exported.
 
 The runtime is built from the official QPDF 12.4.3 source release with pinned
-checksums. It runs on Node.js and Bun through the Safe Bash Wasm worker runtime.
+checksums. It runs on Node.js, Bun, browsers and Web Workers through the Safe Bash Wasm worker runtime.
 No host executable or third-party Wasm distribution is required. Upstream and
 library licenses are included in `dist/runtime/THIRD_PARTY_LICENSES.txt`.
 
-Includes official zlib and Independent JPEG Group libraries and QPDF’s built-in crypto provider. Secure randomness uses Emscripten getentropy; it does not open a host random device. Passwords and all file operands follow upstream QPDF syntax.
+Includes official zlib and Independent JPEG Group libraries and QPDF’s built-in crypto provider. Secure randomness uses Emscripten getentropy; it does not open a host random device. A source fix preserves popup and reply relationships when duplicating annotated pages. Passwords and all file operands follow upstream QPDF syntax.
 
 Each invocation uses a disposable worker and the supplied SafeFS filesystem.
 Binary stdin/stdout, exit statuses, and cancellation are preserved. `limits`

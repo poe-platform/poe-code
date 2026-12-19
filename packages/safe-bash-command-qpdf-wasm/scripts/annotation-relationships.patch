@@ -1,0 +1,19 @@
+--- a/libqpdf/QPDFAcroFormDocumentHelper.cc
++++ b/libqpdf/QPDFAcroFormDocumentHelper.cc
+@@ -1091,0 +1092 @@
++    auto first_new_annot = new_annots.size();
+@@ -1167,0 +1169,14 @@
++        }
++    }
++    // Resolve relationships after all annotations have been copied, including
++    // forward references and shared reply targets in the source annotation list.
++    for (auto i = first_new_annot; i < new_annots.size(); ++i) {
++        auto& annot = new_annots[i];
++        for (auto const* key: {"/Popup", "/Parent", "/IRT"}) {
++            auto target = annot[key];
++            if (target.isIndirect()) {
++                auto copied = orig_to_copy.find(target.getObjGen());
++                if (copied != orig_to_copy.end()) {
++                    annot.replaceKey(key, copied->second);
++                }
++            }

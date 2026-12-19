@@ -26,6 +26,7 @@ for (const [name, flags] of [
 }
 const directory = join(root, 'qpdf-12.4.3'), compiled = join(root, 'qpdf-build');
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/secure-random.patch')]);
+run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/annotation-relationships.patch')]);
 run('cmake', ['-S', directory, '-B', compiled,
   '-DCMAKE_TOOLCHAIN_FILE=' + join(emscripten, 'cmake/Modules/Platform/Emscripten.cmake'),
   '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_FIND_ROOT_PATH=' + prefix, '-DCMAKE_CXX_FLAGS=-fexceptions',

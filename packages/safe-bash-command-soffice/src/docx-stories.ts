@@ -94,7 +94,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image};
+export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 // Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
@@ -129,13 +129,13 @@ export class DocxStoryContent<Image = never> {
     for (const line of renderDocxStory([{row: cells}], this.width, this.height, 1, 1, "decimal", false, retainedStoryWidth)) this.bounds.endLine(line.height);
     this.parts.push({row: cells, ...(continuesTable ? {continuesTable: true} : {})});
   }
-  addImage(image: Image, width: number, height: number, title?: Image, description?: Image): void {
+  addImage(image: Image, width: number, height: number, title?: Image, description?: Image, name?: Image): void {
     if (this.field) {
       if (!this.field.result) throw new Error("Invalid DOCX header/footer field instruction content");
       return;
     }
     this.bounds.addImage(image, width, height);
-    this.parts.push({image, width, height, ...(title ? {title} : {}), ...(description ? {description} : {})});
+    this.parts.push({image, width, height, ...(title ? {title} : {}), ...(description ? {description} : {}), ...(name ? {name} : {})});
   }
   add(text: string, style: DocxStoryStyle = {}): void {
     if (this.field) {

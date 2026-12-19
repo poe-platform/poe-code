@@ -167,7 +167,14 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       // subtracts one hundredth-mm before rounding; its importer restores it.
       return `${Math.round((twips + 1) * 127 / 72 - 1) / 100}mm`;
     });
-    await append(output, `<draw:frame draw:name="Image${++frameCount}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "char" : "as-char"}" svg:width="${width}" svg:height="${height}"${transform}${position ? ` svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`);
+    frameCount++;
+    await append(output, '<draw:frame draw:name="');
+    if (image.name?.size) {
+      const decoder = new TextDecoder();
+      for await (const bytes of read(image.name)) await append(output, escape(decoder.decode(bytes, {stream: true})).replaceAll("\t", "&#9;").replaceAll("\n", "&#10;"));
+      await append(output, escape(decoder.decode()));
+    } else await append(output, `Image${frameCount}`);
+    await append(output, `"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "char" : "as-char"}" svg:width="${width}" svg:height="${height}"${transform}${position ? ` svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`);
     for (const [name, value] of [["title", image.title], ["desc", image.description]] as const) {
       if (!value?.size) continue;
       await append(output, `<svg:${name}>`);
@@ -570,7 +577,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(masters, part.field === "PAGE" ? `<text:page-number text:select-page="current"${part.numberFormat ? ` style:num-format="${part.numberFormat === "ROMAN" ? "I" : "i"}"` : ""}>1</text:page-number>` : "<text:page-count>1</text:page-count>");
         if (name) await append(masters, "</text:span>");
       }
-      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.title ? {title: part.title} : {}), ...(part.description ? {description: part.description} : {})});
+      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.name ? {name: part.name} : {}), ...(part.title ? {title: part.title} : {}), ...(part.description ? {description: part.description} : {})});
       else {
         if (!tableOpen) {
           hasTables = true;

@@ -26,6 +26,8 @@ checksums. Small source patches adapt piped and temporary-file I/O and remove in
 No host executable or third-party Wasm distribution is required. Upstream and
 library licenses are included in `dist/runtime/THIRD_PARTY_LICENSES.txt`.
 
+`downsample [FACTOR]` keeps every Nth frame (default 2), including a final partial group. Set the output rate explicitly to avoid SoX’s automatic resampling: `sox in.wav -r 4000 out.wav downsample 2` selects frames 0, 2, 4, … from an 8000 Hz input. Factors must be integers from 1 through 16384; factor 1 leaves samples unchanged.
+
 Includes built-in SoX formats such as WAV, AIFF, and raw PCM, plus FLAC 1.5.0 and PNG spectrograms. Audio devices, dynamically loaded plugins, MP3, and Ogg/Vorbis are not included. This build has no host audio access. Specify piped input formats explicitly, for example `sox -t wav - output.flac`; automatic format detection applies to seekable files. Effects such as `reverse` use virtual temporary files in `TMPDIR` (the working directory by default); `--temp` overrides this location.
 
 Each invocation uses a disposable worker and the supplied SafeFS filesystem.

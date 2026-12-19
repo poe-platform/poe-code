@@ -19,3 +19,21 @@
 @@ -1659 +1659 @@
 -LSX_RETURN_VALID LSX_RETURN_PURE
 +LSX_RETURN_VALID
+--- a/src/downsample.c
++++ b/src/downsample.c
+@@ -35,4 +35,11 @@
+-  do { /* break-able block */
+-    NUMERIC_PARAMETER(factor, 1, 16384)
+-  } while (0);
+-  return argc ? lsx_usage(effp) : SOX_SUCCESS;
++  if (argc > 1)
++    return lsx_usage(effp);
++  if (argc) {
++    char *end;
++    double factor = strtod(*argv, &end);
++    if (end == *argv || *end || !(factor >= 1 && factor <= 16384) ||
++        floor(factor) != factor)
++      return lsx_usage(effp);
++    p->factor = (unsigned int)factor;
++  }
++  return SOX_SUCCESS;

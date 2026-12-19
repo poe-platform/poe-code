@@ -30,7 +30,8 @@ export function* integralPixelSteps(image: Pick<RgbaImage, "width" | "height" | 
                 const offset = pixel * 4;
                 for (let channel = 0; channel < stride; channel++) {
                     if (gray && (channel === 1 || channel === 2)) continue;
-                    if (channel === 3 && (!image.hasAlpha || !channels?.[3]) || channels && !channels[channel]) continue;
+                    // Native RGBA integral copies alpha; CMYK has an updatable fifth alpha channel.
+                    if (channel === 3 && (!cmyk || !image.hasAlpha) || channels && !channels[channel]) continue;
                     const ink = inks && channel !== 3 ? channel === 4 ? 3 : channel : undefined;
                     const source = ink === undefined ? samples[offset + channel]! : inks![offset + ink]! * 65535;
                     const index = (x + pixel) * stride + channel, above = previous[index]!;

@@ -21,11 +21,12 @@ for (const retained of [false, true]) {
     expect(Buffer.from(retained ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw")!).toString("hex")).toBe(fixture.expected);
   });
 
+  // Recorded upstream ImageMagick WASM 0.0.8, 2026-12-19: RGBA alpha is copied even when selected.
   it.each([
     { channel: undefined, expected: [10, 20, 30, 255, 70, 90, 110, 128, 160, 180, 200, 64, 420, 460, 500, 0] },
     { channel: "R", expected: [10, 20, 30, 255, 70, 70, 80, 128, 160, 160, 170, 64, 420, 210, 220, 0] },
-    { channel: "A", expected: [10, 20, 30, 255, 60, 70, 80, 383, 150, 160, 170, 319, 200, 210, 220, 447] },
-    { channel: "RGBA", expected: [10, 20, 30, 255, 70, 90, 110, 383, 160, 180, 200, 319, 420, 460, 500, 447] },
+    { channel: "A", expected: pixels },
+    { channel: "RGBA", expected: [10, 20, 30, 255, 70, 90, 110, 128, 160, 180, 200, 64, 420, 460, 500, 0] },
   ])(`retains floating sums for channel $channel (retained=${retained})`, async ({ channel, expected }) => {
     const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
@@ -92,4 +93,13 @@ it("enforces configured input limits without replacing output", async () => {
 
 it.each([0, -1, 0.5, Infinity, Number.MAX_SAFE_INTEGER])("rejects invalid dimensions before pixel reads or allocations: %s", width => {
   expect(() => integralPixelSteps({ width, height: 2, space: "srgb", hasAlpha: false }).next()).toThrow("dimensions exceed resource limits");
+});
+
+// Recorded upstream WASM behavior: CMYK's fifth alpha channel is summed.
+it.each([[], ["-channel", "A"]])("sums CMYK alpha with selection %j", (...selection) => {
+  const result = runMagickCliSync(["/in.png", "-colorspace", "CMYK", ...selection, "-integral", "-channel", "A", "-separate", "+channel",
+    "-define", "quantum:format=floating-point", "-depth", "64", "-endian", "LSB", "gray:-"], new Map([["/in.png", input]]));
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  const output = result.stdoutBytes!, view = new DataView(output.buffer, output.byteOffset, output.byteLength);
+  [255, 383, 319, 447].forEach((value, index) => expect(view.getFloat64(index * 8, true) * 255).toBeCloseTo(value, 4));
 });

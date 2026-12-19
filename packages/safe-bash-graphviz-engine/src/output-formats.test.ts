@@ -132,6 +132,37 @@ test.each([
   expect(JSON.parse(retained.output)[collection!][0][attribute!]).toBe(drawing);
 });
 
+// Recorded Graphviz 16.1.3 (@viz-js/viz 3.32.0) gradient geometry and stop order.
+test.each([
+  ["a", "objects", "_draw_"],
+  ["a", "objects", "_ldraw_"],
+  ["a -> b", "edges", "_hdraw_"],
+  ["a -> b", "edges", "_tdraw_"]
+])("retained %s %s %s decodes gradient colors", async (statement, collection, attribute) => {
+  const drawing =
+    "C 40 -[0 18 54 18 2 0 7 -#ff0000 1 7 -#0000ff] " +
+    "c 52 -(27 18 8.11 27 18 32.45 2 0 7 -#ff0000 1 7 -#0000ff) " +
+    "c 40 -[0 18 54 18 2 0 7 -#ff0000 1 7 -#0000ff] " +
+    "C 52 -(27 18 8.11 27 18 32.45 2 0 7 -#ff0000 1 7 -#0000ff) " +
+    "C 3 -red c 7 -#0000ff E 27 18 27 18";
+  const source = `digraph G { ${statement} [${attribute}="${drawing}"]; }`;
+  const stops = [{ frac: 0, color: "#ff0000" }, { frac: 1, color: "#0000ff" }];
+  const decoded = await run("xdot_json", source);
+  expect(decoded).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(JSON.parse(decoded.output)[collection!][0][attribute!]).toEqual([
+    { op: "C", grad: "linear", p0: [0, 18], p1: [54, 18], stops },
+    { op: "c", grad: "radial", p0: [27, 18, 8.11], p1: [27, 18, 32.45], stops },
+    { op: "c", grad: "linear", p0: [0, 18], p1: [54, 18], stops },
+    { op: "C", grad: "radial", p0: [27, 18, 8.11], p1: [27, 18, 32.45], stops },
+    { op: "C", grad: "none", color: "red" },
+    { op: "c", grad: "none", color: "#0000ff" },
+    { op: "E", rect: [27, 18, 27, 18] }
+  ]);
+  const retained = await run("dot_json", source);
+  expect(retained).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(JSON.parse(retained.output)[collection!][0][attribute!]).toBe(drawing);
+});
+
 // https://graphviz.org/docs/outputs/ps/ and /eps/: vector PostScript, bounded page.
 test.each(["ps", "ps2", "eps"])("%s emits escaped vector paths and text", async (format) => {
   const result = await run(

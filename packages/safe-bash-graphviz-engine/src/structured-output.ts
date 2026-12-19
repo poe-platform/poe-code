@@ -10,7 +10,10 @@ import { parseXml, type XmlElement } from "@poe-code/xml-ast";
 import { xdotAttributes } from "./xdot-input.js";
 
 type Point = [number, number];
-export type Operation = { op: string; [key: string]: string | number | number[] | Point[] };
+export type Operation = {
+  op: string;
+  [key: string]: string | number | number[] | Point[] | { frac: number; color: string }[];
+};
 const rounded = (value: number) => Math.round(value * 1000) / 1000;
 const format = (value: number) => String(rounded(value));
 const attribute = (element: XmlElement, name: string) =>

@@ -1,6 +1,50 @@
 import type { Attributes } from "@poe-code/graphviz-ast";
 import type { Operation } from "./structured-output.js";
 
+function decodeString(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new SyntaxError("invalid UTF-8 xdot string");
+  }
+}
+
+function xdotReader(bytes: Uint8Array) {
+  let offset = 0;
+  const space = () => {
+    while ([9, 10, 13, 32].includes(bytes[offset]!)) offset++;
+    return offset < bytes.length;
+  };
+  const token = () => {
+    space();
+    const start = offset;
+    while (offset < bytes.length && ![9, 10, 13, 32].includes(bytes[offset]!)) offset++;
+    if (offset === start) throw new SyntaxError("incomplete xdot operation");
+    return new TextDecoder().decode(bytes.subarray(start, offset));
+  };
+  const number = () => {
+    const result = Number(token());
+    if (!Number.isFinite(result)) throw new SyntaxError("invalid xdot number");
+    return result;
+  };
+  const count = () => {
+    const result = number();
+    if (!Number.isSafeInteger(result) || result < 0 || result > bytes.length - offset)
+      throw new SyntaxError("invalid xdot length");
+    return result;
+  };
+  const string = () => {
+    const length = count();
+    space();
+    if (bytes[offset++] !== 45 || offset + length > bytes.length)
+      throw new SyntaxError("invalid xdot string");
+    const input = bytes.subarray(offset, offset + length);
+    offset += length;
+    return input;
+  };
+  return { space, token, number, count, string };
+}
+
 /** Decode retained xdot strings using their UTF-8 byte lengths, without executing them. */
 export function xdotAttributes(attributes: Attributes): Record<string, string | Operation[]> {
   return Object.fromEntries(
@@ -8,55 +52,38 @@ export function xdotAttributes(attributes: Attributes): Record<string, string | 
       if (!["_draw_", "_ldraw_", "_hdraw_", "_tdraw_", "_hldraw_", "_tldraw_"].includes(key))
         return [key, value];
       const bytes = new TextEncoder().encode(value);
-      let offset = 0;
-      const space = () => {
-        while ([9, 10, 13, 32].includes(bytes[offset]!)) offset++;
-      };
-      const token = () => {
-        space();
-        const start = offset;
-        while (offset < bytes.length && ![9, 10, 13, 32].includes(bytes[offset]!)) offset++;
-        if (offset === start) throw new SyntaxError("incomplete xdot operation");
-        return new TextDecoder().decode(bytes.subarray(start, offset));
-      };
-      const number = () => {
-        const result = Number(token());
-        if (!Number.isFinite(result)) throw new SyntaxError("invalid xdot number");
-        return result;
-      };
-      const count = () => {
-        const result = number();
-        if (!Number.isSafeInteger(result) || result < 0 || result > bytes.length - offset)
-          throw new SyntaxError("invalid xdot length");
-        return result;
-      };
-      const string = () => {
-        const length = count();
-        space();
-        if (bytes[offset++] !== 45 || offset + length > bytes.length)
-          throw new SyntaxError("invalid xdot string");
-        const input = bytes.subarray(offset, offset + length);
-        offset += length;
-        try {
-          return new TextDecoder("utf-8", { fatal: true }).decode(input);
-        } catch {
-          throw new SyntaxError("invalid UTF-8 xdot string");
-        }
-      };
+      const { space, token, number, count, string } = xdotReader(bytes);
       const operations: Operation[] = [];
-      space();
-      while (offset < bytes.length) {
+      while (space()) {
         const op = token();
         switch (op) {
           case "c":
-          case "C":
-            operations.push({ op, grad: "none", color: string() });
+          case "C": {
+            const color = string();
+            const linear = color[0] === 91;
+            if (!linear && color[0] !== 40) {
+              operations.push({ op, grad: "none", color: decodeString(color) });
+              break;
+            }
+            if (color[color.length - 1] !== (linear ? 93 : 41))
+              throw new SyntaxError("invalid xdot gradient");
+            const gradient = xdotReader(color.subarray(1, -1));
+            const p0 = [gradient.number(), gradient.number()];
+            if (!linear) p0.push(gradient.number());
+            const p1 = [gradient.number(), gradient.number()];
+            if (!linear) p1.push(gradient.number());
+            const stops: { frac: number; color: string }[] = [];
+            for (let remaining = gradient.count(); remaining; remaining--)
+              stops.push({ frac: gradient.number(), color: decodeString(gradient.string()) });
+            if (gradient.space()) throw new SyntaxError("invalid xdot gradient");
+            operations.push({ op, grad: linear ? "linear" : "radial", p0, p1, stops });
             break;
+          }
           case "S":
-            operations.push({ op, style: string() });
+            operations.push({ op, style: decodeString(string()) });
             break;
           case "F":
-            operations.push({ op, size: number(), face: string() });
+            operations.push({ op, size: number(), face: decodeString(string()) });
             break;
           case "t":
             operations.push({ op, fontchar: number() });
@@ -70,7 +97,7 @@ export function xdotAttributes(attributes: Attributes): Record<string, string | 
               pt,
               align: align < 0 ? "l" : align > 0 ? "r" : "c",
               width,
-              text: string()
+              text: decodeString(string())
             });
             break;
           }
@@ -79,7 +106,7 @@ export function xdotAttributes(attributes: Attributes): Record<string, string | 
             operations.push({ op, rect: [number(), number(), number(), number()] });
             break;
           case "I":
-            operations.push({ op, rect: [number(), number(), number(), number()], name: string() });
+            operations.push({ op, rect: [number(), number(), number(), number()], name: decodeString(string()) });
             break;
           case "L":
           case "B":
@@ -95,7 +122,6 @@ export function xdotAttributes(attributes: Attributes): Record<string, string | 
           default:
             throw new SyntaxError(`unsupported xdot operation: ${op}`);
         }
-        space();
       }
       return [key, operations];
     })

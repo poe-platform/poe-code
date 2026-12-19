@@ -271,8 +271,10 @@ export async function serializeFrameChecksum(
         pts: packet.pts + (packet.skipSamples ?? 0) * ticksPerSample,
         duration: packet.duration - ((packet.skipSamples ?? 0) + (packet.discardPadding ?? 0)) * ticksPerSample
       })).filter(packet => packet.duration > 0);
-      const origin = audioPackets[0]?.pts ?? 0;
-      audioPackets = audioPackets.map(packet => ({ ...packet, dts: packet.dts - origin, pts: packet.pts - origin }));
+      if (!copyTimestamps) {
+        const origin = audioPackets[0]?.pts ?? 0;
+        audioPackets = audioPackets.map(packet => ({ ...packet, dts: packet.dts - origin, pts: packet.pts - origin }));
+      }
     }
     const frames = track.decodedAudio?.channelData[0]?.length ?? Math.round(
       (audioPackets !== track.samples ? audioPackets.reduce((sum, packet) => sum + packet.duration, 0) : track.duration) * rate / track.timescale);

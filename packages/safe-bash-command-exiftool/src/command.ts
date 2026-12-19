@@ -4,6 +4,7 @@ import { formatDate } from "./date-format.js";
 import { listFormats } from "./formats.js";
 import { encodeLatin } from "./latin.js";
 import {statFusePath, resolveFusePath, readFuseFileStream, accessFusePath, type ResolvedFusePath} from "@poe-code/safe-fs/core";
+import { inspectGif } from "./gif.js";
 import { inspectContainerOrWebp } from "./containers.js";
 import { systemTags } from "./system-tags.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -168,6 +169,7 @@ function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources, 
   const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
   if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return inspectPng(bytes, resources, composite, fast).tags;
   if (fast) throw new Error("Fast extraction is currently supported only for PNG");
+  if (bytes[0] === 71 && bytes[1] === 73 && bytes[2] === 70) return inspectGif(bytes, resources, composite);
   if (bytes[0] === 255 && bytes[1] === 216) return inspectJpeg(bytes, resources, composite).tags;
   if (extension === "PDF" || (bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70 && bytes[4] === 45)) return getPdf().inspectPdf(bytes, resources).tags;
   if ((bytes[0] === 73 && bytes[1] === 73 && bytes[2] === 42 && bytes[3] === 0) || (bytes[0] === 77 && bytes[1] === 77 && bytes[2] === 0 && bytes[3] === 42)) return inspectTiff(bytes, resources).tags;
@@ -235,6 +237,7 @@ Formats:
   TIFF: selected EXIF metadata reads/writes; image offsets are preserved.
   XMP: selected RDF properties; UTF-8 sidecar reads/writes.
   PDF: selected Info/XMP edits and -all= metadata deletion (not redaction).
+  GIF: logical-screen dimensions only; no frame decoding or writing.
   WebP, DOCX, PPTX, XLSX, ODT, ODS, ODP, EPUB: limited metadata inspection only.
   Other formats fail explicitly; this is not full upstream compatibility.
 

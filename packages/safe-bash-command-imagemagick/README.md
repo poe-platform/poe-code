@@ -96,6 +96,9 @@ a VICAR image with an 8-bit grayscale plane; alpha is discarded.
 FITS primary images support integer and floating samples, `BSCALE`/`BZERO`, and
 multiple grayscale planes. Use `magick cube.fits[1] plane.png` to select a plane;
 `identify cube.fits` lists every plane.
+PGX output (`image.pgx` or `pgx:image`) stores unsigned grayscale samples, with
+8-, 16-, or 32-bit storage selected from the requested depth. It defaults to
+big-endian samples; `-endian LSB` writes a matching little-endian header and data.
 
 PDF inputs render on white by default. Place `-background none` or a color such as
 `-background blue` before the PDF filename to select its raster background. Later

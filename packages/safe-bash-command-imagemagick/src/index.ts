@@ -8938,7 +8938,7 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
     return undefined;
 }
 
-const singleImageOutputFormats = new Set<ImageFormat>(["vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
+const singleImageOutputFormats = new Set<ImageFormat>(["pgx", "vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
 
 function inferOutputFormat(spec: string, fallback: ImageFormat = "png", inputFormat?: string, analysis?: { warnings: string }): { format: ImageFormat; path: string; singleImage?: boolean; tiffBig?: boolean; gifVersion?: "87a"; bmpFormat?: "bmp2" | "bmp3" | "dib"; pngCoder?: "png00" | "png8" | "png24" | "png32" | "png48" | "png64" } {
   const prefixMatch = /^([a-zA-Z0-9]+):(.*)$/.exec(spec);
@@ -8975,6 +8975,8 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
   const rawCoder = ext.toLowerCase();
   if (isRawCoder(rawCoder)) return rawCoder;
   switch (ext.toLowerCase()) {
+    case "pgx":
+      return "pgx";
     case "dds":
       return "dds";
     case "h":
@@ -13843,7 +13845,7 @@ function* prepareMagickOutput(image: RgbaImage, format: ImageFormat, dither: Mag
     // PGM measures active color channels before RGB output conversion.
     if (format === "pgm" && image.hueSamples) image = yield* parseMagickPixelOperation(["-grayscale", "Rec709Luma"], createDefaultState(), 0)!.apply(image);
     // Convert working colorspaces first; keep ordinary sRGB luma at exporter precision.
-    if ((format === "gray" || format === "graya") && (image.region || image.writeMask || image.magickColorspace || (image.space === "b-w" || image.space === "grey16") && image.gamma === 1)) {
+    if ((format === "pgx" || format === "gray" || format === "graya") && (image.region || image.writeMask || image.magickColorspace || (image.space === "b-w" || image.space === "grey16") && image.gamma === 1)) {
         const source = image;
         image = yield* parseMagickPixelOperation(["-colorspace", "Gray"], createDefaultState(), 0)!.apply(image);
         // Native conversion preserves protected samples before exporting the red channel.
@@ -13948,7 +13950,7 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
     // PGM measures active color channels before RGB output conversion.
     if (format === "pgm" && image.storedHueSamples !== undefined) image = await transformStoredMagickPixels(image, backend, parseMagickPixelOperation(["-grayscale", "Rec709Luma"], createDefaultState(), 0)!, signal);
     // Convert working colorspaces first; keep ordinary sRGB luma at exporter precision.
-    if ((format === "gray" || format === "graya") && (image.region || image.storedWriteMask || image.magickColorspace || (image.space === "b-w" || image.space === "grey16") && image.gamma === 1)) {
+    if ((format === "pgx" || format === "gray" || format === "graya") && (image.region || image.storedWriteMask || image.magickColorspace || (image.space === "b-w" || image.space === "grey16") && image.gamma === 1)) {
         const source = image;
         image = await transformStoredMagickPixels(image, backend, parseMagickPixelOperation(["-colorspace", "Gray"], createDefaultState(), 0)!, signal);
         // Native conversion preserves protected samples before exporting the red channel.

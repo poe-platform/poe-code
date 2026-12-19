@@ -18,7 +18,7 @@ export type RawImage = RgbaImage & { rawFrames?: readonly RgbaImage[] };
 export type StoredRawImage = StoredRgbaImage & { rawFrames?: { length: number; at(index: number): Promise<StoredRgbaImage> } };
 
 export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray" | "graya" | "cmyk" | "cmyka" | "ycbcr" | "ycbcra";
-export type ImageFormat = "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
+export type ImageFormat = "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
 export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
 /** Search complete output sizes, including alpha and container overhead. */
@@ -62,6 +62,15 @@ function* cHeaderBytes(bytes: Uint8Array): Generator<Uint8Array> {
     }
 }
 
+// PGX uses unsigned, whole-byte gray samples; alpha and raw interlace do not apply.
+function pgxEncoding(image: Pick<RgbaImage, "width" | "height" | "bitsPerSample" | "depth">, options: OutputEncodeOptions) {
+    const requested = options.netpbmDepth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8);
+    const depth = requested <= 8 ? 8 : requested <= 16 ? 16 : 32;
+    const endian = options.endian ?? "msb";
+    const header = new TextEncoder().encode(`PG ${endian === "lsb" ? "LM" : "ML"} + ${depth} ${image.width} ${image.height}\n`);
+    return { header, encoding: { format: "gray", netpbmDepth: depth, endian } as const };
+}
+
 export function encodeImage(image: RawImage, options: OutputEncodeOptions): ReturnType<typeof encodeRaster> {
     if (options.format === "svg") return { data: encodeSvgImage(image), format: "svg", channels: image.hasAlpha ? 4 : 3 };
     if (options.format === "jpeg" && image.quality) options = { ...options, quality: image.quality, chromaSubsampling: image.quality < 90 ? "4:2:0" : "4:4:4" };
@@ -94,6 +103,13 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
         return { data, format: "raw", channels: 4 };
     }
     const format = options.format;
+    if (format === "pgx") {
+        const { header, encoding } = pgxEncoding(image, options);
+        const pixels = encodeRawPixels(image, encoding, [0]);
+        const data = new Uint8Array(header.length + pixels.length);
+        data.set(header); data.set(pixels, header.length);
+        return { data, format: "raw", channels: 1 };
+    }
     if (format === "sgi") {
         const frames = (image.rawFrames ?? [image]).map(encodeSgiImage);
         const data = new Uint8Array(frames.reduce((size, frame) => size + frame.length, 0));
@@ -335,6 +351,13 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
         let size = 0;
         for await (const chunk of encodeBrfFromStorage(image, storage, signal)) { size += chunk.length; yield chunk; }
         return { format: "raw", width: image.width, height: image.height, channels: 1, premultiplied: false, size };
+    }
+    if (options.format === "pgx") {
+        await yieldTurn(signal);
+        const { header, encoding } = pgxEncoding(image, options);
+        yield header;
+        const info = yield* encodeStoredImage(image, storage, signal, encoding);
+        return { ...info!, size: info!.size + header.length };
     }
     if (options.format === "mono") {
         let size = 0;

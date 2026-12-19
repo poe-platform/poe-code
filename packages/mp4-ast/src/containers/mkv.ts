@@ -1,5 +1,6 @@
 import { encodeWavpackTrack } from "../wavpack-encoder.js";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
+import { encodeG726 } from "./au-g726.js";
 import { rawAudioAsts } from "./raw-audio.js";
 import { demuxVorbisTrack } from "../vorbis.js";
 import { decodeH264Samples } from "../h264.js";
@@ -581,11 +582,11 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
             value === [0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113][index])) {
         tag = wave.getUint16(24, true);
       }
-      if (tag === 1 || tag === 6 || tag === 7) {
+      if (tag === 1 || tag === 6 || tag === 7 || tag === 0x45) {
         waveTag = tag;
         info.channels = wave.getUint16(2, true);
         info.sampleRate = wave.getUint32(4, true);
-        info.bitDepth = tag === 1 ? wave.getUint16(14, true) : 8;
+        info.bitDepth = tag === 6 || tag === 7 ? 8 : wave.getUint16(14, true);
       }
     }
     const rawSamples = samplesByTrack.get(trkNum) ?? [];
@@ -599,7 +600,7 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
         : defaultTicks || previous?.duration || Math.max(1, timescale / (info.trackType === 1 ? 30 : 44100 / 1024));
       const pcmTicks = (info.codecId.startsWith("A_PCM/") || waveTag !== undefined) &&
         (info.sampleRate ?? 0) > 0 && (info.channels ?? 0) > 0 && (info.bitDepth ?? 0) > 0
-        ? Math.floor(Math.floor(cur.size / (info.channels! * Math.ceil(info.bitDepth! / 8))) * timescale / info.sampleRate!)
+        ? Math.floor(Math.floor(cur.size / (info.channels! * (waveTag === 0x45 ? info.bitDepth! / 8 : Math.ceil(info.bitDepth! / 8)))) * timescale / info.sampleRate!)
         : undefined;
       const dur = cur.duration > 0 ? cur.duration : pcmTicks ?? (defaultTicks || inferred);
       rawSamples[i] = { ...cur, dts: cur.dts - codecDelayTicks, pts: cur.pts - codecDelayTicks, duration: dur };
@@ -686,6 +687,9 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     } else if (info.codecId.includes("A_FLAC")) {
       codecName = "flac";
       formatFourCC = "fLaC";
+    } else if (waveTag === 0x45) {
+      codecName = "adpcm_g726";
+      formatFourCC = "ms\u0000E";
     } else if (waveTag === 6 || waveTag === 7) {
       codecName = waveTag === 6 ? "pcm_alaw" : "pcm_mulaw";
       formatFourCC = waveTag === 6 ? "alaw" : "ulaw";
@@ -903,7 +907,19 @@ export function serializeMkv(
 
     const pcmEncoder = trk.type === "audio" && trk.decodedAudio && options.audioCodec?.startsWith("pcm_")
       ? rawAudioAsts().find(plugin => plugin.supportedAudioCodecs.includes(options.audioCodec!)) : undefined;
-    if (pcmEncoder && trk.decodedAudio) {
+    if (trk.type === "audio" && trk.decodedAudio && options.audioCodec === "g726") {
+      const { sampleRate, channels, channelData } = trk.decodedAudio;
+      if (channels !== 1) throw new Error("G.726 requires mono audio");
+      if (sampleRate !== 8000) throw new Error("G.726 requires an 8000 Hz sample rate");
+      const width = Math.round((options.audioBitrate ?? 32000) / sampleRate);
+      const bits = width <= 2 ? 2 : width === 3 ? 3 : width === 4 ? 4 : 5;
+      budget.checkOutputBytes(Math.ceil(channelData[0]!.length * bits / 8));
+      const data = encodeG726(channelData[0]!, bits, budget);
+      desc = { codecName: "adpcm_g726", formatFourCC: "ms\u0000E", sampleRate, channels, bitsPerSample: bits };
+      const start = samples[0]?.pts ?? 0;
+      samples = [{ data, size: data.byteLength, dts: start, pts: start, cts: 0,
+        duration: channelData[0]!.length * ts / sampleRate, isKeyframe: true, sampleDescriptionIndex: 1 }];
+    } else if (pcmEncoder && trk.decodedAudio) {
       const { sampleRate, channels } = trk.decodedAudio;
       const encoded = pcmEncoder.serialize({ ...doc, tracks: [trk] }, { ...options, budget });
       const pcm = pcmEncoder.parse(encoded, { sampleRate, channels, decodeAudio: false, budget }).tracks[0]!;
@@ -1020,18 +1036,19 @@ export function serializeMkv(
       else if (desc?.codecName === "mp3") codecId = "A_MPEG/L3";
       else if (desc?.codecName === "flac") codecId = "A_FLAC";
       else if (desc?.codecName === "wavpack") codecId = "A_WAVPACK4";
-      else if (desc?.codecName === "pcm_mulaw" || desc?.codecName === "pcm_alaw") {
+      else if (desc?.codecName === "pcm_mulaw" || desc?.codecName === "pcm_alaw" || desc?.codecName === "adpcm_g726") {
         codecId = "A_MS/ACM";
         codecPrivate = new Uint8Array(18);
         const wave = new DataView(codecPrivate.buffer);
         const channels = desc.channels ?? 2;
         const sampleRate = desc.sampleRate ?? trk.timescale ?? 44100;
-        wave.setUint16(0, desc.codecName === "pcm_mulaw" ? 7 : 6, true);
+        const bits = desc.codecName === "adpcm_g726" ? desc.bitsPerSample ?? 4 : 8;
+        wave.setUint16(0, desc.codecName === "adpcm_g726" ? 0x45 : desc.codecName === "pcm_mulaw" ? 7 : 6, true);
         wave.setUint16(2, channels, true);
         wave.setUint32(4, sampleRate, true);
-        wave.setUint32(8, sampleRate * channels, true);
+        wave.setUint32(8, sampleRate * channels * bits / 8, true);
         wave.setUint16(12, channels, true);
-        wave.setUint16(14, 8, true);
+        wave.setUint16(14, bits, true);
       }
       else if (desc?.codecName.startsWith("pcm_")) {
         codecId = desc.codecName.startsWith("pcm_f") ? "A_PCM/FLOAT/IEEE"
@@ -1478,7 +1495,7 @@ export function mkvAst(): MediaAstPlugin {
     canDemux: true,
     canMux: true,
     supportedVideoCodecs: ["h264", "hevc", "vp8", "vp9", "av1", "mpeg4"],
-    supportedAudioCodecs: ["aac", "opus", "vorbis", "mp3", "flac", "wavpack", "pcm_s16le"],
+    supportedAudioCodecs: ["aac", "opus", "vorbis", "mp3", "flac", "wavpack", "g726", "pcm_s16le"],
     supportedSubtitleCodecs: ["subrip", "ass", "webvtt"],
     detect(bytes, filename) {
       if (isMkvSignature(bytes)) {

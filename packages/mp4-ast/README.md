@@ -43,7 +43,7 @@ Use retained-source probes when you need metadata without loading the full media
 The package also provides codec configuration parsers, audio and video helpers,
 subtitle readers, and adapters for containers such as Matroska, MPEG-TS, AVI,
 ASF, MXF, NUT, AIFF, and Ogg. The raw G.726 muxer writes headerless,
-big-endian 32 kb/s mono audio at 8000 Hz, including a padded final nibble. MOV output also supports G.726 at 16–40 kb/s,
+big-endian 32 kb/s mono audio at 8000 Hz, including a padded final nibble. MOV and Matroska output also support G.726 at 16–40 kb/s,
 retaining encoded packets and exact audio duration. ASF and MXF expose stream metadata and encoded
 packets; NUT probing also accepts compressed audio and video codecs. AVI stream
 probes report the encoded scale/rate clock and declared tick duration, including

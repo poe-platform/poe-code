@@ -28,9 +28,10 @@ export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray
 export type ImageFormat = "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
 export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
-export function heifChromaSubsampling(chroma: string | undefined): "4:2:0" | "4:4:4" {
+export function heifOutputOptions(defines: OutputEncodeOptions["rawDefines"]): Pick<RasterOptions, "chromaSubsampling" | "heifSpeed"> {
+    const chroma = defines?.["heic:chroma"], speed = defines?.["heic:speed"];
     if (chroma !== undefined && chroma !== "420" && chroma !== "444") throw new Error("heic:chroma must be 420 or 444");
-    return chroma === "444" ? "4:4:4" : "4:2:0";
+    return { chromaSubsampling: chroma === "444" ? "4:4:4" : "4:2:0", ...(speed === undefined ? {} : { heifSpeed: Number.parseInt(speed, 10) }) };
 }
 
 export function heifOutputProperties(image: Pick<RgbaImage, "properties" | "icc">, defines: OutputEncodeOptions["rawDefines"]): Record<string, string> {
@@ -135,7 +136,7 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
     if (options.format === "svg") return { data: encodeSvgImage(image), format: "svg", channels: image.hasAlpha ? 4 : 3 };
     if (["heic", "heif", "avif"].includes(options.format)) {
         image = { ...image, properties: heifOutputProperties(image, options.rawDefines) };
-        options = { ...options, chromaSubsampling: heifChromaSubsampling(options.rawDefines?.["heic:chroma"]) };
+        options = { ...options, ...heifOutputOptions(options.rawDefines) };
     }
     if (options.format === "heic" || options.format === "heif")
         options = { ...options, lossless: (options.quality ?? 0) >= 100 };
@@ -394,7 +395,7 @@ function encodeRawPixels(image: RgbaImage & HueMetadata, options: OutputEncodeOp
 export async function* encodeStoredImage(image: StoredRawImage, storage: ImageByteStorage, signal: AbortSignal, options: OutputEncodeOptions): ReturnType<typeof encodeStoredRaster> {
     if (["heic", "heif", "avif"].includes(options.format)) {
         image = { ...image, properties: heifOutputProperties(image, options.rawDefines) };
-        options = { ...options, chromaSubsampling: heifChromaSubsampling(options.rawDefines?.["heic:chroma"]) };
+        options = { ...options, ...heifOutputOptions(options.rawDefines) };
     }
     if (options.format === "heic" || options.format === "heif")
         options = { ...options, lossless: (options.quality ?? 0) >= 100 };

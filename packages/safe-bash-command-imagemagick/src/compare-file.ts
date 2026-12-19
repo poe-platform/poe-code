@@ -5,7 +5,7 @@ import { isMpc, mpcCachePath, mpcHeader, mpcStoredPixels, mpcSource } from "./mp
 import { rawPartitionPaths } from "./raw-rgb.js";
 import { decodeMagickImage as decodeImage } from "./image-raster.js";
 import { magickInput, type StoredMagickImage } from "./stored-stack.js";
-import { encodeStoredImage, heifChromaSubsampling, heifOutputProperties, isRawCoder, type OutputEncodeOptions, type StoredRawImage } from "./raw-output.js";
+import { encodeStoredImage, heifOutputOptions, heifOutputProperties, isRawCoder, type OutputEncodeOptions, type StoredRawImage } from "./raw-output.js";
 import { EncodedSnapshots } from "./encoded-snapshots.js";
 import { decodeFileImage } from "./image-raster.js";
 import { readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, tryImageFile, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type SharpInputOptions, type StoredRgbaImage, type RgbaImage, type ImageByteSource } from "@poe-code/image-ast/portable";
@@ -77,7 +77,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                 encoding = { ...encoding, outputFilename: path };
                 if (["heic", "heif", "avif"].includes(encoding.format)) {
                     image = { ...image, properties: heifOutputProperties(image, encoding.rawDefines) };
-                    encoding = { ...encoding, chromaSubsampling: heifChromaSubsampling(encoding.rawDefines?.["heic:chroma"]) };
+                    encoding = { ...encoding, ...heifOutputOptions(encoding.rawDefines) };
                 }
                 if (encoding.format === "heic" || encoding.format === "heif")
                     encoding = { ...encoding, lossless: (encoding.quality ?? 0) >= 100 };

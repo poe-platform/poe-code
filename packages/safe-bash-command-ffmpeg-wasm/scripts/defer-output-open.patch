@@ -1,0 +1,50 @@
+--- a/fftools/ffmpeg_mux_init.c
++++ b/fftools/ffmpeg_mux_init.c
+@@ -3356,15 +3356,6 @@
+         err = assert_file_overwrite(filename);
+         if (err < 0)
+             return err;
+-
+-        /* open the file */
+-        if ((err = avio_open2(&oc->pb, filename, AVIO_FLAG_WRITE,
+-                              &oc->interrupt_callback,
+-                              &mux->opts)) < 0) {
+-            av_log(mux, AV_LOG_FATAL, "Error opening output %s: %s\n",
+-                   filename, av_err2str(err));
+-            return err;
+-        }
+     } else if (strcmp(oc->oformat->name, "image2")==0 && !av_filename_number_test(filename)) {
+         err = assert_file_overwrite(filename);
+         if (err < 0)
+--- a/fftools/ffmpeg_mux.c
++++ b/fftools/ffmpeg_mux.c
+@@ -559,6 +559,17 @@
+     AVFormatContext *fc = mux->fc;
+     int ret;
+ 
++    // Encoders and bitstream filters must initialize before truncating output.
++    if (!(fc->oformat->flags & AVFMT_NOFILE)) {
++        ret = avio_open2(&fc->pb, fc->url, AVIO_FLAG_WRITE,
++                         &fc->interrupt_callback, &mux->opts);
++        if (ret < 0) {
++            av_log(mux, AV_LOG_FATAL, "Error opening output %s: %s\n",
++                   fc->url, av_err2str(ret));
++            return ret;
++        }
++    }
++
+     ret = avformat_write_header(fc, &mux->opts);
+     if (ret < 0) {
+         av_log(mux, AV_LOG_ERROR, "Could not write header (incorrect codec "
+--- a/libavformat/file.c
++++ b/libavformat/file.c
+@@ -172,7 +172,8 @@
+ 
+     {
+ #if HAVE_ACCESS && defined(R_OK)
+-    if (access(filename, F_OK) < 0)
++    struct stat st;
++    if (stat(filename, &st) < 0)
+         return AVERROR(errno);
+     if (mask&AVIO_FLAG_READ)
+         if (access(filename, R_OK) >= 0)

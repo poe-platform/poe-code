@@ -15,6 +15,10 @@ await preloadFfmpegWasm();
 shell.use(ffmpegCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 ```
 
+Use `-c:v libx264 -profile:v baseline` (or `-c:v h264`) for Constrained
+Baseline video without B frames, or `-profile:v high` for High profile. Profiles
+apply to the next output; invalid encoder settings preserve existing output files.
+
 Packed `bgra64le`, `bgra64be`, `rgba64le`, and `rgba64be` raw video retain every
 16-bit color and alpha sample when copying, passing through `null`, or changing
 channel order and endianness at the same dimensions.

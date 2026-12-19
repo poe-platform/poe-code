@@ -5,7 +5,12 @@
     "types": [
       "node"
     ],
-    "rootDir": "../.."
+    "rootDir": "../..",
+    "paths": {
+      "#pdf": [
+        "./src/pdf-loader.ts"
+      ]
+    }
   },
   "include": [
     "src",

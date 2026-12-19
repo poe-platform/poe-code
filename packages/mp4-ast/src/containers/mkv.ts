@@ -725,7 +725,7 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
 
     let sarWidth: number | undefined;
     let sarHeight: number | undefined;
-    if ((info.displayUnit === undefined || info.displayUnit === 0 || info.displayUnit === 3) &&
+    if ((info.displayUnit === undefined || info.displayUnit < 4) &&
       width && height && info.displayWidth && info.displayHeight) {
       const numerator = info.displayWidth * height;
       const denominator = info.displayHeight * width;

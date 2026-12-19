@@ -2469,6 +2469,16 @@ export function image2Ast(): MediaAstPlugin {
             : { 1: "gray", 3: "rgb24", 4: "rgba" };
           pixFmt = formats[img.channels] ?? pixFmt;
         }
+        if (tga) {
+          pixFmt = "bgr24";
+          if (bytes[1] === 0) {
+            switch (bytes[16]) {
+              case 8: pixFmt = "gray"; break;
+              case 16: pixFmt = "rgb555le"; break;
+              case 32: pixFmt = "bgra"; break;
+            }
+          }
+        }
         if (img.format === "pgm" && "depth" in img) pixFmt = img.depth === "ushort" ? "gray16le" : "gray";
         if (img.format === "ppm" && "depth" in img) pixFmt = img.depth === "ushort" ? "rgb48le" : "rgb24";
         if (img.format === "pbm") pixFmt = "monow";
@@ -2512,7 +2522,7 @@ export function image2Ast(): MediaAstPlugin {
                 codecName,
                 width,
                 height,
-                pixFmt: tga ? (bytes[16] === 32 ? "bgra" : "bgr24") : pixFmt,
+                pixFmt,
                 ...(codecName === "qoi" && bytes[13] === 1 ? { colorMetadata: { transfer: 8 } } : {}),
                 colorTransfer: codecName === "qoi" && bytes[13] === 1 ? "linear" : undefined
               }

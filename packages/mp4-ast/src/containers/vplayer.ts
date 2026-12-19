@@ -1,8 +1,8 @@
 import { decodeUtf8, encodeUtf8 } from "../binary.js";
 import { buildProbeResultFromDoc } from "../mp4.js";
-import type { MediaAstPlugin, MediaDocument, MediaSample } from "../types.js";
+import type { MediaAstPlugin, MediaDocument, MediaSample, ParseMediaOptions } from "../types.js";
 
-function readLine(line: string): { start: number; text: string } | undefined {
+function readLine(line: string): { start: number; text: string; offset: number } | undefined {
   let offset = 0;
   let seconds = 0;
   for (let field = 0; field < 3; field++) {
@@ -16,14 +16,19 @@ function readLine(line: string): { start: number; text: string } | undefined {
   }
   const start = seconds * 1000;
   if (!Number.isSafeInteger(start)) return undefined;
-  return { start, text: line.slice(offset).replaceAll("|", "\n") };
+  return { start, text: line.slice(offset), offset };
 }
 
-function parseVplayer(bytes: Uint8Array): MediaDocument {
+function parseVplayer(bytes: Uint8Array, options?: ParseMediaOptions): MediaDocument {
   const samples: MediaSample[] = [];
   let pending = false;
-  for (const line of decodeUtf8(bytes).split("\n")) {
-    const cue = readLine(line.endsWith("\r") ? line.slice(0, -1) : line);
+  for (let offset = 0; offset < bytes.length;) {
+    const start = offset;
+    const newline = bytes.indexOf(10, start);
+    offset = newline < 0 ? bytes.length : newline + 1;
+    const end = newline < 0 ? bytes.length : newline;
+    const raw = bytes.subarray(start, end > start && bytes[end - 1] === 13 ? end - 1 : end);
+    const cue = readLine(decodeUtf8(raw));
     if (!cue) continue;
     const previous = samples.at(-1);
     if (pending && previous) {
@@ -31,9 +36,10 @@ function parseVplayer(bytes: Uint8Array): MediaDocument {
     }
     pending = cue.text.length > 0;
     if (!cue.text) continue;
-    const data = encodeUtf8(cue.text);
+    const data = options?.decodeSubtitles === false
+      ? raw.subarray(cue.offset) : encodeUtf8(cue.text.replaceAll("|", "\n"));
     samples.push({ pts: cue.start, dts: cue.start, cts: 0, duration: 0,
-      data, size: data.length, offset: 0, isKeyframe: true, sampleDescriptionIndex: 1 });
+      data, size: data.length, offset: start, isKeyframe: true, sampleDescriptionIndex: 1 });
   }
   const duration = samples.reduce((end, sample) => Math.max(end, sample.pts + sample.duration), 0);
   return { containerFormat: "vplayer", timescale: 1000, duration, durationSeconds: duration / 1000,
@@ -57,9 +63,14 @@ export function vplayerAst(): MediaAstPlugin {
       throw new Error("VPlayer output is not supported");
     },
     probe(bytes, options) {
-      return buildProbeResultFromDoc(parseVplayer(bytes), bytes.length, options?.filename ?? "input.txt", {
-        ...options, formatName: "vplayer", formatLongName: "VPlayer subtitle"
-      });
+      const doc = parseVplayer(bytes, { decodeSubtitles: false });
+      const probeOptions = { ...options, formatName: "vplayer", formatLongName: "VPlayer subtitle" };
+      const probe = buildProbeResultFromDoc(doc, bytes.length, options?.filename ?? "input.txt", probeOptions);
+      return { ...probe, packetData: probe.packets && new Map(doc.tracks[0]!.samples.map(sample =>
+        [`${sample.offset}:${sample.size}`, sample.data])),
+        frames: options?.showFrames ? buildProbeResultFromDoc(parseVplayer(bytes), bytes.length,
+          options?.filename ?? "input.txt", { ...probeOptions, showPackets: false }).frames : undefined
+      };
     }
   };
 }

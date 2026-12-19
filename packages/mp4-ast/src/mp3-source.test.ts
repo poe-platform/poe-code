@@ -52,12 +52,25 @@ it("rejects invalid sizes and observes cancellation during record replay", async
   controller.abort(new Error("cancelled replay"));
   assert.throws(() => packets.next(), /cancelled replay/);
 });
-it("applies Xing encoder delay and padding to decoded frame timestamps", () => {
+it("applies Xing encoder delay and padding to decoded frame timestamps", async () => {
   const bytes = fixture();
   bytes.set(new TextEncoder().encode("Lavc"), 10 + 44);
   // 576 encoder-delay samples and 576 padding samples; decoder delay is 529.
   bytes.set([36, 2, 64], 10 + 44 + 21);
-  const frames = mp3Ast().probe(bytes, options).frames!;
+  const plugin = mp3Ast();
+  const result = plugin.probe(bytes, options);
+  for (const probe of [result,
+    await plugin.probeMetadata!({ size: bytes.length, async read(offset, length) { return bytes.slice(offset, offset + length); } }, options),
+    await plugin.probeMetadataStream!({ async *[Symbol.asyncIterator]() {
+      for (let offset = 0; offset < bytes.length; offset += 97) yield bytes.subarray(offset, offset + 97);
+    } }, options)]) {
+    assert.equal(probe.streams[0]!.start_pts, 324870);
+    assert.equal(probe.streams[0]!.start_time, "0.023021");
+    assert.equal(probe.format.start_time, "0.023021");
+    assert.equal(probe.streams[0]!.duration_ts, 51 * 338688);
+    assert.equal(probe.format.duration, "1.224000");
+  }
+  const frames = result.frames!;
   assert.equal(frames.length, 51);
   assert.equal(frames[0]!.pts, 324870);
   assert.equal(frames[0]!.nb_samples, 47);

@@ -1556,7 +1556,10 @@ function mp3Records(size: number, frames: Mp3Frame[], options: MediaSourceProbeO
   const metadata = buildProbeResultFromDoc(doc, size, options.filename ?? "input.mp3", {
     formatName: "mp3", formatLongName: "MP2/3 (MPEG audio layer 2/3)"
   });
+  const startPts = frames.reduce((sum, frame) => sum + frame.skipSamples * 14112000 / frame.sampleRate, 0);
+  const startTime = (startPts / 14112000).toFixed(6);
   const stream = { ...metadata.streams[0]!, nb_frames: undefined,
+    start_pts: startPts, start_time: startTime,
     nb_read_packets: String(frames.length),
     nb_read_frames: String(frames.filter(f => f.samples > f.skipSamples + f.discardPadding).length),
     bit_rate: String(Math.round(frames.reduce((sum, f) => sum + f.size, 0) * 8 / doc.durationSeconds)) };
@@ -1570,7 +1573,7 @@ function mp3Records(size: number, frames: Mp3Frame[], options: MediaSourceProbeO
     }
     options.signal?.throwIfAborted();
   }
-  return { ...metadata, streams: [stream],
+  return { ...metadata, streams: [stream], format: { ...metadata.format, start_time: startTime },
     packets: options.showPackets ? { *[Symbol.iterator]() {
       for (const s of spans()) yield { codec_type: "audio" as const, stream_index: 0, pts: s.pts, pts_time: s.time,
         dts: s.pts, dts_time: s.time, duration: s.duration, duration_time: s.durationTime, size: String(s.size), pos: String(s.offset), flags: "K__" };

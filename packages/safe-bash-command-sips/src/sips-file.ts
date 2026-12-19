@@ -3,6 +3,7 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {FsError} from "@poe-code/safe-fs/contracts";
 import {scopeFuseFileSystem,resolveFusePublicationTarget,statFusePath,type FusePublicationTarget} from "@poe-code/safe-fs/runtime-core";
 import {resolvePath} from "safe-bash-contracts/path";
+import {runInternalYieldCheckpoint} from "safe-bash-contracts/yield";
 import {writeFileOutput} from "safe-bash-contracts/filesystem-output-budget";
 import type {CommandContext} from "safe-bash-contracts/command";
 import {createIdentifyReader,type IdentifyFileInput,type IdentifyInspection} from "./identify-reader.js";
@@ -16,7 +17,8 @@ type FileRunner=(argv:readonly string[],files:Map<string,SipsPayload>,backend:Si
 const missing=(error:unknown):boolean=>error instanceof FsError&&["ENOENT","ENOTDIR","EISDIR","EACCES","EPERM"].includes(error.code);
 
 export async function runSipsFiles(argv:readonly string[],input:SipsFileInput,signal:AbortSignal,run:FileRunner):Promise<SipsCliResult>{
- const fs=scopeFuseFileSystem(input.filesystem,()=>{},signal),io={signal},context={fs,signal,...(input.registerCleanup?{registerCleanup:input.registerCleanup}:{})};
+ runInternalYieldCheckpoint(signal);
+ const fs=scopeFuseFileSystem(input.filesystem,()=>runInternalYieldCheckpoint(signal),signal),io={signal},context={fs,signal,...(input.registerCleanup?{registerCleanup:input.registerCleanup}:{})};
  const pixels=new PagedStorage({fs,cwd:input.cwd,env:{},signal}),payloads=new PagedStorage({fs,cwd:input.cwd,env:{},signal}),images=new StoredSipsImages(pixels,payloads,signal,fs,input.cwd);
  const files=new Map<string,SipsPayload>(),original=new Map<string,SipsPayload>(),resolutions=new Map<string,FusePublicationTarget>();
  let total=0,inspectedTotal=0,failed=true;
@@ -53,7 +55,7 @@ export async function runSipsFiles(argv:readonly string[],input:SipsFileInput,si
    for await(const bytes of images.chunks(source)){
     await writeFileOutput(context,bytes,async()=>{});yield bytes;
    }
-   if(last)await payloads.close();complete=true;
+   if(last)await payloads.close();runInternalYieldCheckpoint(signal);complete=true;
   })();
   try{
    await fs.publish(target.parent,target.name,chunks,{expected:expected?.attr.revision??null,

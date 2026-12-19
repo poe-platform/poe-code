@@ -6,7 +6,7 @@ import { imageDpi, textProperty, textTags } from "./properties.js";
 import { readIccDescription } from "./icc-description.js";
 import {createIdentifyReader,inspectIdentifyBytes,type IdentifyReader,type IdentifyFileInput,type IdentifyInspection} from "./identify-reader.js";
 export type {IdentifyFileInput} from "./identify-reader.js";
-import { yieldTurn } from "safe-bash-contracts/yield";
+import { yieldTurn, inheritYieldCheckpoint, registerInternalYieldCheckpoint, runInternalYieldCheckpoint } from "safe-bash-contracts/yield";
 import { InputByteBudget } from "safe-bash-contracts/io";
 import {
   commandRuntimeIdentity,
@@ -772,6 +772,7 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
             }
         }
         catch (err) {
+            signal?.throwIfAborted();
             if(err instanceof ImageStorageFailure)throw err.reason;
             errLines.push(`Error: ${inPath}: ${(err as Error).message}`);
             exitCode = 1;
@@ -1122,8 +1123,14 @@ async function executeVfsIdentify(context:CommandContext):Promise<{exitCode:numb
 
 async function executeVfsSips(context:CommandContext):Promise<{exitCode:number}>{
   const invocation=createOutputOperation(context,{write:async()=>{}});
+  inheritYieldCheckpoint(context.signal,invocation.signal);
+  registerInternalYieldCheckpoint(invocation.signal,()=>{
+    try{runInternalYieldCheckpoint(context.signal);context.checkBudget?.();}
+    catch(error){void invocation.abort(error).catch(()=>{});throw error;}
+  });
   try{
     const result=await runSipsCli([...getCommandArguments(context).args],{filesystem:context.fs,cwd:context.cwd,...(context.inputBudget?{inputBudget:context.inputBudget}:{}),...(context.registerCleanup?{registerCleanup:context.registerCleanup}:{})},invocation.signal);
+    runInternalYieldCheckpoint(invocation.signal);
     await writeImageToolResult(context,invocation,result);return {exitCode:result.exitCode};
   }catch(error){
     invocation.signal.throwIfAborted();

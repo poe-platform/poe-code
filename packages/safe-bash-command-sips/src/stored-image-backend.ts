@@ -1,7 +1,7 @@
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import {tryPdfDecode,tryPdfMetadata,decodeImage,readImageMetadata,encodeImage,decodeImageToStorage,readImageMetadataFromSource,encodeStoredImage,isStoredOutputFormat,transformStoredImage,UnsupportedStoredResource,parseColor,type ImageByteSource,type ImageByteStorage,type RgbaImage,type StoredRgbaImage,type StoredImageOperation} from "@poe-code/image-ast/portable";
 import type {PagedStorage} from "@poe-code/safe-fs/storage";
-import {yieldTurn} from "safe-bash-contracts/yield";
+import {yieldTurn,runInternalYieldCheckpoint} from "safe-bash-contracts/yield";
 import {writePropertiesStream} from "./properties.js";
 import {bufferedImageBackend,canvasSample,ImageStorageFailure,type ImageOperation,type SipsImageBackend} from "./image-backend.js";
 
@@ -15,9 +15,9 @@ export class StoredSipsImages {
  private readonly payloadStorage:ImageByteStorage;
  constructor(readonly pixels:PagedStorage,readonly payloads:PagedStorage,readonly signal:AbortSignal,fs:FuseFileSystem,directory:string){
   const protect=(storage:PagedStorage):ImageByteStorage=>({
-   allocate(length){try{return storage.allocate(length);}catch(error){throw new ImageStorageFailure(error);}},
-   async read(position,length){try{return await storage.read(position,length);}catch(error){throw new ImageStorageFailure(error);}},
-   async write(position,bytes){try{await storage.write(position,bytes);}catch(error){throw new ImageStorageFailure(error);}}
+   allocate(length){runInternalYieldCheckpoint(signal);try{return storage.allocate(length);}catch(error){throw new ImageStorageFailure(error);}},
+   async read(position,length){runInternalYieldCheckpoint(signal);try{return await storage.read(position,length);}catch(error){throw new ImageStorageFailure(error);}},
+   async write(position,bytes){runInternalYieldCheckpoint(signal);try{await storage.write(position,bytes);}catch(error){throw new ImageStorageFailure(error);}}
   });
   this.pixelStorage=protect(pixels);this.payloadStorage=protect(payloads);
   const transform=(image:SipsImage,node:StoredImageOperation,buffered:(image:RgbaImage)=>ImageOperation<RgbaImage>):ImageOperation<SipsImage>=>"data" in image?buffered(image):transformStoredImage(image,this.pixelStorage,node,signal);

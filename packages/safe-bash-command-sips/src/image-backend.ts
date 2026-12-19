@@ -1,4 +1,4 @@
-import {yieldTurn} from "safe-bash-contracts/yield";
+import {yieldTurn,runInternalYieldCheckpoint} from "safe-bash-contracts/yield";
 import {decodeImage,encodeImage,readImageMetadata,parseColor,rotateImageSteps,flipImageSteps,flopImageSteps,resizeImageSteps,extractImageSteps,extendImageSteps,type RgbaImage,type ImageMetadata,type ImageFormat,type OutputEncodeOptions} from "@poe-code/image-ast/portable";
 import {writeProperties} from "./properties.js";
 
@@ -99,9 +99,10 @@ export const bufferedImageBackend:SipsImageBackend<Uint8Array,RgbaImage>={
 
 export async function runImageSteps<T>(steps:ImageSteps<T>,signal:AbortSignal):Promise<T>{
  try{
+  runInternalYieldCheckpoint(signal);
   let next=steps.next();
   while(!next.done){
-   try{await(next.value??yieldTurn(signal));signal.throwIfAborted();next=steps.next();}
+   try{await(next.value??yieldTurn(signal));runInternalYieldCheckpoint(signal);next=steps.next();}
    catch(error){signal.throwIfAborted();next=steps.throw(error);}
   }
   return next.value;

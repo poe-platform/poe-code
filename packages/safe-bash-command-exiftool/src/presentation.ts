@@ -203,7 +203,7 @@ export function encodeJsonTagValue(tag: MetadataTag, invocation: Invocation, res
     resources.admit("retained", extent * 32);
     resources.admit("output", extent * 6);
   }
-  const options = { ...resources.limits, signal: resources.signal, quoteScalars: invocation.quoteScalars || stringMetadataTags.has(tag.name) };
+  const options = { ...resources.limits, signal: resources.signal, quoteScalars: invocation.quoteScalars || stringMetadataTags.has(tag.name.split("-")[0]!) };
   const value = tag.listValues
     ? "[" + tag.listValues.map(value => encodeJsonScalar(value, options)).join(", ") + "]"
     : encodeJsonScalar(tag.value, options);

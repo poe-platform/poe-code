@@ -1,4 +1,4 @@
-import { jpegMetadataTags } from "./jpeg-tags.js";
+import { iccTags, jpegMetadataTags } from "./jpeg-tags.js";
 /** Container XML property names and their public selectors, including existing aliases. */
 export const xmlMetadataTags: Readonly<Record<string, readonly string[]>> = Object.freeze({
   title: ["Title"], creator: ["Creator", "Author"], subject: ["Subject"], description: ["Description"],
@@ -54,13 +54,14 @@ export const exiftoolRegistry = Object.freeze({
   scalarShiftErrorGroups: Object.freeze({ Title: "XMP-xmp" } as Readonly<Record<string, string>>),
 });
 
-/** Language-qualified PNG text retains the original keyword and language suffix. */
+/** Language-qualified PNG and ICC text retains the tag name and language suffix. */
 export function metadataTagName(name: string): string | undefined {
   const known = exiftoolRegistry.tags.find(tag => tag.toLowerCase() === name.toLowerCase());
   if (known) return known;
   const separator = name.indexOf("-");
   if (separator < 1) return undefined;
-  const base = Object.keys(writeChunks).find(tag => tag.toLowerCase() === name.slice(0, separator).toLowerCase() && writeChunks[tag] === textChunks);
+  const base = [...Object.values(iccTags), ...Object.keys(writeChunks).filter(tag => writeChunks[tag] === textChunks)]
+    .find(tag => tag.toLowerCase() === name.slice(0, separator).toLowerCase());
   const language = name.slice(separator + 1);
   if (!base || !language || language.split("-").some(part => !part || [...part].some(char => !(char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char >= "0" && char <= "9")))) return undefined;
   return base + "-" + language;

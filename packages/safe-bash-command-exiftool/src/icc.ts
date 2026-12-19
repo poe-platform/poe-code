@@ -31,7 +31,6 @@ export function inspectIcc(bytes: Uint8Array, resources: Resources, add: (name: 
     const tag = new DataView(data.buffer, data.byteOffset, data.length);
     const type = new TextDecoder().decode(data.subarray(0, 4));
     let raw: Uint8Array;
-    let encoding = "utf-8";
     if (type === "desc") {
       if (length < 12) throw new Error("Truncated ICC description");
       const count = tag.getUint32(8);
@@ -42,19 +41,23 @@ export function inspectIcc(bytes: Uint8Array, resources: Resources, add: (name: 
       if (length < 16) throw new Error("Truncated ICC localized text");
       const count = tag.getUint32(8), width = tag.getUint32(12);
       if (width < 12 || count > (length - 16) / width) throw new Error("Invalid ICC localized text table");
-      if (!count) continue;
-      let record = 16;
       for (let i = 0; i < count; i++) {
-        resources.admit("work", 1);
-        const start = 16 + i * width;
-        if (tag.getUint32(start) === 0x656e5553) { record = start; break; }
+        const record = 16 + i * width;
+        const size = tag.getUint32(record + 4), start = tag.getUint32(record + 8);
+        if (size % 2 || start > length || size > length - start) throw new Error("Truncated ICC localized text");
+        // Records may share string ranges, so charge each decode independently.
+        resources.admit("work", size * 4 + 1);
+        resources.admit("decoded", size * 2);
+        resources.admit("retained", size * 8 + 256);
+        const code = new TextDecoder().decode(data.subarray(record, record + 4)).toLowerCase();
+        const valid = code.length === 4 && [...code].every(char => char >= "a" && char <= "z");
+        const localizedName = valid && code !== "enus" ? name + "-" + code.slice(0, 2) + "-" + code.slice(2).toUpperCase() : name;
+        const value = new TextDecoder("utf-16be").decode(data.subarray(start, start + size));
+        add(localizedName, value.endsWith("\0") ? value.slice(0, -1) : value);
       }
-      const size = tag.getUint32(record + 4), start = tag.getUint32(record + 8);
-      if (size % 2 || start > length || size > length - start) throw new Error("Truncated ICC localized text");
-      raw = data.subarray(start, start + size);
-      encoding = "utf-16be";
+      continue;
     } else continue;
-    const value = new TextDecoder(encoding).decode(raw);
+    const value = new TextDecoder().decode(raw);
     add(name, value.endsWith("\0") ? value.slice(0, -1) : value);
   }
 }

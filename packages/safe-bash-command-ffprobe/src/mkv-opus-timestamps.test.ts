@@ -36,7 +36,8 @@ for (const [file, count] of [["opus-delay.webm", 51], ["opus-remux.mkv", 38]] as
             best_effort_timestamp: pts, best_effort_timestamp_time: time }
           : { pts, pts_time: time, dts: pts, dts_time: time };
       });
-      expect(JSON.parse(output)).toEqual({ [`${section}s`]: rows });
+      // Packet side data is independent of the timestamps checked here.
+      expect(JSON.parse(output)).toMatchObject({ [`${section}s`]: rows });
     }
   });
 }

@@ -18,6 +18,7 @@ flowchart LR
 | `parseDotGraphs(source)`          | Iterate consecutive DOT graphs from a file or input stream                         |
 | `serializeDot(graph)`              | Write an editable DOT AST back to DOT                                              |
 | `layoutGraph(graph, options?)`     | Resolve graph semantics and calculate nodes, clusters, edge paths and bounds       |
+| `labelSize(attributes)`          | Measure resolved plain or HTML labels for custom placement                         |
 | `renderSvg(layout, maxOutputBytes?)`                | Render graph geometry and labels as SVG                                            |
 | `optimizeSvg(svg, { precision? })` | Apply SVGO 4 default optimizations to styles, IDs, colors, shapes and paths    |
 

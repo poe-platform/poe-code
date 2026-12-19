@@ -8,6 +8,7 @@ import { placeExternalLabels, type ExternalLabel } from "./xlabel.js";
 import { finite, formatNumber as fmt } from "./numbers.js";
 import {
   nodeSize,
+  labelSize,
   numeric,
   pair,
   recordFields,
@@ -212,13 +213,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   const edgeAttributes = model.edges.map((e) => e.attributes);
   const labelSizes = edgeAttributes.map((a) => {
     checkBudget?.();
-    if (a.label !== undefined && isHtmlId(a, "label", a.label)) return htmlLabel(a.label, a);
-    const size = numeric(a.fontsize, 14, 1);
-    const lines = labelLines(a.label ?? "");
-    return {
-      width: Math.max(...lines.map((line) => textWidth(line, size, a.fontname)), 0),
-      height: a.label ? finite(lines.length * size * 1.2) : 0
-    };
+    return labelSize(a);
   });
   const originalArcs: Arc[] = model.edges.flatMap((e, i) => {
     const from = groupOf[index.get(e.tail.id)!]!;

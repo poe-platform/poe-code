@@ -155,6 +155,19 @@ export function recordFields(label: string): RecordField[] {
   };
   return parse(0);
 }
+/** Measure a resolved label with the same font and HTML bounds used by layout. */
+export function labelSize(a: Attributes): { width: number; height: number } {
+  if (a.label !== undefined && isHtmlId(a, "label", a.label)) {
+    const { width, height } = htmlLabel(a.label, a);
+    return { width, height };
+  }
+  const size = numeric(a.fontsize, 14, 1);
+  const lines = labelLines(a.label ?? "");
+  return {
+    width: Math.max(...lines.map((line) => textWidth(line, size, a.fontname)), 0),
+    height: a.label ? finite(lines.length * size * 1.2) : 0
+  };
+}
 export function nodeSize(id: string, attributes: Attributes): [number, number] {
   const size = numeric(attributes.fontsize, 14, 1);
   const shape = attributes.shape ?? "ellipse";

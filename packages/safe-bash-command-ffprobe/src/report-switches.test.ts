@@ -149,7 +149,7 @@ it.each([["-show_pixel_formats"], ["-show_entries", "flags=planar"], ["-show_ent
 
 
 it.each([
-  ["default", "[FLAGS]\nbig_endian=0", "[COMPONENT]\nindex=1\nbit_depth=8"],
+  ["default", "FLAGS:big_endian=0", "[COMPONENT]\nindex=1\nbit_depth=8"],
   ["compact", "flags:planar=1", "index=1|bit_depth=8"],
   ["csv", "pixel_format,yuv420p,3,1,1,12", ",1,8,2,8,3,8"],
   ["flat", "pixel_formats.pixel_format.0.flags.planar=1", "pixel_formats.pixel_format.0.components.component.0.bit_depth=8"],
@@ -253,4 +253,89 @@ it.each([false, true])("retains explicitly enabled pixel children when filtering
       components: [{ index: 1, bit_depth: 8 }, { index: 2, bit_depth: 8 }, { index: 3, bit_depth: 8 }]
     } : {}) }
   ] });
+});
+
+// Recorded first yuv420p descriptor from @ffmpeg/core 0.12.10.
+it.each([
+  ["default", `[PIXEL_FORMAT]
+name=yuv420p
+nb_components=3
+log2_chroma_w=1
+log2_chroma_h=1
+bits_per_pixel=12
+FLAGS:big_endian=0
+FLAGS:palette=0
+FLAGS:bitstream=0
+FLAGS:hwaccel=0
+FLAGS:planar=1
+FLAGS:rgb=0
+FLAGS:alpha=0
+[COMPONENT]
+index=1
+bit_depth=8
+[/COMPONENT]
+[COMPONENT]
+index=2
+bit_depth=8
+[/COMPONENT]
+[COMPONENT]
+index=3
+bit_depth=8
+[/COMPONENT]
+[/PIXEL_FORMAT]`],
+  ["default=nw=1", `name=yuv420p
+nb_components=3
+log2_chroma_w=1
+log2_chroma_h=1
+bits_per_pixel=12
+FLAGS:big_endian=0
+FLAGS:palette=0
+FLAGS:bitstream=0
+FLAGS:hwaccel=0
+FLAGS:planar=1
+FLAGS:rgb=0
+FLAGS:alpha=0
+index=1
+bit_depth=8
+index=2
+bit_depth=8
+index=3
+bit_depth=8`],
+  ["default=nk=1", `[PIXEL_FORMAT]
+yuv420p
+3
+1
+1
+12
+0
+0
+0
+0
+1
+0
+0
+[COMPONENT]
+1
+8
+[/COMPONENT]
+[COMPONENT]
+2
+8
+[/COMPONENT]
+[COMPONENT]
+3
+8
+[/COMPONENT]
+[/PIXEL_FORMAT]`],
+])("matches default pixel descriptor output for %s", async (writer, expected) => {
+  const args = ["-v", "error", "-show_pixel_formats", "-of", writer!];
+  const result = await run(args);
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(result.read).not.toHaveBeenCalled();
+  expect(result.stdout.split("\n").slice(0, expected!.split("\n").length).join("\n")).toBe(expected);
+  const limited = await run(args, { maxOutputBytes: 16 });
+  expect(limited.exitCode).toBe(1);
+  expect(limited.stdout).toBe("");
+  expect(limited.stderr).toContain("Resource limit exceeded for maxOutputBytes");
 });

@@ -897,9 +897,9 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       if (!noWrappers) yield `[${wrapper}]\n`;
       for (const [key, value] of Object.entries(section)) {
         if (value === undefined) continue;
-        if ((key === "tags" || key === "disposition") && value && typeof value === "object") {
+        if ((key === "tags" || key === "disposition" || key === "flags") && value && typeof value === "object") {
           for (const [tag, text] of Object.entries(value)) {
-            if (!noKey) yield `${key === "tags" ? "TAG" : "DISPOSITION"}:${tag}=`;
+            if (!noKey) yield `${key === "tags" ? "TAG" : key.toUpperCase()}:${tag}=`;
             yield isProbeText(text) ? { text, mode: "plain" } : String(text); yield "\n";
           }
         } else if (typeof value !== "object") yield (noKey ? String(value) : `${key}=${String(value)}`) + "\n";
@@ -908,7 +908,6 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
         yield* render(projectSideData(row, name), "side_data", i);
       if (Array.isArray(section.streams)) for (const [i, member] of section.streams.entries()) yield* render(member, "stream", i);
       if (name === "pixel_format") {
-        if (section.flags) yield* render(section.flags as Record<string, unknown>, "flags");
         if (Array.isArray(section.components)) for (const component of section.components) yield* render(component, "component");
       }
       if (!noWrappers) yield `[/${wrapper}]\n`;

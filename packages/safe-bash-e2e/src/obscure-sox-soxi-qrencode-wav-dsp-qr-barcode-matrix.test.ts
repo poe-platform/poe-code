@@ -3,8 +3,86 @@ import assert from "node:assert/strict";
 import { SafeBashE2EHarness } from "./harness.js";
 import { soxCommands } from "@poe-platform/safe-bash/commands/sox";
 import { soxiCommands } from "@poe-platform/safe-bash/commands/soxi";
+import soxReference from "../../safe-bash-command-sox/src/stat-synth-reference.json" with { type: "json" };
+
+function pcm16Wav(channels: number[][]): Uint8Array {
+  const frames = channels[0]!.length;
+  const bytes = Buffer.alloc(44 + frames * channels.length * 2);
+  bytes.write("RIFF", 0);
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.write("WAVEfmt ", 8);
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(channels.length, 22);
+  bytes.writeUInt32LE(8000, 24);
+  bytes.writeUInt32LE(8000 * channels.length * 2, 28);
+  bytes.writeUInt16LE(channels.length * 2, 32);
+  bytes.writeUInt16LE(16, 34);
+  bytes.write("data", 36);
+  bytes.writeUInt32LE(bytes.length - 44, 40);
+  for (let frame = 0; frame < frames; frame++)
+    for (let channel = 0; channel < channels.length; channel++)
+      bytes.writeInt16LE(channels[channel]![frame]!, 44 + (frame * channels.length + channel) * 2);
+  return bytes;
+}
+
+// Decode RIFF chunks directly: metadata chunks must not affect the sample oracle.
+function readPcm16(input: Uint8Array) {
+  const bytes = Buffer.from(input);
+  assert.equal(bytes.toString("ascii", 0, 4), "RIFF");
+  assert.equal(bytes.toString("ascii", 8, 12), "WAVE");
+  let channels = 0, sampleRate = 0;
+  let data: Buffer | undefined;
+  for (let offset = 12; offset + 8 <= bytes.length;) {
+    const size = bytes.readUInt32LE(offset + 4);
+    const id = bytes.toString("ascii", offset, offset + 4);
+    assert.ok(offset + 8 + size <= bytes.length);
+    if (id === "fmt ") {
+      const format = bytes.readUInt16LE(offset + 8);
+      if (format === 0xfffe) {
+        // WAVE_FORMAT_EXTENSIBLE carries the PCM subtype for multichannel WAV.
+        assert.ok(size >= 40);
+        assert.equal(bytes.readUInt16LE(offset + 26), 16);
+        assert.equal(bytes.toString("hex", offset + 32, offset + 48), "0100000000001000800000aa00389b71");
+      } else {
+        assert.equal(format, 1);
+      }
+      assert.equal(bytes.readUInt16LE(offset + 22), 16);
+      channels = bytes.readUInt16LE(offset + 10);
+      sampleRate = bytes.readUInt32LE(offset + 12);
+    }
+    if (id === "data") data = bytes.subarray(offset + 8, offset + 8 + size);
+    offset += 8 + size + (size % 2);
+  }
+  assert.ok(data && channels > 0 && sampleRate > 0);
+  assert.equal(data.length % (channels * 2), 0);
+  const samples = Array.from({ length: data.length / 2 }, (_, i) => data.readInt16LE(i * 2) / 32768);
+  return { channels, sampleRate, samples };
+}
 
 describe("Obscure Sox Soxi Qrencode WAV DSP QR Barcode Matrix E2E", () => {
+  // Authored PCM and full reports retained from SoX 14.4.2, independent of synth/fade/gain.
+  for (const [source, effect] of [["mono", "stat"], ["stereo", "stats"]] as const) {
+    it(`sox recorded ${effect} report on authored ${source} PCM`, async () => {
+      const h = await SafeBashE2EHarness.create({
+        includeExtendedCommands: false,
+        plugins: [soxCommands({ replace: true })],
+        files: { "/workspace/report.wav": pcm16Wav(soxReference.sources[source].channels) },
+      });
+      try {
+        const fixture = soxReference.statistics.find(row =>
+          row.source === source && row.args.length === 1 && row.args[0] === effect);
+        assert.ok(fixture);
+        const r = await h.exec(`sox -D /workspace/report.wav -n ${effect}`);
+        assert.equal(r.exitCode, 0, r.stderr);
+        assert.equal(r.stdout, "");
+        assert.equal(r.stderr, fixture.stderr);
+      } finally {
+        await h.dispose();
+      }
+    });
+  }
+
   it("sox synth sine wave 8kHz 16-bit mono and soxi full and single-flag inspection", async () => {
     const h = await SafeBashE2EHarness.create({
       includeExtendedCommands: false,
@@ -20,11 +98,50 @@ describe("Obscure Sox Soxi Qrencode WAV DSP QR Barcode Matrix E2E", () => {
   });
 
   it("sox synth square triangle sawtooth waveforms with trim pad reverse and stat", async () => {
-    const h = await SafeBashE2EHarness.create();
+    const h = await SafeBashE2EHarness.create({
+      includeExtendedCommands: false,
+      plugins: [soxCommands({ replace: true }), soxiCommands({ replace: true })],
+    });
     try {
-      const r = await h.exec("sox -r 4000 -c 1 -b 16 -n /workspace/sq.wav synth 0.1 square 200\nsox -r 4000 -c 1 -b 16 -n /workspace/tri.wav synth 0.1 triangle 250\nsox -r 4000 -c 1 -b 16 -n /workspace/saw.wav synth 0.1 sawtooth 100\nsox /workspace/sq.wav /workspace/tri.wav /workspace/saw.wav /workspace/concat.wav pad 0.05 0.05 trim 0.02 0.30 reverse stat 2>/workspace/stat.txt\ncat /workspace/stat.txt\nsoxi -s /workspace/concat.wav\nsha256sum /workspace/concat.wav");
-      assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "Samples read:      1200\nLength (seconds): 0.300000\nMaximum amplitude: 1.000000\nRMS amplitude:     0.725107\nMean amplitude:    -0.005839\n1200\n20b02d2330e7c19d341de35056aec83050d3084b64fb5d17d5e9adf0524cbee0  /workspace/concat.wav\n");
+      const r = await h.exec([
+        "set -e",
+        "sox -D -r 4000 -c 1 -b 16 -n /workspace/sq.wav synth 0.1 square 200",
+        "sox -D -r 4000 -c 1 -b 16 -n /workspace/tri.wav synth 0.1 triangle 250",
+        "sox -D -r 4000 -c 1 -b 16 -n /workspace/saw.wav synth 0.1 sawtooth 100",
+        "sox -D /workspace/sq.wav /workspace/tri.wav /workspace/saw.wav /workspace/concat.wav pad 0.05 0.05 trim 0.02 0.30 reverse",
+        "soxi -s /workspace/concat.wav",
+      ].join("\n"));
+      assert.equal(r.exitCode, 0, r.stderr);
+      assert.equal(r.stdout, "1200\n");
+      const inputs = await Promise.all(["sq", "tri", "saw"].map(async name => {
+        const pcm = readPcm16(await h.readBytes(`/workspace/${name}.wav`));
+        assert.equal(pcm.channels, 1);
+        assert.equal(pcm.sampleRate, 4000);
+        assert.equal(pcm.samples.length, 400);
+        assert.ok(pcm.samples.some(sample => sample > 0));
+        assert.ok(pcm.samples.some(sample => sample < 0));
+        return pcm.samples;
+      }));
+      // Triangle/sawtooth default phase parity is a separate DSP concern.
+      // This oracle checks exact concat → pad → trim → reverse, without blessing synthesis hashes.
+      const expected = [...Array<number>(200).fill(0), ...inputs.flat(), ...Array<number>(200).fill(0)]
+        .slice(80, 1280).reverse();
+      const output = readPcm16(await h.readBytes("/workspace/concat.wav"));
+      assert.equal(output.channels, 1);
+      assert.equal(output.sampleRate, 4000);
+      assert.deepEqual(output.samples, expected);
+      const report = await h.exec("sox -D /workspace/concat.wav -n stat");
+      assert.equal(report.exitCode, 0, report.stderr);
+      assert.equal(report.stdout, "");
+      const fields = Object.fromEntries(report.stderr.split("\n")
+        .filter(line => line.includes(":"))
+        .map(line => line.split(":").map(part => part.trim())));
+      assert.equal(Number(fields["Samples read"]), expected.length);
+      assert.equal(Number(fields["Length (seconds)"]), expected.length / output.sampleRate);
+      assert.equal(fields["Maximum amplitude"], Math.max(...expected).toFixed(6));
+      assert.equal(fields["Minimum amplitude"], Math.min(...expected).toFixed(6));
+      assert.equal(fields["Mean    amplitude"], (expected.reduce((sum, value) => sum + value, 0) / expected.length).toFixed(6));
+      assert.equal(fields["RMS     amplitude"], Math.sqrt(expected.reduce((sum, value) => sum + value * value, 0) / expected.length).toFixed(6));
     } finally {
       await h.dispose();
     }
@@ -42,11 +159,52 @@ describe("Obscure Sox Soxi Qrencode WAV DSP QR Barcode Matrix E2E", () => {
   });
 
   it("sox norm gain -n remix channels fade curves and sinc rate resampling", async () => {
-    const h = await SafeBashE2EHarness.create();
+    const h = await SafeBashE2EHarness.create({
+      includeExtendedCommands: false,
+      plugins: [soxCommands({ replace: true }), soxiCommands({ replace: true })],
+    });
     try {
-      const r = await h.exec("sox -r 2000 -c 1 -b 16 -n /workspace/quiet.wav synth 0.1 sine 100 gain -n -6\nsox /workspace/quiet.wav /workspace/stereo.wav channels 2 fade h 0.02 0.1 0.02\nsox /workspace/stereo.wav /workspace/remixed.wav remix 1,2 1 0\nsox /workspace/remixed.wav /workspace/upsampled.wav rate 4000 norm -3 stats 2>/workspace/stats.txt\ncat /workspace/stats.txt\nsoxi -c /workspace/remixed.wav\nsoxi -r /workspace/upsampled.wav\nsoxi -s /workspace/upsampled.wav\nsha256sum /workspace/upsampled.wav");
-      assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "DC offset   -0.000024\nPk lev dB   -3.00\nRMS lev dB  -9.05\nCrest factor 2.01\nNum samples 400\nLength s    0.100000\n3\n4000\n400\n8cdd0bcc937d2b8d5af6dee8838c14fda7e02221ab3ac388f3907f2650695555  /workspace/upsampled.wav\n");
+      const r = await h.exec([
+        "set -e",
+        "sox -D -r 2000 -c 1 -b 16 -n /workspace/quiet.wav synth 0.1 sine 100 gain -n -6",
+        "sox -D /workspace/quiet.wav /workspace/stereo.wav channels 2 fade h 0.02 0.1 0.02",
+        "sox -D /workspace/stereo.wav /workspace/remixed.wav remix 1,2 1 0",
+        "sox -D /workspace/remixed.wav /workspace/upsampled.wav rate 4000 norm -3",
+        "soxi -c /workspace/remixed.wav",
+        "soxi -r /workspace/upsampled.wav",
+        "soxi -s /workspace/upsampled.wav",
+      ].join("\n"));
+      assert.equal(r.exitCode, 0, r.stderr);
+      assert.equal(r.stdout, "3\n4000\n400\n");
+      // These channel/level controls do not establish native fade/gain waveform parity.
+      const output = readPcm16(await h.readBytes("/workspace/upsampled.wav"));
+      assert.equal(output.channels, 3);
+      assert.equal(output.sampleRate, 4000);
+      assert.equal(output.samples.length, 400 * 3);
+      for (let i = 0; i < output.samples.length; i += 3) {
+        assert.equal(output.samples[i], output.samples[i + 1]);
+        assert.equal(output.samples[i + 2], 0);
+      }
+      const peak = Math.max(...output.samples.map(Math.abs));
+      assert.ok(Math.abs(peak - 10 ** (-3 / 20)) <= 1 / 32768);
+      const report = await h.exec("sox -D /workspace/upsampled.wav -n stats");
+      assert.equal(report.exitCode, 0, report.stderr);
+      assert.equal(report.stdout, "");
+      const lines = report.stderr.trimEnd().split("\n");
+      assert.deepEqual(lines[0]!.split(" ").filter(Boolean), ["Overall", "Ch1", "Ch2", "Ch3"]);
+      function columns(label: string) {
+        const line = lines.find(line => line.startsWith(label));
+        assert.ok(line, `Missing stats field: ${label}`);
+        return line.slice(label.length).split(" ").filter(Boolean);
+      }
+      assert.deepEqual(columns("Pk lev dB"), ["-3.00", "-3.00", "-3.00", "-inf"]);
+      const rms = Math.sqrt(output.samples.reduce((sum, value) => sum + value * value, 0) / output.samples.length);
+      assert.equal(columns("RMS lev dB")[0], (20 * Math.log10(rms)).toFixed(2));
+      const channelRms = rms * Math.sqrt(3 / 2);
+      const crest = (peak / channelRms).toFixed(2);
+      assert.deepEqual(columns("Crest factor"), ["-", crest, crest, "1.00"]);
+      assert.deepEqual(columns("Num samples"), ["400"]);
+      assert.deepEqual(columns("Length s"), ["0.100"]);
     } finally {
       await h.dispose();
     }

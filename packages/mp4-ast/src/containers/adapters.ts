@@ -2424,11 +2424,10 @@ export function image2Ast(): MediaAstPlugin {
       let height = 64;
       let codecName = "png";
       const pngMetadata = isPngSignature(bytes) && options?.decodeFrames === false;
-      const jpegMetadata = isJpegSignature(bytes) && options?.decodeFrames === false;
-      const metadataOnly = pngMetadata || jpegMetadata;
       let rgba: Uint8Array;
       const tga = options?.filename?.toLowerCase().endsWith(".tga");
       const exrInput = isExrBytes(bytes) || options?.filename?.toLowerCase().endsWith(".exr");
+      const metadataOnly = options?.decodeFrames === false && !tga && !exrInput;
       let native: MediaVideoFrame["native"];
       let sarWidth: number | undefined, sarHeight: number | undefined;
       let pixFmt = isPngSignature(bytes) && bytes.byteLength >= 29
@@ -2439,7 +2438,7 @@ export function image2Ast(): MediaAstPlugin {
           width: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(16),
           height: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(20),
           data: new Uint8Array(0), format: "png"
-        } : jpegMetadata ? { ...readImageMetadata(bytes), data: new Uint8Array(0) }
+        } : metadataOnly ? { ...readImageMetadata(bytes), data: new Uint8Array(0) }
           : exr ?? (tga ? decodeTga(bytes, options) : decodeImage(bytes));
         if (exr) {
           sarWidth = exr.sarWidth; sarHeight = exr.sarHeight;
@@ -2584,7 +2583,7 @@ export function image2Ast(): MediaAstPlugin {
       const png = isPngSignature(bytes);
       const budget = options?.budget ?? new MediaBudgetTracker(options?.limits);
       budget.checkCpu();
-      const doc = this.parse(bytes, png || isJpegSignature(bytes) ? { ...options, decodeFrames: false } : options);
+      const doc = this.parse(bytes, { ...options, budget, decodeFrames: false });
       budget.checkCpu();
       const result = buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "input.png", {
         ...options,

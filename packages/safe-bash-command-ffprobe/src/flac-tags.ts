@@ -47,7 +47,11 @@ export class FlacTags {
   private async equal(a: number, b: number, units: number) {
     for (let at = 0; at < units * 2; at += 16384) {
       const size = Math.min(16384, units * 2 - at), left = await this.storage.read(a + at, size), right = await this.storage.read(b + at, size);
-      if (!left.every((value, i) => value === right[i])) return false;
+      const leftView = new DataView(left.buffer, left.byteOffset, left.length), rightView = new DataView(right.buffer, right.byteOffset, right.length);
+      for (let i = 0; i < size; i += 2) {
+        const l = leftView.getUint16(i, true), r = rightView.getUint16(i, true);
+        if ((l >= 97 && l <= 122 ? l - 32 : l) !== (r >= 97 && r <= 122 ? r - 32 : r)) return false;
+      }
     }
     return true;
   }
@@ -76,7 +80,11 @@ export class FlacTags {
     const appendKey = async (text: string) => {
       for (let at = 0; at < text.length; at += 8192) {
         const part = text.slice(at, at + 8192), bytes = new Uint8Array(part.length * 2), view = new DataView(bytes.buffer);
-        for (let i = 0; i < part.length; i++) { const code = part.charCodeAt(i); view.setUint16(i * 2, code, true); hash = Math.imul(hash ^ code, 16777619) >>> 0; }
+        for (let i = 0; i < part.length; i++) {
+          const code = part.charCodeAt(i); view.setUint16(i * 2, code, true);
+          // FFmpeg dictionary lookup folds ASCII while output retains the last spelling.
+          hash = Math.imul(hash ^ (code >= 97 && code <= 122 ? code - 32 : code), 16777619) >>> 0;
+        }
         await this.storage.append(bytes); units += part.length;
         if (short.length <= 20) short += part.slice(0, 21 - short.length);
       }
@@ -98,6 +106,7 @@ export class FlacTags {
     // Records: insertion-next, collision-next, key-offset/units, block, first/last-value, truthy.
     const position = existing || this.storage.allocate(64);
     row ??= [0, Number(first ?? 0n), keyPosition, units, span.block, 0, 0, 0];
+    row[2] = keyPosition;
     if (this.options.raw && !existing && units <= 20 && Object.hasOwn(Object.prototype, short)) {
       const literal = new TextEncoder().encode(String(Reflect.get(Object.prototype, short))), offset = await this.storage.append(literal), value = this.storage.allocate(32);
       await this.write(value, [0, offset, literal.length, 2]); row[5] = value; row[6] = value; row[7] = literal.length ? 1 : 0;

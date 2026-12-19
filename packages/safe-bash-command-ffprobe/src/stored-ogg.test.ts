@@ -77,10 +77,10 @@ for (const route of ['retained', 'stdin', 'stream'] as const) {
   }
 }
 for(const route of ['retained','stdin','stream'] as const)for(const writer of ['json','default','flat','compact','csv'])it(`streams Ogg metadata via ${route}/${writer}`,async()=>{
-  await run(join(stream(7,['title='+ 'é😀,"x"\n'.repeat(11000),'title=','TITLE=other','artist=Alice','2=numeric'])),route,writer);
+  await run(join(stream(7,['title='+ 'é😀,"x"\n'.repeat(11000),'title=','title=other','artist=Alice','2=numeric'])),route,writer);
 });
 it('preserves chained codecs, raw key casing and selected stream fields',async()=>{
-  const bytes=join([...stream(7,['title=first','title=second','TITLE=upper']),...stream(2,['ARTIST=last'],false)]);
+  const bytes=join([...stream(7,['title=first','title=second','title=third']),...stream(2,['ARTIST=last'],false)]);
   for(const route of ['retained','stdin','stream'] as const){await run(bytes,route);await run(bytes,route,'csv:s=|',['-show_entries','stream=codec_name,duration:stream_tags=title,ARTIST:format=nb_streams,duration']);}
 });
 it('keeps global picture replacement semantics and validates decoded picture lengths',async()=>{

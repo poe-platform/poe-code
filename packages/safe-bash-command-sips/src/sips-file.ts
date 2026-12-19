@@ -11,7 +11,7 @@ import {performImage,runImageSteps,ImageStorageFailure,type SipsImageBackend} fr
 import {StoredSipsImages,type SipsPayload,type SipsImage} from "./stored-image-backend.js";
 import type {SipsCliResult} from "./index.js";
 
-export interface SipsFileInput extends IdentifyFileInput {readonly registerCleanup?:CommandContext["registerCleanup"];}
+export interface SipsFileInput extends IdentifyFileInput {readonly registerCleanup?:CommandContext["registerCleanup"];readonly memoryBudget?:CommandContext["memoryBudget"];}
 export type SipsInputReader=(path:string,mutation:boolean)=>Promise<IdentifyInspection|undefined>;
 type FileRunner=(argv:readonly string[],files:Map<string,SipsPayload>,backend:SipsImageBackend<SipsPayload,SipsImage>,read:SipsInputReader)=>Promise<SipsCliResult>;
 const missing=(error:unknown):boolean=>error instanceof FsError&&["ENOENT","ENOTDIR","EISDIR","EACCES","EPERM"].includes(error.code);
@@ -19,7 +19,9 @@ const missing=(error:unknown):boolean=>error instanceof FsError&&["ENOENT","ENOT
 export async function runSipsFiles(argv:readonly string[],input:SipsFileInput,signal:AbortSignal,run:FileRunner):Promise<SipsCliResult>{
  runInternalYieldCheckpoint(signal);
  const fs=scopeFuseFileSystem(input.filesystem,()=>runInternalYieldCheckpoint(signal),signal),io={signal},context={fs,signal,...(input.registerCleanup?{registerCleanup:input.registerCleanup}:{})};
- const pixels=new PagedStorage({fs,cwd:input.cwd,env:{},signal}),payloads=new PagedStorage({fs,cwd:input.cwd,env:{},signal}),images=new StoredSipsImages(pixels,payloads,signal,fs,input.cwd);
+ const memoryBudget=input.memoryBudget?{reserve(bytes:number){try{return input.memoryBudget!.reserve(bytes);}catch(error){throw new ImageStorageFailure(error);}}}:undefined;
+ const storageContext={fs,cwd:input.cwd,env:{},signal,...(memoryBudget?{memoryBudget}:{})};
+ const pixels=new PagedStorage(storageContext),payloads=new PagedStorage(storageContext),images=new StoredSipsImages(pixels,payloads,signal,fs,input.cwd);
  const files=new Map<string,SipsPayload>(),original=new Map<string,SipsPayload>(),resolutions=new Map<string,FusePublicationTarget>();
  let total=0,inspectedTotal=0,failed=true;
  const charge=(size:number)=>{total+=size;input.inputBudget?.check(total);};
@@ -34,7 +36,7 @@ export async function runSipsFiles(argv:readonly string[],input:SipsFileInput,si
  };
  const inspectPayload=async(bytes:SipsPayload):Promise<IdentifyInspection>=>{
   try{const metadata=await runImageSteps(performImage(images.backend.metadata(bytes)),signal);return {metadata,size:size(bytes)};}
-  catch(error){signal.throwIfAborted();if(error instanceof FsError)throw error;return {error};}
+  catch(error){signal.throwIfAborted();if(error instanceof FsError||error instanceof ImageStorageFailure)throw error;return {error};}
  };
  const read:SipsInputReader=async(path,mutation)=>{
   if(!mutation)return inspect(path,path,undefined,false);
@@ -95,5 +97,5 @@ export async function runSipsFiles(argv:readonly string[],input:SipsFileInput,si
    await publish(path,source,index===lastSource,guards);
   }
   failed=false;return result;
- }catch(error){if(error instanceof ImageStorageFailure)throw error.reason;throw error;}finally{await cleanup();}
+ }catch(error){if(error instanceof ImageStorageFailure)throw error.reason;throw error;}finally{try{await cleanup();}finally{images.close();}}
 }

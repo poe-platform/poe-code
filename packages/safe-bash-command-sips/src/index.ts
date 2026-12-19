@@ -1129,7 +1129,7 @@ async function executeVfsSips(context:CommandContext):Promise<{exitCode:number}>
     catch(error){void invocation.abort(error).catch(()=>{});throw error;}
   });
   try{
-    const result=await runSipsCli([...getCommandArguments(context).args],{filesystem:context.fs,cwd:context.cwd,...(context.inputBudget?{inputBudget:context.inputBudget}:{}),...(context.registerCleanup?{registerCleanup:context.registerCleanup}:{})},invocation.signal);
+    const result=await runSipsCli([...getCommandArguments(context).args],{filesystem:context.fs,cwd:context.cwd,...(context.inputBudget?{inputBudget:context.inputBudget}:{}),...(context.registerCleanup?{registerCleanup:context.registerCleanup}:{}),...(context.memoryBudget?{memoryBudget:context.memoryBudget}:{})},invocation.signal);
     runInternalYieldCheckpoint(invocation.signal);
     await writeImageToolResult(context,invocation,result);return {exitCode:result.exitCode};
   }catch(error){

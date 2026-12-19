@@ -1,9 +1,9 @@
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
-import {tryPdfDecode,tryPdfMetadata,decodeImage,readImageMetadata,encodeImage,decodeImageToStorage,readImageMetadataFromSource,encodeStoredImage,isStoredOutputFormat,transformStoredImage,UnsupportedStoredResource,parseColor,type ImageByteSource,type ImageByteStorage,type RgbaImage,type StoredRgbaImage,type StoredImageOperation} from "@poe-code/image-ast/portable";
+import {tryPdfDecode,tryPdfMetadata,decodeImage,readImageMetadata,encodeImage,decodeImageToStorage,readImageMetadataFromSource,encodeStoredImage,isStoredOutputFormat,transformStoredImage,UnsupportedStoredResource,parseColor,type ImageMetadata,type ImageByteSource,type ImageByteStorage,type RgbaImage,type StoredRgbaImage,type StoredImageOperation} from "@poe-code/image-ast/portable";
 import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import {yieldTurn,runInternalYieldCheckpoint} from "safe-bash-contracts/yield";
 import {writePropertiesStream} from "./properties.js";
-import {bufferedImageBackend,canvasSample,ImageStorageFailure,type ImageOperation,type SipsImageBackend} from "./image-backend.js";
+import {bufferedImageBackend,canvasSample,ImageStorageFailure,performImage,runImageSteps,type ImageOperation,type SipsImageBackend} from "./image-backend.js";
 
 export type SipsPayload=Uint8Array|ImageByteSource;
 export type SipsImage=RgbaImage|StoredRgbaImage;
@@ -11,42 +11,91 @@ export type SipsImage=RgbaImage|StoredRgbaImage;
 /** Encoded snapshots are separate from pixel scratch so encoder allocations cannot interleave. */
 export class StoredSipsImages {
  readonly backend:SipsImageBackend<SipsPayload,SipsImage>;
+ private readonly releases:(()=>void)[]=[];
+ private workspaceBytes=0;
  private readonly pixelStorage:ImageByteStorage;
  private readonly payloadStorage:ImageByteStorage;
  constructor(readonly pixels:PagedStorage,readonly payloads:PagedStorage,readonly signal:AbortSignal,fs:FuseFileSystem,directory:string){
   const protect=(storage:PagedStorage):ImageByteStorage=>({
-   allocate(length){runInternalYieldCheckpoint(signal);try{return storage.allocate(length);}catch(error){throw new ImageStorageFailure(error);}},
-   async read(position,length){runInternalYieldCheckpoint(signal);try{return await storage.read(position,length);}catch(error){throw new ImageStorageFailure(error);}},
-   async write(position,bytes){runInternalYieldCheckpoint(signal);try{await storage.write(position,bytes);}catch(error){throw new ImageStorageFailure(error);}}
+   allocate(length){runInternalYieldCheckpoint(signal);try{return storage.allocate(length);}catch(error){if(error instanceof ImageStorageFailure)throw error;throw new ImageStorageFailure(error);}},
+   async read(position,length){runInternalYieldCheckpoint(signal);try{return await storage.read(position,length);}catch(error){if(error instanceof ImageStorageFailure)throw error;throw new ImageStorageFailure(error);}},
+   async write(position,bytes){runInternalYieldCheckpoint(signal);try{await storage.write(position,bytes);}catch(error){if(error instanceof ImageStorageFailure)throw error;throw new ImageStorageFailure(error);}}
   });
   this.pixelStorage=protect(pixels);this.payloadStorage=protect(payloads);
-  const transform=(image:SipsImage,node:StoredImageOperation,buffered:(image:RgbaImage)=>ImageOperation<RgbaImage>):ImageOperation<SipsImage>=>"data" in image?buffered(image):transformStoredImage(image,this.pixelStorage,node,signal);
+  const transform=(image:SipsImage,node:StoredImageOperation,buffered:(image:RgbaImage)=>ImageOperation<RgbaImage>):ImageOperation<SipsImage>=>{
+   // The separable resize can retain an intermediate with one old and one new axis.
+   const width="width" in node&&typeof node.width==="number"?Math.max(image.width,node.width):image.width;
+   const height="height" in node&&typeof node.height==="number"?Math.max(image.height,node.height):image.height;
+   const pixels=node.kind==="rotate"?(image.width+image.height)**2:node.kind==="extend"?(image.width+node.left+node.right)*(image.height+node.top+node.bottom):width*height;
+   this.workspace(64*pixels);
+   if("data" in image){this.retainMemory(16*pixels);return buffered(image);}
+   return transformStoredImage(image,this.pixelStorage,node,signal);
+  };
   this.backend={
    decode:async bytes=>{
-    if(bytes instanceof Uint8Array)return decodeImage(bytes);
-    try{return await decodeImageToStorage(bytes,this.pixelStorage,signal);}catch(error){if(!(error instanceof UnsupportedStoredResource))throw error;const pdf=await tryPdfDecode(bytes,this.pixelStorage,fs,directory,signal).catch(error=>{if(error instanceof UnsupportedStoredResource)return undefined;throw error;});return pdf??decodeImage(await this.materialize(bytes));}
+    let metadata:ImageMetadata|undefined;
+    if(this.pixels.memoryBudget){
+     metadata=await runImageSteps(performImage(this.backend.metadata(bytes)),signal);
+     this.workspace(64*metadata.width*metadata.height+16*(bytes instanceof Uint8Array?bytes.length:bytes.size));
+    }
+    if(bytes instanceof Uint8Array){if(metadata)this.retainMemory(16*metadata.width*metadata.height);return decodeImage(bytes);}
+    try{return await decodeImageToStorage(bytes,this.pixelStorage,signal);}catch(error){if(!(error instanceof UnsupportedStoredResource))throw error;const pdf=await tryPdfDecode(bytes,this.pixelStorage,fs,directory,signal).catch(error=>{if(error instanceof UnsupportedStoredResource)return undefined;throw error;});if(pdf)return pdf;
+     const materialized=await this.materialize(bytes),metadata=readImageMetadata(materialized);
+     this.retainMemory(16*metadata.width*metadata.height);return decodeImage(materialized);}
    },
    metadata:async bytes=>{
+    this.workspace(16*(bytes instanceof Uint8Array?bytes.length:bytes.size));
     if(bytes instanceof Uint8Array)return readImageMetadata(bytes);
     try{const {storedDelay:ignoredDelay,...metadata}=await readImageMetadataFromSource(bytes,signal,undefined,this.pixelStorage);return metadata;}catch(error){if(!(error instanceof UnsupportedStoredResource))throw error;const pdf=await tryPdfMetadata(bytes,fs,directory,signal,{}).catch(error=>{if(error instanceof UnsupportedStoredResource)return undefined;throw error;});return pdf??readImageMetadata(await this.materialize(bytes));}
    },
    encode:async(image,options)=>{
-    if("data" in image)return encodeImage(image,options).data;
-    if(!isStoredOutputFormat(options.format??image.format))return encodeImage(await this.materializeImage(image),options).data;
+    this.workspace(64*image.width*image.height);
+    if("data" in image||!isStoredOutputFormat(options.format??image.format)){
+     this.retainMemory(64*image.width*image.height);
+     return encodeImage("data" in image?image:await this.materializeImage(image),options).data;
+    }
     return this.retain(encodeStoredImage(image,this.pixelStorage,signal,options));
    },
-   writeProperties:(bytes,format,properties,metadata)=>bytes instanceof Uint8Array?bufferedImageBackend.writeProperties(bytes,format,properties,metadata):properties.size?this.retain(writePropertiesStream(bytes,format,properties,metadata,signal)):bytes,
+   writeProperties:(bytes,format,properties,metadata)=>{
+    let propertyBytes=0;for(const [key,value]of properties)propertyBytes+=2*(key.length+(value?.length??0));
+    this.workspace(16*(bytes instanceof Uint8Array?bytes.length:bytes.size)+16*propertyBytes);
+    if(bytes instanceof Uint8Array){if(properties.size)this.retainMemory(bytes.length+16*propertyBytes);return bufferedImageBackend.writeProperties(bytes,format,properties,metadata);}
+    return properties.size?this.retain(writePropertiesStream(bytes,format,properties,metadata,signal)):bytes;
+   },
    rotate:(image,degrees,background)=>transform(image,{kind:"rotate",angle:degrees,background},image=>bufferedImageBackend.rotate(image,degrees,background)),
    flip:image=>transform(image,{kind:"flip"},image=>bufferedImageBackend.flip(image)),
    flop:image=>transform(image,{kind:"flop"},image=>bufferedImageBackend.flop(image)),
    resize:(image,options)=>transform(image,{kind:"resize",...options},image=>bufferedImageBackend.resize(image,options)),
    extract:(image,options)=>transform(image,{kind:"extract",...options},image=>bufferedImageBackend.extract(image,options)),
    extend:(image,options)=>transform(image,{kind:"extend",...options},image=>bufferedImageBackend.extend(image,options)),
-   oddCanvas:(image,width,height,destinationWidth,destinationHeight,background)=>"data" in image?bufferedImageBackend.oddCanvas(image,width,height,destinationWidth,destinationHeight,background):this.oddCanvas(image,width,height,destinationWidth,destinationHeight,background)
+   oddCanvas:(image,width,height,destinationWidth,destinationHeight,background)=>{
+    this.workspace(64*(image.width*image.height+destinationWidth*destinationHeight));
+    if("data" in image){this.retainMemory(16*destinationWidth*destinationHeight);return bufferedImageBackend.oddCanvas(image,width,height,destinationWidth,destinationHeight,background);}
+    return this.oddCanvas(image,width,height,destinationWidth,destinationHeight,background);
+   }
   };
  }
 
+ // One shared high-water allowance covers overlapping source copies, codec windows,
+ // pixel caches and numeric/filter scratch. The 1 MiB floor covers bounded codec
+ // windows; dimension-based allowances cover two four-channel float64 rasters
+ // (64 bytes/pixel), and buffered RGBA8 + RGBA16 results use 16 bytes/pixel.
+ // PagedStorage admits its own pages independently.
+ // Buffered compatibility results stay live across backend calls and are charged
+ // separately until the invocation drops all image and payload references.
+ private workspace(bytes:number):void{
+  if(!this.pixels.memoryBudget)return;
+  const required=1024*1024+bytes;
+  if(!Number.isSafeInteger(required)||required<0)throw new RangeError("Invalid Sips working storage size");
+  if(required>this.workspaceBytes){this.retainMemory(required-this.workspaceBytes);this.workspaceBytes=required;}
+ }
+ private retainMemory(bytes:number):void{
+  const release=this.pixels.memoryBudget?.reserve(bytes);if(release)this.releases.push(release);
+ }
+ close():void{for(const release of this.releases)release();this.releases.length=0;}
+
  async *chunks(source:ImageByteSource):AsyncGenerator<Uint8Array>{
+  this.workspace(0);
   for(let position=0;position<source.size;position+=16384){this.signal.throwIfAborted();const length=Math.min(16384,source.size-position),bytes=await source.read(position,length,{signal:this.signal});this.signal.throwIfAborted();if(bytes.length!==length)throw new Error("Truncated Sips image snapshot");yield new Uint8Array(bytes);}
  }
 
@@ -59,16 +108,19 @@ export class StoredSipsImages {
  source(start:number,size:number):ImageByteSource{
   return {size,read:async(position,length)=>{
    this.signal.throwIfAborted();if(!Number.isSafeInteger(position)||!Number.isSafeInteger(length)||position<0||length<0||position+length>size)throw new RangeError("Invalid Sips snapshot range");
+   this.workspace(2*length);
    const bytes=new Uint8Array(length);for(let offset=0;offset<length;offset+=16384)bytes.set(await this.payloadStorage.read(start+position+offset,Math.min(16384,length-offset)),offset);this.signal.throwIfAborted();return bytes;
   }};
  }
 
  // Explicit compatibility paths for formats whose retained codecs are still pending.
  async materialize(source:ImageByteSource):Promise<Uint8Array>{
+  this.retainMemory(source.size);
   const bytes=new Uint8Array(source.size);let offset=0;for await(const chunk of this.chunks(source)){bytes.set(chunk,offset);offset+=chunk.length;}return bytes;
  }
 
  private async materializeImage(image:StoredRgbaImage):Promise<RgbaImage>{
+  this.retainMemory(image.width*image.height*4+(image.storedData16?.length??0)*2+(image.storedDelay?.length??0)*8);
   const {position,storedData16,storedDelay,...metadata}=image,data=new Uint8Array(image.width*image.height*4);
   for(let offset=0;offset<data.length;offset+=16384)data.set(await this.pixelStorage.read(position+offset,Math.min(16384,data.length-offset)),offset);
   let data16:Uint16Array|undefined;if(storedData16){data16=new Uint16Array(storedData16.length);const bytes=new Uint8Array(data16.buffer);for(let offset=0;offset<bytes.length;offset+=16384)bytes.set(await this.pixelStorage.read(storedData16.position+offset,Math.min(16384,bytes.length-offset)),offset);}

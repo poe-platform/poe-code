@@ -17,9 +17,12 @@ export function flacChapters(tags: Record<string, string>, duration: number): Mp
     delete tags[key];
     delete tags[`${key}NAME`];
   }
-  chapters.sort((a, b) => a.startTimeSeconds - b.startTimeSeconds);
-  return chapters.map((chapter, index) => ({ ...chapter,
-    endTimeSeconds: chapters[index + 1]?.startTimeSeconds ?? duration }));
+  const chronological = chapters.map((chapter, index) => ({ chapter, index }))
+    .sort((a, b) => a.chapter.startTimeSeconds - b.chapter.startTimeSeconds);
+  for (const [position, { chapter, index }] of chronological.entries()) {
+    chapters[index] = { ...chapter, endTimeSeconds: chronological[position + 1]?.chapter.startTimeSeconds ?? duration };
+  }
+  return chapters;
 }
 
 /** FLAC frame boundaries require both header CRC-8 and preceding frame CRC-16. */

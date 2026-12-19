@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfprobeCommand } from "../src/commands/ffprobe/index.js";
 
-// Recorded @ffmpeg/core 0.12.10 FFprobe: short IDs and repeated timestamps.
+// Recorded @ffmpeg/core 0.12.10 FFprobe: short IDs, declaration order and repeated timestamps.
 for (const [fixture, expected] of [
   ["short.flac", [
     { id: 1, time_base: "1/1000", start: 1, start_time: "0.001000", end: 4, end_time: "0.004000", tags: { title: "One" } }
@@ -12,6 +12,10 @@ for (const [fixture, expected] of [
   ["plain.flac", [
     { id: 1, time_base: "1/1000", start: 1, start_time: "0.001000", end: 3, end_time: "0.003000", tags: { title: "One" } },
     { id: 2, time_base: "1/1000", start: 3, start_time: "0.003000", end: 4, end_time: "0.004000", tags: { title: "Two" } }
+  ]],
+  ["unordered.flac", [
+    { id: 2, time_base: "1/1000", start: 3, start_time: "0.003000", end: 4, end_time: "0.004000", tags: { title: "Two" } },
+    { id: 1, time_base: "1/1000", start: 1, start_time: "0.001000", end: 3, end_time: "0.003000", tags: { title: "One" } }
   ]],
   ["repeated-time.flac", [
     { id: 1, time_base: "1/1000", start: 2, start_time: "0.002000", end: 4, end_time: "0.004000" }

@@ -32,7 +32,11 @@ for (const [sampleRate, bits, channels, digest] of [
     const decoded = wavpackAst().parse(output).tracks[0]!.decodedAudio!;
     assert.equal(decoded.sampleRate, sampleRate);
     assert.deepEqual(decoded.channelData, doc.tracks[0]!.decodedAudio!.channelData);
-    const encoded = sampleRate === 8000 ? output : serializeMkv(doc, { audioCodec: "wavpack" });
+    // The recorded containers predate explicit raw-audio default dispositions.
+    // Reproduce their metadata so the digest continues to verify the native-decoded bytes.
+    const encoded = sampleRate === 8000 ? output : serializeMkv({
+      ...doc, tracks: [{ ...doc.tracks[0]!, disposition: undefined }]
+    }, { audioCodec: "wavpack" });
     assert.equal(createHash("sha256").update(encoded).digest("hex"), digest);
   });
 }

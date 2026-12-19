@@ -6154,16 +6154,16 @@ async function applyVideoFilterChain(
           const x = (cell % cols) * width;
           const y = Math.floor(cell / cols) * height;
           if (source &&
-              [0, 4, 5, 12, 13, 14, 29, 30, 34, 35, 45, 49, 62, 68, 104, 105].includes(source.format)) {
+              [0, 4, 5, 12, 13, 14, 29, 30, 34, 35, 45, 49, 62, 68, 79, 104, 105].includes(source.format)) {
             const channels = [34, 35].includes(source.format) ? 3 : [104, 105].includes(source.format) ? 4 : 1;
             const pixelBytes = channels > 1 ? channels * 2 : [29, 30, 45, 49, 62, 68].includes(source.format) ? 2 : 1;
-            const chromaPlanes = channels > 1 || [29, 30].includes(source.format) ? 0 : 2;
-            const size = (width * height + chromaPlanes * Math.ceil(width / hsub) * Math.ceil(height / vsub)) * pixelBytes;
+            const planes = channels > 1 || [29, 30].includes(source.format) ? 1 : source.format === 79 ? 4 : 3;
+            const size = (width * height + (planes - 1) * Math.ceil(width / hsub) * Math.ceil(height / vsub)) * pixelBytes;
             budget.allocateMemory(size + width * height * 4);
             const pixels = new Uint8Array(size);
             let srcOffset = 0;
             let dstOffset = 0;
-            for (let plane = 0; plane <= chromaPlanes; plane++) {
+            for (let plane = 0; plane < planes; plane++) {
               const sx = plane === 0 ? 1 : hsub;
               const sy = plane === 0 ? 1 : vsub;
               const srcWidth = Math.ceil(frame.width / sx) * pixelBytes;

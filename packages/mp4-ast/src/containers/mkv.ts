@@ -1517,7 +1517,7 @@ export function probeMkv(
     const head = desc?.codecName === "opus" ? desc.extraData : undefined;
     const skipSamples = head && head.length >= 12
       ? new DataView(head.buffer, head.byteOffset, head.byteLength).getUint16(10, true) : 0;
-    return { samples: track.samples.values(), codec: desc?.codecName, avcC, skipSamples, decodedFrames: 0,
+    return { samples: track.samples.values(), codec: desc?.codecName, avcC, skipSamples, timescale: track.timescale, decodedFrames: 0,
       sps: avcC?.sps[0] ? parseH264Sps(avcC.sps[0]) : undefined };
   });
   const frames = probe.frames?.flatMap((frame): MediaProbeFrame | MediaProbeFrame[] => {
@@ -1528,6 +1528,15 @@ export function probeMkv(
       const duration = opusPacketDuration(sample.data);
       const skip = Math.min(duration, state.skipSamples);
       state.skipSamples -= skip;
+      if (skip) {
+        const ticks = Math.round(skip * state.timescale / 48000);
+        const pts = frame.pts! + ticks;
+        const dts = frame.pkt_dts! + ticks;
+        const time = (pts / state.timescale).toFixed(6);
+        frame = { ...frame, pts, pts_time: time, pkt_dts: dts,
+          pkt_dts_time: (dts / state.timescale).toFixed(6),
+          best_effort_timestamp: pts, best_effort_timestamp_time: time };
+      }
       // DiscardPadding is nanoseconds, independent of the Matroska tick scale.
       const padding = Math.max(0, Math.round((sample.discardPaddingNs ?? 0) * 48000 / 1e9));
       const count = Math.max(0, duration - skip - padding);

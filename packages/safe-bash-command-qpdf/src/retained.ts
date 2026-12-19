@@ -163,6 +163,32 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       rebuilt.push(next);
       await document?.close(); document = undefined;
       source = next;
+      // This reconstruction is privately owned until cleanup. Keep one checked
+      // snapshot for parser hits; refills retain the normal source receipt checks.
+      const read = next.read, close = next.close;
+      let window: { start: number; bytes: Uint8Array; release: (() => void) | undefined } | undefined;
+      next.read = async (position, length, readSignal) => {
+        signal.throwIfAborted(); readSignal?.throwIfAborted();
+        if (!Number.isSafeInteger(position) || position < 0 || !Number.isSafeInteger(length) || length < 0 || length > next.chunkBytes || position >= next.size)
+          return read.call(next, position, length, readSignal);
+        length = Math.min(length, next.size - position);
+        if (!window || position < window.start || position + length > window.start + window.bytes.length) {
+          window?.release?.(); window = undefined;
+          const count = Math.min(next.chunkBytes, next.size - position), release = next.memoryBudget?.reserve(count);
+          try {
+            const bytes = await read.call(next, position, count, readSignal);
+            signal.throwIfAborted(); readSignal?.throwIfAborted();
+            window = { start: position, bytes, release };
+          } catch (error) { release?.(); throw error; }
+        }
+        const release = next.memoryBudget?.reserve(length);
+        try { return window.bytes.slice(position - window.start, position - window.start + length); }
+        finally { release?.(); }
+      };
+      next.close = () => {
+        next.read = read; window?.release?.(); window = undefined;
+        return close.call(next);
+      };
       document = await PdfRetainedDocument.open(next, storage, { signal, recovery: "strict" });
       await jsonDocument!.close(); jsonDocument = undefined;
     };

@@ -1,5 +1,5 @@
 import {RustByteDecoder, CodecFormat, CodecStatus} from "safe-bash-byte-codec-engine";
-import { defaultRuntime } from "@poe-code/compression";
+import { createByteCodec, defaultRuntime } from "@poe-code/compression";
 import type { ImageMetadata, RgbaImage, SharpInputOptions } from "../ast.js";
 import { checkLimitInputPixels } from "../limits.js";
 import type { ImageByteSource, ImageByteStorage, StoredRgbaImage } from "./png-storage.js";
@@ -99,75 +99,125 @@ function psdHeader(index: PsdIndex, selected: Frame | undefined, options?: Sharp
     return { metadata, frame, depth, baseChannels, composite: page === 0, large };
 }
 
-function* psdRows(header: ReturnType<typeof readPsdHeader>): Generator<Read | { row: number; data: Uint8Array; data16?: Uint16Array }, void, Uint8Array> {
+function* psdZipRows(channel: Channel, bytesPerRow: number, height: number): Generator<Read | { work: true } | Uint8Array, void, Uint8Array> {
+    const decoder = createByteCodec({ direction: "decode", format: "zlib", chunkSize: 4096 });
+    const end = channel.offset + channel.length, samples = new Uint8Array(bytesPerRow);
+    let row = 0, filled = 0;
+    try {
+        for (let offset = channel.offset + 2; offset < end;) {
+            const length = Math.min(4096, end - offset);
+            // Other planes may read the same borrowed source buffer while this one is suspended.
+            const encoded = new Uint8Array(yield* read(offset, length, end));
+            offset += length;
+            for (const chunk of decoder.push(encoded, offset === end)) {
+                yield { work: true };
+                for (let start = 0; start < chunk.length;) {
+                    if (row === height) throw new Error("Invalid PSD ZIP channel length");
+                    const take = Math.min(bytesPerRow - filled, chunk.length - start);
+                    samples.set(chunk.subarray(start, start + take), filled);
+                    start += take; filled += take;
+                    if (filled === bytesPerRow) {
+                        row++; filled = 0;
+                        // Validate the trailer and exact output length before emitting the final row.
+                        if (row < height) yield samples;
+                    }
+                }
+            }
+            if (decoder.complete) {
+                if (offset !== end || decoder.consumed !== encoded.length) throw new Error("Invalid PSD ZIP trailing data");
+                break;
+            }
+        }
+        if (!decoder.complete || row !== height || filled) throw new Error("Truncated PSD ZIP channel");
+        yield samples;
+    } finally { decoder.close(); }
+}
+
+function* psdRows(header: ReturnType<typeof readPsdHeader>): Generator<Read | { work: true } | { row: number; data: Uint8Array; data16?: Uint16Array }, void, Uint8Array> {
     const { frame, depth, baseChannels } = header, bytesPerRow = frame.width * depth / 8;
     const { composite, large } = header, rowLengthBytes = large ? 4 : 2;
-    const planes: { channel: Channel; offset: number; lengths?: Uint16Array | Uint32Array }[] = [];
+    const planes: { channel: Channel; offset: number; lengths?: Uint16Array | Uint32Array; zip?: ReturnType<typeof psdZipRows> }[] = [];
     let compositeOffset = frame.channels[0]!.offset + 2;
     const compositeCompression = composite ? view(yield* read(frame.channels[0]!.offset, 2, frame.channels[0]!.offset + frame.channels[0]!.length)).getUint16(0) : 0;
     if (compositeCompression === 1) compositeOffset += frame.channels.length * frame.height * rowLengthBytes;
-    for (let index = 0; index < frame.channels.length; index++) {
-        const channel = frame.channels[index]!, end = channel.offset + channel.length;
-        const compression = composite ? compositeCompression : view(yield* read(channel.offset, 2, end)).getUint16(0);
-        if (compression !== 0 && compression !== 1) throw new Error("Unsupported PSD compression");
-        let offset = composite ? compositeOffset : channel.offset + 2;
-        let lengths: Uint16Array | Uint32Array | undefined;
-        if (compression === 1) {
-            const tableOffset = composite ? channel.offset + 2 + index * frame.height * rowLengthBytes : offset;
-            const table = view(yield* read(tableOffset, frame.height * rowLengthBytes, end));
-            lengths = large ? new Uint32Array(frame.height) : new Uint16Array(frame.height);
-            for (let row = 0; row < frame.height; row++) lengths[row] = large ? table.getUint32(row * rowLengthBytes) : table.getUint16(row * rowLengthBytes);
-            if (!composite) offset += frame.height * rowLengthBytes;
+    try {
+        for (let index = 0; index < frame.channels.length; index++) {
+            const channel = frame.channels[index]!, end = channel.offset + channel.length;
+            const compression = composite ? compositeCompression : view(yield* read(channel.offset, 2, end)).getUint16(0);
+            if (compression !== 0 && compression !== 1 && (compression !== 2 || composite)) throw new Error("Unsupported PSD compression");
+            if (compression === 2) {
+                planes.push({ channel, offset: channel.offset + 2, zip: psdZipRows(channel, bytesPerRow, frame.height) });
+                continue;
+            }
+            let offset = composite ? compositeOffset : channel.offset + 2;
+            let lengths: Uint16Array | Uint32Array | undefined;
+            if (compression === 1) {
+                const tableOffset = composite ? channel.offset + 2 + index * frame.height * rowLengthBytes : offset;
+                const table = view(yield* read(tableOffset, frame.height * rowLengthBytes, end));
+                lengths = large ? new Uint32Array(frame.height) : new Uint16Array(frame.height);
+                for (let row = 0; row < frame.height; row++) lengths[row] = large ? table.getUint32(row * rowLengthBytes) : table.getUint16(row * rowLengthBytes);
+                if (!composite) offset += frame.height * rowLengthBytes;
+            }
+            let length = bytesPerRow * frame.height;
+            if (lengths) { length = 0; for (const rowLength of lengths) length += rowLength; }
+            if (offset + length > end) throw new Error("Truncated PSD channel");
+            planes.push({ channel, offset, ...(lengths ? { lengths } : {}) });
+            if (composite) compositeOffset = offset + length;
         }
-        let length = bytesPerRow * frame.height;
-        if (lengths) { length = 0; for (const rowLength of lengths) length += rowLength; }
-        if (offset + length > end) throw new Error("Truncated PSD channel");
-        planes.push({ channel, offset, ...(lengths ? { lengths } : {}) });
-        if (composite) compositeOffset = offset + length;
-    }
-    for (let row = 0; row < frame.height; row++) {
-        const data = new Uint8Array(frame.width * 4), data16 = depth === 16 ? new Uint16Array(frame.width * 4) : undefined;
-        for (let x = 0; x < frame.width; x++) { data[x * 4 + 3] = 255; if (data16) data16[x * 4 + 3] = 65535; }
-        for (const plane of planes) {
-            const length = plane.lengths?.[row] ?? bytesPerRow;
-            const encoded = yield* read(plane.offset, length, plane.channel.offset + plane.channel.length); plane.offset += length;
-            if (plane.channel.id < -1 || plane.channel.id >= baseChannels) continue;
-            let samples = encoded;
-            if (plane.lengths) {
-                samples = new Uint8Array(bytesPerRow);
-                const codec = new RustByteDecoder(CodecFormat.PackBits), overflow = new Uint8Array(1);
-                let source = 0, target = 0;
-                try {
-                    for (;;) {
-                        // Read through trailing no-op packets, rejecting even one extra pixel.
-                        const step = codec.push(encoded.subarray(source), target < samples.length ? samples.subarray(target) : overflow, true);
-                        source += step.read; target += step.written;
-                        if (target > samples.length || step.status === CodecStatus.TruncatedLiteral || step.status === CodecStatus.TruncatedRepeat) throw new Error("Invalid PSD RLE row");
-                        if (step.status === CodecStatus.End) break;
+        for (let row = 0; row < frame.height; row++) {
+            const data = new Uint8Array(frame.width * 4), data16 = depth === 16 ? new Uint16Array(frame.width * 4) : undefined;
+            for (let x = 0; x < frame.width; x++) { data[x * 4 + 3] = 255; if (data16) data16[x * 4 + 3] = 65535; }
+            for (const plane of planes) {
+                const length = plane.lengths?.[row] ?? bytesPerRow;
+                let encoded: Uint8Array;
+                if (plane.zip) {
+                    let next = plane.zip.next();
+                    while (!next.done && !(next.value instanceof Uint8Array)) {
+                        next = plane.zip.next(yield next.value);
                     }
-                    if (target !== samples.length) throw new Error("Truncated PSD RLE row");
-                } finally { codec.close(); }
-            }
-            for (let x = 0; x < frame.width; x++) {
-                const sample = depth === 16 ? samples[x * 2]! * 256 + samples[x * 2 + 1]! : samples[x]! * 257;
-                const components = plane.channel.id === -1 ? [3] : baseChannels === 1 ? [0, 1, 2] : [plane.channel.id];
-                for (const component of components) { data[x * 4 + component] = Math.round(sample / 257); if (data16) data16[x * 4 + component] = sample; }
-            }
-        }
-        // PSD merged RGB pixels carry a white matte; layer samples are straight.
-        if (composite && baseChannels === 3 && header.metadata.hasAlpha) {
-            for (let x = 0; x < frame.width; x++) {
-                const alpha = data16 ? data16[x * 4 + 3]! : data[x * 4 + 3]! * 257;
-                for (let channel = 0; channel < 3; channel++) {
-                    const index = x * 4 + channel, sample = data16 ? data16[index]! : data[index]! * 257;
-                    const straight = alpha ? Math.max(0, Math.min(65535, (sample + alpha - 65535) * 65535 / alpha)) : 0;
-                    data[index] = Math.round(straight / 257);
-                    if (data16) data16[index] = Math.round(straight);
+                    if (next.done || !(next.value instanceof Uint8Array)) throw new Error("Truncated PSD ZIP channel");
+                    encoded = next.value;
+                } else {
+                    encoded = yield* read(plane.offset, length, plane.channel.offset + plane.channel.length); plane.offset += length;
+                }
+                if (plane.channel.id < -1 || plane.channel.id >= baseChannels) continue;
+                let samples = encoded;
+                if (plane.lengths) {
+                    samples = new Uint8Array(bytesPerRow);
+                    const codec = new RustByteDecoder(CodecFormat.PackBits), overflow = new Uint8Array(1);
+                    let source = 0, target = 0;
+                    try {
+                        for (;;) {
+                            // Read through trailing no-op packets, rejecting even one extra pixel.
+                            const step = codec.push(encoded.subarray(source), target < samples.length ? samples.subarray(target) : overflow, true);
+                            source += step.read; target += step.written;
+                            if (target > samples.length || step.status === CodecStatus.TruncatedLiteral || step.status === CodecStatus.TruncatedRepeat) throw new Error("Invalid PSD RLE row");
+                            if (step.status === CodecStatus.End) break;
+                        }
+                        if (target !== samples.length) throw new Error("Truncated PSD RLE row");
+                    } finally { codec.close(); }
+                }
+                for (let x = 0; x < frame.width; x++) {
+                    const sample = depth === 16 ? samples[x * 2]! * 256 + samples[x * 2 + 1]! : samples[x]! * 257;
+                    const components = plane.channel.id === -1 ? [3] : baseChannels === 1 ? [0, 1, 2] : [plane.channel.id];
+                    for (const component of components) { data[x * 4 + component] = Math.round(sample / 257); if (data16) data16[x * 4 + component] = sample; }
                 }
             }
+            // PSD merged RGB pixels carry a white matte; layer samples are straight.
+            if (composite && baseChannels === 3 && header.metadata.hasAlpha) {
+                for (let x = 0; x < frame.width; x++) {
+                    const alpha = data16 ? data16[x * 4 + 3]! : data[x * 4 + 3]! * 257;
+                    for (let channel = 0; channel < 3; channel++) {
+                        const index = x * 4 + channel, sample = data16 ? data16[index]! : data[index]! * 257;
+                        const straight = alpha ? Math.max(0, Math.min(65535, (sample + alpha - 65535) * 65535 / alpha)) : 0;
+                        data[index] = Math.round(straight / 257);
+                        if (data16) data16[index] = Math.round(straight);
+                    }
+                }
+            }
+            yield { row, data, ...(data16 ? { data16 } : {}) };
         }
-        yield { row, data, ...(data16 ? { data16 } : {}) };
-    }
+    } finally { for (const plane of planes) plane.zip?.return(); }
 }
 
 export function readPsdHeader(bytes: Uint8Array, options?: SharpInputOptions) {
@@ -184,10 +234,13 @@ export function readPsdHeader(bytes: Uint8Array, options?: SharpInputOptions) {
 export function decodePsdImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
     const header = readPsdHeader(bytes, options), data = new Uint8Array(header.metadata.width * header.metadata.height * 4), data16 = header.depth === 16 ? new Uint16Array(data.length) : undefined;
     const steps = psdRows(header); let next = steps.next();
-    while (!next.done) {
-        if ("offset" in next.value) next = steps.next(bytes.subarray(next.value.offset, next.value.offset + next.value.length));
-        else { const offset = next.value.row * header.metadata.width * 4; data.set(next.value.data, offset); if (data16) data16.set(next.value.data16!, offset); next = steps.next(); }
-    }
+    try {
+        while (!next.done) {
+            if ("offset" in next.value) next = steps.next(bytes.subarray(next.value.offset, next.value.offset + next.value.length));
+            else if ("work" in next.value) next = steps.next();
+            else { const offset = next.value.row * header.metadata.width * 4; data.set(next.value.data, offset); if (data16) data16.set(next.value.data16!, offset); next = steps.next(); }
+        }
+    } finally { steps.return(); }
     return { ...header.metadata, data, ...(data16 ? { data16 } : {}) };
 }
 
@@ -273,14 +326,22 @@ export async function decodePsdToStorage(source: ImageByteSource, storage: Image
     const header = await readPsdFromSource(source, signal, options), { metadata } = header;
     const position = storage.allocate(metadata.width * metadata.height * 4), storedData16 = header.depth === 16 ? { position: storage.allocate(metadata.width * metadata.height * 8), length: metadata.width * metadata.height * 4 } : undefined;
     const steps = psdRows(header); let next = steps.next();
-    while (!next.done) {
-        await defaultRuntime.yieldTurn(signal);
-        if ("offset" in next.value) next = steps.next(await source.read(next.value.offset, next.value.length, { signal }));
-        else {
-            await storage.write(position + next.value.row * metadata.width * 4, next.value.data, { signal });
-            if (storedData16) await storage.write(storedData16.position + next.value.row * metadata.width * 8, new Uint8Array(next.value.data16!.buffer), { signal });
-            next = steps.next();
+    try {
+        while (!next.done) {
+            await defaultRuntime.yieldTurn(signal);
+            if ("offset" in next.value) {
+                const bytes = await source.read(next.value.offset, next.value.length, { signal });
+                signal.throwIfAborted();
+                next = steps.next(bytes);
+            } else if ("work" in next.value) next = steps.next();
+            else {
+                await storage.write(position + next.value.row * metadata.width * 4, next.value.data, { signal });
+                if (storedData16) await storage.write(storedData16.position + next.value.row * metadata.width * 8, new Uint8Array(next.value.data16!.buffer), { signal });
+                signal.throwIfAborted();
+                next = steps.next();
+            }
         }
-    }
+    } finally { steps.return(); }
+    signal.throwIfAborted();
     return { ...metadata, position, ...(storedData16 ? { storedData16 } : {}) };
 }

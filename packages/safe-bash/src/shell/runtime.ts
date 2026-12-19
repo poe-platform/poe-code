@@ -2742,7 +2742,7 @@ export function getOrParseEvalUnit(source: string, unitLocale: boolean, parseBud
   return entry;
 }
 interface GlobDirectoryCache {
-  entries: Map<string, Awaited<ReturnType<typeof readDirectory>>>;
+  entries: Map<string, Awaited<ReturnType<typeof readDirectory>> | null>;
   remainingBytes: number;
   scope: ValueScope;
 }
@@ -11496,7 +11496,7 @@ export class Runtime {
     let directories: GlobDirectoryCache | undefined;
     const discardDirectories = (): void => {
       if (!directories) return;
-      for (const entries of directories.entries.values()) entries[Symbol.dispose]();
+      for (const entries of directories.entries.values()) entries?.[Symbol.dispose]();
       directories.scope.close();
       directories = undefined;
     };
@@ -12864,7 +12864,7 @@ export class Runtime {
       return fields;
       } finally {
         if (ownDirectories) {
-          for (const entries of ownDirectories.entries.values()) entries[Symbol.dispose]();
+          for (const entries of ownDirectories.entries.values()) entries?.[Symbol.dispose]();
           ownDirectories.scope.close();
         }
       }
@@ -13182,7 +13182,7 @@ export class Runtime {
     return result;
     } finally {
       if (ownDirectories) {
-        for (const entries of ownDirectories.entries.values()) entries[Symbol.dispose]();
+        for (const entries of ownDirectories.entries.values()) entries?.[Symbol.dispose]();
         ownDirectories.scope.close();
       }
     }
@@ -13863,12 +13863,13 @@ export class Runtime {
             let cached = false;
             let directory: ResolvedFusePath | undefined;
             let readFailed = true;
+            const path = pathOf(state, candidate || (separator ? "/" : "."));
             try {
               try {
                 this.signal.throwIfAborted();
-                const path = pathOf(state, candidate || (separator ? "/" : "."));
                 entries = directories?.entries.get(path);
                 cached = entries !== undefined;
+                if (entries === null) continue;
                 if (!entries) {
                   const split = path.lastIndexOf("/");
                   const name = path.slice(split + 1);
@@ -13909,33 +13910,36 @@ export class Runtime {
                   });
                   try { entries = stateMonitor(state)?.store ? await interruptible(pending, this.signal) : await pending; }
                   catch (error) { void pending.then(entries => entries[Symbol.dispose](), () => {}); throw error; }
-                  if (directories) {
-                    let bytes = 64 + path.length * 2;
-                    for (const entry of entries) {
-                      bytes += 64 + entry.name.length * 2;
-                      if (bytes > directories.remainingBytes) break;
-                    }
-                    const usage = this.budget.values.usage;
-                    if (bytes <= directories.remainingBytes && bytes + 64 <= this.budget.values.maximumBytes - usage.bytes && usage.slots < this.budget.values.maximumSlots) {
-                      directories.scope.reserveBytes(bytes);
-                      directories.remainingBytes -= bytes;
-                      directories.entries.set(path, entries);
-                      cached = true;
-                    }
-                  }
                 }
               }
               catch (error) {
                 this.signal.throwIfAborted();
-                if (["ENOENT", "ENOTDIR", "EACCES", "EINVAL", "ELOOP"].includes(errorCode(error) ?? "")) continue;
-                throw error;
+                // A confirmed miss is stable for the same expansion as a listing.
+                if (errorCode(error) === "ENOENT") entries = null;
+                else if (["ENOTDIR", "EACCES", "EINVAL", "ELOOP"].includes(errorCode(error) ?? "")) continue;
+                else throw error;
               }
+              if (directories && !cached) {
+                let bytes = 64 + path.length * 2;
+                for (const entry of entries ?? []) {
+                  bytes += 64 + entry.name.length * 2;
+                  if (bytes > directories.remainingBytes) break;
+                }
+                const usage = this.budget.values.usage;
+                if (bytes <= directories.remainingBytes && bytes + 64 <= this.budget.values.maximumBytes - usage.bytes && usage.slots < this.budget.values.maximumSlots) {
+                  directories.scope.reserveBytes(bytes);
+                  directories.remainingBytes -= bytes;
+                  directories.entries.set(path, entries);
+                  cached = true;
+                }
+              }
+              if (entries === null) continue;
               if (matchesDot && state.globskipdots === false && !state.globIgnoreActive) {
                 for (const name of [".", ".."]) if (await matchesDot(name)) addCandidate(`${candidate}${separator}${name}`);
               }
               for (const entry of entries) {
+                if (index < segments.length - 1 && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
                 if (entry.name !== "." && entry.name !== ".." && await (state.dotglob || !entry.name.startsWith(".") ? matches : matchesDot!)(await patternText(entry.name, byteLocale(state.variables), work))) {
-                  if (index < segments.length - 1 && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
                   const path = `${candidate}${separator}${entry.name}`;
                   addCandidate(path);
                   if (wantDir && entry.type === "directory") knownDirectories.add(path);

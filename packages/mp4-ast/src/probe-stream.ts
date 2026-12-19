@@ -171,17 +171,17 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
           : "stereo"
         : undefined,
     bits_per_sample: track.type === "audio" ? (["aac", "mp3", "flac", "vorbis", "opus"].includes(codecName) ? 0 : desc?.bitsPerSample ?? 16) : undefined,
-    r_frame_rate: stats.frameRate ?? avgFrameRate,
-    avg_frame_rate: timecodeFrameRate ?? avgFrameRate,
-    time_base: aviTiming ? `${aviTiming.scale / aviClockDivisor}/${aviTiming.rate / aviClockDivisor}` : `1/${track.timescale}`,
+    r_frame_rate: containerFormat === "ico" ? "90000/1" : stats.frameRate ?? avgFrameRate,
+    avg_frame_rate: containerFormat === "ico" ? "0/0" : timecodeFrameRate ?? avgFrameRate,
+    time_base: containerFormat === "ico" ? "1/90000" : aviTiming ? `${aviTiming.scale / aviClockDivisor}/${aviTiming.rate / aviClockDivisor}` : `1/${track.timescale}`,
     start_pts: aviTiming ? Math.round(stats.firstPts * aviTiming.rate / (track.timescale * aviTiming.scale)) : stats.firstPts,
     start_time: ((stats.firstPts) / Math.max(1, track.timescale)).toFixed(6),
-    duration_ts: matroska || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : aviTiming?.length ?? track.duration,
-    duration: matroska || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : durationSec.toFixed(6),
-    bit_rate: containerFormat === "webvtt" ? undefined : bitRate,
-    nb_frames: adts || matroska || containerFormat === "au" || containerFormat === "wav" || containerFormat === "webvtt" || track.declaredSampleCount === 0
+    duration_ts: matroska || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : aviTiming?.length ?? track.duration,
+    duration: matroska || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : durationSec.toFixed(6),
+    bit_rate: containerFormat === "ico" || containerFormat === "webvtt" ? undefined : bitRate,
+    nb_frames: adts || matroska || containerFormat === "ico" || containerFormat === "au" || containerFormat === "wav" || containerFormat === "webvtt" || track.declaredSampleCount === 0
       ? undefined : String(track.declaredSampleCount ?? nbFrames),
-    ...(!adts && !matroska && containerFormat !== "au" && containerFormat !== "webvtt" && track.declaredSampleCount === undefined ? {} : {
+    ...(!adts && !matroska && containerFormat !== "ico" && containerFormat !== "au" && containerFormat !== "webvtt" && track.declaredSampleCount === undefined ? {} : {
       nb_read_packets: String(stats.count),
       nb_read_frames: String(track.type === "data" ? 0 : stats.count)
     }),

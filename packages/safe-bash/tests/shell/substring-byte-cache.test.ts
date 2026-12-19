@@ -33,8 +33,9 @@ test("byte substring reuse follows replacement, locale changes and negative boun
     LC_ALL=C.UTF-8; printf '%s' "\${x:1:1}"
     LC_ALL=C; printf '%s' "\${x: -1}"
     for i in 1 2; do x=界a; printf '%s' "\${x:0:3}"; x=éB; printf '%s' "\${x:2:1}"; done
+    x=éZ; y=2é; printf '%s' "\${x:0:\${y:0:1}}"
   `);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
-  assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), Buffer.from("é🙂🙂Z界B界B").toString("hex"));
+  assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), Buffer.from("é🙂🙂Z界B界Bé").toString("hex"));
 });

@@ -12417,10 +12417,11 @@ export class Runtime {
       if (finish > start.end) scratch.reserve((finish - start.end) * 2, 0);
       return text.slice(start.end, finish);
     }
-    const bytes = (typeof value === "string" ? stateMonitor(state)?.values.encodedBytes(value) : undefined)
-      ?? shellValueBytes(value, scratch);
-    let count = bytes.byteLength;
-    if (!byteCount) {
+    const bytes = typeof value === "string" ? undefined : shellValueBytes(value, scratch);
+    let count = typeof value === "string"
+      ? stateMonitor(state)?.values.encodedBytes(value).byteLength ?? shellValueByteLength(value)
+      : bytes!.byteLength;
+    if (bytes && !byteCount) {
       count = 0;
       for (let position = 0; position < bytes.length; position += shellCharacterWidth(bytes, position, false)) {
         count++;
@@ -12440,7 +12441,7 @@ export class Runtime {
     }
     this.signal.throwIfAborted();
     let start = Number(offset), finish = Number(end);
-    if (!byteCount) {
+    if (bytes && !byteCount) {
       start = finish = 0;
       for (let index = 0; index < Number(end); index++) {
         finish += shellCharacterWidth(bytes, finish, false);
@@ -12449,7 +12450,11 @@ export class Runtime {
         if (pending) await pending;
       }
     }
-    return shellValueFromBytes(bytes.subarray(start, finish), io[valueScope]);
+    // Arithmetic can replace the cached input; acquire its bytes after the last await.
+    const source = typeof value === "string"
+      ? stateMonitor(state)?.values.encodedBytes(value) ?? shellValueBytes(value, scratch)
+      : bytes!;
+    return shellValueFromBytes(source.subarray(start, finish), io[valueScope]);
     } finally { scratch.close(); }
   }
   private tryFastParameterPatternSync(_part: Extract<WordPart, { kind: "variable" }>, _value: ShellValue, _state: State, _io: IO): string | undefined { return undefined; }

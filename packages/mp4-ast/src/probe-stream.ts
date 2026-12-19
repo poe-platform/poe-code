@@ -144,7 +144,9 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
     chroma_location: desc?.chromaLocation,
     is_avc: codecName === "h264" ? String(desc?.nalLengthSize !== undefined) : undefined,
     nal_length_size: codecName === "h264" ? String(desc?.nalLengthSize ?? 0) : undefined,
-    bits_per_raw_sample: desc?.bitDepthLuma === undefined ? undefined : String(desc.bitDepthLuma),
+    bits_per_raw_sample: codecName.startsWith("pcm_") && sampleFormat === "s32" && desc?.bitsPerSample !== undefined
+      ? String(desc.bitsPerSample)
+      : desc?.bitDepthLuma === undefined ? undefined : String(desc.bitDepthLuma),
     sample_fmt: sampleFormat,
     initial_padding: track.type === 'audio' && codecName === 'aac' && (containerFormat === 'mp4' || containerFormat === 'mov')
       ? stats.initialPadding ?? 0 : undefined,

@@ -23,7 +23,9 @@ for (const bits of [8, 16, 24, 32]) {
     bytes.writeUInt16BE(2, 20); bytes.writeUInt32BE(1, 22); bytes.writeUInt16BE(bits, 26);
     bytes.writeUInt32BE(8 + 2 * bits / 8, 42);
     bytes[54] = 0x80; bytes[54 + bits / 8] = 0x40;
-    assert.equal(aiffAst().probe(bytes).streams[0]!.codec_long_name,
+    const stream = aiffAst().probe(bytes, { limits: { maxMemoryBytes: 0 } }).streams[0]!;
+    assert.equal(stream.bits_per_raw_sample, bits > 16 ? String(bits) : undefined);
+    assert.equal(stream.codec_long_name,
       bits === 8 ? "PCM signed 8-bit" : `PCM signed ${bits}-bit big-endian`);
     const doc = parseAiff(bytes);
     assert.deepEqual(doc.tracks[0]!.decodedAudio!.channelData.map(channel => [...channel]), [[-1], [0.5]]);

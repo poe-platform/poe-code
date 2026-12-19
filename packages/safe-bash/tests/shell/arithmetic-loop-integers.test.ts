@@ -151,11 +151,13 @@ for (const route of ["arithmetic", "words"]) test(`${route} numeric bailout rest
 });
 
 for (const route of ["arithmetic", "words"]) for (const wide of [false, true]) test(`${route} substitution accounting or exact bailout: wide=${wide}`, () => {
-  const compiled = compilePureSmiProgram(prepareArithmetic(wide ? "60000 * 60000" : "60000 * 6000"), new Set())!;
+  const compiled = compilePureSmiProgram(prepareArithmetic(wide ? "factor * 60000" : "factor * 6000"), new Set());
+  assert.ok(compiled);
   const budget = new ParseBudget(1000);
+  sharedLoopIntRegs[2] = 60000;
   const saved = sharedLoopIntRegs.slice();
   const allowance = budget.snapshot();
-  const steps = [{ name: "s", compiled, varRegMap: [], targetReg: 1, isSub: true, extraNewlineByte: 1 }];
+  const steps = [{ name: "s", compiled, varRegMap: [2], targetReg: 1, isSub: true, extraNewlineByte: 1 }];
   const result = route === "arithmetic"
     ? runIntArithForLoop(0, 2, false, 1, 0, steps, budget)
     : runIntForLoop(["1", "2"], 1, steps, budget);

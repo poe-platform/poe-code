@@ -353,6 +353,12 @@ export function parseArithmetic(source: string, offset = 0, budget = new ParseBu
         // Only root comma operands are unconditional; nested ones may be skipped.
         if (operator === "," && depth === 1) lastParsedCompleted = left!;
         const right = expression(priority + (assignment || operator === "**" ? 0 : 1));
+        // Keep potentially failing operations deferred, including in skipped branches.
+        if (left!.kind === "literal" && right.kind === "literal" && priority >= 6
+          && operator !== "/" && operator !== "%" && operator !== "**") {
+          left = { kind: "literal", value: BigInt.asIntN(64, binaryArithmeticOp(operator, left!.value, right.value, right.start ?? 0)), start };
+          continue;
+        }
         left = assignment && left!.kind !== "name"
           ? { kind: "invalid-write", operand: left!, reason: "attempted assignment to non-variable", offset: operatorOffset, start }
           : { kind: "binary", operator, left: left!, right, start };

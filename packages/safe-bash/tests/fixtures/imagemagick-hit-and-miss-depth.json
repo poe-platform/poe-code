@@ -1,0 +1,74 @@
+[
+  {
+    "depth": 8,
+    "input": "50370a574944544820350a48454947485420310a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520ac878f0b432461e14b4be96c83c145028dce6c8a0",
+    "cases": [
+      {
+        "method": "HitAndMiss",
+        "channel": "RGB",
+        "expected": "000000000000b4b40000000000001414787878784646c8c80000000000002828000000000000a0a0"
+      },
+      {
+        "method": "HitAndMiss",
+        "channel": "A",
+        "expected": "c8c87878f0f00000323246461e1e0000b4b4bebe9696a0a03c3c141450500000dcdce6e6c8c80000"
+      },
+      {
+        "method": "Thinning",
+        "channel": "RGB",
+        "expected": "c8c87878f0f0b4b4323246461e1e14143c3c46465050c8c83c3c141450502828dcdce6e6c8c8a0a0"
+      },
+      {
+        "method": "Thinning",
+        "channel": "A",
+        "expected": "c8c87878f0f0b4b4323246461e1e1414b4b4bebe969628283c3c141450502828dcdce6e6c8c8a0a0"
+      },
+      {
+        "method": "Thicken",
+        "channel": "RGB",
+        "expected": "c8c87878f0f0b4b4323246461e1e1414ffffffffdcdcc8c83c3c141450502828dcdce6e6c8c8a0a0"
+      },
+      {
+        "method": "Thicken",
+        "channel": "A",
+        "expected": "c8c87878f0f0b4b4323246461e1e1414b4b4bebe9696ffff3c3c141450502828dcdce6e6c8c8a0a0"
+      }
+    ]
+  },
+  {
+    "depth": 16,
+    "input": "50370a574944544820350a48454947485420310a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520ac8cb7882f101b4cc3234464f1e2e142bb4b5bec696a5c8de3c3c141b505e283ddcf8e6ecc8d5a0b4",
+    "cases": [
+      {
+        "method": "HitAndMiss",
+        "channel": "RGB",
+        "expected": "000000000000b4cc000000000000142b787978774647c8de000000000000283d000000000000a0b4"
+      },
+      {
+        "method": "HitAndMiss",
+        "channel": "A",
+        "expected": "c8cb7882f10100003234464f1e2e0000b4b5bec696a5a0a13c3c141b505e0000dcf8e6ecc8d50000"
+      },
+      {
+        "method": "Thinning",
+        "channel": "RGB",
+        "expected": "c8cb7882f101b4cc3234464f1e2e142b3c3c464f505ec8de3c3c141b505e283ddcf8e6ecc8d5a0b4"
+      },
+      {
+        "method": "Thinning",
+        "channel": "A",
+        "expected": "c8cb7882f101b4cc3234464f1e2e142bb4b5bec696a5283d3c3c141b505e283ddcf8e6ecc8d5a0b4"
+      },
+      {
+        "method": "Thicken",
+        "channel": "RGB",
+        "expected": "c8cb7882f101b4cc3234464f1e2e142bffffffffdcecc8de3c3c141b505e283ddcf8e6ecc8d5a0b4"
+      },
+      {
+        "method": "Thicken",
+        "channel": "A",
+        "expected": "c8cb7882f101b4cc3234464f1e2e142bb4b5bec696a5ffff3c3c141b505e283ddcf8e6ecc8d5a0b4"
+      }
+    ]
+  }
+]

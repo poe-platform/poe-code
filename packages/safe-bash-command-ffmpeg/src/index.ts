@@ -5933,8 +5933,12 @@ async function applyVideoFilterChain(
         budget.allocateMemory(outW * outH * 4);
         const canvas = new Uint8Array(outW * outH * 4);
         const source = batch[0]?.native;
+        const previous = overlap > 0 ? tiledFrames.at(-1) : undefined;
         // Keep original native samples only while they still describe the RGBA image.
-        const native = source && [0, 4, 5, 8, 12, 13, 14, 29, 30, 34, 35, 45, 49, 62, 68, 104, 105].includes(source.format) && batch.every(frame =>
+        const native = source && (!previous || previous.native?.rgba === previous.data &&
+          previous.native.format === source.format && previous.native.colorspace === source.colorspace &&
+          previous.native.fullRange === source.fullRange) &&
+          [0, 4, 5, 8, 12, 13, 14, 29, 30, 34, 35, 45, 49, 62, 68, 104, 105].includes(source.format) && batch.every(frame =>
           frame.native?.rgba === frame.data && frame.width === fw && frame.height === fh &&
           frame.native.width === fw && frame.native.height === fh && frame.native.format === source.format &&
           frame.native.colorspace === source.colorspace && frame.native.fullRange === source.fullRange)
@@ -5987,11 +5991,9 @@ async function applyVideoFilterChain(
           }
         }
         for (let i = 0; !pixels && i < canvas.byteLength; i += 4) canvas.set(color, i);
-        for (let k = 0; k < batch.length; k++) {
+        const copyCell = async (tileFrame: MediaVideoFrame, cell: number, sourceX: number, sourceY: number) => {
           if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); }
 
-          const tileFrame = batch[k]!;
-          const cell = k + Math.max(0, -base);
           const c = cell % cols;
           const r = Math.floor(cell / cols);
           const ox = margin + c * (fw + padding);
@@ -6004,23 +6006,35 @@ async function applyVideoFilterChain(
               const sy = plane === 0 ? 1 : vsub;
               const width = Math.ceil(fw / sx);
               const height = Math.ceil(fh / sy);
+              const sourceWidth = Math.ceil(tileFrame.width / sx);
               const destWidth = Math.ceil(outW / sx);
               for (let y = 0; y < height; y++) {
                 if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-                const src = srcOffset + y * width * pixelBytes;
+                const src = srcOffset + ((Math.floor(sourceY / sy) + y) * sourceWidth + Math.floor(sourceX / sx)) * pixelBytes;
                 const dst = dstOffset + ((Math.floor(oy / sy) + y) * destWidth + Math.floor(ox / sx)) * pixelBytes;
                 pixels.set(tileFrame.native!.pixels.subarray(src, src + width * pixelBytes), dst);
               }
-              srcOffset += width * height * pixelBytes;
+              srcOffset += sourceWidth * Math.ceil(tileFrame.height / sy) * pixelBytes;
               dstOffset += destWidth * Math.ceil(outH / sy) * pixelBytes;
             }
           }
-          for (let y = 0; !pixels && y < Math.min(fh, tileFrame.height); y++) {
+          for (let y = 0; !pixels && y < Math.min(fh, tileFrame.height - sourceY); y++) {
             if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); }
 
-            const srcRow = tileFrame.data.subarray(y * tileFrame.width * 4, (y + 1) * tileFrame.width * 4);
-            canvas.set(srcRow.subarray(0, fw * 4), ((oy + y) * outW + ox) * 4);
+            const src = ((sourceY + y) * tileFrame.width + sourceX) * 4;
+            const srcRow = tileFrame.data.subarray(src, src + Math.min(fw, tileFrame.width - sourceX) * 4);
+            canvas.set(srcRow, ((oy + y) * outW + ox) * 4);
           }
+        };
+        for (let k = consumed - Math.max(0, base); k < batch.length; k++) {
+          // FFmpeg re-copies the completed sheet's overlap before every input
+          // frame, restoring chroma samples shared with the next odd-sized cell.
+          if (previous) for (let cell = 0; cell < perTile - step; cell++) {
+            const sourceCell = step + cell;
+            await copyCell(previous, cell, margin + sourceCell % cols * (fw + padding),
+              margin + Math.floor(sourceCell / cols) * (fh + padding));
+          }
+          await copyCell(batch[k]!, k + Math.max(0, -base), 0, 0);
         }
         // Native tile fills trailing cells last, overwriting shared chroma at
         // odd boundaries. Initial blanks and borders remain underneath frames.

@@ -131,6 +131,46 @@ it("retains YUV samples in overlapping sheets with initial and final blank cells
   assert.deepEqual(output, Buffer.from(expected));
 });
 
+// FFmpeg n7.0.2 vf_tile.c re-copies cells from the previous completed sheet
+// before each new frame. Odd-width cells share chroma samples at their edges.
+for (const [format, vsub] of [["yuv420p", 2], ["yuv422p", 1]] as const) {
+  for (const size of [3, 4]) {
+    it(`preserves ${format} chroma across two full overlapping ${size}x${size} sheets`, async () => {
+      const chromaHeight = Math.ceil(size / vsub);
+      const input = Buffer.concat([30, 50, 70, 90].flatMap(u => [
+        Buffer.alloc(size * size, 50), Buffer.alloc(2 * chromaHeight, u),
+        Buffer.alloc(2 * chromaHeight, 242 - u)
+      ]));
+      const firstY = [...Array<number>(size).fill(16), ...Array<number>(size * 2).fill(50)];
+      const firstU = size === 3 ? [128, 30, 30, 50, 50] : [128, 128, 30, 30, 50, 50];
+      const firstV = size === 3 ? [128, 212, 212, 192, 192] : [128, 128, 212, 212, 192, 192];
+      const secondU = size === 3 ? [50, 50, 70, 90, 90] : [50, 50, 70, 70, 90, 90];
+      const secondV = secondU.map(u => 242 - u);
+      const expected = Buffer.concat([
+        Buffer.from(Array.from({ length: size }, () => firstY).flat()),
+        Buffer.from(Array.from({ length: chromaHeight }, () => firstU).flat()),
+        Buffer.from(Array.from({ length: chromaHeight }, () => firstV).flat()),
+        Buffer.alloc(size * size * 3, 50),
+        Buffer.from(Array.from({ length: chromaHeight }, () => secondU).flat()),
+        Buffer.from(Array.from({ length: chromaHeight }, () => secondV).flat())
+      ]);
+      assert.deepEqual(await run(input, "tile=3x1:overlap=1:init_padding=1", format, `${size}x${size}`), expected);
+    });
+  }
+}
+
+it("copies shared YUV420 chroma from the completed sheet when overlap crosses a grid row", async () => {
+  const input = Buffer.concat([30, 50, 70, 90].flatMap(u => [
+    Buffer.alloc(9, 50), Buffer.alloc(4, u), Buffer.alloc(4, 242 - u)
+  ]));
+  // FFmpeg n7.0.2 sheet-copy semantics: retained cells already contain chroma
+  // overwritten by their old neighbors, which must survive their new positions.
+  const expected = Buffer.from(
+    "101010323232101010323232101010323232323232323232323232323232323232323232801e1e32464632464680d4d4c0acacc0acac" +
+    "3232323232323232323232323232323232323232323232323232323232323232323232321e3246465a5a465a5ad4c0acac9898ac9898", "hex");
+  assert.deepEqual(await run(input, "tile=2x2:overlap=3:init_padding=1", "yuv420p", "3x3"), expected);
+});
+
 // Native Linux FFmpeg 7.0.2: tile fill uses the full 10-bit sample range,
 // while occupied cells retain their original limited-range YUV samples.
 for (const [filter, hex] of [

@@ -5,14 +5,18 @@ import { toByteSource } from 'safe-bash-contracts';
 import { mediaWasmLimits, runMediaWasm } from '../dist/index.js';
 import { receiveReply } from './transport.js';
 
-for (const maxInputBytes of [6, 5]) test(`source accounting across seeks, reopen and generated scratch with a ${maxInputBytes}-byte budget`, async () => {
-  const fs = createMemoryFuseFileSystem();
+for (const [maxInputBytes, stream] of [[6, false], [5, false], [6, true]] as const) test(`source accounting across seeks, reopen and generated scratch: budget=${maxInputBytes}, stream=${stream}`, async () => {
+  const memory = createMemoryFuseFileSystem();
+  const fs = stream ? { ...memory, async getattr(...args: Parameters<typeof memory.getattr>) {
+    const attr = await memory.getattr(...args);
+    return attr.type === 'file' ? { ...attr, type: 'character' as const, size: 0n } : attr;
+  } } : memory;
   let charged = 0, diagnostics = '';
   try {
-    await writeFuseFile(fs, '/input', new TextEncoder().encode('source'));
+    await writeFuseFile(memory, '/input', new TextEncoder().encode('source'));
     const result = await runMediaWasm({ command: 'tool', args: [], cwd: '/', env: {}, fs,
       stdin: toByteSource(''), signal: AbortSignal.timeout(5000),
-      inputBudget: { maxBytes: 6, check(bytes) { charged = bytes; assert.ok(bytes <= 6); } },
+      inputBudget: { maxBytes: 6, check(bytes) { charged = bytes; } },
       stdout: { async write() {} }, stderr: { async write(bytes) { diagnostics += new TextDecoder().decode(bytes); } },
     }, {
       source: `async function createMedia() {
@@ -42,8 +46,8 @@ for (const maxInputBytes of [6, 5]) test(`source accounting across seeks, reopen
       }`,
       module: await WebAssembly.compile(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)), threaded: false,
     }, mediaWasmLimits({ maxInputBytes }));
-    assert.equal(result.exitCode, maxInputBytes === 6 ? 0 : 1, diagnostics);
-    if (maxInputBytes === 5) assert.match(diagnostics, /Media input limit exceeded/);
-    assert.equal(charged, 6);
+    assert.equal(result.exitCode, maxInputBytes === 6 && !stream ? 0 : 1, diagnostics);
+    if (maxInputBytes === 5 || stream) assert.match(diagnostics, /Media input limit exceeded/);
+    assert.equal(charged, stream ? 12 : 6);
   } finally { await fs.destroy(); }
 });

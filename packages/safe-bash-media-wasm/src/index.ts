@@ -40,7 +40,7 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
   const input = readBytes(context.stdin, signal)[Symbol.asyncIterator]();
   let fragment = new Uint8Array(), offset = 0, inputBytes = 0, outputBytes = 0, fileBytes = 0, operations = 0;
   const metadata = new PythonStatTranslator(limits.maxOperations);
-  const inputFiles = new Map<number, { size: number; charged: boolean }>();
+  const inputFiles = new Map<number, { size: number; type: FuseEntry['attr']['type']; charged: boolean }>();
   const inputHandles = new Map<number, number>();
   const close = (): Promise<void> => closing ??= (async () => {
     controller.abort(new Error('Media worker retired'));
@@ -147,14 +147,14 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
         inputHandles.set(value as number, entry.ino);
         // Retain the initial size across seeks and reopen. A file created by
         // this invocation starts empty; reading its scratch is not new input.
-        if (!inputFiles.has(entry.ino)) inputFiles.set(entry.ino, { size: entry.size, charged: false });
+        if (!inputFiles.has(entry.ino)) inputFiles.set(entry.ino, { size: entry.size, type: entry.type, charged: false });
       }
       if (op === 'close') inputHandles.delete(requestArgs[0] as number);
       if (op === 'read' && (value as Uint8Array).length) {
         const file = inputFiles.get(inputHandles.get(requestArgs[0] as number)!)!;
-        if (!file.charged) {
+        if (file.type !== 'file' || !file.charged) {
           file.charged = true;
-          inputBytes += file.size;
+          inputBytes += file.type === 'file' ? file.size : (value as Uint8Array).length;
           context.inputBudget?.check(inputBytes);
           charge(inputBytes, limits.maxInputBytes, 'input');
         }

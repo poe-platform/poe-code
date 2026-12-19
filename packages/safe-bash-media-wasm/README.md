@@ -5,7 +5,7 @@ browsers and browser Web Workers, using the same commands and limits.
 Commands run in a disposable worker with binary streams, retained file handles,
 cancellation, and bounded I/O. No host filesystem is mounted into the guest.
 Input limits count each source file's initial size once per invocation, plus
-stdin bytes. Seeking and rereading do not spend the allowance again; files
+stdin and device-stream bytes. Seeking and rereading regular files do not spend the allowance again; files
 created by the invocation are covered by output limits instead.
 
 The FFmpeg and ImageMagick Wasm command packages use this runtime. Each invocation

@@ -30,7 +30,7 @@ export async function decodeMiffToStorage(source: ImageByteSource, storage: Imag
     const header = await readMiffFromSource(source, signal, options?.page, options), { metadata } = header;
     checkLimitInputPixels(metadata.width, metadata.height, options);
     const count = metadata.width * metadata.height, position = storage.allocate(count * 4), sampleBytes = metadata.bitsPerSample! / 8;
-    const storedHueSamples = metadata.space === "cmyk" ? storage.allocate(count * 32) : undefined;
+    const storedHueSamples = metadata.space === "cmyk" || metadata.magickColorspace === "CIELab" ? storage.allocate(count * 32) : undefined;
     const storedEvaluateSamples = metadata.depth === "float" && storedHueSamples === undefined ? storage.allocate(count * 32) : undefined;
     const storedData16 = sampleBytes > 1 || storedHueSamples !== undefined ? { position: storage.allocate(count * 8), length: count * 4 } : undefined;
     const storedMetaChannels: StoredRgbaImage[] = Array.from({ length: metadata.metaChannelCount }, () => ({

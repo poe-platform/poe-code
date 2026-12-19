@@ -209,21 +209,22 @@ export function miffPixels(bytes: Uint8Array, metadata: MiffHeader["metadata"], 
     const { channels, metaChannelCount } = metadata, hasAlpha = metaChannel === undefined && metadata.hasAlpha, sampleBytes = metadata.bitsPerSample! / 8;
     const colors = palette ? palette.length / (3 * sampleBytes) : 0, indexBytes = Math.max(sampleBytes, colors > 256 ? 2 : 1);
     const pixelBytes = palette ? indexBytes + (hasAlpha ? sampleBytes : 0) : (channels + metaChannelCount) * sampleBytes;
-    const count = bytes.length / pixelBytes, data = new Uint8Array(count * 4), data16 = sampleBytes > 1 || metaChannel === undefined && metadata.space === "cmyk" ? new Uint16Array(count * 4) : undefined;
+    const cmyk = metaChannel === undefined && metadata.space === "cmyk", lab = metaChannel === undefined && metadata.magickColorspace === "CIELab";
+    const count = bytes.length / pixelBytes, data = new Uint8Array(count * 4), data16 = sampleBytes > 1 || cmyk || lab ? new Uint16Array(count * 4) : undefined;
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), gray = channels < 3;
-    const hueSamples = metaChannel === undefined && metadata.space === "cmyk" ? new Float64Array(count * 4) : undefined;
+    const hueSamples = cmyk || lab ? new Float64Array(count * 4) : undefined;
     // Keep Q16-HDRI quanta for interpolation; integer export planes are rounded separately.
     const evaluateSamples = metaChannel === undefined && metadata.depth === "float" && !hueSamples ? new Float64Array(count * 4) : undefined;
     const colormap = palette ? new DataView(palette.buffer, palette.byteOffset, palette.byteLength) : undefined;
     for (let pixel = 0; pixel < count; pixel++) {
         const index = colormap ? indexBytes === 2 ? view.getUint16(pixel * pixelBytes) : bytes[pixel * pixelBytes]! : 0;
         if (colormap && index >= colors) throw new Error("Invalid MIFF palette index");
-        for (let channel = 0; channel < (hueSamples ? channels : 4); channel++) {
+        for (let channel = 0; channel < (cmyk ? channels : 4); channel++) {
             const source = colormap ? channel === 3 ? pixel * pixelBytes + indexBytes : (index * 3 + channel) * sampleBytes
-                : (pixel * (channels + metaChannelCount) + (metaChannel !== undefined ? channels + metaChannel : hueSamples ? channel : channel === 3 ? channels - 1 : gray ? 0 : channel)) * sampleBytes;
+                : (pixel * (channels + metaChannelCount) + (metaChannel !== undefined ? channels + metaChannel : cmyk ? channel : channel === 3 ? channels - 1 : gray ? 0 : channel)) * sampleBytes;
             const samples = channel < 3 && colormap ? colormap : view;
             let value: number;
-            if (channel === 3 && !hasAlpha && !hueSamples) value = 65535;
+            if (channel === 3 && !hasAlpha && !cmyk) value = 65535;
             else if (metadata.depth === "float") {
                 if (sampleBytes === 4) value = samples.getFloat32(source);
                 else {
@@ -235,17 +236,18 @@ export function miffPixels(bytes: Uint8Array, metadata: MiffHeader["metadata"], 
             } else value = sampleBytes === 4 ? samples.getUint32(source) / 65537 : sampleBytes === 2 ? samples.getUint16(source) : samples.getUint8(source) * 257;
             if (hueSamples && channel < 4) {
                 hueSamples[pixel * 4 + channel] = value / 65535;
-            } else {
+            }
+            if (!cmyk || channel === 4) {
                 const target = pixel * 4 + (channel === 4 ? 3 : channel);
                 if (evaluateSamples) evaluateSamples[target] = Math.fround(value) / 257;
                 data[target] = Math.round(value / 257);
                 if (data16) data16[target] = Math.round(value);
             }
         }
-        if (hueSamples) {
+        if (cmyk) {
             for (let channel = 0; channel < 3; channel++) {
                 // Q16-HDRI stores converted RGB as float quanta before integer export.
-                const value = Math.fround((1 - hueSamples[pixel * 4 + channel]!) * (1 - hueSamples[pixel * 4 + 3]!) * 65535);
+                const value = Math.fround((1 - hueSamples![pixel * 4 + channel]!) * (1 - hueSamples![pixel * 4 + 3]!) * 65535);
                 data[pixel * 4 + channel] = Math.round(value / 257);
                 data16![pixel * 4 + channel] = Math.round(value);
             }
@@ -344,7 +346,7 @@ export function decodeMiffImage(bytes: Uint8Array, options?: SharpInputOptions):
     const header = readMiffHeader(bytes, options?.page, options), { metadata } = header;
     checkLimitInputPixels(metadata.width, metadata.height, options);
     const count = metadata.width * metadata.height, data = new Uint8Array(count * 4);
-    const hueSamples = metadata.space === "cmyk" ? new Float64Array(count * 4) : undefined;
+    const hueSamples = metadata.space === "cmyk" || metadata.magickColorspace === "CIELab" ? new Float64Array(count * 4) : undefined;
     const evaluateSamples = metadata.depth === "float" && !hueSamples ? new Float64Array(count * 4) : undefined;
     const data16 = metadata.bitsPerSample! > 8 || hueSamples ? new Uint16Array(count * 4) : undefined;
     const metaChannels: RgbaImage[] = Array.from({ length: metadata.metaChannelCount }, () => ({

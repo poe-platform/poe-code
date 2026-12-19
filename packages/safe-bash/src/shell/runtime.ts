@@ -2664,6 +2664,7 @@ export function arithTreeTouchesArray(tree: ArithmeticProgram["tree"], store: Re
 export interface CasePatternResume {
   subject: string;
   clauseIndex: number;
+  matched?: boolean;
   patternIndex: number;
   pattern: string | undefined;
   remaining: number;
@@ -5997,7 +5998,7 @@ export class Runtime {
           for (let clauseIndex = casePatternResume?.clauseIndex ?? 0; clauseIndex < command.clauses.length; clauseIndex++) {
             const clause = command.clauses[clauseIndex]!;
             const resume = clauseIndex === casePatternResume?.clauseIndex ? casePatternResume : undefined;
-            let matched = fallthrough;
+            let matched = fallthrough || resume?.matched;
             if (!matched) for (let patternIndex = resume?.patternIndex ?? 0; patternIndex < clause.patterns.length; patternIndex++) {
               if (++patterns % 128 === 0) await yieldTurn(this.signal);
               const word = clause.patterns[patternIndex]!;

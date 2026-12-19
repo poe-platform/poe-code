@@ -4002,9 +4002,7 @@ const syncExtraRuntimeMethods = {
           }
           for (let cIdx = 0; cIdx < command.clauses.length; cIdx++) {
             const clause = command.clauses[cIdx]!;
-            if (clause.terminator !== ";;" && clause.terminator !== "esac") {
-              return { subject: fastSubject, clauseIndex: cIdx, patternIndex: 0, pattern: undefined, remaining: work.remaining };
-            }
+            let matched = false;
             for (let pIdx = 0; pIdx < clause.patterns.length; pIdx++) {
               const pw = clause.patterns[pIdx]!;
               if (!state.nocasematch && pw.parts.length > 0 && pw.parts.every(part => part.quoted)) {
@@ -4015,7 +4013,7 @@ const syncExtraRuntimeMethods = {
                   this.signal.throwIfAborted();
                 }
                 if (typeof literal === "string") {
-                  if (literal === fastSubject) return clause.body.lists.length ? this.script(clause.body, state, originalIO) : 0;
+                  if (literal === fastSubject) { matched = true; break; }
                   continue;
                 }
               }
@@ -4039,7 +4037,13 @@ const syncExtraRuntimeMethods = {
               if (m === undefined) {
                 return { subject: fastSubject, clauseIndex: cIdx, patternIndex: pIdx, pattern: pStr, remaining: work.remaining };
               }
-              if (m) return clause.body.lists.length ? this.script(clause.body, state, originalIO) : 0;
+              if (m) { matched = true; break; }
+            }
+            if (matched) {
+              if (clause.terminator !== ";;" && clause.terminator !== "esac") {
+                return { subject: fastSubject, clauseIndex: cIdx, matched: true, patternIndex: 0, pattern: undefined, remaining: work.remaining };
+              }
+              return clause.body.lists.length ? this.script(clause.body, state, originalIO) : 0;
             }
           }
           return 0;

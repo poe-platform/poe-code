@@ -5617,17 +5617,27 @@ async function applyVideoFilterChain(
       for (const option of (argStr ? positional : [])) {
         const separator = option.indexOf("=");
         const key = separator < 0 ? undefined : option.slice(0, separator).trim();
-        if (key !== "s" && key !== "b") throw new Error(`hue: unsupported option ${option}`);
+        if (key !== "s" && key !== "b" && key !== "enable") throw new Error(`hue: unsupported option ${option}`);
       }
       const saturation = parseFilterExpression(named.s ?? "1", "hue saturation", {});
       if (saturation !== 0 && saturation !== 1) {
         throw new Error("hue: only s=0 desaturation or s=1 unchanged chroma is supported");
       }
+      const enable = named.enable;
+      const registers = new Float64Array(10);
+      const variables = { n: 0, t: 0, w: 0, h: 0, pos: NaN, NAN: NaN, INF: Infinity };
+      if (enable !== undefined) parseFilterExpression(enable, "hue enable", variables, undefined, new Float64Array(10));
       current = await mapWork(current, async (f, n) => {
         const source = f.native;
         if (!source || source.rgba !== f.data || source.width !== f.width || source.height !== f.height ||
             ![0, 4, 5, 12, 13, 14].includes(source.format)) {
           throw new Error("hue: requires 8-bit planar YUV input");
+        }
+        if (enable !== undefined) {
+          Object.assign(variables, { n, t: f.ptsSeconds, w: f.width, h: f.height, pos: f.offset ?? NaN });
+          // FFmpeg evaluates the generic timeline before and during frame dispatch.
+          parseFilterExpression(enable, "hue enable", variables, undefined, registers);
+          if (!(Math.abs(parseFilterExpression(enable, "hue enable", variables, undefined, registers)) >= 0.5)) return f;
         }
         const brightness = Math.max(-10, Math.min(10, Math.fround(parseFilterExpression(
           named.b ?? "0", "hue brightness", { n, t: f.ptsSeconds }

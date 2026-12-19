@@ -21,7 +21,15 @@ for (const [signature, sizes, rate] of [
     assert.deepEqual(track.samples.map(s => Buffer.from(s.data!)), packets);
     assert.deepEqual(track.samples.map(s => s.pts), packets.map((_, i) => i * rate / 50));
     assert.equal(doc.durationSeconds, packets.length / 50);
-    assert.equal(amrAst().probe(bytes).streams[0]!.codec_name, rate === 8000 ? "amr_nb" : "amr_wb");
+    const stream = amrAst().probe(bytes).streams[0]!;
+    assert.equal(stream.codec_name, rate === 8000 ? "amr_nb" : "amr_wb");
+    assert.equal(stream.codec_tag_string, rate === 8000 ? "samr" : "sawb");
+    assert.equal(stream.id, undefined);
+    assert.equal(stream.tags, undefined);
+    assert.equal(stream.nb_frames, undefined);
+    assert.equal(stream.disposition?.default, 0);
+    assert.equal(stream.nb_read_packets, String(packets.length));
+    assert.equal(stream.nb_read_frames, String(packets.length));
   });
   it(`rejects truncated and reserved frames for ${signature.trim()}`, () => {
     assert.throws(() => amrAst().parse(Buffer.concat([header, packets[0]!.subarray(0, -1)])), /Truncated AMR/);

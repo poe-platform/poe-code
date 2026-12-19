@@ -90,8 +90,15 @@ export function amrAst(): MediaAstPlugin {
       return bytes;
     },
     probe(bytes, options = {}) {
-      return buildProbeResultFromDoc(parseAmr(bytes, options), bytes.length, options.filename,
+      const doc = parseAmr(bytes, options);
+      const result = buildProbeResultFromDoc(doc, bytes.length, options.filename,
         { ...options, formatName: "amr", formatLongName: "3GPP AMR" });
+      // Standalone AMR has codec tags, but no declared container track metadata.
+      return { ...result, streams: result.streams.map(stream => ({ ...stream,
+        id: undefined, tags: undefined, nb_frames: undefined,
+        nb_read_packets: String(doc.tracks[stream.index]!.samples.length),
+        nb_read_frames: String(doc.tracks[stream.index]!.samples.length),
+        disposition: { ...stream.disposition, default: 0 } })) };
     }
   };
 }

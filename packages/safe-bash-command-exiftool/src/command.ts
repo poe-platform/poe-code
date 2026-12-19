@@ -173,7 +173,7 @@ function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources, 
   if (fast) throw new Error("Fast extraction is currently supported only for PNG");
   if (bytes[0] === 66 && bytes[1] === 77) return inspectBmp(bytes, resources, composite);
   if (bytes[0] === 71 && bytes[1] === 73 && bytes[2] === 70) return inspectGif(bytes, resources, composite);
-  if (bytes[0] === 10 || extension === "PCX") return inspectPcx(bytes, resources, composite);
+  if ((bytes[0] === 10 && bytes[1]! <= 5) || extension === "PCX") return inspectPcx(bytes, resources, composite);
   if (bytes[0] === 255 && bytes[1] === 216) return inspectJpeg(bytes, resources, composite).tags;
   if (extension === "PDF" || (bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70 && bytes[4] === 45)) return getPdf().inspectPdf(bytes, resources).tags;
   if ((bytes[0] === 73 && bytes[1] === 73 && bytes[2] === 42 && bytes[3] === 0) || (bytes[0] === 77 && bytes[1] === 77 && bytes[2] === 0 && bytes[3] === 42)) return inspectTiff(bytes, resources).tags;

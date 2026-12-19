@@ -17,20 +17,20 @@ function header(left = 0, top = 0, right = 15, bottom = 11): Uint8Array {
   view.setUint16(66, 16, true);
   return bytes;
 }
-async function invoke(bytes: Uint8Array, args: readonly string[], options?: ExiftoolCommandOptions, executionSignal = signal) {
+async function invoke(bytes: Uint8Array, args: readonly string[], options?: ExiftoolCommandOptions, executionSignal = signal, file = "image.pcx") {
   const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/image.pcx", bytes);
+  await writeFuseFile(fs, "/" + file, bytes);
   let stdout = "", stderr = "";
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createExiftoolCommand(options).execute({
-      command: "exiftool", args: [...args, "image.pcx"], fs, cwd: "/", env: {}, signal: executionSignal,
+      command: "exiftool", args: [...args, file], fs, cwd: "/", env: {}, signal: executionSignal,
       stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); },
     });
-    assert.deepEqual(await readFuseFile(fs, "/image.pcx"), bytes);
+    assert.deepEqual(await readFuseFile(fs, "/" + file), bytes);
     assert.equal((await readFuseDirectory(fs, "/")).length, 1);
     return { ...result, stdout, stderr };
   } finally { for (const cleanup of cleanups) await cleanup(); }
@@ -100,4 +100,12 @@ test("PCX parsing ignores raster data and accounts for header metadata", () => {
     invalid[offset!] = value!;
     assert.throws(() => inspectPcx(invalid, new Resources({ signal }), true), /PCX header/);
   }
+});
+
+
+test("PCX detection preserves XMP sidecars beginning with a newline", async () => {
+  const bytes = new TextEncoder().encode('\n<x:xmpmeta xmlns:x="adobe:ns:meta/"><r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:Description xmlns:d="http://purl.org/dc/elements/1.1/"><d:title><r:Alt><r:li xml:lang="x-default">Example</r:li></r:Alt></d:title></r:Description></r:RDF></x:xmpmeta>');
+  assert.deepEqual(await invoke(bytes, ["-s3", "-Title"], undefined, signal, "image.xmp"), {
+    exitCode: 0, stdout: "Example\n", stderr: "",
+  });
 });

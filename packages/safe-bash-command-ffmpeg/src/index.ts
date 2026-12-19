@@ -1066,12 +1066,15 @@ async function renderBitmapTextToRgba(
   width: number,
   height: number,
   text: string,
+  budget: MediaBudgetTracker,
   opts: {
     xExpr?: string;
     yExpr?: string;
     fontSize?: number;
     horizontalScale?: number;
     fontColor?: [number, number, number, number];
+    borderWidth?: number;
+    borderColor?: [number, number, number, number];
     drawBox?: boolean;
     preserveAlpha?: boolean;
     boxColor?: [number, number, number, number];
@@ -1118,10 +1121,10 @@ async function renderBitmapTextToRgba(
     const bg = opts.boxColor ?? [0, 0, 0, 180];
     const pad = 2 * scale;
     for (let y = Math.max(0, startY - pad); y < Math.min(height, startY + textH + pad); y++) {
-      if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); }
+      if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
       for (let x = Math.max(0, startX - pad); x < Math.min(width, startX + textW + pad); x++) {
-        if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); }
+        if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
         const idx = (y * width + x) * 4;
         const alpha = bg[3] / 255;
@@ -1133,31 +1136,77 @@ async function renderBitmapTextToRgba(
     }
   }
 
+  const borderWidth = opts.borderWidth ?? 0;
+  if (borderWidth > 0) {
+    const color = opts.borderColor ?? [0, 0, 0, 255];
+    const alpha = color[3] / 255;
+    // Test the union of expanded glyph cells and blend each destination pixel once.
+    // Clipping the scan to the frame keeps even very wide borders bounded, with no mask buffer.
+    for (let y = Math.max(0, startY - borderWidth); y < Math.min(height, startY + textH + borderWidth); y++) {
+      for (let x = Math.max(0, startX - borderWidth); x < Math.min(width, startX + textW + borderWidth); x++) {
+        if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+        let covered = false;
+        const firstLine = Math.max(0, Math.floor((y - borderWidth - startY) / charH));
+        const lastLine = Math.min(lines.length - 1, Math.floor((y + borderWidth - startY) / charH));
+        for (let lineIdx = firstLine; lineIdx <= lastLine && !covered; lineIdx++) {
+          if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+          const line = lines[lineIdx]!;
+          const lineY = startY + lineIdx * charH;
+          const firstChar = Math.max(0, Math.floor((x - borderWidth - startX) / charW));
+          const lastChar = Math.min(line.length - 1, Math.floor((x + borderWidth - startX) / charW));
+          for (let cIdx = firstChar; cIdx <= lastChar && !covered; cIdx++) {
+            const rows = GLYPH_5X7[line[cIdx]!.toUpperCase()] ?? GLYPH_5X7["?"]!;
+            const charX = startX + cIdx * charW;
+            for (let r = 0; r < 7 && !covered; r++) {
+              const dy = Math.max(lineY + r * scale - y, y - (lineY + (r + 1) * scale - 1), 0);
+              for (let col = 0; col < 5; col++) {
+                if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+                if ((rows[r]! & (1 << (4 - col))) === 0) continue;
+                const dx = Math.max(Math.round(charX + col * scaleX) - x, x - (Math.round(charX + (col + 1) * scaleX) - 1), 0);
+                if (dx * dx + dy * dy <= borderWidth * borderWidth) {
+                  covered = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
+        if (covered) {
+          const idx = (y * width + x) * 4;
+          out[idx] = Math.round(color[0] * alpha + out[idx]! * (1 - alpha));
+          out[idx + 1] = Math.round(color[1] * alpha + out[idx + 1]! * (1 - alpha));
+          out[idx + 2] = Math.round(color[2] * alpha + out[idx + 2]! * (1 - alpha));
+          if (!opts.preserveAlpha) out[idx + 3] = 255;
+        }
+      }
+    }
+  }
+
   for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
-    if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); }
+    if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
     const line = lines[lineIdx]!.toUpperCase();
     const lineY = startY + lineIdx * charH;
     for (let cIdx = 0; cIdx < line.length; cIdx++) {
-      if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); }
+      if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
       const ch = line[cIdx]!;
       const rows = GLYPH_5X7[ch] ?? GLYPH_5X7["?"];
       if (!rows) continue;
       const charX = startX + cIdx * charW;
       for (let r = 0; r < 7; r++) {
-        if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); }
+        if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
         const mask = rows[r]!;
         for (let col = 0; col < 5; col++) {
-          if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); }
+          if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
           if ((mask & (1 << (4 - col))) === 0) continue;
           for (let sy = 0; sy < scale; sy++) {
-            if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); }
+            if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
             for (let px = Math.max(0, Math.round(charX + col * scaleX)); px < Math.min(width, Math.round(charX + (col + 1) * scaleX)); px++) {
-              if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); }
+              if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
               const py = lineY + r * scale + sy;
               if (px >= 0 && px < width && py >= 0 && py < height) {
@@ -5790,11 +5839,17 @@ async function applyVideoFilterChain(
       const rawText = (named.text ?? positional[0] ?? "").replace(/^['"]|['"]$/g, "");
       const fontSize = parseInt(named.fontsize ?? "12", 10) || 12;
       const fontColor = parseColorRgba(named.fontcolor ?? "black");
+      const borderWidth = parseFilterExpression(named.borderw ?? "0", "drawtext borderw", {});
+      if (!Number.isInteger(borderWidth) || borderWidth < 0 || borderWidth > 2147483647) {
+        throw new Error("drawtext: borderw must be an integer from 0 to 2147483647");
+      }
+      const borderColor = parseColorRgba(named.bordercolor ?? "black");
       const drawBox = named.box === "1" || named.box === "true";
       const boxColor = parseColorRgba(named.boxcolor ?? "white");
       const alpha = Math.trunc(255 * Math.max(0, Math.min(1,
         parseFilterExpression(named.alpha ?? "1", "drawtext alpha", {}))));
       fontColor[3] = Math.trunc(fontColor[3] * alpha / 255);
+      borderColor[3] = Math.trunc(borderColor[3] * alpha / 255);
       boxColor[3] = Math.trunc(boxColor[3] * alpha / 255);
       current = await mapWork(current, async (f, fIdx) => {
         if (alpha === 0) return f;
@@ -5805,11 +5860,13 @@ async function applyVideoFilterChain(
           .replaceAll("%{pts}", f.ptsSeconds.toFixed(6));
         return {
           ...f,
-          data: await renderBitmapTextToRgba(f.data, f.width, f.height, expanded, {
+          data: await renderBitmapTextToRgba(f.data, f.width, f.height, expanded, budget, {
             xExpr: named.x ?? "0",
             yExpr: named.y ?? "0",
             fontSize,
             fontColor,
+            borderWidth,
+            borderColor,
             drawBox,
             boxColor
           }, signal)
@@ -5876,7 +5933,7 @@ async function applyVideoFilterChain(
         const cueStr = active.map((c) => c.text).join("\n");
         return {
           ...f,
-          data: await renderBitmapTextToRgba(f.data, f.width, f.height, cueStr, {
+          data: await renderBitmapTextToRgba(f.data, f.width, f.height, cueStr, budget, {
             xExpr: (alignment & 3) === 2 ? "(w-text_w)/2"
               : (alignment & 3) === 3 ? `w-text_w-${Math.round(10 * f.width / 384)}`
                 : String(Math.round(10 * f.width / 384)),

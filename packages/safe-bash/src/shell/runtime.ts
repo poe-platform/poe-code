@@ -2915,6 +2915,14 @@ export class Runtime {
     extglob: boolean;
     unitsCharged: number;
   }>();
+  private static readonly printfSubscripts = new WeakMap<ParseBudget, {
+    index: LiteralIndex;
+    byteLocale: boolean;
+    depth: number;
+    syntax: NonNullable<State["extensions"]>["syntax"] | undefined;
+    extglob: boolean;
+    unitsCharged: number;
+  }>();
   private tracePrefix: {
     source: string;
     byteLocale: boolean;
@@ -10276,7 +10284,24 @@ export class Runtime {
       index = undefined;
       if (bracket >= 0) {
         const source = target.slice(bracket + 1, -1);
-        try { index = stringIndex(source, this.budget.parsing, parseArraySubscript(source, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)); }
+        try {
+          const locale = byteLocale(state.variables);
+          const syntax = state.extensions?.syntax;
+          const extglob = !!state.extglob;
+          const cached = Runtime.printfSubscripts.get(this.budget.parsing);
+          if (cached && cached.index.source === source && cached.byteLocale === locale && cached.depth === state.depth
+            && cached.syntax === syntax && cached.extglob === extglob) {
+            this.budget.parsing.admit(cached.unitsCharged);
+            index = cached.index;
+          } else {
+            const before = this.budget.parsing.admittedUnits;
+            index = stringIndex(source, this.budget.parsing,
+              parseArraySubscript(source, this.budget.parsing, locale, state.depth, false, syntax, extglob));
+            // Command runtimes share one entry per parse budget, never an evaluated key.
+            Runtime.printfSubscripts.set(this.budget.parsing, { index, byteLocale: locale, depth: state.depth, syntax, extglob,
+              unitsCharged: this.budget.parsing.admittedUnits - before });
+          }
+        }
         catch (error) {
           this.signal.throwIfAborted();
           if (!(error instanceof ShellSyntaxError)) throw error;

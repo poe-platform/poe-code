@@ -200,10 +200,10 @@ export async function probeConcat(
   safe: boolean, segmentTimeMetadata: boolean, showPackets: boolean, showFrames: boolean
 ): Promise<MediaProbeResult> {
   const path = resolvePath(cwd, filename);
-  const { segments, streamIds, chapters } = parseConcatManifest(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes), path.slice(0, path.lastIndexOf("/")) || "/", safe, budget);
-  if (streamIds.length) throw new Error("Concat stream declarations are not supported by ffprobe");
+  const { segments, streamIds, streamTags, chapters } = parseConcatManifest(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes), path.slice(0, path.lastIndexOf("/")) || "/", safe, budget);
   budget.checkConcatInputs(segments.length);
   let first: MediaProbeResult | undefined;
+  const streams: MediaProbeResult["streams"][number][] = [];
   const packets: MediaProbePacket[] = [];
   const frames: MediaProbeFrame[] = [];
   const packetCounts: number[] = [], frameCounts: number[] = [];
@@ -219,6 +219,18 @@ export async function probeConcat(
       // Preserve the 4096-byte WAV packet boundaries used by the concat reference.
       ...(plugin.id === "wav" ? { maxSize: 4096 } : {}) });
     first ??= probe;
+    const streamMap = new Map<number, number>();
+    for (const stream of probe.streams) {
+      budget.checkCpu();
+      // WAV's AST track ID is one-based; its demuxer stream ID is zero.
+      const id = plugin.id === "wav" ? 0 : Number(stream.id ?? 0);
+      const indices = streamIds.length ? streamIds.flatMap((declared, index) => declared === id ? [index] : []) : [stream.index];
+      for (const index of indices) {
+        streamMap.set(stream.index, index);
+        streams[index] ??= { ...stream, index,
+          ...(streamIds.length ? { tags: { ...streamTags[index], ...stream.tags } } : {}) };
+      }
+    }
     const inpoint = segment.inpoint ?? Number(probe.format.start_time ?? 0);
     const duration = segment.duration ?? (segment.outpoint === undefined ? Number(probe.format.duration) - inpoint : segment.outpoint - inpoint);
     const tags = { ...segment.tags, ...(segmentTimeMetadata ? {
@@ -231,30 +243,37 @@ export async function probeConcat(
       return Math.round(offset * den! / num!);
     };
     for (const packet of probe.packets ?? []) {
+      const index = streamMap.get(packet.stream_index);
+      if (index === undefined) continue;
       if (Number(packet.dts_time) < inpoint || segment.outpoint !== undefined && Number(packet.dts_time) >= segment.outpoint) continue;
       budget.checkSamples(packets.length + 1);
-      packetCounts[packet.stream_index] = (packetCounts[packet.stream_index] ?? 0) + 1;
-      packets.push({ ...packet, pts: packet.pts + ticks(packet.stream_index), dts: packet.dts + ticks(packet.stream_index),
+      packetCounts[index] = (packetCounts[index] ?? 0) + 1;
+      packets.push({ ...packet, stream_index: index, pts: packet.pts + ticks(packet.stream_index), dts: packet.dts + ticks(packet.stream_index),
         pts_time: (Number(packet.pts_time) + offset).toFixed(6), dts_time: (Number(packet.dts_time) + offset).toFixed(6),
         ...(Object.keys(tags).length ? { tags, side_data_list: [...(packet.side_data_list ?? []), { side_data_type: "Strings Metadata" }] } : {}) });
     }
     for (const frame of probe.frames ?? []) {
+      const index = streamMap.get(frame.stream_index);
+      if (index === undefined) continue;
       if (Number(frame.pts_time) < inpoint || segment.outpoint !== undefined && Number(frame.pts_time) >= segment.outpoint) continue;
       budget.checkSamples(frames.length + 1);
-      frameCounts[frame.stream_index] = (frameCounts[frame.stream_index] ?? 0) + 1;
+      frameCounts[index] = (frameCounts[index] ?? 0) + 1;
       const shift = ticks(frame.stream_index);
-      frames.push({ ...frame, pts: frame.pts + shift, pts_time: (Number(frame.pts_time) + offset).toFixed(6),
+      frames.push({ ...frame, stream_index: index, pts: frame.pts + shift, pts_time: (Number(frame.pts_time) + offset).toFixed(6),
         ...(frame.pkt_dts !== undefined ? { pkt_dts: frame.pkt_dts + shift, pkt_dts_time: (Number(frame.pkt_dts_time) + offset).toFixed(6) } : {}),
         ...(frame.best_effort_timestamp !== undefined ? { best_effort_timestamp: frame.best_effort_timestamp + shift, best_effort_timestamp_time: (Number(frame.best_effort_timestamp_time) + offset).toFixed(6) } : {}) });
     }
     start += Number.isFinite(duration) ? duration : Math.max(0, ...(probe.packets ?? []).map(packet => Number(packet.dts_time) + Number(packet.duration_time ?? 0) - inpoint));
   }
   if (!first) throw new Error("Concat input contains no files");
+  for (const [index, id] of streamIds.entries()) {
+    if (!streams[index]) throw new Error(`Concat stream id ${id} was not found in any input`);
+  }
   return { ...first, packets, frames,
-    streams: first.streams.map(stream => ({ ...stream,
+    streams: streams.map(stream => ({ ...stream,
       nb_read_packets: String(packetCounts[stream.index] ?? 0), nb_read_frames: String(frameCounts[stream.index] ?? 0)
     })),
-    format: { ...first.format, filename, format_name: "concat", format_long_name: "Virtual concatenation script", duration: start.toFixed(6), size: "N/A", bit_rate: "N/A", start_time: "0.000000" },
+    format: { ...first.format, nb_streams: streams.length, filename, format_name: "concat", format_long_name: "Virtual concatenation script", duration: start.toFixed(6), size: "N/A", bit_rate: "N/A", start_time: "0.000000" },
     chapters: chapters.map(chapter => ({ id: chapter.id, time_base: "1/1000000", start: Math.round(chapter.startTimeSeconds * 1_000_000), end: Math.round(chapter.endTimeSeconds * 1_000_000), start_time: chapter.startTimeSeconds.toFixed(6), end_time: chapter.endTimeSeconds.toFixed(6), tags: chapter.tags ?? {} }))
   };
 }

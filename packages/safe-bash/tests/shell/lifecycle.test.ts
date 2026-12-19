@@ -384,20 +384,25 @@ for (const availability of ["absent", "ENOTSUP"] as const) test(`native redirect
   } });
   try {
     assert.equal((await shell.exec("metadata >file")).exitCode, 0);
-    assert.equal(probes, availability === "absent" ? 0 : 1);
+    assert.equal(probes, 0);
     fs.fileInfo = fileInfo;
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "one\ntwo\n");
   } finally { await shell.dispose(); }
 });
 
-test("native descriptor metadata cancellation preserves the falsey caller reason before data writes", async () => {
-  const { shell, fs } = setup();
+test("native seek metadata cancellation preserves the falsey caller reason before data writes", async () => {
+  const { shell, fs, commands } = setup();
   const controller = new AbortController();
   const fileInfo = fs.fileInfo;
   assert.ok(fileInfo);
   fs.fileInfo = async () => { controller.abort(0); throw false; };
+  commands.register({ name: "position", async execute(context) {
+    await context.stdoutFile!.seek!(0n);
+    await writeText(context.stdout, "never");
+    return { exitCode: 0 };
+  } });
   try {
-    await assert.rejects(shell.exec("say never >file", { signal: controller.signal }), error => Object.is(error, 0));
+    await assert.rejects(shell.exec("position >file", { signal: controller.signal }), error => Object.is(error, 0));
     fs.fileInfo = fileInfo;
     assert.equal((await readFuseFile(fs, "/file")).length, 0);
   } finally { await shell.dispose(); }

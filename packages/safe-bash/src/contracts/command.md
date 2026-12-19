@@ -191,6 +191,8 @@ the shell-owned descriptor; commands must not reopen the pathname or close its
 owner. Read/write redirections share the cursor with reads. Append writes still
 append, and a backend that cannot report the resulting offset leaves `position`
 undefined. Seeking does not extend the file or consume the output byte budget.
+Write-only redirections check seekability when `seek` is called; they leave the
+optional `seekable` hint unset so sequential writes need no metadata probe.
 
 Descriptor aliases and transparent budget/signal wrappers preserve the target.
 Transparent invocation preserves it; replacement sinks, pipes, closed descriptors

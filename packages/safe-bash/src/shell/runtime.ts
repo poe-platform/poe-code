@@ -7168,14 +7168,8 @@ export class Runtime {
           temporaryOutputs.set(lifetime, ownerFinalize);
           const output = fileOutput.sink;
           budgetedSinks.set(output, { budget: this.budget, write: output.write });
-          let seekable: boolean | undefined;
-          try { seekable = (await fileOutput.descriptor.fileInfo(options))?.seekable; }
-          catch (error) {
-            this.commandSignal.throwIfAborted();
-            if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
-          }
           budgetedSinks.get(output)!.file = Object.freeze({
-            path, ...(seekable === undefined ? {} : { seekable }),
+            path,
             get position() { return fileOutput.position; },
             seek: fileOutput.seek, sync: fileOutput.descriptor.fsync,
           });

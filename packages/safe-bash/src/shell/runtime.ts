@@ -3573,6 +3573,7 @@ export class Runtime {
     }
   }
   presenceArrayLength(state: State, name: string): number | undefined {
+    if (name === "DIRSTACK" && !state.dirstackDisabled) return state.directoryStack?.entries.length ?? 1;
     if (name === "FUNCNAME" && state.variables.FUNCNAME === undefined && !arrayStore(state)?.get(name)) {
       if (!state.functionNames?.length) return 0;
       return (state.callerFrames?.length ?? 0) + (state.callerTopLevel === false ? 0 : 1);
@@ -3581,6 +3582,10 @@ export class Runtime {
     return this.presenceArrayEntries(state, name)?.length;
   }
   presenceArrayElement(state: State, name: string, index: ArrayIndex): string | undefined {
+    if (name === "DIRSTACK" && !state.dirstackDisabled) {
+      if (Number(index) === 0) return state.logicalCwd ?? state.cwd;
+      return state.directoryStack ? directoryStackEntry(state.directoryStack, Number(index) - 1) : undefined;
+    }
     if (name === "FUNCNAME" && state.variables.FUNCNAME === undefined && !arrayStore(state)?.get(name)) {
       if (!state.functionNames?.length) return undefined;
       if (Number(index) === (state.callerFrames?.length ?? 0) && state.callerTopLevel !== false) return "main";

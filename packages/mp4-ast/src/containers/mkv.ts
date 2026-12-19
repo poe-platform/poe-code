@@ -6,6 +6,7 @@ import { encodeG726 } from "./au-g726.js";
 import { rawAudioAsts } from "./raw-audio.js";
 import { demuxVorbisTrack } from "../vorbis.js";
 import { decodeH264Samples } from "../h264.js";
+import { h264FieldOrderSteps } from "../h264-field-order.js";
 import { readVint, writeVintSize } from "./ebml.js";
 import {
   BinaryWriter,
@@ -1472,6 +1473,36 @@ export function probeMkv(
     formatName: "matroska,webm",
     formatLongName: "Matroska / WebM"
   });
+  // Container FieldOrder describes presentation; frame flags describe coded pictures.
+  // VP8 only codes progressive pictures. AVC uses SPS and per-picture SEI timing.
+  const frameTracks = probe.frames && doc.tracks.map(track => {
+    const desc = track.codecDescriptions[0];
+    const avcC = track.type === "video" && desc?.codecName === "h264" ? desc.avcC : undefined;
+    return { samples: track.samples.values(), codec: desc?.codecName, avcC,
+      sps: avcC?.sps[0] ? parseH264Sps(avcC.sps[0]) : undefined };
+  });
+  const frames = probe.frames?.map(frame => {
+    budget.checkCpu();
+    const state = frameTracks![frame.stream_index]!;
+    const sample = state.samples.next().value;
+    if (frame.media_type !== "video") return frame;
+    let order: MediaCodecDescription["fieldOrder"] = state.codec === "vp8" ? "progressive" : state.sps?.fieldOrder;
+    if (sample && state.avcC && state.sps?.pictureTiming && order !== "progressive") {
+      const steps = h264FieldOrderSteps({ payloadOffset: 0, payloadSize: sample.data.length }, {
+        ...state.sps.pictureTiming, nalLengthSize: state.avcC.lengthSizeMinusOne + 1
+      });
+      let next = steps.next();
+      while (!next.done) {
+        budget.checkCpu();
+        if (next.value.kind !== "read") throw new Error("Unexpected H.264 timing step");
+        next = steps.next(sample.data.subarray(next.value.offset, next.value.offset + next.value.length));
+      }
+      order = next.value;
+    }
+    if (!order || order === "unknown") return frame;
+    return { ...frame, interlaced_frame: order === "progressive" ? 0 : 1,
+      top_field_first: order === "tt" || order === "tb" ? 1 : 0 };
+  });
   // Matroska exposes WritingApp as ENCODER; keep normalized metadata for muxing.
   let formatTags = probe.format.tags;
   if (probe.format.tags?.encoder !== undefined) {
@@ -1555,7 +1586,7 @@ export function probeMkv(
     };
   })];
   return { ...probe, streams,
-    ...(options.showFrames ? { frames: [...coverFrames, ...probe.frames ?? []] } : {}),
+    ...(options.showFrames ? { frames: [...coverFrames, ...frames ?? []] } : {}),
     packets: probe.packets && [...coverPackets, ...probe.packets],
     packetData: packetData.size ? packetData : undefined,
     format: { ...probe.format, tags: formatTags, nb_streams: streams.length } };

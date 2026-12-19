@@ -205,7 +205,9 @@ export async function acrossfadeAudio(
       if (float32) secondSample = Math.fround(secondSample);
       const secondValue = secondSample * secondGain;
       // Store the mixed sample at the negotiated precision before output conversion.
-      const value = firstValue + secondValue;
+      // Separate floating-point fades retain -0; adding an absent +0 loses it.
+      const value = overlap || pcm16 || pcm32 ? firstValue + secondValue
+        : i < aLength ? firstValue : secondValue;
       if (pcm32) {
         const integer = Math.trunc(value * 2147483648);
         // Native x86-64 conversion returns INT32_MIN when the truncated sum

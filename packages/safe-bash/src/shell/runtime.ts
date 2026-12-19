@@ -11100,6 +11100,8 @@ export class Runtime {
           let operation: ArrayOwner | undefined;
           let holding: ReturnType<ArrayOwner["hold"]> | undefined;
           let shadow: IndexedBinding | undefined;
+          let token: OwnedText | undefined;
+          let assignedIndex: ArrayIndex | undefined;
           let preparedExisting = false;
           let preparedSaved = false;
           let published = false;
@@ -11144,7 +11146,7 @@ export class Runtime {
               // Reasserting the type or attributes does not change existing elements.
               if (saved || !current || assignedText !== undefined) {
                 shadow = (!saved || inheritLocal) && current
-                  ? assignedText === undefined ? current.retain() : await current.copy(this.signal)
+                  ? assignedText !== undefined && associative ? await current.copy(this.signal) : current.retain()
                   : IndexedBinding.create(store.owner, associative);
                 if ((indexed || append) && assignedText !== undefined && (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName)) {
                   const initial = stateMonitor(state)?.values.get(targetName, state.variables[targetName]!) ?? state.variables[targetName]!;
@@ -11162,8 +11164,17 @@ export class Runtime {
                       ? concatShellValues([`(${shellValueText(previous) || "0"})+(`, assigned, ")"], context[valueScope])
                       : concatShellValues([previous, assigned], context[valueScope]);
                   }
-                  const token = await textToken(shadow.owner, assignedText === undefined ? assigned : await this.attributeValue(state, targetName, assigned, context), this.signal);
-                  try { shadow.insert(index, token); } catch (error) { token.release(); throw error; }
+                  token = await textToken(operation, assignedText === undefined ? assigned : await this.attributeValue(state, targetName, assigned, context), this.signal);
+                  assignedIndex = index;
+                  if (shadow === current) {
+                    await this.prepareArrayObservers(state, operation);
+                    if (!watch.valid()) throw new ArrayFailure("stale binding");
+                    // The store and this operation hold two references; preserve any other observers.
+                    if (current.references > 2) {
+                      shadow = await current.copy(this.signal);
+                      await current.release();
+                    }
+                  }
                 }
               }
               this.signal.throwIfAborted();
@@ -11172,6 +11183,10 @@ export class Runtime {
               let released: Promise<void> | undefined;
               if (shadow) {
                 stateMonitor(state)!.publish(tickets, targetName, () => {
+                  if (token) {
+                    shadow!.insert(assignedIndex!, token);
+                    token = undefined;
+                  }
                   if (saved) locals!.set(targetName, saved);
                   if (shadowReadonly) state.readonlyVariables?.delete(targetName);
                   delete state.variables[targetName];
@@ -11195,6 +11210,7 @@ export class Runtime {
               }};
             if (preparedSaved && saved && !locals!.has(targetName)) await cleanup(() => this.discardVariable(saved));
             if (preparedExisting && existingLocal && !published) await cleanup(() => this.discardVariable(existingLocal));
+            await cleanup(() => token?.release());
             await cleanup(() => shadow?.release());
             await cleanup(() => operation?.close());
             await cleanup(() => holding?.release());

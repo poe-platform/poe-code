@@ -106,7 +106,8 @@ export function* shouldRestorePrevious(restored: Frame, previous: Frame, current
 }
 
 // Clear the preceding patch before comparing the next displayed canvas. Include
-// its original update in the clearing rectangle so cropping cannot drop pixels.
+// its visible update in the clearing rectangle; transparent pixels were cleared
+// by the earlier disposal and do not enlarge the patch that needs drawing.
 export function* backgroundFrameBounds(restored: Frame, previous: Frame, current: Frame, fuzz: number): Generator<
     { image: 0 | 1 | 2; position: number; length: number; hue?: boolean } | undefined,
     { area: { left: number; top: number; width: number; height: number }; previousArea: { left: number; top: number; width: number; height: number } } | undefined,
@@ -114,17 +115,18 @@ export function* backgroundFrameBounds(restored: Frame, previous: Frame, current
 > {
     const clear = yield* compareLayerBounds(previous, current, 0, "compareclear");
     if (!clear) return;
-    const update = compareLayerBounds(restored, previous, fuzz, "compareany");
+    const update = compareLayerBounds(restored, previous, fuzz, "compareoverlay");
     let next = update.next();
     while (!next.done) {
         const request = next.value;
         next = update.next(yield request ? { ...request, image: request.image === 0 ? 2 : 0 } : undefined);
     }
-    if (!next.value) return;
-    const left = Math.min(clear.left, next.value.left), top = Math.min(clear.top, next.value.top);
+    // A repeated display still needs a patch to clear disappearing pixels.
+    const change = next.value ?? clear;
+    const left = Math.min(clear.left, change.left), top = Math.min(clear.top, change.top);
     const previousArea = { left, top,
-        width: Math.max(clear.left + clear.width, next.value.left + next.value.width) - left,
-        height: Math.max(clear.top + clear.height, next.value.top + next.value.height) - top };
+        width: Math.max(clear.left + clear.width, change.left + change.width) - left,
+        height: Math.max(clear.top + clear.height, change.top + change.height) - top };
     const area = yield* clearedLayerBounds(previous, current, fuzz, previousArea);
     if (area) return { area, previousArea };
 }

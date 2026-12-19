@@ -34,8 +34,32 @@ for (const pipe of [false, true]) for (const tail of [false, true]) {
   });
 }
 
+// Recorded rawvideo rate/time-base pairs; packet positions depend only on frame size.
+for (const pipe of [false, true]) {
+  it.each([
+    ["50/2", "25/1", "1/25", "1x1", 3, 1, 0],
+    ["60000/2002", "30000/1001", "1001/30000", "4x3", 36, 4, 1],
+    ["25", "25/1", "1/25", "4x3", 36, 1, 1],
+    ["51/2", "51/2", "2/51", "1x1", 3, 4, 0],
+    ["30000/1001", "30000/1001", "1001/30000", "1x1", 3, 4, 1]
+  ] as const)(`reduces rawvideo rate %s and preserves complete frames (pipe=${pipe})`, async (rate, reducedRate, timeBase, size, frameBytes, count, tail) => {
+    const result = await run(new Uint8Array(frameBytes * count + tail), [
+      "-video_size", size, "-framerate", rate, "-count_frames", "-show_entries",
+      "stream=time_base,r_frame_rate,nb_read_frames:frame=pict_type,key_frame,pts,pkt_pos,pkt_size"
+    ], pipe);
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      streams: [{ r_frame_rate: reducedRate, time_base: timeBase, nb_read_frames: String(count) }],
+      frames: Array.from({ length: count }, (_, pts) => ({
+        pict_type: "I", key_frame: 1, pts, pkt_pos: String(pts * frameBytes), pkt_size: String(frameBytes)
+      }))
+    });
+  });
+}
+
 it("rejects invalid rawvideo geometry, pixel formats and frame rates without output", async () => {
-  for (const options of [["-video_size", "0x2"], ["-video_size", "3x2x1"], ["-pixel_format", "unknown"], ["-framerate", "0"], ["-framerate", "1/0"]]) {
+  for (const options of [["-video_size", "0x2"], ["-video_size", "3x2x1"], ["-pixel_format", "unknown"],
+    ...["0", "1/0", "0/2", "-25", "-50/2", "50/-2", "-50/-2", "1/2/3", "9007199254740992/2"].map(rate => ["-framerate", rate])]) {
     const result = await run(new Uint8Array(72), options);
     expect(result.exitCode).toBe(1);
     expect(result.stdout).toBe("");

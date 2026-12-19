@@ -12,9 +12,13 @@ export function probeRawVideo(bytes: Uint8Array, filename: string, size: string 
     : width * height + 2 * Math.ceil(width / 2) * Math.ceil(height / 2);
   if (!Number.isSafeInteger(frameBytes)) throw new Error("Invalid rawvideo frame size");
   const rate = (frameRate ?? "25").split("/").map(Number);
-  const numerator = rate[0]!, denominator = rate[1] ?? 1;
+  let numerator = rate[0]!, denominator = rate[1] ?? 1;
   if (rate.length > 2 || !Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || numerator <= 0 || denominator <= 0 || !Number.isFinite(numerator / denominator))
     throw new Error("rawvideo input requires a positive integer or fraction for -framerate");
+  let divisor = numerator, remainder = denominator;
+  while (remainder !== 0) [divisor, remainder] = [remainder, divisor % remainder];
+  numerator /= divisor;
+  denominator /= divisor;
   const fps = numerator / denominator;
   const packets = Math.ceil(bytes.length / frameBytes), frames = Math.floor(bytes.length / frameBytes);
   budget.checkSamples(packets);

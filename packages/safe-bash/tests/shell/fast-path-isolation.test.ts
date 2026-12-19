@@ -47,7 +47,7 @@ for (const command of [
     await removeFusePath(fs, "/workspace/a/b/c/d/new", { recursive: true, force: true });
     const rejected = await shell.exec(deep, { limits: { maxPathnameComponents: 3 } });
     assert.notEqual(rejected.exitCode, 0, rejected.stdout);
-    if (command.startsWith("jq ")) assert.equal(rejected.stderr, "jq: error: Could not open file /workspace/a/b/c/d/file.json: Name too long\n");
+    if (command.startsWith("jq ")) assert.equal(rejected.stderr, "jq: error: Could not open file /workspace/a/b/c/d/file.json: Filename too long\n");
     else assert.match(rejected.stderr, /ENAMETOOLONG/);
     assert.deepEqual(await readFuseFile(fs, "/workspace/a/b/c/d/file.json"), bytes);
     await assert.rejects(statFusePath(fs, "/workspace/a/b/c/d/new"), { code: "ENOENT" });

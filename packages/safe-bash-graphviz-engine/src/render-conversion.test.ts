@@ -4,6 +4,7 @@ import { renderGraph, settings } from "./index.js";
 const conversion = vi.hoisted(() => ({ run: vi.fn() }));
 vi.mock("@poe-code/image-ast", () => ({
   default: (_svg: Uint8Array, options: { signal?: AbortSignal }) => ({
+    metadata: async () => ({ width: 16, height: 36 }),
     toFormat: () => ({ toBuffer: () => conversion.run(options.signal) })
   })
 }));
@@ -54,3 +55,9 @@ test.each(["pdf", "png", "jpg", "jpeg", "webp"])(
     ).rejects.toBe(reason);
   }
 );
+
+test.each(["png", "jpeg", "webp"])("%s rejects excess pixels before encoding", async format => {
+  await expect(renderGraph("digraph { a -> b }", format, "dot", {},
+    settings({ limits: { maxPixels: 16 * 36 - 1 } }))).rejects.toThrow("raster pixel limit exceeded");
+  expect(conversion.run).not.toHaveBeenCalled();
+});

@@ -44,7 +44,7 @@ Without `-T`, commands emit attributed DOT. Repeat `-T` and `-o` to pair formats
 Use `-Tformat:renderer:core` to select the portable renderer: `dot` for DOT/xdot/canonical/plain/plain-ext, `json` for all JSON variants, `ps` for PostScript/EPS, `map` for image maps, and `svg` for SVG/PDF/raster formats. `-Tformat:` lists the available device. Native Cairo/GD backends are not available.
 
 `size` and `dpi` control rendered dimensions; raster output defaults to 96 DPI.
-Pixel limits apply to the scaled raster before allocation. Direct command owners
+Pixel limits apply to the final rounded raster dimensions before allocation. Direct command owners
 can stop parsing, layout, and rendering with `checkBudget`; refusals propagate
 unchanged and leave output destinations intact. Plain output keeps
 coordinates in inches and reports the requested size scale separately.

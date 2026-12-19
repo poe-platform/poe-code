@@ -30,5 +30,5 @@ test("finite large SVG attributes remain bounded by output and raster budgets", 
   await expect(renderGraph(source, "svg", "dot", {}, settings({ limits: { maxOutputBytes: 64 } })))
     .rejects.toThrow("output byte limit exceeded");
   await expect(renderGraph('digraph { a [width="1e304"] }', "png", "dot", {}, settings({})))
-    .rejects.toThrow("raster pixel limit exceeded");
+    .rejects.toThrow("pixel limit");
 });

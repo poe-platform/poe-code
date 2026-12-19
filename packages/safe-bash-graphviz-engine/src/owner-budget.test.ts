@@ -33,7 +33,7 @@ vi.mock("@poe-code/image-ast", async importOriginal => {
   const actual = await importOriginal<typeof import("@poe-code/image-ast")>();
   return { ...actual, default: (...args: Parameters<typeof actual.default>) => {
     const image = actual.default(...args);
-    return { toFormat: (...format: Parameters<typeof image.toFormat>) => {
+    return { metadata: () => image.metadata(), toFormat: (...format: Parameters<typeof image.toFormat>) => {
       const converted = image.toFormat(...format);
       return { toBuffer: async () => {
         work.phase = "raster";

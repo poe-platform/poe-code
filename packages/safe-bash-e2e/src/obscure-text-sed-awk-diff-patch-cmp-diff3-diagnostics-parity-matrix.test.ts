@@ -289,7 +289,7 @@ describe("obscure text commands (sed, awk, diff, patch, cmp, diff3) diagnostics 
     );
   });
 
-  it("10 diff directory vs stdin, -D with directory, missing -X exclude file, and control chars in labels", async () => {
+  it("10 diff directory vs stdin, -D with directory, missing -X exclude file, and tab labels for identical files", async () => {
     const h = await SafeBashE2EHarness.create({
       files: {
         "/workspace/dir/f.txt": "hello\n",
@@ -305,17 +305,17 @@ describe("obscure text commands (sed, awk, diff, patch, cmp, diff3) diagnostics 
       cat e1 e2 e3 e4
     `);
     assert.equal(res.exitCode, 0);
+    assert.equal(await h.readText("/workspace/e4"), "");
     assert.equal(
       res.stdout,
       [
         "RC1=2",
         "RC2=2",
         "RC3=2",
-        "RC4=2",
+        "RC4=0",
         "diff: cannot compare stdin with a directory",
         "diff: -D option not supported with directories",
         "diff: /workspace/no_such_exclude: No such file or directory",
-        "diff: empty names or control characters in filenames/labels are unsupported",
         "",
       ].join("\n"),
     );

@@ -33,6 +33,8 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
   let releaseMemory: (() => void) | undefined;
   let closing: Promise<void> | undefined;
   let rejectRun: ((reason: unknown) => void) | undefined;
+  let outputFailed = false;
+  let outputFailure: unknown;
   const output = createOutputOperation({ signal }, context.stdout);
   const diagnostic = createOutputOperation({ signal }, context.stderr);
   const input = readBytes(context.stdin, signal)[Symbol.asyncIterator]();
@@ -96,7 +98,14 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
         const bytes = requestArgs[0];
         if (!(bytes instanceof Uint8Array) || bytes.length > 65536) throw new TypeError('Invalid media write');
         outputBytes += bytes.length; charge(outputBytes, limits.maxOutputBytes, 'output');
-        await writeBytes(op === 'stdout' ? output.output : diagnostic.output, bytes, signal);
+        try {
+          await writeBytes(op === 'stdout' ? output.output : diagnostic.output, bytes, signal);
+        } catch (error) {
+          outputFailed = true;
+          outputFailure = error;
+          controller.abort(error);
+          throw error;
+        }
         return bytes.length;
       }
       if (op === 'truncate' || op === 'ftruncate') charge(requestArgs[1] as number, limits.maxFileBytes, 'file');
@@ -144,6 +153,7 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
     return { exitCode: (await result) & 255 };
   } catch (error) {
     if (context.signal.aborted) throw context.signal.reason;
+    if (outputFailed) throw outputFailure;
     await writeBytes(context.stderr, new TextEncoder().encode(`${context.command}: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
     return { exitCode: 1 };
   } finally {

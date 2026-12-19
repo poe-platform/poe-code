@@ -14056,7 +14056,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     budget.recordFrame(replacement.width, replacement.height);
                     budget.allocateMemory(replacement.data.byteLength);
                     // MP4 encoding consumes each frame's pixel buffer.
-                    return { ...replacement, data: new Uint8Array(replacement.data),
+                    const data = new Uint8Array(replacement.data);
+                    const native = replacement.native;
+                    return { ...replacement, data,
+                      ...(native?.rgba === replacement.data ? { native: { ...native, rgba: data } } : {}),
                       ptsSeconds: frame.ptsSeconds, durationSeconds: frame.durationSeconds };
                   }, context.signal)
                 }] };

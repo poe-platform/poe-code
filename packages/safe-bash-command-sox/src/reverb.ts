@@ -50,6 +50,7 @@ export function reverbAudio(
   check(length * (pcm.channels.length + outputs) + state, 1);
   charge(length * (pcm.channels.length * (depth ? 2 : 1) * 12 + outputs) + state);
   signal?.throwIfAborted();
+  charge(0);
   const feedback = Math.fround(
     1 - Math.exp(Math.log(0.7) + (reverberance / 100) * (Math.log(0.02) - Math.log(0.7)))
   );
@@ -62,11 +63,12 @@ export function reverbAudio(
     for (let side = 0; side < (depth ? 2 : 1); side++) {
       const filters = lengths(side).map((size) => {
         signal?.throwIfAborted();
+        charge(0);
         return { buffer: memory.allocate(size * 4, () => new Float32Array(size)), index: 0, state: 0 };
       });
       const target = output[depth ? side : c]!;
       for (let i = 0; i < length; i++) {
-        if (i % 256 === 0) signal?.throwIfAborted();
+        if (i % 256 === 0) { signal?.throwIfAborted(); charge(0); }
         const input = Math.fround(pcm.channels[c]![i - delayFrames] ?? 0);
         let wet = 0;
         for (let j = 7; j >= 0; j--) {

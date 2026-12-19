@@ -144,6 +144,7 @@ export function synthAudio(
         const pink = memory.allocate(7 * 8, () => new Float64Array(7));
         const samples = memory.allocate(length * 8, () => new Float64Array(length));
         for (let i = 0; i < length; i++) {
+          if (i % 4096 === 0) charge(0);
           const t = i / pcm.sampleRate;
           const fraction = requested ? i / requested : 0;
           let phase = start * t;

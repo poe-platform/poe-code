@@ -20,7 +20,7 @@ export function noiseProfile(
   charge(pcm.channels[0]!.length * pcm.channels.length + length);
   for (const channel of pcm.channels) {
     for (let frame = 0; frame < channel.length; frame++) {
-      if (frame % 1024 === 0) signal?.throwIfAborted();
+      if (frame % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
       if (channel[frame] !== 0) throw new Error("noiseprof supports only silent audio");
     }
   }
@@ -28,6 +28,7 @@ export function noiseProfile(
   let text = "";
   for (let channel = 0; channel < pcm.channels.length; channel++) {
     signal?.throwIfAborted();
+    charge(0);
     text += `Channel ${channel}: 0.000000${", 0.000000".repeat(bins - 1)}\n`;
   }
   const bytes = memory.allocate(length, () => new TextEncoder().encode(text));

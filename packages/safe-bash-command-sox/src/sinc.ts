@@ -30,11 +30,12 @@ export function sincAudio(
   // convolution and zero-padded drain before allocating any filter/output state.
   charge((count + 1) * 32 + samples * count);
   signal?.throwIfAborted();
+  charge(0);
   const taps = memory.allocate(count * 8, () => new Float64Array(count));
   const radius = (count - 1) / 2;
   const normalization = bessel(beta);
   for (let tap = 0; tap <= radius; tap++) {
-    if (tap % 32 === 0) signal?.throwIfAborted();
+    if (tap % 32 === 0) { signal?.throwIfAborted(); charge(0); }
     const distance = tap - radius;
     const angle = Math.PI * distance;
     const window = bessel(beta * Math.sqrt(1 - (distance / radius) ** 2)) / normalization;
@@ -44,11 +45,12 @@ export function sincAudio(
   let work = 0;
   const channels = pcm.channels.map((channel) => {
     signal?.throwIfAborted();
+    charge(0);
     const filtered = memory.allocate(frames * 8, () => new Float64Array(frames));
     for (let frame = 0; frame < frames; frame++) {
       let value = 0;
       for (let tap = 0; tap < count; tap++) {
-        if (work++ % 1024 === 0) signal?.throwIfAborted();
+        if (work++ % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
         value += (channel[frame + radius - tap] ?? 0) * taps[tap]!;
       }
       // Match SoX's signed 32-bit internal sample precision, including drain.

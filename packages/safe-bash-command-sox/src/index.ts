@@ -291,7 +291,13 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
     name: "sox",
     description: "Transform audio in the virtual filesystem",
     async execute(context) {
-      context.signal.throwIfAborted();
+      let budgetFailed = false;
+      const checkBudget = () => {
+        context.signal.throwIfAborted();
+        try { context.checkBudget?.(); }
+        catch (error) { budgetFailed = true; throw error; }
+      };
+      checkBudget();
       let args = getCommandArguments(context).args;
       const memory = new AudioMemory(context.memoryBudget);
       const processingMemory = new AudioMemory(context.memoryBudget);
@@ -689,22 +695,23 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (output.name === "-n") output.options.type = "null";
         const nullOptions = files[0]?.name === "-n" ? files[0].options : {};
         const { processAudio } = await import("./process.js");
-        context.signal.throwIfAborted();
+        checkBudget();
         const result = processAudio(
           inputs,
           effectArgs,
           { ...nullOptions, ...output.options },
           { ...limits, maxWorkSamples: limits.maxWorkSamples - effectWork },
           inputOptions,
-          { ...processing, signal: context.signal, memory: processingMemory }
+          { ...processing, signal: context.signal, checkBudget, memory: processingMemory }
         );
         inputs.length = 0;
         processing.noiseProfiles?.clear();
         memory.release();
         if (output.name === "-" && result.profiles.some((profile) => profile.name === "-"))
           throw new Error("stdout already in use by audio output");
+        checkBudget();
         for (const profile of result.profiles) {
-          context.signal.throwIfAborted();
+          checkBudget();
           if (profile.name === "-") await writeBytes(context.stdout, profile.bytes, context.signal);
           else {
             const path = profile.name.startsWith("/") ? profile.name : context.cwd + "/" + profile.name;
@@ -714,11 +721,12 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           }
         }
         for (const [index, bytes] of result.outputs.entries()) {
-          context.signal.throwIfAborted();
+          checkBudget();
           if (output.name === "-") await writeBytes(context.stdout, bytes, context.signal);
           else if (output.name !== "-n") {
             const name = multiple ? outputFilename(output.name, index + 1) : output.name;
             await checkDestination(name);
+            checkBudget();
             const path = name.startsWith("/") ? name : context.cwd + "/" + name;
             await writeFileOutput(context, bytes, (data) =>
               writeFuseFile(context.fs, path, data, { signal: context.signal })
@@ -728,6 +736,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (result.stderr) await writeBytes(context.stderr, new TextEncoder().encode(result.stderr), context.signal);
         return { exitCode: 0 };
       } catch (error) {
+        if (budgetFailed) throw error;
         context.signal.throwIfAborted();
         if (error instanceof Error && "code" in error && error.code === "EPIPE") throw error;
         await writeBytes(

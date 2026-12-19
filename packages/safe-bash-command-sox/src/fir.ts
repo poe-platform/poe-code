@@ -57,9 +57,10 @@ function convolve(
   // output frames, including their zero-padded drain. No separate delay buffer.
   charge(count + frames * pcm.channels.length * count);
   signal?.throwIfAborted();
+  charge(0);
   const taps = memory.allocate(count * 8, () => new Float64Array(count));
   for (let tap = 0; tap < taps.length; tap++) {
-    if (tap % 1024 === 0) signal?.throwIfAborted();
+    if (tap % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
     taps[tap] = coefficient(tap);
   }
   // SoX 14.4.2 fir.c sets post_peak=floor(N/2); dft_filter.c shifts
@@ -71,7 +72,7 @@ function convolve(
     for (let frame = 0; frame < frames; frame++) {
       let value = 0;
       for (let tap = 0; tap < taps.length; tap++) {
-        if (work++ % 1024 === 0) signal?.throwIfAborted();
+        if (work++ % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
         value += (channel[frame + lookahead - tap] ?? 0) * taps[tap]!;
       }
       filtered[frame] = value;

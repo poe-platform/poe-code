@@ -50,6 +50,7 @@ export interface ProcessingOptions {
   progress?: boolean;
   noiseProfiles?: Map<string, Uint8Array>;
   signal?: AbortSignal;
+  checkBudget?: () => void;
   combine?: CombineMode;
   guard?: boolean;
   norm?: number;
@@ -84,6 +85,7 @@ export function processAudio(
   let work = 0;
   const charge = (samples: number) => {
     options.signal?.throwIfAborted();
+    options.checkBudget?.();
     work += samples;
     if (!Number.isSafeInteger(work) || work > (limits.maxWorkSamples ?? 128 * 1024 * 1024))
       throw new Error("Audio work limit exceeded");
@@ -104,6 +106,7 @@ export function processAudio(
     let clipped = 0;
     for (const channel of pcm.channels)
       for (let frame = 0; frame < channel.length; frame++) {
+        if (frame % 4096 === 0) charge(0);
         const value = channel[frame]!;
         if (!Number.isFinite(value)) throw new Error("Non-finite audio sample");
         if (value < -1 || value >= 1) {
@@ -271,7 +274,7 @@ export function processAudio(
       };
       if (["deemph", "riaa", "treble", "bass", "band", "bandpass", "allpass", "bandreject", "biquad", "equalizer", "highpass", "lowpass"].includes(effect)) {
         charge(frames() * pcm.channels.length * 5);
-        pcm = memory.allocate(frames() * pcm.channels.length * 8, () => filterAudio(pcm, effect, effectArgs()));
+        pcm = memory.allocate(frames() * pcm.channels.length * 8, () => filterAudio(pcm, effect, effectArgs(), charge));
       } else if (effect === "dither") {
         if (effectArgs().length) throw new Error("dither takes no arguments");
         if (!wav || (bits <= 24 && precision > bits))
@@ -412,7 +415,7 @@ export function processAudio(
           channels: pcm.channels.map((channel) => {
             const echoed = memory.allocate(length * 8, () => new Float64Array(length));
             for (let block = 0; block < length; block += 1024) {
-              options.signal?.throwIfAborted();
+              charge(0);
               for (let frame = block; frame < Math.min(length, block + 1024); frame++) {
                 let sample = (channel[frame] ?? 0) * gainIn;
                 for (const tap of taps) sample += (channel[frame - tap.delay] ?? 0) * tap.decay;
@@ -509,7 +512,10 @@ export function processAudio(
         // The effect traversal is charged above before allocating these channels.
         pcm = {
           ...pcm,
-          channels: pcm.channels.map((channel) => memory.allocate(channel.byteLength, () => channel.map((sample) => sample + shift)))
+          channels: pcm.channels.map((channel) => memory.allocate(channel.byteLength, () => channel.map((sample, frame) => {
+            if (frame % 4096 === 0) charge(0);
+            return sample + shift;
+          })))
         };
       } else if (effect === "overdrive") {
         const values = effectArgs();
@@ -525,7 +531,7 @@ export function processAudio(
           for (const channel of pcm.channels) {
             let previousShape = 0, previousHighpass = 0;
             for (let frame = 0; frame < channel.length; frame++) {
-              if (frame % 4096 === 0) options.signal?.throwIfAborted();
+              if (frame % 4096 === 0) charge(0);
               const dry = channel[frame]!;
               const driven = Math.max(-1, Math.min(1, dry * gain + colour / 200));
               // SoX 14.4.2 overdrive: cubic saturation, DC rejection, then dry/wet mix.
@@ -549,7 +555,7 @@ export function processAudio(
         charge(frames() * (pcm.channels.length + 1));
         const amplitude = depth / 200;
         for (let frame = 0; frame < frames(); frame++) {
-          if (frame % 4096 === 0) options.signal?.throwIfAborted();
+          if (frame % 4096 === 0) charge(0);
           // SoX 14.4.2 tremolo is a sine with 25% phase and 100-depth/2 offset.
           const phase = (frame * (speed / pcm.sampleRate) + .25) % 1;
           const factor = 1 - amplitude + amplitude * Math.sin(2 * Math.PI * phase);
@@ -565,7 +571,8 @@ export function processAudio(
         // SoX 14.4.2 contrast.c truncates the scaled sine to its signed int32 sample.
         pcm = {
           ...pcm,
-          channels: pcm.channels.map((channel) => memory.allocate(channel.byteLength, () => channel.map((sample) => {
+          channels: pcm.channels.map((channel) => memory.allocate(channel.byteLength, () => channel.map((sample, frame) => {
+            if (frame % 4096 === 0) charge(0);
             const angle = sample * (Math.PI / 2);
             return Math.trunc(Math.sin(angle + enhancement / 750 * Math.sin(4 * angle)) * 2147483647) / 2147483648;
           })))
@@ -577,7 +584,10 @@ export function processAudio(
         // The effect traversal is charged above before allocating these channels.
         pcm = {
           ...pcm,
-          channels: pcm.channels.map((channel) => memory.allocate(channel.byteLength, () => channel.map((sample) => sample * gain)))
+          channels: pcm.channels.map((channel) => memory.allocate(channel.byteLength, () => channel.map((sample, frame) => {
+            if (frame % 4096 === 0) charge(0);
+            return sample * gain;
+          })))
         };
       } else if (effect === "norm" || effect === "gain") {
         const normalized = effect === "norm" || args[i + 1] === "-n";
@@ -587,7 +597,10 @@ export function processAudio(
         if (!Number.isFinite(gain)) throw new Error("Gain is out of range");
         pcm = normalized
           ? memory.allocate(frames() * pcm.channels.length * 8, () => normalize(pcm, db + 20 * Math.log10(1 - 2 ** -31)))
-          : { ...pcm, channels: pcm.channels.map((ch) => memory.allocate(ch.byteLength, () => ch.map((value) => value * gain))) };
+          : { ...pcm, channels: pcm.channels.map((ch) => memory.allocate(ch.byteLength, () => ch.map((value, frame) => {
+            if (frame % 4096 === 0) charge(0);
+            return value * gain;
+          }))) };
       } else if (effect === "speed") {
         const values = effectArgs();
         if (values.length !== 1) throw new Error("Expected speed factor[c]");
@@ -697,8 +710,8 @@ export function processAudio(
         charge(frames() * pcm.channels.length * (effect === "stats" ? 2 : 1));
         const options = effectArgs();
         const report = effect === "stat"
-          ? statAudio(pcm, options, firstInput?.bits === 8)
-          : statsAudio(pcm, options);
+          ? statAudio(pcm, options, firstInput?.bits === 8, charge)
+          : statsAudio(pcm, options, charge);
         outputBytes += new TextEncoder().encode(report).length;
         if (outputBytes > (limits.maxOutputBytes ?? 32 * 1024 * 1024))
           throw new Error("Output byte limit exceeded");
@@ -825,7 +838,10 @@ export function processAudio(
           : Math.min(1, ceiling / (peak || 1));
       pcm = {
         ...pcm,
-        channels: pcm.channels.map((channel) => memory.allocate(channel.byteLength, () => channel.map((sample) => sample * gain)))
+        channels: pcm.channels.map((channel) => memory.allocate(channel.byteLength, () => channel.map((sample, frame) => {
+          if (frame % 4096 === 0) charge(0);
+          return sample * gain;
+        })))
       };
       clip(pcm, "gain");
     }
@@ -846,7 +862,7 @@ export function processAudio(
     if (output.reverseNibbles || output.reverseBits) {
       // encodeWav places its data payload after the admitted header and before padding.
       for (let offset = wavHeaderBytes; offset < wavHeaderBytes + payloadBytes; offset++) {
-        if ((offset - wavHeaderBytes) % 4096 === 0) options.signal?.throwIfAborted();
+        if ((offset - wavHeaderBytes) % 4096 === 0) charge(0);
         let byte = bytes[offset]!;
         if (output.reverseNibbles) byte = ((byte & 0x0f) << 4) | (byte >>> 4);
         if (output.reverseBits) {

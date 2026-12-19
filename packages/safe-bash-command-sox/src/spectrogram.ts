@@ -42,13 +42,14 @@ export function spectrogram(
   if (length > maxBytes) throw new Error("Output byte limit exceeded");
   charge(samples.length + 2 * length);
   for (let frame = 0; frame < samples.length; frame++) {
-    if (frame % 1024 === 0) signal?.throwIfAborted();
+    if (frame % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
     if (samples[frame] !== 0) throw new Error("spectrogram supports only silent mono audio");
   }
 
   // Zero-power bins all map to black. Emit one indexed palette entry and
   // stored DEFLATE blocks directly in the PNG; no FFT or raster buffer needed.
   signal?.throwIfAborted();
+  charge(0);
   const bytes = memory.allocate(length * 1, () => new Uint8Array(length));
   const view = new DataView(bytes.buffer);
   bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -60,6 +61,7 @@ export function spectrogram(
     let crc = 0;
     for (let start = offset + 4; start < offset + 8 + size; start += 1024) {
       signal?.throwIfAborted();
+      charge(0);
       crc = crc32(bytes.subarray(start, Math.min(start + 1024, offset + 8 + size)), crc);
     }
     view.setUint32(offset + 8 + size, crc);
@@ -77,6 +79,7 @@ export function spectrogram(
     bytes[start++] = 0x01;
     for (let remaining = rasterBytes; remaining > 0;) {
       signal?.throwIfAborted();
+      charge(0);
       const size = Math.min(65535, remaining);
       remaining -= size;
       bytes[start++] = remaining === 0 ? 1 : 0;

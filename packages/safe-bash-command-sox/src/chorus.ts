@@ -52,16 +52,19 @@ export function chorusAudio(
   checkOutput(frames * pcm.channels.length);
   charge(pcm.channels.length * (delayLength + frames * (1 + 8 * voices.length)));
   signal?.throwIfAborted();
+  charge(0);
   const history = memory.allocate(delayLength * 4, () => new Float32Array(delayLength));
   let clipped = 0;
   const channels = pcm.channels.map((input) => {
     for (let start = 0; start < delayLength; start += 1024) {
       signal?.throwIfAborted();
+      charge(0);
       history.fill(0, start, start + 1024);
     }
     const output = memory.allocate(frames * 8, () => new Float64Array(frames));
     for (let start = 0; start < frames; start += 1024) {
       signal?.throwIfAborted();
+      charge(0);
       for (let frame = start; frame < Math.min(frames, start + 1024); frame++) {
         const cursor = frame % delayLength;
         const sample = Math.fround((input[frame] ?? 0) * 8388608);
@@ -91,5 +94,6 @@ export function chorusAudio(
     return output;
   });
   signal?.throwIfAborted();
+  charge(0);
   return { pcm: { ...pcm, channels }, clipped };
 }

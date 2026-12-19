@@ -2,7 +2,7 @@ import type { PcmAudio } from "@poe-code/audio-ast";
 import { frequency, numeric } from "./parameters.js";
 
 // RBJ audio-EQ cookbook biquads, with SoX's one-pole alternatives and widths.
-export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string[]): PcmAudio {
+export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string[], charge?: (samples: number) => void): PcmAudio {
   if (effect === "deemph") {
     if (args.length) throw new Error("deemph takes no arguments");
     if (pcm.sampleRate !== 44100 && pcm.sampleRate !== 48000)
@@ -174,7 +174,8 @@ export function filterAudio(pcm: PcmAudio, effect: string, args: readonly string
         x2 = 0,
         y1 = 0,
         y2 = 0;
-      return channel.map((x) => {
+      return channel.map((x, frame) => {
+        if (frame % 4096 === 0) charge?.(0);
         const y = (b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
         x2 = x1;
         x1 = x;

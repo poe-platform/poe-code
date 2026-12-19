@@ -22,7 +22,7 @@ export function reduceSilentNoise(
   if (!text.startsWith("Channel 0:")) throw new Error("Invalid noisered profile");
   let offset = "Channel 0:".length;
   for (let bin = 0; bin < 1025; bin++) {
-    if (bin % 256 === 0) signal?.throwIfAborted();
+    if (bin % 256 === 0) { signal?.throwIfAborted(); charge(0); }
     const comma = text.indexOf(",", offset);
     if ((bin < 1024) !== (comma >= 0)) throw new Error("Invalid noisered profile bin count");
     const value = text.slice(offset, comma < 0 ? text.length : comma).trim();
@@ -30,10 +30,11 @@ export function reduceSilentNoise(
     offset = comma + 1;
   }
   for (let frame = 0; frame < input.length; frame++) {
-    if (frame % 1024 === 0) signal?.throwIfAborted();
+    if (frame % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
     if (input[frame] !== 0) throw new Error("noisered supports only silent mono audio");
   }
   signal?.throwIfAborted();
+  charge(0);
   releaseText();
   return { sampleRate: pcm.sampleRate, channels: [memory.allocate(frames * 8, () => new Float64Array(frames))] };
 }

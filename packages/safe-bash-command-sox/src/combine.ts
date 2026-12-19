@@ -51,6 +51,7 @@ export function combineAudio(
   } else {
     for (let c = 0; c < channels; c++)
       for (let frame = 0; frame < frames; frame++) {
+        if (frame % 4096 === 0) charge(0);
         let sample = mode === "multiply" ? 1 : 0;
         for (const input of inputs) {
           const value = input.channels[c]?.[frame] ?? 0;

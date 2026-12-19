@@ -11,7 +11,7 @@ function fixed(value: number, digits: number): string {
         : value.toFixed(digits);
 }
 
-export function statAudio(pcm: PcmAudio, args: readonly string[], unsigned: boolean): string {
+export function statAudio(pcm: PcmAudio, args: readonly string[], unsigned: boolean, charge?: (samples: number) => void): string {
   let scale = 2 ** 31 - 1,
     rmsScale = false,
     volumeOnly = false;
@@ -36,6 +36,7 @@ export function statAudio(pcm: PcmAudio, args: readonly string[], unsigned: bool
     deltaSquares = 0;
   const bins = [0, 0, 0, 0];
   for (let frame = 0; frame < frames; frame++) {
+    if (frame % 4096 === 0) charge?.(0);
     for (let channel = 0; channel < pcm.channels.length; channel++) {
       const integer = Math.max(
         -(2 ** 31),
@@ -117,7 +118,7 @@ function bitDepth(mask: number, low: number, high: number): string {
   return `${String(used).padStart(2)}/${String(precision).padEnd(2)}`;
 }
 
-export function statsAudio(pcm: PcmAudio, args: readonly string[]): string {
+export function statsAudio(pcm: PcmAudio, args: readonly string[], charge?: (samples: number) => void): string {
   let scale = 1,
     bits = 0,
     hexBits = 0,
@@ -155,6 +156,7 @@ export function statsAudio(pcm: PcmAudio, args: readonly string[]): string {
       peak = 0,
       mask = 0;
     for (let i = 0; i < frames; i++) {
+      if (i % 4096 === 0) charge?.(0);
       const integer = Math.max(
         -(2 ** 31),
         Math.min(2 ** 31 - 1, Math.round(channel[i]! * 2 ** 31))
@@ -177,6 +179,7 @@ export function statsAudio(pcm: PcmAudio, args: readonly string[]): string {
       runs = 0,
       count = 0;
     for (let i = 0; i <= frames; i++) {
+      if (i % 4096 === 0) charge?.(0);
       const value =
         i === frames
           ? NaN

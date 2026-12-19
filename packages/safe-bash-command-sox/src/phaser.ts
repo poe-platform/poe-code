@@ -37,11 +37,12 @@ export function phaserAudio(
   charge(modulationLength + delayLength * pcm.channels.length +
     pcm.channels[0]!.length * pcm.channels.length * 5);
   signal?.throwIfAborted();
+  charge(0);
   const modulation = memory.allocate(modulationLength * 4, () => new Int32Array(modulationLength));
   const history = memory.allocate(delayLength * 8, () => new Float64Array(delayLength));
   const phase = Math.round(modulationLength / 4);
   for (let index = 0; index < modulationLength; index++) {
-    if (index % 4096 === 0) signal?.throwIfAborted();
+    if (index % 4096 === 0) { signal?.throwIfAborted(); charge(0); }
     const point = (index + phase) % modulationLength;
     let wave: number;
     if (triangle) {
@@ -54,12 +55,13 @@ export function phaserAudio(
   for (const channel of pcm.channels) {
     for (let start = 0; start < history.length; start += 4096) {
       signal?.throwIfAborted();
+      charge(0);
       history.fill(0, start, start + 4096);
     }
     let delayPosition = 0;
     let modulationPosition = 0;
     for (let index = 0; index < channel.length; index++) {
-      if (index % 4096 === 0) signal?.throwIfAborted();
+      if (index % 4096 === 0) { signal?.throwIfAborted(); charge(0); }
       const value = channel[index]! * gainIn +
         history[(delayPosition + modulation[modulationPosition]!) % delayLength]! * decay;
       modulationPosition = (modulationPosition + 1) % modulationLength;

@@ -88,6 +88,7 @@ export function rateAudio(
       sampleRate: rate,
       channels: pcm.channels.map((channel) =>
         memory.allocate(length * 8, () => Float64Array.from({ length }, (_, i) => {
+          if (i % 256 === 0) charge(0);
           const position = i * step,
             at = Math.floor(position),
             t = position - at;
@@ -146,6 +147,7 @@ export function rateAudio(
       sampleRate: rate,
       channels: pcm.channels.map((channel) =>
         memory.allocate(length * 8, () => Float64Array.from({ length }, (_, i) => {
+          if (i % 256 === 0) charge(0);
           const at = i * step + (peak + ((coefficients.length - 1 - peak) % phases)) / phases;
           let sum = 0;
           for (
@@ -176,6 +178,7 @@ export function rateAudio(
   const normalization = bessel(beta);
   const output = pcm.channels.map(() => memory.allocate(length * 8, () => new Float64Array(length)));
   for (let i = 0; i < length; i++) {
+    if (i % 256 === 0) charge(0);
     const position = i * step;
     for (
       let j = Math.max(0, Math.ceil(position - radius));

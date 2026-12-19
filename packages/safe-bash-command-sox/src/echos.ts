@@ -40,6 +40,7 @@ export function echosAudio(
   admit(frames, pcm.channels.length);
   charge(pcm.channels.length * (stateFrames + frames * (1 + 3 * delays.length)));
   signal?.throwIfAborted();
+  charge(0);
   let clipped = 0;
   const channels = pcm.channels.map((input) => {
     const state = delays.map((delay) => memory.allocate(delay * 8, () => new Float64Array(delay)));
@@ -47,6 +48,7 @@ export function echosAudio(
     const output = memory.allocate(frames * 8, () => new Float64Array(frames));
     for (let start = 0; start < frames; start += 1024) {
       signal?.throwIfAborted();
+      charge(0);
       for (let frame = start; frame < Math.min(frames, start + 1024); frame++) {
         const sample = input[frame] ?? 0;
         let value = sample * gainIn;

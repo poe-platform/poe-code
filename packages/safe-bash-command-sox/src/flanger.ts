@@ -40,6 +40,7 @@ export function flangerAudio(
   check(frames * pcm.channels.length + delayLength, 1);
   charge(pcm.channels.length * (delayLength + frames * (quadratic ? 16 : 12)));
   signal?.throwIfAborted();
+  charge(0);
   const history = memory.allocate(delayLength * 8, () => new Float64Array(delayLength));
   const feedback = regen / 100;
   const dry = 1 / (1 + width / 100);
@@ -47,13 +48,14 @@ export function flangerAudio(
   for (let channelIndex = 0; channelIndex < pcm.channels.length; channelIndex++) {
     for (let start = 0; start < delayLength; start += 1024) {
       signal?.throwIfAborted();
+      charge(0);
       history.fill(0, start, start + 1024);
     }
     const channel = pcm.channels[channelIndex]!;
     const phaseOffset = Math.round(channelIndex * period * phase / 100) + Math.round(period * .75);
     let lastDelayed = 0;
     for (let frame = 0; frame < frames; frame++) {
-      if (frame % 1024 === 0) signal?.throwIfAborted();
+      if (frame % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
       // Evaluate the SoX 14.4.2 quantized LFO at the used positions instead of
       // allocating a whole period's lookup table for even a one-frame recording.
       const position = ((frame + phaseOffset) % period) / period;
@@ -80,5 +82,6 @@ export function flangerAudio(
     }
   }
   signal?.throwIfAborted();
+  charge(0);
   return pcm;
 }

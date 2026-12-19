@@ -21,10 +21,11 @@ export function vadAudio(
   // These exact cases need no FFT, search buffer, filter state or drain work.
   charge(pcm.channels.length + (frames >= measurement ? frames * pcm.channels.length : 0));
   signal?.throwIfAborted();
+  charge(0);
   if (frames >= measurement) {
     for (const channel of pcm.channels) {
       for (let frame = 0; frame < frames; frame++) {
-        if (frame % 1024 === 0) signal?.throwIfAborted();
+        if (frame % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
         if (channel[frame] !== 0)
           throw new Error("vad supports only digital silence or audio shorter than the first measurement");
       }

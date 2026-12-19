@@ -18,7 +18,7 @@ export function compandAudio(
   for (let argument = 0; argument < counts.length; argument++) {
     const text = args[argument]!;
     for (let index = 0; index < text.length; index++) {
-      if (index % 1024 === 0) signal?.throwIfAborted();
+      if (index % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
       if (text[index] === ",") counts[argument] = counts[argument]! + 1;
     }
   }
@@ -55,17 +55,18 @@ export function compandAudio(
     index++;
   }
   for (; index < values.length; index += 2) {
-    if (index % 1024 < 2) signal?.throwIfAborted();
+    if (index % 1024 < 2) { signal?.throwIfAborted(); charge(0); }
     points.push({ x: values[index]!, y: values[index + 1]! - values[index]! });
   }
   if (points.at(-1)!.x < 0) points.push({ x: 0, y: 0 });
   for (let i = 1; i < points.length; i++) {
-    if (i % 1024 === 0) signal?.throwIfAborted();
+    if (i % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
     if (points[i]!.x <= points[i - 1]!.x) throw new Error("Transfer inputs must increase");
   }
   points.unshift({ x: points[0]!.x - 2 * knee, y: points[0]!.y });
   for (let i = 2; i < points.length; i++) {
     signal?.throwIfAborted();
+    charge(0);
     const [a, b, c] = [points[i - 2]!, points[i - 1]!, points[i]!];
     if ((b.y - a.y) * (c.x - b.x) === (c.y - b.y) * (b.x - a.x)) {
       charge(points.length - i);
@@ -76,7 +77,7 @@ export function compandAudio(
   // Quadratic knees join the straight gain segments without a slope jump.
   const segments: { x: number; y: number; a: number; b: number }[] = [];
   for (let i = 1; i < points.length; i++) {
-    if (i % 1024 === 0) signal?.throwIfAborted();
+    if (i % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
     const previous = points[i - 1]!,
       center = points[i]!,
       next = points[i + 1];
@@ -111,11 +112,12 @@ export function compandAudio(
   charge(length * pcm.channels.length * (segments.length + 1) +
     Math.min(length, delay) * pcm.channels.length);
   signal?.throwIfAborted();
+  charge(0);
   const envelopes = memory.allocate((times.length / 2) * 8, () => new Float64Array(times.length / 2)).fill(10 ** (initial / 20));
   const gains = memory.allocate(envelopes.length * 8, () => new Float64Array(envelopes.length));
   const output = pcm.channels.map(() => memory.allocate(length * 8, () => new Float64Array(length)));
   for (let i = 0; i < length; i++) {
-    if (i % 1024 === 0) signal?.throwIfAborted();
+    if (i % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
     for (let c = 0; c < envelopes.length; c++) {
       const level =
         envelopes.length === 1
@@ -126,7 +128,7 @@ export function compandAudio(
       const db = Math.max(segments[0]!.x, 20 * Math.log10(envelopes[c]!));
       let s = 0;
       while (s + 1 < segments.length && db > segments[s + 1]!.x) {
-        if (++s % 1024 === 0) signal?.throwIfAborted();
+        if (++s % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
       }
       const segment = segments[s]!,
         offset = db - segment.x;
@@ -139,10 +141,11 @@ export function compandAudio(
   }
   for (let c = 0; c < output.length; c++)
     for (let i = Math.max(0, length - delay); i < length; i++) {
-      if (i % 1024 === 0) signal?.throwIfAborted();
+      if (i % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
       output[c]![i] = pcm.channels[c]![i]! * gains[envelopes.length === 1 ? 0 : c]!;
     }
   signal?.throwIfAborted();
+  charge(0);
   releaseState();
   return { ...pcm, channels: output };
 }
@@ -208,13 +211,13 @@ export function silenceAudio(
   const copy = (start: number, end: number) => {
     for (let c = 0; c < output.length; c++)
       for (let frame = start; frame < end; frame++) {
-        if ((frame - start) % 1024 === 0) signal?.throwIfAborted();
+        if ((frame - start) % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
         output[c]![written + frame - start] = pcm.channels[c]![frame]!;
       }
     written += end - start;
   };
   for (let i = 0; i < length; i++) {
-    if (i % blockFrames === 0) signal?.throwIfAborted();
+    if (i % blockFrames === 0) { signal?.throwIfAborted(); charge(0); }
     const thresholdValue = trimming ? startThreshold : stopThreshold;
     let anyAbove = false,
       allAbove = true;
@@ -263,6 +266,7 @@ export function silenceAudio(
           charge(windowLength);
           for (let offset = 0; offset < windowLength; offset += 1024) {
             signal?.throwIfAborted();
+            charge(0);
             window.fill(0, offset, offset + 1024);
           }
         } else {
@@ -273,6 +277,7 @@ export function silenceAudio(
     }
   }
   signal?.throwIfAborted();
+  charge(0);
   if (!stopped && !trimming && held && !leave) copy(length - held, length);
   return { pcm: { ...pcm, channels: output.map((ch) => ch.subarray(0, written)) }, consumed };
 }

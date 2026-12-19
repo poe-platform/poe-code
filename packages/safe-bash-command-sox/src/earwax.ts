@@ -28,11 +28,12 @@ export function earwaxAudio(
   check(taps.length, 1);
   charge(taps.length + frames * 2 * taps.length);
   signal?.throwIfAborted();
+  charge(0);
   const history = memory.allocate(taps.length * 8, () => new Float64Array(taps.length));
   const channels = [memory.allocate(frames * 8, () => new Float64Array(frames)), memory.allocate(frames * 8, () => new Float64Array(frames))];
   let position = 0;
   for (let sample = 0; sample < frames * 2; sample++) {
-    if (sample % 256 === 0) signal?.throwIfAborted();
+    if (sample % 256 === 0) { signal?.throwIfAborted(); charge(0); }
     const channel = sample % 2;
     const frame = Math.floor(sample / 2);
     // Upstream divides signed int32 input by 64, truncating toward zero.

@@ -137,6 +137,10 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
       resources.admit("work", part.payload.length);
       add("Comment", new TextDecoder().decode(part.payload), "JPEG", part.start);
     }
+    if (isAdobe(part)) {
+      if (part.payload.length < 12) throw new Error("Truncated Adobe JPEG header");
+      add("DCTEncodeVersion", String(part.payload[5]! * 256 + part.payload[6]!), "Adobe", part.end - part.payload.length + 5);
+    }
     if (!isExif(part)) continue;
     inspectExif(part.payload.subarray(6), resources, add, part.start + 10);
   }

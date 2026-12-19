@@ -74,7 +74,15 @@ const cachedCommandHashSnapshots = new WeakMap<ShellSessionState, {
 }>();
 // Captured tables are copy-on-write, so their measured size stays valid.
 const cachedCommandHashBytes = new WeakMap<NonNullable<State["hashedCommands"]>, number>();
-const cachedFunctionAsts = new WeakMap<ShellSessionState, ReadonlyMap<string, Command>>();
+interface CachedFunctionAst {
+  body: Command;
+  sourceText: string;
+  // Live captured bodies are already admitted; restored text is parser-specific.
+  syntax?: CapturedShellSyntax | undefined;
+  maxParseUnits?: number;
+  maxSyntaxDepth?: number;
+}
+const cachedFunctionAsts = new WeakMap<ShellSessionState, ReadonlyMap<string, CachedFunctionAst>>();
 const cachedScalarSnapshots = new WeakMap<ShellSessionState, {
   variables: Record<string, string>;
   get: PropertyDescriptor["get"];
@@ -150,7 +158,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
 
   const functions: Record<string, string> = {};
   const functionSources: Record<string, NonNullable<ShellSessionState["functionSources"]>[string]> = {};
-  const astMap = new Map<string, Command>();
+  const astMap = new Map<string, CachedFunctionAst>();
   for (const [name, body] of state.functions.entries()) {
     let texts = cachedFunctionTexts.get(body);
     if (!texts) cachedFunctionTexts.set(body, texts = new Map());
@@ -161,7 +169,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     }
     functions[name] = text;
     functionSources[name] = { sourceName: body.sourceName, sourceFile: body.sourceFile, byteLocale: body.byteLocale };
-    astMap.set(name, body);
+    astMap.set(name, { body, sourceText: text });
   }
 
   const variableAttributes: Record<string, string> = {};
@@ -461,19 +469,30 @@ export async function restoreShellSessionState(
   }
 
   const cachedAsts = cachedFunctionAsts.get(snapshot);
+  const restoredAsts = new Map<string, CachedFunctionAst>();
   if (snapshot.functions) {
     for (const [name, sourceText] of Object.entries(snapshot.functions)) {
+      const source = snapshot.functionSources?.[name];
       const cached = cachedAsts?.get(name);
-      if (cached) {
-        writableFunctions(state).set(name, cached);
+      if (cached && cached.sourceText === sourceText
+        && cached.body.sourceName === source?.sourceName
+        && cached.body.sourceFile === source?.sourceFile
+        && (cached.body.byteLocale ?? false) === (source?.byteLocale ?? false)
+        && (cached.maxParseUnits === undefined || (
+          cached.syntax === syntax
+          && cached.maxParseUnits === budget.limits.maxParseUnits
+          && cached.maxSyntaxDepth === budget.limits.maxSyntaxDepth
+        ))) {
+        writableFunctions(state).set(name, cached.body);
+        restoredAsts.set(name, cached);
         continue;
       }
       if (typeof sourceText === "string" && sourceText.trim().length > 0) {
         try {
-          const parseOpts = Number.isFinite(budget.limits.maxParseUnits)
-            ? { maxParseUnits: budget.limits.maxParseUnits }
-            : {};
-          const source = snapshot.functionSources?.[name];
+          const parseOpts = {
+            maxParseUnits: budget.limits.maxParseUnits,
+            maxSyntaxDepth: budget.limits.maxSyntaxDepth,
+          };
           // Preserve parse-time quotes and extglob despite later session changes.
           const parsed = parseShell(sourceText, 0, { ...parseOpts, extglob: true, byteLocale: source?.byteLocale ?? false }, syntax);
           const cmd = parsed.lists[0]?.pipelines[0]?.commands[0];
@@ -481,6 +500,7 @@ export async function restoreShellSessionState(
             if (source?.sourceName !== undefined) cmd.body.sourceName = source.sourceName;
             if (source?.sourceFile !== undefined) cmd.body.sourceFile = source.sourceFile;
             writableFunctions(state).set(name, cmd.body);
+            restoredAsts.set(name, { body: cmd.body, sourceText, syntax, ...parseOpts });
           }
         } catch {
           // Ignore malformed serialized function entries
@@ -488,6 +508,8 @@ export async function restoreShellSessionState(
       }
     }
   }
+  // Replace the table so removed or invalid definitions release their old ASTs.
+  cachedFunctionAsts.set(snapshot, restoredAsts);
   if (snapshot.exportedFunctions && snapshot.exportedFunctions.length > 0) {
     state.exportedFunctions ??= new Set();
     for (const name of snapshot.exportedFunctions) {

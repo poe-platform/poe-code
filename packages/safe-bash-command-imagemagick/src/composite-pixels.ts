@@ -28,7 +28,7 @@ export function magickCompositeMode(mode: string): { name: string; preservesAlph
         preservesAlpha: !["copyalpha", "copyopacity", "changemask"].includes(name) };
 }
 
-export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster, out: Uint8Array | Float64Array, modeRaw: string, left: number, top: number, composeArgs?: string, fuzz = 0, clipToOverlay = false): Generator<undefined, void, unknown> {
+export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster, out: Uint8Array | Float64Array, modeRaw: string, left: number, top: number, composeArgs?: string, fuzz = 0, clipToOverlay = false, clamp?: string): Generator<undefined, void, unknown> {
     let cooperativeWork = 0;
     const { name: norm } = magickCompositeMode(modeRaw);
     const modulation = norm === "modulate" ? (composeArgs || "100").toLowerCase().replaceAll(",", "x").split("x") : [];
@@ -38,9 +38,11 @@ export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster
         ? (composeArgs ?? "").toLowerCase().replaceAll("x", ",").split(",").map(Number) : [];
     const [thresholdAmount = 0.5, threshold = 0.05] = norm === "threshold" && composeArgs !== undefined
         ? composeArgs.toLowerCase().replaceAll("x", ",").split(",").map(Number) : [];
-    // Float64 destinations retain fractional samples until output quantization.
+    // Byte destinations always quantize; working samples can opt out of compositing clamps.
+    const clampSamples = clamp === undefined || ["true", "1", "yes", "on"].includes(clamp.toLowerCase());
     const clampByteVal = (value: number) => Number.isFinite(value)
-        ? Math.max(0, Math.min(255, out instanceof Uint8Array ? Math.round(value) : value)) : 0;
+        ? out instanceof Uint8Array ? Math.max(0, Math.min(255, Math.round(value)))
+            : clampSamples ? Math.max(0, Math.min(255, value)) : value : 0;
     out.set(dst.data);
     const dw = dst.width;
     const dh = dst.height;
@@ -288,7 +290,7 @@ export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster
                 out[dIdx] = clampByteVal(sr * sa + dr * da);
                 out[dIdx + 1] = clampByteVal(sg * sa + dg * da);
                 out[dIdx + 2] = clampByteVal(sb * sa + db * da);
-                out[dIdx + 3] = clampByteVal(saByte + daByte);
+                out[dIdx + 3] = clampByteVal(Math.min(255, saByte + daByte));
                 continue;
             }
             if (norm === "dividedst") {

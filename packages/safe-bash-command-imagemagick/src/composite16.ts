@@ -12,7 +12,7 @@ type Raster = Pick<RgbaImage, "width" | "height" | "hasAlpha" | "evaluateSamples
 // Use the shared compose formulas on bounded spans, retaining working samples and all 16 source bits.
 // Meta planes take alpha from their parent images, supplied as raster sources 2 and 3.
 export function* composite16PixelSteps(base: Raster, overlay: Raster, left: number, top: number, mode: string,
-    args?: string, tile = false, fuzz = 0, clipToOverlay = false, alphaSources?: readonly [Raster, Raster], copyChannels = false, channels?: readonly boolean[], range?: readonly [number, number]): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+    args?: string, tile = false, fuzz = 0, clipToOverlay = false, alphaSources?: readonly [Raster, Raster], copyChannels = false, channels?: readonly boolean[], range?: readonly [number, number], clamp?: string): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const highDepth = !!(base.data16 || overlay.data16 || base.storedData16 || overlay.storedData16);
     const baseHue = base.space !== "cmyk" && (!!base.hueSamples || base.storedHueSamples !== undefined);
     const overlayHue = baseHue && (!!overlay.hueSamples || overlay.storedHueSamples !== undefined);
@@ -115,7 +115,7 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
                 const result = new Float64Array(samples.length);
                 // Black is an independent ink channel; RGB sources supply zero, including for Copy.
                 yield* compositePixelsSteps({ ...base, width: count, height: 1, data: destination },
-                    { ...overlay, width: count, height: 1, data: source }, result, mode, 0, 0, args, fuzz, clipToOverlay);
+                    { ...overlay, width: count, height: 1, data: source }, result, mode, 0, 0, args, fuzz, clipToOverlay, clamp);
                 for (let i = 0; i < samples.length; i += 4) inks[i + 3] = result[i]! / 255;
             }
             // Native Copy premultiplies RGB when the source crosses the canvas boundary.
@@ -162,7 +162,7 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
                 for (let i = 3; i < result.length; i += 4)
                     result[i] = 255;
             } else {
-                yield* compositePixelsSteps(dst, src, result, mode, 0, 0, args, fuzz, clipToOverlay);
+                yield* compositePixelsSteps(dst, src, result, mode, 0, 0, args, fuzz, clipToOverlay, clamp);
             }
             for (let i = 0; i < samples.length; i++)
                 if (!channels || channels[i % 4]) samples[i] = Math.fround(result[i]! * 257) / 257;

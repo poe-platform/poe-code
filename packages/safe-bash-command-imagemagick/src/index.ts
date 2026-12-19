@@ -6415,11 +6415,11 @@ function* compositeMaskPixelSteps(image: Pick<RgbaImage, "width" | "height">, ma
     }
 }
 
-function* applyMagickCompositeLayerSteps(dst: RgbaImage, src: RgbaImage, modeRaw: string, left: number, top: number, composeArgs?: string, signal?: AbortSignal, fuzz = 0, clipToOverlay = false, channels?: readonly boolean[], tile = false): Generator<void, RgbaImage, void> {
+function* applyMagickCompositeLayerSteps(dst: RgbaImage, src: RgbaImage, modeRaw: string, left: number, top: number, composeArgs?: string, signal?: AbortSignal, fuzz = 0, clipToOverlay = false, channels?: readonly boolean[], tile = false, clamp?: string): Generator<void, RgbaImage, void> {
     const { name, preservesAlpha } = magickCompositeMode(modeRaw);
     if (name === "dst" || name === "dest") return dst;
     const hasAlpha = dst.hasAlpha || !preservesAlpha;
-    return yield* applyMagickRasterSteps(dst, composite16PixelSteps(dst, src, left, top, modeRaw, composeArgs, tile, fuzz, clipToOverlay, undefined, false, channels), signal,
+    return yield* applyMagickRasterSteps(dst, composite16PixelSteps(dst, src, left, top, modeRaw, composeArgs, tile, fuzz, clipToOverlay, undefined, false, channels, undefined, clamp), signal,
         { ...dst, hasAlpha }, [dst, src]);
 }
 
@@ -7472,7 +7472,7 @@ function* extentCompositeSteps(image: RgbaImage | StoredRgbaImage, layout: Retur
                 }
             const destination = { width: count, height: 1, hasAlpha: true, data: samples };
             const overlay = { width: right - left, height: 1, hasAlpha: alphaSource?.hasAlpha ?? image.hasAlpha, data: source };
-            yield* compositePixelsSteps(destination, overlay, samples, state.composeRaw, left - x, 0, state.composeArgs, state.alphaFuzz, true);
+            yield* compositePixelsSteps(destination, overlay, samples, state.composeRaw, left - x, 0, state.composeArgs, state.alphaFuzz, true, state.optionProperties?.["compose:clamp"]);
             if (inks && blackSource) {
                 // Reuse the channel compositor for K with the same source and canvas alpha.
                 const black = new Float64Array(samples.length);
@@ -7481,7 +7481,7 @@ function* extentCompositeSteps(image: RgbaImage | StoredRgbaImage, layout: Retur
                     black[i + 3] = background.a;
                 }
                 yield* compositePixelsSteps({ ...destination, data: black }, { ...overlay, data: blackSource }, black,
-                    state.composeRaw, left - x, 0, state.composeArgs, state.alphaFuzz, true);
+                    state.composeRaw, left - x, 0, state.composeArgs, state.alphaFuzz, true, state.optionProperties?.["compose:clamp"]);
                 for (let i = (left - x) * 4; i < (right - x) * 4; i += 4) {
                     for (let c = 0; c < 3; c++) if (channels?.[c] !== false) inks[i + c] = samples[i + c]! / 255;
                     if (!state.channelExplicit || (state.channels.k ?? true)) inks[i + 3] = black[i]! / 255;
@@ -16948,8 +16948,8 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 if (im.space === "cmyk") canvas = yield* fillCmykPixels(canvas, borderColor.cmyk ?? [borderColor.r / 255, borderColor.g / 255, borderColor.b / 255, 0]);
                 if (im.alphaBlend === false) im = yield* prepareInactiveAlphaOutput(im);
                 const composed = im.space === "cmyk"
-                    ? yield* applyMagickRasterSteps(canvas, composite16PixelSteps(canvas, im, bw, bh, state.composeRaw, state.composeArgs, false, state.alphaFuzz, true, undefined, true), signal, canvas, [canvas, im])
-                    : yield* applyMagickCompositeLayerSteps(canvas, im, state.composeRaw, bw, bh, state.composeArgs, signal, state.alphaFuzz, true);
+                    ? yield* applyMagickRasterSteps(canvas, composite16PixelSteps(canvas, im, bw, bh, state.composeRaw, state.composeArgs, false, state.alphaFuzz, true, undefined, true, undefined, undefined, state.optionProperties?.["compose:clamp"]), signal, canvas, [canvas, im])
+                    : yield* applyMagickCompositeLayerSteps(canvas, im, state.composeRaw, bw, bh, state.composeArgs, signal, state.alphaFuzz, true, undefined, false, state.optionProperties?.["compose:clamp"]);
                 return { ...composed, ...(im.inactiveAlpha ? { hasAlpha: false, inactiveAlpha: true, alphaBlend: im.alphaBlend, alphaSeparate: im.alphaSeparate } : {}), writeMask, readMask, metaChannels, virtualCanvas: magickBorderCanvas(im, bw, bh) };
             }));
         }
@@ -17181,8 +17181,8 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 if (state.composeRaw.toLowerCase() !== "over" && !im.hasAlpha && !im.inactiveAlpha) im = yield* prepareInactiveAlphaOutput(im);
                 stack[sceneIdx] = state.composeRaw.toLowerCase() === "over" ? canvas
                     : im.space === "cmyk"
-                        ? yield* applyMagickRasterSteps(canvas, composite16PixelSteps(canvas, im, fw, fh, state.composeRaw, state.composeArgs, false, state.alphaFuzz, true, undefined, true), signal, canvas, [canvas, im])
-                        : yield* applyMagickCompositeLayerSteps(canvas, im, state.composeRaw, fw, fh, state.composeArgs, signal, state.alphaFuzz, true);
+                        ? yield* applyMagickRasterSteps(canvas, composite16PixelSteps(canvas, im, fw, fh, state.composeRaw, state.composeArgs, false, state.alphaFuzz, true, undefined, true, undefined, undefined, state.optionProperties?.["compose:clamp"]), signal, canvas, [canvas, im])
+                        : yield* applyMagickCompositeLayerSteps(canvas, im, state.composeRaw, fw, fh, state.composeArgs, signal, state.alphaFuzz, true, undefined, false, state.optionProperties?.["compose:clamp"]);
                 if (im.inactiveAlpha) stack[sceneIdx] = { ...stack[sceneIdx]!, hasAlpha: false };
             }
         }
@@ -17875,14 +17875,14 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     for (const [channel, plane] of (canvas.metaChannels ?? []).entries()) {
                         const source = im.metaChannels?.[channel];
                         if (source) canvas.metaChannels![channel] = yield* applyMagickRasterSteps(plane,
-                            composite16PixelSteps(plane, source, x, y, compose, state.composeArgs, false, state.alphaFuzz, true, [canvas, im]), signal, plane, [plane, source, canvas, im]);
+                            composite16PixelSteps(plane, source, x, y, compose, state.composeArgs, false, state.alphaFuzz, true, [canvas, im], false, undefined, undefined, state.optionProperties?.["compose:clamp"]), signal, plane, [plane, source, canvas, im]);
                     }
                     if (over) {
                         canvas = yield* applyMagickRasterSteps(canvas, overCompositePixelSteps(canvas, im, x, y, highDepth, false, channels), signal, canvas, [canvas, im]);
                         continue;
                     }
                     canvas = yield* applyMagickRasterSteps(canvas,
-                        composite16PixelSteps(canvas, im, x, y, compose, state.composeArgs, false, state.alphaFuzz, true, undefined, true, selected), signal, canvas, [canvas, im]);
+                        composite16PixelSteps(canvas, im, x, y, compose, state.composeArgs, false, state.alphaFuzz, true, undefined, true, selected, undefined, state.optionProperties?.["compose:clamp"]), signal, canvas, [canvas, im]);
                 }
                 for (const im of oldStack) {
                     if (im.data.buffer !== canvas.data.buffer) detachRgbaBuffer(im.data);
@@ -17928,7 +17928,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 const x = offset.x + (overlay.virtualCanvas?.x ?? 0) - (base.virtualCanvas?.x ?? 0);
                 const y = offset.y + (overlay.virtualCanvas?.y ?? 0) - (base.virtualCanvas?.y ?? 0);
                 const channels = state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined;
-                let result = yield* applyMagickCompositeLayerSteps(base, overlay, state.composeRaw, x, y, state.composeArgs, signal, state.alphaFuzz, false, channels);
+                let result = yield* applyMagickCompositeLayerSteps(base, overlay, state.composeRaw, x, y, state.composeArgs, signal, state.alphaFuzz, false, channels, false, state.optionProperties?.["compose:clamp"]);
                 if (destinations.length === 1 && sources.length > 1) {
                     const source = (overlay as MagickImage)[magickInput], destination = (base as MagickImage)[magickInput];
                     const delayTicks = source?.delayTicks ?? overlay.delayTicks ?? Math.round((overlay.delay?.[source?.sceneIdx ?? 0] ?? 0) * (overlay.ticksPerSecond ?? 100) / 1000);
@@ -18002,7 +18002,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 const pos = state.composeTile ? { x: 0, y: 0 }
                     : gravityAdjustBox(base.width, base.height, Math.round(boxWidth ?? overlay.width), Math.round(boxHeight ?? overlay.height), gx, gy, state.gravity);
                 const channels = state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined;
-                let composed = (yield* applyMagickCompositeLayerSteps(base, overlay, state.composeRaw, pos.x, pos.y, state.composeArgs, signal, state.alphaFuzz, false, channels, state.composeTile));
+                let composed = (yield* applyMagickCompositeLayerSteps(base, overlay, state.composeRaw, pos.x, pos.y, state.composeArgs, signal, state.alphaFuzz, false, channels, state.composeTile, state.optionProperties?.["compose:clamp"]));
                 if (maskedCopy) {
                     // Native channel copies apply the mask to the completed canvas.
                     const masked = yield* applyMagickCompositeLayerSteps(composed, mask!, "CopyAlpha", 0, 0, undefined, signal);
@@ -18702,15 +18702,15 @@ async function transformStoredMagickCoordinates(image: StoredRgbaImage, backend:
         ...(virtualCanvas ? { virtualCanvas } : {}) };
 }
 
-async function compositeStoredMagick(base: StoredRgbaImage, overlay: StoredRgbaImage, backend: CompareFileSession, signal: AbortSignal, left: number, top: number, mode: string, args?: string, generic = false, inPlace = false, montageRounding = false, tile = false, fuzz = 0, clipToOverlay = false, channels?: readonly boolean[]): Promise<StoredRgbaImage> {
+async function compositeStoredMagick(base: StoredRgbaImage, overlay: StoredRgbaImage, backend: CompareFileSession, signal: AbortSignal, left: number, top: number, mode: string, args?: string, generic = false, inPlace = false, montageRounding = false, tile = false, fuzz = 0, clipToOverlay = false, channels?: readonly boolean[], clamp?: string): Promise<StoredRgbaImage> {
     const compositeMode = magickCompositeMode(mode);
     if (!generic && (compositeMode.name === "dst" || compositeMode.name === "dest")) return base;
     let hasAlpha = base.hasAlpha || (!generic && !compositeMode.preservesAlpha);
     if (!generic && (channels || !montageRounding || base.storedData16 || overlay.storedData16 || base.storedEvaluateSamples !== undefined || overlay.storedEvaluateSamples !== undefined)) {
-        if (inPlace && clipToOverlay && !tile && !channels && compositeMode.name === "over" && base.storedHueSamples === undefined && base.space !== "b-w" && base.space !== "grey16")
+        if (clamp === undefined && inPlace && clipToOverlay && !tile && !channels && compositeMode.name === "over" && base.storedHueSamples === undefined && base.space !== "b-w" && base.space !== "grey16")
             return compositeStoredView(base, overlay, backend.storage, left, top, hasAlpha);
         return transformStoredMagickRaster({ ...base, storedEvaluateSamples: undefined }, backend,
-            composite16PixelSteps(base, overlay, left, top, mode, args, tile, fuzz, clipToOverlay, undefined, false, channels), signal,
+            composite16PixelSteps(base, overlay, left, top, mode, args, tile, fuzz, clipToOverlay, undefined, false, channels, undefined, clamp), signal,
             { ...base, hasAlpha }, [base, overlay]);
     }
     const position = inPlace ? base.position : backend.storage.allocate(base.width * base.height * 4);
@@ -18757,7 +18757,7 @@ async function compositeStoredMagick(base: StoredRgbaImage, overlay: StoredRgbaI
             }
             else if (generic) result = await drainSteps(compositeImageSteps(dst, [rgbaToCompositeLayer(src, 0, 0, mode as MagickState["compose"])]), signal);
             else if (mode.toLowerCase() === "over") await drainSteps(blitOverRgbaInPlaceSteps(dst, src, 0, 0), signal);
-            else result = await drainSteps(applyMagickCompositeLayerSteps(dst, src, mode, 0, 0, args, signal, fuzz), signal);
+            else result = await drainSteps(applyMagickCompositeLayerSteps(dst, src, mode, 0, 0, args, signal, fuzz, false, undefined, false, clamp), signal);
             hasAlpha ||= result.hasAlpha;
             await backend.storage.write(position + destination, result.data);
             x += count;
@@ -20160,7 +20160,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     const x = offset.x + (overlay.virtualCanvas?.x ?? 0) - (base.virtualCanvas?.x ?? 0);
                     const y = offset.y + (overlay.virtualCanvas?.y ?? 0) - (base.virtualCanvas?.y ?? 0);
                     const channels = settings.channelExplicit ? [settings.channels.r, settings.channels.g, settings.channels.b, settings.channels.a] : undefined;
-                    let result = await compositeStoredMagick(base, overlay, backend, signal, x, y, settings.composeRaw, settings.composeArgs, false, false, false, false, settings.alphaFuzz, false, channels);
+                    let result = await compositeStoredMagick(base, overlay, backend, signal, x, y, settings.composeRaw, settings.composeArgs, false, false, false, false, settings.alphaFuzz, false, channels, settings.optionProperties?.["compose:clamp"]);
                     if (separator === 1 && sourceCount > 1) {
                         const source = overlay[magickInput], destination = base[magickInput];
                         const delay = await overlay.storedDelay?.at(source?.sceneIdx ?? 0, { signal }) ?? overlay.delay?.[source?.sceneIdx ?? 0] ?? 0;
@@ -20254,7 +20254,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     }
                     const offset = settings.composeTile ? { x: 0, y: 0 } : gravityAdjustBox(base.width, base.height, Math.round(boxWidth ?? overlay.width), Math.round(boxHeight ?? overlay.height), gx, gy, settings.gravity);
                     const channels = settings.channelExplicit ? [settings.channels.r, settings.channels.g, settings.channels.b, settings.channels.a] : undefined;
-                    result = await compositeStoredMagick(base, overlay, backend, signal, offset.x, offset.y, settings.composeRaw, settings.composeArgs, false, false, false, settings.composeTile, settings.alphaFuzz, false, channels);
+                    result = await compositeStoredMagick(base, overlay, backend, signal, offset.x, offset.y, settings.composeRaw, settings.composeArgs, false, false, false, settings.composeTile, settings.alphaFuzz, false, channels, settings.optionProperties?.["compose:clamp"]);
                     if (maskedCopy) {
                         result = await compositeStoredMagick(result, mask!, backend, signal, 0, 0, "CopyAlpha");
                         result = await compositeStoredMagick(base, result, backend, signal, 0, 0, "Over");
@@ -20374,7 +20374,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                         const source = frame.storedMetaChannels?.[channel];
                         if (source) result.storedMetaChannels![channel] = await transformStoredMagickRaster(plane, backend,
                             composite16PixelSteps(plane, source, (frame.virtualCanvas?.x ?? 0) - originX, (frame.virtualCanvas?.y ?? 0) - originY,
-                                compose, settings.composeArgs, false, settings.alphaFuzz, true, [result, frame]), signal, plane, [plane, source, result, frame]);
+                                compose, settings.composeArgs, false, settings.alphaFuzz, true, [result, frame], false, undefined, undefined, settings.optionProperties?.["compose:clamp"]), signal, plane, [plane, source, result, frame]);
                     }
                     if (append && cmyk && !nonCmyk && frame.storedHueSamples === undefined) frame = await transformStoredMagickPixels(frame, backend, { end: 0, highDepth: true, apply: convertCmykPixels }, signal);
                     if (append && cmyk && nonCmyk && frame.space === "cmyk") frame = await transformStoredMagickPixels(frame, backend, { end: 0, highDepth: true, apply: copyCmykChannelsToRgb }, signal);
@@ -20430,7 +20430,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                         overCompositePixelSteps(result, frame, (frame.virtualCanvas?.x ?? 0) - originX, (frame.virtualCanvas?.y ?? 0) - originY, highDepth, false, channels), signal, result, [result, frame]);
                     else result = await transformStoredMagickRaster(result, backend,
                         composite16PixelSteps(result, frame, (frame.virtualCanvas?.x ?? 0) - originX, (frame.virtualCanvas?.y ?? 0) - originY,
-                            compose, settings.composeArgs, false, settings.alphaFuzz, true, undefined, true, selected), signal, result, [result, frame]);
+                            compose, settings.composeArgs, false, settings.alphaFuzz, true, undefined, true, selected, undefined, settings.optionProperties?.["compose:clamp"]), signal, result, [result, frame]);
                     cursor += vertical ? frame.height : frame.width;
                 }
                 if (append) {
@@ -22307,8 +22307,8 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 if (!image.hasAlpha && !image.inactiveAlpha) image = await transformStoredMagickPixels(image, backend, { end: 0, highDepth: true, evaluate: true, apply: prepareInactiveAlphaOutput }, signal);
                 const composed = image.space === "cmyk"
                     ? await transformStoredMagickRaster(canvas, backend,
-                        composite16PixelSteps(canvas, image, left, top, composeRaw, composeArgs, false, alphaFuzz, true, undefined, true), signal, canvas, [canvas, image])
-                    : await compositeStoredMagick(canvas, image, backend, signal, left, top, composeRaw, composeArgs, false, true, false, false, alphaFuzz, true);
+                        composite16PixelSteps(canvas, image, left, top, composeRaw, composeArgs, false, alphaFuzz, true, undefined, true, undefined, undefined, optionProperties?.["compose:clamp"]), signal, canvas, [canvas, image])
+                    : await compositeStoredMagick(canvas, image, backend, signal, left, top, composeRaw, composeArgs, false, true, false, false, alphaFuzz, true, undefined, optionProperties?.["compose:clamp"]);
                 return image.inactiveAlpha ? { ...composed, hasAlpha: false } : composed;
             });
         } else if (!operandsOnly && token === "-border") {
@@ -22353,8 +22353,8 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 if (image.alphaBlend === false) image = await transformStoredMagickPixels(image, backend,
                     { end: 0, highDepth: true, evaluate: true, apply: prepareInactiveAlphaOutput }, signal);
                 const composed = image.space === "cmyk"
-                    ? await transformStoredMagickRaster(canvas, backend, composite16PixelSteps(canvas, image, left, top, compose, composeArgs, false, fuzz, true, undefined, true), signal, canvas, [canvas, image])
-                    : await compositeStoredMagick(canvas, image, backend, signal, left, top, compose, composeArgs, false, true, false, false, fuzz, true);
+                    ? await transformStoredMagickRaster(canvas, backend, composite16PixelSteps(canvas, image, left, top, compose, composeArgs, false, fuzz, true, undefined, true, undefined, undefined, optionProperties?.["compose:clamp"]), signal, canvas, [canvas, image])
+                    : await compositeStoredMagick(canvas, image, backend, signal, left, top, compose, composeArgs, false, true, false, false, fuzz, true, undefined, optionProperties?.["compose:clamp"]);
                 return { ...composed,
                     ...(image.inactiveAlpha ? { hasAlpha: false, inactiveAlpha: true, alphaBlend: image.alphaBlend, alphaSeparate: image.alphaSeparate } : {}),
                     storedWriteMask, readMask, storedMetaChannels, virtualCanvas: magickBorderCanvas(image, left, top) };

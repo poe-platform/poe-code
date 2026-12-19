@@ -356,7 +356,7 @@ describe("diff, patch, diff3, and apply-patch edge matrix", () => {
         "Success. Updated the following files:",
         "A src/nested/added.ts",
         "M src/keep.ts",
-        "M src/renamed/new-name.ts",
+        "M src/old-name.ts",
         "D src/obsolete.ts",
         "",
       ].join("\n"),

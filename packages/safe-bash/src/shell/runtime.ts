@@ -14036,7 +14036,7 @@ export class Runtime {
       io[valueScope]?.reserve(32, 0);
       const text = index === 0 ? state.arg0 ?? "virtual-bash" : state.positional[(state.positionalOffset ?? 0) + index - 1]!;
       values.push(stateMonitor(state)?.positionals.get(index === 0 ? zeroPositionKey : String((state.positionalOffset ?? 0) + index - 1), text) ?? text);
-      if (index % 4096 === 0) await yieldTurn(this.signal);
+      if (values.length % 4096 === 0) await yieldTurn(this.signal);
     }
     return values;
   }

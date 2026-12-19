@@ -4837,14 +4837,20 @@ const syncExtraRuntimeMethods = {
             }
             const val = this._syncArithRawWriteOnly && this._syncArithTouched?.has(part.name) ? raw : (monitor?.values.get(part.name, raw) ?? raw);
             if (typeof val !== "string") return undefined;
-            for (let k = 0; k < val.length; k++) {
-              if (val.charCodeAt(k) >= 128) return undefined;
-            }
             for (let k = 0; k < pat.length; k++) {
               if (pat.charCodeAt(k) >= 128) return undefined;
             }
             for (let k = 0; k < rep.length; k++) {
               if (rep.charCodeAt(k) >= 128) return undefined;
+            }
+            // A literal prefix miss needs neither ASCII validation of the value nor
+            // byte accounting: this path already requires unlimited expansion bytes.
+            if (!split && part.operator === "/#" && !fixedGlobRe && !val.startsWith(pat)) {
+              out += val;
+              continue;
+            }
+            for (let k = 0; k < val.length; k++) {
+              if (val.charCodeAt(k) >= 128) return undefined;
             }
             let replaced: string;
             if (fixedGlobRe) {

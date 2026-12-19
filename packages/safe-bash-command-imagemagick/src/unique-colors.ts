@@ -24,16 +24,21 @@ export class UniqueColors {
     private readonly leaves = new Map<number, { samples: Float64Array; alpha: number | undefined }[]>();
     size = 0;
 
+    constructor(private readonly storage?: Partial<Pick<PagedStorage, "retainMemory">>) {}
+
     // CMYK supplies alpha separately in the same 0..255 units as evaluateSamples.
     add(samples: Uint8Array | Uint16Array | Float64Array, offset: number, order: number, alpha?: number, hasAlpha = true, normalized = alpha !== undefined): boolean {
         if (samples instanceof Float64Array) {
             const leaf = this.leaves.get(order) ?? [];
             if (leaf.some(color => (!hasAlpha || alpha === undefined || Math.abs(color.alpha! - alpha) < 1e-12 / 257) && equalWorkingColors(color.samples, 0, samples, offset, alpha !== undefined, hasAlpha, normalized))) return false;
+            // Reserve before growing representatives, including samples and lookup bookkeeping.
+            if (this.size % 256 === 0) this.storage?.retainMemory?.(256 * 128);
             leaf.push({ samples: samples.slice(offset, offset + 4), alpha });
             this.leaves.set(order, leaf);
         } else {
             const key = colorKey(samples, offset, hasAlpha);
             if (this.exact.has(key)) return false;
+            if (this.size % 256 === 0) this.storage?.retainMemory?.(256 * 128);
             this.exact.add(key);
         }
         this.size++;

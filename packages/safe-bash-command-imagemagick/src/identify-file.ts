@@ -41,7 +41,7 @@ export type IdentifyInspection = {
 };
 export interface IdentifyRaster {
     readonly image: StoredRgbaImage;
-    readonly storage: ImageByteStorage;
+    readonly storage: ImageByteStorage & Partial<Pick<PagedStorage, "retainMemory">>;
 }
 export type IdentifyFileReader = (path: string, inputOptions: SharpInputOptions, verbose: boolean, custom?: (metadata: RetainedImageMetadata, size: number, pixels: () => Promise<IdentifyRaster>) => Promise<string>, hullPrecision?: number, momentsPrecision?: number, statisticsPrecision?: number, rawInput?: (size: number) => ReturnType<typeof rawRasterInput>, transform?: (metadata: ImageMetadata, pixels: () => Promise<StoredRgbaImage>, storage: PagedStorage) => Promise<StoredRgbaImage | undefined>, describe?: (metadata: ImageMetadata, pixels: () => Promise<IdentifyRaster>) => Promise<string>, fullRead?: boolean, featureDistance?: number) => Promise<IdentifyInspection | undefined>;
 class ReadFailure extends Error {
@@ -85,7 +85,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
             const released = new Promise<void>(resolve => { release = resolve; });
             const done = load(path, async source => { ready(source); await released; });
             void done.then(() => ready(undefined), fail);
-            owned = { path, source, release, done, storage: new PagedStorage({ fs, cwd, env, signal }), validated: false };
+            owned = { path, source, release, done, storage: new PagedStorage({ fs, cwd, env, signal, ...(input.memoryBudget ? { memoryBudget: input.memoryBudget } : {}) }), validated: false };
             return owned;
         };
         const read: IdentifyFileReader = async (path, inputOptions, verbose, custom, hullPrecision, momentsPrecision, statisticsPrecision, rawInput, transform, describe, fullRead, featureDistance) => {
@@ -94,11 +94,14 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
             const heifCoder = (["heic", "heif", "avif"] as const).find(coder => path.toLowerCase().startsWith(`${coder}:`));
             if (apng || heifCoder) path = path.slice(5);
             const retained = await acquire(path);
-            const storage = apng ? retained.storage : new PagedStorage({ fs, cwd, env, signal });
+            const storage = apng ? retained.storage : new PagedStorage({ fs, cwd, env, signal, ...(input.memoryBudget ? { memoryBudget: input.memoryBudget } : {}) });
             let failed = true;
             try {
                 const inspect = async (source: ImageByteSource): Promise<IdentifyInspection> => {
                     signal.throwIfAborted();
+                    // Keep bounded source, inflate, scanline and pixel-copy windows admitted
+                    // through decoding and inspection; backing pages are charged separately.
+                    storage.retainMemory(8 * 16384);
                     const size = source.size;
                     const stat = verbose && path !== "-" ? await statFusePath(fs, resolvePath(cwd, path), io) : undefined;
                     const dates = stat ? { "date:create": new Date(Number(stat.ctimeNs??0n)/1_000_000).toISOString().slice(0, 19) + "+00:00", "date:modify": new Date(Number(stat.mtimeNs??0n)/1_000_000).toISOString().slice(0, 19) + "+00:00" } : undefined;

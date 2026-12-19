@@ -23,7 +23,7 @@ for (const command of [createIdentifyCommand(), createMagickCommand()]) {
       args: createCommandArguments([...(command.name === "magick" ? ["identify"] : []), "-format", "%k", "/a.png"]).args,
       cwd: "/", env: {}, fs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { write: stdout }, stderr: { write: stderr },
-      inputBudget: { check: inputCheck },
+      inputBudget: { maxBytes: Number.MAX_SAFE_INTEGER, check: inputCheck },
     };
     const accepting = vi.fn();
     expect(await command.execute({ ...context, checkBudget: accepting })).toEqual({ exitCode: 0 });
@@ -50,7 +50,7 @@ for (const command of [createIdentifyCommand(), createMagickCommand()]) {
     }
 
     const sentinel = new Error("identify input bytes refused");
-    await expect(command.execute({ ...context, inputBudget: { check(total) {
+    await expect(command.execute({ ...context, inputBudget: { maxBytes: Number.MAX_SAFE_INTEGER, check(total) {
       if (total > png.length - 1) throw sentinel;
     } } })).rejects.toBe(sentinel);
     expect(stdout).not.toHaveBeenCalled();

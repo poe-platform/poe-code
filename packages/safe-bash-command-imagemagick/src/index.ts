@@ -1681,12 +1681,15 @@ function* magickPixelPropertiesSteps<Step=never, Resume=void>(
   countColors = false,
   loadMask?: (position: number, length: number) => Generator<Step, Uint8Array | Float64Array, Resume>,
   channelSelection?: MagickFormatContext["channelSelection"],
-  precision = 6
+  precision = 6,
+  storage?: Partial<Pick<PagedStorage, "retainMemory">>
 ): Generator<undefined|Step, Record<string, string>, Resume> {
   const channelIds = img.space === "b-w" || img.space === "grey16" ? [0] : [0, 1, 2];
   if (img.hasAlpha) channelIds.push(3);
   if (img.space === "cmyk") channelIds.push(8);
   const channels = channelIds.length;
+  // Histograms and radix bins coexist with pixel/mask windows and color classification.
+  storage?.retainMemory?.((statistics ? channels * 2 * 65536 * 8 : 0) + 4 * 16384 + 257 * 128);
   const selectedChannels = channelIds.map(channel => !channelSelection || (channel === 8
     ? channelSelection.k : [channelSelection.r, channelSelection.g, channelSelection.b, channelSelection.a][channel]));
   const selectedCount = Math.max(1, selectedChannels.filter(Boolean).length);
@@ -1710,7 +1713,7 @@ function* magickPixelPropertiesSteps<Step=never, Resume=void>(
   let bitDepth = img.isPalette && !img.hasAlpha && img.space === "b-w"
     && !img.indexedColors && !img.pngPalette ? img.bitsPerSample ?? 1 : 1;
   const colors = new Set<string>();
-  const uniqueColors = countColors ? new UniqueColors() : undefined;
+  const uniqueColors = countColors ? new UniqueColors(storage) : undefined;
   let count = 0;
   // 2048 float64 samples fit the 16 KiB storage read limit, including masks.
   const chunkSize = 2048;
@@ -2504,7 +2507,7 @@ async function formatRetainedIdentify(format:string,metadata:ImageMetadata & Ret
      : new Float64Array((await raster!.storage.read(mask.storedEvaluateSamples + position * 8, length * 8, signal ? { signal } : undefined)).slice().buffer);
    } };
    return data;
-  }, context.channelSelection, context.precision);
+  }, context.channelSelection, context.precision, raster!.storage);
   return properties[property.toLowerCase()]!;
  }
  return drainIdentifySteps(formatMagickPropertyStringSteps(format,metadata,()=>{throw new UnsupportedStoredResource("Pixel formatting requires decoded input");},context,resolve),signal);
@@ -27051,7 +27054,7 @@ async function executeVfsMagickTool(
       return {exitCode:result.exitCode};
     }
     if(runner===runIdentifyCli||(runner===runMagickCli&&argv[0]==="identify")){
-      const result=await runIdentifyCli(runner===runMagickCli?argv.slice(1):argv,{filesystem:context.fs,cwd:context.cwd,env:context.env,stdin:context.stdin,stdout:invocation.child(context.stdout).output,stderr:context.stderr,inputBudget:{check(total){chargeInput(total-accountedBytes);}}},undefined,invocation.signal);
+      const result=await runIdentifyCli(runner===runMagickCli?argv.slice(1):argv,fileInput,undefined,invocation.signal);
       if(result.stderr)await writeBytes(context.stderr,new TextEncoder().encode(result.stderr),invocation.signal);
       if(result.stdout)await writeBytes(invocation.child(context.stdout).output,new TextEncoder().encode(result.stdout),invocation.signal);
       return {exitCode:result.exitCode};

@@ -28,7 +28,7 @@ export function magickCompositeMode(mode: string): { name: string; preservesAlph
         preservesAlpha: !["copyalpha", "copyopacity", "changemask"].includes(name) };
 }
 
-export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster, out: Uint8Array | Float64Array, modeRaw: string, left: number, top: number, composeArgs?: string, fuzz = 0, clipToOverlay = false, clamp?: string): Generator<undefined, void, unknown> {
+export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster, out: Uint8Array | Float64Array, modeRaw: string, left: number, top: number, composeArgs?: string, fuzz = 0, clipToOverlay = false, clamp?: string, sync?: string): Generator<undefined, void, unknown> {
     let cooperativeWork = 0;
     const { name: norm } = magickCompositeMode(modeRaw);
     const modulation = norm === "modulate" ? (composeArgs || "100").toLowerCase().replaceAll(",", "x").split("x") : [];
@@ -39,6 +39,7 @@ export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster
     const [thresholdAmount = 0.5, threshold = 0.05] = norm === "threshold" && composeArgs !== undefined
         ? composeArgs.toLowerCase().replaceAll("x", ",").split(",").map(Number) : [];
     // Byte destinations always quantize; working samples can opt out of compositing clamps.
+    const synchronize = sync === undefined || ["true", "1", "yes", "on"].includes(sync.toLowerCase());
     const clampSamples = clamp === undefined || ["true", "1", "yes", "on"].includes(clamp.toLowerCase());
     const clampByteVal = (value: number) => Number.isFinite(value)
         ? out instanceof Uint8Array ? Math.max(0, Math.min(255, Math.round(value)))
@@ -78,6 +79,15 @@ export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster
             const daByte = dst.data[dIdx + 3]!;
             const sa = saByte / 255;
             const da = daByte / 255;
+            if (!synchronize && (norm === "multiply" || norm === "difference")) {
+                for (let c = 0; c < 4; c++) {
+                    const source = src.data[sIdx + c]!;
+                    const destination = dst.data[dIdx + c]!;
+                    out[dIdx + c] = clampByteVal(norm === "multiply"
+                        ? source * destination / 255 : Math.abs(source - destination));
+                }
+                continue;
+            }
             if (norm === "over" || norm === "srcover") {
                 const alpha = sa + da * (1 - sa);
                 if (alpha === 0) out.fill(0, dIdx, dIdx + 4);

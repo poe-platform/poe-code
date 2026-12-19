@@ -138,6 +138,8 @@ export interface RetainedTable {
 }
 
 export interface RetainedImage {
+  /** DrawingML brightness in thousandths of a percent. */
+  readonly brightness?: number | undefined;
   readonly colorMode?: "greyscale" | "mono" | undefined;
   readonly chart?: {readonly theme?: SofficeSnapshot | undefined} | undefined;
   /** Editable Draw stroke width in millimeters and opacity in percent. */

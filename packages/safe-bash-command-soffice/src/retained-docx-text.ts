@@ -2190,6 +2190,21 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             const alt = alternative.count ? await alternative.finish() : undefined;
             const crop = await docxImageCrop(xml, drawing);
+            let brightness: number | undefined;
+            for await (const blip of xml.elements(drawing.open + 1, drawing.end, ["blip"]))
+              for await (const luminance of xml.elements(blip.open + 1, blip.end, ["lum"], true)) {
+                const range = await xml.attribute(luminance, "bright");
+                if (!range) continue;
+                if (range.length > 64) throw new Error("Invalid DOCX picture brightness");
+                let text = "";
+                for await (const bytes of xml.xml.value(range, true)) text += new TextDecoder().decode(bytes);
+                text = text.trim();
+                const digits = text.startsWith("-") || text.startsWith("+") ? text.slice(1) : text;
+                const value = Number(text);
+                if (!digits || [...digits].some(c => c < "0" || c > "9") || !Number.isInteger(value) || value < -100000 || value > 100000)
+                  throw new Error("Invalid DOCX picture brightness");
+                brightness = value;
+              }
             let colorMode: RetainedImage["colorMode"];
             for await (const blip of xml.elements(drawing.open + 1, drawing.end, ["blip"]))
               for await (const effect of xml.elements(blip.open + 1, blip.end, ["grayscl", "biLevel"], true)) {
@@ -2198,10 +2213,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
             const effects = documentBlocks.preserveTextCase && !pagePosition && !flipHorizontal && !flipVertical ? await docxImageEffects(xml, drawing, rotation) : undefined;
             if (inline && (margins || pagePosition)) {
-              const image = await literal(JSON.stringify({...media, name, width, height, rotation, flipHorizontal, flipVertical, crop, colorMode, ...effects, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
+              const image = await literal(JSON.stringify({...media, brightness, name, width, height, rotation, flipHorizontal, flipVertical, crop, colorMode, ...effects, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
               await inlineImages.set(BigInt(drawing.first * 2), BigInt(image.position));
               await inlineImages.set(BigInt(drawing.first * 2 + 1), BigInt(image.size));
-            } else await documentBlocks.addImage({...media, name}, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius, effects?.glow, effects?.border, effects?.stroke, colorMode);
+            } else await documentBlocks.addImage({...media, name, brightness}, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius, effects?.glow, effects?.border, effects?.stroke, colorMode);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
         }
       }

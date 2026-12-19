@@ -38,7 +38,7 @@ function parseVplayer(bytes: Uint8Array): MediaDocument {
   const duration = samples.reduce((end, sample) => Math.max(end, sample.pts + sample.duration), 0);
   return { containerFormat: "vplayer", timescale: 1000, duration, durationSeconds: duration / 1000,
     tracks: [{ id: 1, type: "subtitle", handlerType: "sbtl", timescale: 1000, duration,
-      language: "und", enabled: true, codecDescriptions: [{ formatFourCC: "text", codecName: "text" }], samples }],
+      language: "und", enabled: true, codecDescriptions: [{ formatFourCC: "text", codecName: "vplayer" }], samples }],
     metadata: {}, byteLength: bytes.length };
 }
 

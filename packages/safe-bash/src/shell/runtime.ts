@@ -45,7 +45,7 @@ import { SourceLineIndex } from "./source-line-index.js";
 import { scopeFuseFileSystem, resolveFusePath, statFusePath, realpathFusePath, accessFusePath, mkdirFusePath, type FsOptions, type ResolvedFusePath, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import { evaluateArithmeticReferences, prepareArithmetic, type ArithmeticProgram, type ArithmeticReferences } from "./arithmetic.js";
 import { ParseBudget } from "./parse-budget.js";
-import { BraceExpansionFailure, expandBraces, tryFastExpandBraceRange, type CachedBraceRange } from "./brace-expansion.js";
+import { BraceExpansionFailure, expandBraces, parseNumericBraceRange, tryFastExpandBraceRange, type CachedBraceRange } from "./brace-expansion.js";
 import { createAliasCommand } from "safe-bash-command-alias";
 import { createEnableCommand } from "safe-bash-command-enable";
 import { createCallerCommand, type CallerFrame } from "safe-bash-command-caller";
@@ -6327,9 +6327,15 @@ export class Runtime {
       try {
         if (command.kind === "for") {
           const rawLoopState = stateMonitor(state)?.raw ?? state;
-          const fastLoopWords = command.words?.length === 1 && rawLoopState.braceexpand !== false
-            ? await tryFastExpandBraceRange(command.words[0]!, this.budget, io[valueScope] ? b => io[valueScope]!.reserveBytes(b) : undefined, this.signal)
-            : undefined;
+          const range = command.words?.length === 1 && rawLoopState.braceexpand !== false
+            ? parseNumericBraceRange(command.words[0]!) : undefined;
+          if (range) {
+            // Admit the entire expansion before body effects, but retain no unused terms.
+            if (range.count > this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
+            if (range.count * range.maxTermBytes > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
+            this.budget.cpuCheckpoint();
+            io[valueScope]?.reserveBytes(128 + (range.prefix.length + range.suffix.length) * 2);
+          }
           const quotedPositionals = command.words?.length === 1
             && (command.words[0]!.spelling === '"$@"' || command.words[0]!.spelling === '"${@}"');
           // shift advances an offset or replaces the vector; set and function calls
@@ -6356,10 +6362,10 @@ export class Runtime {
               }
             }
           }
-          const values = borrowPositionals ? rawLoopState.positional
-            : arrayLoopValues ?? fastLoopWords ?? (command.words ? await this.valueWords(command.words, state, io) : this.positionalValues(state));
+          const values = range ? undefined : borrowPositionals ? rawLoopState.positional
+            : arrayLoopValues ?? (command.words ? await this.valueWords(command.words, state, io) : this.positionalValues(state));
           const start = borrowPositionals ? rawLoopState.positionalOffset ?? 0 : 0;
-          if (borrowPositionals && quotedPositionals) {
+          if (values && borrowPositionals && quotedPositionals) {
             if (values.length - start > this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
             if (this.budget.limits.maxExpansionBytes !== Infinity) {
               let bytes = 0;
@@ -6373,8 +6379,9 @@ export class Runtime {
           const canFastAssignLoopVar = isShellIdentifier(command.name) && command.name !== "OPTIND" && !command.name.includes("[") && !rawLoopState.readonlyVariables?.has(command.name) && !hasActiveVariableAttributes(rawLoopState) && !guestArrays(rawLoopState) && !arrayStore(rawLoopState)?.get(command.name);
           let description: string | undefined;
           let loopTurn = 0;
-          for (let index = start; index < values.length; index++) {
-            const value = values[index]!;
+          const count = range?.count ?? values!.length;
+          for (let index = start; index < count; index++) {
+            const value = range ? `${range.prefix}${range.start + index * range.step}${range.suffix}` : values![index]!;
             this.budget.loop();
             if ((++loopTurn & 127) === 0) {
               if (this.budget._hasExternalSignal || hasYieldCheckpoint(this.signal) || (loopTurn & 2047) === 0) await yieldTurn(this.signal);

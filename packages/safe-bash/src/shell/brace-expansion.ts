@@ -37,6 +37,66 @@ function isSimpleUnpaddedInt(s: string): boolean {
   return true;
 }
 
+// Only unquoted unit ranges with inert affixes can bypass later expansion.
+export function parseNumericBraceRange(word: Word): {
+  start: number; step: number; count: number; prefix: string; suffix: string; maxTermBytes: number;
+} | undefined {
+  if (word.parts.length !== 1) return undefined;
+  const part = word.parts[0]!;
+  if (part.kind !== "text" || part.quoted || part.byteValue) {
+    return undefined;
+  }
+  const text = part.value;
+  const open = text.indexOf("{");
+  if (open < 0) {
+    return undefined;
+  }
+  const close = text.indexOf("}", open + 1);
+  if (close < 0) {
+    return undefined;
+  }
+  for (let i = 0; i < text.length; i++) {
+    if (i === open || i === close) continue;
+    const c = text.charCodeAt(i);
+    if (
+      c === 123 || c === 125 || c === 44 || c === 92 || c === 126 ||
+      c === 40 || c === 42 || c === 63 || c === 91 || c === 32 || c === 9 || c === 10
+    ) {
+      return undefined;
+    }
+  }
+  const inner = text.slice(open + 1, close);
+  const dot = inner.indexOf("..");
+  if (dot <= 0) {
+    return undefined;
+  }
+  const stepDot = inner.indexOf("..", dot + 2);
+  if (stepDot >= 0) {
+    const stride = inner.slice(stepDot + 2);
+    // Range direction comes from the endpoints, including for signed strides.
+    if (stride !== "1" && stride !== "-1" && stride !== "+1") {
+      return undefined;
+    }
+  }
+  const startStr = inner.slice(0, dot);
+  const endStr = inner.slice(dot + 2, stepDot < 0 ? undefined : stepDot);
+  if (!isSimpleUnpaddedInt(startStr) || !isSimpleUnpaddedInt(endStr)) {
+    return undefined;
+  }
+  const start = Number(startStr);
+  const end = Number(endStr);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
+    return undefined;
+  }
+  const count = Math.abs(end - start) + 1;
+  const prefix = text.slice(0, open);
+  const suffix = text.slice(close + 1);
+  const prefixBytes = shellValueByteLength(prefix);
+  const suffixBytes = shellValueByteLength(suffix);
+  const maxTermBytes = prefixBytes + suffixBytes + Math.max(startStr.length, endStr.length);
+  return { start, step: start <= end ? 1 : -1, count, prefix, suffix, maxTermBytes };
+}
+
 export interface CachedBraceRange {
   readonly values: readonly string[];
   readonly totalCharLen: number;
@@ -72,75 +132,15 @@ export function tryFastExpandBraceRange(
     reserveBytes?.(cached.values.length * 32 + cached.totalCharLen * 2, 0);
     return cached.values as string[];
   }
-  if (word.parts.length !== 1) return undefined;
-  const part = word.parts[0]!;
-  if (part.kind !== "text" || part.quoted || part.byteValue) {
-    cache.set(word, null);
-    return undefined;
-  }
-  const text = part.value;
-  const open = text.indexOf("{");
-  if (open < 0) {
-    cache.set(word, null);
-    return undefined;
-  }
-  const close = text.indexOf("}", open + 1);
-  if (close < 0) {
-    cache.set(word, null);
-    return undefined;
-  }
-  for (let i = 0; i < text.length; i++) {
-    if (i === open || i === close) continue;
-    const c = text.charCodeAt(i);
-    if (
-      c === 123 || c === 125 || c === 44 || c === 92 || c === 126 ||
-      c === 40 || c === 42 || c === 63 || c === 91 || c === 32 || c === 9 || c === 10
-    ) {
-      cache.set(word, null);
-      return undefined;
-    }
-  }
-  const inner = text.slice(open + 1, close);
-  const dot = inner.indexOf("..");
-  if (dot <= 0) {
-    cache.set(word, null);
-    return undefined;
-  }
-  const stepDot = inner.indexOf("..", dot + 2);
-  if (stepDot >= 0) {
-    const stride = inner.slice(stepDot + 2);
-    // Range direction comes from the endpoints, including for signed strides.
-    if (stride !== "1" && stride !== "-1" && stride !== "+1") {
-      cache.set(word, null);
-      return undefined;
-    }
-  }
-  const startStr = inner.slice(0, dot);
-  const endStr = inner.slice(dot + 2, stepDot < 0 ? undefined : stepDot);
-  if (!isSimpleUnpaddedInt(startStr) || !isSimpleUnpaddedInt(endStr)) {
-    cache.set(word, null);
-    return undefined;
-  }
-  const start = Number(startStr);
-  const end = Number(endStr);
-  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
-    cache.set(word, null);
-    return undefined;
-  }
-  const count = Math.abs(end - start) + 1;
+  const range = parseNumericBraceRange(word);
+  if (!range) { cache.set(word, null); return undefined; }
+  const { start, step, count, prefix, suffix, maxTermBytes } = range;
   // Synchronous callers must defer large ranges without poisoning the cache.
   if (!signal && count > 16384) return undefined;
-  if (count > budget.limits.maxExpansionFields) return undefined;
-  const prefix = text.slice(0, open);
-  const suffix = text.slice(close + 1);
-  const prefixBytes = shellValueByteLength(prefix);
-  const suffixBytes = shellValueByteLength(suffix);
-  const maxTermBytes = prefixBytes + suffixBytes + Math.max(startStr.length, endStr.length);
-  if (count * maxTermBytes > budget.limits.maxExpansionBytes) return undefined;
+  if (count > budget.limits.maxExpansionFields || count * maxTermBytes > budget.limits.maxExpansionBytes) return undefined;
   budget.cpuCheckpoint();
   reserveBytes?.(count * 32, 0);
   const out: string[] = [];
-  const step = start <= end ? 1 : -1;
   let index = 0;
   let cur = start;
   let totalCharLen = 0;

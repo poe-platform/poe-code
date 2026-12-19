@@ -88,7 +88,17 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
         value = new TextDecoder(name.startsWith("XP") ? "utf-16le" : "utf-8").decode(raw);
         if (name === "MakerNoteVersion" && raw.every(byte => byte <= 9)) value = [...raw].join("");
         const nul = value.indexOf("\0");
-        if (nul >= 0) value = value.slice(0, nul);
+        if (name === "Copyright" && nul >= 0) {
+          // Exif.pm RawConv joins the two notices and removes only space padding.
+          let photographerEnd = nul;
+          while (photographerEnd > 0 && value[photographerEnd - 1] === " ") photographerEnd--;
+          const second = value.indexOf("\0", nul + 1);
+          let editorEnd = second < 0 ? value.length : second;
+          if (second >= 0) while (editorEnd > nul + 1 && value[editorEnd - 1] === " ") editorEnd--;
+          const editor = value.slice(nul + 1, editorEnd);
+          value = value.slice(0, photographerEnd) + "\n" + editor;
+          if (value.endsWith("\n")) value = value.slice(0, -1);
+        } else if (nul >= 0) value = value.slice(0, nul);
         // Exif.pm RawConv removes ASCII trailing whitespace for these tags only.
         if (["Make", "Model", "Artist", "Software"].includes(name)) {
           resources.admit("work", value.length);

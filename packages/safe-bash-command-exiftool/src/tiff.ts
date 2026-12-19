@@ -39,7 +39,7 @@ function tiff(bytes: Uint8Array) {
   if (count * 12 + 6 > bytes.length - offset) throw new Error("Truncated EXIF directory");
   return { bytes, view, little, offset, count };
 }
-export function rewriteExif(input: Uint8Array, changes: ReadonlyMap<number, string>, resources: Resources, compact: boolean): Uint8Array {
+export function rewriteExif(input: Uint8Array, changes: ReadonlyMap<number, Pick<TagAssignment, "value" | "numeric">>, resources: Resources, compact: boolean): Uint8Array {
   const base = tiff(input);
 // Keep opaque data at its existing offsets; reclaim the supported directories
 // and values before rebuilding a compact tail.
@@ -47,7 +47,8 @@ let bytes: Uint8Array = base.bytes;
 type Value = { type: number; count: number; bytes: Uint8Array };
 const rootChanges = new Map<number, Value | undefined>();
 const exifChanges = new Map<number, Value | undefined>();
-for (const [tag, value] of changes) {
+for (const [tag, change] of changes) {
+  let value = change.value;
   let encoded: Value | undefined;
   if (value !== "") {
     if (tag === 0x0112 || tag === 0x0128) {
@@ -88,6 +89,16 @@ for (const [tag, value] of changes) {
       }
       encoded = { type: 7, count: data.length, bytes: data };
     } else {
+      if (tag === 0x8298 && !change.numeric) {
+        // PrintConvInv uses the first line break as the photographer/editor boundary.
+        const newline = value.indexOf("\n"), carriage = value.indexOf("\r");
+        const split = newline < 0 ? carriage : carriage < 0 ? newline : Math.min(newline, carriage);
+        if (split >= 0) {
+          const photographer = value.slice(0, split).trimEnd();
+          const editor = value.slice(split).trimStart();
+          value = editor ? (photographer || " ") + "\0" + editor : photographer;
+        }
+      }
       const data = new TextEncoder().encode(value + "\0");
       encoded = { type: 2, count: data.length, bytes: data };
     }
@@ -232,7 +243,7 @@ export function editTiff(input: Uint8Array, assignments: readonly TagAssignment[
   resources.admit("input", input.length);
   resources.admit("work", input.length * 8);
   resources.admit("retained", input.length * 4);
-  const changes = new Map<number, string>();
+  const changes = new Map<number, Pick<TagAssignment, "value" | "numeric">>();
   const current = new Map<number, string>();
   if (assignments.some(a => a.operation !== "set")) inspectExif(input, resources, (name, value) => { if (tiffWriteTags[name] !== undefined) current.set(tiffWriteTags[name]!, value); });
   for (const assignment of assignments) {
@@ -244,7 +255,7 @@ export function editTiff(input: Uint8Array, assignments: readonly TagAssignment[
     const tag = tiffWriteTags[name]!;
     const before = current.get(tag);
     const after = editScalar(before, { ...assignment, name });
-    if (assignment.operation === "set" || before !== after) changes.set(tag, after ?? "");
+    if (assignment.operation === "set" || before !== after) changes.set(tag, { value: after ?? "", numeric: assignment.numeric === true });
     if (after === undefined) current.delete(tag); else current.set(tag, after);
   }
   if (!changes.size) return input;

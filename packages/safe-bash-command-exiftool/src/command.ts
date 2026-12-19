@@ -114,7 +114,7 @@ function convertWriteAssignments(invocation: Invocation, resources: Resources): 
     let value = assignment.value;
     if (invocation.escapeC) value = unescapeValue(value, "c", resources);
     if (invocation.escape) value = unescapeValue(value, invocation.escape, resources);
-    if (value !== assignment.value) invocation.assignments[index] = { ...assignment, value };
+    if (value !== assignment.value || invocation.numeric) invocation.assignments[index] = { ...assignment, value, numeric: invocation.numeric || assignment.numeric === true };
   }
   if (invocation.numeric) return warnings;
   resources.admit("work", invocation.assignments.length * 1024);

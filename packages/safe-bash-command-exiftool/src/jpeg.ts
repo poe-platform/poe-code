@@ -181,7 +181,7 @@ export function editJpeg(input: Uint8Array, assignments: readonly TagAssignment[
   let replacement = new Uint8Array(0);
   let comment: Uint8Array | undefined;
   if (!all) {
-    const changes = new Map<number, string>();
+    const changes = new Map<number, Pick<TagAssignment, "value" | "numeric">>();
     const current = new Map<number, string>();
     if (assignments.some(a => a.operation !== "set")) {
       if (exif[0]) inspectExif(exif[0].payload.subarray(6), resources, (name, value) => { if (jpegWriteTags[name] !== undefined) current.set(jpegWriteTags[name]!, value); });
@@ -211,7 +211,7 @@ export function editJpeg(input: Uint8Array, assignments: readonly TagAssignment[
           comment.set([255,254,(data.length + 2) >>> 8,(data.length + 2) & 255]);
           comment.set(data, 4);
         }
-      } else changes.set(tag, value ?? "");
+      } else changes.set(tag, { value: value ?? "", numeric: assignment.numeric === true });
     }
     if (changes.size) {
       rewriteExif = true;

@@ -25,6 +25,8 @@ export interface MetadataTag {
   readonly raw: Uint8Array;
 }
 export interface TagAssignment {
+  /** Bypass print conversion when writing this value. */
+  readonly numeric?: boolean;
   readonly name: string;
   readonly operation: "set" | "remove" | "add";
   readonly value: string;

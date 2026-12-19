@@ -186,7 +186,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     tagName(assignment.name, true);
     const suffix = { set: "=", remove: "-=", add: "+=" }[assignment.operation];
     if (!suffix) throw new TypeError("Unsupported ExifTool assignment operation");
-    append("-", assignment.name, suffix, assignment.value);
+    append("-", assignment.name, assignment.numeric && !assignment.name.endsWith("#") ? "#" : "", suffix, assignment.value);
   }
   for (const extension of options.extensions ?? []) { append("-ext"); append(extension); }
   for (const extension of options.excludedExtensions ?? []) { append("--ext"); append(extension); }

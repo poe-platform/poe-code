@@ -68,7 +68,7 @@ for (const name of ["Make", "Model", "Artist", "Software"]) {
       const tags = inspectJpeg(input, { signal }).tags;
       assert.equal(tags.find(tag => tag.name === name)?.value, expected);
       assert.equal(tags.find(tag => tag.name === "ImageDescription")?.value, "Description \t\n");
-      assert.equal(tags.find(tag => tag.name === "Copyright")?.value, "Copyright \t\n");
+      assert.equal(tags.find(tag => tag.name === "Copyright")?.value, "Copyright");
       assert.equal(JSON.parse(evalSyncExiftool(undefined, ["-j", "-" + name, "a.jpg"], () => input)!)[0][name], expected);
       const edited = editJpeg(input, [{ name: "Comment", operation: "set", value: "new" }], { signal });
       assert.ok(Buffer.from(edited).includes(Buffer.from(stored + "\0")), "unrelated edits preserve stored bytes");

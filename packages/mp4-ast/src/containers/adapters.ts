@@ -2416,6 +2416,8 @@ export function image2Ast(): MediaAstPlugin {
       let height = 64;
       let codecName = "png";
       const pngMetadata = isPngSignature(bytes) && options?.decodeFrames === false;
+      const jpegMetadata = isJpegSignature(bytes) && options?.decodeFrames === false;
+      const metadataOnly = pngMetadata || jpegMetadata;
       let rgba: Uint8Array;
       const tga = options?.filename?.toLowerCase().endsWith(".tga");
       const exrInput = isExrBytes(bytes) || options?.filename?.toLowerCase().endsWith(".exr");
@@ -2437,7 +2439,8 @@ export function image2Ast(): MediaAstPlugin {
           width: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(16),
           height: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(20),
           data: new Uint8Array(0), format: "png"
-        } : exr ?? (tga ? decodeTga(bytes, options) : decodeImage(bytes));
+        } : jpegMetadata ? { ...readImageMetadata(bytes), data: new Uint8Array(0) }
+          : exr ?? (tga ? decodeTga(bytes, options) : decodeImage(bytes));
         if (exr) { native = exr.native; pixFmt = exr.hasAlpha ? "gbrapf32le" : "gbrpf32le"; }
         width = img.width;
         height = img.height;
@@ -2470,7 +2473,7 @@ export function image2Ast(): MediaAstPlugin {
         } else if (isPpmSignature(bytes)) {
           codecName = "ppm";
         }
-        rgba = new Uint8Array(width * height * 4).fill(180);
+        rgba = new Uint8Array(metadataOnly ? 0 : width * height * 4).fill(180);
       }
       return {
         containerFormat: "image2",
@@ -2511,7 +2514,7 @@ export function image2Ast(): MediaAstPlugin {
                 sampleDescriptionIndex: 1
               }
             ],
-            decodedVideoFrames: pngMetadata ? undefined : [
+            decodedVideoFrames: metadataOnly ? undefined : [
               {
                 width,
                 height,
@@ -2551,7 +2554,9 @@ export function image2Ast(): MediaAstPlugin {
     probe(bytes, options) {
       const png = isPngSignature(bytes);
       const budget = options?.budget ?? new MediaBudgetTracker(options?.limits);
-      const doc = this.parse(bytes, png ? { ...options, decodeFrames: false } : options);
+      budget.checkCpu();
+      const doc = this.parse(bytes, png || isJpegSignature(bytes) ? { ...options, decodeFrames: false } : options);
+      budget.checkCpu();
       const result = buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "input.png", {
         ...options,
         formatName: "image2",

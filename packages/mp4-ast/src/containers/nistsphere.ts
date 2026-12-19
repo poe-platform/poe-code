@@ -3,8 +3,14 @@ import { buildProbeResultFromDoc } from "../mp4.js";
 import { rawAudioAsts } from "./raw-audio.js";
 
 const raw = rawAudioAsts();
+const audioFields = ["channel_count", "sample_count", "sample_rate", "sample_n_bytes",
+  "sample_sig_bits", "sample_byte_format", "sample_coding"];
 
-function parseNistSphere(bytes: Uint8Array, options: ParseMediaOptions = {}) {
+function isWhitespace(byte: number): boolean {
+  return byte === 32 || (byte >= 9 && byte <= 13);
+}
+
+function parseNistSphere(bytes: Uint8Array, options: ParseMediaOptions = {}, probe = false) {
   const budget = options.budget ?? new MediaBudgetTracker(options.limits);
   budget.checkInputBytes(bytes.length);
   const decoder = new TextDecoder();
@@ -14,27 +20,59 @@ function parseNistSphere(bytes: Uint8Array, options: ParseMediaOptions = {}) {
   }
   budget.allocateMemory(offset * 2);
   const fields = new Map<string, string>();
+  const tags = new Map<string, { name: string; values: string[] }>();
   let ended = false;
-  for (const line of decoder.decode(bytes.subarray(16, offset)).split("\n")) {
+  const header = bytes.subarray(16, offset);
+  for (let start = 0; start < header.length;) {
     budget.checkCpu();
-    if (line.trim() === "end_head") { ended = true; break; }
-    const separator = line.indexOf(" ");
-    const name = line.slice(0, separator);
-    const field = line.slice(separator + 1).trimStart();
-    const valueStart = field.indexOf(" ");
-    const type = field.slice(0, valueStart);
-    const value = field.slice(valueStart + 1).trimStart();
-    if (separator <= 0 || valueStart < 0 || (type !== "-i" && type !== "-r" && !type.startsWith("-s"))) {
+    const newline = header.indexOf(10, start);
+    const line = header.subarray(start, newline < 0 ? header.length : newline);
+    start = newline < 0 ? header.length : newline + 1;
+    if (decoder.decode(line).trim() === "end_head") { ended = true; break; }
+    const separator = line.indexOf(32);
+    let name = decoder.decode(line.subarray(0, separator));
+    let typeStart = separator + 1;
+    while (typeStart < line.length && isWhitespace(line[typeStart]!)) typeStart++;
+    const typeEnd = line.indexOf(32, typeStart);
+    const type = decoder.decode(line.subarray(typeStart, typeEnd));
+    let valueStart = typeEnd + 1;
+    while (valueStart < line.length && isWhitespace(line[valueStart]!)) valueStart++;
+    if (separator <= 0 || typeEnd < 0 || (type !== "-i" && type !== "-r" && !type.startsWith("-s"))) {
       throw new Error("Invalid NIST SPHERE header field");
     }
+    let value = line.subarray(valueStart);
     if (type.startsWith("-s")) {
       const length = Number(type.slice(2));
       if (!Number.isSafeInteger(length) || length < 0 || length > value.length) {
         throw new Error("Invalid NIST SPHERE string length");
       }
-      fields.set(name, value.slice(0, length));
+      value = value.subarray(0, length);
+    }
+    if (audioFields.includes(name)) {
+      fields.set(name, decoder.decode(value).trim());
+      continue;
+    }
+    if (probe) {
+      // Match %31s %*s %31s: a long key leaves its suffix for the skipped token.
+      valueStart = Math.min(separator, 31);
+      name = decoder.decode(line.subarray(0, valueStart));
+      while (valueStart < line.length && isWhitespace(line[valueStart]!)) valueStart++;
+      while (valueStart < line.length && !isWhitespace(line[valueStart]!)) valueStart++;
+      while (valueStart < line.length && isWhitespace(line[valueStart]!)) valueStart++;
+      value = line.subarray(valueStart);
+      let end = 0;
+      while (end < value.length && end < 31 && !isWhitespace(value[end]!)) end++;
+      value = value.subarray(0, end);
+    }
+    const text = decoder.decode(value);
+    const part = type.startsWith("-s") ? text : text.trim();
+    const key = name.toLowerCase();
+    const tag = tags.get(key);
+    if (tag) {
+      tag.name = name;
+      tag.values.push(part);
     } else {
-      fields.set(name, value.trim());
+      tags.set(key, { name, values: [part] });
     }
   }
   if (!ended) throw new Error("Missing NIST SPHERE end_head");
@@ -51,10 +89,12 @@ function parseNistSphere(bytes: Uint8Array, options: ParseMediaOptions = {}) {
   const format = order === "01" ? "s16le" : "s16be";
   const doc = raw.find(plugin => plugin.id === format)!.parse(bytes.subarray(offset),
     { ...options, budget, sampleRate, channels });
-  for (const name of ["channel_count", "sample_count", "sample_rate", "sample_n_bytes",
-    "sample_sig_bits", "sample_byte_format", "sample_coding"]) fields.delete(name);
+  const custom = Object.fromEntries(Array.from(tags.values(), ({ name, values }) => {
+    budget.checkCpu();
+    return [name, values.join("")];
+  }));
   return { ...doc, containerFormat: "nistsphere", byteLength: bytes.length,
-    duration, durationSeconds: duration / sampleRate, metadata: { custom: Object.fromEntries(fields) },
+    duration, durationSeconds: duration / sampleRate, metadata: { custom },
     tracks: doc.tracks.map(track => ({ ...track, duration,
       samples: track.samples.map(sample => ({ ...sample, offset: sample.data.byteOffset - bytes.byteOffset }))
     })) };
@@ -68,15 +108,7 @@ export function nistSphereAst(): MediaAstPlugin {
     detect: bytes => new TextDecoder().decode(bytes.subarray(0, 8)) === "NIST_1A\n",
     parse: parseNistSphere,
     probe(bytes, options = {}) {
-      const budget = options.budget ?? new MediaBudgetTracker(options.limits);
-      const doc = parseNistSphere(bytes, { ...options, budget, decodeAudio: false });
-      // FFprobe reads custom values as whitespace-delimited tokens.
-      for (const [name, value] of Object.entries(doc.metadata.custom)) {
-        budget.checkCpu();
-        let end = 0;
-        while (end < value.length && !" \t\n\r\v\f".includes(value[end]!)) end++;
-        doc.metadata.custom[name] = value.slice(0, end);
-      }
+      const doc = parseNistSphere(bytes, { ...options, decodeAudio: false }, true);
       return buildProbeResultFromDoc(doc, bytes.length, options.filename,
         { ...options, formatName: "nistsphere", formatLongName: "NIST SPeech HEader REsources" });
     },

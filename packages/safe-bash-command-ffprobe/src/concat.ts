@@ -1,5 +1,5 @@
 import type { MediaDocument, MediaAstRegistry, MediaBudgetTracker, MediaProbeResult, MediaProbePacket, MediaProbeFrame } from "@poe-code/mp4-ast";
-import { resolvePath } from "./media.js";
+import { getDefaultMediaRegistry, resolvePath } from "./media.js";
 
 // CLI duration options require complete FFmpeg duration strings.
 export function parseHlsDuration(spec: string): number {
@@ -36,6 +36,7 @@ export function parseHlsDuration(spec: string): number {
 export function parseConcatManifest(listText: string, directory: string, safe: boolean, budget?: MediaBudgetTracker) {
   const streamIds: number[] = [];
   const streamTags: Record<string, string>[] = [];
+  const streamCodecs: ({ name: string; type: "audio" | "video" | "subtitle" } | undefined)[] = [];
   const chapters: NonNullable<MediaDocument["chapters"]>[number][] = [];
   const segments: { path: string; inpoint: number | undefined; outpoint: number | undefined; duration: number | undefined; ignoreEditList?: boolean; tags?: Record<string, string> }[] = [];
 
@@ -98,6 +99,20 @@ export function parseConcatManifest(listText: string, directory: string, safe: b
     if (keyword === "stream") {
       streamIds.push(0);
       streamTags.push({});
+      streamCodecs.push(undefined);
+    } else if (keyword === "stream_codec") {
+      if (!streamIds.length) throw new Error(`Line ${l + 1}: stream_codec without stream`);
+      const name = readToken();
+      if (!name) throw new Error(`Line ${l + 1}: string required`);
+      let type: "audio" | "video" | "subtitle" | undefined;
+      for (const plugin of getDefaultMediaRegistry().astPlugins) {
+        if (plugin.supportedAudioCodecs.includes(name)) type = "audio";
+        else if (plugin.supportedVideoCodecs.includes(name)) type = "video";
+        else if (plugin.supportedSubtitleCodecs?.includes(name)) type = "subtitle";
+        if (type) break;
+      }
+      if (!type) throw new Error(`Line ${l + 1}: codec '${name}' not found`);
+      streamCodecs[streamCodecs.length - 1] = { name, type };
     } else if (keyword === "stream_meta") {
       const tags = streamTags.at(-1);
       if (!tags) throw new Error(`Line ${l + 1}: stream_meta without stream`);
@@ -174,7 +189,7 @@ export function parseConcatManifest(listText: string, directory: string, safe: b
       throw new Error(`Line ${l + 1}: unknown keyword '${keyword}'`);
     }
   }
-  return { segments, streamIds, streamTags, chapters };
+  return { segments, streamIds, streamTags, streamCodecs, chapters };
 }
 
 export async function probeConcat(

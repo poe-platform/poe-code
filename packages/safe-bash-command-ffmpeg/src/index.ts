@@ -8806,7 +8806,8 @@ function applyVideoTag(doc: MediaDocument, format: string, codec: string | undef
   }) };
 }
 
-function rescaleMovie(doc: MediaDocument, timescale: number): MediaDocument {
+function rescaleMovie(doc: MediaDocument, timescale = Number.isInteger(doc.timescale) ? doc.timescale : timingRatio(doc.timescale)[0]): MediaDocument {
+  if (doc.timescale === timescale) return doc;
   const scale = timescale / doc.timescale;
   return { ...doc, timescale, duration: Math.round(doc.duration * scale),
     tracks: doc.tracks.map(track => ({ ...track,
@@ -8814,9 +8815,12 @@ function rescaleMovie(doc: MediaDocument, timescale: number): MediaDocument {
     })) };
 }
 
-function rescaleVideoTracks(doc: MediaDocument, timescale: number, budget: MediaBudgetTracker): MediaDocument {
+function rescaleVideoTracks(doc: MediaDocument, requestedTimescale: number, budget: MediaBudgetTracker): MediaDocument {
   return { ...doc, tracks: doc.tracks.map(track => {
-    if (track.type !== "video" || track.timescale === timescale) return track;
+    if (track.type !== "video") return track;
+    // MP4 clocks are integers; a rate n/d needs n ticks per second and d per frame.
+    const timescale = requestedTimescale || (Number.isInteger(track.timescale) ? track.timescale : timingRatio(track.timescale)[0]);
+    if (track.timescale === timescale) return track;
     const scale = timescale / track.timescale;
     return { ...track, timescale, duration: Math.round(track.duration * scale),
       samples: track.samples.map(sample => {
@@ -9995,10 +9999,8 @@ export function evalSyncFfmpeg(
     validateRawAudioOutput(workingDoc, outPlugin, audioCodec);
     validateStreamCopy(workingDoc, outPlugin.id, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec });
     validateSubtitleEncoder(subtitleCodec, workingDoc, outPlugin.id);
-    if (movieTimescale !== undefined && (outPlugin.id === "mp4" || outPlugin.id === "mov")) {
+    if (outPlugin.id === "mp4" || outPlugin.id === "mov") {
       workingDoc = rescaleMovie(workingDoc, movieTimescale);
-    }
-    if (videoTrackTimescale && (outPlugin.id === "mp4" || outPlugin.id === "mov")) {
       workingDoc = rescaleVideoTracks(workingDoc, videoTrackTimescale, budget);
     }
     const serializedBytes = serializeLimitedWav(workingDoc, outPlugin, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, muxDelay, pesPayloadSize, omitVideoPesLength, mpegtsTablesVersion, mpegtsServiceType, mpegtsLatm: !!(mpegtsFlags & 8), initialDiscontinuity: !!(mpegtsFlags & 32), mpegtsOmitRai: !!(mpegtsFlags & 64), live, writeHeader, writeBext, writeCrc32, muxRate, pcrPeriod, rf64, writePeak, peakBlockSize, peakFormat, peakPpv, audioCodec, videoCodec, audioBitrate, format: outputFormat ?? outExt, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined), mpegtsServiceId, writeXing, faststart, useMetadataTags, disableChpl, writeColr, majorBrand, skipTrailer, defaultBaseMoof, segmentIndex, fragmented, fragmentKeyframes: fragmentKeyframes || (fragmented && !fragmentEveryFrame && !fragmentDuration && segmentIndex !== undefined), fragmentEveryFrame, fragmentDuration, fragmentIndex, emptyMoov, id3v2Version, writeApetag, writeId3v2, writeMpeg2, mpegtsStartPid, writeId3v1, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, finalDelay, globalPalette, rle, metadata: metaTags, budget }, fileSize);
@@ -22193,10 +22195,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
             validateStreamCopy(workingDoc, outPlugin?.id ?? outputFormat!, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec });
             validateSubtitleEncoder(subtitleCodec, workingDoc, outPlugin?.id ?? outputFormat!);
-            if (movieTimescale !== undefined && (outPlugin?.id === "mp4" || outPlugin?.id === "mov")) {
+            if (outPlugin?.id === "mp4" || outPlugin?.id === "mov") {
               workingDoc = rescaleMovie(workingDoc, movieTimescale);
-            }
-            if (videoTrackTimescale && (outPlugin?.id === "mp4" || outPlugin?.id === "mov")) {
               workingDoc = rescaleVideoTracks(workingDoc, videoTrackTimescale, budget);
             }
             if (outPlugin?.id === "s16le" && logLevel >= 16) {

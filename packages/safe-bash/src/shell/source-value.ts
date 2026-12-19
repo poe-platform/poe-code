@@ -1,6 +1,8 @@
 import { shellValueBytes, shellValueFromBytes, type ByteShellValue, type ShellValue, type ValueAllocation } from "../contracts/value.js";
 import type { ParseBudget } from "./parse-budget.js";
 
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+
 export interface OwnedShellSource {
   text: string;
   values: ReadonlyMap<number, ByteShellValue>;
@@ -12,6 +14,7 @@ export function ownedShellSource(value: ShellValue, budget: ParseBudget, allocat
   const values = new Map<number, ByteShellValue>();
   let text = "";
   let scanned = 0;
+  let validStart = 0;
   for (let position = 0; position < bytes.length;) {
     if (scanned++ % 128 === 0) budget.admit();
     const first = bytes[position]!;
@@ -24,16 +27,18 @@ export function ownedShellSource(value: ShellValue, budget: ParseBudget, allocat
       point = point * 64 + (next & 63);
     }
     if (width > 1 && (point < (width === 2 ? 128 : width === 3 ? 2048 : 65536) || point > 1114111 || point >= 55296 && point <= 57343)) width = 0;
-    if (width) text += String.fromCodePoint(point);
-    else {
+    if (!width) {
       budget.admit();
+      if (position > validStart) text += decoder.decode(bytes.subarray(validStart, position));
       allocation.reserve(64, 1);
       values.set(text.length, shellValueFromBytes(bytes.subarray(position, position + 1), allocation));
       text += "\ufffd";
       width = 1;
+      validStart = position + 1;
     }
     position += width;
   }
   budget.admit(0);
+  if (validStart < bytes.length) text += decoder.decode(bytes.subarray(validStart));
   return { text, values };
 }

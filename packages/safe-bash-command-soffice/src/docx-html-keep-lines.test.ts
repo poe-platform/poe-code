@@ -5,7 +5,7 @@ import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { createMemoryFuseFileSystem, readFuseFile, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const none = '<w:keepLines w:val="0"/>';
@@ -19,20 +19,22 @@ const cases = [
 {name: "style reset", properties: '<w:pStyle w:val="Break"/>' + none, keepLines: "auto"},
 {name: "default", properties: "", defaults: "<w:keepLines/>", keepLines: "avoid"},
 {name: "default reset", properties: none, defaults: "<w:keepLines/>", keepLines: "auto"},
-{name: "inherited reset", properties: '<w:pStyle w:val="Reset"/>', keepLines: "auto"}
+{name: "inherited reset", properties: '<w:pStyle w:val="Reset"/>', keepLines: "auto"},
+{name: "default style", properties: "", styles: '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:basedOn w:val="Derived"/></w:style>', keepLines: "avoid"},
+{name: "default style reset", properties: none, styles: '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:basedOn w:val="Derived"/></w:style>', keepLines: "auto"}
 ];
-const inputFor = (properties: string, defaults = "") => createStoredZipArchive({
+const inputFor = (properties: string, defaults = "", styles = "") => createStoredZipArchive({
 "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${paragraph("Before", none)}${paragraph("Target", properties)}${paragraph("After", none)}</w:body></w:document>`),
-"word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:pPrDefault><w:pPr>${defaults}</w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Break"><w:pPr><w:keepLines/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Derived"><w:basedOn w:val="Break"/></w:style><w:style w:type="paragraph" w:styleId="Reset"><w:basedOn w:val="Break"/><w:pPr>${none}</w:pPr></w:style></w:styles>`)
+"word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:pPrDefault><w:pPr>${defaults}</w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Break"><w:pPr><w:keepLines/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Derived"><w:basedOn w:val="Break"/></w:style><w:style w:type="paragraph" w:styleId="Reset"><w:basedOn w:val="Break"/><w:pPr>${none}</w:pPr></w:style>${styles}</w:styles>`)
 });
 
 const paragraphs = (html: string) => {
-  const result: {text: string; before: string; after: string; inside: string}[] = [];
+  const result: {text: string; before: string; after: string; inside: string | undefined}[] = [];
   const text = (node: DefaultTreeAdapterMap["node"]): string => "value" in node ? node.value : "childNodes" in node ? node.childNodes.map(text).join("") : "";
   const visit = (node: DefaultTreeAdapterMap["node"]) => {
     if ("tagName" in node && node.tagName === "p") {
       const style = Object.fromEntries((node.attrs.find(attr => attr.name === "style")?.value ?? "").split(";").filter(Boolean).map(entry => entry.split(":").map(value => value.trim())));
-      result.push({text: text(node), before: style["page-break-before"] ?? "auto", after: style["page-break-after"] ?? "auto", inside: style["page-break-inside"] ?? "auto"});
+      result.push({text: text(node), before: style["page-break-before"] ?? "auto", after: style["page-break-after"] ?? "auto", inside: style["page-break-inside"]});
     }
     if ("childNodes" in node) node.childNodes.forEach(visit);
   };
@@ -52,17 +54,19 @@ describe("DOCX HTML resolved paragraph keep-lines-together", () => {
       assert.equal(result.exitCode, 0, result.stderr);
       // The oracle used identical page geometry, fonts and spacing for both inputs.
       // Compare paragraph text/order and break semantics before that normalization.
-      assert.deepEqual(paragraphs(new TextDecoder().decode(files.get("/input.html"))), paragraphs(test.html), `keepLines=${test.keep}`);
+      const [actual, expected] = [new TextDecoder().decode(files.get("/input.html")), test.html]
+        .map(html => paragraphs(html).map(paragraph => ({...paragraph, inside: paragraph.inside ?? "auto"})));
+      assert.deepEqual(actual, expected, `keepLines=${test.keep}`);
     }
   });
-  for (const route of ["async", "file", "command"] as const) it(`preserves paragraph ownership and explicit resets (${route})`, async () => {
-    for (const test of route === "async" ? cases : [cases[1]!, cases[9]!, cases[10]!, cases[12]!]) {
-      const input = inputFor(test.properties, "defaults" in test ? test.defaults : ""), original = input.slice();
+  for (const route of ["sync", "async", "file", "command"] as const) it(`preserves paragraph ownership and explicit resets (${route})`, async () => {
+    for (const test of route === "sync" || route === "async" ? cases : [cases[1]!, cases[9]!, cases[10]!, cases[12]!]) {
+      const input = inputFor(test.properties, "defaults" in test ? test.defaults : "", "styles" in test ? test.styles : ""), original = input.slice();
       const args = ["--convert-to", "html", "/input.docx"];
       let output: Uint8Array;
-      if (route === "async") {
+      if (route === "sync" || route === "async") {
         const files = new Map([["/input.docx", input]]);
-        const result = await runSofficeCli(args, files);
+        const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
         assert.equal(result.exitCode, 0, result.stderr);
         assert.deepEqual(files.get("/input.docx"), original);
         output = files.get("/input.html")!;
@@ -81,7 +85,7 @@ describe("DOCX HTML resolved paragraph keep-lines-together", () => {
       }
       assert.deepEqual(paragraphs(new TextDecoder().decode(output)), [
         {text: "Before", before: "auto", after: "auto", inside: "auto"},
-        {text: "Target", before: "auto", after: "auto", inside: test.keepLines ?? "auto"},
+        {text: "Target", before: "auto", after: "auto", inside: test.keepLines},
         {text: "After", before: "auto", after: "auto", inside: "auto"}
       ], test.name);
     }
@@ -130,6 +134,17 @@ describe("DOCX HTML resolved paragraph keep-lines-together", () => {
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(files.get("/input.html"), saved);
     assert.deepEqual([...files.keys()], ["/input.docx", "/input.html"]);
+  });
+
+  it("rejects cyclic synchronous styles without replacing the HTML destination", () => {
+    const input = inputFor('<w:pStyle w:val="Cycle"/>', "", '<w:style w:type="paragraph" w:styleId="Cycle"><w:basedOn w:val="Cycle"/><w:pPr><w:keepLines/></w:pPr></w:style>');
+    const original = input.slice(), saved = new TextEncoder().encode("existing output");
+    const files = new Map([["/input.docx", input], ["/input.html", saved]]);
+    const result = runSofficeCliSync(["--convert-to", "html", "/input.docx"], files);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("Invalid DOCX style inheritance cycle"), result.stderr);
+    assert.deepEqual(files.get("/input.docx"), original);
+    assert.deepEqual(files.get("/input.html"), saved);
   });
 
   it("keeps storage reads bounded", async context => {

@@ -47,7 +47,7 @@ export interface DocBlock {
   footnotes?: FootnoteLine[];
   lineSpacing?: DocxLineSpacing | undefined;
   suppressLineNumbers?: boolean;
-  keepLines?: boolean;
+  keepLines?: boolean | undefined;
   keepNext?: boolean;
   widowControl?: boolean;
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore" | "columnBreak";

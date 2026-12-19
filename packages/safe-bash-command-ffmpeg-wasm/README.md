@@ -40,7 +40,8 @@ input has no remaining frame.
 
 Network protocols and host device inputs are disabled. Lavfi sources are
 available. Text and subtitle filters include a fallback font; custom fonts can be
-read from the virtual filesystem. Native worker threads are terminated on cancellation; file, stream,
+read from the virtual filesystem. ASS captions retain their authored colors and
+opacity on RGB and RGBA frames. Native worker threads are terminated on cancellation; file, stream,
 operation, timeout, and linear-memory limits are enforced. The default Wasm
 memory ceiling is 512 MiB for FFmpeg and 256 MiB for FFprobe; host worker overhead needs additional process memory.
 

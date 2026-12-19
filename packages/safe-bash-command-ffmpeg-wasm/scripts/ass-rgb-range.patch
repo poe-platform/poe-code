@@ -1,0 +1,26 @@
+--- a/libavfilter/vf_subtitles.c
++++ b/libavfilter/vf_subtitles.c
+@@ -38,6 +38,7 @@
+ #include "libavutil/avstring.h"
+ #include "libavutil/mem.h"
+ #include "libavutil/opt.h"
++#include "libavutil/pixdesc.h"
+ 
+ #include "filters.h"
+ #include "drawutils.h"
+@@ -184,11 +185,13 @@
+ {
+     AVFilterContext *ctx = inlink->dst;
+     AssContext *ass = ctx->priv;
++    const int rgb = av_pix_fmt_desc_get(inlink->format)->flags & AV_PIX_FMT_FLAG_RGB;
+     int ret;
+ 
++    /* ASS YCbCr metadata must not impose a TV range on RGB frames. */
+     ret = ff_draw_init2(&ass->draw, inlink->format,
+-                        ass_get_color_space(ass->track->YCbCrMatrix, inlink->colorspace),
+-                        ass_get_color_range(ass->track->YCbCrMatrix, inlink->color_range),
++                        rgb ? AVCOL_SPC_RGB : ass_get_color_space(ass->track->YCbCrMatrix, inlink->colorspace),
++                        rgb ? inlink->color_range : ass_get_color_range(ass->track->YCbCrMatrix, inlink->color_range),
+                         ass->alpha ? FF_DRAW_PROCESS_ALPHA : 0);
+     if (ret < 0) {
+         av_log(ctx, AV_LOG_ERROR, "Failed to initialize FFDrawContext\n");

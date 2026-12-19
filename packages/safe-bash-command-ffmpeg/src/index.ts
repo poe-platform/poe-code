@@ -14679,13 +14679,23 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }
                   const first = filtered[0];
                   const filteredTimescale = Math.max(t.timescale, diagnostics.timescale);
+                  const decodedVideoFrames = filtered.map(frame => ({ ...frame,
+                    // Rawvideo packets use encoder ticks; durations use ties-to-even rounding.
+                    durationSeconds: rawTimeBase !== undefined
+                      ? roundToEven(frame.durationSeconds / rawTimeBase) * rawTimeBase
+                      : (outputFormat === "rawvideo" ? frame.durationSeconds
+                        : frame.durationSeconds || diagnostics.frameDuration)
+                        * (encoderTimeBases.has(index) ? 1 : diagnostics.frameRateScale),
+                    ptsSeconds: rawTimeBase !== undefined
+                      ? Math.round(frame.ptsSeconds / rawTimeBase) * rawTimeBase
+                      : frame.ptsSeconds }));
                   return {
                     ...t,
                     timescale: filteredTimescale,
-                    duration: t.duration * filteredTimescale / t.timescale,
-                    ...(t.editList ? { editList: t.editList.map(edit => ({ ...edit,
-                      mediaTime: edit.mediaTime < 0 ? edit.mediaTime : edit.mediaTime * filteredTimescale / t.timescale
-                    })) } : {}),
+                    duration: Math.round(decodedVideoFrames.reduce((end, frame) =>
+                      Math.max(end, frame.ptsSeconds + frame.durationSeconds), 0) * filteredTimescale),
+                    // Input edits were applied before filtering; output timing belongs to the filtered frames.
+                    editList: undefined,
                     width: first?.width ?? t.width,
                     height: first?.height ?? t.height,
                     codecDescriptions: t.codecDescriptions.map(codec => ({
@@ -14698,16 +14708,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       sarHeight: diagnostics.sarHeight
                     })),
                     samples: [],
-                    decodedVideoFrames: filtered.map(frame => ({ ...frame,
-                      // Rawvideo packets use encoder ticks; durations use ties-to-even rounding.
-                      durationSeconds: rawTimeBase !== undefined
-                        ? roundToEven(frame.durationSeconds / rawTimeBase) * rawTimeBase
-                        : (outputFormat === "rawvideo" ? frame.durationSeconds
-                          : frame.durationSeconds || diagnostics.frameDuration)
-                          * (encoderTimeBases.has(index) ? 1 : diagnostics.frameRateScale),
-                      ptsSeconds: (rawTimeBase !== undefined
-                        ? Math.round(frame.ptsSeconds / rawTimeBase) * rawTimeBase
-                        : frame.ptsSeconds) + offsetTicks / t.timescale }))
+                    decodedVideoFrames
                   };
                 }, context.signal)
               };

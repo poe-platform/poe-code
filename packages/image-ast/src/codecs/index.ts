@@ -1,4 +1,5 @@
 import { readMtvEntry, decodeMtvImage } from "./mtv-input.js";
+import { readRgfHeader, decodeRgfImage } from "./rgf-input.js";
 import { readAvsEntry, decodeAvsImage } from "./avs-input.js";
 import { readHrzMetadata, decodeHrzImage } from "./hrz-input.js";
 import { readAaiEntry, decodeAaiImage } from "./aai-input.js";
@@ -277,6 +278,7 @@ export function readImageMetadata(
     case "gif":
       meta = readGifMetadata(bytes, options);
       break;
+    case "rgf": meta = readRgfHeader(bytes); break;
     case "avs": meta = readAvsEntry(bytes, options).metadata; break;
     case "hrz": meta = readHrzMetadata(bytes.length, options); break;
     case "mtv": meta = readMtvEntry(bytes, options).metadata; break;
@@ -547,6 +549,7 @@ export function decodeImage(
     case "gif":
       decoded = decodeGifImage(bytes, options);
       break;
+    case "rgf": decoded = decodeRgfImage(bytes, options); break;
     case "avs": decoded = decodeAvsImage(bytes, options); break;
     case "hrz": decoded = decodeHrzImage(bytes, options); break;
     case "mtv": decoded = decodeMtvImage(bytes, options); break;

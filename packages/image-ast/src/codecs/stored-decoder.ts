@@ -1,4 +1,5 @@
 import { decodeMtvToStorage } from "./mtv-input.js";
+import { decodeRgfToStorage } from "./rgf-input.js";
 import { decodeAvsToStorage } from "./avs-input.js";
 import { decodeHrzToStorage } from "./hrz-input.js";
 import { decodeAaiToStorage } from "./aai-input.js";
@@ -60,6 +61,7 @@ import {decodeTiffToStorage} from "./tiff-input-storage.js";
 /** Shared format admission for primary files and secondary resources. */
 export async function storedImageDecoder(source:ImageByteSource,signal:AbortSignal,options?:SharpInputOptions):Promise<typeof decodePngToStorage|undefined> {
  signal.throwIfAborted();
+ if(options?.format === "rgf")return decodeRgfToStorage;
  if(options?.format === "avs")return decodeAvsToStorage;
  if(options?.format === "hrz")return decodeHrzToStorage;
  if(options?.format === "mtv")return decodeMtvToStorage;

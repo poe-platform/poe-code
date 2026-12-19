@@ -1,0 +1,256 @@
+{
+  "reference": "@imagemagick/magick-wasm 0.0.47, explicit RGF decode",
+  "fixtures": [
+    {
+      "name": "attachment",
+      "base64": "QECP43iOw/Mcj+M4HsPwPIbjODzH8TiO5zEsz2E4jsNxDI/jeI7D8xyP4zgew/A8huM4PMfxOI7nMSzPYTiOw3EMj+N4jsPzHI/jOB7D8DyG4zg8x/E4jucxLM9hOI7DcQyP43iOw/Mcj+M4HsPwPIbjODzH8TiO5zEsz2E4jsNxDI/jeI7D8xyP4zgew/A8huM4PMfxOI7nMSzPYTiOw3EMj+N4jsPzHI/jOB7D8DyG4zg8x/E4jucxLM9hOI7DcQyP43iOw/Mcj+M4HsPwPIbjODzH8TiO5zEsz2E4jsNxDI/jeI7D8xyP4zgew/A8huM4PMfxOI7nMSzPYTiOw3EMj+N4jsPzHI/jOB7D8DyG4zg8x/E4jucxLM9hOI7DcQyP43iOw/Mcj+M4HsPwPIbjODzH8TiO5zEsz2E4jsNxDI/jeI7D8xyP4zgew/A8huM4PMfxOI7nMSzPYTiOw3EMj+N4jsPzHI/jOB7D8DyG4zg8x/E4jucxLM9hOI7DcQyP43iOw/Mcj+M4HsPwPIbjODzH8TiO5zEsz2E4jsNxDI/jeI7D8xyP4zgew/A8huM4PMfxOI7nMSzPYTiOw3EMj+N4jsPzHI/jOB7D8DyG4zg8x/E4jucxLM9hOI7DcQyP43iOw/Mcj+M4HsPwPIbjODzH8TiO5zEsz2E4jsNxDA==",
+      "width": 64,
+      "height": 64,
+      "sha256": "7ac9ddd461e788dea337237efe2a3398252e06ac442bb660427a520da1104593",
+      "samples": [
+        {
+          "index": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 1,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 7,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 8,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 63,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 64,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 65,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 4095,
+          "rgba": [
+            255,
+            255,
+            255,
+            255
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odd-width",
+      "base64": "CQOB/kL/JAA=",
+      "width": 9,
+      "height": 3,
+      "sha256": "e11bc034e444794a7686b75950a1c2a5aeedfe09de1985baf992d646000ec9bf",
+      "samples": [
+        {
+          "index": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 1,
+          "rgba": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "index": 7,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 8,
+          "rgba": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "index": 9,
+          "rgba": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "index": 10,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 26,
+          "rgba": [
+            255,
+            255,
+            255,
+            255
+          ]
+        }
+      ]
+    },
+    {
+      "name": "minimum",
+      "base64": "AQEB",
+      "width": 1,
+      "height": 1,
+      "sha256": "e3820096cb82366b860b8a4e668453a7aaaf423af03bdf289fa308ea03a79332",
+      "samples": [
+        {
+          "index": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        }
+      ]
+    },
+    {
+      "name": "maximum",
+      "width": 255,
+      "height": 255,
+      "sha256": "e7ece6b8d0c9cd4c2f698ea6812542612e9e56681f6cc3668b1fe8a3f3ccb8fe",
+      "samples": [
+        {
+          "index": 0,
+          "rgba": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "index": 1,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 7,
+          "rgba": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "index": 8,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 254,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 255,
+          "rgba": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "index": 256,
+          "rgba": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "index": 65024,
+          "rgba": [
+            255,
+            255,
+            255,
+            255
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import { readMtvFromSource } from "./mtv-input.js";
+import { readRgfHeader } from "./rgf-input.js";
 import { readAvsFromSource } from "./avs-input.js";
 import { readHrzMetadata } from "./hrz-input.js";
 import { readAaiFromSource } from "./aai-input.js";
@@ -68,6 +69,11 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  if(!Number.isSafeInteger(source.size)||source.size<0)throw new RangeError("Invalid image source size");
  if(options?.text || options?.create)return readImageMetadata(undefined,options);
  if(options?.raw)return {...readImageMetadata(new Uint8Array(),options),size:source.size};
+ if(options?.format === "rgf") {
+  const header=await source.read(0,Math.min(2,source.size),{signal});signal.throwIfAborted();
+  const metadata=readRgfHeader(header,source.size);
+  checkLimitInputPixels(metadata.width,metadata.height,options);return metadata;
+ }
  if(options?.format === "avs") {
   const {metadata}=await readAvsFromSource(source,signal,options);
   checkLimitInputPixels(metadata.width,metadata.height,options);return metadata;

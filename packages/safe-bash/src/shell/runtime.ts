@@ -2968,6 +2968,7 @@ interface GlobIgnoreCache {
     scope: ValueScope;
     work: StringWork;
     literals: Set<string>;
+    extensions: Map<string, Awaited<ReturnType<typeof compilePattern>>[]>;
     matchers: Awaited<ReturnType<typeof compilePattern>>[];
   };
 }
@@ -14336,6 +14337,8 @@ export class Runtime {
           if (start < globIgnore.length) ignorePats.push(globIgnore.slice(start));
           scope.reserveBytes(ignorePats.length * 32);
           const literals = new Set<string>();
+          scope.reserveBytes(64);
+          const extensions = new Map<string, Awaited<ReturnType<typeof compilePattern>>[]>();
           const matchers = [];
           for (const pattern of ignorePats) {
             const pending = stringCheckpoint(matcherWork, pattern.length + 1);
@@ -14346,10 +14349,27 @@ export class Runtime {
               scope.reserveBytes(64);
               literals.add(text);
             } else {
-              matchers.push(await compilePattern(text, matcherWork, nocaseglob, extglob, true));
+              const matches = await compilePattern(text, matcherWork, nocaseglob, extglob, true);
+              // Only a flat, case-sensitive *.extension can use the final dot
+              // as an index. Keep every other pattern on the general path.
+              let indexed = !nocaseglob && text.startsWith("*.") && text.length > 2;
+              for (let index = 2; indexed && index < text.length; index++) {
+                if ("*?[]\\/.(){}".includes(text[index]!)) indexed = false;
+              }
+              if (indexed) {
+                const extension = text.slice(1);
+                let group = extensions.get(extension);
+                if (!group) {
+                  scope.reserveBytes(96 + extension.length * 2);
+                  group = [];
+                  extensions.set(extension, group);
+                }
+                scope.reserveBytes(8);
+                group.push(matches);
+              } else matchers.push(matches);
             }
           }
-          prepared = { value: globIgnore, nocaseglob, extglob, bytes, scope, work: matcherWork, literals, matchers };
+          prepared = { value: globIgnore, nocaseglob, extglob, bytes, scope, work: matcherWork, literals, extensions, matchers };
           if (cache) cache.prepared = prepared;
         } catch (error) { scope.close(); throw error; }
       }
@@ -14362,8 +14382,14 @@ export class Runtime {
         const matchCandidate = await patternText(cand, bytes, matcherWork);
         if (prepared.literals.has(matchCandidate)) continue;
         let ignored = false;
-        for (const matches of prepared.matchers) {
-          if (await matches(matchCandidate)) { ignored = true; break; }
+        const extensionMatchers = matchCandidate.includes("/") ? undefined
+          : prepared.extensions.get(matchCandidate.slice(matchCandidate.lastIndexOf(".")));
+        for (const group of [extensionMatchers, prepared.matchers]) {
+          if (!group) continue;
+          for (const matches of group) {
+            if (await matches(matchCandidate)) { ignored = true; break; }
+          }
+          if (ignored) break;
         }
         if (!ignored) found[writeIdx++] = cand;
       }

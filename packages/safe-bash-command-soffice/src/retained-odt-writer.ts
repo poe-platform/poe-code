@@ -259,8 +259,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(ruby!.annotation, escape(decoder.decode()));
         return;
       }
-      await append(output, (documentField?.fixed || documentField?.name === "conditional-text") ? escape(decoder.decode()) : text(decoder.decode()));
-      if (documentField?.fixed || documentField?.name === "conditional-text") {
+      await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display") ? escape(decoder.decode()) : text(decoder.decode()));
+      if (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display") {
         await append(output, `</text:${documentField.name}>`);
         documentField = undefined;
       }
@@ -279,10 +279,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       opened = false;
     };
     const activate = async (active: typeof current) => {
-      // Writer imports fixed and conditional field caches from direct character data only.
+      // Writer imports fixed, conditional and database field caches from direct character data only.
       // Keep the retained closure formatting outside the whole field, including
       // when its cache crosses text chunks.
-      if ((documentField?.fixed || documentField?.name === "conditional-text") && documentField.id === active?.documentField?.id) return;
+      if ((documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display") && documentField.id === active?.documentField?.id) return;
       if (active !== current) {
         const nextRepeatedEndnote = active?.endnote ? Boolean(await endnotes.get(BigInt(active.endnote.id))) : false;
         let properties = "";
@@ -336,7 +336,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (documentField?.id !== active?.documentField?.id) {
           if (documentField) await append(output, `</text:${documentField.name}>`);
           documentField = active?.documentField;
-          if (documentField && !documentField.fixed && documentField.name !== "conditional-text") await append(output, `<text:${documentField.name}>`);
+          if (documentField && !documentField.fixed && documentField.name !== "conditional-text" && documentField.name !== "database-display") await append(output, `<text:${documentField.name}>`);
         }
         if (bodyRuby && ruby && ruby.id !== active?.ruby?.id) await finishRuby();
         current = active;
@@ -408,6 +408,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           if (documentField?.name === "conditional-text") {
             const {condition, whenTrue, whenFalse} = documentField.conditional;
             await append(output, `<text:conditional-text text:condition="ooow:${escape(condition)}" text:string-value-if-true="${escape(whenTrue)}" text:string-value-if-false="${escape(whenFalse)}">`);
+          } else if (documentField?.name === "database-display") {
+            await append(output, `<text:database-display text:table-name="" text:table-type="table" text:column-name="${escape(documentField.column)}">`);
           } else if (documentField?.fixed) await append(output, `<text:${documentField.name} text:fixed="true">`);
         }
         if (active?.image) await picture(output, active.image);
@@ -462,7 +464,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           if (!active?.noteLabel && !active?.image) {
             const value = decoder.decode(bytes.subarray(offset, offset + count), {stream: true});
             if (bodyRuby && active?.ruby?.annotation) await append(ruby!.annotation, escape(value));
-            else await append(output, (documentField?.fixed || documentField?.name === "conditional-text") ? escape(value) : text(value));
+            else await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display") ? escape(value) : text(value));
           }
           position += count; offset += count;
         }

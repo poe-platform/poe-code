@@ -6,7 +6,8 @@ export interface DocxConditionalInstruction {
 
 export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
-  {name: "conditional-text"; conditional: DocxConditionalInstruction}
+  {name: "conditional-text"; conditional: DocxConditionalInstruction} |
+  {name: "database-display"; column: string}
 );
 
 /** Keep the bounded numeric less-than grammar separate from display evaluation. */
@@ -74,9 +75,31 @@ export function docxPageInstruction(instruction: string): {field: "PAGE" | "NUMP
   return {field, ...(numberFormat ? {numberFormat} : {})};
 }
 
+/** Preserve a quoted column as one value; unsupported switches keep the cache opaque. */
+export function docxMergefieldInstruction(instruction: string): string | undefined {
+  if (instruction.length > 256) return;
+  const source = instruction.trim();
+  if (source.slice(0, 10).toUpperCase() !== "MERGEFIELD" || !source[10] || source[10]!.trim()) return;
+  let offset = 10;
+  while (offset < source.length && !source[offset]!.trim()) offset++;
+  const quoted = source[offset] === '"';
+  if (quoted) offset++;
+  let column = "";
+  while (offset < source.length && (quoted ? source[offset] !== '"' : !!source[offset]!.trim())) {
+    if (quoted && source[offset] === "\\" && source[offset + 1] === '"') offset++;
+    else if (!quoted && (source[offset] === '"' || source[offset] === "\\")) return;
+    column += source[offset++]!;
+  }
+  if (!column || quoted && (source[offset++] !== '"' || offset < source.length && source[offset]!.trim())) return;
+  const switches = docxFieldWords(source.slice(offset));
+  if (switches.length && !(switches.length === 2 && switches[0] === "\\*" && switches[1]!.toUpperCase() === "MERGEFORMAT")) return;
+  return column;
+}
+
 /** Recognized body fields; unsupported instructions retain their cached display text. */
-export function docxBodyField(instruction: string): false | "IF" | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
+export function docxBodyField(instruction: string): false | "MERGEFIELD" | "IF" | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
   if (instruction.length > 256) return false;
+  if (docxMergefieldInstruction(instruction)) return "MERGEFIELD";
   if (docxConditionalInstruction(instruction)) return "IF";
   const words = docxFieldWords(instruction);
   const page = docxPageInstruction(instruction);
@@ -113,6 +136,7 @@ export class DocxBodyFields {
     } else if (type === "separate" && this.depth === 1 && !this.result) {
       this.result = true;
       const field = docxBodyField(this.instruction);
+      if (field === "MERGEFIELD") { this.document = {name: "database-display", id: this.id, fixed: false, column: docxMergefieldInstruction(this.instruction)!}; return false; }
       if (field === "IF") { this.document = {name: "conditional-text", id: this.id, fixed: false, conditional: docxConditionalInstruction(this.instruction)!}; return false; }
       if (field === "KEYWORDS" || field === "TITLE" || field === "SUBJECT" || field === "REVNUM" || field === "COMMENTS" || field === "AUTHOR" || field === "LASTSAVEDBY" || field === "DOCPROPERTY LASTSAVEDBY") { this.document = {name: field === "KEYWORDS" ? "keywords" : field === "TITLE" ? "title" : field === "SUBJECT" ? "subject" : field === "REVNUM" ? "editing-cycles" : field === "COMMENTS" ? "description" : field === "AUTHOR" ? "initial-creator" : "creator", id: this.id, fixed: field === "AUTHOR" || field === "LASTSAVEDBY" || this.fixed}; return false; }
       this.numberFormat = docxPageInstruction(this.instruction)?.numberFormat;

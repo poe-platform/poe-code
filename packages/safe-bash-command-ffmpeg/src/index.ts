@@ -16647,7 +16647,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         filteredSampleFormat = filtered.sampleFormat;
                         panSampleFormat = filteredSampleFormat;
                       } else if (trimmed === "asupercut" || trimmed.startsWith("asupercut=")) {
-                        stretched = await cutUltrasonicAudio(stretched, origRate, trimmed, budget, context.signal);
+                        const format = filteredSampleFormat === "dbl" || filteredSampleFormat === "dblp" ? "dblp" : "fltp";
+                        if (!autoConversionFilters && filteredSampleFormat !== format) throw new Error(audioConversionDisabled);
+                        stretched = await convertAudioSampleFormat(stretched, filteredSampleFormat, format, budget, context.signal);
+                        stretched = await cutUltrasonicAudio(stretched, origRate, trimmed, format, budget, context.signal);
+                        filteredSampleFormat = panSampleFormat = format;
                       } else if (filterName === "flanger") {
                         stretched = await flangeAudio(stretched, origRate, trimmed, budget, context.signal);
                         filteredSampleFormat = "dblp";

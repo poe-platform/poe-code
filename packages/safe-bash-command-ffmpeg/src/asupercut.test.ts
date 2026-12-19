@@ -83,12 +83,12 @@ for (const sampleRate of [32000, 40000]) it(`bypasses cutoff at or above Nyquist
 
 it("bounds memory and honors cancellation and CPU limits", async () => {
   const channels = [new Float64Array(2048)];
-  await assert.rejects(cutUltrasonicAudio(channels, 96000, "asupercut", new MediaBudgetTracker({ maxMemoryBytes: 128 })), /maxMemoryBytes/);
-  await assert.rejects(cutUltrasonicAudio(channels, 96000, "asupercut", new MediaBudgetTracker(), AbortSignal.abort()));
+  await assert.rejects(cutUltrasonicAudio(channels, 96000, "asupercut", "dblp", new MediaBudgetTracker({ maxMemoryBytes: 128 })), /maxMemoryBytes/);
+  await assert.rejects(cutUltrasonicAudio(channels, 96000, "asupercut", "dblp", new MediaBudgetTracker(), AbortSignal.abort()));
   const budget = new MediaBudgetTracker();
   let checks = 0;
   budget.checkCpu = () => { if (++checks === 2) throw new Error("CPU limit reached"); };
-  await assert.rejects(cutUltrasonicAudio(channels, 96000, "asupercut", budget), /CPU limit reached/);
+  await assert.rejects(cutUltrasonicAudio(channels, 96000, "asupercut", "dblp", budget), /CPU limit reached/);
 });
 
 async function run(filter: string, graph = false, channels?: Float64Array[], sampleRate = 96000) {

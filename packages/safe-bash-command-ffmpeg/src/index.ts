@@ -9587,6 +9587,7 @@ export function evalSyncFfmpeg(
         arg === "-help" ||
         arg === "--help" ||
         arg === "-formats" ||
+        arg === "-layouts" ||
         arg === "-demuxers" ||
         arg === "-muxers" ||
         arg === "-codecs" ||
@@ -11078,6 +11079,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             arg === "-help" ||
             arg === "--help" ||
             arg === "-formats" ||
+            arg === "-layouts" ||
             arg === "-demuxers" ||
             arg === "-muxers" ||
             arg === "-codecs" ||
@@ -11086,13 +11088,17 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             arg === "-protocols" ||
             arg === "-filters"
           ) {
-            await writeBytes(
-              context.stdout,
-              encodeUtf8((arg === "-h" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo"
-                ? tempoHelp : formatIntrospectionOutput(arg, astPlugins)),
-              context.signal
-            );
-            return { exitCode: 0 };
+            const bytes = encodeUtf8((arg === "-h" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo"
+              ? tempoHelp : formatIntrospectionOutput(arg, astPlugins));
+            try {
+              budget.checkOutputBytes(bytes.byteLength);
+              await writeBytes(context.stdout, bytes, context.signal);
+              return { exitCode: 0 };
+            } catch (error) {
+              rethrowExecutionError(error);
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
+              return { exitCode: 1 };
+            }
           }
           if (arg === "-y" || arg === "-n") {
             if (overwrite !== undefined && overwrite !== (arg === "-y")) {

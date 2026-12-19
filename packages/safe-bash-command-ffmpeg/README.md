@@ -36,6 +36,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`-layouts` lists portable individual audio channels and standard channel decompositions without opening media or reading stdin.
+
 `scale=640:360:flags=bicubic:param0=0.5:param1=0.25` tunes the bicubic kernel. `param0` (B) and `param1` (C) accept floating-point values independently; omitted values default to 0 and 0.6. Unchanged dimensions preserve the original samples.
 
 `scale=w=iw*(1+n):h=ih:eval=frame` reevaluates dimensions for every input frame. Expressions can use the zero-based frame number `n`, timestamp in seconds `t`, and input byte position `pos` (when available). The default `eval=init` evaluates on input configuration and rejects frame variables. Use `-noautoscale` when raw-video output should retain changing frame dimensions.

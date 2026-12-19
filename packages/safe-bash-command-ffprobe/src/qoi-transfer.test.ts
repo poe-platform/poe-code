@@ -12,7 +12,7 @@ for (const filename of ["/input.qoi", "/input.bin", "-"]) {
       bytes[13] = colorspace;
       const fs = createMemoryFuseFileSystem();
       if (filename !== "-") await writeFuseFile(fs, filename, bytes);
-      const args = ["-v", "error", "-show_entries", "stream=codec_name,pix_fmt,color_transfer", "-of", "json", filename];
+      const args = ["-v", "error", "-show_entries", "stream=codec_name,pix_fmt,color_transfer:frame=color_transfer,color_space,color_primaries", "-of", "json", filename];
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
         command: "ffprobe", ...createCommandArguments(args),
@@ -27,6 +27,7 @@ for (const filename of ["/input.qoi", "/input.bin", "-"]) {
         pix_fmt: channels === 4 ? "rgba" : "rgb24",
         ...(colorspace === 1 ? { color_transfer: "linear" } : {})
       }]);
+      expect(JSON.parse(output).frames).toEqual([colorspace === 1 ? { color_transfer: "linear" } : {}]);
       expect(evalSyncFfprobe(filename === "-" ? bytes : undefined, args, () => bytes)).toBe(output);
     });
   }

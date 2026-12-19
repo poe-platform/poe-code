@@ -101,6 +101,7 @@ import { kmeansPixelSteps, parseKmeansGeometry } from "./kmeans.js";
 import { motionBlurChannelOrder, motionBlurPixelSteps } from "./motion-blur-kernel.js";
 import { rotationalBlurPixelSteps } from "./rotational-blur-kernel.js";
 import { bilateralBlurPixelSteps, parseBilateralGeometry } from "./bilateral-blur-kernel.js";
+import { guidedFilterPixelSteps, parseGuidedFilterGeometry } from "./guided-filter-kernel.js";
 import { paintPixelSteps } from "./paint-kernel.js";
 import { kuwaharaPixelSteps } from "./kuwahara-kernel.js";
 import { blurPixelSteps, parseUnsharpGeometry } from "./blur-kernel.js";
@@ -17077,6 +17078,15 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 return shifted;
             });
         }
+        else if (t === "-guided-filter") {
+            if (!stack.length) throw new Error(`no images found for operation '${t}'`);
+            const raw = tokens[++i] ?? "";
+            stack = yield* mapMagickImagesSteps(stack, function* (im) {
+                const expanded = yield* formatMagickPropertyStringSteps(raw, im, () => im, { ...(im as MagickImage)[magickInput], optionProperties: state.optionProperties });
+                const geometry = parseGuidedFilterGeometry(expanded);
+                return yield* applyMagickRasterSteps({ ...im, isPalette: false }, guidedFilterPixelSteps(im, geometry, state.channelExplicit ? state.channels : undefined), signal);
+            });
+        }
         else if (t === "-bilateral-blur") {
             if (!stack.length) throw new Error(`no images found for operation '${t}'`);
             const raw = tokens[++i] ?? "";
@@ -21661,6 +21671,18 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 }
                 return shifted;
             });
+        } else if (!operandsOnly && token === "-guided-filter") {
+            stackStep(async stack => {
+                if (!stack.length) throw new Error(`no images found for operation '${token}'`);
+                return stack;
+            });
+            const raw = tokens[++i] ?? "", { optionProperties } = state, channels = state.channelExplicit ? state.channels : undefined;
+            steps.push(async (image, backend) => {
+                if (!image) return;
+                const expanded = await formatRetainedIdentify(raw, image, { ...(image as StoredMagickImage)[magickInput], optionProperties }, async () => ({ image, storage: backend.storage }), signal);
+                const geometry = parseGuidedFilterGeometry(expanded);
+                return transformStoredMagickRaster({ ...image, isPalette: false }, backend, guidedFilterPixelSteps(image, geometry, channels), signal);
+            });
         } else if (!operandsOnly && token === "-bilateral-blur") {
             stackStep(async stack => {
                 if (!stack.length) throw new Error(`no images found for operation '${token}'`);
@@ -22430,6 +22452,7 @@ const flagsWithOneArg = new Set([
     "-gaussian-blur",
     "-selective-blur",
     "-bilateral-blur",
+    "-guided-filter",
     "-motion-blur",
     "-rotational-blur",
     "-clahe",

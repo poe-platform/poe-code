@@ -1,0 +1,39 @@
+--- a/src/cairo-misc.c
++++ b/src/cairo-misc.c
+@@ -45,6 +45,9 @@
+ #include <stdlib.h>
+ #include <errno.h>
+ #include <locale.h>
++#ifdef __EMSCRIPTEN__
++#include <unistd.h>
++#endif
+ #ifdef HAVE_XLOCALE_H
+ #include <xlocale.h>
+ #endif
+@@ -1067,6 +1070,26 @@
+ {
+ #ifdef _WIN32
+     return _cairo_win32_tmpfile ();
++#elif defined(__EMSCRIPTEN__)
++    /* Keep temporary output in the caller's virtual filesystem. */
++    const char *directory = getenv ("TMPDIR");
++    if (directory == NULL || *directory == '\0')
++        directory = ".";
++    size_t size = strlen (directory) + sizeof ("/cairo-XXXXXX");
++    char *path = malloc (size);
++    if (path == NULL)
++        return NULL;
++    snprintf (path, size, "%s/cairo-XXXXXX", directory);
++    int fd = mkstemp (path);
++    if (fd != -1)
++        unlink (path);
++    free (path);
++    if (fd == -1)
++        return NULL;
++    FILE *file = fdopen (fd, "wb+");
++    if (file == NULL)
++        close (fd);
++    return file;
+ #else /* !_WIN32 */
+     int fd;
+     FILE *file;

@@ -69,6 +69,8 @@ for (const [name, flags] of [
   const compiled = join(root, name + '-build');
   run('patch', ['--batch', '--directory', join(root, name), '-p1', '-i',
     join(packageRoot, 'scripts', name.startsWith('cairo') ? 'cairo-single-thread.patch' : 'pixman-single-thread.patch')]);
+  if (name.startsWith('cairo')) run('patch', ['--batch', '--directory', join(root, name), '-p1', '-i',
+    join(packageRoot, 'scripts/cairo-temporary.patch')]);
   run('python3', [join(root, 'meson-1.9.2/meson.py'), 'setup', compiled, join(root, name),
     '--cross-file=' + cross, '--prefix=' + prefix, '--libdir=lib', '--default-library=static', '--buildtype=release', ...flags]);
   run('ninja', ['-C', compiled, '-j4']); run('ninja', ['-C', compiled, 'install']);

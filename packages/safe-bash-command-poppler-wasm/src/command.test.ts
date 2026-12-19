@@ -84,3 +84,28 @@ test('pdftocairo renders PNG and TIFF through the registered command', async () 
     }
   } finally { await fs.destroy(); }
 });
+
+test('pdftocairo renders base fonts rather than a blank page', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, '/text.pdf', document());
+    await writeFuseFile(fs, '/blank.pdf', new TextEncoder().encode(new TextDecoder().decode(document()).replace('Hello Wasm', '          ')));
+    for (const name of ['text', 'blank']) {
+      const result = await run(createPopplerCommand('pdftocairo'), ['-png', '-r', '72', '-singlefile', '/' + name + '.pdf', '/' + name], fs);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, '');
+    }
+    assert.notDeepEqual(await readFuseFile(fs, '/text.png'), await readFuseFile(fs, '/blank.png'));
+  } finally { await fs.destroy(); }
+});
+
+test('pdftocairo writes PostScript without a precreated temporary directory', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, '/input.pdf', document());
+    const result = await run(createPopplerCommand('pdftocairo'), ['-ps', '/input.pdf', '/output.ps'], fs);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.ok(new TextDecoder().decode(await readFuseFile(fs, '/output.ps')).startsWith('%!PS-Adobe-3.0'));
+  } finally { await fs.destroy(); }
+});

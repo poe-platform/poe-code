@@ -5,6 +5,20 @@ engines in `safe-bash-command-ffmpeg-wasm` and
 `safe-bash-command-imagemagick-wasm`. Keep the existing shell command names and
 publish each package before updating Safe Bash's pinned dependencies.
 
+## Delivery, 2026-12-19
+
+SafeFS and Safe Bash 1.0.461 are published. Release run 50421071132 passed,
+and the anonymously downloaded Safe Bash archive matches the SHA-512 of the
+exact archive tested in fresh npm and Bun consumers. FFmpeg Wasm 0.0.5,
+ImageMagick Wasm 0.0.8 and shared runtime 0.0.6 are the selected media packages.
+
+The ECS integration is in https://github.com/poe-internal/poe/pull/1476 at
+4ab972f6209870f9b753c504631ba54fb381fe92. Its three manifests and Bun lockfile
+use public 1.0.461 pins, including the SafeFS peer. Public installation, package
+source receipts, lockfile integrity and scoped lint passed after replacing the
+temporary archive pins. The published bytes match the fully tested archive.
+The consumer PR still needs merge checks; deployment is not verified.
+
 ## Deployment and acceptance
 
 The consumer is `poe-internal/poe`'s ECS agent service, running Bun 1.4.2. Its
@@ -236,8 +250,7 @@ provenance publication and final public consumer pins remain pending.
 
 The corrected 1.0.461 upload was accepted by npm. Its exact archive is
 200,098,497 bytes and passed CI's fresh credential-free npm/Bun installation and
-runtime checks. Public receipt verification is still pending; an accepted upload
-is not yet a verified public release.
+runtime checks. Public receipts and the downloaded archive hash are verified.
 
 The ECS consumer was qualified against that exact uploaded archive and SafeFS
 1.0.461: 57 sandbox/media/host-limit tests, 17 Fargate image-layout/task tests,
@@ -245,6 +258,5 @@ The ECS consumer was qualified against that exact uploaded archive and SafeFS
 The filesystem suites pass 1,147 tests; 198 database-dependent checks are skipped
 locally and remain for the configured CI database environment. A final two-CPU,
 four-host 1080p YUV run passes in 18.3 s, peaking at 2807 MiB combined RSS including
-the test parent, 697 MiB per host and 101 combined threads. The consumer still
-uses a temporary pin to the exact uploaded archive until the matching registry
-receipt is available; no consumer PR or deployment is claimed yet.
+the test parent, 697 MiB per host and 101 combined threads. The consumer now
+uses public registry pins in PR 1476. No deployment is claimed yet.

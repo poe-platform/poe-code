@@ -295,9 +295,9 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       }
     }
     else if ("text" in part) {
-      // A completed merge field keeps its own layout advance even when the
+      // A completed merge or custom field keeps its layout advance even when the
       // following literal has identical formatting. Glyph widths stay intact.
-      const add = part.mergefield ? lines.addField.bind(lines) : lines.add.bind(lines);
+      const add = part.mergefield || part.custom ? lines.addField.bind(lines) : lines.add.bind(lines);
       let start = 0;
       for (let tab = part.text.indexOf("\t"); tab !== -1; tab = part.text.indexOf("\t", start)) {
         add(part.text.slice(start, tab), part);

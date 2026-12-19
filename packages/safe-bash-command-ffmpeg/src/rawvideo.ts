@@ -3,6 +3,9 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { formatYuv } from "./format-yuv.js";
 import { scaleFrame } from "./scale.js";
 
+// Only unchanged direct planar decoder frames retain alignment-1 packet storage.
+export const rawVideoPackets = new WeakMap<MediaVideoFrame, { pixels: Uint8Array; format: string }>();
+
 // Ordered dither for full-range 16-to-10-bit grayscale conversion.
 const gray10Dither = [
   [18, 34, 30, 46, 17, 33, 29, 45],
@@ -174,11 +177,13 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
       else rgba.set(data.subarray(pixel * 3, pixel * 3 + 3), pixel * 4);
       rgba[pixel * 4 + 3] = pixelFormat === "ya8" ? data[pixel * 2 + 1]! : 255;
     }
-    frames.push({ width, height, data: rgba, offset: index * frameBytes,
+    const frame: MediaVideoFrame = { width, height, data: rgba, offset: index * frameBytes,
       ...(floatFormat !== undefined || rgb16 || yuv || gray16 || gray ? { native: { rgba, pixels: data, width, height,
         format: floatFormat ?? (yuva ? (pixelFormat === "yuva444p" ? 79 : 33) : yuv10 ? 62 : yuv16 ? (pixelFormat === "yuv444p10le" ? 68 : pixelFormat === "yuv420p16le" ? 45 : 49) : rgb16Format ?? (gray ? 8 : gray16 ? (gray10 || pixelFormat === "gray16le" ? 30 : 29) : yuvj ? 14 : pixelFormat === "yuv444p" ? 5 : pixelFormat === "yuv422p" || packed422 ? 4 : 0)), colorspace: 5, fullRange: yuvj || rgb16 || gray16 || gray || floatFormat === 175 || floatFormat === 177 ? 1 : 0 } } : {}),
       ptsSeconds: index / timescale,
-      durationSeconds: 1 / timescale, keyframe: true, pictureType: 1 });
+      durationSeconds: 1 / timescale, keyframe: true, pictureType: 1 };
+    frames.push(frame);
+    if (pixelFormat === "gbrp" || gray) rawVideoPackets.set(frame, { pixels: data, format: gray ? "gray" : "gbrp" });
   }
   return {
     containerFormat: "rawvideo", timescale, duration: count, durationSeconds: count / timescale,

@@ -1,6 +1,7 @@
 import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
+import { rawVideoPackets } from "./rawvideo.js";
 
 // FFmpeg's numeric transition options use this order, with custom at -1.
 const transitions = [
@@ -48,6 +49,8 @@ export function createXfadeTransition(option: string, expression?: string) {
     budget.allocateMemory(a.data.byteLength);
     const output = new Uint8Array(a.data.byteLength);
     const gray = [a, b].every(frame => frame.native?.format === 8 && frame.native.rgba === frame.data);
+    const packetA = rawVideoPackets.get(a), packetB = rawVideoPackets.get(b);
+    const directPacket = packetA && packetA.format === packetB?.format ? packetA : undefined;
     const halfW = Math.floor(w / 2), halfH = Math.floor(h / 2);
     const variables = { X: 0, Y: 0, W: w, H: h, A: 0, B: 0, PLANE: 0, P: p };
     const sample = (input: number, plane: number, x: number, y: number) => {
@@ -75,6 +78,7 @@ export function createXfadeTransition(option: string, expression?: string) {
         const index = (y * w + x) * 4;
         let sourceA = index, sourceB = index, weight = p;
         let background: number | undefined;
+        let packetPixel: number | undefined;
         switch (transition) {
           case "wipeleft": weight = x > Math.trunc(w * p) ? 0 : 1; break;
           case "wiperight": weight = x > Math.trunc(w * (1 - p)) ? 1 : 0; break;
@@ -90,7 +94,12 @@ export function createXfadeTransition(option: string, expression?: string) {
             const wrapped = (position % size + size) % size;
             const shifted = (horizontal ? y * w + wrapped : wrapped * w + x) * 4;
             weight = position >= 0 && position < size ? 0 : 1;
-            if (!transition.startsWith("cover")) sourceA = shifted;
+            if (!transition.startsWith("cover")) {
+              sourceA = shifted;
+              // FFmpeg's negative remainder correction returns size at -size,
+              // reading the next row/plane rather than wrapping to zero.
+              if (directPacket && position === -size) packetPixel = horizontal ? (y + 1) * w : h * w + x;
+            }
             if (!transition.startsWith("reveal")) sourceB = shifted;
             break;
           }
@@ -190,7 +199,14 @@ export function createXfadeTransition(option: string, expression?: string) {
           }
         }
         for (let c = 0; c < 4; c++) {
-          const av = a.data[sourceA + c]!, bv = b.data[sourceB + c]!;
+          let av = a.data[sourceA + c]!;
+          const bv = b.data[sourceB + c]!;
+          if (packetPixel !== undefined && c < 3) {
+            const offset = (directPacket!.format === "gray" ? 0 : [2, 0, 1][c]! * w * h) + packetPixel;
+            // A raw packet owns 64 zero padding bytes, never bytes from the next
+            // decoded frame. Samples beyond that allocation are not qualified.
+            if (offset < directPacket!.pixels.length + 64) av = directPacket!.pixels[offset] ?? 0;
+          }
           let value = wind ? f(f(bv * weight) + f(av * f(1 - weight))) : mix(av, bv, weight);
           if (background !== undefined) value = c === 3 ? 255 : background;
           if (transition === "fadeblack" || transition === "fadewhite" || transition === "fadegrays") {

@@ -1308,8 +1308,10 @@ export class ShellInput implements ByteSource, CommandInput {
         if (result.done) return { value: shellValueFromBytes(buffer.bytes(), allocation), terminated: false };
         const chunk = result.value;
         for (let offset = 0; offset < chunk.length;) {
-          await yieldTurn(this.signal);
-          const end = Math.min(offset + 1024, chunk.length);
+          // The cursor spans responses and chunks, including blank and escaped lines.
+          const untilCheckpoint = 1024 - this._cursor.position % 1024;
+          if (untilCheckpoint === 1024 && this._cursor.position > 0) await yieldTurn(this.signal);
+          const end = Math.min(offset + untilCheckpoint, chunk.length);
           let terminated = false;
           while (offset < end) {
             const byte = chunk[offset++]!;

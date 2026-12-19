@@ -1,4 +1,4 @@
-import type { MediaVideoFrame, MediaBudgetTracker } from "@poe-code/mp4-ast";
+import { scaleVideoPicture, type MediaVideoFrame, type MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
 import { parseFilterBoolean } from "./filter-boolean.js";
@@ -36,11 +36,24 @@ export async function colorbalance(
   const output: MediaVideoFrame[] = [];
   const rgb = [0, 0, 0];
   for (const frame of frames) {
-    budget.allocateMemory(frame.data.byteLength);
-    const data = new Uint8Array(frame.data.length);
-    for (let offset = 0; offset < data.length; offset += 4) {
-      if (offset % 65536 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-      for (let channel = 0; channel < 3; channel++) rgb[channel] = Math.fround(frame.data[offset + channel]! / 255);
+    const retained = frame.native;
+    const native = retained?.rgba === frame.data && retained.width === frame.width && retained.height === frame.height &&
+      [34, 35, 104, 105].includes(retained.format) ? retained : undefined;
+    const channels = native && (native.format === 34 || native.format === 35) ? 3 : 4;
+    const maximum = native ? 65535 : 255;
+    const stride = native ? channels * 2 : 4;
+    const source = native?.pixels ?? frame.data;
+    const samples = native ? new DataView(source.buffer, source.byteOffset, source.byteLength) : undefined;
+    const littleEndian = native?.format === 35 || native?.format === 105;
+    budget.allocateMemory(source.byteLength + (native ? frame.data.byteLength : 0));
+    const pixels = new Uint8Array(source);
+    const destination = native ? new DataView(pixels.buffer) : undefined;
+    for (let offset = 0; offset < pixels.length; offset += stride) {
+      if (offset / stride % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+      for (let channel = 0; channel < 3; channel++) {
+        const value = samples ? samples.getUint16(offset + channel * 2, littleEndian) : source[offset + channel]!;
+        rgb[channel] = Math.fround(value / maximum);
+      }
       // FFmpeg weights the tones using max + min, before halving for HSL lightness.
       // Keep float arithmetic and nearest-even quantization to match its pixel kernel.
       const lightness = Math.fround(Math.max(...rgb) + Math.min(...rgb));
@@ -80,15 +93,29 @@ export async function colorbalance(
         }
       }
       for (let channel = 0; channel < 3; channel++) {
-        const value = Math.fround(rgb[channel]! * 255);
+        const value = Math.fround(rgb[channel]! * maximum);
         const lower = Math.floor(value);
-        data[offset + channel] = value - lower === 0.5 ? lower + lower % 2 : Math.round(value);
+        const rounded = value - lower === 0.5 ? lower + lower % 2 : Math.round(value);
+        if (destination) destination.setUint16(offset + channel * 2, rounded, littleEndian);
+        else pixels[offset + channel] = rounded;
       }
-      data[offset + 3] = frame.data[offset + 3]!;
     }
-    const balanced = { ...frame, data };
-    delete balanced.native;
-    output.push(balanced);
+    if (native) {
+      const filtered = { ...native, pixels };
+      // The scaler copies native pixels and the RGBA preview into padded WASM buffers.
+      const scratch = pixels.byteLength + frame.data.byteLength + 128;
+      budget.allocateMemory(scratch);
+      try {
+        const data = scaleVideoPicture({ ...frame, native: filtered }, frame.width, frame.height)!;
+        output.push({ ...frame, data, native: { ...filtered, rgba: data } });
+      } finally {
+        budget.releaseMemory(scratch);
+      }
+    } else {
+      const balanced = { ...frame, data: pixels };
+      delete balanced.native;
+      output.push(balanced);
+    }
   }
   return output;
 }

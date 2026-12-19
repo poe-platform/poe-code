@@ -191,6 +191,21 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
     if (matches(bytes, [0xff, 0x4f, 0xff, 0x51])) yield result("JPEG 2000 codestream", "image/x-jp2-codestream");
     if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) yield result("JPEG image data", "image/jpeg");
     if (bytes.length >= 16 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(ascii(bytes, 12, 4)) && view.getUint32(4, true) >= 12) yield result("WebP image data", "image/webp");
+    if (ascii(bytes, 0, 4) === ".snd") {
+      let description = "Sun/NeXT audio data:";
+      const encodings: Record<number, string> = { 1: "8-bit ISDN mu-law", 2: "8-bit linear PCM [REF-PCM]",
+        3: "16-bit linear PCM", 4: "24-bit linear PCM", 5: "32-bit linear PCM",
+        6: "32-bit IEEE floating point", 7: "64-bit IEEE floating point" };
+      const encoding = bytes.length >= 16 ? encodings[view.getUint32(12)] : undefined;
+      if (encoding) description += ` ${encoding},`;
+      if (bytes.length >= 24) {
+        const channels: Record<number, string> = { 1: "mono", 2: "stereo", 4: "quad" };
+        const channel = channels[view.getUint32(20)];
+        if (channel) description += ` ${channel},`;
+      }
+      if (bytes.length >= 20 && view.getUint32(16) > 0) description += ` ${view.getUint32(16)} Hz`;
+      yield result(description, encoding ? "audio/basic" : "application/octet-stream");
+    }
     if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WAVE" && view.getUint32(4, true) >= 4) yield result("RIFF WAVE audio", "audio/x-wav");
     if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "AVI " && view.getUint32(4, true) >= 4) yield result("RIFF AVI video", "video/x-msvideo");
     if (bytes.length >= 12 && ascii(bytes, 0, 4) === "FORM" && view.getUint32(4) >= 4) {

@@ -26,7 +26,7 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
   let channelMask: number | undefined;
   let data: Uint8Array | undefined;
   let cookie: Uint8Array | undefined, packetTable: Uint8Array | undefined;
-  const metadata: { title?: string; artist?: string; album?: string; comment?: string; encoder?: string; custom?: Record<string, string> } = {};
+  const infoEntries = new Map<string, [string, string]>();
   for (let offset = 8; offset < bytes.length;) {
     budget.checkCpu();
     if (offset + 12 > bytes.length) {
@@ -124,13 +124,13 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
         }
         // FFmpeg stores keys in 32 bytes including NUL, but consumes the full field.
         const key = decoder.decode(info.subarray(cursor, Math.min(keyEnd, cursor + 31)));
-        if (key === "title" || key === "artist" || key === "album" || key === "comment" || key === "encoder") {
-          metadata[key] = decoder.decode(info.subarray(keyEnd + 1, Math.min(valueEnd, keyEnd + 1024)));
-        } else {
-          Object.defineProperty(metadata.custom ??= {}, key, {
-            value: decoder.decode(info.subarray(keyEnd + 1, Math.min(valueEnd, keyEnd + 1024))), enumerable: true, configurable: true
-          });
+        // av_dict_set(..., 0) compares ASCII case-insensitively, retaining
+        // the final spelling and value, including across separate info chunks.
+        let folded = "";
+        for (const char of key) {
+          folded += char >= "A" && char <= "Z" ? char.toLowerCase() : char;
         }
+        infoEntries.set(folded, [key, decoder.decode(info.subarray(keyEnd + 1, Math.min(valueEnd, keyEnd + 1024)))]);
         cursor = valueEnd + 1;
       }
     } else if (id === 0x64617461) {
@@ -139,6 +139,15 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
       data = bytes.subarray(start + 4, start + size);
     }
     offset = start + size;
+  }
+  const metadata: { title?: string; artist?: string; album?: string; comment?: string; encoder?: string; custom?: Record<string, string> } = {};
+  for (const [key, value] of infoEntries.values()) {
+    budget.checkCpu();
+    if (key === "title" || key === "artist" || key === "album" || key === "comment" || key === "encoder") {
+      metadata[key] = value;
+    } else {
+      Object.defineProperty(metadata.custom ??= {}, key, { value, enumerable: true, configurable: true });
+    }
   }
   if (!format || !data) throw new Error("Missing CAF description or data");
   if (format === "ima4") {

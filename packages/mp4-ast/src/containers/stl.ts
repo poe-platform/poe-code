@@ -35,7 +35,7 @@ function parseStl(bytes: Uint8Array): MediaDocument {
   }
   return { containerFormat: "stl", timescale, duration, durationSeconds: duration / timescale,
     tracks: [{ id: 1, type: "subtitle", handlerType: "sbtl", timescale, duration,
-      language: "und", enabled: true, codecDescriptions: [{ formatFourCC: "text", codecName: "text" }], samples }],
+      language: "und", enabled: true, codecDescriptions: [{ formatFourCC: "text", codecName: "stl" }], samples }],
     metadata: {}, byteLength: bytes.length };
 }
 
@@ -44,7 +44,12 @@ export function stlAst(): MediaAstPlugin {
     id: "stl", formatName: "stl", formatLongName: "Spruce STL subtitle",
     extensions: [], mimeTypes: [], canDemux: true, canMux: false,
     supportedVideoCodecs: [], supportedAudioCodecs: [],
-    detect() {
+    detect(bytes) {
+      for (const line of decodeUtf8(bytes.subarray(0, 4096)).replaceAll("\r", "\n").split("\n")) {
+        if (!line.trim() || line.startsWith("$") || line.startsWith("//")) continue;
+        const cue = readLine(line);
+        return cue !== undefined && cue.text.trim().length > 0;
+      }
       return false;
     },
     parse: parseStl,

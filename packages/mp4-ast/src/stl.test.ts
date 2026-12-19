@@ -7,13 +7,20 @@ it("registers Spruce STL for explicit input and probes hundredth-second clocks",
   const registry = createMediaAstRegistry(allMediaAsts());
   const plugin = registry.findByFormatName("stl")!;
   assert.equal(plugin.id, "stl");
-  assert.equal(registry.detect(bytes, "clock.stl"), undefined);
+  assert.equal(registry.detect(bytes)?.id, "stl");
   const doc = plugin.parse(bytes);
   assert.equal(doc.durationSeconds, 3.15);
   assert.deepEqual(doc.tracks[0]!.samples.map(sample => [sample.pts, sample.duration, new TextDecoder().decode(sample.data)]), [
     [15, 100, "First\nline"], [200, 115, "Second"]
   ]);
-  assert.equal(plugin.probe(bytes).format.format_name, "stl");
+  const probe = plugin.probe(bytes, { showPackets: true });
+  assert.equal(probe.format.format_name, "stl");
+  assert.equal(probe.streams[0]!.codec_name, "stl");
+  assert.equal(probe.streams[0]!.codec_type, "subtitle");
+  assert.equal(probe.streams[0]!.time_base, "1/100");
+  assert.deepEqual(probe.packets!.map(packet => [packet.pts, packet.dts, packet.duration, packet.size]), [
+    [15, 15, 100, "10"], [200, 200, 115, "6"]
+  ]);
   assert.throws(() => plugin.serialize(doc), /output is not supported/);
 });
 

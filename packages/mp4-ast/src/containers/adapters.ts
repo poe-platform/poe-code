@@ -2416,7 +2416,7 @@ export function image2Ast(): MediaAstPlugin {
       let height = 64;
       let codecName = "png";
       const pngMetadata = isPngSignature(bytes) && options?.decodeFrames === false;
-      let rgba: Uint8Array = new Uint8Array(pngMetadata ? 0 : 64 * 64 * 4).fill(180);
+      let rgba: Uint8Array;
       const tga = options?.filename?.toLowerCase().endsWith(".tga");
       const exrInput = isExrBytes(bytes) || options?.filename?.toLowerCase().endsWith(".exr");
       let native: MediaVideoFrame["native"];
@@ -2436,7 +2436,7 @@ export function image2Ast(): MediaAstPlugin {
         const img = pngMetadata ? {
           width: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(16),
           height: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(20),
-          data: rgba, format: "png"
+          data: new Uint8Array(0), format: "png"
         } : exr ?? (tga ? decodeTga(bytes, options) : decodeImage(bytes));
         if (exr) { native = exr.native; pixFmt = exr.hasAlpha ? "gbrapf32le" : "gbrpf32le"; }
         width = img.width;

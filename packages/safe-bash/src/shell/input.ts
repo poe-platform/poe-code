@@ -1273,24 +1273,20 @@ export class ShellInput implements ByteSource, CommandInput {
   }
 
   /** Select uses read's escape rules without projecting raw REPLY bytes to text. */
-  selectLine(allocation: ValueAllocation): Promise<{ value: ShellValue; terminated: boolean }> {
+  selectLine(allocation: ValueScope): Promise<{ value: ShellValue; terminated: boolean }> {
     return this._cursor.consume(this.signal, async () => {
-      allocation.reserve(64, 0);
-      const parts: ShellValue[] = [];
+      const buffer = new ReadBuffer(allocation, this.budget.limits.maxOutputBytes);
       let escaping = false;
       let length = 0;
       let pulls = 0;
       while (true) {
         if (++pulls % 128 === 0) await yieldTurn(this.signal);
         const result = await this._cursor.take(this.signal);
-        if (result.done) return { value: concatShellValues(parts, allocation), terminated: false };
+        if (result.done) return { value: shellValueFromBytes(buffer.bytes(), allocation), terminated: false };
         const chunk = result.value;
         for (let offset = 0; offset < chunk.length;) {
           await yieldTurn(this.signal);
           const end = Math.min(offset + 1024, chunk.length);
-          allocation.reserve(end - offset + 64, 0);
-          const output = new Uint8Array(end - offset);
-          let used = 0;
           let terminated = false;
           while (offset < end) {
             const byte = chunk[offset++]!;
@@ -1299,18 +1295,14 @@ export class ShellInput implements ByteSource, CommandInput {
             if (byte === 0) continue;
             if (escaping) {
               escaping = false;
-              if (byte !== 10) output[used++] = byte;
+              if (byte !== 10) buffer.append(byte);
             } else if (byte === 92) escaping = true;
             else if (byte === 10) { terminated = true; break; }
-            else output[used++] = byte;
-          }
-          if (used) {
-            allocation.reserve(32, 0);
-            parts.push(shellValueFromBytes(output.subarray(0, used), allocation));
+            else buffer.append(byte);
           }
           if (terminated) {
             if (offset < chunk.length) this._cursor.remainder = chunk.subarray(offset);
-            return { value: concatShellValues(parts, allocation), terminated: true };
+            return { value: shellValueFromBytes(buffer.bytes(), allocation), terminated: true };
           }
         }
       }

@@ -6177,40 +6177,43 @@ export class Runtime {
           let showMenu = true;
           while (true) {
             this.budget.loop();
-            if (showMenu) {
-              const output = this.bufferedFileOutput(io, 2);
-              try { await selectMenu(values, state.variables.COLUMNS, byteLocale(state.variables), output ?? io.stderr, work, allocation); }
-              finally { await output?.flush(); }
-            }
-            const prompt = stateMonitor(state)?.values.get("PS3", state.variables.PS3 ?? "#? ") ?? state.variables.PS3 ?? "#? ";
-            await io.stderr.write(shellValueBytes(prompt, allocation));
-            const line = await input.selectLine(allocation);
-            if (state.readonlyVariables?.has("REPLY")) {
-              await this.diagnostic(io, "REPLY: readonly variable");
-              await writeText(io.stdout, "\n");
-              status = 1;
-              break;
-            }
-            await this.writeVariable(state, "REPLY", line.value, io);
-            if (!line.terminated) { await writeText(io.stdout, "\n"); status = 1; break; }
-            const bytes = shellValueBytes(line.value, allocation);
-            if (!bytes.length) { showMenu = true; continue; }
-            let choice = 0;
-            let phase: "start" | "digits" | "tail" = "start";
-            let valid = true;
-            let negative = false;
-            let digits = false;
-            for (const byte of bytes) {
-              const pending = stringCheckpoint(work);
-              if (pending) await pending;
-              if (byte === 32 || byte >= 9 && byte <= 13) { if (phase === "digits") phase = "tail"; continue; }
-              if (phase === "start" && (byte === 43 || byte === 45)) { negative = byte === 45; phase = "digits"; continue; }
-              if (phase === "tail" || byte < 48 || byte > 57) { valid = false; continue; }
-              phase = "digits";
-              digits = true;
-              choice = Math.min(values.length + 1, choice * 10 + byte - 48);
-            }
-            await this.assignVariable(state, command.name, valid && digits && !negative && choice >= 1 && choice <= values.length ? values[choice - 1]! : "", io);
+            const responseAllocation = this.budget.values.scope();
+            try {
+              if (showMenu) {
+                const output = this.bufferedFileOutput(io, 2);
+                try { await selectMenu(values, state.variables.COLUMNS, byteLocale(state.variables), output ?? io.stderr, work, responseAllocation); }
+                finally { await output?.flush(); }
+              }
+              const prompt = stateMonitor(state)?.values.get("PS3", state.variables.PS3 ?? "#? ") ?? state.variables.PS3 ?? "#? ";
+              await io.stderr.write(shellValueBytes(prompt, responseAllocation));
+              const line = await input.selectLine(responseAllocation);
+              if (state.readonlyVariables?.has("REPLY")) {
+                await this.diagnostic(io, "REPLY: readonly variable");
+                await writeText(io.stdout, "\n");
+                status = 1;
+                break;
+              }
+              await this.writeVariable(state, "REPLY", line.value, io);
+              if (!line.terminated) { await writeText(io.stdout, "\n"); status = 1; break; }
+              const bytes = shellValueBytes(line.value, responseAllocation);
+              if (!bytes.length) { showMenu = true; continue; }
+              let choice = 0;
+              let phase: "start" | "digits" | "tail" = "start";
+              let valid = true;
+              let negative = false;
+              let digits = false;
+              for (const byte of bytes) {
+                const pending = stringCheckpoint(work);
+                if (pending) await pending;
+                if (byte === 32 || byte >= 9 && byte <= 13) { if (phase === "digits") phase = "tail"; continue; }
+                if (phase === "start" && (byte === 43 || byte === 45)) { negative = byte === 45; phase = "digits"; continue; }
+                if (phase === "tail" || byte < 48 || byte > 57) { valid = false; continue; }
+                phase = "digits";
+                digits = true;
+                choice = Math.min(values.length + 1, choice * 10 + byte - 48);
+              }
+              await this.assignVariable(state, command.name, valid && digits && !negative && choice >= 1 && choice <= values.length ? values[choice - 1]! : "", io);
+            } finally { responseAllocation.close(); }
             const result = await this.loopBody(command.body, state, io);
             status = result.status;
             if (result.stop) break;

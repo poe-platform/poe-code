@@ -5,7 +5,7 @@ import { AwkRetention } from "./awk-retention.js";
 import type { AwkFunction,AwkProgram,Expression,Statement } from "./awk-syntax.js";
 import { builtinArities,ordchrArities,decodeString } from "./awk-syntax.js";
 import { AwkArray,SCALAR_ONE,SCALAR_ZERO,compare,formatted,inputValue,number,numeric,scalar,string,text,truth,unset,type Scalar,type Value } from "./awk-values.js";
-import { FsError,writeBytes,type CommandContext } from "safe-bash-contracts";
+import { FsError,writeBytes,type ByteSource,type CommandContext } from "safe-bash-contracts";
 import { openCommandFile, type CommandFileDescriptor } from "safe-bash-contracts/filesystem-descriptor";
 import { budgetedFileOutput, filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
 import { isSyncResolved } from "safe-bash-contracts/runtime-control";
@@ -19,6 +19,21 @@ import { formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { AwkPipes } from "./awk-pipes.js";
 import { arithmetic, bitwise, strtonum, fieldWidths, fixedFields, counter } from "./float.js";
 const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
+
+function mainInput(context: CommandContext, file: string): ByteSource {
+  if (file === "-" || file === "/dev/stdin") return input(context, file);
+  return (async function* () {
+    try {
+      yield* input(context, file);
+    } catch (error) {
+      context.signal.throwIfAborted();
+      if (error instanceof FsError && error.code === "ENOENT") {
+        throw new ProgramError(`fatal: cannot open file \`${file}' for reading: No such file or directory`);
+      }
+      throw error;
+    }
+  })();
+}
 
 function textSize(value: Value | undefined): number {
   return value && !(value instanceof AwkArray) && (value.kind === "string" || value.kind === "numeric") ? value.text.length : 0;
@@ -2621,7 +2636,7 @@ export class AwkRuntime {
         if (file === undefined) return undefined;
         this.set("FILENAME", string(file));
         if (this.sawFile) this.set("FNR", SCALAR_ZERO);
-        this.mainReader = new Reader(input(this.context, decodeBytes(encodeBytes(file, "latin1"), "utf8")), this.budget, this.retention, this.flushStdout);
+        this.mainReader = new Reader(mainInput(this.context, decodeBytes(encodeBytes(file, "latin1"), "utf8")), this.budget, this.retention, this.flushStdout);
         if (this.program.beginFile.length) {
           await this.setRecord("");
           const phase = this.phase;
@@ -2668,7 +2683,7 @@ export class AwkRuntime {
         this.set("FNR", SCALAR_ZERO);
       }
       const utf8File = isAsciiText(next) ? next : decodeBytes(encodeBytes(next, "latin1"), "utf8");
-      this.mainReader = new Reader(input(this.context, utf8File), this.budget, this.retention, this.flushStdout);
+      this.mainReader = new Reader(mainInput(this.context, utf8File), this.budget, this.retention, this.flushStdout);
       return true;
     }
     if (!this.sawFile && !this.defaultUsed) {

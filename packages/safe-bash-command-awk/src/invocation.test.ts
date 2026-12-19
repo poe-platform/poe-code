@@ -186,3 +186,23 @@ test("debugger can stop before a rule's implicit print", async () => {
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
 });
+
+// GNU gawk 5.3.2: missing data operands are fatal (status 2).
+for (const args of [
+  ["{ print }", "/missing.txt"],
+  ["-F:", "{ print }", "/missing.txt"],
+  ["BEGINFILE {} { print }", "/missing.txt"],
+]) test(`missing data operand is fatal: ${args[0]}`, async () => {
+  const result = await run(args);
+  assert.deepEqual(result, {
+    exitCode: 2, stdout: "",
+    stderr: "awk: fatal: cannot open file `/missing.txt' for reading: No such file or directory\n",
+    files: {},
+  });
+});
+
+test("valid data operands still read their records", async () => {
+  assert.deepEqual(await run(["{ print }", "/a"], { files: { "/a": "one\ntwo\n" } }), {
+    exitCode: 0, stdout: "one\ntwo\n", stderr: "", files: {},
+  });
+});

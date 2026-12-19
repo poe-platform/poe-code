@@ -1,3 +1,4 @@
+import { directoryStackEntries } from "./directory-stack.js";
 import { bytesToHex } from "../byte-encoding.js";
 import { VariableAttributes } from "./variable-attributes.js";
 import { numericIndex } from "./arrays/syntax.js";
@@ -258,7 +259,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     functionSources,
     exportedFunctions: state.exportedFunctions ? [...state.exportedFunctions] : [],
     readonlyFunctions: state.readonlyFunctions ? [...state.readonlyFunctions] : [],
-    directoryStack: state.directoryStack ? [...state.directoryStack.entries] : [],
+    directoryStack: state.directoryStack ? [...directoryStackEntries(state.directoryStack)] : [],
     options,
     status: exitCode,
   };
@@ -458,7 +459,9 @@ export async function restoreShellSessionState(
   if (snapshot.directoryStack && snapshot.directoryStack.length > 0) {
     const entries = [...snapshot.directoryStack];
     const bytes = entries.reduce((sum, entry) => sum + shellValueByteLength(entry), 0);
-    state.directoryStack = { entries, bytes };
+    const head = entries.length;
+    entries.push("");
+    state.directoryStack = { entries, head, bytes };
   }
 
   if (snapshot.options) {

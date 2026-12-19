@@ -1,3 +1,4 @@
+import { directoryStackEntries, directoryStackEntry, type DirectoryStack } from "./directory-stack.js";
 import { VariableAttributes } from "./variable-attributes.js";
 import { creationUmask } from "../fs/creation-mask.js";
 import { BytePath, toFsError } from "@poe-code/safe-fs";
@@ -1112,7 +1113,7 @@ export interface State extends DynamicVariableState {
   locals: Map<string, SavedVariable>[];
   localSetOptions?: ReadonlyMap<string, boolean> | undefined;
   getopts?: GetoptsBinding | undefined;
-  directoryStack?: { readonly entries: string[]; readonly bytes: number } | undefined;
+  directoryStack?: DirectoryStack | undefined;
   directoryStackCwdPublication?: symbol;
   dirstackDisabled?: boolean;
   cdable_vars?: boolean;
@@ -1823,7 +1824,7 @@ function cloneRawState(raw: State, hasLocals: boolean): State {
   Object.assign( cloned, {
       variables, exported, _functions: hasFunctions ? raw.functions : undefined, positional: [...raw.positional], directoryStack: raw.directoryStack
         ? {
-            entries: raw.directoryStack.entries.length ? [...raw.directoryStack.entries] : [], bytes: raw.directoryStack.bytes, }
+            entries: [...raw.directoryStack.entries], head: raw.directoryStack.head, bytes: raw.directoryStack.bytes, }
         : undefined, locals: hasLocals
         ? raw.locals.map((scope) => new LocalVariables([...scope].map(([name, saved]) => [name, { ...saved, ...(saved.getopts ? { getopts: { cursor: cloneGetoptsState(saved.getopts.cursor) } } : {}) }])))
         : [], }, );
@@ -2374,14 +2375,14 @@ class DirectoryStackWork {
     await writeText(this.stdout, text);
     this.signal.throwIfAborted();
   }
-  async display(cwd: string, entries: readonly string[], options: { long: boolean; lines: boolean; verbose: boolean; index?: number }, home: string | undefined): Promise<void> {
+  async display(cwd: string, stack: DirectoryStack | undefined, options: { long: boolean; lines: boolean; verbose: boolean; index?: number }, home: string | undefined): Promise<void> {
     await this.scan(cwd, "path");
     const homeBytes = !options.long && home !== undefined ? await this.scan(home, "HOME") : 0;
     const start = options.index ?? 0;
-    const end = options.index ?? entries.length;
+    const end = options.index ?? (stack ? stack.entries.length - 1 : 0);
     for (let index = start; index <= end; index++) {
       await this.charge(1);
-      let entry = index === 0 ? cwd : entries[index - 1]!;
+      let entry = index === 0 ? cwd : directoryStackEntry(stack!, index - 1)!;
       if (homeBytes > 1 && home !== undefined && entry.length >= home.length) {
         let matches = true;
         for (let offset = 0; offset < home.length; offset++) {
@@ -3529,7 +3530,7 @@ export class Runtime {
     return this.presenceArrayEntries(state, name)?.[Number(index)];
   }
   presenceArrayEntries(state: State, name: string): readonly string[] | undefined {
-    if (name === "DIRSTACK" && !state.dirstackDisabled) return [state.logicalCwd ?? state.cwd, ...state.directoryStack?.entries ?? []];
+    if (name === "DIRSTACK" && !state.dirstackDisabled) return [state.logicalCwd ?? state.cwd, ...state.directoryStack ? directoryStackEntries(state.directoryStack) : []];
     if (name === "FUNCNAME" && state.variables.FUNCNAME === undefined && !arrayStore(state)?.get(name)) {
       if (!state.functionNames?.length) return [];
       const names = state.callerFrames?.map(frame => frame.routine) ?? [];
@@ -3885,18 +3886,18 @@ export class Runtime {
       }
       if (name === "DIRSTACK" && !state.dirstackDisabled && assignment.kind === "element") {
         const fields = await this.valueWord(assignment.value, state, io, false, false, false, false, undefined, false, false, 0);
-        const index = (await this.arrayIndex(undefined, assignment.index, state, io, operation, true, state.directoryStack?.entries.length ?? 0))!;
+        const index = (await this.arrayIndex(undefined, assignment.index, state, io, operation, true, (state.directoryStack?.entries.length ?? 1) - 1))!;
         const tail = state.directoryStack;
         // Bash only replaces saved directories; assigning index zero never changes cwd.
-        if (!tail || typeof index !== "number" || index === 0 || index > tail.entries.length) return;
-        const previous = assignment.append ? tail.entries[index - 1]! : undefined;
+        if (!tail || typeof index !== "number" || index === 0 || index >= tail.entries.length) return;
+        const previous = assignment.append ? directoryStackEntry(tail, index - 1)! : undefined;
         let value = concatShellValues(fields, io[valueScope]);
         if (previous !== undefined && !state.variableAttributes?.get(name)?.includes("i")) value = await this.arrayJoin(operation, [previous, value], "");
         value = await this.attributeValue(state, name, value, io, "assignment", previous);
         const path = shellValueText(value);
         const work = new DirectoryStackWork(name, this.signal, io.stdout, this.budget.limits);
         try {
-          const removedBytes = await work.scan(tail.entries[index - 1]!, "path");
+          const removedBytes = await work.scan(directoryStackEntry(tail, index - 1)!, "path");
           const addedBytes = await work.scan(path, "path");
           const bytes = tail.bytes - removedBytes + addedBytes;
           if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > this.budget.limits.maxDirectoryStackBytes) work.fail("directory stack byte limit exceeded");
@@ -3907,8 +3908,8 @@ export class Runtime {
           const entries = stateMonitor(state)!.raw.directoryStack!.entries;
           // Publish first: a rejected state mutation must leave the slot intact.
           // The new record also invalidates the cached DIRSTACK binding.
-          state.directoryStack = { entries, bytes };
-          entries[index - 1] = path;
+          state.directoryStack = { entries, head: tail.head, bytes };
+          entries[(tail.head + index) % entries.length] = path;
           if (declaration) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
         } finally { await work.flushWork(); }
         return;
@@ -8245,7 +8246,7 @@ export class Runtime {
     variables.OPTERR = "1";
     const child = trackState(Object.assign(new RootShellState(state.cwd, variables, exported, forkExtensions(state.extensions, "process"), "1"), {
       logicalCwd: state.logicalCwd,
-      umask: state.umask ?? 0o022, functions: new Map(), getopts: { cursor: createGetoptsState() }, directoryStack: { entries: [], bytes: 0 }, dotglob: false, globstar: false, positional: [], arg0: shellValueText(arg0), profile: context.command === "sh" ? "sh" : "bash", status: 0, substitutionStatus: 0, depth: state.depth + 1, loopDepth: 0, functionDepth: 0, locals: [], pipefail: false, isolated: true, errexit: false, }), this.budget, io[invocationScope]);
+      umask: state.umask ?? 0o022, functions: new Map(), getopts: { cursor: createGetoptsState() }, directoryStack: { entries: [""], head: 0, bytes: 0 }, dotglob: false, globstar: false, positional: [], arg0: shellValueText(arg0), profile: context.command === "sh" ? "sh" : "bash", status: 0, substitutionStatus: 0, depth: state.depth + 1, loopDepth: 0, functionDepth: 0, locals: [], pipefail: false, isolated: true, errexit: false, }), this.budget, io[invocationScope]);
     for (const key of Object.keys(variables)) {
       const value = getEnvironmentValue(variables, key)!;
       if (typeof value !== "string") publishVariable(child, key, value);
@@ -9704,8 +9705,8 @@ export class Runtime {
   private async directoryStackBuiltin(context: CommandContext & IO, state: State, diagnose?: (error: unknown, diagnostic: string) => void): Promise<number> {
     const { command, args } = context;
     const work = new DirectoryStackWork(command, this.signal, context.stdout, this.budget.limits);
-    const tail = state.directoryStack ?? { entries: [], bytes: 0 };
-    const count = tail.entries.length;
+    const tail = state.directoryStack ?? { entries: [""], head: 0, bytes: 0 };
+    const count = tail.entries.length - 1;
     let noCd = false;
     let clear = false;
     let long = false;
@@ -9722,14 +9723,15 @@ export class Runtime {
       return work.scan(value, "argument");};
     const plan = async (length: number, removed: number | undefined, added: string | undefined, addedBytes: number | undefined, entry: (index: number) => string): Promise<NonNullable<State["directoryStack"]>> => {
       if (length > this.budget.limits.maxDirectoryStackEntries) work.fail("directory stack entry limit exceeded");
-      const removedBytes = removed === undefined ? 0 : await work.scan(tail.entries[removed]!, "path");
+      const removedBytes = removed === undefined ? 0 : await work.scan(directoryStackEntry(tail, removed)!, "path");
       const extraBytes = added === undefined ? 0 : addedBytes ?? await work.scan(added, "path");
       const bytes = tail.bytes - removedBytes + extraBytes;
       if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > this.budget.limits.maxDirectoryStackBytes) work.fail("directory stack byte limit exceeded");
       await work.charge(length);
-      const entries = new Array<string>(length);
+      const entries = new Array<string>(length + 1);
       for (let index = 0; index < length; index++) entries[index] = entry(index);
-      return { entries, bytes };};
+      entries[length] = "";
+      return { entries, head: length, bytes };};
     const publish = async (next: NonNullable<State["directoryStack"]>): Promise<void> => {
       await work.flushWork();
       state.directoryStack = next;};
@@ -9738,7 +9740,7 @@ export class Runtime {
       return this.changeDirectory(context, state, [path], diagnose, {
         name: command, onCwdPublished() { state.directoryStackCwdPublication = Symbol(); }, async emit(text) { await work.emit(text); await work.flushOutput(); }, });};
     const display = async (index?: number): Promise<void> => {
-      await work.display(state.logicalCwd ?? state.cwd, state.directoryStack?.entries ?? [], { long, lines, verbose, ...(index !== undefined ? { index } : {}) }, state.variables.HOME);};
+      await work.display(state.logicalCwd ?? state.cwd, state.directoryStack, { long, lines, verbose, ...(index !== undefined ? { index } : {}) }, state.variables.HOME);};
     try {
       for (let offset = 0; offset < args.length; offset++) {
         const token = args[offset]!;
@@ -9775,25 +9777,36 @@ export class Runtime {
         break;
       }
       if (command === "dirs") {
-        if (clear) await publish({ entries: [], bytes: 0 });
+        if (clear) await publish({ entries: [""], head: 0, bytes: 0 });
         else await display(selected === undefined ? undefined : boundedIndex(selected));
       } else if (command === "pushd") {
         if (selected !== undefined) {
           const index = boundedIndex(selected);
           if (!(noCd && index === 0)) {
             const cwd = state.logicalCwd ?? state.cwd;
-            const at = (fullIndex: number): string => fullIndex === 0 ? cwd : tail.entries[fullIndex - 1]!;
-            const next = await plan(count, index === 0 ? undefined : index - 1, index === 0 ? undefined : cwd, undefined, slot => at((index + slot + 1) % (count + 1)));
-            await publish(next);
+            const selectedPath = index === 0 ? cwd : directoryStackEntry(tail, index - 1)!;
+            if (count > this.budget.limits.maxDirectoryStackEntries) work.fail("directory stack entry limit exceeded");
+            const removedBytes = index === 0 ? 0 : await work.scan(selectedPath, "path");
+            const addedBytes = index === 0 ? 0 : await work.scan(cwd, "path");
+            const bytes = tail.bytes - removedBytes + addedBytes;
+            if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > this.budget.limits.maxDirectoryStackBytes) work.fail("directory stack byte limit exceeded");
+            await work.charge(1);
+            const entries = stateMonitor(state)!.raw.directoryStack?.entries ?? tail.entries;
+            const head = (tail.head + index) % entries.length;
+            // Restore and clone boundaries own their buffers. Publish before
+            // writing so cancellation or rejected admission leaves the tail intact.
+            await publish({ entries, head, bytes });
+            if (index !== 0) entries[tail.head] = cwd;
+            entries[head] = "";
             if (!noCd) {
-              const status = await cd(at(index));
+              const status = await cd(selectedPath);
               if (status !== 0) return status;
               await display();
             }
           }
         } else if (target !== undefined) {
           const saved = noCd ? target : state.logicalCwd ?? state.cwd;
-          const next = await plan(count + 1, undefined, saved, noCd ? targetBytes : undefined, slot => slot === 0 ? saved : tail.entries[slot - 1]!);
+          const next = await plan(count + 1, undefined, saved, noCd ? targetBytes : undefined, slot => slot === 0 ? saved : directoryStackEntry(tail, slot - 1)!);
           if (!noCd) {
             const status = await cd(target);
             if (status !== 0) return status;
@@ -9803,9 +9816,9 @@ export class Runtime {
         } else if (!noCd) {
           if (!count) work.fail("no other directory");
           const cwd = state.logicalCwd ?? state.cwd;
-          const next = await plan(count, 0, cwd, undefined, slot => slot === 0 ? cwd : tail.entries[slot]!);
+          const next = await plan(count, 0, cwd, undefined, slot => slot === 0 ? cwd : directoryStackEntry(tail, slot)!);
           await publish(next);
-          const status = await cd(tail.entries[0]!);
+          const status = await cd(directoryStackEntry(tail, 0)!);
           if (status !== 0) return status;
           await display();
         }
@@ -9813,9 +9826,9 @@ export class Runtime {
         const index = boundedIndex(selected ?? 0n);
         if (!count) work.fail("directory stack empty");
         const removed = Math.max(0, index - 1);
-        const next = await plan(count - 1, removed, undefined, undefined, slot => tail.entries[slot < removed ? slot : slot + 1]!);
+        const next = await plan(count - 1, removed, undefined, undefined, slot => directoryStackEntry(tail, slot < removed ? slot : slot + 1)!);
         if (index === 0 && !noCd) {
-          const status = await cd(tail.entries[0]!);
+          const status = await cd(directoryStackEntry(tail, 0)!);
           if (status !== 0) return status;
         }
         await publish(next);
@@ -11695,7 +11708,7 @@ export class Runtime {
       const synchronized = binding && synchronizedDirectoryStacks.get(binding);
       // Stack mutations replace the tail; binding versions cover in-place array writes.
       if (!synchronized || synchronized.cwd !== cwd || synchronized.stack !== stack || synchronized.version !== binding!.version) {
-        const entries = [cwd, ...stack?.entries ?? []];
+        const entries = [cwd, ...stack ? directoryStackEntries(stack) : []];
         if (!binding || binding.values.size !== entries.length || entries.some((entry, index) => binding!.get(index) !== entry)) {
           await this.arrayAssignment({ kind: "compound", name: part.name, append: false, entries: entries.map(value => ({ value: { offset: 0, parts: [{ kind: "text", value, quoted: true }] } })) }, state, io);
           binding = arrayStore(state)!.get(part.name)!;
@@ -14079,7 +14092,7 @@ export class RootShellState implements State {
   declare variableAttributes: VariableAttributes;
   declare _functions: Map<string, Command> | undefined;
   declare getopts: GetoptsBinding | undefined;
-  declare directoryStack: { entries: string[]; bytes: number } | undefined;
+  declare directoryStack: DirectoryStack | undefined;
   declare dotglob: boolean;
   declare globstar: boolean;
   declare status: number;

@@ -234,8 +234,8 @@ test("4096 remembered entries inclusive, next insertion before missing OLDPWD", 
     const status = await builtin.apply(this, args);
     const state = args[1];
     assert.equal(status, 0);
-    assert.deepEqual(state.directoryStack, { entries: [""], bytes: 0 });
-    state.directoryStack = { entries: Array<string>(4095).fill(""), bytes: 0 };
+    assert.deepEqual(state.directoryStack, { entries: ["", ""], head: 1, bytes: 0 });
+    state.directoryStack = { entries: Array<string>(4096).fill(""), head: 4095, bytes: 0 };
     return status;
   }, { times: 1 });
   const result = await run("pushd -n '' >/dev/null; pushd -n '' >/dev/null; printf '%s:' \"$?\"; dirs +4096; unset OLDPWD; pushd -; printf '%s' \"$?\"");

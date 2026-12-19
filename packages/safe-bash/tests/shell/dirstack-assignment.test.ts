@@ -16,7 +16,7 @@ for (const length of [32, 256]) {
     const iterate = Array.prototype[Symbol.iterator];
     context.after(() => { Array.prototype[Symbol.iterator] = iterate; });
     Array.prototype[Symbol.iterator] = function* (this: unknown[]) {
-      const stack = this.length === length && this[1] === "/saved-1";
+      const stack = (this.length === length || this.length === length + 1) && this[1] === "/saved-1";
       for (const entry of iterate.call(this)) {
         if (measuring && stack) traversed++;
         yield entry;

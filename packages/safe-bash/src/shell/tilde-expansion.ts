@@ -1,3 +1,4 @@
+import { directoryStackEntry } from "./directory-stack.js";
 import type { Budget, State } from "./runtime.js";
 import type { WordPart } from "./parser.js";
 
@@ -12,9 +13,9 @@ export function resolveTildePrefix(prefix: string, state: State, budget: Budget)
     if (code < 48 || code > 57) return undefined;
     position = position * 10 + code - 48;
   }
-  const entries = state.directoryStack?.entries;
-  if (prefix[0] === "-") position = (entries?.length ?? 0) - position;
-  return position === 0 ? state.variables.PWD : entries?.[position - 1];
+  const stack = state.directoryStack;
+  if (prefix[0] === "-") position = (stack ? stack.entries.length - 1 : 0) - position;
+  return position === 0 ? state.variables.PWD : stack ? directoryStackEntry(stack, position - 1) : undefined;
 }
 
 /** Expand lexical prefixes before parameter expansion, preserving their quoting. */

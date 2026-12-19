@@ -2984,7 +2984,7 @@ const syncExtraRuntimeMethods = {
       Boolean(rawRoot.readonlyVariables && [...rawRoot.readonlyVariables].some(name => name !== "SHELLOPTS" && name !== "BASHOPTS")) ||
       Boolean(rawRoot.readonlyFunctions?.size) ||
       Boolean(rawRoot._positional?.length) ||
-      Boolean(rawRoot.directoryStack?.entries?.length) ||
+      (rawRoot.directoryStack?.entries.length ?? 1) > 1 ||
       rawRoot.errexit || rawRoot.nounset || rawRoot.pipefail || rawRoot.noglob || rawRoot.noclobber || rawRoot.allexport || rawRoot.noexec || rawRoot.extglob || rawRoot.nullglob || rawRoot.failglob || rawRoot.dotglob || rawRoot.nocaseglob || rawRoot.nocasematch || rawRoot.globstar || rawRoot.braceexpand === false || rawRoot.expand_aliases || (rawRoot.umask ?? 0o022) !== 0o022 ||
       Boolean(rawRoot.extensions && (!rawRoot.extensions.isIdleTrapState || Boolean(rawRoot.extensions.eventDepth)))
     ) {

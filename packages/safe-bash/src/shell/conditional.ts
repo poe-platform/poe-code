@@ -73,14 +73,13 @@ interface ConditionalContext {
 
 function unsupported(detail: string): never { throw new ConditionalUnsupported(`[[ ${detail}: unsupported conditional profile`); }
 
-async function charge(context: ConditionalContext, amount = 1): Promise<void> {
+function charge(context: ConditionalContext, amount = 1): void | Promise<void> {
   context.signal.throwIfAborted();
   if (amount > context.work.remaining) context.work.exhausted();
   const previous = context.work.remaining;
   context.work.remaining -= amount;
   if ((previous >>> 10) !== (context.work.remaining >>> 10)) {
-    await yieldTurn();
-    context.signal.throwIfAborted();
+    return yieldTurn().then(() => context.signal.throwIfAborted());
   }
 }
 
@@ -171,7 +170,8 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
   }
   if (literal) {
     // Decoding invalid UTF-8 would collapse distinct quoted operands to U+FFFD.
-    await charge(context, shellValueByteLength(leftValue) + shellValueByteLength(rightValue));
+    const checkpoint = charge(context, shellValueByteLength(leftValue) + shellValueByteLength(rightValue));
+    if (checkpoint) await checkpoint;
     const match = typeof leftValue === "string" && typeof rightValue === "string"
       ? leftValue === rightValue
       : equalBytes(shellValueBytes(leftValue, context.work.allocation), shellValueBytes(rightValue, context.work.allocation));
@@ -190,7 +190,8 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
     return node.operator === "!=" ? !match : match;
   }
   if (node.operator === "<" || node.operator === ">") {
-    await charge(context, shellValueByteLength(left) + shellValueByteLength(right));
+    const checkpoint = charge(context, shellValueByteLength(left) + shellValueByteLength(right));
+    if (checkpoint) await checkpoint;
     let order: number;
     if (cCollation(context.locale)) {
       order = compareUtf8(left, right);
@@ -209,7 +210,8 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
     }
     return node.operator === "<" ? order < 0 : order > 0;
   }
-  await charge(context, left.length + right.length);
+  const checkpoint = charge(context, left.length + right.length);
+  if (checkpoint) await checkpoint;
   const first = await context.arithmetic(left);
   if (first === undefined) return false;
   const second = await context.arithmetic(right);
@@ -232,7 +234,8 @@ export async function evaluateConditional(expression: ConditionalExpression, con
   let result = 1;
   let negated = false;
   while (stack.length) {
-    await charge(context);
+    const checkpoint = charge(context);
+    if (checkpoint) await checkpoint;
     const frame = stack.at(-1)!, node = frame.node;
     if (node.kind === "not") {
       negated = !negated;

@@ -77,8 +77,9 @@ async function convert(body: string) {
 }
 for (const complex of [false, true]) it(`keeps full split caches, independent names and closure formatting (${complex})`, async () => {
   const cache = "a".repeat(16383) + "🚀 & <old>  tail";
-  const {nodes, fields, body} = await convert(run("Before ") + field('SEQ Figure \\* ARABIC', run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), '<w:i/><w:color w:val="663399"/>'), complex) + field('SEQ Table \\* ARABIC', run("Other"), complex) + field('SEQ Figure \\* ARABIC', run("Last"), complex) + run(" After"));
+  const {nodes, fields, body} = await convert(run("Before ") + field('SEQ Figure \\r 7 \\* ARABIC', run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), '<w:i/><w:color w:val="663399"/>'), complex) + field('SEQ Table \\* ARABIC', run("Other"), complex) + field('SEQ Figure \\* ARABIC', run("Last"), complex) + run(" After"));
   assert.deepEqual(fields.map(node => attr(node, "text:name")), ["Figure", "Table", "Figure"]);
+  assert.equal(attr(fields[0]!, "text:formula"), "ooow:7");
   assert.equal(text(fields[0]!), cache);
   assert.equal(fields[0]!.children.length, 0);
   assert.equal(body, `Before ${cache}OtherLast After`);
@@ -88,6 +89,12 @@ for (const complex of [false, true]) it(`keeps full split caches, independent na
   assert.equal(attr(properties, "fo:font-weight"), complex ? "bold" : "normal");
   assert.equal(attr(properties, "fo:font-style"), complex ? "normal" : "italic");
   assert.equal(attr(properties, "fo:color"), complex ? "#224466" : "#663399");
+});
+
+for (const complex of [false, true]) it(`retains integer restart constants without rounding (${complex})`, async () => {
+  const constants = ["0", "-3", "+7", "9007199254740993"];
+  const {fields} = await convert(constants.map(restart => field(` SEQ Figure \\* ARABIC \\r ${restart} `.padEnd(256), run("stale"), complex)).join(""));
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), constants.map(restart => [`ooow:${restart}`, "stale"]));
 });
 
 it("keeps ordinary named defaults without inheriting the reference no-switch name-loss defect", async () => {
@@ -104,7 +111,7 @@ it("declares each distinct counter once across many adjacent captions", async ()
 });
 
 it("leaves unsupported switches, malformed names and oversized instructions as cached text", async () => {
-  const instructions = ['SEQ', 'SEQ Figure \\r 7 \\* ARABIC', 'SEQ Figure \\c', 'SEQ Figure \\* ROMAN', 'SEQ Figure extra', 'SEQ Figure+1 \\* ARABIC', 'SEQ Figure \\* ARABIC'.padEnd(257)];
+  const instructions = ['SEQ', 'SEQ Figure \\r 7+1 \\* ARABIC', 'SEQ Figure \\r', 'SEQ Figure \\r 7.5', 'SEQ Figure \\r -', 'SEQ Figure \\r 7 \\r 8', 'SEQ Figure \\r 7 \\c', 'SEQ Figure \\r 7 \\* ARABIC'.padEnd(257), 'SEQ Figure \\c', 'SEQ Figure \\* ROMAN', 'SEQ Figure extra', 'SEQ Figure+1 \\* ARABIC', 'SEQ Figure \\* ARABIC'.padEnd(257)];
   const {fields, body} = await convert(instructions.map(instruction => field(instruction, run("Cache"), false) + field(instruction, run("Cache"), true)).join(""));
   assert.equal(fields.length, 0);
   assert.equal(body, "Cache".repeat(instructions.length * 2));
@@ -113,7 +120,7 @@ it("leaves unsupported switches, malformed names and oversized instructions as c
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps sequence export atomic and releases scratch storage (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field("SEQ Figure \\* ARABIC", run("77"), true));
+  const input = document(field("SEQ Figure \\r 7 \\* ARABIC", run("77"), true));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

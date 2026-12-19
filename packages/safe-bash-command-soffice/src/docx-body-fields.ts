@@ -8,7 +8,7 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |
   {name: "database-display"; column: string} |
-  {name: "sequence"; sequence: string} |
+  {name: "sequence"; sequence: string; restart?: string} |
   {name: "user-defined"; property: string; dataStyle: "N0" | "N99"; value?: import("./retained-input.js").SofficeSnapshot | undefined}
 );
 
@@ -72,6 +72,19 @@ export function docxSequenceInstruction(instruction: string): string | undefined
     return;
   }
   return name;
+}
+
+/** ODT retains the explicit integer formula without evaluating the cached display. */
+export function docxSequenceRestartInstruction(instruction: string): {sequence: string; restart: string} | undefined {
+  const words = docxFieldWords(instruction), index = words.indexOf("\\r", 2);
+  if (index !== 2 && index !== 4) return;
+  const restart = words[index + 1];
+  if (!restart) return;
+  const digits = restart[0] === "+" || restart[0] === "-" ? restart.slice(1) : restart;
+  if (!digits || [...digits].some(character => character < "0" || character > "9")) return;
+  words.splice(index, 2);
+  const sequence = docxSequenceInstruction(words.join(" "));
+  return sequence === undefined ? undefined : {sequence, restart};
 }
 
 /** The first numeric switch controls display; retain its case independently of identity. */
@@ -164,6 +177,11 @@ export class DocxBodyFields {
   document: DocxDocumentField | undefined;
   private id = 0;
   private fixed = false;
+
+  get sequenceRestart(): Extract<DocxDocumentField, {name: "sequence"}> | undefined {
+    const sequence = this.depth === 1 && this.result ? docxSequenceRestartInstruction(this.instruction) : undefined;
+    return sequence === undefined ? undefined : {name: "sequence", id: this.id, fixed: false, ...sequence};
+  }
 
   get customProperty(): {property: string; id: number; fixed: boolean} | undefined {
     const property = this.depth === 1 && this.result ? docxPropertyInstruction(this.instruction) : undefined;

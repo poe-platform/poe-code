@@ -1,0 +1,106 @@
+[
+  {
+    "name": "restart-body-simple",
+    "story": "body",
+    "inputSHA256": "f2737b2d93bef1ed556ecb3871287100d00dbf8cedc80859ebc742657a335c11",
+    "referenceODTSHA256": "e193fa28e1c8ac4fefeff3f1a0b3066b8fb8a85894b5a562935164a0f6807b98",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:7",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "restart-body-complex",
+    "story": "body",
+    "inputSHA256": "328a3fab19d33453622bc41af70619f48efcca5a27ccfe089bf066f2fec80027",
+    "referenceODTSHA256": "25bee89f1b3808af98fe0b129edad65a7ceda53db2599d4df89e39857bfdb108",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:7",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "restart-header-simple",
+    "story": "header",
+    "inputSHA256": "c77624b5c8ab056d85455ddaab8f5ead69d4800a6f153f8b224b55757a56b1a3",
+    "referenceODTSHA256": "ffd6d5df57d4a73ab55aad16025523524b81d54322ce212ff772c3b321815415",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:7",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "restart-footer-complex",
+    "story": "footer",
+    "inputSHA256": "43e866b2f5752205180426a8b48f8db8d5bd610d6247a63340c2e8d5c81ebdbc",
+    "referenceODTSHA256": "f96ead8ee3447cb62112eb75d672f1ad30ca3f7f5b0837644d37755c24a952cc",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:7",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  }
+]

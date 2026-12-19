@@ -2265,6 +2265,8 @@ export function gifAst(): MediaAstPlugin {
       const frames: MediaVideoFrame[] = [];
       const samples: MediaSample[] = [];
       const { packets, loop } = gifPackets(bytes);
+      const aspect = bytes[12]!;
+      const aspectDivisor = gcd(aspect + 15, 64);
       let duration = 0;
       for (let index = 0; index < (image.pages ?? 1); index++) {
         // GIF time is in centiseconds. Keep each frame's own presentation time.
@@ -2280,7 +2282,8 @@ export function gifAst(): MediaAstPlugin {
         containerFormat: "gif", timescale: 100, duration, durationSeconds: duration / 100,
         tracks: [{ id: 1, type: "video", handlerType: "vide", timescale: 100, duration,
           language: "und", enabled: true, width, height,
-          codecDescriptions: [{ formatFourCC: "gif ", codecName: "gif", width, height, pixFmt: "bgra" }],
+          codecDescriptions: [{ formatFourCC: "gif ", codecName: "gif", width, height, pixFmt: "bgra",
+            ...(aspect ? { sarWidth: (aspect + 15) / aspectDivisor, sarHeight: 64 / aspectDivisor } : {}) }],
           samples, decodedVideoFrames: frames, gifLoop: loop }],
         metadata: {}, byteLength: bytes.byteLength
       };

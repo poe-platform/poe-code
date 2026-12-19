@@ -235,12 +235,25 @@ describe("obscure find, fd, rg, grep, and xargs deep parity matrix", () => {
     });
   });
 
-  it("09. fd option validation exits 2 before traversal or execution on invalid counts, types, exec flags, colors, and conflicting roots", async () => {
-    await withE2EHarness({}, async (h) => {
+  it("09. fd zero result limits are unlimited and invalid counts, types, exec flags, colors, and conflicting roots exit 2", async () => {
+    await withE2EHarness({ includeExtendedCommands: false }, async (h) => {
       await h.writeText("/work/fdv/a.txt", "a\n");
+      await h.writeText("/work/fdv/b.txt", "b\n");
+
+      for (const [option, stdout] of [
+        ["--max-results 0", "/work/fdv/a.txt\n/work/fdv/b.txt\n"],
+        ["--max-results=0", "/work/fdv/a.txt\n/work/fdv/b.txt\n"],
+        ["--max-results 1", "/work/fdv/a.txt\n"],
+      ]) {
+        const cmd = `fd ${option} . /work/fdv`;
+        const res = await h.exec(cmd);
+        assert.equal(res.exitCode, 0, cmd);
+        assert.equal(res.stdout, stdout, cmd);
+        assert.equal(res.stderr, "", cmd);
+      }
 
       const cases = [
-        "fd --max-results 0 . /work/fdv",
+        "fd --max-results -1 . /work/fdv",
         "fd --min-depth=-1 . /work/fdv",
         "fd -dno . /work/fdv",
         "fd -tno . /work/fdv",
@@ -497,7 +510,7 @@ describe("obscure find, fd, rg, grep, and xargs deep parity matrix", () => {
   });
 
   it("18. grep validation exits 2 on conflicting matchers, unsupported --binary-files or --color modes, invalid context length, and missing pattern", async () => {
-    await withE2EHarness({}, async (h) => {
+    await withE2EHarness({ includeExtendedCommands: false }, async (h) => {
       await h.writeText("/work/gv/f.txt", "hello\n");
 
       const cases = [

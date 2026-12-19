@@ -21,6 +21,8 @@ for (const { name, tag, sideData } of cases) {
     const output = evalSyncFfprobe(bytes, [...args, "input.mkv"], () => bytes);
     expect(output).toBeDefined();
     const stream = JSON.parse(output!).streams[0];
+    expect(stream.sample_aspect_ratio).toBe("1:1");
+    expect(stream.display_aspect_ratio).toBe("2:1");
     expect(stream.tags?.stereo_mode).toBe(tag);
     expect(stream.side_data_list).toEqual(sideData);
   });
@@ -29,7 +31,11 @@ for (const { name, tag, sideData } of cases) {
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input.mkv", bytes);
     let output = "", diagnostic = "";
-    const result = await createFfprobeCommand().execute({
+    let decodedFrames: number | undefined;
+    const result = await createFfprobeCommand({
+      limits: { maxInputBytes: bytes.length, maxMemoryBytes: 4194304, maxOutputBytes: 8192, maxCpuMs: 1000 },
+      onMetrics: metrics => { decodedFrames = metrics.decodedFrames; }
+    }).execute({
       command: "ffprobe", ...createCommandArguments([...args, target]),
       cwd: "/", env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { if (target === "-") yield bytes; } },
@@ -39,7 +45,10 @@ for (const { name, tag, sideData } of cases) {
     expect(result.exitCode, diagnostic).toBe(0);
     expect(diagnostic).toBe("");
     const streams = JSON.parse(output).streams;
+    expect(decodedFrames).toBe(0);
     expect(streams).toHaveLength(1);
+    expect(streams[0].sample_aspect_ratio).toBe("1:1");
+    expect(streams[0].display_aspect_ratio).toBe("2:1");
     expect(streams[0].tags?.stereo_mode).toBe(tag);
     expect(streams[0].side_data_list).toEqual(sideData);
   });

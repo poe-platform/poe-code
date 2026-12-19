@@ -442,7 +442,7 @@ export class Budget {
   declare iterations: number;
   declare bytes: number;
   declare sourceBytes: number;
-  declare sourceContent: { revision: FuseRevision; bytes: Uint8Array } | undefined;
+  declare sourceContent: { revision: FuseRevision; chunks: Uint8Array[]; byteLength: number } | undefined;
   declare globstarEntries: number;
   declare globstarStates: number;
   declare readonly controller: ManagedControlController;
@@ -8718,7 +8718,7 @@ export class Runtime {
     io[invocationScope].register(() => this.releaseCwd(child));
     return child;
   }
-  async interpreter(context: CommandContext, state: State, io: IO, loadedSource?: { path: string; source: string }): Promise<number> {
+  async interpreter(context: CommandContext, state: State, io: IO, loadedSource?: { path: string; source: () => Promise<string> }): Promise<number> {
     const args = [...context.args];
     const shoptArguments: string[][] = [];
     let commandString = false;
@@ -8991,7 +8991,7 @@ export class Runtime {
       }
     } finally { if (ownsScope) await scope.close(); }
   }
-  private shebangTarget(context: CommandContext, state: State, io: IO, command: string, args: readonly string[], options: ShellInvokeOptions, target: string, loadedSource: { path: string; source: string }): Promise<CommandResult> {
+  private shebangTarget(context: CommandContext, state: State, io: IO, command: string, args: readonly string[], options: ShellInvokeOptions, target: string, loadedSource: { path: string; source: () => Promise<string> }): Promise<CommandResult> {
     return this.invokeChild(options, state, io[invocationScope], () => {
       this.signal.throwIfAborted();
       io[invocationScope].assertOpen();
@@ -9006,7 +9006,7 @@ export class Runtime {
       }
     }, (runtime, scope) => runtime.shebangTargetScoped(context, state, io, command, args, options, target, loadedSource, scope));
   }
-  private async shebangTargetScoped(context: CommandContext, state: State, io: IO, command: string, args: readonly string[], options: ShellInvokeOptions, target: string, loadedSource: { path: string; source: string }, scope: InvocationScope): Promise<CommandResult> {
+  private async shebangTargetScoped(context: CommandContext, state: State, io: IO, command: string, args: readonly string[], options: ShellInvokeOptions, target: string, loadedSource: { path: string; source: () => Promise<string> }, scope: InvocationScope): Promise<CommandResult> {
     const reserved = command === "bash" || command === "sh" || command === "zsh";
     const direct = command.includes("/");
     const definition = this.commands.get(command);
@@ -9048,7 +9048,7 @@ export class Runtime {
     }, undefined, options.stdin !== context.stdin ? options.stdin : undefined, scope);
     return { exitCode };
   }
-  private async envShebang(context: CommandContext, state: State, io: IO, optionalArgument: string | undefined, target: string, args: readonly string[], loadedSource: { path: string; source: string }): Promise<number> {
+  private async envShebang(context: CommandContext, state: State, io: IO, optionalArgument: string | undefined, target: string, args: readonly string[], loadedSource: { path: string; source: () => Promise<string> }): Promise<number> {
     const definition = executionCommands(() => { throw new Error("Unreserved shebang invocation"); }, { envSplitLimits: {
       bytes: this.budget.limits.maxEnvSplitBytes, arguments: this.budget.limits.maxEnvSplitArguments,
       expansions: this.budget.limits.maxEnvSplitExpansions, work: this.budget.limits.maxEnvSplitWork,
@@ -9082,7 +9082,7 @@ export class Runtime {
     }, (runtime, forwarded, child, childIO) => (command, arguments_, options = {}) =>
       runtime.shebangTarget(forwarded, child, childIO, command, arguments_, options, target, loadedSource));
   }
-  private async readSourceFile(fs: FuseFileSystem, entry: ResolvedFusePath, maxBytes: number): Promise<Uint8Array> {
+  private async *readSourceFile(fs: FuseFileSystem, entry: ResolvedFusePath, maxBytes: number): AsyncGenerator<Uint8Array> {
     const ino = entry.ino, signal = this.signal;
     const options = { signal };
     let handle;
@@ -9111,8 +9111,9 @@ export class Runtime {
           }
           signal.throwIfAborted();
           if (same) {
-            if (cached.bytes.byteLength > maxBytes) throw new FsError("EFBIG");
-            return cached.bytes;
+            if (cached.byteLength > maxBytes) throw new FsError("EFBIG");
+            yield* cached.chunks;
+            return;
           }
         }
         this.budget.sourceContent = undefined;
@@ -9124,29 +9125,29 @@ export class Runtime {
         signal.throwIfAborted();
       }
       handle ??= await fs.open(ino, { ...options, access: "read", ...(entry.attr.type === "character" ? { special: "character" as const } : {}) });
-      const opened = handle;
-      const bytes = await collectBytes({ async *[Symbol.asyncIterator]() {
-        let offset = 0n;
-        while (true) {
-          signal.throwIfAborted();
-          const length = Math.min(65536, maxBytes === Infinity ? Infinity : maxBytes - Number(offset) + 1);
-          const chunk = await fs.read(ino, opened, offset, length, options);
-          signal.throwIfAborted();
-          if (!(chunk instanceof Uint8Array) || chunk.byteLength > length) throw new FsError("EIO");
-          if (!chunk.byteLength) return;
-          offset += BigInt(chunk.byteLength);
-          yield chunk;
-        }
-      } }, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) });
-      // One content receipt per execution, bounded even with unlimited source bytes.
-      if (revision !== undefined && bytes.byteLength <= 1024 * 1024) this.budget.sourceContent = { revision, bytes };
-      return bytes;
+      let byteLength = 0;
+      const chunks: Uint8Array[] = [];
+      while (true) {
+        signal.throwIfAborted();
+        const length = Math.min(65536, maxBytes === Infinity ? Infinity : maxBytes - byteLength + 1);
+        const chunk = await fs.read(ino, handle, BigInt(byteLength), length, options);
+        signal.throwIfAborted();
+        if (!(chunk instanceof Uint8Array) || chunk.byteLength > length) throw new FsError("EIO");
+        if (!chunk.byteLength) break;
+        byteLength += chunk.byteLength;
+        if (byteLength > maxBytes) throw new FsError("EFBIG");
+        if (revision !== undefined && byteLength <= 1024 * 1024) chunks.push(chunk);
+        else chunks.length = 0;
+        yield chunk;
+      }
+      // Only complete snapshots can be reused, with at most one MiB retained.
+      if (revision !== undefined && byteLength <= 1024 * 1024) this.budget.sourceContent = { revision, chunks, byteLength };
     } catch (error) { failed = true; throw error; }
     finally {
       if (handle !== undefined) await fs.release(ino, handle).catch(error => { if (!failed) throw error; });
     }
   }
-  async scriptFile(context: CommandContext, state: State, io: IO, target: string, args: readonly string[], direct: boolean, loadedSource?: { path: string; source: string }, child?: State): Promise<number> {
+  async scriptFile(context: CommandContext, state: State, io: IO, target: string, args: readonly string[], direct: boolean, loadedSource?: { path: string; source: () => Promise<string> }, child?: State): Promise<number> {
     let errexit = false;
     if (target === "") {
       if (direct) launchFailures.add(state);
@@ -9158,10 +9159,13 @@ export class Runtime {
     let selected: ResolvedFusePath | undefined;
     let environmentInterpreter: RegExpExecArray | null = null;
     let interpreterCommand: { name: string; argument?: string } | undefined;
-    let sourceBytes: Uint8Array | undefined;
+    let sourceInput: AsyncGenerator<Uint8Array> | undefined;
+    let readSource: (() => Promise<string>) | undefined;
     let interpreterProfile: "bash" | "sh" | undefined;
+    let failed = false;
     try {
-      if (loadedSource?.path === path) source = loadedSource.source;
+    try {
+      if (loadedSource?.path === path) source = await loadedSource.source();
       else {
         const options = { signal: this.signal };
         const maxBytes = this.budget.limits.maxSourceBytes - this.budget.sourceBytes;
@@ -9207,16 +9211,37 @@ export class Runtime {
           if (stat.type !== "file" && (direct || (stat.type !== "character" && (stat.type as string) !== "fifo"))) throw new CommandLaunchFailure(target, "not a regular file", 126, "Permission denied");
           if (!readable) await interruptible(this.fs.access(selected.ino, ACCESS_MODES.R_OK | (direct ? ACCESS_MODES.X_OK : 0), options), this.signal);
           if (maxBytes !== Infinity && stat.size > BigInt(maxBytes)) this.budget.fail("maxSourceBytes");
-          bytes = await this.readSourceFile(this.fs, selected, maxBytes);
+          sourceInput = this.readSourceFile(this.fs, selected, maxBytes);
+          const input = sourceInput;
+          bytes = await collectBytes(direct ? { async *[Symbol.asyncIterator]() {
+            while (true) {
+              const chunk = await input.next();
+              if (chunk.done) return;
+              yield chunk.value;
+              if (chunk.value.includes(10)) return;
+            }
+          } } : input, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) });
+          if (direct) {
+            readSource = async () => {
+              const complete = await collectBytes({ async *[Symbol.asyncIterator]() {
+                yield bytes;
+                yield* input;
+              } }, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) });
+              this.budget.source(complete.byteLength - bytes.byteLength);
+              return this.sourceText(complete, target);
+            };
+          }
           await selected.forget();
           selected = undefined;
         }
         this.budget.source(bytes.byteLength);
         if (direct && bytes[0] === 35 && bytes[1] === 33) {
-          sourceBytes = bytes;
           const newline = bytes.indexOf(10);
           source = this.sourceText(bytes.subarray(0, newline < 0 ? bytes.length : newline), target);
-        } else source = this.sourceText(bytes, target);
+        } else {
+          source = readSource ? await readSource() : this.sourceText(bytes, target);
+          readSource = undefined;
+        }
       }
       if (direct && source.startsWith("#!")) {
         const interpreter = source.split("\n", 1)[0]!.slice(2).replace(/^[ \t]+|[ \t]+$/gu, "");
@@ -9252,9 +9277,8 @@ export class Runtime {
       // Bash makes exec's script absolute, removing only one leading ./.
       target = path = `${state.cwd === "/" ? "" : state.cwd}/${target.startsWith("./") ? target.slice(2) : target}`;
     }
-    const decodeSource = () => sourceBytes ? this.sourceText(sourceBytes, target) : source;
-    const scriptSource = { path, get source() { return decodeSource(); } };
-    if (direct && environmentInterpreter) return this.envShebang(context, state, io, environmentInterpreter[1], target, args, scriptSource);
+    const scriptSource = { path, source: readSource ?? (async () => source) };
+    if (direct && environmentInterpreter) return await this.envShebang(context, state, io, environmentInterpreter[1], target, args, scriptSource);
     if (direct && interpreterCommand) {
       const incoming = getCommandArguments({ args, ...(context.argumentValues ? { argumentValues: context.argumentValues } : {}) });
       const allocation = this.budget.values.scope();
@@ -9262,10 +9286,14 @@ export class Runtime {
       const argumentValues = this.admitArguments([...(interpreterCommand.argument ? [interpreterCommand.argument] : []), target, ...incoming.values], allocation);
       return (await this.shebangTarget(context, state, io, interpreterCommand.name, argumentValues.args, { argumentValues }, target, scriptSource)).exitCode;
     }
-    try { source = scriptSource.source; }
+    try { source = await scriptSource.source(); }
     catch (error) {
-      if (direct && error instanceof CommandLaunchFailure) launchFailures.add(state);
-      throw error;
+      this.signal.throwIfAborted();
+      if (error instanceof ShellLimitError) throw error;
+      if (errorCode(error) === "EFBIG") this.budget.fail("maxSourceBytes");
+      if (direct) launchFailures.add(state);
+      if (error instanceof CommandFailure) throw error;
+      throw new CommandLaunchFailure(target, filesystemDiagnostic(error, undefined, this.budget.onInternalError) ?? message(error, this.budget.onInternalError), errorCode(error) === "ENOENT" ? 127 : 126);
     }
     const lineIndex = new SourceLineIndex(source, this.budget.parsing);
     child ??= await this.processState(context, state, io, target, args);
@@ -9302,6 +9330,16 @@ export class Runtime {
     } while (position < source.length);
     return await this.finishShell(child, childIO, status);
     } finally { await references.close(); }
+    } catch (error) { failed = true; throw error; }
+    finally {
+      await sourceInput?.return(undefined).catch(error => {
+        if (!failed) {
+          this.signal.throwIfAborted();
+          if (direct) launchFailures.add(state);
+          throw new CommandLaunchFailure(target, filesystemDiagnostic(error, undefined, this.budget.onInternalError) ?? message(error, this.budget.onInternalError), 126);
+        }
+      });
+    }
   }
   async runCurrentText(source: string, state: State, io: IO, fatalSyntax: boolean, syntaxName?: string, byteSource = false, includeSyntaxContext = true, sourceValues?: OwnedShellSource["values"]): Promise<number> {
     let firstUnit: ParsedEvalUnit | undefined;
@@ -9474,7 +9512,7 @@ export class Runtime {
         const fs = relativeSource?.fs ?? this.fs;
         if (!validated) await fs.access(selected.ino, ACCESS_MODES.R_OK, options);
         if (maxBytes !== Infinity && stat.size > BigInt(maxBytes)) this.budget.fail("maxSourceBytes");
-        bytes = await this.readSourceFile(fs, selected, maxBytes);
+        bytes = await collectBytes(this.readSourceFile(fs, selected, maxBytes), { signal: this.signal, ...(maxBytes === Infinity ? {} : { maxBytes }) });
       }
       this.budget.source(bytes.byteLength);
       source = this.sourceText(bytes, target);

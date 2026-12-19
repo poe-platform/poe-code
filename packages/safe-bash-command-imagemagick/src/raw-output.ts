@@ -20,7 +20,7 @@ export type RawImage = RgbaImage & { rawFrames?: readonly RgbaImage[] };
 export type StoredRawImage = StoredRgbaImage & { rawFrames?: { length: number; at(index: number): Promise<StoredRgbaImage> } };
 
 export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray" | "graya" | "cmyk" | "cmyka" | "ycbcr" | "ycbcra";
-export type ImageFormat = "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
+export type ImageFormat = "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
 export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
 /** Search complete output sizes, including alpha and container overhead. */
@@ -73,7 +73,34 @@ function pgxEncoding(image: Pick<RgbaImage, "width" | "height" | "bitsPerSample"
     return { header, encoding: { format: "gray", netpbmDepth: depth, endian } as const };
 }
 
+/** AAI stores BGRA bytes and reserves 255; opaque alpha is written as 254. */
+function aaiHeader(image: Pick<RgbaImage, "width" | "height">): Uint8Array {
+    const header = new Uint8Array(8), view = new DataView(header.buffer);
+    view.setUint32(0, image.width, true);
+    view.setUint32(4, image.height, true);
+    return header;
+}
+
+function* encodeAaiImageSteps(image: RawImage): Generator<void, Uint8Array> {
+    const frames = image.rawFrames ?? [image];
+    const data = new Uint8Array(frames.reduce((size, frame) => size + 8 + frame.width * frame.height * 4, 0));
+    let offset = 0;
+    for (const frame of frames) {
+        yield;
+        data.set(aaiHeader(frame), offset); offset += 8;
+        for (let start = 0; start < frame.width * frame.height * 4; start += 16384) {
+            yield;
+            const end = Math.min(start + 16384, frame.width * frame.height * 4);
+            const chunk = encodeRawPixels({ ...frame, width: (end - start) / 4, height: 1, data: frame.data.subarray(start, end), ...(frame.data16 ? { data16: frame.data16.subarray(start, end) } : {}) }, { format: "bgra", netpbmDepth: 8 }, [0, 1, 2, 3]);
+            for (let i = 3; i < chunk.length; i += 4) if (chunk[i] === 255) chunk[i] = 254;
+            data.set(chunk, offset); offset += chunk.length;
+        }
+    }
+    return data;
+}
+
 export function* encodeImageSteps(image: RawImage, options: OutputEncodeOptions): Generator<void, ReturnType<typeof encodeRaster>, void> {
+    if (options.format === "aai") return { data: yield* encodeAaiImageSteps(image), format: "raw", channels: 4 };
     if (options.format === "pcd") return { data: yield* encodePcdImageSteps(image), format: "raw", channels: 3 };
     if (options.format === "dpx") return { data: yield* encodeDpxImageSteps(image, options), format: "raw", channels: image.hasAlpha ? 4 : 3 };
     return encodeImage(image, options);
@@ -111,6 +138,12 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
         return { data, format: "raw", channels: 4 };
     }
     const format = options.format;
+    if (format === "aai") {
+        const steps = encodeAaiImageSteps(image);
+        let next = steps.next();
+        while (!next.done) next = steps.next();
+        return { data: next.value, format: "raw", channels: 4 };
+    }
     if (format === "pcd") {
         const steps = encodePcdImageSteps(image);
         let next = steps.next();
@@ -298,6 +331,20 @@ function encodeRawPixels(image: RgbaImage & HueMetadata, options: OutputEncodeOp
 }
 
 export async function* encodeStoredImage(image: StoredRawImage, storage: ImageByteStorage, signal: AbortSignal, options: OutputEncodeOptions): ReturnType<typeof encodeStoredRaster> {
+    if (options.format === "aai") {
+        let size = 0;
+        for (let index = 0; index < (image.rawFrames?.length ?? 1); index++) {
+            await yieldTurn(signal);
+            const frame = image.rawFrames ? await image.rawFrames.at(index) : image;
+            yield aaiHeader(frame); size += 8;
+            for await (const chunk of encodeStoredImage(frame, storage, signal, { format: "bgra", netpbmDepth: 8 })) {
+                for (let i = 3; i < chunk.length; i += 4) if (chunk[i] === 255) chunk[i] = 254;
+                size += chunk.length;
+                yield chunk;
+            }
+        }
+        return { format: "raw", width: image.width, height: image.height, channels: 4, premultiplied: false, size };
+    }
     if (options.format === "svg") {
         let size = 0;
         for await (const chunk of encodeSvgFromStorage(image, storage, signal)) { size += chunk.length; yield chunk; }

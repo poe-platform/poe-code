@@ -90,6 +90,10 @@ The separate raw-pixel `stream` and XML/MSL `conjure` entrypoints are not implem
 
 Use `magick a.png b.png -metric RMSE -compare -format "%[distortion]" info:` for numeric comparison. A successful pipeline comparison returns 0 even when images differ. SVG input supports gradients, symbols/use, clipping, CSS and namespace prefixes through the shared sandboxed SVG renderer. Reading an SVG leaves its source vectors unchanged. SVG output represents rendered pixels, not preserved source vector paths. Unsupported delegate-dependent operations are not implied by familiar flag names; `-fft` warns and leaves images unchanged.
 
+AAI output (`image.aai` or `aai:image`) stores BGRA pixels with little-endian
+dimensions. Multiple images are adjoined by default; `+adjoin` writes separate
+files. Fully opaque alpha is stored as 254, following the AAI format.
+
 Use `magick chart.png sample.vicar` or `magick chart.png vicar:output` to write
 a VICAR image with an 8-bit grayscale plane; alpha is discarded.
 

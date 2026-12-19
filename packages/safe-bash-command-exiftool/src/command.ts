@@ -229,7 +229,7 @@ export function createExiftoolCommand(options: ExiftoolCommandOptions = {}): Com
         let latinOutput = false;
         const output = async (text: string, error = false): Promise<void> => {
           resources.admit("work", text.length * 2);
-          resources.admit("output", text.length * 3);
+          resources.admit("output", shellValueByteLength(text));
           resources.admit("retained", text.length * 5);
           await writeBytes(error ? stderr!.output : stdout!.output, (latinOutput && !error ? encodeLatin(text, resources) : new TextEncoder().encode(text)), context.signal);
         };

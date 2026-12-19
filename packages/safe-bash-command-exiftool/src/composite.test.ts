@@ -70,7 +70,7 @@ test("suppression keeps source admission, validation and resource limits", async
   for (const limits of [{ maxInputBytes: bytes.length - 1 }, { maxWork: 1 }, { maxDecodedBytes: 1 }, { maxRetainedBytes: 1 }]) {
     await assert.rejects(invoke(args, fs, { limits }), /budget exceeded/);
   }
-  await assert.rejects(invoke(["-e", "-s3", "-ImageWidth", "a.png"], fs, { limits: { maxOutputBytes: 1 } }), /output bytes exceeded/);
+  await assert.rejects(invoke(["-e", "-s3", "-ImageWidth", "a.png"], fs, { limits: { maxOutputBytes: 1 } }), /output budget exceeded/);
   const count = await invoke(args, fs, { limits: { maxArguments: 3 } });
   assert.equal(count.exitCode, 1);
   assert.match(count.stderr, /argument count exceeded/);

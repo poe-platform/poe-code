@@ -79,10 +79,19 @@ export function encodeJsonScalar(value: string, options: ScalarOptions = {}): st
 /** Plain text display only; do not use to reconstruct stored metadata. */
 export function printable(value: string, options: ScalarOptions = {}): string {
   admit(value, options);
-  if (value.length * 3 > (options.maxOutputBytes ?? Infinity)) throw new RangeError("Scalar output bytes exceeded");
   let end = value.length;
   // NUL disappears; other controls become dots and therefore survive trimming.
   while (end && (value.charCodeAt(end - 1) === 0 || value[end - 1] === " ")) end--;
+  // Measure the rendered UTF-8 before allocating it. Removing NUL can join a
+  // surrogate pair; lone surrogates encode as the three-byte replacement char.
+  let bytes = 0, highSurrogate = false;
+  for (let index = 0; index < end; index++) {
+    const code = value.charCodeAt(index);
+    if (!code) continue;
+    bytes += code < 128 ? 1 : code < 2048 ? 2 : highSurrogate && code >= 0xdc00 && code <= 0xdfff ? 1 : 3;
+    highSurrogate = code >= 0xd800 && code <= 0xdbff;
+  }
+  if (bytes > (options.maxOutputBytes ?? Infinity)) throw new RangeError("Scalar output bytes exceeded");
   let output = "";
   for (let index = 0; index < end; index++) {
     const code = value.charCodeAt(index);

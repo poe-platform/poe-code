@@ -152,7 +152,7 @@ test("streamed output is partial on later quota failure, JSON remains un-emitted
     const fragments: Uint8Array[] = [];
     await assert.rejects(invoke([format, "-a", "-Title", "image.png"], fs,
       new AbortController().signal, { async write(bytes) { fragments.push(new Uint8Array(bytes)); } },
-      { limits: { maxOutputBytes: 20 } }), /output (budget|bytes exceeded)/);
+      { limits: { maxOutputBytes: 12 } }), /output (budget|bytes exceeded)/);
     assert.equal(Buffer.concat(fragments).toString(), format === "-s3" ? "first\n" : "");
   }
 });

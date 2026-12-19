@@ -50,6 +50,24 @@ test("Printable removes NUL before discarding trailing whitespace", () => {
   assert.equal(printable("a\u00a0"), "a\u00a0");
 });
 
+test("Printable admits the exact rendered UTF-8 size before building output", () => {
+  for (const [value, expected] of [
+    ["16", "16"], ["café水😀", "café水😀"],
+    ["16 \0  ", "16"], ["a\0\t\n\x7f  ", "a..."],
+    ["\ud800", "\ud800"], ["\udc00", "\udc00"],
+    ["\ud800\0\udc00", "\ud800\udc00"],
+    ["\ud800\t\udc00", "\ud800.\udc00"],
+  ] as const) {
+    const bytes = Buffer.byteLength(expected);
+    assert.equal(printable(value, { maxOutputBytes: bytes }), expected);
+    assert.throws(() => printable(value, { maxOutputBytes: bytes - 1 }), /output/);
+  }
+  assert.equal(printable(" \0 ", { maxOutputBytes: 0 }), "");
+  assert.throws(() => printable("16  ", { maxOutputBytes: 2, maxDecodedBytes: 7 }), /decoded/);
+  assert.throws(() => printable("16  ", { maxOutputBytes: 2, maxWork: 15 }), /work/);
+  assert.throws(() => printable("16  ", { maxOutputBytes: 2, maxRetainedBytes: 59 }), /retained/);
+});
+
 test("pinned end anchor admits one final LF in numeric/boolean tokens", () => {
   assert.equal(encodeJsonScalar("123\n"), "123\n");
   assert.equal(encodeJsonScalar("true\n"), "true\n");

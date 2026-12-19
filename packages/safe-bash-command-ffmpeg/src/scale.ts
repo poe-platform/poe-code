@@ -1,4 +1,4 @@
-import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
+import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 
 function scaleKernelSize(source: number, target: number, algorithm: "bicubic" | "bilinear" | "area" | "lanczos") {
@@ -90,5 +90,49 @@ export async function scaleFrame(
     return output;
   } finally {
     budget.releaseMemory(workingBytes + (completed ? 0 : outputBytes));
+  }
+}
+
+export async function scaleNeighborGray16(
+  frame: MediaVideoFrame, width: number, height: number, budget: MediaBudgetTracker, signal?: AbortSignal
+): Promise<MediaVideoFrame | undefined> {
+  const source = frame.native;
+  if (!source || source.rgba !== frame.data || source.width !== frame.width || source.height !== frame.height ||
+      (source.format !== 29 && source.format !== 30)) return undefined;
+  signal?.throwIfAborted();
+  budget.checkCpu();
+  const outputBytes = width * height * 6;
+  let completed = false;
+  try {
+    // Retain both the original sample words and their RGBA view, with no tables
+    // or intermediate frames. Charge both arrays before allocating either.
+    budget.allocateMemory(outputBytes);
+    const pixels = new Uint8Array(width * height * 2);
+    const data = new Uint8Array(width * height * 4);
+    // Match swscale's rounded 16.16 point increments, including fractional reductions.
+    const xStep = Math.round(frame.width * 65536 / width);
+    const yStep = Math.round(frame.height * 65536 / height);
+    let work = 0;
+    for (let y = 0; y < height; y++) {
+      const sy = Math.min(frame.height - 1, Math.floor((y + 0.5) * yStep / 65536));
+      for (let x = 0; x < width; x++) {
+        if (++work % 1024 === 0) {
+          await yieldTurn(signal);
+          signal?.throwIfAborted();
+          budget.checkCpu();
+        }
+        const sx = Math.min(frame.width - 1, Math.floor((x + 0.5) * xStep / 65536));
+        const from = sy * frame.width + sx;
+        const to = y * width + x;
+        pixels[to * 2] = source.pixels[from * 2]!;
+        pixels[to * 2 + 1] = source.pixels[from * 2 + 1]!;
+        for (let channel = 0; channel < 4; channel++) data[to * 4 + channel] = frame.data[from * 4 + channel]!;
+      }
+    }
+    const output = { ...frame, width, height, data, native: { ...source, width, height, pixels, rgba: data } };
+    completed = true;
+    return output;
+  } finally {
+    if (!completed) budget.releaseMemory(outputBytes);
   }
 }

@@ -157,7 +157,7 @@ import { resampleSoxr } from "./audio-soxr.js";
 import { parseTempo, tempoHelp } from "./audio-tempo.js";
 import { filterScheduledTempo } from "./audio-tempo-commands.js";
 import { datascopeFrame } from "./datascope.js";
-import { scaleFrame } from "./scale.js";
+import { scaleFrame, scaleNeighborGray16 } from "./scale.js";
 import { scaleNeighborYuv } from "./scale-neighbor-yuv.js";
 import { xbrFrame } from "./xbr.js";
 import { super2xsaiFrame } from "./super2xsai.js";
@@ -3524,6 +3524,8 @@ async function applyVideoFilterChain(
         }
         const yuvScaled = await scaleNeighborYuv(f, targetW, targetH, budget, signal);
         if (yuvScaled) return yuvScaled;
+        const nativeScaled = await scaleNeighborGray16(f, targetW, targetH, budget, signal);
+        if (nativeScaled) return nativeScaled;
         const resized = resizeImage(makeRgbaImg(f.width, f.height, f.data), {
           width: targetW,
           height: targetH,

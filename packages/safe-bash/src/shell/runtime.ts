@@ -13450,7 +13450,7 @@ export class Runtime {
       }
     }
   }
-  private async sortGlob(found: string[], state: State, work: StringWork): Promise<void> {
+  private async sortGlob(found: string[], state: State, work: StringWork, sizes?: Map<string, bigint>): Promise<void> {
     const value = state.variables.GLOBSORT ?? "";
     const key = (value.startsWith("-") || value.startsWith("+") ? value.slice(1) : value) || "name";
     const scratch = this.budget.values.scope();
@@ -13459,12 +13459,13 @@ export class Runtime {
     let reusable = false;
     let failed = true;
     try {
-      let sizes: Map<string, bigint> | undefined;
       if (key === "size" && found.length > 1) {
-        scratch.reserveBytes(found.length * 64 + 192);
-        sizes = new Map();
+        scratch.reserveBytes(192);
+        sizes ??= new Map();
         for (const name of found) {
           this.signal.throwIfAborted();
+          if (sizes.has(name)) continue;
+          scratch.reserveBytes(64);
           const path = pathOf(state, name);
           try {
             const separator = path.lastIndexOf("/");
@@ -13687,6 +13688,8 @@ export class Runtime {
         candidates = [...next.values()];
       }
       const found: string[] = [];
+      const sortBySize = candidates.length > 1 && ["size", "+size", "-size"].includes(state.variables.GLOBSORT ?? "");
+      let sizes: Map<string, bigint> | undefined;
       const wantDir = value.endsWith("/");
       const terminalGlobstar = segments.at(-1) === "**";
       let outputBytes = 0;
@@ -13698,6 +13701,10 @@ export class Runtime {
             const path = pathOf(state, candidate.path);
             const stat = await interruptible(wantDir ? statFusePath(this.fs, path, { signal: this.signal }) : statFusePath(this.fs, path, { signal: this.signal, followFinal: false }), this.signal);
             if (wantDir && stat.type !== "directory") continue;
+            if (sortBySize && stat.type === "file") {
+              scratch.reserveBytes(sizes ? 64 : 128);
+              (sizes ??= new Map()).set(candidate.path, stat.size);
+            }
           }
           const slash = wantDir && !candidate.path.endsWith("/") ? "/" : "";
           if (found.length >= this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
@@ -13708,7 +13715,7 @@ export class Runtime {
         } catch (error) { if (!ignored(error)) throw error; }
       }
       await this.filterGlobIgnore(found, state, work);
-      await this.sortGlob(found, state, work);
+      await this.sortGlob(found, state, work, sizes);
       if (!found.length && state.failglob) throw new FailglobFailure(`no match: ${value}`);
       failed = false;
       return found.length ? found : state.nullglob ? [] : [value];
@@ -13872,34 +13879,44 @@ export class Runtime {
       wildcardPrefix ||= wildcard;
       separator = "/";
     }
-    const found = wantDir ? candidates.map(candidate => candidate + "/") : candidates;
-    // Exclude rendered paths before probing literal suffixes or symlink targets.
-    await this.filterGlobIgnore(found, state, work);
-    let writeIdx = 0;
-    for (let ci = 0; ci < found.length; ci++) {
-      const rendered = found[ci]!;
-      const candidate = wantDir ? rendered.slice(0, -1) : rendered;
-      this.signal.throwIfAborted();
-      if (terminalWildcard && (!wantDir || knownDirectories.has(candidate))) {
-        found[writeIdx++] = rendered;
-        continue;
-      }
-      try {
-        const path = pathOf(state, candidate);
-        const pending = wantDir ? statFusePath(this.fs, path, { signal: this.signal }) : statFusePath(this.fs, path, { signal: this.signal, followFinal: false });
-        const stat = stateMonitor(state)?.store ? await interruptible(pending, this.signal) : await pending;
-        if (!wantDir || stat.type === "directory") found[writeIdx++] = rendered;
-      } catch (error) {
+    const scratch = this.budget.values.scope();
+    try {
+      const found = wantDir ? candidates.map(candidate => candidate + "/") : candidates;
+      // Exclude rendered paths before probing literal suffixes or symlink targets.
+      await this.filterGlobIgnore(found, state, work);
+      const sortBySize = found.length > 1 && ["size", "+size", "-size"].includes(state.variables.GLOBSORT ?? "");
+      let sizes: Map<string, bigint> | undefined;
+      let writeIdx = 0;
+      for (let ci = 0; ci < found.length; ci++) {
+        const rendered = found[ci]!;
+        const candidate = wantDir ? rendered.slice(0, -1) : rendered;
         this.signal.throwIfAborted();
-        if (!["ENOENT", "ENOTDIR", "EACCES", "EINVAL", "ELOOP"].includes(errorCode(error) ?? "")) throw error;
+        if (terminalWildcard && (!wantDir || knownDirectories.has(candidate))) {
+          found[writeIdx++] = rendered;
+          continue;
+        }
+        try {
+          const path = pathOf(state, candidate);
+          const pending = wantDir ? statFusePath(this.fs, path, { signal: this.signal }) : statFusePath(this.fs, path, { signal: this.signal, followFinal: false });
+          const stat = stateMonitor(state)?.store ? await interruptible(pending, this.signal) : await pending;
+          if (!wantDir || stat.type === "directory") found[writeIdx++] = rendered;
+          // Only regular-file metadata agrees with the sort's final-link following.
+          if (sortBySize && !wantDir && stat.type === "file") {
+            scratch.reserveBytes(sizes ? 64 : 128);
+            (sizes ??= new Map()).set(rendered, stat.size);
+          }
+        } catch (error) {
+          this.signal.throwIfAborted();
+          if (!["ENOENT", "ENOTDIR", "EACCES", "EINVAL", "ELOOP"].includes(errorCode(error) ?? "")) throw error;
+        }
       }
-    }
-    found.length = writeIdx;
-    const sortingWork: StringWork = {
-      remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 * (Math.ceil(Math.log2(found.length + 1)) + 1) + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), };
-    await this.sortGlob(found, state, sortingWork);
-    if (!found.length && state.failglob) throw new FailglobFailure(`no match: ${value}`);
-    return found.length ? found : state.nullglob ? [] : [value];
+      found.length = writeIdx;
+      const sortingWork: StringWork = {
+        remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 * (Math.ceil(Math.log2(found.length + 1)) + 1) + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), };
+      await this.sortGlob(found, state, sortingWork, sizes);
+      if (!found.length && state.failglob) throw new FailglobFailure(`no match: ${value}`);
+      return found.length ? found : state.nullglob ? [] : [value];
+    } finally { scratch.close(); }
   }
 }
 Object.assign(Budget.prototype, {

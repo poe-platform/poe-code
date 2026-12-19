@@ -15,6 +15,7 @@ flowchart LR
 | Select an input           | `ffmpeg -i /input.wav /output.wav`                      |
 | Render stereo into a speaker layout | `ffmpeg -i /stereo.wav -af surround=chl_out=6.1 /surround.wav` (mono, stereo, 2.1, 3.0, 4.0, quad, 5.0, 5.1, 6.1 and 7.1) |
 | Expand 2.1 while retaining its LFE | `ffmpeg -i /input-2.1.wav -af surround=chl_in=2.1:chl_out=7.1 /surround.wav` |
+| Write raw G.726 audio | `ffmpeg -i /mono.wav -c:a g726 -b:a 32000 -f g726 /out.g726` (8000 Hz mono) |
 | Generate a tone           | `ffmpeg -f lavfi -i sine=r=8000:d=0.25:f=400 /tone.wav` |
 | Transition between clips | `ffmpeg -i /a.mp4 -i /b.mp4 -filter_complex "[0:v][1:v]xfade=transition=slideright:duration=1:offset=2" /joined.mp4` |
 | Encode quality-based MP3 | `ffmpeg -i /input.wav -c:a libmp3lame -q:a 2 /output.mp3` |

@@ -12241,9 +12241,10 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
                         }
                     }
                 } else {
+                    // Native weights Q16 samples before comparison; scaling a byte-domain intensity can round equality upward.
                     // Native bypasses intensity conversion for single-channel gray, but not gray with alpha.
                     const intensity = linearGray && !activeAlpha ? samples[idx]! * quantumScale
-                        : magickIntensity(samples[idx]!, samples[idx + 1]!, samples[idx + 2]!, state.intensity, maximum, image.magickColorspace === "RGB" || image.magickColorspace === "scRGB" || linearGray) * quantumScale;
+                        : magickIntensity(samples[idx]! * quantumScale, samples[idx + 1]! * quantumScale, samples[idx + 2]! * quantumScale, state.intensity, 65535, image.magickColorspace === "RGB" || image.magickColorspace === "scRGB" || linearGray);
                     const result = intensity > value ? 255 : 0;
                     samples[idx] = samples[idx + 1] = samples[idx + 2] = result ? maximum : 0;
                     out[idx] = out[idx + 1] = out[idx + 2] = result;

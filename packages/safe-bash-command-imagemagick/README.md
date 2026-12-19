@@ -34,6 +34,10 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Lossy WebP supports `-define webp:preprocessing=2` for deterministic color-conversion
+dithering. `+define webp:preprocessing` restores the default of 0; sharp YUV
+conversion takes precedence over dithering.
+
 Lossy WebP supports `-define webp:filter-sharpness=0` through `7` to preserve
 sharper edges during deblocking. `+define webp:filter-sharpness` restores 0.
 

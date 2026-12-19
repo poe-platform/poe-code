@@ -43,7 +43,7 @@ test("Apple output supports stdin and the synchronous evaluator without changing
     [["--apple", "--mime"], "8BIMGIFf; charset=binary\n"],
     [["--mime-type"], "image/gif\n"],
     [["--mime"], "image/gif; charset=binary\n"],
-    [[], "GIF image data\n"],
+    [[], "GIF image data, version 89a, 1 x 1\n"],
   ] as const) {
     const args = ["-b", ...flags, "-"];
     const result = await run(args, {}, { stdin: toByteSource(gif) });

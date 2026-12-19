@@ -4,7 +4,8 @@ import { MediaBudgetTracker, type ParseMediaOptions } from "../types.js";
 
 /** Preserve linear EXR samples and use FFmpeg's float-to-RGBA conversion. */
 export function decodeExr(bytes: Uint8Array, options?: ParseMediaOptions) {
-  const { metadata: { width, height, hasAlpha } } = readExrHeader(bytes);
+  const { metadata: { width, height, hasAlpha, space }, channels: sourceChannels } = readExrHeader(bytes);
+  const pixelType = sourceChannels.find(channel => channel.name === (space === "b-w" ? "Y" : "R"))!.type;
   const budget = options?.budget ?? new MediaBudgetTracker(options?.limits);
   budget.recordFrame(width, height);
   // RGBA8/16/float decode buffers and scanline scratch, planar floats, and converted RGBA.
@@ -22,5 +23,5 @@ export function decodeExr(bytes: Uint8Array, options?: ParseMediaOptions) {
   const native = { rgba: image.data, pixels, width, height,
     format: hasAlpha ? 177 : 175, colorspace: 5, fullRange: 1 };
   const data = scaleVideoPicture({ ...image, native }, width, height)!;
-  return { ...image, data, native: { ...native, rgba: data } };
+  return { ...image, data, pixelType, native: { ...native, rgba: data } };
 }

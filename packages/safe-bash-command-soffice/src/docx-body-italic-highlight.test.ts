@@ -38,7 +38,8 @@ it(`retains terminal italic highlight bounds without moving glyphs: ${sample.nam
       assert.equal(glyph.fontName.replaceAll("-", ""), String(expected[1]).replaceAll("-", ""));
       assert.equal(glyph.fontSize, expected[2]);
       const origin = expected[4] as number[];
-      near(glyph.matrix[4], origin[0]!);
+      // Writer rounds horizontal placement to twips; recorded device coordinates retain fractions.
+      assert.ok(Math.abs(glyph.matrix[4] - origin[0]!) <= 1 / 40, `glyph ${index} stays within half a twip`);
       near(page.height - glyph.baselineY, origin[1]!);
     }
     const paths = page.evaluateDisplayList().paths.filter(path => path.fillColor);

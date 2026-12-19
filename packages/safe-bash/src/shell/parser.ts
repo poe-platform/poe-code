@@ -1583,7 +1583,8 @@ class Parser {
 
   private nextToken(): Token {
     let token = this.lexer.next();
-    if (!this.aliases?.size) return token;
+    // Until the first expansion every token belongs to the original lexer.
+    if (!this.aliasFrames) return token;
     (this.tokenLexers ??= new WeakMap()).set(token, this.lexer);
     (this.tokenAliases ??= new WeakMap()).set(token, this.aliasFrames?.at(-1));
     let trailing = false;
@@ -1628,6 +1629,8 @@ class Parser {
       const lexer = this.lexer;
       const line = lexer.lineAt(this.current.offset);
       const next = this.lookahead;
+      // Lookahead read before the first expansion has no recorded lexer yet.
+      if (next && !this.aliasFrames) (this.tokenLexers ??= new WeakMap()).set(next, lexer);
       this.lookahead = undefined;
       (this.aliasFrames ??= []).push({ lexer, next, name, trailing: value.endsWith(" ") || value.endsWith("\t"), parent: this.aliasFrames?.at(-1) });
       (this.activeAliases ??= new Set()).add(name);

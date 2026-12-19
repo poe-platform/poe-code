@@ -223,3 +223,21 @@ it("selects component fields throughout an explicitly enabled pixel report", asy
       components: [{ bit_depth: 8 }, { bit_depth: 8 }, { bit_depth: 8 }] }
   ]);
 });
+
+it.each([false, true])("retains explicitly enabled pixel children when filtering parent fields: %s", async showPixelFormats => {
+  const result = await run(["-v", "error", ...(showPixelFormats ? ["-show_pixel_formats"] : []),
+    "-show_entries", "pixel_format=name", "-of", "json"]);
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(result.read).not.toHaveBeenCalled();
+  expect(JSON.parse(result.stdout)).toEqual({ pixel_formats: [
+    { name: "yuv420p", ...(showPixelFormats ? {
+      flags: { big_endian: 0, palette: 0, bitstream: 0, hwaccel: 0, planar: 1, rgb: 0, alpha: 0 },
+      components: [{ index: 1, bit_depth: 8 }, { index: 2, bit_depth: 8 }, { index: 3, bit_depth: 8 }]
+    } : {}) },
+    { name: "rgb24", ...(showPixelFormats ? {
+      flags: { big_endian: 0, palette: 0, bitstream: 0, hwaccel: 0, planar: 0, rgb: 1, alpha: 0 },
+      components: [{ index: 1, bit_depth: 8 }, { index: 2, bit_depth: 8 }, { index: 3, bit_depth: 8 }]
+    } : {}) }
+  ] });
+});

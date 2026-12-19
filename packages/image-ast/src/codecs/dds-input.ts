@@ -124,7 +124,7 @@ export async function decodeDdsToStorage(source: ImageByteSource, storage: Image
             signal.throwIfAborted();
             if (bytes.length !== length) throw new Error("Truncated DDS raster");
             // The source may lend its bytes; only the RGB padding byte needs changing.
-            const data = metadata.hasAlpha ? bytes : bytes.slice();
+            const data = metadata.hasAlpha ? bytes : new Uint8Array(bytes);
             if (!metadata.hasAlpha) for (let i = 3; i < data.length; i += 4) data[i] = 255;
             await storage.write(position + (y * width + x) * 4, data, { signal });
             signal.throwIfAborted();

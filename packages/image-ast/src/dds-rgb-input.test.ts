@@ -17,7 +17,7 @@ function fixture(alpha: boolean, width = 3, height = 2, padding = 8) {
     }
     return { bytes, pixels };
 }
-const source = (bytes: Uint8Array) => ({ size: bytes.length, read: vi.fn(async (position: number, length: number) => bytes.subarray(position, position + length)) });
+const source = (bytes: Uint8Array) => ({ size: bytes.length, read: vi.fn(async (position: number, length: number): Promise<Uint8Array> => Buffer.from(bytes.buffer, bytes.byteOffset + position, Math.min(length, bytes.length - position))) });
 function memoryStorage() {
     let data = new Uint8Array();
     return {

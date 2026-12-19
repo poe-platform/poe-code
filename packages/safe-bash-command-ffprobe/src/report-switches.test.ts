@@ -151,7 +151,7 @@ it.each([["-show_pixel_formats"], ["-show_entries", "flags=planar"], ["-show_ent
 it.each([
   ["default", "FLAGS:big_endian=0", "[COMPONENT]\nindex=1\nbit_depth=8"],
   ["compact", "flags:planar=1", "index=1|bit_depth=8"],
-  ["csv", "pixel_format,yuv420p,3,1,1,12", ",1,8,2,8,3,8"],
+  ["csv", "pixel_format,yuv420p,3,1,1,12", ",component,1,8\ncomponent,2,8\ncomponent,3,8\n"],
   ["flat", "pixel_formats.pixel_format.0.flags.planar=1", "pixel_formats.pixel_format.0.components.component.0.bit_depth=8"],
   ["ini", "[pixel_formats.pixel_format.0.flags]", "[pixel_formats.pixel_format.0.components.component.0]"],
   ["xml", '<flags big_endian="0"', '<component index="1" bit_depth="8"/>']
@@ -335,6 +335,30 @@ yuv420p
   expect(result.read).not.toHaveBeenCalled();
   expect(result.stdout.split("\n").slice(0, expected!.split("\n").length).join("\n")).toBe(expected);
   const limited = await run(args, { maxOutputBytes: 16 });
+  expect(limited.exitCode).toBe(1);
+  expect(limited.stdout).toBe("");
+  expect(limited.stderr).toContain("Resource limit exceeded for maxOutputBytes");
+});
+
+// Recorded first yuv420p descriptor from @ffmpeg/core 0.12.10.
+it.each([
+  ["compact", "pixel_format|name=yuv420p|nb_components=3|log2_chroma_w=1|log2_chroma_h=1|bits_per_pixel=12|flags:big_endian=0|flags:palette=0|flags:bitstream=0|flags:hwaccel=0|flags:planar=1|flags:rgb=0|flags:alpha=0|component|index=1|bit_depth=8\ncomponent|index=2|bit_depth=8\ncomponent|index=3|bit_depth=8\n"],
+  ["compact=p=0", "name=yuv420p|nb_components=3|log2_chroma_w=1|log2_chroma_h=1|bits_per_pixel=12|flags:big_endian=0|flags:palette=0|flags:bitstream=0|flags:hwaccel=0|flags:planar=1|flags:rgb=0|flags:alpha=0|index=1|bit_depth=8\nindex=2|bit_depth=8\nindex=3|bit_depth=8\n"],
+  ["compact=nk=1", "pixel_format|yuv420p|3|1|1|12|0|0|0|0|1|0|0|component|1|8\ncomponent|2|8\ncomponent|3|8\n"],
+  ["compact=s=~", "pixel_format~name=yuv420p~nb_components=3~log2_chroma_w=1~log2_chroma_h=1~bits_per_pixel=12~flags:big_endian=0~flags:palette=0~flags:bitstream=0~flags:hwaccel=0~flags:planar=1~flags:rgb=0~flags:alpha=0~component~index=1~bit_depth=8\ncomponent~index=2~bit_depth=8\ncomponent~index=3~bit_depth=8\n"],
+  ["csv", "pixel_format,yuv420p,3,1,1,12,0,0,0,0,1,0,0,component,1,8\ncomponent,2,8\ncomponent,3,8\n"],
+  ["csv=p=0", "yuv420p,3,1,1,12,0,0,0,0,1,0,0,1,8\n2,8\n3,8\n"],
+  ["csv=nk=0", "pixel_format,name=yuv420p,nb_components=3,log2_chroma_w=1,log2_chroma_h=1,bits_per_pixel=12,flags:big_endian=0,flags:palette=0,flags:bitstream=0,flags:hwaccel=0,flags:planar=1,flags:rgb=0,flags:alpha=0,component,index=1,bit_depth=8\ncomponent,index=2,bit_depth=8\ncomponent,index=3,bit_depth=8\n"],
+])("preserves compact pixel component records for %s", async (writer, expected) => {
+  const args = ["-v", "error", "-show_pixel_formats", "-of", writer!];
+  const result = await run(args);
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(result.read).not.toHaveBeenCalled();
+  expect(result.stdout.split("\n").slice(0, 3).join("\n") + "\n").toBe(expected);
+  expect(result.stdout.split("\n")).toHaveLength(7);
+  // Reject the whole staged report even when the limit falls between component records.
+  const limited = await run(args, { maxOutputBytes: expected!.indexOf("\n") + 1 });
   expect(limited.exitCode).toBe(1);
   expect(limited.stdout).toBe("");
   expect(limited.stderr).toContain("Resource limit exceeded for maxOutputBytes");

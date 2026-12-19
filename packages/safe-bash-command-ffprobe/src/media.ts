@@ -867,14 +867,12 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
         if (i === 0 && !first) yield sep;
         yield* render(member, "stream", i);
       }
-      if (name === "pixel_format" && Array.isArray(section.components)) for (const component of section.components) {
-        yield sep;
-        const fields = Object.entries(component);
-        for (const [i, [key, value]] of fields.entries()) {
-          if (i) yield sep;
-          if (!noKey) yield `${key}=`;
-          yield probeText(value, sep);
+      if (name === "pixel_format" && Array.isArray(section.components) && section.components.length) {
+        for (const [i, component] of section.components.entries()) {
+          if (i === 0 && !first) yield sep;
+          yield* render(component, "component", i);
         }
+        return;
       }
       if (name !== "side_data") yield "\n";
     } else if (fmt === "flat") {

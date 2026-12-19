@@ -14879,6 +14879,39 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       data: converted.data, native: converted.native! });
                     continue;
                   }
+                  const lower = a.native;
+                  const target = format === "yuv420" ? 0 : format === "yuv422" ? 4 : format === "yuv444" ? 5 : undefined;
+                  if (lower && source && target !== undefined && lower.format === target && source.format === target &&
+                      lower.rgba === a.data && lower.width === a.width && lower.height === a.height &&
+                      source.rgba === b.data && source.width === b.width && source.height === b.height) {
+                    // Opaque patches replace native samples; uncovered planes must not round-trip through RGB.
+                    budget.allocateMemory(lower.pixels.byteLength + a.data.byteLength);
+                    const pixels = new Uint8Array(lower.pixels);
+                    let lowerOffset = 0, sourceOffset = 0;
+                    for (let plane = 0; plane < 3; plane++) {
+                      const hsub = plane === 0 ? 1 : horizontalGrid;
+                      const vsub = plane === 0 ? 1 : verticalGrid;
+                      const width = Math.ceil(a.width / hsub), height = Math.ceil(a.height / vsub);
+                      const patchWidth = Math.ceil(b.width / hsub), patchHeight = Math.ceil(b.height / vsub);
+                      const x = ox / hsub, y = oy / vsub;
+                      const start = Math.max(0, -x), end = Math.min(patchWidth, width - x);
+                      for (let row = Math.max(0, -y); start < end && row < Math.min(patchHeight, height - y); row++) {
+                        await yieldTurn(context.signal);
+                        context.signal.throwIfAborted();
+                        budget.checkCpu();
+                        const offset = sourceOffset + row * patchWidth;
+                        pixels.set(source.pixels.subarray(offset + start, offset + end), lowerOffset + (y + row) * width + x + start);
+                      }
+                      lowerOffset += width * height;
+                      sourceOffset += patchWidth * patchHeight;
+                    }
+                    const native = { ...lower, pixels };
+                    const data = scaleVideoPicture({ ...a, native }, a.width, a.height)!;
+                    budget.checkCpu();
+                    overlaid.push({ ...a, ptsSeconds: timing.ptsSeconds, durationSeconds: timing.durationSeconds,
+                      data, native: { ...native, rgba: data } });
+                    continue;
+                  }
                   budget.allocateMemory(a.data.byteLength);
                   const outData = new Uint8Array(a.data);
                   let work = 0;

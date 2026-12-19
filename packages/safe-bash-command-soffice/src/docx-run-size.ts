@@ -1,4 +1,5 @@
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
+import type {DocxDocumentField} from "./docx-body-fields.js";
 import { runKerning } from "./pptx-kerning.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
@@ -78,7 +79,10 @@ export function docxRunWidth(character: string, size: number, bold: boolean, ita
 }
 
 /** XML text boundaries do not split a portion with identical resolved properties. */
-export function sameDocxRunProperties<T extends object>(left: T | undefined, right: T | undefined): boolean {
+export function sameDocxRunProperties<T extends object>(left: T & {documentField?: DocxDocumentField | undefined} | undefined, right: T & {documentField?: DocxDocumentField | undefined} | undefined): boolean {
   return left === right || !!left && !!right && (Object.keys({...left, ...right}) as (keyof T)[]).every(key =>
-    key === "start" || key === "length" || key === "end" || key === "preserveSpace" || key === "spaceExpansion" || left[key] === right[key]);
+    key === "start" || key === "length" || key === "end" || key === "preserveSpace" || key === "spaceExpansion" || left[key] === right[key]
+    // Retained cache runs decode separate objects for the same custom field.
+    || key === "documentField" && left.documentField?.name === "user-defined" && right.documentField?.name === "user-defined"
+      && left.documentField.id === right.documentField.id);
 }

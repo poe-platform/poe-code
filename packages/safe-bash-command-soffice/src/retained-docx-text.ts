@@ -528,7 +528,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (await xml.name(run.name) === "fldSimple") {
           const instruction = await fieldValue(await xml.attribute(run, "instr"));
-          const custom = documentBlocks && !pdf ? await customField(docxPropertyInstruction(instruction), run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock")))) : undefined;
+          const custom = documentBlocks ? await customField(docxPropertyInstruction(instruction), run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock")))) : undefined;
           if (custom) {
             const previous = simpleDocument;
             simpleDocument = custom;
@@ -609,7 +609,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const sequence = fields.sequenceFormula;
         if (type === "separate" && sequence && (documentBlocks?.preserveTextCase || pdf && !sequence.numberFormat)) fields.document = sequence;
         if (type === "separate" && documentBlocks?.preserveTextCase && fields.autoNumber) fields.document = fields.autoNumber;
-        if (type === "separate" && fields.customProperty && documentBlocks && !pdf) {
+        if (type === "separate" && fields.customProperty && documentBlocks) {
           const {property, id, fixed} = fields.customProperty;
           const custom = await customField(property, id, fixed);
           if (custom) { fields.document = custom; fields.suppress = false; }

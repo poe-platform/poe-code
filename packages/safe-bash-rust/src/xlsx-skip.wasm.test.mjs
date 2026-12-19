@@ -10,11 +10,11 @@ const bytes = readFileSync(new URL("../tests/fixtures/skip-rows.xlsx", import.me
 const cases = [];
 for (const skip of [0, 1, 3, 999]) for (const noHeader of [false, true]) for (const noInference of [false, true]) {
   const options = `--skip-lines ${skip}${noHeader ? " --no-header-row" : ""}${noInference ? " --no-inference" : ""}`;
-  const expected = skip >= 3 ? "a,b\n" : skip === 1 ? `${noHeader ? "a,b\nA,B" : "A,B"}\nC,D\n`
+  const expected = skip >= 3 ? "\n" : skip === 1 ? `${noHeader ? "a,b\nA,B" : "A,B"}\nC,D\n`
     : `${noHeader ? "a,b\n" : ""}Left,Right\nA,B\nC,D\n`;
   cases.push([options, expected]);
 }
-cases.push(["--sheet Values --skip-lines 999 --linenumbers --add-bom", "\ufeffline_number,a,b\n"]);
+cases.push(["--sheet Values --skip-lines 999 --linenumbers --add-bom", "\ufeffline_number\n"]);
 cases.push(["--sheet Empty --skip-lines 999", "\n"]);
 cases.push(["--sheet Empty --skip-lines 0 --no-header-row", "\n"]);
 for (const runtime of ["TypeScript", "Rust"]) for (const [options, stdout] of cases) {

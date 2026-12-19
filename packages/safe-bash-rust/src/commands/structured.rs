@@ -13317,7 +13317,7 @@ fn cmd_in2csv(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         let skip_lines = skip_lines.min(parsed_rows.len());
         parsed_rows.drain(..skip_lines);
         if parsed_rows.is_empty() {
-            return finish_rows(default_csvkit_headers(max_cols), Vec::new());
+            return finish_rows(Vec::new(), Vec::new());
         }
         let (headers, mut data_rows) = if no_header {
             (default_csvkit_headers(max_cols), parsed_rows)

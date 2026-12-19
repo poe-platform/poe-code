@@ -1,6 +1,7 @@
 import { writeFuseFile, readFuseFile } from '@poe-platform/safe-fs/core';
 import { Shell, standardCommands, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
-import { ffprobeCommands } from "@poe-platform/safe-bash/commands/ffprobe";
+import assert from "node:assert/strict";
+import { createFfprobeCommand, ffprobeCommands } from "@poe-platform/safe-bash/commands/ffprobe";
 import { commandRuntimeIdentity } from "@poe-platform/safe-bash/contracts";
 import { createFfmpegCommands, ffmpegCommands } from "@poe-platform/safe-bash/commands/ffmpeg";
 
@@ -11,6 +12,18 @@ export async function verifyFfmpeg() {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs }).use(standardCommands()).use(ffmpegCommands());
   try {
+    const reason = Object.assign(new Error("memory admission refused"), { name: "BudgetExceededError" });
+    let reservations = 0, writes = 0;
+    await assert.rejects(createFfprobeCommand().execute({
+      command: "ffprobe", args: ["-f", "rawvideo", "-video_size", "2x2", "-pixel_format", "rgb24",
+        "-show_entries", "frame=pts:stream=time_base", "-of", "json", "-"],
+      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      stdin: (async function* () { yield new Uint8Array(12).fill(42); })(),
+      stdout: { async write() { writes++; } }, stderr: { async write() { writes++; } },
+      memoryBudget: { reserve(bytes) { assert.ok(bytes > 0); reservations++; throw reason; } },
+    }), error => error === reason);
+    assert.equal(reservations, 1);
+    assert.equal(writes, 0);
     const generated = await shell.exec("ffmpeg -f lavfi -i color=c=red:s=16x16:r=2:d=1 -an /clip.mp4");
     if (generated.exitCode !== 0) throw new Error(generated.stderr);
     shell.use(ffprobeCommands({ replace: true }));

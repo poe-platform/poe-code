@@ -26,7 +26,7 @@ import { compoundEntryWords, parseArithmeticExpansion, parseArraySubscript } fro
 import { ShellLimitError } from "./types.js";
 import type { ShellCommandContext, ShellExecOptions, ShellInvokeOptions, ShellResult } from "./types.js";
 import { ShellInput } from "./input.js";
-import { arithmeticEvaluation, binaryArithmeticOp, fastDecimalLiteral, formatArithmeticError, parseArithmetic, precedence, prepareArithmetic, type Arithmetic, type ArithmeticProgram, type ArithmeticReferences } from "./arithmetic.js";
+import { arithmeticEvaluation, prepareArithmetic, type Arithmetic, type ArithmeticProgram, type ArithmeticReferences } from "./arithmetic.js";
 import { ParseBudget } from "./parse-budget.js";
 import { tryFastExpandBraceRange } from "./brace-expansion.js";
 import { defaultPredicateExecutors } from "../commands/predicates.js";
@@ -1970,114 +1970,10 @@ export function evaluateArithmeticSync(program: ArithmeticProgram, references: A
 }
 
 function evaluateArithmeticBigInt(program: ArithmeticProgram, references: ArithmeticReferences, budget: ParseBudget): bigint {
-  try {
-    if (program.error && !program.completed) throw program.error;
-    let visiting: Set<string> | undefined;
-    const evalDeep = (root: Arithmetic): bigint => {
-      const evaluation = arithmeticEvaluation({ source: program.source, tree: root }, references, budget);
-      let step = evaluation.next();
-      while (!step.done) step = evaluation.next(step.value as string | undefined);
-      return step.value;
-    };
-    const evalNameValue = (node: Extract<Arithmetic, { kind: "name" }>, depth: number): bigint => {
-      const reference = references.resolve(node.name, node.subscript) as string;
-      if (visiting?.has(reference)) throw new PublicDiagnostic("Arithmetic variable recursion");
-      const text = references.read(reference) as string | undefined;
-      const fast = fastDecimalLiteral(text, budget);
-      if (fast !== undefined) return fast;
-      visiting ??= new Set();
-      visiting.add(reference);
-      const parent = program;
-      program = { source: text ?? "0" };
-      try {
-        return evalNode(parseArithmetic(program.source, 0, budget), depth + 1);
-      } catch (error) {
-        formatArithmeticError(program, error);
-      } finally {
-        program = parent;
-        visiting.delete(reference);
-      }
-    };
-    const evalName = (node: Extract<Arithmetic, { kind: "name" }>, depth: number): { reference: string; value: bigint } => {
-      const reference = references.resolve(node.name, node.subscript) as string;
-      if (visiting?.has(reference)) throw new PublicDiagnostic("Arithmetic variable recursion");
-      const text = references.read(reference) as string | undefined;
-      const fast = fastDecimalLiteral(text, budget);
-      if (fast !== undefined) return { reference, value: fast };
-      visiting ??= new Set();
-      visiting.add(reference);
-      const parent = program;
-      program = { source: text ?? "0" };
-      try {
-        return { reference, value: evalNode(parseArithmetic(program.source, 0, budget), depth + 1) };
-      } catch (error) {
-        formatArithmeticError(program, error);
-      } finally {
-        program = parent;
-        visiting.delete(reference);
-      }
-    };
-    const evalNode = (node: Arithmetic, depth: number): bigint => {
-      if (depth >= 64) return evalDeep(node);
-      budget.admit(0);
-      switch (node.kind) {
-        case "invalid-write":
-          return evalDeep(node);
-        case "literal":
-          return node.value;
-        case "name":
-          return evalNameValue(node, depth);
-        case "conditional": {
-          const cond = evalNode(node.condition, depth + 1);
-          return evalNode(cond ? node.yes : node.no, depth + 1);
-        }
-        case "unary": {
-          if (node.operator === "+") return BigInt.asIntN(64, evalNode(node.operand, depth + 1));
-          if (node.operator === "-") return BigInt.asIntN(64, -evalNode(node.operand, depth + 1));
-          if (node.operator === "!") return BigInt(!evalNode(node.operand, depth + 1));
-          if (node.operator === "~") return BigInt.asIntN(64, ~evalNode(node.operand, depth + 1));
-          const { reference, value: operand } = evalName(node.operand as Extract<Arithmetic, { kind: "name" }>, depth + 1);
-          const updated = BigInt.asIntN(64, operand + (node.operator === "++" ? 1n : -1n));
-          references.write(reference, String(updated));
-          return node.postfix ? BigInt.asIntN(64, operand) : updated;
-        }
-        case "binary": {
-          if (node.operator === "&&" || node.operator === "||") {
-            const left = evalNode(node.left, depth + 1);
-            if (node.operator === "&&" ? left === 0n : left !== 0n) return BigInt(left !== 0n);
-            return BigInt(evalNode(node.right, depth + 1) !== 0n);
-          }
-          if (node.operator === ",") {
-            evalNode(node.left, depth + 1);
-            return evalNode(node.right, depth + 1);
-          }
-          if (node.operator === "=") {
-            const right = evalNode(node.right, depth + 1);
-            const operand = node.left as Extract<Arithmetic, { kind: "name" }>;
-            const reference = references.resolve(operand.name, operand.subscript) as string;
-            const updated = BigInt.asIntN(64, right);
-            references.write(reference, String(updated));
-            return updated;
-          }
-          if (precedence[node.operator] === 2) {
-            const { reference, value: left } = evalName(node.left as Extract<Arithmetic, { kind: "name" }>, depth + 1);
-            const right = evalNode(node.right, depth + 1);
-            const updated = BigInt.asIntN(64, binaryArithmeticOp(node.operator.slice(0, -1), left, right, node.right.start ?? 0));
-            references.write(reference, String(updated));
-            return updated;
-          }
-          const left = evalNode(node.left, depth + 1);
-          const right = evalNode(node.right, depth + 1);
-          return BigInt.asIntN(64, binaryArithmeticOp(node.operator, left, right, node.right.start ?? 0));
-        }
-      }
-    };
-    const value = evalNode((program.tree ?? program.completed)!, 0);
-    if (program.error) throw program.error;
-    return value;
-  } catch (error) {
-    formatArithmeticError(program, error);
-  }
+  const evaluation = arithmeticEvaluation(program, references, budget);
+  let step = evaluation.next();
+  while (!step.done) step = evaluation.next(step.value as string | undefined);
+  return step.value;
 }
 
 export function evaluateArithmeticSyncString(program: ArithmeticProgram, references: ArithmeticReferences, budget: ParseBudget): string {
@@ -3532,7 +3428,7 @@ const syncExtraRuntimeMethods = {
   },
   createSyncArithRefs(this: any, readOnly = false): ArithmeticReferences {
     return {
-      isSync: true, resolve: (variable, subscript) => {
+      isSync: true, stableReads: true, resolve: (variable, subscript) => {
         this.signal.throwIfAborted();
         if (this._syncArithState!.variableAttributes?.get(variable)?.includes("n")) {
           const resolved = resolveSyncNameref(this._syncArithState!, variable);

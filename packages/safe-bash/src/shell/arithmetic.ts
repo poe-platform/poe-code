@@ -426,6 +426,8 @@ export interface ArithmeticReferences {
   read(reference: string): string | undefined | Promise<string | undefined>;
   write(reference: string, value: string): void | Promise<void>;
   readonly isSync?: boolean;
+  /** Successful reads stay stable until a write or subscript evaluation. */
+  readonly stableReads?: boolean;
 }
 
 export function binaryArithmeticOp(operator: string, left: bigint, right: bigint, offset: number): bigint {
@@ -524,9 +526,11 @@ function parseVariableArithmetic(source: string, budget: ParseBudget): Arithmeti
 export function* arithmeticEvaluation(program: ArithmeticProgram, references: ArithmeticReferences, budget: ParseBudget): Generator<string | undefined | void | Promise<string | undefined | void>, bigint, string | undefined> {
   let resolved: WeakMap<Arithmetic, string> | undefined;
   const visiting = new Set<string>();
+  const values = references.stableReads ? new Map<string, { value: bigint; units: number }>() : undefined;
+  let revision = 0;
   const binary = binaryArithmeticOp;
   type Frame = { kind: "evaluate"; node: Arithmetic }
-    | { kind: "variable"; name: string; program: ArithmeticProgram; resolved: WeakMap<Arithmetic, string> | undefined }
+    | { kind: "variable"; name: string; program: ArithmeticProgram; resolved: WeakMap<Arithmetic, string> | undefined; revision: number; units: number }
     | { kind: "conditional"; node: Extract<Arithmetic, { kind: "conditional" }> }
     | { kind: "unary"; node: Extract<Arithmetic, { kind: "unary" }> }
     | { kind: "left"; node: Extract<Arithmetic, { kind: "binary" }> }
@@ -544,17 +548,33 @@ export function* arithmeticEvaluation(program: ArithmeticProgram, references: Ar
         const node = frame.node;
         if (node.kind === "literal") value = node.value;
         else if (node.kind === "name") {
+          // Subscripts can run nested arithmetic or shell code outside this evaluator.
+          if (node.subscript !== undefined) {
+            values?.clear();
+            revision++;
+          }
           const reference = (yield references.resolve(node.name, node.subscript))!;
           // Explicit subscripts are evaluated once; bare namerefs resolve again when written.
           if (node.subscript !== undefined) (resolved ??= new WeakMap()).set(node, reference);
           if (visiting.has(reference)) throw new PublicDiagnostic("Arithmetic variable recursion");
+          const cached = values?.get(reference);
+          if (cached) {
+            // Larger costs exceed every finite budget; unlimited callers can still reuse them.
+            budget.admit(Math.min(cached.units, Number.MAX_SAFE_INTEGER));
+            if (cached.units > Number.MAX_SAFE_INTEGER) budget.admit(1);
+            value = cached.value;
+            continue;
+          }
+          const units = budget.admittedUnits;
           const text = yield references.read(reference);
           const fast = fastDecimalLiteral(text, budget);
           if (fast !== undefined) {
             value = fast;
+            if (node.subscript === undefined) values?.set(reference, { value, units: budget.admittedUnits - units });
           } else {
             visiting.add(reference);
-            pending.push({ kind: "variable", name: reference, program, resolved });
+            pending.push({ kind: "variable", name: reference, program, resolved,
+              revision: node.subscript === undefined ? revision : -1, units });
             // Recursive uses of a cached tree must retain their own write targets.
             resolved = undefined;
             program = { source: text ?? "0" };
@@ -575,6 +595,9 @@ export function* arithmeticEvaluation(program: ArithmeticProgram, references: Ar
         throw new ArithmeticFailure(frame.node.reason, frame.node.offset);
       } else if (frame.kind === "variable") {
         visiting.delete(frame.name);
+        if (frame.revision === revision) values?.set(frame.name, {
+          value, units: Math.min(budget.admittedUnits - frame.units, Number.MAX_SAFE_INTEGER + 1),
+        });
         program = frame.program;
         resolved = frame.resolved;
       }
@@ -591,6 +614,8 @@ export function* arithmeticEvaluation(program: ArithmeticProgram, references: Ar
           value = BigInt.asIntN(64, operand + (node.operator === "++" ? 1n : -1n));
           const target = node.operand as Extract<Arithmetic, { kind: "name" }>;
           const reference = resolved?.get(target) ?? (yield references.resolve(target.name, target.subscript))!;
+          values?.clear();
+          revision++;
           yield references.write(reference, String(value));
           if (node.postfix) value = operand;
         }
@@ -610,6 +635,8 @@ export function* arithmeticEvaluation(program: ArithmeticProgram, references: Ar
         if (precedence[node.operator] === 2) {
           const target = node.left as Extract<Arithmetic, { kind: "name" }>;
           const reference = resolved?.get(target) ?? (yield references.resolve(target.name, target.subscript))!;
+          values?.clear();
+          revision++;
           yield references.write(reference, String(BigInt.asIntN(64, value)));
         }
         value = BigInt.asIntN(64, value);

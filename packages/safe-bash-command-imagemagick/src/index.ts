@@ -5899,30 +5899,29 @@ function* posterizePixelSteps(img: Pick<RgbaImage, "width" | "height" | "hasAlph
             // Native rounds samples, then reduces the resulting RGBA palette to
             // levels³ colors. Alpha and unselected RGB channels can exceed that limit.
             const colors = Math.min(65536, levels ** 3);
-            const depth = Math.floor(Math.log2(colors) / 2) + 2;
-            function* roundedRegionPixels(position: number, length: number): Generator<ConvolveRequest, Float64Array, Uint8Array | undefined> {
+            function* roundedPixels(position: number, length: number): Generator<ConvolveRequest, Float64Array, Uint8Array | undefined> {
                 const working = yield { kind: "read", evaluate: true, position, length };
                 const original = working?.length ? new Float64Array(working.slice().buffer)
                     : Float64Array.from(new Uint16Array((yield { kind: "read", highDepth: true, position, length })!.slice().buffer), value => value / 257);
-                const rounded = original.map((value, i) => mask[i % 4] ? Math.round(value / 255 * (levels - 1)) / (levels - 1) * 255 : value);
+                const rounded = original.map((value, i) => mask[i % 4] ? Math.fround(Math.round(value / 255 * (levels - 1)) / (levels - 1) * 65535) / 257 : value);
                 for (let i = 0; i < length; i += 4) {
                     const pixel = (position + i) / 4;
-                    if (!regionContains(img.region!, pixel % img.width, Math.floor(pixel / img.width)))
+                    if (img.region && !regionContains(img.region, pixel % img.width, Math.floor(pixel / img.width)))
                         blendMaskedPixel(rounded, original, rounded, i, 1, 255, channels, img.hasAlpha || img.alphaBlend !== false);
                 }
                 return rounded;
             }
-            const steps = quantizePixelSteps(img.width * img.height * 4, colors, false, img.hasAlpha && depth > 5 ? depth - 1 : depth, img.hasAlpha, !img.region, undefined, undefined, !!img.region);
+            const steps = quantizePixelSteps(img.width * img.height * 4, colors, false, 0, img.hasAlpha, false, undefined, undefined, true, undefined, undefined, img.width, colormap);
             let next = steps.next();
             while (!next.done) {
                 const request = next.value;
-                if (request?.kind === "read" && img.region) {
-                    const samples = yield* roundedRegionPixels(request.position, request.length);
+                if (request?.kind === "read") {
+                    const samples = yield* roundedPixels(request.position, request.length);
                     next = steps.next(new Uint8Array(samples.buffer));
                 } else if (request?.kind === "write" && img.region) {
                     if (request.evaluate) {
                         const palette = new Float64Array(request.data.slice().buffer);
-                        const samples = yield* roundedRegionPixels(request.position, palette.length);
+                        const samples = yield* roundedPixels(request.position, palette.length);
                         for (let i = 0; i < samples.length; i += 4) {
                             const pixel = (request.position + i) / 4;
                             if (regionContains(img.region, pixel % img.width, Math.floor(pixel / img.width))) samples.set(palette.subarray(i, i + 4), i);
@@ -5936,13 +5935,6 @@ function* posterizePixelSteps(img: Pick<RgbaImage, "width" | "height" | "hasAlph
                         yield { kind: "write", highDepth: true, position: request.position, data: new Uint8Array(Uint16Array.from(samples, value => Math.round(value * 257)).buffer) };
                     }
                     next = steps.next();
-                } else if (request?.kind === "read") {
-                    const bytes = (yield { ...request, highDepth: true })!;
-                    const samples = new Uint16Array(bytes.slice().buffer);
-                    for (let i = 0; i < samples.length; i++) {
-                        if (mask[i % 4]) samples[i] = Math.round(Math.round(samples[i]! / 65535 * (levels - 1)) / (levels - 1) * 65535);
-                    }
-                    next = steps.next(new Uint8Array(samples.buffer));
                 } else {
                     yield request;
                     next = steps.next();

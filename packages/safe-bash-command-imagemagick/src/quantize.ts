@@ -118,7 +118,7 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
             for (let c = 0; c < 3; c++) {
                 const associated = data[i + c]! * data[i + 3]!;
                 bin.associated[c]! += associated;
-                bin.sums[c + 4]! += Math.max(0, Math.min(255 * 255, associated));
+                bin.sums[c + 4]! += Math.fround(clamp(associated / 255) * 257) / 257 * 255;
             }
         }
         // Reduce histogram precision only when necessary; small palettes stay exact.
@@ -142,7 +142,7 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
     }
     if (grayscale === true && requested === 2) return [0xff000000, 0xffffffff];
     const palette: number[][] = [];
-    let findDitherColor: ((pixel: Float64Array) => Generator<undefined, number[]>) | undefined;
+    let findColor: ((pixel: ArrayLike<number>, activeChannels?: number) => Generator<undefined, number[]>) | undefined;
     let work = 0;
     const channels = [...bins.values()].some(bin => bin.alpha || bin.sums[3] !== 255 * bin.count) ? 4 : 3;
     if (working !== "cmyk" && bins.size <= requested && (channels === 3 || cycle !== undefined)) {
@@ -241,7 +241,7 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
                     const pixel = Array.from(data.subarray(i, i + 4));
                     const sums = pixel.map(clamp);
                     for (let c = 0; c < 3; c++) {
-                        sums.push(Math.max(0, Math.min(255 * 255, pixel[c]! * pixel[3]!)));
+                        sums.push(Math.fround(clamp(pixel[c]! * pixel[3]! / 255) * 257) / 257 * 255);
                         pixel[c]! *= pixel[3]! / 255;
                     }
                     classify(pixel, sums, 1, channels, levels);
@@ -258,7 +258,7 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
                 const pixel = bin.sums.slice(0, 4).map((value, c) => c < 3 ? bin.associated[c]! / bin.count / 255 : value / bin.count);
                 classify(pixel, bin.sums, bin.count, bin.alpha === false ? 3 : channels, 8);
             }
-            yield* pruneDepth(root);
+            if (classifiedColors > requested) yield* pruneDepth(root);
         }
         // Traverse octants in RGB bit order so equally costly colors reduce in
         // native order, independent of where pixels appeared in the image.
@@ -333,7 +333,7 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
             yield* search(cube.parent ?? root);
             return nodeColors.get(node)!;
         }
-        findDitherColor = nearestColor;
+        findColor = nearestColor;
         for (const bin of bins.values()) {
             if (++work % 1024 === 0) yield;
             const pixel = bin.sums.slice(0, 4).map((value, c) => c < 3 ? bin.associated[c]! / bin.count / 255 : value / bin.count);
@@ -431,7 +431,7 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
                 id |= (Math.round(target[c]!) >>> 2) << (c * 6);
             }
             let color = cache.get(id);
-            if (!color && findDitherColor) color = yield* findDitherColor(target);
+            if (!color && findColor) color = yield* findColor(target);
             if (!color) {
                 let distance = Infinity;
                 for (const candidate of palette) {
@@ -478,7 +478,18 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
             if (images && position + i < imageStart) { imageIndex = 0; imageStart = 0; }
             while (images && position + i >= imageStart + images[imageIndex]!.length) imageStart += images[imageIndex++]!.length;
             const sampleKey = key(pixels, i);
-            const color = bins.get(typeof sampleKey === "number" && images?.[imageIndex]?.hasAlpha ? sampleKey + 0x100000000 : sampleKey)!.color;
+            const bin = bins.get(typeof sampleKey === "number" && images?.[imageIndex]?.hasAlpha ? sampleKey + 0x100000000 : sampleKey)!;
+            let color = bin.color;
+            // Pixels sharing a classification cube can choose different neighboring colors.
+            if (findColor && bin.count > 1) {
+                const target = Array.from(pixels.subarray(i, i + 4));
+                if (working === "cmyk") {
+                    const inks = rgbToCmyk(target[0]! / 255, target[1]! / 255, target[2]! / 255);
+                    for (let c = 0; c < 3; c++) target[c] = inks[c]! * 255;
+                }
+                for (let c = 0; c < 3; c++) target[c]! *= target[3]! / 255;
+                color = yield* findColor(target, bin.alpha === false ? 3 : channels);
+            }
             const index = (indices.get(color)! + shift) % palette.length;
             if (pixelIndices) pixelIndices[i / 4] = index;
             const pixel = (position + i) / 4;

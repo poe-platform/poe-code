@@ -19,7 +19,7 @@ const reordered = serializeMp4({ ...source, tracks: source.tracks.map(track => (
 
 for (const [name, input, cases] of [
   // Recorded FFmpeg packet selections for gray-encode.mp4.
-  ["gray", gray, [["eq(pts,0)", [1]], ["eq(dts,0)", [1]], ["eq(n,1)", [0]], ["eq(size,795)", [1]], ["eq(size,258)", [0]]]],
+  ["gray", gray, [["eq(pts,0)", [1]], ["eq(dts,0)", [1]], ["eq(n,1)", [0]], ["key", [1]], ["not(key)", [0]], ["eq(size,795)", [1]], ["eq(size,258)", [0]]]],
   ["reordered", reordered, [["eq(pts,3000)", [0, 2, 3]], ["eq(dts,3000)", [0, 1, 2]]]]
 ] as const) {
   for (const [expression, retained] of cases) {

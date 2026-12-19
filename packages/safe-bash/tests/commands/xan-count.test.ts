@@ -24,3 +24,17 @@ test('published xan samples approximate counts and preserves parallel shell outp
   assert.equal(exact.stdout, '4225\n');
   assert.equal(exact.stderr, '');
 });
+
+test('published xan reports native input errors through the shell', async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(xanCommands());
+  t.after(() => shell.dispose());
+  const missing = await shell.exec('xan count /missing.csv');
+  assert.equal(missing.exitCode, 1);
+  assert.equal(missing.stdout, '');
+  assert.equal(missing.stderr, 'xan count: failed to open /missing.csv: No such file or directory (os error 2)\n');
+  const directory = await shell.exec('xan count /');
+  assert.equal(directory.exitCode, 1);
+  assert.equal(directory.stdout, '');
+  assert.equal(directory.stderr, 'xan count: Is a directory (os error 21)\n');
+});

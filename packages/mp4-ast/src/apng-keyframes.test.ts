@@ -14,7 +14,7 @@ for (const { name, inputHex, flags } of fixtures) {
       [[4, 4, 0, .1], [4, 4, .1, .1]]);
     assert.deepEqual(Array.from(frames[0]!.data), Array.from({ length: 16 }, () => [45, 120, 77, 255]).flat());
     const partial = name.startsWith("partial") || name.startsWith("patchover");
-    const over = name.startsWith("patchover") || name.startsWith("background");
+    const over = ["patchover", "background", "over", "previous"].some(prefix => name.startsWith(prefix));
     assert.deepEqual(Array.from(frames[1]!.data), Array.from({ length: 16 }, (_, pixel) =>
       partial && ![5, 6, 9, 10].includes(pixel) ? [45, 120, 77, 255] : [45, 120, 77, over ? 255 : 128]).flat());
     assert.equal(input.toString("hex"), inputHex);

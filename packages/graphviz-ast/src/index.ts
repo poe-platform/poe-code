@@ -13,3 +13,4 @@ export { renderSvg } from "./svg.js";
 export { optimizeSvg } from "./optimizer.js";
 export { graphOutputSize } from "./output-size.js";
 export { labelSize } from "./metrics.js";
+export { polygonVertices } from "./polygons.js";

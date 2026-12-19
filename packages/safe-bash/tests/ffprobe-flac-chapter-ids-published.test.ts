@@ -4,15 +4,20 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfprobeCommand } from "../src/commands/ffprobe/index.js";
 
-// Recorded @ffmpeg/core 0.12.10 FFprobe: two- and three-digit FLAC chapter IDs.
-for (const fixture of ["short.flac", "plain.flac"]) {
-  const bytes = readFileSync(new URL(`./fixtures/flac-chapter-ids/${fixture}`, import.meta.url));
-  const expected = fixture === "short.flac" ? [
+// Recorded @ffmpeg/core 0.12.10 FFprobe: short IDs and repeated timestamps.
+for (const [fixture, expected] of [
+  ["short.flac", [
     { id: 1, time_base: "1/1000", start: 1, start_time: "0.001000", end: 4, end_time: "0.004000", tags: { title: "One" } }
-  ] : [
+  ]],
+  ["plain.flac", [
     { id: 1, time_base: "1/1000", start: 1, start_time: "0.001000", end: 3, end_time: "0.003000", tags: { title: "One" } },
     { id: 2, time_base: "1/1000", start: 3, start_time: "0.003000", end: 4, end_time: "0.004000", tags: { title: "Two" } }
-  ];
+  ]],
+  ["repeated-time.flac", [
+    { id: 1, time_base: "1/1000", start: 2, start_time: "0.002000", end: 4, end_time: "0.004000" }
+  ]]
+] as const) {
+  const bytes = readFileSync(new URL(`./fixtures/flac-chapter-ids/${fixture}`, import.meta.url));
   for (const target of ["/a.flac", "-"]) for (const explicit of [false, true]) {
     it(`bundled ffprobe reads ${fixture} chapters: ${target}, forced=${explicit}`, async () => {
       const fs = createMemoryFuseFileSystem();

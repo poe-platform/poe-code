@@ -1,3 +1,4 @@
+import { runMagickScript } from './script-files.js';
 import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 
@@ -20,7 +21,8 @@ function command(name: string, options: ImageMagickCommandOptions): CommandDefin
     async execute(context) {
       context.signal.throwIfAborted();
       const engine = await preloadImageMagickWasm();
-      return runMediaWasm({ ...context, command: name,
+      const run = name === 'magick' && context.args[0] === '-script' ? runMagickScript : runMediaWasm;
+      return run({ ...context, command: name,
         env: { ...context.env, MAGICK_CONFIGURE_PATH: '/.media-runtime' } }, engine, limits);
     } };
 }

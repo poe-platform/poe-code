@@ -6,6 +6,7 @@ Bun, browsers and Web Workers. Read and write virtual files or pipe binary pixel
 | Commands | Uses |
 | --- | --- |
 | `magick`, `convert` | Resize, filter, draw, convert |
+| `magick -script /render.txt` | Run local image scripts with quoted operands and comments |
 | `identify` | Dimensions, image metadata |
 | `mogrify` | Modify images in place |
 | `montage`, `composite`, `compare` | Layout, combine, compare images |
@@ -26,7 +27,21 @@ The default Wasm memory ceiling is 256 MiB. For larger HDRI images, set
 `memoryBytes` to `512 * 1024 * 1024` to keep more pixel caches in memory.
 Cancellation retires the worker;
 file, stream, operation, and timeout limits bound each invocation. Host worker
-overhead requires a separate process memory limit.
+overhead requires a separate process memory limit. Invocations beginning with
+`magick -script` stage filesystem writes and publish them only after successful
+execution, preserving existing images on malformed scripts, failed operators, or
+cancellation. Staging has its own `memoryBytes` ceiling and memory reservation;
+`maxFileBytes` still bounds file writes. Script bytes and image reads share
+`maxInputBytes`. Upstream rejects nested scripts, preventing recursion and cycles.
+Use explicit `-read` and `-write` operations, for example:
+
+```text
+# /render.txt in the virtual filesystem
+-size 1x1
+-read "xc:red"
+-depth 8
+-write rgba:/pixel.raw
+```
 
 For a bundled host, copy `dist/runtime/` beside the bundle and pass its directory
 URL to `preloadImageMagickWasm` before sealing host filesystem access. Assets are

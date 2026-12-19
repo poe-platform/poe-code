@@ -202,3 +202,34 @@ RGB `testsrc` encode uses 4:4:4 output by default and failed with x264 allocatio
 error / exit 187 at the 512 MiB Wasm cap (771 MiB peak RSS). The same RGB source
 succeeded with `ultrafast` as noted above. Resolution alone does not determine
 memory use; the final full-host check must include the ordinary 4:2:0 case.
+
+The compiled ECS shell-host checks now cover the real seccomp process boundary.
+With the original 768 MiB RSS watchdog, default 1080p RGB encoding hit the process
+kill. At 1024 MiB, default 1080p YUV encoding succeeds (693 MiB peak, 8.89 s on
+one CPU), while the RGB case reaches FFmpeg's bounded x264 allocation error
+(exit 187, 792 MiB peak). PDF rasterization succeeds (443 MiB, 1.53 s).
+The consumer keeps existing cooperative memory settings: introducing a finite
+640 MiB shell budget unnecessarily rejected ordinary pipelines and document work.
+FFmpeg-to-FFmpeg pipes, curl download followed by probing, and PDF round trips
+pass in the prepared consumer.
+
+Production queue data rules out a one-slot fleet capped at 50 tasks. The last-week
+query returned 674 available 15-minute maximum samples, with peaks of 51 in-flight
+and 19 visible tool jobs; coverage was incomplete. The prepared configuration
+uses two vCPUs / 8 GiB per tool task and four local slots, retaining 16 for remote
+Fargate dispatch and the 50-task fleet cap. This provides eight warm slots and
+200 fleet slots; the 0.5 scaling target saturates at 100 jobs. Four concurrent
+compiled hosts running default 1080p YUV encoding and probing on two CPUs all
+succeeded in 18.2 s, with combined peak RSS of 2825 MiB including the test parent
+and at most 694 MiB per host. This excludes Python children and the production
+trusted worker. All 38 Terraform checks pass. The independent sizing review found
+no blocker; fewer warm slots and increased per-task cost remain explicit tradeoffs.
+
+Public npm rejected the initial Wasm aggregate with E413 despite passing fresh
+installed-consumer checks. Packaging now shares identical spreadsheet font strings
+and compresses the prepared tar stream with libdeflate, preserving the runtime
+files and independent font tables. The actual failed 1.0.457 artifact was repacked
+to 190.82 MiB; separate fresh anonymous npm and Bun consumers passed media/PDF/OCR
+startup, font-table equality and spreadsheet PDF export. Packaging regression
+checks pass (109 finalizer checks and seven font-sharing checks). The corrected
+provenance publication and final public consumer pins remain pending.

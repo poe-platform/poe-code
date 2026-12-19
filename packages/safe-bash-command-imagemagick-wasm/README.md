@@ -1,7 +1,7 @@
 # ImageMagick Wasm commands
 
-Transform images with upstream ImageMagick 7.1.2-38 Q16 HDRI in Safe Bash on Node
-and Bun. Read and write virtual files or pipe binary pixels between commands.
+Transform images with upstream ImageMagick 7.1.2-38 Q16 HDRI in Safe Bash on Node,
+Bun, browsers and Web Workers. Read and write virtual files or pipe binary pixels between commands.
 
 | Commands | Uses |
 | --- | --- |
@@ -22,7 +22,9 @@ color management, FreeType, and a fallback font. HEIC encoding uses 8-bit output
 Ghostscript 10.08.1 renders PDF pages inside the same Wasm module, including page
 selection and density settings. Host executables are never launched.
 
-The default Wasm memory ceiling is 256 MiB. Cancellation retires the worker;
+The default Wasm memory ceiling is 256 MiB. For larger HDRI images, set
+`memoryBytes` to `512 * 1024 * 1024` to keep more pixel caches in memory.
+Cancellation retires the worker;
 file, stream, operation, and timeout limits bound each invocation. Host worker
 overhead requires a separate process memory limit.
 

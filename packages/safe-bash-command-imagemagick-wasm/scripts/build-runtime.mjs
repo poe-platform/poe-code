@@ -79,11 +79,13 @@ run('make', ['-j4', 'MagickCore/libMagickCore-7.Q16HDRI.la', 'MagickWand/libMagi
 const assets = join(root, 'assets');
 await mkdir(assets);
 await writeFile(join(assets, 'fallback.otf'), defaultCaptionFont);
-for (const name of ['colors.xml', 'thresholds.xml', 'mime.xml', 'english.xml']) await copyFile(join(directory, 'config', name), join(assets, name));
+for (const name of ['colors.xml', 'configure.xml', 'thresholds.xml', 'mime.xml', 'english.xml']) await copyFile(join(directory, 'config', name), join(assets, name));
 await writeFile(join(assets, 'type.xml'), '<typemap><type name="helvetica" fullname="Z003 Medium Italic" family="Z003" style="Italic" weight="500" stretch="Normal" format="otf" glyphs="/.media-runtime/fallback.otf"/></typemap>\n');
+// A 512 MiB caller heap can retain both 12-megapixel HDRI caches instead of
+// spilling a 144 MB scratch file. The caller's Wasm memory ceiling still applies.
 await writeFile(join(assets, 'policy.xml'), '<policymap><policy domain="delegate" rights="none" pattern="*"/>' +
   ['gs', 'ps:alpha', 'ps:mono', 'ps:cmyk', 'svg:decode'].map(name => `<policy domain="delegate" rights="execute" pattern="${name}"/>`).join('') +
-  '<policy domain="resource" name="map" value="0"/><policy domain="resource" name="memory" value="192MiB"/><policy domain="resource" name="disk" value="512MiB"/><policy domain="resource" name="thread" value="1"/></policymap>\n');
+  '<policy domain="resource" name="map" value="0"/><policy domain="resource" name="memory" value="384MiB"/><policy domain="resource" name="disk" value="512MiB"/><policy domain="resource" name="thread" value="1"/></policymap>\n');
 await writeFile(join(assets, 'delegates.xml'), '<delegatemap>' +
   [['alpha', 'pngalpha'], ['mono', 'pbmraw'], ['cmyk', 'pamcmyk32']].map(([name, device]) =>
     `<delegate decode="ps:${name}" stealth="True" command="gs -sstdout=%%stderr -dQUIET -dSAFER -dBATCH -dNOPAUSE -dNOPROMPT -sDEVICE=${device} -dTextAlphaBits=%u -dGraphicsAlphaBits=%u -r%s %s &quot;-sOutputFile=%s&quot; &quot;-f%s&quot; &quot;-f%s&quot;"/>`).join('') + '</delegatemap>\n');

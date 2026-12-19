@@ -1,11 +1,50 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
+import { createQuotaFuseFileSystem } from '@poe-code/safe-fs/fs/quota';
 import { readFuseFile, writeFuseFile, statFusePath, symlinkFusePath, mkdirFusePath } from '@poe-code/safe-fs/runtime-core';
 import { toByteSource } from 'safe-bash-contracts';
 import { createMagickCommand, createIdentifyCommand, createImagemagickCommands, preloadImageMagickWasm } from './index.js';
 
 before(() => preloadImageMagickWasm(new URL('../dist/runtime/', import.meta.url)));
+
+test('upstream configuration reports bundled delegates without missing-file warnings', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+  try {
+    const result = await createMagickCommand().execute({ command: 'magick', args: ['-list', 'configure'],
+      fs, cwd: '/', env: {}, stdin: toByteSource(''), signal: AbortSignal.timeout(10000),
+      stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
+      stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
+    assert.equal(result.exitCode, 0);
+    assert.equal(Buffer.concat(stderr).toString(), '');
+    assert.match(Buffer.concat(stdout).toString(), /^DELEGATES\s+.*\blcms\b/m);
+  } finally { await fs.destroy(); }
+});
+
+test('12-megapixel HDRI images fit bounded memory without oversized scratch files', async () => {
+  const memory = createMemoryFuseFileSystem();
+  const fs = createQuotaFuseFileSystem(memory, { maxFileBytes: 100 * 1024 * 1024 });
+  const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+  const context = { command: 'magick', fs, cwd: '/', env: { TMPDIR: '/scratch' }, stdin: toByteSource(''),
+    stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
+    stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } }, signal: AbortSignal.timeout(10000) };
+  const command = createMagickCommand({ limits: { memoryBytes: 512 * 1024 * 1024 } });
+  try {
+    await mkdirFusePath(fs, '/scratch');
+    for (const args of [
+      ['-size', '4000x3000', 'gradient:red-blue', '/large.png'],
+      ['/large.png', '-resize', '800x600', '/small.png'],
+    ]) {
+      const result = await command.execute({ ...context, args });
+      assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
+    }
+    const result = await createIdentifyCommand().execute({ ...context, command: 'identify', args: ['-format', '%wx%h', '/small.png'] });
+    assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
+    assert.equal(Buffer.concat(stdout).toString(), '800x600');
+    assert.equal(Buffer.concat(stderr).toString(), '');
+  } finally { await memory.destroy(); }
+});
 
 test('command aliases dispatch their upstream CLI and preserve comparison status', async () => {
   const fs = createMemoryFuseFileSystem();

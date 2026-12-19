@@ -1,4 +1,4 @@
-import { layoutGraph, type DotGraph, type GraphLayout, type Point } from "@poe-code/graphviz-ast";
+import { labelSize, layoutGraph, type DotGraph, type GraphLayout, type Point } from "@poe-code/graphviz-ast";
 import { UsageError } from "./index.js";
 
 /** -n2 keeps supplied cubic splines; missing splines use the normal router. */
@@ -37,11 +37,14 @@ export function positionedGraph(
     });
     return {
       splines,
-      label: edge.attributes.lp === undefined ? undefined : point(edge.attributes.lp)
+      label: edge.attributes.lp === undefined ? undefined : {
+        ...point(edge.attributes.lp),
+        ...labelSize(edge.attributes)
+      }
     };
   });
   // Shift input nodes and retained curves together before the normal canvas calculation.
-  // The extra extrema keep curves outside node boxes inside the rendered canvas.
+  // Include full label extents as well as curves before finding the common translation.
   const points = retained.flatMap((edge) =>
     edge
       ? [
@@ -49,7 +52,10 @@ export function positionedGraph(
             ...spline.points,
             ...spline.markers.map((marker) => marker.point)
           ]),
-          ...(edge.label ? [edge.label] : [])
+          ...(edge.label ? [
+            { x: edge.label.x - edge.label.width / 2, y: edge.label.y - edge.label.height / 2 },
+            { x: edge.label.x + edge.label.width / 2, y: edge.label.y + edge.label.height / 2 }
+          ] : [])
         ]
       : []
   );

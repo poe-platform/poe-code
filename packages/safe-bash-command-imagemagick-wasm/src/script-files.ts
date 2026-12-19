@@ -26,15 +26,17 @@ export async function runMagickScript(context: CommandContext, runtime: MediaWas
         if (entry.type !== 'file') continue;
         const path = new BytePath(bytes);
         const target = await resolveFusePublicationTarget(context.fs, path, { signal: context.signal });
-        if (!context.fs.publish || target.entry && target.entry.attr.revision === undefined) throw new FsError('ENOTSUP');
-        const source = readFuseFileStream(upper, path, { signal: context.signal, maxBytes: limits.maxFileBytes });
         try {
-          await context.fs.publish(target.parent, target.name, source, {
+          if (!context.fs.publish || target.entry && target.entry.attr.revision === undefined) throw new FsError('ENOTSUP');
+          const source = readFuseFileStream(upper, path, { signal: context.signal, maxBytes: limits.maxFileBytes });
+          try {
+            await context.fs.publish(target.parent, target.name, source, {
             expected: target.entry?.attr.revision ?? null, ancestors: target.ancestors,
             preserveIdentity: target.entry !== undefined,
             ...(target.entry?.attr.mode === undefined ? {} : { mode: target.entry.attr.mode & 0o7777 }), signal: context.signal,
-          });
-        } finally { await source.return(undefined); }
+            });
+          } finally { await source.return(undefined); }
+        } finally { await target.forget(); }
       }
     }
     return result;

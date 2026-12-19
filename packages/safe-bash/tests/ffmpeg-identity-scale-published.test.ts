@@ -40,3 +40,34 @@ for (const format of ["rgb48le", "rgba64be"]) {
     }
   });
 }
+
+// Two 4x4 frames: identity scaling must preserve all 16 bits in either byte order.
+for (const format of ["gray16le", "gray16be"]) {
+  for (const filter of ["scale=4:4:flags=neighbor", "null"]) {
+    test(`bundled ffmpeg preserves ${format} samples through ${filter}`, async () => {
+      const input = Buffer.from(
+        "006125864aab6fd094f5b91ade3f036428894dae72d397f8bc1de14206672b8c3596" +
+        "5abb7fe0a405c92aee4f137438995dbe82e3a708cc2df15216773b9c60c1", "hex");
+      const original = Buffer.from(input);
+      const fs = createMemoryFuseFileSystem();
+      let stderr = "";
+      try {
+        await writeFuseFile(fs, "/in", input);
+        const result = await createFfmpegCommand().execute({
+          command: "ffmpeg", args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", format,
+            "-video_size", "4x4", "-framerate", "4", "-i", "/in", "-vf", filter,
+            "-fps_mode", "passthrough", "-pix_fmt", format, "-f", "rawvideo", "/out"],
+          fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
+          stdin: (async function* () {})(), stdout: { async write() {} },
+          stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+        });
+        assert.equal(result.exitCode, 0, stderr);
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, "/out")), original);
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), original);
+        assert.deepEqual(input, original);
+      } finally {
+        await fs.destroy();
+      }
+    });
+  }
+}

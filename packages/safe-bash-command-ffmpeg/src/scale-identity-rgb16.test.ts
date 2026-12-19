@@ -4,12 +4,14 @@ import { Volume } from "memfs";
 import { createFfmpegCommand } from "./index.js";
 import { executeWithVolume } from "./test-filesystem.test.js";
 
-// FFmpeg n7.0.2 uses packedCopyWrapper for identical packed formats and dimensions.
-for (const format of ["rgb48le", "rgb48be", "rgba64le", "rgba64be"]) {
+// FFmpeg n7.0.2 copies native samples for identical formats and dimensions.
+for (const [format, channels] of [
+  ["rgb48le", 3], ["rgb48be", 3], ["rgba64le", 4], ["rgba64be", 4],
+  ["gray16le", 1], ["gray16be", 1]
+] as const) {
   for (const [width, height] of [[6, 4], [5, 3]] as const) {
     for (const source of ["/in.raw", "pipe:0"]) {
       it(`identity neighbor scale retains ${format} words in three ${width}x${height} frames from ${source}`, async () => {
-        const channels = format.startsWith("rgb48") ? 3 : 4;
         const input = Buffer.alloc(3 * width * height * channels * 2);
         for (let i = 0; i < input.length / 2; i++) {
           const value = (0x1234 + i * 317) % 65536;

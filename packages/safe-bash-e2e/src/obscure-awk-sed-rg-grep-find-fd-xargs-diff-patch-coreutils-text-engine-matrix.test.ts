@@ -162,7 +162,7 @@ describe("obscure awk sed rg grep find fd xargs diff patch coreutils text engine
     try {
       const r = await h.exec("cat << 'TXT' > app.txt\nline1\nline2\nline3\nTXT\ncat << 'TXT' > obsolete.txt\nremove me\nTXT\napply_patch << 'PATCH'\n*** Begin Patch\n*** Update File: app.txt\n@@\n line1\n-line2\n+line2_updated\n line3\n*** Add File: added.txt\n+brand new file\n*** Delete File: obsolete.txt\n*** End Patch\nPATCH\ncat app.txt\ncat added.txt\ntest ! -e obsolete.txt && echo \"DELETED_OK\"");
       assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "Success. Updated the following files:\nM app.txt\nA added.txt\nD obsolete.txt\nline1\nline2_updated\nline3\nbrand new file\nDELETED_OK\n");
+      assert.equal(r.stdout, "Success. Updated the following files:\nA added.txt\nM app.txt\nD obsolete.txt\nline1\nline2_updated\nline3\nbrand new file\nDELETED_OK\n");
     } finally {
       await h.dispose();
     }

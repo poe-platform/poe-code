@@ -74,7 +74,7 @@ describe("obscure awk, sed, rg, grep, find, fd, xargs, diff, patch, and coreutil
     try {
       const r = await h.exec("mkdir -p /workspace/app\ncat << 'EOF' > /workspace/app/config.ts\nexport const port = 3000;\nexport const host = \"127.0.0.1\";\nEOF\ncat << 'EOF' > /workspace/app/legacy.ts\nexport const old = true;\nEOF\napply_patch << 'EOF'\n*** Begin Patch\n*** Update File: /workspace/app/config.ts\n@@\n-export const port = 3000;\n+export const port = 8080;\n export const host = \"127.0.0.1\";\n*** Add File: /workspace/app/health.ts\n+export const healthy = true;\n*** Delete File: /workspace/app/legacy.ts\n*** End Patch\nEOF\nls /workspace/app | sort\ncat /workspace/app/config.ts /workspace/app/health.ts");
       assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "Success. Updated the following files:\nM /workspace/app/config.ts\nA /workspace/app/health.ts\nD /workspace/app/legacy.ts\nconfig.ts\nhealth.ts\nexport const port = 8080;\nexport const host = \"127.0.0.1\";\nexport const healthy = true;\n");
+      assert.equal(r.stdout, "Success. Updated the following files:\nA /workspace/app/health.ts\nM /workspace/app/config.ts\nD /workspace/app/legacy.ts\nconfig.ts\nhealth.ts\nexport const port = 8080;\nexport const host = \"127.0.0.1\";\nexport const healthy = true;\n");
     } finally {
       await h.dispose();
     }

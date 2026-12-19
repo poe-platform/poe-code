@@ -17,7 +17,7 @@ import {docxCellMargin} from "./docx-cell-lines.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { retainDocxCell } from "./retained-docx-cell.js";
-import { DocxBodyFields, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction, docxSequenceRestartInstruction, docxPropertyInstruction } from "./docx-body-fields.js";
+import { DocxBodyFields, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxPropertyInstruction } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderMargins, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, resolveDocxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
@@ -542,10 +542,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             simpleDocument = previous;
             continue;
           }
-          const restart = documentBlocks?.preserveTextCase ? docxSequenceRestartInstruction(instruction) : undefined;
-          if ((field === "SEQ" || restart) && documentBlocks) {
+          const sequence = documentBlocks?.preserveTextCase ? docxSequenceFormulaInstruction(instruction) : undefined;
+          if ((field === "SEQ" || sequence) && documentBlocks) {
             const previous = simpleDocument;
-            simpleDocument = {name: "sequence", id: run.first, fixed: false, ...(restart ?? {sequence: docxSequenceInstruction(instruction)!})};
+            simpleDocument = {name: "sequence", id: run.first, fixed: false, ...(sequence ?? {sequence: docxSequenceInstruction(instruction)!})};
             yield* content(run);
             simpleDocument = previous;
             continue;
@@ -602,7 +602,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const type = await fieldValue(await xml.attribute(run, "fldCharType"));
         const previous = fields.document;
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
-        if (type === "separate" && documentBlocks?.preserveTextCase && fields.sequenceRestart) fields.document = fields.sequenceRestart;
+        if (type === "separate" && documentBlocks?.preserveTextCase && fields.sequenceFormula) fields.document = fields.sequenceFormula;
         if (type === "separate" && fields.customProperty && documentBlocks && !pdf) {
           const {property, id, fixed} = fields.customProperty;
           const custom = await customField(property, id, fixed);
@@ -1342,7 +1342,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const marker = async (content: DocxStoryContent<SofficeSnapshot>, type: string | undefined, style?: DocxStoryStyle, fixed = false) => {
                 const property = type === "separate" ? content.customProperty : undefined;
                 const custom = property && await customField(property.property, 0, property.fixed);
-                content.marker(type, style, fixed, custom, documentBlocks.preserveTextCase ? content.sequenceRestart : undefined);
+                content.marker(type, style, fixed, custom, documentBlocks.preserveTextCase ? content.sequenceFormula : undefined);
                 const part = content.parts.at(-1);
                 if (type !== "end" || !part || !("text" in part) || !part.custom || part.custom.fixed) return;
                 // Story caches are page-bounded; compare against the shared retained

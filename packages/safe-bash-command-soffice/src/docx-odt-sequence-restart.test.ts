@@ -8,6 +8,8 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli} from "./index.js";
 import references from "./fixtures/docx-odt-sequence-restart/expected.json" with {type: "json"};
 
+import repeats from "./fixtures/docx-odt-sequence-repeat/expected.json" with {type: "json"};
+
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.name === name)?.value;
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
@@ -18,13 +20,13 @@ function text(node: XmlElement): string {
 
 // Recorded @matbee/libreoffice-converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten.
-// ODT keeps 77/88/99 caches and a constant followed by two named increments;
-// actual reference ODT-to-PDF rereads evaluate 7/8/9. RTF/DOCX reference writers
-// lose restart switches, so those routes cannot qualify restart preservation.
+// ODT keeps 77/88/99 caches and restart/repeat formulas; actual reference
+// ODT-to-PDF rereads evaluate 7/8/9 and 1/1/2 respectively. RTF/DOCX reference
+// writers lose these switches, so those routes cannot qualify preservation.
 // Explanatory LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl.cxx FIELD_SEQ and txtflde.cxx FIELD_ID_SEQUENCE.
-for (const reference of references) it(`preserves the explicit SEQ restart formula: ${reference.name}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-sequence-restart/${reference.name}.docx`, import.meta.url)));
+for (const reference of [...references, ...repeats]) it(`preserves the explicit SEQ restart/repeat formula: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-sequence-${reference.name.split("-")[0]}/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
   try {

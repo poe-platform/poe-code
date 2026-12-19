@@ -427,7 +427,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             await append(output, `<text:user-defined text:name="${name}" style:data-style-name="${documentField.dataStyle}"${documentField.fixed ? ' text:fixed="true"' : ""}>`);
           } else if (documentField?.name === "sequence") {
             await declareSequence(documentField.sequence);
-            await append(output, `<text:sequence text:name="${escape(documentField.sequence)}" text:formula="ooow:${escape(documentField.restart ?? `${documentField.sequence}+1`)}" style:num-format="1">`);
+            await append(output, `<text:sequence text:name="${escape(documentField.sequence)}" text:formula="ooow:${escape(documentField.formula ?? `${documentField.sequence}+1`)}" style:num-format="1">`);
           } else if (documentField?.name === "conditional-text") {
             const {condition, whenTrue, whenFalse} = documentField.conditional;
             await append(output, `<text:conditional-text text:condition="ooow:${escape(condition)}" text:string-value-if-true="${escape(whenTrue)}" text:string-value-if-false="${escape(whenFalse)}">`);
@@ -602,7 +602,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         } else if (part.mergefield) {
           await append(masters, `<text:database-display text:table-name="" text:table-type="table" text:column-name="${escape(part.mergefield)}">${escape(part.text)}</text:database-display>`);
         } else if (part.sequence) {
-          await append(masters, `<text:sequence text:name="${escape(part.sequence)}" text:formula="ooow:${escape(part.restart ?? `${part.sequence}+1`)}" style:num-format="1">${escape(part.text)}</text:sequence>`);
+          await append(masters, `<text:sequence text:name="${escape(part.sequence)}" text:formula="ooow:${escape(part.formula ?? `${part.sequence}+1`)}" style:num-format="1">${escape(part.text)}</text:sequence>`);
         } else await append(masters, text(part.text));
       }
       else if ("field" in part) {

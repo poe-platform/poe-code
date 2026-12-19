@@ -1,0 +1,106 @@
+[
+  {
+    "name": "repeat-body-simple",
+    "story": "body",
+    "inputSHA256": "64927bf42247a3cf2b7d971f6d0f855574aa94f4e5008149aa1858dddf57b177",
+    "referenceODTSHA256": "a7f442413f7b28e5a1d56c7485f55a84a3d19c1c6fcfa0f9e523c0fc35c652a3",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "repeat-body-complex",
+    "story": "body",
+    "inputSHA256": "25158238f4bdd2da20aa90cd3d6d696cb31ef6d26b9e0e220caa325b3902783b",
+    "referenceODTSHA256": "17b77b1737d50a1feb867e7520fab54c0d6656255b88c7d81edee3ce5fa57c93",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "repeat-header-simple",
+    "story": "header",
+    "inputSHA256": "5e8769747c000d2ccf0ef60f8a9ed2bd3548fe839fd725a21a09cc03f2db4c1c",
+    "referenceODTSHA256": "ea7b800aaf07752178e8f8ee543a6b3a8f796cbb3a2902ec3e96693748da9d54",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "repeat-footer-complex",
+    "story": "footer",
+    "inputSHA256": "29a0b6f04f80c63d7533691c3e5f5ccd500ad9cdf38b74ea8a7112f32b415159",
+    "referenceODTSHA256": "e64e5088c346c8614ca48ec6ec473b34e51b0aaa823a000653fb3c997fd0e1a2",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  }
+]

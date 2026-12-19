@@ -81,7 +81,8 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
                 if (x + Math.floor(i / 4) < left + base.width && (!channels || channels[i % 4]))
                     samples[i] = i % 4 === 3 && !base.hasAlpha ? 255 : 0;
         } else if (outside && maskDestination && !tile && !clipToOverlay) {
-            if (base.hasAlpha && (!channels || channels[3])) for (let i = 3; i < samples.length; i += 4) samples[i] = 0;
+            // Undefined source alpha leaves the destination alpha channel untouched.
+            if (base.hasAlpha && overlay.hasAlpha && (!channels || channels[3])) for (let i = 3; i < samples.length; i += 4) samples[i] = 0;
         } else if (!outside || extendSource) {
             const sourceBytes = (yield { kind: "read", highDepth: true, hue: overlayHue, evaluate: !overlayHue && overlayEvaluate, image: 1,
                 position: (sourceY * overlay.width + sourceX) * 4, length: outsideX ? 4 : count * 4 })!;

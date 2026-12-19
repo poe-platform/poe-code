@@ -647,14 +647,14 @@ describe("obscure diff, diff3, patch, cmp, apply_patch, and wdiff deep parity ma
     });
   });
 
-  it("20. apply_patch strict envelope/syntax validation (missing envelope exit 2, >1 args exit 2, body on Delete File exit 2, invalid hunk line exit 2) and wdiff '--' with '-file' operand", async () => {
+  it("20. apply_patch syntax errors (missing envelope, body on Delete File, invalid hunk line) exit 1, usage error (>1 args) exits 2, and wdiff '--' with '-file' operand", async () => {
     await withE2EHarness({}, async (h) => {
       await h.writeText("/work/victim.txt", "keep\n");
 
       const noEnvelope = await h.exec(
         "cd /work && apply_patch <<'EOF'\n--- victim.txt\n+++ victim.txt\n@@ -1 +1 @@\n-keep\n+hacked\nEOF"
       );
-      assert.equal(noEnvelope.exitCode, 2);
+      assert.equal(noEnvelope.exitCode, 1);
       assert.equal(await h.readText("/work/victim.txt"), "keep\n");
 
       const twoArgs = await h.exec("apply_patch 'a' 'b'");
@@ -663,13 +663,13 @@ describe("obscure diff, diff3, patch, cmp, apply_patch, and wdiff deep parity ma
       const deleteWithBody = await h.exec(
         "cd /work && apply_patch <<'EOF'\n*** Begin Patch\n*** Delete File: victim.txt\n-keep\n*** End Patch\nEOF"
       );
-      assert.equal(deleteWithBody.exitCode, 2);
+      assert.equal(deleteWithBody.exitCode, 1);
       assert.equal(await h.readText("/work/victim.txt"), "keep\n");
 
       const badHunkLine = await h.exec(
         "cd /work && apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: victim.txt\n@@\n*bad_prefix\n*** End Patch\nEOF"
       );
-      assert.equal(badHunkLine.exitCode, 2);
+      assert.equal(badHunkLine.exitCode, 1);
 
       await h.writeText("/work/-old.txt", "alpha beta gamma\n");
       await h.writeText("/work/new.txt", "alpha BETA delta\n");

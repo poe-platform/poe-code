@@ -2344,12 +2344,15 @@ export function gifAst(): MediaAstPlugin {
     },
     probe(bytes, options) {
       const doc = this.parse(bytes, { ...options, decodeFrames: false });
-      const result = buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "input.gif", {
+      const probe = buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "input.gif", {
         ...options,
         formatName: "gif",
         formatLongName: "CompuServe Graphics Interchange Format (GIF)"
       });
       const track = doc.tracks[0]!;
+      const result = { ...probe,
+        packetData: probe.packets && new Map(probe.packets.map((packet, index) =>
+          [`${packet.pos}:${packet.size}`, track.samples[index]!.data])) };
       const stream = result.streams[0]!;
       if (track.samples.length > 1) {
         // Native GIF demuxing truncates the mean delay to whole centiseconds.

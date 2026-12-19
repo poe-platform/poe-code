@@ -24680,7 +24680,9 @@ function* coalesceImagesSteps(stack: RgbaImage[], dispose: boolean, signal?: Abo
         }
         if (dispose) {
             const { hueSamples: ignoredHueSamples, ...metadata } = first;
-            frames.push({ ...metadata, ...(canvas.hueSamples === undefined ? {} : { hueSamples: canvas.hueSamples }), region: undefined, width, height, data: canvas.data, ...(canvas.data16 ? { data16: canvas.data16 } : {}), ...(canvas.evaluateSamples ? { evaluateSamples: canvas.evaluateSamples } : {}), hasAlpha: canvas.hasAlpha, virtualCanvas: { width, height, x: 0, y: 0 } });
+            // Previous reuses the disposal canvas; later frame transforms may detach their input.
+            const data = frame.disposal === 3 ? canvas.data.slice() : canvas.data;
+            frames.push({ ...metadata, ...(canvas.hueSamples === undefined ? {} : { hueSamples: canvas.hueSamples }), region: undefined, width, height, data, ...(canvas.data16 ? { data16: canvas.data16 } : {}), ...(canvas.evaluateSamples ? { evaluateSamples: canvas.evaluateSamples } : {}), hasAlpha: canvas.hasAlpha, virtualCanvas: { width, height, x: 0, y: 0 } });
         }
     }
     return frames;

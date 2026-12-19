@@ -12,7 +12,7 @@ for (const fixture of oracle) for (const padded of [false, true]) for (const rou
     const free = Buffer.alloc(padded ? 300008 : 0);
     if (padded) { free.writeUInt32BE(free.length); free.write('free', 4); }
     const bytes = Buffer.concat([original, free]);
-    const args = ['-v', 'error', '-select_streams', 's:0', '-show_packets', '-show_data',
+    const args = ['-v', 'error', '-select_streams', 's:0', '-show_packets', '-show_streams', '-show_data',
       '-show_data_hash', 'sha256', '-of', 'json', '/input.mp4'];
     let output = '', error = '';
     if (route === 'sync') output = evalSyncFfprobe(undefined, args, () => bytes) ?? '';
@@ -29,7 +29,8 @@ for (const fixture of oracle) for (const padded of [false, true]) for (const rou
       expect(error).toBe('');
       expect(result.exitCode).toBe(0);
     }
-    const packets = JSON.parse(output).packets;
+    const { packets, streams } = JSON.parse(output);
+    expect(streams[0]).toMatchObject({ codec_type: 'subtitle', codec_name: 'mov_text' });
     expect(packets).toHaveLength(fixture.packets.length);
     fixture.packets.forEach((expected, i) => expect(packets[i]).toMatchObject({
       codec_type: 'subtitle', stream_index: 0, pos: String(expected.pos), size: String(expected.size),

@@ -1,5 +1,6 @@
 import {
   graphOutputSize,
+  polygonVertices,
   renderSvg,
   type GraphLayout,
   type Attributes
@@ -182,7 +183,16 @@ export function imageMap(graph: GraphLayout, format: string): string {
   // More specific regions precede the graph's default link.
   for (const node of graph.nodes) {
     const shape = node.attributes.shape ?? "ellipse";
-    if (["ellipse", "oval", "circle", "doublecircle"].includes(shape)) {
+    const vertices = polygonVertices(node.attributes, node.width, node.height);
+    if (vertices)
+      add(
+        node.attributes,
+        node.attributes.label ?? node.id,
+        "poly",
+        vertices.map((point) => [node.x + point.x, node.y + point.y]),
+        node.id
+      );
+    else if (["ellipse", "oval", "circle", "doublecircle"].includes(shape)) {
       const points = Array.from({ length: 20 }, (_, i) => [
         node.x + (node.width / 2) * Math.cos((i * Math.PI) / 10),
         node.y + (node.height / 2) * Math.sin((i * Math.PI) / 10)

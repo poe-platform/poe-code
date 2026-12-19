@@ -9,7 +9,7 @@ import { setAv1Metadata } from "./av1-metadata.js";
 import { parseAdtsStream, parseMp4Boxes, makeBox, decodeFourCC, parseAvcC, concatBytes, type MediaTrack, type MediaBudgetTracker } from "@poe-code/mp4-ast";
 
 /** Apply packet filters in command-line order, preserving packet payloads unless explicitly changed. */
-export function filterBitstream(tracks: readonly MediaTrack[], chain: string | undefined, budget: MediaBudgetTracker, type: "video" | "audio" | "subtitle" = "video", movieTimescale = 1000): readonly MediaTrack[] {
+export function filterBitstream(tracks: readonly MediaTrack[], chain: string | undefined, budget: MediaBudgetTracker, type: "video" | "audio" | "subtitle" = "video", movieTimescale = 1000, warnings?: string[]): readonly MediaTrack[] {
   if (chain === undefined) return tracks;
   const filters: string[] = [];
   let value = "";
@@ -29,10 +29,29 @@ export function filterBitstream(tracks: readonly MediaTrack[], chain: string | u
       tracks = setPacketTimestamps(tracks, filter, type, budget, movieTimescale);
       continue;
     }
-    if (filter.startsWith("noise=drop=")) {
-      const expression = filter.slice("noise=drop=".length);
+    if (filter.startsWith("noise=")) {
+      let expression: string | undefined;
+      let dropamount = 0;
+      for (const option of filter.slice("noise=".length).split(":")) {
+        const separator = option.indexOf("=");
+        const name = option.slice(0, separator);
+        const value = option.slice(separator + 1);
+        if (separator < 0 || !value.trim()) throw new Error(`Invalid noise bitstream filter option: ${option}`);
+        if (name === "drop") expression = value;
+        else if (name === "dropamount") {
+          dropamount = Number(value);
+          if (!Number.isInteger(dropamount) || dropamount < 0 || dropamount > 2147483647) {
+            throw new Error("noise bitstream filter: dropamount must be an integer from 0 to 2147483647");
+          }
+        } else throw new Error(`Unsupported noise bitstream filter option: ${option}`);
+      }
+      if (expression !== undefined && dropamount !== 0) {
+        warnings?.push(`Both drop '${expression}' and dropamount=${dropamount} set. Ignoring dropamount.\n`);
+      }
+      // A zero interval without drop enables FFmpeg's default packet corruption.
+      if (expression === undefined && dropamount === 0) throw new Error("noise bitstream filter: packet corruption is unsupported");
       const nopts = -(2 ** 63); // FFmpeg AV_NOPTS_VALUE, represented as an expression double.
-      parseFilterExpression(expression, "noise bitstream filter", { state: 0, key: 0, size: 0, duration: 0, d: 0, n: 0, pos: -1, pts: nopts, dts: nopts, tb: 1, nopts, startpts: nopts, startdts: nopts });
+      if (expression !== undefined) parseFilterExpression(expression, "noise bitstream filter", { state: 0, key: 0, size: 0, duration: 0, d: 0, n: 0, pos: -1, pts: nopts, dts: nopts, tb: 1, nopts, startpts: nopts, startdts: nopts });
       tracks = tracks.map(track => {
         if (track.type !== type) return track;
         let state = 0;
@@ -41,7 +60,7 @@ export function filterBitstream(tracks: readonly MediaTrack[], chain: string | u
           budget.checkCpu();
           if (startpts === nopts) startpts = sample.pts;
           if (startdts === nopts) startdts = sample.dts;
-          const drop = parseFilterExpression(expression, "noise bitstream filter", { state, key: sample.isKeyframe ? 1 : 0, size: sample.data.length, duration: sample.duration, d: sample.duration, n, pos: sample.offset ?? -1, pts: sample.pts, dts: sample.dts, tb: 1 / track.timescale, nopts, startpts, startdts });
+          const drop = expression === undefined ? -dropamount : parseFilterExpression(expression, "noise bitstream filter", { state, key: sample.isKeyframe ? 1 : 0, size: sample.data.length, duration: sample.duration, d: sample.duration, n, pos: sample.offset ?? -1, pts: sample.pts, dts: sample.dts, tb: 1 / track.timescale, nopts, startpts, startdts });
           const interval = Math.trunc(drop);
           if (drop < 0 && (interval === 0 || interval < -2147483648)) {
             throw new Error("noise bitstream filter: negative drop must truncate to a nonzero signed 32-bit integer");

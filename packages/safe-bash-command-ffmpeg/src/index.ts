@@ -9107,6 +9107,7 @@ export function evalSyncFfmpeg(
   const { astPlugins, registry } = getDefaultMediaRegistry();
   try {
     const budget = new MediaBudgetTracker();
+    let logLevel = 32;
     const lastInputIndex = args.lastIndexOf("-i");
     const inputs: InputSpec[] = [];
     let pendingFormat: string | undefined;
@@ -9303,7 +9304,7 @@ export function evalSyncFfmpeg(
       else if (arg === "-vsync" || arg === "-fps_mode" || arg.startsWith("-fps_mode:")) return undefined;
       else if (arg === "-crf" || arg === "-pix_fmt" || arg === "-pixel_format") return undefined;
       else if (arg === "-v" || arg === "-loglevel") {
-        parseLogLevel(args[++i], 32, false);
+        logLevel = parseLogLevel(args[++i], logLevel, false).level;
       }
       else if (arg === "-safe" || arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads") i++;
       else if (arg === "-bf") {
@@ -10130,7 +10131,9 @@ export function evalSyncFfmpeg(
     if (outPlugin.id === "image2" && videoCodec !== "copy" && imageOutputFormat(videoCodec, outputTarget.split(".").pop()?.toLowerCase() ?? "") !== "tga") return undefined;
     const outExt = outputTarget.split(".").pop()?.toLowerCase();
     if (workingDoc.tracks.some(track => track.decodeErrors?.length)) return undefined;
-    workingDoc = { ...workingDoc, tracks: filterBitstream(filterBitstream(filterBitstream(workingDoc.tracks, videoBitstreamFilter, budget, "video", workingDoc.timescale), audioBitstreamFilter, budget, "audio", workingDoc.timescale), subtitleBitstreamFilter, budget, "subtitle", workingDoc.timescale) };
+    const bitstreamWarnings: string[] = [];
+    workingDoc = { ...workingDoc, tracks: filterBitstream(filterBitstream(filterBitstream(workingDoc.tracks, videoBitstreamFilter, budget, "video", workingDoc.timescale, bitstreamWarnings), audioBitstreamFilter, budget, "audio", workingDoc.timescale, bitstreamWarnings), subtitleBitstreamFilter, budget, "subtitle", workingDoc.timescale, bitstreamWarnings) };
+    if (logLevel >= 24 && bitstreamWarnings.length) return undefined;
     if (autobsf && videoCodec === "copy" && (outPlugin?.id === "mkv" || outPlugin?.id === "webm" || outPlugin?.id === "mp4")) {
       workingDoc = { ...workingDoc, tracks: mergeVp9Superframes(workingDoc.tracks, budget) };
     }
@@ -21442,7 +21445,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               }
             }
 
-            workingDoc = { ...workingDoc, tracks: filterBitstream(filterBitstream(filterBitstream(workingDoc.tracks, videoBitstreamFilter, budget, "video", workingDoc.timescale), audioBitstreamFilter, budget, "audio", workingDoc.timescale), subtitleBitstreamFilter, budget, "subtitle", workingDoc.timescale) };
+            const bitstreamWarnings: string[] = [];
+            workingDoc = { ...workingDoc, tracks: filterBitstream(filterBitstream(filterBitstream(workingDoc.tracks, videoBitstreamFilter, budget, "video", workingDoc.timescale, bitstreamWarnings), audioBitstreamFilter, budget, "audio", workingDoc.timescale, bitstreamWarnings), subtitleBitstreamFilter, budget, "subtitle", workingDoc.timescale, bitstreamWarnings) };
+            if (logLevel >= 24 && bitstreamWarnings.length) {
+              await writeBytes(context.stderr, encodeUtf8(bitstreamWarnings.join("")), context.signal);
+            }
             if (autobsf && videoCodec === "copy" && (outPlugin?.id === "mkv" || outPlugin?.id === "webm" || outPlugin?.id === "mp4")) {
               workingDoc = { ...workingDoc, tracks: mergeVp9Superframes(workingDoc.tracks, budget) };
             }

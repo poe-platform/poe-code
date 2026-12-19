@@ -31,9 +31,13 @@ export function createBmpHeader(img:Pick<RgbaImage,"width"|"height"|"resolution"
   if (rle) view.setUint32(30, 1, true);
   if (palette) view.setUint32(46, 2 ** bitDepth, true);
   const resolution = img.resolution;
-  const scale = resolution?.unit === "meter" ? 1 : resolution?.unit === "cm" ? 100 : 1 / 0.0254;
-  view.setInt32(38, Math.round((resolution?.x ?? 0) * scale), true);
-  view.setInt32(42, Math.round((resolution?.y ?? 0) * scale), true);
+  if (resolution) {
+   const scale = resolution.unit === "meter" ? 1 : 100;
+   const divisor = resolution.unit === "inch" ? 2.54 : 1;
+   // Match ImageMagick's multiply-then-divide order; setInt32 truncates the result.
+   view.setInt32(38, resolution.x * scale / divisor, true);
+   view.setInt32(42, resolution.y * scale / divisor, true);
+  }
   if (masks) {
    view.setUint32(30, 3, true);
    for (let i=0;i<(dibSize===40?3:4);i++) view.setUint32(54+i*4,masks[i]!,true);

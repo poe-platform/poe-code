@@ -21,7 +21,7 @@ describe("POSIX system, environment, and file inspection matrix (cal, pathchk, g
     });
   });
 
-  it("2. cal -3, -n <months>, -S (--span), -m <month-name>, and SOURCE_DATE_EPOCH render multi-month and yearly grids", async () => {
+  it("2. cal -3, -m with a named month, and SOURCE_DATE_EPOCH render three-month and Monday-first grids", async () => {
     await withE2EHarness(async (h) => {
       const r = await h.exec(`
         SOURCE_DATE_EPOCH=1704067200 cal -1
@@ -33,7 +33,7 @@ describe("POSIX system, environment, and file inspection matrix (cal, pathchk, g
       assert.equal(r.exitCode, 0, r.stderr);
       assert.match(r.stdout, /January 2024/);
       assert.match(r.stdout, /May 2026\s+June 2026\s+July 2026/);
-      assert.match(r.stdout, /October 2026\s*\nSu Mo Tu We Th Fr Sa/);
+      assert.match(r.stdout, /October 2026\s*\nMo Tu We Th Fr Sa Su/);
     });
   });
 

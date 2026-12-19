@@ -40,6 +40,17 @@ it.each([
     expect(backing).toEqual(new Uint8Array(4));
 });
 
+it("retains ICC, IPTC and Photoshop alongside EXIF and XMP", async () => {
+    const icc = Uint8Array.of(1, 2, 3), iptc = Uint8Array.of(28, 2, 5, 0, 1, 65);
+    const photoshop = Uint8Array.of(56, 66, 73, 77, 4, 4, 0, 0, 0, 0, 0, 6, ...iptc);
+    const bytes = fixture([["8bim", photoshop], ["exif", exif], ["icc", icc], ["iptc", iptc], ["xmp", xmp]]);
+    const expected = { icc, iptc, photoshop, exif, xmp };
+    expect(decodeMiffImage(bytes)).toMatchObject(expected);
+    const source = { size: bytes.length, read: async (offset: number, length: number) => bytes.subarray(offset, offset + length) };
+    const storage = { allocate: vi.fn(() => 0), read: vi.fn(), write: vi.fn() };
+    expect(await decodeMiffToStorage(source, storage, new AbortController().signal)).toMatchObject(expected);
+});
+
 it("owns paged profiles and keeps palette and subsequent frame offsets correct", async () => {
     const large = new Uint8Array(17001).fill(123);
     const bytes = new Uint8Array([...fixture([["unknown", large], ["xmp", large], ["exif", exif]], "class=PseudoClass colors=1", [18, 52, 86, 0, 255]), ...native]);

@@ -3,6 +3,9 @@ import type { OutputEncodeOptions, RgbaImage } from "../ast.js";
 import type { ImageByteStorage, StoredRgbaImage } from "./png-storage.js";
 import { createByteCodec, defaultRuntime } from "@poe-code/compression";
 
+// Header names and payloads must use the same order.
+const profileKeys = ["photoshop", "exif", "icc", "iptc", "xmp"] as const;
+
 export function miffChannels(image: Pick<RgbaImage, "space" | "hasAlpha">): 1 | 2 | 3 | 4 | 5 {
     if (image.space === "cmyk") return image.hasAlpha ? 5 : 4;
     return image.space === "b-w" || image.space === "grey16" ? image.hasAlpha ? 2 : 1 : image.hasAlpha ? 4 : 3;
@@ -58,7 +61,7 @@ function miffPixels(bytes: Uint8Array, channels: number, sampleBytes: number, co
     return encoded.subarray(0, length);
 }
 
-function miffHeader(image: Pick<RgbaImage, "exif" | "xmp" | "orientation" | "montage" | "renderingIntent" | "chromaticity" | "properties" | "width" | "height" | "space" | "hasAlpha" | "virtualCanvas" | "resolution" | "magickUnits" | "density" | "disposal" | "loop" | "delayTicks" | "ticksPerSecond"> & { magickColorspace?: string }, depth: 8 | 16 | 32, compression: OutputEncodeOptions["miffCompression"], delay: number | undefined, loop: number | undefined, metaCount: number, colors = 0): Uint8Array {
+function miffHeader(image: Pick<RgbaImage, typeof profileKeys[number] | "orientation" | "montage" | "renderingIntent" | "chromaticity" | "properties" | "width" | "height" | "space" | "hasAlpha" | "virtualCanvas" | "resolution" | "magickUnits" | "density" | "disposal" | "loop" | "delayTicks" | "ticksPerSecond"> & { magickColorspace?: string }, depth: 8 | 16 | 32, compression: OutputEncodeOptions["miffCompression"], delay: number | undefined, loop: number | undefined, metaCount: number, colors = 0): Uint8Array {
     const { width, height } = image;
     const page = image.virtualCanvas ?? { width, height, x: 0, y: 0 };
     let properties = image.montage ? `montage=${image.montage.geometry}\n` : "";
@@ -68,8 +71,8 @@ function miffHeader(image: Pick<RgbaImage, "exif" | "xmp" | "orientation" | "mon
         const value = image.properties?.[key];
         if (value !== undefined) properties += `${key}={${value.replaceAll("\\", "\\\\").replaceAll("{", "\\{").replaceAll("}", "\\}")}}\n`;
     }
-    for (const name of ["exif", "xmp"] as const) {
-        if (image[name]) properties += `profile=${name}\n`;
+    for (const name of profileKeys) {
+        if (image[name]) properties += `profile=${name === "photoshop" ? "8bim" : name}\n`;
     }
     const renderingIntent = ["Saturation", "Perceptual", "Relative", "Absolute"].find(intent => intent.toLowerCase() === image.renderingIntent?.toLowerCase());
     if (renderingIntent) properties += `rendering-intent=${renderingIntent}\n`;
@@ -103,8 +106,8 @@ function miffHeader(image: Pick<RgbaImage, "exif" | "xmp" | "orientation" | "mon
 }
 
 // MIFF stores profiles after the montage directory and before the colormap.
-function* miffProfiles(image: Pick<RgbaImage, "exif" | "xmp">): Generator<Uint8Array> {
-    for (const name of ["exif", "xmp"] as const) {
+function* miffProfiles(image: Pick<RgbaImage, typeof profileKeys[number]>): Generator<Uint8Array> {
+    for (const name of profileKeys) {
         const profile = image[name];
         if (!profile) continue;
         // The AST stores EXIF as TIFF bytes; MIFF expects the Exif signature too.

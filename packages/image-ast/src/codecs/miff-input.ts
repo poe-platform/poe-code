@@ -96,7 +96,7 @@ export function* miffFrameHeader(size: number): Generator<MiffRead, MiffHeader, 
         }
         montage = { geometry, directory };
     }
-    const profiles: { icc?: Uint8Array; iptc?: Uint8Array; exif?: Uint8Array; xmp?: Uint8Array } = {};
+    const profiles: { icc?: Uint8Array; iptc?: Uint8Array; exif?: Uint8Array; xmp?: Uint8Array; photoshop?: Uint8Array } = {};
     for (const name of profileNames) {
         if (size - offset < 4) throw new Error("Truncated MIFF profile length");
         const prefix = yield { offset, length: 4 };
@@ -104,7 +104,7 @@ export function* miffFrameHeader(size: number): Generator<MiffRead, MiffHeader, 
         const length = new DataView(prefix.buffer, prefix.byteOffset, 4).getUint32(0);
         offset += 4;
         if (length > size - offset) throw new Error("Truncated MIFF profile");
-        if (name === "icc" || name === "iptc" || name === "exif" || name === "xmp") {
+        if (name === "icc" || name === "iptc" || name === "exif" || name === "xmp" || name === "8bim") {
             let profile = new Uint8Array(length);
             for (let position = 0; position < length; position += 8192) {
                 const count = Math.min(8192, length - position);
@@ -114,7 +114,7 @@ export function* miffFrameHeader(size: number): Generator<MiffRead, MiffHeader, 
             }
             // The shared EXIF representation starts at the TIFF header.
             if (name === "exif" && profile[0] === 69 && profile[1] === 120 && profile[2] === 105 && profile[3] === 102 && profile[4] === 0 && profile[5] === 0) profile = profile.subarray(6);
-            profiles[name] = profile;
+            profiles[name === "8bim" ? "photoshop" : name] = profile;
         }
         offset += length;
     }

@@ -1597,6 +1597,23 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (!root) throw new Error(`Invalid DOCX ${kind} part`);
             } finally { await story.xml.close(); }
             lines.finish(); selected[kind] = lines.parts;
+            if (pdf) {
+              // Evaluate each authored story once, before layout probes and repeated
+              // page painting. Keep the editable cache separate from its PDF value.
+              const counters = new SpanMap(storage, signal);
+              const evaluate = async (parts: DocxStories<SofficeSnapshot>["header"]): Promise<void> => {
+                for (const part of parts) {
+                  signal.throwIfAborted();
+                  if ("row" in part) for (const cell of part.row) await evaluate(cell.parts);
+                  else if ("text" in part && part.sequence) {
+                    const key = await literal(part.sequence), previous = await counters.get(key);
+                    part.sequenceValue = previous ? Number(new TextDecoder().decode(await storage.read(previous.position, previous.size))) + 1 : 1;
+                    await counters.set(key, await literal(String(part.sequenceValue)));
+                  }
+                }
+              };
+              await evaluate(lines.parts);
+            }
             selected[`${kind}Present`] = true;
           }
           // Editable output retains authored font names without PDF glyph shaping.

@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {it} from "node:test";
+import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {PdfDocument} from "@poe-code/pdf-ast";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, createStoredZipArchive, runSofficeCli} from "./index.js";
+import {renderDocxStory, type DocxStoryPart} from "./docx-stories.js";
+import references from "./fixtures/docx-odt-story-sequence/pdf.json" with {type: "json"};
+
+const encode = (value: string) => new TextEncoder().encode(value);
+const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
+
+// Recorded Matbee LibreOffice WASM 2.7.2, wrapper
+// b72a3d584bc28c5111afafcf25def7a24fb5fcb0: PDF evaluates independent named SEQ
+// fields (explicit ARABIC controls) while TXT retains their stale presentation. No live oracle in tests.
+for (const reference of references) it(`evaluates named story SEQ fields once across repeated PDF pages: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-sequence/${reference.name}.docx`, import.meta.url)));
+  assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/source.docx", input);
+    let diagnostic = "";
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", "pdf", "--outdir", "/output", "/source.docx"]),
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
+      stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
+    assert.equal(result.exitCode, 0, diagnostic);
+    assert.equal(diagnostic, "");
+    assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/output/source.pdf"));
+    assert.equal(pdf.pageCount, reference.pages.length);
+    for (const [index, expected] of reference.pages.entries()) assert.deepEqual(pdf.getPage(index).extractText().trim().split("\n").filter(Boolean).sort(), expected.split("\n").sort());
+    for (const [index, origins] of reference.origins.entries()) {
+      const page = pdf.getPage(index), glyphs = page.evaluateDisplayList().glyphs;
+      const starts = glyphs.filter(glyph => glyph.unicode === "C");
+      assert.equal(starts.length, origins.length);
+      for (const [line, origin] of origins.entries()) {
+        assert.ok(Math.abs(starts[line]!.matrix[4] - origin[0]!) < 0.051);
+        assert.ok(Math.abs(page.height - starts[line]!.baselineY - origin[1]!) < 0.051);
+      }
+      const ends = glyphs.filter(glyph => glyph.unicode === "E");
+      assert.equal(ends.length, reference.ends[index]!.length);
+      for (const [line, x] of reference.ends[index]!.entries()) assert.ok(Math.abs(ends[line]!.matrix[4] - x) < 0.051);
+      assert.ok(glyphs.every(glyph => glyph.fontSize === 12));
+    }
+    const files = new Map([["/source.docx", input]]);
+    const txt = await runSofficeCli(["--convert-to", "txt", "/source.docx"], files);
+    assert.equal(txt.exitCode, 0, txt.stderr);
+    assert.deepEqual(files.get("/source.txt"), encode("\ufeffBody page one.\nBody page two.\n"));
+  } finally {await fs.destroy();}
+});
+
+const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+const run = (value: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${escape(value)}</w:t></w:r>`;
+function field(name: string, complex: boolean, cache = "77") {
+  const instruction = `SEQ ${name} \\* ARABIC`, style = '<w:b/><w:color w:val="008000"/>';
+  const cached = run(cache.slice(0, 1), style) + run(cache.slice(1), style);
+  return complex ? `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>${escape(instruction.slice(0, 8))}</w:instrText></w:r><w:r><w:instrText>${escape(instruction.slice(8))}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${cached}<w:r><w:rPr>${style}</w:rPr><w:fldChar w:fldCharType="end"/></w:r>`
+    : `<w:fldSimple w:instr="${escape(instruction)}">${cached}</w:fldSimple>`;
+}
+function document(header: string, body = run("Body"), width = 6000) {
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  return createStoredZipArchive({
+    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${body}</w:p><w:p><w:r><w:br w:type="page"/></w:r>${run("Second")}</w:p><w:sectPr><w:headerReference w:type="default" r:id="h"/><w:pgSz w:w="${width}" w:h="12000"/><w:pgMar w:left="400" w:right="400" w:top="3000" w:bottom="400" w:header="400"/></w:sectPr></w:body></w:document>`),
+    "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="h" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header.xml"/></Relationships>'),
+    "word/header.xml": encode(`<w:hdr ${ns}>${header}</w:hdr>`)
+  });
+}
+async function convert(input: Uint8Array) {
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/source.docx"), input);
+  const pdf = PdfDocument.load(files.get("/source.pdf")!);
+  assert.equal(pdf.pageCount, 2);
+  return pdf;
+}
+
+// These controls exercise layout/state invariants, not unrecorded same-name
+// interactions between separate stories or between a story and the body.
+for (const complex of [false, true]) it(`keeps story names independent of distinct body names and counts through table probes (${complex})`, async () => {
+  const cell = (name: string) => `<w:tc><w:tcPr><w:tcW w:w="1200" w:type="dxa"/></w:tcPr><w:p>${field(name, complex)}</w:p></w:tc>`;
+  const header = `<w:p>${run("Start ")}${field("Figure", complex)}</w:p><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid><w:tr>${cell("Table")}${cell("Figure")}</w:tr></w:tbl><w:p>${field("Figure", complex)}${run(" End")}</w:p>`;
+  const pdf = await convert(document(header, run("Body ") + field("BodyCaption", complex) + run(" ") + field("BodyCaption", complex)));
+  for (let index = 0; index < 2; index++) {
+    const text = pdf.getPage(index).extractText();
+    assert.ok(text.includes(index ? "Second" : "Body 1 2"), text);
+    const values = pdf.getPage(index).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY > 450 && ["1", "2", "3"].includes(glyph.unicode)).map(glyph => glyph.unicode);
+    assert.deepEqual(values, ["1", "1", "2", "3"]);
+  }
+});
+
+for (const complex of [false, true]) it(`replaces split story caches before wrapping and preserves their field formatting (${complex})`, async () => {
+  const header = `<w:p>${run("Before before ")}${field("Figure", complex, "77 stale")}${run(" after after after after after", "<w:i/>")}</w:p>`;
+  const pdf = await convert(document(header, undefined, 2600));
+  const first = pdf.getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY > 450);
+  const repeated = pdf.getPage(1).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY > 450);
+  const painted = (glyphs: typeof first) => glyphs.map(({unicode, fontName, fontSize, matrix, color}) => ({unicode, fontName, fontSize, matrix, color}));
+  assert.deepEqual(painted(first), painted(repeated));
+  assert.equal(first.map(glyph => glyph.unicode).join("").replaceAll(" ", ""), "Beforebefore1afterafterafterafterafter");
+  assert.ok(new Set(first.map(glyph => glyph.baselineY)).size > 1, "story wraps");
+  const evaluated = first.find(glyph => glyph.unicode === "1")!;
+  assert.ok(evaluated.fontName.includes("Bold"), evaluated.fontName);
+  assert.deepEqual(evaluated.color, {r: 0, g: 128 / 255, b: 0});
+  assert.ok(first.filter(glyph => glyph.unicode === "a").every(glyph => glyph.fontName.includes("Italic")));
+});
+for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
+it(`keeps sequence story PDF output atomic and releases scratch storage (${mode})`, async t => {
+  const {PagedStorage} = await import("@poe-code/safe-fs/storage");
+  const {readFuseDirectory} = await import("@poe-code/safe-fs/core");
+  const {runSofficeFileCli} = await import("./index.js");
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-story-sequence/base-footer-complex.docx", import.meta.url)));
+  const saved = encode("previous PDF"), scratch = new Set<unknown>();
+  let reached = false, diagnostic = "";
+  const write = PagedStorage.prototype.write;
+  t.mock.method(PagedStorage.prototype, "write", async function(this: InstanceType<typeof PagedStorage>, position: number, bytes: Uint8Array) {
+    assert.ok(bytes.length <= 16384);
+    await this.prepare();
+    if (decode(bytes) === "Figure") {
+      reached = true;
+      if (mode === "storage failure") throw failure;
+      if (mode === "cancel storage") controller.abort(failure);
+    }
+    return write.call(this, position, bytes);
+  });
+  const fs = {...backing,
+    async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); return entry;},
+    async release(...args: Parameters<typeof backing.release>) {scratch.delete(args[1]); return backing.release(...args);},
+    async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {if (mode === "cancel publication") controller.abort(failure); return backing.publish!(...args);}
+  };
+  try {
+    await writeFuseFile(backing, "/source.docx", input);
+    await writeFuseFile(backing, "/source.pdf", saved);
+    const pending = runSofficeFileCli(["--convert-to", "pdf", "/source.docx"], {filesystem: fs, signal: controller.signal,
+      ...(mode === "output limit" ? {limits: {maxOutputBytes: 100}} : {}),
+      stdout: {async write() {}}, stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
+    if (mode === "storage failure") {
+      assert.equal((await pending).exitCode, 1);
+      assert.ok(diagnostic.includes("storage failure"), diagnostic);
+    } else await assert.rejects(async () => await pending, error => mode === "output limit" ? error instanceof RangeError : error === failure);
+    assert.ok(reached);
+    assert.deepEqual(await readFuseFile(backing, "/source.docx"), input);
+    assert.deepEqual(await readFuseFile(backing, "/source.pdf"), saved);
+    assert.equal(scratch.size, 0);
+    assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.pdf"]);
+  } finally {await backing.destroy();}
+});
+
+it("uses retained sequence values for tab measurement without mutating editable caches", () => {
+  const parts: DocxStoryPart<never>[] = [{alignment: "left", tabStops: [{position: 120, alignment: "right"}]},
+    {text: "Before\t"}, {text: "77 stale", sequence: "Figure", sequenceValue: 12, bold: true}, {text: " End\n"}];
+  const saved = structuredClone(parts);
+  const control: DocxStoryPart<never>[] = [parts[0]!, parts[1]!, {field: "PAGE", bold: true}, parts[3]!];
+  const actual = renderDocxStory(parts, 160, 792, 12, 12);
+  assert.deepEqual(actual, renderDocxStory(control, 160, 792, 12, 12));
+  assert.deepEqual(actual, renderDocxStory(parts, 160, 792, 13, 13));
+  assert.deepEqual(parts, saved);
+});

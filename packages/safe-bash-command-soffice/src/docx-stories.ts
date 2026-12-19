@@ -94,7 +94,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; restart?: string; mergefield?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image};
+export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; restart?: string; sequenceValue?: number; mergefield?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 // Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
@@ -223,8 +223,10 @@ function* storyDisplayText(text: string, style: DocxStoryStyle): Generator<{text
 
 export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth, paragraphSpacing = false, signal?: AbortSignal, addParaTableSpacing = false, docxPageStory = false): DocxStoryLine<Image>[] {
   // Resolve display before shaping, tab measurement and wrapping; keep authored caches intact.
-  if (parts.some(part => "text" in part && part.conditional)) parts = parts.map(part => {
-    if (!("text" in part) || !part.conditional) return part;
+  if (parts.some(part => "text" in part && (part.conditional || part.sequenceValue !== undefined))) parts = parts.map(part => {
+    if (!("text" in part)) return part;
+    if (part.sequenceValue !== undefined) return {...part, text: String(part.sequenceValue)};
+    if (!part.conditional) return part;
     const {conditional, ...display} = part;
     const [left, right] = conditional.condition.split("<");
     return {...display, text: Number(left) < Number(right) ? conditional.whenTrue : conditional.whenFalse};
@@ -295,9 +297,9 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       }
     }
     else if ("text" in part) {
-      // A completed merge or custom field keeps its layout advance even when the
+      // A completed field keeps its own layout advance even when the
       // following literal has identical formatting. Glyph widths stay intact.
-      const add = part.mergefield || part.custom ? lines.addField.bind(lines) : lines.add.bind(lines);
+      const add = part.mergefield || part.custom || part.sequenceValue !== undefined ? lines.addField.bind(lines) : lines.add.bind(lines);
       let start = 0;
       for (let tab = part.text.indexOf("\t"); tab !== -1; tab = part.text.indexOf("\t", start)) {
         add(part.text.slice(start, tab), part);

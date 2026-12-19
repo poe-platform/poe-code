@@ -70,7 +70,7 @@ for (const reference of references) it(`retains named story SEQ fields: ${refere
     assert.equal(pdf.pageCount, 2);
     for (let page = 0; page < pdf.pageCount; page++) {
       const display = pdf.getPage(page).extractText();
-      for (const cache of ["77", "88", "99"]) assert.ok(display.includes(cache), display);
+      for (const caption of ["Caption 1: 1 End.", "Caption 2: 1 End.", "Caption 3: 2 End."]) assert.ok(display.includes(caption), display);
     }
   } finally {await fs.destroy();}
 });

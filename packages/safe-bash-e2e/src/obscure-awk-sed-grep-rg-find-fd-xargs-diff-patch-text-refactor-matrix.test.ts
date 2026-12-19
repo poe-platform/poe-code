@@ -135,7 +135,7 @@ describe("obscure awk, sed, grep, rg, find, fd, xargs, diff, patch & text refact
     await withE2EHarness(async (h) => {
       const res = await h.exec("mkdir -p /tmp/ap_ws\nprintf 'old_line\\nkeep_line\\n' > /tmp/ap_ws/mod.txt\nprintf 'obsolete\\n' > /tmp/ap_ws/del.txt\ncat <<'PATCH' | (cd /tmp/ap_ws && apply_patch)\n*** Begin Patch\n*** Update File: mod.txt\n@@\n-old_line\n+new_line\n keep_line\n*** Add File: added.txt\n+created_content\n*** Delete File: del.txt\n*** End Patch\nPATCH\ncat /tmp/ap_ws/mod.txt /tmp/ap_ws/added.txt\n[ ! -e /tmp/ap_ws/del.txt ] && echo \"DEL_OK\"");
       assert.equal(res.exitCode, 0);
-      assert.equal(res.stdout.trim(), "Success. Updated the following files:\nM mod.txt\nA added.txt\nD del.txt\nnew_line\nkeep_line\ncreated_content\nDEL_OK");
+      assert.equal(res.stdout.trim(), "Success. Updated the following files:\nA added.txt\nM mod.txt\nD del.txt\nnew_line\nkeep_line\ncreated_content\nDEL_OK");
     });
   });
 

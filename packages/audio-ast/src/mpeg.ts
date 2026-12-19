@@ -66,6 +66,16 @@ export function mpegVbr(r: Reader, offset: number, frameSize: number, header: nu
     }
     if (pos > offset + frameSize) throw new Error("Xing header exceeds frame");
     fields.vbr = vbr;
+    if (pos + 36 <= offset + frameSize && pos + 36 <= r.bytes.length) {
+      // Info Tag CRC covers the MPEG header through the music CRC, excluding itself.
+      let checksum = 0;
+      for (const byte of r.slice(offset, pos + 34 - offset)) {
+        checksum ^= byte;
+        for (let bit = 0; bit < 8; bit++)
+          checksum = (checksum >>> 1) ^ (checksum & 1 ? 0xa001 : 0);
+      }
+      if (checksum === r.u16(pos + 34)) fields.encoder = r.text(pos, 9).split("\0", 1)[0]!;
+    }
     if (pos + 24 <= offset + frameSize && ["LAME", "Lavc", "Lavf"].includes(r.text(pos, 4))) {
       const packed = r.u24(pos + 21);
       fields.encoderDelay = packed >>> 12;
@@ -109,5 +119,6 @@ export function mpegStream(state: { samples: number; seconds: number; audioBytes
   }
   const encodedSeconds = duration(Number(first.fields?.encodedSamples ?? samples), sampleRate);
   const bitrate = encodedSeconds ? (audioBytes * 8) / encodedSeconds : 0;
-  return { codec: "mp3", sampleRate, channels, samples, duration: seconds, bitrate };
+  return { codec: "mp3", sampleRate, channels, samples, duration: seconds, bitrate,
+    ...(typeof first.fields.encoder === "string" ? { tags: { encoder: first.fields.encoder } } : {}) };
 }

@@ -54,3 +54,22 @@ it('owns bounded Xing metadata when source reads reuse a buffer',async()=>{
   const borrowed=new Uint8Array(192),result=await probeMp3Source({size:bytes.length,async read(offset,length){borrowed.fill(0);borrowed.set(bytes.subarray(offset,offset+length));return borrowed.subarray(0,length);}});
   expect((result.nodes[0]!.fields!.vbr as {toc:Uint8Array}).toc).toEqual(toc);
 });
+
+it('exports the checksum-verified Xing encoder as stream metadata', async () => {
+  const bytes = frames(), view = new DataView(bytes.buffer);
+  bytes.set(new TextEncoder().encode('Xing'), 36);
+  view.setUint32(40, 15); view.setUint32(44, 2); view.setUint32(48, bytes.length);
+  bytes.set(new TextEncoder().encode('Lavc63.1.'), 156);
+  // CRC-16/ANSI, initial zero, over the first 190 bytes of this MPEG frame.
+  view.setUint16(190, 0xd107);
+  const tagged = join([encodeId3({ encoder: 'container encoder' }), bytes]);
+  for (const input of [bytes, tagged]) {
+    const resident = parseMp3(input), bounded = await probeMp3Source(source(input));
+    expect(resident.streams[0]!.tags).toEqual({ encoder: 'Lavc63.1.' });
+    expect(bounded.streams[0]!.tags).toEqual(resident.streams[0]!.tags);
+    expect(bounded.tags).toEqual(input === bytes ? {} : { encoder: 'container encoder' });
+  }
+  bytes[190] = bytes[190]! ^ 1;
+  expect(parseMp3(bytes).streams[0]!.tags).toBeUndefined();
+  expect((await probeMp3Source(source(bytes))).streams[0]!.tags).toBeUndefined();
+});

@@ -106,10 +106,7 @@ class FlacComments {
         const previous = this.tags.get(this.folded)?.[1];
         if (previous?.[0]) { previous.push(this.value); this.tags.set(this.folded, [this.name, previous]); }
         else this.tags.set(this.folded, [this.name, [this.value]]);
-        if (this.folded.startsWith("CHAPTER")) {
-          const previous = this.chapters[this.folded];
-          this.chapters[this.folded] = previous ? `${previous}\n${this.value}` : this.value;
-        }
+        if (this.folded.startsWith("CHAPTER")) this.chapters[this.folded] = this.value;
         if (this.folded === "REPLAYGAIN_TRACK_GAIN" || this.folded === "REPLAYGAIN_ALBUM_GAIN") this.hasReplayGain = true;
       }
       this.state = "length";

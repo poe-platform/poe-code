@@ -89,7 +89,7 @@ it("charges text and font bytes cumulatively and accepts the exact boundary", as
     await expect(createMagickCommand({ limits: { maxInputBytes: total - 1 } }).execute(context)).rejects.toThrow("input byte limit");
     expect(writes).toEqual([]);
     const failure = new Error("caller input budget");
-    await expect(createMagickCommand().execute({ ...context, inputBudget: { check(bytes) { if (bytes > total - 1) throw failure; } } })).rejects.toBe(failure);
+    await expect(createMagickCommand().execute({ ...context, inputBudget: { maxBytes: total - 1, check(bytes) { if (bytes > total - 1) throw failure; } } })).rejects.toBe(failure);
     expect(writes).toEqual([]);
     expect(await createMagickCommand({ limits: { maxInputBytes: total } }).execute(context)).toEqual({ exitCode: 0 });
     expect(checks.at(-1)).toBe(total);

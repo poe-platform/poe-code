@@ -241,7 +241,29 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       const mime = ebmlMimeType(bytes);
       if (mime) yield result(mime === "video/webm" ? "WebM video" : "Matroska video", mime);
     }
-    if (ascii(bytes, 0, 4) === "fLaC") yield result("FLAC audio bitstream data", "audio/flac");
+    if (ascii(bytes, 0, 4) === "fLaC") {
+      let description = "FLAC audio bitstream data";
+      if (bytes.length >= 5 && (bytes[4]! & 0x7f) !== 0) description += ", unknown version";
+      else if (bytes.length >= 21) {
+        // FILE5_45 describes known STREAMINFO values, using only available bytes.
+        if (bytes.length >= 22) {
+          const depth = ((view.getUint16(20) >> 4) & 31) + 1;
+          if ([4, 6, 8, 12, 16, 24].includes(depth)) description += `, ${depth} bit`;
+        }
+        const channels = ((bytes[20]! >> 1) & 7) + 1;
+        description += `, ${channels === 1 ? "mono" : channels === 2 ? "stereo" : `${channels} channels`}`;
+        const rate = (view.getUint32(17) & 0xfffff0) >> 4;
+        if ([11025, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000, 128000, 176400, 192000, 256000, 352800, 384000].includes(rate)) {
+          description += `, ${rate / 1000} kHz`;
+        }
+        if (bytes.length >= 22 && (bytes[21]! & 15) !== 0) description += ", >4G samples";
+        else if (bytes.length >= 26) {
+          const samples = view.getUint32(22);
+          description += samples === 0 ? ", length unknown" : `, ${samples} samples`;
+        }
+      }
+      yield result(description, "audio/flac");
+    }
     if (bytes.length >= 27 && ascii(bytes, 0, 4) === "OggS" && bytes[4] === 0 && (bytes[5]! & ~4) === 2 && bytes[26]! > 0) {
       const packet = 27 + bytes[26]!;
       for (const [signature, description, mime] of [

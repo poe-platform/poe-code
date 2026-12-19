@@ -5762,8 +5762,12 @@ async function applyVideoFilterChain(
       const fontColor = parseColorRgba(named.fontcolor ?? "black");
       const drawBox = named.box === "1" || named.box === "true";
       const boxColor = parseColorRgba(named.boxcolor ?? "white");
+      const alpha = Math.trunc(255 * Math.max(0, Math.min(1,
+        parseFilterExpression(named.alpha ?? "1", "drawtext alpha", {}))));
+      fontColor[3] = Math.trunc(fontColor[3] * alpha / 255);
+      boxColor[3] = Math.trunc(boxColor[3] * alpha / 255);
       current = await mapWork(current, async (f, fIdx) => {
-
+        if (alpha === 0) return f;
 
         const expanded = named.expansion === "none" ? rawText : rawText
           .replaceAll("%{frame_num}", String(startNumber + fIdx))

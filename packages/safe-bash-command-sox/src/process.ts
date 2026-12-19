@@ -107,8 +107,15 @@ export function processAudio(
     for (const channel of pcm.channels)
       for (let frame = 0; frame < channel.length; frame++) {
         if (frame % 4096 === 0) charge(0);
-        const value = channel[frame]!;
+        let value = channel[frame]!;
         if (!Number.isFinite(value)) throw new Error("Non-finite audio sample");
+        if (effect === "gain" || effect === "norm") {
+          // SoX gain.c rounds each output to signed 32-bit precision, including
+          // half samples away from zero, before the next effect consumes it.
+          const sample = value * 2 ** 31;
+          value = Math.trunc(sample + Math.sign(sample) * .5) / 2 ** 31;
+          channel[frame] = value;
+        }
         if (value < -1 || value >= 1) {
           clipped++;
           channel[frame] = Math.max(-1, Math.min(1 - 2 ** -31, value));
@@ -602,12 +609,11 @@ export function processAudio(
           : { ...pcm, channels: pcm.channels.map((ch) => memory.allocate(ch.byteLength, () => ch.map((value, frame) => {
             if (frame % 4096 === 0) charge(0);
             if (!limited) return value * gain;
-            // SoX gain.c limits before clipping, then rounds away from zero
-            // at half a sample in its signed 32-bit internal representation.
+            // SoX gain.c limits before the shared gain rounding and clipping.
             const sample = value * gain * 2 ** 31;
             if (sample === 0) return 0;
             const result = 1 / (1 / sample + Math.sign(sample) * limiter);
-            return Math.trunc(result + Math.sign(result) * .5) / 2 ** 31;
+            return result / 2 ** 31;
           }))) };
       } else if (effect === "speed") {
         const values = effectArgs();

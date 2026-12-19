@@ -822,6 +822,7 @@ function* lavfiSteps(
   const frameCount = Math.max(1, Math.ceil(duration * fps));
   const sourceFormat = sourceFilters.slice(1).find(filter => filter.startsWith("format="))?.slice(7);
   const color = parseColorRgba(kv.color ?? kv.c ?? kv._0 ?? "black");
+  let nativeColor: number[] | undefined;
   // A direct format constraint selects RGBA at the source. A later format in a
   // longer graph does not establish the source's negotiated pixel format.
   const rgbaSource = sourceFilters.length === 2 && (sourceFormat === "rgba" || sourceFormat === "pix_fmts=rgba");
@@ -830,9 +831,14 @@ function* lavfiSteps(
     width = Math.floor(width / 2) * 2;
     height = Math.floor(height / 2) * 2;
     if (width < 1 || height < 1) throw new Error("color: invalid size after chroma alignment");
-    // The default color source is limited-range BT.601 YUV420P. Match
-    // FFmpeg 7's RGB conversion, which truncates each fixed-point product.
+    // The default color source is limited-range BT.601 YUV420P.
+    // drawutils rounds the source samples at plane depth, before RGB preview conversion.
     const [r, g, b] = color;
+    const sourceLuma = 0.299 * r + 0.587 * g + 0.114 * b;
+    nativeColor = [Math.round(16 + sourceLuma * 219 / 255),
+      Math.round(128 + (b - sourceLuma) / 1.772 * 224 / 255),
+      Math.round(128 + (r - sourceLuma) / 1.402 * 224 / 255)];
+    // Preserve FFmpeg 7's RGB preview, which truncates each fixed-point product.
     const y = (263 * r + 516 * g + 100 * b + 512) >> 10;
     const u = (-152 * r - 298 * g + 450 * b + 511) >> 10;
     const v = (450 * r - 377 * g - 73 * b + 511) >> 10;
@@ -867,15 +873,26 @@ function* lavfiSteps(
       frames.push(frame);
       continue;
     }
-    const rgba = new Uint8Array(width * height * 4);
+    const lumaSize = width * height;
+    if (filterName === "color") budget.allocateMemory(lumaSize * (nativeColor ? 5.5 : 4));
+    const pixels = nativeColor ? new Uint8Array(lumaSize * 1.5) : undefined;
+    const rgba = new Uint8Array(lumaSize * 4);
     if (filterName === "testsrc") {
       yield* renderTestsrc(rgba, width, height, i, fps, decimals);
     } else for (let y = 0; y < height; y++) {
-      if (y % 16 === 0) yield;
+      if (y % 16 === 0) { budget.checkCpu(); yield; }
       for (let x = 0; x < width; x++) {
-        if (++work % 1024 === 0) yield;
+        if (++work % 1024 === 0) { budget.checkCpu(); yield; }
 
-        const idx = (y * width + x) * 4;
+        const pixel = y * width + x;
+        const idx = pixel * 4;
+        if (pixels && nativeColor) {
+          pixels[pixel] = nativeColor[0]!;
+          if (pixel < lumaSize / 4) {
+            pixels[lumaSize + pixel] = nativeColor[1]!;
+            pixels[lumaSize * 1.25 + pixel] = nativeColor[2]!;
+          }
+        }
         if (filterName.startsWith("testsrc")) {
           const bar = Math.floor((x / Math.max(1, width)) * 7);
           const palette: [number, number, number][] = [
@@ -906,6 +923,7 @@ function* lavfiSteps(
       width,
       height,
       data: rgba,
+      ...(pixels ? { native: { rgba, pixels, width, height, format: 0, colorspace: 5, fullRange: 0 } } : {}),
       ptsSeconds: i / fps,
       durationSeconds: 1 / fps,
       keyframe: true

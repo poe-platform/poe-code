@@ -1,6 +1,6 @@
 import { decodeUtf8, encodeUtf8 } from "../binary.js";
 import { buildProbeResultFromDoc } from "../mp4.js";
-import type { MediaAstPlugin, MediaDocument, MediaSample } from "../types.js";
+import type { MediaAstPlugin, MediaDocument, MediaSample, ParseMediaOptions } from "../types.js";
 
 function timestamp(value: string, rate: number): number | undefined {
   const parts = value.startsWith("@") ? [value.slice(1)] : value.split(":").flatMap(part => part.split("."));
@@ -20,14 +20,18 @@ function readCue(line: string, rate: number): { start: number; end: number; text
   return { start, end, text: words.slice(2).join(" ") };
 }
 
-function parseJacosub(bytes: Uint8Array): MediaDocument {
+function parseJacosub(bytes: Uint8Array, options?: ParseMediaOptions): MediaDocument {
   let rate = 30;
   let shift = 0;
   let duration = 0;
   const timescale = 100;
   const samples: MediaSample[] = [];
-  for (const raw of decodeUtf8(bytes).split("\n")) {
-    const line = raw.trim();
+  for (let offset = 0; offset < bytes.length;) {
+    const start = offset;
+    const newline = bytes.indexOf(10, start);
+    offset = newline < 0 ? bytes.length : newline + 1;
+    const raw = bytes.subarray(start, offset);
+    const line = decodeUtf8(raw).trim();
     if (line.startsWith("#T")) {
       const value = Number(line.slice(line.startsWith("#TIMERES") ? 8 : 2).trim());
       if (!Number.isSafeInteger(value) || value <= 0) throw new Error("Invalid JACOsub tick rate");
@@ -45,9 +49,10 @@ function parseJacosub(bytes: Uint8Array): MediaDocument {
     if (!cue) continue;
     const pts = Math.trunc((cue.start + shift) * timescale / rate);
     const end = Math.trunc((cue.end + shift) * timescale / rate);
-    const data = encodeUtf8(cue.text);
+    const data = options?.decodeSubtitles === false ? raw : encodeUtf8(cue.text);
     samples.push({ pts, dts: pts, cts: 0, duration: end - pts,
-      data, size: data.length, offset: 0, isKeyframe: true, sampleDescriptionIndex: 1 });
+      data, size: data.length, offset: options?.decodeSubtitles === false ? start : 0,
+      isKeyframe: true, sampleDescriptionIndex: 1 });
     duration = Math.max(duration, end);
   }
   return { containerFormat: "jacosub", timescale, duration, durationSeconds: duration / timescale,
@@ -67,9 +72,12 @@ export function jacosubAst(): MediaAstPlugin {
     parse: parseJacosub,
     serialize() { throw new Error("JACOsub output is not supported"); },
     probe(bytes, options) {
-      return buildProbeResultFromDoc(parseJacosub(bytes), bytes.length, options?.filename ?? "input.jss", {
+      const doc = parseJacosub(bytes, { decodeSubtitles: false });
+      const probe = buildProbeResultFromDoc(doc, bytes.length, options?.filename ?? "input.jss", {
         ...options, formatName: "jacosub", formatLongName: "JACOsub subtitle"
       });
+      return { ...probe, packetData: probe.packets && new Map(doc.tracks[0]!.samples.map(sample =>
+        [`${sample.offset}:${sample.size}`, sample.data])) };
     }
   };
 }

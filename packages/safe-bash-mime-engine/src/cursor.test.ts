@@ -23,7 +23,7 @@ test("CUR signatures identify cursor resources independently of ICO", () => {
   icon.writeUInt16LE(1, 10);
   icon.writeUInt16LE(32, 12);
   assert.deepEqual(classify(icon, true), {
-    description: "MS Windows icon resource", mime: "image/vnd.microsoft.icon", encoding: "binary",
+    description: "MS Windows icon resource - 1 icon, 1x1, 32 bits/pixel", mime: "image/vnd.microsoft.icon", encoding: "binary",
   });
   const alternate = Buffer.from(cursor);
   alternate[9] = 255;

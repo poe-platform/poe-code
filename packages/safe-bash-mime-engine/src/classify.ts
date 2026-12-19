@@ -361,7 +361,19 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
     }
     if (bytes.length >= 8 && (matches(bytes, [73, 73, 42, 0]) || matches(bytes, [77, 77, 0, 42]))) yield result("TIFF image data", "image/tiff");
     if (bytes.length >= 18 && ascii(bytes, 0, 2) === "BM" && [12, 40, 52, 56, 108, 124].includes(view.getUint32(14, true))) yield result("PC bitmap image data", "image/bmp");
-    if (bytes.length >= 22 && matches(bytes, [0, 0, 1, 0]) && view.getUint16(4, true) > 0) yield result("MS Windows icon resource", "image/vnd.microsoft.icon");
+    if (bytes.length >= 22 && matches(bytes, [0, 0, 1, 0]) && view.getUint16(4, true) > 0) {
+      const count = view.getUint16(4, true);
+      let description = `MS Windows icon resource - ${count} icon${count > 1 ? "s" : ""}`;
+      for (let index = 0; index < Math.min(count, 2); index++) {
+        const offset = 6 + index * 16;
+        if (bytes.length > offset) description += `, ${bytes[offset] || 256}x`;
+        if (bytes.length > offset + 1) description += bytes[offset + 1] || 256;
+        if (bytes.length >= offset + 8 && view.getUint16(offset + 6, true) > 1) {
+          description += `, ${view.getUint16(offset + 6, true)} bits/pixel`;
+        }
+      }
+      yield result(description, "image/vnd.microsoft.icon");
+    }
     if (bytes.length >= 26 && matches(bytes, [0, 0, 2, 0]) && view.getUint16(4, true) > 0 && (bytes[9] === 0 || bytes[9] === 255)) {
       const offset = view.getUint32(18, true);
       // FILE5_45 cur-ico-dir distinguishes cursors from Lotus worksheets by

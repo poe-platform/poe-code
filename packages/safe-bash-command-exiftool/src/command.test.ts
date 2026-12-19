@@ -896,7 +896,7 @@ test("PNG header metadata, Artist writes and all deletion", async () => {
   await writeFuseFile(fs, "/image.png", fixture());
   const read = await invoke(["-j", "image.png"], fs);
   assert.equal(read.exitCode, 0, read.stderr);
-  assert.deepEqual(JSON.parse(read.stdout)[0], { SourceFile: "image.png", FileName: "image.png", Directory: ".", FileSize: "68 bytes", FileTypeExtension: "png", ImageWidth: 1, ImageHeight: 1, BitDepth: 8, ColorType: "Grayscale with Alpha", FileType: "PNG", MIMEType: "image/png", ImageSize: "1x1" });
+  assert.deepEqual(JSON.parse(read.stdout)[0], { SourceFile: "image.png", FileName: "image.png", Directory: ".", FileSize: "68 bytes", FileTypeExtension: "png", ImageWidth: 1, ImageHeight: 1, BitDepth: 8, ColorType: "Grayscale with Alpha", Compression: "Deflate/Inflate", Filter: "Adaptive", Interlace: "Noninterlaced", FileType: "PNG", MIMEType: "image/png", ImageSize: "1x1" });
   assert.equal((await invoke(["-Artist=Alice", "-Title=Test Title", "-overwrite_original", "image.png"], fs)).exitCode, 0);
   assert.equal((await invoke(["-s3", "-Artist", "image.png"], fs)).stdout, "Alice\n");
   assert.equal((await invoke(["-all=", "-overwrite_original", "image.png"], fs)).exitCode, 0);

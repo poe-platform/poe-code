@@ -171,6 +171,19 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false, c
         tags.push(Object.freeze({ name, rawName: name, chunkType: type, index: chunks.length,
           group: name === "ImageSize" ? "Composite" : "PNG", instance: 0, offset: offset + 8, value, ...(printValue === undefined ? {} : { printValue }), raw: new TextEncoder().encode(value) }));
       }
+      // Three byte values, their labels and owned tag records; no pixel decoding.
+      resources.admit("decoded", 96);
+      resources.admit("retained", 1280);
+      resources.admit("work", 128);
+      for (const [name, position, printValue] of [
+        ["Compression", 10, "Deflate/Inflate"],
+        ["Filter", 11, "Adaptive"],
+        ["Interlace", 12, data[12] === 0 ? "Noninterlaced" : "Adam7 Interlace"],
+      ] as const) {
+        tags.push(Object.freeze({ name, rawName: name, chunkType: type, index: chunks.length,
+          group: "PNG", instance: 0, id: position, offset: offset + 8 + position,
+          value: String(data[position]), printValue, raw: data.slice(position, position + 1) }));
+      }
     }
     if (type === "IDAT") imageData = true;
     if (type === "IEND" && !imageData) throw new Error("PNG missing IDAT");

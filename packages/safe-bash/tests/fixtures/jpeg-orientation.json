@@ -1,0 +1,342 @@
+{
+  "jpegHex": "ffd8ffdb00430006040506050406060506070706080a100a0a09090a140e0f0c1017141818171416161a1d251f1a1b231c1616202c20232627292a29191f2d302d283025282928ffdb0043010707070a080a130a0a13281a161a2828282828282828282828282828282828282828282828282828282828282828282828282828282828282828282828282828ffc00011080002000403012200021101031101ffc4001500010100000000000000000000000000000006ffc40014100100000000000000000000000000000000ffc4001501010100000000000000000000000000000507ffc40014110100000000000000000000000000000000ffda000c03010002110311003f009400fa7cffd9",
+  "cases": [
+    {
+      "name": "le/0/tags",
+      "app1Hex": "",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "le/1/tags",
+      "app1Hex": "ffe1002245786966000049492a0008000000010012010300010000000100000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "le/1/matrix",
+      "app1Hex": "ffe1002245786966000049492a0008000000010012010300010000000100000000000000",
+      "entries": "frame=width,height:frame_side_data=rotation,side_data_type",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "le/2/tags",
+      "app1Hex": "ffe1002245786966000049492a0008000000010012010300010000000200000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    2"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "le/3/tags",
+      "app1Hex": "ffe1002245786966000049492a0008000000010012010300010000000300000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    3"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "le/4/tags",
+      "app1Hex": "ffe1002245786966000049492a0008000000010012010300010000000400000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    4"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "le/5/tags",
+      "app1Hex": "ffe1002245786966000049492a0008000000010012010300010000000500000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    5"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "le/6/tags",
+      "app1Hex": "ffe1002245786966000049492a0008000000010012010300010000000600000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    6"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "le/7/tags",
+      "app1Hex": "ffe1002245786966000049492a0008000000010012010300010000000700000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    7"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "le/8/tags",
+      "app1Hex": "ffe1002245786966000049492a0008000000010012010300010000000800000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    8"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "be/1/tags",
+      "app1Hex": "ffe100224578696600004d4d002a00000008000101120003000000010001000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "be/2/tags",
+      "app1Hex": "ffe100224578696600004d4d002a00000008000101120003000000010002000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    2"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "be/3/tags",
+      "app1Hex": "ffe100224578696600004d4d002a00000008000101120003000000010003000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    3"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "be/4/tags",
+      "app1Hex": "ffe100224578696600004d4d002a00000008000101120003000000010004000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    4"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "be/5/tags",
+      "app1Hex": "ffe100224578696600004d4d002a00000008000101120003000000010005000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    5"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "be/6/tags",
+      "app1Hex": "ffe100224578696600004d4d002a00000008000101120003000000010006000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    6"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "be/7/tags",
+      "app1Hex": "ffe100224578696600004d4d002a00000008000101120003000000010007000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    7"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "be/8/tags",
+      "app1Hex": "ffe100224578696600004d4d002a00000008000101120003000000010008000000000000",
+      "entries": "frame=width,height:frame_tags=Orientation",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2,
+            "tags": {
+              "Orientation": "    8"
+            },
+            "side_data_list": [
+              {}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "le/0/size",
+      "app1Hex": "ffe1002845786966000049492a000800000001000f010200050000001a0000000000000041636d650000",
+      "entries": "frame=width,height",
+      "expected": {
+        "frames": [
+          {
+            "width": 4,
+            "height": 2
+          }
+        ]
+      }
+    }
+  ]
+}

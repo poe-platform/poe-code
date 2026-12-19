@@ -2701,6 +2701,17 @@ export function buildProbeResultFromDoc(
         const dtsTime = (s.dts / Math.max(1, track.timescale)).toFixed(6);
         const durTime = (s.duration / Math.max(1, track.timescale)).toFixed(6);
         if (options.showPackets) {
+          let sideData = s.blockAdditions ? mkvBlockAdditionSideData(s.blockAdditions, options.budget) : undefined;
+          if ((doc.containerFormat === "matroska" || doc.containerFormat === "webm") &&
+              track.type === "audio" && desc?.sampleRate && s.discardPaddingNs) {
+            options.budget?.checkCpu();
+            options.budget?.allocateMemory(128);
+            // Matroska padding uses nanoseconds; negative values trim the packet start.
+            const padding = Math.round(Math.abs(s.discardPaddingNs) * desc.sampleRate / 1e9);
+            sideData = [...sideData ?? [], { side_data_type: "Skip Samples",
+              skip_samples: s.discardPaddingNs < 0 ? padding : 0,
+              discard_padding: s.discardPaddingNs > 0 ? padding : 0, skip_reason: 0, discard_reason: 0 }];
+          }
           packets.push({
             codec_type: track.type,
             stream_index: idx,
@@ -2713,7 +2724,7 @@ export function buildProbeResultFromDoc(
             size: String(s.size),
             pos: String(s.offset ?? (doc.containerFormat === "mp4" || doc.containerFormat === "mov" ? -1 : bytePos)),
             flags: `${s.isKeyframe ? "K" : "_"}${audioMediaStart !== undefined && rawSample.pts + rawSample.duration <= audioMediaStart ? "D" : "_"}_`,
-            ...(s.blockAdditions ? { side_data_list: mkvBlockAdditionSideData(s.blockAdditions, options.budget) } : {}),
+            ...(sideData ? { side_data_list: sideData } : {}),
             ...(s.webvtt?.identifier || s.webvtt?.settings ? {
               side_data_list: [
                 ...(s.webvtt.identifier ? [{ side_data_type: "WebVTT ID" }] : []),

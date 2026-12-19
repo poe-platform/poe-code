@@ -642,7 +642,7 @@ export interface OutputEncodeOptions {
   readonly chromaSubsampling?: "4:2:0" | "4:4:4";
   readonly chromaDownsampling?: "nearest-neighbor" | "average";
   /** AV1 encoder speed from 0 (slowest) to 9 (fastest); defaults to 8. */
-  readonly heifSpeed?: number;diff --git a/packages/image-ast/src/codecs/index.ts b/packages/image-ast/src/codecs/index.ts
+  readonly heifSpeed?: number;
   readonly compression?: "hevc" | "av1";
   readonly compressionLevel?: number;
   readonly palette?: boolean;

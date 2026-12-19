@@ -509,15 +509,20 @@ describe("obscure find, fd, rg, grep, and xargs deep parity matrix", () => {
     });
   });
 
-  it("18. grep validation exits 2 on conflicting matchers, unsupported --binary-files or --color modes, invalid context length, and missing pattern", async () => {
+  it("18. grep accepts --color=always and exits 2 on conflicting matchers, invalid --binary-files or --color values, invalid context length, and missing pattern", async () => {
     await withE2EHarness({ includeExtendedCommands: false }, async (h) => {
       await h.writeText("/work/gv/f.txt", "hello\n");
+
+      const colored = await h.exec("grep --color=always hello /work/gv/f.txt");
+      assert.equal(colored.exitCode, 0);
+      assert.equal(colored.stdout, "\x1b[01;31m\x1b[Khello\x1b[m\x1b[K\n");
+      assert.equal(colored.stderr, "");
 
       const cases = [
         "grep -E -F hello /work/gv/f.txt",
         "grep -G -P hello /work/gv/f.txt",
         "grep --binary-files=bogus hello /work/gv/f.txt",
-        "grep --color=always hello /work/gv/f.txt",
+        "grep --color=bogus hello /work/gv/f.txt",
         "grep -A -1 hello /work/gv/f.txt",
         "grep -C nope hello /work/gv/f.txt",
         "grep -m -2 hello /work/gv/f.txt",

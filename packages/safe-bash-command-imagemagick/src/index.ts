@@ -8956,7 +8956,7 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
 
 const singleImageOutputFormats = new Set<ImageFormat>(["cip", "rgf", "pict", "pcd", "dpx", "pgx", "vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
 
-const unavailableOutputFormats = new Set(["jp2", "j2k", "j2c", "jpc", "jpm", "jpt", "jxl", "jng"]);
+const unavailableOutputFormats = new Set(["dxt5", "jp2", "j2k", "j2c", "jpc", "jpm", "jpt", "jxl", "jng"]);
 
 function inferOutputFormat(spec: string, fallback: ImageFormat = "png", inputFormat?: string, analysis?: { warnings: string }): { format: ImageFormat; path: string; singleImage?: boolean; tiffBig?: boolean; gifVersion?: "87a"; bmpFormat?: "bmp2" | "bmp3" | "dib"; pngCoder?: "png00" | "png8" | "png24" | "png32" | "png48" | "png64" } {
   const prefixMatch = /^([a-zA-Z0-9]+):(.*)$/.exec(spec);
@@ -9020,6 +9020,7 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
     case "pgx":
       return "pgx";
     case "dds":
+    case "dxt5":
       return "dds";
     case "h":
       return "h";
@@ -9691,6 +9692,7 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
             ...(img as MagickImage)[magickInput],
             ...(state.ping ? { ping: true } : {}),
             filePath: cleanToken, byteLen: rawBytes.byteLength,
+            ...(img.format === "dds" && (lower.startsWith("dxt5:") || (!lower.includes(":") && lower.endsWith(".dxt5"))) ? { inputFormat: "DXT5" } : {}),
             ...(inputMeta && ["pbm", "pgm", "ppm", "pam"].includes(inputMeta.format) ? { inputFormat: inputMeta.format.toUpperCase() } : {}),
             ...(img.format === "sun" && (lower.startsWith("ras:") || (!lower.includes(":") && lower.endsWith(".ras"))) ? { inputFormat: "RAS" } : {}),
             ...(img.format === "farbfeld" ? { inputFormat: lower.startsWith("farbfeld:") ? "FARBFELD" : "FF" } : {}),
@@ -10132,6 +10134,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             continue;
         }
         const requestedCoder = colon > 0 ? extToImageFormat(baseInPath.slice(0, colon)) : undefined;
+        const dxt5InputFormat = baseInPath.toLowerCase().startsWith("dxt5:") || (!requestedCoder && baseInPath.toLowerCase().endsWith(".dxt5")) ? "DXT5" : undefined;
         const sunInputFormat = baseInPath.toLowerCase().startsWith("ras:") || (!requestedCoder && baseInPath.toLowerCase().endsWith(".ras")) ? "RAS" : undefined;
         const rawCoder = (["rgb", "rgba", "rgbo", "bgr", "bgra", "bgro", "gray", "graya", "cmyk", "cmyka", "ycbcr", "ycbcra", "rgb565", "yuv", "uyvy", "pal", "mono", "map", "r", "g", "b", "a", "o", "c", "m", "y", "k"] as const)
             .find(coder => baseInPath.toLowerCase().startsWith(`${coder}:`) || (coder.length > 1 && colon < 0 && baseInPath.toLowerCase().endsWith(`.${coder}`)));
@@ -10242,7 +10245,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         } : undefined;
         const inputOptions = { ...coderOptions, pdfBackground: { ...readState.background, alpha: readState.background.a / 255 }, useCropBox: ["", "true", "1", "yes", "on"].includes(readState.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"), coalesce: false, ...(density === undefined ? {} : { density: Math.max(1, Math.round(parseMagickDensity(density).width)), densityY: Math.max(1, Math.round(parseMagickDensity(density).height)) }), ...(pageIdx !== undefined && !rawInput ? { page: pageIdx } : {}) };
         let inspected:IdentifyInspection|undefined;
-        if(reader && !inlineImage)yield {async run(){inspected=await reader(readerPath,rawInput ? { ...inputOptions, page: pageIdx ?? 0 } : inputOptions,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):async (metadata,size,pixels)=>{ if (!ping) await pixels(); return formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{...(metadata as MagickImage)[magickInput],filePath:baseInPath,...(rawCoder ? { inputFormat: rawCoder.toUpperCase() } : {}),originalInput:target.originalInput,...(metadata.format === "sun" && sunInputFormat ? {inputFormat: sunInputFormat} : {}),byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,identifyDepths,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal); },convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,async (metadata, pixels, storage) => {
+        if(reader && !inlineImage)yield {async run(){inspected=await reader(readerPath,rawInput ? { ...inputOptions, page: pageIdx ?? 0 } : inputOptions,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):async (metadata,size,pixels)=>{ if (!ping) await pixels(); return formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{...(metadata as MagickImage)[magickInput],filePath:baseInPath,...(rawCoder ? { inputFormat: rawCoder.toUpperCase() } : {}),originalInput:target.originalInput,...(metadata.format === "dds" && dxt5InputFormat ? {inputFormat: dxt5InputFormat} : {}),...(metadata.format === "sun" && sunInputFormat ? {inputFormat: sunInputFormat} : {}),byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,identifyDepths,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal); },convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,async (metadata, pixels, storage) => {
             const geometry = applyInlineGeometry && inlineGeom !== undefined;
             if (!geometry && (ping || metadata.format !== "jpeg" || !identifyDepths.length)) return;
             let image = await pixels();
@@ -10319,7 +10322,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     const image = inlineImage ?? decodeImage(encoded!, inputOptions);
                     return density === undefined ? image : applyMagickDensity(image, density);
                 }, {
-                    ...(meta as MagickImage)[magickInput], filePath: baseInPath, ...(rawCoder ? { inputFormat: rawCoder.toUpperCase() } : {}), originalInput: target.originalInput, ...(meta.format === "sun" && sunInputFormat ? { inputFormat: sunInputFormat } : {}), byteLen: size, sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, listIndex: target.listIndex, sceneCount: sceneCount ?? meta.pages ?? 1, precision, analysis, channelSelection, ping, identifyDepths, optionProperties: { format: customFormat }
+                    ...(meta as MagickImage)[magickInput], filePath: baseInPath, ...(rawCoder ? { inputFormat: rawCoder.toUpperCase() } : {}), originalInput: target.originalInput, ...(meta.format === "dds" && dxt5InputFormat ? { inputFormat: dxt5InputFormat } : {}), ...(meta.format === "sun" && sunInputFormat ? { inputFormat: sunInputFormat } : {}), byteLen: size, sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, listIndex: target.listIndex, sceneCount: sceneCount ?? meta.pages ?? 1, precision, analysis, channelSelection, ping, identifyDepths, optionProperties: { format: customFormat }
                 })));
             }
             else if (locateMaximum) {
@@ -10405,7 +10408,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 const source = (meta as MagickImage)[magickInput];
                 const originalWidth = source?.originalWidth ?? meta.width, originalHeight = source?.originalHeight ?? meta.height;
                 const originalGeometry = originalWidth !== meta.width || originalHeight !== meta.height ? `${originalWidth}x${originalHeight}=>` : "";
-                outParts.push(`${inPath} ${meta.format === "sun" && sunInputFormat ? sunInputFormat : meta.format.toUpperCase()} ${originalGeometry}${meta.width}x${meta.height} ${page.width}x${page.height}${page.x < 0 ? "" : "+"}${page.x}${page.y < 0 ? "" : "+"}${page.y} ${summaryDepth}-bit ${type}${spaceLabel}${colors} ${size}B 0.000u 0:00.000\n`);
+                outParts.push(`${inPath} ${meta.format === "dds" && dxt5InputFormat ? dxt5InputFormat : meta.format === "sun" && sunInputFormat ? sunInputFormat : meta.format.toUpperCase()} ${originalGeometry}${meta.width}x${meta.height} ${page.width}x${page.height}${page.x < 0 ? "" : "+"}${page.x}${page.y < 0 ? "" : "+"}${page.y} ${summaryDepth}-bit ${type}${spaceLabel}${colors} ${size}B 0.000u 0:00.000\n`);
             }
             if (!quiet && analysis.warnings.length > warningOffset) errParts.push(analysis.warnings.slice(warningOffset));
             if (regardWarnings && analysis.warnings) exitCode = 1;
@@ -23583,6 +23586,7 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
 
  }
  async function finish(image:StoredRgbaImage):Promise<StoredRgbaImage>{
+  if (image.format === "dds" && (lower.startsWith("dxt5:") || (!lower.includes(":") && lower.endsWith(".dxt5")))) image = { ...image, [magickInput]: { ...image[magickInput], inputFormat: "DXT5" } };
   if (image.format === "sun" && (lower.startsWith("ras:") || (!lower.includes(":") && lower.endsWith(".ras")))) image = { ...image, [magickInput]: { ...image[magickInput], inputFormat: "RAS" } };
   if (image.format === "farbfeld") image = { ...image, [magickInput]: { ...image[magickInput], inputFormat: lower.startsWith("farbfeld:") ? "FARBFELD" : "FF" } };
   if (readOptions.inputFormat !== undefined) image = { ...image, [magickInput]: { ...image[magickInput], inputFormat: readOptions.inputFormat } };

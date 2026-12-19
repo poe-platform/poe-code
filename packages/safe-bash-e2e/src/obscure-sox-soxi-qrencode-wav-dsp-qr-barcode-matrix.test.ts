@@ -6,11 +6,14 @@ import { soxiCommands } from "@poe-platform/safe-bash/commands/soxi";
 
 describe("Obscure Sox Soxi Qrencode WAV DSP QR Barcode Matrix E2E", () => {
   it("sox synth sine wave 8kHz 16-bit mono and soxi full and single-flag inspection", async () => {
-    const h = await SafeBashE2EHarness.create();
+    const h = await SafeBashE2EHarness.create({
+      includeExtendedCommands: false,
+      plugins: [soxCommands({ replace: true }), soxiCommands({ replace: true })],
+    });
     try {
       const r = await h.exec("sox -r 8000 -c 1 -b 16 -n /workspace/sine.wav synth 0.25 sine 440\nsoxi /workspace/sine.wav\nsoxi -t /workspace/sine.wav\nsoxi -r /workspace/sine.wav\nsoxi -c /workspace/sine.wav\nsoxi -s /workspace/sine.wav\nsoxi -d /workspace/sine.wav\nsoxi -D /workspace/sine.wav\nsoxi -b /workspace/sine.wav\nsoxi -B /workspace/sine.wav\nsox --i -s /workspace/sine.wav\nsha256sum /workspace/sine.wav");
       assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "\nInput File     : '/workspace/sine.wav'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.25 = 2000 samples\nBit Rate       : 129k\nwav\n8000\n1\n2000\n00:00:00.25\n0.250000\n16\n129k\n2000\n1264509536602c1bac4eb0ebffa0fbe90250ab5dea7f3ea7cf35cc36728b95e3  /workspace/sine.wav\n");
+      assert.equal(r.stdout, "\nInput File     : '/workspace/sine.wav'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.25 = 2000 samples ~ 18.75 CDDA sectors\nFile Size      : 4.04k\nBit Rate       : 129k\nSample Encoding: 16-bit Signed Integer PCM\n\nwav\n8000\n1\n2000\n00:00:00.25\n0.250000\n16\n129k\n2000\n1264509536602c1bac4eb0ebffa0fbe90250ab5dea7f3ea7cf35cc36728b95e3  /workspace/sine.wav\n");
     } finally {
       await h.dispose();
     }
@@ -175,11 +178,44 @@ describe("Obscure Sox Soxi Qrencode WAV DSP QR Barcode Matrix E2E", () => {
   });
 
   it("sox multi-input concatenation with input format validation and remix silence channel", async () => {
-    const h = await SafeBashE2EHarness.create();
+    const h = await SafeBashE2EHarness.create({
+      includeExtendedCommands: false,
+      plugins: [soxCommands({ replace: true }), soxiCommands({ replace: true })],
+    });
     try {
-      const r = await h.exec("sox -r 2000 -c 1 -b 16 -n /workspace/a.wav synth 0.05 sine 100\nsox -r 2000 -c 1 -b 16 -n /workspace/b.wav synth 0.05 square 200\nsox -r 2000 -c 1 -b 16 -e signed-integer /workspace/a.wav /workspace/b.wav /workspace/ab_stereo.wav remix 1 0 1\nsoxi /workspace/ab_stereo.wav\nsha256sum /workspace/ab_stereo.wav");
+      const r = await h.exec("sox -r 2000 -c 1 -b 16 -n /workspace/a.wav synth 0.05 sine 100\nsox -r 2000 -c 1 -b 16 -n /workspace/b.wav synth 0.05 square 200\nsox -r 2000 -c 1 -b 16 -e signed-integer /workspace/a.wav /workspace/b.wav /workspace/ab_stereo.wav remix 1 0 1\nsoxi /workspace/ab_stereo.wav");
       assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "\nInput File     : '/workspace/ab_stereo.wav'\nChannels       : 3\nSample Rate    : 2000\nPrecision      : 16-bit\nDuration       : 00:00:00.10 = 200 samples\nBit Rate       : 99.5k\n384ddccbf893338f6bab753c7914bcc391906430d653793829fd758794242e0a  /workspace/ab_stereo.wav\n");
+      assert.equal(r.stdout, "\nInput File     : '/workspace/ab_stereo.wav'\nChannels       : 3\nSample Rate    : 2000\nPrecision      : 16-bit\nDuration       : 00:00:00.10 = 200 samples ~ 7.5 CDDA sectors\nFile Size      : 1.26k\nBit Rate       : 100k\nSample Encoding: 16-bit Signed Integer PCM\n\n");
+
+      // Read RIFF chunks independently of SoX; metadata does not change the PCM.
+      const [a, b, remixed] = await Promise.all(([
+        ["a", 1, 100],
+        ["b", 1, 100],
+        ["ab_stereo", 3, 200],
+      ] as const).map(async ([name, channels, frames]) => {
+        const wav = Buffer.from(await h.readBytes(`/workspace/${name}.wav`));
+        assert.equal(wav.toString("ascii", 0, 4), "RIFF");
+        assert.equal(wav.readUInt32LE(4), wav.length - 8);
+        assert.equal(wav.toString("ascii", 8, 12), "WAVE");
+        const chunks = new Map<string, Buffer>();
+        for (let offset = 12; offset < wav.length;) {
+          const size = wav.readUInt32LE(offset + 4);
+          assert.ok(offset + 8 + size <= wav.length);
+          chunks.set(wav.toString("ascii", offset, offset + 4), wav.subarray(offset + 8, offset + 8 + size));
+          offset += 8 + size + (size % 2);
+        }
+        const format = chunks.get("fmt ");
+        const data = chunks.get("data");
+        assert.ok(format);
+        assert.ok(data);
+        assert.equal(format.readUInt16LE(0), 1); // Integer PCM
+        assert.equal(format.readUInt16LE(2), channels);
+        assert.equal(format.readUInt32LE(4), 2000);
+        assert.equal(format.readUInt16LE(14), 16);
+        assert.equal(data.length, frames * channels * 2);
+        return Array.from({ length: data.length / 2 }, (_, i) => data.readInt16LE(i * 2));
+      }));
+      assert.deepEqual(remixed, [...a, ...b].flatMap(sample => [sample, 0, sample]));
     } finally {
       await h.dispose();
     }

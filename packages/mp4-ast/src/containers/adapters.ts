@@ -152,6 +152,7 @@ export function isY4mSignature(bytes: Uint8Array): boolean {
 
 export function parseY4m(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocument {
   const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+  budget.checkCpu();
   if (!isY4mSignature(bytes)) {
     throw new Error("Invalid YUV4MPEG2 stream: missing 'YUV4MPEG2 ' magic");
   }
@@ -249,6 +250,7 @@ export function parseY4m(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
   let reserved = 0;
   try {
     while (cursor < bytes.byteLength) {
+      budget.checkCpu();
       // FFmpeg timestamps use the physical header offset and a nominal bare FRAME\n record.
       const frameIdx = Math.floor((cursor - newlineIdx - 1) / (frameByteSize + 6));
       let fEnd = cursor;
@@ -301,6 +303,7 @@ export function parseY4m(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       });
       cursor += frameByteSize;
     }
+    budget.checkCpu();
   } catch (error) {
     budget.releaseMemory(reserved);
     throw error;
@@ -436,6 +439,7 @@ export function y4mAst(): MediaAstPlugin {
           formatName: "yuv4mpegpipe",
           formatLongName: "YUV4MPEG pipe"
         });
+        budget.checkCpu();
         const track = doc.tracks[0]!;
         const sample = track.samples[0];
         // FFmpeg assumes bare "FRAME\n" records. Linux avio_size(pipe) returns
@@ -446,15 +450,19 @@ export function y4mAst(): MediaAstPlugin {
           : track.duration;
         const duration = (ticks / track.timescale).toFixed(6);
         const durationUs = Math.round(ticks * 1_000_000 / track.timescale);
-        return { ...probe,
+        const result: MediaProbeResult = { ...probe,
           streams: probe.streams.map(stream => ({ ...stream, bit_rate: undefined, nb_frames: undefined, duration_ts: ticks / (sample?.duration ?? 1), duration,
             nb_read_packets: String(track.samples.length), nb_read_frames: String(track.samples.length) })),
           format: { ...probe.format,
             size: options?.seekable === false ? undefined : probe.format.size,
             duration: options?.seekable === false ? undefined : duration,
             bit_rate: options?.seekable !== false && durationUs > 0 ? String(Math.trunc(bytes.byteLength * 8_000_000 / durationUs)) : undefined },
-          packetData: probe.packets && new Map(probe.packets.map((packet, index) =>
-          [`${packet.pos}:${packet.size}`, doc.tracks[0]!.decodedVideoFrames![index]!.native!.pixels])) };
+          packetData: probe.packets && new Map(probe.packets.map((packet, index) => {
+            budget.checkCpu();
+            return [`${packet.pos}:${packet.size}`, track.decodedVideoFrames![index]!.native!.pixels];
+          })) };
+        budget.checkCpu();
+        return result;
       } finally {
         budget.releaseMemory(budget.getStats().currentMemoryBytes - previousMemory);
       }

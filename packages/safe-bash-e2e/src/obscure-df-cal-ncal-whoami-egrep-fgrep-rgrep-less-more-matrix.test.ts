@@ -466,9 +466,9 @@ EOF
         r.stdout,
         [
           "     1  from_stdin",
-          "     2  \uFEFFbom_start",
-          "     3  ",
-          "     5  bom_end",
+          "     1  \uFEFFbom_start",
+          "     2  ",
+          "     4  bom_end",
           "",
         ].join("\n")
       );

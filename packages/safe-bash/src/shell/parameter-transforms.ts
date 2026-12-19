@@ -13,13 +13,23 @@ interface TransformOptions {
   readonly allocation: ValueAllocation;
 }
 
-/** Two-pass transforms: output length is admitted before its buffer exists. */
+/** Admit output length before materializing transformed values. */
 export async function transformParameter(value: ShellValue, operator: "Q" | "E" | "U" | "u" | "L", options: TransformOptions): Promise<ShellValue> {
   const { work, allocation, maximumBytes } = options;
   work.signal.throwIfAborted();
   if (typeof value === "string") {
     if (value.length > maximumBytes) work.exhausted();
-    if ((await scanString(value, work)).bytes > maximumBytes) work.exhausted();
+    const { bytes } = await scanString(value, work);
+    if (bytes > maximumBytes) work.exhausted();
+    // Equal UTF-8 and UTF-16 widths prove ASCII, whose uppercase width is fixed.
+    // Bound the native conversion; larger values retain the chunked checkpoints.
+    if (operator === "U" && bytes === value.length && value.length <= 1024) {
+      const pending = stringCheckpoint(work, value.length);
+      if (pending) await pending;
+      allocation.assertOpen();
+      allocation.reserve(value.length * 2 + 64, 1);
+      return value.toUpperCase();
+    }
     // Keep unchanged scalars in their original representation, after admission.
     if ((operator === "E" || operator === "u") && isWellFormedString(value, false)) {
       const first = value.length ? String.fromCodePoint(value.codePointAt(0)!) : "";

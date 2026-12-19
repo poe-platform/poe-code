@@ -1846,7 +1846,7 @@ function cloneRawState(raw: State, hasLocals: boolean): State {
   if (raw.functionNames) cloned.functionNames = [...raw.functionNames];
   if (raw.sourceNames) cloned.sourceNames = [...raw.sourceNames];
   if (raw.callerFrames) cloned.callerFrames = [...raw.callerFrames];
-  if (raw.aliases) cloned.aliases = new Map(raw.aliases);
+  if (raw.aliases) sharedAliases.add(raw.aliases);
   if (raw.disabledBuiltins) cloned.disabledBuiltins = new Set(raw.disabledBuiltins);
   if (hasFunctions) sharedFunctions.add(raw.functions);
   if (raw.hashedCommands) sharedCommandHashes.add(raw.hashedCommands);

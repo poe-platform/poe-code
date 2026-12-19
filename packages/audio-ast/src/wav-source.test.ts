@@ -74,3 +74,20 @@ it("reports INFO spans without reading or materializing their values", async () 
   expect(result.tags).toEqual({});
   expect(spans.map(span => [span.key, new TextDecoder().decode(bytes.subarray(span.offset, span.offset + span.length)).split("\0")[0]])).toEqual(Object.entries(expected.tags));
 });
+
+// Recorded FFmpeg RIFF INFO conversion: ILNG=eng becomes language=eng.
+it("normalizes WAV language in resident tags and bounded source spans", async () => {
+  const bytes = encodeWav({ sampleRate: 8000, channels: [new Float64Array([.25, -.25])] },
+    { tags: { ILNG: "eng", ZZZZ: "unknown" } });
+  const expected = { language: "eng", ZZZZ: "unknown" };
+  expect(parseAudio(bytes).tags).toEqual(expected);
+  const source = { size: bytes.length, async read(offset: number, length: number) {
+    expect(length).toBeLessThanOrEqual(16384);
+    expect(offset + length).toBeLessThanOrEqual(bytes.length - 4);
+    return bytes.subarray(offset, offset + length);
+  } };
+  expect((await probeWavSource(source)).tags).toEqual(expected);
+  const spans: string[] = [];
+  await probeWavSource(source, { onTag: async span => { spans.push(span.key); } });
+  expect(spans).toEqual(Object.keys(expected));
+});

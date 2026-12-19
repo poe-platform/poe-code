@@ -89,3 +89,16 @@ it("preserves truncated fmt errors and rejects invalid signatures", async () => 
   assert.throws(() => wavAst().probe(bytes), RangeError);
   await assert.rejects(probeWavSource({ size: 44, read: async (_offset, length) => new Uint8Array(length) }), /missing RIFF WAVE signature/);
 });
+
+// Recorded FFmpeg RIFF INFO conversion, with an unknown key retained verbatim.
+it("normalizes WAV language without requesting PCM payload", async () => {
+  const bytes = Buffer.from("524946465000000057415645666d74201000000001000100401f0000803e0000020010004c49535420000000494e464f494c4e4704000000656e67005a5a5a5a08000000756e6b6e6f776e006461746104000000002000e0", "hex");
+  const expected = { language: "eng", ZZZZ: "unknown" };
+  assert.deepEqual(wavAst().probe(bytes).format.tags, expected);
+  const result = await probeWavSource({ size: bytes.length, async read(offset, length) {
+    assert.ok(length <= 16384);
+    assert.ok(offset + length <= bytes.length - 4, "must not request PCM payload");
+    return bytes.subarray(offset, offset + length);
+  } });
+  assert.deepEqual(result.format.tags, expected);
+});

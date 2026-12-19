@@ -245,7 +245,7 @@ export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seek
           value = (value + decoder.decode()).split("\0")[0]!;
           const key = wavInfoTags[id as keyof typeof wavInfoTags];
           header.metadata = key ? { ...header.metadata, [key]: value }
-            : { ...header.metadata, custom: { ...header.metadata?.custom, [id === "ITCH" ? "encoded_by" : id]: value } };
+            : { ...header.metadata, custom: { ...header.metadata?.custom, [id === "ITCH" ? "encoded_by" : id === "ILNG" ? "language" : id]: value } };
           offset += 8 + length + (length & 1);
         }
       } else if (decodeFourCC(list.bytes, 0) === "adtl" && (seekable || !header.dataOffset)) {

@@ -11,7 +11,8 @@ export const infoNames: Record<string, string> = {
   ICRD: "date",
   IGNR: "genre",
   ISFT: "encoder",
-  ICOP: "copyright"
+  ICOP: "copyright",
+  ILNG: "language"
 };
 export function riffChunk(type: string, data: Uint8Array): Uint8Array {
   return join([ascii(type), uint32(data.length, true), data, new Uint8Array(data.length % 2)]);

@@ -3989,14 +3989,28 @@ async function applyVideoFilterChain(
       if (options.in !== "sbsl" || !["ml", "mr"].includes(options.out ?? "")) {
         throw new Error("stereo3d: supported conversion is sbsl to ml or mr");
       }
-      current = await mapWork(current, f => {
+      current = await mapWork(current, async f => {
         if (f.width % 2 !== 0) throw new Error("stereo3d: side-by-side input width must be even");
         const width = f.width / 2;
+        const left = options.out === "ml" ? 0 : width;
         budget.recordFrame(width, f.height);
         budget.allocateMemory(width * f.height * 4);
         const cropped = extractImage(makeRgbaImg(f.width, f.height, f.data), {
-          left: options.out === "ml" ? 0 : width, top: 0, width, height: f.height
+          left, top: 0, width, height: f.height
         });
+        const source = f.native;
+        if (source?.format === 5 && source.rgba === f.data &&
+            source.width === f.width && source.height === f.height) {
+          budget.allocateMemory(width * f.height * 3);
+          const pixels = new Uint8Array(width * f.height * 3);
+          for (let row = 0; row < f.height * 3; row++) {
+            if (row % 32 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            const start = row * f.width + left;
+            pixels.set(source.pixels.subarray(start, start + width), row * width);
+          }
+          return { ...f, width, data: cropped.data,
+            native: { ...source, width, pixels, rgba: cropped.data } };
+        }
         const { native: ignoredNative, ...frame } = f;
         return { ...frame, width, data: cropped.data };
       }, signal);

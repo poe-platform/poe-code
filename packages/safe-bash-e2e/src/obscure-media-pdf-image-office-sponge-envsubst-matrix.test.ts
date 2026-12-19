@@ -96,7 +96,7 @@ describe("obscure media, PDF, image, office, sponge, envsubst, dd, truncate, and
         "graph LR\n  A[Lexer] --> B[Parser]\n  B --> C[Evaluator]\n",
       );
       const r = await h.exec(`
-        mmdc -i /workspace/flow.mmd -o /workspace/flow.svg
+        mmdc -q -i /workspace/flow.mmd -o /workspace/flow.svg
         grep -o '<svg' /workspace/flow.svg | head -n 1
         grep -E 'Lexer|Parser|Evaluator' /workspace/flow.svg | wc -l | tr -d ' '
       `);

@@ -144,7 +144,7 @@ sequenceDiagram
   Client->>Server: SYN
   Server-->>Client: SYN-ACK
 MMD
-        mmdc -i seq.mmd -o seq.svg
+        mmdc -q -i seq.mmd -o seq.svg
         grep -Eo 'Client|Server|SYN-ACK' seq.svg | sort -u | paste -sd: -
       `);
       assert.equal(res.exitCode, 0);
@@ -159,7 +159,7 @@ MMD
 graph TD
   A[Start] --> B[End]
 MMD
-        mmdc -i flow.mmd -o flow.png -w 320 -H 200
+        mmdc -q -i flow.mmd -o flow.png -w 320 -H 200
         identify -format "%m %wx%h\n" flow.png
       `);
       assert.equal(res.exitCode, 0);
@@ -278,7 +278,7 @@ graph LR
   Ingest --> Transform
   Transform --> Publish
 MMD
-        mmdc -i diag.mmd -o diag.png -w 200 -H 100
+        mmdc -q -i diag.mmd -o diag.png -w 200 -H 100
         magick diag.png -resize 100x50! thumb.png
         identify -format "%m %wx%h\n" thumb.png
         exiftool -overwrite_original -Artist="PipelineBot" thumb.png >/dev/null

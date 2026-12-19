@@ -319,7 +319,7 @@ graph LR
   A[Client] --> B[Gateway]
   B --> C[Database]
 MMD
-        mmdc -i /workspace/mmd/flow.mmd -o /workspace/mmd/flow.svg
+        mmdc -q -i /workspace/mmd/flow.mmd -o /workspace/mmd/flow.svg
         grep -c '<svg' /workspace/mmd/flow.svg
       `);
       assert.equal(res.exitCode, 0, res.stderr);

@@ -13,7 +13,7 @@ flowchart LR
   A[Ingress] --> B[Router]
   B --> C[Worker]
 MMD
-        mmdc -i /workspace/mermaid/flow.mmd -o /workspace/mermaid/flow.svg -t dark -b transparent
+        mmdc -q -i /workspace/mermaid/flow.mmd -o /workspace/mermaid/flow.svg -t dark -b transparent
         HAS_SVG=$(grep -c '<svg' /workspace/mermaid/flow.svg)
         HAS_INGRESS=$(grep -c 'Ingress' /workspace/mermaid/flow.svg)
         echo "svg=$((HAS_SVG >= 1)) ingress=$((HAS_INGRESS >= 1))"

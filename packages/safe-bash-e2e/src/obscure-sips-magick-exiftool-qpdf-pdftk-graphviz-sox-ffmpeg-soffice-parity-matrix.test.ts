@@ -362,9 +362,9 @@ describe("obscure sips, magick, exiftool, qpdf, pdftk, graphviz, sox, ffmpeg, an
       const r = await h.exec(
         [
           "printf 'graph TD\\n  Start --> Stop\\n' > /tmp/m.mmd",
-          "mmdc -i /tmp/m.mmd -o /tmp/m.svg",
+          "mmdc -q -i /tmp/m.mmd -o /tmp/m.svg",
           "grep -c '<svg' /tmp/m.svg",
-          "mmdc -i /tmp/m.mmd -o /tmp/m.png",
+          "mmdc -q -i /tmp/m.mmd -o /tmp/m.png",
           "identify -format '%m\\n' /tmp/m.png",
         ].join("\n"),
       );

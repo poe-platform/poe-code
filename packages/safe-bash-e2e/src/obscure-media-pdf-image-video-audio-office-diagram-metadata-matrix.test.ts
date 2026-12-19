@@ -77,7 +77,7 @@ describe("obscure media, PDF, image, video/audio, Office, Mermaid diagram & meta
 
   it("10. mmdc Mermaid flowchart and sequenceDiagram rendering to SVG and PNG", async () => {
     await withE2EHarness(async (h) => {
-      const res = await h.exec("cat <<'MMD' > /tmp/seq.mmd\nsequenceDiagram\n  Client->>Server: SYN\n  Server-->>Client: ACK\nMMD\nmmdc -i /tmp/seq.mmd -o /tmp/seq.svg\nmmdc -i /tmp/seq.mmd -o /tmp/seq.png -w 400 -H 300\ngrep -q \"<svg\" /tmp/seq.svg && echo \"SVG_OK\"\nidentify -format \"%m %wx%h\\n\" /tmp/seq.png");
+      const res = await h.exec("cat <<'MMD' > /tmp/seq.mmd\nsequenceDiagram\n  Client->>Server: SYN\n  Server-->>Client: ACK\nMMD\nmmdc -q -i /tmp/seq.mmd -o /tmp/seq.svg\nmmdc -q -i /tmp/seq.mmd -o /tmp/seq.png -w 400 -H 300\ngrep -q \"<svg\" /tmp/seq.svg && echo \"SVG_OK\"\nidentify -format \"%m %wx%h\\n\" /tmp/seq.png");
       assert.equal(res.exitCode, 0);
       assert.equal(res.stdout.trim(), "SVG_OK\nPNG 400x300");
     });

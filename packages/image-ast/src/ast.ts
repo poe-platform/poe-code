@@ -3,6 +3,7 @@ import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 export type ImageFormat =
   | "avs"
   | "aai"
+  | "hrz"
   | "dpx"
   | "vips"
   | "dds"
@@ -384,8 +385,8 @@ export interface CompositeLayer {
 }
 
 export interface SharpInputOptions {
-  /** Select signatureless AAI or AVS input explicitly. */
-  readonly format?: "aai" | "avs";
+  /** Select signatureless input explicitly. */
+  readonly format?: "aai" | "avs" | "hrz";
   /** Explicit virtual filesystem for path inputs and outputs. */
   readonly filesystem?: FuseFileSystem;
   readonly signal?: AbortSignal;

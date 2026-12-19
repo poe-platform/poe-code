@@ -1,4 +1,5 @@
 import { readAvsFromSource } from "./avs-input.js";
+import { readHrzMetadata } from "./hrz-input.js";
 import { readAaiFromSource } from "./aai-input.js";
 import { isDpxBytes, readDpxFromSource } from "./dpx-input.js";
 import { isDdsBytes, readDdsMetadataFromSource } from "./dds-input.js";
@@ -70,6 +71,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
   const {metadata}=await readAvsFromSource(source,signal,options);
   checkLimitInputPixels(metadata.width,metadata.height,options);return metadata;
  }
+ if(options?.format === "hrz")return readHrzMetadata(source.size,options);
  if(options?.format === "aai") {
   const {metadata}=await readAaiFromSource(source,signal,options);
   checkLimitInputPixels(metadata.width,metadata.height,options);return metadata;

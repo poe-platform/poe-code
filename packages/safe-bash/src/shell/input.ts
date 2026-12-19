@@ -12,6 +12,7 @@ import type { ValueScope } from "./value-state.js";
 import type { CommandContext } from "../contracts/command.js";
 import { openCommandFile, type CommandFileDescriptor } from "../contracts/filesystem-descriptor.js";
 import type { ShellReadProbe } from "./extensions.js";
+import { sliceScalarString } from "./string-operations.js";
 
 export interface PreparedShellInput {
   readonly source: ByteSource;
@@ -1686,7 +1687,7 @@ export class ShellInput implements ByteSource, CommandInput {
               }
               if (start === end) return Object.freeze([]);
               scope.reserve(64, 1);
-              return Object.freeze([Object.freeze({ start, end, value: asciiStringValue.slice(start, end) })]);
+              return Object.freeze([Object.freeze({ start, end, value: sliceScalarString(asciiStringValue, start, end) })]);
             }
             // Direct comparisons stay bounded for common IFS sets; larger sets use indexed membership below.
             if (asciiStringValue !== undefined && asciiStringValue.length <= 512 && (maximum === undefined || maximum > 0) && escapedByteOffsets.length === 0 && typeof ifs === "string" && ifs.length <= 3) {
@@ -1796,7 +1797,7 @@ export class ShellInput implements ByteSource, CommandInput {
               }
               scope.reserve(64, 1);
               const fieldValue = asciiStringValue !== undefined
-                ? asciiStringValue.slice(start, fieldEnd)
+                ? sliceScalarString(asciiStringValue, start, fieldEnd)
                 : shellValueFromBytes(bytes.subarray(start, fieldEnd), scope);
               fields.push(Object.freeze({ start, end: fieldEnd, value: fieldValue } as ReadField));
             }

@@ -9,6 +9,7 @@ import { isSixelBytes, readSixelFromSource } from "./sixel-input.js";
 import { bmpProfileRange } from "./bmp-profile.js";
 import { isPsdBytes, readPsdFromSource } from "./psd-input.js";
 import { isPcxBytes, readPcxHeader } from "./pcx-input.js";
+import { isDcxBytes, readDcxEntryFromSource } from "./dcx-input.js";
 import { isXwdBytes, readXwdHeader } from "./xwd-input.js";
 import { isQoiBytes, readQoiMetadata } from "./qoi-input.js";
 import { isMiffBytes } from "./miff-input.js";
@@ -69,6 +70,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  else if(isPcxBytes(prefix))metadata=readPcxHeader(prefix,source.size).metadata;
  else if(await detectHeifFormatFromSource(source,signal))metadata=await readHeifMetadataFromSource(source,signal);
  else if(await isXbmSource(source,signal,prefix))metadata=await readXbmFromSource(source,undefined,signal,options);
+ else if(isDcxBytes(prefix))metadata=(await readDcxEntryFromSource(source,signal,options)).metadata;
  else if(isDdsBytes(prefix))metadata=await readDdsMetadataFromSource(source,signal);
  else if(isSixelBytes(prefix))metadata=(await readSixelFromSource(source,signal,options)).metadata;
  else if(isFitsBytes(prefix))metadata=(await readFitsFromSource(source,signal)).metadata;

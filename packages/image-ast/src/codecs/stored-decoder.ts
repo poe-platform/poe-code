@@ -8,6 +8,7 @@ import { isOtbBytes, decodeOtbToStorage } from "./otb-input.js";
 import { isSixelBytes, decodeSixelToStorage } from "./sixel-input.js";
 import { isPsdBytes, decodePsdToStorage } from "./psd-input.js";
 import { isPcxBytes, decodePcxToStorage } from "./pcx-input.js";
+import { isDcxBytes, decodeDcxToStorage } from "./dcx-input.js";
 import { isXwdBytes, decodeXwdToStorage } from "./xwd-input.js";
 import { isQoiBytes, decodeQoiToStorage } from "./qoi-input.js";
 import { isMiffBytes } from "./miff-input.js";
@@ -57,6 +58,7 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  if(isSgiBytes(prefix))return decodeSgiToStorage;
  if(isPcxBytes(prefix))return decodePcxToStorage;
  if(isFitsBytes(prefix))return decodeFitsToStorage;
+ if(isDcxBytes(prefix))return decodeDcxToStorage;
  if(isSunBytes(prefix))return decodeSunToStorage;
  if(isXwdBytes(prefix))return decodeXwdToStorage;
  if(isQoiBytes(prefix))return decodeQoiToStorage;

@@ -9,6 +9,7 @@ export type ImageFormat =
   | "sixel"
   | "fits"
   | "pcx"
+  | "dcx"
   | "qoi"
   | "hdr"
   | "exr"

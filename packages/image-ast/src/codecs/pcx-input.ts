@@ -13,18 +13,18 @@ export function readPcxHeader(bytes: Uint8Array, size = bytes.length) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const width = view.getUint16(8, true) - view.getUint16(4, true) + 1;
   const height = view.getUint16(10, true) - view.getUint16(6, true) + 1;
-  const stride = view.getUint16(66, true), encoding = bytes[2]!;
+  const stride = view.getUint16(66, true), encoding = bytes[2]!, planes = bytes[65]!;
   if (width <= 0 || height <= 0 || stride < width) throw new Error("Invalid PCX dimensions or scanline size");
-  if (encoding > 1 || bytes[3] !== 8 || bytes[65] !== 3) throw new Error("Unsupported PCX pixel layout");
+  if (encoding > 1 || bytes[3] !== 8 || (planes !== 3 && planes !== 4)) throw new Error("Unsupported PCX pixel layout");
   const x = view.getUint16(12, true), y = view.getUint16(14, true);
-  const metadata: ImageMetadata = { format: "pcx", width, height, channels: 3, space: "srgb", depth: "uchar",
-    density: x || 72, resolution: { x, y, unit: "inch" }, hasAlpha: false, size };
-  return { metadata, stride, encoding, size };
+  const metadata: ImageMetadata = { format: "pcx", width, height, channels: planes, space: "srgb", depth: "uchar",
+    density: x || 72, resolution: { x, y, unit: "inch" }, hasAlpha: planes === 4, size };
+  return { metadata, stride, encoding, size, planes };
 }
 
-// PCX stores each row as three padded planes. Share RLE validation between input paths.
+// PCX stores each row as padded RGB planes and an optional alpha plane. Share RLE validation between input paths.
 function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number | Uint8Array, void, number | undefined> {
-  const { metadata: { width, height }, stride, encoding, size } = header;
+  const { metadata: { width, height }, stride, encoding, size, planes } = header;
   let offset = 128;
   function* byte(): Generator<number, number, number | undefined> {
     if (offset >= size) throw new Error("Truncated PCX pixels");
@@ -32,7 +32,7 @@ function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number 
     if (value === undefined) throw new Error("Truncated PCX pixels");
     return value;
   }
-  const row = new Uint8Array(stride * 3);
+  const row = new Uint8Array(stride * planes);
   for (let y = 0; y < height; y++) {
     for (let i = 0; i < row.length;) {
       let value = yield* byte(), count = 1;
@@ -49,7 +49,7 @@ function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number 
         pixels[i * 4] = row[x + i]!;
         pixels[i * 4 + 1] = row[stride + x + i]!;
         pixels[i * 4 + 2] = row[stride * 2 + x + i]!;
-        pixels[i * 4 + 3] = 255;
+        pixels[i * 4 + 3] = planes === 4 ? row[stride * 3 + x + i]! : 255;
       }
       yield pixels;
     }

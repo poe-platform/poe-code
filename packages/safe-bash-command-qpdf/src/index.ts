@@ -441,21 +441,20 @@ function parseStrictJsonObjectSelector(
 function collectDocumentAttachments(doc: PdfDocument): { key: string; filename: string; reference: PdfCosRef | undefined; filespec: PdfCosNode; data: Uint8Array }[] {
   const entries: { key: string; filename: string; reference: PdfCosRef | undefined; filespec: PdfCosNode; data: Uint8Array }[] = [];
   const seenKeys = new Set<string>();
-  const pushFilespec = (filespec: PdfCosNode | undefined, fallbackKey: string) => {
+  const pushFilespec = (filespec: PdfCosNode | undefined, key: string) => {
     const fsDict = asDict(doc.cos.resolve(filespec));
     if (!fsDict || !filespec) return;
     const ufNode = doc.cos.resolve(dictGet(fsDict, "UF") ?? dictGet(fsDict, "F"));
-    const fnStr = ufNode?.kind === "string" ? decodePdfString(ufNode) : fallbackKey;
-    const keyStr = fallbackKey || fnStr;
-    if (seenKeys.has(keyStr)) return;
+    const fnStr = ufNode?.kind === "string" ? decodePdfString(ufNode) : key;
+    if (seenKeys.has(key)) return;
     const efDict = asDict(doc.cos.resolve(dictGet(fsDict, "EF")));
     const streamReference = efDict
       ? dictGet(efDict, "UF") ?? dictGet(efDict, "F") ?? dictGet(efDict, "DOS") ?? dictGet(efDict, "Mac") ?? dictGet(efDict, "Unix")
       : undefined;
     const stNode = doc.cos.resolve(streamReference);
     if (stNode?.kind === "stream") {
-      seenKeys.add(keyStr);
-      entries.push({ key: keyStr, filename: fnStr, filespec, reference: asRef(streamReference), data: doc.cos.decodeStream(stNode) });
+      seenKeys.add(key);
+      entries.push({ key, filename: fnStr, filespec, reference: asRef(streamReference), data: doc.cos.decodeStream(stNode) });
     }
   };
   const walkNames = (nodeDict: PdfCosDict | undefined, visited = new Set<number>()) => {
@@ -482,23 +481,6 @@ function collectDocumentAttachments(doc: PdfDocument): { key: string; filename: 
   const rootDict = asDict(doc.cos.resolve(doc.cos.rootRef));
   const namesRoot = rootDict ? asDict(doc.cos.resolve(dictGet(rootDict, "Names"))) : undefined;
   walkNames(namesRoot ? asDict(doc.cos.resolve(dictGet(namesRoot, "EmbeddedFiles"))) : undefined);
-  const rootAfArr = rootDict ? asArray(doc.cos.resolve(dictGet(rootDict, "AF"))) : undefined;
-  if (rootAfArr) {
-    for (const item of rootAfArr.items) {
-      pushFilespec(item, "");
-    }
-  }
-  for (const p of doc.getPages()) {
-    const annotsArr = asArray(doc.cos.resolve(dictGet(p.dict, "Annots")));
-    if (!annotsArr) continue;
-    for (const item of annotsArr.items) {
-      const aDict = asDict(doc.cos.resolve(item));
-      if (!aDict) continue;
-      if (asName(dictGet(aDict, "Subtype"))?.decoded === "FileAttachment") {
-        pushFilespec(dictGet(aDict, "FS"), "");
-      }
-    }
-  }
   return entries;
 }
 

@@ -1,0 +1,192 @@
+%PDF-2.0
+%‚„œ”
+1 0 obj
+<<
+/PageMode /UseNone
+/Pages 2 0 R
+/Type /Catalog
+/Names <<
+/EmbeddedFiles 11 0 R
+>>
+/AF [ 8 0 R 12 0 R ]
+>>
+endobj
+2 0 obj
+<<
+/Count 1
+/Kids [ 3 0 R ]
+/Type /Pages
+>>
+endobj
+3 0 obj
+<<
+/Contents 4 0 R
+/MediaBox [ 0 0 500 500 ]
+/Parent 2 0 R
+/Resources <<
+/Font 5 0 R
+/ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>>
+/Rotate 0
+/Trans <<
+>>
+/Type /Page
+>>
+endobj
+4 0 obj
+<<
+/Filter [ /ASCII85Decode /FlateDecode ]
+/Length 350
+>>
+stream
+Gas2Dd7V;1'Sc)N'`Y"U;3S@SLK@]^@lSS[p])I!>9ducRPN[QHeM5s+qb0:TB,mp3>-q)lu-)/$]XHW$)sSAO@b[%YEA'@T.@ucQR`g,Icp9\Lo3e@!kQ7f-=<UMV^47moPqUh0Up&H')E(6l3m<pA.0.#*]CL03tdM0_DJ^ZRZ"U3[]%9V!MM1VTe-OS([BG=i(ZY=)eY`!7lD?^TC.gd^)7oZJ(LQp`g3dITdCk-U)Da!(3ZjVIpg@ubDEj8KS(pRT7j=\boLjR:il!7Fb,6n!kn2`nhd3Nn4%Z?q/YIVXqCe-/ASsiTJ'e*)c]"&2m8/4.Rfr*chT_WppG0:4od,kJIq~>
+endstream
+endobj
+5 0 obj
+<<
+/F1 6 0 R
+/F2 7 0 R
+>>
+endobj
+6 0 obj
+<<
+/BaseFont /Helvetica
+/Encoding /WinAnsiEncoding
+/Name /F1
+/Subtype /Type1
+/Type /Font
+>>
+endobj
+7 0 obj
+<<
+/BaseFont /Helvetica-Bold
+/Encoding /WinAnsiEncoding
+/Name /F2
+/Subtype /Type1
+/Type /Font
+>>
+endobj
+8 0 obj
+<<
+/Type /Filespec
+/F (pricing\056csv)
+/UF (pricing\056csv)
+/Desc (Current pricing)
+/AFRelationship /Data
+/EF <<
+/F 9 0 R
+/UF 9 0 R
+>>
+>>
+endobj
+9 0 obj
+<<
+/Type /EmbeddedFile
+/Subtype /text#2Fcsv
+/Params <<
+/Size 72
+/CheckSum <c4611298830448fe8feef4a6a5adc342>
+/CreationDate (D\07220261215080000Z)
+/ModDate (D\07220261215080000Z)
+>>
+/Length 72
+>>
+stream
+sku,quantity,unit_price,currency
+00017,2,39.95,USD
+00018,1,12.50,USD
+
+endstream
+endobj
+10 0 obj
+<<
+/Type /Annot
+/Subtype /FileAttachment
+/Rect [ 420 365 440 385 ]
+/FS 8 0 R
+/Name /Paperclip
+/NM (active\055pricing\055link)
+/Contents (Current pricing CSV)
+/T (QA Reviewer)
+/C [ 0 0 1 ]
+/F 4
+/P 3 0 R
+>>
+endobj
+11 0 obj
+<<
+/Names [ (active\057pricing\056csv) 8 0 R (archive\057pricing\056csv) 12 0 R ]
+>>
+endobj
+12 0 obj
+<<
+/Type /Filespec
+/F (pricing\056csv)
+/UF (pricing\056csv)
+/Desc (Archived pricing)
+/AFRelationship /Data
+/EF <<
+/F 13 0 R
+/UF 13 0 R
+>>
+>>
+endobj
+13 0 obj
+<<
+/Type /EmbeddedFile
+/Subtype /text#2Fcsv
+/Params <<
+/Size 72
+/CheckSum ( k\207\257\207uC\337L\307t\325\225\320\236\016)
+/CreationDate (D\07220261215080000Z)
+/ModDate (D\07220261215080000Z)
+>>
+/Length 72
+>>
+stream
+sku,quantity,unit_price,currency
+00017,2,37.50,USD
+00018,1,11.25,USD
+
+endstream
+endobj
+14 0 obj
+<<
+/Author (Synthetic QA)
+/CreationDate (D\07220000101000000\05300\04700\047)
+/Creator (anonymous)
+/Keywords ()
+/ModDate (D\07220000101000000\05300\04700\047)
+/Producer (ReportLab PDF Library \055 \050opensource\051)
+/Subject (unspecified)
+/Title (Associated pricing files)
+/Trapped /False
+>>
+endobj
+xref
+0 15
+0000000000 65535 f 
+0000000015 00000 n 
+0000000139 00000 n 
+0000000198 00000 n 
+0000000387 00000 n 
+0000000828 00000 n 
+0000000869 00000 n 
+0000000976 00000 n 
+0000001088 00000 n 
+0000001241 00000 n 
+0000001541 00000 n 
+0000001762 00000 n 
+0000001863 00000 n 
+0000002020 00000 n 
+0000002335 00000 n 
+trailer
+<<
+/Size 15
+/Root 1 0 R
+/Info 14 0 R
+/ID [ <d71341cbab47c784e88d4fe24a01eaff> <d71341cbab47c784e88d4fe24a01eaff> ]
+>>
+startxref
+2644
+%%EOF

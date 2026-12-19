@@ -7,7 +7,7 @@ import {createCommandArguments} from "safe-bash-contracts";
 import {createQpdfCommand, runQpdfCli} from "./index.js";
 
 const {cases} = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/attachment-inspection.json", import.meta.url), "utf8")) as {cases: Record<string, {pdf: string}>};
-const fixtures = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/qpdf-attachment-parity.json", import.meta.url), "utf8")) as {name: string; flags: string; status: number; stdout: string; stderr: string}[];
+const fixtures = JSON.parse(readFileSync(new URL("./fixtures/attachment-parity.json", import.meta.url), "utf8")) as {name: string; flags: string; status: number; stdout: string; stderr: string}[];
 
 for (const fixture of fixtures) it(`preserves both JavaScript attachment routes: ${fixture.name}/${fixture.flags}`, async () => {
   const bytes = Buffer.from(cases[fixture.name]!.pdf, "base64");

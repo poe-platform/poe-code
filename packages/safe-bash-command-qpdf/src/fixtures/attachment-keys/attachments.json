@@ -1,0 +1,56 @@
+{
+  "version": 2,
+  "parameters": {
+    "decodelevel": "generalized"
+  },
+  "attachments": {
+    "active/pricing.csv": {
+      "description": "Current pricing",
+      "filespec": "8 0 R",
+      "names": {
+        "/F": "pricing.csv",
+        "/UF": "pricing.csv"
+      },
+      "preferredcontents": "9 0 R",
+      "preferredname": "pricing.csv",
+      "streams": {
+        "/F": {
+          "checksum": "c4611298830448fe8feef4a6a5adc342",
+          "creationdate": "2026-12-15T08:00:00Z",
+          "mimetype": "text/csv",
+          "modificationdate": "2026-12-15T08:00:00Z"
+        },
+        "/UF": {
+          "checksum": "c4611298830448fe8feef4a6a5adc342",
+          "creationdate": "2026-12-15T08:00:00Z",
+          "mimetype": "text/csv",
+          "modificationdate": "2026-12-15T08:00:00Z"
+        }
+      }
+    },
+    "archive/pricing.csv": {
+      "description": "Archived pricing",
+      "filespec": "12 0 R",
+      "names": {
+        "/F": "pricing.csv",
+        "/UF": "pricing.csv"
+      },
+      "preferredcontents": "13 0 R",
+      "preferredname": "pricing.csv",
+      "streams": {
+        "/F": {
+          "checksum": "206b87af877543df4cc774d595d09e0e",
+          "creationdate": "2026-12-15T08:00:00Z",
+          "mimetype": "text/csv",
+          "modificationdate": "2026-12-15T08:00:00Z"
+        },
+        "/UF": {
+          "checksum": "206b87af877543df4cc774d595d09e0e",
+          "creationdate": "2026-12-15T08:00:00Z",
+          "mimetype": "text/csv",
+          "modificationdate": "2026-12-15T08:00:00Z"
+        }
+      }
+    }
+  }
+}

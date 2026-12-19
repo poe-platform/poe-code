@@ -13,7 +13,7 @@ export function emptyAttachmentTreeWarning(names: PdfCosNode | undefined, kids: 
   return `WARNING: ${inputName} (Name/Number tree node): name/number tree node has neither non-empty /Names nor /Kids\n`.repeat(2);
 }
 
-/** Match qpdf's key-based collection, including root AF and page annotations.
+/** Match qpdf's EmbeddedFiles name-tree keys.
  * Traversal frames and membership live on caller storage; output is consumed
  * into publication staging so a later decoding failure cannot leak a prefix. */
 export async function* retainedAttachments(document: PdfRetainedDocument, storage: PdfIndexStorage,
@@ -26,7 +26,7 @@ export async function* retainedAttachments(document: PdfRetainedDocument, storag
     const resolved = await document.lookup(node);
     return resolved?.value.kind === "dict" && !resolved.stream ? resolved.value : undefined;
   }
-  async function* specifications(): AsyncGenerator<{ node: PdfCosNode; fallback: string }> {
+  async function* specifications(): AsyncGenerator<{ node: PdfCosNode; key: string }> {
     const root = await dictionary(document.crossReference.rootRef), nameRoot = await dictionary(root && dictGet(root, "Names"));
     let node = nameRoot && dictGet(nameRoot, "EmbeddedFiles");
     for (;;) {
@@ -36,7 +36,7 @@ export async function* retainedAttachments(document: PdfRetainedDocument, storag
         const entries = (await document.lookup(dictGet(dict, "Names")))?.value;
         if (entries?.kind === "array") for (let index = 0; index + 1 < entries.items.length; index += 2) {
           const label = (await document.lookup(entries.items[index]))?.value;
-          yield { node: entries.items[index + 1]!, fallback: label?.kind === "string" ? decodePdfString(label) : `att_${index}` };
+          yield { node: entries.items[index + 1]!, key: label?.kind === "string" ? decodePdfString(label) : `att_${index}` };
         }
         const kids = (await document.lookup(dictGet(dict, "Kids")))?.value;
         if (kids?.kind === "array" && kids.items.length) {
@@ -61,30 +61,19 @@ export async function* retainedAttachments(document: PdfRetainedDocument, storag
       }
       if (!node) break;
     }
-    const associated = (await document.lookup(root && dictGet(root, "AF")))?.value;
-    if (associated?.kind === "array") for (const item of associated.items) yield { node: item, fallback: "" };
-    for await (const page of document.pages()) {
-      const annotations = (await document.lookup(dictGet(page.dict, "Annots")))?.value;
-      if (annotations?.kind !== "array") continue;
-      for (const item of annotations.items) {
-        const annotation = await dictionary(item), subtype = annotation && dictGet(annotation, "Subtype");
-        if (subtype?.kind !== "name" || subtype.decoded !== "FileAttachment") continue;
-        const file = dictGet(annotation!, "FS"); if (file) yield { node: file, fallback: "" };
-      }
-    }
   }
   try {
     for await (const spec of specifications()) {
       const dict = await dictionary(spec.node); if (!dict) continue;
       const filenameNode = (await document.lookup(dictGet(dict, "UF") ?? dictGet(dict, "F")))?.value;
-      const filename = filenameNode?.kind === "string" ? decodePdfString(filenameNode) : spec.fallback, name = spec.fallback || filename;
-      const identity = (await names.intern(name)).index;
+      const filename = filenameNode?.kind === "string" ? decodePdfString(filenameNode) : spec.key;
+      const identity = (await names.intern(spec.key)).index;
       if (await accepted.get(BigInt(identity)) !== undefined) continue;
       const embedded = await dictionary(dictGet(dict, "EF"));
       const stream = embedded && await document.lookup(dictGet(embedded, "UF") ?? dictGet(embedded, "F") ?? dictGet(embedded, "DOS") ?? dictGet(embedded, "Mac") ?? dictGet(embedded, "Unix"));
       if (!stream?.stream || !stream.reference) continue;
       await accepted.set(BigInt(identity), 1n);
-      yield { key: name, filename, reference: stream.reference, filespec: spec.node };
+      yield { key: spec.key, filename, reference: stream.reference, filespec: spec.node };
     }
   } catch (error) {
     failed = true;

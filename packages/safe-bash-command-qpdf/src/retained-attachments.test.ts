@@ -28,7 +28,7 @@ for (const mode of ["list", "key", "filename", "missing", "encrypted", "stdin", 
     dictSet(root, "Names", cosDict({ EmbeddedFiles: child }));
   }
   if (mode === "wide") dictSet(tree, "Kids", cosArray(Array.from({ length: 140 }, (_, index) => doc.cos.allocateObject(cosDict({ Names: cosArray([cosString(`key-${index}`), first]) })))));
-  if (mode === "late-error") dictSet(root, "AF", cosArray([spec("broken.bin", 1, true)]));
+  if (mode === "late-error") dictSet(tree, "Names", cosArray([cosString("one"), first, cosString("broken"), spec("broken.bin", 1, true)]));
   const input = doc.save(mode === "encrypted" ? { encrypt: { userPassword: "reader", ownerPassword: "owner" } } : {});
   const name = mode === "stdin" ? "-" : "in.pdf";
   const args = [...(mode === "encrypted" ? ["--password=reader"] : []), ...(mode === "empty" ? ["--empty"] : [name]),
@@ -55,7 +55,7 @@ for (const mode of ["read", "cancel", "output-limit", "sink"]) it(`cleans up att
   const doc = PdfDocument.create(); doc.addPage([100, 100]);
   const payload = doc.cos.allocateObject(cosStream(new Uint8Array(262145).fill(211), { compress: false }));
   const spec = cosDict({ F: cosString("data.bin"), EF: cosDict({ F: payload }) });
-  dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AF", cosArray([spec]));
+  dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "Names", cosDict({ EmbeddedFiles: cosDict({ Names: cosArray([cosString("data.bin"), spec]) }) }));
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", doc.save());
   const controller = new AbortController(), reason = new Error("injected attachment failure"); let reads = 0, opens = 0, closes = 0, writes = 0;
   const paths = new Map<unknown,string>(), observed = new Set<unknown>();

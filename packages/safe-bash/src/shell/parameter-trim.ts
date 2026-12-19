@@ -178,18 +178,25 @@ export async function trimParameter(value: ShellValue, parts: readonly { value: 
     const pattern = (byteMode ? bytePattern : unicodePattern) || (parts.some(part => part.literal) ? "" : "?");
     // The default and unquoted '?' select every unit without a subject projection.
     const match = pattern === "?" ? undefined : await compilePattern(pattern, work, false, extglob);
-    const subject = match ? await projectParameterBytes(bytes, work) : undefined;
+    // Four bytes contain the first UTF-8 unit; single-character operators never inspect the tail.
+    const subject = match ? await projectParameterBytes(operator.length === 1 ? bytes.subarray(0, 4) : bytes, work) : undefined;
     let output: Uint8Array | undefined = undefined;
     let size = 0;
     const encoder = new TextEncoder();
     const scan = async (): Promise<void> => {
       size = 0;
       for (let start = 0; start < bytes.length;) {
+        if (operator.length === 1 && start > 0) {
+          const length = bytes.length - start;
+          const pending = stringCheckpoint(work, length);
+          if (pending) await pending;
+          if (size + length > maximumBytes) work.exhausted();
+          output?.set(bytes.subarray(start), size);
+          size += length;
+          break;
+        }
         if (!match) {
-          const rest = bytes.subarray(start);
-          const chunk = operator.length === 1 && start > 0
-            ? { read: Math.min(rest.length, 1024), bytes: rest.subarray(0, 1024) }
-            : convertCaseChunk(rest, operator.startsWith("^"), !byteMode, operator.length === 1);
+          const chunk = convertCaseChunk(bytes.subarray(start), operator.startsWith("^"), !byteMode, operator.length === 1);
           const pending = stringCheckpoint(work, chunk.read);
           if (pending) await pending;
           if (size + chunk.bytes.length > maximumBytes) work.exhausted();

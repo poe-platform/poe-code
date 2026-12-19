@@ -1,9 +1,9 @@
+import { setup } from "./helpers.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { StateMonitor, stateMonitor } from "../../src/shell/arrays/state.js";
 import type { GetoptsInput } from "../../src/shell/getopts.js";
 import { ValueScope } from "../../src/shell/value-state.js";
-import { setup } from "./helpers.js";
 
 for (const bounded of [false, true]) {
   for (const handler of [":", "handle"] as const) {

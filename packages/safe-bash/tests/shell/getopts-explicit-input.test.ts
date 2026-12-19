@@ -1,8 +1,8 @@
+import { setup } from "./helpers.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { StateMonitor, stateMonitor } from "../../src/shell/arrays/state.js";
 import { Runtime } from "../../src/shell/runtime.js";
-import { setup } from "./helpers.js";
 import { runtimeSetup } from "./getopts/runtime/helpers.js";
 
 for (const count of [40, 80]) {

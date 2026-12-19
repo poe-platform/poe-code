@@ -23,6 +23,7 @@ import { readExrFromSource } from "./exr-storage.js";
 import { isFarbfeldBytes, readFarbfeldMetadata } from "./farbfeld.js";
 import { isPhmBytes } from "./phm.js";
 import { readPhmFromSource } from "./phm-storage.js";
+import { isFl32Bytes, readFl32Metadata } from "./fl32.js";
 import { isPfmBytes } from "./pfm.js";
 import { readPfmFromSource } from "./pfm-storage.js";
 import { isTgaBytes, readTgaMetadata } from "./tga.js";
@@ -65,6 +66,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  const prefix=new Uint8Array(borrowed);let metadata:RetainedImageMetadata;
  if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();
  if(isSunBytes(prefix))metadata=readSunHeader(prefix,source.size).metadata;
+ else if(isFl32Bytes(prefix))metadata=readFl32Metadata(prefix,source.size);
  else if(isXwdBytes(prefix))metadata=readXwdHeader(prefix,source.size).metadata;
  else if(isSgiBytes(prefix))metadata=readSgiHeader(prefix,source.size).metadata;
  else if(isPcxBytes(prefix))metadata=readPcxHeader(prefix,source.size).metadata;

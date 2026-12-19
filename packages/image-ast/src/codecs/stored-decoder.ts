@@ -22,6 +22,7 @@ import { decodeExrToStorage } from "./exr-storage.js";
 import { isFarbfeldBytes, decodeFarbfeldToStorage } from "./farbfeld.js";
 import { isPhmBytes } from "./phm.js";
 import { decodePhmToStorage } from "./phm-storage.js";
+import { isFl32Bytes, decodeFl32ToStorage } from "./fl32.js";
 import { isPfmBytes } from "./pfm.js";
 import { decodePfmToStorage } from "./pfm-storage.js";
 import { isTgaBytes, decodeTgaToStorage } from "./tga.js";
@@ -66,6 +67,7 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  if(isMiffBytes(prefix))return decodeMiffToStorage;
  if(isExrBytes(prefix))return decodeExrToStorage;
  if(isRadianceBytes(prefix))return decodeRadianceToStorage;
+ if(isFl32Bytes(prefix))return decodeFl32ToStorage;
  if(isPfmBytes(prefix))return decodePfmToStorage;
  if(isFarbfeldBytes(prefix))return decodeFarbfeldToStorage;
  if(isPhmBytes(prefix))return decodePhmToStorage;

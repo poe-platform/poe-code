@@ -33,6 +33,7 @@ export type ImageFormat =
   | "avif"
   | "gif"
   | "pam"
+  | "fl32"
   | "pfm"
   | "pnm"
   | "ppm"

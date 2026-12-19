@@ -35,6 +35,7 @@ import { encodeExrImage } from "./exr-output.js";
 import { encodePfmImage } from "./pfm-output.js";
 import { isFarbfeldBytes, readFarbfeldMetadata, decodeFarbfeldImage } from "./farbfeld.js";
 import { isPhmBytes, readPhmHeader, decodePhmImage } from "./phm.js";
+import { isFl32Bytes, readFl32Metadata, decodeFl32Image } from "./fl32.js";
 import { isPfmBytes, readPfmHeader, decodePfmImage } from "./pfm.js";
 import { encodeTgaImage, tgaChannels } from "./tga-output.js";
 import { isTgaBytes, readTgaMetadata, decodeTgaImage } from "./tga.js";
@@ -114,6 +115,7 @@ export function detectImageFormat(bytes: Uint8Array): ImageFormat {
   if (isRadianceBytes(bytes)) return "hdr";
   if (isFarbfeldBytes(bytes)) return "farbfeld";
   if (isPhmBytes(bytes)) return "phm";
+  if (isFl32Bytes(bytes)) return "fl32";
   if (isPfmBytes(bytes)) return "pfm";
   if (isXbmBytes(bytes)) return "xbm";
   if (isXpmBytes(bytes)) return "xpm";
@@ -262,6 +264,7 @@ export function readImageMetadata(
     case "gif":
       meta = readGifMetadata(bytes, options);
       break;
+    case "fl32": meta = readFl32Metadata(bytes); break;
     case "pfm": meta = readPfmHeader(bytes, options?.page).metadata; break;
     case "pam":
     case "ppm":
@@ -524,6 +527,7 @@ export function decodeImage(
     case "gif":
       decoded = decodeGifImage(bytes, options);
       break;
+    case "fl32": decoded = decodeFl32Image(bytes, options); break;
     case "pfm": decoded = decodePfmImage(bytes, options); break;
     case "pam":
     case "ppm":

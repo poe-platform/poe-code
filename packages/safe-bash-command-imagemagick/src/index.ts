@@ -10109,8 +10109,10 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         const applyInlineGeometry = !(target.ping ?? (customFormat === undefined));
         const colon = baseInPath.indexOf(":");
         const requestedCoder = colon > 0 ? extToImageFormat(baseInPath.slice(0, colon)) : undefined;
+        const rawCoder = (["rgb", "rgba", "rgbo", "bgr", "bgra", "bgro", "gray", "graya", "cmyk", "cmyka", "ycbcr", "ycbcra", "rgb565", "yuv", "uyvy", "pal", "mono", "map", "r", "g", "b", "a", "o", "c", "m", "y", "k"] as const)
+            .find(coder => baseInPath.toLowerCase().startsWith(`${coder}:`) || (coder.length > 1 && colon < 0 && baseInPath.toLowerCase().endsWith(`.${coder}`)));
         const validateCoder = (metadata: ImageMetadata) => {
-            if (!requestedCoder || isRawCoder(requestedCoder) && readState.hasSize) return;
+            if (!requestedCoder || rawCoder && readState.hasSize) return;
             if (isRawCoder(requestedCoder) || requestedCoder === "mono" || requestedCoder === "map") {
                 if (metadata.format === "raw") return;
                 throw new Error("must specify image size");
@@ -10124,8 +10126,6 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             }
         };
         if (requestedCoder) baseInPath = baseInPath.slice(colon + 1);
-        const rawCoder = (["rgb", "rgba", "rgbo", "bgr", "bgra", "bgro", "gray", "graya", "cmyk", "cmyka", "ycbcr", "ycbcra"] as const)
-            .find(rawCoder => inPath.toLowerCase().startsWith(`${rawCoder}:`) || (!inPath.includes(":") && baseInPath.toLowerCase().endsWith(`.${rawCoder}`)));
         if (!requestedCoder && rawCoder && colon > 0) baseInPath = baseInPath.slice(colon + 1);
         const format = (["mat", "mtv", "aai", "avs", "hrz"] as const).find(coder => requestedCoder === coder || (!requestedCoder && baseInPath.toLowerCase().endsWith(`.${coder}`)));
         const coderOptions = format ? { format } : {};
@@ -10207,6 +10207,12 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         }
         const rawInput = rawCoder ? (size: number) => {
             if (!readState.hasSize) throw new Error(`must specify image size for ${rawCoder.toUpperCase()} input`);
+            readState.resources.check([{ width: readState.sizeWidth, height: readState.sizeHeight }], !!reader);
+            if (rawCoder === "rgb565") return rgb565RasterInput(readState.sizeWidth, readState.sizeHeight, size, readState.inputOffset, readState.inputEndian);
+            if (rawCoder === "yuv") return yuvRasterInput(readState.sizeWidth, readState.sizeHeight, readState.inputDepth ?? 16, size, readState.samplingFactor, readState.inputOffset, readState.rawInterlace);
+            if (rawCoder === "uyvy" || rawCoder === "pal") return uyvyRasterInput(readState.sizeWidth, readState.sizeHeight, size, readState.inputOffset);
+            if (rawCoder === "mono") return monoRasterInput(readState.sizeWidth, readState.sizeHeight, size, readState.inputOffset, readState.inputEndian);
+            if (rawCoder === "map") return mapRasterInput(readState.sizeWidth, readState.sizeHeight, readState.inputDepth ?? 16, size, readState.inputOffset);
             return rawRasterInput(readState.sizeWidth, readState.sizeHeight, readState.inputDepth ?? 16, readState.inputEndian ?? "lsb", size,
                 rawCoder === "rgb" ? 3 : rawCoder === "gray" ? 1 : rawCoder === "graya" ? 2 : rawCoder === "cmyk" ? 4 : rawCoder === "cmyka" ? 5 : rawCoder, readState.inputOffset);
         } : undefined;

@@ -6,8 +6,9 @@ import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 
 // Recorded FFmpeg 7.0.2 (e3a61e91030696348b56361bdf80ea358aef4a19)
 // PCM16 results for 257 frames at 8000 Hz. Interleaved hashes retain speaker order:
-// 5.0(side) = FL FR FC SL SR; 7.1 = FL FR FC LFE BL BR SL SR.
+// 3.0 = FL FR FC; 5.0(side) = FL FR FC SL SR; 7.1 = FL FR FC LFE BL BR SL SR.
 for (const [inputLayout, inputChannels, outputLayout, outputChannels, hash] of [
+  ["3.0", 3, "7.1", 8, "49f335d6bded9f4dc30f518b17fa379369139ff34502078a30c928fa2c8a6918"],
   ["5.0(side)", 5, "7.1", 8, "5fde6b3ad465f1dbfacb70b96780a473d5580925fdff0e02fe75f28d2e19ed5d"],
   ["stereo", 2, "stereo", 2, "2e742b444e83876cba35f861c74d272cd78e19f99f7dcfb5d1fd11790abf269d"],
   ["stereo", 2, "quad", 4, "b8894b8c1da4a3ed960d6dbce45ed6a2d3f1eecf06d9b8fae186a91829346bbd"],

@@ -10144,7 +10144,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             const netpbm = ["pnm", "ppm", "pgm", "pbm", "pam"];
             const heif = ["heic", "heif", "avif"];
             const format = metadata.containerFormat ?? metadata.format;
-            if (requestedCoder !== format && !(requestedCoder === "ico" && format === "cur") && !(netpbm.includes(requestedCoder) && netpbm.includes(format))
+            if (requestedCoder !== format && !(requestedCoder === "ico" && format === "cur") && !(requestedCoder === "psb" && format === "psd") && !(netpbm.includes(requestedCoder) && netpbm.includes(format))
                 && !(heif.includes(requestedCoder) && heif.includes(format))) {
                 throw new Error(`improper image header for ${requestedCoder.toUpperCase()} input`);
             }

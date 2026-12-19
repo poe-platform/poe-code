@@ -1585,9 +1585,13 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
       }] };
     }
     const origin = materialized.samples[0]?.dts ?? 0;
+    // Untrimmed video ends at the final presentation timestamp, including any
+    // initial delay. Track duration can describe only the media/decode span.
+    const presentationEnd = t.type === "video" && materialized.samples.length
+      ? materialized.samples.reduce((end, sample) => Math.max(end, sample.pts + sample.duration), 0)
+      : t.duration + (isOpus ? 0 : Math.min(0, origin));
     const edits = t.editList?.length ? t.editList : [{
-      // Video decode delay does not shorten presentation; Opus duration excludes pre-skip.
-      segmentDuration: Math.round((t.duration + (isOpus || t.type === "video" ? 0 : Math.min(0, origin))) * movieTimescale / t.timescale),
+      segmentDuration: Math.round(presentationEnd * movieTimescale / t.timescale),
       mediaTime: 0, mediaRateInteger: 1, mediaRateFraction: 0
     }];
     const track = origin !== 0 && !options.fragmented ? { ...t, editList: edits.flatMap(edit => {

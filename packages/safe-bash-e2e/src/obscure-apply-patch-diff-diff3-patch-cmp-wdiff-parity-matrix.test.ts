@@ -54,19 +54,19 @@ EOF
       r.stdout,
       [
         "first",
+        "second",
+        "third",
         "inserted",
-        "second",
-        "third",
         "---",
         "first",
+        "second",
+        "third",
         "one",
-        "second",
         "two",
-        "third",
         "---",
-        "top",
         "first",
         "second",
+        "top",
         ""
       ].join("\n")
     );

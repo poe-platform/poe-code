@@ -112,6 +112,17 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       && (bytes[miffOffset + miffSignature.length]! & 0xd5) === 0) yield result("MIFF image data", "image/x-miff");
     if (ascii(bytes, 0, 9) === "SIMPLE  =") yield result("FITS image data", "image/fits");
     if (ascii(bytes, 0, 11) === "#?RADIANCE\n") yield result("Radiance HDR image data", "image/vnd.radiance");
+    if (matches(bytes, [0x8a, 0x4d, 0x4e, 0x47])) {
+      let description = "MNG video data,";
+      if (bytes.length >= 8) {
+        if (view.getUint32(4) !== 0x0d0a1a0a) description += " CORRUPTED,";
+        else {
+          if (bytes.length >= 20) description += ` ${view.getUint32(16)} x`;
+          if (bytes.length >= 24) description += ` ${view.getUint32(20)}`;
+        }
+      }
+      yield result(description, "video/x-mng");
+    }
     if (bytes.length >= 33 && matches(bytes, [137, 80, 78, 71, 13, 10, 26, 10]) && view.getUint32(8) === 13 && ascii(bytes, 12, 4) === "IHDR"
       && view.getUint32(16) > 0 && view.getUint32(20) > 0 && bytes[26] === 0 && bytes[27] === 0 && bytes[28]! <= 1) {
       const allowed: Record<number, readonly number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };

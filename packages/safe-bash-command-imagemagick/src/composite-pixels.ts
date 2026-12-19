@@ -525,9 +525,9 @@ export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster
             }
             if (norm === "dstin" || norm === "destin") {
                 const factor = sa * da;
-                out[dIdx] = dr;
-                out[dIdx + 1] = dg;
-                out[dIdx + 2] = db;
+                out[dIdx] = factor === 0 ? 0 : dr;
+                out[dIdx + 1] = factor === 0 ? 0 : dg;
+                out[dIdx + 2] = factor === 0 ? 0 : db;
                 out[dIdx + 3] = dst.hasAlpha ? clampByteVal(factor * 255) : daByte;
                 continue;
             }

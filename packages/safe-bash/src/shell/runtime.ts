@@ -2398,9 +2398,18 @@ class DirectoryStackWork {
       let entry = index === 0 ? cwd : directoryStackEntry(stack!, index - 1)!;
       if (homeBytes > 1 && home !== undefined && entry.length >= home.length) {
         let matches = true;
-        for (let offset = 0; offset < home.length; offset++) {
-          await this.charge(1);
-          if (entry.charCodeAt(offset) !== home.charCodeAt(offset)) { matches = false; break; }
+        for (let offset = 0; offset < home.length;) {
+          this.signal.throwIfAborted();
+          if (this.spent === this.limits.maxCdWork) this.fail("helper work limit exceeded");
+          const start = offset;
+          const end = offset + Math.min(home.length - offset, 128 - this.spent % 128, this.limits.maxCdWork - this.spent);
+          // Compare through the first mismatch, stopping at the next work checkpoint.
+          do {
+            matches = entry.charCodeAt(offset) === home.charCodeAt(offset);
+            offset++;
+          } while (matches && offset < end);
+          await this.charge(offset - start);
+          if (!matches) break;
         }
         if (matches) {
           if (entry.length > home.length) await this.charge(1);

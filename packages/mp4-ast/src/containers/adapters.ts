@@ -1719,7 +1719,7 @@ function flacDocument(bytes: Uint8Array, byteLength: number, data: Uint8Array = 
     channels = (((b20 >>> 1) & 0x07) + 1) || 2;
     const b21 = bytes[21]!;
     const view = new DataView(bytes.buffer, bytes.byteOffset + 22, 4);
-    totalSamples = ((b21 & 0x0f) * 4294967296 + view.getUint32(0, false)) || 44100;
+    totalSamples = (b21 & 0x0f) * 4294967296 + view.getUint32(0, false);
   }
   return {
     containerFormat: "flac",
@@ -1782,8 +1782,10 @@ function flacProbe(scanner: FlacFrameScanner, options: MediaSourceProbeOptions =
   }
   const result = buildProbeResultFromDoc({ ...doc, tracks, chapters: scanner.chapters(doc.timescale) }, scanner.size,
     options.filename ?? "input.flac", { ...options, formatName: "flac", formatLongName: "raw FLAC" });
-  return { ...result, format: { ...result.format, tags: scanner.tags },
+  return { ...result, format: { ...result.format, tags: scanner.tags,
+    ...(doc.duration === 0 ? { duration: undefined, bit_rate: undefined } : {}) },
     streams: result.streams.map(stream => stream.index === 0 ? { ...stream, nb_frames: undefined,
+      ...(doc.duration === 0 ? { duration_ts: undefined, duration: undefined, bit_rate: undefined } : {}),
       ...(scanner.hasReplayGain ? { side_data_list: [{ side_data_type: "Replay Gain" }] } : {}),
       nb_read_packets: String(samples.length), nb_read_frames: String(samples.length) } : stream),
     packets: result.packets?.map((packet, index) => packet.stream_index === 0

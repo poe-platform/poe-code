@@ -59,3 +59,27 @@ it("checks cancellation when a sequential FLAC source completes", async () => {
   const controller = new AbortController();
   await assert.rejects(flacAst().probeMetadataStream!({ async *[Symbol.asyncIterator]() { yield fixture(); controller.abort(new Error("cancelled end")); } }, { signal: controller.signal }), { message: "cancelled end" });
 });
+
+for (const samples of [0, 1600]) it(`preserves FLAC STREAMINFO sample count ${samples}`, async () => {
+  const bytes = fixture();
+  const view = new DataView(bytes.buffer);
+  view.setBigUint64(18, (view.getBigUint64(18) & ~0xfffffffffn) | BigInt(samples));
+  const plugin = flacAst();
+  const results = [plugin.probe(bytes, options),
+    await plugin.probeMetadata!({ size: bytes.length, async read(offset, length) { return bytes.subarray(offset, offset + length); } }, options),
+    await plugin.probeMetadataStream!((async function* () { yield bytes; })(), options)];
+  for (const result of results) {
+    assert.equal(result.streams[0]!.duration_ts, samples || undefined);
+    assert.equal(result.streams[0]!.duration, samples ? (samples / 48000).toFixed(6) : undefined);
+    assert.equal(result.format.duration, samples ? (samples / 48000).toFixed(6) : undefined);
+    if (!samples) {
+      assert.equal(result.streams[0]!.bit_rate, undefined);
+      assert.equal(result.format.bit_rate, undefined);
+    }
+    assert.equal(result.streams[0]!.sample_rate, "48000");
+    assert.equal(result.streams[0]!.channels, 2);
+    assert.equal(result.format.size, "42");
+    assert.deepEqual(result.packets, []);
+    assert.deepEqual(result.frames, []);
+  }
+});

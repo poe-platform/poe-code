@@ -3592,7 +3592,7 @@ async function applyVideoFilterChain(
       endTimeSeconds = undefined;
     } else if (name === "scale") {
       for (const key of Object.keys(named)) {
-        if (!["w", "width", "h", "height", "s", "size", "flags", "force_original_aspect_ratio", "force_divisible_by"].includes(key)) {
+        if (!["w", "width", "h", "height", "s", "size", "flags", "eval", "force_original_aspect_ratio", "force_divisible_by"].includes(key)) {
           throw new Error(`scale: unsupported option ${key}`);
         }
       }
@@ -3610,13 +3610,16 @@ async function applyVideoFilterChain(
       if (!Number.isInteger(divisor) || divisor < 1 || divisor > 256) {
         throw new Error("scale: force_divisible_by must be an integer from 1 to 256");
       }
-      const iw = current[0]!.width;
-      const ih = current[0]!.height;
+      const evaluation = named.eval ?? "init";
+      if (!["init", "frame", "0", "1"].includes(evaluation)) {
+        throw new Error("scale: eval must be init or frame");
+      }
+      const perFrame = evaluation === "frame" || evaluation === "1";
       const size = named.size ?? named.s;
       const width = named.w ?? named.width ?? (positional[0]?.includes("=") ? undefined : positional[0] || undefined);
       const height = named.h ?? named.height ?? (positional[1]?.includes("=") ? undefined : positional[1] || undefined);
-      let wSpec = width ?? String(iw);
-      let hSpec = height ?? String(ih);
+      let wSpec = width ?? "iw";
+      let hSpec = height ?? "ih";
       if (size !== undefined && (width !== undefined || height !== undefined)) {
         throw new Error("scale: size and width/height cannot be set together");
       }
@@ -3627,46 +3630,52 @@ async function applyVideoFilterChain(
         wSpec = parts[0]!;
         hSpec = parts[1]!;
       }
-      const variables = { iw, ih, in_w: iw, in_h: ih, ow: NaN, oh: NaN, out_w: NaN, out_h: NaN };
-      variables.ow = variables.out_w = Math.trunc(parseFilterExpression(wSpec, "scale", variables));
-      variables.oh = variables.out_h = Math.trunc(parseFilterExpression(hSpec, "scale", variables));
-      // FFmpeg evaluates width again once height is available for output references.
-      let targetW = Math.trunc(parseFilterExpression(wSpec, "scale", variables));
-      let targetH = Math.trunc(variables.oh);
-      if (!Number.isFinite(targetW) || !Number.isFinite(targetH)) {
-        throw new Error("scale: dimensions must be finite");
-      }
-      if (targetW < 0 && targetH < 0) {
-        targetW = iw;
-        targetH = ih;
-      }
-      if (targetW === 0) targetW = iw;
-      if (targetH === 0) targetH = ih;
-      if (targetW < 0 && targetH > 0) {
-        const multiple = -targetW;
-        targetW = Math.max(1, Math.round((iw * targetH) / (Math.max(1, ih) * multiple))) * multiple;
-      } else if (targetH < 0 && targetW > 0) {
-        const multiple = -targetH;
-        targetH = Math.max(1, Math.round((ih * targetW) / (Math.max(1, iw) * multiple))) * multiple;
-      }
-      if (aspect === "decrease" || aspect === "1" || aspect === "increase" || aspect === "2") {
-        // Round the aspect-derived sizes to multiples before fitting the box.
-        const fitWidth = Math.round(targetH * iw / (ih * divisor)) * divisor;
-        const fitHeight = Math.round(targetW * ih / (iw * divisor)) * divisor;
-        const bound = aspect === "decrease" || aspect === "1" ? Math.min : Math.max;
-        targetW = bound(targetW, fitWidth);
-        targetH = bound(targetH, fitHeight);
-      }
-      targetW = Math.max(1, targetW);
-      targetH = Math.max(1, targetH);
-      if (aspect !== "disable" && aspect !== "0") {
-        const round = aspect === "decrease" || aspect === "1" ? Math.floor : Math.ceil;
-        targetW = round(targetW / divisor) * divisor;
-        targetH = round(targetH / divisor) * divisor;
-        if (targetW <= 0 || targetH <= 0) throw new Error("scale: constrained dimensions must be positive");
-      }
-
-      current = await mapWork(current, async (f) => {
+      let inputWidth = 0, inputHeight = 0, targetW = 0, targetH = 0;
+      current = await mapWork(current, async (f, n) => {
+        // Init expressions run on configuration; frame expressions see each input frame.
+        if (perFrame || f.width !== inputWidth || f.height !== inputHeight) {
+          const iw = inputWidth = f.width;
+          const ih = inputHeight = f.height;
+          const variables: Record<string, number> = { iw, ih, in_w: iw, in_h: ih, ow: NaN, oh: NaN, out_w: NaN, out_h: NaN,
+            ...(perFrame ? { n, t: f.ptsSeconds, pos: f.offset ?? NaN } : {}) };
+          variables.ow = variables.out_w = Math.trunc(parseFilterExpression(wSpec, "scale", variables));
+          variables.oh = variables.out_h = Math.trunc(parseFilterExpression(hSpec, "scale", variables));
+          // FFmpeg evaluates width again once height is available for output references.
+          targetW = Math.trunc(parseFilterExpression(wSpec, "scale", variables));
+          targetH = Math.trunc(variables.oh);
+          if (!Number.isFinite(targetW) || !Number.isFinite(targetH)) {
+            throw new Error("scale: dimensions must be finite");
+          }
+          if (targetW < 0 && targetH < 0) {
+            targetW = iw;
+            targetH = ih;
+          }
+          if (targetW === 0) targetW = iw;
+          if (targetH === 0) targetH = ih;
+          if (targetW < 0 && targetH > 0) {
+            const multiple = -targetW;
+            targetW = Math.max(1, Math.round((iw * targetH) / (Math.max(1, ih) * multiple))) * multiple;
+          } else if (targetH < 0 && targetW > 0) {
+            const multiple = -targetH;
+            targetH = Math.max(1, Math.round((ih * targetW) / (Math.max(1, iw) * multiple))) * multiple;
+          }
+          if (aspect === "decrease" || aspect === "1" || aspect === "increase" || aspect === "2") {
+            // Round the aspect-derived sizes to multiples before fitting the box.
+            const fitWidth = Math.round(targetH * iw / (ih * divisor)) * divisor;
+            const fitHeight = Math.round(targetW * ih / (iw * divisor)) * divisor;
+            const bound = aspect === "decrease" || aspect === "1" ? Math.min : Math.max;
+            targetW = bound(targetW, fitWidth);
+            targetH = bound(targetH, fitHeight);
+          }
+          targetW = Math.max(1, targetW);
+          targetH = Math.max(1, targetH);
+          if (aspect !== "disable" && aspect !== "0") {
+            const round = aspect === "decrease" || aspect === "1" ? Math.floor : Math.ceil;
+            targetW = round(targetW / divisor) * divisor;
+            targetH = round(targetH / divisor) * divisor;
+            if (targetW <= 0 || targetH <= 0) throw new Error("scale: constrained dimensions must be positive");
+          }
+        }
         budget.recordFrame(targetW, targetH);
         // Retain native samples when scaling leaves the frame dimensions unchanged.
         if (targetW === f.width && targetH === f.height) return f;
@@ -23401,6 +23410,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (msg === "surround: invalid expression" || msg === "surround: invalid or unsupported expression") return { exitCode: 234 };
             if (msg.startsWith("asubboost: unsupported option ")) return { exitCode: 8 };
             if (msg.startsWith("asubboost: invalid ")) return { exitCode: err instanceof RangeError ? 222 : 234 };
+            if (msg === "scale: eval must be init or frame" || msg === "scale: invalid expression" ||
+                msg === "scale: invalid or unsupported expression") return { exitCode: 234 };
             if (msg.startsWith("pad: aspect")) return { exitCode: err instanceof RangeError ? 222 : 234 };
             if (msg.startsWith("pad: generic option")) return { exitCode: err instanceof RangeError ? 222 : 234 };
             if (msg.startsWith("pad: unsupported option ")) return { exitCode: 8 };

@@ -62,6 +62,26 @@ test("bundled SoX rounds each input before merge, sequence, or concatenation", a
   }
 });
 
+test("bundled SoX rounds default mix attenuation before summing three inputs", async () => {
+  const samples = [1, -1, 2, -2, 4, -4];
+  const result = await run([[samples], [samples], [samples]], 32,
+    ["-m", "/in0.wav", "/in1.wav", "/in2.wav"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.deepEqual(result.channels, [[0, 0, 3, -3, 3, -3]]);
+});
+
+test("bundled SoX retains mix attenuation across missing channels and shorter inputs", async () => {
+  const result = await run([[[-8192, 4096, 8192, -4096]], [[4096, -8192], [2048, -4096]]], 16,
+    ["--combine", "mix", "/in0.wav", "/in1.wav"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(result.stderr.includes("Input files don't have the same # channels"), result.stderr);
+  assert.deepEqual(result.channels, [
+    [-134217728, -134217728, 268435456, -134217728],
+    [67108864, -134217728, 0, 0]
+  ]);
+});
+
 test("bundled SoX owns each gain on its next input and resets it afterward", async () => {
   const result = await run([[[4, -4]], [[6, -6]], [[8, -8]]], 32,
     ["-v", "-1", "/in0.wav", "--volume", ".5", "/in1.wav", "/in2.wav"]);

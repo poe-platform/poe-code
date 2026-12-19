@@ -2,7 +2,7 @@ import {readFuseFile,writeFuseFile,iterateFuseDirectory} from "@poe-code/safe-fs
 import type { OcrLimits } from '@poe-platform/tesseract';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
-import { collectBytes, writeBytes } from 'safe-bash-contracts/io';
+import { collectBytes, writeBytes, withInputByteBudget } from 'safe-bash-contracts/io';
 import { resolvePath } from 'safe-bash-contracts/path';
 import { writeFileOutput } from 'safe-bash-contracts/filesystem-output-budget';
 
@@ -20,7 +20,7 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
   return {
     name: 'tesseract',
     description: 'Recognize image text and layout using the optional Rust Tesseract engine',
-    async execute(context) {
+    execute: withInputByteBudget(async context => {
       const controller = new AbortController();
       const signal = AbortSignal.any([context.signal, controller.signal]);
       let complete!: () => void;
@@ -132,7 +132,7 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         await writeBytes(context.stderr, new TextEncoder().encode(`tesseract: ${message}\n`), signal);
         return { exitCode: 1 };
       } finally { complete(); }
-    },
+    }),
   };
 }
 

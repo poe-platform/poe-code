@@ -27,7 +27,7 @@ export const mediaFilters: Readonly<Record<string, readonly string[]>> = {
     "adecorrelate", "adelay", "adenorm", "adynamicequalizer", "adynamicsmooth", "aecho",
     "aemphasis", "aeval", "aexciter", "afade", "afftdn", "afftfilt",
     "aformat", "afreqshift", "afwtdn", "agate", "alimiter", "aloop",
-    "ametadata", "anlmdn", "anull", "apad", "aphasemeter", "aphaser", "aphaseshift",
+    "ametadata", "anull", "apad", "aphasemeter", "aphaser", "aphaseshift",
     "apsyclip", "apulsator", "arealtime", "aresample", "areverse", "aselect",
     "asendcmd", "asetnsamples", "asetpts", "asetrate", "asettb", "ashowinfo",
     "asoftclip", "astats", "asubboost", "asubcut", "asupercut", "atempo",

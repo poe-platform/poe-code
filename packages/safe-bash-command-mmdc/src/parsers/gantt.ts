@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import { MermaidError, type MermaidBudget, type MermaidDocument } from '../contracts.js';
 import { checkSafeLabelText, type ScannedStatement } from '../scanner.js';
 import { CoreDocument } from './core-document.js';
@@ -7,13 +8,19 @@ import { interactionHref } from '../styles.js';
 
 const day = 86_400_000;
 
-function duration(raw: string): number | undefined {
+function duration(raw: string, start: number | undefined): number | undefined {
   const units: Record<string, number> = { ms: 1, s: 1000, m: 60000, h: 3600000, d: day, w: 7 * day };
   let index = 0;
   while (index < raw.length && ((raw[index]! >= '0' && raw[index]! <= '9') || raw[index] === '.')) index++;
-  const unit = units[raw.slice(index)];
-  if (!index || !unit) return undefined;
-  const value = Number(raw.slice(0, index)) * unit;
+  const name = raw.slice(index);
+  const count = Number(raw.slice(0, index));
+  if (!index || !Number.isFinite(count) || count < 0) return undefined;
+  if (name === 'M' || name === 'y') {
+    return start === undefined ? undefined : dayjs.utc(start).add(count, name).valueOf() - start;
+  }
+  const unit = units[name];
+  if (!unit) return undefined;
+  const value = count * unit;
   return Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
@@ -111,13 +118,14 @@ export function* parseGantt(statements: readonly ScannedStatement[], budget: Mer
       } else start = ganttDate(raw, dateFormat);
     } else start = tasks.at(-1)?.end;
     const rawEnd = fields[0]!;
-    const length = duration(rawEnd);
+    let length = duration(rawEnd, start);
     if (start !== undefined && length !== undefined && length > 0) {
       while (isExcluded(start)) {
         yield;
         budget.chargeWork(1);
         start += day;
         if (!Number.isFinite(new Date(start).getTime())) throw new MermaidError('E_SYNTAX', 'Gantt schedule exceeds the date range', { span: statement });
+        length = duration(rawEnd, start);
       }
     }
     let end = length === undefined ? ganttDate(rawEnd, dateFormat) : start === undefined ? undefined : start + length;

@@ -22,7 +22,8 @@ export class Resources {
   readonly limits: Required<ResourceLimits>;
   readonly signal: AbortSignal;
   readonly usage = { input: 0, decoded: 0, retained: 0, output: 0, work: 0 };
-  constructor(options: EngineOptions) {
+  constructor(options: EngineOptions, readonly checkBudget?: () => void) {
+    checkBudget?.();
     this.signal = options.signal;
     this.signal.throwIfAborted();
     this.limits = Object.freeze({ ...exiftoolLimits, ...options });
@@ -31,6 +32,7 @@ export class Resources {
     }
   }
   admit(kind: keyof Resources["usage"], amount: number): void {
+    this.checkBudget?.();
     this.signal.throwIfAborted();
     const limits = { input: "maxInputBytes", decoded: "maxDecodedBytes", retained: "maxRetainedBytes", output: "maxOutputBytes", work: "maxWork" } as const;
     const total = this.usage[kind] + amount;

@@ -14,6 +14,7 @@ export class Publication {
   constructor(context: CommandContext) { this.#context = context; }
   async track<T>(operation: () => Promise<T>): Promise<T> {
     if (this.#closed) throw new Error("ExifTool invocation closed");
+    this.#context.checkBudget?.();
     this.#context.signal.throwIfAborted();
     const pending = Promise.resolve().then(operation);
     this.#pending.add(pending);
@@ -39,6 +40,7 @@ export class Publication {
         catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
         if (directory) path = virtualPath(cwd, path + "/" + file.slice(file.lastIndexOf("/") + 1), resources);
         const parent = path.slice(0, path.lastIndexOf("/")) || "/";
+        this.#context.checkBudget?.();
         if (await mkdirFusePath(fs, parent, { signal, recursive: true })) directories++;
         try { await this.publish(path, bytes, null, false, mtimeNs); return directories; }
         catch (error) {
@@ -56,6 +58,7 @@ export class Publication {
       const parent = await resolveFuseParent(fs, path, {signal});
       let failed = false;
       try {
+        this.#context.checkBudget?.();
         const entry = await fs.publish(parent.ino, parent.name, toByteSource(bytes), {
           expected: expected?.revision ?? null, signal, ancestors: parent.ancestors,
           ...(expected?.mode === undefined ? {} : {mode: expected.mode & 0o7777}),

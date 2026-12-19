@@ -70,8 +70,18 @@ function encodePngTime(value: string, resources: Resources): Uint8Array {
   return new Uint8Array([year >>> 8, year & 255, month, day, hour, minute, second]);
 }
 
+function pngChecksum(bytes: Uint8Array, checkBudget?: () => void): number {
+  let value = 0;
+  for (let offset = 0; offset < bytes.length; offset += 65536) {
+    checkBudget?.();
+    value = checksum(bytes.subarray(offset, offset + 65536), value);
+  }
+  return value;
+}
+
 /** Chunk constructor has its own explicit extent bound for SDK callers. */
-export function pngChunk(type: string, data: Uint8Array, maxBytes = Infinity): Uint8Array {
+export function pngChunk(type: string, data: Uint8Array, maxBytes = Infinity, checkBudget?: () => void): Uint8Array {
+  checkBudget?.();
   if ((maxBytes !== Infinity && (!Number.isSafeInteger(maxBytes) || maxBytes < 0)) || data.length > 0x7fffffff || data.length + 12 > maxBytes) throw new RangeError("PNG output budget exceeded");
   if (type.length !== 4 || [...type].some(character => !((character >= "A" && character <= "Z") || (character >= "a" && character <= "z")))) throw new TypeError("Invalid PNG chunk type");
   const bytes = new Uint8Array(data.length + 12);
@@ -79,7 +89,7 @@ export function pngChunk(type: string, data: Uint8Array, maxBytes = Infinity): U
   view.setUint32(0, data.length);
   for (let index = 0; index < 4; index++) bytes[index + 4] = type.charCodeAt(index);
   bytes.set(data, 8);
-  view.setUint32(bytes.length - 4, checksum(bytes.subarray(4, bytes.length - 4)));
+  view.setUint32(bytes.length - 4, pngChecksum(bytes.subarray(4, bytes.length - 4), checkBudget));
   return bytes;
 }
 
@@ -136,7 +146,7 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false, c
     const size = view.getUint32(offset);
     if (size > bytes.length - offset - 12) throw new Error("PNG truncated chunk data");
     const end = offset + size + 12;
-    if (checksum(bytes.subarray(offset + 4, end - 4)) !== view.getUint32(end - 4)) throw new Error("PNG CRC mismatch");
+    if (pngChecksum(bytes.subarray(offset + 4, end - 4), resources.checkBudget) !== view.getUint32(end - 4)) throw new Error("PNG CRC mismatch");
     const data = bytes.subarray(offset + 8, end - 4);
     if (type === "IHDR") {
       if (offset !== 8 || size !== 13) throw new Error("Invalid PNG IHDR");
@@ -361,6 +371,7 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
   const append = (bytes: Uint8Array): void => { resources.admit("output", bytes.length); outputSize += bytes.length; output.push(bytes); };
   let inserted = false;
   for (const chunk of chunks) {
+    resources.checkBudget?.();
     if (all && metadataChunks.includes(chunk.type)) continue;
     if (removed.has(chunk)) continue;
     if (chunk.type === "IDAT" && !inserted) {
@@ -373,7 +384,7 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
           resources.admit("retained", 19);
           resources.admit("output", 19);
           outputSize += 19;
-          output.push(pngChunk("tIME", data, 19));
+          output.push(pngChunk("tIME", data, 19, resources.checkBudget));
           continue;
         }
         // Default native UTF-8 policy uses iTXt for every non-ASCII value,
@@ -382,6 +393,7 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
         let valueBytes = 0;
         let international = false;
         for (let index = 0; index < value.length; index++) {
+          if (index % 4096 === 0) resources.checkBudget?.();
           const code = value.charCodeAt(index);
           international ||= code > 127;
           if (code >= 0xd800 && code <= 0xdbff) {
@@ -403,7 +415,7 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
         for (let index = 0; index < prefix.length; index++) data[index] = prefix.charCodeAt(index);
         data.set(new TextEncoder().encode(value), prefix.length);
         outputSize += size;
-        output.push(pngChunk(international ? "iTXt" : "tEXt", data, size));
+        output.push(pngChunk(international ? "iTXt" : "tEXt", data, size, resources.checkBudget));
       }
     }
     append(chunk.bytes);

@@ -1,0 +1,110 @@
+[
+  {
+    "name": "text-header-simple",
+    "story": "header",
+    "inputSHA256": "ee94ecdb32fa1e0fe7efcae08ca39705cdd5d23ecf608e95f7fe7fac6e691e9d",
+    "rtfSHA256": "31c5f07a47f7ee5abb91fa9daf0a338f8216d9de0357903f8ede912b508995fa",
+    "property": "Client Name",
+    "cache": "Ada Lovelace",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Client Name\"}{\\fldrslt Ada Lovelace}}"
+  },
+  {
+    "name": "text-footer-complex",
+    "story": "footer",
+    "inputSHA256": "3da94bb787998cc57ce3a8eadbe7e761a5616255aff88a4bc8ebda9a88b1dc11",
+    "rtfSHA256": "89bbb886d7313931fac2bee9138914f1062120d6e483829aa4d6f849fe18a7e8",
+    "property": "Client Name",
+    "cache": "Ada Lovelace",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Client Name\"}{\\fldrslt Ada Lovelace}}"
+  },
+  {
+    "name": "integer-header-simple",
+    "story": "header",
+    "inputSHA256": "ebe6ef0be186b2ef6e01c71e39149aceccee45824abd63ebd9945ff3d09faa1c",
+    "rtfSHA256": "88ed2aeb13930ac9a7b4741eb4166dc2d9949848dd649d1c526763a7088888f2",
+    "property": "ContractCount",
+    "cache": "42",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"ContractCount\"}{\\fldrslt 42}}"
+  },
+  {
+    "name": "integer-footer-complex",
+    "story": "footer",
+    "inputSHA256": "751a271de80e2ea775d6a739e6817424aa99e5986502bebe22723b40c0bfac14",
+    "rtfSHA256": "060dd196fbef11ecbdeeb60420fbe5fcd60927880e6def2454a860b43a41097b",
+    "property": "ContractCount",
+    "cache": "42",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"ContractCount\"}{\\fldrslt 42}}"
+  },
+  {
+    "name": "decimal-header-simple",
+    "story": "header",
+    "inputSHA256": "dd355b6c7a2bf1e93540fafe5ebb40c6ad7d2d9b9d255250da3257a15216a04c",
+    "rtfSHA256": "adc4ceba1d2d45e86f7d4298ada82c2f3dfae0cf7a02112554af9512a77c329b",
+    "property": "UnitPrice",
+    "cache": "12.5",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"UnitPrice\"}{\\fldrslt 12.5}}"
+  },
+  {
+    "name": "decimal-footer-complex",
+    "story": "footer",
+    "inputSHA256": "8875c0c93bc23ba14607ada4af5bb0c879ac29d0978d216423aac3baf5448570",
+    "rtfSHA256": "9e76d07fa0f2a7e39d6f336fdbcb3288f3e4bf49169aec9f572af42499ca4935",
+    "property": "UnitPrice",
+    "cache": "12.5",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"UnitPrice\"}{\\fldrslt 12.5}}"
+  },
+  {
+    "name": "boolean-header-simple",
+    "story": "header",
+    "inputSHA256": "a008a03483343c05551871719407391cd8f12b8ca1d97e5d0a30509c023fcb66",
+    "rtfSHA256": "b201c26e233efff4cd407b6e480c3a10c74bc1cf65307e7e1b629c65d2131180",
+    "property": "Approved",
+    "cache": "true",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Approved\"}{\\fldrslt true}}"
+  },
+  {
+    "name": "boolean-footer-complex",
+    "story": "footer",
+    "inputSHA256": "ead9541e857519cff00d7f54bfdf536bf5a7e15e6cf85b213c2f50d7e920e25d",
+    "rtfSHA256": "24aa2242b9bb168bc700f998f0ee52cf8834ac95f62e42b5b0d2cc1d3861225d",
+    "property": "Approved",
+    "cache": "true",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Approved\"}{\\fldrslt true}}"
+  },
+  {
+    "name": "date-header-simple",
+    "story": "header",
+    "inputSHA256": "a9e983b4b65b4857770711de2ca75b3570550b79ee90aeb70393d3e883969d7e",
+    "rtfSHA256": "0d0d262e20fbce2bb8fcc793f0cf5ed1f240c1ee6bd824f4869727344bb526b0",
+    "property": "ReviewDate",
+    "cache": "2024-05-17T09:30:00Z",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"ReviewDate\"}{\\fldrslt 2024-05-17T09:30:00Z}}"
+  },
+  {
+    "name": "date-footer-complex",
+    "story": "footer",
+    "inputSHA256": "5595aa4e0cf39bc5a3c3cf54929cd038f26c2f96f45b0a3eec1f74196ca6e48a",
+    "rtfSHA256": "6985da3fcdb33259bf9fdd5878b8b2ddd74aa44790323f346fec5b73ea7b7044",
+    "property": "ReviewDate",
+    "cache": "2024-05-17T09:30:00Z",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"ReviewDate\"}{\\fldrslt 2024-05-17T09:30:00Z}}"
+  },
+  {
+    "name": "stale-header-simple",
+    "story": "header",
+    "inputSHA256": "af47b0ce24b2c6c453a682857acff04cdf6933b8f489c1aa7f7d1b5be72f8045",
+    "rtfSHA256": "f1630c6a3ed0d9a9b5356acaa7ed25f460cbfabd830f15dbf9a147c858883b39",
+    "property": "Client Name",
+    "cache": "Old value",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Client Name\"}{\\fldrslt Old value}}"
+  },
+  {
+    "name": "stale-footer-complex",
+    "story": "footer",
+    "inputSHA256": "477e359faa356dc609d8ef79b59ce49ad946c200cb09a8cc98a377913e8764a4",
+    "rtfSHA256": "deba202e2a09994ca77514bd613be4102fb0398631f1c832865234fdc10145d7",
+    "property": "Client Name",
+    "cache": "Old value",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Client Name\"}{\\fldrslt Old value}}"
+  }
+]

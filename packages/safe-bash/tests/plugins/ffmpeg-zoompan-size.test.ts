@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../src/shell/index.js";
-import { ffmpegCommands } from "../../src/commands/ffmpeg/index.js";
+import { ffmpegCommands } from "../../src/commands/ffmpeg/portable.js";
 import { fixture } from "../commands/helpers.js";
 
 test("bundled ffmpeg resolves zoompan image-size aliases", async () => {

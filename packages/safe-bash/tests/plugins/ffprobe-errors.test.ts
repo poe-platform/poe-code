@@ -19,7 +19,7 @@ test("bundled ffprobe reports invalid media and missing files as structured erro
     assert.equal(missing.exitCode, 1);
     assert.equal(missing.stderr, "");
     assert.deepEqual(JSON.parse(missing.stdout), {
-      error: { code: -2, string: "No such file or directory" },
+      error: { code: -44, string: "No such file or directory" },
     });
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/invalid.bin")), "not media");
   } finally { await shell.dispose(); }

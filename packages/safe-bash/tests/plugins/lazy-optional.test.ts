@@ -36,23 +36,23 @@ test("public ffprobe family factories preserve synchronous limit validation", as
   for (const create of [core.createFfprobeCommands, core.ffprobeCommands]) {
     for (const limit of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
       for (const name of ["maxInputBytes", "maxOutputBytes"] as const) {
-        assert.throws(() => create({ limits: { [name]: limit } }), { name: "RangeError", message: "Invalid ffprobe limit" });
+        assert.throws(() => create({ limits: { [name]: limit } }), { name: "RangeError", message: `Invalid media limit: ${name}` });
       }
     }
-    for (const limit of [undefined, 1, Number.MAX_SAFE_INTEGER]) {
+    for (const limit of [1, Number.MAX_SAFE_INTEGER]) {
       assert.doesNotThrow(() => create({ limits: { maxInputBytes: limit, maxOutputBytes: limit } }));
     }
   }
 });
 
 for (const plugin of [false, true]) {
-  test(`public ffprobe family executes with configured ASTs and limits (plugin=${plugin})`, async context => {
+  test(`public ffprobe family executes with configured limits (plugin=${plugin})`, async context => {
     const core = await import("../../src/core.js");
     const direct = await import("../../src/commands/ffprobe/index.js");
     const fs = createMemoryFuseFileSystem();
     const shell = new Shell({ fs: fs });
     context.after(() => shell.dispose());
-    const options = { asts: [], limits: { maxInputBytes: 1 } };
+    const options = { limits: { maxInputBytes: 1 } };
     const commands = core.createFfprobeCommands(options);
     assert.deepEqual(commands.map(({ name, description }) => ({ name, description })),
       direct.createFfprobeCommands(options).map(({ name, description }) => ({ name, description })));
@@ -66,12 +66,12 @@ for (const plugin of [false, true]) {
     const version = await shell.exec("ffprobe -version");
     assert.equal(version.exitCode, 0, version.stderr);
     assert.equal(version.stderr, "");
-    assert.ok(version.stdout.includes("registered ASTs: none"));
+    assert.ok(version.stdout.includes("ffprobe version 8.0.1"));
     await writeFuseFile(fs, "/input", Uint8Array.of(1, 2));
     const limited = await shell.exec("ffprobe /input");
     assert.equal(limited.exitCode, 1);
     assert.equal(limited.stdout, "");
-    assert.equal(limited.stderr, "ffprobe: EFBIG: file too large, readFile '/input'\n");
+    assert.equal(limited.stderr, "ffprobe: Media input limit exceeded\n");
   });
 }
 
@@ -81,10 +81,10 @@ test("public ffprobe plugin preserves replacement policy", async context => {
   context.after(() => shell.dispose());
   const existing = { name: "ffprobe", execute: async () => ({ exitCode: 37 }) };
   shell.register(existing);
-  shell.use(core.ffprobeCommands({ replace: true, asts: [] }));
+  shell.use(core.ffprobeCommands({ replace: true }));
   const result = await shell.exec("ffprobe -version");
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.ok(result.stdout.includes("registered ASTs: none"));
+  assert.ok(result.stdout.includes("ffprobe version 8.0.1"));
   const duplicate = new Shell({ fs: (createMemoryFuseFileSystem()) });
   context.after(() => duplicate.dispose());
   duplicate.register(existing);
@@ -95,7 +95,7 @@ test("public ffprobe plugin preserves replacement policy", async context => {
 test("public audio composition retains its inventory, validation and configured ffprobe", async context => {
   const core = await import("../../src/core.js");
   const direct = await import("../../src/commands/audio/index.js");
-  const options = { ffprobe: { asts: [] } };
+  const options = { ffprobe: { limits: { maxInputBytes: 1024 } } };
   assert.deepEqual(core.createAudioCommands(options).map(({ name, description }) => ({ name, description })),
     direct.createAudioCommands(options).map(({ name, description }) => ({ name, description })));
   assert.equal(core.createAudioCommand().name, "sox");
@@ -114,7 +114,7 @@ test("public audio composition retains its inventory, validation and configured 
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.ok(result.stdout.length > 0);
-    if (command.startsWith("ffprobe")) assert.ok(result.stdout.includes("registered ASTs: none"));
+    if (command.startsWith("ffprobe")) assert.ok(result.stdout.includes("ffprobe version 8.0.1"));
   }
   const inspected = await shell.exec("sox -n -r 8000 /sample.wav synth 0.01 sine 440 && soxi -V0 -bp /sample.wav");
   assert.equal(inspected.exitCode, 0, inspected.stderr);
@@ -172,10 +172,10 @@ test("explicit command and family selection; full profile retains the optional i
       "sips",
       "magick",
       "convert",
-      "mogrify",
-      "composite",
-      "montage",
       "identify",
+      "mogrify",
+      "montage",
+      "composite",
       "compare",
       "wkhtmltopdf",
       "csvclean",

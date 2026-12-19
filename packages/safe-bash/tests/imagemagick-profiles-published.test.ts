@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { runConvertCli } from "../src/commands/imagemagick/index.js";
+import { runConvertCli } from "../src/commands/imagemagick/portable.js";
 
 test("bundled ImageMagick retains EXIF and XMP through nested frame eviction and PNG output", async () => {
   const fs = createMemoryFuseFileSystem();

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getDefaultMediaRegistry } from "safe-bash-command-ffprobe/media";
 import { Shell } from "../../src/shell/index.js";
-import { ffprobeCommands } from "../../src/commands/ffprobe/index.js";
+import { ffprobeCommands } from "../../src/commands/ffprobe/portable.js";
 import { fixture } from "../commands/helpers.js";
 
 test("bundled ffprobe enforces retained input memory limits and retires its charges", async () => {

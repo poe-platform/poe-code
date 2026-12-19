@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { Shell } from "../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { allMediaAsts, ffmpegCommands } from "../src/commands/ffmpeg/index.js";
+import { allMediaAsts, ffmpegCommands } from "../src/commands/ffmpeg/portable.js";
 
 test("bundled ffmpeg removes and replaces MOV fragmentation flags", async () => {
   const fs = createMemoryFuseFileSystem();

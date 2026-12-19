@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { Shell } from "../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { allMediaAsts, ffmpegCommands } from "../src/commands/ffmpeg/index.js";
+import { allMediaAsts, ffmpegCommands } from "../src/commands/ffmpeg/portable.js";
 
 for (const remaining of [0, 224]) {
   test(`bundled aeval honors ${remaining} memory bytes remaining after decode`, async () => {

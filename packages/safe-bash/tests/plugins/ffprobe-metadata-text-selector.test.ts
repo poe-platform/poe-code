@@ -3,7 +3,7 @@ import test from "node:test";
 import { encodeWav } from "@poe-code/audio-ast";
 import { getDefaultMediaRegistry } from "safe-bash-command-ffprobe/media";
 import { Shell } from "../../src/shell/index.js";
-import { ffprobeCommands } from "../../src/commands/ffprobe/index.js";
+import { ffprobeCommands } from "../../src/commands/ffprobe/portable.js";
 import { fixture } from "../commands/helpers.js";
 
 test("bundled ffprobe selects scalar and retained metadata through the shell", async t => {

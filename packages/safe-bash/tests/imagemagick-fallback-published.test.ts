@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { Shell, ShellLimitError } from "../src/shell/index.js";
-import { imagemagickCommands } from "../src/commands/imagemagick/index.js";
+import { imagemagickCommands } from "../src/commands/imagemagick/portable.js";
 
 const header = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" shape-rendering="crispEdges">\n';
 const svg = new TextEncoder().encode(header + '<rect x="0" y="0" width="1" height="1" fill="rgb(255,0,0)"/>\n</svg>\n');

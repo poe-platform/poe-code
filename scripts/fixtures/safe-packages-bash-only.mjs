@@ -25,7 +25,8 @@ assert.equal(Object.getPrototypeOf(nodeEntry.Shell.prototype), defaultEntry.Shel
 
 const names = defaultEntry.createAgentCommands().map(command => command.name).sort();
 assert.equal(names.includes("sqlite3"), false);
-await assert.rejects(import("@poe-platform/safe-bash/commands/sqlite3"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
+await assert.rejects(import("@poe-platform/safe-bash/commands/sqlite3"), error =>
+  ["ERR_PACKAGE_PATH_NOT_EXPORTED", "ERR_MODULE_NOT_FOUND"].includes(error.code));
 const registry = new defaultEntry.CommandRegistry();
 defaultEntry.agentCommands().setup({ commands: registry });
 assert.deepEqual(registry.list().map(command => command.name).sort(), names);
@@ -45,6 +46,8 @@ try {
     ["cat /message | wc -c", "10\n"],
     ["python3 -c 'import json; print(json.dumps(42))'", "42\n"],
     ["ruby -e 'puts 42'", "42\n"],
+    ["ffmpeg -v error -f lavfi -i sine=d=0.01:r=8000 -f wav pipe:1 | ffprobe -show_entries stream=codec_name -of csv=p=0 pipe:0", "pcm_s16le\n"],
+    ["magick -size 12x8 xc:red /page.pdf; magick -density 144 /page.pdf /page.png; identify -format '%wx%h' /page.png", "24x16"],
     ["tesseract /blank.pgm stdout --psm 6", ""],
   ]) {
     const result = await shell.exec(script);

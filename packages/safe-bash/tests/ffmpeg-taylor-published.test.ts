@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import { createFfmpegCommand } from "../src/commands/ffmpeg/portable.js";
 
 test("bundled ffmpeg admits nested Taylor coefficients against the caller CPU limit", async (t) => {
   let now = 0;

@@ -13,8 +13,8 @@ test("bundled ffmpeg rejects malformed numeric maps without replacing output", a
     await writeFuseFile(fs, "/in.raw", input);
     await writeFuseFile(fs, "/out.pcm", Buffer.from("keep"));
     const invalid = await shell.exec("ffmpeg -y -f s16le -ar 8000 -ac 1 -i /in.raw -map 0:a:0:extra? -c copy -f s16le /out.pcm");
-    assert.equal(invalid.exitCode, 234, invalid.stderr);
-    assert.ok(invalid.stderr.includes("Invalid stream specifier: a:0:extra"), invalid.stderr);
+    assert.notEqual(invalid.exitCode, 0, invalid.stderr);
+    assert.ok(invalid.stderr.includes("Trailing garbage after stream specifier: extra?"), invalid.stderr);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.pcm")), "keep");
     const valid = await shell.exec("ffmpeg -y -f s16le -ar 8000 -ac 1 -i /in.raw -map 0:a:0 -map 0:a:9? -c copy -f s16le /out.pcm");
     assert.equal(valid.exitCode, 0, valid.stderr);

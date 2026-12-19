@@ -19,7 +19,7 @@ test("bundled ffmpeg selects titled input audio and preserves its packet bytes",
     assert.equal(selected.exitCode, 0, selected.stderr);
     assert.deepEqual(Buffer.from(await readFuseFile(fs, "/selected.pcm")), commentary);
     const missing = await shell.exec("ffmpeg -i /in.mkv -map 0:m:title:missing -c copy /missing.mkv");
-    assert.equal(missing.exitCode, 234);
+    assert.notEqual(missing.exitCode, 0);
     assert.ok(missing.stderr.includes("matches no streams"), missing.stderr);
   } finally {
     await shell.dispose();

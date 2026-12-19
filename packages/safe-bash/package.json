@@ -2921,7 +2921,7 @@
           "portable": true
         },
         "safe-bash-command-diffpdf": {
-          "version": "0.0.41",
+          "version": "0.0.43",
           "dependencies": {
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.374",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
@@ -3531,6 +3531,45 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
           },
           "portable": true
+        },
+        "safe-bash-command-ffmpeg-wasm": {
+          "version": "0.0.5",
+          "dependencies": {
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.6"
+          },
+          "devDependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.6"
+          },
+          "portable": false
+        },
+        "safe-bash-media-wasm": {
+          "version": "0.0.6",
+          "dependencies": {
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz"
+          },
+          "devDependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz"
+          },
+          "portable": false
+        },
+        "safe-bash-command-imagemagick-wasm": {
+          "version": "0.0.8",
+          "dependencies": {
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.6",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58"
+          },
+          "devDependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.6"
+          },
+          "portable": false
         }
       },
       "peerProfile": "checkout-root"
@@ -5329,7 +5368,7 @@
     "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.41",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.73",
     "safe-bash-command-wdiff": "npm:@poe-platform/safe-bash-command-wdiff@0.0.41",
-    "safe-bash-command-diffpdf": "npm:@poe-platform/safe-bash-command-diffpdf@0.0.41",
+    "safe-bash-command-diffpdf": "npm:@poe-platform/safe-bash-command-diffpdf@0.0.43",
     "safe-bash-command-dot": "npm:@poe-platform/safe-bash-command-dot@0.0.45",
     "safe-bash-command-rsvg-convert": "npm:@poe-platform/safe-bash-command-rsvg-convert@0.0.28",
     "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.49",
@@ -5373,7 +5412,10 @@
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
     "@poe-code/media-codecs": "npm:@poe-platform/media-codecs@0.0.30",
     "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.27",
-    "safe-bash-command-versions": "npm:@poe-platform/safe-bash-command-versions@0.0.1"
+    "safe-bash-command-versions": "npm:@poe-platform/safe-bash-command-versions@0.0.1",
+    "safe-bash-command-ffmpeg-wasm": "npm:@poe-platform/safe-bash-command-ffmpeg-wasm@0.0.5",
+    "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.6",
+    "safe-bash-command-imagemagick-wasm": "npm:@poe-platform/safe-bash-command-imagemagick-wasm@0.0.8"
   },
   "main": "./dist/index.js",
   "imports": {
@@ -5432,6 +5474,46 @@
       },
       "bun": "./dist/plugins/extra-agent-commands.bun.js",
       "default": "./dist/plugins/extra-agent-commands.js"
+    },
+    "#safe-bash-ffmpeg": {
+      "types": {
+        "workerd": "./dist/commands/ffmpeg/portable.d.ts",
+        "browser": "./dist/commands/ffmpeg/portable.d.ts",
+        "default": "./dist/commands/ffmpeg/native.d.ts"
+      },
+      "workerd": "./dist/commands/ffmpeg/portable.js",
+      "browser": "./dist/commands/ffmpeg/portable.js",
+      "default": "./dist/commands/ffmpeg/native.js"
+    },
+    "#safe-bash-imagemagick": {
+      "types": {
+        "workerd": "./dist/commands/imagemagick/portable.d.ts",
+        "browser": "./dist/commands/imagemagick/portable.d.ts",
+        "default": "./dist/commands/imagemagick/native.d.ts"
+      },
+      "workerd": "./dist/commands/imagemagick/portable.js",
+      "browser": "./dist/commands/imagemagick/portable.js",
+      "default": "./dist/commands/imagemagick/native.js"
+    },
+    "#safe-bash-ffprobe": {
+      "types": {
+        "workerd": "./dist/commands/ffprobe/portable.d.ts",
+        "browser": "./dist/commands/ffprobe/portable.d.ts",
+        "default": "./dist/commands/ffprobe/native.d.ts"
+      },
+      "workerd": "./dist/commands/ffprobe/portable.js",
+      "browser": "./dist/commands/ffprobe/portable.js",
+      "default": "./dist/commands/ffprobe/native.js"
+    },
+    "#safe-bash-ffprobe-options": {
+      "types": {
+        "workerd": "safe-bash-command-ffprobe/options",
+        "browser": "safe-bash-command-ffprobe/options",
+        "default": "./dist/commands/ffprobe/native-options.d.ts"
+      },
+      "workerd": "safe-bash-command-ffprobe/options",
+      "browser": "safe-bash-command-ffprobe/options",
+      "default": "./dist/commands/ffprobe/native-options.js"
     }
   },
   "name": "@poe-platform/safe-bash",
@@ -5490,9 +5572,6 @@
     "@poe-code/safe-playwright-cloudflare": {
       "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.176.tgz",
       "@poe-platform/safe-fs@1.0.176": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.176.tgz"
-    },
-    "@poe-code/remote-execution": {
-      "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.176.tgz"
     },
     "auth-store": {
       "@poe-platform/safe-fs@1.0.43": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"

@@ -17,7 +17,7 @@ test("bundled ffmpeg maps ordinary video with uppercase V", async () => {
     assert.equal(copy.exitCode, 0, copy.stderr);
     assert.deepEqual(await readFuseFile(fs, "/out.png"), input);
     const unmatched = await shell.exec("ffmpeg -y -i /in.png -map 0:V:1 -c copy /out.png");
-    assert.equal(unmatched.exitCode, 234, unmatched.stderr);
+    assert.notEqual(unmatched.exitCode, 0, unmatched.stderr);
     assert.ok(unmatched.stderr.includes("matches no streams"), unmatched.stderr);
     assert.deepEqual(await readFuseFile(fs, "/out.png"), input);
   } finally {

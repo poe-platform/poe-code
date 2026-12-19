@@ -1,6 +1,6 @@
 import { createGhCommands, ghMetadata } from "./lazy-gh.js";
 import { validatePandocOptions } from "safe-bash-command-pandoc/options";
-import { resolveFfprobeLimits } from "safe-bash-command-ffprobe/options";
+import { resolveFfprobeLimits } from "#safe-bash-ffprobe-options";
 import { createSoxCommand } from "./commands/sox/index.js";
 import { createSoxiCommand } from "./commands/soxi/index.js";
 import {
@@ -34,11 +34,11 @@ const loadffmpeg = /* @__PURE__ */ createLazyCommandLoader(() => import("./comma
 const ffmpegMetadata = [
   {
     name: "ffmpeg",
-    description: "Multimedia converter, merger, and stream processor powered by pluggable ASTs"
+    description: "Process media with upstream FFmpeg WebAssembly"
   },
   {
     name: "ffprobe",
-    description: "Multimedia stream analyzer powered by pluggable ASTs"
+    description: "Inspect media with upstream FFprobe WebAssembly"
   }
 ] as const;
 export const createFfmpegCommand: ffmpegModule["createFfmpegCommand"] = (...args) => {
@@ -503,36 +503,9 @@ export type { SipsCommandsOptions } from "./commands/sips/index.js";
 
 type imagemagickModule = typeof import("./commands/imagemagick/index.js");
 const loadimagemagick = /* @__PURE__ */ createLazyCommandLoader(() => import("./commands/imagemagick/index.js"));
-const imagemagickMetadata = [
-  {
-    name: "magick",
-    description: "ImageMagick v7 image processor powered by @poe-code/image-ast"
-  },
-  {
-    name: "convert",
-    description: "ImageMagick convert pipeline powered by @poe-code/image-ast"
-  },
-  {
-    name: "mogrify",
-    description: "ImageMagick in-place batch image processor powered by @poe-code/image-ast"
-  },
-  {
-    name: "composite",
-    description: "ImageMagick overlay composition tool powered by @poe-code/image-ast"
-  },
-  {
-    name: "montage",
-    description: "ImageMagick contact-sheet grid generator powered by @poe-code/image-ast"
-  },
-  {
-    name: "identify",
-    description: "ImageMagick image metadata inspector powered by @poe-code/image-ast"
-  },
-  {
-    name: "compare",
-    description: "ImageMagick image comparison and diff generator powered by @poe-code/image-ast"
-  }
-] as const;
+const imagemagickMetadata = ["magick", "convert", "identify", "mogrify", "montage", "composite", "compare"].map(name => ({
+  name, description: `Run upstream ImageMagick ${name} in WebAssembly`
+}));
 export const createMagickCommand: imagemagickModule["createMagickCommand"] = (...args) => {
   const metadata = imagemagickMetadata.find((item) => item.name === "magick");
   if (!metadata) throw new TypeError("Unknown imagemagick command");

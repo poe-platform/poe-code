@@ -20,10 +20,12 @@ test("published magick and convert preserve namespace-prefixed SVG paint", async
     assert.equal(result.stderr, "");
     const image = decodeImage(await readFuseFile(fs, "/output.png"));
     assert.deepEqual([image.width, image.height], [40, 30]);
-    assert.deepEqual([...image.data.slice(0, 4)], [252, 0, 3, 255]);
-    assert.deepEqual([...image.data.slice(156, 160)], [3, 0, 252, 255]);
+    // Renderers sample gradient pixel centers differently by up to three levels.
+    for (const [offset, expected] of [[0, [252, 0, 3, 255]], [156, [3, 0, 252, 255]]] as const) {
+      for (const [channel, value] of expected.entries()) assert.ok(Math.abs(image.data[offset + channel]! - value) <= 3);
+    }
     assert.deepEqual(await readFuseFile(fs, "/input.svg"), source);
-    const translucent = await shell.exec(`${command} /alpha.svg /alpha.png`);
+    const translucent = await shell.exec(`${command} -background none /alpha.svg /alpha.png`);
     assert.equal(translucent.exitCode, 0, translucent.stderr);
     assert.deepEqual([...decodeImage(await readFuseFile(fs, "/alpha.png")).data.slice(0, 4)], [255, 0, 0, 128]);
   }

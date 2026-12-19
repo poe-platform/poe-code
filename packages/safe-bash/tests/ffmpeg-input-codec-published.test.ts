@@ -15,7 +15,7 @@ test("bundled ffmpeg keeps bare input decoders separate from output encoders", a
     await writeFuseFile(fs, "/out.raw", sentinel);
     for (const [option, decoder] of [["-c", "copy"], ["-codec", "audit_unknown_decoder"]]) {
       const result = await shell.exec(`ffmpeg -y ${option} ${decoder} -f f32le -ar 8000 -ac 1 -i /in.raw -f s16le /out.raw`);
-      assert.equal(result.exitCode, 1, result.stderr);
+      assert.notEqual(result.exitCode, 0, result.stderr);
       assert.ok(result.stderr.includes(`Unknown decoder '${decoder}'`), result.stderr);
       assert.deepEqual(await readFuseFile(fs, "/out.raw"), sentinel);
     }

@@ -11,7 +11,7 @@ test("bundled ffprobe rejects invalid interval clocks through the shell", async 
     const invalid = await shell.exec("ffprobe -f rawvideo -video_size 2x2 -read_intervals '1:60%+1' -show_packets input.raw");
     assert.equal(invalid.exitCode, 1);
     assert.equal(invalid.stdout, "");
-    assert.ok(invalid.stderr.includes("Invalid read interval time"));
+    assert.ok(invalid.stderr.includes("Invalid interval start specification"));
     const valid = await shell.exec("ffprobe -f rawvideo -video_size 2x2 -read_intervals '-1%+#1' -show_entries packet=pts -of json input.raw");
     assert.equal(valid.exitCode, 0, valid.stderr);
     assert.deepEqual(JSON.parse(valid.stdout), { packets: [{ pts: 0 }] });

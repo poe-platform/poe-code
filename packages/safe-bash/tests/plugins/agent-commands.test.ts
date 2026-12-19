@@ -351,7 +351,7 @@ test("muscleMemory false preserves explicit opt-out and standard commands", () =
 for (const factory of ["pair", "probe"] as const) {
   test(`configured ${factory} ffprobe retains limits and AST selection in command substitutions`, async t => {
     const { encodeWav } = await import("@poe-code/audio-ast");
-    const { ffmpegCommands, createFfprobeCommand } = await import("../../src/commands/ffmpeg/index.js");
+    const { ffmpegCommands, createFfprobeCommand } = await import("../../src/commands/ffmpeg/portable.js");
     for (const options of [{ limits: { maxInputBytes: 10 } }, { limits: { maxOutputBytes: 10 } }, { asts: [] }]) {
       const fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, "/tone.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(800)] }));
@@ -369,7 +369,7 @@ for (const factory of ["pair", "probe"] as const) {
 
   test(`configured ${factory} ffprobe invokes metrics in command substitutions`, async t => {
     const { encodeWav } = await import("@poe-code/audio-ast");
-    const { ffmpegCommands, createFfprobeCommand } = await import("../../src/commands/ffmpeg/index.js");
+    const { ffmpegCommands, createFfprobeCommand } = await import("../../src/commands/ffmpeg/portable.js");
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/tone.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(800)] }));
     let calls = 0;

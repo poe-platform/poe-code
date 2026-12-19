@@ -5,7 +5,7 @@ import { Shell } from "../../src/shell/index.js";
 import { ffmpegCommands } from "../../src/commands/ffmpeg/index.js";
 import { fixture } from "../commands/helpers.js";
 
-test("bundled ffmpeg and ffprobe distinguish portable codecs and discover implemented filters", async () => {
+test("bundled ffmpeg and ffprobe discover upstream codecs and filters", async () => {
   const fs = await fixture({ "keep": "unchanged" });
   const shell = new Shell({ fs, cwd: "/work" }).use(ffmpegCommands());
   try {
@@ -13,7 +13,7 @@ test("bundled ffmpeg and ffprobe distinguish portable codecs and discover implem
       const codecs = await shell.exec(`${command} -codecs`);
       assert.equal(codecs.exitCode, 0, codecs.stderr);
       const rows = codecs.stdout.split("\n").map(line => line.trim().split(" ").filter(Boolean));
-      assert.equal(rows.find(row => row[1] === "hevc")?.[0]?.slice(0, 3), "..V");
+      assert.equal(rows.find(row => row[1] === "hevc")?.[0]?.slice(0, 3), "D.V");
       assert.equal(rows.find(row => row[1] === "h264")?.[0]?.slice(0, 3), "DEV");
       const filters = await shell.exec(`${command} -filters`);
       assert.equal(filters.exitCode, 0, filters.stderr);

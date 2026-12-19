@@ -4,7 +4,7 @@ import { encodeWav } from "@poe-code/audio-ast";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { Shell } from "../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { allMediaAsts, ffmpegCommands } from "../src/commands/ffmpeg/index.js";
+import { allMediaAsts, ffmpegCommands } from "../src/commands/ffmpeg/portable.js";
 
 for (const remaining of [71, 72]) {
   test(`bundled ffmpeg admits final resampling buffers (${remaining} bytes remaining)`, async () => {

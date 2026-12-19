@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { Shell } from "../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { ffmpegCommands } from "../src/commands/ffmpeg/index.js";
+import { ffmpegCommands } from "../src/commands/ffmpeg/portable.js";
 
 test("bundled ffmpeg preserves output when simple audio filtering is disabled", async () => {
   const fs = createMemoryFuseFileSystem();

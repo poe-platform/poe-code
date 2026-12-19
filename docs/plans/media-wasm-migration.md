@@ -125,7 +125,8 @@ are upstream behavior, not a Wasm I/O defect; it does not classify every failure
 
 The cross-run also found a missing ImageMagick English message catalog. The
 catalog fix is on remote main at 971213ba0584e36e5e87db66c14b67bfef15c81b;
-all 11 owning-package tests and lint pass locally. Its publication is pending.
+all 11 owning-package tests and lint pass locally. Version 0.0.7 was published
+and its downloaded artifact passed all 11 tests on Node and Bun.
 The broad cross-run totals precede this diagnostics-only fix. A focused rerun
 of three diagnostic suites has 75 passes and 79 failures, with original
 assertions preserved; upstream wording and source locations still differ.
@@ -134,9 +135,10 @@ The downloaded FFmpeg Wasm 0.0.4 artifact passed all seven package behavior test
 on Node 26.15.0 and Bun 1.4.2, including text/subtitles, encode/decode, cancellation
 and resource release. This does not replace the aggregate public-install gate.
 
-The Safe Bash default switch and ECS consumer update remain uncommitted pending
-the user's compatibility target, exact published-artifact checks, and the direct
-URL input decision. Concrete gaps include missing DASH demuxing and XWD coding;
+The user selected upstream Wasm behavior as authoritative. Direct URL loading
+uses curl followed by a virtual-file FFmpeg/FFprobe invocation. The Safe Bash
+default switch and ECS consumer update are proceeding through exact published-
+artifact checks. Concrete gaps include missing DASH demuxing and XWD coding;
 upstream also rejects the old morphology shorthand and reserved-variable FX
 assignments. No deployment has occurred.
 
@@ -145,3 +147,58 @@ Across the three full selections, 112,867 runner tests completed: 88,337 passed,
 confirmed regressions against a freshly rerun original-backend baseline. The
 first runtime change and its limit API require migration work before claiming
 that the Wasm packages are drop-in replacements.
+
+
+## ECS review qualification
+
+The consumer review found a missing `media` copy in the production image build,
+eager compilation of all three engines before every shell call, and a 256 MiB
+FFmpeg ceiling that fails a one-second 720p RGB test source with default x264.
+The production copy is prepared. Runtime 0.0.6 is published; the revised engine
+sources load assets before sealing but compile only the engine first invoked.
+FFmpeg defaults to a 512 MiB linear-memory ceiling; FFprobe and ImageMagick keep
+256 MiB defaults. All accept explicit whole-page limits up to 512 MiB.
+
+The revised leaf checks pass on Node 26 and Bun 1.4.2: eight FFmpeg tests and
+twelve ImageMagick tests, including zero compilation during preload and the
+previously failing one-second 720p encode. A one-CPU Bun probe using the consumer's
+real seccomp seal, `--smol`, disabled OMG JIT, and a nondumpable parent loaded
+all assets in 21 ms with about 100 MiB RSS. Image conversion, default 720p H.264,
+and PDF generation/rasterization completed, peaking at 594 MiB RSS and 24 threads.
+A 1080p `ultrafast` encode also completed, peaking at 583 MiB and 23 threads.
+These probes contain the media engines; the full published `shell-host` still
+needs validation against its 768 MiB / 256-thread watchdog before consumer delivery.
+
+Safe Bash's 117-file targeted regression run and 35 release tests pass. The
+maintained full typecheck now passes, along with 99 targeted fixture tests.
+FFmpeg 0.0.5 and ImageMagick 0.0.8 are published. Their downloaded artifacts
+passed all eight / twelve owning-package tests on both Node and Bun. The selected
+shared runtime remains the qualified 0.0.6; later browser work is separate.
+
+The selected aggregate build/lint and full typecheck pass, including 18 public
+consumer groups. Sixty focused checks and all 35 release checks pass. The prepared
+200.4 MiB public tarball contains the runtime Wasm/CJS files and third-party
+licenses, with leaf source/tests excluded. Separate fresh anonymous npm and Bun
+consumers installed that exact archive using public npm only and passed the
+installed fixture, including FFmpeg/FFprobe binary pipes and PDF rendering.
+The coordinated public release and ECS consumer qualification are pending.
+
+The post-review Bun rerun used the same one-CPU workloads, one cold run and
+three warm runs. Fresh process peak RSS includes the cold run:
+
+| Revised workload | Cold | Warm median | Peak RSS |
+| --- | ---: | ---: | ---: |
+| Image resize/blur | 838 ms | 233 ms | 388.4 MiB |
+| Image resize/blur (two concurrent) | 1258 ms | 444 ms | 447.9 MiB |
+| H.264 downscale | 1062 ms | 494 ms | 361.3 MiB |
+| H.264 downscale (two concurrent) | 1790 ms | 972 ms | 532.9 MiB |
+
+Earlier baseline measurements above were taken at a different time on this
+shared host. These timings are samples, not a service latency guarantee.
+
+A one-second 1080p 4:2:0 `testsrc2` encode with default x264 settings also passed
+inside the sealed leaf probe (679 MiB peak RSS, 23 threads). The corresponding
+RGB `testsrc` encode uses 4:4:4 output by default and failed with x264 allocation
+error / exit 187 at the 512 MiB Wasm cap (771 MiB peak RSS). The same RGB source
+succeeded with `ultrafast` as noted above. Resolution alone does not determine
+memory use; the final full-host check must include the ordinary 4:2:0 case.

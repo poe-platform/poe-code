@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { wavAst } from "@poe-code/mp4-ast";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { ffprobeCommands } from "../../src/commands/ffprobe/index.js";
+import { ffprobeCommands } from "../../src/commands/ffprobe/portable.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 

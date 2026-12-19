@@ -24,7 +24,7 @@ test("bundled ffprobe detects ASF, MXF and compressed NUT from virtual files and
         const result = await shell.exec(input);
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stderr, "");
-        assert.deepEqual(JSON.parse(result.stdout).streams, codecs.map(codec_name => ({ codec_name })));
+        assert.deepEqual(JSON.parse(result.stdout).streams.map((stream: { codec_name: string }) => stream.codec_name), codecs);
       }
       assert.deepEqual(await readFuseFile(fs, `/work/${name}`), inputs[name]);
     }

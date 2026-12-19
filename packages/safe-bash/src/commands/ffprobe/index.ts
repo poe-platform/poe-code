@@ -1,1 +1,1 @@
-export * from "safe-bash-command-ffprobe";
+export * from "#safe-bash-ffprobe";

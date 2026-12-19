@@ -19,7 +19,7 @@ test("bundled ffmpeg accepts options for each RGB visualization filter", async (
     assert.equal(image.readUInt32BE(16), 256);
     assert.equal(image.readUInt32BE(20), 256);
     const invalid = await shell.exec(`${input} -y -vf waveform=c=0 keep.png`);
-    assert.equal(invalid.exitCode, 1);
+    assert.notEqual(invalid.exitCode, 0, invalid.stderr);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/keep.png")), "keep");
   } finally {
     await shell.dispose();

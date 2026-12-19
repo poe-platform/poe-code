@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getDefaultMediaRegistry } from "safe-bash-command-ffprobe/media";
 import { Shell } from "../../src/shell/index.js";
-import { ffprobeCommands } from "../../src/commands/ffprobe/index.js";
+import { ffprobeCommands } from "../../src/commands/ffprobe/portable.js";
 import { fixture } from "../commands/helpers.js";
 
 test("bundled ffprobe preserves packet failure when frame cleanup also fails", async t => {
@@ -12,6 +12,7 @@ test("bundled ffprobe preserves packet failure when frame cleanup also fails", a
   const shell = new Shell({ fs, cwd: "/work" }).use(ffprobeCommands({
     asts: [{ ...wav, async probeRecords() {
       return {
+        format: { filename: "input.wav", nb_streams: 0, nb_programs: 0, nb_stream_groups: 0, format_name: "wav", format_long_name: "WAV", start_time: "0", probe_score: 100 },
         streams: [], chapters: [],
         packets: { async *[Symbol.asyncIterator]() {
           try {

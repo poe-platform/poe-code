@@ -13,7 +13,7 @@ test("bundled ffmpeg rejects invalid loglevels before replacing output", async (
     await writeFuseFile(fs, "/in.raw", input);
     await writeFuseFile(fs, "/out.raw", new TextEncoder().encode("KEEP"));
     const invalid = await shell.exec("ffmpeg -y -f s16le -ar 8000 -ac 1 -i /in.raw -f s16le /out.raw -loglevel level+banana");
-    assert.equal(invalid.exitCode, 1, invalid.stderr);
+    assert.notEqual(invalid.exitCode, 0, invalid.stderr);
     assert.ok(invalid.stderr.includes("Invalid loglevel"), invalid.stderr);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.raw")), "KEEP");
     const valid = await shell.exec("ffmpeg -y -v level+info -f s16le -ar 8000 -ac 1 -i /in.raw -f s16le /out.raw");

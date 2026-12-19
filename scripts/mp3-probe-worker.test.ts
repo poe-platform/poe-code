@@ -18,6 +18,8 @@ const bytes = mp3Bytes(0, size);
 function golden(filename: string) {
   const probe = mp3Ast().probe(bytes, { filename });
   const result = { streams: probe.streams.map(stream => ({ ...stream, nb_read_frames: String(frameCount), nb_read_packets: String(frameCount) })), format: { ...probe.format } };
+  // FFprobe JSON omits the empty format tags for this untagged fixture.
+  delete result.format.tags;
   if (filename === "-") {
     for (const stream of result.streams) {
       delete stream.duration;

@@ -96,3 +96,13 @@ it("preprocesses animation frames independently without changing the input", asy
   expect(createHash("sha256").update(pixels.subarray(first.data.length)).digest("hex")).toBe(references[2][2]);
   expect(data).toEqual(new Uint8Array([...first.data, ...second.data]));
 });
+
+it("matches native transparent-pixel cleanup before predictor selection", async () => {
+  const width = 64, height = 48, data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++)
+    data.set([(x * 17 + y * 7) % 256, (x * 13 + y * 23) % 256, (x * 9 + y * 11) % 256,
+      x % 7 === 0 ? 0 : (x * 5 + y * 11) % 256], (y * width + x) * 4);
+  const encoded = encodeImage({ ...detail(true), width, height, data }, { format: "webp", webpNearLossless: 20, webpExact: false }).data;
+  const decoded = await nativeSharp(encoded).ensureAlpha().raw().toBuffer();
+  expect(createHash("sha256").update(decoded).digest("hex")).toBe("d26d15ae4f918ef412b761f1fb2c50c74cf0978b0c9bed81ee85041fb26fafbd");
+});

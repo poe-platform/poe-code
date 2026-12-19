@@ -104,7 +104,8 @@ export function* nearLosslessPixels(width: number, height: number, quality = 100
     const result = new Uint32Array(count);
     for (let at = 0; at < count; at += 1024) {
       const n = Math.min(1024, count - at), bytes = (yield { position: (y * width + x + at) * 4, length: n * 4 })!;
-      for (let i = 0; i < n; i++) result[at + i] = (bytes[i * 4 + 3]! << 24) | (bytes[i * 4]! << 16) | (bytes[i * 4 + 1]! << 8) | bytes[i * 4 + 2]!;
+      for (let i = 0; i < n; i++) result[at + i] = !exact && bytes[i * 4 + 3] === 0 ? 0 :
+        (bytes[i * 4 + 3]! << 24) | (bytes[i * 4]! << 16) | (bytes[i * 4 + 1]! << 8) | bytes[i * 4 + 2]!;
     }
     return result;
   }

@@ -88,7 +88,8 @@ export function xdotAttributes(attributes: Attributes): Record<string, string | 
           case "p": {
             const points: [number, number][] = [];
             for (let remaining = count(); remaining; remaining--) points.push([number(), number()]);
-            operations.push({ op, points });
+            // Bézier fill letters are reversed between xdot strings and Graphviz JSON.
+            operations.push({ op: op === "B" ? "b" : op === "b" ? "B" : op, points });
             break;
           }
           default:

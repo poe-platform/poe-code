@@ -107,6 +107,31 @@ test("input JSON retains nested membership, defaults, positions and supplied xdo
   expect(graph.edges).toEqual([{ _gvid: 0, tail: 1, head: 2, label: "once" }]);
 });
 
+// Graphviz 16.1.3 uses opposite Bézier fill letters in xdot strings and JSON.
+test.each([
+  ["a", "objects", "_draw_"],
+  ["a", "objects", "_ldraw_"],
+  ["a -> b", "edges", "_hdraw_"],
+  ["a -> b", "edges", "_tdraw_"]
+])("retained %s %s %s preserves fill semantics", async (statement, collection, attribute) => {
+  const drawing =
+    "B 4 0 1 2 3 4 5 6 7 b 4 8 9 10 11 12 13 14 15 P 3 0 1 2 3 4 5 p 3 6 7 8 9 10 11 E 1 2 3 4 e 5 6 7 8";
+  const source = `digraph G { ${statement} [${attribute}="${drawing}"]; }`;
+  const decoded = await run("xdot_json", source);
+  expect(decoded).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(JSON.parse(decoded.output)[collection!][0][attribute!]).toEqual([
+    { op: "b", points: [[0, 1], [2, 3], [4, 5], [6, 7]] },
+    { op: "B", points: [[8, 9], [10, 11], [12, 13], [14, 15]] },
+    { op: "P", points: [[0, 1], [2, 3], [4, 5]] },
+    { op: "p", points: [[6, 7], [8, 9], [10, 11]] },
+    { op: "E", rect: [1, 2, 3, 4] },
+    { op: "e", rect: [5, 6, 7, 8] }
+  ]);
+  const retained = await run("dot_json", source);
+  expect(retained).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(JSON.parse(retained.output)[collection!][0][attribute!]).toBe(drawing);
+});
+
 // https://graphviz.org/docs/outputs/ps/ and /eps/: vector PostScript, bounded page.
 test.each(["ps", "ps2", "eps"])("%s emits escaped vector paths and text", async (format) => {
   const result = await run(

@@ -206,7 +206,16 @@ export function editXmp(input: Uint8Array, assignments: readonly TagAssignment[]
       for (const [name, values] of changes) {
         if (!values.length) continue;
         for (const [namespace, localName, container] of targets.get(name)!) {
-          const text = values.map(value => escape(value));
+          const text = values.map(value => {
+            if ((name === "CreateDate" || name === "ModifyDate") && value[4] === ":" && value[7] === ":") {
+              resources.admit("work", value.length);
+              resources.admit("retained", value.length * 2);
+              // Preserve wall-clock time, fractional seconds and the supplied offset.
+              value = value.slice(0, 4) + "-" + value.slice(5, 7) + "-" + value.slice(8, 10)
+                + (value[10] === " " ? "T" : value[10] ?? "") + value.slice(11);
+            }
+            return escape(value);
+          });
           const content = container ? '<r:' + container + ' xmlns:r="' + rdf + '">' + text.map(value => '<r:li' + (container === "Alt" ? ' xml:lang="x-default"' : "") + ">" + value + "</r:li>").join("") + '</r:' + container + '>' : text[0]!;
           pending.push('<p:' + localName + ' xmlns:p="' + namespace + '">' + content + '</p:' + localName + '>');
         }

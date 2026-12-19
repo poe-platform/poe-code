@@ -41,8 +41,8 @@ export async function* blackdetect(
       last = frame;
       const source = frame.native;
       const native = source && source.rgba === frame.data && source.width === frame.width && source.height === frame.height &&
-        [0, 4, 5, 12, 13, 14, 29, 49, 68].includes(source.format) ? source : undefined;
-      const depth = native?.format === 68 ? 10 : native && [29, 49].includes(native.format) ? 16 : 8;
+        [0, 4, 5, 12, 13, 14, 29, 30, 49, 62, 68].includes(source.format) ? source : undefined;
+      const depth = native && [62, 68].includes(native.format) ? 10 : native && [29, 30, 49].includes(native.format) ? 16 : 8;
       const full = native ? native.fullRange || [12, 13, 14].includes(native.format)
         : diagnostics.pixelFormat === "gray" || diagnostics.pixelFormat === "gray8";
       const threshold = Math.trunc(full ? options.pix_th * (2 ** depth - 1)

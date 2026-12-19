@@ -6803,7 +6803,7 @@ it("decodes AAC before audio filters, resampling and channel conversion", async 
   const vfs = createTestVfs({ "/in.m4a": source });
   const plain = await runCmd(command, ["-i", "/in.m4a", "-c:a", "pcm_s16le", "/plain.wav"], vfs);
   assert.equal(plain.exitCode, 0, plain.stderr);
-  for (const options of [["-af", "volume=0.5"], ["-af", "atempo=2"], ["-af", "areverse"], ["-ar", "24000"], ["-ac", "1"]]) {
+  for (const options of [["-af", "volume=0.5"], ["-af", "atempo=2"], ["-af", "areverse"], ["-ar", "24000"], ["-ac", "1"], ["-ac", "2"]]) {
     const result = await runCmd(command, ["-y", "-v", "error", "-i", "/in.m4a", ...options, "-c:a", "pcm_s16le", "/out.wav"], vfs);
     assert.equal(result.exitCode, 0, result.stderr);
     const control = await runCmd(command, ["-y", "-i", "/plain.wav", ...options, "-c:a", "pcm_s16le", "/control.wav"], vfs);

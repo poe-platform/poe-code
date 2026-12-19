@@ -26,6 +26,8 @@ on:
       - scripts/check-cache.mjs
       - scripts/build-workspaces.mjs
       - scripts/cargo-inputs.mjs
+      - packages/safe-bash/scripts/pack-dependencies.mjs
+      - packages/safe-bash/scripts/shared-runtime-lock.mjs
   pull_request:
     paths:
       - packages/safe-bash-command-soffice/**
@@ -51,6 +53,8 @@ on:
       - scripts/check-cache.mjs
       - scripts/build-workspaces.mjs
       - scripts/cargo-inputs.mjs
+      - packages/safe-bash/scripts/pack-dependencies.mjs
+      - packages/safe-bash/scripts/shared-runtime-lock.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

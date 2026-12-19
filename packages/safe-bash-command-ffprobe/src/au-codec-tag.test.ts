@@ -4,9 +4,11 @@ import { auAst } from "@poe-code/mp4-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
-// Native ffprobe results for the original PCM16 and float64 AU inputs.
+// Recorded native ffprobe results for integer and floating-point AU inputs.
 for (const [encoding, codec, hex] of [
   [3, "pcm_s16be", "2e736e6400000018000000080000000300001f4000000001000101fffc1903e8"],
+  [4, "pcm_s24be", "2e736e64000000180000000c0000000400001f4000000001000001000002ffffff000000"],
+  [6, "pcm_f32be", "2e736e6400000018000000100000000600001f40000000013e800000bf0000003fa00000bfc00000"],
   [7, "pcm_f64be", "2e736e6400000018000000200000000700001f40000000013fd0000000000000bfe00000000000003ff4000000000000bff8000000000000"]
 ] as const) {
   const bytes = Buffer.from(hex, "hex");
@@ -17,6 +19,7 @@ for (const [encoding, codec, hex] of [
   it(`reports AU encoding ${encoding} through the media API and synchronous command`, () => {
     expect(auAst().probe(bytes).streams[0]).toMatchObject(expected);
     expect(JSON.parse(evalSyncFfprobe(bytes, [...args, "pipe:0"])!).streams).toEqual([expected]);
+    expect(evalSyncFfprobe(bytes, [...args, "pipe:0"])).toBe(evalSyncFfprobe(bytes, [...args, "-f", "au", "pipe:0"]));
   });
 
   it.each(["/in.au", "-"])(`reports AU encoding ${encoding} from %s`, async target => {

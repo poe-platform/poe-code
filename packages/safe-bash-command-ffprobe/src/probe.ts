@@ -18,7 +18,7 @@ const codecLongNames: Record<string, string> = {
   alac: "ALAC (Apple Lossless Audio Codec)"
 };
 
-const formatLongNames = {
+const formatLongNames: Partial<Record<AudioAst["format"], string>> = {
   wav: "WAV / WAVE (Waveform Audio)",
   mp3: "MP2/3 (MPEG audio layer 2/3)",
   flac: "raw FLAC",
@@ -119,6 +119,8 @@ export function probe(data: Uint8Array, args: readonly string[]): string {
 }
 
 export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size: number, parsed: ReturnType<typeof parseArguments>, retainedTags = false) {
+  const formatLongName = formatLongNames[audio.format];
+  if (formatLongName === undefined) throw new Error("Unsupported audio probe container");
   const { sections } = parsed;
   const unknownFlacDuration = audio.format === "flac" && audio.streams[0]!.samples === 0;
   const inlineInput = parsed.filename.startsWith("data:");
@@ -260,7 +262,7 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
       nb_programs: 0,
       nb_stream_groups: 0,
       format_name: audio.format === "m4a" ? "mov,mp4,m4a,3gp,3g2,mj2" : audio.format,
-      format_long_name: formatLongNames[audio.format],
+      format_long_name: formatLongName,
       ...(startTime === undefined ? {} : { start_time: startTime }),
       ...(!stdinAudio && !unknownFlacDuration ? { duration: formatDuration.toFixed(6) } : {}),
       ...(!stdinAudio && !inlineInput ? { size: String(size) } : {}),

@@ -8,7 +8,7 @@ const bytes = Buffer.from("464f524d0000003841494646434f4d4d000000120001000000050
 const args = ["-v", "error", "-show_entries", "stream=codec_name,codec_tag_string,codec_tag", "-of", "json"];
 const expected = { codec_name: "pcm_s16be", codec_tag_string: "[0][0][0][0]", codec_tag: "0x0000" };
 
-it.each(["/plain.aiff", "-"])("reports no codec tag for ordinary AIFF from %s", async target => {
+it.each(["/plain.aiff", "-"])("reports the zero codec tag for ordinary AIFF from %s", async target => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/plain.aiff", bytes);
   let output = "", diagnostic = "";
@@ -24,8 +24,9 @@ it.each(["/plain.aiff", "-"])("reports no codec tag for ordinary AIFF from %s", 
   expect(JSON.parse(output).streams).toEqual([expected]);
 });
 
-it("reports no ordinary AIFF codec tag through the synchronous command", () => {
+it("reports the zero ordinary AIFF codec tag through the synchronous command", () => {
   const output = evalSyncFfprobe(bytes, [...args, "plain.aiff"], () => bytes);
   expect(output).toBeDefined();
   expect(JSON.parse(output!).streams).toEqual([expected]);
+  expect(output).toBe(evalSyncFfprobe(bytes, [...args, "-f", "aiff", "plain.aiff"], () => bytes));
 });

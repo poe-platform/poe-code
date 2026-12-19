@@ -393,6 +393,8 @@ function createStreamSelector(selectStreams: string | undefined, programs: Probe
 }
 
 function formatQualifiedAudio(probe: ProbeSourceRows, opts: FfprobeFormatOptions, audioInput?: AudioProbeInput): string | undefined {
+  // AIFF/AU codec names and endianness belong to the native container probe.
+  if (probe.format?.format_name === "aiff" || probe.format?.format_name === "au") return undefined;
   // Stream side data belongs to the media schema.
   if (Array.isArray(probe.streams) && probe.streams.some(stream => stream.side_data_list?.length)) return undefined;
   // MP4 track tags belong to the media probe, not the audio container metadata.

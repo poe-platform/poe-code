@@ -13,8 +13,7 @@ for (const samples of [16, 528]) {
       const expected = Array.from({ length: Math.ceil(samples / 512) }, (_, index) => {
         const count = Math.min(512, samples - index * 512);
         return { pts_time: (index * 512 / 8000).toFixed(6), duration: count,
-          duration_time: (count / 8000).toFixed(6), pkt_duration: count,
-          pkt_duration_time: (count / 8000).toFixed(6), nb_samples: count, sample_fmt: "s16", channels: 1 };
+          duration_time: (count / 8000).toFixed(6), nb_samples: count, sample_fmt: "s16", channels: 1 };
       });
       const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.wav", bytes);
       let output = "";

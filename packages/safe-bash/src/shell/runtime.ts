@@ -1896,6 +1896,7 @@ function writableCommandHash(state: State): NonNullable<State["hashedCommands"]>
   if (!table || sharedCommandHashes.has(table)) state.hashedCommands = new Map(table);
   return state.hashedCommands!;
 }
+const sharedDirectoryStackEntries = new WeakSet<string[]>();
 const sharedFunctions = new WeakSet<State["functions"]>();
 export function writableFunctions(state: State): State["functions"] {
   const table = (stateMonitor(state)?.raw ?? state).functions;
@@ -1911,7 +1912,7 @@ function cloneRawState(raw: State, hasLocals: boolean): State {
   Object.assign( cloned, {
       variables, exported, _functions: hasFunctions ? raw.functions : undefined, positional: [...raw.positional], directoryStack: raw.directoryStack
         ? {
-            entries: [...raw.directoryStack.entries], head: raw.directoryStack.head, bytes: raw.directoryStack.bytes, }
+            entries: raw.directoryStack.entries, head: raw.directoryStack.head, bytes: raw.directoryStack.bytes, }
         : undefined, locals: hasLocals
         ? raw.locals.map((scope) => (scope instanceof LocalVariables ? scope : new LocalVariables(scope)).clone())
         : [], }, );
@@ -1927,6 +1928,7 @@ function cloneRawState(raw: State, hasLocals: boolean): State {
   if (raw.functionNames) cloned.functionNames = [...raw.functionNames];
   if (raw.sourceNames) cloned.sourceNames = [...raw.sourceNames];
   if (raw.callerFrames) cloned.callerFrames = [...raw.callerFrames];
+  if (raw.directoryStack) sharedDirectoryStackEntries.add(raw.directoryStack.entries);
   if (raw.aliases) sharedAliases.add(raw.aliases);
   if (raw.disabledBuiltins) cloned.disabledBuiltins = new Set(raw.disabledBuiltins);
   if (hasFunctions) sharedFunctions.add(raw.functions);
@@ -4142,8 +4144,9 @@ export class Runtime {
           await work.charge(1);
           await work.flushWork();
           this.assertArrayWritable(state, name, origin);
-          // Restore and clone boundaries copy the entries, so this state owns them.
-          const entries = stateMonitor(state)!.raw.directoryStack!.entries;
+          // Detach shared entries only when this state first writes a slot.
+          const currentEntries = stateMonitor(state)!.raw.directoryStack!.entries;
+          const entries = sharedDirectoryStackEntries.has(currentEntries) ? [...currentEntries] : currentEntries;
           // Publish first: a rejected state mutation must leave the slot intact.
           // The new record also invalidates the cached DIRSTACK binding.
           state.directoryStack = { entries, head: tail.head, bytes };
@@ -10237,10 +10240,11 @@ export class Runtime {
             const bytes = tail.bytes - removedBytes + addedBytes;
             if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > this.budget.limits.maxDirectoryStackBytes) work.fail("directory stack byte limit exceeded");
             await work.charge(1);
-            const entries = stateMonitor(state)!.raw.directoryStack?.entries ?? tail.entries;
+            const currentEntries = stateMonitor(state)!.raw.directoryStack?.entries ?? tail.entries;
+            const entries = sharedDirectoryStackEntries.has(currentEntries) ? [...currentEntries] : currentEntries;
             const head = (tail.head + index) % entries.length;
-            // Restore and clone boundaries own their buffers. Publish before
-            // writing so cancellation or rejected admission leaves the tail intact.
+            // Publish before writing so cancellation or rejected admission
+            // leaves the tail intact.
             await publish({ entries, head, bytes });
             if (index !== 0) entries[tail.head] = cwd;
             entries[head] = "";

@@ -19,6 +19,23 @@ wraps descriptor writes for shell-owned output accounting. Acquisition and
 capability admission use the shared FUSE runtime. The service does not advertise
 the backing filesystem's capabilities as its own supported RPC surface.
 
+`getlk` and `setlk` accept `[handle, type, start, end]`: type is read=0,
+write=1, unlock=2; ranges are absolute and half-open, with null end covering
+future bytes. The service supplies an opaque invocation-owned lock identity to
+all three optional provider methods `getlk`, `setlk`, and `releaseLocks`.
+It never synthesizes locks from paths or stat numbers. Providers must arbitrate
+against all other owners sharing the backing inode and reject conflicts with
+EAGAIN atomically. The MemoryFS lock table belongs to the store, survives view
+aliases and hard links, and charges retained ranges to its metadata quota.
+Locks are advisory: unrelated direct file writes do not acquire them.
+
+Descriptor close releases this session's locks on the inode even if flushing
+fails; service retirement drains pending work and releases all remaining locks.
+`releaseLocks` is also admitted after cancellation to implement closing a native
+duplicate without closing its shared canonical handle. Scoped/mount/device views
+preserve owner and retained backing identity. Other providers and wrappers must
+explicitly implement the full capability or lock requests reject ENOTSUP.
+
 `setAppend` changes append mode on the retained file descriptor, queued with its
 I/O. It preserves the cursor and access rights and never reopens the pathname.
 

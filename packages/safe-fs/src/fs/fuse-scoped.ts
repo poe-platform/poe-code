@@ -463,6 +463,20 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       if (!fuse.setIoFlags) throw new FsError("ENOTSUP");
       return onHandle(ino, fh, () => dispatch(fuse.setIoFlags!, controls, ino, fh, flags, controls));
     }),
+    getlk: (ino, fh, owner, lock, settings) => invoke(settings, controls => {
+      if (!fuse.getlk || !fuse.setlk || !fuse.releaseLocks) throw new FsError("ENOTSUP");
+      return onHandle(ino, fh, () => dispatch(fuse.getlk!, controls, ino, fh, owner, lock, controls));
+    }),
+    setlk: (ino, fh, owner, lock, settings) => invoke(settings, controls => {
+      if (!fuse.getlk || !fuse.setlk || !fuse.releaseLocks) throw new FsError("ENOTSUP");
+      return onHandle(ino, fh, () => {
+        if (lock.type === "write" && !handles.get(fh)!.writable) throw new FsError("EBADF");
+        return dispatch(fuse.setlk!, controls, ino, fh, owner, lock, controls);
+      });
+    }),
+    releaseLocks: (ino, fh, owner) => track(() => onHandle(ino, fh, async () => {
+      await fuse.releaseLocks?.(ino, fh, owner);
+    })),
     ioctl: (ino, fh, operation, input, settings) => invoke(settings, controls => {
       if (!fuse.ioctl) throw new FsError("ENOTSUP");
       return onHandle(ino, fh, () => dispatch(fuse.ioctl!, controls, ino, fh, operation, input, controls));
@@ -694,7 +708,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     release: (ino, fh, options) => track(() => release(ino, fh, options)),
     forget: (ino, count) => track(() => forget(ino, count)),
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "setIoFlags", "getpath", "statChild", "statChildren", "readdirChild", "scanTree", "readAll", "readChild", "writeChild", "openReadRange", "openSnapshot", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "fsyncdir", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
+  for (const method of ["getlk", "setlk", "releaseLocks", "getxattr", "listxattr", "ioctl", "setIoFlags", "getpath", "statChild", "statChildren", "readdirChild", "scanTree", "readAll", "readChild", "writeChild", "openReadRange", "openSnapshot", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "fsyncdir", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!fuse[method]) delete scoped[method];
   }
   const inspection = fuseAtomicInspections.get(fuse);

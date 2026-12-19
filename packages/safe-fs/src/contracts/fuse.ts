@@ -4,6 +4,13 @@ import type { PathLimits } from "./virtual-path.js";
 import type { ByteSource } from "./io.js";
 import type { BytePath, ExactFileStat, ObjectFileType, ObjectMetadata, SpecialFileType } from "./object.js";
 
+/** POSIX advisory byte range: end is exclusive; null covers all future bytes. */
+export interface FuseLock {
+  readonly type: "read" | "write" | "unlock";
+  readonly start: bigint;
+  readonly end: bigint | null;
+}
+
 export interface FuseGetattrOptions extends FsOptions {
   readonly expected?: FuseRevision;
 }
@@ -370,6 +377,18 @@ export interface FuseFileSystem {
    * Rename may immediately stale it; it conveys no authority. Unlinked or
    * outside-view directories reject ENOENT; other inode types reject ENOTDIR. */
   getpath?(ino: FuseInode, options?: FsOptions): Promise<BytePath>;
+  /** These three operations form one optional capability. Owners are opaque
+   * process/session identities shared by all of their descriptors. Providers
+   * arbitrate atomically across all views of the same backing inode, including
+   * aliases. A conflicting setlk rejects EAGAIN without changing existing locks.
+   * getlk excludes the caller's locks and returns undefined when unblocked.
+   * Blocking locks and shared-memory/WAL synchronization are not implied. */
+  getlk?(ino: FuseInode, fh: FuseFileHandle, owner: object, lock: FuseLock, options?: FsOptions): Promise<FuseLock | undefined>;
+  setlk?(ino: FuseInode, fh: FuseFileHandle, owner: object, lock: FuseLock, options?: FsOptions): Promise<void>;
+  /** Release every lock this owner holds on the retained inode, even when closing
+   * a different descriptor. Cleanup must work after cancellation and be harmless
+   * when no locks exist. release/destroy also retire locks acquired via a handle. */
+  releaseLocks?(ino: FuseInode, fh: FuseFileHandle, owner: object): Promise<void>;
   open(ino: FuseInode, options?: FuseOpenOptions): Promise<FuseFileHandle>;
   /** Read one complete regular-file image from a retained inode without acquiring
    * a handle. maxBytes is a nonnegative safe integer or Infinity, enforced before

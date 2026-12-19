@@ -4,6 +4,7 @@ import type { PythonFsRequest } from "./filesystem.js";
 const argumentKinds = {
   open: ["string", "number", "optionalNumber"], read: ["number", "number", "position"], write: ["number", "bytes", "position"],
   fileInfo: ["number"], fstat: ["number"], close: ["number"], position: ["number"], ftruncate: ["number", "number"], sync: ["number", "boolean"], setAppend: ["number", "boolean"],
+  getlk: ["number", "number", "number", "position"], setlk: ["number", "number", "number", "position"], releaseLocks: ["number"],
   directoryOpen: ["string"], directoryNext: ["number"], directoryRewind: ["number"], directoryLookup: ["number", "string"],
   stat: ["string"], lstat: ["string"], readdir: ["string"], realpath: ["string"], readlink: ["string"], rm: ["string"], rmdir: ["string"], rmtree: ["string"], rmtreeSupported: ["string"],
   rename: ["string", "string"], symlink: ["string", "string"], link: ["string", "string"], mkdir: ["string", "optionalObject"],

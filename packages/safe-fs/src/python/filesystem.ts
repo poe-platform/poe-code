@@ -18,8 +18,9 @@ export type PythonFsRequest = (
   | { readonly op: "open"; readonly args: readonly [string, number, number?] }
   | { readonly op: "read"; readonly args: readonly [number, number, number | null] }
   | { readonly op: "write"; readonly args: readonly [number, Uint8Array, number | null] }
-  | { readonly op: "directoryNext" | "directoryRewind" | "fstat" | "close" | "position" | "fileInfo"; readonly args: readonly [number] }
+  | { readonly op: "directoryNext" | "directoryRewind" | "fstat" | "close" | "position" | "fileInfo" | "releaseLocks"; readonly args: readonly [number] }
   | { readonly op: "directoryLookup"; readonly args: readonly [number, string] }
+  | { readonly op: "getlk" | "setlk"; readonly args: readonly [number, number, number, number | null] }
   | { readonly op: "ftruncate"; readonly args: readonly [number, number] }
   | { readonly op: "sync" | "setAppend"; readonly args: readonly [number, boolean] }
   | { readonly op: "directoryOpen" | "stat" | "lstat" | "readdir" | "realpath" | "readlink" | "rm" | "rmdir" | "rmtree" | "rmtreeSupported"; readonly args: readonly [string] }
@@ -50,6 +51,7 @@ export class PythonFileSystem {
   readonly #signal: AbortSignal | undefined;
   readonly #abort = new AbortController();
   readonly #scope: ReturnType<typeof composeAbortSignals>;
+  readonly #lockOwner = {};
   readonly #handles = new Map<number, PythonOpenFile | PythonDirectory>();
   readonly #pending = new Set<Promise<unknown>>();
   #acquiring = 0;
@@ -75,7 +77,7 @@ export class PythonFileSystem {
     let request: PythonFsRequest;
     try {
       request = parsePythonFsRequest(value, this.#transfer);
-      if (request.op !== "close") this.#scope.signal.throwIfAborted();
+      if (request.op !== "close" && request.op !== "releaseLocks") this.#scope.signal.throwIfAborted();
     } catch (error) { return Promise.reject(this.#scope.signal.aborted ? this.#scope.signal.reason : error); }
     const operation = this.#execute(request);
     this.#pending.add(operation);
@@ -124,6 +126,13 @@ export class PythonFileSystem {
     if (size > this.#transfer) throw new FsError("EFBIG", { message: "Python filesystem transfer exceeds configured limit" });
   }
 
+  async #release(handle: PythonOpenFile, discard: boolean): Promise<void> {
+    let failed = false;
+    try { await this.#fs.releaseLocks?.(handle.ino, handle.fh, this.#lockOwner); }
+    catch (error) { failed = true; throw error; }
+    finally { await finishCleanup(() => handle.release({ discard }), failed); }
+  }
+
   async #execute(request: PythonFsRequest): Promise<unknown> {
     if (request.op === "close") {
       const [id] = request.args;
@@ -137,9 +146,13 @@ export class PythonFileSystem {
         try {
           if (handle.access !== 'read' && !this.#scope.signal.aborted) await this.#fs.flush?.(handle.ino, handle.fh, { signal: this.#scope.signal });
         } catch (error) { failed = true; throw error; }
-        finally { await finishCleanup(() => handle.release({ discard: failed || this.#scope.signal.aborted }), failed); }
+        finally { await finishCleanup(() => this.#release(handle, failed || this.#scope.signal.aborted), failed); }
       }
       return;
+    }
+    if (request.op === "releaseLocks") {
+      const handle = this.#handle(request.args[0]);
+      return this.#run(handle, () => this.#fs.releaseLocks?.(handle.ino, handle.fh, this.#lockOwner));
     }
     const signal = this.#scope.signal;
     signal.throwIfAborted();
@@ -190,6 +203,24 @@ export class PythonFileSystem {
         if (!(handle instanceof PythonDirectory)) throw new FsError("EBADF");
         if (request.op === 'directoryLookup') return handle.lookup(request.args[1]);
         return request.op === 'directoryNext' ? handle.next() : handle.rewind();
+      }
+      case "getlk": case "setlk": {
+        const [id, type, start, end] = request.args;
+        const handle = this.#handle(id);
+        if (![0, 1, 2].includes(type) || !Number.isSafeInteger(start) || start < 0
+          || end !== null && (!Number.isSafeInteger(end) || end <= start)
+          || request.op === "getlk" && type === 2) throw new FsError("EINVAL");
+        if (request.op === "setlk" && (type === 0 && handle.access === "write" || type === 1 && handle.access === "read")) throw new FsError("EBADF");
+        return this.#run(handle, async () => {
+          if (!fs.getlk || !fs.setlk || !fs.releaseLocks) throw new FsError("ENOTSUP", { syscall: request.op });
+          const lock = { type: type === 0 ? "read" as const : type === 1 ? "write" as const : "unlock" as const,
+            start: BigInt(start), end: end === null ? null : BigInt(end) };
+          if (request.op === "setlk") return fs.setlk(handle.ino, handle.fh, this.#lockOwner, lock, options);
+          const conflict = await fs.getlk(handle.ino, handle.fh, this.#lockOwner, lock, options);
+          if (!conflict) return null;
+          if (conflict.start > BigInt(Number.MAX_SAFE_INTEGER) || conflict.end !== null && conflict.end > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EFBIG");
+          return { type: conflict.type === "read" ? 0 : 1, start: Number(conflict.start), end: conflict.end === null ? null : Number(conflict.end) };
+        });
       }
       case "fileInfo": {
         const handle = this.#handle(request.args[0]);
@@ -350,7 +381,7 @@ export class PythonFileSystem {
         await Promise.allSettled([...this.#pending]);
         const handles = [...this.#handles.values()];
         this.#handles.clear();
-        const results = await Promise.allSettled(handles.map(handle => handle instanceof PythonDirectory ? handle.close() : handle.tail.then(() => handle.release({ discard: this.#signal?.aborted === true }))));
+        const results = await Promise.allSettled(handles.map(handle => handle instanceof PythonDirectory ? handle.close() : handle.tail.then(() => this.#release(handle, this.#signal?.aborted === true))));
         this.#scope.dispose();
         const failed = results.find(result => result.status === "rejected");
         if (failed?.status === "rejected") throw failed.reason;

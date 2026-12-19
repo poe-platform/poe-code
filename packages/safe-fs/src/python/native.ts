@@ -42,6 +42,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
   const closeOnExec = new Set<number>();
   const standardDescriptors = new Map([[0, 0], [1, 1], [2, 2]]);
   let cwd = options.cwd;
+  let locksUsed = false;
   let closing: Promise<void> | undefined;
   let pending: Promise<unknown> | undefined;
   const fail = (code: string): never => { throw { code }; };
@@ -115,6 +116,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
     closeOnExec.delete(fd);
     runtime.FS.closeStream(fd);
     if (--entry.references === 0) await options.dispatch({ op: 'close', args: [entry.handle] });
+    else if (locksUsed && !entry.directory) await options.dispatch({ op: 'releaseLocks', args: [entry.handle] });
     return 0;
   };
   const duplicate = (fd: number, minimum: number): number => {
@@ -376,6 +378,35 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
           return 0;
         }
         if (second === 3) return entry?.flags ?? runtime.FS.getStream(first).flags;
+        if (second === 12 || second === 13) {
+          if (!entry || entry.directory) return fail('EBADF');
+          range(third, 4);
+          const pointer = view().getUint32(third, true);
+          range(pointer, 32);
+          const type = view().getInt16(pointer, true);
+          const whence = view().getInt16(pointer + 2, true);
+          if (![0, 1, 2].includes(type) || whence < 0 || whence > 2 || second === 12 && type === 2) fail('EINVAL');
+          const offset = integer(view().getBigInt64(pointer + 8, true));
+          const length = integer(view().getBigInt64(pointer + 16, true));
+          const base = whence === 0 ? 0 : whence === 1 ? entry.position : (await request('fstat', entry.handle)).size;
+          let start = integer(base + offset);
+          const end = length === 0 ? null : length > 0 ? integer(start + length) : start;
+          if (length < 0) start = integer(start + length);
+          if (start < 0) fail('EINVAL');
+          const conflict = await request(second === 12 ? 'getlk' : 'setlk', entry.handle, type, start, end);
+          if (second === 13 && type !== 2) locksUsed = true;
+          if (second === 12) {
+            view().setInt16(pointer, conflict === null ? 2 : conflict.type, true);
+            if (conflict !== null) {
+              view().setInt16(pointer + 2, 0, true);
+              view().setBigInt64(pointer + 8, BigInt(conflict.start), true);
+              view().setBigInt64(pointer + 16, conflict.end === null ? 0n : BigInt(conflict.end - conflict.start), true);
+              // The provider owner is opaque; no host process identifier crosses the boundary.
+              view().setInt32(pointer + 24, -1, true);
+            }
+          }
+          return 0;
+        }
         return fail('ENOTSUP');
       }
       case '__syscall_dup': {

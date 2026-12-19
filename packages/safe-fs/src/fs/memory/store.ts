@@ -1,6 +1,7 @@
+import { MemoryFileLocks } from "./locks.js";
 import { registerFuseIdentity } from "../fuse-identity.js";
 
-import type { FuseBatchFile, FusePublicationBackup, FuseEntry, FuseRevision, FuseStat, FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseTreeCleanup, FuseModeRestore } from "../../contracts/fuse.js";
+import type { FuseLock, FuseBatchFile, FusePublicationBackup, FuseEntry, FuseRevision, FuseStat, FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseTreeCleanup, FuseModeRestore } from "../../contracts/fuse.js";
 
 import { type FuseCensusDirectories, fuseAtomicInspections, fuseCommitGuard, fuseCopyUpCensus, fuseQuotaCensus, registerFuseCensus } from "../fuse-atomic.js";
 
@@ -438,6 +439,11 @@ const typeModes = { file: 0o100000, directory: 0o040000, symlink: 0o120000 } as 
 
 const preferredIoBlockSize = 64 * 1024;
 
+function validateLock(lock: FuseLock): void {
+  if (!lock || !["read", "write", "unlock"].includes(lock.type) || typeof lock.start !== "bigint" || lock.start < 0n
+    || lock.end !== null && (typeof lock.end !== "bigint" || lock.end <= lock.start)) throw new FsError("EINVAL", { syscall: "lock" });
+}
+
 const ext4HtreeEof64 = (1n << 63n) - 1n;
 
 const memoryCaches = new WeakMap<MemoryLedger, MemoryCache>();
@@ -450,6 +456,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
     const anonymous = new WeakSet<MemoryNode>();
     type OutputOwnership = { target: Location; revision: number };
     const handles = new Map<FuseFileHandle, { ino: FuseInode; inode: Inode; access: "read" | "write" | "readwrite"; noAtime?: boolean; ownership?: OutputOwnership; snapshot?: { allocation: MemoryAllocation; data: Uint8Array; attr: FuseStat } }>();
+    const lockOwners = new Map<FuseFileHandle, Set<object>>();
     const directories = new Map<FuseDirectoryHandle, { ino: FuseInode; inode: Inode; generation: number }>();
     const pending = new Set<Promise<void>>();
     const treeCleanups = new Map<FuseTreeCleanup, MemoryNode>();
@@ -637,6 +644,8 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
           await Promise.allSettled([...pending]);
           this.ledger.release(0, handles.size + directories.size);
           for (const opened of handles.values()) opened.snapshot?.allocation.release();
+          for (const [fh, owners] of lockOwners) for (const owner of owners) this.locks.release(handles.get(fh)!.inode.node, owner);
+          lockOwners.clear();
           handles.clear();
           directories.clear();
           let failure = suppressedCleanup;
@@ -1462,9 +1471,47 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         options.signal?.throwIfAborted();
         if (typeof dataOnly !== "boolean") return fail("EINVAL", "fsync");
       },
+      getlk: async (ino, fh, owner, lock, options = {}) => {
+        const retained = handle(ino, fh, "getlk");
+        options.signal?.throwIfAborted();
+        validateLock(lock);
+        if (lock.type === "unlock") return fail("EINVAL", "getlk");
+        if (retained.node.type !== "file" || handles.get(fh)!.snapshot) return fail("ENOTSUP", "getlk");
+        return this.locks.get(retained.node, owner, lock);
+      },
+      setlk: async (ino, fh, owner, lock, options = {}) => {
+        const retained = handle(ino, fh, "setlk");
+        options.signal?.throwIfAborted();
+        validateLock(lock);
+        const opened = handles.get(fh)!;
+        if (retained.node.type !== "file" || opened.snapshot) return fail("ENOTSUP", "setlk");
+        if (lock.type === "read" && opened.access === "write" || lock.type === "write" && opened.access === "read") return fail("EBADF", "setlk");
+        if (this.locks.set(retained.node, owner, lock)) {
+          let owners = lockOwners.get(fh);
+          if (!owners) lockOwners.set(fh, owners = new Set());
+          owners.add(owner);
+        } else {
+          for (const [handle, owners] of lockOwners) {
+            if (handles.get(handle)!.inode.node !== retained.node) continue;
+            owners.delete(owner);
+            if (!owners.size) lockOwners.delete(handle);
+          }
+        }
+      },
+      releaseLocks: async (ino, fh, owner) => {
+        const retained = handle(ino, fh, "releaseLocks");
+        this.locks.release(retained.node, owner);
+        for (const [handle, owners] of lockOwners) {
+          if (handles.get(handle)!.inode.node !== retained.node) continue;
+          owners.delete(owner);
+          if (!owners.size) lockOwners.delete(handle);
+        }
+      },
       release: async (ino, fh) => {
         const retained = handle(ino, fh, "release");
         handles.get(fh)!.snapshot?.allocation.release();
+        for (const owner of lockOwners.get(fh) ?? []) this.locks.release(retained.node, owner);
+        lockOwners.delete(fh);
         handles.delete(fh);
         this.ledger.release(0, 1);
         retained.handles--;
@@ -1663,10 +1710,12 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
   }
 constructor(options: MemoryFileSystemOptions = {}) {
  this.ledger = new MemoryLedger(normalizeMemoryFileSystemLimits(options));
+ this.locks = new MemoryFileLocks(this.ledger);
  if(this.ledger.hasInfiniteRetained && this.ledger.hasInfiniteFileBytes) replenishSharedMemoryPools();
  this._cache = new MemoryCache(); memoryCaches.set(this.ledger,this._cache);
  this.ledger.reserve(0,1,"mkdir","/"); this.root = this.directory(0o755);
 }
+private readonly locks: MemoryFileLocks;
 private readonly root: DirectoryNode;
 private _metadataRevision: object | undefined;
 private releaseNode(node: MemoryNode): void {

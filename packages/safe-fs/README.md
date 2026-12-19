@@ -47,6 +47,11 @@ Output: `hello`, then `hello world`. The memory backend does not touch host file
 Its optional `metadataRevision` token lets callers reuse pathname metadata while
 the token remains unchanged; writes, renames and metadata changes invalidate it.
 Providers without a token require fresh metadata reads.
+MemoryFS also supports ordinary rollback-journal SQLite files through the Python
+JSPI adapter, with shared readers and conflicting writers returning `SQLITE_BUSY`.
+Locks follow the underlying file across links, renames, mounts and invocation
+scopes, and are released on close or cancellation cleanup. Other providers must
+supply locking explicitly; WAL/shared-memory locking is not supported.
 Raw operations exchange `Uint8Array` values and bigint offsets. The Node bridge
 adds strings, encodings, `Buffer` results, and stat predicates. Its `cwd` is both
 the relative-path base and default confinement boundary; `{ cwd: "/work", root: "/" }`

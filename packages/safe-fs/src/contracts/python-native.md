@@ -15,11 +15,30 @@ to bootstrap files. The original runtime and dispatch provider remain borrowed.
 
 The adapter covers retained file open/read/write/close, positioned I/O, seek,
 dup, sync, truncate, metadata, basic pathname creation/removal/rename/symlink,
-access, cwd, binary stdin/stdout/stderr and limited fcntl/ioctl behavior. It does
+access, cwd, binary stdin/stdout/stderr and nonblocking fcntl byte-range locks. It does
 not implement every POSIX syscall. Unsupported native directory descriptors,
-locking, ownership changes, timestamp updates and other unimplemented calls
+blocking locks, ownership changes and other unimplemented calls
 fail with ENOTSUP or ENOSYS. This component alone does not disable unrelated
 runtime host/network APIs or provide confinement.
+
+The pinned `F_GETLK64`/`F_SETLK64` ABI uses commands 12/13 and signed 64-bit
+ranges, including relative offsets, negative lengths, and zero length through
+future EOF. Offsets outside the host transport's safe integer range refuse.
+`F_SETLKW64` remains unsupported. Each interpreter must dispatch through its own
+`PythonFileSystem`; sharing one service between interpreters would share their
+POSIX lock owner. Closing any descriptor (including a duplicate) releases that
+owner's locks on the inode. A provider conflict becomes guest EAGAIN, which
+SQLite reports as SQLITE_BUSY. Missing provider locking stays ENOTSUP.
+
+Ordinary rollback-journal SQLite create/read/write/commit/reopen works on
+MemoryFS, including through scoped, mounted and device views. WAL/shared-memory
+locking is not provided. This does not make remote or host-backed providers safe
+for SQLite: they must supply the locking contract in their own concurrency domain.
+
+The on-demand real JSPI acceptance test runs with Node from `.nvmrc`:
+`SAFE_BASH_PYTHON_RUNTIME_ROOT=/path/to/pyodide@314.0.6 node --import tsx --test packages/safe-fs/tests/integration/python-sqlite-jspi.test.mjs`.
+It covers independent executors, a conflicting writer, committed data and hot
+rollback-journal recovery after cancellation, using the actual JSPI executor.
 
 Transfers respect `maxTransferBytes`, await backpressure and copy outgoing
 fragments before awaiting the host. Seekable reads fill guest buffers through

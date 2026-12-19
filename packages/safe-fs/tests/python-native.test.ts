@@ -800,3 +800,78 @@ test('streaming stdin reads return after one fragment instead of waiting to fill
  assert.equal(new DataView(native.memory.buffer).getUint32(600,true),2);
  await native.close();
 });
+
+function flock(native: ReturnType<typeof fixture>, fd: number, command: number, type: number, start = 1073741824n, length = 1n, whence = 0) {
+  const view = new DataView(native.memory.buffer);
+  view.setUint32(700, 720, true);
+  view.setInt16(720, type, true);
+  view.setInt16(722, whence, true);
+  view.setBigInt64(728, start, true);
+  view.setBigInt64(736, length, true);
+  return native.invoke('__syscall_fcntl64', [fd, command, 700]);
+}
+
+test('native POSIX locks arbitrate retained inode ranges across Python sessions', async () => {
+  const backend = createMemoryFuseFileSystem();
+  await mkdirFusePath(backend, '/work');
+  await writeFuseFile(backend, '/work/db', new Uint8Array(64));
+  const sessions = [0, 1].map(() => {
+    const filesystem = new PythonFileSystem(backend, { cwd: '/work' });
+    const metadata = new PythonStatTranslator();
+    const native = fixture(async request => {
+      const value = await filesystem.dispatch(request);
+      return request.op === 'fstat' ? metadata.translate(value as Parameters<typeof metadata.translate>[0]) : value;
+    });
+    return { filesystem, native };
+  });
+  const [a, b] = sessions.map(session => session.native);
+  try {
+    const fd = await a!.invoke('__syscall_openat', [-100, a!.text('db'), 2, 0]);
+    await renameFusePath(backend, '/work/db', '/work/moved');
+    const other = await b!.invoke('__syscall_openat', [-100, b!.text('moved'), 2, 0]);
+    assert.equal(await flock(a!, fd, 13, 0), 0, 'F_SETLK64 read lock is supported');
+    assert.equal(await flock(b!, other, 12, 1), 0, 'F_GETLK64 is supported');
+    assert.equal(new DataView(b!.memory.buffer).getInt16(720, true), 0);
+    assert.equal(await flock(b!, other, 13, 0), 0, 'readers coexist');
+    assert.equal(await flock(b!, other, 13, 1), -6, 'writer conflicts with another reader');
+    assert.equal(await flock(b!, other, 12, 1), 0);
+    assert.equal(new DataView(b!.memory.buffer).getInt16(720, true), 0, 'F_GETLK reports reader');
+    assert.equal(await flock(a!, fd, 13, 2), 0);
+    assert.equal(await flock(b!, other, 13, 1), 0, 'upgrade after other reader releases');
+    assert.equal(await flock(a!, fd, 13, 1), -6);
+    assert.equal(await flock(a!, fd, 13, 1, 1073741825n), 0, 'adjacent range is independent');
+    assert.equal(await flock(b!, other, 13, 2), 0);
+    assert.equal(await flock(a!, fd, 13, 1, 0n, 0n), 0, 'zero length locks to infinity');
+    assert.equal(await flock(a!, fd, 13, 2, 10n, 10n), 0, 'partial unlock splits');
+    assert.equal(await flock(b!, other, 13, 1, 10n, 10n), 0);
+    assert.equal(await flock(b!, other, 13, 1, 9n, 1n), -6);
+    assert.equal(await flock(b!, other, 13, 1, 20n, 1n), -6);
+    const duplicate = await a!.invoke('__syscall_dup', [fd]);
+    assert.equal(await a!.invoke('fd_close', [duplicate]), 0);
+    assert.equal(await flock(b!, other, 13, 1, 20n, 1n), 0, 'closing any duplicate releases process locks');
+    assert.equal(await flock(a!, fd, 13, 1, 60n, -10n), 0, 'negative length covers preceding bytes');
+    assert.equal(await flock(b!, other, 13, 1, -14n, 10n, 2), -6, 'SEEK_END uses retained size');
+    assert.equal(await flock(a!, fd, 14, 1), -138, 'blocking locks remain explicitly unsupported');
+    assert.equal(await flock(a!, fd, 13, 1, -1n), -28);
+    assert.equal(await a!.invoke('fd_close', [fd]), 0);
+    assert.equal(await flock(b!, other, 13, 1, 50n, 10n), 0);
+  } finally {
+    for (const { native, filesystem } of sessions) { await native.close(); await filesystem.close(); }
+    await backend.destroy();
+  }
+});
+
+test('native duplicates still close with a dispatcher that does not support locks', async () => {
+  const native = fixture(async request => {
+    if (request.op === 'open') return 1;
+    if (request.op === 'fileInfo') return {};
+    if (request.op === 'close') return;
+    throw { code: 'ENOTSUP' };
+  });
+  try {
+    const fd = await native.invoke('__syscall_openat', [-100, native.text('file'), 0, 0]);
+    const duplicate = await native.invoke('__syscall_dup', [fd]);
+    assert.equal(await native.invoke('fd_close', [duplicate]), 0);
+    assert.equal(await native.invoke('fd_close', [fd]), 0);
+  } finally { await native.close(); }
+});

@@ -916,6 +916,34 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, node, held);
       });
     },
+    getlk(ino, fh, owner, lock, options = {}) {
+      lock = { ...lock };
+      return invoke(async () => {
+        const held = file(ino, fh), node = held.node;
+        return invoke(async () => {
+          if (node.backing === undefined || !node.mount.core.getlk || !node.mount.core.setlk || !node.mount.core.releaseLocks) fail("ENOTSUP");
+          return dispatch(node.mount, node.mount.core.getlk!, options, node.backing, held.backing, owner, lock, options);
+        }, node, held);
+      });
+    },
+    setlk(ino, fh, owner, lock, options = {}) {
+      lock = { ...lock };
+      return invoke(async () => {
+        const held = file(ino, fh), node = held.node;
+        return invoke(async () => {
+          if (node.backing === undefined || !node.mount.core.getlk || !node.mount.core.setlk || !node.mount.core.releaseLocks) fail("ENOTSUP");
+          return dispatch(node.mount, node.mount.core.setlk!, options, node.backing, held.backing, owner, lock, options);
+        }, node, held);
+      });
+    },
+    releaseLocks(ino, fh, owner) {
+      return invoke(async () => {
+        const held = file(ino, fh), node = held.node;
+        return invoke(async () => {
+          if (node.backing !== undefined) await node.mount.core.releaseLocks?.(node.backing, held.backing, owner);
+        }, node, held);
+      });
+    },
     ioctl(ino, fh, operation, input, options = {}) {
       return invoke(async () => {
         const held = file(ino, fh), node = held.node;
@@ -1324,7 +1352,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       return destruction;
     },
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "setIoFlags", "getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
+  for (const method of ["getlk", "setlk", "releaseLocks", "getxattr", "listxattr", "ioctl", "setIoFlags", "getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!mounts.some(mount => typeof mount.core[method] === "function")) delete core[method];
   }
   if (mounts.every(mount => fuseAtomicInspections.has(mount.core))) {

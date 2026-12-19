@@ -699,6 +699,20 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (held.backing === undefined || !backing?.setIoFlags) fail("ENOTSUP");
       return dispatch(backing.setIoFlags, options, held.node.backing!, held.backing, flags, options);
     },
+    async getlk(ino, fh, owner, lock, options = {}) {
+      const held = handle(ino, fh);
+      if (held.backing === undefined || !backing?.getlk || !backing.setlk || !backing.releaseLocks) fail("ENOTSUP");
+      return dispatch(backing.getlk, options, held.node.backing!, held.backing, owner, lock, options);
+    },
+    async setlk(ino, fh, owner, lock, options = {}) {
+      const held = handle(ino, fh);
+      if (held.backing === undefined || !backing?.getlk || !backing.setlk || !backing.releaseLocks) fail("ENOTSUP");
+      return dispatch(backing.setlk, options, held.node.backing!, held.backing, owner, lock, options);
+    },
+    async releaseLocks(ino, fh, owner) {
+      const held = handle(ino, fh);
+      if (held.backing !== undefined) await backing?.releaseLocks?.(held.node.backing!, held.backing, owner);
+    },
     async ioctl(ino, fh, operation, input, options = {}) {
       const held = handle(ino, fh);
       if (held.backing === undefined || !backing?.ioctl) fail("ENOTSUP");
@@ -1143,6 +1157,9 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     getxattr: (ino, name, options) => invoke(() => operations.getxattr!(ino, name, options), ino),
     listxattr: (ino, options) => invoke(() => operations.listxattr!(ino, options), ino),
     setIoFlags: (ino, fh, flags, options) => invoke(() => operations.setIoFlags!(ino, fh, flags, options), ino, fh),
+    getlk: (ino, fh, owner, lock, options) => invoke(() => operations.getlk!(ino, fh, owner, { ...lock }, options), ino, fh),
+    setlk: (ino, fh, owner, lock, options) => invoke(() => operations.setlk!(ino, fh, owner, { ...lock }, options), ino, fh),
+    releaseLocks: (ino, fh, owner) => invoke(() => operations.releaseLocks!(ino, fh, owner), ino, fh),
     ioctl: (ino, fh, operation, input, options) => invoke(() => operations.ioctl!(ino, fh, operation, input, options), ino, fh),
     access: (ino, mask, options) => invoke(() => operations.access(ino, mask, options), ino),
     openReadRange: (ino, start, endExclusive, options) => invoke(() => operations.openReadRange!(ino, start, endExclusive, options), ino),
@@ -1258,7 +1275,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       return destruction;
     },
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "setIoFlags", "getpath", "statChild", "statChildren", "readdirChild", "scanTree", "readAll", "readChild", "writeChild", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
+  for (const method of ["getlk", "setlk", "releaseLocks", "getxattr", "listxattr", "ioctl", "setIoFlags", "getpath", "statChild", "statChildren", "readdirChild", "scanTree", "readAll", "readChild", "writeChild", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!backing?.[method] && (backing || method !== "getpath")) delete core[method];
   }
   const inspection = backing && fuseAtomicInspections.get(backing);

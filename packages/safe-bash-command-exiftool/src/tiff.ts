@@ -3,7 +3,7 @@ import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { Resources, type EngineOptions } from "./resources.js";
 
-export const tiffWriteTags: Readonly<Record<string, number>> = Object.freeze({ ExposureTime: 0x829a, FNumber: 0x829d, ISO: 0x8827, FocalLength: 0x920a, LensModel: 0xa434, Author: 0x013b, DateTime: 0x0132, XResolution: 0x011a, YResolution: 0x011b, ResolutionUnit: 0x0128, ImageDescription: 0x010e, Description: 0x010e, Make: 0x010f, Model: 0x0110, Orientation: 0x0112, Software: 0x0131, ModifyDate: 0x0132, UserComment: 0x9286, DateTimeOriginal: 0x9003, CreateDate: 0x9004, Artist: 0x013b, Copyright: 0x8298 });
+export const tiffWriteTags: Readonly<Record<string, number>> = Object.freeze({ ExposureTime: 0x829a, FNumber: 0x829d, ISO: 0x8827, FocalLength: 0x920a, LensModel: 0xa434, Author: 0x013b, DateTime: 0x0132, XResolution: 0x011a, YResolution: 0x011b, ResolutionUnit: 0x0128, ImageDescription: 0x010e, Make: 0x010f, Model: 0x0110, Orientation: 0x0112, Software: 0x0131, ModifyDate: 0x0132, UserComment: 0x9286, DateTimeOriginal: 0x9003, CreateDate: 0x9004, Artist: 0x013b, Copyright: 0x8298 });
 const jpegReadIfd0Tags: Readonly<Record<number, string>> = Object.freeze({
   0x010e: "ImageDescription",
   0x010f: "Make",

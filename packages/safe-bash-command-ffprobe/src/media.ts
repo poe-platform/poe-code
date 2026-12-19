@@ -566,7 +566,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       if (k === "side_data_list" && Array.isArray(v)) {
         const fields = entryFilter.get(`${sectionName}_side_data`);
         if (fields === null || (fields === undefined && (allowed === null || allowed?.has(k)))) out[k] = v;
-        else if (fields?.size || sectionName === "packet") {
+        else if (fields?.size || sectionName === "packet" || sectionName === "stream" && fmt === "json") {
           // Text writers project each child only when they reach it, before output admission.
           out[k] = ["json", "ini", "xml"].includes(fmt) ? v.map(row => projectSideData(row, sectionName)) : v;
         }

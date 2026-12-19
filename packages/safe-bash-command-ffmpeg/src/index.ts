@@ -14284,12 +14284,22 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 // Framesync ends one shared clock tick after the secondary's last PTS.
                 // Both streams lie on that clock, so only main PTS at or before it survive.
                 const lastOverlayPts = f1.at(-1)?.ptsSeconds ?? -Infinity;
-                const mainFrames = stopAtShortest
-                  ? f0.filter(frame => frame.ptsSeconds <= lastOverlayPts + 1e-9) : f0;
-                const overlaid: MediaVideoFrame[] = mainFrames.map((a, idx) => {
-                  const b = named.eof_action === "pass" || named.repeatlast === "0"
-                    ? f1[idx] : f1[Math.min(idx, f1.length - 1)];
-                  if (!b) return a;
+                const repeatLast = named.eof_action !== "pass" && named.repeatlast !== "0";
+                const overlaid: MediaVideoFrame[] = [];
+                let overlayIndex = 0;
+                for (let idx = 0; idx < f0.length || !stopAtShortest && repeatLast && overlayIndex < f1.length - 1; idx++) {
+                  const main = f0[idx];
+                  const a = main ?? f0.at(-1);
+                  if (!a) break;
+                  // After main EOF, secondary timestamps drive the unchanged final main picture.
+                  const timing = main ?? f1[overlayIndex + 1]!;
+                  if (stopAtShortest && timing.ptsSeconds > lastOverlayPts + 1e-9) break;
+                  while (f1[overlayIndex + 1] && f1[overlayIndex + 1]!.ptsSeconds <= timing.ptsSeconds + 1e-9) overlayIndex++;
+                  const b = !repeatLast && timing.ptsSeconds > lastOverlayPts + 1e-9 ? undefined : f1[overlayIndex];
+                  await yieldTurn(context.signal);
+                  context.signal.throwIfAborted();
+                  budget.checkCpu();
+                  if (!b) { overlaid.push(a); continue; }
                   const variables = {
                     main_w: a.width, main_h: a.height, overlay_w: b.width, overlay_h: b.height,
                     W: a.width, H: a.height, w: b.width, h: b.height
@@ -14297,10 +14307,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   // FFmpeg rounds integer positions down to the output chroma grid, including negatives.
                   const ox = Math.floor(Math.trunc(parseFilterExpression(xExpression, "overlay", variables)) / horizontalGrid) * horizontalGrid;
                   const oy = Math.floor(Math.trunc(parseFilterExpression(yExpression, "overlay", variables)) / verticalGrid) * verticalGrid;
+                  budget.recordFrame(a.width, a.height);
+                  budget.allocateMemory(a.data.byteLength);
                   const outData = new Uint8Array(a.data);
+                  let work = 0;
                   for (let y = 0; y < b.height && oy + y < a.height; y++) {
                     if (oy + y < 0) continue;
                     for (let x = 0; x < b.width && ox + x < a.width; x++) {
+                      if (++work % 4096 === 0) { await yieldTurn(context.signal); context.signal.throwIfAborted(); budget.checkCpu(); }
                       if (ox + x < 0) continue;
                       const srcOff = (y * b.width + x) * 4;
                       const dstOff = ((oy + y) * a.width + (ox + x)) * 4;
@@ -14314,8 +14328,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       outData[dstOff + 3] = 255;
                     }
                   }
-                  return { ...a, data: outData };
-                });
+                  overlaid.push({ ...a, ptsSeconds: timing.ptsSeconds, durationSeconds: timing.durationSeconds, data: outData });
+                }
                 workingDoc = {
                   ...loadedDocs[0]!,
                   tracks: loadedDocs[0]!.tracks.map((t) =>

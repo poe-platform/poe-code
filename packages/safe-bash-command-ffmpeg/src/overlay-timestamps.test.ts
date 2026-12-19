@@ -7,11 +7,11 @@ import { executeWithVolume } from "./test-filesystem.test.js";
 // FFmpeg n7.0.2 framesync.c injects EOF one shared time-base tick after
 // the secondary's last PTS. A main frame at that last PTS is still emitted.
 // These counts are source-derived, without invoking a native reference tool.
-for (const [mainRate, mainCount, overlayRate, overlayCount, count] of [
+for (const [mainRate, mainCount, overlayRate, overlayCount, count, repeatCount = mainCount] of [
   [2, 4, 4, 4, 2],
   [4, 6, 2, 2, 3],
   [6, 8, 3, 2, 3],
-  [4, 2, 2, 4, 2],
+  [4, 2, 2, 4, 2, 5],
   [2, 4, 2, 2, 2]
 ] as const) {
   for (const option of ["shortest=1", "eof_action=endall", ""]) {
@@ -41,8 +41,8 @@ for (const [mainRate, mainCount, overlayRate, overlayCount, count] of [
         const frame = Buffer.from(Array.from({ length: 12 }, (_, pixel) =>
           pixel % 4 < 2 && pixel < 8 ? [96, 112, 128, 255] : [16, 32, 48, 255]).flat());
         const output = Buffer.concat(stdout);
-        assert.equal(output.length / frame.length, option ? count : mainCount);
-        assert.deepEqual(output, Buffer.concat(Array<Buffer>(option ? count : mainCount).fill(frame)));
+        assert.equal(output.length / frame.length, option ? count : repeatCount);
+        assert.deepEqual(output, Buffer.concat(Array<Buffer>(option ? count : repeatCount).fill(frame)));
         assert.deepEqual(volume.readFileSync("/main.raw"), main);
         assert.deepEqual(volume.readFileSync("/overlay.raw"), overlay);
       });

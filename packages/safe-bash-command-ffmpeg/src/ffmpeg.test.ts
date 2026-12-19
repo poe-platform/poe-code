@@ -2931,7 +2931,7 @@ describe("overlay end of input", () => {
           "/out_%d.png"
         ], vfs);
         assert.equal(result.exitCode, 0, result.stderr);
-        const count = options === "shortest=1" || options === "eof_action=endall" ? 2 : mainDuration!;
+        const count = options === "shortest=1" || options === "eof_action=endall" ? 2 : Math.max(mainDuration!, overlayDuration!);
         assert.equal(vfs.store.size, count);
         for (let i = 1; i <= count; i++) {
           const frame = decodeImage(vfs.store.get(`/out_${i}.png`)!);

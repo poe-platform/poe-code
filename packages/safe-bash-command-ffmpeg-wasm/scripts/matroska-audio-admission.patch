@@ -1,0 +1,17 @@
+--- a/fftools/ffmpeg_mux_init.c
++++ b/fftools/ffmpeg_mux_init.c
+@@ -1575,3 +1575,14 @@
++    // Reject audio without a native Matroska codec ID or WAV fallback before
++    // opening the output file. The header writer would otherwise fail too late.
++    if (type == AVMEDIA_TYPE_AUDIO && !strcmp(oc->oformat->name, "matroska") &&
++        avformat_query_codec(oc->oformat, ms->par_in->codec_id, FF_COMPLIANCE_NORMAL) <= 0 &&
++        !av_codec_get_tag(oc->oformat->codec_tag, ms->par_in->codec_id)) {
++        av_log(ost, AV_LOG_ERROR, "No wav codec tag found for codec %s\n",
++               avcodec_get_name(ms->par_in->codec_id));
++        ret = AVERROR(EINVAL);
++        goto fail;
++    }
++
+     // copy estimated duration as a hint to the muxer
+     if (ost->ist && ost->ist->st->duration > 0) {
+         ms->stream_duration    = ist->st->duration;

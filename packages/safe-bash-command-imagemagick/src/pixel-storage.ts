@@ -49,11 +49,16 @@ export class PixelStorage extends PagedStorage {
         if (!plane || position + length <= plane.start) return super.read(position, length);
         if (!Number.isSafeInteger(position) || !Number.isSafeInteger(length) || length < 0 || length > 16384 || position < plane.start || position + length > plane.end)
             throw new RangeError("Invalid derived pixel range");
-        await yieldTurn(this.callerSignal);
-        const bytes = await plane.read(position - plane.start, length);
-        this.readSignal.throwIfAborted();
-        if (bytes.length !== length) throw new RangeError("Incomplete derived pixel range");
-        return bytes;
+        // Derived views can nest: keep each output and its working sample/copy
+        // spans admitted while child views evaluate their own source pixels.
+        const release = this.memoryBudget?.reserve(length + 3 * 16384);
+        try {
+            await yieldTurn(this.callerSignal);
+            const bytes = await plane.read(position - plane.start, length);
+            this.readSignal.throwIfAborted();
+            if (bytes.length !== length) throw new RangeError("Incomplete derived pixel range");
+            return bytes;
+        } finally { release?.(); }
     }
 
     override async write(position: number, bytes: Uint8Array): Promise<void> {

@@ -38,10 +38,10 @@ export class CompareInputFailure extends Error {
 export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, run: (session: CompareFileSession) => Promise<T>): Promise<T> {
     const { filesystem: fs, cwd, env = {}, stdout, registerCleanup } = input, context = { signal, ...(registerCleanup ? { registerCleanup } : {}) }, io = { signal };
     // Coalesce scratch writes into object-sized pages within the shared byte budget.
-    const storage = new PixelStorage({ fs, cwd, env, signal }, undefined, new PagedStorageCache(undefined, 65536));
+    const storage = new PixelStorage({ fs, cwd, env, signal, ...(input.memoryBudget ? { memoryBudget: input.memoryBudget } : {}) }, undefined, new PagedStorageCache(undefined, 65536));
     const snapshots = new EncodedSnapshots(storage, signal, cwd);
     let failed = true;
-    const materialize = async (source: ImageByteSource) => { const bytes = new Uint8Array(source.size); for (let offset = 0; offset < source.size; offset += 16384) {
+    const materialize = async (source: ImageByteSource) => { storage.retainMemory(source.size); const bytes = new Uint8Array(source.size); for (let offset = 0; offset < source.size; offset += 16384) {
         signal.throwIfAborted();
         bytes.set(await source.read(offset, Math.min(16384, source.size - offset), io), offset);
     } return bytes; };
@@ -66,6 +66,10 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
             return typeof value === "function" ? value.bind(target) : value;
         } });
     try {
+        // Stream/read copies (two 16 KiB spans) overlap with the largest mirror
+        // tile (32 x 32 RGBA Float64 samples). Storage pages and resize caches
+        // are admitted separately; source and sink buffers belong to the caller.
+        storage.retainMemory(2 * 16384 + 32 * 32 * 4 * 8);
         const result = await withImageInputs(input, stdinBytes, signal, async (read) => {
         const publishImage = async (image: StoredRgbaImage, path: string, encoding: OutputEncodeOptions, snapshot?: NonNullable<import("@poe-code/image-ast/portable").StoredImageFileInput["encoded"]>, retire = true): Promise<Uint8Array | undefined> => {
                 runYieldCheckpoint(signal);

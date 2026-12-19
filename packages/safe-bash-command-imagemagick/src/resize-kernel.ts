@@ -1,3 +1,4 @@
+import type { CommandContext } from "safe-bash-contracts/command";
 import { rgbToCmyk } from "./colorspace-cmyk.js";
 import { virtualPixelIndex } from "./virtual-pixel.js";
 import type { VirtualPixelMethod } from "./warp-kernel.js";
@@ -181,12 +182,12 @@ export function resizeFilter(kernel: MagickResizeKernel, settings: ResizeFilterS
     } };
 }
 
-export function resizeContributions(index: number, source: number, target: number, blur: number, area: boolean, kernel: MagickResizeKernel, thumbnailFactor = 0, settings: ResizeFilterSettings = {}) {
+export function resizeContributions(index: number, source: number, target: number, blur: number, area: boolean, kernel: MagickResizeKernel, thumbnailFactor = 0, settings: ResizeFilterSettings = {}, retain?: (bytes: number) => void) {
     if (thumbnailFactor >= 3) {
         // ThumbnailImage samples to 4x, box-filters to 2x, then applies the final
         // filter. Compose the weights to retain HDRI precision without temporary rasters.
         const sampled = thumbnailFactor >= 5 ? 4 * target : source;
-        const filtered = resizeContributions(index, 2 * target, target, blur, false, kernel, 0, settings);
+        const filtered = resizeContributions(index, 2 * target, target, blur, false, kernel, 0, settings, retain);
         const boxes = Array.from(filtered.weights, (_, i) => {
             const center = (filtered.first + i + 0.5) * sampled / (2 * target);
             const support = sampled / (4 * target);
@@ -195,6 +196,7 @@ export function resizeContributions(index: number, source: number, target: numbe
         });
         const sourceIndex = (i: number) => Math.floor((i + 0.5 - 1e-12) * source / sampled);
         const first = sourceIndex(boxes[0]!.first), last = sourceIndex(boxes[boxes.length - 1]!.end - 1);
+        retain?.((last - first + 1) * 8);
         const weights = new Float64Array(last - first + 1);
         for (let i = 0; i < boxes.length; i++) {
             const box = boxes[i]!;
@@ -205,16 +207,18 @@ export function resizeContributions(index: number, source: number, target: numbe
     if (area) {
         const start = index * source, end = (index + 1) * source;
         const first = Math.floor(start / target), last = Math.ceil(end / target) - 1;
+        retain?.((last - first + 1) * 8);
         const weights = Float64Array.from({ length: last - first + 1 }, (_, i) =>
             (Math.min(end, (first + i + 1) * target) - Math.max(start, (first + i) * target)) / source);
         return { first, weights };
     }
-    if (kernel === "nearest") return { first: Math.min(source - 1, Math.floor((index + 0.5) * source / target)), weights: Float64Array.of(1) };
+    if (kernel === "nearest") { retain?.(8); return { first: Math.min(source - 1, Math.floor((index + 0.5) * source / target)), weights: Float64Array.of(1) }; }
     if (kernel === "box") {
         const center = (index + 0.5) * source / target;
         const support = Math.max(0.5, Math.max(1, source / target) * blur * (settings.support ?? settings.lobes ?? 0.5));
         const first = Math.max(0, Math.floor(center - support + 0.5 + 1e-12));
         const end = Math.min(source, Math.floor(center + support + 0.5 + 1e-12));
+        if (end > first) retain?.((end - first) * 8);
         return { first, weights: new Float64Array(end - first).fill(1 / (end - first)) };
     }
     const { radius, weight } = resizeFilter(kernel, settings);
@@ -226,6 +230,7 @@ export function resizeContributions(index: number, source: number, target: numbe
     if (narrow) scale = blur;
     const support = Math.max(0.5, radius * scale);
     const first = Math.max(0, Math.ceil(center - support)), last = Math.min(source - 1, Math.floor(center + support));
+    if (last >= first) retain?.((last - first + 1) * 8);
     const weights = new Float64Array(last - first + 1);
     let sum = 0;
     for (let i = 0; i < weights.length; i++) {
@@ -243,7 +248,7 @@ type ResizeImage = { width: number; height: number; hasAlpha: boolean; inactiveA
 type ResizeSamples = Generator<ConvolveRequest | { kind: "samples"; position: number; data: Float64Array } | undefined, void, Uint8Array | undefined>;
 
 /** Keep HDRI samples unclamped until all resizing and morph blending is finished. */
-function* resizeSamples(image: ResizeImage, width: number, height: number, thumbnail: boolean, scale: boolean, kernel: MagickResizeKernel, highDepth = false, settings: ResizeFilterSettings = {}, inks = false, preserveSamples = false, axis?: "horizontal" | "vertical"): ResizeSamples {
+function* resizeSamples(image: ResizeImage, width: number, height: number, thumbnail: boolean, scale: boolean, kernel: MagickResizeKernel, highDepth = false, settings: ResizeFilterSettings = {}, inks = false, preserveSamples = false, axis?: "horizontal" | "vertical", memoryBudget?: CommandContext["memoryBudget"]): ResizeSamples {
     // An explicit window selects the Sinc weighting function with four-lobe support.
     if (settings.window) kernel = "sinc";
     // Working CMYK rows use C, M, Y, alpha, K; black is never an alpha weight.
@@ -259,10 +264,18 @@ function* resizeSamples(image: ResizeImage, width: number, height: number, thumb
     // Finish output rows before advancing, so evicted byte/HDRI pages are never
     // revisited by another full-height strip. Share the bounded filtered-block
     // cache across columns (at most 64 * 256 * 5 Float64 samples for CMYK).
+    // Cached rows, the incoming row and accumulator overlap with sample copies
+    // and output conversion. Admit this bounded workspace before the first row.
+    const release = memoryBudget?.reserve((66 * Math.min(256, width) * stride + 4 * Math.min(256, width) * 4) * 8 + 3 * 16384);
+    try {
     const rows = new Map<number, Float64Array>();
     for (let y = 0; y < height; y++) {
-        const vertical = axis === "horizontal" ? { first: y, weights: [1] } : resizeContributions(y, image.height, height, blur, scale, kernel, thumbnailFactor, settings);
+        const verticalReleases: (() => void)[] = [];
+        try {
+        const vertical = axis === "horizontal" ? { first: y, weights: [1] } : resizeContributions(y, image.height, height, blur, scale, kernel, thumbnailFactor, settings, memoryBudget ? bytes => { verticalReleases.push(memoryBudget.reserve(bytes)); } : undefined);
         for (let left = 0; left < width; left += 256) {
+            const horizontalReleases: (() => void)[] = [];
+            try {
             yield;
             const count = Math.min(256, width - left), sums = new Float64Array(count * stride);
             let horizontal: { first: number; weights: ArrayLike<number> }[] | undefined;
@@ -271,7 +284,7 @@ function* resizeSamples(image: ResizeImage, width: number, height: number, thumb
                 let row = rows.get(key);
                 if (!row) {
                     yield;
-                    horizontal ??= Array.from({ length: count }, (_, x) => axis === "vertical" ? { first: left + x, weights: [1] } : resizeContributions(left + x, image.width, width, blur, scale, kernel, thumbnailFactor, settings));
+                    horizontal ??= Array.from({ length: count }, (_, x) => axis === "vertical" ? { first: left + x, weights: [1] } : resizeContributions(left + x, image.width, width, blur, scale, kernel, thumbnailFactor, settings, memoryBudget ? bytes => { horizontalReleases.push(memoryBudget.reserve(bytes)); } : undefined));
                     row = new Float64Array(count * stride);
                     const first = horizontal[0]!.first, last = horizontal[count - 1]!;
                     const end = last.first + last.weights.length;
@@ -338,8 +351,11 @@ function* resizeSamples(image: ResizeImage, width: number, height: number, thumb
                 sums[x * stride + 3] = image.hasAlpha ? alpha * range : range;
             }
             yield { kind: "samples", position: (y * width + left) * 4, data: sums };
+            } finally { for (const release of horizontalReleases) release(); }
         }
+        } finally { for (const release of verticalReleases) release(); }
     }
+    } finally { release?.(); }
 }
 
 // ResizeImage's copied channels round the filter bisector, rather than the
@@ -362,7 +378,7 @@ export function* resizeMaskPixelSteps(image: ResizeImage, width: number, height:
     }
 }
 
-export function* resizePixelSteps(image: ResizeImage, width: number, height: number, thumbnail: boolean, scale = false, kernel: MagickResizeKernel = "lanczos3", highDepth = false, settings?: ResizeFilterSettings, preserveSamples = false, writeMask = false, axis?: "horizontal" | "vertical", channels?: readonly boolean[]): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+export function* resizePixelSteps(image: ResizeImage, width: number, height: number, thumbnail: boolean, scale = false, kernel: MagickResizeKernel = "lanczos3", highDepth = false, settings?: ResizeFilterSettings, preserveSamples = false, writeMask = false, axis?: "horizontal" | "vertical", channels?: readonly boolean[], memoryBudget?: CommandContext["memoryBudget"]): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     if (scale && writeMask) {
         // ScaleImage checks the resized clone's zero write-mask channel before
         // writing area averages, leaving its color and active alpha channels zero.
@@ -378,8 +394,9 @@ export function* resizePixelSteps(image: ResizeImage, width: number, height: num
     const cmyk = image.space === "cmyk", stride = cmyk ? 5 : 4;
     const inactiveAlpha = thumbnail && !image.hasAlpha && image.inactiveAlpha;
     // Deactivation retains RGB blending; disassociation retains unclamped colors.
-    const samples = resizeSamples(inactiveAlpha ? { ...image, hasAlpha: image.alphaBlend === true } : image, width, height, thumbnail, scale, kernel, highDepth, settings, cmyk, preserveSamples || !!inactiveAlpha, axis);
+    const samples = resizeSamples(inactiveAlpha ? { ...image, hasAlpha: image.alphaBlend === true } : image, width, height, thumbnail, scale, kernel, highDepth, settings, cmyk, preserveSamples || !!inactiveAlpha, axis, memoryBudget);
     const range = highDepth ? 65535 : 255;
+    try {
     let next = samples.next();
     while (!next.done) {
         const request = next.value;
@@ -458,6 +475,7 @@ export function* resizePixelSteps(image: ResizeImage, width: number, height: num
         yield { kind: "write", highDepth, position: request.position, data: new Uint8Array(data.buffer) };
         next = samples.next();
     }
+    } finally { samples.return(); }
 }
 
 export function* morphPixelSteps(a: ResizeImage, b: ResizeImage, width: number, height: number, fraction: number, channels?: readonly boolean[], highDepth = false, kernels: readonly [MagickResizeKernel | undefined, MagickResizeKernel | undefined] = [undefined, undefined], settings?: ResizeFilterSettings): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {

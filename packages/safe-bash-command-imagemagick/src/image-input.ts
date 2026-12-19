@@ -4,8 +4,10 @@ import { openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { FsError, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { resolvePath } from "safe-bash-contracts/path";
+import type { CommandContext } from "safe-bash-contracts/command";
 import { readBytes } from "safe-bash-contracts/io";
 export interface ImageFileInput {
+    readonly memoryBudget?: CommandContext["memoryBudget"];
     readonly filesystem: FuseFileSystem;
     readonly cwd: string;
     readonly env?: Readonly<Record<string, string | undefined>>;
@@ -61,7 +63,7 @@ export async function withImageInputs<T>(input: ImageFileInput, stdinBytes: Uint
                     stdinSource = { size: stdinBytes.length, async read(position, length) { return stdinBytes!.subarray(position, position + length); } };
                 }
                 else if (stdin) {
-                    stdinStorage = new PagedStorage({ fs, cwd, env, signal });
+                    stdinStorage = new PagedStorage({ fs, cwd, env, signal, ...(input.memoryBudget ? { memoryBudget: input.memoryBudget } : {}) });
                     stdinSource = await snapshot(stdin, stdinStorage);
                 }
             }
@@ -84,7 +86,7 @@ export async function withImageInputs<T>(input: ImageFileInput, stdinBytes: Uint
                             charge(source.size); return inspect(source);
                         });
                     } else {
-                        backing = new PagedStorage({ fs, cwd, env, signal });
+                        backing = new PagedStorage({ fs, cwd, env, signal, ...(input.memoryBudget ? { memoryBudget: input.memoryBudget } : {}) });
                         fileStorages.add(backing);
                         const stream = (async function* () {
                             let offset = 0n;

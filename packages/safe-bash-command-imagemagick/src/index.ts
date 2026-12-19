@@ -6794,7 +6794,7 @@ async function resizeStoredMagickReadMask(image: StoredRgbaImage, backend: { sto
     if (mask.width !== image.width || mask.height !== image.height)
         mask = await transformStoredMagickRaster(mask, backend, extendEdgePixelSteps(mask, image.width, image.height, !!mask.storedData16, "black"), signal, { ...mask, width: image.width, height: image.height });
     return transformStoredMagickRaster(mask, backend, scale
-        ? resizePixelSteps(mask, width, height, false, true, undefined, !!mask.storedData16, undefined, true)
+        ? resizePixelSteps(mask, width, height, false, true, undefined, !!mask.storedData16, undefined, true, false, undefined, undefined, backend.storage.memoryBudget)
         : point ? pointResizePixelSteps(mask, width, height, sample, 4, sampleOffset) : resizeMaskPixelSteps(mask, width, height), signal, { ...mask, width, height });
 }
 
@@ -6889,7 +6889,7 @@ async function resizeMaskedStoredMagickImage(image: StoredRgbaImage, backend: { 
         const w = horizontal ? width : resized.width, h = horizontal ? resized.height : height;
         const mask = resized.storedWriteMask;
         const dimensions = { ...resized, width: w, height: h };
-        const output = await transformStoredMagickRaster(resized, backend, resizePixelSteps(resized, w, h, thumbnail, false, kernel, !!resized.storedData16, settings, true, !!mask, horizontal ? "horizontal" : "vertical", channels), signal, dimensions, mask ? [resized, mask] : [resized]);
+        const output = await transformStoredMagickRaster(resized, backend, resizePixelSteps(resized, w, h, thumbnail, false, kernel, !!resized.storedData16, settings, true, !!mask, horizontal ? "horizontal" : "vertical", channels, backend.storage.memoryBudget), signal, dimensions, mask ? [resized, mask] : [resized]);
         resized = mask ? { ...output, storedWriteMask: await transformStoredMagickRaster(mask, backend, resizeMaskPixelSteps(mask, w, h, horizontal), signal, dimensions) } : output;
     }
     const virtualCanvas = magickResizeCanvas(image, width, height);
@@ -6916,7 +6916,7 @@ async function resizeStoredMagickImage(image: StoredRgbaImage, backend: { storag
     }
     let resized: StoredRgbaImage = !preserveSamples && !settings && !image.storedData16 && !scale && (options.kernel === "linear")
         ? await transformStoredImage(image, backend.storage, { kind: "resize", ...options, kernel: options.kernel }, signal)
-        : await transformStoredMagickRaster(image, backend, point ? pointResizePixelSteps(image, width, height, sample, 4, sampleOffset, writeMask) : resizePixelSteps(image, width, height, thumbnail, scale, options.kernel, !!image.storedData16, settings, preserveSamples, writeMask), signal, { ...image, width, height });
+        : await transformStoredMagickRaster(image, backend, point ? pointResizePixelSteps(image, width, height, sample, 4, sampleOffset, writeMask) : resizePixelSteps(image, width, height, thumbnail, scale, options.kernel, !!image.storedData16, settings, preserveSamples, writeMask, undefined, undefined, backend.storage.memoryBudget), signal, { ...image, width, height });
     for (const [source, pixelBytes, key] of point ? [[image.storedPngIndices?.position, 1, "storedPngIndices"], [image.storedData16?.position, 8, "storedData16"], [image.storedEvaluateSamples, 32, "storedEvaluateSamples"], [image.storedHueSamples, 32, "storedHueSamples"]] as const : []) {
         if (source === undefined) continue;
         const position = backend.storage.allocate(width * height * pixelBytes);
@@ -18279,6 +18279,10 @@ function* writeConvertOutputSteps(stack: RgbaImage[], state: MagickState, outSpe
         return state.verbose ? appendConversionSummary(result, stack.map(image => conversionSummary(image, path, state.inputDepth, outPath === "-" ? undefined : encoded.length)).join("")) : result;
 }
 async function transformStoredMagickRaster(image: StoredRgbaImage, backend: { storage: PagedStorage }, steps: Generator<ConvolveRequest | undefined, void | number[], Uint8Array | undefined>, signal: AbortSignal, dimensions: Pick<StoredRgbaImage, "width" | "height" | "hasAlpha"> = image, sources: readonly StoredRgbaImage[] | ((index: number) => Promise<StoredRgbaImage>) = [image], checkpoint?: () => Promise<void>): Promise<StoredRgbaImage> {
+    // 32 cached 4 KiB source pages plus the incoming page; two 16 KiB
+    // read/copy spans and the high-depth conversion can coexist with them.
+    const release = backend.storage.memoryBudget?.reserve(33 * 4096 + 3 * 16384);
+    try {
     const position = backend.storage.allocate(dimensions.width * dimensions.height * 4), cache = new Map<string, Uint8Array>();
     let storedHueSamples: number | undefined;
     let storedEvaluateSamples: number | undefined;
@@ -18346,6 +18350,9 @@ async function transformStoredMagickRaster(image: StoredRgbaImage, backend: { st
     const { storedData16: ignoredData16, storedEvaluateSamples: ignoredEvaluateSamples, ...metadata } = image;
     if (next.value) { delete metadata.pngPalette; delete metadata.storedPngIndices; delete metadata.indexedColorSamples; }
     return { ...metadata, ...(next.value ? { indexedColors: next.value, isPalette: true } : {}), width: dimensions.width, height: dimensions.height, hasAlpha: dimensions.hasAlpha, position, ...(storedPngIndices ? { storedPngIndices } : {}), ...(storedData16 ? { storedData16 } : {}), ...(storedHueSamples === undefined ? {} : { storedHueSamples }), ...(storedEvaluateSamples === undefined ? {} : { storedEvaluateSamples }) };
+    } finally {
+        try { steps.return(); } finally { release?.(); }
+    }
 }
 
 async function morphStoredMagickImage(image: StoredRgbaImage, backend: CompareFileSession, plan: ReturnType<typeof magickMorphologyPlan>, signal: AbortSignal, channels?: readonly boolean[], virtualPixel?: VirtualPixelMethod, background?: RgbaColor, seed?: bigint): Promise<StoredRgbaImage> {
@@ -26910,7 +26917,15 @@ async function executeVfsMagickTool(
       if(result.stdout)await writeBytes(invocation.child(context.stdout).output,new TextEncoder().encode(result.stdout),invocation.signal);
       return {exitCode:result.exitCode};
     }
-    const fileInput: ConvertFileInput = { filesystem: context.fs, cwd: context.cwd, env: context.env, stdin: context.stdin, stderr: context.stderr, stdout: invocation.child(context.stdout).output, ...(context.registerCleanup ? { registerCleanup: context.registerCleanup } : {}), inputBudget: { check(total) { chargeInput(total - accountedBytes); } } };
+    const memoryBudget = context.memoryBudget ? { reserve(bytes: number) {
+        try { return context.memoryBudget!.reserve(bytes); }
+        catch (error) {
+            // Budget refusal belongs to the invocation, not an image diagnostic.
+            void invocation.abort(error).catch(() => {});
+            throw error;
+        }
+    } } : undefined;
+    const fileInput: ConvertFileInput = { ...(memoryBudget ? { memoryBudget } : {}), filesystem: context.fs, cwd: context.cwd, env: context.env, stdin: context.stdin, stderr: context.stderr, stdout: invocation.child(context.stdout).output, ...(context.registerCleanup ? { registerCleanup: context.registerCleanup } : {}), inputBudget: { check(total) { chargeInput(total - accountedBytes); } } };
     const isConvert = runner === runConvertCli || (runner === runMagickCli && !["mogrify", "composite", "montage"].includes(argv[0] ?? ""));
     const isComposite = runner === runCompositeCli || (runner === runMagickCli && argv[0] === "composite");
     const isMontage = runner === runMontageCli || (runner === runMagickCli && argv[0] === "montage");

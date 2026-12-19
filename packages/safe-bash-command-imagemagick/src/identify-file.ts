@@ -12,6 +12,7 @@ import type { rawRasterInput } from "./raw-rgb.js";
 import { storedHistogram, identifyHistogramColorLimit } from "./text-output.js";
 import { identifyStoredStatistics } from "./identify-statistics.js";
 import { identifyStoredHull } from "./identify-hull.js";
+import { identifyStoredFeatures } from "./identify-features.js";
 import { identifyStoredMoments } from "./identify-moments.js";
 import { decodeFileImage, jpegPalette, pngInputMetadata } from "./image-raster.js";
 import { withImageInputs, type ImageFileInput, type ImageInputReader } from "./image-input.js";
@@ -33,6 +34,7 @@ export type IdentifyInspection = {
     readonly bytes?: Uint8Array;
     readonly formatted?: string;
     readonly moments?: string;
+    readonly features?: string;
     readonly hull?: string;
 } | {
     readonly error: unknown;
@@ -41,7 +43,7 @@ export interface IdentifyRaster {
     readonly image: StoredRgbaImage;
     readonly storage: ImageByteStorage;
 }
-export type IdentifyFileReader = (path: string, inputOptions: SharpInputOptions, verbose: boolean, custom?: (metadata: RetainedImageMetadata, size: number, pixels: () => Promise<IdentifyRaster>) => Promise<string>, hullPrecision?: number, momentsPrecision?: number, statisticsPrecision?: number, rawInput?: (size: number) => ReturnType<typeof rawRasterInput>, transform?: (metadata: ImageMetadata, pixels: () => Promise<StoredRgbaImage>, storage: PagedStorage) => Promise<StoredRgbaImage | undefined>, describe?: (metadata: ImageMetadata, pixels: () => Promise<IdentifyRaster>) => Promise<string>, fullRead?: boolean) => Promise<IdentifyInspection | undefined>;
+export type IdentifyFileReader = (path: string, inputOptions: SharpInputOptions, verbose: boolean, custom?: (metadata: RetainedImageMetadata, size: number, pixels: () => Promise<IdentifyRaster>) => Promise<string>, hullPrecision?: number, momentsPrecision?: number, statisticsPrecision?: number, rawInput?: (size: number) => ReturnType<typeof rawRasterInput>, transform?: (metadata: ImageMetadata, pixels: () => Promise<StoredRgbaImage>, storage: PagedStorage) => Promise<StoredRgbaImage | undefined>, describe?: (metadata: ImageMetadata, pixels: () => Promise<IdentifyRaster>) => Promise<string>, fullRead?: boolean, featureDistance?: number) => Promise<IdentifyInspection | undefined>;
 class ReadFailure extends Error {
     constructor(readonly reason: unknown) { super("Image read failed"); }
 }
@@ -86,7 +88,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
             owned = { path, source, release, done, storage: new PagedStorage({ fs, cwd, env, signal }), validated: false };
             return owned;
         };
-        const read: IdentifyFileReader = async (path, inputOptions, verbose, custom, hullPrecision, momentsPrecision, statisticsPrecision, rawInput, transform, describe, fullRead) => {
+        const read: IdentifyFileReader = async (path, inputOptions, verbose, custom, hullPrecision, momentsPrecision, statisticsPrecision, rawInput, transform, describe, fullRead, featureDistance) => {
             const { page, ...readOptions } = inputOptions;
             const apng = path.toLowerCase().startsWith("apng:");
             const heifCoder = (["heic", "heif", "avif"] as const).find(coder => path.toLowerCase().startsWith(`${coder}:`));
@@ -221,9 +223,10 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     for await (const line of storedHistogram(image, storage, signal, statisticsPrecision ?? 6, identifyHistogramColorLimit)) histogram += line;
                                 }
                                 const hull = image && hullPrecision !== undefined ? await identifyStoredHull(image, storage, hullPrecision, signal) : undefined;
+                                const features = image && featureDistance !== undefined ? await identifyStoredFeatures(image, storage, featureDistance, statisticsPrecision ?? 6, signal) : undefined;
                                 const moments = image && momentsPrecision !== undefined ? await identifyStoredMoments(image, storage, momentsPrecision, signal) : undefined;
                                 const details = image && describe ? await describe({ ...image, ...metadata, properties: { ...dates, ...metadata.properties } }, async () => ({ image, storage })) : undefined;
-                                return { metadata, size, ...(details === undefined ? {} : { details }), ...(statistics === undefined ? {} : { statistics }), ...(histogram === undefined ? {} : { histogram }), ...(moments === undefined ? {} : { moments }), ...(hull === undefined ? {} : { hull }) };
+                                return { metadata, size, ...(features === undefined ? {} : { features }), ...(details === undefined ? {} : { details }), ...(statistics === undefined ? {} : { statistics }), ...(histogram === undefined ? {} : { histogram }), ...(moments === undefined ? {} : { moments }), ...(hull === undefined ? {} : { hull }) };
                             }
                             catch (error) {
                                 if (!(error instanceof UnsupportedStoredResource) || error instanceof UnsupportedImageFormat)

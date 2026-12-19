@@ -8839,7 +8839,11 @@ function transcodeSubtitles(doc: MediaDocument, outputFormat: string | undefined
             const style = styles.pop()!;
             parts.push(codec === "webvtt" && containerCodec === "ass" ? `{\\${style}0}` : `</${style}>`);
           }
-          const data = Uint8Array.from(parts.join(""), char => char.charCodeAt(0));
+          let dialogue = parts.join("");
+          if (codec === "subrip" && outputFormat === "srt") {
+            dialogue = dialogue.replaceAll("\r\n", "\n").replaceAll("\n", "\r\n");
+          }
+          const data = Uint8Array.from(dialogue, char => char.charCodeAt(0));
           sample = { ...sample, data, size: data.byteLength, webvtt: undefined };
         }
         if (codec === "pjs") {

@@ -3330,7 +3330,7 @@
           "portable": true
         },
         "safe-bash-command-sox-wasm": {
-          "version": "0.0.8",
+          "version": "0.0.9",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
             "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.17"
@@ -3356,15 +3356,15 @@
           "portable": true
         },
         "safe-bash-command-poppler-wasm": {
-          "version": "0.0.4",
+          "version": "0.0.6",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
-            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.11"
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.14"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
-            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.11"
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.14"
           },
           "portable": true
         }
@@ -4962,9 +4962,9 @@
     "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.17",
     "safe-bash-command-imagemagick-wasm": "npm:@poe-platform/safe-bash-command-imagemagick-wasm@0.0.18",
     "safe-bash-command-jq-wasm": "npm:@poe-platform/safe-bash-command-jq-wasm@0.0.6",
-    "safe-bash-command-sox-wasm": "npm:@poe-platform/safe-bash-command-sox-wasm@0.0.8",
+    "safe-bash-command-sox-wasm": "npm:@poe-platform/safe-bash-command-sox-wasm@0.0.9",
     "safe-bash-command-qpdf-wasm": "npm:@poe-platform/safe-bash-command-qpdf-wasm@0.0.4",
-    "safe-bash-command-poppler-wasm": "npm:@poe-platform/safe-bash-command-poppler-wasm@0.0.4"
+    "safe-bash-command-poppler-wasm": "npm:@poe-platform/safe-bash-command-poppler-wasm@0.0.6"
   },
   "main": "./dist/index.js",
   "imports": {

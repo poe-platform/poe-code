@@ -1,0 +1,80 @@
+{
+  "reference": "@imagemagick/magick-wasm 0.0.47 (ImageMagick 7.1.2-37 Q8), explicit DPX decode",
+  "input": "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hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/43/4H/g//If+I/81/4r/w3/jv/g/+T/4v/yf/if/Mf+D/4j/wn/jP/hf/Kf+O/8z/4P/m/+J/8L/73zf7vzf7vzf7v/7/7v/8F/GX18gBgAAA=",
+  "width": 64,
+  "height": 64,
+  "sha256": "21802562448051450601daf57de624e1b21e70e8d18147acf65f59466d110dd8",
+  "samples": [
+    {
+      "x": 0,
+      "y": 0,
+      "rgba": [
+        1,
+        9,
+        3,
+        1
+      ]
+    },
+    {
+      "x": 63,
+      "y": 0,
+      "rgba": [
+        52,
+        32,
+        124,
+        52
+      ]
+    },
+    {
+      "x": 0,
+      "y": 63,
+      "rgba": [
+        193,
+        201,
+        67,
+        205
+      ]
+    },
+    {
+      "x": 63,
+      "y": 63,
+      "rgba": [
+        244,
+        224,
+        188,
+        1
+      ]
+    },
+    {
+      "x": 32,
+      "y": 32,
+      "rgba": [
+        161,
+        41,
+        227,
+        171
+      ]
+    },
+    {
+      "x": 10,
+      "y": 20,
+      "rgba": [
+        131,
+        163,
+        201,
+        1
+      ]
+    },
+    {
+      "x": 50,
+      "y": 40,
+      "rgba": [
+        139,
+        11,
+        225,
+        1
+      ]
+    }
+  ],
+  "encoding": "gzip+base64"
+}

@@ -88,6 +88,8 @@ The separate raw-pixel `stream` and XML/MSL `conjure` entrypoints are not implem
 
 `-ping` reads metadata for subsequent image inputs; `+ping` restores full decoding for later inputs. For example, `magick -ping input.png -format "%w %h" info:` reports dimensions without decoding pixels.
 
+Read DPX with `magick input.dpx output.png` or `magick dpx:input.dpx output.png`; `identify` accepts both forms. Both byte orders support one uncompressed unsigned grayscale, RGB, RGBA, or ABGR element with 8-bit or 16-bit samples, or 10-bit and 12-bit filled samples.
+
 Read VIPS with `magick input.vips output.png` or `magick vips:input.vips output.png`. Both byte orders support uncoded unsigned 8-bit and 16-bit grayscale, grayscale/alpha, sRGB, and RGBA input; `identify` reads dimensions without decoding the raster.
 
 Read DCX with `magick input.dcx output.png` or `magick dcx:input.dcx output.png`. RGB and RGBA PCX pages are supported; `identify input.dcx` lists each page, and `input.dcx[1]` selects the second.

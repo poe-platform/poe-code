@@ -10865,6 +10865,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let indexedVideoCodec = false;
         let videoQp: number | undefined;
         let videoTune: string | undefined;
+        let videoLevel: string | undefined;
         let maxBFrames: number | undefined;
         let videoPreset: string | undefined;
         let forceKeyFrames: number[] | undefined;
@@ -11233,6 +11234,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid B-frame count\n"), context.signal);
               return { exitCode: 1 };
             }
+          } else if (arg === "-level:v" || arg === "-level:v:0") {
+            videoLevel = args[++i];
+            if (videoLevel === undefined) throw new Error(`Missing value for ${arg}`);
           } else if (arg === "-tune") {
             videoTune = args[++i];
             if (videoTune === undefined) throw new Error("Missing value for -tune");
@@ -15193,7 +15197,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
 
             const h264Encoding = videoCodec === "libx264" || videoCodec === "h264" ||
               (videoCodec === undefined && outPlugin?.supportedVideoCodecs.includes("h264") === true);
-            if ((videoTune !== undefined || crf !== undefined || (h264Encoding && rawPixelFormat !== undefined)) && videoCodec !== "copy" && features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
+            if ((videoLevel !== undefined || videoTune !== undefined || crf !== undefined || (h264Encoding && rawPixelFormat !== undefined)) && videoCodec !== "copy" && features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
             if (videoPreset !== undefined && videoCodec !== "copy") {
               if (h264Encoding && !h264Presets.some(name => name === videoPreset)) throw new Error(`invalid preset '${videoPreset}'`);
               if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
@@ -15207,7 +15211,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               workingDoc = {
                 ...workingDoc,
                 tracks: await mapWork(workingDoc.tracks, async (track, index) => {
-                  if (track.type !== "video" || (videoTune === undefined && !(h264Encoding && rawPixelFormat !== undefined) && !imageOutput && videoPreset === undefined && crf === undefined && maxBFrames === undefined && forceKeyFrames === undefined && maxVideoFrames === undefined && videoQp === undefined && !videoBitrate && !track.decodedVideoFrames && !track.editList?.length)) return track;
+                  if (track.type !== "video" || (videoLevel === undefined && videoTune === undefined && !(h264Encoding && rawPixelFormat !== undefined) && !imageOutput && videoPreset === undefined && crf === undefined && maxBFrames === undefined && forceKeyFrames === undefined && maxVideoFrames === undefined && videoQp === undefined && !videoBitrate && !track.decodedVideoFrames && !track.editList?.length)) return track;
                   const limit = vfFilters.length === 0 && outputFps === undefined ? streamFrameLimits[index] : undefined;
                   const frames = await ensureDecodedFrames(track, workingDoc.timescale, budget, context.signal, limit);
                   return { ...track, samples: [], decodedVideoFrames: frames };
@@ -21917,11 +21921,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               }
             }
 
-            if (h264Encoding && (videoPreset !== undefined || videoQp !== undefined || videoBitrate || crf !== undefined || videoTune !== undefined || rawPixelFormat !== undefined)) {
+            if (h264Encoding && (videoLevel !== undefined || videoPreset !== undefined || videoQp !== undefined || videoBitrate || crf !== undefined || videoTune !== undefined || rawPixelFormat !== undefined)) {
               // The format filter already removed chroma; encode those gray frames in the supported YUV420 layout.
               const encoderPixelFormat = rawPixelFormat === "gray" || rawPixelFormat === "gray8" ? "yuv420p" : rawPixelFormat;
               workingDoc = { ...workingDoc, tracks: await mapWork(workingDoc.tracks, track =>
-                encodeH264PresetTrack(track, videoPreset ?? "medium", budget, forceKeyFrames, maxBFrames, videoQp, videoBitrate, videoTune, crf, encoderPixelFormat), context.signal) };
+                encodeH264PresetTrack(track, videoPreset ?? "medium", budget, forceKeyFrames, maxBFrames, videoQp, videoBitrate, videoTune, crf, encoderPixelFormat, undefined, videoLevel), context.signal) };
             }
 
             if (filterInvalidData && logLevel >= 16) {

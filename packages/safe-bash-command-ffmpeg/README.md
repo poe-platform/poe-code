@@ -20,7 +20,7 @@ flowchart LR
 | Encode quality-based MP3 | `ffmpeg -i /input.wav -c:a libmp3lame -q:a 2 /output.mp3` |
 | Write a dash-prefixed filename | `ffmpeg -i /input.wav -- -output.wav` (later options resume normally) |
 | Choose overwrite behavior | `ffmpeg -y -i /input.wav /output.wav`                   |
-| Tune H.264 video | `ffmpeg -i /input.mp4 -c:v libx264 -preset fast -tune film -crf 23 -pix_fmt yuv444p /output.mp4` |
+| Tune H.264 video | `ffmpeg -i /input.mp4 -c:v libx264 -preset fast -tune film -crf 23 -level:v 3.0 -pix_fmt yuv444p /output.mp4` |
 
 ## Use it in Safe Bash
 
